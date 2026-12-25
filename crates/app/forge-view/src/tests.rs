@@ -588,25 +588,23 @@ fn access_answer(query: access::Query) -> access::Reply {
     }
 }
 
-pub(crate) fn set_lists(cx: &TestAppContext) -> Vec<Option<Ownership>> {
-    cx.host()
-        .requests::<Submit<access::Access>>()
-        .into_iter()
-        .filter_map(|op| match op {
-            access::Op::Set { program, key, list }
-                if program == forge::PROGRAM && key == forge::repo_key("project") =>
-            {
-                Some(list)
+/// Who each change of the repository's list lets in, and whom it takes off.
+pub(crate) fn amended_lists(cx: &TestAppContext) -> Vec<(Vec<u64>, Vec<u64>)> {
+    let sent = cx.host().requests::<Submit<access::Access>>();
+    let accounts = |parties: &[Party]| parties.iter().filter_map(Party::account).collect();
+    sent.iter()
+        .map(|op| match op {
+            access::Op::Amend {
+                program,
+                key,
+                add,
+                remove,
+            } if program == forge::PROGRAM && *key == forge::repo_key("project") => {
+                (accounts(add), accounts(remove))
             }
-            _ => None,
+            op => panic!("one writer in or out is sent as that alone: {op:?}"),
         })
         .collect()
-}
-
-pub(crate) fn listed(accounts: &[u64]) -> Option<Ownership> {
-    Some(Ownership::Listed(
-        accounts.iter().copied().map(Party::Account).collect(),
-    ))
 }
 
 pub(crate) fn configure(cx: &mut TestAppContext, mode: &'static str) {
@@ -1964,7 +1962,7 @@ fn settings_shows_only_what_the_contract_exposes_and_grants_by_account() {
     cx.simulate_input("forge-settings-grant-input", "acct:4");
     cx.simulate_click("forge-settings-grant");
     cx.run_until_parked();
-    assert_eq!(set_lists(&cx), [listed(&[9, 4])]);
+    assert_eq!(amended_lists(&cx), [(vec![4], vec![])]);
     cx.simulate_input("forge-settings-grant-input", "gon");
     cx.run_until_parked();
     assert!(
@@ -1993,19 +1991,16 @@ fn settings_shows_only_what_the_contract_exposes_and_grants_by_account() {
     );
     cx.simulate_click("forge-settings-grant");
     cx.run_until_parked();
-    assert_eq!(set_lists(&cx)[1], listed(&[9, 2]));
+    assert_eq!(amended_lists(&cx)[1], (vec![2], vec![]));
     cx.simulate_input("forge-settings-grant-input", "acct:9");
     cx.simulate_click("forge-settings-grant");
     cx.run_until_parked();
-    assert_eq!(set_lists(&cx).len(), 2, "a writer is granted nothing more");
+    let sent = amended_lists(&cx).len();
+    assert_eq!(sent, 2, "a writer is granted nothing more");
     assert!(cx.has_text(words::WRITES_ALREADY));
     cx.simulate_click("forge-settings-revoke-acct-9");
     cx.run_until_parked();
-    assert_eq!(
-        set_lists(&cx)[2],
-        Some(Ownership::Owner),
-        "the last writer revoked leaves the owner alone"
-    );
+    assert_eq!(amended_lists(&cx)[2], (vec![], vec![9]));
 }
 
 #[test]
@@ -2016,7 +2011,7 @@ fn enter_in_the_grant_field_grants_for_the_owner_only() {
     cx.simulate_input("forge-settings-grant-input", "acct:7");
     cx.simulate_submit("forge-settings-grant-input");
     cx.run_until_parked();
-    assert_eq!(set_lists(&cx), [listed(&[9, 7])]);
+    assert_eq!(amended_lists(&cx), [(vec![7], vec![])]);
     let (mut cx, _) = opened_as("default", 2);
     cx.simulate_click("forge-tab-settings");
     cx.run_until_parked();

@@ -18,6 +18,7 @@ mod phone;
 mod screens;
 mod status;
 mod trust;
+mod two_writers;
 
 #[test]
 fn the_root_tracks_the_shared_theme() {

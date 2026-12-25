@@ -521,6 +521,13 @@ fn writers(list: &WriteList) -> ownership_contract::Writers {
     }
 }
 
+fn owned_party(party: &Party) -> ownership_contract::Party {
+    match party {
+        Party::Account(number) => ownership_contract::Party::Account(*number),
+        Party::Program(program) => ownership_contract::Party::Program(program.clone()),
+    }
+}
+
 fn guarded_at(ctx: &ExecCtx, agent: AccountNumber, path: &str) -> Result<bool, Error> {
     match ask(ctx, agent, Query::Guarded { path: path.into() })? {
         Reply::Guarded(nearest) => Ok(nearest.as_deref() == Some(path)),
@@ -545,7 +552,7 @@ fn policy_with(
             other => return Err(unexpected(&role, "Policies", &other)),
         };
         let same = |policy: &&ownership_contract::Policy| {
-            policy.write == *write && !policy.retired && policy.switched_to.is_none()
+            policy.write.lets_the_same(write) && !policy.retired && policy.switched_to.is_none()
         };
         if let Some(policy) = policies.items.iter().find(same) {
             return Ok(Some(policy.id));
@@ -635,6 +642,61 @@ fn set_list(
     })
 }
 
+// Lets `add` write `path` and stops letting `remove`, on the list as it stands in this block.
+fn change_list(
+    ctx: &ExecCtx,
+    agent: AccountNumber,
+    path: String,
+    add: Vec<Party>,
+    remove: Vec<Party>,
+) -> Result<Run, Error> {
+    if !guarded_at(ctx, agent, &path)? {
+        return Err(invalid(format!(
+            "{path} has no write list of its own to change: give `write` to set one"
+        )));
+    }
+    let role = ctx.env().role(abi::role::OWNERSHIP)?.clone();
+    let governs = ownership_contract::Query::Effective {
+        program: files_contract::PROGRAM.into(),
+        key: files_contract::guard_key(&path),
+    };
+    let governs = match ctx.query(role.clone(), &governs)? {
+        ownership_contract::Reply::Policy(policy) => policy,
+        other => return Err(unexpected(&role, "Effective", &other)),
+    };
+    let owned_parties = |parties: &[Party]| parties.iter().map(owned_party).collect::<Vec<_>>();
+    let (come, gone) = (owned_parties(&add), owned_parties(&remove));
+    let like = match governs {
+        Some(policy) => {
+            let write = policy.write.amended_for_item(&come, &gone);
+            policy_with(ctx, &policy.owner, &write)?
+        }
+        None => None,
+    };
+    let checker = ::program::access_checker(&ctx.env().roles).cloned();
+    let in_access = checker.map(|target| super::Write {
+        target,
+        payload: abi::encode(&access_contract::Op::Amend {
+            program: files_contract::PROGRAM.into(),
+            key: path.clone(),
+            add,
+            remove,
+        }),
+        rollback: false,
+    });
+    let amend = ownership_contract::Op::AmendItem {
+        program: files_contract::PROGRAM.into(),
+        key: files_contract::guard_key(&path),
+        name: path,
+        add: come,
+        remove: gone,
+        like,
+    };
+    let mut writes: Vec<super::Write> = in_access.into_iter().collect();
+    writes.push(owned(ctx, &amend)?);
+    Ok(answered(writes, json!({ "write": "changed" })))
+}
+
 fn committed(output: &[u8]) -> Result<Value, Error> {
     Ok(match abi::decode::<BlobId>(output) {
         Ok(snapshot) => json!({ "snapshot": blob(&snapshot) }),
@@ -708,10 +770,38 @@ fn write_list_schema() -> Value {
 
 pub(crate) struct Write;
 
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct Parties {
+    accounts: Vec<u64>,
+    programs: Vec<String>,
+}
+
+impl Parties {
+    fn each(self) -> Vec<Party> {
+        let programs = self.programs.into_iter().map(Party::Program);
+        let accounts = self.accounts.into_iter().map(Party::Account);
+        accounts.chain(programs).collect()
+    }
+}
+
+fn parties_schema(who: &str) -> Value {
+    json!({
+        "type": "object",
+        "description": who,
+        "properties": {
+            "accounts": { "type": "array", "items": { "type": "integer", "minimum": 1 }, "description": "account numbers" },
+            "programs": { "type": "array", "items": { "type": "string" }, "description": "programs, by id" },
+        },
+    })
+}
+
 #[derive(Deserialize)]
 pub(crate) struct SetListArgs {
     path: String,
     write: Option<WriteList>,
+    add: Option<Parties>,
+    remove: Option<Parties>,
 }
 
 pub(crate) struct SetList;
@@ -721,7 +811,7 @@ impl Tool for SetList {
     const DOING: &'static str = "setting who may write";
     const ICON: &'static str = "lock";
     const ANSWER: crate::tools::Answer = crate::tools::Answer::Nil;
-    const DESCRIPTION: &'static str = "Set who may write a path of the network's filesystem and everything beneath it that keeps no guard of its own, or clear it with no `write`. Only the path's owner sets it: the account that made it, or for a folder of /home the account whose home it is (files Homes). It guards the path in files and links the guard to a policy of yours in the ownership program with those writers (one is made if you have none), and, while a program fills the network's access role, sets the same write list there, since that program gates files too.";
+    const DESCRIPTION: &'static str = "Set who may write a path of the network's filesystem and everything beneath it that keeps no guard of its own: `write` says the whole list, in place of the one that stands; `add` and `remove` let parties in and take them off, and leave everyone else on the list as they are, so use them to change a list someone else may be changing too; none of the three clears it. Only the path's owner sets it: the account that made it, or for a folder of /home the account whose home it is (files Homes). It guards the path in files and links the guard to a policy of yours in the ownership program with those writers (one is made if you have none), and, while a program fills the network's access role, sets the same write list there, since that program gates files too.";
     const WRITES: bool = true;
     type Args = SetListArgs;
 
@@ -730,17 +820,36 @@ impl Tool for SetList {
             json!({
                 "path": { "type": "string", "description": "an absolute path" },
                 "write": write_list_schema(),
+                "add": parties_schema("instead of write: who may write the path from now on, beside those its list lets write already"),
+                "remove": parties_schema("instead of write: who may write it no longer"),
             }),
             &["path"],
         )
     }
 
     fn run(ctx: &ExecCtx, seat: &Seat, args: SetListArgs) -> Result<Run, Error> {
-        let answer = match args.write {
-            Some(_) => json!({ "write": "set" }),
-            None => json!({ "write": "cleared" }),
-        };
-        set_list(ctx, seat.agent, args.path, args.write, answer)
+        let SetListArgs {
+            path,
+            write,
+            add,
+            remove,
+        } = args;
+        match (write, add, remove) {
+            (write, None, None) => {
+                let answer = match write {
+                    Some(_) => json!({ "write": "set" }),
+                    None => json!({ "write": "cleared" }),
+                };
+                set_list(ctx, seat.agent, path, write, answer)
+            }
+            (None, add, remove) => {
+                let (add, remove) = (add.unwrap_or_default(), remove.unwrap_or_default());
+                change_list(ctx, seat.agent, path, add.each(), remove.each())
+            }
+            (Some(_), ..) => Err(invalid(
+                "`write` says the whole list, `add` and `remove` change the one that stands: one or the other",
+            )),
+        }
     }
 }
 

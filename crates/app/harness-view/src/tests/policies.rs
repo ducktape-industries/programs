@@ -187,3 +187,44 @@ fn on_a_phone_the_manager_claims_from_the_agents_sheet_and_back_closes_a_policy_
         "Back closed the sheet, not the page"
     );
 }
+
+#[test]
+fn an_edit_of_who_may_change_the_file_sends_who_comes_and_goes_and_not_the_list_it_read() {
+    let path = "/home/Eddy/agents/scout.md";
+    let listed = Writers::Listed(vec![ownership::Party::Account(ADA)]);
+    let (mut cx, _) = seated(Net::default(), EDDY);
+    identity_takes(&cx);
+    files_take(&cx);
+    let ours = a_policy(5, EDDY, "Scout's file", listed);
+    let record = (files::guard_key(path), EDDY, ours.clone());
+    owned(&cx, vec![record], vec![ours]);
+    editing_scout(&mut cx);
+    assert_eq!(
+        cx.field_text("create-changers-listed").as_deref(),
+        Some("8")
+    );
+    cx.simulate_input("create-changers-listed", "9");
+    cx.simulate_click("create-next");
+    cx.run_until_parked();
+    let account = |number: u64| vec![identity::Party::Account(number)];
+    assert_eq!(
+        cx.host().requests::<Submit<access::Access>>(),
+        [access::Op::Amend {
+            program: files::PROGRAM.into(),
+            key: path.into(),
+            add: account(9),
+            remove: account(ADA),
+        }]
+    );
+    assert_eq!(
+        cx.host().requests::<Submit<ownership::Ownership>>(),
+        [ownership::Op::AmendItem {
+            program: files::PROGRAM.into(),
+            key: files::guard_key(path),
+            name: path.into(),
+            add: vec![ownership::Party::Account(9)],
+            remove: vec![ownership::Party::Account(ADA)],
+            like: None,
+        }]
+    );
+}

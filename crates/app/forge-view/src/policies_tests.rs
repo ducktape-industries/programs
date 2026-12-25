@@ -255,14 +255,19 @@ fn roles(cx: &TestAppContext, access: bool) {
         });
 }
 
-fn makes_policy_seven(cx: &TestAppContext) {
-    cx.host().handle::<Submit<ownership::Ownership>>(|op| {
-        let output = match op {
-            Owned::Create { .. } => abi::encode(&7u64),
-            _ => Vec::new(),
-        };
-        Ok(view::testing::applied(output))
-    });
+fn owned_ops(cx: &TestAppContext) -> Vec<Owned> {
+    cx.host().requests::<Submit<ownership::Ownership>>()
+}
+
+fn lets_rae_in(like: Option<u64>) -> Owned {
+    Owned::AmendItem {
+        program: forge::PROGRAM.into(),
+        key: custody(),
+        name: "project writers".into(),
+        add: vec![account(2)],
+        remove: Vec::new(),
+        like,
+    }
 }
 
 fn grant_rae(cx: &mut TestAppContext) {
@@ -273,78 +278,157 @@ fn grant_rae(cx: &mut TestAppContext) {
 }
 
 #[test]
-fn a_grant_relinks_the_repository_to_its_owners_policy_with_those_writers() {
+fn a_grant_says_who_comes_and_names_its_owners_policy_that_lets_the_same_write() {
     let mine = a_policy(4, 1, "Only me", Writers::Owner);
     let team = a_policy(5, 1, "Team", Writers::Listed(vec![account(2)]));
     let records = vec![(custody(), 1, mine.clone())];
     let (mut cx, _) = opened_owned(1, records, vec![mine, team]);
     grant_rae(&mut cx);
     assert_eq!(
-        set_lists(&cx),
-        [listed(&[2])],
+        amended_lists(&cx),
+        [(vec![2], vec![])],
         "access's list too, while access gates"
     );
-    let sent = cx.host().requests::<Submit<ownership::Ownership>>();
+    assert_eq!(owned_ops(&cx), [lets_rae_in(Some(5))]);
+}
+
+#[test]
+fn a_grant_and_a_revoke_send_back_no_one_they_read() {
+    let both = Writers::Listed(vec![ownership::Party::Group(3), account(9)]);
+    let team = a_policy(5, 1, "Team", both);
+    let records = vec![(custody(), 1, team.clone())];
+    let (mut cx, _) = opened_owned(1, records, vec![team]);
+    grant_rae(&mut cx);
+    cx.simulate_click("forge-settings-revoke-acct-9");
+    cx.run_until_parked();
+    assert_eq!(amended_lists(&cx), [(vec![2], vec![]), (vec![], vec![9])]);
+    let without_wren = Owned::AmendItem {
+        program: forge::PROGRAM.into(),
+        key: custody(),
+        name: "project writers".into(),
+        add: Vec::new(),
+        remove: vec![account(9)],
+        like: None,
+    };
+    assert_eq!(
+        owned_ops(&cx),
+        [lets_rae_in(None), without_wren],
+        "neither the group nor anyone another device took off meanwhile is named"
+    );
+}
+
+#[test]
+fn everyone_revoked_leaves_the_repository_to_its_owner_alone() {
+    let open = a_policy(3, 1, "Open", Writers::Anyone);
+    let mine = a_policy(4, 1, "Only me", Writers::Owner);
+    let records = vec![(custody(), 1, open.clone())];
+    let (mut cx, _) = opened_open(1, records, vec![open, mine]);
+    roles(&cx, false);
+    settings(&mut cx);
+    cx.simulate_click("forge-settings-revoke-everyone");
+    cx.run_until_parked();
+    let sent = owned_ops(&cx);
     assert!(
-        matches!(sent.as_slice(), [Owned::Relink { key, policy: 5, .. }] if *key == custody()),
+        matches!(sent.as_slice(), [Owned::Relink { policy: 4, .. }]),
         "{sent:?}"
     );
+}
+
+#[test]
+fn a_refused_grant_leaves_its_number_in_the_field_and_a_landed_one_lets_it_go() {
+    let mine = a_policy(4, 1, "Only me", Writers::Owner);
+    let (mut cx, _) = opened_owned(1, vec![(custody(), 1, mine.clone())], vec![mine]);
+    roles(&cx, false);
+    cx.host().handle::<Submit<ownership::Ownership>>(|_| {
+        Err(view::host::Error::new(
+            ::program::code::UNAUTHORIZED,
+            "project is account 4's",
+        ))
+    });
+    grant_rae(&mut cx);
+    let typed = |cx: &TestAppContext| cx.field_text("forge-settings-grant-input");
+    assert_eq!(typed(&cx).as_deref(), Some("2"));
+    let texts = cx.texts();
+    assert!(
+        texts.iter().any(|text| text.contains("account 4's")),
+        "{texts:?}"
+    );
+    cx.host()
+        .handle::<Submit<ownership::Ownership>>(|_| Ok(view::testing::applied(Vec::new())));
+    cx.simulate_click("forge-settings-grant");
+    cx.run_until_parked();
+    assert_eq!(typed(&cx).as_deref(), Some(""));
 }
 
 #[test]
 fn a_grant_of_two_ops_on_a_network_that_runs_no_bulk_yet_sets_neither_and_says_so() {
     let mine = a_policy(4, 1, "Only me", Writers::Owner);
-    let team = a_policy(5, 1, "Team", Writers::Listed(vec![account(2)]));
     let records = vec![(custody(), 1, mine.clone())];
-    let (mut cx, _) = opened_owned(1, records, vec![mine, team]);
+    let (mut cx, _) = opened_owned(1, records, vec![mine]);
     let why = cx.host().runs_no_bulk();
     grant_rae(&mut cx);
     let texts = cx.texts();
     assert!(texts.iter().any(|text| text.contains(&why)), "{texts:?}");
-    assert!(set_lists(&cx).is_empty());
-    let relinked = cx.host().requests::<Submit<ownership::Ownership>>();
-    assert!(relinked.is_empty(), "{relinked:?}");
+    assert!(amended_lists(&cx).is_empty());
+    assert!(owned_ops(&cx).is_empty());
 }
 
 #[test]
-fn a_grant_of_one_op_is_taken_on_a_network_that_runs_no_bulk_yet() {
-    let mine = a_policy(4, 1, "Only me", Writers::Owner);
-    let team = a_policy(5, 1, "Team", Writers::Listed(vec![account(2)]));
-    let records = vec![(custody(), 1, mine.clone())];
-    let (mut cx, _) = opened_owned(1, records, vec![mine, team]);
-    roles(&cx, false);
-    cx.host().runs_no_bulk();
-    grant_rae(&mut cx);
-    let sent = cx.host().requests::<Submit<ownership::Ownership>>();
-    assert!(
-        matches!(sent.as_slice(), [Owned::Relink { policy: 5, .. }]),
-        "{sent:?}"
-    );
-}
-
-#[test]
-fn with_access_unbound_a_grant_sends_no_access_list_and_makes_the_policy_it_needs() {
+fn with_access_unbound_a_grant_is_one_op_that_a_network_running_no_bulk_yet_takes() {
     let mine = a_policy(4, 1, "Only me", Writers::Owner);
     let (mut cx, _) = opened_owned(1, vec![(custody(), 1, mine.clone())], vec![mine]);
     roles(&cx, false);
-    makes_policy_seven(&cx);
+    cx.host().runs_no_bulk();
     grant_rae(&mut cx);
     assert!(
         cx.host().requests::<Submit<access::Access>>().is_empty(),
         "access is unbound: nothing is sent to it"
     );
-    let sent = cx.host().requests::<Submit<ownership::Ownership>>();
-    let rae = Writers::Listed(vec![account(2)]);
-    assert!(
-        matches!(
-            sent.as_slice(),
-            [
-                Owned::Create { name, write },
-                Owned::Relink { key, policy: 7, .. },
-            ] if name == "project writers" && *write == rae && *key == custody()
-        ),
-        "{sent:?}"
-    );
+    assert_eq!(owned_ops(&cx), [lets_rae_in(None)]);
+}
+
+#[test]
+fn the_policy_in_use_picked_again_closes_the_sheet_and_sends_nothing() {
+    let mine = a_policy(4, 1, "Only me", Writers::Owner);
+    let records = vec![(custody(), 1, mine.clone())];
+    let (mut cx, _) = opened_owned(1, records, vec![mine]);
+    settings(&mut cx);
+    for id in [
+        "forge-repo-policy",
+        "forge-repo-policy/relink",
+        "forge-repo-policy/relink/4",
+    ] {
+        cx.simulate_click(id);
+        cx.run_until_parked();
+    }
+    assert!(cx.find("forge-repo-policy/sheet").is_none());
+    assert!(owned_ops(&cx).is_empty());
+}
+
+#[test]
+fn a_repository_handed_over_while_its_owners_sheet_is_open_says_whose_it_is() {
+    for opens in ["forge-repo-policy/relink", "forge-repo-policy/transfer"] {
+        let mine = a_policy(4, 1, "Only me", Writers::Owner);
+        let records = vec![(custody(), 1, mine.clone())];
+        let (mut cx, _) = opened_owned(1, records, vec![mine]);
+        settings(&mut cx);
+        for id in ["forge-repo-policy", opens] {
+            cx.simulate_click(id);
+            cx.run_until_parked();
+        }
+        assert!(cx.find(&format!("{opens}/head")).is_some());
+        let tals = a_policy(6, 4, "Tal's own", Writers::Owner);
+        owned(&cx, vec![(custody(), 4, tals.clone())], vec![tals]);
+        cx.host().stand::<ownership::Ownership>().moved();
+        cx.run_until_parked();
+        assert!(cx.find(&format!("{opens}/head")).is_none(), "{opens}");
+        assert!(cx.find("forge-repo-policy/sheet").is_some());
+        assert!(cx.has_text("Only Tal"), "{:?}", cx.texts());
+        assert!(
+            cx.find("forge-repo-policy/relink").is_none(),
+            "nothing of Tal's is offered to change"
+        );
+    }
 }
 
 #[test]

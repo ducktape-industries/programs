@@ -8,6 +8,7 @@ use crate::member::Member;
 
 pub(crate) struct Draft {
     text: TextField,
+    opened: String,
     stands: Stands,
 }
 
@@ -58,7 +59,8 @@ impl Member {
         let status = self.status.ready().and_then(Option::as_ref);
         let text = status.map(|status| status.text.clone()).unwrap_or_default();
         self.draft = Some(Draft {
-            text: TextField::new(text),
+            text: TextField::new(text.clone()),
+            opened: text,
             stands: Stands::Typed,
         });
         cx.notify();
@@ -70,10 +72,13 @@ impl Member {
     }
 
     fn save_status(&mut self, cx: &mut Context<Self>) {
-        let draft = self.draft.as_ref();
-        let text = draft.map(|draft| draft.text.text().to_string());
-        if text.is_some() {
-            self.set_status(text, cx);
+        let Some(draft) = self.draft.as_ref() else {
+            return;
+        };
+        let text = draft.text.text().to_string();
+        match text == draft.opened {
+            true => self.cancel_status(cx),
+            false => self.set_status(Some(text), cx),
         }
     }
 

@@ -6,10 +6,10 @@ use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
 use abi::kernel;
 
 use crate::rules::{
-    self, OWNERS, adopted_now, create, edit, id_now, party_now, relink, retire, scope_now,
-    set_default, switch, transfer, writers_now,
+    self, OWNERS, adopted_now, create, edit, id_now, parties_now, party_now, relink, retire,
+    scope_now, set_default, switch, transfer, writers_now,
 };
-use crate::{Op, PROGRAM, Party, Query, Reply};
+use crate::{Op, PROGRAM, Query, Reply};
 
 pub struct Ownership;
 
@@ -53,11 +53,30 @@ impl Program for Ownership {
                 add,
                 remove,
             } => {
-                let now = |parties: Vec<Party>| -> Result<Vec<Party>, Error> {
-                    let now = parties.into_iter().map(|party| party_now(ctx, party));
-                    now.collect()
-                };
-                rules::amend(ctx, policy, name, now(add)?, now(remove)?)
+                let (add, remove) = (parties_now(ctx, add)?, parties_now(ctx, remove)?);
+                rules::amend(ctx, policy, name, &add, &remove)
+            }
+            Op::Regrant {
+                policy,
+                name,
+                to,
+                add,
+                remove,
+            } => {
+                let (add, remove) = (parties_now(ctx, add)?, parties_now(ctx, remove)?);
+                rules::regrant(ctx, policy, name, to, &add, &remove)
+            }
+            Op::AmendItem {
+                program,
+                key,
+                name,
+                add,
+                remove,
+                like,
+            } => {
+                let at = (id_now(ctx, &program)?, key);
+                let (add, remove) = (parties_now(ctx, add)?, parties_now(ctx, remove)?);
+                rules::amend_item(ctx, at, name, &add, &remove, like)
             }
             Op::Retire { policy } => retire(ctx, policy),
             Op::Switch { from, to } => switch(ctx, from, to),
@@ -84,7 +103,15 @@ impl Program for Ownership {
                 group,
                 name,
                 manager,
-            } => rules::edit_group(ctx, group, name, party_now(ctx, manager)?),
+            } => rules::amend_group(ctx, group, Some(name), Some(party_now(ctx, manager)?)),
+            Op::AmendGroup {
+                group,
+                name,
+                manager,
+            } => {
+                let manager = manager.map(|manager| party_now(ctx, manager)).transpose()?;
+                rules::amend_group(ctx, group, name, manager)
+            }
             Op::SetMembers { group, add, remove } => rules::set_members(ctx, group, add, remove),
             Op::CreateFor { owner, name, write } => {
                 let owner = party_now(ctx, owner)?;

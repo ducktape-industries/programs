@@ -1,6 +1,6 @@
-//! Who writes an item, set to what a person picked: one of its owner's live policies that says
-//! exactly that, else a new one named as the item, then a Relink, as steps of one `op.bulk`; and
-//! access's own list beside it while the roster binds the access role: who writes is the narrower.
+//! Who writes an item, set to what a person picked (one of its owner's live policies that says
+//! exactly that, else a new one named as the item) or changed by who comes and goes, as steps of one
+//! `op.bulk`; and access's own list beside it while the roster binds the access role.
 use ::program::{Ownership as List, Party as Listed};
 use ownership_contract::{Contract as Ownership, Party, PolicyId, Writers};
 use view::host::Error;
@@ -12,8 +12,28 @@ use crate::{Holdings, Item, holdings};
 pub fn same(holdings: &Holdings, write: &Writers) -> Option<PolicyId> {
     holdings
         .live()
-        .find(|policy| policy.write == *write && policy.switched_to.is_none())
+        .find(|policy| policy.write.lets_the_same(write) && policy.switched_to.is_none())
         .map(|policy| policy.id)
+}
+
+/// Who comes to write an item and who no longer does, for a change of its list as it stands.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Change {
+    pub come: Vec<Listed>,
+    pub gone: Vec<Listed>,
+}
+
+impl Change {
+    pub fn between(was: &[Listed], now: &[Listed]) -> Change {
+        let without = |some: &[Listed], other: &[Listed]| {
+            let only = some.iter().filter(|party| !other.contains(party));
+            only.cloned().collect()
+        };
+        Change {
+            come: without(now, was),
+            gone: without(was, now),
+        }
+    }
 }
 
 pub fn landed(answer: &Bulked) -> bool {
@@ -53,6 +73,89 @@ pub async fn link(
     let mut relinked = step::<Ownership>(&relink(0));
     relinked.fills.push(fill);
     Ok(vec![step::<Ownership>(&create), relinked])
+}
+
+/// What a person did to who writes an item: picked them whole, which takes the place of whoever is
+/// listed, or let parties in and took them off, which leaves the others as they are.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Act {
+    Pick(Writers),
+    Change(Change),
+}
+
+impl Act {
+    /// The steps that have it so for `item`, whose first runs as step `first` of the caller's bulk.
+    pub async fn steps(
+        self,
+        host: &Host,
+        item: Item,
+        owner: Party,
+        first: u32,
+    ) -> Result<Vec<BulkStep>, Error> {
+        match self {
+            Act::Pick(write) => link(host, item, owner, write, first).await,
+            Act::Change(change) => Ok(vec![amended(host, item, owner, &change).await?]),
+        }
+    }
+
+    /// The same of access's own list, while the roster binds the access role.
+    pub async fn access_step(
+        &self,
+        host: &Host,
+        program: &str,
+        key: &str,
+    ) -> Result<Option<BulkStep>, Error> {
+        match self {
+            Act::Pick(write) => access_step(host, program, key, write).await,
+            Act::Change(change) => access_amended(host, program, key, change).await,
+        }
+    }
+}
+
+// The step names the owner's policy that says so already, as it reads now, so no second one like it
+// is made.
+async fn amended(
+    host: &Host,
+    item: Item,
+    owner: Party,
+    change: &Change,
+) -> Result<BulkStep, Error> {
+    let governs = host.query(ownership_contract::ask::Effective {
+        program: item.program.clone(),
+        key: item.key.clone(),
+    });
+    let governs = governs.await?;
+    let held = holdings(host.clone(), owner).await?;
+    let parties = |listed: &[Listed]| -> Vec<Party> { listed.iter().map(party).collect() };
+    let (add, remove) = (parties(&change.come), parties(&change.gone));
+    let write = governs.map(|policy| policy.write.amended_for_item(&add, &remove));
+    let amend = ownership_contract::Op::AmendItem {
+        program: item.program,
+        key: item.key,
+        name: item.label,
+        add,
+        remove,
+        like: write.and_then(|write| same(&held, &write)),
+    };
+    Ok(step::<Ownership>(&amend))
+}
+
+async fn access_amended(
+    host: &Host,
+    program: &str,
+    key: &str,
+    change: &Change,
+) -> Result<Option<BulkStep>, Error> {
+    if !access_gates(host).await? {
+        return Ok(None);
+    }
+    let amend = access_contract::Op::Amend {
+        program: program.to_owned(),
+        key: key.to_owned(),
+        add: change.come.clone(),
+        remove: change.gone.clone(),
+    };
+    Ok(Some(step::<access_contract::Contract>(&amend)))
 }
 
 pub async fn access_gates(host: &Host) -> Result<bool, Error> {

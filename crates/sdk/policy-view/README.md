@@ -4,7 +4,8 @@ What a view shows of the `ownership` program's policies, written once for every
 view that links it (settings-view's Policies pane; chat-view's, files-view's, forge-view's
 and harness-view's "Who can edit" rows; members-view's policy pages). It links
 `ownership`, `identity` and `store`, `view` and `ducklink`; its writes are the item sheets' `Relink` and `Transfer`, and `link`'s
-`Create`, `Relink` and access `Set`, which it returns as steps of the caller's one `op.bulk`.
+`Create`, `Relink`, `AmendItem` and access `Set` and `Amend`, which it returns as steps of the
+caller's one `op.bulk`.
 
 - `KINDS`: every kind of owned item (`chat.channel`, `chat.message`,
   `forge.repo`, `forge.settings`, `forge.change`, `forge.review`, `harness.route`,
@@ -80,7 +81,12 @@ and harness-view's "Who can edit" rows; members-view's policy pages). It links
   of the caller's bulk. It sends nothing: the caller sends its whole act through
   `view::bulk::send`, so the act lands whole or not at all. `link::access_step` is
   access's own list as a step, while programs' `Roles` still binds the access
-  role, and none once it's unbound. `link::step` makes any program's op a step.
+  role, and none once it's unbound. A person let in or taken off is another act: sent as the
+  whole list it would undo what someone else changed since the list was read, so a caller holds
+  what was done as a `link::Act`: `Pick` for who may write picked whole, or `Change` for who comes
+  and who goes (`Change::between` the parties a form opened with and the ones it holds), whose
+  steps are one ownership `AmendItem` and access's `Amend`. `link::step` makes any program's op a
+  step.
   `link::list`/`link::writers` convert between access's lists and ownership's
   writers. files-view, forge-view and harness-view narrow who writes through it.
 

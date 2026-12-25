@@ -67,6 +67,54 @@ pub enum Writers {
     Listed(Vec<Party>),
 }
 
+impl Writers {
+    // These writers with `add` let in and `remove` taken out. Where anyone writes, anyone still does.
+    pub fn amended(self, add: &[Party], remove: &[Party]) -> Writers {
+        let listed = match self {
+            Writers::Anyone => return Writers::Anyone,
+            Writers::Owner if add.is_empty() => return Writers::Owner,
+            Writers::Owner => Vec::new(),
+            Writers::Listed(parties) => parties,
+        };
+        let stay = listed.into_iter().filter(|party| !remove.contains(party));
+        let mut parties: Vec<Party> = stay.collect();
+        for party in add {
+            if !parties.contains(party) {
+                parties.push(party.clone());
+            }
+        }
+        Writers::Listed(parties)
+    }
+
+    // The same for one item, whose last party taken out leaves its owner alone.
+    pub fn amended_for_item(self, add: &[Party], remove: &[Party]) -> Writers {
+        match self.amended(add, remove) {
+            Writers::Listed(parties) if parties.is_empty() => Writers::Owner,
+            write => write,
+        }
+    }
+
+    // Whether both let the same parties write, in whatever order each lists them.
+    pub fn lets_the_same(&self, other: &Writers) -> bool {
+        match (self, other) {
+            (Writers::Listed(one), Writers::Listed(other)) => {
+                let within =
+                    |some: &[Party], all: &[Party]| some.iter().all(|party| all.contains(party));
+                within(one, other) && within(other, one)
+            }
+            (one, other) => one == other,
+        }
+    }
+}
+
+// Who `Op::Regrant` lets write beside the owner; the parties themselves are its `add` and `remove`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub enum Reach {
+    Anyone,
+    Owner,
+    Listed,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Policy {
     pub id: PolicyId,
@@ -124,15 +172,15 @@ pub struct ScopeDefault {
 pub enum Op {
     #[tool_op(description = "Make a policy the sender owns: a name, and who besides the owner may write the items linked to it (Anyone, the Owner alone, or the Listed parties). Returns its id.", returns = PolicyId, example = crate::examples::create)]
     Create { name: String, write: Writers } = 1,
-    #[tool_op(description = "Rename a policy the sender owns and change who may write its items. A built-in policy (Open, Only me) never changes.", example = crate::examples::edit)]
+    #[tool_op(description = "Say a policy the sender owns whole: its name and who may write its items, in place of whatever either is now, so it undoes what someone else changed since you read it. Amend and Regrant send only what is to change. Refused for a policy whose items were switched to another one, which it names. A built-in policy (Open, Only me) never changes.", example = crate::examples::edit)]
     Edit {
         policy: PolicyId,
         name: String,
         write: Writers,
     },
-    #[tool_op(description = "Retire a policy the sender owns, not retired already, dropping every default of theirs that names it; its items stay under it. A built-in policy (Open, Only me) is never retired.", example = crate::examples::retire)]
+    #[tool_op(description = "Retire a policy the sender owns, dropping every default of theirs that names it; its items stay under it. One retired already stays so, and one whose items were switched to another is refused, naming that one. A built-in policy (Open, Only me) is never retired.", example = crate::examples::retire)]
     Retire { policy: PolicyId },
-    #[tool_op(description = "Retire policy from and let policy to govern its items from then on (they stay linked to from: Record and Linked still name from, Effective follows the switch): two different policies, both the sender's, to not retired, from not switched before and not a built-in (Open, Only me).", example = crate::examples::switch)]
+    #[tool_op(description = "Retire policy from and let policy to govern its items from then on (they stay linked to from: Record and Linked still name from, Effective follows the switch): two different policies, both the sender's, to not retired, from not switched to a third one before and not a built-in (Open, Only me). One switched to to already changes nothing.", example = crate::examples::switch)]
     Switch { from: PolicyId, to: PolicyId },
     #[tool_op(description = "Link an item the sender owns (program's owned key) to another of its owner's policies, not retired.", example = crate::examples::relink)]
     Relink {
@@ -140,7 +188,7 @@ pub enum Op {
         key: Vec<u8>,
         policy: PolicyId,
     },
-    #[tool_op(description = "Hand an item the sender owns (program's owned key) to another party that exists (an account, a program, a group or the validators' vote). It leaves its former owner's policy, which no longer lets anyone write it whatever they make of that policy later, and links to the new owner's as a new item of theirs would: their most specific default (SetDefault), else their built-in Only me.", example = crate::examples::transfer)]
+    #[tool_op(description = "Hand an item the sender owns (program's owned key) to another party that exists (an account, a program, a group or the validators' vote). It leaves its former owner's policy, which no longer lets anyone write it whatever they make of that policy later, and links to the new owner's as a new item of theirs would: their most specific default (SetDefault), else their built-in Only me. An item that is that party's already stays as it is.", example = crate::examples::transfer)]
     Transfer {
         program: ProgramId,
         key: Vec<u8>,
@@ -165,7 +213,7 @@ pub enum Op {
         manager: Party,
         members: Vec<AccountNumber>,
     },
-    #[tool_op(description = "Rename a group and hand it to a manager that exists (an account, a group or the validators' vote). Its manager, or the vote.", example = crate::examples::edit_group)]
+    #[tool_op(description = "Say a group whole: its name and its manager, one that exists (an account, a group or the validators' vote), in place of whatever either is now. AmendGroup changes one and leaves the other. Its manager, or the vote.", example = crate::examples::edit_group)]
     EditGroup {
         group: GroupId,
         name: String,
@@ -200,12 +248,35 @@ pub enum Op {
         description = "The next page of what ownership's rows from earlier builds need. An upgrade starts it and ownership books each next page itself, so nobody has to send it; sent while a page is booked, it moves one more. Writes nothing once every move is done. Anyone."
     )]
     CarryOn,
-    #[tool_op(description = "Change a policy the sender owns by what is to change: its name where one is given, the parties to add to the ones it lists and the ones to remove. Everyone else it lists stays as they are now, so nothing you read earlier is sent back. A party listed already, or gone already, changes nothing; one in both add and remove stays. A policy that lets its Owner alone write comes to list what is added. One that lets Anyone write lets every party write already and goes on doing so: Edit narrows it. A built-in policy (Open, Only me) never changes.", example = crate::examples::amend)]
+    #[tool_op(description = "Change a policy the sender owns by what is to change: its name where one is given, the parties to add to the ones it lists and the ones to remove. Everyone else it lists stays as they are now, so nothing you read earlier is sent back. A party listed already, or gone already, changes nothing; one in both add and remove stays. A policy that lets its Owner alone write comes to list what is added. One that lets Anyone write lets every party write already and goes on doing so: Regrant narrows it. Refused for a policy whose items were switched to another one, which it names. A built-in policy (Open, Only me) never changes.", example = crate::examples::amend)]
     Amend {
         policy: PolicyId,
         name: Option<String>,
         add: Vec<Party>,
         remove: Vec<Party>,
+    },
+    #[tool_op(description = "Pick anew who may write the items of a policy the sender owns: Anyone, the Owner alone, or the Listed parties, which are the ones it lists now (none where it listed nobody), less remove, plus add. Its name changes only where one is given. Two who narrow one policy to a list at once both have their parties on it. Refused for a policy whose items were switched to another one, which it names. A built-in policy (Open, Only me) never changes.", example = crate::examples::regrant)]
+    Regrant {
+        policy: PolicyId,
+        name: Option<String>,
+        to: Reach,
+        add: Vec<Party>,
+        remove: Vec<Party>,
+    },
+    #[tool_op(description = "Rename a group, hand it to a manager that exists (an account, a group or the validators' vote), or both: what is null stays as it is now. Its manager, or the vote.", example = crate::examples::amend_group)]
+    AmendGroup {
+        group: GroupId,
+        name: Option<String>,
+        manager: Option<Party>,
+    },
+    #[tool_op(description = "Let parties write one item the sender owns (program's owned key), or stop letting them, without touching the other items on its policy: whoever its policy lists now, less remove, plus add. The item links to like where that is a policy of its owner's that says exactly this now and is not retired, and otherwise to a new policy of its owner's called name. With nobody left on the list its owner alone writes it. An item anyone writes stays so: link it to a narrower policy (Relink). Where nothing changes, nothing is made.", example = crate::examples::amend_item)]
+    AmendItem {
+        program: ProgramId,
+        key: Vec<u8>,
+        name: String,
+        add: Vec<Party>,
+        remove: Vec<Party>,
+        like: Option<PolicyId>,
     },
 }
 
@@ -456,6 +527,9 @@ fn op_variants_only_append() {
             "NameOwners",
             "CarryOn",
             "Amend",
+            "Regrant",
+            "AmendGroup",
+            "AmendItem",
         ]
     );
 }

@@ -156,7 +156,9 @@ comment anchors remain separate from the document body.
   read to have none, `may_edit_change`);
   for one with none, the rule from before policies (the owner and access's
   writers, the owner, the author). An author closes their own change, as forge
-  lets them. The access list itself (Grant, Revoke) stays its owner's to set.
+  lets them. The access list itself (Grant, Revoke) stays its owner's to set, and each press sends
+  who comes or who goes (policy-view `link::Act`), so two devices that change it at once both
+  stand. A number typed to grant stays in its field until its account writes.
 
 ## Follows
 `HostSession` and `HostRoute`. Every question on screen stands on the node, so an answer lands

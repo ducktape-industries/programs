@@ -204,7 +204,7 @@ fn what_changed_elsewhere_while_a_policy_is_edited_is_not_written_back() {
 }
 
 #[test]
-fn a_save_writes_the_whole_policy_only_where_who_may_write_was_picked_anew() {
+fn who_may_write_picked_anew_is_sent_without_the_name_or_the_people_the_sheet_read() {
     let mut cx = editing();
     click(&mut cx, "settings/policies/edit/submit");
     assert!(cx.find("settings/policies/sheet").is_none());
@@ -212,12 +212,53 @@ fn a_save_writes_the_whole_policy_only_where_who_may_write_was_picked_anew() {
     edit(&mut cx);
     click(&mut cx, "settings/policies/edit/write/anyone");
     click(&mut cx, "settings/policies/edit/submit");
-    let opened = ownership::Op::Edit {
+    let opened = ownership::Op::Regrant {
         policy: 2,
-        name: "Team".into(),
-        write: Writers::Anyone,
+        name: None,
+        to: ownership::Reach::Anyone,
+        add: Vec::new(),
+        remove: Vec::new(),
     };
     assert_eq!(sent(&cx), [opened]);
+}
+
+#[test]
+fn a_policy_narrowed_to_people_sends_whom_this_sheet_added_and_not_the_name_it_read() {
+    let mut cx = policies();
+    team_is(&cx, "Team", Writers::Anyone);
+    cx.host().stand::<Ownership>().moved();
+    cx.run_until_parked();
+    edit(&mut cx);
+    click(&mut cx, "settings/policies/edit/write/specific");
+    cx.simulate_input("settings/policies/edit/person", "#9");
+    click(&mut cx, "settings/policies/edit/people/add");
+    team_is(&cx, "Crew", Writers::Anyone);
+    cx.host().stand::<Ownership>().moved();
+    cx.run_until_parked();
+    click(&mut cx, "settings/policies/edit/submit");
+    let narrowed = ownership::Op::Regrant {
+        policy: 2,
+        name: None,
+        to: ownership::Reach::Listed,
+        add: vec![Party::Account(9)],
+        remove: Vec::new(),
+    };
+    assert_eq!(sent(&cx), [narrowed]);
+}
+
+#[test]
+fn an_edit_refused_since_its_items_went_elsewhere_keeps_its_words_beside_the_reason() {
+    let mut cx = editing();
+    let went = "policy Team (#2) handed its items to Crew (#4), which says who may write them now";
+    cx.host().refuse::<Submit<Ownership>>("wrong_state", went);
+    cx.simulate_input("settings/policies/edit/name", "Friends");
+    click(&mut cx, "settings/policies/edit/submit");
+    let told = format!("That didn’t go through: {went}");
+    assert!(cx.has_text(&told), "{:?}", cx.texts());
+    assert_eq!(
+        cx.field_text("settings/policies/edit/name").as_deref(),
+        Some("Friends")
+    );
 }
 
 #[test]

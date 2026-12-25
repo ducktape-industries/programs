@@ -219,13 +219,13 @@ pub enum Op {
         to: To,
         why: For,
     } = 10,
-    #[tool_op(description = "The secret's owner admits one ask, once: the op their approvals choice sends, which settles that choice.", example = crate::examples::approve)]
+    #[tool_op(description = "The secret's owner admits one ask that waits: the op their approvals choice sends, which settles that choice. One approved already stays as it is; one declined is refused, since its asker reads that it was.", example = crate::examples::approve)]
     Approve { id: u64 } = 11,
-    #[tool_op(description = "The secret's owner declines one ask, in any state: its asker then closes it. Declining a waiting ask settles its approvals choice.", example = crate::examples::decline)]
+    #[tool_op(description = "The secret's owner declines one ask that waits, which settles its approvals choice: its asker then closes it. One declined already stays as it is; one approved is refused, so a late no from another device never undoes a yes. Close takes an approval back.", example = crate::examples::decline)]
     Decline { id: u64 } = 12,
     #[tool_op(description = "The node holding the value answers an admitted delivery with the value sealed to the device. Signed by that node alone.", example = crate::examples::answer)]
     Answer { id: u64, sealed: Vec<u8> } = 13,
-    #[tool_op(description = "Take an ask away: the key that asked closes its own once it took the answer or stopped asking, and the secret's owner closes any ask for it, such as one of a device that is gone.", example = crate::examples::close)]
+    #[tool_op(description = "Take an ask away: the key that asked closes its own once it took the answer or stopped asking, and the secret's owner closes any ask for it, such as one of a device that is gone. One closed already stays gone.", example = crate::examples::close)]
     Close { id: u64 } = 14,
     #[tool_op(description = "Register secrets' label hook with conversations, so an ask waiting for its owner reaches them as a notice that opens it, and open the halo lane one vault hands its values to the next on (`<secrets>/vault`) unless halo lists it already. Anyone. secrets does both as a network founds or adds it, and a node that places secrets sends this as it loads where halo lists no such lane.", example = crate::examples::register)]
     Register = 15,

@@ -894,7 +894,10 @@ harness; not its configuration file, which harness-view proposes at
 the guard to a policy of theirs with those writers (`write`:
 its owner alone, its owner and the accounts and programs listed, or anyone, and none
 clears it); where a program fills the access role it sets the path's list there too
-(`access_contract::Op::Set`), since that program judges the write as well. A call whose thread closed, or whose agent no longer runs here (its script
+(`access_contract::Op::Set`), since that program judges the write as well.
+`files_set_list { path, add, remove }` changes the list that stands (ownership `AmendItem`, access
+`Amend`): an agent that adds one party sends that party alone, so it puts back no one another
+writer took off since it read the list. A path with no list of its own is refused. A call whose thread closed, or whose agent no longer runs here (its script
 was taken back, or it is not active), does not run. `files_history`, `files_list` and
 `files_find` each answer one page: `limit` (at least 1) chooses its number of snapshots
 or entries, 20 when omitted or null, and `cursor` takes the previous answer's `next` to

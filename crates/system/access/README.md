@@ -11,9 +11,11 @@ need, asks this program `access::Ask::Check { program, actor, needs }` (the kern
 which reaches `Program::kernel`; it is no `Op` of this program's). A
 program keeps its owners itself and answers a key's owner and default list from what it
 stores (`Program::resource`: `Resource { owner, default }`); this program keeps only the
-lists set on keys (`LISTS`): `Op::Set { program, key, list }`, by the key's owner or the
-program itself, and `Op::Move { program, from, to }`, by the program alone, when a path
-is renamed. Every program an op or query names, and each program a list or an actor names, is
+lists set on keys (`LISTS`): `Op::Amend { program, key, add, remove }`, which says who comes and
+who goes and changes the list as it stands, so two who change one key at once both stand;
+`Op::Set { program, key, list }`, which says the whole list in place of whatever stands (both by
+the key's owner or the program itself); and `Op::Move { program, from, to }`, by the program
+alone, when a path is renamed. Every program an op or query names, and each program a list or an actor names, is
 read as the id it runs under now (the programs role's renames), so an id a rename moved away
 from reaches the same lists. A write is allowed by the nearest list at or above the key (its
 `/`-separated ancestors, the key first), else that key's default, else anyone; a delete

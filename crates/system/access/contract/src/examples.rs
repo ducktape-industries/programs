@@ -18,6 +18,15 @@ pub(crate) fn set() -> Op {
     }
 }
 
+pub(crate) fn amend() -> Op {
+    Op::Amend {
+        program: files(),
+        key: PATH.into(),
+        add: vec![Party::Account(56)],
+        remove: vec![Party::Account(17)],
+    }
+}
+
 pub(crate) fn moved() -> Op {
     Op::Move {
         program: files(),

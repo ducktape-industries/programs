@@ -10,7 +10,9 @@ whole (`Get`), and a revoked one is in none of the lists.
 The selected profile shows custom status separately from bio and names the
 setter. Edit status, Save status, Clear status and Cancel use the same model on
 desktop and touch screens. Identity remains the authority for profile edits;
-a refused write keeps the draft and shows the refusal beside it. A write belongs
+a refused write keeps the draft and shows the refusal beside it, and Save on a
+field nobody typed in sends nothing, so it never puts back a status set elsewhere
+since the field opened. A write belongs
 to the account it is about: one still under way when another account is chosen
 ends on its own account's page, where its draft and its refusal stand when that
 account is chosen again. A draft is gone once another account reads, and waits while

@@ -22,8 +22,9 @@ whose form is gone lands nowhere, and an op is offered again only once it is kno
 
 An edit sends what it changed and never the list it started from, so what changed elsewhere meanwhile
 stands: whom an agent answers by identity's `AnswerParty`, a picture by `SetAvatar`, a policy's name
-and people by ownership's `Amend`. `SetOwnership` and `Edit` go only where who may was picked anew:
-Only me, Anyone, or people in place of either. An open policy sheet holds what the reader added, took
+and people by ownership's `Amend`. Where who may was picked anew (Only me, Anyone, or people in place
+of either) an agent sends `SetOwnership`, and a policy `Regrant`, which carries the pick and whom the
+sheet added, never the name it read. An open policy sheet holds what the reader added, took
 off and typed; the rest of it is drawn from the policy as it stands. A policy's save holds its sheet
 until it is answered, and the sheet waits in its section where the reader left it.
 

@@ -5,7 +5,7 @@ once per run that wrote owned keys (the kernel's `ownership::Ask::Guard`, which 
 `Program::kernel`, never an `Op`); it records each new
 key's owner and the policy its owner's defaults choose, and admits a change or delete
 only where the key's policy admits the actor. Its owners' ops: `Create`, `CreateFor`, `Edit`,
-`Amend`, `Retire`, `Switch`, `Relink`, `Transfer`, `SetDefault`; and, one-time,
+`Amend`, `Regrant`, `Retire`, `Switch`, `Relink`, `AmendItem`, `Transfer`, `SetDefault`; and, one-time,
 `Adopt`, which a program sends to record owners for the owned rows it kept before the
 guard (its `AdoptOwners`), each on the policy matching what the access program enforces
 for it today; and `Offer`, `Withdraw` and `Take`, by which a program hands the records of its
@@ -21,18 +21,36 @@ from a table. A program that moves such a row keeps its records under the key th
 
 ## Changing a policy
 
-`Edit` writes a policy whole: its name and everyone who may write. A list sent whole was read
-earlier, so it lets back in whoever was taken away since. `Amend { policy, name, add, remove }`
-says only what is to change and ownership changes the policy as it stands: what the app sends when
-a person adds or removes someone. `Edit` is for a choice that needs no list read before: who may
-write is to be anyone, the owner alone, or exactly these.
+Two people, or one person on two devices, change the same policy from what each read a moment
+before. What both changed stands, because an op says only what is to change and ownership changes
+the policy as it stands:
+
+- `Amend { policy, name, add, remove }` adds and removes parties and renames.
+- `Regrant { policy, name, to, add, remove }` picks anew who may write: anyone, the owner alone, or
+  the parties listed, which are those it lists now, less `remove`, plus `add`. Two who narrow an
+  open policy at once both have their person on it.
+- `AmendItem { program, key, name, add, remove, like }` lets a party write one item, or stops
+  letting them, and leaves every other item on its policy as it is: the item links to `like` where
+  that policy of its owner's still says exactly what the item is to say, else to a new one called
+  `name`. A sender names the policy it saw say so (policy-view `link::Act`); one that changed
+  or was retired since is passed over.
+
+`Edit` writes a policy whole, its name and everyone who may write, and a list sent whole was read
+earlier, so it lets back in whoever was taken away since. It is for a sender that means to say all
+of it.
+
+A change that is already so applies and writes nothing, no revision either: the same change again,
+`Retire` of a policy retired already, the same `Switch`, `Relink` to the policy an item is on,
+`Transfer` to the one who owns it. A change to a policy whose items were switched to another would
+reach none of them, so it is refused naming that one, as is retiring it. A retired policy still
+governs the items on it and still takes a change.
 
 ## Handing an item over
 
 An item links to a policy of its owner's. `Transfer { program, key, to }` changes the owner, so it
 moves the item to the new owner's policy in the same op: the one a new item of theirs gets, by
 their most specific default (`SetDefault`), else their Only me. The former owner's policy no longer
-lets anyone write it, and no `Edit`, `Amend` or `Switch` of that policy reaches it: they, and whoever they
+lets anyone write it, and no `Edit`, `Amend`, `Regrant` or `Switch` of that policy reaches it: they, and whoever they
 had let in, write it only where the new owner's policy lists them. The new owner links it to
 another policy of theirs with `Relink`.
 
@@ -75,8 +93,9 @@ write.
   acts for it: writes the rows it owns, edits, relinks and transfers them and its policies, and
   writes what a policy listing the group lets it write. `CreateGroup { name, manager, members }`
   makes one (the sender acts as the manager; each member exists) and returns its id;
-  `SetMembers` adds and removes accounts and `EditGroup` renames it or hands it to another
-  manager, both by the manager. A manager is an account, another group (any of its accounts
+  `SetMembers` adds and removes accounts, `AmendGroup` renames it, hands it to another manager,
+  or both, and `EditGroup` says its name and manager whole, each by the manager. What a group is
+  already writes nothing. A manager is an account, another group (any of its accounts
   manages) or the vote. Queries: `Group`, `Members` (a page), `InGroup`.
 - **Vote** (`Party::Vote`): the validators' vote, sent as a valset `Motion::Role` for the
   ownership role. It acts as every party in these ops: it manages any group, edits any policy
@@ -101,8 +120,8 @@ refusal naming the vote.
 ## Revisions
 
 One network-wide edit sequence stamps each policy write (`Create`, `CreateFor`, `Edit`, `Amend`,
-`Retire`, `Switch`, a migration) and each group write (`CreateGroup`, `EditGroup`, `SetMembers`) with its
-next number. `Revision { policy }` answers the largest stamp on the policy, on each policy its
+`Regrant`, `AmendItem` where it makes one, `Retire`, `Switch`, a migration) and each group write
+(`CreateGroup`, `EditGroup`, `AmendGroup`, `SetMembers`) with its next number. `Revision { policy }` answers the largest stamp on the policy, on each policy its
 switches lead to, and on each group those name as owner or writer. A program that keeps the
 revision it last acted at (files, for a folder's read policy) sees any change of who that policy
 names by one query. Rows written before the sequence read stamp 0.

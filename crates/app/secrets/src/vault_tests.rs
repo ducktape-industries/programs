@@ -8,6 +8,8 @@ use halo_contract::Placement;
 use crate::state::{ASK_KEY, ASKS, ASKS_OF_SECRET, HELD_VALUE, NEXT_ASK, OPEN_NOTED, STORED_VALUE};
 use crate::*;
 
+mod two_writers;
+
 const ORTHORY: u64 = 15;
 const CHIEF: u64 = 17;
 const STRANGER: u64 = 99;

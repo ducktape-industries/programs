@@ -319,6 +319,21 @@
               22,
               "Amend",
               "Op__Amend"
+            ],
+            [
+              23,
+              "Regrant",
+              "Op__Regrant"
+            ],
+            [
+              24,
+              "AmendGroup",
+              "Op__AmendGroup"
+            ],
+            [
+              25,
+              "AmendItem",
+              "Op__AmendItem"
             ]
           ]
         }
@@ -360,6 +375,64 @@
               [
                 "remove",
                 "Vec<Party>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__AmendGroup",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "group",
+                "u64"
+              ],
+              [
+                "name",
+                "Option<String>"
+              ],
+              [
+                "manager",
+                "Option<Party>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__AmendItem",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "key",
+                "Vec<u8>"
+              ],
+              [
+                "name",
+                "String"
+              ],
+              [
+                "add",
+                "Vec<Party>"
+              ],
+              [
+                "remove",
+                "Vec<Party>"
+              ],
+              [
+                "like",
+                "Option<u64>"
               ]
             ]
           }
@@ -562,6 +635,37 @@
               [
                 "to",
                 "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Regrant",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "policy",
+                "u64"
+              ],
+              [
+                "name",
+                "Option<String>"
+              ],
+              [
+                "to",
+                "Reach"
+              ],
+              [
+                "add",
+                "Vec<Party>"
+              ],
+              [
+                "remove",
+                "Vec<Party>"
               ]
             ]
           }
@@ -814,6 +918,26 @@
               1,
               "Some",
               "Group"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Party>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Party"
             ]
           ]
         }
@@ -1514,6 +1638,55 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Reach",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Anyone",
+              "Reach__Anyone"
+            ],
+            [
+              1,
+              "Owner",
+              "Reach__Owner"
+            ],
+            [
+              2,
+              "Listed",
+              "Reach__Listed"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Reach__Anyone",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Reach__Listed",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Reach__Owner",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],

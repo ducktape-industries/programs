@@ -101,6 +101,8 @@ pub(super) fn all() -> Vec<(&'static str, Vec<Value>)> {
                 json!({ "path": "/shared/jobs", "write": { "who": "anyone" } }),
                 json!({ "path": "/shared/jobs", "write": { "who": "listed", "accounts": [], "programs": [] } }),
                 json!({ "path": "/shared/jobs", "write": null }),
+                json!({ "path": "/shared/jobs", "add": { "accounts": [17], "programs": ["ducktape-industries/compute"] }, "remove": { "accounts": [56] } }),
+                json!({ "path": "/shared/jobs", "write": null, "add": null, "remove": { "accounts": [], "programs": [] } }),
             ],
         ),
         (

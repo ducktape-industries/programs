@@ -87,7 +87,17 @@ pub(crate) fn note_open_page(ctx: &ExecCtx, limit: u64) -> Result<bool, Error> {
 }
 
 pub(crate) fn asked(ctx: &QueryCtx, id: u64) -> Result<AskRow, Error> {
-    ask_row(ctx, id)?.ok_or_else(|| not_found(format!("no ask {id}")))
+    match ask_row(ctx, id)? {
+        Some(row) => Ok(row),
+        None if was_made(ctx, id)? => Err(not_found(format!(
+            "ask {id} is gone: it was closed, or its secret was removed"
+        ))),
+        None => Err(not_found(format!("no ask {id}"))),
+    }
+}
+
+fn was_made(ctx: &QueryCtx, id: u64) -> Result<bool, Error> {
+    Ok(NEXT_ASK.get(ctx)?.is_some_and(|next| id < next))
 }
 
 pub(crate) fn ask(ctx: &ExecCtx, name: Name, to: To, why: For) -> Result<(), Error> {
@@ -142,8 +152,7 @@ pub(crate) fn approve(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
             put_ask(ctx, id, &row)?;
             chosen::settle(ctx, id, &waited, true)
         }
-        AskState::Admitted => Ok(()),
-        AskState::Answered { .. } => Err(invalid(format!("ask {id} is already answered"))),
+        AskState::Admitted | AskState::Answered { .. } => Ok(()),
         AskState::Declined => Err(invalid(format!("ask {id} is already declined"))),
         AskState::Failed { why } => Err(invalid(format!("ask {id} already failed: {why}"))),
     }
@@ -151,14 +160,19 @@ pub(crate) fn approve(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
 
 pub(crate) fn decline(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
     let waited = owners(ctx, id)?;
-    let row = AskRow {
-        state: AskState::Declined,
-        ..waited.clone()
-    };
-    put_ask(ctx, id, &row)?;
-    match chosen::waiting(&waited.state) {
-        true => chosen::settle(ctx, id, &waited, false),
-        false => Ok(()),
+    match waited.state {
+        AskState::WaitingOwner | AskState::WaitingValue => {
+            let row = AskRow {
+                state: AskState::Declined,
+                ..waited.clone()
+            };
+            put_ask(ctx, id, &row)?;
+            chosen::settle(ctx, id, &waited, false)
+        }
+        AskState::Declined => Ok(()),
+        AskState::Admitted | AskState::Answered { .. } | AskState::Failed { .. } => Err(invalid(
+            format!("ask {id} was approved already: closing it takes the approval back"),
+        )),
     }
 }
 
@@ -193,6 +207,10 @@ pub(crate) fn unanswerable(ctx: &ExecCtx, id: u64, why: String) -> Result<(), Er
 }
 
 pub(crate) fn close(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
+    let gone = ask_row(ctx, id)?.is_none() && was_made(ctx, id)?;
+    if gone {
+        return Ok(());
+    }
     let row = asked(ctx, id)?;
     let asker = ctx.env().signer().is_ok_and(|key| key == row.key);
     let owner = ctx.sender_account().is_ok_and(|sender| sender == row.owner);

@@ -1,7 +1,7 @@
 //! A working value of each ownership op and query, as `#[tool_op]` and `#[tool_query]` name
 //! them: what an agent edits rather than build one from the schema.
 
-use crate::{Adopted, Op, PageRequest, Party, Query, Rows, Rule, Scope, Writers};
+use crate::{Adopted, Op, PageRequest, Party, Query, Reach, Rows, Rule, Scope, Writers};
 
 const GROUP: u64 = 1;
 
@@ -40,6 +40,27 @@ pub(crate) fn amend() -> Op {
         name: None,
         add: vec![Party::Account(56)],
         remove: vec![Party::Account(17)],
+    }
+}
+
+pub(crate) fn regrant() -> Op {
+    Op::Regrant {
+        policy: POLICY,
+        name: None,
+        to: Reach::Listed,
+        add: vec![Party::Account(56)],
+        remove: Vec::new(),
+    }
+}
+
+pub(crate) fn amend_item() -> Op {
+    Op::AmendItem {
+        program: files(),
+        key: key(),
+        name: "notes.md".into(),
+        add: vec![Party::Account(56)],
+        remove: vec![Party::Account(17)],
+        like: None,
     }
 }
 
@@ -118,6 +139,14 @@ pub(crate) fn edit_group() -> Op {
         group: GROUP,
         name: "owners".into(),
         manager: Party::Group(GROUP),
+    }
+}
+
+pub(crate) fn amend_group() -> Op {
+    Op::AmendGroup {
+        group: GROUP,
+        name: Some("owners".into()),
+        manager: None,
     }
 }
 

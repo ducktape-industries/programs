@@ -16,7 +16,7 @@ use store::{Indexed, Item, Map, PageRequest, PageResponse, PageRows, Renamed, Se
 use crate::{
     Adopted, DEFAULTS, GROUP_STAMPS, GROUPS, Group, GroupId, KeyEvent, LINKED, Linked, MEMBERS,
     ONLY_ME, ONLY_ME_POLICIES, OPEN, OPEN_POLICY, OWNED, POLICIES, POLICY_STAMPS, Party, Policy,
-    PolicyId, RECORDS, Record, Rule, Scope, ScopeDefault, Writers,
+    PolicyId, RECORDS, Reach, Record, Rule, Scope, ScopeDefault, Writers,
 };
 
 pub(crate) const NEXT: Item<PolicyId> = Item::new("next");
@@ -351,59 +351,87 @@ pub(crate) fn create(ctx: &ExecCtx, name: String, write: Writers) -> Result<(), 
     Ok(())
 }
 
-pub(crate) fn edit(ctx: &ExecCtx, id: PolicyId, name: String, write: Writers) -> Result<(), Error> {
+// A policy the sender may change, refused once its items were switched to another: a change to it
+// would reach none of them.
+fn governing(ctx: &ExecCtx, id: PolicyId) -> Result<Policy, Error> {
     let policy = changeable(ctx, id, &me(ctx)?)?;
-    keep_policy(
-        ctx,
-        &Policy {
-            name,
-            write,
-            ..policy
-        },
-    )?;
-    Ok(())
+    match policy.switched_to {
+        Some(to) => Err(switched(&policy, &effective(ctx, to)?)),
+        None => Ok(policy),
+    }
+}
+
+fn switched(from: &Policy, governs: &Policy) -> Error {
+    wrong_state(format!(
+        "policy {} (#{}) handed its items to {} (#{}), which says who may write them now",
+        from.name, from.id, governs.name, governs.id
+    ))
+}
+
+fn policy_changed(ctx: &ExecCtx, was: &Policy, now: Policy) -> Result<(), Error> {
+    if *was == now {
+        return Ok(());
+    }
+    keep_policy(ctx, &now)
+}
+
+pub(crate) fn edit(ctx: &ExecCtx, id: PolicyId, name: String, write: Writers) -> Result<(), Error> {
+    let policy = governing(ctx, id)?;
+    let edited = Policy {
+        name,
+        write,
+        ..policy.clone()
+    };
+    policy_changed(ctx, &policy, edited)
 }
 
 pub(crate) fn amend(
     ctx: &ExecCtx,
     id: PolicyId,
     name: Option<String>,
-    add: Vec<Party>,
-    remove: Vec<Party>,
+    add: &[Party],
+    remove: &[Party],
 ) -> Result<(), Error> {
-    let policy = changeable(ctx, id, &me(ctx)?)?;
-    let write = match policy.write {
-        Writers::Anyone => Writers::Anyone,
-        Writers::Owner if add.is_empty() => Writers::Owner,
-        Writers::Owner => Writers::Listed(with(Vec::new(), add)),
-        Writers::Listed(mut parties) => {
-            parties.retain(|party| !remove.contains(party));
-            Writers::Listed(with(parties, add))
-        }
+    let policy = governing(ctx, id)?;
+    let amended = Policy {
+        name: name.unwrap_or_else(|| policy.name.clone()),
+        write: policy.write.clone().amended(add, remove),
+        ..policy.clone()
     };
-    keep_policy(
-        ctx,
-        &Policy {
-            name: name.unwrap_or(policy.name),
-            write,
-            ..policy
-        },
-    )
+    policy_changed(ctx, &policy, amended)
 }
 
-fn with(mut parties: Vec<Party>, add: Vec<Party>) -> Vec<Party> {
-    for party in add {
-        if !parties.contains(&party) {
-            parties.push(party);
+pub(crate) fn regrant(
+    ctx: &ExecCtx,
+    id: PolicyId,
+    name: Option<String>,
+    to: Reach,
+    add: &[Party],
+    remove: &[Party],
+) -> Result<(), Error> {
+    let policy = governing(ctx, id)?;
+    let write = match (to, &policy.write) {
+        (Reach::Anyone, _) => Writers::Anyone,
+        (Reach::Owner, _) => Writers::Owner,
+        (Reach::Listed, Writers::Listed(parties)) => {
+            Writers::Listed(parties.clone()).amended(add, remove)
         }
-    }
-    parties
+        (Reach::Listed, Writers::Anyone | Writers::Owner) => {
+            Writers::Listed(Vec::new()).amended(add, remove)
+        }
+    };
+    let regranted = Policy {
+        name: name.unwrap_or_else(|| policy.name.clone()),
+        write,
+        ..policy.clone()
+    };
+    policy_changed(ctx, &policy, regranted)
 }
 
 pub(crate) fn retire(ctx: &ExecCtx, id: PolicyId) -> Result<(), Error> {
-    let policy = changeable(ctx, id, &me(ctx)?)?;
+    let policy = governing(ctx, id)?;
     if policy.retired {
-        return Err(wrong_state(format!("#{id} is retired already")));
+        return Ok(());
     }
     retired(ctx, policy, None)
 }
@@ -415,9 +443,11 @@ pub(crate) fn switch(ctx: &ExecCtx, from: PolicyId, to: PolicyId) -> Result<(), 
     let me = me(ctx)?;
     let policy = changeable(ctx, from, &me)?;
     if let Some(already) = policy.switched_to {
-        return Err(wrong_state(format!(
-            "#{from}'s items were switched to #{already}"
-        )));
+        let governs = effective(ctx, already)?;
+        return match [already, governs.id].contains(&to) {
+            true => Ok(()),
+            false => Err(switched(&policy, &governs)),
+        };
     }
     let target = mine(ctx, to, &me)?;
     if target.retired {
@@ -468,12 +498,14 @@ pub(crate) fn party_now(ctx: &QueryCtx, party: Party) -> Result<Party, Error> {
     }
 }
 
+pub(crate) fn parties_now(ctx: &QueryCtx, parties: Vec<Party>) -> Result<Vec<Party>, Error> {
+    let now = parties.into_iter().map(|party| party_now(ctx, party));
+    now.collect()
+}
+
 pub(crate) fn writers_now(ctx: &QueryCtx, write: Writers) -> Result<Writers, Error> {
     match write {
-        Writers::Listed(parties) => {
-            let now = parties.into_iter().map(|party| party_now(ctx, party));
-            Ok(Writers::Listed(now.collect::<Result<_, _>>()?))
-        }
+        Writers::Listed(parties) => Ok(Writers::Listed(parties_now(ctx, parties)?)),
         Writers::Anyone | Writers::Owner => Ok(write),
     }
 }
@@ -562,6 +594,9 @@ pub(crate) fn relink(
     id: PolicyId,
 ) -> Result<(), Error> {
     let record = owned_record(ctx, &program, &key, &me(ctx)?)?;
+    if record.policy == id {
+        return Ok(());
+    }
     let policy = policy(ctx, id)?;
     if policy.owner != record.owner {
         return Err(invalid(format!(
@@ -572,12 +607,55 @@ pub(crate) fn relink(
     if policy.retired {
         return Err(wrong_state(format!("#{id} is retired")));
     }
-    let relinked = Record {
-        policy: id,
+    record_linked(ctx, (program, key), &record, id);
+    Ok(())
+}
+
+fn record_linked(ctx: &ExecCtx, at: At, record: &Record, policy: PolicyId) {
+    let linked = Record {
+        policy,
         ..record.clone()
     };
-    record_replaced(ctx, (program, key), &record, &relinked);
+    record_replaced(ctx, at, record, &linked);
+}
+
+pub(crate) fn amend_item(
+    ctx: &ExecCtx,
+    at: At,
+    name: String,
+    add: &[Party],
+    remove: &[Party],
+    like: Option<PolicyId>,
+) -> Result<(), Error> {
+    let record = owned_record(ctx, &at.0, &at.1, &me(ctx)?)?;
+    let governs = effective(ctx, record.policy)?;
+    let write = governs.write.clone().amended_for_item(add, remove);
+    if write == governs.write {
+        return Ok(());
+    }
+    let policy = match says(ctx, like, &record.owner, &write)? {
+        Some(id) => id,
+        None => made(ctx, &record.owner, name, write)?,
+    };
+    record_linked(ctx, at, &record, policy);
     Ok(())
+}
+
+// `like`, where an item of `owner`'s may link to it and it lets exactly `write` write now.
+fn says(
+    ctx: &QueryCtx,
+    like: Option<PolicyId>,
+    owner: &Party,
+    write: &Writers,
+) -> Result<Option<PolicyId>, Error> {
+    let Some(id) = like else {
+        return Ok(None);
+    };
+    let read = policy_of(ctx, id)?;
+    let fits = |policy: &Policy| {
+        policy.owner == *owner && !policy.retired && policy.write.lets_the_same(write)
+    };
+    Ok(read.filter(fits).map(|policy| policy.id))
 }
 
 fn record_replaced(ctx: &ExecCtx, at: At, was: &Record, now: &Record) {
@@ -592,6 +670,10 @@ pub(crate) fn transfer(
     key: Vec<u8>,
     to: Party,
 ) -> Result<(), Error> {
+    let at = (program.clone(), key.clone());
+    if kept_at(ctx, &at)?.is_some_and(|record| record.owner == to) {
+        return Ok(());
+    }
     let record = owned_record(ctx, &program, &key, &me(ctx)?)?;
     if !exists(ctx, &to)? {
         return Err(not_found(format!("there is no {to}")));
@@ -980,26 +1062,26 @@ fn managed(ctx: &ExecCtx, id: GroupId, me: &Party) -> Result<Group, Error> {
     Ok(group)
 }
 
-pub(crate) fn edit_group(
+pub(crate) fn amend_group(
     ctx: &ExecCtx,
     id: GroupId,
-    name: String,
-    manager: Party,
+    name: Option<String>,
+    manager: Option<Party>,
 ) -> Result<(), Error> {
     let group = managed(ctx, id, &me(ctx)?)?;
-    manages_groups(&manager)?;
-    if !exists(ctx, &manager)? {
-        return Err(not_found(format!("there is no {manager}")));
+    let amended = Group {
+        id,
+        name: name.unwrap_or_else(|| group.name.clone()),
+        manager: manager.unwrap_or_else(|| group.manager.clone()),
+    };
+    if amended == group {
+        return Ok(());
     }
-    GROUPS.put(
-        ctx,
-        &id,
-        &Group {
-            name,
-            manager,
-            ..group
-        },
-    );
+    manages_groups(&amended.manager)?;
+    if !exists(ctx, &amended.manager)? {
+        return Err(not_found(format!("there is no {}", amended.manager)));
+    }
+    GROUPS.put(ctx, &id, &amended);
     stamp_group(ctx, id)
 }
 
@@ -1010,10 +1092,22 @@ pub(crate) fn set_members(
     remove: Vec<AccountNumber>,
 ) -> Result<(), Error> {
     managed(ctx, id, &me(ctx)?)?;
-    for account in remove {
+    let left = |account: &AccountNumber| {
+        let member = in_group(ctx, id, *account);
+        member && !add.contains(account)
+    };
+    let gone: Vec<AccountNumber> = remove.into_iter().filter(left).collect();
+    let come: Vec<AccountNumber> = (add.iter().copied())
+        .filter(|account| !in_group(ctx, id, *account))
+        .collect();
+    let unchanged = gone.is_empty() && come.is_empty();
+    if unchanged {
+        return Ok(());
+    }
+    for account in gone {
         MEMBERS.remove(ctx, &(id, account));
     }
-    for account in add {
+    for account in come {
         member_added(ctx, id, account)?;
     }
     stamp_group(ctx, id)

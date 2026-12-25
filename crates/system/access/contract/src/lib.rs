@@ -68,7 +68,7 @@ pub const PROGRAM: &str = "access";
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
 pub enum Op {
-    #[tool_op(description = "Set a key's write list (Owner: its owner alone; Listed: its owner and the accounts and programs listed; Anyone), or clear it with null. The key's owner, or the program itself for its own keys. Each listed account and program must exist.", example = examples::set)]
+    #[tool_op(description = "Say a key's write list whole (Owner: its owner alone; Listed: its owner and the accounts and programs listed; Anyone), or clear it with null. It takes the place of whatever list stands, so it undoes what someone else changed since you read it: Amend sends only who comes and who goes. The key's owner, or the program itself for its own keys. Each listed account and program must exist.", example = examples::set)]
     Set {
         program: ProgramId,
         key: String,
@@ -97,6 +97,13 @@ pub enum Op {
         description = "The next page of what access' rows from earlier builds need. An upgrade starts it and access books each next page itself, so nobody has to send it; sent while a page is booked, it moves one more. Writes nothing once every move is done. Anyone."
     )]
     CarryOn,
+    #[tool_op(description = "Let parties write a key, or stop letting them, by what is to change: whoever the list that decides it names now (the key's own, else the nearest above it, else its default), less remove, plus add, becomes the key's own list, so nothing you read earlier is sent back. With nobody left on it the owner alone writes. A key anyone writes stays so: Set narrows it. Where nothing changes, nothing is written. The key's owner, or the program itself for its own keys. Each party named must exist.", example = examples::amend)]
+    Amend {
+        program: ProgramId,
+        key: String,
+        add: Vec<Party>,
+        remove: Vec<Party>,
+    },
 }
 
 #[derive(
@@ -204,6 +211,7 @@ fn op_variants_only_append() {
             "Index",
             "SetReaders",
             "CarryOn",
+            "Amend",
         ]
     );
 }

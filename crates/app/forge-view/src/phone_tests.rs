@@ -937,7 +937,7 @@ fn revoke_takes_a_writer_away() {
     let mut cx = repository("default");
     press(&mut cx, "forge-tab-settings");
     press(&mut cx, "forge-revoke-Wren");
-    assert_eq!(set_lists(&cx), [Some(Ownership::Owner)]);
+    assert_eq!(amended_lists(&cx), [(vec![], vec![9])]);
 }
 
 #[test]
@@ -950,7 +950,7 @@ fn grant_picks_a_member_on_the_people_sheet() {
     assert!(cx.find("forge-grant-sheet-9").is_none(), "not a writer");
     press(&mut cx, "forge-grant-sheet-2");
     assert!(cx.find("forge-grant-sheet").is_none());
-    assert_eq!(set_lists(&cx), [listed(&[9, 2])]);
+    assert_eq!(amended_lists(&cx), [(vec![2], vec![])]);
 }
 
 #[test]

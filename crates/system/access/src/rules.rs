@@ -96,30 +96,56 @@ pub(crate) fn set(
     key: String,
     list: Option<Ownership>,
 ) -> Result<(), Error> {
-    let env = ctx.env();
-    let by_program = env.origin == Origin::Program(program.clone());
-    let owner = match by_program {
-        true => None,
-        false => owner_setting(ctx, &env.actor(), &program, &key)?,
-    };
-    let row = (NAMES.stored(ctx, &program)?, key);
+    let owner = owner_setting(ctx, &program, &key)?;
     let Some(list) = list else {
-        LISTS.remove(ctx, &row);
+        LISTS.remove(ctx, &(NAMES.stored(ctx, &program)?, key));
         return Ok(());
     };
     let list = list.settled(owner.as_ref());
     known(ctx, &list)?;
-    LISTS.put(ctx, &row, &list);
+    put(ctx, &program, key, &list)
+}
+
+pub(crate) fn amend(
+    ctx: &ExecCtx,
+    program: ProgramId,
+    key: String,
+    add: &Ownership,
+    remove: &Ownership,
+) -> Result<(), Error> {
+    let owner = owner_setting(ctx, &program, &key)?;
+    let list = match writers_of(ctx, &program, &key)? {
+        Writers::Anyone => Ownership::Anyone,
+        Writers::Listed { list, .. } => list,
+    };
+    if list == Ownership::Anyone {
+        return Ok(());
+    }
+    let list = list.settled(owner.as_ref());
+    let stay = (list.listed().iter()).filter(|party| !remove.listed().contains(party));
+    let amended = Ownership::Listed(stay.chain(add.listed()).cloned().collect());
+    let amended = amended.settled(owner.as_ref());
+    if amended == list {
+        return Ok(());
+    }
+    known(ctx, add)?;
+    put(ctx, &program, key, &amended)
+}
+
+fn put(ctx: &ExecCtx, program: &ProgramId, key: String, list: &Ownership) -> Result<(), Error> {
+    LISTS.put(ctx, &(NAMES.stored(ctx, program)?, key), list);
     Ok(())
 }
 
-fn owner_setting(
-    ctx: &QueryCtx,
-    actor: &[Party],
-    program: &ProgramId,
-    key: &str,
-) -> Result<Option<Party>, Error> {
+// Whose key it is, for a sender that may set its list: its owner, or the program for a key of its
+// own, whose list names whoever the program says.
+fn owner_setting(ctx: &ExecCtx, program: &ProgramId, key: &str) -> Result<Option<Party>, Error> {
+    let env = ctx.env();
+    if env.origin == Origin::Program(program.clone()) {
+        return Ok(None);
+    }
     let owner = resource_of(ctx, program, key)?.owner;
+    let actor = env.actor();
     let owns = owner.as_ref().is_some_and(|owner| actor.contains(owner));
     if !owns {
         return Err(unauthorized(format!(

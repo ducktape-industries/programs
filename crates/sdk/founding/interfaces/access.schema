@@ -211,8 +211,40 @@
               6,
               "CarryOn",
               "Op__CarryOn"
+            ],
+            [
+              7,
+              "Amend",
+              "Op__Amend"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Op__Amend",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "key",
+                "String"
+              ],
+              [
+                "add",
+                "Vec<Party>"
+              ],
+              [
+                "remove",
+                "Vec<Party>"
+              ]
+            ]
+          }
         }
       }
     ],

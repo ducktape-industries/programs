@@ -1,11 +1,11 @@
 //! The program: every op and every query, each handed to its rule with every program it names read
 //! as the id that program runs under now.
 
-use ::program::{Error, ExecCtx, Need, Party, Program, QueryCtx, Resource};
+use ::program::{Error, ExecCtx, Need, Ownership, Party, Program, QueryCtx, Resource};
 use abi::{carrier, kernel};
 
 use crate::reads::{readable, readers, renamed, set_readers};
-use crate::rules::{check, judged, list, lists, moved, resource_of, set, writers_of};
+use crate::rules::{amend, check, judged, list, lists, moved, resource_of, set, writers_of};
 use crate::{Op, PROGRAM, Query, Reply};
 
 pub struct Access;
@@ -40,6 +40,15 @@ impl Program for Access {
             Op::Set { program, key, list } => {
                 let list = list.map(|list| ctx.ownership_runs_as(list)).transpose()?;
                 set(ctx, ctx.runs_as(&program)?, key, list)
+            }
+            Op::Amend {
+                program,
+                key,
+                add,
+                remove,
+            } => {
+                let now = |parties| ctx.ownership_runs_as(Ownership::Listed(parties));
+                amend(ctx, ctx.runs_as(&program)?, key, &now(add)?, &now(remove)?)
             }
             Op::Move { program, from, to } => moved(ctx, ctx.runs_as(&program)?, &from, &to),
             Op::Migrate { .. } => store::Renamed::migrate(),

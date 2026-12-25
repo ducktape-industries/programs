@@ -2111,6 +2111,76 @@ fn an_agent_guards_a_file_in_one_write_where_no_program_fills_the_access_role() 
     assert_eq!(refused.unwrap_err().code, code::UNAUTHORIZED);
 }
 
+fn guard_of(chain: &MockChain, path: &str) -> ownership::Policy {
+    let asked = ownership::Query::Effective {
+        program: files::PROGRAM.into(),
+        key: files::guard_key(path),
+    };
+    let ownership::Reply::Policy(Some(policy)) = chain.query(ownership::PROGRAM, &asked).unwrap()
+    else {
+        panic!("{path} is guarded");
+    };
+    policy
+}
+
+#[test]
+fn an_agent_changes_a_write_list_by_who_comes_and_goes_and_keeps_what_changed_meanwhile() {
+    let mut world = world();
+    world.chain.seat::<ownership::Ownership>(ownership::PROGRAM);
+    let chain = &world.chain;
+    let thread = world.opened("m1", "write", Some(WINDOW));
+    chain.at(3, 0);
+    let path = "/shared/ours.md";
+    let list = |change: Value| {
+        let mut input = json!({ "path": path });
+        for (field, value) in change.as_object().unwrap() {
+            input[field] = value.clone();
+        }
+        input
+    };
+    let bo_listed = json!({ "who": "listed", "accounts": [world.bo] });
+    let calls = json!([
+        tool_use(
+            "toolu_w",
+            "files_write",
+            json!({ "path": path, "content": "a", "write": bo_listed })
+        ),
+        tool_use(
+            "toolu_a",
+            "files_set_list",
+            list(json!({ "add": { "programs": [PROGRAM] } }))
+        ),
+        tool_use(
+            "toolu_r",
+            "files_set_list",
+            list(json!({ "remove": { "accounts": [world.bo] } }))
+        ),
+        tool_use(
+            "toolu_b",
+            "files_set_list",
+            list(json!({ "write": { "who": "anyone" }, "add": { "accounts": [world.bo] } }))
+        ),
+        tool_use(
+            "toolu_u",
+            "files_set_list",
+            json!({ "path": "/shared/open.md", "add": { "accounts": [world.bo] } })
+        ),
+    ]);
+    model_says(chain, calls, "tool_use");
+    chain.at(4, 0);
+    let every = ["toolu_w", "toolu_a", "toolu_r", "toolu_b", "toolu_u"];
+    for call in every {
+        let_call_run(chain, call);
+    }
+    let failed = every.map(|call| result_of(chain, thread, call).1);
+    assert_eq!(failed, [false, false, false, true, true]);
+    let harness = ownership::Party::Program(PROGRAM.into());
+    let without_bo = ownership::Writers::Listed(vec![harness]);
+    assert_eq!(guard_of(chain, path).write, without_bo);
+    let in_access = ::program::Ownership::Listed(vec![::program::Party::Program(PROGRAM.into())]);
+    assert_eq!(listed(chain, path).1, Some(in_access));
+}
+
 fn notices(chain: &MockChain, thread: u64) -> Vec<String> {
     frames(chain, thread)
         .into_iter()

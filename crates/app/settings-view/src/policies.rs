@@ -1,7 +1,7 @@
 //! What the Policies pane's presses do: the read of the reader's policies, and the sheet open over
 //! them. A sheet holds what it was given to change, never a copy of the policy it changes: what is
 //! drawn is the policy as it stands with those changes, and those alone are sent.
-use ownership_contract::{Contract as Ownership, Op, Party, Policy, Scope, Writers};
+use ownership_contract::{Contract as Ownership, Op, Party, Policy, Reach, Scope, Writers};
 use policy_view::Items;
 use policy_view::item::{Found, find};
 use serde::{Deserialize, Serialize};
@@ -54,31 +54,24 @@ impl OpenSheet {
         kept.chain(added).cloned().collect()
     }
 
-    fn write(&self, policy: Option<&Policy>) -> Writers {
-        match self.grant(policy) {
+    fn write(&self) -> Writers {
+        match self.grant(None) {
             Choice::Anyone => Writers::Anyone,
             Choice::Manager => Writers::Owner,
-            Choice::Specific => Writers::Listed(self.listed(policy)),
+            Choice::Specific => Writers::Listed(self.listed(None)),
         }
     }
 
-    // What Save sends: nothing where nothing was changed, the whole policy only where who may write
-    // was picked anew, and otherwise the name and the people this sheet changed.
+    // What Save sends: nothing where nothing was changed, and otherwise the name and the people this
+    // sheet changed, with who may write where that was picked anew.
     fn saves(&self, policy: Option<&Policy>) -> Option<Op> {
         let name = self.form.text.text().trim().to_owned();
-        let write = self.write(policy);
         let Some(policy) = policy else {
+            let write = self.write();
             return Some(Op::Create { name, write });
         };
         let renamed = Some(name).filter(|name| *name != self.named);
         let grant = self.grant(Some(policy));
-        if grant != Choice::granted(&policy.write) {
-            return Some(Op::Edit {
-                policy: policy.id,
-                name: renamed.unwrap_or_else(|| policy.name.clone()),
-                write,
-            });
-        }
         let stand = stand_on(Some(policy));
         let (add, remove) = match grant {
             Choice::Specific => (
@@ -87,6 +80,20 @@ impl OpenSheet {
             ),
             Choice::Manager | Choice::Anyone => (Vec::new(), Vec::new()),
         };
+        if grant != Choice::granted(&policy.write) {
+            let to = match grant {
+                Choice::Anyone => Reach::Anyone,
+                Choice::Manager => Reach::Owner,
+                Choice::Specific => Reach::Listed,
+            };
+            return Some(Op::Regrant {
+                policy: policy.id,
+                name: renamed,
+                to,
+                add,
+                remove,
+            });
+        }
         let changed = renamed.is_some() || !add.is_empty() || !remove.is_empty();
         changed.then_some(Op::Amend {
             policy: policy.id,

@@ -14,43 +14,8 @@ use crate::state::{ChangeForm, Forge, Pending, Progress, Said, Scope, change_key
 use crate::words;
 use forge_contract::{Op, OpReply, Principal, Revision, Settings, Verdict, valid_repo_name};
 use identity_contract::{Ownership, Party};
-use policy_view::link;
-
-fn with_writer(list: &Ownership, party: Party) -> Option<Ownership> {
-    match list {
-        Ownership::Owner => Some(Ownership::Listed(vec![party])),
-        Ownership::Listed(parties) => {
-            let listed = parties.contains(&party);
-            if listed {
-                return None;
-            }
-            let mut parties = parties.clone();
-            parties.push(party);
-            Some(Ownership::Listed(parties))
-        }
-        Ownership::Anyone => None,
-    }
-}
-
-fn without_writer(list: &Ownership, writer: &Writer) -> Ownership {
-    match (list, writer) {
-        (Ownership::Anyone, Writer::Everyone) => Ownership::Owner,
-        (Ownership::Listed(parties), Writer::Party(party)) => {
-            let rest: Vec<Party> = parties
-                .iter()
-                .filter(|listed| *listed != party)
-                .cloned()
-                .collect();
-            match rest.is_empty() {
-                true => Ownership::Owner,
-                false => Ownership::Listed(rest),
-            }
-        }
-        (Ownership::Anyone, Writer::Party(_))
-        | (Ownership::Listed(_), Writer::Everyone)
-        | (Ownership::Owner, _) => list.clone(),
-    }
-}
+use ownership_contract::Writers;
+use policy_view::link::{Act, Change};
 
 /// Whether the op, once it lands, has a change merged, on its way in, or approved.
 fn finishes(op: &Op) -> bool {
@@ -402,7 +367,6 @@ impl Forge {
             cx.notify();
             return;
         };
-        form.grant.reset("");
         self.grant_to(principal, cx);
     }
 
@@ -417,25 +381,50 @@ impl Forge {
             cx.notify();
             return;
         };
-        let Some(list) = with_writer(list, Party::Account(number)) else {
+        let party = Party::Account(number);
+        let writes = match list {
+            Ownership::Anyone => true,
+            Ownership::Listed(parties) => parties.contains(&party),
+            Ownership::Owner => false,
+        };
+        if writes {
             self.notice = words::WRITES_ALREADY.into();
+            let repo = self.repo_name();
+            self.forget_grant(&repo, &party);
             cx.notify();
             return;
+        }
+        let change = Change {
+            come: vec![party],
+            gone: Vec::new(),
         };
-        self.set_writers(list, "Granting write access", cx);
+        self.set_writers(Act::Change(change), "Granting write access", cx);
+    }
+
+    // The number typed is let go once its account writes; a refusal leaves it in the field.
+    fn forget_grant(&mut self, repo: &str, let_in: &Party) {
+        let Some(form) = self.settings_forms.get_mut(repo) else {
+            return;
+        };
+        let typed = Principal::parse(form.grant.text().trim());
+        let number = typed.and_then(|principal| principal.account());
+        if number.map(Party::Account).as_ref() == Some(let_in) {
+            form.grant.reset("");
+        }
     }
 
     pub(crate) fn revoke(&mut self, writer: Writer, cx: &mut Context<Self>) {
-        let Some(list) = self.writers() else {
-            self.notice = words::READING_WRITERS.into();
-            cx.notify();
-            return;
+        let act = match writer {
+            Writer::Everyone => Act::Pick(Writers::Owner),
+            Writer::Party(party) => Act::Change(Change {
+                come: Vec::new(),
+                gone: vec![party],
+            }),
         };
-        let list = without_writer(list, &writer);
-        self.set_writers(list, "Revoking write access", cx);
+        self.set_writers(act, "Revoking write access", cx);
     }
 
-    fn set_writers(&mut self, list: Ownership, label: &str, cx: &mut Context<Self>) {
+    fn set_writers(&mut self, act: Act, label: &str, cx: &mut Context<Self>) {
         let repo = self.repo_name();
         let item = policy_view::Item {
             program: forge_contract::PROGRAM.to_owned(),
@@ -443,19 +432,21 @@ impl Forge {
             label: format!("{repo} writers"),
         };
         let owner = self.repo_owner_on_record();
-        let write = link::writers(&list);
+        let let_in = match &act {
+            Act::Change(change) => change.come.clone(),
+            Act::Pick(_) => Vec::new(),
+        };
+        let of = repo.clone();
         let id = self.issue(self.settings_scope(), None, label, cx);
         let host = cx.host();
         let steps = async move {
             let key = forge_contract::repo_key(&repo);
-            let mut steps: Vec<_> = link::access_step(&host, forge_contract::PROGRAM, &key, &write)
-                .await?
-                .into_iter()
-                .collect();
+            let access = act.access_step(&host, forge_contract::PROGRAM, &key);
+            let mut steps: Vec<_> = access.await?.into_iter().collect();
             match owner {
                 Some(owner) => {
                     let first = steps.len() as u32;
-                    steps.extend(link::link(&host, item, owner, write, first).await?);
+                    steps.extend(act.steps(&host, item, owner, first).await?);
                 }
                 None if steps.is_empty() => {
                     return Err(view::host::malformed(format!(
@@ -478,7 +469,11 @@ impl Forge {
         };
         cx.hear(work, move |forge, ended, cx| {
             cx.notify();
-            forge.settle(id, &ended);
+            if forge.settle(id, &ended) {
+                for party in &let_in {
+                    forge.forget_grant(&of, party);
+                }
+            }
         })
         .detach();
     }

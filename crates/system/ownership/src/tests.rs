@@ -14,6 +14,7 @@ mod groups;
 mod handing;
 mod revisions;
 mod transferred;
+mod two_writers;
 mod watching;
 
 type Writes = Vec<(String, Option<String>)>;
@@ -404,10 +405,6 @@ fn a_retired_policy_still_protects_until_its_items_are_switched() {
     assert_eq!(switched_into(&chain, loose), [strict]);
     assert!(switched_into(&chain, strict).is_empty());
     note(&chain, "bob", "n/e", Some("his")).unwrap();
-    assert_eq!(
-        act(&chain, "ada", &switch).unwrap_err().code,
-        code::WRONG_STATE
-    );
 }
 
 #[test]

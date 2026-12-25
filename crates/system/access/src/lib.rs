@@ -24,6 +24,20 @@ pub fn describe(op: &Op) -> describe::Description {
                 field("list", listed(list.as_ref())),
             ],
         ),
+        Op::Amend {
+            program,
+            key,
+            add,
+            remove,
+        } => (
+            format!("Write list · {program} {key}"),
+            vec![
+                field("program", Value::Program(program.clone())),
+                field("key", Value::text(key)),
+                field("add", Value::List(add.iter().map(party).collect())),
+                field("remove", Value::List(remove.iter().map(party).collect())),
+            ],
+        ),
         Op::Move { program, from, to } => (
             format!("Move lists · {program} {from}"),
             vec![
@@ -76,6 +90,13 @@ fn readers(policy: Option<&PolicyId>) -> describe::Value {
     }
 }
 
+fn party(party: &Party) -> describe::Value {
+    match party {
+        Party::Account(number) => describe::Value::Account(*number),
+        Party::Program(program) => describe::Value::Program(program.clone()),
+    }
+}
+
 fn listed(list: Option<&Ownership>) -> describe::Value {
     use describe::Value;
     match list {
@@ -84,10 +105,7 @@ fn listed(list: Option<&Ownership>) -> describe::Value {
         Some(Ownership::Anyone) => Value::text("anyone"),
         Some(Ownership::Listed(parties)) => Value::List(
             std::iter::once(Value::text("its owner"))
-                .chain(parties.iter().map(|party| match party {
-                    Party::Account(number) => Value::Account(*number),
-                    Party::Program(program) => Value::Program(program.clone()),
-                }))
+                .chain(parties.iter().map(party))
                 .collect(),
         ),
     }

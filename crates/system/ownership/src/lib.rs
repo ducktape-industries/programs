@@ -46,6 +46,23 @@ pub fn describe(op: &Op) -> describe::Description {
                 field("manager", party(manager)),
             ],
         ),
+        Op::AmendGroup {
+            group,
+            name,
+            manager,
+        } => {
+            let title = match name {
+                Some(name) => format!("Change group · {name}"),
+                None => "Change group".to_owned(),
+            };
+            let mut fields = vec![field("group", Value::text(format!("#{group}")))];
+            fields.extend(
+                manager
+                    .iter()
+                    .map(|manager| field("manager", party(manager))),
+            );
+            (title, fields)
+        }
         Op::SetMembers { group, add, remove } => (
             format!("Members · group #{group}"),
             vec![
@@ -71,7 +88,6 @@ pub fn describe(op: &Op) -> describe::Description {
                 Some(name) => format!("Change policy · {name}"),
                 None => "Change policy".to_owned(),
             };
-            let parties = |parties: &[Party]| Value::List(parties.iter().map(party).collect());
             (
                 title,
                 vec![
@@ -80,6 +96,49 @@ pub fn describe(op: &Op) -> describe::Description {
                     field("remove", parties(remove)),
                 ],
             )
+        }
+        Op::Regrant {
+            policy: id,
+            name,
+            to,
+            add,
+            remove,
+        } => {
+            let title = match name {
+                Some(name) => format!("Change who may write · {name}"),
+                None => "Change who may write".to_owned(),
+            };
+            let to = match to {
+                Reach::Anyone => writers(&Writers::Anyone),
+                Reach::Owner => writers(&Writers::Owner),
+                Reach::Listed => Value::text("its owner and the ones it lists"),
+            };
+            (
+                title,
+                vec![
+                    policy(id),
+                    field("write", to),
+                    field("add", parties(add)),
+                    field("remove", parties(remove)),
+                ],
+            )
+        }
+        Op::AmendItem {
+            program,
+            key,
+            name,
+            add,
+            remove,
+            like,
+        } => {
+            let mut fields = vec![
+                field("key", named(key)),
+                field("add", parties(add)),
+                field("remove", parties(remove)),
+                field("new policy's name", Value::text(name)),
+            ];
+            fields.extend(like.iter().map(policy));
+            (format!("Change who may write · {program}"), fields)
         }
         Op::Retire { policy: id } => ("Remove policy".into(), vec![policy(id)]),
         Op::Switch { from, to } => (
@@ -219,6 +278,10 @@ fn party(party: &Party) -> describe::Value {
         Party::Program(program) => describe::Value::Program(program.clone()),
         Party::Group(_) | Party::Vote => describe::Value::text(party.to_string()),
     }
+}
+
+fn parties(parties: &[Party]) -> describe::Value {
+    describe::Value::List(parties.iter().map(party).collect())
 }
 
 fn accounts(accounts: &[AccountNumber]) -> describe::Value {

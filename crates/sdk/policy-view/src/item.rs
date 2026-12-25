@@ -291,8 +291,22 @@ impl Editing {
             |editing| &mut editing.standing,
             |_, reading| standing(reading.host(), item, reader),
             |editing, cx| editing.read(cx),
-            |editing, cx| editing.show_page(cx),
+            |editing, cx| {
+                editing.give_way(cx);
+                editing.show_page(cx);
+            },
         );
+    }
+
+    // An item handed over while its owner's sheets stood open is no longer theirs to change: the
+    // sheet says whose it is now. The answer to a write still out closes or keeps its own sheet.
+    fn give_way(&mut self, cx: &mut Context<Self>) {
+        let changes_it = matches!(self.open, Open::Relink | Open::Transfer(_));
+        let handed_over = (self.standing.ready()).is_some_and(|standing| !standing.owns);
+        let gives_way = changes_it && handed_over && !self.sending();
+        if gives_way {
+            self.open_about(cx);
+        }
     }
 
     fn owns(&self) -> bool {
@@ -366,6 +380,10 @@ impl Editing {
     }
 
     fn relink(&mut self, policy: PolicyId, cx: &mut Context<Self>) {
+        let record = self.standing.ready().and_then(|read| read.record.as_ref());
+        if record.is_some_and(|record| record.policy == policy) {
+            return self.close(cx);
+        }
         let op = ownership_contract::Op::Relink {
             program: self.item.program.clone(),
             key: self.item.key.clone(),
@@ -437,6 +455,7 @@ impl Editing {
             if sent_from && matches!(editing.write, Write::Nothing) {
                 editing.open = Open::Nothing;
             }
+            editing.give_way(cx);
             cx.notify();
         });
         self.write = Write::Sent { _answer: answer };

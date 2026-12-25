@@ -37,8 +37,8 @@ creator and the parties listed, each a `Party::Account` by number or a `Party::P
 by id; `Anyone`), none admits anyone but beneath a chat message, its creator's alone, and the
 owner of a folder above a path may also remove it. With no program in that role those lists
 decide nothing. harness's `files_set_list` guards the path and, where the role is filled, sets
-its list. An account matches a policy or a list by
-its number; a program matches when the write is its message (`Origin::Program`),
+its list, or lets in and takes off the writers it names and leaves the others as they are.
+An account matches a policy or a list by its number; a program matches when the write is its message (`Origin::Program`),
 whatever account it acts as, so one naming harness allows every agent's write through
 harness. A commit by an account at the namespace roots themselves, `/home`, `/shared`
 and each `/home/<name>`, is refused; the chain's own writes are never checked. Either

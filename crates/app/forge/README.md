@@ -315,7 +315,7 @@ program allows, and so re-points it (`ChangeRepoint`); a `Rebase` needs the
 change's key and the repository's; the author, or a repository writer, closes; repository writers merge.
 A repository's writers are whoever its list in the access program allows, at
 `forge::repo_key(repo)`: its owner alone unless the owner sets a list there
-(`access_contract::Op::Set`). A repository created before forge kept that default (it has no row in
+(`access_contract::Op::Amend` for one who comes or goes, `Set` for the whole list). A repository created before forge kept that default (it has no row in
 `REPOS_DEFAULTING_TO_OWNER`, `d/`) takes anyone's writes until its owner sets a list. `Push`, `Receive`, `Merge`, `SquashMerge`, `MergeAsk`, `Stage`, `DeleteBranch`, `Prune`, `Retarget` and
 a `ChangeClose` by anyone but the change's author need that key; `Configure`,
 `Protect`, `RequireReview`, `RequireStatus` and `Archive` need `forge::settings_key(repo)`: its owner alone unless
@@ -324,8 +324,8 @@ repository's list unless the owner sets one of its own. While the ownership role
 beside access, a write needs both: the access list and the policy of the owned row it writes (the
 repository's custody row, or a change's authorship row), which with no default of its owner's is
 their "Only me". So a list set with `access_contract::Op::Set` alone admits no one new to a repository made
-since; its owner also links the row to a policy that lets those writers in (`Create` then
-`Relink`, or a `SetDefault` before the repository is made), as forge-view's Grant does.
+since; its owner also lets those writers in on the row's policy (`AmendItem`, as forge-view's Grant
+does, or a `SetDefault` before the repository is made).
 A repository owned by an ownership group (several accounts, or a network's `owners`) is one
 whose custody row (`forge::owned_repo_key(repo)`) and settings row
 (`forge::owned_settings_key(repo)`) its owner transfers to `Party::Group(id)`

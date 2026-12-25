@@ -11,7 +11,7 @@ use view::prelude::*;
 use access_contract::Writers;
 use harness_contract::{AgentSetup, BlobId, Config, Configured, Pin, Thinking};
 use identity_contract::{Contract as Identity, Ownership, Party, Script};
-use policy_view::link;
+use policy_view::link::{self, Act, Change};
 
 use crate::read::{self, Detail};
 use crate::sends::{self, Sent};
@@ -84,7 +84,8 @@ pub(crate) enum Writes {
 }
 
 struct Plan {
-    keep: Option<Ownership>,
+    /// what becomes of who may change the configuration file
+    keep: Option<Act>,
     script: bool,
     answer: Option<Ownership>,
 }
@@ -239,8 +240,14 @@ impl Draft {
             true => (now.answers, &now.listed) != (was.answers, &was.listed),
             false => form.ownership != Ownership::Anyone,
         };
+        let listed_on = (!moved && was.changers == Some(Changers::Listed))
+            .then(|| parse_listed_parties(&was.changers_listed).unwrap_or_default());
+        let keep = match (listed_on, form.changers.clone().unwrap_or(Ownership::Owner)) {
+            (Some(were), Ownership::Listed(now)) => Act::Change(Change::between(&were, &now)),
+            (_, picked) => Act::Pick(link::writers(&picked)),
+        };
         Plan {
-            keep: (moved || relisted).then(|| form.changers.clone().unwrap_or(Ownership::Owner)),
+            keep: (moved || relisted).then_some(keep),
             script: moved,
             answer: answers_more.then(|| form.ownership.clone()),
         }
@@ -408,10 +415,9 @@ async fn bundle(host: &Host, made: &Made, form: Form, plan: Plan) -> Result<Vec<
     if let Some(commit) = configuration(host, made, &form).await? {
         steps.push(link::step::<files_contract::Contract>(&commit));
     }
-    if let Some(list) = plan.keep {
+    if let Some(keep) = plan.keep {
         let path = form.path.clone();
-        let write = link::writers(&list);
-        let listed = link::access_step(host, files_contract::PROGRAM, &path, &write).await;
+        let listed = keep.access_step(host, files_contract::PROGRAM, &path).await;
         steps.extend(listed.map_err(said)?);
         let guarded = host
             .query(files_contract::ask::Guarded { path: path.clone() })
@@ -428,7 +434,7 @@ async fn bundle(host: &Host, made: &Made, form: Form, plan: Plan) -> Result<Vec<
         };
         let owner = ownership_contract::Party::Account(made.me);
         let first = steps.len() as u32;
-        let linked = link::link(host, item, owner, write, first).await;
+        let linked = keep.steps(host, item, owner, first).await;
         steps.extend(linked.map_err(said)?);
     }
     if plan.script {
