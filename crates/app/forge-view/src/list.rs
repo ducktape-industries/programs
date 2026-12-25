@@ -10,8 +10,6 @@ use view::{Div, ListAlignment, ListState, Stateful};
 
 use crate::{Forge, id};
 
-pub(crate) const OVERDRAW: Pixels = px(400.);
-
 /// Where the long lists whose rows are as tall as their words stand, each by its id.
 #[derive(Default)]
 pub(crate) struct Tall(RefCell<BTreeMap<&'static str, ListState>>);
@@ -20,7 +18,7 @@ impl Tall {
     pub(crate) fn rows(&self, id: &'static str, count: usize, at: usize) -> ListState {
         let mut held = self.0.borrow_mut();
         let rows = held.entry(id).or_insert_with(|| {
-            let rows = ListState::new(count, ListAlignment::Top, OVERDRAW);
+            let rows = ListState::new(count, ListAlignment::Top, px(0.));
             if at > 0 {
                 rows.scroll_to_reveal_item(at);
             }

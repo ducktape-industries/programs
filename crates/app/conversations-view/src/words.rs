@@ -220,7 +220,6 @@ pub(crate) const LOADING_THREAD: &str = "Reading the thread";
 pub(crate) const LOADING_OLDER: &str = "Reading older messages";
 pub(crate) const SHOW_OLDER: &str = "Show older messages";
 pub(crate) const SHOW_OLDER_REPLIES: &str = "Show older replies";
-pub(crate) const SHOW_NEWER_REPLIES: &str = "Show newer replies";
 pub(crate) const NO_REPLIES: &str = "No replies yet";
 pub(crate) const NO_MESSAGES: &str = "No messages yet";
 pub(crate) const SAY_THE_FIRST_THING: &str = "Say the first thing.";

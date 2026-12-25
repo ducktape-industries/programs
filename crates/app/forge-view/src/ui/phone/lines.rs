@@ -26,7 +26,6 @@ use super::parts::{self, Tint};
 use super::review;
 use crate::Forge;
 use crate::id;
-use crate::list::OVERDRAW;
 use crate::select::{Published, path_of, reads_on};
 use crate::sources::SourceText;
 use crate::state::Anchor;
@@ -354,7 +353,7 @@ impl Block {
             .as_ref()
             .filter(|held| held.page == page)
             .map(|held| held.state.logical_scroll_top());
-        let state = ListState::new(count, ListAlignment::Top, OVERDRAW);
+        let state = ListState::new(count, ListAlignment::Top, px(0.));
         let revealed = reveal.map(|at| ListOffset {
             item_ix: at,
             offset_in_item: px(0.),

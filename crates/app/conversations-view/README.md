@@ -81,14 +81,17 @@ list, carry a Show older replies control. A thread opened on one of its replies 
 reply, a screenful before it (`RepliesBetween`) and one after (`RepliesFrom`), and reads the newer
 ones as its reader goes down, so an old reply opens as fast in a thread of thousands. Until it is
 read to its newest it offers Latest and draws no reply that comes meanwhile, and the reader's own
-reply takes it there; replies laid out whole have no foot to scroll to, so those carry a Show newer
-replies control under the last. A thread under its root has no edge to drag. Where a list stands is the
-page's then, so only the reader's own post (`Aim::Posted`) and a row the reader asked for (find, a
-burst) still ask the list to reveal it, which a host at wire level 63 carries out by scrolling the
-page. The reader's own post asks for the end of a timeline that follows its tail, so the host
-takes the page to its own end, under the composer, and keeps it there as rows arrive until the
-reader scrolls off it. The end a pane opens at and the row it holds as older ones load ask nothing of it. A pane frame, and any
-frame under an earlier host, fills the box its embedder lays out and scrolls inside it.
+reply takes it there. A list that scrolls itself knows its reader is at its foot by where it stands.
+One laid out whole shows all its rows at once, so its foot says nothing of the reader: a message or a
+reply opened there reads on as the last row held comes into view in the page (`goes_on_below`,
+`reached_last`), a page each time. A thread under its root has no edge to drag. Where a list stands
+is the page's then, so only the reader's own post (`Aim::Posted`) and a row the reader asked for
+(find, a burst) still ask the list to reveal it, which a host at wire level 63 carries out by
+scrolling the page. The reader's own post asks for the end of a timeline that follows its tail, so
+the host takes the page to its own end, under the composer, and keeps it there as rows arrive until
+the reader scrolls off it. The end a pane opens at and the row it holds as older ones load ask
+nothing of it. A pane frame, and any frame under an earlier host, fills the box its embedder lays out
+and scrolls inside it.
 
 A post that comes while its list is on screen rises into its place once (`listing.rs`,
 `settle_arriving`): the reader's own from the composer's side, another's a little. It does so only

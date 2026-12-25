@@ -858,7 +858,8 @@ impl Conversation {
                     cx.notify();
                 }
                 let kept_below = shown_to.and_then(|shown_to| room.held_past(shown_to, page));
-                if room.landed && at_foot {
+                let reads_on = room.landed & at_foot & scrolls;
+                if reads_on {
                     self.page_landed(Side::Newer, cx);
                 }
                 if let Some(kept) = kept_below {
@@ -1168,13 +1169,22 @@ impl Conversation {
         }
     }
 
-    /// The thread whose newer replies are asked for under its last row: one laid out whole has no
-    /// foot to scroll to.
-    pub(crate) fn goes_on_below(&self, pane: Pane) -> Option<u64> {
-        let root = pane.root()?;
-        let thread = self.room.as_ref()?.threads.get(root)?;
-        let goes_on = thread.has_newer & thread.newer.is_none();
-        (goes_on && self.laid_out_whole(pane)).then_some(root)
+    /// Whether a pane laid out whole ends before the newest message. Its list is as tall as its
+    /// rows, so it is read on from as its last row comes into view, never by where the list stands.
+    pub(crate) fn goes_on_below(&self, pane: Pane) -> bool {
+        let Some(room) = &self.room else { return false };
+        let ends_early = match pane {
+            Pane::Timeline => room.landed,
+            Pane::Thread(root) => (room.threads.get(root)).is_some_and(|thread| thread.has_newer),
+        };
+        ends_early && self.laid_out_whole(pane)
+    }
+
+    pub(crate) fn reached_last(&mut self, pane: Pane, cx: &mut Context<Self>) {
+        match pane {
+            Pane::Timeline => self.page_landed(Side::Newer, cx),
+            Pane::Thread(root) => self.load_newer_replies(root, cx),
+        }
     }
 
     pub(crate) fn reached_first(&mut self, pane: Pane, cx: &mut Context<Self>) {
@@ -1222,7 +1232,7 @@ impl Conversation {
         self.replies_moved(thread, read, cx);
     }
 
-    pub(crate) fn load_newer_replies(&mut self, root: u64, cx: &mut Context<Self>) {
+    fn load_newer_replies(&mut self, root: u64, cx: &mut Context<Self>) {
         let (viewer, page) = (self.viewer(), screenful(cx));
         let Some(room) = &mut self.room else { return };
         let Some(thread) = room.threads.entity(root).cloned() else {

@@ -338,7 +338,8 @@ impl Reader {
         let mut sensed = None;
         while at < count && y < HEIGHT {
             if let Some(row) = at.checked_sub(*range_start).and_then(|at| children.get(at)) {
-                sensed = sensed.or_else(|| first_row_in(row).map(|(id, on)| (id, on, y)));
+                sensed = sensed
+                    .or_else(|| sensed_in(row, "chat-first-row-").map(|(id, on)| (id, on, y)));
             }
             y += self.measured[at].unwrap_or(UNSENT);
             at += 1;
@@ -430,17 +431,18 @@ impl Reader {
     }
 }
 
-fn first_row_in(node: &Node) -> Option<(String, u32)> {
+fn sensed_in(node: &Node, named: &str) -> Option<(String, u32)> {
     if let Node::Sensor {
         id: ElementIdWire::Name(id),
         on_bounds: Some(on_bounds),
         ..
     } = node
-        && id.starts_with("chat-first-row-")
+        && id.starts_with(named)
     {
         return Some((id.to_string(), *on_bounds));
     }
-    node.children().iter().find_map(first_row_in)
+    let mut within = node.children().iter();
+    within.find_map(|node| sensed_in(node, named))
 }
 
 fn keys(view: &Entity<Conversation>, pane: Pane) -> Vec<String> {
@@ -897,65 +899,155 @@ fn replies_held(view: &Entity<Conversation>) -> Vec<u64> {
     })
 }
 
-#[test]
-fn a_thread_laid_out_whole_opens_around_an_old_reply_and_shows_newer_ones_as_asked() {
-    let newer = "chat-thread-1-show-newer";
-    let (a_person, a_program) = (8, 9);
-    let opened = |replies: u64, came_since_by: u64| {
-        let talk = talk_of(1, replies);
-        for reply in talk.replies.borrow_mut().iter_mut().skip(100) {
-            *reply = MsgRow {
-                thread: Some(1),
-                ..row(reply.seq, came_since_by, "a reply")
+fn rows_held(view: &Entity<Conversation>, pane: Pane) -> Vec<u64> {
+    let Pane::Timeline = pane else {
+        return replies_held(view);
+    };
+    view.read(|chat| {
+        let room = chat.room.as_ref().expect("the place is open");
+        let rows = room.messages.ready().expect("its messages are read");
+        rows.iter().map(|row| row.seq).collect()
+    })
+}
+
+struct LaidOutWhole {
+    cx: TestAppContext,
+    view: Entity<Conversation>,
+    talk: Talk,
+    pane: Pane,
+}
+
+impl LaidOutWhole {
+    fn on_an_old_one(pane: Pane, count: u64, came_since_by: u64) -> Self {
+        let talk = match pane {
+            Pane::Timeline => talk_of(count, 0),
+            Pane::Thread(_) => talk_of(1, count),
+        };
+        let rows = match pane {
+            Pane::Timeline => &talk.rows,
+            Pane::Thread(_) => &talk.replies,
+        };
+        for held in rows.borrow_mut().iter_mut().skip(100) {
+            *held = MsgRow {
+                thread: held.thread,
+                ..row(held.seq, came_since_by, "one since")
             };
         }
         let (mut cx, view) = opened_at(&room(), &talk);
         cx.run_until_parked();
-        let given = Given {
-            visit: 2,
-            ..Given::default()
-        };
         cx.host()
             .stream::<view::methods::FramingGiven>()
             .send(view::methods::Framing {
-                given: conversations::frame::encode(&given),
+                given: conversations::frame::encode(&visit(2)),
                 hears: true,
                 layout: view::methods::FrameLayout::Flow,
             });
-        let alone = crate::place::in_thread(&room().place_key(), Some(1));
-        routes(&mut cx, &alone, Some(100));
+        let at = match pane {
+            Pane::Timeline => room(),
+            Pane::Thread(root) => crate::place::in_thread(&room().place_key(), Some(root)),
+        };
+        routes(&mut cx, &at, Some(100));
         cx.run_until_parked();
-        let around = replies_held(&view);
-        cx.simulate_viewport(1_000);
-        cx.run_until_parked();
-        let held = replies_held(&view);
-        assert_eq!(held, around, "its foot in sight is no reader going down");
-        (cx, view, talk)
-    };
-    let read = |(cx, view, _): &(TestAppContext, Entity<Conversation>, Talk)| {
-        (replies_held(view), replies_asked(cx))
-    };
-    for author in [a_person, a_program] {
-        let short = opened(400, author);
-        let (held, _) = read(&short);
-        assert!(held.contains(&99) & held.contains(&101));
-        assert!(!held.contains(&401), "the newest is not read for it");
-        assert_eq!(read(&opened(1_200, author)), read(&short));
+        let whole = Self {
+            cx,
+            view,
+            talk,
+            pane,
+        };
+        assert!(whole.held().contains(&99) & whole.held().contains(&101));
+        whole
+    }
 
-        let (mut cx, view, talk) = short;
-        let pane = Pane::Thread(1);
-        let folds = view.read(|chat| !chat.burst_projection(pane).groups.is_empty());
-        assert_eq!(folds, author == a_program);
-        let host = cx.host();
-        host.refuse::<Ask<::conversations::Conversations>>("unavailable", "no node answered");
-        cx.simulate_click(newer);
-        cx.run_until_parked();
-        assert_eq!(replies_held(&view), held, "a refused read takes no reply");
-        host.handle::<Ask<::conversations::Conversations>>(move |query| Ok(answers(&talk, query)));
-        cx.simulate_click(newer);
-        cx.run_until_parked();
-        let more = replies_held(&view);
-        assert!(more.starts_with(&held) & (more.len() > held.len()));
+    fn held(&self) -> Vec<u64> {
+        rows_held(&self.view, self.pane)
+    }
+
+    fn pages_asked(&self) -> usize {
+        let asked = (self.cx.host()).requests::<Ask<::conversations::Conversations>>();
+        let pages = |query: &&Query| matches!(query, Query::Reread { .. });
+        asked.iter().filter(pages).count()
+    }
+
+    fn is_laid_out(&mut self) {
+        self.cx.simulate_viewport(1_000);
+        self.cx.run_until_parked();
+    }
+
+    fn last_row(&mut self) -> Option<String> {
+        self.is_laid_out();
+        let list = match self.pane {
+            Pane::Timeline => "chat-timeline",
+            Pane::Thread(_) => "chat-thread-messages",
+        };
+        sensed_in(self.cx.node(list), "chat-last-row-").map(|(id, _)| id)
+    }
+
+    fn sees_its_last_row_at(&mut self, y: f32) {
+        let last = self.last_row().expect("more follow its last row");
+        self.cx.simulate_bounds(&last, (0., y), (800., 40.));
+        self.cx.run_until_parked();
+    }
+}
+
+#[test]
+fn a_pane_laid_out_whole_opens_around_an_old_message_and_reads_no_further_out_of_sight() {
+    let (a_person, a_program) = (8, 9);
+    for pane in [Pane::Timeline, Pane::Thread(1)] {
+        for author in [a_person, a_program] {
+            let opened = |count: u64| {
+                let mut whole = LaidOutWhole::on_an_old_one(pane, count, author);
+                let held = whole.held();
+                whole.is_laid_out();
+                let after = whole.held();
+                assert_eq!(after, held, "its foot is laid out, and nobody came to it");
+                (held, whole.pages_asked())
+            };
+            let short = opened(400);
+            assert!(!short.0.contains(&400), "the newest is not read for it");
+            assert_eq!(opened(1_200), short);
+        }
+    }
+}
+
+#[test]
+fn a_reader_who_comes_to_the_last_row_of_a_pane_laid_out_whole_reads_on_to_the_newest() {
+    let (a_person, a_program) = (8, 9);
+    for pane in [Pane::Timeline, Pane::Thread(1)] {
+        for author in [a_person, a_program] {
+            let mut whole = LaidOutWhole::on_an_old_one(pane, 400, author);
+            let folds = (whole.view).read(|chat| !chat.burst_projection(pane).groups.is_empty());
+            assert_eq!(folds, author == a_program);
+
+            let held = whole.held();
+            let host = whole.cx.host();
+            host.refuse::<Ask<::conversations::Conversations>>("unavailable", "no node answered");
+            whole.sees_its_last_row_at(500.);
+            assert_eq!(whole.held(), held, "a refused read takes no message");
+            let refused = whole.pages_asked();
+            whole.sees_its_last_row_at(500.);
+            assert_eq!(whole.pages_asked(), refused, "nor asked again by itself");
+
+            let talk = whole.talk.clone();
+            host.handle::<Ask<::conversations::Conversations>>(move |query| {
+                Ok(answers(&talk, query))
+            });
+            whole.sees_its_last_row_at(499.);
+            let more = whole.held();
+            assert!(more.starts_with(&held) & (more.len() > held.len()));
+
+            let mut pages = 1;
+            while whole.last_row().is_some() {
+                assert!(pages < 100, "the newest was never read");
+                whole.sees_its_last_row_at(499.);
+                pages += 1;
+            }
+            assert!(pages > 2, "a page at a time");
+            let newest = match pane {
+                Pane::Timeline => 400,
+                Pane::Thread(root) => root + 400,
+            };
+            assert_eq!(whole.held().last(), Some(&newest));
+        }
     }
 }
 

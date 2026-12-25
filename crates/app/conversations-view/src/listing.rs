@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::ops::Range;
 use std::rc::Rc;
 
-use conversations_contract::frame::Row;
+use conversations_contract::{MsgRow, frame::Row};
 use view::motion::Motion;
 use view::prelude::*;
 
@@ -16,8 +16,6 @@ use crate::state::ShortOfRows;
 use crate::threads_open::ListFit;
 use crate::{Aim, Arriving, Closing, Conversation, Drawn, Pane, Shape};
 use view::design::Ladder;
-
-pub(crate) const OVERDRAW: f32 = 600.;
 
 const OWN_POST_RISES: f32 = 22.;
 
@@ -417,7 +415,7 @@ fn list_state(
     drawn.gives_way_to(shape);
     drawn.short_of_rows_below = None;
     drawn.first_shown_unless_at_foot = None;
-    let state = ListState::new(keys.len(), shape.alignment(), px(OVERDRAW));
+    let state = ListState::new(keys.len(), shape.alignment(), px(0.));
     state.set_scroll_handler(cx.listener(move |chat, event, _window, cx| {
         chat.list_scrolled(pane, event, cx);
     }));
@@ -490,15 +488,25 @@ fn aim(drawn: &mut Drawn, state: &ListState, keys: &[String], in_page: bool) {
     }
 }
 
+fn held_at(chat: &Conversation, pane: Pane, end: fn(&[MsgRow]) -> Option<&MsgRow>) -> u64 {
+    let seq = |rows: Option<&view::stamped::Stamped<Vec<MsgRow>>>| {
+        rows.and_then(|rows| end(rows)).map(|row| row.seq)
+    };
+    let held = match pane {
+        Pane::Timeline => (chat.room.as_ref()).and_then(|room| seq(room.messages.ready())),
+        Pane::Thread(root) => (chat.thread(root)).and_then(|thread| seq(thread.replies.ready())),
+    };
+    held.unwrap_or(0)
+}
+
 pub(crate) fn first_row(chat: &Conversation, pane: Pane) -> String {
-    let first = |rows: Option<&view::stamped::Stamped<Vec<conversations_contract::MsgRow>>>| {
-        rows.and_then(|rows| rows.first()).map(|row| row.seq)
-    };
-    let oldest = match pane {
-        Pane::Timeline => (chat.room.as_ref()).and_then(|room| first(room.messages.ready())),
-        Pane::Thread(root) => (chat.thread(root)).and_then(|thread| first(thread.replies.ready())),
-    };
-    format!("chat-first-row-{}", oldest.unwrap_or(0))
+    let oldest = held_at(chat, pane, <[MsgRow]>::first);
+    format!("chat-first-row-{oldest}")
+}
+
+fn last_row(chat: &Conversation, pane: Pane) -> String {
+    let newest = held_at(chat, pane, <[MsgRow]>::last);
+    format!("chat-last-row-{newest}")
 }
 
 pub(crate) fn edged(
@@ -510,16 +518,26 @@ pub(crate) fn edged(
     cx: &mut Context<Conversation>,
     (theme, ladder): (&Theme, &Ladder),
 ) -> AnyElement {
-    let row = match chat.goes_on_below(pane).filter(|_| is_last) {
-        None => row,
-        Some(root) => div()
-            .id(format!("chat-message-{id}-last"))
-            .w_full()
-            .flex()
-            .flex_col()
-            .child(row)
-            .child(show_newer(root, cx, theme, ladder))
-            .into_any_element(),
+    let row = match is_last & chat.goes_on_below(pane) {
+        false => row,
+        true => {
+            let seen = cx.listener(move |chat, _: &Bounds<Pixels>, _window, cx| {
+                chat.reached_last(pane, cx);
+            });
+            let foot = sensor(last_row(chat, pane), div().size_full())
+                .absolute()
+                .inset_0()
+                .on_bounds(seen);
+            div()
+                .id(format!("chat-message-{id}-last"))
+                .relative()
+                .w_full()
+                .flex()
+                .flex_col()
+                .child(foot)
+                .child(row)
+                .into_any_element()
+        }
     };
     if !chat.before_first(pane, at) {
         return row;
@@ -566,32 +584,12 @@ fn show_older(
         ),
     };
     let button = view::design::button(id, label, ladder, theme, older);
-    in_the_middle(button.small())
-}
-
-fn show_newer(
-    root: u64,
-    cx: &mut Context<Conversation>,
-    theme: &Theme,
-    ladder: &Ladder,
-) -> AnyElement {
-    let newer = cx.listener(move |chat, _: &ClickEvent, _window, cx| {
-        chat.load_newer_replies(root, cx);
-        cx.notify();
-    });
-    let id = format!("chat-thread-{root}-show-newer");
-    let label = crate::words::SHOW_NEWER_REPLIES;
-    let button = view::design::button(id, label, ladder, theme, newer);
-    in_the_middle(button.small())
-}
-
-fn in_the_middle(button: impl IntoElement) -> AnyElement {
     div()
         .w_full()
         .flex()
         .justify_center()
         .py(view::design::space::SM)
-        .child(button)
+        .child(button.small())
         .into_any_element()
 }
 

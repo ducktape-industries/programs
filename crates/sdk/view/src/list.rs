@@ -800,12 +800,17 @@ impl IntoElement for List {
 impl gpui::prelude::FluentBuilder for List {}
 
 const INITIAL_ROWS: usize = 24;
+/// How many rows a `uniform_list` sends past each end of its screen.
 pub(crate) const MARGIN_ROWS: usize = 12;
 const SHORTEST_ROW: f32 = 24.;
 
+/// How far a fast wheel or a fling goes before the rows it comes to are sent. The host's list
+/// scrolls no further than the rows it has measured, and what a turn has over is lost.
+const AHEAD_OF_THE_WHEEL: f32 = 600.;
+
 fn margin_rows(overdraw: Pixels) -> usize {
-    let covered = (f32::from(overdraw) / SHORTEST_ROW).ceil() as usize;
-    MARGIN_ROWS.max(covered)
+    let past = f32::from(overdraw).max(AHEAD_OF_THE_WHEEL);
+    (past / SHORTEST_ROW).ceil() as usize
 }
 
 fn laid_past(overdraw: Pixels) -> f32 {
@@ -1029,7 +1034,7 @@ mod tests {
     }
 
     #[test]
-    fn the_rows_sent_past_the_screen_are_laid_out_there_whatever_overdraw_a_view_names() {
+    fn what_a_fast_wheel_comes_to_is_laid_out_past_the_screen_whatever_overdraw_a_view_names() {
         let told = |overdraw: f32| {
             let (mut cx, view) = opened();
             cx.update(&view, |view, _, cx| {
@@ -1044,10 +1049,11 @@ mod tests {
         };
         assert_eq!(
             told(0.),
-            MARGIN_ROWS as f32 * SHORTEST_ROW,
+            600.,
             "with nothing laid out above it, a row at the very top is as far up as a person gets"
         );
-        assert_eq!(told(600.), 600.);
+        assert_eq!(told(400.), 600., "a view's own only widens it");
+        assert_eq!(told(960.), 960.);
     }
 
     #[test]
@@ -1181,11 +1187,11 @@ mod tests {
         cx.tick(vec![wire::Event::ListRequest {
             handler: request_handler,
             request: wire::ListRequest {
-                start: 1_900,
-                end: 1_912,
+                start: 1_880,
+                end: 1_892,
             },
         }]);
-        assert_eq!(window(&cx), 1_900..1_912);
+        assert_eq!(window(&cx), 1_880..1_892);
         let edited = |cx: &mut TestAppContext, old: Range<usize>, count: usize| {
             state.splice(old, count);
             cx.app_mut().notify();
@@ -1194,22 +1200,22 @@ mod tests {
         };
         assert_eq!(
             edited(&mut cx, 0..0, 50),
-            1_950..1_962,
+            1_930..1_942,
             "history above shifts"
         );
         assert_eq!(
-            edited(&mut cx, 1_962..1_962, 3),
-            1_950..1_965,
+            edited(&mut cx, 1_942..1_942, 3),
+            1_930..1_945,
             "an arrival grows"
         );
         assert_eq!(
             edited(&mut cx, 2_053..2_053, 5),
-            1_950..1_965,
+            1_930..1_945,
             "past it, nothing"
         );
         assert_eq!(
-            edited(&mut cx, 1_960..1_970, 2),
-            1_950..1_962,
+            edited(&mut cx, 1_940..1_950, 2),
+            1_930..1_942,
             "rows at its end edited: kept to the edit's end"
         );
         assert_eq!(

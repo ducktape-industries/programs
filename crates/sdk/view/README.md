@@ -253,12 +253,13 @@ Ours, defined in this crate:
   `canvas` is drawn by calls (`rect`, `circle`, `line`, or any wire
   commands with `draw`), since gpui's paint
   closures cannot cross.
-  A `list` lowers the window of rows the host asks for, and scrolls as far
-  as the rows the host has measured reach. So the host is always told to lay
-  out the rows the list sends past the screen on either side, and a view's
-  `overdraw` only widens that: a host told to lay out none measures nothing
-  above a row that stands exactly at the top, and a list opened at its end or
-  in its middle could not be scrolled up. The host asks only for rows it
+  A `list` lowers the window of rows the host asks for, and scrolls no
+  further than the rows the host has measured: what a turn of the wheel has
+  over is lost. So the host is always told to lay out 600 px past the screen
+  on either side, which a fast wheel or a fling stays within until the rows
+  after them are sent, and a view's `overdraw` only widens that. With nothing
+  laid out above a row that stands exactly at the top, a list could not be
+  scrolled up at all. The host asks only for rows it
   lacks: one on screen, or one it measures past it, named by the numbers the
   rows had when it last drew. So an ask near the window joins it and lets no
   row go; one farther from it than a window at rest is long is a jump, and

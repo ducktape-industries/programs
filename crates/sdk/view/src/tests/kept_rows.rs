@@ -315,7 +315,7 @@ fn what_every_line_reads_moves_those_on_screen_first_and_the_rest_in_the_next_fr
         };
         let first = cx.tick(vec![theme]);
         let drawn = view.read(|view| view.drawn.take());
-        let on_screen: Vec<u64> = (150 - 12 + 1..=170 + 12).collect();
+        let on_screen: Vec<u64> = (150 - 25 + 1..=170 + 25).collect();
         assert_eq!(drawn, on_screen, "the lines shown, and their margin");
         assert!(first.busy, "the rest follows");
         cx.update(&view, |view, _, cx| {

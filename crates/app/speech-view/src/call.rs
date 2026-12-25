@@ -1047,7 +1047,7 @@ impl Call {
                 list
             }
             None => {
-                let list = ListState::new(rows, ListAlignment::Top, px(400.));
+                let list = ListState::new(rows, ListAlignment::Top, px(0.));
                 list.set_follow_mode(FollowMode::Tail);
                 list.scroll_to_end();
                 list.set_scroll_handler(cx.listener(Self::scrolled));
