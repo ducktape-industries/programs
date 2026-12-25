@@ -649,8 +649,12 @@ mod tests {
     }
     impl View for History {
         const NAME: &'static str = "History";
-        const CAPABILITIES: &'static [Capability] =
-            &[Capability::Program, Capability::Store, Capability::Blob];
+        const CAPABILITIES: &'static [Capability] = &[
+            Capability::Program,
+            Capability::Store,
+            Capability::Blob,
+            Capability::Host,
+        ];
         fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
             self.read(cx);
         }
