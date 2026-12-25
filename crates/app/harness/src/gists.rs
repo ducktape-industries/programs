@@ -134,6 +134,7 @@ pub(crate) struct Toolbox<'a> {
     pub(crate) thread: u64,
     agent: Option<u64>,
     known: BTreeMap<String, Option<Resolved>>,
+    runs_as: BTreeMap<(String, String), Option<String>>,
 }
 
 impl<'a> Toolbox<'a> {
@@ -143,6 +144,7 @@ impl<'a> Toolbox<'a> {
             thread,
             agent: THREADS.get(ctx, &thread)?.map(|row| row.agent),
             known: BTreeMap::new(),
+            runs_as: BTreeMap::new(),
         })
     }
 
@@ -152,6 +154,7 @@ impl<'a> Toolbox<'a> {
             thread: owner.id,
             agent: Some(owner.agent),
             known: BTreeMap::new(),
+            runs_as: BTreeMap::new(),
         }
     }
 
@@ -510,12 +513,29 @@ impl<'a> Toolbox<'a> {
             let ends = |sign: char| sign.is_whitespace() || matches!(sign, '"' | '\\' | '<' | '>');
             let run = text[at..].split(ends).next().unwrap_or_default();
             let link = &run[..ducklink::bare_end(run)];
-            if !links.iter().any(|held| held == link) {
-                links.push(link.to_owned());
+            let link = self.as_it_runs(link).unwrap_or_else(|| link.to_owned());
+            if !links.contains(&link) {
+                links.push(link);
             }
         }
         links
     }
+
+    fn as_it_runs(&mut self, link: &str) -> Option<String> {
+        let link = ducklink::Link::parse(link).ok()?;
+        let ctx = self.ctx;
+        let named = (link.chain.authority(), link.program.clone());
+        let now = self.runs_as.entry(named);
+        let now = now.or_insert_with_key(|(network, program)| renamed_here(ctx, network, program));
+        let program = now.clone()?;
+        Some(ducklink::Link { program, ..link }.to_string())
+    }
+}
+
+fn renamed_here(ctx: &QueryCtx, network: &str, program: &str) -> Option<String> {
+    let now = ctx.runs_as(program).ok()?;
+    let is_here = now != program && crate::agents::network(ctx).ok()? == network;
+    is_here.then_some(now)
 }
 
 fn results_of(text: &str) -> Option<Vec<Value>> {

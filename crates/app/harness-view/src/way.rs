@@ -52,6 +52,7 @@ pub(crate) struct Moment {
     pub by: Option<u64>,
     pub conversation: Option<u64>,
     from: Vec<u64>,
+    is_news: bool,
     pub what: What,
 }
 
@@ -101,26 +102,33 @@ fn whom(post: &Post, before: &[Spoken], people: &BTreeSet<u64>) -> Option<u64> {
 
 fn told(walker: &Walker<'_>, people: &BTreeSet<u64>) -> Vec<Moment> {
     let conversation = Some(walker.conversation);
+    let is_a_person = |by: Option<u64>| by.is_some_and(|by| people.contains(&by));
+    let mut follows_news = false;
     let each = walker.spoken.iter().enumerate();
     let each = each.map(|(at, said)| match said {
-        Spoken::Asked(ask) => Moment {
-            key: format!("{}-{}", walker.conversation, ask.key),
-            time: ask.time,
-            by: ask.by,
-            conversation,
-            from: Vec::new(),
-            what: What::Asked {
-                name: ask.name.clone(),
-                at: ask.at.clone(),
-                words: ask.words.clone(),
-            },
-        },
+        Spoken::Asked(ask) => {
+            follows_news = ask.is_a_notice() && !is_a_person(ask.by);
+            Moment {
+                key: format!("{}-{}", walker.conversation, ask.key),
+                time: ask.time,
+                by: ask.by,
+                conversation,
+                from: Vec::new(),
+                is_news: follows_news,
+                what: What::Asked {
+                    name: ask.name.clone(),
+                    at: ask.at.clone(),
+                    words: ask.words.clone(),
+                },
+            }
+        }
         Spoken::Posted(post) => Moment {
             key: format!("{}-{}", walker.conversation, post.key),
             time: post.time,
             by: Some(walker.agent),
             conversation,
             from: Vec::new(),
+            is_news: follows_news && post.is_the_end,
             what: What::Posted {
                 to: whom(post, &walker.spoken[..at], people),
                 at: post.at.clone(),
@@ -141,6 +149,7 @@ fn said(line: &Line, walkers: &[Walker<'_>], read: &mut Read) -> Moment {
         by: Some(line.by),
         conversation: own.next().map(|walker| walker.conversation),
         from: Vec::new(),
+        is_news: false,
         what: What::Line(words),
     }
 }
@@ -188,6 +197,7 @@ fn folded(moments: Vec<Moment>, people: &BTreeSet<u64>) -> Vec<Moment> {
                 by: moment.by,
                 conversation: moment.conversation,
                 from: Vec::new(),
+                is_news: false,
                 what: What::Among {
                     with,
                     said: vec![moment],
@@ -228,6 +238,7 @@ pub(crate) fn way(
     for walker in walkers {
         led(&mut moments, walker.conversation, people);
     }
+    moments.retain(|moment| !moment.is_news);
     Rc::new(folded(moments, people))
 }
 
@@ -258,6 +269,26 @@ mod tests {
             text: format!("<@{TECH}> is it out?"),
             answered_at: vec![thread(root)],
         })
+    }
+
+    fn notices(by: u64) -> GistTold {
+        GistTold::Asked(Asked {
+            by: Principal::Account(by),
+            name: None,
+            at: Some(Spot {
+                resource: thread(9).resource(),
+                post: None,
+                label: None,
+            }),
+            text: "programs #12 passed its checks".into(),
+            answered_at: Vec::new(),
+        })
+    }
+
+    fn ends(text: &str) -> GistTold {
+        GistTold::Ended {
+            text: Some(text.into()),
+        }
     }
 
     fn posts(call: &str, root: u64, text: &str) -> GistTold {
@@ -337,6 +368,31 @@ mod tests {
                 (60, format!("1 {:?}", With::Agent(CHIIKAWA))),
             ]
         );
+    }
+
+    #[test]
+    fn a_notice_nobody_wrote_is_no_line_and_the_steps_it_set_off_still_begin_at_it() {
+        let way = told(
+            &[
+                (10, asks(EDDY, 1)),
+                (20, posts("a", 1, "On it.")),
+                (30, notices(CHIIKAWA)),
+                (32, ends("It passed, so I go on.")),
+                (35, notices(EDDY)),
+            ],
+            &[(40, TECH)],
+        );
+        assert_eq!(
+            drawn(&way),
+            [
+                (10, "asked".to_owned()),
+                (20, format!("to {EDDY}")),
+                (35, "asked".to_owned()),
+                (40, "line".to_owned()),
+            ]
+        );
+        let times: Vec<u64> = way.last().unwrap().times().collect();
+        assert_eq!(times, [20, 30, 35, 40]);
     }
 
     fn stepped(at: &[u64], asked: &[u64]) -> Steps {

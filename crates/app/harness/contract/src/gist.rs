@@ -35,7 +35,8 @@ pub enum GistTold {
     /// Its turn ended here: it called nothing that brings an answer back. The words are the ones it
     /// ended on, where it called nothing.
     Ended { text: Option<String> },
-    /// This call came back, with the duck:// links it answered where it writes.
+    /// This call came back, with the duck:// links it answered where it writes, each once and under
+    /// the id its program runs under now.
     CameBack { call: String, links: Vec<String> },
     /// This call was refused: these parts of it, or the whole of it where none is named.
     Refused { call: String, parts: Vec<u32> },

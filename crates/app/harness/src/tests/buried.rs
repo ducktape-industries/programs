@@ -6,7 +6,7 @@ use super::schedule::{answered, refused, schemed, succeeded, turn};
 use super::*;
 use crate::buried::NEWER_POSTS;
 
-fn linked() -> World {
+pub(super) fn linked() -> World {
     let roles = ::program::MockHost::roles_with(abi::role::CROSSPOND, "crosspond");
     let mut world = world_founded(PROGRAM, roles);
     world.chain.seat::<super::listen::Heard>("crosspond");

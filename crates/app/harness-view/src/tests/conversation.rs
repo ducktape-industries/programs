@@ -375,6 +375,21 @@ fn work_under_way_says_what_it_is_how_far_it_has_come_and_what_led_there() {
 }
 
 #[test]
+fn work_whose_turn_is_over_while_a_command_of_it_runs_goes_on() {
+    for phone in [true, false] {
+        let mut net = under_way();
+        row_of(&mut net, INVOICES).asking = Asking::Idle;
+        net.turns = vec![TurnNow {
+            tools: 0,
+            ..runs("running a command")
+        }];
+        let (cx, _) = opened(net, phone);
+        let line = "The dates come from the ledger.";
+        tells(&cx, PAGE, &["Working now", "running a command", line]);
+    }
+}
+
+#[test]
 fn a_moment_unfolds_to_the_steps_that_led_to_it_and_leads_to_them_and_back() {
     for phone in [true, false] {
         let (mut cx, _) = opened(under_way(), phone);

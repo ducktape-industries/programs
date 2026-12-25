@@ -414,6 +414,8 @@ pub(crate) const HALO_PLACED: [&str; 4] = [
     egress::PROGRAM,
 ];
 
+pub(crate) const FORMER_FILES: &str = "former-files";
+
 struct Roster;
 
 impl ::program::Program for Roster {
@@ -431,11 +433,13 @@ impl ::program::Program for Roster {
         query: programs::Query,
     ) -> Result<programs::Reply, ::program::Error> {
         match query {
-            programs::Query::Program(program) if program == files::PROGRAM => {
+            programs::Query::Program(program)
+                if program == files::PROGRAM || program == FORMER_FILES =>
+            {
                 Ok(programs::Reply::Program {
                     height: ctx.env().height,
                     entry: Some(programs::Entry {
-                        program,
+                        program: files::PROGRAM.into(),
                         code: ::program::BlobId::Sha256([0; 32]),
                         params: files_params(),
                     }),

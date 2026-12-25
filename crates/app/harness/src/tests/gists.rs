@@ -177,6 +177,35 @@ fn a_gather_is_the_calls_it_holds_and_the_parts_of_it_that_failed_are_named() {
 }
 
 #[test]
+fn a_link_a_call_answered_is_told_once_under_the_id_its_program_runs_under_now() {
+    let world = buried::linked();
+    let chain = &world.chain;
+    let thread = world.opened("m1", "write it down", Some(WINDOW));
+    let from = frames(chain, thread).len() as u64 + 1;
+    let link = |network: &str, program: &str| {
+        let path = ducklink::path(program, &["a"]).unwrap();
+        format!("duck://{network}/{path}")
+    };
+    let (here, there) = ("net-11111111", "net-22222222");
+    let wrote = json!({
+        "former": link(here, FORMER_FILES),
+        "now": link(here, files::PROGRAM),
+        "there": link(there, FORMER_FILES),
+    });
+    kept(
+        chain,
+        thread,
+        vec![
+            turn(vec![uses("t", "files_write", json!({}))]),
+            back("t", "files_write", wrote, false),
+        ],
+    );
+    let links = [link(here, files::PROGRAM), link(there, FORMER_FILES)];
+    let links = links.each_ref().map(String::as_str);
+    assert_eq!(told(chain, thread, from)[1], [came_back("t", &links)]);
+}
+
+#[test]
 fn a_post_names_the_message_it_stands_as() {
     let world = schedule::schemed();
     let chain = &world.chain;

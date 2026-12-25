@@ -4,7 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
-use harness_contract::{ActivityState, Asking, Place, Spot};
+use harness_contract::{ActivityState, Place, Spot};
 use store::standings::{Stage, Standing};
 use view::design::Hand;
 use view::labels::{Labels, Progresses, Standings};
@@ -160,7 +160,7 @@ impl State {
         let mut page: Vec<(u64, &Bearing)> = page.collect();
         page.sort_by_key(|(_, bearing)| {
             let newest_first = u64::MAX - bearing.row.last_time;
-            (!bearing.is_asking(), newest_first)
+            (!bearing.works(), newest_first)
         });
         page
     }
@@ -224,7 +224,7 @@ impl State {
             return How::Rests;
         };
         match &bearing.failed {
-            _ if bearing.is_asking() => return How::Works,
+            _ if bearing.works() => return How::Works,
             Some(_) if bearing.asks_again_by_itself => return How::AsksAgain,
             Some(_) => return How::Stopped,
             None => {}
@@ -423,7 +423,7 @@ impl State {
         let is_silent = self.said_under_the_face().is_none() && self.rewound_to().is_none();
         let (lead, _) = self
             .lead()
-            .filter(|(_, bearing)| bearing.is_asking() && is_silent)?;
+            .filter(|(_, bearing)| bearing.works() && is_silent)?;
         let since = self.ask(lead)?.time;
         let leg = self.runs.get(&lead)?.steps.leg(lead, since, BY_NOW)?;
         (leg.steps > 0).then_some(leg)
@@ -594,7 +594,7 @@ impl State {
 
     fn last_hour(&self) -> Option<(u64, bool)> {
         let page = self.page_lead_first();
-        let works = page.iter().any(|(_, bearing)| bearing.is_asking());
+        let works = page.iter().any(|(_, bearing)| bearing.works());
         if works {
             return Some((hour_of(self.tip), true));
         }
@@ -889,7 +889,7 @@ impl State {
 
     fn working(&self) -> Vec<u64> {
         let drawn = self.follows.page.iter().chain(&self.follows.rows);
-        let working = drawn.filter(|id| self.bears(**id).is_some_and(Bearing::is_asking));
+        let working = drawn.filter(|id| self.bears(**id).is_some_and(Bearing::works));
         working.chain(&self.follows.working).copied().collect()
     }
 
@@ -909,8 +909,7 @@ impl State {
     }
 
     pub(crate) fn runs_a_tool(&self, conversation: u64) -> bool {
-        let bearing = self.bears(conversation);
-        bearing.is_some_and(|bearing| bearing.row.asking == Asking::Running)
+        self.bears(conversation).is_some_and(Bearing::runs_a_tool)
     }
 }
 

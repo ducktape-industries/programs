@@ -61,6 +61,10 @@ impl Ask {
     fn is_owed(&self) -> bool {
         !self.answered_at.is_empty()
     }
+
+    pub(crate) fn is_a_notice(&self) -> bool {
+        self.at.is_some() && !self.is_owed()
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -70,7 +74,7 @@ pub(crate) struct Post {
     pub at: Option<Place>,
     linked: Vec<Place>,
     pub words: Words,
-    is_the_end: bool,
+    pub is_the_end: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]

@@ -125,14 +125,16 @@ struct Look {
     theme: Theme,
     left: Rems,
     right: Rems,
+    bleed: Rems,
 }
 
 impl Look {
     fn of(view: &Agents, cx: &App, theme: &Theme, ladder: &Ladder) -> Look {
-        let (left, right) = match (ladder.touch, docked(view, cx)) {
-            (true, _) => (space::BLOCK, space::BLOCK),
-            (false, true) => (rem(0.), space::BLOCK),
-            (false, false) => (rem(24.), rem(24.)),
+        let none = rem(0.);
+        let (left, right, bleed) = match (ladder.touch, docked(view, cx)) {
+            (true, _) => (space::BLOCK, space::BLOCK, none),
+            (false, true) => (none, space::BLOCK, space::BLOCK),
+            (false, false) => (rem(24.), rem(24.), none),
         };
         Look {
             sizes: match ladder.touch {
@@ -143,6 +145,7 @@ impl Look {
             theme: *theme,
             left,
             right,
+            bleed,
         }
     }
 
@@ -355,6 +358,8 @@ fn progress(cx: &Context<Agents>, look: Look) -> Memo {
             .id(PROGRESS)
             .flex_1()
             .min_h_0()
+            .ml(-look.bleed)
+            .pl(look.bleed)
             .overflow_y_scroll()
             .flex()
             .flex_col();

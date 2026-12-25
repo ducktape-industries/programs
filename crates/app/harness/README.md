@@ -2003,8 +2003,9 @@ and which conversation was told and when.
 (`src/gists.rs`): who said what to the agent and where, each call it made in the words and the kind
 `TurnsNow` gives it, a `gather` as the calls it holds, what it posted and where, where a turn ended and
 the words it ended on, which calls came back or were refused, and the duck:// links a call that writes
-answered, which is what the work has made so far. No tool input, no result and no private text crosses,
-and what the agent does for its own affairs (its topic and bookings) is left out, so a reader can
+answered, each once and under the id its program runs under now (`runs_as`), which is what the work has
+made so far. No tool input, no result and no private text crosses, and what the agent does for its own
+affairs (its topic and bookings) is left out, so a reader can
 go back over a long piece of work to the ask that began it. The words are the tools' of today, whenever
 the call was made.
 

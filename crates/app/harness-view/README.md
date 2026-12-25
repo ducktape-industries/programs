@@ -103,20 +103,22 @@ the answer stands there once there is one, and until then the kinds of step take
 this page is summed up by a model: every word on it was said by somebody, or is harness's own word for a
 kind of step.
 
-How it stands is `record::How`. "Stopped" is said in red only of what stays so until somebody asks its
-model again; one harness asks again by itself says that instead. It waits for whom its thing's program
-names, else for the newest work its calls started that goes on, and work that is over waits for
-nothing. A question an agent asked only in words is recorded nowhere, so it reads as the answer it is.
-A conversation nothing was ever written in is at rest since no time, and says none.
+How it stands is `record::How`. It works while its model is asked and, its turn over, while a call it
+made still runs (`TurnsNow`), as harness's `AtWork` has it. "Stopped" is said in red only of what stays
+so until somebody asks its model again; one harness asks again by itself says that instead. It waits for
+whom its thing's program names, else for the newest work its calls started that goes on, and work that is
+over waits for nothing. A question an agent asked only in words is recorded nowhere, so it reads as the
+answer it is. A conversation nothing was ever written in is at rest since no time, and says none.
 
 The moments of the way (`src/way.rs`) are what harness marks as it writes each frame (`Moments`: asked,
 posted, ended, made, refused), so a page reads some tens of rows of a conversation of thousands of
-frames. What agents say among themselves folds into one line. A moment says how long it took and in how
-many steps since the ask before it, unfolds to the kinds of them (`Gists`, read as it is unfolded), and
-leads to exactly those in the record. A step is one call of a tool, a refused one and each of a gather's
-among them, and an agent's own affairs, its topic and its bookings, are none. Every count of them is
-harness's (`StepsAt`, `src/steps.rs`): this library takes one from another and never counts, so no two
-numbers of a page disagree.
+frames. What agents say among themselves folds into one line. A notice no person wrote (a check that
+passed, a change that merged) is no line, nor are the words its agent ended on after one: they are in
+Record. A moment says how long it took and in how many steps since the ask before it, unfolds to the
+kinds of them (`Gists`, read as it is unfolded), and leads to exactly those in the record. A step is one
+call of a tool, a refused one and each of a gather's among them, and an agent's own affairs, its topic
+and its bookings, are none. Every count of them is harness's (`StepsAt`, `src/steps.rs`): this library
+takes one from another and never counts, so no two numbers of a page disagree.
 
 A conversation harness has yet to note answers `WhenNoted::NotYet`, for as long as its walk after an
 upgrade takes to reach it. The page then says that its moments are still to come, on Progress and under
