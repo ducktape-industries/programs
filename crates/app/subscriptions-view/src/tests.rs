@@ -511,25 +511,29 @@ fn a_pointer_over_the_cards_of_a_narrow_pane_keeps_the_title_until_it_leaves_or_
 #[test]
 fn the_cards_slide_by_themselves_where_a_press_moved_them_and_with_their_row_otherwise() {
     let net = ada_at_titles_of_one_line_and_two();
-    let mut cx = on_a_phone(&net);
-    assert!(!cards_slide_by_themselves(&cx));
-    cx.simulate_click("now-hand-11");
-    assert!(cards_slide_by_themselves(&cx));
     net.begins(work(8, HAL, "Keeps the lights on"));
     net.begins(work(9, HAL, "Counts the stars"));
-    work_moves(&mut cx);
-    assert_eq!(rows(&cx)[0], [HAL, ADA]);
-    assert!(
-        !cards_slide_by_themselves(&cx),
-        "her row slides under his and takes them along"
-    );
-    cx.simulate_click("now-hand-12");
+    let mut cx = on_a_phone(&net);
+    assert_eq!(rows(&cx)[0], [HAL, ADA], "he began before her");
+    assert!(!cards_slide_by_themselves(&cx));
+    cx.simulate_click("now-hand-11");
     assert!(cards_slide_by_themselves(&cx));
     cx.simulate_click(&format!("now-count-{HAL}"));
     assert!(cx.find("now-line-8").is_some());
     assert!(
         !cards_slide_by_themselves(&cx),
-        "and as his things are laid out over her"
+        "her row slides down as his things are laid out over her"
+    );
+    cx.simulate_click("now-hand-12");
+    assert!(cards_slide_by_themselves(&cx));
+    for ended in [8, 9] {
+        net.ends(ended);
+    }
+    work_moves(&mut cx);
+    assert_eq!(rows(&cx)[0], [ADA]);
+    assert!(
+        !cards_slide_by_themselves(&cx),
+        "and up as he goes from over her"
     );
 }
 
