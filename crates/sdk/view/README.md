@@ -2154,7 +2154,9 @@ takes away what is being pressed never hears it clicked: it decides what a
 press means once it comes up. A button drawn only while something is in hand is
 tested with `simulate_press`. A field's text is the host's: it takes a
 frame's text when the field is new or its generation moved, and tells the
-view when what it took differs; `simulate_input` types into that text; a
+view when what it took differs; `simulate_input` types into that text, and
+`simulate_select(name, range)` puts the caret in it or chooses its words, so an
+ask for a caret that stands there already moves nothing; a
 field drawn from a `TextField` made in `render` is a new generation every
 frame, and loses what is typed. The view opens in a pane the size the
 app gives a new window (`testing::VIEWPORT`; `simulate_resize` moves it,

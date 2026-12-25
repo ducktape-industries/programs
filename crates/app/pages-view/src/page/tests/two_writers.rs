@@ -6,7 +6,7 @@ use std::collections::BTreeSet;
 use pages::{BlockEdit, BlockId, Kind, Op, PageRequest, Splice, Style};
 use program::{Env, MockHost, Program};
 use view::methods::{ClipboardRead, HostWidget};
-use view::wire::{Event, Node, TextChange, TextRange, WidgetCommand};
+use view::wire::{Node, WidgetCommand};
 
 use super::left::{
     Send, comes_back, goes_to, no_block_can_carry_it_any_more, outbox_is_empty, quiet, seated,
@@ -216,36 +216,7 @@ impl Desk {
     }
 
     pub(super) fn chooses(&mut self, block: BlockId, chosen: std::ops::Range<usize>) {
-        let Node::Field {
-            on_change: Some(handler),
-            ..
-        } = self.cx.node(&field_id(block))
-        else {
-            panic!("block {block} is a field that hears its caret");
-        };
-        let handler = *handler;
-        let field = self.reads(|doc| doc.row(block).map(|row| row.field.clone()));
-        let field = field.expect("the block's field");
-        let WidgetCommand::Replace {
-            generation,
-            revision,
-            ..
-        } = field.replace(field_id(block), 0..0, "", None, 0)
-        else {
-            unreachable!("a replace asks for a replace");
-        };
-        let change = TextChange {
-            generation,
-            revision,
-            edit: None,
-            text: field.text(),
-            cursor: TextRange::from(chosen),
-            preedit: None,
-            tokens: field.tokens(),
-            marks: None,
-            by: None,
-        };
-        self.cx.simulate_event(Event::Text { handler, change });
+        self.cx.simulate_select(&field_id(block), chosen);
         self.cx.run_until_parked();
     }
 

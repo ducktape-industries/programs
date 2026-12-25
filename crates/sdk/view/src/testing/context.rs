@@ -1131,7 +1131,10 @@ impl TestAppContext {
                 continue;
             };
             if let wire::WidgetCommand::SelectAll { target } = &command {
-                events.extend(self.selects_all(&root, target));
+                events.extend(self.selects(&root, target, |text| wire::TextRange {
+                    start: 0,
+                    end: text.len() as u32,
+                }));
                 continue;
             }
             let (target, cursor, len) = match &command {
@@ -1213,26 +1216,43 @@ impl TestAppContext {
         }
         events
     }
-    fn selects_all(&mut self, root: &Node, target: &[wire::ElementIdWire]) -> Option<Event> {
+    pub fn simulate_select(&mut self, name: &str, chosen: std::ops::Range<usize>) {
+        let Some(root) = self.tree.clone() else {
+            panic!("no input {name:?}: nothing is drawn");
+        };
+        let Some(chain) = input(&root, name) else {
+            panic!("no input {name:?} in {:?}", self.texts());
+        };
+        let target = super::authored_path(&chain);
+        let chosen = self.selects(&root, &target, |_| wire::TextRange::from(chosen));
+        self.run(vec![
+            chosen.expect("the host holds every field of its tree"),
+        ]);
+    }
+
+    fn selects(
+        &mut self,
+        root: &Node,
+        target: &[wire::ElementIdWire],
+        chosen: impl FnOnce(&str) -> wire::TextRange,
+    ) -> Option<Event> {
         let chain = Focus::Path(target.to_vec()).chain(root)?;
         let Some(Node::Field {
             on_change: Some(handler),
             ..
         }) = chain.last()
         else {
-            panic!("every word chosen in no field that hears changes: {target:?}");
+            panic!("words chosen in no field that hears changes: {target:?}");
         };
         let held = self.fields.get_mut(target)?;
-        let all = wire::TextRange {
-            start: 0,
-            end: held.text.len() as u32,
-        };
-        let change = held.change(&mut self.text_revision, None, all, wire::ChangedBy::Hand);
+        let chosen = chosen(&held.text);
+        let change = held.change(&mut self.text_revision, None, chosen, wire::ChangedBy::Hand);
         Some(Event::Text {
             handler: *handler,
             change,
         })
     }
+
     /// The field with key or placeholder `name` is submitted (Enter).
     pub fn simulate_submit(&mut self, name: &str) {
         let Some(Node::Field { on_submit, .. }) = self.input(name) else {
