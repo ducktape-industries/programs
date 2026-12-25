@@ -331,7 +331,12 @@ fn diff_rows(
     let old_end = old_start + old.len();
     let new_end = new_start + new.len();
     let (start, end) = (old_start.max(new_start), old_end.min(new_end));
-    if start >= end {
+    let keep_their_places = start < end
+        && !are_renumbered(
+            &old[start - old_start..end - old_start],
+            &new[start - new_start..end - new_start],
+        );
+    if !keep_their_places {
         return diff_children_by_position_then_key(old, new, take, path, out);
     }
     let remove = |count: usize, index: usize, out: &mut Vec<Patch>| {
@@ -359,6 +364,16 @@ fn diff_rows(
             }),
         }
     }
+}
+
+/// Whether rows came or went above these, which hold the same places of a list: a row that stands
+/// goes to another place with its name.
+fn are_renumbered(old: &[Node], new: &[Node]) -> bool {
+    let mut both = old.iter().zip(new);
+    both.any(|(old, new)| match (old.identity(), new.identity()) {
+        (Some(old), Some(new)) => old != new,
+        _ => false,
+    })
 }
 
 fn diff_children_by_position_then_key(
