@@ -602,27 +602,24 @@ fn a_forms_button_says_what_the_form_does() {
     let mut cx = desktop(&net);
     open_home(&mut cx);
     net.device(&[("dot.png", b"dot")]);
-    let mut says = |on: fn(&mut TestAppContext), writes: &[(&str, &str)]| {
-        on(&mut cx);
+    let says = |writes: &[(&str, &str)], cx: &mut TestAppContext| {
         for (write, verb) in writes {
-            begin(&mut cx, write);
-            assert_eq!(submit_says(&cx).as_deref(), Some(*verb), "{write}");
+            begin(cx, write);
+            assert_eq!(submit_says(cx).as_deref(), Some(*verb), "{write}");
             cx.simulate_click("files/write/cancel");
             cx.run_until_parked();
         }
     };
-    says(
-        open_home,
-        &[
-            ("new-folder", "Create"),
-            ("new-file", "Create"),
-            ("upload", "Upload"),
-        ],
-    );
-    says(
-        open_notes,
-        &[("edit", "Save"), ("rename", "Save"), ("remove", "Delete")],
-    );
+    let of_a_folder = [
+        ("new-folder", "Create"),
+        ("new-file", "Create"),
+        ("upload", "Upload"),
+    ];
+    says(&of_a_folder, &mut cx);
+    cx.simulate_click("files/entry/notes.txt");
+    cx.run_until_parked();
+    let of_a_file = [("edit", "Save"), ("rename", "Save"), ("remove", "Delete")];
+    says(&of_a_file, &mut cx);
 }
 
 #[test]
