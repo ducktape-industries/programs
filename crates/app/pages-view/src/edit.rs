@@ -184,10 +184,20 @@ impl Pages {
             Act::Paste => {
                 let (ask, here) = (cx.host().ask::<ClipboardRead>(()), self.open_key());
                 cx.land(ask, move |view, clip, cx| {
-                    let Ok(clip) = clip else { return };
-                    if view.open_key() == here {
-                        view.pasted(id, clip.text, cx);
+                    if view.open_key() != here {
+                        return;
                     }
+                    match clip {
+                        Ok(clip) if clip.text.is_empty() => {
+                            view.note = Some(words::NO_TEXT_TO_PASTE.to_owned());
+                        }
+                        Ok(clip) => {
+                            (view.note).take_if(|said| said.as_str() == words::NO_TEXT_TO_PASTE);
+                            view.pasted(id, clip.text, cx);
+                        }
+                        Err(refusal) => view.note = Some(view::design::sentence(&refusal)),
+                    }
+                    cx.notify();
                 })
                 .detach();
                 return;

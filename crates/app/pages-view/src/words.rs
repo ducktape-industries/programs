@@ -100,6 +100,7 @@ pub(crate) const SUB_PAGE: &str = "Sub-page";
 pub(crate) const EMBED: &str = "Embed";
 pub(crate) const COPY_MARKDOWN: &str = "Copy as markdown";
 pub(crate) const COPIED: &str = "Copied";
+pub(crate) const NO_TEXT_TO_PASTE: &str = "The clipboard gave no text to paste";
 pub(crate) const COPY_CODE: &str = "Copy code";
 pub(crate) const MORE_ACTIONS: &str = "More actions";
 pub(crate) const PAGE_ACTIONS: &str = "Page actions";

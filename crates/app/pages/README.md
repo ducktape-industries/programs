@@ -87,6 +87,8 @@ The view (`crates/app/pages-view`) is written, read and arranged without a point
   takes no other kind, since none has a place for them. A table or a divider picked in an empty block
   takes that block's place, else it stands right under it, and the caret goes on in the table's first
   cell or below the divider.
+- **A paste takes words** and lands them as blocks. A clipboard that holds none, or that a browser does
+  not hand over, is said over the page, since the key alone would show nothing.
 - **Escape chooses the block** the words are in. ↑ and ↓ then choose any block, those with no words
   among them (a picture, a divider, an embed), Shift takes more, Ctrl or ⌘ with Shift moves what is
   chosen, Delete takes it off, Ctrl or ⌘ with C copies it, with Shift and M comments on it, and Enter

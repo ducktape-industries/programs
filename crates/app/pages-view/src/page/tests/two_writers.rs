@@ -800,6 +800,37 @@ fn a_paste_read_while_someone_writes_before_it_lands_at_the_caret_it_was_asked_f
 }
 
 #[test]
+fn a_paste_that_brings_no_words_says_why() {
+    let net = Net::of(&["one "]);
+    let mut desks = Desk::both(&net);
+    let [ada, _] = &mut desks;
+    let said = |ada: &Desk| ada.pages.get().note.clone();
+    let holds = |ada: &Desk, words: &'static str| {
+        let text = words.to_owned();
+        ada.cx
+            .host()
+            .handle::<ClipboardRead>(move |_| Ok(view::methods::Clipboard { text: text.clone() }));
+    };
+    holds(ada, "");
+    ada.presses_at(5, 4, "ctrl-v");
+    ada.cx.run_until_parked();
+    assert_eq!(said(ada).as_deref(), Some(words::NO_TEXT_TO_PASTE));
+    assert!(ada.cx.has_text(words::NO_TEXT_TO_PASTE));
+    holds(ada, "two");
+    ada.presses_at(5, 4, "ctrl-v");
+    ada.cx.run_until_parked();
+    assert_eq!(said(ada), None);
+    settle(&net, &mut desks);
+    shows(&net, &mut desks, &["one two"]);
+    let [ada, _] = &mut desks;
+    let why = "the browser did not let this page read the clipboard";
+    ada.cx.host().refuse::<ClipboardRead>("host_fault", why);
+    ada.presses_at(5, 7, "ctrl-v");
+    ada.cx.run_until_parked();
+    assert!(said(ada).is_some_and(|said| said.contains("did not let this page")));
+}
+
+#[test]
 fn words_unsent_when_the_app_closed_go_in_beside_what_someone_wrote_until_it_opened() {
     for is_long_away in [false, true] {
         let net = Net::of(&["one", "two"]);
