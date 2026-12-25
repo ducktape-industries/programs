@@ -41,6 +41,8 @@ const MENU: &str = "pages-menu";
 const EMBED_MAX_H: f32 = 440.;
 const TABLE_BORDERS_PX: f32 = 2.;
 const FIELD_MARGIN: f32 = 10.;
+const INDENT_PX: f64 = 24.;
+const DIGIT_PX: f64 = 10.;
 const HOST_LINE: f32 = 1.618;
 
 pub(crate) fn column_w(view: &Pages) -> f32 {
@@ -226,7 +228,7 @@ fn drawn_line(view: &Pages, line: Line, marks: &Marks, cx: Cx, k: &Kit) -> AnyEl
     let (part, drawn) = match at {
         0 => ("whole".to_owned(), block(view, row, 0, marks, cx, k)),
         at => {
-            let drawn = table_line_row(view, row, at, marks, cx, k);
+            let drawn = table_line_row(view, row, (at, 0), marks, cx, k);
             (format!("line-{}", row.line_id(at)), drawn)
         }
     };
@@ -432,7 +434,7 @@ fn block(view: &Pages, row: &Row, depth: usize, marks: &Marks, cx: Cx, k: &Kit) 
         .flex()
         .items_start()
         .gap(space::SM)
-        .pl(rem(24. * indent as f64))
+        .pl(rem(INDENT_PX * indent as f64))
         .role(role)
         .aria_label(said)
         .when(role == Role::Heading, |line| line.aria_level(level))
@@ -470,7 +472,13 @@ fn block(view: &Pages, row: &Row, depth: usize, marks: &Marks, cx: Cx, k: &Kit) 
     let ground = ground.unwrap_or(theme.background);
     line = line.child(match marks.still {
         true => still_words(view, row, ground, k),
-        false => drawn_words(view, row, ground, cx, k),
+        false => {
+            let stood = Stood {
+                depth,
+                comments: count,
+            };
+            drawn_words(view, row, stood, ground, cx, k)
+        }
     });
     if !k.lane {
         let drawn = section.map(|section| section_marks(view, id, section, k));
@@ -536,7 +544,7 @@ fn block(view: &Pages, row: &Row, depth: usize, marks: &Marks, cx: Cx, k: &Kit) 
     let working = working_marks(id, marks, cx, k);
     let under = (!working.is_empty()).then(|| {
         let key = ElementId::Name(format!("pages-row-{id}-working").into());
-        working_view::under(key, working).pl(rem(24. * indent as f64))
+        working_view::under(key, working).pl(rem(INDENT_PX * indent as f64))
     });
     let lane = (k.lane).then(|| lane(view, id, marks, cx, k)).flatten();
     let line = band(view, format!("pages-row-{id}-band"), line, lane, k);
@@ -566,14 +574,21 @@ fn block(view: &Pages, row: &Row, depth: usize, marks: &Marks, cx: Cx, k: &Kit) 
     };
     let has_lines_after_it = row.block.kind.is_table() & (depth == 0);
     let holds = !row.children.is_empty() & !has_lines_after_it;
-    match holds {
-        true => div()
+    let is_inside = (depth > 0) & !marks.still;
+    let lines_after: Vec<_> = (1..row.lines.len())
+        .filter(|_| is_inside)
+        .map(|at| table_line_row(view, row, (at, depth), marks, cx, k))
+        .collect();
+    let inside = holds.then(|| inside(view, row, open, depth, marks, cx, k));
+    match lines_after.is_empty() & inside.is_none() {
+        true => line,
+        false => div()
             .flex()
             .flex_col()
             .child(line)
-            .child(inside(view, row, open, depth, marks, cx, k))
+            .children(lines_after)
+            .children(inside)
             .into_any_element(),
-        false => line,
     }
 }
 
@@ -828,6 +843,11 @@ fn bubble_opens_right(view: &Pages, id: u64, marks: &Marks, cx: &App) -> bool {
     margin_holds_a_bubble(view, commenters, cx)
 }
 
+fn count_w(count: usize, k: &Kit) -> view::Rems {
+    let digits = rem(DIGIT_PX * words::count(count).len() as f64);
+    view::Rems(k.ladder.icon_row.0 + space::XXS.0 + digits.0)
+}
+
 fn comments(view: &Pages, id: u64, marks: &Marks, cx: Cx, k: &Kit) -> Option<AnyElement> {
     let count = marks.comments.get(&id).copied().unwrap_or_default();
     let open =
@@ -863,7 +883,7 @@ fn comments(view: &Pages, id: u64, marks: &Marks, cx: Cx, k: &Kit) -> Option<Any
         count => {
             let said = named(&words::comments(count));
             let mark = control(format!("pages-row-{id}-comments"), said)
-                .min_w(rem(24.))
+                .w(count_w(count, k))
                 .min_h(rem(24.))
                 .aria_expanded(view.open_page.talk.open == Some(id))
                 .child(design::icon("message-square", k.ladder.icon_row))
@@ -970,8 +990,8 @@ fn fence(view: &Pages, row: &Row, lang: &str, code: AnyElement, cx: Cx, k: &Kit)
     view.fences.draw(fence, &k.ladder, &k.theme, cx)
 }
 
-fn drawn_words(view: &Pages, row: &Row, ground: Hsla, cx: Cx, k: &Kit) -> AnyElement {
-    let words = body(view, row, cx, k);
+fn drawn_words(view: &Pages, row: &Row, stood: Stood, ground: Hsla, cx: Cx, k: &Kit) -> AnyElement {
+    let words = body(view, row, stood, cx, k);
     let words = match view.open_page.struck.contains(&row.id) {
         true => div()
             .relative()
@@ -1064,7 +1084,7 @@ fn loaded(view: &Pages, url: &str) -> Option<crate::store::Picture> {
     view.open_page.pictures.get(&path)?.shown.clone()
 }
 
-fn body(view: &Pages, row: &Row, cx: Cx, k: &Kit) -> AnyElement {
+fn body(view: &Pages, row: &Row, stood: Stood, cx: Cx, k: &Kit) -> AnyElement {
     let theme = k.theme;
     match &row.block.kind {
         Kind::Divider => div()
@@ -1073,7 +1093,7 @@ fn body(view: &Pages, row: &Row, cx: Cx, k: &Kit) -> AnyElement {
             .h(px(1.))
             .bg(theme.border)
             .into_any_element(),
-        Kind::Table { .. } | Kind::SizedTable { .. } => table(view, row, cx, k),
+        Kind::Table { .. } | Kind::SizedTable { .. } => table_head(view, row, stood, cx, k),
         Kind::Image { url } => picture(view, row, url, cx, k),
         Kind::Embed { link, .. } => embedded(view, row.id, link, cx, k),
         kind => {
@@ -1238,32 +1258,54 @@ fn paper_inset(ladder: &design::Ladder) -> view::Rems {
     }
 }
 
-fn table_room(view: &Pages, ladder: &design::Ladder, cx: &App) -> f32 {
+/// Where a block stands: how deep in others, and with how many comments beside it.
+#[derive(Clone, Copy, Debug, Default)]
+struct Stood {
+    depth: usize,
+    comments: usize,
+}
+
+fn table_room(view: &Pages, stood: Stood, k: &Kit, cx: &App) -> f32 {
     let page = rem(f64::from(page_w(view, cx))).0;
     let borders = rem(f64::from(TABLE_BORDERS_PX)).0;
-    page - 2. * paper_inset(ladder).0 - borders
+    let indent = rem(INDENT_PX * stood.depth as f64).0;
+    let has_a_mark = (stood.comments > 0) | !k.ladder.touch;
+    let mark = match has_a_mark & !k.lane {
+        true => space::SM.0 + mark_w(stood.comments, k).0,
+        false => 0.,
+    };
+    page - 2. * paper_inset(&k.ladder).0 - borders - indent - mark
+}
+
+fn mark_w(comments: usize, k: &Kit) -> view::Rems {
+    match comments {
+        0 => k.ladder.icon_row,
+        comments => count_w(comments, k),
+    }
 }
 
 fn cell_insets() -> f32 {
     2. * space::SM.0
 }
 
-fn drawn_widths(view: &Pages, row: &Row, ladder: &design::Ladder, cx: &App) -> Vec<f32> {
-    if !row.block.kind.is_table() {
-        return Vec::new();
-    }
+/// A table's columns as drawn: how wide each is, and the room the page has for them.
+struct Columns {
+    widths: Vec<f32>,
+    room: f32,
+}
+
+fn columns_of(view: &Pages, row: &Row, stood: Stood, k: &Kit, cx: &App) -> Columns {
+    let room = table_room(view, stood, k, cx);
     let count = (row.lines.iter()).map(|line| line.cells.len()).max();
     let count = count.unwrap_or(0);
     let dragged = (view.open_page.sizing.as_ref())
         .filter(|sizing| sizing.table == row.id)
         .filter(|sizing| sizing.from.len() == count);
-    match dragged {
+    let widths = match dragged {
         Some(sizing) => sizing.widths(),
-        None => {
-            let room = table_room(view, ladder, cx);
-            columns::widths(count, row.block.kind.kept_widths(), room, cell_insets())
-        }
-    }
+        None => columns::widths(count, row.block.kind.kept_widths(), room, cell_insets()),
+    };
+    Columns { widths, room }
 }
 
 fn column_edges(table: u64, widths: &[f32], cx: Cx, k: &Kit) -> Vec<AnyElement> {
@@ -1322,10 +1364,10 @@ fn column_edge(begun: Sizing, right: f32, inner: bool, cx: Cx, k: &Kit) -> AnyEl
         .into_any_element()
 }
 
-fn table(view: &Pages, row: &Row, cx: Cx, k: &Kit) -> AnyElement {
-    let widths = drawn_widths(view, row, &k.ladder, cx);
-    let edges = column_edges(row.id, &widths, cx, k);
-    table_line(view, row, 0, (&widths, edges), cx, k)
+fn table_head(view: &Pages, row: &Row, stood: Stood, cx: Cx, k: &Kit) -> AnyElement {
+    let columns = columns_of(view, row, stood, k, cx);
+    let edges = column_edges(row.id, &columns.widths, cx, k);
+    table_line(view, row, 0, (&columns, edges), cx, k)
 }
 
 fn heads(table: &Row) -> Vec<String> {
@@ -1334,17 +1376,16 @@ fn heads(table: &Row) -> Vec<String> {
     cells.map(|cell| cell.field.text()).collect()
 }
 
-fn slide_of(view: &Pages, table: u64, widths: &[f32], ladder: &design::Ladder, cx: &App) -> Slide {
+fn slide_of(view: &Pages, table: u64, columns: &Columns) -> Slide {
     let rems = view
         .open_page
         .table_x
         .get(&table)
         .copied()
         .unwrap_or_default();
-    let room = table_room(view, ladder, cx);
-    let slide = Slide::of(rems, widths, room);
+    let slide = Slide::of(rems, &columns.widths, columns.room);
     match view.open_page.table_shows.get(&table) {
-        Some(column) => slide.showing(*column, widths, room),
+        Some(column) => slide.showing(*column, &columns.widths, columns.room),
         None => slide,
     }
 }
@@ -1353,14 +1394,14 @@ fn table_line(
     view: &Pages,
     row: &Row,
     line: usize,
-    (widths, dividers): (&[f32], Vec<AnyElement>),
+    (columns, dividers): (&Columns, Vec<AnyElement>),
     cx: Cx,
     k: &Kit,
 ) -> AnyElement {
     let (id, line_id) = (row.id, row.line_id(line));
     let theme = k.theme;
     let last = line + 1 >= row.lines.len();
-    let slide = slide_of(view, id, widths, &k.ladder, cx);
+    let slide = slide_of(view, id, columns);
     let line_h = k.ladder.body.line.unwrap_or(k.ladder.body.size).0;
     let panned = cx.listener(
         move |view: &mut Pages, event: &view::ScrollEvent, window, cx| {
@@ -1387,7 +1428,7 @@ fn table_line(
                     view.cell_changed(id, cell, change, cx)
                 },
             );
-            let width = widths.get(column).copied().unwrap_or_default();
+            let width = columns.widths.get(column).copied().unwrap_or_default();
             let hovered = cx
                 .listener(move |view: &mut Pages, over: &bool, _, _| view.hand_on_cell(at, *over));
             let came = cx.listener(move |view: &mut Pages, within: &bool, _, cx| {
@@ -1487,7 +1528,7 @@ fn hears_presses_off(words: Stateful<Div>, cx: Cx) -> Stateful<Div> {
 fn table_line_row(
     view: &Pages,
     row: &Row,
-    line: usize,
+    (line, depth): (usize, usize),
     marks: &Marks,
     cx: Cx,
     k: &Kit,
@@ -1496,8 +1537,11 @@ fn table_line_row(
     let count = marks.comments.get(&id).copied().unwrap_or_default();
     let people = (marks.here.get(&(id, line))).map_or(&[][..], Vec::as_slice);
     let theme = k.theme;
-    let indent = row.block.kind.indent() as usize;
-    let widths = drawn_widths(view, row, &k.ladder, cx);
+    let stood = Stood {
+        depth,
+        comments: count,
+    };
+    let columns = columns_of(view, row, stood, k, cx);
     let pressed = presses(id, cx);
     let up = cx.listener(move |view: &mut Pages, event: &MouseUpEvent, _, cx| {
         let held = event.modifiers;
@@ -1509,11 +1553,10 @@ fn table_line_row(
             view.moved(id, event.pressed_button.is_some(), window, cx)
         },
     );
-    let dividers = column_lines(&widths, k);
-    let drawn = table_line(view, row, line, (&widths, dividers), cx, k);
-    let room = (!k.lane)
-        .then(|| comment_room(view, id, count, k))
-        .flatten();
+    let dividers = column_lines(&columns.widths, k);
+    let drawn = table_line(view, row, line, (&columns, dividers), cx, k);
+    let has_a_mark = !k.lane & ((count > 0) | offers_comment(view, id, k));
+    let room = has_a_mark.then(|| div().flex_none().w(mark_w(count, k)));
     let said = words::table_row(line, row.lines.len());
     let reveal = reveal_on(view, row, line).map(|n| reveal_mark(n, said.clone()));
     let first = first_line(&row.block.kind, &k.ladder);
@@ -1526,7 +1569,7 @@ fn table_line_row(
         .flex()
         .items_start()
         .gap(space::SM)
-        .pl(rem(24. * indent as f64))
+        .pl(rem(INDENT_PX * depth as f64))
         .role(Role::Group)
         .aria_label(said)
         .on_mouse_move(moved)
@@ -1544,28 +1587,6 @@ fn table_line_row(
         .children(here)
         .children(edited.map(|edited| fresh::name_tag(view, edited, people, k)));
     band(view, format!("pages-row-{id}-{line_id}-band"), at, None, k).into_any_element()
-}
-
-fn comment_room(view: &Pages, id: u64, count: usize, k: &Kit) -> Option<Div> {
-    let room = || {
-        div()
-            .flex_none()
-            .flex()
-            .items_center()
-            .gap(space::XXS)
-            .opacity(0.)
-    };
-    match count {
-        0 if offers_comment(view, id, k) => {
-            Some(room().child(design::icon("message-square-plus", k.ladder.icon_row)))
-        }
-        0 => None,
-        count => Some(
-            room()
-                .child(design::icon("message-square", k.ladder.icon_row))
-                .child(words::count(count)),
-        ),
-    }
 }
 
 fn is_being_read(view: &Pages, url: &str) -> bool {
@@ -2144,6 +2165,10 @@ mod row_tests {
     }
 
     fn table_of(lines: &[&[&str]]) -> Tree {
+        table_after((pages::Kind::Paragraph, None), lines)
+    }
+
+    fn table_after((kind, parent): (pages::Kind, Option<u64>), lines: &[&[&str]]) -> Tree {
         let block = |id, parent, kind, text: &str, pos| pages::PageBlock {
             id,
             parent,
@@ -2161,8 +2186,8 @@ mod row_tests {
         };
         let mut blocks = vec![
             block(pages::TITLE, None, pages::Kind::Title, "T", 1),
-            block(5, None, pages::Kind::Paragraph, "words that stay put", 2),
-            block(6, None, table, "", 3),
+            block(5, None, kind, "words that stay put", 2),
+            block(6, parent, table, "", 3),
         ];
         let mut id = 7;
         for (line, cells) in (1..).zip(lines) {
@@ -2283,7 +2308,8 @@ mod row_tests {
             });
             cx.run_until_parked();
             let room = cx.update(&pages, |view, _, cx| {
-                crate::ui::blocks::table_room(view, &design::POINTER, cx)
+                let k = crate::ui::kit(view, design::POINTER, cx);
+                crate::ui::blocks::table_room(view, crate::ui::blocks::Stood::default(), &k, cx)
             }) * f32::from(cx.rem_size());
             let widths = |line: usize| -> Vec<f32> {
                 (0..3)
@@ -2333,7 +2359,8 @@ mod row_tests {
         cx.run_until_parked();
         let rem = f32::from(cx.rem_size());
         let room = cx.update(&pages, |view, _, cx| {
-            crate::ui::blocks::table_room(view, &design::POINTER, cx)
+            let k = crate::ui::kit(view, design::POINTER, cx);
+            crate::ui::blocks::table_room(view, crate::ui::blocks::Stood::default(), &k, cx)
         }) * rem;
         let width = |cx: &TestAppContext, line: usize, column: usize| {
             let style = cx.style(&format!("{}-box", cell_of(2, line, column)));

@@ -10,7 +10,6 @@ use pages_contract::{BlockId, Editor, PageId};
 use crate::Pages;
 use crate::block::Kind;
 use crate::doc::{Doc, Moved, Row};
-use crate::page_lines;
 
 /// One line of a page's contents: a heading, how far it stands below the page's shallowest one
 /// and its words.
@@ -173,14 +172,10 @@ pub(crate) fn sections(
     me: Option<u64>,
 ) -> BTreeMap<BlockId, BTreeSet<u64>> {
     let laid = doc.laid();
-    let row_of = |block: BlockId| {
-        let at = laid.place(block)?.row;
-        let row = doc.rows.get(at)?;
-        page_lines::holds(row, block).then_some(at)
-    };
     let mut found: BTreeMap<BlockId, BTreeSet<u64>> = BTreeMap::new();
     for editor in editors.iter().filter(|editor| Some(editor.by) != me) {
-        let heads = row_of(editor.block).map(|at| heads_over(&doc.rows, at));
+        let place = laid.place(editor.block);
+        let heads = place.map(|place| heads_over(&doc.rows, place.row));
         for head in heads.into_iter().flatten() {
             found.entry(head).or_default().insert(editor.by);
         }
@@ -256,20 +251,26 @@ mod tests {
     use crate::sync::{Sync, Tree};
 
     fn doc(kinds: &[(BlockId, pages::Kind)]) -> Doc {
-        let blocks = kinds
-            .iter()
-            .enumerate()
-            .map(|(at, (id, kind))| pages::PageBlock {
-                id: *id,
-                parent: None,
-                pos: vec![at as u8 + 1],
-                kind: kind.clone(),
-                text: format!("words {id}"),
-                marks: Vec::new(),
-                checked: false,
-                rev: 1,
-                by: 15,
-            });
+        let blocks = (kinds.iter().enumerate())
+            .map(|(at, (id, kind))| block(*id, None, at as u8 + 1, kind.clone()));
+        doc_of(blocks.collect())
+    }
+
+    fn block(id: BlockId, parent: Option<BlockId>, at: u8, kind: pages::Kind) -> pages::PageBlock {
+        pages::PageBlock {
+            id,
+            parent,
+            pos: vec![at],
+            kind,
+            text: format!("words {id}"),
+            marks: Vec::new(),
+            checked: false,
+            rev: 1,
+            by: 15,
+        }
+    }
+
+    fn doc_of(blocks: Vec<pages::PageBlock>) -> Doc {
         let page = pages::Page {
             id: 1,
             place: pages::Place::Shared,
@@ -278,7 +279,7 @@ mod tests {
             made: 0,
             seq: 0,
         };
-        Doc::of(page, Sync::of(1, 0, Tree::of(blocks.collect())), 100)
+        Doc::of(page, Sync::of(1, 0, Tree::of(blocks)), 100)
     }
 
     fn headed() -> Doc {
@@ -333,6 +334,23 @@ mod tests {
         let someone = BTreeMap::from([(pages::TITLE, BTreeSet::from([17]))]);
         assert_eq!(found, someone);
         assert!(sections(&doc, &[], Some(15)).is_empty());
+    }
+
+    #[test]
+    fn whoever_edits_a_cell_edits_in_the_section_its_table_stands_in() {
+        let table = pages::Kind::Table {
+            aligns: vec![String::new()],
+        };
+        let doc = doc_of(vec![
+            block(pages::TITLE, None, 1, pages::Kind::Title),
+            block(1, None, 2, pages::Kind::Heading(1)),
+            block(2, None, 3, pages::Kind::Toggle { open: true }),
+            block(3, Some(2), 1, table),
+            block(4, Some(3), 1, pages::Kind::Row),
+            block(5, Some(4), 1, pages::Kind::Cell),
+        ]);
+        let found = sections(&doc, &[Editor { block: 5, by: 17 }], Some(15));
+        assert_eq!(found, BTreeMap::from([(1, BTreeSet::from([17]))]));
     }
 
     #[test]

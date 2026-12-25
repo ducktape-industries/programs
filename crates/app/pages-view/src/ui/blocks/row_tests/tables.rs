@@ -189,3 +189,75 @@ fn a_table_with_words_takes_no_other_kind_and_the_phones_bar_offers_none() {
         assert_eq!(cx.interactivity(kind).aria.disabled, Some(true), "{kind}");
     }
 }
+
+fn drawn_width(cx: &TestAppContext, id: &str) -> f32 {
+    let drawn = view::testing::drawn_px(cx.style(id).size.width);
+    drawn.unwrap_or_else(|| panic!("{id} draws a width of its own"))
+}
+
+fn columns_in(cx: &TestAppContext, line: usize) -> f32 {
+    let boxes = (0..2).map(|column| format!("{}-box", cell_of(2, line, column)));
+    boxes.map(|cell| drawn_width(cx, &cell)).sum()
+}
+
+#[test]
+fn a_table_leaves_room_for_the_comments_beside_it_so_its_last_column_is_whole() {
+    let edges = 2. * 24. + 2.;
+    let gap = 8.;
+    for (comments, mark, overhang) in [
+        (0, "pages-row-6-comment", 8.),
+        (2, "pages-row-6-comments", 0.),
+    ] {
+        let (mut cx, pages) = paged(600., false, |view| {
+            view.doc = Some(Doc::of(page(), Sync::of(1, 0, table()), 100));
+            let heard = (comments > 0).then(|| heard(TABLE, comments));
+            *view.open_page.talk.parts = Loadable::Ready(heard.into_iter().collect());
+        });
+        let page = cx.update(&pages, |view, _, cx| crate::ui::blocks::page_w(view, cx));
+        let mark = drawn_width(&cx, mark) - overhang;
+        for line in 0..2 {
+            let width = columns_in(&cx, line) + gap + mark + edges;
+            assert!(
+                (width - page).abs() < 0.05,
+                "{comments} comments, line {line}: {width} in {page}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_table_in_a_toggle_draws_each_of_its_lines_in_the_room_the_toggle_leaves() {
+    let toggle = (pages::Kind::Toggle { open: true }, Some(5));
+    let lines: [&[&str]; 3] = [&["When", "What"], &["Tuesday", "keys"], &["Friday", "van"]];
+    let (mut cx, pages) = opened(table_after(toggle, &lines));
+    let (beside, _) = opened(table_of(&lines));
+    for line in 0..3 {
+        let (inside, whole) = (columns_in(&cx, line), columns_in(&beside, line));
+        assert!(
+            (whole - inside - 24.).abs() < 0.05,
+            "{line}: {inside} in {whole}"
+        );
+    }
+    cx.simulate_focus(&cell_of(2, 2, 0));
+    presses(&mut cx, "enter");
+    assert_eq!(written_in(&cx), words::cell(3, 0, "When"));
+    assert_eq!(holds(&mut cx, &pages).len(), 4);
+}
+
+#[test]
+fn another_in_a_table_in_a_toggle_stands_beside_the_line_they_write_in() {
+    let toggle = (pages::Kind::Toggle { open: true }, Some(5));
+    let lines: [&[&str]; 3] = [&["When", "What"], &["Tuesday", "keys"], &["Friday", "van"]];
+    let (mut cx, pages) = opened(table_after(toggle, &lines));
+    for (cell, stands) in [(11, 1), (14, 2)] {
+        cx.update(&pages, |view, _, cx| {
+            view.hears_editing(17, cell, cx);
+            cx.notify();
+        });
+        cx.run_until_parked();
+        for line in 0..3 {
+            let here = cx.find(&format!("pages-row-{TABLE}-{line}-here"));
+            assert_eq!(here.is_some(), line == stands, "{cell}: line {line}");
+        }
+    }
+}

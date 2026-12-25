@@ -9,7 +9,7 @@ use view::accounts::Names;
 use view::prelude::*;
 
 use crate::doc::{Row, Todos};
-use crate::page_lines::Line;
+use crate::page_lines;
 use crate::{Kit, Pages, Side};
 
 const OPENING_COLUMNS: usize = 120;
@@ -64,7 +64,8 @@ fn rewrites(change: &Change) -> Option<BlockId> {
 }
 
 fn draws(row: &Row, block: BlockId) -> bool {
-    (row.id == block) | (!row.is_folded() && row.children.iter().any(|child| draws(child, block)))
+    let mut inside = row.children.iter().filter(|_| !row.is_folded());
+    page_lines::own_line(row, block).is_some() || inside.any(|child| draws(child, block))
 }
 
 async fn spoken(host: Host, page: PageId, seq: u64) -> Result<Option<(MsgRow, Names)>, Error> {
@@ -177,10 +178,7 @@ impl Pages {
         };
         let seen = self.open_page.contents.seen_of(doc.page.id);
         let at = doc.laid().place(block).map(|place| place.line);
-        let is_drawn = || {
-            matches!(doc.line_of(block), Some(Line::Table(..)))
-                || doc.around(block).iter().any(|row| draws(row, block))
-        };
+        let is_drawn = || doc.around(block).iter().any(|row| draws(row, block));
         seen.zip(at).is_some_and(|(seen, at)| seen.contains(&at)) && is_drawn()
     }
 

@@ -78,6 +78,20 @@ fn open() -> Open {
 }
 
 fn open_on(comments: Vec<(BlockId, MsgRow)>) -> Open {
+    let blocks = vec![
+        PageBlock {
+            text: "Release".into(),
+            ..block(TITLE, 1, pages::Kind::Title, false)
+        },
+        block(DONE, 2, pages::Kind::Todo { indent: 0 }, true),
+        block(TO_DO, 3, pages::Kind::Todo { indent: 0 }, false),
+        block(WORDS, 4, pages::Kind::Paragraph, false),
+        block(FAR, 5, pages::Kind::Paragraph, false),
+    ];
+    open_with(blocks, comments)
+}
+
+fn open_with(blocks: Vec<PageBlock>, comments: Vec<(BlockId, MsgRow)>) -> Open {
     let mut cx = TestAppContext::new();
     let host = cx.host();
     host.handle::<Asked<identity::Identity>>(|query| {
@@ -132,16 +146,6 @@ fn open_on(comments: Vec<(BlockId, MsgRow)>) -> Open {
     let pages = cx.open::<Pages>();
     cx.simulate_resize(1800., 1000.);
     cx.run_until_parked();
-    let blocks = vec![
-        PageBlock {
-            text: "Release".into(),
-            ..block(TITLE, 1, pages::Kind::Title, false)
-        },
-        block(DONE, 2, pages::Kind::Todo { indent: 0 }, true),
-        block(TO_DO, 3, pages::Kind::Todo { indent: 0 }, false),
-        block(WORDS, 4, pages::Kind::Paragraph, false),
-        block(FAR, 5, pages::Kind::Paragraph, false),
-    ];
     cx.update(&pages, |view, _, cx| {
         view.me = Some(ME);
         let sync = Sync::of(PAGE, 0, Tree::of(blocks));
@@ -253,6 +257,35 @@ fn anothers_edit_in_view_lights_under_its_writers_name_once() {
     open.see(0..2);
     open.see(0..5);
     assert!(!open.shows("pages-lit-1"), "coming back lights nothing");
+}
+
+#[test]
+fn anothers_edit_lights_its_line_of_a_table_in_a_toggle_that_stands_open() {
+    const TABLE: BlockId = 10;
+    const CELL: BlockId = 14;
+    let under = |parent, one| PageBlock {
+        parent: Some(parent),
+        ..one
+    };
+    for is_open in [true, false] {
+        let toggle = pages::Kind::Toggle { open: is_open };
+        let table = pages::Kind::Table {
+            aligns: vec![String::new()],
+        };
+        let blocks = vec![
+            block(TITLE, 1, pages::Kind::Title, false),
+            block(9, 2, toggle, false),
+            under(9, block(TABLE, 1, table, false)),
+            under(TABLE, block(11, 1, pages::Kind::Row, false)),
+            under(11, block(12, 1, pages::Kind::Cell, false)),
+            under(TABLE, block(13, 2, pages::Kind::Row, false)),
+            under(13, block(CELL, 1, pages::Kind::Cell, false)),
+        ];
+        let mut open = open_with(blocks, Vec::new());
+        open.edited(ADA, types(CELL));
+        assert_eq!(open.shows("pages-lit-1"), is_open);
+        assert_eq!(open.shows("pages-edited-1"), is_open);
+    }
 }
 
 #[test]

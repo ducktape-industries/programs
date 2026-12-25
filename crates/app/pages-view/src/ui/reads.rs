@@ -364,7 +364,8 @@ impl Lines<'_> {
         let laid = self.laid;
         let lines = marks.into_iter().filter_map(|(block, line)| {
             let place = laid.place(block)?;
-            Some(place.line + line)
+            let has_lines = matches!(laid.lines.get(place.line), Some(Line::Table(..)));
+            Some(place.line + line * usize::from(has_lines))
         });
         self.numbers.extend(lines);
     }

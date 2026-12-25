@@ -119,38 +119,29 @@ impl Laid {
     }
 }
 
-fn table_line(table: &Row, block: BlockId) -> Option<usize> {
+pub(crate) fn own_line(row: &Row, block: BlockId) -> Option<usize> {
     let is_it = |line: &TableLine| {
         let mut cells = line.cells.iter();
         (line.id == block) || cells.any(|cell| cell.id == block)
     };
-    let at = table.lines.iter().position(is_it);
-    at.or((table.id == block).then_some(0))
+    let at = row.lines.iter().position(is_it);
+    at.or((row.id == block).then_some(0))
 }
 
 /// What a mark beside `block` is drawn at: a block, or one line of a table.
 pub(crate) type Beside = (BlockId, usize);
 
 pub(crate) fn beside(rows: &[Row], block: BlockId) -> Option<Beside> {
-    rows.iter().find_map(|row| match row.block.kind.is_table() {
-        true => match table_line(row, block) {
-            Some(at) => Some((row.id, at)),
-            None => beside(&row.children, block),
-        },
-        false => holds(row, block).then(|| (shown_in(row, block), 0)),
+    rows.iter().find_map(|row| {
+        let own = own_line(row, block).map(|line| (row.id, line));
+        own.or_else(|| {
+            let inside = beside(&row.children, block)?;
+            Some(match row.is_folded() {
+                true => (row.id, 0),
+                false => inside,
+            })
+        })
     })
-}
-
-fn shown_in(row: &Row, block: BlockId) -> BlockId {
-    let inside = (row.children.iter()).find(|child| !row.is_folded() && holds(child, block));
-    match inside {
-        Some(child) => shown_in(child, block),
-        None => row.id,
-    }
-}
-
-pub(crate) fn holds(row: &Row, block: BlockId) -> bool {
-    (row.id == block) | row.children.iter().any(|child| holds(child, block))
 }
 
 /// The one splice that turns `was` into `now`: where it starts, how many lines it takes and how
@@ -522,10 +513,18 @@ mod tests {
         assert_eq!(shown(true, 4), Some((3, 0)));
         assert_eq!(shown(true, 3), Some((3, 0)));
         assert_eq!(shown(true, 9), None);
-        let rows = doc().rows;
-        assert_eq!(beside(&rows, 3), Some((3, 0)));
-        assert_eq!(beside(&rows, 7), Some((3, 1)));
-        assert_eq!(beside(&rows, 9), Some((3, 1)));
+        let on_the_page = doc().rows;
+        let in_a_toggle = |open| {
+            let mut toggle = doc_of(toggled(open)).rows.remove(1);
+            toggle.children = doc().rows;
+            vec![toggle]
+        };
+        for rows in [on_the_page, in_a_toggle(true)] {
+            assert_eq!(beside(&rows, 3), Some((3, 0)));
+            assert_eq!(beside(&rows, 7), Some((3, 1)));
+            assert_eq!(beside(&rows, 9), Some((3, 1)));
+        }
+        assert_eq!(beside(&in_a_toggle(false), 9), Some((2, 0)));
     }
 
     #[test]
