@@ -109,14 +109,12 @@ fn a_node(tip: BlockClock) -> TestAppContext {
 }
 
 fn says(cx: &TestAppContext, tip: BlockClock) {
-    cx.host().handle::<ChainStatus>(move |()| {
-        Ok(NodeStatus {
-            height: tip.height,
-            time: tip.time,
-            block_time_ms: tip.block_ms,
-            ..NodeStatus::default()
-        })
-    });
+    let status = NodeStatus {
+        height: tip.height,
+        block_time_ms: tip.block_ms,
+        ..NodeStatus::default()
+    };
+    cx.host().at_tip(status, tip.time);
 }
 
 fn reading(cx: &mut TestAppContext, holds: Vec<Hold>) -> Entity<Reader> {
@@ -234,6 +232,22 @@ fn a_link_a_program_waits_on_reads_as_its_own_program_labels_it() {
         "on ducktape-industries/gone · 7",
     ];
     assert_eq!(cx.texts(), read);
+}
+
+#[test]
+fn a_block_of_a_network_that_has_none_yet_is_counted_from_its_founding() {
+    let mut cx = a_node(TIP);
+    cx.host().handle::<ChainStatus>(|()| {
+        Ok(NodeStatus {
+            time: NOON,
+            block_time_ms: 1_000,
+            ..NodeStatus::default()
+        })
+    });
+    cx.host().handle::<ChainFacts>(|_| Ok(FactsPage::default()));
+    reading(&mut cx, vec![Hold::Block(IN_AN_HOUR)]);
+    let founding = BlockClock { height: 0, ..TIP };
+    assert_eq!(cx.texts(), [until(founding, IN_AN_HOUR)]);
 }
 
 #[test]

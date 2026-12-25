@@ -691,9 +691,11 @@ node says so with `defers`.
 
 When a block comes, in the reader's own time, is `block_clock::BlockClock`'s to say (`at`): an estimate
 from the tip a node applied last at its network's block time. When a block came is `came`, the same
-estimate back from the tip, for a fact kept with its height and no time. `read` asks `chain.status`, so it
-needs `Chain`. `corrects_by_a_minute_or_a_day` says whether a later tip moves a time already said by a minute
-or to another day, so a view need not draw at every block.
+estimate back from the tip, for a fact kept with its height and no time. `read` takes the newest block's
+own time from `chain.facts`, since the `time` of `chain.status` is when the network was founded; both need
+`Chain`. In a test `cx.host().at_tip(status, time)` stands the chain at a tip and tells the two apart.
+`corrects_by_a_minute_or_a_day` says whether a later tip moves a time already said by a minute or to
+another day, so a view need not draw at every block.
 
 A cursored listing is read one of two ways. `host.query_all(|page| ask)`
 follows it to its end: the closure is handed the page to ask for and puts it

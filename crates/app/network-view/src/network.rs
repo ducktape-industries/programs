@@ -142,18 +142,19 @@ async fn values(host: &Host, block_ms: u64) -> Result<Values, Error> {
 }
 
 pub async fn read(host: Host, reader: Reader) -> Result<Network, Error> {
-    let tip = host.ask::<ChainStatus>(()).await?;
+    let (network, clock) =
+        futures::try_join!(host.ask::<ChainStatus>(()), BlockClock::read(&host))?;
     let (validators, members, open, protocol, voices, values) = futures::try_join!(
         validators(&host),
         host.query(ask::Members),
         open(&host),
         schedule_view::protocol(&host),
         schedule_view::voices(&host, &reader),
-        values(&host, tip.block_time_ms),
+        values(&host, network.block_time_ms),
     )?;
     Ok(Network {
-        clock: BlockClock::of(&tip),
-        epoch_length: tip.epoch_length,
+        clock,
+        epoch_length: network.epoch_length,
         protocol,
         voices,
         validators,

@@ -57,8 +57,8 @@ use harness::{
 };
 use view::block_clock::BlockClock;
 use view::methods::{
-    BlobBody, BlobSection, Call, ChainHeads, ChainStatus, ClipboardWrite, Head, LinkPlace,
-    NamedQuery, NodeStatus, OpPut, Putting, Query, Sectioned, Session, Submitted,
+    BlobBody, BlobSection, Call, ChainHeads, ClipboardWrite, Head, LinkPlace, NamedQuery,
+    NodeStatus, OpPut, Putting, Query, Sectioned, Session, Submitted,
 };
 use view::testing::TestAppContext;
 
@@ -1644,14 +1644,12 @@ fn seated_in(
         true => conversation::task_answers(&cx, &net),
         false => forge_labels_its_changes(&cx, &net),
     }
-    cx.host().handle::<ChainStatus>(|()| {
-        Ok(NodeStatus {
-            height: TIP.height,
-            time: TIP.time,
-            block_time_ms: TIP.block_ms,
-            ..NodeStatus::default()
-        })
-    });
+    let status = NodeStatus {
+        height: TIP.height,
+        block_time_ms: TIP.block_ms,
+        ..NodeStatus::default()
+    };
+    cx.host().at_tip(status, TIP.time);
     open(&mut cx);
     cx.host().stream::<HostSession>().send(Session {
         account: Some(me),

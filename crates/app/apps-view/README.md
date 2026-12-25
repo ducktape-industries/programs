@@ -393,10 +393,9 @@ with how the app stands.
 Nobody decides anything by a hash, so the codes, where the new one comes from, the block a change
 lands at and release's reason for holding one stand behind one closed row, Code, at the pane's foot.
 
-When a change lands is said as a time of day (`view::block_clock`): the time of the tip the node
-applied last (`chain.status`) and the blocks still to go at the network's block time. It is worked out as the page
-reads the network and not followed block by block, so the page redraws only where something it shows
-changed.
+When a change lands is said as a time of day, which `view::block_clock` counts from the newest block and
+the blocks still to go. It is worked out as the page reads the network and not followed block by block, so
+the page redraws only where something it shows changed.
 
 A change's block is the first it can land in: programs keeps it scheduled past that block while the
 network has not prepared its code, or while an earlier change of the same app still waits (programs'

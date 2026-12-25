@@ -23,9 +23,9 @@ use valset::{
 };
 use view::methods::catalog::{CoreBinary, CoreOffer, CorePlatform};
 use view::methods::{
-    BlobBody, BlobSection, ChainCore, ChainCoreSource, ChainStatus, ChainTx, ClipboardWrite,
-    Description, HostRoute, HostSession, LinkVisit, NamedQuery, NamedSubmit, NodeStatus, OpPut,
-    ProgramDescribe, PutBlobs, Putting, Sectioned, Session, Submit, refusal,
+    BlobBody, BlobSection, ChainCore, ChainCoreSource, ChainTx, ClipboardWrite, Description,
+    HostRoute, HostSession, LinkVisit, NamedQuery, NamedSubmit, NodeStatus, OpPut, ProgramDescribe,
+    PutBlobs, Putting, Sectioned, Session, Submit, refusal,
 };
 use view::prelude::*;
 use view::testing::TestAppContext;
@@ -836,15 +836,13 @@ pub fn on_chain(net: Net) -> (TestAppContext, Held) {
             fields: Vec::new(),
         }))
     });
-    cx.host().handle::<ChainStatus>(|_| {
-        Ok(NodeStatus {
-            height: HEIGHT,
-            time: TEN_BLOCKS_IN_AT_3_40_PM,
-            block_time_ms: 1000,
-            epoch_length: EPOCH,
-            ..NodeStatus::default()
-        })
-    });
+    let status = NodeStatus {
+        height: HEIGHT,
+        block_time_ms: 1000,
+        epoch_length: EPOCH,
+        ..NodeStatus::default()
+    };
+    cx.host().at_tip(status, TEN_BLOCKS_IN_AT_3_40_PM);
     let session = cx.host().stream::<HostSession>();
     let routes = cx.host().stream::<HostRoute>();
     cx.open::<NetworkSettings>();

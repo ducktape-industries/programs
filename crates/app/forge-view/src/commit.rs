@@ -3,8 +3,9 @@
 //! for a new branch, the view opens a change from it into the browsed branch after.
 use gitcore::wire::pktline;
 use gitcore::{Commit, Hash, Kind, Mode, Object, Oid, Signature, Tree, TreeEntry};
+use view::block_clock::BlockClock;
 use view::host::Error;
-use view::methods::{BlobBody, ChainStatus, NewBlob, PutBlobs};
+use view::methods::{BlobBody, NewBlob, PutBlobs};
 use view::prelude::*;
 use view::{Ended, Host};
 
@@ -215,11 +216,7 @@ pub(crate) struct Order {
 }
 
 async fn commit(host: Host, order: Order) -> Result<Pushed, Error> {
-    let status = host.ask::<ChainStatus>(()).await?;
-    let seconds = match status.time > 100_000_000_000 {
-        true => status.time / 1000,
-        false => status.time,
-    };
+    let now = BlockClock::read(&host).await?.time;
     let mut directories = Vec::new();
     let mut dir: Vec<u8> = Vec::new();
     for name in order.path.split(|byte| *byte == b'/') {
@@ -248,7 +245,7 @@ async fn commit(host: Host, order: Order) -> Result<Pushed, Error> {
         author: Signature {
             name: order.name.into_bytes(),
             email: order.email.into_bytes(),
-            time: seconds as i64,
+            time: (now / 1000) as i64,
             offset_minutes: 0,
         },
         message: order.message,

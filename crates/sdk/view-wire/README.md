@@ -56,7 +56,7 @@ the app, and it reads only what the node would tell anyone at that node.
 | `program.watch` | The same query, answered again each time its answer moves. |
 | `program.changes` | Which keys of a program each block wrote. |
 | `program.describe` | An op in the words its program gives it, for a person to read. |
-| `chain.status` | The connected node: its chain, its height and what it runs. |
+| `chain.status` | The connected node: its chain, when that was founded, its height and what it runs. When the newest block came is `chain.facts`'s to say. |
 | `chain.network` | Every member of the network as that node sees it. |
 | `chain.heads` | Each finalized block's head as it comes. |
 | `chain.blocks` | A page of finalized blocks, newest first. |

@@ -10,6 +10,8 @@ use std::{
     rc::{Rc, Weak},
 };
 
+const FOUNDED: u64 = 1_500_000_000_000;
+
 type Key = (String, Option<String>);
 type Handler = Box<dyn FnMut(&Request) -> Option<Event>>;
 type Stream = Rc<RefCell<StreamState>>;
@@ -184,6 +186,27 @@ impl FakeHost {
                 height: run.size * 1.6,
             });
             Ok(sizes.collect())
+        });
+    }
+
+    /// The chain stands at `status.height`, whose block came at `time`. `chain.status` says when the
+    /// network was founded, as a node does, so a view that takes that for now reads wrong here too.
+    pub fn at_tip(&self, status: methods::NodeStatus, time: u64) {
+        let tip = methods::Facts {
+            height: status.height,
+            time,
+            ..methods::Facts::default()
+        };
+        let status = methods::NodeStatus {
+            time: FOUNDED,
+            ..status
+        };
+        self.handle::<methods::ChainStatus>(move |()| Ok(status.clone()));
+        self.handle::<methods::ChainFacts>(move |_| {
+            Ok(methods::FactsPage {
+                blocks: vec![tip.clone()],
+                listed_from: None,
+            })
         });
     }
 

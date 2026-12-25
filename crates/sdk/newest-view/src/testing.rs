@@ -252,14 +252,12 @@ fn profile(number: u64) -> Profile {
 pub type Kept = Rc<RefCell<Vec<Newest>>>;
 
 pub fn serve(cx: &TestAppContext, kept: &Kept) {
-    cx.host().handle::<ChainStatus>(|()| {
-        Ok(NodeStatus {
-            height: 10,
-            time: 10_000,
-            block_time_ms: 1_000,
-            ..NodeStatus::default()
-        })
-    });
+    let status = NodeStatus {
+        height: 10,
+        block_time_ms: 1_000,
+        ..NodeStatus::default()
+    };
+    cx.host().at_tip(status, 10_000);
     cx.host()
         .handle::<Asked<programs_contract::Contract>>(|query| {
             Ok(match query {

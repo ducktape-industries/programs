@@ -1,5 +1,5 @@
 use compute::{Call, Delivery, Offer as Offered, PageResponse, Query, Queued, Reply, State, Want};
-use view::methods::{ChainStatus, ClipboardWrite, HostSession, LinkPlace, NodeStatus, Session};
+use view::methods::{ClipboardWrite, HostSession, LinkPlace, NodeStatus, Session};
 use view::prelude::Query as Asked;
 use view::testing::TestAppContext;
 
@@ -122,14 +122,12 @@ fn named(cx: &TestAppContext) {
         let answer = identity::mock::found(&[tech.into()], &query);
         Ok(answer.unwrap_or_else(|| panic!("unexpected identity query: {query:?}")))
     });
-    cx.host().handle::<ChainStatus>(|_| {
-        Ok(NodeStatus {
-            height: TIP,
-            time: NOW,
-            block_time_ms: 60_000,
-            ..NodeStatus::default()
-        })
-    });
+    let status = NodeStatus {
+        height: TIP,
+        block_time_ms: 60_000,
+        ..NodeStatus::default()
+    };
+    cx.host().at_tip(status, NOW);
 }
 
 fn opened_with(more: bool, offers: bool, touch: bool) -> TestAppContext {

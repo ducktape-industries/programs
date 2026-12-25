@@ -19,7 +19,7 @@ use valset::protocol::{Founding, Start};
 use valset::{Motion, Valset};
 use view::methods::catalog::{CatalogPage, Offered, PackPage, Packed};
 use view::methods::{
-    BlobBody, BlobSection, ChainCatalog, ChainDoor, ChainHeads, ChainPacked, ChainStatus, Changes,
+    BlobBody, BlobSection, ChainCatalog, ChainDoor, ChainHeads, ChainPacked, Changes,
     ClipboardWrite, Head, HostMethods, HostSession, Hosted, LinkPlace, Method, NamedQuery,
     NamedSubmit, NodeStatus, OpPut, PUTS_OFFERED, ProgramDescribe, PutBlobs, Putting, Sectioned,
     Session, Submit, Submitted, refusal,
@@ -918,14 +918,12 @@ fn seated() -> Session {
 
 fn opened(cx: &mut TestAppContext, touch: bool) {
     cx.host().handle::<ChainDoor>(|_| Ok(None));
-    cx.host().handle::<ChainStatus>(|_| {
-        Ok(NodeStatus {
-            height: HEIGHT,
-            time: NOW_AT_3_40_PM,
-            block_time_ms: 1000,
-            ..NodeStatus::default()
-        })
-    });
+    let status = NodeStatus {
+        height: HEIGHT,
+        block_time_ms: 1000,
+        ..NodeStatus::default()
+    };
+    cx.host().at_tip(status, NOW_AT_3_40_PM);
     let session = cx.host().stream::<HostSession>();
     cx.open::<Apps>();
     session.send(Session {

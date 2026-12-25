@@ -201,7 +201,7 @@ comment anchors remain separate from the document body.
   a commit that lands then moves nobody. Each file edited stands by itself
   (`Editor::edits`), under its account, repository and the ref it began on: its
   tab stays open until it is committed or cancelled. Binary and oversize files
-  have no Edit. Its time is the node's (`chain.status`).
+  have no Edit. A commit is dated by the newest block (`view::block_clock`).
 - What the reader may do: `may_write` (connected, with an account); for an item
   ownership has on record, its policy's answer (`may_change_repo` for merge and
   closing another's change, `may_configure` for the settings, by the settings'

@@ -6,8 +6,8 @@ use ::task::{
 };
 use conversations::frame::{Given, LANDED, Landed, ROWS, Rows, RowsAsk, THREAD_OPEN, ThreadOpened};
 use view::methods::{
-    BlobGet, ChainHeads, ChainStatus, FrameAnswer, FrameAnswering, Head, HostRoute, HostSession,
-    HostShowing, HostTitle, LinkPlace, LinkVisit, NodeStatus, Session,
+    BlobGet, ChainHeads, FrameAnswer, FrameAnswering, Head, HostRoute, HostSession, HostShowing,
+    HostTitle, LinkPlace, LinkVisit, NodeStatus, Session,
 };
 use view::prelude::{Error, Query as Asked};
 use view::testing::TestAppContext;
@@ -436,13 +436,11 @@ fn answer_the_host(cx: &TestAppContext) {
             other => panic!("unexpected programs query: {other:?}"),
         });
     cx.host().handle::<FrameAnswer>(|_| Ok(()));
-    cx.host().handle::<ChainStatus>(|()| {
-        Ok(NodeStatus {
-            time: NOW,
-            block_time_ms: 1_000,
-            ..NodeStatus::default()
-        })
-    });
+    let status = NodeStatus {
+        block_time_ms: 1_000,
+        ..NodeStatus::default()
+    };
+    cx.host().at_tip(status, NOW);
 }
 
 fn routed(touch: bool, route: &str) -> TestAppContext {

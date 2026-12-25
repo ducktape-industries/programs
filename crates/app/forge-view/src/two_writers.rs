@@ -3,7 +3,7 @@
 //! stands.
 use super::*;
 use ci_tests::{BUTTON, Checks, OWNER, press, says};
-use view::methods::ChainStatus;
+use view::methods::{ChainFacts, ChainStatus};
 
 const CLEAN: &[u8] = b"refs/heads/clean";
 
@@ -55,6 +55,7 @@ fn an_edit_of_a_branch_someone_deleted_keeps_its_words_and_goes_to_a_new_branch(
 
     someone_deletes_clean(&mut cx);
     cx.host().never::<ChainStatus>();
+    cx.host().never::<ChainFacts>();
     press(&mut cx, "forge-commit-go");
 
     let why = "clean was deleted since this edit began: commit it to a new branch instead";
@@ -65,6 +66,8 @@ fn an_edit_of_a_branch_someone_deleted_keeps_its_words_and_goes_to_a_new_branch(
     cx.simulate_input("forge-commit-branch", "plainly");
     press(&mut cx, "forge-commit-go");
     assert_eq!(cx.host().requests::<ChainStatus>().len(), 1, "it is sent");
+    let newest = cx.host().requests::<ChainFacts>();
+    assert_eq!(newest.len(), 1, "it is dated by the newest block");
     assert_eq!(words(&view), Some(mine));
 }
 

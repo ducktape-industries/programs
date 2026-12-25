@@ -13,9 +13,9 @@ use valset::protocol::{Founding, Start};
 use valset::{Motion, Valset};
 use view::methods::catalog::{CatalogPage, Offered};
 use view::methods::{
-    BlobBody, BlobSection, ChainCatalog, ChainDoor, ChainPacked, ChainStatus, HaloDoor,
-    HostMethods, HostSession, Hosted, NewBlob, NodeStatus, OpPut, PUTS_OFFERED, PutBlobs, Putting,
-    Sectioned, Session, Submit, refusal,
+    BlobBody, BlobSection, ChainCatalog, ChainDoor, ChainPacked, HaloDoor, HostMethods,
+    HostSession, Hosted, NewBlob, NodeStatus, OpPut, PUTS_OFFERED, PutBlobs, Putting, Sectioned,
+    Session, Submit, refusal,
 };
 use view::prelude::Query as Asked;
 use view::prelude::*;
@@ -204,14 +204,12 @@ fn node(cx: &TestAppContext, voices: bool, namespace: Option<Holder>) {
             halo: Some(HERE.to_vec()),
         }))
     });
-    cx.host().handle::<ChainStatus>(|_| {
-        Ok(NodeStatus {
-            height: HEIGHT,
-            time: TEN_BLOCKS_IN_AT_3_40_PM,
-            block_time_ms: 1000,
-            ..NodeStatus::default()
-        })
-    });
+    let status = NodeStatus {
+        height: HEIGHT,
+        block_time_ms: 1000,
+        ..NodeStatus::default()
+    };
+    cx.host().at_tip(status, TEN_BLOCKS_IN_AT_3_40_PM);
     cx.host()
         .handle::<Submit<Halo>>(|_| Ok(view::testing::applied(Vec::new())));
     let held = waiting.clone();

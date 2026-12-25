@@ -574,6 +574,7 @@ impl<P: Interface> Method for Watch<P> {
 #[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
 pub struct NodeStatus {
     pub chain_id: String,
+    /// When the network was founded. When its newest block came is [`Facts`]'s to say.
     pub time: u64,
     pub block_time_ms: u64,
     pub epoch_length: u64,

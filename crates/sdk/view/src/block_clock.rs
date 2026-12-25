@@ -14,17 +14,22 @@ pub struct BlockClock {
 }
 
 impl BlockClock {
+    /// The time is the newest block's own: `chain.status` says when the network was founded, which is
+    /// the time of a chain that has no block yet.
     pub async fn read(host: &Host) -> Result<BlockClock, Error> {
-        let tip = host.ask::<ChainStatus>(()).await?;
-        Ok(BlockClock::of(&tip))
-    }
-
-    pub fn of(tip: &NodeStatus) -> BlockClock {
-        BlockClock {
-            height: tip.height,
-            time: tip.time,
-            block_ms: tip.block_time_ms,
-        }
+        let newest = host.ask::<ChainFacts>(FactsAsk {
+            before: None,
+            limit: 1,
+        });
+        let (network, newest) = futures::try_join!(host.ask::<ChainStatus>(()), newest)?;
+        let founded = (0, network.time);
+        let tip = newest.blocks.first().map(|tip| (tip.height, tip.time));
+        let (height, time) = tip.unwrap_or(founded);
+        Ok(BlockClock {
+            height,
+            time,
+            block_ms: network.block_time_ms,
+        })
     }
 
     pub fn at(&self, block: u64) -> String {

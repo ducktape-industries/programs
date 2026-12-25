@@ -55,10 +55,11 @@ pub fn follow_waits<V: SaysWaits>(
     if asked_of_each {
         return;
     }
-    let tip = cx.host().ask::<ChainStatus>(());
+    let host = cx.host();
+    let tip = async move { BlockClock::read(&host).await };
     let landed = cx.land(tip, |view: &mut V, tip, cx| match tip {
         Ok(tip) => {
-            view.waits().clock = Some(BlockClock::of(&tip));
+            view.waits().clock = Some(tip);
             cx.notify();
         }
         Err(refusal) => {
