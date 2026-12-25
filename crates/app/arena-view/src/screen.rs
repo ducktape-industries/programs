@@ -379,15 +379,22 @@ impl Pulse {
             return body;
         }
         if w.touch() {
-            body = body.child(design::quiet("Drag to aim · Lift after 5 to dash", t));
+            body = body.child(design::quiet(
+                format!("Drag to aim · Lift after {SALVOS} shots to dash"),
+                t,
+            ));
             if joined {
                 body = body.child(self.pad(cx));
             }
         } else {
             let help = if joined {
-                "WASD move · Hold mouse or arrows · Release after 5 to dash · Core +2 · KO +1 · Esc leave"
+                format!(
+                    "WASD move · Hold mouse or arrows · Release after {SALVOS} shots to dash · Core +2 · KO +1 · Esc leave"
+                )
             } else {
-                "P solo · Enter public · Hold to fire · Release after 5 to dash"
+                format!(
+                    "P solo · Enter public · Hold to fire · Release after {SALVOS} shots to dash"
+                )
             };
             body = body.child(design::quiet(help, t));
         }
