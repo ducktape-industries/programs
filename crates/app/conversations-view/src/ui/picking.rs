@@ -235,7 +235,9 @@ fn grid(
         }
     };
     let more = cx.listener(|chat, _: &ClickEvent, _, cx| chat.more_to_attach(cx));
-    let more = design::show_more(further, ("chat-attach-more", "files"), ladder, theme, more);
+    let is_offered = !matches!(further, Further::Refused(_));
+    let more = design::show_more(further, ("chat-attach-more", "files"), ladder, theme, more)
+        .map(|more| more.when(is_offered, |more| more.px(px(0.))));
     div()
         .id("chat-attach-kept")
         .flex()

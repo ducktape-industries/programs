@@ -5,6 +5,7 @@ use view::prelude::*;
 
 use super::parts::quiet;
 use crate::room_list::DmChoice;
+use crate::ui::Sides;
 use crate::ui::dialogs::DM_PICK_FIELD;
 use crate::words;
 use crate::{Chat, DmPick};
@@ -61,7 +62,7 @@ fn choices_list(
         return note("chat-dm-pick-no-account", words::DM_NEEDS_ACCOUNT).into_any_element();
     }
     if chat.people.refused().is_some() {
-        let refused = crate::ui::dialogs::more_people(chat, cx, theme, ladder);
+        let refused = crate::ui::dialogs::more_people(chat, Sides::Reached, cx, theme, ladder);
         return div().children(refused).into_any_element();
     }
     if chat.people.is_loading() {
@@ -82,7 +83,13 @@ fn choices_list(
             let wearer = chat.faces().by(&choice.peer);
             choice_row(choice, wearer, cx, theme, ladder)
         }))
-        .children(crate::ui::dialogs::more_people(chat, cx, theme, ladder))
+        .children(crate::ui::dialogs::more_people(
+            chat,
+            Sides::Reached,
+            cx,
+            theme,
+            ladder,
+        ))
         .into_any_element()
 }
 

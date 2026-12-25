@@ -7,7 +7,7 @@ use view::{Div, Stateful};
 use conversations_contract::MsgRow;
 use files_sealed::settings::Shared;
 
-use crate::ui::{badge, button, empty_state};
+use crate::ui::{Sides, badge, button, empty_state};
 use crate::words;
 use crate::{Chat, Hits, Room};
 use view::design::Ladder;
@@ -519,7 +519,7 @@ fn hit_list(
             .into_any_element(),
     ];
     list.extend(hits.rows.iter().map(|row| hit(chat, row, cx, theme)));
-    let more = more_hits(chat, cx, theme, ladder);
+    let more = more_hits(chat, Sides::Kept, cx, theme, ladder);
     list.extend(more.map(IntoElement::into_any_element));
     list
 }
@@ -527,13 +527,14 @@ fn hit_list(
 /// The way to the next page of hits, under the ones shown.
 pub(super) fn more_hits(
     chat: &Chat,
+    sides: Sides,
     cx: &mut Context<Chat>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> Option<Stateful<Div>> {
     let press = cx.listener(|chat, _: &ClickEvent, _window, cx| chat.search_more(cx));
     let name = ("chat-search-more", "results");
-    design::show_more(chat.search.further(), name, ladder, theme, press)
+    super::show_more(chat.search.further(), name, sides, ladder, theme, press)
 }
 
 fn hit(chat: &Chat, row: &MsgRow, cx: &mut Context<Chat>, theme: &Theme) -> AnyElement {

@@ -2332,12 +2332,7 @@ where
     let element = div().id(id).flex().items_center().justify_center();
     let element = match ladder.touch {
         true => element.size(ladder.hit).flex_none(),
-        false => element
-            .min_w(ladder.hit)
-            .min_h(ladder.hit)
-            .px(space::XXS)
-            .cursor_pointer()
-            .hover(move |style| style.text_color(theme.foreground)),
+        false => element.min_w(ladder.hit).min_h(ladder.hit).px(space::XXS),
     };
     let tone = resting_tone(ladder, &theme);
     let element = element.text_color(tone);
@@ -2473,6 +2468,10 @@ where
         };
         if !self.enabled {
             return takes_no_press(element.text_color(theme.faint), self.item);
+        }
+        if !self.ladder.touch {
+            let lit = move |style: StyleRefinement| style.text_color(theme.foreground);
+            element = element.cursor_pointer().hover(lit);
         }
         element = pressed(element, &self.ladder);
         takes_press(element, self.item, self.click)
@@ -4383,6 +4382,21 @@ mod tests {
         let control = interactivity(&node);
         assert!(control.on_click.is_none() && control.aria.disabled == Some(true));
         assert_eq!(faults(&node), []);
+    }
+
+    #[test]
+    fn a_glyph_that_is_off_has_no_hand_over_it_and_does_not_light() {
+        let theme = Theme::light();
+        let (on, off) = [true, false]
+            .map(|enabled| {
+                let grow = icon_button("grow", "+", "Zoom in", &POINTER, &theme, |_, _, _| {});
+                let (node, styles) = lower_styled(grow.enabled(enabled));
+                let style = styles[node.style().expect("a styled container")].clone();
+                (style.mouse_cursor, interactivity(&node).hover.is_some())
+            })
+            .into();
+        assert_eq!(on, (Some(crate::CursorStyle::PointingHand), true));
+        assert_eq!(off, (None, false));
     }
 
     #[test]

@@ -5,7 +5,7 @@ use view::prelude::*;
 use view::{Div, Stateful};
 
 use crate::members::{Line, Seatable};
-use crate::ui::{button, empty_state};
+use crate::ui::{Sides, button, empty_state};
 use crate::ui::{dialogs, notices, room};
 use crate::words;
 use crate::{ChannelInfo, Chat, Details, Press};
@@ -533,7 +533,7 @@ fn found_people(
             .child(said)
             .into_any_element()
     });
-    let more = dialogs::more_people(chat, cx, theme, ladder);
+    let more = dialogs::more_people(chat, Sides::Kept, cx, theme, ladder);
     offered.into_iter().chain(nobody).chain(more).collect()
 }
 

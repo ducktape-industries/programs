@@ -4,6 +4,7 @@
 use view::prelude::*;
 
 use crate::room_list::DmChoice;
+use crate::ui::Sides;
 use crate::words;
 use crate::{ChannelCreate, Chat, DmPick};
 use view::design::Ladder;
@@ -179,7 +180,8 @@ pub(crate) fn invites(
             .gap(design::space::XXS)
             .children(offers)
     });
-    let more = more_people(chat, cx, theme, ladder).filter(|_| !query.trim().is_empty());
+    let more =
+        more_people(chat, Sides::Kept, cx, theme, ladder).filter(|_| !query.trim().is_empty());
     let finds_nobody = chat.people.is_of(query.trim()) & !query.trim().is_empty();
     let nobody = (finds_nobody & offered.is_none() & more.is_none()).then(|| {
         div()
@@ -355,7 +357,7 @@ fn choices_list(
         );
     }
     if chat.people.refused().is_some() {
-        let refused = more_people(chat, cx, theme, ladder);
+        let refused = more_people(chat, Sides::Kept, cx, theme, ladder);
         return div().children(refused).into_any_element();
     }
     if chat.people.is_loading() {
@@ -399,20 +401,21 @@ fn choices_list(
         .min_h(px(0.))
         .overflow_y_scroll()
         .child(list)
-        .children(more_people(chat, cx, theme, ladder))
+        .children(more_people(chat, Sides::Kept, cx, theme, ladder))
         .into_any_element()
 }
 
 /// What stands under the people a text finds: the way to more of them, or why they did not come.
 pub(crate) fn more_people(
     chat: &Chat,
+    sides: Sides,
     cx: &mut Context<Chat>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> Option<AnyElement> {
     let press = cx.listener(|chat, _: &ClickEvent, _window, cx| chat.show_more_people(cx));
     let (further, name) = (chat.people.further(), ("chat-people-more", "people"));
-    design::show_more(further, name, ladder, theme, press).map(IntoElement::into_any_element)
+    super::show_more(further, name, sides, ladder, theme, press).map(IntoElement::into_any_element)
 }
 
 fn choice_row(

@@ -7,6 +7,7 @@ use view::{Div, Stateful};
 use super::parts::{self, quiet, waiting};
 use crate::ChannelInfo;
 use crate::members::{Line, Seatable};
+use crate::ui::Sides;
 use crate::words;
 use crate::{Chat, Details, DetailsSheet, Press, Room};
 use chat_contract::Principal;
@@ -593,7 +594,7 @@ fn add_body(
                 .kind(design::Kind::Primary)
                 .enabled(chat.typed_member().is_some()),
         );
-    let more = crate::ui::dialogs::more_people(chat, cx, theme, ladder);
+    let more = crate::ui::dialogs::more_people(chat, Sides::Reached, cx, theme, ladder);
     let Seatable { accounts, nobody } = chat.seatable(details);
     let nobody =
         nobody.map(|said| quiet("chat-details-add/nobody", said, theme, ladder).into_any_element());

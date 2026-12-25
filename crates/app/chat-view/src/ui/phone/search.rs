@@ -5,6 +5,7 @@ use view::prelude::*;
 use view::{Div, Stateful};
 use view::{FontWeight, HighlightStyle};
 
+use crate::ui::Sides;
 use crate::words;
 use crate::{Chat, Hits};
 use conversations_contract::MsgRow;
@@ -192,7 +193,13 @@ fn list(chat: &Chat, hits: &Hits, cx: &mut Context<Chat>, theme: &Theme, ladder:
                 .iter()
                 .map(|row| hit(chat, row, cx, theme, ladder)),
         )
-        .children(crate::ui::room::more_hits(chat, cx, theme, ladder))
+        .children(crate::ui::room::more_hits(
+            chat,
+            Sides::Reached,
+            cx,
+            theme,
+            ladder,
+        ))
 }
 
 fn hit(

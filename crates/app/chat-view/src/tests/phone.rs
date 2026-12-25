@@ -302,6 +302,23 @@ fn create_is_faint_until_the_channel_has_a_name() {
 }
 
 #[test]
+fn more_people_to_invite_stand_in_line_with_the_field_over_them() {
+    let (mut cx, _) = phone();
+    cx.host().handle::<Ask<Identity>>(|query| {
+        let mut reply = known(&roster(), query)?;
+        if let identity::Reply::Found(found) = &mut reply {
+            found.next = Some(b"two".to_vec());
+        }
+        Ok(reply)
+    });
+    cx.simulate_click("New channel");
+    cx.simulate_input("chat-create-invite", "ada");
+    cx.run_until_parked();
+    let edge = cx.style("chat-people-more-row").padding.left;
+    assert_eq!(edge, Some(px(0.).into()), "the form keeps its sides");
+}
+
+#[test]
 fn create_with_no_account_says_why_and_neither_a_tap_nor_return_sends() {
     let (mut cx, view) = phone();
     cx.simulate_click("New channel");
@@ -610,6 +627,8 @@ fn the_add_sheet_says_when_nobody_it_finds_can_be_added() {
     cx.simulate_input("chat-details-add/account", "ada");
     cx.run_until_parked();
     assert!(cx.find("chat-people-more").is_some(), "{:?}", cx.texts());
+    let edge = cx.style("chat-people-more-row").padding.left;
+    assert_eq!(edge, Some(design::space::BLOCK.into()), "rows to the edge");
     assert!(!cx.has_text(words::ALL_SIT_HERE), "not everyone was read");
     cx.host().never::<Ask<Identity>>();
     cx.simulate_click("chat-people-more");

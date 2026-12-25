@@ -23,8 +23,29 @@ use view::{Div, Stateful};
 use crate::Chat;
 use crate::words;
 use chat_contract::Principal;
-use view::design::Ladder;
+use view::design::{Further, Ladder};
 use view::faces::Wearer;
+
+/// Whether what holds a listing keeps the room at its rows' sides, or the rows reach the edges.
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) enum Sides {
+    Kept,
+    Reached,
+}
+
+/// Show more under a listing of chat's, in line with the rows over it.
+pub(crate) fn show_more(
+    further: Further<'_>,
+    name: (&str, &str),
+    sides: Sides,
+    ladder: &Ladder,
+    theme: &Theme,
+    press: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+) -> Option<Stateful<Div>> {
+    let is_offered = !matches!(further, Further::Refused(_));
+    let more = design::show_more(further, name, ladder, theme, press)?;
+    Some(more.when(is_offered & (sides == Sides::Kept), |more| more.px(px(0.))))
+}
 
 /// Who a direct room's row shows it is with.
 #[derive(Clone, PartialEq)]
