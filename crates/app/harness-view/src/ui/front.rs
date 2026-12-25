@@ -38,7 +38,7 @@ fn pressable(row: Stateful<Div>, look: &Look) -> Stateful<Div> {
         .py(look.sizes.above)
         .cursor_pointer()
         .hover(move |style| style.bg(raised));
-    design::pressed(row, &look.ladder)
+    design::pressed_row(row, &look.ladder)
         .role(Role::Button)
         .focusable()
 }

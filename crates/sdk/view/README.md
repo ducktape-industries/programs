@@ -621,7 +621,8 @@ reads again when the program writes or its code changes; `label(link)` is what t
 program with no `link_previews` labels its links `program · path`; a failed read labels nothing.
 `labels::Standings` is the same reader of `link_standings` (`store::standings`): `answer(link)` is how
 what a link names stands, none for a program with no such query. `heard(link)` tells that none from a
-link not answered yet, and `moved()` is another number once any link reads otherwise, for a view that
+link not answered yet: a link of another network, or one that does not read as a link, is asked of nobody
+and so has its none at once, and `moved()` is another number once any link reads otherwise, for a view that
 counts by them. `labels::of_link::<Q>(host, link)` asks either of one link inside a view's own read, for
 a reader that must know before it draws the line at all.
 It needs `Program`, `Store` and `Blob`. chat-view, pages-view, forge-view and files-view draw

@@ -6,7 +6,7 @@ use ::store::PageResponse;
 use ::store::progress::{Progress, StageMark};
 
 const INVOICES: u64 = 42;
-const ITS_ROW: &str = "work-ducktape-industries/task task 42";
+const ITS_PIECE: &str = "work-now-42";
 const NOW_OF_IT: &str = "The **runner** is written; `eddy` tries it next.";
 const CHANGE: &str = "duck://garage-0a1b2c3d/@ducktape-industries/forge/payments/change/12";
 
@@ -151,26 +151,18 @@ pub(super) fn task_answers(cx: &TestAppContext, net: &Shared) {
     });
 }
 
-/// The piece of work open: on a phone of 390 by 844, or beside the list.
+/// The piece of work open from wherever on the page it stands: on a phone of 390 by 844, or beside
+/// the list.
 fn opened(net: Net, phone: bool) -> (TestAppContext, Shared) {
-    opened_past(&[], net, phone)
-}
-
-/// The piece of work open, which waits and so is on the shelf that starts folded.
-fn opened_waiting(net: Net, phone: bool) -> (TestAppContext, Shared) {
-    opened_past(&["work-waiting"], net, phone)
-}
-
-fn opened_past(presses: &[&str], net: Net, phone: bool) -> (TestAppContext, Shared) {
     let (mut cx, shared) = seated_wearing(net, EDDY, |agents| agents.wear(Look::Work));
     if phone {
         cx.simulate_touch(true);
         cx.simulate_resize(390., 844.);
     }
-    for press in presses.iter().chain(&[ITS_ROW]) {
-        cx.simulate_click(press);
-        cx.run_until_parked();
-    }
+    let mut stands = ["opens", "asks-told", ITS_PIECE].into_iter();
+    let press = stands.find(|press| cx.find(press).is_some());
+    cx.simulate_click(press.expect("the work on the page"));
+    cx.run_until_parked();
     (cx, shared)
 }
 
@@ -344,7 +336,7 @@ fn work_that_waits_says_for_what_and_is_answered_once_it_is() {
     for phone in [true, false] {
         let mut net = told(frames.clone());
         net.under_way = vec![work::goes_on(1, INVOICES, SCOUT, 12)];
-        let (mut cx, shared) = opened_waiting(net, phone);
+        let (mut cx, shared) = opened(net, phone);
         in_order(
             &cx,
             &[
@@ -384,7 +376,7 @@ fn an_ask_that_still_waits_says_so_though_a_later_one_was_answered() {
     ];
     let mut net = told(frames);
     net.under_way = vec![work::goes_on(1, INVOICES, SCOUT, 12)];
-    let (mut cx, _) = opened_waiting(net, true);
+    let (mut cx, _) = opened(net, true);
     in_order(
         &cx,
         &["What time is it?", "Answered", "Ten.", "Before that"],
@@ -446,7 +438,7 @@ fn work_that_is_not_read_yet_is_drawn_as_the_shape_of_what_comes() {
         }
         cx.run_until_parked();
         cx.host().never::<Query<harness::Harness>>();
-        cx.simulate_click("work-ducktape-industries/task task 41");
+        cx.simulate_click("work-now-7");
         cx.run_until_parked();
         assert!(cx.find("record-loading").is_some(), "{:?}", cx.texts());
         assert!(cx.has_text("Move the ledger to the new store"));

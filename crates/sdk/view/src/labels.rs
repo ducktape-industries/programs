@@ -142,11 +142,11 @@ impl<Q: Question> Links<Q> {
     }
 
     pub fn heard(&self, link: &str) -> Option<Option<&Q::Answer>> {
-        let link = ducklink::Link::parse(link).ok()?;
-        let on_this_chain = Some(link.chain) == self.chain.parse::<ducklink::ChainId>().ok();
-        if !on_this_chain {
-            return None;
-        }
+        let on_chain = self.chain.parse::<ducklink::ChainId>().ok()?;
+        let link = ducklink::Link::parse(link).ok();
+        let Some(link) = link.filter(|link| link.chain == on_chain) else {
+            return Some(None);
+        };
         let source = self.sources.get(&link.program)?;
         let answer = source.answers.get(&link.tail);
         let is_heard = answer.is_some() || source.heard.binary_search(&link.tail).is_ok();

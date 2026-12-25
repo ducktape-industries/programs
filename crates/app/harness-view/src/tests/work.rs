@@ -124,11 +124,13 @@ pub(super) fn answers_places(cx: &TestAppContext) {
     cx.host()
         .handle::<Query<::conversations::Conversations>>(|query| match query {
             ::conversations::Query::PlaceLabel { at } => {
-                let task: u64 = at.resource.id.parse().expect("a task's number");
+                let id = at.resource.id;
+                let task = id.parse::<u64>().ok();
+                let title = task.map_or_else(|| id.clone(), |task| task_of(task).into());
                 Ok(::conversations::Reply::Label(Some(
                     ::conversations::Label {
-                        path: vec![task.to_string()],
-                        title: task_of(task).into(),
+                        path: vec![id],
+                        title,
                     },
                 )))
             }
@@ -183,6 +185,10 @@ fn holds_each_shelf(cx: &TestAppContext) {
 fn everyones_work_opens_first_what_needs_the_reader_above_and_what_waits_folded() {
     let mut cx = dressed(working(), by_work);
     holds_each_shelf(&cx);
+    assert!(
+        cx.find("work-waiting-more").is_none(),
+        "folded, it has no first rows"
+    );
     cx.simulate_click("work-waiting");
     cx.run_until_parked();
     in_order(
@@ -417,7 +423,7 @@ fn answers_that_were_refused_say_so_and_are_read_at_harness_next_block() {
 fn an_answer_given_off_screen_is_read_when_its_row_is_drawn_again() {
     let (mut cx, shared) = seated_wearing(working(), EDDY, by_work);
     let node = cx.host().stand::<harness::Harness>();
-    cx.simulate_click("work-ducktape-industries/task task 41");
+    cx.simulate_click("asks-told");
     cx.run_until_parked();
     invoices_asked_again(&mut shared.borrow_mut());
     shared.borrow_mut().refuses = Some(of_frames);
@@ -524,7 +530,7 @@ fn a_row_names_the_agent_that_stopped_and_not_the_newest_at_that_work() {
     scout_came_to_the_ledger_last(&mut net);
     net.failing = vec![failing::failing(LEDGER, 1)];
     let cx = dressed(net, by_work);
-    let row = cx.interactivity("work-ducktape-industries/task task 41");
+    let row = cx.interactivity("opens");
     let said = row.aria.description.as_deref();
     let stopped = "Atlas: Invalid_request_error: prompt is too long";
     assert_eq!(said, Some(stopped));
@@ -577,6 +583,11 @@ fn what_one_look_kept_another_opens() {
     ];
     for (dress, opens) in looks {
         cx.restore_dressed::<Agents>(&kept, dress).unwrap();
+        cx.host().stream::<HostSession>().send(Session {
+            account: Some(EDDY),
+            chain_id: "garage#0a1b2c3d".into(),
+            ..Session::default()
+        });
         cx.host().stream::<ChainHeads>().send(Head {
             height: 9010,
             time: NOW,

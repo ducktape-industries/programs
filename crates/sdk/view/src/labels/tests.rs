@@ -240,6 +240,9 @@ fn labelled_unlabelled_and_failed_reads() {
         assert_eq!(standings.heard(&link("plain", &["a", "b"])), Some(None));
         assert_eq!(standings.heard(&link("gone", &["1"])), Some(None));
         assert_eq!(standings.heard(&link("titled", &["9"])), None, "not asked");
+        for unasked in [elsewhere.as_str(), "titled/7"] {
+            assert_eq!(standings.heard(unasked), Some(None), "{unasked}");
+        }
     });
 
     let mut cx = TestAppContext::new();

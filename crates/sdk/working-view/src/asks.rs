@@ -293,13 +293,14 @@ fn words<V: 'static>(
         let in_a_new_window = window.secondary_held(click.modifiers());
         (hears.pressed)(view, Pressed::Open(at, in_a_new_window), cx);
     });
-    div()
+    let told = div()
         .id("asks-told")
         .flex()
         .flex_col()
         .gap(space::XS)
         .pb(rem(18.))
-        .cursor_pointer()
+        .cursor_pointer();
+    design::pressed_row(told, &look.ladder)
         .role(Role::Button)
         .aria_label(ask.title.clone())
         .focusable()
@@ -336,6 +337,8 @@ fn hand<V: 'static>(shown: Asks<'_>, hears: Asked<V>, look: &Look, cx: &mut Cont
     let waits = div()
         .id("asks-place")
         .flex()
+        .self_start()
+        .max_w_full()
         .min_w_0()
         .gap(space::XS)
         .text_type(sizes.small)
@@ -496,7 +499,7 @@ fn line<V: 'static>(
         .child(card)
         .child(words)
         .child(design::chevron(ladder, theme));
-    design::pressed(line, ladder)
+    design::pressed_row(line, ladder)
         .role(Role::Button)
         .aria_label(format!("Answer {}", ask.title))
         .aria_description(place)

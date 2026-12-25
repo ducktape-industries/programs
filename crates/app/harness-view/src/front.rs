@@ -435,7 +435,7 @@ impl Agents {
             }) => Listed {
                 count: *count,
                 lines: rows.iter().map(|row| self.front_line(shelf, row)).collect(),
-                more: *more,
+                more: *more && !rows.is_empty(),
             },
             None => Listed::default(),
         };

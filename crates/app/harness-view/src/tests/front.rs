@@ -94,14 +94,15 @@ fn what_waits_on_the_reader_stays_until_it_is_answered_whatever_day_it_last_move
     net.owed = |_, number| matches!(number, "41" | "44").then_some(EDDY);
     let (mut cx, shared) = seated_wearing(net, EDDY, by_work);
     assert!(cx.has_text("2 things wait on you"), "{:?}", cx.texts());
-    assert!(cx.has_text("Remind whoever pays late"));
+    let card = format!("asks-card-ducktape-industries/task task {REMINDERS}");
+    assert!(cx.find(&card).is_some(), "{:?}", cx.texts());
     shared.borrow_mut().due.clear();
     cx.host()
         .stand::<notifications_contract::Contract>()
         .moved();
     cx.run_until_parked();
     assert!(cx.has_text("1 thing waits on you"), "{:?}", cx.texts());
-    assert!(!cx.has_text("Remind whoever pays late"));
+    assert!(cx.find(&card).is_none(), "{:?}", cx.texts());
     assert!(cx.has_text("1 finished"), "what left is not finished");
 }
 
