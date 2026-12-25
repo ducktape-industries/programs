@@ -3,7 +3,7 @@
 use abi::open::Open;
 use programs::{Change, Pending, Programs};
 use valset::{Motion, Op, Setting as Voted, Valset, Waiting};
-use view::methods::{LinkPlace, ProgramDescribe};
+use view::methods::{ChainHeads, Head, LinkPlace, ProgramDescribe};
 use view::testing::TestAppContext;
 
 use super::host::*;
@@ -157,8 +157,7 @@ fn the_route_of_an_older_app_to_its_own_computer_offers_nodes() {
         "the app opens a link by a press only"
     );
     press(&mut cx, "network-to-nodes");
-    assert_eq!(opened(&cx).len(), 1);
-    assert!(opened(&cx)[0].ends_with("/halo/here"), "{:?}", opened(&cx));
+    assert_eq!(opened(&cx), ["duck://wasabi-725bcad1/halo/here"]);
     has_none(&cx, &["network-to-nodes"]);
 }
 
@@ -179,6 +178,26 @@ fn a_change_that_waits_for_its_block_is_shown_and_taken_back() {
     assert!(held.borrow().scheduled.is_empty());
     cx.host().stand::<Programs>().moved();
     cx.run_until_parked();
+    assert!(!cx.has_text("Coming changes"), "{:?}", cx.texts());
+}
+
+#[test]
+fn a_change_that_waits_for_its_block_goes_from_an_open_page_as_that_block_comes() {
+    let (mut cx, held) = on_chain(Net {
+        scheduled: vec![removes_files()],
+        ..Net::alone()
+    });
+    held.borrow_mut().scheduled.clear();
+    let head_comes = |cx: &mut TestAppContext, height: u64| {
+        cx.host().stream::<ChainHeads>().send(Head {
+            height,
+            ..Head::default()
+        });
+        cx.run_until_parked();
+    };
+    head_comes(&mut cx, LANDS_AT - 1);
+    reads(&cx, &["Coming changes"]);
+    head_comes(&mut cx, LANDS_AT);
     assert!(!cx.has_text("Coming changes"), "{:?}", cx.texts());
 }
 

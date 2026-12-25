@@ -838,7 +838,7 @@ pub fn on_chain(net: Net) -> (TestAppContext, Held) {
     }
     session.send(Session {
         connected: true,
-        chain_id: "wasabi-725bcad1".into(),
+        chain_id: "wasabi#725bcad1".into(),
         signer: "ab".into(),
         account: Some(21),
         ..Session::default()

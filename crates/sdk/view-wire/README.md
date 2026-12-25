@@ -71,6 +71,7 @@ the app, and it reads only what the node would tell anyone at that node.
 | `chain.catalog` | A page of the apps the node offers to install. |
 | `chain.packed` | A page of the blobs behind them, each with its kind, which `op.put` puts. |
 | `chain.core` | The core the node offers its network, which `op.put` puts. |
+| `chain.core_source` | What that core was built from, as a vote for it carries it. |
 | `blob.get` | A blob the node holds, by its id. |
 | `blob.manifest` | What the view in a code blob declares, without fetching the code. |
 | `blob.section` | One custom section of a blob, without fetching the rest. |

@@ -6713,6 +6713,7 @@ dependencies = [
  "abi",
  "crosspond",
  "crosspond-contract",
+ "ducklink",
  "egress-contract",
  "futures",
  "halo-contract",

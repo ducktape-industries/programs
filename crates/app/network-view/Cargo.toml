@@ -13,6 +13,7 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 abi.workspace = true
+ducklink.workspace = true
 futures.workspace = true
 serde.workspace = true
 # a vote's own name in a link: the hash of its motion's bytes, as valset takes it
