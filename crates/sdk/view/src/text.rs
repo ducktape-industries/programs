@@ -2,7 +2,7 @@
 //! text: this copy follows every [`TextChange`] the host sends and asks for
 //! edits against the host's `revision`, so no key waits on the view and
 //! nothing typed is lost.
-use crate::wire::{self, TextChange, TextConceal, TextMark, TextRange, TextToken};
+use crate::wire::{self, TakenEdit, TextChange, TextConceal, TextMark, TextRange, TextToken};
 use gpui::ElementId;
 use serde::{Deserialize, Serialize};
 use std::cell::{Cell, Ref, RefCell};
@@ -30,7 +30,8 @@ pub(crate) fn lowered_generation(generation: u64) {
 /// [`Textarea::new`](crate::Textarea::new): what is typed lands here, and
 /// the view that drew the field renders. [`text`](Self::text) reads it;
 /// [`replace`](Self::replace) and [`replace_all`](Self::replace_all) ask
-/// the host for an edit the writer can undo; [`reset`](Self::reset) is a
+/// the host for an edit the writer can undo; [`take_in`](Self::take_in)
+/// puts in what somebody else wrote; [`reset`](Self::reset) is a
 /// new document, adopted whole, which is the one way the writer's undo is
 /// cleared.
 ///
@@ -297,6 +298,26 @@ impl TextField {
         let caret = text.len();
         let whole = 0..self.0.borrow().text.len();
         self.replace(target, whole, text, None, caret)
+    }
+
+    /// Asks the host to put in what others wrote, in order and none over
+    /// another, each at its place in the text as known here. The writer's undo
+    /// takes none of it out. As [`replace`](Self::replace), it builds the ask,
+    /// for a host that takes in
+    /// ([`Hosted::takes_in`](crate::methods::Hosted::takes_in)).
+    #[must_use]
+    pub fn take_in(
+        &self,
+        target: impl Into<ElementId>,
+        edits: Vec<TakenEdit>,
+    ) -> wire::WidgetCommand {
+        let state = self.0.borrow();
+        wire::WidgetCommand::TakeIn {
+            target: vec![crate::element::wire_id(target.into())],
+            generation: state.generation,
+            revision: state.revision,
+            edits,
+        }
     }
 }
 

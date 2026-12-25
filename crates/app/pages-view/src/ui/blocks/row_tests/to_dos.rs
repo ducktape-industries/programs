@@ -171,7 +171,7 @@ fn a_todo_that_sinks_out_of_view_leaves_with_its_words_and_its_box_until_a_scrol
     assert_eq!(from, Some([0., -160.]));
     assert!(holds(leaves, "pages-check-5") && holds(leaves, "pages-row-5-strikes"));
     assert!(
-        !holds(leaves, &crate::doc::field_id(5)),
+        !holds(leaves, &crate::hand::field_id(5)),
         "one field holds its words"
     );
     assert_eq!(order(&cx)[1], "pages-line-6");

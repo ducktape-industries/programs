@@ -97,7 +97,7 @@ fn what_is_written_after_stands_at_once() {
     cx.simulate_click(PRESS);
     cx.run_until_parked();
     assert!(eases(&cx));
-    cx.simulate_input(&crate::doc::field_id(3), "The kettle");
+    cx.simulate_input(&crate::hand::field_id(3), "The kettle");
     cx.run_until_parked();
     assert!(!eases(&cx));
 }

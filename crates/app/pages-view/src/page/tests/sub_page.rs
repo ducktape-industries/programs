@@ -1,11 +1,10 @@
 use pages::{Op, Style};
 use view::methods::{BulkStep, Bulked, Call, Haptic, Held, HeldEnd, HostHaptic, OpBulk, OpHeld};
 
-use super::left::{CHAIN, Chain, NOTES, PLANS, Send, at_plans, goes_to, seated, types};
+use super::left::{CHAIN, Chain, NOTES, PLANS, Send, at_plans, goes_to, paragraph, seated, types};
 use super::*;
 
 const SUB: PageId = 7;
-const PARAGRAPH: &str = "pages-block-8";
 const REASON: &str = "only its maker makes a page here";
 
 impl Chain {
@@ -49,10 +48,10 @@ fn op_of(step: &BulkStep) -> Op {
 fn picks_sub_page(cx: &mut TestAppContext) {
     cx.simulate_resize(1800., 1000.);
     for typed in ["/", "/sub-page"] {
-        cx.simulate_input(PARAGRAPH, typed);
+        cx.simulate_input(&paragraph(), typed);
         cx.run_until_parked();
     }
-    cx.simulate_field_key(PARAGRAPH, "enter");
+    cx.simulate_field_key(&paragraph(), "enter");
     cx.run_until_parked();
 }
 
@@ -184,7 +183,7 @@ fn a_link_taken_out_before_it_was_sent_makes_no_page() {
         let rows = &view.doc.as_ref().expect("the page is open").rows;
         rows.last().expect("the link's row").id
     });
-    let field = crate::doc::field_id(linked);
+    let field = crate::hand::field_id(linked);
     assert_eq!(cx.field_text(&field).as_deref(), Some(words::UNTITLED));
     cx.simulate_input(&field, "");
     cx.run_until_parked();

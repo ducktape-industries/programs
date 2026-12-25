@@ -113,6 +113,7 @@ struct HostField {
     marks: Vec<wire::TextMark>,
     view_marks: Vec<wire::TextMark>,
     view_revision: u64,
+    cursor: wire::TextRange,
     edits: Vec<(u64, wire::Edit)>,
 }
 
@@ -129,6 +130,7 @@ impl HostField {
         cursor: wire::TextRange,
     ) -> wire::TextChange {
         *revision += 1;
+        self.cursor = cursor;
         self.edits.extend(edit.map(|edit| (*revision, edit)));
         let marks = self.marks.iter().filter(|mark| mark.mark.reported());
         wire::TextChange {
@@ -462,6 +464,7 @@ impl TestAppContext {
                         marks: marks.to_vec(),
                         view_marks: marks.to_vec(),
                         view_revision: *revision,
+                        cursor: *cursor,
                         edits: Vec::new(),
                     };
                     shown.push((super::authored_path(chain), frame, *cursor, *on_change));
@@ -1103,56 +1106,81 @@ impl TestAppContext {
             if request.kind != <crate::methods::HostWidget as crate::methods::Method>::KIND {
                 continue;
             }
-            let Ok(wire::WidgetCommand::Replace {
-                target,
-                generation,
-                revision,
-                range,
-                text,
-                token,
-                cursor,
-            }) = wire::decode::<wire::WidgetCommand>(&request.payload)
-            else {
+            let Ok(command) = wire::decode::<wire::WidgetCommand>(&request.payload) else {
+                continue;
+            };
+            let (target, cursor, len) = match &command {
+                wire::WidgetCommand::Replace {
+                    target,
+                    range,
+                    text,
+                    cursor,
+                    ..
+                } => (target, Some((*range, *cursor)), text.len()),
+                wire::WidgetCommand::TakeIn { target, .. } => (target, None, 0),
+                _ => continue,
+            };
+            let Some((generation, revision)) = command.read_at() else {
                 continue;
             };
             let Some(chain) = Focus::Path(target.clone()).chain(&root) else {
-                panic!("a Replace on a field that is not in the tree: {target:?}");
+                panic!("an edit of a field that is not in the tree: {target:?}");
             };
             let Some(Node::Field {
                 on_change: Some(handler),
                 ..
             }) = chain.last()
             else {
-                panic!("a Replace on no field that hears changes: {target:?}");
+                panic!("an edit of no field that hears changes: {target:?}");
             };
             let held = self
                 .fields
-                .get_mut(&target)
+                .get_mut(target)
                 .expect("the host holds every field of its tree");
             if generation != held.generation {
                 continue;
             }
             let since: Vec<wire::Edit> = held.edits_after(revision).collect();
-            let (value, tokens) = (&mut held.text, &mut held.tokens);
-            let rebased = wire::rebase(range, text.len(), cursor, since);
-            let range = rebased.range.range();
-            let replacement = rebased.replacement(value, &text);
-            let edit = wire::Edit {
-                range: range.clone().into(),
-                len: replacement.len() as u32,
+            let taken = command.comes_to(&held.text, &since);
+            let edits: Vec<wire::Edit> = taken.iter().rev().map(wire::TakenEdit::edit).collect();
+            let place = |at: u32| edits.iter().fold(at, |at, edit| edit.map(at));
+            let caret = match cursor {
+                Some((range, cursor)) => {
+                    wire::rebase(range, len, cursor, since.iter().copied()).cursor
+                }
+                None => wire::TextRange {
+                    start: place(held.cursor.start),
+                    end: place(held.cursor.end),
+                },
             };
-            *tokens = tokens_beside(edit, tokens);
-            if let Some(id) = token.filter(|_| replacement == text) {
-                tokens.push(wire::TextToken {
-                    range: wire::TextRange::from(range.start..range.start + text.len()),
-                    id,
-                });
-                tokens.sort_by_key(|token| token.range.start);
+            for (edit, made) in edits.iter().zip(taken.iter().rev()) {
+                held.tokens = tokens_beside(*edit, &held.tokens);
+                held.tokens
+                    .extend(made.token.clone().map(|id| wire::TextToken {
+                        range: wire::TextRange {
+                            start: edit.range.start,
+                            end: edit.range.start + edit.len,
+                        },
+                        id,
+                    }));
             }
-            value.replace_range(range, &replacement);
-            let caret = wire::TextRange::caret((rebased.cursor.start as usize).min(value.len()));
-            held.marks = wire::carry_marks(&held.marks, [edit]);
-            let change = held.change(&mut self.text_revision, Some(edit), caret);
+            held.tokens.sort_by_key(|token| token.range.start);
+            let read = std::mem::take(&mut held.text);
+            held.text = wire::put_in(&read, &taken)
+                .unwrap_or_else(|| panic!("an edit off the field's text: {command:?}"));
+            held.marks = wire::carry_marks(&held.marks, edits.iter().copied());
+            let end = held.text.len() as u32;
+            let caret = wire::TextRange {
+                start: caret.start.min(end),
+                end: caret.end.min(end),
+            };
+            let edit = edits.into_iter().reduce(wire::Edit::then);
+            let edit = edit.filter(|_| held.text != read);
+            let is_silent = edit.is_none() & (caret == held.cursor);
+            if is_silent {
+                continue;
+            }
+            let change = held.change(&mut self.text_revision, edit, caret);
             events.push(Event::Text {
                 handler: *handler,
                 change,

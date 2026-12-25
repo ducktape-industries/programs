@@ -630,8 +630,6 @@ fn a_removed_page_alone_leaves_its_place_and_takes_no_more_writes() {
         edits: vec![paragraph(1, None, "late")],
     };
     assert_eq!(run(&host, ADA, 5, late).unwrap_err().code, code::NOT_FOUND);
-    let again = run(&host, ADA, 6, Op::RemovePage { page: PAGE }).unwrap_err();
-    assert_eq!(again.code, code::NOT_FOUND);
     assert_eq!(blocks(&host).len(), 1);
 }
 

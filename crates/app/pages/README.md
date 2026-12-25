@@ -38,13 +38,13 @@ and the word index by place first).
   last edit to the block.
 - `author/` — each standing block's authors by account, each with the seq of its last edit to
   the block and the run that edit was in; a block's rows go when it is removed.
-- `highest/` — each page's highest block id ever inserted or removed: every `Insert` and `Remove`
-  raises it and nothing lowers it, so `WriteMarkdown` never gives a new block the id a removed
+- `highest/` — each page's highest block id ever made or removed: every `Insert`, `Split`, `Join`
+  and removal raises it and nothing lowers it, so `WriteMarkdown` never gives a new block the id a removed
   block had (its comments and links stay with that block).
 - `title-word/`, `word/` — the words search reads: each word of a page's title as (place, word,
   the height the page was made at, newest first, page), and each word of its other blocks as the
-  same with the block. `CreatePage` writes the title's, and an `Insert`, `EditText` or `Remove`
-  (with the blocks under it) adds and drops only the words that changed. Words are cut by
+  same with the block. `CreatePage` writes the title's, and an edit that writes words, moves them
+  or removes them (with the blocks under it) adds and drops only the words that changed. Words are cut by
   `crates/lib/words`, as chat's search cuts them. A removed page keeps its rows and search leaves
   it out.
 - `frozen/`, `frozenblock/` — each version, newest first, and each version's blocks with their
@@ -85,24 +85,27 @@ over each such move, so no edit ever splits one.
 
 ## History
 
-A run is one author's edits over a set of blocks, with no clock: each `Edit` by author X touching
-blocks S (a `Remove` touches the block and every block under it) does, before it applies:
+A run is one author's edits over a set of blocks, with no clock. An `Edit` by author X changes a set
+of blocks S: every block it wrote, put in or took out, each kept as it stood just before the edit
+first changed it (a removal changes the block and every block under it, a `Split` the block and the
+new one, a `Join` both blocks and the children it moves). An edit that changes nothing leaves no
+history. Any other does, once it has applied:
 
 1. Every other author whose open run holds a block of S has that run closed.
 2. If every block of S is in X's open run, the run goes on to this seq.
 3. Otherwise X's open run, if any, is closed and X opens a run over S.
 
 Closing writes each block's shape as it stands (or `Removed`); opening writes each block's shape
-before the edit (or `New`). Shapes are read before the edit applies and written once it has, so
-a closed run never carries another author's edit and a refused edit writes nothing. Two people
-typing in different blocks keep one run each; taking turns in one block splits their runs. A run
-nobody closes stays open, and `Freeze` closes every open run on its page. Old apps, new apps and
-agents leave the same history, since the rule is the program's and `Edit` is unchanged.
+before the edit (or `New`). Both are read from the rows kept before the change, so a closed run
+never carries another author's edit, and a refused edit writes nothing. Two people typing in
+different blocks keep one run each; taking turns in one block splits their runs. A run nobody closes
+stays open, and `Freeze` closes every open run on its page. Old apps, new apps and agents leave the
+same history, since the rule is the program's and `Edit` is unchanged.
 
 Each block keeps its own history beside its page's: every `Edit` writes, for each block it
-touches, the run's row in `blockrun/` and the author's row in `author/`, both with the edit's
+changes, the run's row in `blockrun/` and the author's row in `author/`, both with the edit's
 seq. A run that opens writes them for each of its blocks; an edit that extends a run writes them
-only for the blocks it touches, so a block's seq is its own last edit, not the run's. A removed
+only for the blocks it changes, so a block's seq is its own last edit, not the run's. A removed
 block and every block under it lose their `author/` rows in the same edit and keep their
 `blockrun/` rows. A block's runs read newest first are also its latest change first: a run on a
 block opens only once every other run holding it has closed, so a reader of what changed past a
@@ -137,7 +140,8 @@ this one.
   is retired and null, `where` and `trails` there say where a page sits, and `file` moves it.
 - `Edit { page, tag, edits }` — any account on a `Shared` page; on a `Home(a)` page, only `a`. The
   edits apply in order, all or none, each on one block id: `Insert`, `EditText`, `Mark`, `Move`,
-  `Remove` (with its children), `SetKind`, `SetChecked` (to-dos). An `Embed { link, show }` block
+  `Remove` (with its children), `SetKind`, `SetChecked` (to-dos), `Split`, `Join` and
+  `RemoveAsRead` ("Two people at one moment"). An `Embed { link, show }` block
   holds one duck:// link and nothing about what it names, and `show` says how it is drawn: `Card`,
   `Picture` or `Live`, changed with `SetKind`; the pages view draws every embed, whatever its
   `show`, as one collapsible card that runs it live when unfolded: a Grida canvas starts unfolded and
@@ -151,6 +155,28 @@ this one.
   run is another's, or while the page has none, leaves one `edit` notice in the page's
   conversation, written as the editor (a conversations `Relay`) and linking `<page>/run/<n>`,
   which `LinkPreviews` names by the page's title: one entry each time the page's editor changes.
+
+  **Two people at one moment.** An edit carries what its sender changed and nothing they only read,
+  so whichever of two edits lands first, the words of both stand. Text is carried over what landed
+  since (Text); of two kinds or two ticks the later stands. What a writer means of a whole block is
+  its own edit, since only the program sees the block as it stands when the edit lands:
+  - `Split { block, rev, at, new, parent, after, kind }` cuts the block at `at` of the text of `rev`
+    and moves the words past the cut, as they stand, to the new block. What someone wrote right at
+    the cut stays before it, and a cut inside a mention falls after it.
+  - `Join { block, into }` puts the block's words, as they stand, at the end of `into`, and its
+    children last under `into`, then takes the block away. The title holds no blocks, so the children
+    of one joined into it stand first on the page. A block that is gone was joined or removed by
+    someone else: nothing is written. An `into` that is gone, or that is under the block, is refused.
+  - `RemoveAsRead { block, seq }` removes the block and what is under it as it was read at the
+    page's `seq`. Words someone wrote in it since, and blocks they put under it, keep all of it;
+    words written since in a block this op cuts or joins count where they went. A `seq` the feed no
+    longer reaches back to is refused `stale`.
+
+  An edit whose wish already stands (the kind it sets, the tick, a block already gone) writes nothing
+  and is not refused; its event is still told, so its sender hears it land. A block that is gone is
+  otherwise refused by its number. The feed tells a split, a join and a removal in the changes it
+  always had (`Text`, `Marked`, `Inserted`, `Moved`, `Removed`), so an app older than these edits
+  goes on reading it. `crates/app/pages/src/two_writers.rs` holds each case in both orders.
 - `WriteMarkdown { page, parent, after, tag, text }` — whoever may edit the page. Reads `text`
   with `markdown::read`, the reader the view's paste uses too, and lands its blocks as one edit
   under `parent` after `after`: `Insert`s (tables as their rows and cells, toggles with their
@@ -161,7 +187,8 @@ this one.
 - `Freeze { page, note, marks }` — whoever may edit the page. Answers the version's number.
 - `Seen { page, seq }` — any account, for its own cursor only: a lower seq leaves it, one past the
   page's seq is refused.
-- `RemovePage { page }` — a `Shared` page's maker; a `Home(a)` page, only `a`. It writes one
+- `RemovePage { page }` — a `Shared` page's maker; a `Home(a)` page, only `a`. One they removed
+  already stays removed and nothing is refused. It writes one
   `removed` row and its `alone/` row (a removal that takes the page alone) and nothing else. A
   removal from before removals took their page alone also hid each page under it, by the `parent`
   those pages' rows were left with, which no answer names. As the workspace is told where a page
@@ -398,8 +425,43 @@ and neither is a comment on a block whose comments are open.
 
 The view holds what is typed by account and page (`crates/app/pages-view/src/unsent.rs`), whether the page is open or was
 left. One edit is out at a time and what was typed after it goes next. Refused, the words stay in
-the page with the reason, and a reader who has left is told on whatever is open. A page that is only
-read sends nothing.
+the page. Where the page has moved since the edit was made, it is made again of the page as it now
+is and sent by itself; where it has not, the reason is shown beside the words until the next save,
+and a reader who has left is told on whatever is open. A page that is only read sends nothing.
+
+### Someone else's edit, and mine not sent yet
+
+What the screen shows is what was heard, with this view's own edits played over it by the program's
+rules (`crates/app/pages-view/src/replay.rs`). Every change heard is taken in that one way, whatever
+the reader was doing: their words are carried to where the ones around them went, into the block
+theirs was joined to or cut into. A block someone removes while the reader has unsent words in it, or
+has put a block under it, stays on their page whole and goes back with the next save. A block the
+reader removed stays when someone has written in it since.
+
+What is sent is the difference between the page shown and the page heard (`sync.rs`), and in a text
+only the places that differ (`splices.rs`), so words the reader left alone are in no edit. A cut and a
+join can't be told from a difference: each is kept as the key that made it is pressed, with what was
+typed before it, until it lands, and over a restart. An edit can name a place only in words the page
+has had, so what follows a cut in the same block goes with the save after it.
+
+A block's field is the host's while someone types in it (`crates/app/pages-view/src/hand.rs`). It is
+asked for the words others wrote and never made anew, so the caret, a half-composed letter and what
+can be undone stay; the page holds the asked words at once and what is typed before the field
+answers is carried over them. Each place somebody else wrote at goes in as theirs
+(`TextField::take_in`), so the reader's undo takes back what the reader wrote and nothing of theirs;
+an app from before that is asked with one `replace`, which undo there takes back. What the view
+edits for the reader (a cut line, a paste) is always a `replace`. A field the host may not have, one
+nobody has typed in or drawn elsewhere than before, is made anew over the words. A table's cells are
+held as blocks are, by their own block's id, so a line put above leaves the reader's keys in their
+cell. Where the block the reader types in is joined into another or drawn in another place, the
+caret goes with its words.
+
+A block whose kind shows no words (a divider, a table) keeps none: turned into one, its words go to a
+paragraph right below it, and words this view's edit lands in one go there too. What a block holds is
+drawn under it whatever its kind, unless it is a closed toggle.
+
+New blocks take numbers far apart (`blocks.rs`, `mint`), as `WriteMarkdown` and an agent count up from
+the page's highest one and would otherwise take the next of this view's.
 
 Each page with something unsent also lies in a record on the device
 (`crates/app/pages-view/src/records.rs`, over the view crate's `Slots`) from the first letter until
@@ -425,10 +487,6 @@ page** waits. A page made after its maker went elsewhere is not opened over what
 A page asked for is read while the one on the screen stays whole. As it opens, all that was of the
 one before goes with it (`crates/app/pages-view/src/open_page.rs`): what was found, selected or
 half asked for, and its reads still on their way. Its unsent words alone are kept.
-
-A block someone removes while this view holds unsent words in it stays on the page here, and goes
-back under its own id with the next save. A row of a table someone removes takes its unsent words
-with it.
 
 A sub-page picked in a page is linked there at once and made by the edit that first saves the link:
 the `CreatePage` and the `Edit` go as one `op.bulk` (`crates/app/pages-view/src/sub_page.rs`). Both are kept or neither,

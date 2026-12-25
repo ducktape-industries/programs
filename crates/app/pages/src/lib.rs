@@ -35,8 +35,11 @@ mod tests_search;
 #[cfg(test)]
 mod tests_workspace;
 pub mod text;
+#[cfg(test)]
+mod two_writers;
 mod upgrade;
 mod workspace;
+mod written;
 
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use notes::mentioned_in_order;

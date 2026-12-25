@@ -323,3 +323,42 @@ pub fn set_style(marks: &mut Vec<Marked>, start: u32, end: u32, style: &Style, o
     kept.sort_by_key(|mark| (mark.start, mark.end));
     *marks = kept;
 }
+
+pub fn past_the_token(marks: &[Marked], at: u32) -> u32 {
+    marks
+        .iter()
+        .find(|mark| mark.style.is_whole() & (mark.start < at) & (at < mark.end))
+        .map_or(at, |token| token.end)
+}
+
+pub fn cut(text: &mut String, marks: &mut Vec<Marked>, at: u32) -> (String, Vec<Marked>) {
+    let words = text.split_off(at as usize);
+    let mut kept = Vec::new();
+    let mut moved = Vec::new();
+    for mark in marks.drain(..) {
+        if mark.start < at {
+            kept.push(Marked {
+                end: mark.end.min(at),
+                ..mark.clone()
+            });
+        }
+        if mark.end > at {
+            moved.push(Marked {
+                start: mark.start.max(at) - at,
+                end: mark.end - at,
+                ..mark
+            });
+        }
+    }
+    *marks = kept;
+    (words, moved)
+}
+
+pub fn join(text: &mut String, marks: &mut Vec<Marked>, words: &str, moved: &[Marked]) {
+    let from = text.len() as u32;
+    text.push_str(words);
+    for mark in moved {
+        let (start, end) = (from + mark.start, from + mark.end);
+        set_style(marks, start, end, &mark.style, true);
+    }
+}

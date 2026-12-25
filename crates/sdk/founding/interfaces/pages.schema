@@ -384,6 +384,21 @@
               6,
               "SetChecked",
               "BlockEdit__SetChecked"
+            ],
+            [
+              7,
+              "Split",
+              "BlockEdit__Split"
+            ],
+            [
+              8,
+              "Join",
+              "BlockEdit__Join"
+            ],
+            [
+              9,
+              "RemoveAsRead",
+              "BlockEdit__RemoveAsRead"
             ]
           ]
         }
@@ -441,6 +456,25 @@
               [
                 "marks",
                 "Vec<Marked>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "BlockEdit__Join",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "block",
+                "u64"
+              ],
+              [
+                "into",
+                "u64"
               ]
             ]
           }
@@ -521,6 +555,25 @@
       }
     ],
     [
+      "BlockEdit__RemoveAsRead",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "block",
+                "u64"
+              ],
+              [
+                "seq",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "BlockEdit__SetChecked",
       {
         "struct": {
@@ -548,6 +601,45 @@
               [
                 "block",
                 "u64"
+              ],
+              [
+                "kind",
+                "Kind"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "BlockEdit__Split",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "block",
+                "u64"
+              ],
+              [
+                "rev",
+                "u64"
+              ],
+              [
+                "at",
+                "u32"
+              ],
+              [
+                "new",
+                "u64"
+              ],
+              [
+                "parent",
+                "Option<u64>"
+              ],
+              [
+                "after",
+                "Option<u64>"
               ],
               [
                 "kind",

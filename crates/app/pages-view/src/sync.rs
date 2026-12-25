@@ -1,14 +1,18 @@
-//! The open page against the pages program: its blocks as last heard, the one edit in flight, the
-//! edits that turn what was heard into what the page shows, and each change heard from others
-//! carried over what this view has not yet seen land.
+//! The open page against the pages program: its blocks as last heard, the one edit in flight and the
+//! edits that turn what was heard into what the page shows, played again over whatever lands
+//! (`crate::replay`).
 use std::collections::{BTreeMap, BTreeSet};
 
 use borsh::{BorshDeserialize, BorshSerialize};
-use pages_contract::text::{self, transform};
+use pages_contract::text;
 use pages_contract::{
     BlockEdit, BlockId, Change, Event, KEPT_FOR_THE_FRAME_ANCHOR_WINDOW, Kind, Marked, PageBlock,
     PageId, Splice, Style, TITLE, order,
 };
+
+use crate::block::Shape;
+use crate::replay::{Home, News, Replay};
+use crate::splices::splices_between;
 
 #[derive(Clone, Debug, PartialEq, BorshSerialize, BorshDeserialize)]
 pub(crate) struct Node {
@@ -86,12 +90,42 @@ impl Tree {
         children.into_iter().map(|(_, id)| id).collect()
     }
 
+    pub(crate) fn families(&self) -> BTreeMap<Option<BlockId>, Vec<BlockId>> {
+        let mut families: BTreeMap<Option<BlockId>, Vec<(&Vec<u8>, BlockId)>> = BTreeMap::new();
+        for (id, node) in self.nodes.iter().filter(|(id, _)| **id != TITLE) {
+            let family = families.entry(node.parent).or_default();
+            family.push((&node.pos, *id));
+        }
+        let ordered = families.into_iter().map(|(parent, mut family)| {
+            family.sort();
+            (parent, family.into_iter().map(|(_, id)| id).collect())
+        });
+        ordered.collect()
+    }
+
+    pub(crate) fn with_everything_under(&self, block: BlockId) -> Vec<BlockId> {
+        let mut found = vec![block];
+        let mut at = 0;
+        while let Some(id) = found.get(at).copied() {
+            found.extend(self.children(Some(id)));
+            at += 1;
+        }
+        found
+    }
+
+    fn says_what(&self, other: &Tree) -> bool {
+        let same_blocks = self.nodes.keys().eq(other.nodes.keys());
+        same_blocks
+            && (self.nodes.values().zip(other.nodes.values()))
+                .all(|(ours, theirs)| ours.says(theirs) & (ours.pos == theirs.pos))
+    }
+
     pub(crate) fn links_to(&self, url: &str) -> bool {
         let mut marks = self.nodes.values().flat_map(|node| &node.marks);
         marks.any(|mark| matches!(&mark.style, Style::Link(to) if to == url))
     }
 
-    fn place(
+    pub(crate) fn place(
         &self,
         parent: Option<BlockId>,
         after: Option<BlockId>,
@@ -132,6 +166,15 @@ impl Tree {
             self.nodes.remove(&id);
             gone.extend(self.children(Some(id)));
         }
+    }
+
+    /// The block `change` takes away and its last words.
+    fn taken_away_by(&self, change: &Change) -> Option<(BlockId, String)> {
+        let Change::Removed { block } = change else {
+            return None;
+        };
+        let node = self.nodes.get(block)?;
+        Some((*block, node.text.clone()))
     }
 
     pub(crate) fn hear(&mut self, change: &Change) -> Result<bool, Gap> {
@@ -291,10 +334,72 @@ impl Tree {
                     true
                 })
             }
-            BlockEdit::Remove { block } => {
+            BlockEdit::Remove { block } | BlockEdit::RemoveAsRead { block, .. } => {
                 let stands = self.nodes.contains_key(block);
                 self.remove(*block);
                 stands
+            }
+            BlockEdit::Split {
+                block,
+                at,
+                new,
+                parent,
+                after,
+                kind,
+                ..
+            } => {
+                let parent_stands = parent.is_none_or(|parent| self.nodes.contains_key(&parent));
+                let taken = self.nodes.contains_key(new);
+                let fits =
+                    (self.nodes.get(block)).is_some_and(|node| text::fits(&node.text, *at).is_ok());
+                if taken | !parent_stands | !fits {
+                    return false;
+                }
+                let Some(pos) = self.place(*parent, *after, None) else {
+                    return false;
+                };
+                let mut moved = None;
+                self.revised(*block, |node| {
+                    moved = Some(text::cut(&mut node.text, &mut node.marks, *at));
+                    true
+                });
+                let (text, marks) = moved.unwrap_or_default();
+                let node = Node {
+                    parent: *parent,
+                    pos,
+                    kind: kind.clone(),
+                    text,
+                    marks,
+                    checked: false,
+                    rev: 0,
+                    by: None,
+                };
+                self.nodes.insert(*new, node);
+                true
+            }
+            BlockEdit::Join { block, into } => {
+                let into_itself = self.inside(*block, Some(*into));
+                let Some(gone) = self.nodes.get(block).filter(|_| !into_itself).cloned() else {
+                    return false;
+                };
+                let joined = self.revised(*into, |node| {
+                    text::join(&mut node.text, &mut node.marks, &gone.text, &gone.marks);
+                    true
+                });
+                if !joined {
+                    return false;
+                }
+                let mut last = self.children(Some(*into)).last().copied();
+                for child in self.children(Some(*block)) {
+                    self.edit(&BlockEdit::Move {
+                        block: child,
+                        parent: Some(*into).filter(|into| *into != TITLE),
+                        after: last,
+                    });
+                    last = Some(child);
+                }
+                self.nodes.remove(block);
+                true
             }
             BlockEdit::SetKind { block, kind } => self.revised(*block, |node| {
                 node.kind = kind.clone();
@@ -317,18 +422,6 @@ impl Tree {
     }
 }
 
-fn block_of(change: &Change) -> BlockId {
-    match change {
-        Change::Inserted(block) => block.id,
-        Change::Removed { block }
-        | Change::Text { block, .. }
-        | Change::Marked { block, .. }
-        | Change::Moved { block, .. }
-        | Change::Kind { block, .. }
-        | Change::Checked { block, .. } => *block,
-    }
-}
-
 fn node(block: PageBlock) -> Node {
     Node {
         parent: block.parent,
@@ -342,29 +435,33 @@ fn node(block: PageBlock) -> Node {
     }
 }
 
+fn shared_start(one: &str, other: &str) -> usize {
+    let mut shared = (one.bytes().zip(other.bytes()))
+        .take_while(|(a, b)| a == b)
+        .count();
+    while !(one.is_char_boundary(shared) & other.is_char_boundary(shared)) {
+        shared -= 1;
+    }
+    shared
+}
+
+fn shared_end(one: &str, other: &str) -> usize {
+    let mut shared = (one.bytes().rev().zip(other.bytes().rev()))
+        .take_while(|(a, b)| a == b)
+        .count();
+    while !(one.is_char_boundary(one.len() - shared) & other.is_char_boundary(other.len() - shared))
+    {
+        shared -= 1;
+    }
+    shared
+}
+
 pub(crate) fn splice_between(old: &str, new: &str) -> Option<Splice> {
     if old == new {
         return None;
     }
-    let mut start = old
-        .bytes()
-        .zip(new.bytes())
-        .take_while(|(a, b)| a == b)
-        .count();
-    while !(old.is_char_boundary(start) & new.is_char_boundary(start)) {
-        start -= 1;
-    }
-    let room = old.len().min(new.len()) - start;
-    let mut end = old
-        .bytes()
-        .rev()
-        .zip(new.bytes().rev())
-        .take(room)
-        .take_while(|(a, b)| a == b)
-        .count();
-    while !(old.is_char_boundary(old.len() - end) & new.is_char_boundary(new.len() - end)) {
-        end -= 1;
-    }
+    let start = shared_start(old, new);
+    let end = shared_end(&old[start..], &new[start..]);
     Some(Splice {
         at: start as u32,
         delete: (old.len() - end - start) as u32,
@@ -406,11 +503,12 @@ fn prev_kept(tree: &Tree, id: BlockId, kept: &BTreeSet<BlockId>) -> Option<Block
         .copied()
 }
 
-fn longest_rising<Key: Ord>(siblings: &[(Key, BlockId)]) -> Vec<BlockId> {
+/// The longest run of `row` whose keys rise, the last of it first.
+pub(crate) fn longest_rising<Key: Ord, Item: Copy>(row: &[(Key, Item)]) -> Vec<Item> {
     let mut ends: Vec<usize> = Vec::new();
-    let mut before = Vec::with_capacity(siblings.len());
-    for (at, (key, _)) in siblings.iter().enumerate() {
-        let length = ends.partition_point(|end| siblings[*end].0 < *key);
+    let mut before = Vec::with_capacity(row.len());
+    for (at, (key, _)) in row.iter().enumerate() {
+        let length = ends.partition_point(|end| row[*end].0 < *key);
         before.push(length.checked_sub(1).map(|shorter| ends[shorter]));
         match ends.get_mut(length) {
             Some(end) => *end = at,
@@ -418,7 +516,7 @@ fn longest_rising<Key: Ord>(siblings: &[(Key, BlockId)]) -> Vec<BlockId> {
         }
     }
     let run = std::iter::successors(ends.last().copied(), |at| before[*at]);
-    run.map(|at| siblings[at].1).collect()
+    run.map(|at| row[at].1).collect()
 }
 
 fn standing(heard: &Tree, wanted: &[Want]) -> BTreeSet<BlockId> {
@@ -437,7 +535,20 @@ fn standing(heard: &Tree, wanted: &[Want]) -> BTreeSet<BlockId> {
     kept.collect()
 }
 
-pub(crate) fn diff(heard: &Tree, wanted: &[Want]) -> (Vec<BlockEdit>, Tree) {
+/// Every edit that turns `base` into the page wanted, each made on the page the ones before it leave.
+pub(crate) fn unsent(base: &Tree, wanted: &[Want], seq: u64) -> Vec<BlockEdit> {
+    let (mut edits, mut reached) = diff(base, wanted, seq);
+    loop {
+        let (more, further) = diff(&reached, wanted, seq);
+        if more.is_empty() {
+            return edits;
+        }
+        edits.extend(more);
+        reached = further;
+    }
+}
+
+pub(crate) fn diff(heard: &Tree, wanted: &[Want], seq: u64) -> (Vec<BlockEdit>, Tree) {
     let standing = standing(heard, wanted);
     let mut sim = heard.clone();
     let mut edits = Vec::new();
@@ -487,7 +598,7 @@ pub(crate) fn diff(heard: &Tree, wanted: &[Want]) -> (Vec<BlockEdit>, Tree) {
         .map(|(id, _)| *id)
         .collect();
     for block in gone {
-        push(&mut sim, BlockEdit::Remove { block });
+        push(&mut sim, BlockEdit::RemoveAsRead { block, seq });
     }
     for want in wanted {
         let Some(before) = heard.nodes.get(&want.id) else {
@@ -496,7 +607,20 @@ pub(crate) fn diff(heard: &Tree, wanted: &[Want]) -> (Vec<BlockEdit>, Tree) {
         let Some(now) = sim.nodes.get(&want.id).cloned() else {
             continue;
         };
+        let rev = before.rev;
         if (now.kind != want.kind) & (want.id != TITLE) {
+            let unmarked = tidy(&now.marks).into_iter();
+            for mark in unmarked.filter(|_| !want.kind.has_inline()) {
+                let cut = BlockEdit::Mark {
+                    block: want.id,
+                    rev,
+                    start: mark.start,
+                    end: mark.end,
+                    style: mark.style,
+                    on: false,
+                };
+                push(&mut sim, cut);
+            }
             let kind = want.kind.clone();
             push(
                 &mut sim,
@@ -517,9 +641,8 @@ pub(crate) fn diff(heard: &Tree, wanted: &[Want]) -> (Vec<BlockEdit>, Tree) {
                 },
             );
         }
-        let rev = before.rev;
-        if let Some(splice) = splice_between(&now.text, &want.text) {
-            let edits = vec![splice];
+        let edits = splices_between(&now.text, &want.text);
+        if !edits.is_empty() {
             push(
                 &mut sim,
                 BlockEdit::EditText {
@@ -528,6 +651,9 @@ pub(crate) fn diff(heard: &Tree, wanted: &[Want]) -> (Vec<BlockEdit>, Tree) {
                     edits,
                 },
             );
+            continue;
+        }
+        if !want.kind.has_inline() {
             continue;
         }
         let (had, has) = (tidy(&now.marks), tidy(&want.marks));
@@ -586,15 +712,18 @@ pub(crate) enum Fate {
     Unknown,
 }
 
-fn edited(edit: &BlockEdit) -> BlockId {
+fn edited(edit: &BlockEdit) -> Vec<BlockId> {
     match edit {
         BlockEdit::Insert { block, .. }
         | BlockEdit::EditText { block, .. }
         | BlockEdit::Mark { block, .. }
         | BlockEdit::Move { block, .. }
         | BlockEdit::Remove { block }
+        | BlockEdit::RemoveAsRead { block, .. }
         | BlockEdit::SetKind { block, .. }
-        | BlockEdit::SetChecked { block, .. } => *block,
+        | BlockEdit::SetChecked { block, .. } => vec![*block],
+        BlockEdit::Split { block, new, .. } => vec![*block, *new],
+        BlockEdit::Join { block, into } => vec![*block, *into],
     }
 }
 
@@ -607,53 +736,60 @@ impl Node {
     }
 }
 
-impl Flight {
-    fn text_of(&self, block: BlockId) -> Vec<Splice> {
-        self.edits
-            .iter()
-            .filter_map(|edit| match edit {
-                BlockEdit::EditText {
-                    block: of, edits, ..
-                } if *of == block => Some(edits.clone()),
-                _ => None,
-            })
-            .flatten()
-            .collect()
-    }
+/// The page as it is to be drawn once something landed, the edits that take each block's words there
+/// from what was drawn, and where the words of each block someone joined into another went.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Landed {
+    pub(crate) stands: Tree,
+    pub(crate) edits: BTreeMap<BlockId, Vec<Splice>>,
+    pub(crate) joined: BTreeMap<BlockId, Home>,
+}
 
-    fn carry_over(&mut self, block: BlockId, landed: &[Splice]) {
-        for edit in &mut self.edits {
-            match edit {
-                BlockEdit::EditText {
-                    block: of, edits, ..
-                } if *of == block => *edits = transform(edits, landed).0,
-                BlockEdit::Mark {
-                    block: of,
-                    start,
-                    end,
-                    ..
-                } if *of == block => (*start, *end) = text::carry_range(*start, *end, landed),
-                _ => {}
-            }
+impl Landed {
+    /// This, and then `next` over the page it left.
+    fn then(mut self, next: Landed) -> Landed {
+        for home in self.joined.values_mut() {
+            let edits = next.edits.get(&home.into).map_or(&[][..], Vec::as_slice);
+            let at = text::carry_range(home.at, home.at, edits).0;
+            let further = next.joined.get(&home.into);
+            let (into, before) = further.map_or((home.into, 0), |home| (home.into, home.at));
+            *home = Home {
+                into,
+                at: before + at,
+            };
+        }
+        self.joined.extend(next.joined);
+        for (block, edits) in next.edits {
+            self.edits.entry(block).or_default().extend(edits);
+        }
+        Landed {
+            stands: next.stands,
+            ..self
         }
     }
 }
 
-/// What a change heard from someone else does to the page as it shows now.
-#[derive(Clone, Debug, PartialEq)]
-pub(crate) enum Shown {
-    /// Splices of the block's text as the page shows it.
-    Text { block: BlockId, edits: Vec<Splice> },
-    /// A style set or cut over the block's text as the page shows it.
-    Marked {
-        block: BlockId,
-        start: u32,
-        end: u32,
-        style: pages_contract::Style,
-        on: bool,
-    },
-    /// A block placed, moved, removed, or made another kind: read it from the blocks heard.
-    Placed(Change),
+/// This view's own edits and the page they were made on, while what someone else did is played
+/// under them: up to each block joined into another at a time, so words that went from block to
+/// block are followed all the way.
+struct Hearing {
+    was: Tree,
+    edits: [Vec<BlockEdit>; 3],
+    landed: Option<Landed>,
+}
+
+impl Hearing {
+    fn play(&mut self, news: News, now: &Tree) {
+        let was = std::mem::replace(&mut self.was, now.clone());
+        let mut replay = Replay::over(was, now.clone(), news);
+        let edits = std::mem::take(&mut self.edits);
+        self.edits = edits.map(|edits| replay.play(edits));
+        let next = replay.landed();
+        self.landed = Some(match self.landed.take() {
+            Some(landed) => landed.then(next),
+            None => next,
+        });
+    }
 }
 
 /// The open page's sync: what was heard of it, the edit in flight, and the blocks as they will
@@ -665,6 +801,57 @@ pub(crate) struct Sync {
     pub(crate) heard: Tree,
     pub(crate) shadow: Tree,
     pub(crate) flight: Option<Flight>,
+    #[borsh(skip)]
+    pub(crate) acts: Option<Acts>,
+}
+
+/// What was cut and joined here and is in no flight yet, each with what was written before it, and
+/// the page as they leave it.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Acts {
+    edits: Vec<BlockEdit>,
+    leave: Tree,
+}
+
+fn is_an_act(edit: &BlockEdit) -> bool {
+    matches!(edit, BlockEdit::Split { .. } | BlockEdit::Join { .. })
+}
+
+impl Acts {
+    fn over(page: &Tree, mut edits: Vec<BlockEdit>) -> Option<Acts> {
+        let last = edits.iter().rposition(is_an_act)?;
+        edits.truncate(last + 1);
+        let mut leave = page.clone();
+        edits.retain(|edit| leave.edit(edit));
+        Some(Acts { edits, leave })
+    }
+}
+
+/// The blocks an op changes the words of: a place in one is told only in the words heard, so what
+/// comes after in the same block waits for the next op.
+#[derive(Default)]
+struct Written(BTreeSet<BlockId>);
+
+impl Written {
+    fn takes(&mut self, edit: &BlockEdit) -> bool {
+        let (placed_in, writes) = match edit {
+            BlockEdit::EditText { block, .. } => (Some(*block), vec![*block]),
+            BlockEdit::Mark { block, .. } => (Some(*block), Vec::new()),
+            BlockEdit::Split { block, new, .. } => (Some(*block), vec![*block, *new]),
+            BlockEdit::Join { into, .. } => (None, vec![*into]),
+            BlockEdit::Insert { block, .. } => (None, vec![*block]),
+            BlockEdit::Move { .. }
+            | BlockEdit::Remove { .. }
+            | BlockEdit::RemoveAsRead { .. }
+            | BlockEdit::SetKind { .. }
+            | BlockEdit::SetChecked { .. } => (None, Vec::new()),
+        };
+        let is_as_heard = placed_in.is_none_or(|block| !self.0.contains(&block));
+        if is_as_heard {
+            self.0.extend(writes);
+        }
+        is_as_heard
+    }
 }
 
 impl Sync {
@@ -675,29 +862,91 @@ impl Sync {
             shadow: heard.clone(),
             heard,
             flight: None,
+            acts: None,
         }
+    }
+
+    /// The page as the edit in flight and the acts after it leave it.
+    pub(crate) fn acted(&self) -> &Tree {
+        self.acts.as_ref().map_or(&self.shadow, |acts| &acts.leave)
+    }
+
+    pub(crate) fn acts(&self) -> Vec<BlockEdit> {
+        let acts = self.acts.iter().flat_map(|acts| &acts.edits);
+        acts.cloned().collect()
+    }
+
+    pub(crate) fn take_up(&mut self, acts: Vec<BlockEdit>) {
+        self.shadow = self.replayed();
+        self.acts = Acts::over(&self.shadow, acts);
+    }
+
+    /// `act` was made of a block of the page, which showed `wanted` until then. A block nobody but
+    /// this view holds is cut and joined in what it is sent as.
+    pub(crate) fn act(&mut self, wanted: &[Want], act: BlockEdit) {
+        let (BlockEdit::Split { block, .. } | BlockEdit::Join { block, .. }) = &act else {
+            return;
+        };
+        if !self.acted().nodes.contains_key(block) {
+            return;
+        }
+        let mut edits = self.acts();
+        edits.extend(unsent(self.acted(), wanted, self.seq));
+        edits.push(act);
+        self.acts = Acts::over(&self.shadow, edits);
+    }
+
+    fn as_heard(&self, mut edit: BlockEdit) -> BlockEdit {
+        let heard = |block: BlockId| self.heard.nodes.get(&block).map_or(0, |node| node.rev);
+        match &mut edit {
+            BlockEdit::EditText { block, rev, .. }
+            | BlockEdit::Mark { block, rev, .. }
+            | BlockEdit::Split { block, rev, .. } => *rev = heard(*block),
+            BlockEdit::RemoveAsRead { seq, .. } => *seq = self.seq,
+            BlockEdit::Insert { .. }
+            | BlockEdit::Join { .. }
+            | BlockEdit::Move { .. }
+            | BlockEdit::Remove { .. }
+            | BlockEdit::SetKind { .. }
+            | BlockEdit::SetChecked { .. } => {}
+        }
+        edit
     }
 
     pub(crate) fn send(&mut self, wanted: &[Want], tag: u64) -> Option<Vec<BlockEdit>> {
         if self.flight.is_some() {
             return None;
         }
-        let (edits, shadow) = diff(&self.heard, wanted);
+        let typed = diff(self.acted(), wanted, self.seq).0;
+        let mut written = Written::default();
+        let mut edits = self.acts();
+        let fits = edits.iter().take_while(|edit| written.takes(edit)).count();
+        let later = edits.split_off(fits);
+        if later.is_empty() {
+            edits.extend(typed.into_iter().take_while(|edit| written.takes(edit)));
+        }
         if edits.is_empty() {
             return None;
         }
-        self.shadow = shadow;
+        let edits: Vec<BlockEdit> = edits.into_iter().map(|edit| self.as_heard(edit)).collect();
         self.flight = Some(Flight {
             tag,
             edits: edits.clone(),
             teller: Teller::Submit,
             unheard: false,
         });
+        self.take_up(later);
         Some(edits)
     }
 
     pub(crate) fn flown(&self) -> Option<u64> {
         self.flight.as_ref().map(|flight| flight.tag)
+    }
+
+    /// The blocks the edit in flight writes.
+    pub(crate) fn flown_over(&self) -> BTreeSet<BlockId> {
+        let edits = self.flight.iter().flat_map(|flight| &flight.edits);
+        edits.flat_map(edited).collect()
     }
 
     pub(crate) fn told_by(&self, teller: Teller) -> bool {
@@ -752,7 +1001,7 @@ impl Sync {
         if flight.teller == Teller::Landed {
             return None;
         }
-        let touched: BTreeSet<BlockId> = flight.edits.iter().map(edited).collect();
+        let touched: BTreeSet<BlockId> = flight.edits.iter().flat_map(edited).collect();
         let at = |id: &BlockId| {
             let trees = [&self.heard, &self.shadow, now];
             trees.map(|tree| tree.nodes.get(id))
@@ -781,89 +1030,92 @@ impl Sync {
         }
     }
 
+    /// The edit in flight will not land: what it cut and joined is to be done again.
     pub(crate) fn lost(&mut self) {
+        let flown = self.flight.take().map(|flight| flight.edits);
+        let mut edits = flown.unwrap_or_default();
+        edits.extend(self.acts());
+        self.take_up(edits);
+    }
+
+    /// Nothing done here is done again: what the page shows is sent as words written anew.
+    pub(crate) fn start_over(&mut self) {
         self.flight = None;
-        self.shadow = self.heard.clone();
+        self.take_up(Vec::new());
     }
 
     pub(crate) fn hear(
         &mut self,
         event: &Event,
         me: Option<u64>,
-        mut shown: BTreeMap<BlockId, String>,
-    ) -> Result<Vec<Shown>, Gap> {
+        wanted: &[Want],
+    ) -> Result<Option<Landed>, Gap> {
         self.seq = event.seq;
-        let ours = self
-            .flight
-            .as_ref()
+        let is_ours = (self.flight.as_ref())
             .is_some_and(|flight| (flight.tag == event.tag) & (Some(event.by) == me));
-        if ours {
-            return self.hear_our_own(event, shown);
+        if is_ours {
+            for change in &event.changes {
+                self.heard.hear(change)?;
+            }
+            return Ok(self.settle(wanted));
         }
-        let mut out = Vec::new();
+        let typed = unsent(self.acted(), wanted, self.seq);
+        let flown = self.flight.as_ref().map(|flight| flight.edits.clone());
+        let mut hearing = Hearing {
+            was: self.heard.clone(),
+            edits: [flown.unwrap_or_default(), self.acts(), typed],
+            landed: None,
+        };
+        let mut news: Option<News> = None;
         for change in &event.changes {
+            let gone = self.heard.taken_away_by(change);
             if !self.heard.hear(change)? {
                 continue;
             }
-            out.push(self.show(change, &mut shown));
-            self.shadow = self.replayed();
+            let mut told = news.take().unwrap_or_default();
+            told.tell(change);
+            let is_a_join =
+                gone.is_some_and(|(block, words)| told.joins(block, &words, &self.heard));
+            match is_a_join {
+                true => hearing.play(told, &self.heard),
+                false => news = Some(told),
+            }
         }
-        Ok(out)
+        if let Some(news) = news {
+            hearing.play(news, &self.heard);
+        }
+        let landed = hearing.landed;
+        if landed.is_none() {
+            return Ok(None);
+        }
+        let [flown, acts, _] = hearing.edits;
+        if let Some(flight) = &mut self.flight {
+            flight.edits = flown;
+        }
+        self.take_up(acts);
+        Ok(landed)
     }
 
-    fn hear_our_own(
-        &mut self,
-        event: &Event,
-        mut shown: BTreeMap<BlockId, String>,
-    ) -> Result<Vec<Shown>, Gap> {
-        for change in &event.changes {
-            self.heard.hear(change)?;
-        }
+    pub(crate) fn read_again(&mut self, whole: Sync, wanted: &[Want]) -> Option<Landed> {
+        self.seq = whole.seq;
+        self.heard = whole.heard;
+        self.settle(wanted)
+    }
+
+    fn settle(&mut self, wanted: &[Want]) -> Option<Landed> {
         self.flight = None;
-        let touched: BTreeSet<BlockId> = event.changes.iter().map(block_of).collect();
-        let mut out = Vec::new();
-        for block in touched {
-            let predicted = self.shadow.nodes.get(&block).cloned();
-            let landed = self.heard.nodes.get(&block).cloned();
-            let (Some(predicted), Some(landed)) = (predicted, landed) else {
-                continue;
-            };
-            let mut predicted_marks = predicted.marks;
-            if let Some(splice) = splice_between(&predicted.text, &landed.text) {
-                text::carry_marks(&mut predicted_marks, std::slice::from_ref(&splice));
-                let correction = Change::Text {
-                    block,
-                    rev: landed.rev,
-                    edits: vec![splice],
-                };
-                out.push(self.show(&correction, &mut shown));
-            }
-            let (had, has) = (tidy(&predicted_marks), tidy(&landed.marks));
-            self.shadow.nodes.insert(block, landed.clone());
-            for (mark, on) in marks_between(&had, &has) {
-                let correction = Change::Marked {
-                    block,
-                    rev: landed.rev,
-                    start: mark.start,
-                    end: mark.end,
-                    style: mark.style.clone(),
-                    on,
-                };
-                out.push(self.show(&correction, &mut shown));
-            }
+        let expected = std::mem::replace(&mut self.shadow, self.heard.clone());
+        if expected.says_what(&self.heard) {
+            return None;
         }
-        self.shadow = self.heard.clone();
-        Ok(out)
-    }
-
-    fn show(&mut self, change: &Change, shown: &mut BTreeMap<BlockId, String>) -> Shown {
-        let carried = self.carried(change, shown);
-        if let Shown::Text { block, edits } = &carried {
-            shown.entry(*block).and_modify(|text| {
-                text::apply(text, edits).ok();
-            });
-        }
-        carried
+        let acted = self.acts.as_ref().map_or(&expected, |acts| &acts.leave);
+        let typed = unsent(acted, wanted, self.seq);
+        let news = News::between(&expected, &self.heard);
+        let mut replay = Replay::over(expected, self.heard.clone(), news);
+        let acts = replay.play(self.acts());
+        self.take_up(acts);
+        replay.play(typed);
+        Some(replay.landed())
     }
 
     pub(crate) fn replayed(&self) -> Tree {
@@ -874,57 +1126,6 @@ impl Sync {
             }
         }
         shadow
-    }
-
-    fn pending(&self, block: BlockId, shown: &BTreeMap<BlockId, String>) -> Vec<Splice> {
-        let mut pending = self
-            .flight
-            .as_ref()
-            .map(|flight| flight.text_of(block))
-            .unwrap_or_default();
-        let unsent = self
-            .shadow
-            .nodes
-            .get(&block)
-            .zip(shown.get(&block))
-            .and_then(|(node, now)| splice_between(&node.text, now));
-        pending.extend(unsent);
-        pending
-    }
-
-    fn carried(&mut self, change: &Change, shown: &BTreeMap<BlockId, String>) -> Shown {
-        match change {
-            Change::Text { block, edits, .. } => {
-                let pending = self.pending(*block, shown);
-                let landed = transform(&pending, edits).1;
-                if let Some(flight) = &mut self.flight {
-                    flight.carry_over(*block, edits);
-                }
-                Shown::Text {
-                    block: *block,
-                    edits: landed,
-                }
-            }
-            Change::Marked {
-                block,
-                start,
-                end,
-                style,
-                on,
-                ..
-            } => {
-                let pending = self.pending(*block, shown);
-                let (start, end) = text::carry_range(*start, *end, &pending);
-                Shown::Marked {
-                    block: *block,
-                    start,
-                    end,
-                    style: style.clone(),
-                    on: *on,
-                }
-            }
-            other => Shown::Placed(other.clone()),
-        }
     }
 }
 
@@ -988,8 +1189,8 @@ mod tests {
         let wanted: Vec<Want> = (order.iter().zip(before))
             .map(|(id, before)| want(*id, before, "", Vec::new()))
             .collect();
-        let (edits, sent) = diff(&heard, &wanted);
-        let again = diff(&sent, &wanted).0;
+        let (edits, sent) = diff(&heard, &wanted, 0);
+        let again = diff(&sent, &wanted, 0).0;
         assert!(again.is_empty(), "{order:?} is not whole yet: {again:?}");
         edits
     }
@@ -1009,83 +1210,218 @@ mod tests {
         assert_eq!(diffed(&[7, 6, 5, 4, 3, 2]).len(), 5);
     }
 
+    fn line(id: BlockId, after: Option<BlockId>, text: &str) -> Want {
+        want(id, after, text, Vec::new())
+    }
+
+    fn two_lines() -> Sync {
+        let line = |id, text, pos| block(id, text, Vec::new(), 3, pos);
+        let blocks = vec![line(5, "one ", 1), line(6, "two three", 2)];
+        Sync::of(1, 4, Tree::of(blocks))
+    }
+
+    fn cut(block: BlockId, at: u32, new: BlockId) -> BlockEdit {
+        BlockEdit::Split {
+            block,
+            rev: 0,
+            at,
+            new,
+            parent: None,
+            after: Some(block),
+            kind: Kind::Paragraph,
+        }
+    }
+
+    fn cut_as_heard(block: BlockId, at: u32, new: BlockId, heard: u64) -> BlockEdit {
+        let mut edit = cut(block, at, new);
+        if let BlockEdit::Split { rev, .. } = &mut edit {
+            *rev = heard;
+        }
+        edit
+    }
+
+    fn write(block: BlockId, rev: u64, splice: Splice) -> BlockEdit {
+        let edits = vec![splice];
+        BlockEdit::EditText { block, rev, edits }
+    }
+
+    #[test]
+    fn a_cut_and_a_join_are_sent_as_pressed_and_what_was_typed_after_them_goes_next() {
+        let mut sync = two_lines();
+        let before = [line(5, None, "one "), line(6, Some(5), "two three")];
+        sync.act(&before, cut(6, 4, 9));
+        let after_the_cut = [
+            line(5, None, "one "),
+            line(6, Some(5), "two "),
+            line(9, Some(6), "three"),
+        ];
+        let join = BlockEdit::Join { block: 6, into: 5 };
+        sync.act(&after_the_cut, join.clone());
+        let screen = [line(5, None, "one two !"), line(9, Some(5), "three")];
+        let sent = sync.send(&screen, 7);
+        assert_eq!(sent, Some(vec![cut_as_heard(6, 4, 9, 3), join]));
+        assert_eq!(sync.acts(), [], "both are on their way");
+        let gone = |text: &str| Splice {
+            at: 4,
+            delete: text.len() as u32,
+            insert: String::new(),
+        };
+        let landed = event(
+            5,
+            1,
+            7,
+            vec![
+                typed(6, 4, vec![gone("three")]),
+                Change::Inserted(block(9, "three", Vec::new(), 0, 3)),
+                typed(5, 4, vec![put(4, "two ")]),
+                Change::Removed { block: 6 },
+            ],
+        );
+        let landed = sync.hear(&landed, Some(1), &screen).expect("it follows");
+        let typed = |landed: Landed| landed.stands.nodes[&5].text.clone();
+        assert_eq!(landed.map_or("one two !".to_owned(), typed), "one two !");
+        let rest = write(5, 4, put(8, "!"));
+        assert_eq!(sync.send(&screen, 8), Some(vec![rest]));
+    }
+
+    #[test]
+    fn a_cut_of_words_no_one_heard_yet_waits_until_they_land() {
+        let mut sync = two_lines();
+        let typed_first = [line(5, None, "one "), line(6, Some(5), "two new three")];
+        sync.act(&typed_first, cut(6, 4, 9));
+        let screen = [
+            line(5, None, "one "),
+            line(6, Some(5), "two "),
+            line(9, Some(6), "new three"),
+        ];
+        let words = write(6, 3, put(4, "new "));
+        assert_eq!(sync.send(&screen, 7), Some(vec![words]));
+        assert_eq!(sync.acts(), [cut(6, 4, 9)]);
+        let event = event(5, 1, 7, vec![typed(6, 4, vec![put(4, "new ")])]);
+        assert_eq!(sync.hear(&event, Some(1), &screen), Ok(None));
+        let sent = sync.send(&screen, 8);
+        assert_eq!(sent, Some(vec![cut_as_heard(6, 4, 9, 4)]));
+    }
+
+    #[test]
+    fn a_cut_whose_edit_was_lost_is_sent_again_where_the_words_now_are() {
+        let mut sync = two_lines();
+        let before = [line(5, None, "one "), line(6, Some(5), "two three")];
+        sync.act(&before, cut(6, 4, 9));
+        let screen = [
+            line(5, None, "one "),
+            line(6, Some(5), "two "),
+            line(9, Some(6), "three"),
+        ];
+        assert!(sync.send(&screen, 7).is_some());
+        sync.lost();
+        let theirs = event(5, 2, 1, vec![typed(6, 4, vec![put(0, "a ")])]);
+        let landed = sync.hear(&theirs, Some(1), &screen).expect("it follows");
+        let shown = landed.expect("it is new").stands;
+        assert_eq!(shown.nodes[&6].text, "a two ");
+        assert_eq!(shown.nodes[&9].text, "three");
+        let screen = [
+            line(5, None, "one "),
+            line(6, Some(5), "a two "),
+            line(9, Some(6), "three"),
+        ];
+        let sent = sync.send(&screen, 8);
+        assert_eq!(sent, Some(vec![cut_as_heard(6, 6, 9, 4)]));
+    }
+
+    #[test]
+    fn a_block_only_this_view_holds_is_cut_in_what_it_is_sent_as() {
+        let mut sync = two_lines();
+        let before = [
+            line(5, None, "one "),
+            line(8, Some(5), "a b"),
+            line(6, Some(8), "two three"),
+        ];
+        sync.act(&before, cut(8, 2, 9));
+        assert_eq!(sync.acts(), []);
+        let screen = [
+            line(5, None, "one "),
+            line(8, Some(5), "a "),
+            line(9, Some(8), "b"),
+            line(6, Some(9), "two three"),
+        ];
+        let new = |block, after, text: &str| BlockEdit::Insert {
+            block,
+            parent: None,
+            after: Some(after),
+            kind: Kind::Paragraph,
+            text: text.into(),
+            marks: Vec::new(),
+        };
+        let both = vec![new(8, 5, "a "), new(9, 8, "b")];
+        assert_eq!(sync.send(&screen, 7), Some(both));
+    }
+
+    #[test]
+    fn a_removal_names_all_that_was_read() {
+        let mut sync = two_lines();
+        let removed = [line(5, None, "one ")];
+        let gone = BlockEdit::RemoveAsRead { block: 6, seq: 4 };
+        assert_eq!(sync.send(&removed, 7), Some(vec![gone]));
+    }
+
     #[test]
     fn an_edit_the_open_read_already_holds_is_not_shown_again_and_the_next_one_is() {
         let inserted = block(6, "new", Vec::new(), 0, 2);
         let blocks = vec![block(5, "A hello", Vec::new(), 2, 1), inserted.clone()];
         let mut sync = Sync::of(1, 0, Tree::of(blocks));
-        let shown = BTreeMap::from([(5, "A hello".to_owned()), (6, "new".to_owned())]);
+        let screen = [
+            want(5, None, "A hello", Vec::new()),
+            want(6, Some(5), "new", Vec::new()),
+        ];
         let replayed = event(
             1,
             2,
             9,
             vec![Change::Inserted(inserted), typed(5, 2, vec![put(0, "A ")])],
         );
-        assert_eq!(sync.hear(&replayed, Some(1), shown.clone()), Ok(Vec::new()));
-        let screen = [
-            want(5, None, "A hello", Vec::new()),
-            want(6, Some(5), "new", Vec::new()),
-        ];
+        assert_eq!(sync.hear(&replayed, Some(1), &screen), Ok(None));
         assert_eq!(sync.send(&screen, 7), None);
         let next = event(2, 2, 10, vec![typed(5, 3, vec![put(7, "!")])]);
-        let expected = Shown::Text {
-            block: 5,
-            edits: vec![put(7, "!")],
-        };
-        assert_eq!(sync.hear(&next, Some(1), shown), Ok(vec![expected]));
+        let landed = sync.hear(&next, Some(1), &screen);
+        let landed = landed.expect("it follows").expect("it is new");
+        assert_eq!(landed.edits, BTreeMap::from([(5, vec![put(7, "!")])]));
+        assert_eq!(landed.stands.nodes[&5].text, "A hello!");
         assert_eq!(sync.heard.nodes[&5].text, "A hello!");
     }
 
     #[test]
     fn our_typing_the_program_kept_off_a_mention_shows_as_it_landed_and_is_not_sent_back() {
-        let mention = Marked {
+        let mention = |end| Marked {
             start: 3,
-            end: 7,
+            end,
             style: Style::Mention("<@15>".into()),
         };
-        let before = block(5, "hi @ann", vec![mention.clone()], 1, 1);
+        let before = block(5, "hi @ann", vec![mention(7)], 1, 1);
         let mut sync = Sync::of(1, 0, Tree::of(vec![before]));
-        let sent = sync.send(&[want(5, None, "hi @an!n", Vec::new())], 7);
+        let sent = sync.send(&[want(5, None, "hi @an!n", vec![mention(8)])], 7);
         let typed_inside = BlockEdit::EditText {
             block: 5,
             rev: 1,
             edits: vec![put(6, "!")],
         };
         assert_eq!(sent, Some(vec![typed_inside]));
-        let mut screen = "hi @an!n?".to_owned();
-        let mut screen_marks: Vec<Marked> = Vec::new();
+        let screen = [want(5, None, "hi @an!n?", vec![mention(8)])];
         let echo = event(1, 1, 7, vec![typed(5, 2, vec![put(7, "!")])]);
-        let heard = sync
-            .hear(&echo, Some(1), BTreeMap::from([(5, screen.clone())]))
-            .expect("the echo follows what was heard");
-        for shown in heard {
-            match shown {
-                Shown::Text { edits, .. } => {
-                    text::apply(&mut screen, &edits).expect("fits the screen");
-                    text::carry_marks(&mut screen_marks, &edits);
-                }
-                Shown::Marked {
-                    start,
-                    end,
-                    style,
-                    on,
-                    ..
-                } => text::set_style(&mut screen_marks, start, end, &style, on),
-                Shown::Placed(change) => panic!("nothing was placed: {change:?}"),
-            }
-        }
-        assert_eq!(screen, "hi @ann!?");
-        assert_eq!(tidy(&screen_marks), [mention]);
-        let resent = sync.send(&[want(5, None, &screen, screen_marks.clone())], 8);
+        let landed = sync.hear(&echo, Some(1), &screen);
+        let landed = landed.expect("the echo follows what was heard");
+        let shown = landed.expect("it landed elsewhere").stands.nodes[&5].clone();
+        assert_eq!(shown.text, "hi @ann!?");
+        assert_eq!(tidy(&shown.marks), [mention(7)]);
+        let screen = [want(5, None, &shown.text, shown.marks)];
         let only_the_unsent = BlockEdit::EditText {
             block: 5,
             rev: 2,
             edits: vec![put(8, "?")],
         };
-        assert_eq!(resent, Some(vec![only_the_unsent]));
+        assert_eq!(sync.send(&screen, 8), Some(vec![only_the_unsent]));
         let landed = event(2, 1, 8, vec![typed(5, 3, vec![put(8, "?")])]);
-        let shown = BTreeMap::from([(5, screen.clone())]);
-        assert_eq!(sync.hear(&landed, Some(1), shown), Ok(Vec::new()));
-        assert_eq!(sync.send(&[want(5, None, &screen, screen_marks)], 9), None);
+        assert_eq!(sync.hear(&landed, Some(1), &screen), Ok(None));
+        assert_eq!(sync.send(&screen, 9), None);
     }
 }

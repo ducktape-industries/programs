@@ -15,7 +15,8 @@ use crate::history::{
 };
 use crate::people::{prepare, presence, show_place};
 use crate::rules::{
-    blocks, create_page, edit, page, pages, pages_of, remove_page, since, titles, write_markdown,
+    Removal, blocks, create_page, edit, page, pages, pages_of, remove_page, since, titles,
+    write_markdown,
 };
 use crate::search::{index_words, search};
 use crate::seen::{behind, cursor, seen};
@@ -160,7 +161,9 @@ fn run(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
         Op::Freeze { page, note, marks } => freeze(ctx, page, note, marks),
         Op::Seen { page, seq } => seen(ctx, page, seq),
         Op::RemovePage { page } => {
-            remove_page(ctx, page)?;
+            if remove_page(ctx, page)? == Removal::Already {
+                return Ok(());
+            }
             retell(ctx, page);
             crate::workspace::end(ctx, page);
             crate::people::refresh(ctx, page)

@@ -162,6 +162,26 @@ pub enum BlockEdit {
     SetKind { block: BlockId, kind: Kind },
     /// Whether a to-do is done.
     SetChecked { block: BlockId, checked: bool },
+    /// The block cut in two at byte `at` of its text as it stood at `rev`: the words past the cut
+    /// as they stand now go to a new block `new` of `kind`, under `parent` after its sibling
+    /// `after`. What others wrote right at the cut stays before it.
+    Split {
+        block: BlockId,
+        rev: u64,
+        at: u32,
+        new: BlockId,
+        parent: Option<BlockId>,
+        after: Option<BlockId>,
+        kind: Kind,
+    },
+    /// The block's words as they stand put at the end of `into`, its children last under `into`
+    /// (first on the page where `into` is the title), and the block gone. One that is gone already
+    /// was joined: nothing is written.
+    Join { block: BlockId, into: BlockId },
+    /// The block and its children, gone as they were read at the page's seq `seq`: all of them
+    /// stay when someone has since written in one or put a block under them. One that is gone
+    /// already writes nothing.
+    RemoveAsRead { block: BlockId, seq: u64 },
 }
 
 /// How one edit left its block, as the feed tells it.
@@ -401,7 +421,7 @@ pub enum Op {
         parent: Option<PageId>,
         title: String,
     } = 0,
-    #[tool_op(ends = at_once, description = "Apply edits to one page's blocks, in order and all or none: insert a block (a client-chosen id), splice its text (UTF-8 bytes, as of a revision: an older one is carried over the edits since, refused stale once the log has let one go), set or cut a style over its text, move it, remove it with its children, set its kind, check a to-do. tag is the caller's own, given back on the page's feed. The edit extends its author's run of edits when it stays in the run's blocks, and otherwise closes it and opens another; it closes another author's run on a block it touches. Text never splits a mention: what is typed inside one lands at its end, and a delete that reaches into one takes it whole. A Mention mark of <@N> an edit adds to a block tells account N through attribution (object block <page>.<block>), once while it stays. Answers each edit's block revision after it. Anyone may edit a shared page; a home page only its account.", returns = Vec<u64>, example = crate::examples::edit)]
+    #[tool_op(ends = at_once, description = "Apply edits to one page's blocks, in order and all or none: insert a block (a client-chosen id), splice its text (UTF-8 bytes, as of a revision: an older one is carried over the edits since, refused stale once the log has let one go), set or cut a style over its text, move it, remove it with its children, set its kind, check a to-do, split it at an offset or join it to another block. Others may be editing the same block, so prefer the edits that carry only what you change: split and join move the words as they stand when the edit lands, and remove_as_read, naming the page seq you read, leaves a block someone has written in since. A value set to what it already is, a block joined or removed as read that is already gone, write nothing and are not refused. tag is the caller's own, given back on the page's feed. The edit extends its author's run of edits when it stays in the run's blocks, and otherwise closes it and opens another; it closes another author's run on a block it touches. Text never splits a mention: what is typed inside one lands at its end, and a delete that reaches into one takes it whole. A Mention mark of <@N> an edit adds to a block tells account N through attribution (object block <page>.<block>), once while it stays. Answers each edit's block revision after it: a join's is the block it went into, and a block that was gone already is 0. Anyone may edit a shared page; a home page only its account.", returns = Vec<u64>, example = crate::examples::edit)]
     Edit {
         page: PageId,
         tag: u64,
@@ -415,7 +435,7 @@ pub enum Op {
     } = 2,
     #[tool_op(ends = at_once, description = "Move your own read cursor on a page to seq, the page seq you have read through: a lower seq leaves it where it is, one past the page's seq is refused. Any account, for its own cursor.", example = crate::examples::seen)]
     Seen { page: PageId, seq: u64 } = 3,
-    #[tool_op(ends = at_once, description = "Remove a page, and that page alone (the pages the workspace files under it stay): it leaves placed and behind, page answers null for it, edits and freezes on it are refused, and conversations takes no new comment on it. Nothing is erased: what was written stays readable in the chain's history, and its blocks and comments still read, by whoever could read the page as it was removed: one in a Personal Workspace, its owner alone. A shared page only its maker may remove; a home page only its account.", example = crate::examples::remove_page)]
+    #[tool_op(ends = at_once, description = "Remove a page, and that page alone (the pages the workspace files under it stay): it leaves placed and behind, page answers null for it, edits and freezes on it are refused, and conversations takes no new comment on it. Nothing is erased: what was written stays readable in the chain's history, and its blocks and comments still read, by whoever could read the page as it was removed: one in a Personal Workspace, its owner alone. A shared page only its maker may remove; a home page only its account. One they removed already stays removed.", example = crate::examples::remove_page)]
     RemovePage { page: PageId } = 7,
     #[tool_op(ends = at_once, description = "Index the runs kept before each block kept its own history: a walk over every page's runs, list.limit runs a call (20 when null), each run's blocks noted in block_runs and its author in authors, a block an edit has noted since left as that edit wrote it. Answers the cursor to pass as list.after for the next call, null once every run is indexed. Anyone: it writes only what the runs already say.", returns = Option<Vec<u8>>, example = crate::examples::index_history)]
     IndexHistory { list: PageRequest } = 8,
@@ -804,7 +824,10 @@ fn block_edit_variants_only_append() {
             "Move",
             "Remove",
             "SetKind",
-            "SetChecked"
+            "SetChecked",
+            "Split",
+            "Join",
+            "RemoveAsRead"
         ]
     );
 }

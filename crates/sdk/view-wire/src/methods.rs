@@ -1878,6 +1878,10 @@ impl Hosted {
         self.level >= crate::FOUND_MARK_LEVEL
     }
 
+    pub fn takes_in(&self) -> bool {
+        self.level >= crate::TAKE_IN_LEVEL
+    }
+
     pub fn records_takes(&self) -> bool {
         self.has(crate::TAKES)
     }

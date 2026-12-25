@@ -31,7 +31,7 @@ fn the_frame_has_the_whole_width_and_its_close_returns_focus_to_the_block() {
             assert!(cx.find(BOX).is_none());
             assert_eq!(
                 cx.focused().and_then(Node::key),
-                Some(crate::doc::field_id(5).as_str())
+                Some(crate::hand::field_id(5).as_str())
             );
         }
     }
@@ -59,7 +59,7 @@ fn the_first_comment_keeps_the_frame_in_place_and_toggle_and_escape_still_close(
     cx.simulate_click("pages-row-5-comments");
     cx.run_until_parked();
     assert!(cx.find(BOX).is_some());
-    cx.simulate_field_key(&crate::doc::field_id(5), "escape");
+    cx.simulate_field_key(&crate::hand::field_id(5), "escape");
     cx.run_until_parked();
     assert!(cx.find(BOX).is_none());
 }

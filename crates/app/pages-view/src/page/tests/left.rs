@@ -186,7 +186,7 @@ impl Chain {
     }
 }
 
-fn quiet(host: &view::testing::FakeHost) {
+pub(super) fn quiet(host: &view::testing::FakeHost) {
     host.never::<view::methods::Query<identity::Identity>>();
     host.never::<view::methods::Query<chat::Chat>>();
     host.never::<view::methods::Query<conversations::Conversations>>();
@@ -228,6 +228,11 @@ pub(super) fn goes_to(cx: &mut TestAppContext, pages: &Entity<Pages>, page: Page
 pub(super) fn types(cx: &mut TestAppContext, words: &str) {
     cx.simulate_input(TITLE_FIELD, words);
     cx.run_until_parked();
+}
+
+/// The empty block a page without one opens on.
+pub(super) fn paragraph() -> String {
+    crate::hand::field_id(crate::blocks::mint(&mut 7))
 }
 
 fn refuses(cx: &TestAppContext, why: &'static str) {
@@ -388,7 +393,7 @@ fn a_redeploy_while_an_edit_saves_loses_neither_it_nor_what_was_typed_after_it()
     assert_eq!(chain.title(PLANS), "Plans for May");
 }
 
-fn comes_back(cx: &mut TestAppContext, saved: &[u8]) -> Entity<Pages> {
+pub(super) fn comes_back(cx: &mut TestAppContext, saved: &[u8]) -> Entity<Pages> {
     let session = cx.host().stream::<HostSession>();
     let pages = cx.restore::<Pages>(saved).expect("the view is back");
     session.send(seated(15));
@@ -396,7 +401,7 @@ fn comes_back(cx: &mut TestAppContext, saved: &[u8]) -> Entity<Pages> {
     pages
 }
 
-fn outbox_is_empty(cx: &mut TestAppContext) {
+pub(super) fn outbox_is_empty(cx: &mut TestAppContext) {
     cx.host().stream::<OpHeld>().send(Held::Now {
         holding: Vec::new(),
         ended: Vec::new(),
@@ -404,7 +409,7 @@ fn outbox_is_empty(cx: &mut TestAppContext) {
     cx.run_until_parked();
 }
 
-fn no_block_can_carry_it_any_more(cx: &mut TestAppContext) {
+pub(super) fn no_block_can_carry_it_any_more(cx: &mut TestAppContext) {
     let heads = cx.host().stream::<ChainHeads>();
     for height in [10, 10 + pages::KEPT_FOR_THE_FRAME_ANCHOR_WINDOW + 1] {
         heads.send(block(height));
@@ -502,25 +507,25 @@ fn put_in_front_of_the_title(words: &str) -> BlockEdit {
 
 #[test]
 fn words_typed_in_a_block_someone_removed_stand_and_go_back_as_the_block() {
-    const PARAGRAPH: &str = "pages-block-8";
+    let paragraph = paragraph();
     let (mut cx, _, chain) = at_plans();
     chain.takes_edits_of(&cx.host(), 15);
-    cx.simulate_input(PARAGRAPH, "Bring");
+    cx.simulate_input(&paragraph, "Bring");
     cx.run_until_parked();
     let block = chain.0.borrow()[&PLANS].blocks[1].id;
     cx.host().never::<Send>();
-    cx.simulate_input(PARAGRAPH, "Bring the slides");
+    cx.simulate_input(&paragraph, "Bring the slides");
     cx.run_until_parked();
     chain.edits(16, vec![BlockEdit::Remove { block }]);
     cx.host().landed();
     cx.run_until_parked();
-    let field = cx.field_text(PARAGRAPH);
+    let field = cx.field_text(&paragraph);
     assert_eq!(field.as_deref(), Some("Bring the slides"));
     refuses(&cx, "page 3 has no block 8");
     cx.host().answer_held::<Send>();
     cx.run_until_parked();
     chain.takes_edits_of(&cx.host(), 15);
-    cx.simulate_input(PARAGRAPH, "Bring the slides.");
+    cx.simulate_input(&paragraph, "Bring the slides.");
     cx.run_until_parked();
     let written = chain.0.borrow()[&PLANS].blocks[1].text.clone();
     assert_eq!(written, "Bring the slides.");
@@ -528,16 +533,16 @@ fn words_typed_in_a_block_someone_removed_stand_and_go_back_as_the_block() {
 
 #[test]
 fn a_block_someone_removed_goes_where_nothing_in_it_was_unsent() {
-    const PARAGRAPH: &str = "pages-block-8";
+    let paragraph = paragraph();
     let (mut cx, _, chain) = at_plans();
     chain.takes_edits_of(&cx.host(), 15);
-    cx.simulate_input(PARAGRAPH, "Bring");
+    cx.simulate_input(&paragraph, "Bring");
     cx.run_until_parked();
     let block = chain.0.borrow()[&PLANS].blocks[1].id;
     chain.edits(16, vec![BlockEdit::Remove { block }]);
     cx.host().landed();
     cx.run_until_parked();
-    assert_eq!(cx.field_text(PARAGRAPH), None);
+    assert_eq!(cx.field_text(&paragraph), None);
 }
 
 #[test]

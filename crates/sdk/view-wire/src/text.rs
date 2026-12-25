@@ -1,7 +1,9 @@
 //! One text model. The host's editing engine owns a field's text; the view
 //! holds a copy that follows every [`TextChange`] and asks for edits with
 //! [`WidgetCommand::Replace`](crate::WidgetCommand::Replace) against the
-//! `revision` it has seen. The host rebases a stale ask over what was typed
+//! `revision` it has seen, or puts in what somebody else wrote with
+//! [`WidgetCommand::TakeIn`](crate::WidgetCommand::TakeIn), which the writer's
+//! undo leaves alone. The host rebases a stale ask over what was typed
 //! since, so no key waits on the view and nothing typed is lost.
 use serde::{Deserialize, Serialize};
 use std::ops::Range;
@@ -94,6 +96,93 @@ impl Edit {
         });
         before.into_iter().chain(after)
     }
+}
+
+/// One place somebody else wrote: `text`, an atomic span when `token` names it, in place of `range`.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TakenEdit {
+    pub range: TextRange,
+    pub text: String,
+    pub token: Option<String>,
+}
+
+impl Edit {
+    fn map_ahead(self, offset: u32) -> u32 {
+        if offset <= self.range.start {
+            offset
+        } else if offset <= self.range.end {
+            self.range.start
+        } else {
+            self.shift(offset)
+        }
+    }
+
+    /// This edit and `next`, made in the text it left, as the one edit that covers both.
+    pub fn then(self, next: Edit) -> Edit {
+        let made = self.range.start + self.len;
+        let end = made.max(next.range.end);
+        let start = self.range.start.min(next.range.start);
+        Edit {
+            range: TextRange {
+                start,
+                end: self.range.end + (end - made),
+            },
+            len: end - start - (next.range.end - next.range.start) + next.len,
+        }
+    }
+}
+
+impl TakenEdit {
+    pub fn edit(&self) -> Edit {
+        Edit {
+            range: self.range,
+            len: self.text.len() as u32,
+        }
+    }
+
+    pub fn is_nothing(&self) -> bool {
+        self.range.is_empty() & self.text.is_empty()
+    }
+
+    fn over(self, since: &[Edit]) -> Vec<TakenEdit> {
+        let at = (since.iter()).fold(self.range.start, |at, edit| edit.map_ahead(at));
+        let standing = Some(self.range).filter(|range| !range.is_empty());
+        let standing = since.iter().fold(Vec::from_iter(standing), |pieces, edit| {
+            let cut = pieces.into_iter().flat_map(|piece| edit.cut(piece));
+            cut.collect()
+        });
+        let end =
+            (standing.first().filter(|piece| piece.start == at)).map_or(at, |piece| piece.end);
+        let rest = standing.into_iter().filter(|piece| piece.start > at);
+        let words = TakenEdit {
+            range: TextRange { start: at, end },
+            ..self
+        };
+        let taken_out = rest.map(|range| TakenEdit {
+            range,
+            text: String::new(),
+            token: None,
+        });
+        std::iter::once(words).chain(taken_out).collect()
+    }
+}
+
+/// What somebody else wrote in an older text, carried over the edits made `since`, oldest first: of
+/// their ranges only what stood when it was read is taken out, and where the writer typed at a place
+/// of theirs their words stand ahead of his.
+pub fn rebase_taken(taken: Vec<TakenEdit>, since: &[Edit]) -> Vec<TakenEdit> {
+    let carried = taken.into_iter().flat_map(|taken| taken.over(since));
+    carried.filter(|taken| !taken.is_nothing()).collect()
+}
+
+/// `text` with `taken` put in, each at its place in `text`, unless one of the places is off it.
+pub fn put_in(text: &str, taken: &[TakenEdit]) -> Option<String> {
+    let mut words = text.to_owned();
+    for edit in taken.iter().rev() {
+        words.get(edit.range.range())?;
+        words.replace_range(edit.range.range(), &edit.text);
+    }
+    Some(words)
 }
 
 /// A `Replace` read at an older text, carried over the edits made since.
@@ -473,7 +562,8 @@ impl KeyClaim {
 /// edit that made that revision from the text before it, its cursor, the
 /// span an IME is still composing in, and the atomic spans where they now
 /// lie. The edit is told, not left for the view to diff out: two texts
-/// cannot say which of two equal bytes went. It is `None` when only the
+/// cannot say which of two equal bytes went. What others wrote in several
+/// places lands as one edit that covers them. It is `None` when only the
 /// cursor or the preedit moved, and when the change is the adopt of
 /// `generation`: a new document in the field, not an edit of the old one,
 /// so nothing the view holds in the new document's bytes moves with it.
@@ -627,6 +717,104 @@ mod tests {
         assert_eq!(at(5..5, 2, 7, &[edit(2..2, 2)]), (7..7, vec![], 9..9));
         assert_eq!(at(2..4, 1, 3, &[edit(1..6, 2)]), (3..3, vec![], 4..4));
         assert_eq!(at(2..4, 1, 3, &[edit(9..9, 3)]), (2..4, vec![], 3..3));
+    }
+
+    fn taken(range: Range<usize>, text: &str) -> TakenEdit {
+        TakenEdit {
+            range: range.into(),
+            text: text.into(),
+            token: None,
+        }
+    }
+
+    fn made(text: &str, range: Range<usize>, words: &str) -> (Edit, String) {
+        let edit = taken(range, words);
+        (edit.edit(), put_in(text, &[edit]).expect("on the text"))
+    }
+
+    #[test]
+    fn what_others_wrote_leaves_what_was_typed_since() {
+        let warm = [taken(4..8, "warm"), taken(12..12, " here")];
+        let (typed, now) = made("the cold day", 6..6, "xx");
+        assert_eq!(now, "the coxxld day");
+        let carried = rebase_taken(warm.to_vec(), &[typed]);
+        assert_eq!(
+            carried,
+            [
+                taken(4..6, "warm"),
+                taken(8..10, ""),
+                taken(14..14, " here")
+            ]
+        );
+        assert_eq!(put_in(&now, &carried).unwrap(), "the warmxx day here");
+        let (typed, now) = made("the cold day", 4..4, "x");
+        let carried = rebase_taken(warm.to_vec(), &[typed]);
+        assert_eq!(put_in(&now, &carried).unwrap(), "the warmx day here");
+        let (typed, now) = made("the cold day", 0..12, "x");
+        let carried = rebase_taken(warm.to_vec(), &[typed]);
+        assert_eq!(carried, [taken(0..0, "warm"), taken(0..0, " here")]);
+        assert_eq!(put_in(&now, &carried).unwrap(), "warm herex");
+        let (typed, _) = made("the cold day", 4..8, "");
+        assert_eq!(rebase_taken(vec![taken(5..7, "")], &[typed]), []);
+        assert!(rebase_taken(vec![taken(5..5, "")], &[]).is_empty());
+        assert_eq!(put_in("é", &[taken(1..2, "x")]), None);
+        assert_eq!(put_in("ab", &[taken(1..3, "x")]), None);
+    }
+
+    fn every_edit(text: &str, words: &'static str) -> Vec<(Edit, String)> {
+        let ends = move |start| (start..=text.len()).map(move |end| start..end);
+        (0..=text.len())
+            .flat_map(ends)
+            .flat_map(|range| ["", words].map(|words| made(text, range.clone(), words)))
+            .collect()
+    }
+
+    #[test]
+    fn every_place_others_wrote_keeps_its_order_and_every_typed_letter_stays() {
+        let text = "abcd";
+        let places = [(0..1, 2..2), (0..2, 3..4), (1..1, 2..3), (1..3, 4..4)];
+        for (first, second) in places {
+            let others = vec![taken(first, "1"), taken(second, "2")];
+            for (typed, now) in every_edit(text, "x") {
+                for (again, last) in every_edit(&now, "y") {
+                    let carried = rebase_taken(others.clone(), &[typed, again]);
+                    let is_in_order = carried.is_sorted_by_key(|edit| edit.range.start);
+                    let apart =
+                        (carried.windows(2)).all(|pair| pair[0].range.end <= pair[1].range.start);
+                    assert!(is_in_order & apart, "{carried:?}");
+                    let landed = put_in(&last, &carried).unwrap();
+                    let keeps = |of: &str, letters: &[char]| -> String {
+                        of.chars()
+                            .filter(|letter| letters.contains(letter))
+                            .collect()
+                    };
+                    assert_eq!(keeps(&landed, &['1', '2']), "12", "{last} {landed}");
+                    assert_eq!(
+                        keeps(&landed, &['x', 'y']),
+                        keeps(&last, &['x', 'y']),
+                        "{last} {landed}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn two_edits_in_a_row_are_covered_by_one() {
+        let text = "abcd";
+        for (first, now) in every_edit(text, "xyz") {
+            for (next, last) in every_edit(&now, "12") {
+                let both = first.then(next);
+                let (start, len) = (both.range.start as usize, both.len as usize);
+                let words = &last[start..start + len];
+                let covered = taken(both.range.range(), words);
+                assert_eq!(
+                    put_in(text, &[covered]).unwrap(),
+                    last,
+                    "{first:?} {next:?}"
+                );
+            }
+        }
     }
 
     #[test]

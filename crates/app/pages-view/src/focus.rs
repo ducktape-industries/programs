@@ -6,6 +6,7 @@ use view::prelude::*;
 
 use crate::Pages;
 use crate::block::Shape;
+use crate::blocks::InHand;
 use crate::find::Place;
 use crate::page_lines::line_of;
 
@@ -39,6 +40,14 @@ impl Focus {
     pub(crate) fn caret(self) -> Option<Words> {
         let (row, block) = self.row.zip(self.words)?;
         (!self.pressed_off).then_some(Words { row, block })
+    }
+
+    pub(crate) fn in_hand(self, host_takes_in: bool) -> InHand {
+        InHand {
+            row: self.row,
+            words: self.words,
+            host_takes_in,
+        }
     }
 
     pub(crate) fn types_in(&mut self, row: BlockId, block: BlockId) {

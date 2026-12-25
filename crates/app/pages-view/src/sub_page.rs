@@ -42,11 +42,7 @@ impl Pages {
             range: TextRange::from(0..words::UNTITLED.len()),
             mark: Mark::Link(url),
         });
-        row.block.inline = link.clone();
-        let mut field = view::TextField::default();
-        field.reset_with(link.text, link.tokens, link.marks);
-        row.field = field;
-        row.asked = None;
+        row.reseed(link);
         doc.saving = Saving::Edited;
         self.unmade.insert(page);
         self.unfolded.insert(key.1);

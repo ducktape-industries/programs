@@ -4,12 +4,12 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use borsh::{BorshDeserialize, BorshSerialize};
-use pages_contract::{Event, PageId, Since};
+use pages_contract::{BlockEdit, Event, PageId, Since};
 use program::code::UNAUTHORIZED;
 use view::methods::{Call, ChainHeads, Held, HeldEnd, OpHeld, Submitted};
 use view::prelude::*;
 
-use crate::blocks;
+use crate::blocks::{self, InHand};
 use crate::doc::Doc;
 use crate::open_page::OpenPage;
 use crate::store;
@@ -24,6 +24,14 @@ pub(crate) enum Saving {
     Edited,
     Sending,
     Refused(String),
+}
+
+/// What a read of the page's feed was begun to tell: whether the edit in flight, by its tag, ever
+/// landed, and whether the page moved past the one refused.
+#[derive(Clone, Copy)]
+struct Asked {
+    decides: Option<u64>,
+    judges: bool,
 }
 
 /// Whose page it is: the account that writes in it, and the page.
@@ -61,7 +69,8 @@ impl Kept {
         })
     }
 
-    pub(crate) fn doc(self) -> Doc {
+    /// The page with what was cut and joined in it and not sent.
+    pub(crate) fn doc(self, acts: Vec<BlockEdit>) -> Doc {
         let mut sync = self.sync;
         if let Some(flight) = &mut sync.flight {
             flight.teller = match flight.teller {
@@ -69,7 +78,7 @@ impl Kept {
                 told => told,
             };
         }
-        sync.shadow = sync.replayed();
+        sync.take_up(acts);
         let flying = sync.flight.is_some();
         let mut doc = Doc::of(self.page, sync, self.next);
         doc.rows = blocks::rows_of(&self.shown);
@@ -92,7 +101,7 @@ pub(crate) mod kept_open {
 
     pub(crate) fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Option<Doc>, D::Error> {
         let kept: Option<Kept> = view::borsh_bytes::deserialize(d)?;
-        Ok(kept.map(Kept::doc))
+        Ok(kept.map(|kept| kept.doc(Vec::new())))
     }
 }
 
@@ -109,7 +118,7 @@ pub(crate) mod kept_left {
 
     pub(crate) fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Left, D::Error> {
         let kept: Vec<Kept> = view::borsh_bytes::deserialize(d)?;
-        let docs = kept.into_iter().map(Kept::doc);
+        let docs = kept.into_iter().map(|kept| kept.doc(Vec::new()));
         Ok(docs.map(|doc| (doc.key(), doc)).collect())
     }
 }
@@ -124,6 +133,13 @@ impl Pages {
 
     pub(crate) fn is_open(&self, key: Key) -> bool {
         self.doc.as_ref().is_some_and(|doc| doc.key() == key)
+    }
+
+    fn in_hand(&self, key: Key) -> InHand {
+        match self.is_open(key) {
+            true => self.open_page.focus.in_hand(self.host_takes_in),
+            false => InHand::default(),
+        }
     }
 
     fn held_keys(&self) -> Vec<Key> {
@@ -226,16 +242,13 @@ impl Pages {
             Ok(Submitted::Refused { refusal, .. }) | Err(refusal) => Some(refusal),
         };
         if let Some(refusal) = &refused {
-            doc.refused(design::sentence(refusal));
+            doc.hold_back(design::sentence(refusal));
         }
-        let stale = doc.stale;
-        match (stale, refused) {
-            (true, _) => self.read_again(key, cx),
-            (false, None) => self.read_on(key, cx),
-            (false, Some(_)) => {}
+        match doc.stale {
+            true => self.read_again(key, cx),
+            false => self.read_on(key, cx),
         }
         self.follow_heads(cx);
-        self.say_refused(key);
     }
 
     fn follow_heads(&mut self, cx: &mut Context<Self>) {
@@ -309,10 +322,13 @@ impl Pages {
         let Some(doc) = self.held(key).filter(|doc| !doc.stale) else {
             return;
         };
-        let decides = doc.sync.flown().filter(|_| doc.sync.feed_tells());
+        let asked = Asked {
+            decides: doc.sync.flown().filter(|_| doc.sync.feed_tells()),
+            judges: doc.held_back.is_some(),
+        };
         let read = store::since(cx.host(), key.1, doc.sync.seq);
         cx.land(read, move |view, since, cx| match since {
-            Ok(Since::Events { events, more }) => view.heard(key, events, more, decides, cx),
+            Ok(Since::Events { events, more }) => view.heard(key, events, more, asked, cx),
             Ok(Since::Behind { .. }) => view.read_again(key, cx),
             Err(refusal) => view.unheard(key, &refusal, cx),
         })
@@ -323,8 +339,15 @@ impl Pages {
         cx.log_refused("the page's edits", refusal);
         let Some(doc) = self.held(key) else { return };
         let waits = doc.sync.feed_tells() | doc.sync.told_by(Teller::Landed);
+        let was_refused = doc.held_back.take();
+        let is_to_be_said = waits | was_refused.is_some();
         if waits {
             doc.unheard(design::sentence(refusal));
+        }
+        if let Some(why) = was_refused {
+            doc.refused(why);
+        }
+        if is_to_be_said {
             cx.notify();
             self.say_refused(key);
         }
@@ -335,15 +358,16 @@ impl Pages {
         key: Key,
         events: Vec<Event>,
         more: bool,
-        decides: Option<u64>,
+        Asked { decides, judges }: Asked,
         cx: &mut Context<Self>,
     ) {
         let open = self.is_open(key);
+        let mut in_hand = self.in_hand(key);
         let Some(doc) = self.held(key) else { return };
         cx.notify();
         let flew = doc.sync.flown();
         let had = doc.sync.seq;
-        let mut commands = Vec::new();
+        let mut drawn = Vec::new();
         let mut gap = false;
         let mut ticks = Vec::new();
         for event in &events {
@@ -352,7 +376,7 @@ impl Pages {
             }
             let told = doc.ticks_in(event);
             let heard = match event.seq == doc.sync.seq + 1 {
-                true => doc.hear(event, key.0),
+                true => doc.hear(event, key.0, in_hand),
                 false => Err(crate::sync::Gap),
             };
             let stands = |(id, is_done): &(u64, bool)| {
@@ -361,7 +385,13 @@ impl Pages {
             };
             ticks.extend(told.into_iter().filter(stands));
             match heard {
-                Ok(heard) => commands.extend(heard),
+                Ok(heard) => {
+                    if let Some(caret) = heard.lands {
+                        in_hand.row = Some(caret.row);
+                        in_hand.words = Some(caret.row);
+                    }
+                    drawn.push(heard);
+                }
                 Err(crate::sync::Gap) => {
                     gap = true;
                     break;
@@ -385,11 +415,12 @@ impl Pages {
         if unknown_to_all {
             doc.sync.lost();
         }
+        let refused_for_good = read_whole & judges && doc.let_go_of_held_back();
         let flying = doc.sync.flight.is_some();
         let refused = matches!(doc.saving, Saving::Refused(_));
         let landed = had + 1..=doc.sync.seq;
         if open {
-            self.open_page.pending.extend(commands);
+            drawn.into_iter().for_each(|drawn| self.shows(drawn));
             self.tell_edits(events.iter().filter(|event| landed.contains(&event.seq)));
             for (id, is_done) in ticks {
                 self.shows_tick(id, is_done);
@@ -402,7 +433,7 @@ impl Pages {
         if more {
             self.read_on(key, cx);
         }
-        if news {
+        if news | refused_for_good {
             self.say_refused(key);
         }
         let sends_next = !flying & !refused;
@@ -440,7 +471,10 @@ impl Pages {
                     doc.unheard(refusal.clone());
                     doc.stale = true;
                 }
-                (true, false) => doc.refused(refusal.clone()),
+                (true, false) => {
+                    let why = doc.held_back.take();
+                    doc.refused(why.unwrap_or_else(|| refusal.clone()));
+                }
                 (false, _) => {}
             }
             match view.is_open(key) {
@@ -460,6 +494,7 @@ impl Pages {
         cx: &mut Context<Self>,
     ) {
         let open = self.is_open(key);
+        let in_hand = self.in_hand(key);
         let Some(doc) = self.held(key) else { return };
         let sent_since = doc.sync.flight.is_some() & (doc.sync.flown() != landed);
         if sent_since {
@@ -477,16 +512,17 @@ impl Pages {
         if matches!(fate, Some(Fate::Never | Fate::Unknown)) {
             doc.sync.lost();
         }
-        let commands = doc.reread(row, sync);
+        let drawn = doc.reread(row, sync, in_hand);
         let is_unknown = fate == Some(Fate::Unknown);
         if is_unknown {
             doc.refused(words::MAY_HAVE_LANDED.to_owned());
         }
+        let is_said = is_unknown | doc.let_go_of_held_back();
         if open {
-            self.open_page.pending.extend(commands);
+            self.shows(drawn);
         }
         self.made(key, cx);
-        match is_unknown {
+        match is_said {
             true => self.say_refused(key),
             false => self.save_page(key, cx),
         }

@@ -166,10 +166,7 @@ impl Pages {
         let above = laid.lines.iter().take(middle + 1).rev();
         let block = above.copied().find_map(|line| match line {
             Line::Block(id) => heard_at_or_above(doc, id, id),
-            Line::Table(id, at) => {
-                let (line, _) = doc.row(id)?.lines.get(at)?;
-                heard_at_or_above(doc, id, *line)
-            }
+            Line::Table(id, line) => heard_at_or_above(doc, id, line),
             Line::End => None,
         })?;
         Some(Here {

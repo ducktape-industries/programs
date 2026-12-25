@@ -3,7 +3,7 @@
 //! goes on in this one.
 use std::collections::BTreeMap;
 
-use pages_contract::PageId;
+use pages_contract::{BlockEdit, PageId};
 use view::methods::{decode, encode};
 use view::prelude::*;
 use view::unsent::{Sends, Slots};
@@ -11,6 +11,12 @@ use view::unsent::{Sends, Slots};
 use crate::Pages;
 use crate::doc::Doc;
 use crate::unsent::Kept;
+
+/// An unsent page, the pages its edits are to make, and what was cut and joined in it.
+type Record = (Kept, Vec<PageId>, Vec<BlockEdit>);
+
+/// A record a view from before wrote.
+type OlderRecord = (Kept, Vec<PageId>);
 
 impl Pages {
     fn record(&self, doc: &Doc) -> Option<(String, Vec<u8>)> {
@@ -21,7 +27,8 @@ impl Pages {
                 link.is_some_and(|link| kept.shown.links_to(&link))
             })
             .collect();
-        Some((doc.page.id.to_string(), encode(&(kept, makes))))
+        let words = encode(&(kept, makes, doc.sync.acts()));
+        Some((doc.page.id.to_string(), words))
     }
 }
 
@@ -42,10 +49,14 @@ impl Sends for Pages {
     }
 
     fn go_on_with(&mut self, _: &str, words: &[u8], cx: &mut Context<Self>) -> bool {
-        let Ok((kept, makes)) = decode::<(Kept, Vec<PageId>)>(words) else {
+        let older = |_: String| {
+            let taken = decode::<OlderRecord>(words);
+            taken.map(|(kept, makes)| (kept, makes, Vec::new()))
+        };
+        let Ok((kept, makes, acts)) = decode::<Record>(words).or_else(older) else {
             return false;
         };
-        let doc = kept.doc();
+        let doc = kept.doc(acts);
         if doc.by != self.me {
             return false;
         }

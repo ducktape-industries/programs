@@ -6,30 +6,30 @@ use view::find::{Find, Step, asks_to_find};
 use view::prelude::*;
 use view::wire::TextRange;
 
-use crate::block::{Kind, Shape};
-use crate::doc::{Doc, Moved, Row, cell_id, field_id};
+use crate::block::Shape;
+use crate::doc::{Doc, Moved, Row};
+use crate::hand::field_id;
 use crate::{Cx, Pages};
 
 pub(crate) const FIELD: &str = "pages-find";
 
-/// Where a found span lies: a block's own field, or a table's cell by its line and column.
+/// Where a found span lies: a block's own field, or a table's cell by its own block.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum Place {
     Block(u64),
-    Cell(u64, usize, usize),
+    Cell(u64, u64),
 }
 
 impl Place {
     pub(crate) fn row(self) -> u64 {
         match self {
-            Place::Block(row) | Place::Cell(row, _, _) => row,
+            Place::Block(row) | Place::Cell(row, _) => row,
         }
     }
 
     pub(crate) fn field(self) -> String {
         match self {
-            Place::Block(row) => field_id(row),
-            Place::Cell(row, line, column) => cell_id(row, line, column),
+            Place::Block(block) | Place::Cell(_, block) => field_id(block),
         }
     }
 }
@@ -38,11 +38,9 @@ pub(crate) type PageFind = Find<Place>;
 
 fn places(row: &Row) -> Vec<(Place, String)> {
     match &row.block.kind {
-        kind if kind.is_table() => (row.cells.iter().enumerate())
-            .flat_map(|(line, cells)| {
-                (cells.iter().enumerate())
-                    .map(move |(column, cell)| (Place::Cell(row.id, line, column), cell.text()))
-            })
+        kind if kind.is_table() => (row.lines.iter())
+            .flat_map(|line| &line.cells)
+            .map(|cell| (Place::Cell(row.id, cell.id), cell.field.text()))
             .collect(),
         kind if kind.has_field() => vec![(Place::Block(row.id), row.field.text())],
         _ => Vec::new(),
@@ -52,8 +50,7 @@ fn places(row: &Row) -> Vec<(Place, String)> {
 fn drawn<'a>(rows: &'a [Row], into: &mut Vec<&'a Row>) {
     for row in rows {
         into.push(row);
-        let open = matches!(row.block.kind, Kind::Toggle { open: true });
-        if open {
+        if !row.is_folded() {
             drawn(&row.children, into);
         }
     }
@@ -113,8 +110,9 @@ impl Pages {
 
     pub(crate) fn line_block(&self, place: Place) -> u64 {
         let line = match place {
-            Place::Cell(table, line, _) => (self.doc.as_ref())
-                .and_then(|doc| doc.row(table)?.lines.get(line).map(|(block, _)| *block)),
+            Place::Cell(table, cell) => {
+                (self.doc.as_ref()).and_then(|doc| doc.row(table)?.line_holding(cell))
+            }
             Place::Block(_) => None,
         };
         line.unwrap_or(place.row())
@@ -180,7 +178,8 @@ mod tests {
 
     use super::FIELD;
     use crate::Pages;
-    use crate::doc::{Doc, cell_id, field_id};
+    use crate::doc::Doc;
+    use crate::hand::field_id;
     use crate::sync::{Sync, Tree};
 
     fn page() -> pages::Page {
@@ -299,12 +298,7 @@ mod tests {
     #[test]
     fn ctrl_f_in_a_block_marks_every_drawn_match_and_enter_steps_through_them() {
         let (mut cx, pages) = opened();
-        let (first, second, cell, sized) = (
-            field_id(5),
-            field_id(8),
-            cell_id(9, 0, 0),
-            cell_id(13, 0, 1),
-        );
+        let (first, second, cell, sized) = (field_id(5), field_id(8), field_id(11), field_id(16));
         assert!(cx.find(FIELD).is_none());
         asked_in(&mut cx, &first, "ctrl-f");
         assert!(
@@ -315,7 +309,7 @@ mod tests {
         assert_eq!(found(&cx, &first), [(4, 7, true)]);
         assert_eq!(found(&cx, &second), [(4, 7, false), (22, 25, false)]);
         assert_eq!(found(&cx, &cell), [(0, 3, false)]);
-        assert!(found(&cx, &cell_id(9, 0, 1)).is_empty());
+        assert!(found(&cx, &field_id(12)).is_empty());
         assert_eq!(
             found(&cx, &sized),
             [(8, 11, false)],

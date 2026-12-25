@@ -8,7 +8,6 @@ use pages_contract::{BlockId, Change, Event, PageId, TITLE};
 use view::accounts::Names;
 use view::prelude::*;
 
-use crate::block::Kind;
 use crate::doc::{Row, Todos};
 use crate::page_lines::{self, Line};
 use crate::{Kit, Pages, Side};
@@ -65,8 +64,7 @@ fn rewrites(change: &Change) -> Option<BlockId> {
 }
 
 fn draws(row: &Row, block: BlockId) -> bool {
-    let is_open = matches!(row.block.kind, Kind::Toggle { open: true });
-    (row.id == block) | (is_open && row.children.iter().any(|child| draws(child, block)))
+    (row.id == block) | (!row.is_folded() && row.children.iter().any(|child| draws(child, block)))
 }
 
 async fn spoken(host: Host, page: PageId, seq: u64) -> Result<Option<(MsgRow, Names)>, Error> {
@@ -151,7 +149,10 @@ async fn message(host: Host, page: PageId, seq: u64) -> Result<Option<MsgRow>, E
 impl Fresh {
     pub(crate) fn edited(&self, row: &Row, line: usize) -> Option<Edited> {
         let on_line = row.lines.get(line).into_iter();
-        let cells = on_line.flat_map(|(line, cells)| std::iter::once(line).chain(cells));
+        let cells = on_line.flat_map(|line| {
+            let cells = line.cells.iter().map(|cell| &cell.id);
+            std::iter::once(&line.id).chain(cells)
+        });
         let whole = (line == 0).then_some(&row.id);
         (whole.into_iter().chain(cells))
             .filter_map(|block| self.edits.get(block))

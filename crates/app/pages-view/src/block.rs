@@ -8,6 +8,7 @@ pub(crate) trait Shape {
     fn is_list(&self) -> bool;
     fn indent(&self) -> u8;
     fn has_inline(&self) -> bool;
+    fn has_words(&self) -> bool;
     fn is_table(&self) -> bool;
     fn has_field(&self) -> bool;
     fn kept_widths(&self) -> &[u32];
@@ -42,6 +43,10 @@ impl Shape for Kind {
                 | Kind::Row
                 | Kind::Embed { .. }
         )
+    }
+
+    fn has_words(&self) -> bool {
+        !matches!(self, Kind::Divider | Kind::Row | Kind::Embed { .. }) && !self.is_table()
     }
 
     fn is_table(&self) -> bool {

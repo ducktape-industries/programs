@@ -14,6 +14,7 @@ mod filed;
 mod find;
 mod focus;
 mod fresh;
+mod hand;
 mod history;
 mod inline;
 mod keys;
@@ -26,9 +27,11 @@ mod places;
 mod pointer;
 mod present;
 mod records;
+mod replay;
 mod search;
 mod sections;
 mod slides;
+mod splices;
 mod store;
 mod sub_page;
 mod sync;
@@ -179,6 +182,8 @@ pub struct Pages {
     pub(crate) host_draws_found: bool,
     #[serde(skip)]
     pub(crate) host_frames_hear: bool,
+    #[serde(skip)]
+    pub(crate) host_takes_in: bool,
 }
 
 impl Default for Pages {
@@ -227,6 +232,7 @@ impl Default for Pages {
             fences: Default::default(),
             host_draws_found: false,
             host_frames_hear: false,
+            host_takes_in: false,
         }
     }
 }
@@ -265,6 +271,7 @@ impl View for Pages {
             let _ = view.update(cx, |view, cx| {
                 view.host_draws_found = hosted.draws_found_marks();
                 view.host_frames_hear = hosted.frames_hear();
+                view.host_takes_in = hosted.takes_in();
                 cx.notify();
             });
         })

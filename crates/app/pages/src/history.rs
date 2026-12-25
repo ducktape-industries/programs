@@ -1,19 +1,19 @@
-//! Each page's history: runs of one author's edits over a set of blocks, planned from the blocks
-//! as they stood before an edit and written once it lands, each block's runs and authors, and
-//! versions frozen whole.
-use std::collections::BTreeSet;
+//! Each page's history: runs of one author's edits over a set of blocks, told of each block as an
+//! edit changes it and written of how it stood before; each block's runs and authors; and versions
+//! frozen whole.
+use std::collections::{BTreeMap, BTreeSet};
 
 use ::program::{AccountNumber, Error, ExecCtx, QueryCtx, Range, corrupt};
 use store::{PageRequest, PageResponse};
 
 use crate::rules::{editor, misfit};
 use crate::state::{
-    AUTHORS, Authored, BLOCK_RUNS, BLOCKS, FROZEN, FROZEN_BLOCKS, LATEST, OPEN, OPEN_BLOCK, ORDER,
+    AUTHORS, Authored, BLOCK_RUNS, BLOCKS, FROZEN, FROZEN_BLOCKS, LATEST, OPEN, OPEN_BLOCK,
     OpenRun, RUNS, RunRow, SEEN, SHAPES, WRITERS,
 };
 use crate::{
-    After, Author, Before, BlockEdit, BlockId, BlockRun, Editor, FrozenBlock, Hash, KeptShape,
-    Marked, PageId, Run, RunState, Shape, Version, notes, shape_hash, text,
+    After, Author, Before, BlockId, BlockRun, Editor, FrozenBlock, Hash, KeptShape, Marked,
+    PageBlock, PageId, Run, RunState, Shape, Version, notes, shape_hash, text,
 };
 
 /// A run closing: its author, its number and its row with every after filled in.
@@ -44,24 +44,35 @@ enum Next {
     },
 }
 
-/// The history writes one edit makes, read before the edit applies.
-pub(crate) struct Plan {
+/// The history writes one edit makes, read of the blocks as they stood before it.
+pub(crate) struct Plan<'a> {
+    before: &'a BTreeMap<BlockId, Option<PageBlock>>,
     shapes: Vec<(Hash, Shape)>,
     closings: Vec<Closing>,
     next: Next,
 }
 
-impl Plan {
+impl<'a> Plan<'a> {
+    fn over(before: &'a BTreeMap<BlockId, Option<PageBlock>>) -> Self {
+        Plan {
+            before,
+            shapes: Vec::new(),
+            closings: Vec::new(),
+            next: Next::Nothing,
+        }
+    }
+
     fn shape_of(
         &mut self,
         ctx: &QueryCtx,
         page: PageId,
         block: BlockId,
     ) -> Result<Option<Hash>, Error> {
-        let Some(row) = BLOCKS.get(ctx, &(page, block))? else {
-            return Ok(None);
+        let shape = match self.before.get(&block) {
+            Some(before) => before.as_ref().map(Shape::of),
+            None => (BLOCKS.get(ctx, &(page, block))?.as_ref()).map(Shape::of),
         };
-        Ok(Some(self.keep(ctx, Shape::of(&row))))
+        Ok(shape.map(|shape| self.keep(ctx, shape)))
     }
 
     fn keep(&mut self, ctx: &QueryCtx, shape: Shape) -> Hash {
@@ -232,70 +243,51 @@ pub(crate) fn editing_of(
     })
 }
 
-fn named(edit: &BlockEdit) -> BlockId {
-    match edit {
-        BlockEdit::Insert { block, .. }
-        | BlockEdit::EditText { block, .. }
-        | BlockEdit::Mark { block, .. }
-        | BlockEdit::Move { block, .. }
-        | BlockEdit::Remove { block }
-        | BlockEdit::SetKind { block, .. }
-        | BlockEdit::SetChecked { block, .. } => *block,
+/// The blocks an op changed, in the order it first did, each as it stood before the op.
+#[derive(Default)]
+pub(crate) struct Touched {
+    blocks: Vec<BlockId>,
+    before: BTreeMap<BlockId, Option<PageBlock>>,
+}
+
+impl Touched {
+    /// `block` is about to change.
+    pub(crate) fn touch(
+        &mut self,
+        ctx: &QueryCtx,
+        page: PageId,
+        block: BlockId,
+    ) -> Result<(), Error> {
+        if self.before.contains_key(&block) {
+            return Ok(());
+        }
+        let stands = BLOCKS.get(ctx, &(page, block))?;
+        self.before.insert(block, stands);
+        self.blocks.push(block);
+        Ok(())
+    }
+
+    pub(crate) fn each(&self) -> impl Iterator<Item = (BlockId, Option<&PageBlock>)> {
+        let stood = |block: &BlockId| self.before.get(block).and_then(Option::as_ref);
+        self.blocks.iter().map(move |block| (*block, stood(block)))
     }
 }
 
-fn descendants(ctx: &QueryCtx, page: PageId, block: BlockId) -> Result<Vec<BlockId>, Error> {
-    let mut found = Vec::new();
-    let mut under = vec![block];
-    while let Some(id) = under.pop() {
-        for (_, child) in ORDER.scan(ctx, ORDER.prefix_of(&(page, Some(id))))? {
-            found.push(child);
-            under.push(child);
-        }
-    }
-    Ok(found)
-}
-
-pub(crate) fn touched(
-    ctx: &QueryCtx,
-    page: PageId,
-    edits: &[BlockEdit],
-) -> Result<Vec<BlockId>, Error> {
-    let mut seen = BTreeSet::new();
-    let mut touched = Vec::new();
-    for edit in edits {
-        let mut blocks = vec![named(edit)];
-        if let BlockEdit::Remove { block } = edit {
-            blocks.extend(descendants(ctx, page, *block)?);
-        }
-        for block in blocks {
-            if seen.insert(block) {
-                touched.push(block);
-            }
-        }
-    }
-    Ok(touched)
-}
-
-pub(crate) fn plan(
+pub(crate) fn plan<'a>(
     ctx: &QueryCtx,
     page: PageId,
     by: AccountNumber,
     seq: u64,
-    edits: &[BlockEdit],
-) -> Result<Plan, Error> {
-    let mut plan = Plan {
-        shapes: Vec::new(),
-        closings: Vec::new(),
-        next: Next::Nothing,
-    };
-    let touched = touched(ctx, page, edits)?;
+    touched: &'a Touched,
+) -> Result<Plan<'a>, Error> {
+    let mut plan = Plan::over(&touched.before);
+    let touched = &touched.blocks;
     if touched.is_empty() {
         return Ok(plan);
     }
     let mut held_by_others = BTreeSet::new();
     let mut all_held_by_the_author = true;
-    for block in &touched {
+    for block in touched {
         match OPEN_BLOCK.get(ctx, &(page, *block))? {
             Some(holder) if holder == by => {}
             Some(holder) => {
@@ -314,13 +306,13 @@ pub(crate) fn plan(
                 by,
                 open,
                 seq,
-                touched,
+                touched: touched.clone(),
             };
             return Ok(plan);
         }
         plan.close(ctx, page, by)?;
     }
-    plan.open(ctx, page, by, seq, &touched)?;
+    plan.open(ctx, page, by, seq, touched)?;
     Ok(plan)
 }
 
@@ -332,11 +324,8 @@ pub(crate) fn freeze(
 ) -> Result<(), Error> {
     let (sender, row) = editor(ctx, page)?;
     text::marks_fit(&note, &marks).map_err(misfit)?;
-    let mut plan = Plan {
-        shapes: Vec::new(),
-        closings: Vec::new(),
-        next: Next::Nothing,
-    };
+    let nothing_changed = BTreeMap::new();
+    let mut plan = Plan::over(&nothing_changed);
     for ((_, by), _) in OPEN.scan(ctx, OPEN.prefix_of(&page))? {
         plan.close(ctx, page, by)?;
     }

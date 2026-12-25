@@ -787,6 +787,29 @@ over the words, the current one stronger, and never reports it back in a
 `TextChange`, since it is the view's find and not the text's own. A view sends
 it only to a host at level 62 or above (`Hosted::draws_found_marks`).
 
+A view edits a field's text with one of two `host.widget` commands, each read at a `revision` of the
+document `generation` and carried by the host over what was typed since. `WidgetCommand::Replace` is
+an edit of the writer's: his undo takes it back. `WidgetCommand::TakeIn` (wire level 103,
+`TAKE_IN_LEVEL`) puts in what somebody else wrote, and is no step of his undo:
+
+- its `edits` are places of the text as it stood at `revision`, in order and none over another, each
+  with the words now there and the id of the atomic span they are, if they are one;
+- his undo then takes out what he wrote and his redo puts it back, wherever his words stand by now.
+  What he wrote comes apart where others wrote inside it; what he took out comes back whole, ahead of
+  what others wrote there; and an edit of his that others have wholly undone is no step any more;
+- his selection stays where it is in the text, a caret where others wrote staying ahead of their words;
+- at a place where he typed since `revision`, others' words go ahead of his, and inside a range of theirs
+  what he typed stays, after their words;
+- the host answers all of it with one `Event::Text`, whose `edit` covers every place, and with none
+  where nothing of it is left to do;
+- a host still composing the writer's next letter holds it until the composition ends, as it does a
+  `Replace`.
+
+`WidgetCommand::comes_to` is what either comes to in a text edited since, for a view that must know its
+own edit when the host tells it. An ask that leaves the text as it reads, as one that only makes some
+words of it an atomic span, is answered with no edit. A host below level 103 refuses `TakeIn` whole, so a
+view sends it only where `Hosted::takes_in` says so, and a `Replace` elsewhere.
+
 A `Node::Field` also carries `conceal` (wire level 29): markup spans whose hidden
 ranges the host lays out as their `shown` text while no end of the selection lies
 in the span, and as themselves while one does, drawn faint either way. The host

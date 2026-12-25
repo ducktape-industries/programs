@@ -169,6 +169,7 @@ fn target_mut(command: &mut wire::WidgetCommand) -> Option<&mut wire::WidgetTarg
     match command {
         C::FocusPrevious | C::FocusNext | C::FocusHandle { .. } => None,
         C::Replace { target, .. }
+        | C::TakeIn { target, .. }
         | C::Focus { target }
         | C::CursorFront { target }
         | C::CursorEnd { target }

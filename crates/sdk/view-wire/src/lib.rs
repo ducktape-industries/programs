@@ -18,7 +18,8 @@
 //! [`Event::KeyDown`] and the rest with that index and the view runs its
 //! own handler. A text field ([`Node::Field`]) is the host engine's: it
 //! sends [`Event::Text`] with the whole text it now holds, and the view
-//! asks for an edit with [`WidgetCommand::Replace`]. A rich text's
+//! asks for an edit with [`WidgetCommand::Replace`], or puts in what somebody
+//! else wrote with [`WidgetCommand::TakeIn`]. A rich text's
 //! clickable ranges answer with [`Event::Select`] and the index of the
 //! range clicked.
 //!
@@ -29,7 +30,8 @@
 //! sets (`codec/write.rs`). A host that reads a frame from an untrusted
 //! module runs [`sanitize`] first.
 
-pub const WIRE_LEVEL: u32 = 102;
+pub const WIRE_LEVEL: u32 = 103;
+pub const TAKE_IN_LEVEL: u32 = 103;
 pub const DRAWN_LEVEL: u32 = 100;
 pub const SOUND_LEVEL: u32 = 96;
 pub const DRAWN_TOKEN_LEVEL: u32 = 96;
@@ -63,9 +65,9 @@ pub use sanitization::SanitizeReport;
 
 pub mod text;
 pub use text::{
-    CHIP, Edge, EdgeClaim, Edit, KeyClaim, Mark, TextChange, TextConceal, TextHidden, TextMark,
-    TextRange, TextToken, carry_conceal, carry_marks, changed_span, rebase, validate_conceal,
-    validate_edge_claims, validate_field, validate_marks,
+    CHIP, Edge, EdgeClaim, Edit, KeyClaim, Mark, TakenEdit, TextChange, TextConceal, TextHidden,
+    TextMark, TextRange, TextToken, carry_conceal, carry_marks, changed_span, put_in, rebase,
+    rebase_taken, validate_conceal, validate_edge_claims, validate_field, validate_marks,
 };
 
 mod image;

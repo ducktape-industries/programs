@@ -82,5 +82,22 @@ pub fn every_widget_command() -> Vec<WidgetCommand> {
             x: 1.0,
             y: -1.0,
         },
+        WidgetCommand::TakeIn {
+            target: target("field"),
+            generation: 2,
+            revision: 4,
+            edits: vec![
+                TakenEdit {
+                    range: TextRange { start: 0, end: 5 },
+                    text: "@alice".into(),
+                    token: Some("<@1>".into()),
+                },
+                TakenEdit {
+                    range: TextRange { start: 9, end: 9 },
+                    text: "!".into(),
+                    token: None,
+                },
+            ],
+        },
     ]
 }

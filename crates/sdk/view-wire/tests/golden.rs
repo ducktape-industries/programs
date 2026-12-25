@@ -21,9 +21,9 @@ use view_wire::{
     KeyClaim, ListAlignment, ListOffset, ListRequest, ListScroll, ListSizingBehavior, Live,
     MediaState, MediaStatus, MicCommand, Node, Patch, Playback, RemoteMedia, Request,
     RichTextHighlightStyle, RichTextHover, RichTextRuns, Style, StyleId, SvgSource,
-    SvgTransformation, TextChange, TextNode, TextRange, TextToken, TextTransform, Tooltip,
-    TooltipResponse, TrackState, WebCommand, WebState, WidgetCommand, click, interactivity,
-    keyboard, mouse,
+    SvgTransformation, TakenEdit, TextChange, TextNode, TextRange, TextToken, TextTransform,
+    Tooltip, TooltipResponse, TrackState, WebCommand, WebState, WidgetCommand, click,
+    interactivity, keyboard, mouse,
 };
 
 #[path = "golden/storage.rs"]

@@ -10,17 +10,18 @@ use view::motion::Motion;
 use view::prelude::*;
 
 use crate::block::{Kind, Shape};
-use crate::doc::Row;
+use crate::doc::{Row, TableLine};
 use crate::slides::{Leaving, Placing, Slides, Spot};
 use crate::{Cx, Pages};
 
 /// One line of the page's list.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Line {
-    /// A block, with the blocks a toggle holds.
+    /// A block, with the blocks inside it.
     Block(BlockId),
-    /// One line of a table; its header, line 0, carries the table's block.
-    Table(BlockId, usize),
+    /// One line of a table, by the table and the line's own block; its header carries the table's,
+    /// and a table without lines is drawn as one of its own.
+    Table(BlockId, BlockId),
     /// The room after the last block, where a press writes at the end.
     End,
 }
@@ -49,17 +50,25 @@ pub(crate) fn laid(rows: &[Row]) -> Laid {
         if matches!(row.block.kind, Kind::Heading(_)) {
             heads.insert(row.id, lines.len());
         }
-        match row.block.kind.is_table() {
-            true => lines.extend((0..row.cells.len().max(1)).map(|line| Line::Table(row.id, line))),
-            false => lines.push(Line::Block(row.id)),
-        }
+        lay(row, &mut lines);
     }
     lines.push(Line::End);
     Laid { lines, heads }
 }
 
-/// The line `block` is drawn on: its own, its toggle's, or for a table, a table line or a cell,
-/// that line.
+fn lay(row: &Row, lines: &mut Vec<Line>) {
+    if !row.block.kind.is_table() {
+        return lines.push(Line::Block(row.id));
+    }
+    let count = row.lines.len().max(1);
+    lines.extend((0..count).map(|at| Line::Table(row.id, row.line_id(at))));
+    for child in &row.children {
+        lay(child, lines);
+    }
+}
+
+/// The line `block` is drawn on: its own, that of the block it is inside, or for a table, a table
+/// line or a cell, that line.
 pub(crate) fn line_of(rows: &[Row], block: BlockId) -> Option<Line> {
     rows.iter().find_map(|row| line_in(row, block))
 }
@@ -68,28 +77,36 @@ fn line_in(row: &Row, block: BlockId) -> Option<Line> {
     if !row.block.kind.is_table() {
         return holds(row, block).then_some(Line::Block(row.id));
     }
-    let at = (row.lines.iter()).position(|(line, cells)| (*line == block) | cells.contains(&block));
-    match (row.id == block, at) {
-        (_, Some(line)) => Some(Line::Table(row.id, line)),
-        (true, None) => Some(Line::Table(row.id, 0)),
-        (false, None) => None,
+    match table_line(row, block) {
+        Some(at) => Some(Line::Table(row.id, row.line_id(at))),
+        None => line_of(&row.children, block),
     }
+}
+
+fn table_line(table: &Row, block: BlockId) -> Option<usize> {
+    let is_it = |line: &TableLine| {
+        let mut cells = line.cells.iter();
+        (line.id == block) || cells.any(|cell| cell.id == block)
+    };
+    let at = table.lines.iter().position(is_it);
+    at.or((table.id == block).then_some(0))
 }
 
 /// What a mark beside `block` is drawn at: a block, or one line of a table.
 pub(crate) type Beside = (BlockId, usize);
 
 pub(crate) fn beside(rows: &[Row], block: BlockId) -> Option<Beside> {
-    rows.iter().find_map(|row| match line_in(row, block)? {
-        Line::Table(table, line) => Some((table, line)),
-        Line::Block(_) => Some((shown_in(row, block), 0)),
-        Line::End => None,
+    rows.iter().find_map(|row| match row.block.kind.is_table() {
+        true => match table_line(row, block) {
+            Some(at) => Some((row.id, at)),
+            None => beside(&row.children, block),
+        },
+        false => holds(row, block).then(|| (shown_in(row, block), 0)),
     })
 }
 
 fn shown_in(row: &Row, block: BlockId) -> BlockId {
-    let is_open = matches!(row.block.kind, Kind::Toggle { open: true });
-    let inside = (row.children.iter()).find(|child| is_open && holds(child, block));
+    let inside = (row.children.iter()).find(|child| !row.is_folded() && holds(child, block));
     match inside {
         Some(child) => shown_in(child, block),
         None => row.id,
@@ -385,8 +402,8 @@ mod tests {
             [
                 Line::Block(pages::TITLE),
                 Line::Block(2),
-                Line::Table(3, 0),
-                Line::Table(3, 1),
+                Line::Table(3, 4),
+                Line::Table(3, 7),
                 Line::Block(10),
                 Line::End,
             ]
@@ -409,16 +426,16 @@ mod tests {
         assert_eq!(*doc.laid(), laid(&doc.rows));
         doc.remove_row(3).expect("the table goes");
         assert_eq!(*doc.laid(), laid(&doc.rows));
-        assert!(!doc.laid().lines.contains(&Line::Table(3, 0)));
+        assert!(!doc.laid().lines.contains(&Line::Table(3, 4)));
     }
 
     #[test]
     fn a_block_is_found_on_its_line_a_table_line_or_cell_on_its_own_and_a_table_on_its_head() {
         let doc = doc();
         assert_eq!(line_of(&doc.rows, 10), Some(Line::Block(10)));
-        assert_eq!(line_of(&doc.rows, 3), Some(Line::Table(3, 0)));
-        assert_eq!(line_of(&doc.rows, 7), Some(Line::Table(3, 1)));
-        assert_eq!(line_of(&doc.rows, 9), Some(Line::Table(3, 1)));
+        assert_eq!(line_of(&doc.rows, 3), Some(Line::Table(3, 4)));
+        assert_eq!(line_of(&doc.rows, 7), Some(Line::Table(3, 7)));
+        assert_eq!(line_of(&doc.rows, 9), Some(Line::Table(3, 7)));
         assert_eq!(line_of(&doc.rows, 99), None);
     }
 

@@ -427,6 +427,7 @@ mod tests {
     mod sub_page;
     mod ticks;
     mod tree_steps;
+    mod two_writers;
     mod visits;
 
     const FRAME: [u8; 32] = [9; 32];

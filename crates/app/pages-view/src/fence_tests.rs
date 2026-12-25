@@ -6,7 +6,8 @@ use view::prelude::*;
 use view::testing::TestAppContext;
 
 use crate::Pages;
-use crate::doc::{Doc, field_id};
+use crate::doc::Doc;
+use crate::hand::field_id;
 use crate::sync::{Sync, Tree};
 
 const CHAIN: &str = "dognet#b5b6ea90";

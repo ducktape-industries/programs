@@ -5,41 +5,43 @@ use std::cell::OnceCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
-use pages_contract::markdown;
-use pages_contract::text::{self as splices, transform};
-use pages_contract::{BlockEdit, BlockId, Change, Event, Marked, Splice, Style};
+use pages_contract::{BlockEdit, BlockId, Change, Event, Splice, TITLE, markdown};
 use view::TextField;
-use view::wire::{Mark, TextChange, WidgetCommand, carry_marks};
+use view::wire::{Mark, TextChange, WidgetCommand};
 
 use crate::block::{Block, Kind, Shape};
-use crate::blocks;
+use crate::blocks::{self, Drawing, InHand};
+use crate::hand::{self, Asked, Hand};
 use crate::inline::{Inline, Names};
 use crate::page_lines::{self, Laid};
-use crate::sync::{Gap, Shown, Sync, Tree, splice_between};
+use crate::sync::{Gap, Landed, Sync};
 use crate::todos;
 use crate::unsent::{Key, Saving};
 
-/// One block on screen: its kind, its field, its table's cells and a toggle's blocks.
+/// One block on screen: its kind, its words and their field, its table's lines and the blocks inside
+/// it.
 pub(crate) struct Row {
     pub(crate) id: u64,
     pub(crate) block: Block,
     pub(crate) field: TextField,
-    pub(crate) cells: Vec<Vec<TextField>>,
-    pub(crate) lines: Lines,
+    pub(crate) lines: Vec<TableLine>,
     pub(crate) children: Vec<Row>,
-    pub(crate) asked: Option<Asked>,
+    asked: Option<Asked>,
     typing: Option<usize>,
 }
 
-/// A table's rows and each row's cells, by block id.
-pub(crate) type Lines = Vec<(BlockId, Vec<BlockId>)>;
+/// A table's line: its block and its cells, whose words the table's block holds.
+pub(crate) struct TableLine {
+    pub(crate) id: BlockId,
+    pub(crate) cells: Vec<Cell>,
+}
 
-/// An edit of the field asked of the host and not yet heard back: the host's text it was asked
-/// of, the ask carried over what was typed since, and what was heard from others after it.
-pub(crate) struct Asked {
-    host: String,
-    sent: Vec<Splice>,
-    rest: Vec<Splice>,
+/// A table's cell: its block and the field over its words.
+pub(crate) struct Cell {
+    pub(crate) id: BlockId,
+    pub(crate) field: TextField,
+    asked: Option<Asked>,
+    typing: Option<usize>,
 }
 
 /// A page open in the editor.
@@ -51,6 +53,10 @@ pub(crate) struct Doc {
     /// The account that writes in it: its words are never sent as another's.
     pub(crate) by: Option<u64>,
     pub(crate) saving: Saving,
+    /// The page's number as the last edit was made of it, and why that edit was refused, until the
+    /// feed tells whether the page has moved since: then it is made again, else the refusal is said.
+    made_at: u64,
+    pub(crate) held_back: Option<String>,
     /// The feed no longer tells how the page moved: it is to be read whole.
     pub(crate) stale: bool,
     pub(crate) is_recorded: bool,
@@ -96,44 +102,134 @@ pub(crate) struct Caret {
     pub(crate) at: usize,
 }
 
-pub(crate) fn field_id(row: u64) -> String {
-    format!("pages-block-{row}")
+/// What the screen does once something landed: what the fields are asked, how the words a menu
+/// stands in moved, and where the caret goes when its block is drawn elsewhere or was joined into
+/// another.
+#[derive(Debug, Default, PartialEq)]
+pub(crate) struct Drawn {
+    pub(crate) asks: Vec<WidgetCommand>,
+    pub(crate) edits: BTreeMap<BlockId, Vec<Splice>>,
+    pub(crate) lands: Option<Caret>,
 }
 
-pub(crate) fn cell_id(row: u64, line: usize, column: usize) -> String {
-    format!("pages-cell-{row}-{line}-{column}")
-}
-
-impl Row {
-    fn new(id: &mut u64, block: Block) -> Self {
-        *id += 1;
-        let me = *id;
-        let children = block
-            .children
-            .iter()
-            .cloned()
-            .map(|child| Row::new(id, child))
-            .collect();
-        Row::at(me, block, children)
+impl Drawn {
+    fn lands_at(&mut self, place: Option<(Caret, WidgetCommand)>) {
+        if let Some((caret, ask)) = place {
+            self.lands = Some(caret);
+            self.asks.push(ask);
+        }
     }
+}
 
-    pub(crate) fn at(id: BlockId, block: Block, children: Vec<Row>) -> Self {
-        let field = seeded(&block.inline);
-        let cells = block
-            .rows
-            .iter()
-            .map(|line| line.iter().map(seeded).collect())
-            .collect();
-        Row {
+impl Cell {
+    pub(crate) fn of(id: BlockId, words: &Inline) -> Self {
+        Cell {
             id,
-            block,
-            field,
-            cells,
-            lines: Vec::new(),
-            children,
+            field: hand::seeded(words),
             asked: None,
             typing: None,
         }
+    }
+
+    pub(crate) fn hand<'a>(&'a mut self, words: &'a mut Inline) -> Hand<'a> {
+        Hand {
+            id: self.id,
+            links: false,
+            inline: words,
+            field: &mut self.field,
+            asked: &mut self.asked,
+            typing: &mut self.typing,
+        }
+    }
+}
+
+impl Row {
+    fn new(next: &mut u64, mut block: Block) -> Self {
+        let id = match block.kind {
+            Kind::Title => TITLE,
+            _ => blocks::mint(next),
+        };
+        let children = std::mem::take(&mut block.children).into_iter();
+        let children = children.map(|child| Row::new(next, child)).collect();
+        let mut row = Row {
+            children,
+            ..Row::at(id, block)
+        };
+        row.name_lines(next);
+        row
+    }
+
+    pub(crate) fn at(id: BlockId, block: Block) -> Self {
+        Row {
+            id,
+            field: hand::seeded(&block.inline),
+            block,
+            lines: Vec::new(),
+            children: Vec::new(),
+            asked: None,
+            typing: None,
+        }
+    }
+
+    fn name_lines(&mut self, next: &mut u64) {
+        let line = |words: &Vec<Inline>| TableLine {
+            id: blocks::mint(next),
+            cells: (words.iter())
+                .map(|words| Cell::of(blocks::mint(next), words))
+                .collect(),
+        };
+        self.lines = self.block.rows.iter().map(line).collect();
+    }
+
+    pub(crate) fn hand(&mut self) -> Hand<'_> {
+        Hand {
+            id: self.id,
+            links: self.block.kind.has_inline(),
+            inline: &mut self.block.inline,
+            field: &mut self.field,
+            asked: &mut self.asked,
+            typing: &mut self.typing,
+        }
+    }
+
+    fn cell_hand(&mut self, cell: BlockId) -> Option<Hand<'_>> {
+        let lines = self.lines.iter_mut().zip(&mut self.block.rows);
+        let mut cells = lines.flat_map(|(line, words)| line.cells.iter_mut().zip(words));
+        let (cell, words) = cells.find(|(each, _)| each.id == cell)?;
+        Some(cell.hand(words))
+    }
+
+    fn holding(&self, cell: BlockId) -> Option<(&TableLine, &Cell)> {
+        let mut lines = self.lines.iter();
+        lines.find_map(|line| Some((line, line.cells.iter().find(|each| each.id == cell)?)))
+    }
+
+    /// The table's line `cell` is on.
+    pub(crate) fn line_holding(&self, cell: BlockId) -> Option<BlockId> {
+        self.holding(cell).map(|(line, _)| line.id)
+    }
+
+    pub(crate) fn is_answering_in(&self, cell: BlockId) -> bool {
+        (self.holding(cell)).is_some_and(|(_, cell)| cell.asked.is_some())
+    }
+
+    /// Where among the table's lines `line` is, a table without lines drawing one as its own.
+    pub(crate) fn line_at(&self, line: BlockId) -> usize {
+        let at = self.lines.iter().position(|each| each.id == line);
+        at.unwrap_or_default()
+    }
+
+    pub(crate) fn line_id(&self, at: usize) -> BlockId {
+        self.lines.get(at).map_or(self.id, |line| line.id)
+    }
+
+    /// The field's selection in the words of the block, which may be ahead of the field.
+    pub(crate) fn selection(&self) -> std::ops::Range<usize> {
+        hand::selection(&self.field, self.asked.as_ref())
+    }
+
+    pub(crate) fn is_answering(&self) -> bool {
+        self.asked.is_some()
     }
 
     pub(crate) fn block(&self) -> Block {
@@ -142,171 +238,40 @@ impl Row {
         block
     }
 
-    fn holds_any_of(&self, blocks: &BTreeSet<BlockId>) -> bool {
-        let in_a_cell = |(_, cells): &(_, Vec<BlockId>)| cells.iter().any(|id| blocks.contains(id));
-        let is_here = blocks.contains(&self.id) | self.lines.iter().any(in_a_cell);
-        is_here || (self.children.iter()).any(|row| row.holds_any_of(blocks))
+    pub(crate) fn is_folded(&self) -> bool {
+        matches!(self.block.kind, Kind::Toggle { open: false })
     }
 
     pub(crate) fn takes_text(&self) -> bool {
-        !matches!(
-            self.block.kind,
-            Kind::Divider | Kind::Table { .. } | Kind::SizedTable { .. } | Kind::Embed { .. }
-        )
+        self.block.kind.has_words()
     }
 
-    fn reseed(&mut self, inline: Inline) {
-        self.block.inline = inline;
-        self.asked = None;
-        self.typing = None;
-        self.field = seeded(&self.block.inline);
+    pub(crate) fn reseed(&mut self, inline: Inline) {
+        self.hand().reseed(inline);
     }
 
-    fn take(&mut self, edits: &[Splice]) {
-        let inline = &self.block.inline;
-        let mut text = inline.text.clone();
-        if splices::apply(&mut text, edits).is_err() {
-            return;
-        }
-        let mut marks = blocks::marks_out(inline);
-        splices::carry_marks(&mut marks, edits);
-        self.block.inline = blocks::inline_in(&text, &marks);
-    }
-
-    fn heard_text(&mut self, edits: &[Splice]) -> Option<WidgetCommand> {
-        self.take(edits);
-        match &mut self.asked {
-            Some(asked) => {
-                asked.rest.extend(edits.iter().cloned());
-                None
+    fn reseed_all(&mut self) {
+        let words = self.block.inline.clone();
+        self.reseed(words);
+        for (line, words) in self.lines.iter_mut().zip(&mut self.block.rows) {
+            for (cell, words) in line.cells.iter_mut().zip(words) {
+                let held = words.clone();
+                cell.hand(words).reseed(held);
             }
-            None => self.ask(None),
         }
-    }
-
-    fn heard_mark(
-        &mut self,
-        start: u32,
-        end: u32,
-        style: &Style,
-        on: bool,
-    ) -> Option<WidgetCommand> {
-        let mut marks = blocks::marks_out(&self.block.inline);
-        splices::set_style(&mut marks, start, end, style, on);
-        self.block.inline = blocks::inline_in(&self.block.inline.text, &marks);
-        if self.asked.is_some() {
-            return None;
+        for child in &mut self.children {
+            child.reseed_all();
         }
-        let Style::Mention(id) = style else {
-            self.field.set_marks(self.block.inline.marks.clone());
-            return None;
-        };
-        let words = self.block.inline.text.get(start as usize..end as usize)?;
-        let splice = Splice {
-            at: start,
-            delete: end - start,
-            insert: words.to_owned(),
-        };
-        on.then(|| self.ask_for(splice, Some(id.clone())))
-    }
-
-    fn heard_marks(&mut self, marks: &[Marked]) {
-        self.block.inline = blocks::inline_in(&self.block.inline.text, marks);
-        if self.asked.is_none() {
-            self.field.set_marks(self.block.inline.marks.clone());
-        }
-    }
-
-    fn ask(&mut self, token: Option<String>) -> Option<WidgetCommand> {
-        let splice = splice_between(&self.field.text(), &self.block.inline.text)?;
-        Some(self.ask_for(splice, token))
-    }
-
-    fn ask_for(&mut self, splice: Splice, token: Option<String>) -> WidgetCommand {
-        let (at, delete) = (splice.at as usize, splice.delete as usize);
-        let caret = self.field.selection().start;
-        let caret = match (caret <= at, caret >= at + delete) {
-            (true, _) => caret,
-            (false, true) => caret - delete + splice.insert.len(),
-            (false, false) => at + splice.insert.len(),
-        };
-        let command = self.field.replace(
-            field_id(self.id),
-            at..at + delete,
-            splice.insert.clone(),
-            token,
-            caret,
-        );
-        self.asked = Some(Asked {
-            host: self.field.text(),
-            sent: vec![splice],
-            rest: Vec::new(),
-        });
-        command
-    }
-
-    fn settle(&mut self, change: &TextChange) -> (bool, Option<WidgetCommand>) {
-        let Some(asked) = self.asked.take() else {
-            return (false, None);
-        };
-        let Some(edit) = change.edit else {
-            self.asked = Some(asked);
-            return (false, None);
-        };
-        let start = edit.range.start as usize;
-        let typed = Splice {
-            at: edit.range.start,
-            delete: edit.range.end - edit.range.start,
-            insert: change
-                .text
-                .get(start..start + edit.len as usize)
-                .unwrap_or_default()
-                .to_owned(),
-        };
-        let mut echo = asked.host.clone();
-        let fits = splices::apply(&mut echo, &asked.sent).is_ok();
-        if fits & (echo == change.text) {
-            let command = self.ask(None);
-            let mut linked = false;
-            if self.asked.is_none() {
-                let caret = Some(change.cursor.start as usize);
-                let typing = self.typing.filter(|_| self.block.kind.has_inline());
-                linked = typing.is_some() && self.block.inline.link_bare(0..0, typing, caret);
-                self.typing = typing.filter(|at| self.block.inline.typing_in(*at));
-                self.field.set_marks(self.block.inline.marks.clone());
-            }
-            return (linked, command);
-        }
-        let typed_end = start + edit.len as usize;
-        let in_link = (markdown::bare_links(&change.text).iter())
-            .any(|link| (link.start < typed_end) & (typed_end <= link.end));
-        if self.block.kind.has_inline() & in_link & (edit.len > 0) {
-            self.typing = Some(typed_end);
-        }
-        let (over_sent, sent) = transform(std::slice::from_ref(&typed), &asked.sent);
-        let (rest, landed) = transform(&asked.rest, &over_sent);
-        self.take(&landed);
-        self.asked = Some(Asked {
-            host: change.text.clone(),
-            sent,
-            rest,
-        });
-        (true, None)
     }
 }
 
-fn seeded(inline: &Inline) -> TextField {
-    let mut field = TextField::default();
-    field.reset_with(
-        inline.text.clone(),
-        inline.tokens.clone(),
-        inline.marks.clone(),
-    );
-    field
-}
-
-fn caret(field: &TextField, row: u64, at: usize) -> WidgetCommand {
-    field.replace(field_id(row), at..at, "", None, at)
+pub(crate) fn taken(from: usize, to: usize) -> Vec<Splice> {
+    let splice = Splice {
+        at: from as u32,
+        delete: (to - from) as u32,
+        insert: String::new(),
+    };
+    Vec::from_iter((from < to).then_some(splice))
 }
 
 impl Doc {
@@ -323,6 +288,8 @@ impl Doc {
             sync,
             by: None,
             saving: Saving::Saved,
+            made_at: 0,
+            held_back: None,
             stale: false,
             is_recorded: false,
             moved: Moved {
@@ -343,7 +310,6 @@ impl Doc {
     }
 
     pub(crate) fn send(&mut self, tag: u64) -> Option<Vec<BlockEdit>> {
-        blocks::name(&mut self.rows, &mut self.next);
         self.sync.send(&blocks::wanted(&self.rows), tag)
     }
 
@@ -355,13 +321,12 @@ impl Doc {
         if self.saving == Saving::Saved {
             return None;
         }
-        if self.sync.flight.is_some() {
-            blocks::name(&mut self.rows, &mut self.next);
+        if self.sync.flight.is_some() | self.held_back.is_some() {
             self.saving = Saving::Sending;
             return None;
         }
-        self.next += 1;
-        let tag = self.next;
+        let tag = blocks::mint(&mut self.next);
+        self.made_at = self.sync.seq;
         let edits = self.send(tag);
         self.saving = match (&edits, seated) {
             (None, _) => Saving::Saved,
@@ -376,8 +341,28 @@ impl Doc {
     }
 
     pub(crate) fn refused(&mut self, why: String) {
-        self.sync.lost();
+        self.sync.start_over();
+        self.held_back = None;
         self.saving = Saving::Refused(why);
+    }
+
+    pub(crate) fn hold_back(&mut self, why: String) {
+        self.sync.lost();
+        self.held_back = Some(why);
+        self.saving = Saving::Sending;
+    }
+
+    /// The page is read to its end since an edit was refused: whether the refusal is to be said.
+    pub(crate) fn let_go_of_held_back(&mut self) -> bool {
+        let Some(why) = self.held_back.take() else {
+            return false;
+        };
+        let has_moved = self.sync.seq > self.made_at;
+        match has_moved {
+            true => self.saving = Saving::Edited,
+            false => self.refused(why),
+        }
+        !has_moved
     }
 
     pub(crate) fn unheard(&mut self, why: String) {
@@ -386,17 +371,9 @@ impl Doc {
     }
 
     pub(crate) fn reseed(&mut self) {
-        fn walk(rows: &mut [Row]) {
-            for row in rows {
-                row.reseed(row.block.inline.clone());
-                let lines = row.block.rows.iter();
-                row.cells = lines
-                    .map(|line| line.iter().map(seeded).collect())
-                    .collect();
-                walk(&mut row.children);
-            }
+        for row in &mut self.rows {
+            row.reseed_all();
         }
-        walk(&mut self.rows);
         self.reshaped();
     }
 
@@ -404,278 +381,156 @@ impl Doc {
         &mut self,
         event: &Event,
         me: Option<u64>,
-    ) -> Result<Vec<WidgetCommand>, Gap> {
-        let texts = self.shown_texts();
-        let written = written(&texts, &self.sync.heard);
-        let heard = self.sync.hear(event, me, texts)?;
-        let mut commands = Vec::new();
-        for shown in heard {
-            commands.extend(self.apply_heard(shown, &written));
+        in_hand: InHand,
+    ) -> Result<Drawn, Gap> {
+        let flew = self.sync.flown_over();
+        let wanted = blocks::wanted(&self.rows);
+        let landed = self.sync.hear(event, me, &wanted)?;
+        let mut drawn = self.draw(landed, in_hand);
+        if self.sync.flight.is_none() {
+            drawn.lands_at(self.show_hidden_words(&flew, in_hand));
         }
-        Ok(commands)
+        Ok(drawn)
     }
 
-    fn shown_texts(&self) -> BTreeMap<BlockId, String> {
-        fn walk(rows: &[Row], out: &mut BTreeMap<BlockId, String>) {
-            for row in rows {
-                out.insert(row.id, row.block.inline.text.clone());
-                for ((_, cells), line) in row.lines.iter().zip(&row.block.rows) {
-                    for (cell, inline) in cells.iter().zip(line) {
-                        out.insert(*cell, inline.text.clone());
-                    }
-                }
-                walk(&row.children, out);
-            }
-        }
-        let mut out = BTreeMap::new();
-        walk(&self.rows, &mut out);
-        out
-    }
-
-    fn cell(&self, id: BlockId) -> Option<(BlockId, usize, usize)> {
-        fn walk(rows: &[Row], id: BlockId) -> Option<(BlockId, usize, usize)> {
-            rows.iter().find_map(|row| {
-                let held = row.lines.iter().enumerate().find_map(|(line, (_, cells))| {
-                    let column = cells.iter().position(|cell| *cell == id)?;
-                    Some((row.id, line, column))
-                });
-                held.or_else(|| walk(&row.children, id))
-            })
-        }
-        walk(&self.rows, id)
-    }
-
-    fn table_holding(&self, id: BlockId) -> Option<BlockId> {
-        fn walk(rows: &[Row], id: BlockId) -> Option<BlockId> {
-            rows.iter().find_map(|row| {
-                let held = row
-                    .lines
-                    .iter()
-                    .any(|(line, cells)| (*line == id) | cells.contains(&id));
-                held.then_some(row.id).or_else(|| walk(&row.children, id))
-            })
-        }
-        walk(&self.rows, id)
-    }
-
-    fn apply_heard(&mut self, shown: Shown, written: &BTreeSet<BlockId>) -> Option<WidgetCommand> {
-        match shown {
-            Shown::Text { block, edits } => match self.row_mut(block) {
-                Some(row) => row.heard_text(&edits),
-                None => self.heard_cell(block, &edits, None),
-            },
-            Shown::Marked {
-                block,
-                start,
-                end,
-                style,
-                on,
-            } => match self.row_mut(block) {
-                Some(row) => row.heard_mark(start, end, &style, on),
-                None => self.heard_cell(block, &[], Some((start, end, style, on))),
-            },
-            Shown::Placed(change) => {
-                self.placed(&change, written);
-                None
-            }
-        }
-    }
-
-    fn heard_cell(
+    pub(crate) fn reread(
         &mut self,
-        block: BlockId,
-        edits: &[Splice],
-        mark: Option<(u32, u32, Style, bool)>,
-    ) -> Option<WidgetCommand> {
-        let (table, line, column) = self.cell(block)?;
-        let row = self.row_mut(table)?;
-        let cell = row.block.rows.get_mut(line)?.get_mut(column)?;
-        let mut text = cell.text.clone();
-        splices::apply(&mut text, edits).ok()?;
-        let mut marks = blocks::marks_out(cell);
-        splices::carry_marks(&mut marks, edits);
-        if let Some((start, end, style, on)) = mark {
-            splices::set_style(&mut marks, start, end, &style, on);
-        }
-        *cell = blocks::inline_in(&text, &marks);
-        let field = seeded(cell);
-        *row.cells.get_mut(line)?.get_mut(column)? = field;
-        None
-    }
-
-    pub(crate) fn reread(&mut self, page: pages_contract::Page, sync: Sync) -> Vec<WidgetCommand> {
-        self.reshaped();
-        let shown = self.shown_texts();
-        let before = std::mem::replace(&mut self.sync, sync).shadow;
-        let written = written(&shown, &before);
+        page: pages_contract::Page,
+        sync: Sync,
+        in_hand: InHand,
+    ) -> Drawn {
+        let flew = self.sync.flown_over();
+        let wanted = blocks::wanted(&self.rows);
         self.page = page;
-        let gone: Vec<BlockId> = before
-            .nodes
-            .keys()
-            .filter(|id| !self.sync.heard.nodes.contains_key(id))
-            .copied()
-            .collect();
-        for id in gone {
-            self.removed(id, &written);
-        }
-        let mut commands = Vec::new();
-        for id in reading_order(&self.sync.heard) {
-            let Some(now) = self.sync.heard.nodes.get(&id).cloned() else {
-                continue;
-            };
-            let Some(was) = before.nodes.get(&id) else {
-                self.place(id, None);
-                continue;
-            };
-            let is_moved = (was.parent, &was.pos) != (now.parent, &now.pos);
-            if is_moved {
-                self.moved(id);
-            }
-            let is_rekinded = (was.kind != now.kind) | (was.checked != now.checked);
-            if is_rekinded {
-                self.rekind(id);
-            }
-            let typed: Vec<Splice> = shown
-                .get(&id)
-                .and_then(|text| splice_between(&was.text, text))
-                .into_iter()
-                .collect();
-            let missed: Vec<Splice> = splice_between(&was.text, &now.text).into_iter().collect();
-            let (typed, landed) = transform(&typed, &missed);
-            if !landed.is_empty() {
-                let edits = landed;
-                commands.extend(self.apply_heard(Shown::Text { block: id, edits }, &written));
-            }
-            if was.marks != now.marks {
-                let mut marks = now.marks.clone();
-                splices::carry_marks(&mut marks, &typed);
-                if let Some(row) = self.row_mut(id) {
-                    row.heard_marks(&marks);
-                }
-            }
-        }
-        commands
+        let landed = self.sync.read_again(sync, &wanted);
+        let mut drawn = self.draw(landed, in_hand);
+        drawn.lands_at(self.show_hidden_words(&flew, in_hand));
+        drawn
     }
 
-    fn placed(&mut self, change: &Change, written: &BTreeSet<BlockId>) {
-        match change {
-            Change::Inserted(block) => self.place(block.id, None),
-            Change::Moved { block, .. } => self.moved(*block),
-            Change::Removed { block } => self.removed(*block, written),
-            Change::Kind { block, .. } | Change::Checked { block, .. } => self.rekind(*block),
-            Change::Text { .. } | Change::Marked { .. } => {}
+    fn draw(&mut self, landed: Option<Landed>, in_hand: InHand) -> Drawn {
+        let Some(landed) = landed else {
+            return Drawn::default();
+        };
+        let held = in_hand
+            .row
+            .and_then(|id| Some((id, self.row(id)?.selection().start)));
+        let stood_in = held.and_then(|(id, _)| self.blocks_around(id));
+        let was = blocks::shape(&self.rows);
+        let rows = std::mem::take(&mut self.rows);
+        let mut drawing = Drawing::over(&landed.stands, &landed.edits, in_hand, rows);
+        self.rows = drawing.rows();
+        let Drawing { asks, moved, .. } = drawing;
+        self.moved.rows.extend(moved);
+        if blocks::shape(&self.rows) != was {
+            self.reshaped();
         }
+        let is_elsewhere = held.is_some_and(|(id, _)| self.blocks_around(id) != stood_in);
+        let followed = held.filter(|_| is_elsewhere);
+        let mut drawn = Drawn {
+            asks,
+            edits: landed.edits.clone(),
+            lands: None,
+        };
+        drawn.lands_at(followed.and_then(|held| self.land_where_it_went(&landed, held)));
+        drawn
     }
 
-    fn moved(&mut self, id: BlockId) {
-        if let Some(table) = self.table_holding(id) {
-            self.rebuild(table);
+    fn blocks_around(&self, id: BlockId) -> Option<Vec<BlockId>> {
+        let at = self.locate(id)?;
+        let (_, above) = at.split_last()?;
+        let mut rows = &self.rows;
+        let mut around = Vec::with_capacity(above.len());
+        for index in above {
+            let row = rows.get(*index)?;
+            around.push(row.id);
+            rows = &row.children;
         }
-        let row = self.remove(id);
-        self.place(id, row);
+        Some(around)
     }
 
-    fn removed(&mut self, id: BlockId, written: &BTreeSet<BlockId>) {
-        let holds_words = self.row(id).is_some_and(|row| row.holds_any_of(written));
-        match self.table_holding(id) {
-            Some(table) => self.rebuild(table),
-            None if holds_words => {}
+    fn land_where_it_went(
+        &mut self,
+        landed: &Landed,
+        (id, at): (BlockId, usize),
+    ) -> Option<(Caret, WidgetCommand)> {
+        let edits = landed.edits.get(&id).map_or(&[][..], Vec::as_slice);
+        let at = hand::carried(at, edits);
+        let (row, at) = match self.locate(id) {
+            Some(_) => (id, at),
             None => {
-                self.remove(id);
+                let home = landed.joined.get(&id)?;
+                (home.into, home.at as usize + at)
             }
-        }
-    }
-
-    fn place(&mut self, id: BlockId, row: Option<Row>) {
-        if let Some(table) = self.table_above(id) {
-            return self.rebuild(table);
-        }
-        if self.locate(id).is_some() {
-            return;
-        }
-        if let Some(row) = row.or_else(|| blocks::lone_row_of(&self.sync.shadow, id)) {
-            self.put(row);
-        }
-    }
-
-    fn table_above(&self, id: BlockId) -> Option<BlockId> {
-        let tree = &self.sync.shadow;
-        let mut above = tree.nodes.get(&id)?.parent;
-        while let Some(parent) = above {
-            let node = tree.nodes.get(&parent)?;
-            if node.kind.is_table() {
-                return Some(parent);
-            }
-            above = node.parent;
-        }
-        None
-    }
-
-    fn put(&mut self, row: Row) {
-        self.reshaped();
-        let tree = &self.sync.shadow;
-        let Some(parent) = tree.nodes.get(&row.id).map(|node| node.parent) else {
-            return;
         };
-        let siblings = tree.children(parent);
-        let at = siblings
-            .iter()
-            .position(|each| *each == row.id)
-            .unwrap_or(siblings.len());
-        let after = siblings[..at]
-            .iter()
-            .rev()
-            .find(|each| self.locate(**each).is_some())
-            .copied();
-        if let Some(after) = after {
-            self.insert_after(after, row);
-            return;
-        }
-        match parent {
-            None => {
-                let titled = self
-                    .rows
-                    .first()
-                    .is_some_and(|first| first.block.kind == Kind::Title);
-                self.rows.insert(usize::from(titled), row);
-            }
-            Some(parent) => {
-                if let Some(holder) = self.row_mut(parent) {
-                    holder.children.insert(0, row);
-                }
-            }
-        }
+        let row = self.row_mut(row)?;
+        let words = row.block.inline.clone();
+        let at = words.text.floor_char_boundary(at);
+        row.reseed(words);
+        let ask = hand::caret(&row.field, row.id, at);
+        Some((Caret { row: row.id, at }, ask))
     }
 
-    fn rebuild(&mut self, id: BlockId) {
-        self.reshaped();
-        let Some(fresh) = blocks::row_of(&self.sync.shadow, id) else {
-            return;
-        };
-        match self.row_mut(id) {
-            Some(row) => *row = fresh,
-            None => self.place(id, Some(fresh)),
-        }
-    }
-
-    fn rekind(&mut self, id: BlockId) {
-        self.reshaped();
-        let Some(node) = self.sync.shadow.nodes.get(&id) else {
-            return;
-        };
-        let kind = blocks::standing_kind(&node.kind);
-        let checked = node.checked;
-        let Some(row) = self.row_mut(id) else {
-            return;
-        };
-        let turned_to_or_from_a_table = kind.is_table() != row.block.kind.is_table();
-        match turned_to_or_from_a_table {
-            true => self.rebuild(id),
-            false => {
-                row.block.kind = kind;
-                row.block.checked = checked;
+    fn show_hidden_words(
+        &mut self,
+        landed: &BTreeSet<BlockId>,
+        in_hand: InHand,
+    ) -> Option<(Caret, WidgetCommand)> {
+        let mut lands = None;
+        for id in landed {
+            let hides = |row: &&Row| !row.takes_text() & !row.block.inline.text.is_empty();
+            if self.row(*id).filter(hides).is_none() {
+                continue;
+            }
+            let shown = self.show_below(*id);
+            let follows = in_hand.holds(*id);
+            let shown = shown.and_then(|shown| self.row(shown));
+            if let Some(shown) = shown.filter(|_| follows) {
+                let at = shown.block.inline.text.len();
+                let ask = hand::caret(&shown.field, shown.id, at);
+                lands = Some((Caret { row: shown.id, at }, ask));
             }
         }
+        lands
+    }
+
+    fn show_below(&mut self, id: BlockId) -> Option<BlockId> {
+        let words = self.row(id)?.block.inline.clone();
+        let mut shown = self.cut_below(id, 0, words)?;
+        if let Some(node) = self.sync.acted().nodes.get(&shown.id) {
+            let words = blocks::inline_in(&node.text, &node.marks);
+            shown = Row::at(shown.id, Block::new(Kind::Paragraph, words));
+        }
+        self.row_mut(id)?.reseed(Inline::default());
+        self.insert_after(id, shown)
+    }
+
+    fn act(&mut self, act: BlockEdit) {
+        let wanted = blocks::wanted(&self.rows);
+        self.sync.act(&wanted, act);
+    }
+
+    fn cut(&mut self, id: BlockId, at: usize, new: &Row) {
+        let parent = self.locate(id).and_then(|at| self.parent_of(&at));
+        self.act(BlockEdit::Split {
+            block: id,
+            rev: 0,
+            at: at as u32,
+            new: new.id,
+            parent,
+            after: Some(id).filter(|id| *id != TITLE),
+            kind: new.block.kind.clone(),
+        });
+    }
+
+    /// A paragraph of the words from `at` on, to stand below the block they are cut from.
+    fn cut_below(&mut self, id: BlockId, at: usize, words: Inline) -> Option<Row> {
+        if words.text.is_empty() {
+            return None;
+        }
+        let below = self.fresh(Block::new(Kind::Paragraph, words));
+        self.cut(id, at, &below);
+        Some(below)
     }
 
     pub(crate) fn title(&self) -> Option<String> {
@@ -759,8 +614,7 @@ impl Doc {
         fn walk(rows: &[Row], out: &mut Vec<u64>) {
             for row in rows {
                 out.push(row.id);
-                let open = matches!(row.block.kind, Kind::Toggle { open: true });
-                if open {
+                if !row.is_folded() {
                     walk(&row.children, out);
                 }
             }
@@ -795,58 +649,25 @@ impl Doc {
         id: u64,
         change: &TextChange,
     ) -> (bool, Option<WidgetCommand>) {
-        let Some(row) = self.row_mut(id) else {
-            return (false, None);
-        };
-        row.typing = row.typing.map(|at| caret_over(at, change.edit));
-        if row.asked.is_some() {
-            return row.settle(change);
+        match self.row_mut(id) {
+            Some(row) => row.hand().changed(change),
+            None => (false, None),
         }
-        let marks = match &change.marks {
-            Some(marks) => marks.clone(),
-            None => carry_marks(&row.block.inline.marks, change.edit),
-        };
-        let mut inline = Inline {
-            text: change.text.clone(),
-            marks,
-            tokens: change.tokens.clone(),
-        };
-        let inserted = change.edit.map_or(0..0, |edit| {
-            let start = edit.range.start as usize;
-            start..start + edit.len as usize
-        });
-        let settles = row.block.kind.has_inline() & change.preedit.is_none();
-        let caret = Some(change.cursor.start as usize);
-        let linked = settles && inline.link_bare(inserted, row.typing, caret);
-        if settles {
-            row.typing = typed_at(&inline, change.edit, row.typing);
-        }
-        let inline = inline.tidy();
-        let moved = inline != row.block.inline;
-        row.block.inline = inline;
-        if linked {
-            row.field.set_marks(row.block.inline.marks.clone());
-        }
-        (moved, None)
     }
 
-    pub(crate) fn cell_changed(&mut self, id: u64, line: usize, column: usize) -> bool {
-        let Some(row) = self.row_mut(id) else {
-            return false;
+    pub(crate) fn cell_changed(
+        &mut self,
+        table: u64,
+        cell: u64,
+        change: &TextChange,
+    ) -> (bool, Option<WidgetCommand>) {
+        let hand = self.row_mut(table).and_then(|row| row.cell_hand(cell));
+        let Some(mut hand) = hand else {
+            return (false, None);
         };
-        let Some(field) = row.cells.get(line).and_then(|cells| cells.get(column)) else {
-            return false;
-        };
-        let inline = Inline {
-            text: field.text().replace('\n', " "),
-            marks: field.marks(),
-            tokens: field.tokens(),
-        }
-        .tidy();
-        let cell = &mut row.block.rows[line][column];
-        let moved = *cell != inline;
-        *cell = inline;
-        moved
+        let (moved, ask) = hand.changed(change);
+        let one_line = hand.one_line();
+        (moved, ask.or(one_line))
     }
 
     fn fresh(&mut self, block: Block) -> Row {
@@ -902,25 +723,19 @@ impl Doc {
             _ => Kind::Paragraph,
         };
         let tail = inline.slice(at..inline.text.len());
+        let new = self.fresh(Block::new(next, tail));
+        if at < inline.text.len() {
+            self.cut(id, at, &new);
+        }
         let mut kept = inline.slice(0..at);
         let linked = kind.has_inline() & !pending && kept.link_bare(0..0, typing, None);
         let mut commands = Vec::new();
-        if at < inline.text.len() {
-            let row = self.row(id)?;
-            commands.push(
-                row.field
-                    .replace(field_id(id), at..inline.text.len(), "", None, at),
-            );
-        }
         if (at < inline.text.len()) | linked {
             let row = self.row_mut(id)?;
-            row.block.inline = kept;
             row.typing = None;
-            if linked {
-                row.field.set_marks(row.block.inline.marks.clone());
-            }
+            let cut = taken(at, inline.text.len());
+            commands.extend(row.hand().put(kept, cut, Some(at)));
         }
-        let new = self.fresh(Block::new(next, tail));
         let new_id = new.id;
         match into_toggle {
             true => self.row_mut(id)?.children.insert(0, new),
@@ -964,20 +779,7 @@ impl Doc {
                 Vec::new(),
             ));
         }
-        let gone = self.remove(id)?;
-        let target = self.row_mut(previous)?;
-        let end = target.block.inline.text.len();
-        let mut joined = target.block.inline.clone();
-        joined.append(&gone.block.inline);
-        target.reseed(joined);
-        let command = caret(&target.field, previous, end);
-        Some((
-            Caret {
-                row: previous,
-                at: end,
-            },
-            vec![command],
-        ))
+        self.join(id, previous)
     }
 
     pub(crate) fn join_forward(&mut self, id: u64) -> Option<(Caret, Vec<WidgetCommand>)> {
@@ -987,15 +789,25 @@ impl Doc {
         if !next_row.block.kind.has_inline() {
             return None;
         }
-        let gone = self.remove(next)?;
-        let target = self.row_mut(id)?;
+        self.join(next, id)
+    }
+
+    fn join(&mut self, id: u64, into: u64) -> Option<(Caret, Vec<WidgetCommand>)> {
+        self.act(BlockEdit::Join { block: id, into });
+        let gone = self.remove(id)?;
+        let target = self.row_mut(into)?;
         let end = target.block.inline.text.len();
         let mut joined = target.block.inline.clone();
         joined.append(&gone.block.inline);
         target.reseed(joined);
-        target.children.extend(gone.children);
-        let command = caret(&target.field, id, end);
-        Some((Caret { row: id, at: end }, vec![command]))
+        let command = hand::caret(&target.field, into, end);
+        match into == TITLE {
+            true => {
+                self.rows.splice(1..1, gone.children);
+            }
+            false => target.children.extend(gone.children),
+        }
+        Some((Caret { row: into, at: end }, vec![command]))
     }
 
     fn parent_of(&self, at: &[usize]) -> Option<u64> {
@@ -1012,33 +824,44 @@ impl Doc {
 
     pub(crate) fn turn_into(&mut self, id: u64, kind: Kind) {
         self.reshaped();
-        let Some(row) = self.row_mut(id) else {
+        let Some(row) = self.row(id) else {
             return;
         };
         let was_inline = row.block.kind.has_inline();
-        let inline = match (was_inline, kind.has_inline(), &kind) {
-            (_, _, Kind::Embed { .. }) => Inline::default(),
-            (true, false, _) => Inline::plain(markdown::write_inline(
-                &row.block.inline.text,
-                &blocks::marks_out(&row.block.inline),
-            )),
-            (false, true, _) => Inline::plain(row.block.inline.text.clone()),
-            _ => row.block.inline.clone(),
+        let held = row.block.inline.clone();
+        let words = match (was_inline, kind.has_inline()) {
+            (true, false) if kind.has_words() => {
+                let marks = blocks::marks_out(&held);
+                Inline::plain(markdown::write_inline(&held.text, &marks))
+            }
+            (false, true) => Inline::plain(held.text.clone()),
+            _ => held.clone(),
         };
-        let table = kind.is_table() & row.block.rows.is_empty();
+        let is_a_new_table = kind.is_table() & row.block.rows.is_empty();
+        let shows_words = kind.has_words();
+        let words_are_the_link = matches!(kind, Kind::Embed { .. });
+        let below = match shows_words | words_are_the_link {
+            true => None,
+            false => self.cut_below(id, 0, held.clone()),
+        };
+        let mut next = self.next;
+        let Some(row) = self.row_mut(id) else {
+            return;
+        };
         row.block.kind = kind;
-        if table {
+        if is_a_new_table {
             let blank = || vec![Inline::default(), Inline::default()];
             row.block.rows = vec![blank(), blank()];
-            row.cells = row
-                .block
-                .rows
-                .iter()
-                .map(|line| line.iter().map(seeded).collect())
-                .collect();
+            row.name_lines(&mut next);
         }
-        if inline != row.block.inline {
-            row.reseed(inline);
+        match shows_words {
+            true if words == held => {}
+            true => row.reseed(words),
+            false => row.reseed(Inline::default()),
+        }
+        self.next = next;
+        if let Some(below) = below {
+            self.insert_after(id, below);
         }
     }
 
@@ -1121,10 +944,8 @@ impl Doc {
         if !row.block.kind.has_inline() {
             return;
         }
-        let mut inline = row.block.inline.clone();
-        inline.toggle(mark, range);
-        row.block.inline = inline;
-        row.field.set_marks(row.block.inline.marks.clone());
+        row.block.inline.toggle(mark, range);
+        row.hand().draw_marks();
     }
 
     pub(crate) fn toggle_open(&mut self, id: u64) {
@@ -1132,6 +953,9 @@ impl Doc {
         let kind = self.row_mut(id).map(|row| &mut row.block.kind);
         if let Some(Kind::Toggle { open }) = kind {
             *open = !*open;
+        }
+        if let Some(row) = self.row_mut(id) {
+            row.children.iter_mut().for_each(Row::reseed_all);
         }
     }
 
@@ -1222,20 +1046,18 @@ impl Doc {
         let text = text.replace("\r\n", "\n");
         let row = self.row(id)?;
         if !row.block.kind.has_inline() {
-            let command = row.field.replace(
-                field_id(id),
-                range.clone(),
-                &text,
-                None,
-                range.start + text.len(),
-            );
-            return Some((
-                Caret {
-                    row: id,
-                    at: range.start + text.len(),
-                },
-                vec![command],
-            ));
+            let put = Splice {
+                at: range.start as u32,
+                delete: range.len() as u32,
+                insert: text.clone(),
+            };
+            let mut words = row.block.inline.text.clone();
+            words.get(range.clone())?;
+            words.replace_range(range.clone(), &text);
+            let at = range.start + text.len();
+            let row = self.row_mut(id)?;
+            let ask = row.hand().put(Inline::plain(words), vec![put], Some(at));
+            return Some((Caret { row: id, at }, Vec::from_iter(ask)));
         }
         let pasted: Vec<Block> = (markdown::read(&text, names).iter())
             .map(blocks::block_of_node)
@@ -1253,33 +1075,38 @@ impl Doc {
             joined.append(&inline.slice(end..inline.text.len()));
             let row = self.row_mut(id)?;
             row.reseed(joined);
-            let command = caret(&row.field, id, at);
+            let command = hand::caret(&row.field, id, at);
             return Some((Caret { row: id, at }, vec![command]));
         }
         let tail = inline.slice(end..inline.text.len());
         let mut head = inline.slice(0..start);
         let mut blocks = pasted.into_iter();
         let first = blocks.next()?;
-        let mut last_id = id;
+        let goes_on =
+            first.kind.has_inline() & (head.text.is_empty() | (first.kind == Kind::Paragraph));
         let mut rest: Vec<Block> = Vec::new();
-        match first.kind.has_inline() & (head.text.is_empty() | (first.kind == Kind::Paragraph)) {
-            true => {
-                head.append(&first.inline);
-                let row = self.row_mut(id)?;
-                if row.block.inline.text.is_empty() {
-                    row.block.kind = first.kind.clone();
-                }
-                row.reseed(head);
-            }
-            false => {
-                let row = self.row_mut(id)?;
-                row.reseed(head);
-                rest.push(first);
-            }
+        let turns = goes_on & inline.text.is_empty();
+        let kind = first.kind.clone();
+        match goes_on {
+            true => head.append(&first.inline),
+            false => rest.push(first),
         }
         rest.extend(blocks);
-        for block in rest {
-            let row = self.fresh(block);
+        let hides_words = rest.last().is_some_and(|last| !last.kind.has_words());
+        if hides_words & !tail.text.is_empty() {
+            rest.push(Block::new(Kind::Paragraph, Inline::default()));
+        }
+        let rest: Vec<Row> = rest.into_iter().map(|block| self.fresh(block)).collect();
+        if let Some(last) = rest.last().filter(|_| !tail.text.is_empty()) {
+            self.cut(id, end, last);
+        }
+        let row = self.row_mut(id)?;
+        if turns {
+            row.block.kind = kind;
+        }
+        row.reseed(head);
+        let mut last_id = id;
+        for row in rest {
             last_id = self.insert_after(last_id, row)?;
         }
         let landing = self.row_mut(last_id)?;
@@ -1290,7 +1117,7 @@ impl Doc {
             landing.reseed(joined);
         }
         let landing = self.row(last_id)?;
-        let command = caret(&landing.field, last_id, at);
+        let command = hand::caret(&landing.field, last_id, at);
         Some((Caret { row: last_id, at }, vec![command]))
     }
 
@@ -1306,48 +1133,32 @@ impl Doc {
         if !(typed_space & !composing & plain) {
             return None;
         }
-        let caret_at = change.cursor.start as usize;
-        let typed = change.text.get(..caret_at)?;
+        let words = row.block.inline.clone();
+        let caret_at = row.selection().start;
+        let typed = words.text.get(..caret_at)?;
         let kind = marker(typed)?;
-        let field = row.field.clone();
-        let command = field.replace(field_id(id), 0..caret_at, "", None, 0);
-        let row = self.row_mut(id)?;
-        let words = row
-            .block
-            .inline
-            .slice(caret_at..row.block.inline.text.len());
-        row.block.inline = words;
-        row.block.kind = kind.clone();
-        row.block.checked = typed == "[x] ";
+        let checked = typed == "[x] ";
+        let after = words.slice(caret_at..words.text.len());
+        let below = match kind == Kind::Divider {
+            true => self.cut_below(id, caret_at, after.clone()),
+            false => None,
+        };
         self.reshaped();
-        let mut commands = vec![command];
+        let row = self.row_mut(id)?;
+        row.block.kind = kind.clone();
+        row.block.checked = checked;
         if kind == Kind::Divider {
-            commands.clear();
-            let row = self.row_mut(id)?;
             row.reseed(Inline::default());
-            let next = self.add_after(id, Kind::Paragraph)?;
-            return Some((Caret { row: next, at: 0 }, commands));
+            let next = match below {
+                Some(below) => below,
+                None => self.fresh(Block::new(Kind::Paragraph, Inline::default())),
+            };
+            let next = self.insert_after(id, next)?;
+            return Some((Caret { row: next, at: 0 }, Vec::new()));
         }
-        Some((Caret { row: id, at: 0 }, commands))
+        let ask = row.hand().put(after, taken(0, caret_at), Some(0));
+        Some((Caret { row: id, at: 0 }, Vec::from_iter(ask)))
     }
-}
-
-fn written(shown: &BTreeMap<BlockId, String>, heard: &Tree) -> BTreeSet<BlockId> {
-    let ours = shown.iter().filter(|(id, text)| match heard.nodes.get(id) {
-        Some(node) => node.text != **text,
-        None => !text.is_empty(),
-    });
-    ours.map(|(id, _)| *id).collect()
-}
-
-fn reading_order(tree: &Tree) -> Vec<BlockId> {
-    let mut out = vec![pages_contract::TITLE];
-    let mut stack: Vec<BlockId> = tree.children(None).into_iter().rev().collect();
-    while let Some(id) = stack.pop() {
-        out.push(id);
-        stack.extend(tree.children(Some(id)).into_iter().rev());
-    }
-    out
 }
 
 pub(crate) fn inserted(change: &TextChange) -> Option<&str> {
@@ -1389,27 +1200,18 @@ pub(crate) fn marker(typed: &str) -> Option<Kind> {
     Some(kind)
 }
 
-fn typed_at(inline: &Inline, edit: Option<view::wire::Edit>, old: Option<usize>) -> Option<usize> {
-    let typed = edit.filter(|edit| edit.len > 0);
-    let new = typed.map(|edit| (edit.range.start + edit.len) as usize);
-    let open = |at: &usize| inline.typing_in(*at);
-    new.filter(open).or(old.filter(open))
-}
-
-fn caret_over(at: usize, edit: Option<view::wire::Edit>) -> usize {
-    let Some(edit) = edit else { return at };
-    let (start, end) = (edit.range.start as usize, edit.range.end as usize);
-    match (at <= start, at >= end) {
-        (true, _) => at,
-        (false, true) => at - (end - start) + edit.len as usize,
-        (false, false) => start,
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::sync::Tree;
+    use pages_contract::text;
     use view::wire::{Edit, TextRange};
+
+    const IN_HAND: InHand = InHand {
+        row: Some(5),
+        words: None,
+        host_takes_in: true,
+    };
 
     fn page() -> pages::Page {
         pages::Page {
@@ -1439,6 +1241,8 @@ mod tests {
             sync: Sync::default(),
             by: None,
             saving: Saving::Saved,
+            made_at: 0,
+            held_back: None,
             stale: false,
             is_recorded: false,
             moved: Moved::default(),
@@ -1514,8 +1318,8 @@ mod tests {
     #[test]
     fn anothers_words_reach_the_field_and_what_was_typed_before_they_showed_is_kept() {
         let mut page = heard("hello");
-        let commands = page.hear(&landed(1, 2, 9, vec![put(0, "A ")]), Some(1));
-        assert_eq!(commands.map(|commands| commands.len()), Ok(1));
+        let commands = page.hear(&landed(1, 2, 9, vec![put(0, "A ")]), Some(1), IN_HAND);
+        assert_eq!(commands.map(|drawn| drawn.asks.len()), Ok(1));
         assert_eq!(page.rows[1].block.inline.text, "A hello");
         let field = page.rows[1].field.clone();
         let typing = typed(&field, 5, 0, "hello!", 1);
@@ -1530,9 +1334,9 @@ mod tests {
         let [BlockEdit::EditText { block, edits, .. }] = sent.as_slice() else {
             panic!("one text edit: {sent:?}");
         };
-        let mut text = "A hello".to_owned();
-        splices::apply(&mut text, edits).expect("fits");
-        assert_eq!((*block, text.as_str()), (5, "A hello!"));
+        let mut words = "A hello".to_owned();
+        text::apply(&mut words, edits).expect("fits");
+        assert_eq!((*block, words.as_str()), (5, "A hello!"));
     }
 
     #[test]
@@ -1601,8 +1405,12 @@ mod tests {
         let here = at("see  and more", 12);
         field.apply(&here);
         doc.changed(5, &here);
-        let heard = doc.hear(&landed(1, 2, 9, vec![put(4, "https://exa")]), Some(1));
-        assert_eq!(heard.map(|commands| commands.len()), Ok(1));
+        let heard = doc.hear(
+            &landed(1, 2, 9, vec![put(4, "https://exa")]),
+            Some(1),
+            IN_HAND,
+        );
+        assert_eq!(heard.map(|drawn| drawn.asks.len()), Ok(1));
         let echo = TextChange {
             cursor: TextRange::caret(23),
             ..typed(&field, 4, 0, "see https://exa and more", 11)
@@ -1634,8 +1442,8 @@ mod tests {
             delete: 6,
             insert: "https://exa".into(),
         };
-        let heard = doc.hear(&landed(1, 2, 9, vec![over]), Some(1));
-        assert_eq!(heard.map(|commands| commands.len()), Ok(1));
+        let heard = doc.hear(&landed(1, 2, 9, vec![over]), Some(1), IN_HAND);
+        assert_eq!(heard.map(|drawn| drawn.asks.len()), Ok(1));
         let echo = TextChange {
             cursor: TextRange::caret(15),
             ..typed(&field, 4, 6, "see https://exa and more", 11)
@@ -1656,8 +1464,8 @@ mod tests {
         let typing = typed(&field, 16, 0, "see https://x.y/a", 1);
         field.apply(&typing);
         doc.changed(5, &typing);
-        let heard = doc.hear(&landed(1, 2, 9, vec![put(0, "A ")]), Some(1));
-        assert_eq!(heard.map(|commands| commands.len()), Ok(1));
+        let heard = doc.hear(&landed(1, 2, 9, vec![put(0, "A ")]), Some(1), IN_HAND);
+        assert_eq!(heard.map(|drawn| drawn.asks.len()), Ok(1));
         let past = typed(&field, 17, 0, "see https://x.y/a ", 1);
         field.apply(&past);
         doc.changed(5, &past);
@@ -1697,7 +1505,7 @@ mod tests {
         let more = typed(&field, 6, 0, "hello!?", 1);
         field.apply(&more);
         doc.changed(5, &more);
-        doc.reread(page(), Sync::of(1, 3, tree("X hello!")));
+        doc.reread(page(), Sync::of(1, 3, tree("X hello!")), IN_HAND);
         assert_eq!(doc.rows[1].block.inline.text, "X hello!?");
         let sent = doc.send(8).expect("what was typed after the flight");
         let [BlockEdit::EditText { edits, .. }] = sent.as_slice() else {
@@ -1719,7 +1527,7 @@ mod tests {
         page.changed(5, &more);
         assert_eq!(page.send(8), None);
         let mine = landed(1, 1, 7, vec![put(5, "!")]);
-        assert_eq!(page.hear(&mine, Some(1)), Ok(Vec::new()));
+        assert_eq!(page.hear(&mine, Some(1), IN_HAND), Ok(Drawn::default()));
         let sent = page.send(8).expect("the rest goes once the first landed");
         let [BlockEdit::EditText { edits, .. }] = sent.as_slice() else {
             panic!("one text edit: {sent:?}");

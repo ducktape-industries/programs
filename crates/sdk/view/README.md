@@ -459,7 +459,15 @@ the present shape, so a view runs on an app from before the change with nothing 
   A view that builds its own editor on a field has the rest: `tokens()` and
   `reset_with_tokens(text, tokens)` for its atomic spans, `generation()` and
   `apply(&change)` for the host's word, and `Window::dispatch(command)` to
-  send what `replace` and `replace_all` ask.
+  send what `replace`, `replace_all` and `take_in` ask. Which of them says whose
+  edit it is. What the person did, or asked the view to do for them (a paste, a
+  menu's pick, a line split), is a `replace`, which their undo takes back. What
+  anyone else wrote is a `take_in`, on a host that has it (`Hosted::takes_in`):
+  undo and redo then keep to the person's own words, wherever those stand by
+  now, and the selection stays where it is in the text. Its `edits` are places
+  of the text the field holds, in order and none over another; give each place
+  somebody wrote at as its own, since what a place covers is taken out of the
+  person's undo with it.
 - A choice among a fixed few known when the view is written (a state filter, a format) is
   `design::segmented`, which neither wraps nor shrinks. A choice among a list read from data,
   which grows (providers, nodes, accounts), is `design::picker`: a field-like control naming the
@@ -1237,6 +1245,10 @@ them may drop the words or the reason they were refused.
   program does not, it goes again only once no block can carry the first any more, or by the
   person's own press.
 - An edit is sent only while the account that wrote it is seated.
+- What somebody else writes in a text a person has open goes into the field with `take_in`, never
+  with `replace` where the host has the other ("What is gpui and what is ours"). Put in as the
+  person's own, their next undo takes the other's words out, and the view sends that on as an edit
+  of theirs.
 
 `view::unsent` keeps such records for a view, in one of two ways.
 

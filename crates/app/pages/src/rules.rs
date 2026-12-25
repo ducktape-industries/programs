@@ -8,7 +8,7 @@ use ::program::{
 };
 use store::{PageRequest, PageResponse, PageRows};
 
-use crate::history;
+use crate::history::{self, Touched};
 use crate::markdown::{self, Names, Node};
 use crate::search::Indexed;
 use crate::state::{
@@ -16,6 +16,7 @@ use crate::state::{
     Removed,
 };
 use crate::text::{self, Misfit};
+use crate::written::Written;
 use crate::{
     BlockEdit, BlockId, Change, Event, KEPT_FOR_THE_FRAME_ANCHOR_WINDOW, Kind, Listed, Marked,
     Page, PageBlock, PageId, Place, Since, Splice, Style, TITLE, Titled, notes, order,
@@ -160,22 +161,36 @@ pub(crate) fn editor(ctx: &ExecCtx, page: PageId) -> Result<(AccountNumber, Page
     Ok((sender, row))
 }
 
-pub(crate) fn remove_page(ctx: &ExecCtx, page: PageId) -> Result<(), Error> {
+/// Whether a removal took the page now or found it removed.
+#[derive(PartialEq)]
+pub(crate) enum Removal {
+    Now,
+    Already,
+}
+
+pub(crate) fn remove_page(ctx: &ExecCtx, page: PageId) -> Result<Removal, Error> {
     let sender = ctx.sender_account()?;
-    let row = live(ctx, page)?.ok_or_else(|| not_found(format!("there is no page {page}")))?;
+    let no_page = || not_found(format!("there is no page {page}"));
+    let row = PAGES.get(ctx, &page)?.ok_or_else(no_page)?;
+    let gone = removed(ctx, &row)?;
     let keeper = match &row.place {
         Place::Shared => row.by,
         Place::Home(owner) => *owner,
     };
-    if keeper != sender {
-        return Err(unauthorized(format!(
-            "only account {keeper} removes page {page}"
-        )));
+    match (gone, keeper == sender) {
+        (true, true) => return Ok(Removal::Already),
+        (true, false) => return Err(no_page()),
+        (false, false) => {
+            return Err(unauthorized(format!(
+                "only account {keeper} removes page {page}"
+            )));
+        }
+        (false, true) => {}
     }
     let height = ctx.env().height;
     REMOVED.put(ctx, &page, &Removed { by: sender, height });
     ALONE.insert(ctx, &page);
-    Ok(())
+    Ok(Removal::Now)
 }
 
 pub(crate) fn edit(
@@ -288,28 +303,29 @@ fn apply_edits(
     edits: Vec<BlockEdit>,
 ) -> Result<Vec<u64>, Error> {
     let (sender, mut row) = editor(ctx, page)?;
-    let history = history::plan(ctx, page, sender, row.seq + 1, &edits)?;
-    let touched = history::touched(ctx, page, &edits)?;
-    let mentioned_before = mentions_of(ctx, page, &touched)?;
-    let editing = Editing {
+    let mut editing = Editing {
         ctx,
         page,
         sender,
         height: ctx.env().height,
         words: Indexed::of(&row),
+        written: Written::read(ctx, &row, &edits)?,
+        touched: Touched::default(),
     };
     let mut changes = Vec::new();
     let mut revs = Vec::new();
     for edit in edits {
-        let (change, rev) = editing.apply(edit)?;
-        changes.push(change);
+        let (made, rev) = editing.apply(edit)?;
+        changes.extend(made);
         revs.push(rev);
     }
-    history.write(ctx, page);
     row.seq += 1;
-    let mentioned_after = mentions_of(ctx, page, &touched)?;
-    for ((block, before), after) in touched.iter().zip(&mentioned_before).zip(&mentioned_after) {
-        notes::tell_block_mentions(ctx, sender, (page, *block), row.seq, before, after)?;
+    let touched = &editing.touched;
+    history::plan(ctx, page, sender, row.seq, touched)?.write(ctx, page);
+    for (block, stood) in touched.each() {
+        let stands = BLOCKS.get(ctx, &(page, block))?;
+        let (before, after) = (mentions_in(stood), mentions_in(stands.as_ref()));
+        notes::tell_block_mentions(ctx, sender, (page, block), row.seq, &before, &after)?;
     }
     let event = Event {
         seq: row.seq,
@@ -324,21 +340,9 @@ fn apply_edits(
     Ok(revs)
 }
 
-fn mentions_of(
-    ctx: &QueryCtx,
-    page: PageId,
-    blocks: &[BlockId],
-) -> Result<Vec<BTreeSet<AccountNumber>>, Error> {
-    blocks
-        .iter()
-        .map(|block| {
-            let marks = BLOCKS
-                .get(ctx, &(page, *block))?
-                .map(|row| row.marks)
-                .unwrap_or_default();
-            Ok(notes::mentioned(&marks))
-        })
-        .collect()
+fn mentions_in(row: Option<&PageBlock>) -> BTreeSet<AccountNumber> {
+    row.map(|row| notes::mentioned(&row.marks))
+        .unwrap_or_default()
 }
 
 struct Editing<'a> {
@@ -347,11 +351,16 @@ struct Editing<'a> {
     sender: AccountNumber,
     height: u64,
     words: Indexed,
+    written: Written,
+    touched: Touched,
 }
 
+/// Where a new block goes: under its parent, after its sibling.
+type Spot = (Option<BlockId>, Option<BlockId>);
+
 impl Editing<'_> {
-    fn apply(&self, edit: BlockEdit) -> Result<(Change, u64), Error> {
-        match edit {
+    fn apply(&mut self, edit: BlockEdit) -> Result<(Vec<Change>, u64), Error> {
+        let (change, rev) = match edit {
             BlockEdit::Insert {
                 block,
                 parent,
@@ -359,7 +368,7 @@ impl Editing<'_> {
                 kind,
                 text,
                 marks,
-            } => self.insert(block, parent, after, kind, text, marks),
+            } => self.insert(block, (parent, after), kind, text, marks),
             BlockEdit::EditText { block, rev, edits } => self.edit_text(block, rev, edits),
             BlockEdit::Mark {
                 block,
@@ -377,13 +386,41 @@ impl Editing<'_> {
             BlockEdit::Remove { block } => self.remove(block),
             BlockEdit::SetKind { block, kind } => self.set_kind(block, kind),
             BlockEdit::SetChecked { block, checked } => self.set_checked(block, checked),
-        }
+            BlockEdit::Split {
+                block,
+                rev,
+                at,
+                new,
+                parent,
+                after,
+                kind,
+            } => return self.split((block, rev, at), new, (parent, after), kind),
+            BlockEdit::Join { block, into } => return self.join(block, into),
+            BlockEdit::RemoveAsRead { block, seq } => return self.remove_as_read(block, seq),
+        }?;
+        Ok((vec![change], rev))
     }
 
     fn block(&self, block: BlockId) -> Result<PageBlock, Error> {
         BLOCKS
             .get(self.ctx, &(self.page, block))?
             .ok_or_else(|| not_found(format!("page {} has no block {block}", self.page)))
+    }
+
+    fn touch(&mut self, block: BlockId) -> Result<(), Error> {
+        self.touched.touch(self.ctx, self.page, block)
+    }
+
+    fn with_everything_under(&self, block: BlockId) -> Result<Vec<BlockId>, Error> {
+        let mut found = vec![block];
+        let mut at = 0;
+        while let Some(id) = found.get(at).copied() {
+            let children = ORDER.prefix_of(&(self.page, Some(id)));
+            let children = ORDER.scan(self.ctx, children)?.into_iter();
+            found.extend(children.map(|(_, child)| child));
+            at += 1;
+        }
+        Ok(found)
     }
 
     fn not_the_title(&self, block: BlockId) -> Result<(), Error> {
@@ -436,10 +473,9 @@ impl Editing<'_> {
     }
 
     fn insert(
-        &self,
+        &mut self,
         block: BlockId,
-        parent: Option<BlockId>,
-        after: Option<BlockId>,
+        (parent, after): Spot,
         kind: Kind,
         text: String,
         marks: Vec<Marked>,
@@ -466,6 +502,7 @@ impl Editing<'_> {
             rev: 0,
             by: self.sender,
         };
+        self.touch(block)?;
         ORDER.put(self.ctx, &(self.page, parent, pos), &block);
         BLOCKS.put(self.ctx, &(self.page, block), &row);
         self.words.rewrite(self.ctx, block, "", &row.text);
@@ -499,7 +536,8 @@ impl Editing<'_> {
             .collect())
     }
 
-    fn logged(&self, row: &mut PageBlock, edits: Vec<Splice>) -> Result<u64, Error> {
+    fn logged(&mut self, row: &mut PageBlock, edits: Vec<Splice>) -> Result<u64, Error> {
+        self.touch(row.id)?;
         row.rev += 1;
         let logged = Logged {
             height: self.height,
@@ -518,7 +556,7 @@ impl Editing<'_> {
     }
 
     fn edit_text(
-        &self,
+        &mut self,
         block: BlockId,
         rev: u64,
         edits: Vec<Splice>,
@@ -535,7 +573,7 @@ impl Editing<'_> {
     }
 
     fn mark(
-        &self,
+        &mut self,
         block: BlockId,
         rev: u64,
         (start, end): (u32, u32),
@@ -583,7 +621,7 @@ impl Editing<'_> {
     }
 
     fn move_block(
-        &self,
+        &mut self,
         block: BlockId,
         parent: Option<BlockId>,
         after: Option<BlockId>,
@@ -616,15 +654,17 @@ impl Editing<'_> {
         Ok((change, rev))
     }
 
-    fn remove(&self, block: BlockId) -> Result<(Change, u64), Error> {
+    fn remove(&mut self, block: BlockId) -> Result<(Change, u64), Error> {
         self.not_the_title(block)?;
         let row = self.block(block)?;
+        self.touch(block)?;
         ORDER.remove(self.ctx, &(self.page, row.parent, row.pos.clone()));
         let mut gone = vec![row.id];
         while let Some(id) = gone.pop() {
             let children = ORDER.prefix_of(&(self.page, Some(id)));
             for ((_, _, pos), child) in ORDER.scan(self.ctx, children)? {
                 ORDER.remove(self.ctx, &(self.page, Some(id), pos));
+                self.touch(child)?;
                 gone.push(child);
             }
             let standing = self.block(id)?;
@@ -642,29 +682,117 @@ impl Editing<'_> {
         Ok((Change::Removed { block }, row.rev))
     }
 
-    fn set_kind(&self, block: BlockId, kind: Kind) -> Result<(Change, u64), Error> {
+    fn set_kind(&mut self, block: BlockId, kind: Kind) -> Result<(Change, u64), Error> {
         self.not_the_title(block)?;
         placeable(&kind)?;
         let mut row = self.block(block)?;
+        if row.kind == kind {
+            let rev = row.rev;
+            return Ok((Change::Kind { block, rev, kind }, rev));
+        }
         row.kind = kind.clone();
         let rev = self.logged(&mut row, Vec::new())?;
         Ok((Change::Kind { block, rev, kind }, rev))
     }
 
-    fn set_checked(&self, block: BlockId, checked: bool) -> Result<(Change, u64), Error> {
+    fn set_checked(&mut self, block: BlockId, checked: bool) -> Result<(Change, u64), Error> {
         let mut row = self.block(block)?;
         let is_a_todo = matches!(row.kind, Kind::Todo { .. });
         if !is_a_todo {
             return Err(invalid(format!("block {block} is not a to-do")));
         }
-        row.checked = checked;
-        let rev = self.logged(&mut row, Vec::new())?;
+        let rev = match row.checked == checked {
+            true => row.rev,
+            false => {
+                row.checked = checked;
+                self.logged(&mut row, Vec::new())?
+            }
+        };
         let change = Change::Checked {
             block,
             rev,
             checked,
         };
         Ok((change, rev))
+    }
+
+    fn split(
+        &mut self,
+        (block, rev, at): (BlockId, u64, u32),
+        new: BlockId,
+        spot: Spot,
+        kind: Kind,
+    ) -> Result<(Vec<Change>, u64), Error> {
+        let row = self.block(block)?;
+        let landed = self.landed_since(&row, rev)?;
+        let at = (landed.iter()).fold(at, |at, edits| text::carry_range(at, at, edits).0);
+        text::fits(&row.text, at).map_err(misfit)?;
+        let at = text::past_the_token(&row.marks, at);
+        let (mut text, mut marks) = (row.text, row.marks);
+        let (words, marks) = text::cut(&mut text, &mut marks, at);
+        let cut = Splice {
+            at,
+            delete: words.len() as u32,
+            insert: String::new(),
+        };
+        let (cut, rev) = self.edit_text(block, row.rev, vec![cut])?;
+        let (made, _) = self.insert(new, spot, kind, words, marks)?;
+        Ok((vec![cut, made], rev))
+    }
+
+    fn join(&mut self, block: BlockId, into: BlockId) -> Result<(Vec<Change>, u64), Error> {
+        self.not_the_title(block)?;
+        let end = self.block(into)?;
+        let Some(row) = BLOCKS.get(self.ctx, &(self.page, block))? else {
+            return Ok((Vec::new(), end.rev));
+        };
+        self.not_inside(block, Some(end.clone()))?;
+        let from = end.text.len() as u32;
+        let to = from + row.text.len() as u32;
+        let words = Splice {
+            at: from,
+            delete: 0,
+            insert: row.text,
+        };
+        let (written, mut rev) = self.edit_text(into, end.rev, vec![words])?;
+        let mut changes = vec![written];
+        let ran_on = self.block(into)?.marks.into_iter();
+        let ran_on = ran_on.filter(|mark| (mark.start < from) & (mark.end > from));
+        let cut_back = ran_on.map(|mark| ((from, to), mark.style, false));
+        let carried = (row.marks.into_iter())
+            .map(|mark| ((from + mark.start, from + mark.end), mark.style, true));
+        for (bytes, style, on) in cut_back.chain(carried) {
+            let (marked, after) = self.mark(into, rev, bytes, style, on)?;
+            changes.push(marked);
+            rev = after;
+        }
+        let children = |parent| {
+            let children = ORDER.prefix_of(&(self.page, Some(parent)));
+            ORDER.scan(self.ctx, children)
+        };
+        let under = Some(into).filter(|into| *into != TITLE);
+        let mut last = children(into)?.pop().map(|(_, child)| child);
+        for (_, child) in children(block)? {
+            let (moved, _) = self.move_block(child, under, last)?;
+            changes.push(moved);
+            last = Some(child);
+        }
+        let (gone, _) = self.remove(block)?;
+        changes.push(gone);
+        Ok((changes, rev))
+    }
+
+    fn remove_as_read(&mut self, block: BlockId, seq: u64) -> Result<(Vec<Change>, u64), Error> {
+        self.not_the_title(block)?;
+        let Some(row) = BLOCKS.get(self.ctx, &(self.page, block))? else {
+            return Ok((Vec::new(), 0));
+        };
+        let going = self.with_everything_under(block)?;
+        if self.written.after(seq, &going) {
+            return Ok((Vec::new(), row.rev));
+        }
+        let (gone, rev) = self.remove(block)?;
+        Ok((vec![gone], rev))
     }
 
     fn prune_feed(&self) -> Result<(), Error> {

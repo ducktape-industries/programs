@@ -2049,6 +2049,10 @@ SvgTransformation struct
 Taken struct
   file: TypeName("Picked")
   ms: U64
+TakenEdit struct
+  range: TypeName("TextRange")
+  text: Str
+  token: Option(Str)
 TextChange struct
   generation: U64
   revision: U64
@@ -2244,6 +2248,11 @@ WidgetCommand enum
     target: Seq(TypeName("WireRepr"))
     x: F32
     y: F32
+  14 TakeIn struct
+    target: Seq(TypeName("WireRepr"))
+    generation: U64
+    revision: U64
+    edits: Seq(TypeName("TakenEdit"))
 WireRepr enum
   0 View: NewType(U64)
   1 Integer: NewType(U64)

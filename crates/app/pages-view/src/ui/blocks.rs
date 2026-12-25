@@ -19,10 +19,11 @@ use super::here;
 use crate::block::{Kind, Shape};
 use crate::byline::Byline;
 use crate::columns::{self, Sizing, Slide, Slides};
-use crate::doc::{Row, cell_id, field_id};
+use crate::doc::{Cell, Row};
 use crate::edit::Choice;
 use crate::find::Place;
 use crate::fresh::{Done, Edited, Said};
+use crate::hand::field_id;
 use crate::page_lines::{Beside, Drawn, Line};
 use crate::present::Person;
 use crate::sections::Section;
@@ -223,12 +224,13 @@ fn leaves(view: &Pages, left: &Leaving, marks: &Marks, cx: Cx, k: &Kit) -> Optio
 fn drawn_line(view: &Pages, line: Line, marks: &Marks, cx: Cx, k: &Kit) -> AnyElement {
     let row = |id| view.doc.as_ref().and_then(|doc| doc.row(id));
     match line {
-        Line::Block(id) | Line::Table(id, 0) => match row(id) {
+        Line::Block(id) => match row(id) {
             Some(row) => kept_row(view, row, marks, cx, k),
             None => div().into_any_element(),
         },
-        Line::Table(id, at) => match row(id) {
-            Some(row) => kept_table_line(view, row, at, marks, cx, k),
+        Line::Table(id, line) => match row(id).map(|row| (row, row.line_at(line))) {
+            Some((row, 0)) => kept_row(view, row, marks, cx, k),
+            Some((row, at)) => kept_table_line(view, row, at, marks, cx, k),
             None => div().into_any_element(),
         },
         Line::End => under_the_words(view, k).child(end(cx)).into_any_element(),
@@ -246,7 +248,11 @@ fn placed(
     cx: Cx,
     k: &Kit,
 ) -> AnyElement {
-    let joined = matches!(line, Line::Table(_, at) if at > 0);
+    let row = |id| view.doc.as_ref().and_then(|doc| doc.row(id));
+    let joined = match line {
+        Line::Table(id, line) => row(id).is_some_and(|row| row.line_at(line) > 0),
+        Line::Block(_) | Line::End => false,
+    };
     let first = index == 0;
     let placing = view.open_page.listed.placing(index);
     let place = div()
@@ -307,7 +313,7 @@ fn end(cx: Cx) -> AnyElement {
 
 fn reveal_on(view: &Pages, row: &Row, line: usize) -> Option<u64> {
     let (block, n) = view.open_page.reveal?;
-    let line_block = row.lines.get(line).map(|(id, _)| *id);
+    let line_block = row.lines.get(line).map(|line| line.id);
     let head = (line == 0) & (block == row.id);
     (head | (line_block == Some(block))).then_some(n)
 }
@@ -501,7 +507,7 @@ fn block(view: &Pages, row: &Row, depth: usize, marks: &Marks, cx: Cx, k: &Kit) 
             .child(div().text_color(theme.link).child(shown));
         line = line.child(super::popup(above(), Anchor::BottomLeft, chip));
     }
-    let open = matches!(row.block.kind, Kind::Toggle { open: true });
+    let open = !row.is_folded();
     let card = (view.open_page.talk.open == Some(id))
         .then(|| super::discussion::bubble(view, id, cx, k))
         .flatten();
@@ -521,15 +527,16 @@ fn block(view: &Pages, row: &Row, depth: usize, marks: &Marks, cx: Cx, k: &Kit) 
             .children(under)
             .children(card)
     });
-    let folds = matches!(row.block.kind, Kind::Toggle { .. }) & !row.children.is_empty();
-    let stacked = folds | below.is_some();
+    let has_lines_after_it = row.block.kind.is_table() & (depth == 0);
+    let holds = !row.children.is_empty() & !has_lines_after_it;
+    let stacked = holds | below.is_some();
     match stacked {
         true => div()
             .flex()
             .flex_col()
             .child(line)
             .children(below)
-            .children(folds.then(|| inside(view, row, open, depth, marks, cx, k)))
+            .children(holds.then(|| inside(view, row, open, depth, marks, cx, k)))
             .into_any_element(),
         false => line.into_any_element(),
     }
@@ -624,6 +631,10 @@ fn live_editor(view: &Pages, id: u64, marks: &Marks) -> Option<u64> {
     agent.filter(other).filter(|by| !at_the_head(by))
 }
 
+fn detached(cells: &[Cell]) -> Vec<view::TextField> {
+    cells.iter().map(|cell| cell.field.detached()).collect()
+}
+
 fn seen(view: &Pages, row: &Row, marks: &Marks, cx: Cx, k: &Kit) -> RowSeen {
     let id = row.id;
     let section = marks.sections.get(&id).cloned();
@@ -655,8 +666,8 @@ fn seen(view: &Pages, row: &Row, marks: &Marks, cx: Cx, k: &Kit) -> RowSeen {
         block: row.block.clone(),
         is_struck: view.open_page.struck.contains(&id),
         field: row.field.detached(),
-        cells: (row.cells.iter().take(1))
-            .map(|cells| cells.iter().map(view::TextField::detached).collect())
+        cells: (row.lines.iter().take(1))
+            .map(|line| detached(&line.cells))
             .collect(),
         children: row.children.iter().map(|child| child.id).collect(),
         selected: view.open_page.selected.contains(&id),
@@ -1117,8 +1128,8 @@ fn kept_words(view: &Pages, row: &Row, ground: Hsla, cx: Cx, k: &Kit) -> AnyElem
         block: row.block.clone(),
         struck_on,
         field: row.field.detached(),
-        cells: (row.cells.iter().take(1))
-            .map(|cells| cells.iter().map(view::TextField::detached).collect())
+        cells: (row.lines.iter().take(1))
+            .map(|line| detached(&line.cells))
             .collect(),
         focused: view.open_page.focus.row() == Some(id),
         menu_keys: view.menu_keys(id),
@@ -1398,7 +1409,8 @@ fn drawn_widths(view: &Pages, row: &Row, ladder: &design::Ladder, cx: &App) -> V
     if !row.block.kind.is_table() {
         return Vec::new();
     }
-    let count = row.cells.iter().map(Vec::len).max().unwrap_or(0);
+    let count = (row.lines.iter()).map(|line| line.cells.len()).max();
+    let count = count.unwrap_or(0);
     let dragged = (view.open_page.sizing.as_ref())
         .filter(|sizing| sizing.table == row.id)
         .filter(|sizing| sizing.from.len() == count);
@@ -1491,9 +1503,9 @@ fn table_line(
     cx: Cx,
     k: &Kit,
 ) -> AnyElement {
-    let id = row.id;
+    let (id, line_id) = (row.id, row.line_id(line));
     let theme = k.theme;
-    let last = line + 1 >= row.cells.len();
+    let last = line + 1 >= row.lines.len();
     let slide = slide_of(view, id, widths, &k.ladder, cx);
     let line_h = k.ladder.body.line.unwrap_or(k.ladder.body.size).0;
     let panned = cx.listener(
@@ -1503,18 +1515,19 @@ fn table_line(
             view.slide_table(id, -f32::from(moved.x) / rem, slide.most, cx)
         },
     );
-    let cells = (row.cells.get(line).into_iter().flatten())
+    let cells = (row.lines.get(line).into_iter())
+        .flat_map(|line| &line.cells)
         .enumerate()
         .map(|(column, cell)| {
-            let changed =
-                cx.listener(move |view: &mut Pages, _: &view::wire::TextChange, _, cx| {
-                    view.cell_changed(id, line, column, cx)
-                });
+            let (cell, held) = (cell.id, &cell.field);
+            let changed = cx.listener(
+                move |view: &mut Pages, change: &view::wire::TextChange, _, cx| {
+                    view.cell_changed(id, cell, change, cx)
+                },
+            );
             let width = widths.get(column).copied().unwrap_or_default();
             div()
-                .id(ElementId::Name(
-                    format!("{}-box", cell_id(id, line, column)).into(),
-                ))
+                .id(ElementId::Name(format!("{}-box", field_id(cell)).into()))
                 .flex_none()
                 .w(view::Rems(width))
                 .overflow_hidden()
@@ -1522,14 +1535,14 @@ fn table_line(
                 .py(space::XS)
                 .child(
                     Textarea::new(
-                        ElementId::Name(cell_id(id, line, column).into()),
-                        cell,
+                        ElementId::Name(field_id(cell).into()),
+                        held,
                         words::TABLE_CELL,
                     )
                     .quiet()
                     .caret_only()
                     .on_change(changed)
-                    .found(view.found_at(Place::Cell(id, line, column))),
+                    .found(view.found_at(Place::Cell(id, cell))),
                 )
         });
     let grid = div()
@@ -1548,7 +1561,9 @@ fn table_line(
         .children(cells)
         .children(dividers);
     div()
-        .id(ElementId::Name(format!("pages-table-{id}-{line}").into()))
+        .id(ElementId::Name(
+            format!("pages-table-{id}-{line_id}").into(),
+        ))
         .w_full()
         .flex()
         .overflow_hidden()
@@ -1607,7 +1622,7 @@ fn kept_table_line(
     cx: Cx,
     k: &Kit,
 ) -> AnyElement {
-    let id = row.id;
+    let (id, line_id) = (row.id, row.line_id(line));
     let count = marks.comments.get(&id).copied().unwrap_or_default();
     let people = marks.here.get(&(id, line)).cloned().unwrap_or_default();
     let widths = drawn_widths(view, row, &k.ladder, cx);
@@ -1618,15 +1633,13 @@ fn kept_table_line(
                 (*person, view.name_of(by), view.faces().of(by))
             })
             .collect(),
-        cells: (row.cells.get(line).into_iter().flatten())
-            .map(view::TextField::detached)
-            .collect(),
+        cells: (row.lines.get(line)).map_or_else(Vec::new, |line| detached(&line.cells)),
         found: (view.found_on(row).into_iter())
-            .filter(|(place, _, _)| matches!(place, Place::Cell(_, at, _) if *at == line))
+            .filter(|(place, _, _)| matches!(place, Place::Cell(_, cell) if row.line_holding(*cell) == Some(line_id)))
             .collect(),
         slide: slide_of(view, id, &widths, &k.ladder, cx),
         widths,
-        last: line + 1 >= row.cells.len(),
+        last: line + 1 >= row.lines.len(),
         selected: view.open_page.selected.contains(&id),
         count,
         lane: k.lane,
@@ -1637,7 +1650,7 @@ fn kept_table_line(
         edited: (view.told(k).and_then(|fresh| fresh.edited(row, line)))
             .map(|edited| (edited, view.name_of(edited.by))),
     };
-    let key = ElementId::Name(format!("pages-row-{id}-line-{line}").into());
+    let key = ElementId::Name(format!("pages-row-{id}-line-{line_id}").into());
     let k = *k;
     cx.memo(key.clone(), look, move |view, _, cx| {
         let view = &*view;
@@ -1656,7 +1669,7 @@ fn holds_caret(view: &Pages, block: u64) -> bool {
 
 fn line_holds_caret(view: &Pages, table: &Row, line: usize) -> bool {
     let line = table.lines.get(line);
-    line.is_some_and(|(block, _)| holds_caret(view, *block))
+    line.is_some_and(|line| holds_caret(view, line.id))
 }
 
 fn hears_presses_off(words: Stateful<Div>, cx: Cx) -> Stateful<Div> {
@@ -1673,7 +1686,7 @@ fn table_line_row(
     cx: Cx,
     k: &Kit,
 ) -> AnyElement {
-    let id = row.id;
+    let (id, line_id) = (row.id, row.line_id(line));
     let theme = k.theme;
     let indent = row.block.kind.indent() as usize;
     let widths = drawn_widths(view, row, &k.ladder, cx);
@@ -1703,7 +1716,7 @@ fn table_line_row(
     let has_caret = line_holds_caret(view, row, line);
     let edited = view.told(k).and_then(|fresh| fresh.edited(row, line));
     let at = div()
-        .id(ElementId::Name(format!("pages-row-{id}-{line}").into()))
+        .id(ElementId::Name(format!("pages-row-{id}-{line_id}").into()))
         .relative()
         .flex()
         .items_start()
@@ -1725,7 +1738,7 @@ fn table_line_row(
         .children(reveal)
         .children(here)
         .children(edited.map(|edited| fresh::name_tag(view, edited, people, k)));
-    band(view, format!("pages-row-{id}-{line}-band"), at, None, k).into_any_element()
+    band(view, format!("pages-row-{id}-{line_id}-band"), at, None, k).into_any_element()
 }
 
 fn comment_room(view: &Pages, id: u64, count: usize, k: &Kit) -> Option<Div> {
@@ -2320,6 +2333,14 @@ mod row_tests {
         Tree::of(blocks)
     }
 
+    fn line_of(columns: usize, line: usize) -> u64 {
+        7 + (line * (columns + 1)) as u64
+    }
+
+    fn cell_of(columns: usize, line: usize, column: usize) -> String {
+        crate::hand::field_id(line_of(columns, line) + 1 + column as u64)
+    }
+
     fn table() -> Tree {
         table_of(&[&["When", "What"], &["Tuesday", "the plan for tomorrow"]])
     }
@@ -2346,8 +2367,7 @@ mod row_tests {
             cx.notify();
         });
         cx.run_until_parked();
-        let drawn =
-            |cx: &TestAppContext, line: usize| cx.find(&format!("pages-cell-6-{line}-0")).is_some();
+        let drawn = |cx: &TestAppContext, line: usize| cx.find(&cell_of(2, line, 0)).is_some();
         let lowered = (0..150).filter(|line| drawn(&cx, *line)).count();
         assert_eq!(lowered, 150, "every line of the table is lowered");
     }
@@ -2383,7 +2403,7 @@ mod row_tests {
             cx.notify();
         });
         cx.run_until_parked();
-        let far = crate::doc::field_id(145);
+        let far = crate::hand::field_id(145);
         cx.update(&pages, |view, _, cx| {
             view.open_page.pending_focus = Some(145);
             cx.notify();
@@ -2424,7 +2444,7 @@ mod row_tests {
             let widths = |line: usize| -> Vec<f32> {
                 (0..3)
                     .map(|column| {
-                        let style = cx.style(&format!("pages-cell-6-{line}-{column}-box"));
+                        let style = cx.style(&format!("{}-box", cell_of(3, line, column)));
                         let at = format!("width {width}, line {line}, column {column}");
                         assert_eq!(style.flex_grow, Some(0.), "{at}");
                         assert_eq!(style.flex_shrink, Some(0.), "{at}");
@@ -2472,7 +2492,7 @@ mod row_tests {
             crate::ui::blocks::table_room(view, &design::POINTER, cx)
         }) * rem;
         let width = |cx: &TestAppContext, line: usize, column: usize| {
-            let style = cx.style(&format!("pages-cell-6-{line}-{column}-box"));
+            let style = cx.style(&format!("{}-box", cell_of(2, line, column)));
             view::testing::drawn_px(style.size.width).expect("a cell draws its own width")
         };
         let before = [width(&cx, 0, 0), width(&cx, 0, 1)];
@@ -2543,7 +2563,7 @@ mod row_tests {
             });
             cx.run_until_parked();
             let words = Some(words_in(column).into());
-            for line in ["pages-row-5", "pages-row-6", "pages-row-6-1"] {
+            for line in ["pages-row-5", "pages-row-6", "pages-row-6-10"] {
                 assert_eq!(cx.style(line).size.width, words, "{line} wide {wide}");
             }
         }
@@ -2568,7 +2588,7 @@ mod row_tests {
             cx.notify();
         });
         cx.run_until_parked();
-        let style = cx.style("pages-cell-6-0-1-box");
+        let style = cx.style(&format!("{}-box", cell_of(2, 0, 1)));
         let second = view::testing::drawn_px(style.size.width).expect("a cell draws its own width");
         cx.simulate_focus("pages-table-6-edge-1");
         cx.simulate_key_down("pages-table-6-edge-1", "left");
@@ -2626,28 +2646,37 @@ mod row_tests {
                 source: view::ScrollSource::Touch,
                 ..Default::default()
             };
-            cx.simulate_scroll_wheel("pages-table-6-0", event);
+            cx.simulate_scroll_wheel("pages-table-6-7", event);
             cx.run_until_parked();
         };
-        let takes = |cx: &TestAppContext| {
+        let takes = |cx: &TestAppContext, columns: usize| {
             [0, 1].map(|line| {
+                let line = line_of(columns, line);
                 let line = cx.interactivity(&format!("pages-table-6-{line}"));
                 (line.on_scroll_wheel.is_some(), line.pans)
             })
         };
         for columns in [2, 3, 7] {
             drawn(&mut cx, columns);
-            assert_eq!(takes(&cx), [(false, None); 2], "{columns} columns fit");
+            assert_eq!(
+                takes(&cx, columns),
+                [(false, None); 2],
+                "{columns} columns fit"
+            );
         }
         drawn(&mut cx, 60);
-        assert_eq!(takes(&cx), [(true, Some(Pans::Left)); 2], "at its start");
+        assert_eq!(
+            takes(&cx, 60),
+            [(true, Some(Pans::Left)); 2],
+            "at its start"
+        );
         swiped(&mut cx, -40.);
-        assert_eq!(takes(&cx), [(true, None); 2], "in its middle");
+        assert_eq!(takes(&cx, 60), [(true, None); 2], "in its middle");
         swiped(&mut cx, -40_000.);
-        assert_eq!(takes(&cx), [(true, Some(Pans::Right)); 2], "at its end");
+        assert_eq!(takes(&cx, 60), [(true, Some(Pans::Right)); 2], "at its end");
         swiped(&mut cx, 40_000.);
         assert_eq!(
-            takes(&cx),
+            takes(&cx, 60),
             [(true, Some(Pans::Left)); 2],
             "back at its start"
         );
@@ -2675,7 +2704,7 @@ mod row_tests {
         assert!(cx.find(&editing).is_some());
         let paper = cx.style("pages-paper");
         assert_eq!(paper.padding.right, paper.padding.left);
-        let frame = cx.node("pages-table-6-0").style();
+        let frame = cx.node("pages-table-6-7").style();
         assert!(frame.is_some());
     }
 
@@ -3054,7 +3083,7 @@ mod row_tests {
     }
 
     fn claims_anywhere(cx: &TestAppContext, block: u64, key: Named) -> bool {
-        let Node::Field { claims, .. } = cx.node(&crate::doc::field_id(block)) else {
+        let Node::Field { claims, .. } = cx.node(&crate::hand::field_id(block)) else {
             panic!("block {block} is a field");
         };
         claims.iter().any(|claim| claim.key == Key::Named(key))
@@ -3063,7 +3092,7 @@ mod row_tests {
     #[test]
     fn the_blocks_menu_is_picked_from_the_keyboard_and_its_picked_row_shows_in_either_theme() {
         let (mut cx, pages) = opened_on_two_blocks();
-        let field = crate::doc::field_id(5);
+        let field = crate::hand::field_id(5);
         let words = "the block a menu opens from ";
         cx.simulate_input(&field, words);
         cx.run_until_parked();
@@ -3113,7 +3142,7 @@ mod row_tests {
     #[test]
     fn the_picked_row_stays_drawn_as_the_arrows_go_past_what_the_menu_shows() {
         let (mut cx, _pages) = opened_on_two_blocks();
-        let field = crate::doc::field_id(5);
+        let field = crate::hand::field_id(5);
         cx.simulate_input(&field, "the block a menu opens from ");
         cx.run_until_parked();
         cx.simulate_input(&field, "the block a menu opens from /");
@@ -3136,7 +3165,7 @@ mod row_tests {
     #[test]
     fn escape_shuts_the_menu_and_a_menu_with_nothing_to_pick_leaves_the_arrows_to_the_block() {
         let (mut cx, pages) = opened_on_two_blocks();
-        let field = crate::doc::field_id(6);
+        let field = crate::hand::field_id(6);
         let words = "the block drawn after it ";
         cx.simulate_input(&field, words);
         cx.run_until_parked();
@@ -3280,7 +3309,7 @@ mod row_tests {
             let row = view.doc.as_ref().and_then(|doc| doc.row(6));
             row.map(|row| row.field.text()).unwrap_or_default()
         });
-        cx.simulate_input(&crate::doc::field_id(6), &text);
+        cx.simulate_input(&crate::hand::field_id(6), &text);
         cx.run_until_parked();
         cx.update(&pages, |view, _, cx| {
             view.chain = CHAIN.into();

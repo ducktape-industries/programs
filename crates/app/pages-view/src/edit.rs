@@ -3,6 +3,7 @@
 //! and links.
 use std::collections::BTreeSet;
 
+use pages_contract::text;
 use view::accounts::{Found, Names, Principal};
 use view::methods::{ClipboardRead, ClipboardWrite};
 use view::prelude::*;
@@ -10,9 +11,10 @@ use view::wire::{self, Mark, TextChange, TextMark, TextRange, WidgetCommand};
 
 use crate::block::Kind;
 use crate::columns::Sizing;
-use crate::doc::{Caret, field_id};
+use crate::doc::{Caret, Drawn, Row, taken};
 use crate::find::Place;
 use crate::focus::Focus;
+use crate::hand;
 use crate::inline::Inline;
 use crate::open_page::Picture;
 use crate::pointer::{Pointer, Selection};
@@ -28,7 +30,7 @@ impl Pages {
     ) {
         let answers = (self.doc.as_ref())
             .and_then(|doc| doc.row(id))
-            .is_some_and(|row| row.asked.is_some());
+            .is_some_and(Row::is_answering);
         if !answers & !self.open_page.pointer.across() {
             self.open_page.focus.types_in(id, id);
             self.open_page.selected.clear();
@@ -57,17 +59,21 @@ impl Pages {
 
     pub(crate) fn cell_changed(
         &mut self,
-        id: u64,
-        line: usize,
-        column: usize,
+        table: u64,
+        cell: u64,
+        change: &TextChange,
         cx: &mut Context<Self>,
     ) {
-        let block = self.line_block(Place::Cell(id, line, column));
-        self.open_page.focus.types_in(id, block);
-        let moved = self
-            .doc
-            .as_mut()
-            .is_some_and(|doc| doc.cell_changed(id, line, column));
+        let answers = (self.doc.as_ref())
+            .and_then(|doc| doc.row(table))
+            .is_some_and(|row| row.is_answering_in(cell));
+        if !answers {
+            let line = self.line_block(Place::Cell(table, cell));
+            self.open_page.focus.types_in(table, line);
+        }
+        let Some(doc) = &mut self.doc else { return };
+        let (moved, ask) = doc.cell_changed(table, cell, change);
+        self.open_page.pending.extend(ask);
         if moved {
             self.edited(cx);
         }
@@ -75,9 +81,12 @@ impl Pages {
     }
 
     fn typed(&mut self, id: u64, change: &TextChange) {
-        let caret = change.cursor.start as usize;
+        let Some(row) = self.doc.as_ref().and_then(|doc| doc.row(id)) else {
+            return;
+        };
+        let caret = row.selection().start;
         let composing = change.preedit.is_some();
-        let text = &change.text;
+        let text = &row.block.inline.text;
         if let Some(menu) = &mut self.open_page.menu {
             let still = (menu.row == id) & (caret > menu.from) & (menu.from <= text.len());
             let query_changed = change.edit.is_some();
@@ -96,8 +105,8 @@ impl Pages {
                 .is_some_and(|at| (at == 0) || text[..at].ends_with([' ', '\n']))
         };
         let kind = match inserted {
-            Some("/") if at_word(1) => Some((MenuKind::Blocks, 1)),
-            Some("@") if at_word(1) => Some((MenuKind::People, 1)),
+            Some("/") if (before(1) == inserted) && at_word(1) => Some((MenuKind::Blocks, 1)),
+            Some("@") if (before(1) == inserted) && at_word(1) => Some((MenuKind::People, 1)),
             Some("[") if before(2) == Some("[[") => Some((MenuKind::Pages, 2)),
             _ => None,
         };
@@ -143,7 +152,7 @@ impl Pages {
             .doc
             .as_ref()
             .and_then(|doc| doc.row(id))
-            .map(|row| row.field.selection())
+            .map(Row::selection)
         else {
             return;
         };
@@ -181,7 +190,7 @@ impl Pages {
                 cx.land(ask, move |view, clip, cx| {
                     let Ok(clip) = clip else { return };
                     if view.open_key() == here {
-                        view.pasted(id, selection, clip.text, cx);
+                        view.pasted(id, clip.text, cx);
                     }
                 })
                 .detach();
@@ -240,41 +249,25 @@ impl Pages {
         cx.notify();
     }
 
-    fn pasted(
-        &mut self,
-        id: u64,
-        range: std::ops::Range<usize>,
-        text: String,
-        cx: &mut Context<Self>,
-    ) {
+    fn pasted(&mut self, id: u64, text: String, cx: &mut Context<Self>) {
         let mentioned = pages_contract::markdown::mentioned(&text);
         let names = self.accounts.names();
         let are_known = mentioned.iter().all(|account| names.holds(*account));
         if are_known {
             let names = names.clone();
-            return self.paste(id, range, &text, &names, cx);
+            return self.paste(id, &text, &names, cx);
         }
         let (host, here) = (cx.host(), self.open_key());
         let read = async move { view::accounts::named(&host, mentioned).await };
         cx.land(read, move |view, names, cx| {
-            let open = view.doc.as_ref().filter(|doc| Some(doc.key()) == here);
-            let row = open.and_then(|doc| doc.row(id));
-            let Some(range) = row.map(|row| row.field.selection()) else {
-                return;
-            };
-            view.paste(id, range, &text, &names.unwrap_or_default(), cx)
+            if view.open_key() == here {
+                view.paste(id, &text, &names.unwrap_or_default(), cx);
+            }
         })
         .detach();
     }
 
-    fn paste(
-        &mut self,
-        id: u64,
-        range: std::ops::Range<usize>,
-        text: &str,
-        names: &Names,
-        cx: &mut Context<Self>,
-    ) {
+    fn paste(&mut self, id: u64, text: &str, names: &Names, cx: &mut Context<Self>) {
         let mentioned = pages_contract::markdown::mentioned(text).into_iter();
         let called = |account| {
             let name = names.name(&Principal::Account(account))?;
@@ -282,6 +275,9 @@ impl Pages {
         };
         let names = mentioned.filter_map(called).collect();
         let Some(doc) = &mut self.doc else { return };
+        let Some(range) = doc.row(id).map(Row::selection) else {
+            return;
+        };
         if let Some((caret, commands)) = doc.paste(id, range, text, &names) {
             self.edited(cx);
             self.open_page.focus = Focus::on(Some(caret.row));
@@ -310,8 +306,8 @@ impl Pages {
     fn menu_asked(&self) -> Option<(&Menu, String)> {
         let menu = self.open_page.menu.as_ref()?;
         let row = self.doc.as_ref().and_then(|doc| doc.row(menu.row))?;
-        let text = row.field.text();
-        let caret = row.field.selection().start;
+        let text = &row.block.inline.text;
+        let caret = row.selection().start;
         let skip = match menu.kind {
             MenuKind::Blocks | MenuKind::People => 1,
             MenuKind::Pages => 2,
@@ -326,8 +322,8 @@ impl Pages {
 
     fn embed_asked(&self, menu: &Menu) -> Option<String> {
         let row = self.doc.as_ref().and_then(|doc| doc.row(menu.row))?;
-        let text = row.field.text();
-        let caret = row.field.selection().start;
+        let text = &row.block.inline.text;
+        let caret = row.selection().start;
         let before = text.get(..menu.from.min(caret)).unwrap_or_default();
         let after = text.get(caret..).unwrap_or_default();
         embed_link(&format!("{before}{after}"))
@@ -397,37 +393,27 @@ impl Pages {
         let chain = self.chain.clone();
         let Some(doc) = &mut self.doc else { return };
         let Some(row) = doc.row(menu.row) else { return };
-        let caret = row.field.selection().start.max(menu.from);
-        let mut inline = row.block.inline.clone();
-        let typed = menu.from..caret.min(inline.text.len());
-        let (head, tail) = (
-            inline.slice(0..typed.start),
-            inline.slice(typed.end..inline.text.len()),
-        );
+        let inline = row.block.inline.clone();
+        let end = inline.text.len();
+        let from = menu.from.min(end);
+        let typed = from..row.selection().start.clamp(from, end);
+        let (head, tail) = (inline.slice(0..typed.start), inline.slice(typed.end..end));
         let mut joined = head;
         match choice {
             Choice::SubPage => {
                 joined.append(&tail);
                 let at = typed.start;
                 let row = doc.row_mut(menu.row).expect("the menu's row");
-                row.block.inline = joined;
-                let command = row
-                    .field
-                    .replace(field_id(menu.row), typed.clone(), "", None, at);
-                self.land(Caret { row: menu.row, at }, vec![command], window);
+                let ask = row.hand().put(joined, taken(at, typed.end), Some(at));
+                self.land(Caret { row: menu.row, at }, Vec::from_iter(ask), window);
                 return self.sub_page_from(menu.row, cx);
             }
             Choice::Block(_, _, kind) => {
                 joined.append(&tail);
-                inline = joined;
                 let at = typed.start;
                 let row = doc.row_mut(menu.row).expect("the menu's row");
-                row.block.inline = inline.clone();
-                let commands =
-                    vec![
-                        row.field
-                            .replace(field_id(menu.row), typed.clone(), "", None, at),
-                    ];
+                let ask = row.hand().put(joined, taken(at, typed.end), Some(at));
+                let commands = Vec::from_iter(ask);
                 match kind {
                     Kind::Divider | Kind::Table { .. } | Kind::Image { .. } => {
                         let next = doc.add_after(menu.row, kind);
@@ -488,17 +474,25 @@ impl Pages {
     fn reseed(&mut self, id: u64, inline: Inline, at: usize, window: &mut Window) {
         let Some(doc) = &mut self.doc else { return };
         let Some(row) = doc.row_mut(id) else { return };
-        row.block.inline = inline.clone();
-        let mut field = view::TextField::default();
-        field.reset_with(
-            inline.text.clone(),
-            inline.tokens.clone(),
-            inline.marks.clone(),
-        );
-        let command = field.replace(field_id(id), at..at, "", None, at);
-        row.field = field;
-        row.asked = None;
+        row.reseed(inline);
+        let command = hand::caret(&row.field, id, at);
         self.land(Caret { row: id, at }, vec![command], window);
+    }
+
+    /// What someone else did is on the page: the fields take in its words, an open menu keeps its
+    /// place in them, and the keyboard goes where the words it was in went.
+    pub(crate) fn shows(&mut self, drawn: Drawn) {
+        if let Some(menu) = &mut self.open_page.menu {
+            let edits = drawn.edits.get(&menu.row).map_or(&[][..], Vec::as_slice);
+            let from = menu.from as u32;
+            menu.from = text::carry_range(from, from, edits).0 as usize;
+        }
+        self.open_page.pending.extend(drawn.asks);
+        if let Some(caret) = drawn.lands {
+            let types = self.open_page.focus.caret().is_some();
+            self.open_page.focus = Focus::on(Some(caret.row));
+            self.open_page.pending_focus = types.then_some(caret.row);
+        }
     }
 
     pub(crate) fn turn(&mut self, id: u64, kind: Kind, cx: &mut Context<Self>) {
@@ -723,8 +717,8 @@ impl Pages {
         let Some(row) = self.open_page.focus.row() else {
             return;
         };
-        let caret = (self.doc.as_ref().and_then(|doc| doc.row(row)))
-            .map_or(0, |row| row.field.selection().start);
+        let caret =
+            (self.doc.as_ref().and_then(|doc| doc.row(row))).map_or(0, |row| row.selection().start);
         self.open_page.menu = Some(Menu {
             row,
             kind: MenuKind::TurnInto,
