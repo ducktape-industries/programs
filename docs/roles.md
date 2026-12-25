@@ -419,10 +419,11 @@ the program runs `entry` and fills exactly `roles`. It gives up any role it
 filled that the list leaves out, and a role the list names moves to it from
 the program that filled it. A role name is a name, or a namespace and a name
 (`crosspond/release`), each 1 to 64 of `[a-z0-9_-]`, named once per change.
-A role named `crosspond/<name>` is a protocol role: no change may leave it
-speaking versions (its code's `ducktape.protocols` section) that do not
-begin with those it speaks now, since another network may send in any of
-them (crosspond README, "Protocol roles and carrying blobs"). No scheduled change may leave a role in
+A role named `crosspond/<name>` is a protocol role: only a program whose
+code names a version of that protocol (its `ducktape.protocols` section) can
+be given it. No change may leave a role speaking versions that do not begin
+with those it speaks now, since another network may send in any of them
+(crosspond README, "Protocol roles and carrying blobs"). No scheduled change may leave a role in
 `abi::role::REQUIRED` unfilled, or leave a role naming a program that no
 entry runs at that height. Only the validators' vote publishes with roles,
 and removes or renames a program that fills any role; its holder `Set`s

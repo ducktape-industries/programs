@@ -2,14 +2,14 @@
 //! link and repository, begun by one node, held part by part, told built, and let go when its asker
 //! says so, asks another, or the node that began it ends without it.
 use ::program::{
-    Error, ExecCtx, QueryCtx, Reply as Wanted, code, invalid, not_found, unauthorized, wrong_state,
+    Error, ExecCtx, QueryCtx, Reply as Wanted, invalid, not_found, unauthorized, wrong_state,
 };
 use crosspond_contract::LinkId;
-use forge_sync_protocol::{Code, ForgeSync, PAGE, Ref, RefsPage, RepoIs, asks_whole_packs};
+use forge_sync_protocol::{Code, PAGE, Ref, RefsPage, RepoIs, asks_whole_packs};
 use protocol::Peer;
 
 use super::{
-    exhausted, notice, port, refs_after, repo_of, role, tried_at_crosspond, untold, watched,
+    exhausted, link_is_open, notice, port, refs_after, repo_of, role, tried_at_crosspond, watched,
 };
 use crate::state::{LIVE, NEXT_PACK, OFFERED, OPEN, PACKS};
 use crate::{Pack, Packing};
@@ -67,16 +67,8 @@ pub(crate) fn pack(
             "no node of the network that holds the repository runs forge-sync, which packs the code a mirror takes: the owner of a node there places it with halo's PlaceOn, and Sync starts the mirror again",
         ));
     }
-    let heard = protocol::heard::<ForgeSync>(ctx, peer.link)?;
-    let Some(spoken) = protocol::chosen::<ForgeSync>(&heard) else {
-        return Err(Error::new(
-            code::NOT_YET,
-            format!(
-                "this network has heard no version of forge-sync's protocol over link {} yet, so it could tell no pack: ask again once it has",
-                peer.link
-            ),
-        ));
-    };
+    let heard = protocol::common::<forge_sync_protocol::Op>(ctx, peer.link)?;
+    let spoken = heard.unwrap_or(peer.version);
     let n = NEXT_PACK.get(ctx)?.unwrap_or(1);
     let next = n.checked_add(1).ok_or_else(|| exhausted("pack"))?;
     if let Some(old) = live(ctx, peer.link, &repo)? {
@@ -212,9 +204,7 @@ pub(crate) fn built(ctx: &ExecCtx, n: u64) -> Result<(), Error> {
             parts: parts.clone(),
         },
     };
-    if let Some(why) = untold(ctx, row.link, &told)? {
-        let ended = forge_sync_protocol::Op::Unpackable { ask, why };
-        notice(ctx, row.link, &ended)?;
+    if !link_is_open(ctx, row.link)? {
         return dropped(ctx, &row);
     }
     let offer = crosspond_contract::Op::Offer {

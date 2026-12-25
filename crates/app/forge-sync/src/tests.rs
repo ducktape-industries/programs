@@ -10,7 +10,7 @@ use abi::Roles;
 use abi::role::halo::Placement;
 use crosspond_contract::{Carried, Carrying, Delivery};
 use forge_contract::{Bounds, Received, RefDecided, Repo, Settings};
-use forge_sync_protocol::{Answer, Code, ForgeSyncPeer, PAGE, Ref};
+use forge_sync_protocol::{Answer, Code, PAGE, Ref};
 use identity_contract::mock::HostIdentity;
 use identity_contract::{Kind, Profile};
 use protocol::{Envelope, Peer, Protocol, Version};
@@ -252,7 +252,7 @@ fn host() -> (MockHost, Shared) {
         archived: false,
         closed: false,
         placed: vec![NODE, OTHER_NODE],
-        spoken: forge_sync_protocol::ForgeSync::VERSIONS.to_vec(),
+        spoken: forge_sync_protocol::Op::VERSIONS.to_vec(),
     }));
     let host = MockHost::default();
     host.identity(vec![Profile {
@@ -309,8 +309,8 @@ fn peer() -> Peer {
         link: LINK,
         account: 40,
         here: HERE,
-        version: *forge_sync_protocol::ForgeSync::VERSIONS.last().unwrap(),
-        via: None,
+        version: *forge_sync_protocol::Op::VERSIONS.last().unwrap(),
+        speaks_for_its_network: false,
     }
 }
 
@@ -335,7 +335,7 @@ fn sent(host: &MockHost) -> Sent {
         match emitted.message.target.as_str() {
             CROSSPOND => match decoded(payload).unwrap() {
                 crosspond_contract::Op::Watch { link, port, told } => {
-                    assert_eq!(port, forge_sync_protocol::ForgeSync::ROLE);
+                    assert_eq!(port, forge_sync_protocol::Op::ROLE);
                     assert_eq!(decoded::<Op>(&told).unwrap(), Op::Closed { link });
                     sent.watched.push(link);
                 }
@@ -356,16 +356,20 @@ fn said(op: &crosspond_contract::Op) -> forge_sync_protocol::Op {
     let crosspond_contract::Op::SendAbout { op, port, .. } = op else {
         panic!("{op:?} is no send");
     };
-    assert_eq!(port, forge_sync_protocol::ForgeSync::ROLE);
+    assert_eq!(port, forge_sync_protocol::Op::ROLE);
     let envelope: Envelope = decoded(op).unwrap();
     decoded(&envelope.op).unwrap()
 }
 
 fn answer(host: &MockHost, ask: u64, answer: Answer) {
+    answered(host, ask, Ok(abi::encode(&answer)));
+}
+
+fn answered(host: &MockHost, ask: u64, result: Result<Vec<u8>, abi::Refusal>) {
     let delivery = Delivery {
         to: LINK,
         seq: 1,
-        result: Ok(abi::encode(&answer)),
+        result,
     };
     let op = Op::Answered {
         local: LOCAL.into(),
@@ -480,13 +484,18 @@ fn landing(host: &MockHost) {
 fn told_parts(host: &MockHost, ask: u64, blobs: &[BlobId]) -> Result<(), Error> {
     let parts = blobs.iter().map(|blob| code_of(*blob)).collect();
     host.attempt(|| {
-        <ForgeSync as ForgeSyncPeer>::parts(&host.exec(delivered()), &peer(), ask, parts)
+        <ForgeSync as forge_sync_protocol::ForgeSync>::parts(
+            &host.exec(delivered()),
+            &peer(),
+            ask,
+            parts,
+        )
     })
 }
 
 fn told_unpackable(host: &MockHost, ask: u64) {
     host.attempt(|| {
-        <ForgeSync as ForgeSyncPeer>::unpackable(
+        <ForgeSync as forge_sync_protocol::ForgeSync>::unpackable(
             &host.exec(delivered()),
             &peer(),
             ask,
@@ -571,10 +580,14 @@ fn gives_up_stages(op: &forge_contract::Op) -> bool {
 }
 
 fn ask_pack(host: &MockHost, repo: &str, ask: u64) -> Result<u64, Error> {
+    ask_pack_as(host, &peer(), repo, ask)
+}
+
+fn ask_pack_as(host: &MockHost, asker: &Peer, repo: &str, ask: u64) -> Result<u64, Error> {
     host.attempt(|| {
-        <ForgeSync as ForgeSyncPeer>::pack(
+        <ForgeSync as forge_sync_protocol::ForgeSync>::pack(
             &host.exec(delivered()),
-            &peer(),
+            asker,
             repo.into(),
             vec![oid('a')],
             Vec::new(),
@@ -585,7 +598,12 @@ fn ask_pack(host: &MockHost, repo: &str, ask: u64) -> Result<u64, Error> {
 
 fn let_go(host: &MockHost, repo: &str, ask: u64) {
     host.attempt(|| {
-        <ForgeSync as ForgeSyncPeer>::let_go(&host.exec(delivered()), &peer(), repo.into(), ask)
+        <ForgeSync as forge_sync_protocol::ForgeSync>::let_go(
+            &host.exec(delivered()),
+            &peer(),
+            repo.into(),
+            ask,
+        )
     })
     .unwrap();
 }
@@ -701,11 +719,20 @@ fn a_repository_forge_refuses_to_make_fails_the_sync_and_the_next_one_tries_agai
 }
 
 #[test]
-fn a_network_that_speaks_only_the_first_version_is_not_mirrored_yet() {
-    let (host, world) = host();
-    world.borrow_mut().spoken.truncate(1);
-    let refused = run(&host, signed(HOLDER), mirror_op()).unwrap_err();
-    assert_eq!(refused.code, code::NOT_YET);
+fn a_network_is_asked_whatever_it_is_heard_to_speak_and_what_it_refuses_fails_the_sync() {
+    let versions = forge_sync_protocol::Op::VERSIONS;
+    for spoken in [&versions[..0], &versions[..1]] {
+        let (host, world) = host();
+        world.borrow_mut().spoken = spoken.to_vec();
+        run(&host, signed(HOLDER), mirror_op()).unwrap();
+        let asked = sent(&host).crosspond;
+        let repo = forge_sync_protocol::Op::Repo { repo: REPO.into() };
+        assert_eq!(said(&asked[0].1), repo);
+        let why = "no program fills the crosspond/forge-sync role on this network";
+        let refusal = abi::Refusal::new(code::UNSUPPORTED, why);
+        answered(&host, 1, Err(refusal));
+        failed_for(&host, why);
+    }
 }
 
 #[test]
@@ -1112,7 +1139,7 @@ fn a_mirror_over_a_closed_link_still_ends_and_says_nothing_there() {
 
 #[test]
 fn a_mirror_is_moved_or_ended_whatever_the_network_it_leaves_still_speaks() {
-    let versions = forge_sync_protocol::ForgeSync::VERSIONS;
+    let versions = forge_sync_protocol::Op::VERSIONS;
     for spoken in [&versions[..0], &versions[..1]] {
         for is_fetching in [false, true] {
             let (host, world) = host();
@@ -1127,11 +1154,19 @@ fn a_mirror_is_moved_or_ended_whatever_the_network_it_leaves_still_speaks() {
             };
             run(&host, signed(HOLDER), end).unwrap();
             let left = sent(&host).crosspond;
-            let cancels = left
+            let [cancels @ .., (_, last)] = left.as_slice() else {
+                panic!("the pack is let go");
+            };
+            let let_go = forge_sync_protocol::Op::LetGo {
+                repo: REPO.into(),
+                ask: 3,
+            };
+            assert_eq!(said(last), let_go);
+            let cancelled = cancels
                 .iter()
                 .all(|(_, op)| matches!(op, crosspond_contract::Op::Cancel { request: 77 }));
-            assert!(cancels, "{left:?}");
-            assert_eq!(left.len(), usize::from(is_fetching));
+            assert!(cancelled, "{left:?}");
+            assert_eq!(cancels.len(), usize::from(is_fetching));
         }
     }
 }
@@ -1199,7 +1234,7 @@ fn a_page_past_its_bound_or_out_of_name_order_fails_the_sync_and_a_pack_past_a_p
     failed_for(&host, "in name order");
     let past = (0..=PAGE).map(|at| format!("{at:040x}")).collect();
     let refused = host.attempt(|| {
-        <ForgeSync as ForgeSyncPeer>::pack(
+        <ForgeSync as forge_sync_protocol::ForgeSync>::pack(
             &host.exec(delivered()),
             &peer(),
             REPO.into(),
@@ -1245,7 +1280,7 @@ fn a_pack_is_held_part_by_part_by_the_node_that_began_it_and_told_once_built() {
         panic!("{told:?}");
     };
     assert_eq!(*link, LINK);
-    assert_eq!(port, forge_sync_protocol::ForgeSync::ROLE);
+    assert_eq!(port, forge_sync_protocol::Op::ROLE);
     assert_eq!(*blobs, vec![(FIRST, LEN), (SECOND, LEN)]);
     assert_eq!(
         said(&told[1].1),
@@ -1350,28 +1385,20 @@ fn a_pack_no_node_can_build_is_refused_and_one_built_for_a_closed_link_is_droppe
 }
 
 #[test]
-fn a_pack_its_asker_cannot_be_told_is_refused_at_first_and_let_go_once_built() {
+fn an_asker_heard_in_no_version_is_told_its_pack_as_the_version_it_wrote_in_has_it() {
     let (host, world) = host();
-    let versions = std::mem::take(&mut world.borrow_mut().spoken);
-    let refused = ask_pack(&host, REPO, 5).unwrap_err();
-    assert_eq!(refused.code, code::NOT_YET);
-    world.borrow_mut().spoken = versions;
-    let n = ask_pack(&host, REPO, 5).unwrap();
-    world.borrow_mut().spoken.truncate(1);
-    build(&host, n, &[FIRST, SECOND]);
-    let told = sent(&host).crosspond;
-    assert!(matches!(
-        said(&told[0].1),
-        forge_sync_protocol::Op::Unpackable { ask: 5, .. }
-    ));
-    assert_eq!(told.len(), 1, "nothing is offered");
-    assert_eq!(pack_row(&host, n), None);
-    let n = ask_pack(&host, REPO, 6).unwrap();
-    run(&host, by_node(NODE), Op::Begin { n }).unwrap();
     world.borrow_mut().spoken.clear();
-    let why = "gone".to_owned();
-    run(&host, by_node(NODE), Op::Unpackable { n, why }).unwrap();
-    assert_eq!(pack_row(&host, n), None);
+    let versions = forge_sync_protocol::Op::VERSIONS;
+    for (version, whole) in [(versions[0], true), (versions[1], false)] {
+        let asker = Peer { version, ..peer() };
+        let n = ask_pack_as(&host, &asker, REPO, 5).unwrap();
+        assert_eq!(pack_row(&host, n).unwrap().whole, whole);
+        build(&host, n, &[FIRST]);
+        let told = sent(&host).crosspond;
+        let pack = said(&told.last().unwrap().1);
+        let as_one = matches!(pack, forge_sync_protocol::Op::Packed { ask: 5, .. });
+        assert_eq!(as_one, whole, "{pack:?}");
+    }
 }
 
 #[test]
@@ -1379,7 +1406,11 @@ fn a_repository_is_told_by_its_hash_and_head() {
     let (host, _) = host();
     let told = host
         .attempt(|| {
-            <ForgeSync as ForgeSyncPeer>::repo(&host.exec(delivered()), &peer(), REPO.into())
+            <ForgeSync as forge_sync_protocol::ForgeSync>::repo(
+                &host.exec(delivered()),
+                &peer(),
+                REPO.into(),
+            )
         })
         .unwrap();
     assert_eq!((told.hash, told.head.as_str()), (HashKind::Sha1, MAIN));
@@ -1390,7 +1421,7 @@ fn refs_answer_forges_refs_a_page_at_a_time_after_a_ref_name() {
     let (host, _) = host();
     let page = |after: Option<&str>, limit| {
         host.attempt(|| {
-            <ForgeSync as ForgeSyncPeer>::refs(
+            <ForgeSync as forge_sync_protocol::ForgeSync>::refs(
                 &host.exec(delivered()),
                 &peer(),
                 LOCAL.into(),

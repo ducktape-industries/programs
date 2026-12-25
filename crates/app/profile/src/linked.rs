@@ -11,7 +11,7 @@ use protocol::{Peer, Protocol};
 use crate::state::{ENTRIES, LINKED, LOGO_REVISION, TOLD};
 use crate::{BlobId, Bytes, Carried, Delivery, LOGO, LinkId, LinkedLogo, Op, Picture, Value};
 
-const PORT: &str = <profile_protocol::Profile as Protocol>::ROLE;
+const PORT: &str = <profile_protocol::Op as Protocol>::ROLE;
 
 /// A logo as it is told: its revision and the picture, none for none.
 struct Logo {
@@ -58,22 +58,21 @@ pub(crate) fn logo_changed(ctx: &ExecCtx) -> Result<(), Error> {
 
 pub(crate) fn exchange(ctx: &ExecCtx, after: Option<LinkId>) -> Result<Vec<LinkId>, Error> {
     let (links, next) = links(ctx, after)?;
-    let mut unheard = Vec::new();
+    let mut unconfirmed = Vec::new();
     for link in links {
         if !tell(ctx, link)? {
-            unheard.push(link);
+            unconfirmed.push(link);
         }
         ask_again(ctx, link)?;
     }
     if next.is_some() {
         book(ctx, &Op::Exchange { after: next })?;
     }
-    Ok(unheard)
+    Ok(unconfirmed)
 }
 
 pub(crate) fn told(ctx: &ExecCtx, peer: &Peer, theirs: Shown) -> Result<Shown, Error> {
-    let from_their_profile = peer.via.as_deref() == Some(PORT);
-    if !from_their_profile {
+    if !peer.speaks_for_its_network {
         return Err(unauthorized(format!(
             "link {} tells its profile only through the program filling {PORT} there, not by a plain Send from its account {}",
             peer.link, peer.account
@@ -186,13 +185,17 @@ fn links(ctx: &QueryCtx, after: Option<LinkId>) -> Result<(Vec<LinkId>, Option<L
     }
 }
 
-fn open(ctx: &QueryCtx, link: LinkId) -> Result<bool, Error> {
+fn link_of(ctx: &QueryCtx, link: LinkId) -> Result<Option<crosspond_contract::Link>, Error> {
     use crosspond_contract::{Query, Reply};
     let crosspond = crosspond(ctx)?;
     match ctx.query::<Query, Reply>(&crosspond, &Query::Link { link })? {
-        Reply::Link(row) => Ok(row.is_some_and(|row| !row.closed)),
+        Reply::Link(row) => Ok(row),
         other => Err(unexpected_reply(&crosspond, "Link", &other)),
     }
+}
+
+fn open(ctx: &QueryCtx, link: LinkId) -> Result<bool, Error> {
+    Ok(link_of(ctx, link)?.is_some_and(|row| !row.closed))
 }
 
 fn shown_here(ctx: &QueryCtx) -> Result<Logo, Error> {
@@ -232,12 +235,12 @@ fn tell(ctx: &ExecCtx, link: LinkId) -> Result<bool, Error> {
     if has_it {
         return Ok(true);
     }
-    let op = profile_protocol::Op::Entry(ours.entry());
-    let unheard = protocol::untold::<profile_protocol::Profile>(ctx, link, &op)?.is_some();
-    if unheard {
+    let confirmed = link_of(ctx, link)?.is_some_and(|row| row.peer.is_some());
+    if !confirmed {
         return Ok(false);
     }
     offer(ctx, link, &ours, false)?;
+    let op = profile_protocol::Op::Entry(ours.entry());
     let account = own_account(ctx)?;
     let answered = answered_told(link, ours.revision);
     profile_protocol::send(ctx, link, &op, account, Some(answered))?;

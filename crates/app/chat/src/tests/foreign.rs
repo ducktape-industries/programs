@@ -10,8 +10,10 @@ use ::program::{
 use conversations::{Address, Block, Mark, MsgRow, Resource};
 use crosspond_contract::{self as role, LinkId};
 use identity_contract::{FOREIGN, Kind, Profile};
+use messaging_protocol::{Named, Op as Wire};
+use protocol::{Delivered, Envelope, Protocol as _};
 
-use crate::{Op, PageRequest, Peer, PeerMessage, PeerWrite, PostPolicy, Principal, Query, Reply};
+use crate::{Op, PageRequest, Peer, PostPolicy, Principal, Query, Reply};
 
 const ADA: &[u8] = &[0xad; 32];
 const BO: &[u8] = &[0xb0; 32];
@@ -196,9 +198,17 @@ fn chain() -> Afar {
 }
 
 impl Afar {
-    fn from(&self, account: AccountNumber, op: &Op) -> Result<Vec<u8>, Error> {
+    fn from(&self, account: AccountNumber, op: &Wire) -> Result<Vec<u8>, Error> {
+        let envelope = Envelope {
+            version: *Wire::VERSIONS.last().expect("messaging has a version"),
+            op: abi::encode(op),
+        };
+        let delivered = Delivered {
+            via: Some(Wire::ROLE.to_owned()),
+            op: abi::encode(&envelope),
+        };
         self.chain
-            .submit_acting("crosspond", account, crate::PROGRAM, op)
+            .submit_acting("crosspond", account, crate::PROGRAM, &delivered)
     }
 }
 
@@ -229,29 +239,24 @@ fn post(
     chain.submit(signed(key), conversations::PROGRAM, &op)
 }
 
-fn from_there(channel: &str, write: PeerWrite) -> Op {
-    Op::FromPeer {
-        channel_id: channel.into(),
-        write,
+fn peer_post(room: &str, id: &str, text: &str) -> Wire {
+    Wire::Post {
+        room: room.into(),
+        message_id: id.into(),
+        thread: None,
+        blocks: conversations::parse_message(text),
+        files: Vec::new(),
     }
 }
 
-fn peer_post(channel: &str, id: &str, text: &str) -> Op {
-    let write = PeerWrite::Post {
-        message_id: id.into(),
-        blocks: conversations::parse_message(text),
-        thread: None,
-    };
-    from_there(channel, write)
-}
-
-fn peer_edit(message: PeerMessage, text: &str) -> Op {
-    let write = PeerWrite::Edit {
+fn peer_edit(message: Named, text: &str) -> Wire {
+    Wire::Edit {
+        room: "general".into(),
         message,
         blocks: conversations::parse_message(text),
         base_rev: None,
-    };
-    from_there("general", write)
+        files: Vec::new(),
+    }
 }
 
 fn there(id: &str) -> String {
@@ -301,15 +306,15 @@ fn a_foreign_user_posts_in_an_open_room_and_in_a_members_only_room_once_its_owne
     };
     let by_bo = chain.submit(signed(BO), crate::PROGRAM, &seat);
     assert_eq!(code_of(by_bo), code::UNAUTHORIZED);
-    let by_their_own = afar.from(afar.chief, &seat);
+    let by_their_own = chain.submit_acting(crate::PROGRAM, afar.chief, crate::PROGRAM, &seat);
     assert_eq!(code_of(by_their_own), code::UNAUTHORIZED);
+    let over_the_link = chain.submit_acting("crosspond", afar.chief, crate::PROGRAM, &seat);
+    assert_eq!(code_of(over_the_link), code::INVALID_INPUT);
     chain.submit(signed(ADA), crate::PROGRAM, &seat).unwrap();
     afar.from(afar.chief, &council).unwrap();
     assert_eq!(by_id(chain, &there("c2")).author, chief);
     let still_out = afar.from(afar.dev, &peer_post("council", "d1", "me too"));
     assert_eq!(code_of(still_out), code::UNAUTHORIZED);
-    let as_another = chain.submit_acting(crate::PROGRAM, afar.chief, crate::PROGRAM, &council);
-    assert_eq!(code_of(as_another), code::UNAUTHORIZED);
     let members = Query::Members {
         channel_id: "council".into(),
         page: PageRequest::every(),
@@ -328,11 +333,11 @@ fn a_foreign_author_edits_their_own_post_and_no_one_elses() {
     afar.from(afar.chief, &peer_post("general", "c1", "hello"))
         .unwrap();
     post(chain, BO, "general", "b1", "hi").unwrap();
-    let theirs = || PeerMessage::There("c1".into());
+    let theirs = || Named::There("c1".into());
     afar.from(afar.chief, &peer_edit(theirs(), "hello, edited"))
         .unwrap();
     assert_eq!(by_id(chain, &there("c1")).text, "hello, edited");
-    let bos = PeerMessage::Here("b1".into());
+    let bos = Named::Here("b1".into());
     let others = afar.from(afar.chief, &peer_edit(bos, "mine now"));
     assert_eq!(code_of(others), code::UNAUTHORIZED);
     let namesake = afar.from(afar.dev, &peer_edit(theirs(), "mine now"));

@@ -319,10 +319,6 @@ fn offer_and_tell(
     account: AccountNumber,
 ) -> Result<(), Error> {
     let told = release_protocol::Op::Released(published.released.clone());
-    let unread_there = protocol::untold::<release_protocol::Release>(ctx, link, &told)?;
-    if let Some(unread) = unread_there {
-        return keep_answer(ctx, link, &published.released, Err(unread.message));
-    }
     let crosspond = crosspond(ctx)?;
     let offered = published
         .released
@@ -333,7 +329,7 @@ fn offer_and_tell(
         .collect();
     let offer = crosspond_contract::Op::Offer {
         link,
-        port: <release_protocol::Release as protocol::Protocol>::ROLE.to_owned(),
+        port: <release_protocol::Op as protocol::Protocol>::ROLE.to_owned(),
         blobs: offered,
     };
     ctx.emit(crosspond.clone(), &offer, Wanted::None);
@@ -413,7 +409,7 @@ fn withdraw_replaced(
     }
     let withdraw = crosspond_contract::Op::Withdraw {
         link,
-        port: <release_protocol::Release as protocol::Protocol>::ROLE.to_owned(),
+        port: <release_protocol::Op as protocol::Protocol>::ROLE.to_owned(),
         blobs: gone,
     };
     ctx.emit(crosspond(ctx)?, &withdraw, Wanted::None);
@@ -487,10 +483,10 @@ pub(crate) fn catch_up(ctx: &ExecCtx, channel: String, link: LinkId) -> Result<(
 }
 
 fn from_their_release(peer: &Peer, what: &str) -> Result<(), Error> {
-    let role = <release_protocol::Release as protocol::Protocol>::ROLE;
-    if peer.via.as_deref() == Some(role) {
+    if peer.speaks_for_its_network {
         return Ok(());
     }
+    let role = <release_protocol::Op as protocol::Protocol>::ROLE;
     Err(unauthorized(format!(
         "link {} {what} only through the program filling {role} there, not by a plain Send from its account {}",
         peer.link, peer.account
@@ -500,16 +496,6 @@ fn from_their_release(peer: &Peer, what: &str) -> Result<(), Error> {
 pub(crate) fn followed(ctx: &ExecCtx, peer: &Peer, channel: String) -> Result<(), Error> {
     from_their_release(peer, "follows a channel here")?;
     channel_name(&channel)?;
-    let heard = protocol::heard::<release_protocol::Release>(ctx, peer.link)?;
-    if protocol::chosen::<release_protocol::Release>(&heard).is_none() {
-        return Err(Error::new(
-            code::NOT_YET,
-            format!(
-                "this network has heard no version of the release protocol link {} speaks yet, so it could tell it nothing",
-                peer.link
-            ),
-        ));
-    }
     SUBSCRIBERS.insert(ctx, &(channel.clone(), peer.link));
     CAUGHT_UP_TO.put(ctx, &(channel.clone(), peer.link), &None);
     catch_up(ctx, channel, peer.link)
@@ -980,7 +966,7 @@ fn request_bytes(ctx: &ExecCtx, arrived: &mut Arrival) -> Result<(), Error> {
     for fetch in arrived.fetches.iter().filter(|fetch| !fetch.held) {
         let request = crosspond_contract::Op::Request {
             link: arrived.link,
-            port: <release_protocol::Release as protocol::Protocol>::ROLE.to_owned(),
+            port: <release_protocol::Op as protocol::Protocol>::ROLE.to_owned(),
             blob: fetch.code.blob,
             len: fetch.code.len,
             told: Some(carried_told(arrived.n)),
@@ -2162,8 +2148,7 @@ pub(crate) fn followable(
     };
     let mut takes_follows = Vec::with_capacity(links.len());
     for link in links {
-        let heard = protocol::heard::<release_protocol::Release>(ctx, link)?;
-        let speaks = protocol::chosen::<release_protocol::Release>(&heard).is_some();
+        let speaks = protocol::common::<release_protocol::Op>(ctx, link)?.is_some();
         if speaks {
             takes_follows.push(link);
         }

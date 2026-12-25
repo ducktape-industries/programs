@@ -4,11 +4,7 @@ use ::program::requires::Requires;
 use std::collections::BTreeMap;
 
 use ::program::crosspond::Entry;
-use ::program::{
-    AccountNumber, Error, ExecCtx, MessageId, Need, Outcome, Program, QueryCtx, invalid,
-};
-use messaging_protocol::Messaging;
-use protocol::{Envelope, Protocol};
+use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx, code, invalid};
 
 use crate::delivery::Sent;
 use crate::newcomers::NEWCOMERS_ROOM;
@@ -22,10 +18,6 @@ use crate::state::{MEMBERS, SEAT_COUNTS};
 use crate::{Op, Query, Reply};
 
 pub struct Chat;
-
-fn recorded() -> ::program::crosspond::Records {
-    vec![protocol::recorded::<Messaging>()]
-}
 
 impl Program for Chat {
     const NAME: &'static str = crate::PROGRAM;
@@ -43,15 +35,7 @@ impl Program for Chat {
     const TABLES: &'static [::program::schema::Table] = crate::state::TABLES;
     const WALKS: &'static [&'static str] =
         &moves::names::<{ crate::upgrade::MOVES.len() }>(crate::upgrade::MOVES);
-    const CROSSPOND: Option<Entry> = Some(Entry {
-        speaks: &[(
-            <Messaging as Protocol>::ROLE,
-            <Messaging as Protocol>::VERSIONS,
-        )],
-        records: recorded,
-        run: delivered,
-        needs: judged,
-    });
+    const CROSSPOND: Option<Entry> = Some(protocol::entry!(Chat: messaging_protocol));
 
     fn init(ctx: &ExecCtx, _params: &[u8]) -> Result<(), Error> {
         crate::discussed::register(ctx)?;
@@ -117,10 +101,10 @@ impl Program for Chat {
                 post_policy,
             } => crate::ops::set_post_policy(ctx, &channel_id, post_policy),
             Op::Link { channel_id, peer } => crate::linked::link(ctx, &sender, &channel_id, peer),
-            Op::FromPeer { channel_id, write } => {
-                let speaker = crate::linked::Speaker::OneAccount;
-                crate::linked::from_peer(ctx, &sender, speaker, channel_id, write, Vec::new())
-            }
+            Op::FromPeer { .. } => Err(Error::new(
+                code::UNSUPPORTED,
+                "FromPeer is taken no more: a linked network writes here in crosspond/messaging",
+            )),
             Op::Delivered {
                 channel_id,
                 message_id,
@@ -221,28 +205,6 @@ impl Program for Chat {
             query => answer(ctx, &Reader::of(ctx), query),
         }
     }
-}
-
-fn delivered(ctx: &ExecCtx, from: AccountNumber, bytes: &[u8]) -> Result<(), Error> {
-    match spoken(bytes) {
-        Some((via, envelope)) => protocol::take::<Chat, Messaging>(ctx, from, via, envelope),
-        None => Chat::execute(ctx, decoded(bytes)?),
-    }
-}
-
-fn judged(ctx: &QueryCtx, from: AccountNumber, bytes: &[u8]) -> Result<Vec<Need>, Error> {
-    match spoken(bytes) {
-        Some((via, envelope)) => protocol::judge::<Chat, Messaging>(ctx, from, via, envelope),
-        None => crate::gate::needs(ctx, &decoded(bytes)?),
-    }
-}
-
-fn spoken(bytes: &[u8]) -> Option<(Option<String>, Envelope)> {
-    (protocol::opened(bytes).ok()).filter(|(_, envelope)| protocol::speaks::<Messaging>(envelope))
-}
-
-fn decoded(bytes: &[u8]) -> Result<Op, Error> {
-    abi::decode(bytes).map_err(::program::kernel::error_from)
 }
 
 fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error> {

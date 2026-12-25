@@ -1,14 +1,15 @@
-use std::sync::OnceLock;
-
 use borsh::schema::{BorshSchemaContainer, Definition};
-use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+use crosspond_contract::{Query, Reply};
 use identity_contract::mock::HostIdentity;
 use identity_contract::{Kind, Profile};
-use program::{AccountNumber, Env, Error, ExecCtx, MockHost, code};
+use program::{
+    AccountNumber, Cause, Env, Error, ExecCtx, MessageId, MockHost, Program, QueryCtx, code,
+};
 
 use crate::{
-    Entry, Peer, Protocol, Speaks, Version, baseline, chosen, from_baseline, record, version_of,
+    Entry, Peer, Protocol, Version, baseline, common, enveloped, from_baseline, record, version_of,
 };
+use echo::{Answer, Echo, Op};
 
 mod first {
     use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
@@ -24,16 +25,53 @@ mod first {
     }
 }
 
-#[derive(Debug, PartialEq, BorshSerialize, BorshDeserialize, BorshSchema)]
-enum Op {
-    Ping(u8),
-    Shout(String),
-}
+mod echo {
+    use std::sync::OnceLock;
 
-#[derive(Debug, PartialEq, BorshSerialize, BorshDeserialize, BorshSchema)]
-enum Answer {
-    Done(u8),
-    Said(String),
+    use borsh::schema::BorshSchemaContainer;
+    use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+    use program::{Error, ExecCtx};
+
+    use super::{FIRST, SECOND, first, leaked};
+    use crate::{Peer, Protocol, Version, record};
+
+    #[derive(Debug, PartialEq, BorshSerialize, BorshDeserialize, BorshSchema)]
+    pub enum Op {
+        Ping(u8),
+        Shout(String),
+    }
+
+    #[derive(Debug, PartialEq, BorshSerialize, BorshDeserialize, BorshSchema)]
+    pub enum Answer {
+        Done(u8),
+        Said(String),
+    }
+
+    impl Protocol for Op {
+        const ROLE: &'static str = "crosspond/echo";
+        const VERSIONS: &'static [Version] = &[FIRST, SECOND];
+        type Answer = Answer;
+
+        fn records() -> &'static [&'static [u8]] {
+            static RECORDS: OnceLock<Vec<&'static [u8]>> = OnceLock::new();
+            RECORDS.get_or_init(|| {
+                let first = BorshSchemaContainer::for_type::<(first::Op, first::Answer)>();
+                vec![leaked(&first), leaked(&record::<Op>())]
+            })
+        }
+    }
+
+    pub trait Echo {
+        fn ping(ctx: &ExecCtx, peer: &Peer, n: u8) -> Result<Answer, Error>;
+        fn shout(ctx: &ExecCtx, peer: &Peer, text: String) -> Result<String, Error>;
+    }
+
+    pub fn take<M: Echo>(ctx: &ExecCtx, peer: &Peer, op: Op) -> Result<Answer, Error> {
+        match op {
+            Op::Ping(n) => M::ping(ctx, peer, n),
+            Op::Shout(text) => M::shout(ctx, peer, text).map(Answer::Said),
+        }
+    }
 }
 
 const FIRST: Version = [1; 32];
@@ -42,45 +80,37 @@ const HERE: AccountNumber = abi::FOREIGN | 4;
 const LINK: u64 = 3;
 const THEIRS: AccountNumber = 40;
 
-struct Echo;
-
 fn leaked(schema: &BorshSchemaContainer) -> &'static [u8] {
     Box::leak(baseline(schema).unwrap().into_boxed_slice())
 }
 
-impl Protocol for Echo {
-    const ROLE: &'static str = "crosspond/echo";
-    const VERSIONS: &'static [Version] = &[FIRST, SECOND];
-    type Op = Op;
-    type Answer = Answer;
+const FROM_ITS_ROLE: u64 = 5;
+const FROM_ONE_OF_ITS_ACCOUNTS: u64 = 6;
 
-    fn records() -> &'static [&'static [u8]] {
-        static RECORDS: OnceLock<Vec<&'static [u8]>> = OnceLock::new();
-        RECORDS.get_or_init(|| {
-            let first = BorshSchemaContainer::for_type::<(first::Op, first::Answer)>();
-            vec![leaked(&first), leaked(&record::<Echo>())]
-        })
+fn said_by(speaks_for_its_network: bool) -> String {
+    match speaks_for_its_network {
+        true => "its network".to_owned(),
+        false => "one of its accounts".to_owned(),
     }
 }
 
 struct Speaker;
 
-impl Speaks<Echo> for Speaker {
-    fn take(_: &ExecCtx, peer: &Peer, op: Op) -> Result<Answer, Error> {
+impl Echo for Speaker {
+    fn ping(_: &ExecCtx, peer: &Peer, n: u8) -> Result<Answer, Error> {
         assert_eq!((peer.link, peer.account, peer.here), (LINK, THEIRS, HERE));
-        match op {
-            Op::Ping(0) => Ok(Answer::Said(
-                peer.via
-                    .clone()
-                    .unwrap_or_else(|| "a plain send".to_owned()),
-            )),
-            Op::Ping(n) => Ok(Answer::Done(n.wrapping_add(peer.version[0]))),
-            Op::Shout(text) => Ok(Answer::Said(text)),
+        match n {
+            0 => Ok(Answer::Said(said_by(peer.speaks_for_its_network))),
+            n => Ok(Answer::Done(n.wrapping_add(peer.version[0]))),
         }
+    }
+
+    fn shout(_: &ExecCtx, _: &Peer, text: String) -> Result<String, Error> {
+        Ok(text)
     }
 }
 
-const ENTRY: Entry = crate::entry!(Speaker: Echo);
+const ENTRY: Entry = crate::entry!(Speaker: echo);
 
 fn host(kind: Kind) -> MockHost {
     let host = MockHost::default();
@@ -89,7 +119,19 @@ fn host(kind: Kind) -> MockHost {
         name: "them".to_owned(),
         kind,
     }]);
+    host.sibling::<Crosspond>("crosspond", &MockHost::default());
     host
+}
+
+fn handing(message: u64) -> Env {
+    Env {
+        roles: MockHost::roles_with(abi::role::CROSSPOND, "crosspond"),
+        cause: Cause::Message(MessageId {
+            program: "crosspond".to_owned(),
+            seq: message,
+        }),
+        ..MockHost::env("echo")
+    }
 }
 
 fn foreign() -> MockHost {
@@ -100,25 +142,19 @@ fn foreign() -> MockHost {
 }
 
 fn delivered(host: &MockHost, version: Version, op: &Op) -> Result<Answer, Error> {
-    delivered_via(host, Some(Echo::ROLE.to_owned()), version, op)
+    delivered_as(host, FROM_ITS_ROLE, version, op)
 }
 
-fn delivered_via(
-    host: &MockHost,
-    via: Option<String>,
-    version: Version,
-    op: &Op,
-) -> Result<Answer, Error> {
+fn delivered_as(host: &MockHost, message: u64, version: Version, op: &Op) -> Result<Answer, Error> {
     let envelope = crate::Envelope {
         version,
         op: abi::encode(op),
     };
     let delivered = crate::Delivered {
-        via,
+        via: Some(Op::ROLE.to_owned()),
         op: abi::encode(&envelope),
     };
-    let env: Env = MockHost::env("echo");
-    (ENTRY.run)(&host.exec(env), HERE, &abi::encode(&delivered))?;
+    (ENTRY.run)(&host.exec(handing(message)), HERE, &abi::encode(&delivered))?;
     Ok(abi::decode(&host.take_output()).unwrap())
 }
 
@@ -140,12 +176,11 @@ fn a_delivery_a_later_crosspond_wrote_a_field_after_still_runs() {
     });
     envelope.extend_from_slice(&abi::encode(&1u64));
     let mut handed = abi::encode(&crate::Delivered {
-        via: Some(Echo::ROLE.to_owned()),
+        via: Some(Op::ROLE.to_owned()),
         op: envelope,
     });
     handed.extend_from_slice(&abi::encode(&2u64));
-    let env: Env = MockHost::env("echo");
-    (ENTRY.run)(&host.exec(env), HERE, &handed).unwrap();
+    (ENTRY.run)(&host.exec(handing(FROM_ITS_ROLE)), HERE, &handed).unwrap();
     assert_eq!(
         abi::decode::<Answer>(&host.take_output()).unwrap(),
         Answer::Done(9)
@@ -167,13 +202,16 @@ fn an_answer_outside_its_version_is_refused() {
     assert_eq!(refused.code, code::INVALID_INPUT);
     assert!(host.take_output().is_empty());
     let said = delivered(&host, SECOND, &Op::Ping(0));
-    assert_eq!(said, Ok(Answer::Said(Echo::ROLE.to_owned())));
+    assert_eq!(said, Ok(Answer::Said(said_by(true))));
 }
 
 #[test]
-fn a_version_no_protocol_of_the_entry_speaks_is_unheard() {
+fn a_version_no_protocol_of_the_entry_speaks_is_refused_naming_those_it_does() {
     let refused = delivered(&foreign(), [9; 32], &Op::Ping(7)).unwrap_err();
     assert_eq!(refused.code, code::UNSUPPORTED);
+    let spoken = [FIRST, SECOND].map(|version| abi::hex(version.as_slice()));
+    let speaks = format!("it speaks {} in {}", Op::ROLE, spoken.join(", "));
+    assert!(refused.message.ends_with(&speaks), "{refused:?}");
 }
 
 #[test]
@@ -184,23 +222,81 @@ fn an_account_of_this_network_is_no_peer() {
 
 #[test]
 fn the_entry_names_each_version_its_protocols_speak() {
-    assert_eq!(ENTRY.speaks, &[(Echo::ROLE, Echo::VERSIONS)]);
+    assert_eq!(ENTRY.speaks, &[(Op::ROLE, Op::VERSIONS)]);
+}
+
+struct Crosspond;
+
+impl Program for Crosspond {
+    const NAME: &'static str = "crosspond";
+    type Op = ();
+    type Query = Query;
+    type Reply = Reply;
+
+    fn query(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
+        match query {
+            Query::Heard { link: LINK, role } if role == Op::ROLE => {
+                Ok(Reply::Spoken(ctx.record("heard")?.flatten()))
+            }
+            Query::Delegated { message, port } if port == Op::ROLE => {
+                let delegated = message == FROM_ITS_ROLE;
+                Ok(Reply::Delegated(delegated.then_some(LINK)))
+            }
+            other => panic!("neither what a link speaks nor who sent a packet: {other:?}"),
+        }
+    }
+}
+
+fn linked(heard: Option<Vec<Version>>) -> QueryCtx {
+    let host = MockHost::default();
+    let crosspond = MockHost::default();
+    crosspond
+        .exec(MockHost::env("crosspond"))
+        .put("heard", &heard);
+    host.sibling::<Crosspond>("crosspond", &crosspond);
+    host.query(Env {
+        roles: MockHost::roles_with(abi::role::CROSSPOND, "crosspond"),
+        ..MockHost::env("echo")
+    })
+}
+
+fn written(heard: Option<&[Version]>, op: &Op) -> Version {
+    let ctx = linked(heard.map(<[Version]>::to_vec));
+    let common = common::<Op>(&ctx, LINK).unwrap();
+    let envelope = enveloped(common, op).unwrap();
+    assert_eq!(envelope.op, abi::encode(op));
+    envelope.version
 }
 
 #[test]
-fn a_send_is_written_in_the_newest_version_both_ends_speak() {
-    assert_eq!(chosen::<Echo>(&[FIRST]), Some(FIRST));
-    assert_eq!(chosen::<Echo>(&[SECOND, FIRST]), Some(SECOND));
-    assert_eq!(chosen::<Echo>(&[[9; 32], FIRST]), Some(FIRST));
-    assert_eq!(chosen::<Echo>(&[[9; 32]]), None);
+fn an_op_is_written_in_the_newest_version_both_ends_speak() {
+    let ping = Op::Ping(7);
+    assert_eq!(written(Some(&[FIRST]), &ping), FIRST);
+    assert_eq!(written(Some(&[SECOND, FIRST]), &ping), SECOND);
+    assert_eq!(written(Some(&[[9; 32], FIRST]), &ping), FIRST);
+}
+
+#[test]
+fn an_op_is_written_in_the_oldest_version_that_has_it_where_none_is_known_to_be_common() {
+    let shout = Op::Shout("hi".to_owned());
+    for heard in [None, Some([].as_slice()), Some([[9; 32]].as_slice())] {
+        assert_eq!(written(heard, &Op::Ping(7)), FIRST);
+        assert_eq!(written(heard, &shout), SECOND);
+    }
+}
+
+#[test]
+fn an_op_the_version_in_common_has_no_word_for_is_written_in_the_oldest_that_has() {
+    let shout = Op::Shout("hi".to_owned());
+    assert_eq!(written(Some(&[FIRST]), &shout), SECOND);
 }
 
 #[test]
 fn a_record_reads_back_as_itself_and_names_its_version() {
-    let written = baseline(&record::<Echo>()).unwrap();
+    let written = baseline(&record::<Op>()).unwrap();
     let read = from_baseline(&written).unwrap();
     assert_eq!(baseline(&read).unwrap(), written);
-    let [first, second] = Echo::records() else {
+    let [first, second] = Op::records() else {
         panic!("two records");
     };
     assert_eq!(*second, written.as_slice());
@@ -209,9 +305,11 @@ fn a_record_reads_back_as_itself_and_names_its_version() {
 }
 
 #[test]
-fn the_peer_names_the_role_a_packet_came_through() {
-    let plain = delivered_via(&foreign(), None, SECOND, &Op::Ping(0));
-    assert_eq!(plain, Ok(Answer::Said("a plain send".to_owned())));
+fn a_peer_speaks_for_its_network_as_crosspond_answers_whatever_the_bytes_claim() {
+    let said = |message| delivered_as(&foreign(), message, SECOND, &Op::Ping(0));
+    assert_eq!(said(FROM_ITS_ROLE), Ok(Answer::Said(said_by(true))));
+    let claimed = said(FROM_ONE_OF_ITS_ACCOUNTS);
+    assert_eq!(claimed, Ok(Answer::Said(said_by(false))));
 }
 
 #[test]

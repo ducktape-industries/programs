@@ -983,21 +983,25 @@ pub const PROGRAM: &str = "crosspond";
 pub const RELAY_LANE: &str = "crosspond/relay";
 
 pub fn delegated_from(ctx: &program::ExecCtx, port: &str) -> Result<LinkId, program::Error> {
+    delegated(ctx, port)?
+        .ok_or_else(|| program::unauthorized(format!("not a delivery from the remote {port} role")))
+}
+
+pub fn delegated(ctx: &program::ExecCtx, port: &str) -> Result<Option<LinkId>, program::Error> {
     let env = ctx.env();
     let crosspond = env.role(abi::role::CROSSPOND)?;
-    let refused = || program::unauthorized(format!("not a delivery from the remote {port} role"));
     let program::Cause::Message(id) = &env.cause else {
-        return Err(refused());
+        return Ok(None);
     };
     if &id.program != crosspond {
-        return Err(refused());
+        return Ok(None);
     }
     let query = Query::Delegated {
         message: id.seq,
         port: port.to_owned(),
     };
     match ctx.query(crosspond, &query)? {
-        Reply::Delegated(link) => link.ok_or_else(refused),
+        Reply::Delegated(link) => Ok(link),
         other => Err(program::unexpected_reply(crosspond, "Delegated", &other)),
     }
 }

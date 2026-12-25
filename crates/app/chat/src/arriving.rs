@@ -11,8 +11,8 @@ use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use conversations_contract::message::Attachment;
 use conversations_contract::{Block, Carried};
 use crosspond_contract as role;
-use messaging_protocol::{File, Messaging};
-use protocol::Protocol;
+use messaging_protocol::File;
+use protocol::Protocol as _;
 use store::{Map, Set};
 
 use crate::{BlobId, LinkId, Op};
@@ -167,7 +167,7 @@ fn request(ctx: &ExecCtx, link: LinkId, sha256: [u8; 32], len: u64) -> Result<()
     let crosspond = ctx.env().role(abi::role::CROSSPOND)?.clone();
     let asked = role::Op::Request {
         link,
-        port: <Messaging as Protocol>::ROLE.to_owned(),
+        port: messaging_protocol::Op::ROLE.to_owned(),
         blob: BlobId::Sha256(sha256),
         len,
         told: Some(fetched_told(link)),

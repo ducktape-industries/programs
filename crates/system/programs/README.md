@@ -421,14 +421,17 @@ confirmed state; a watch socket on it (`/v1/watch/<program>?flushed`, core
 README) hears such a frame at once and of its block only what differs.
 
 `const CROSSPOND: Option<program::crosspond::Entry>` in `impl Program` is the
-one door a program opens to other networks: the protocol roles it speaks
-(`crosspond/<name>`) with their versions, and the entry crosspond's
+one door a program opens to other networks: the protocols it implements, by
+their roles (`crosspond/<name>`) and versions, and the entry crosspond's
 deliveries run in place of the program's own `Op` (`protocol::entry!` writes
 it). The roles and versions are the part
 `<program>.protocols`, the `ducktape.protocols` section; crosspond reads it to say what
-the role speaks (`Speaking`), and a change that would leave a protocol
-role speaking versions that do not begin with those it speaks now is
-refused, since another network may send in any of them. The record of each of those versions is
+the role speaks (`Speaking`). A change that gives a protocol role to a
+program whose code names no version of it there is refused: a program
+implements the protocol first and takes the role then (one that fills the
+role already is not asked again, so its code can still be Set). And a change
+that would leave any role speaking versions that do not begin with those it
+speaks now is refused, since another network may send in any of them. The record of each of those versions is
 the part `<program>.records`, the `ducktape.records` section; crosspond reads it to hand a
 linked network that asks the records it writes an adapter from (`Record`).
 The third, `<program>.delivered`, the `ducktape.delivered` section, is the shape of what crosspond hands such a program:

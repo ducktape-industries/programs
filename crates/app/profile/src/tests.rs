@@ -474,7 +474,7 @@ fn founding_binds_the_role_the_vote_reaches_the_profile_by() {
         .split("[[")
         .find(|block| block.contains(&founded))
         .expect("founding.toml founds the profile");
-    let linked = <profile_protocol::Profile as protocol::Protocol>::ROLE;
+    let linked = <profile_protocol::Op as protocol::Protocol>::ROLE;
     let roles = format!("roles = [\"{ROLE}\", \"{linked}\"]");
     assert!(entry.contains(&roles), "{entry}");
 }

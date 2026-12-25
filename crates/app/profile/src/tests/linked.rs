@@ -12,8 +12,9 @@ use protocol::{Delivered, Envelope, Protocol};
 use super::*;
 
 const CROSSPOND: &str = "crosspond";
-const PORT: &str = <profile_protocol::Profile as Protocol>::ROLE;
+const PORT: &str = <profile_protocol::Op as Protocol>::ROLE;
 const LINK: LinkId = 1;
+const UNCONFIRMED: LinkId = 2;
 const PAGE: u64 = crosspond_contract::MAX_PAGE as u64;
 const HALO: &[u8] = &[0x0f; 32];
 const OWNER_KEY: &[u8] = b"owner-key";
@@ -113,6 +114,10 @@ impl Network {
     }
 
     fn open(&self, link: LinkId) {
+        self.opening(link, Some(LINK));
+    }
+
+    fn opening(&self, link: LinkId, peer: Option<LinkId>) {
         let mut network = [0x22; 32];
         network[..8].copy_from_slice(&link.to_le_bytes());
         self.vote(&crosspond_contract::Op::Open {
@@ -122,7 +127,7 @@ impl Network {
             epoch: 0,
             kind: CertificateKind::Ed25519SimplexFinalize,
             validators: vec![vec![1; 32]],
-            peer: Some(LINK),
+            peer,
         });
     }
 
@@ -133,7 +138,7 @@ impl Network {
 
     fn hears(&self, link: LinkId) {
         let key = store::Map::<(u64, String), ()>::new("heard/").key(&(link, PORT.to_owned()));
-        let versions = (1u64, profile_protocol::Profile::VERSIONS.to_vec());
+        let versions = (1u64, profile_protocol::Op::VERSIONS.to_vec());
         let rows = self.0.host(CROSSPOND);
         rows.borrow_mut().state.insert(key, abi::encode(&versions));
     }
@@ -192,18 +197,19 @@ impl Network {
         }
     }
 
-    fn told(&self, theirs: Shown, via: Option<&str>) -> Result<Shown, Error> {
-        let envelope = Envelope {
-            version: *profile_protocol::Profile::VERSIONS.last().unwrap(),
-            op: abi::encode(&profile_protocol::Op::Entry(theirs)),
-        };
-        let delivered = Delivered {
-            via: via.map(str::to_owned),
-            op: abi::encode(&envelope),
-        };
-        let answer = (self.0).submit_acting(CROSSPOND, THEIRS, PROGRAM, &delivered)?;
+    fn told(&self, theirs: Shown) -> Result<Shown, Error> {
+        let packet = telling(theirs);
+        let answer = crosspond_rig::delegated::run(&self.0, LINK, PORT, THEIRS, packet)?;
         let Answer::Entry(ours) = abi::decode(&answer).unwrap();
         Ok(ours)
+    }
+
+    fn told_by_an_account(&self, theirs: Shown, claimed: Option<&str>) -> Result<Vec<u8>, Error> {
+        let delivered = Delivered {
+            via: claimed.map(str::to_owned),
+            op: telling(theirs),
+        };
+        (self.0).submit_acting(CROSSPOND, THEIRS, PROGRAM, &delivered)
     }
 
     fn answered(&self, revision: u64, result: Result<Vec<u8>, abi::Refusal>) {
@@ -249,6 +255,13 @@ impl Network {
     fn shown(&self) -> Option<BlobId> {
         self.theirs()?.shown.map(|picture| picture.blob)
     }
+}
+
+fn telling(theirs: Shown) -> Vec<u8> {
+    abi::encode(&Envelope {
+        version: *profile_protocol::Op::VERSIONS.last().unwrap(),
+        op: abi::encode(&profile_protocol::Op::Entry(theirs)),
+    })
 }
 
 fn sent_logo(packet: &Packet) -> Shown {
@@ -299,7 +312,7 @@ fn one_exchange_brings_each_network_the_others_logo() {
     assert_eq!(here.exchange(), Vec::<LinkId>::new());
     let packets = here.sent(LINK);
     let ours = sent_logo(&packets[0]);
-    let answer = there.told(ours.clone(), Some(PORT)).unwrap();
+    let answer = there.told(ours.clone()).unwrap();
     here.answered(ours.revision, Ok(abi::encode(&Answer::Entry(answer))));
     assert_eq!(here.theirs().unwrap().bytes, Bytes::Asked);
     assert_eq!((here.shown(), there.shown()), (None, None));
@@ -335,21 +348,21 @@ fn a_changed_logo_is_told_by_itself_and_the_one_before_is_offered_no_more() {
 #[test]
 fn the_logo_before_is_drawn_until_the_newer_ones_bytes_are_here_and_none_once_it_is_cleared() {
     let here = linked();
-    here.told(logo(1, b"tee"), Some(PORT)).unwrap();
+    here.told(logo(1, b"tee")).unwrap();
     here.fetches(1, b"tee");
-    here.told(logo(2, b"tea"), Some(PORT)).unwrap();
+    here.told(logo(2, b"tea")).unwrap();
     assert_eq!(here.shown(), Some(elsewhere(b"tee").blob));
     here.fetches(2, b"tea");
     assert_eq!(here.shown(), Some(elsewhere(b"tea").blob));
-    here.told(shown(3, None), Some(PORT)).unwrap();
+    here.told(shown(3, None)).unwrap();
     assert_eq!(here.shown(), None);
 }
 
 #[test]
 fn an_older_logo_that_comes_late_changes_nothing_nor_does_a_fetch_it_began() {
     let here = linked();
-    here.told(logo(1, b"tee"), Some(PORT)).unwrap();
-    here.told(logo(2, b"tea"), Some(PORT)).unwrap();
+    here.told(logo(1, b"tee")).unwrap();
+    here.told(logo(2, b"tea")).unwrap();
     here.fetches(1, b"tee");
     assert_eq!(here.shown(), None);
     here.answered(0, Ok(abi::encode(&Answer::Entry(logo(1, b"tee")))));
@@ -360,8 +373,10 @@ fn an_older_logo_that_comes_late_changes_nothing_nor_does_a_fetch_it_began() {
 #[test]
 fn a_logo_told_by_a_plain_send_or_that_is_no_image_is_refused() {
     let here = linked();
-    let plain = here.told(logo(1, b"tee"), None).unwrap_err();
-    assert_eq!(plain.code, code::UNAUTHORIZED);
+    for claimed in [None, Some(PORT)] {
+        let plain = here.told_by_an_account(logo(1, b"tee"), claimed);
+        assert_eq!(plain.unwrap_err().code, code::UNAUTHORIZED, "{claimed:?}");
+    }
     let page = shown(
         1,
         Some(Told::Blob(Picture {
@@ -370,7 +385,7 @@ fn a_logo_told_by_a_plain_send_or_that_is_no_image_is_refused() {
         })),
     );
     for other in [page.clone(), shown(1, Some(Told::Text("tls".into())))] {
-        let refused = here.told(other, Some(PORT)).unwrap_err();
+        let refused = here.told(other).unwrap_err();
         assert_eq!(refused.code, code::INVALID_INPUT);
     }
     here.answered(0, Ok(abi::encode(&Answer::Entry(page))));
@@ -388,7 +403,7 @@ fn an_entry_of_a_name_not_taken_is_answered_with_no_value_and_dropped() {
             name: name.into(),
             ..shown(7, Some(Told::Text("A pond of ducks".into())))
         };
-        let answer = here.told(theirs.clone(), Some(PORT)).unwrap();
+        let answer = here.told(theirs.clone()).unwrap();
         assert_eq!(answer, Shown::untaken(name.into()));
         here.answered(0, Ok(abi::encode(&Answer::Entry(theirs))));
     }
@@ -398,7 +413,7 @@ fn an_entry_of_a_name_not_taken_is_answered_with_no_value_and_dropped() {
 #[test]
 fn a_picture_that_did_not_come_is_asked_for_again_by_the_next_exchange() {
     let here = linked();
-    here.told(logo(1, b"tee"), Some(PORT)).unwrap();
+    here.told(logo(1, b"tee")).unwrap();
     here.fails(1);
     let why = "the other end does not serve it".to_owned();
     assert_eq!(here.theirs().unwrap().bytes, Bytes::Failed { why });
@@ -411,9 +426,9 @@ fn a_picture_that_did_not_come_is_asked_for_again_by_the_next_exchange() {
 #[test]
 fn a_link_that_closes_ends_the_fetch_and_keeps_the_logo_drawn_before() {
     let here = linked();
-    here.told(logo(1, b"tee"), Some(PORT)).unwrap();
+    here.told(logo(1, b"tee")).unwrap();
     here.fetches(1, b"tee");
-    here.told(logo(2, b"tea"), Some(PORT)).unwrap();
+    here.told(logo(2, b"tea")).unwrap();
     here.vote(&crosspond_contract::Op::Close { link: LINK });
     let kept = here.theirs().unwrap();
     assert!(matches!(kept.bytes, Bytes::Failed { .. }), "{kept:?}");
@@ -434,23 +449,23 @@ fn a_refused_logo_is_offered_no_more_and_told_again_by_the_next_exchange() {
     here.exchange();
     assert_eq!(here.sent(LINK).len(), 2);
     assert_eq!(here.offered(), [duck]);
-    here.told(logo(1, b"tee"), Some(PORT)).unwrap();
+    here.told(logo(1, b"tee")).unwrap();
     here.answered(1, Err(refusal));
     assert_eq!(here.offered(), [duck]);
 }
 
 #[test]
-fn a_link_that_speaks_no_version_yet_is_named_and_told_once_it_does() {
+fn a_link_that_has_answered_nothing_is_told_and_one_not_confirmed_is_named() {
     let here = founded();
     here.open(LINK);
-    here.port(vec![LINK]);
+    here.opening(UNCONFIRMED, None);
+    here.port(vec![LINK, UNCONFIRMED]);
     let duck = here.picture(b"duck");
     here.shows(duck);
-    assert_eq!(here.exchange(), [LINK]);
-    assert!(here.sent(LINK).is_empty());
-    here.hears(LINK);
-    assert_eq!(here.exchange(), Vec::<LinkId>::new());
     assert_eq!(here.sent(LINK).len(), 1);
+    assert_eq!(here.exchange(), [UNCONFIRMED]);
+    assert_eq!(here.sent(LINK).len(), 1);
+    assert!(here.sent(UNCONFIRMED).is_empty());
 }
 
 #[test]
@@ -507,10 +522,10 @@ fn a_logo_by_a_sha1_id_is_told_as_none_and_one_told_here_is_refused() {
             media: "image/png".into(),
         })),
     );
-    let refused = here.told(theirs, Some(PORT)).unwrap_err();
+    let refused = here.told(theirs).unwrap_err();
     assert_eq!(refused.code, code::INVALID_INPUT);
     assert_eq!(here.theirs(), None);
-    let answer = here.told(logo(4, b"tee"), Some(PORT)).unwrap();
+    let answer = here.told(logo(4, b"tee")).unwrap();
     assert_eq!(answer.value, None);
 }
 

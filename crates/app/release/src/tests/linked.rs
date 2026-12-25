@@ -5,7 +5,7 @@ use crosspond::Crosspond;
 use crosspond_contract::{CertificateKind, Relay};
 use identity_contract::mock::Profiles as _;
 use programs::{Genesis, Holder, NOTICE, Programs};
-use protocol::{Delivered, Envelope};
+use protocol::Envelope;
 
 use super::*;
 
@@ -55,7 +55,7 @@ fn chain_roles() -> Roles {
         .iter()
         .map(|(role, program)| (role.to_owned(), program.clone()))
         .chain([(
-            <release_protocol::Release as Protocol>::ROLE.to_owned(),
+            <release_protocol::Op as Protocol>::ROLE.to_owned(),
             PROGRAM.into(),
         )])
         .collect()
@@ -149,9 +149,9 @@ fn founded() -> MockChain {
         }],
     };
     vote(&chain, CROSSPOND, &halos);
-    let role = <release_protocol::Release as Protocol>::ROLE.to_owned();
+    let role = <release_protocol::Op as Protocol>::ROLE.to_owned();
     let heard = store::Map::<(u64, String), ()>::new("heard/").key(&(OPENED, role));
-    let versions = (1u64, release_protocol::Release::VERSIONS.to_vec());
+    let versions = (1u64, release_protocol::Op::VERSIONS.to_vec());
     let rows = chain.host(CROSSPOND);
     rows.borrow_mut()
         .state
@@ -220,11 +220,8 @@ fn told(chain: &MockChain, n: u64, what: What) -> Result<Vec<u8>, Error> {
         version: version(),
         op: abi::encode(&release_protocol::Op::Released(released)),
     };
-    let delivered = Delivered {
-        via: Some(release_protocol::Release::ROLE.to_owned()),
-        op: abi::encode(&envelope),
-    };
-    chain.submit_acting(CROSSPOND, THEIR_RELEASE, PROGRAM, &delivered)
+    let role = release_protocol::Op::ROLE;
+    crosspond_rig::delegated::run(chain, OPENED, role, THEIR_RELEASE, abi::encode(&envelope))
 }
 
 fn stands(chain: &MockChain, n: u64) -> State {

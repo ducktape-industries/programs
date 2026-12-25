@@ -10,8 +10,8 @@ use conversations::{Address, Block, Mark, MsgRow, Part, Resource, Span};
 use crosspond_contract::{self as role, LinkId, Packet};
 use identity_contract::mock::Profiles as _;
 use identity_contract::{FOREIGN, Kind, Profile};
-use messaging_protocol::{Chunk, File, Messaging, Named};
-use protocol::{Envelope, Protocol};
+use messaging_protocol::{Chunk, File, Named, Op as Wire};
+use protocol::{Delivered, Envelope, Protocol as _, Version};
 
 use crate::{
     Op, PageRequest, Peer, PeerMessage, PeerWrite, PostPolicy, Principal, Query, Reply, SentWrite,
@@ -98,22 +98,26 @@ fn chain() -> MockChain {
     opened(chain)
 }
 
-fn opened(chain: MockChain) -> MockChain {
-    chain.init(crosspond::PROGRAM, &HERE).unwrap();
+fn opening(chain: &MockChain, network: [u8; 32], peer: Option<LinkId>) -> LinkId {
     let open = role::Op::Open {
-        network: THERE,
+        network,
         name: "there".into(),
         epoch_length: 4,
         epoch: 0,
         kind: role::CertificateKind::Ed25519SimplexFinalize,
         validators: crosspond_rig::seat_keys(&waiting::SEATED),
-        peer: Some(THERE_LINK),
+        peer,
     };
     let validators = MockHost::role(abi::role::VALIDATORS);
     let opened = chain
         .submit(Origin::Program(validators), crosspond::PROGRAM, &open)
         .unwrap();
-    assert_eq!(abi::decode::<LinkId>(&opened).unwrap(), LINK);
+    abi::decode(&opened).unwrap()
+}
+
+fn opened(chain: MockChain) -> MockChain {
+    chain.init(crosspond::PROGRAM, &HERE).unwrap();
+    assert_eq!(opening(&chain, THERE, Some(THERE_LINK)), LINK);
     let held_by_ada = role::Op::Hold {
         holder: role::Holder::Account(1),
     };
@@ -132,6 +136,7 @@ fn opened(chain: MockChain) -> MockChain {
         };
         chain.submit(signed(ADA), crate::PROGRAM, &create).unwrap();
     }
+    heard_to_speak(&chain, Some(Wire::VERSIONS));
     chain
         .submit(signed(ADA), crate::PROGRAM, &link("general", LINK))
         .unwrap();
@@ -142,8 +147,34 @@ fn signed(key: &[u8]) -> Origin {
     Origin::Signed(key.to_vec())
 }
 
-fn afar(chain: &MockChain, account: AccountNumber, op: &Op) -> Result<Vec<u8>, Error> {
-    chain.submit_acting(crosspond::PROGRAM, account, crate::PROGRAM, op)
+fn heard_to_speak(chain: &MockChain, versions: Option<&[Version]>) {
+    let key = store::Map::<(LinkId, String), ()>::new("heard/").key(&(LINK, messaging_role()));
+    let rows = &mut chain.host(crosspond::PROGRAM).borrow_mut().state;
+    match versions {
+        Some(versions) => rows.insert(key, abi::encode(&(1u64, versions.to_vec()))),
+        None => rows.remove(&key),
+    };
+}
+
+fn handed(via: Option<&str>, op: &Wire) -> Delivered {
+    let envelope = Envelope {
+        version: *Wire::VERSIONS.last().expect("messaging has a version"),
+        op: abi::encode(op),
+    };
+    Delivered {
+        via: via.map(str::to_owned),
+        op: abi::encode(&envelope),
+    }
+}
+
+fn their_chat(chain: &MockChain, op: &Wire) -> Result<Vec<u8>, Error> {
+    let packet = handed(None, op).op;
+    crosspond_rig::delegated::run(chain, LINK, Wire::ROLE, CHIEF, packet)
+}
+
+fn afar(chain: &MockChain, account: AccountNumber, op: &Wire) -> Result<Vec<u8>, Error> {
+    let delivered = handed(Some(Wire::ROLE), op);
+    chain.submit_acting(crosspond::PROGRAM, account, crate::PROGRAM, &delivered)
 }
 
 fn code_of<T: std::fmt::Debug>(result: Result<T, Error>) -> String {
@@ -188,51 +219,41 @@ fn posted(channel: &str, id: &str, blocks: Vec<Block>) -> conversations::Op {
     }
 }
 
-fn from_peer(write: PeerWrite) -> Op {
-    Op::FromPeer {
-        channel_id: "general".into(),
-        write,
+fn peer_post(id: &str, text: &str, thread: Option<Named>) -> Wire {
+    Wire::Post {
+        room: "general".into(),
+        message_id: id.into(),
+        thread,
+        blocks: conversations::parse_message(text),
+        files: Vec::new(),
     }
 }
 
-fn peer_post(id: &str, text: &str, thread: Option<PeerMessage>) -> Op {
-    from_peer(PeerWrite::Post {
-        message_id: id.into(),
-        blocks: conversations::parse_message(text),
-        thread,
-    })
+fn packets_there(chain: &MockChain) -> Vec<Packet> {
+    let asked = role::Query::Outbound {
+        to: LINK,
+        after: 0,
+        limit: None,
+    };
+    let role::Reply::Outbound { packets, .. } = chain.query(crosspond::PROGRAM, &asked).unwrap()
+    else {
+        panic!("Outbound answers packets");
+    };
+    packets
 }
 
 fn outbound(chain: &MockChain) -> Vec<Packet> {
-    let asked = role::Query::Outbound {
-        to: LINK,
-        after: 0,
-        limit: None,
-    };
-    let role::Reply::Outbound { packets, .. } = chain.query(crosspond::PROGRAM, &asked).unwrap()
-    else {
-        panic!("Outbound answers packets");
-    };
-    packets
+    packets_there(chain)
         .into_iter()
-        .filter(|packet| !matches!(sent(packet).1, PeerWrite::Seats { .. }))
+        .filter(|packet| !matches!(sent(packet), Wire::Seats { .. }))
         .collect()
 }
 
-fn seats_sent(chain: &MockChain) -> Vec<(AccountNumber, PeerWrite)> {
-    let asked = role::Query::Outbound {
-        to: LINK,
-        after: 0,
-        limit: None,
-    };
-    let role::Reply::Outbound { packets, .. } = chain.query(crosspond::PROGRAM, &asked).unwrap()
-    else {
-        panic!("Outbound answers packets");
-    };
-    packets
+fn seats_sent(chain: &MockChain) -> Vec<(AccountNumber, Wire)> {
+    packets_there(chain)
         .iter()
-        .map(|packet| (packet.from, sent(packet).1))
-        .filter(|(_, write)| matches!(write, PeerWrite::Seats { .. }))
+        .map(|packet| (packet.from, sent(packet)))
+        .filter(|(_, op)| matches!(op, Wire::Seats { .. }))
         .collect()
 }
 
@@ -241,23 +262,31 @@ fn seated(chain: &MockChain, channel_id: &str, number: AccountNumber) -> bool {
     chain.host(crate::PROGRAM).borrow().state.contains_key(&key)
 }
 
-fn seats(first: bool, seated: Vec<AccountNumber>, risen: Vec<AccountNumber>) -> PeerWrite {
-    PeerWrite::Seats {
+fn seats(first: bool, seated: Vec<AccountNumber>, risen: Vec<AccountNumber>) -> Wire {
+    Wire::Seats {
+        room: "lobby".into(),
         first,
         seated,
         risen,
     }
 }
 
-fn sent(packet: &Packet) -> (String, PeerWrite) {
-    assert_eq!(
-        (packet.via.as_deref(), packet.port.as_str()),
-        (Some(crate::ROLE), crate::ROLE)
-    );
-    let Op::FromPeer { channel_id, write } = abi::decode(&packet.op).unwrap() else {
-        panic!("a linked channel sends FromPeer");
-    };
-    (channel_id, write)
+fn sent(packet: &Packet) -> Wire {
+    let role = messaging_role();
+    assert_eq!((packet.via.as_ref(), &packet.port), (Some(&role), &role));
+    let envelope: Envelope = abi::decode(&packet.op).unwrap();
+    assert!(Wire::VERSIONS.contains(&envelope.version));
+    abi::decode(&envelope.op).unwrap()
+}
+
+fn room_there(packet: &Packet) -> String {
+    let (Wire::Post { room, .. }
+    | Wire::Notify { room, .. }
+    | Wire::Edit { room, .. }
+    | Wire::Delete { room, .. }
+    | Wire::React { room, .. }
+    | Wire::Seats { room, .. }) = sent(packet);
+    room
 }
 
 fn by_id(chain: &MockChain, id: &str) -> MsgRow {
@@ -289,20 +318,21 @@ fn foreign_dm(counterpart: AccountNumber) -> Op {
     }
 }
 
-fn from_afar(room: &str, id: &str, text: &str) -> Op {
-    Op::FromPeer {
-        channel_id: room.into(),
-        write: PeerWrite::Post {
-            message_id: id.into(),
-            blocks: conversations::parse_message(text),
-            thread: None,
-        },
-    }
+fn from_afar(room: &str, id: &str, text: &str) -> Wire {
+    posting(room, id, conversations::parse_message(text), Vec::new())
 }
 
 fn deliveries(chain: &MockChain, ids: &[&str]) -> Vec<(String, crate::PeerDelivery)> {
+    deliveries_in(chain, "general", ids)
+}
+
+fn deliveries_in(
+    chain: &MockChain,
+    channel: &str,
+    ids: &[&str],
+) -> Vec<(String, crate::PeerDelivery)> {
     let asked = Query::Deliveries {
-        channel_id: "general".into(),
+        channel_id: channel.into(),
         message_ids: ids.iter().map(|id| (*id).to_owned()).collect(),
     };
     match chain.query(crate::PROGRAM, &asked).unwrap() {
@@ -350,15 +380,8 @@ fn welcome(link: LinkId) -> Op {
     abi::decode(&[crate::pond_welcome(greeting), abi::encode(&link)].concat()).unwrap()
 }
 
-fn pond_post(id: &str, text: &str) -> Op {
-    Op::FromPeer {
-        channel_id: crate::pond_channel_id(LINK),
-        write: PeerWrite::Post {
-            message_id: id.into(),
-            blocks: conversations::parse_message(text),
-            thread: None,
-        },
-    }
+fn pond_post(id: &str, text: &str) -> Wire {
+    from_afar(&crate::pond_channel_id(LINK), id, text)
 }
 
 fn naming(number: AccountNumber, text: &str) -> Span {
@@ -385,17 +408,17 @@ fn a_local_post_in_a_linked_channel_sends_one_packet_and_a_foreign_post_sends_no
         panic!("one post sends one packet, not {}", packets.len());
     };
     assert_eq!((packet.from, packet.name.as_str()), (1, "Ada"));
-    let (channel, write_there) = sent(packet);
-    assert_eq!(channel, "lobby");
-    let PeerWrite::Post {
+    let Wire::Post {
+        room,
         message_id,
-        blocks,
         thread: None,
-    } = write_there
+        blocks,
+        ..
+    } = sent(packet)
     else {
         panic!("a root post is sent as a post");
     };
-    assert_eq!(message_id, "a1");
+    assert_eq!((room.as_str(), message_id.as_str()), ("lobby", "a1"));
     let [Block::Paragraph(spans)] = blocks.as_slice() else {
         panic!("one paragraph");
     };
@@ -409,11 +432,12 @@ fn a_local_post_in_a_linked_channel_sends_one_packet_and_a_foreign_post_sends_no
     );
 
     afar(&chain, CHIEF, &peer_post("b1", "from the lobby", None)).unwrap();
-    let liked = from_peer(PeerWrite::React {
-        message: PeerMessage::Here("a1".into()),
+    let liked = Wire::React {
+        room: "general".into(),
+        message: Named::Here("a1".into()),
         emoji: "👍".into(),
         on: true,
-    });
+    };
     afar(&chain, CHIEF, &liked).unwrap();
     assert_eq!(
         outbound(&chain).len(),
@@ -457,16 +481,13 @@ fn a_post_holding_a_block_chat_cannot_read_lands_and_only_its_sending_on_is_refu
 #[test]
 fn a_mention_of_an_account_there_arrives_as_the_account_issued_it_here_or_as_text() {
     let chain = chain();
-    let arriving = PeerWrite::Post {
-        message_id: "b1".into(),
-        blocks: vec![Block::Paragraph(vec![
-            naming(FOREIGN | 19, "@19@there"),
-            naming(FOREIGN | 404, "@404@there"),
-            naming(2, "<@2>"),
-        ])],
-        thread: None,
-    };
-    afar(&chain, CHIEF, &from_peer(arriving)).unwrap();
+    let mentions = vec![Block::Paragraph(vec![
+        naming(FOREIGN | 19, "@19@there"),
+        naming(FOREIGN | 404, "@404@there"),
+        naming(2, "<@2>"),
+    ])];
+    let arriving = posting("general", "b1", mentions, Vec::new());
+    afar(&chain, CHIEF, &arriving).unwrap();
     let Some(Block::Paragraph(spans)) = by_id(&chain, &copy_id(LINK, "b1")).blocks.first().cloned()
     else {
         panic!("one paragraph");
@@ -517,36 +538,43 @@ fn edits_deletes_reactions_and_replies_name_each_message_where_it_began() {
         seq: mine,
     };
     write(&chain, ADA, &delete).unwrap();
-    let writes: Vec<PeerWrite> = (outbound(&chain).iter())
-        .map(|packet| sent(packet).1)
-        .collect();
-    let there = |id: &str| PeerMessage::There(id.into());
-    let here = |id: &str| PeerMessage::Here(id.into());
+    let writes: Vec<Wire> = outbound(&chain).iter().map(sent).collect();
+    let there = |id: &str| Named::There(id.into());
+    let here = |id: &str| Named::Here(id.into());
+    let lobby = || "lobby".to_owned();
     assert_eq!(
         writes,
         [
-            PeerWrite::Post {
+            Wire::Post {
+                room: lobby(),
                 message_id: "a1".into(),
-                blocks: conversations::parse_message("mine"),
                 thread: None,
+                blocks: conversations::parse_message("mine"),
+                files: Vec::new(),
             },
-            PeerWrite::Edit {
+            Wire::Edit {
+                room: lobby(),
                 message: there("a1"),
                 blocks: conversations::parse_message("mine, edited"),
                 base_rev: Some(0),
+                files: Vec::new(),
             },
-            PeerWrite::React {
+            Wire::React {
+                room: lobby(),
                 message: here("b1"),
                 emoji: "👍".into(),
                 on: true,
             },
-            PeerWrite::Post {
+            Wire::Post {
+                room: lobby(),
                 message_id: "a2".into(),
-                blocks: conversations::parse_message("a reply"),
                 thread: Some(here("b1")),
+                blocks: conversations::parse_message("a reply"),
+                files: Vec::new(),
             },
-            PeerWrite::Delete {
-                message: there("a1")
+            Wire::Delete {
+                room: lobby(),
+                message: there("a1"),
             },
         ]
     );
@@ -559,49 +587,105 @@ fn a_write_from_the_peer_runs_as_its_author_on_the_message_it_names() {
     afar(&chain, CHIEF, &peer_post("b1", "there first", None)).unwrap();
     let copy = by_id(&chain, &copy_id(LINK, "b1"));
     assert_eq!(copy.author, Principal::Account(CHIEF));
-    let reply = peer_post("b2", "a reply there", Some(PeerMessage::There("b1".into())));
+    let reply = peer_post("b2", "a reply there", Some(Named::There("b1".into())));
     afar(&chain, DEV, &reply).unwrap();
     assert_eq!(by_id(&chain, &copy_id(LINK, "b2")).thread, Some(copy.seq));
-    let on_ours = from_peer(PeerWrite::React {
-        message: PeerMessage::Here("a1".into()),
+    let on_ours = Wire::React {
+        room: "general".into(),
+        message: Named::Here("a1".into()),
         emoji: "🎉".into(),
         on: true,
-    });
+    };
     afar(&chain, DEV, &on_ours).unwrap();
     assert_eq!(by_id(&chain, "a1").reactions[0].emoji, "🎉");
-    let edit = |text: &str| {
-        from_peer(PeerWrite::Edit {
-            message: PeerMessage::There("b1".into()),
-            blocks: conversations::parse_message(text),
-            base_rev: None,
-        })
+    let edit = |text: &str| Wire::Edit {
+        room: "general".into(),
+        message: Named::There("b1".into()),
+        blocks: conversations::parse_message(text),
+        base_rev: None,
+        files: Vec::new(),
     };
     let not_theirs = afar(&chain, DEV, &edit("taken"));
     assert_eq!(code_of(not_theirs), code::UNAUTHORIZED);
     afar(&chain, CHIEF, &edit("there first, edited")).unwrap();
     assert_eq!(by_id(&chain, &copy.message_id).text, "there first, edited");
-    let missing = peer_post("b3", "under nothing", Some(PeerMessage::There("b9".into())));
+    let missing = peer_post("b3", "under nothing", Some(Named::There("b9".into())));
     let missing = afar(&chain, CHIEF, &missing);
     assert_eq!(code_of(missing), code::NOT_FOUND);
-    let local = chain.submit(signed(BO), crate::PROGRAM, &peer_post("b4", "forged", None));
-    assert_eq!(code_of(local), code::UNAUTHORIZED);
     let named_by_hand = post("general", &copy_id(LINK, "b5"), "squatting", None);
     assert_eq!(
         code_of(write(&chain, BO, &named_by_hand)),
         code::UNAUTHORIZED
     );
-    let by_another_program = chain.submit_acting(
-        attribution::PROGRAM,
-        CHIEF,
-        crate::PROGRAM,
-        &peer_post("b6", "not crosspond", None),
-    );
-    assert_eq!(code_of(by_another_program), code::UNAUTHORIZED);
-    let delete = from_peer(PeerWrite::Delete {
-        message: PeerMessage::There("b1".into()),
-    });
+    let delete = Wire::Delete {
+        room: "general".into(),
+        message: Named::There("b1".into()),
+    };
     afar(&chain, CHIEF, &delete).unwrap();
     assert!(by_id(&chain, &copy.message_id).deleted);
+}
+
+#[test]
+fn an_op_of_chats_own_is_taken_from_no_user_of_another_network() {
+    let chain = chain();
+    let join = Op::Join {
+        channel_id: "general".into(),
+        joined: true,
+    };
+    let retired = Op::FromPeer {
+        channel_id: "general".into(),
+        write: PeerWrite::React {
+            message: PeerMessage::Here("a1".into()),
+            emoji: "👍".into(),
+            on: true,
+        },
+    };
+    for op in [&join, &retired] {
+        let over_the_link = chain.submit_acting(crosspond::PROGRAM, CHIEF, crate::PROGRAM, op);
+        let refused = over_the_link.expect_err("a delivery is an op of a protocol");
+        assert!(refused.message.contains("by a protocol"), "{refused:?}");
+        let by_another_program =
+            chain.submit_acting(attribution::PROGRAM, CHIEF, crate::PROGRAM, op);
+        assert_eq!(code_of(by_another_program), code::UNAUTHORIZED);
+    }
+    let here = chain.submit(signed(BO), crate::PROGRAM, &retired);
+    assert_eq!(code_of(here), code::UNSUPPORTED);
+    assert!(!seated(&chain, "general", CHIEF));
+}
+
+#[test]
+fn a_write_goes_whatever_is_known_of_the_other_network_and_its_refusal_is_kept_here() {
+    let chain = chain();
+    let answers = [None, Some([].as_slice()), Some([[9; 32]].as_slice())];
+    for (sent, versions) in answers.into_iter().enumerate() {
+        heard_to_speak(&chain, versions);
+        let id = format!("g{sent}");
+        write(&chain, ADA, &post("general", &id, "anyone there?", None)).unwrap();
+        assert_eq!(outbound(&chain).len(), sent + 1);
+        let refusal = abi::Refusal::new(code::UNSUPPORTED, "no program fills the role");
+        answer_all(&chain, sent, &Err(refusal.clone()));
+        assert_eq!(
+            deliveries(&chain, &[&id]),
+            [(id, crate::PeerDelivery::Refused(refusal))]
+        );
+    }
+}
+
+#[test]
+fn a_write_over_a_link_not_confirmed_yet_stands_here_and_says_why() {
+    let chain = chain();
+    let other = opening(&chain, [0x77; 32], None);
+    chain
+        .submit(signed(ADA), crate::PROGRAM, &link("quiet", other))
+        .unwrap();
+    write(&chain, ADA, &post("quiet", "q1", "anyone there?", None)).unwrap();
+    assert_eq!(by_id(&chain, "q1").message_id, "q1");
+    let told = deliveries_in(&chain, "quiet", &["q1"]);
+    let [(_, crate::PeerDelivery::Refused(refusal))] = told.as_slice() else {
+        panic!("the post says it was not sent: {told:?}");
+    };
+    assert_eq!(refusal.reason, code::NOT_YET);
+    assert!(refusal.sentence.contains("not confirmed yet"), "{refusal}");
 }
 
 #[test]
@@ -636,16 +720,13 @@ fn a_post_from_the_peer_reaches_whoever_listens_to_the_channel_here() {
 #[test]
 fn a_notice_names_whom_a_message_mentions_on_either_network() {
     let chain = chain();
-    let arriving = PeerWrite::Post {
-        message_id: "b1".into(),
-        blocks: vec![Block::Paragraph(vec![
-            naming(2, "<@2>"),
-            Span::plain(" ask "),
-            naming(FOREIGN | 19, "@19@there"),
-        ])],
-        thread: None,
-    };
-    afar(&chain, CHIEF, &from_peer(arriving)).unwrap();
+    let mentions = vec![Block::Paragraph(vec![
+        naming(2, "<@2>"),
+        Span::plain(" ask "),
+        naming(FOREIGN | 19, "@19@there"),
+    ])];
+    let arriving = posting("general", "b1", mentions, Vec::new());
+    afar(&chain, CHIEF, &arriving).unwrap();
     let asked = attribution::Query::ChangesTo {
         recipient: 2,
         page: Paged::default(),
@@ -710,16 +791,9 @@ fn only_whoever_may_rename_a_channel_links_it_and_only_to_an_open_link() {
 #[test]
 fn a_write_from_another_network_lands_only_in_a_channel_linked_to_that_network() {
     let chain = chain();
-    let into = |channel: &str, write: PeerWrite| Op::FromPeer {
-        channel_id: channel.into(),
-        write,
-    };
-    let hello = |id: &str| PeerWrite::Post {
-        message_id: id.into(),
-        blocks: conversations::parse_message("hello from there"),
-        thread: None,
-    };
-    let notify = PeerWrite::Notify {
+    let hello = |room: &str, id: &str| from_afar(room, id, "hello from there");
+    let notify = |room: &str| Wire::Notify {
+        room: room.into(),
         message_id: "n1".into(),
         thread: None,
         notice: conversations::Notice {
@@ -732,11 +806,11 @@ fn a_write_from_another_network_lands_only_in_a_channel_linked_to_that_network()
             concerns: Vec::new(),
         },
     };
-    let unlinked = afar(&chain, CHIEF, &into("quiet", hello("q1")));
+    let unlinked = afar(&chain, CHIEF, &hello("quiet", "q1"));
     assert_eq!(code_of(unlinked), code::UNAUTHORIZED);
-    let notice = afar(&chain, CHIEF, &into("quiet", notify.clone()));
+    let notice = afar(&chain, CHIEF, &notify("quiet"));
     assert_eq!(code_of(notice), code::UNAUTHORIZED);
-    let other = afar(&chain, STRANGER, &into("general", hello("g1")));
+    let other = afar(&chain, STRANGER, &hello("general", "g1"));
     assert_eq!(code_of(other), code::UNAUTHORIZED);
     for id in [
         copy_id(LINK, "q1"),
@@ -745,20 +819,24 @@ fn a_write_from_another_network_lands_only_in_a_channel_linked_to_that_network()
     ] {
         assert!(!held(&chain, &id), "{id} was stored");
     }
-    afar(&chain, CHIEF, &into("general", hello("g2"))).unwrap();
+    afar(&chain, CHIEF, &hello("general", "g2")).unwrap();
+    afar(&chain, CHIEF, &notify("general")).unwrap();
+    assert!(held(&chain, &copy_id(LINK, "n1")));
     let unlink = Op::Link {
         channel_id: "general".into(),
         peer: None,
     };
     chain.submit(signed(ADA), crate::PROGRAM, &unlink).unwrap();
-    let after = afar(&chain, CHIEF, &into("general", hello("g3")));
+    let after = afar(&chain, CHIEF, &hello("general", "g3"));
     assert_eq!(code_of(after), code::UNAUTHORIZED);
-    let edit = PeerWrite::Edit {
-        message: PeerMessage::There("g2".into()),
+    let edit = Wire::Edit {
+        room: "general".into(),
+        message: Named::There("g2".into()),
         blocks: conversations::parse_message("changed after the unlink"),
         base_rev: None,
+        files: Vec::new(),
     };
-    let edited = afar(&chain, CHIEF, &into("general", edit));
+    let edited = afar(&chain, CHIEF, &edit);
     assert_eq!(code_of(edited), code::UNAUTHORIZED);
     assert_eq!(by_id(&chain, &copy_id(LINK, "g2")).text, "hello from there");
 }
@@ -817,9 +895,13 @@ fn a_direct_room_with_a_user_of_another_network_carries_each_side_to_the_other()
     let [packet] = packets.as_slice() else {
         panic!("one post sends one packet, not {}", packets.len());
     };
-    let (channel, write_there) = sent(packet);
-    assert_eq!(channel, crate::foreign_dm_channel_id(18, 1, THERE_LINK));
-    assert!(matches!(write_there, PeerWrite::Post { thread: None, .. }));
+    let Wire::Post {
+        room, thread: None, ..
+    } = sent(packet)
+    else {
+        panic!("a root post is sent as a post");
+    };
+    assert_eq!(room, crate::foreign_dm_channel_id(18, 1, THERE_LINK));
 
     let by_bo = write(&chain, BO, &post(&dm, "b1", "me too", None));
     assert_eq!(code_of(by_bo), code::UNAUTHORIZED);
@@ -857,8 +939,8 @@ fn the_first_write_from_another_network_opens_the_direct_room_here() {
     let [packet] = packets.as_slice() else {
         panic!("one post sends one packet, not {}", packets.len());
     };
-    let (channel, _) = sent(packet);
-    assert_eq!(channel, crate::foreign_dm_channel_id(18, 2, THERE_LINK));
+    let there = crate::foreign_dm_channel_id(18, 2, THERE_LINK);
+    assert_eq!(room_there(packet), there);
     let by_ada = write(&chain, ADA, &post(&dm, "a1", "hi", None));
     assert_eq!(code_of(by_ada), code::UNAUTHORIZED);
 
@@ -1084,12 +1166,8 @@ fn crossponds_welcome_opens_the_links_pond_room_and_sends_its_greeting_to_the_pe
     let [packet] = packets.as_slice() else {
         panic!("the greeting sends one packet, not {}", packets.len());
     };
-    let (channel, write_there) = sent(packet);
-    assert_eq!(channel, crate::pond_channel_id(THERE_LINK));
-    assert!(
-        matches!(write_there, PeerWrite::Post { .. }),
-        "{write_there:?}"
-    );
+    assert_eq!(room_there(packet), crate::pond_channel_id(THERE_LINK));
+    assert!(matches!(sent(packet), Wire::Post { .. }));
 }
 
 #[test]
@@ -1108,7 +1186,7 @@ fn the_first_write_from_a_link_opens_its_pond_room_here_and_no_other_link_writes
     let [packet] = packets.as_slice() else {
         panic!("one reply sends one packet, not {}", packets.len());
     };
-    assert_eq!(sent(packet).0, crate::pond_channel_id(THERE_LINK));
+    assert_eq!(room_there(packet), crate::pond_channel_id(THERE_LINK));
     let elsewhere = afar(&chain, STRANGER, &pond_post("s1", "hi"));
     assert_eq!(code_of(elsewhere), code::UNAUTHORIZED);
     assert_eq!(crate::pond_link("pond@01"), None);
@@ -1331,14 +1409,14 @@ fn a_linked_rooms_seats_cross_in_pages_and_as_they_change_and_the_peer_seats_who
     let chain = chain();
     assert_eq!(seats_sent(&chain), [(1, seats(true, vec![1], Vec::new()))]);
 
-    spoken(&chain, &their_seats(false, vec![18, 77, 19], Vec::new())).unwrap();
+    their_chat(&chain, &their_seats(false, vec![18, 77, 19], Vec::new())).unwrap();
     assert!(seated(&chain, "general", CHIEF));
     assert!(
         seated(&chain, "general", DEV),
         "an account the peer's identity didn't issue is passed over, not the end of the page"
     );
 
-    spoken(&chain, &their_seats(false, Vec::new(), vec![19])).unwrap();
+    their_chat(&chain, &their_seats(false, Vec::new(), vec![19])).unwrap();
     assert!(!seated(&chain, "general", DEV));
     assert_eq!(
         seats_sent(&chain).len(),
@@ -1356,7 +1434,7 @@ fn a_linked_rooms_seats_cross_in_pages_and_as_they_change_and_the_peer_seats_who
         joined: false,
     };
     chain.submit(signed(BO), crate::PROGRAM, &leave).unwrap();
-    spoken(&chain, &their_seats(true, Vec::new(), Vec::new())).unwrap();
+    their_chat(&chain, &their_seats(true, Vec::new(), Vec::new())).unwrap();
     assert_eq!(
         seats_sent(&chain)[1..],
         [
@@ -1408,12 +1486,8 @@ fn a_linked_rooms_seats_cross_in_pages_and_as_they_change_and_the_peer_seats_who
     );
 }
 
-fn their_seats(
-    first: bool,
-    seated: Vec<AccountNumber>,
-    risen: Vec<AccountNumber>,
-) -> messaging_protocol::Op {
-    messaging_protocol::Op::Seats {
+fn their_seats(first: bool, seated: Vec<AccountNumber>, risen: Vec<AccountNumber>) -> Wire {
+    Wire::Seats {
         room: "general".into(),
         first,
         seated,
@@ -1424,27 +1498,24 @@ fn their_seats(
 #[test]
 fn an_account_there_seats_nobody_and_a_members_only_room_seats_whom_its_owner_seats() {
     let chain = chain();
-    spoken(&chain, &their_seats(false, vec![19], Vec::new())).unwrap();
+    their_chat(&chain, &their_seats(false, vec![19], Vec::new())).unwrap();
     assert!(seated(&chain, "general", DEV));
 
     let theirs = their_seats(false, vec![18], vec![19]);
-    let old_wire = from_peer(seats(false, vec![18], vec![19]));
-    let by_itself = [
-        spoken_via(&chain, None, &theirs),
-        afar(&chain, CHIEF, &old_wire),
-    ];
-    for refused in by_itself {
-        assert_eq!(code_of(refused), code::UNAUTHORIZED);
+    for claimed in [None, Some(Wire::ROLE)] {
+        let by_itself = handed(claimed, &theirs);
+        let refused = chain.submit_acting(crosspond::PROGRAM, CHIEF, crate::PROGRAM, &by_itself);
+        assert_eq!(code_of(refused), code::UNAUTHORIZED, "{claimed:?}");
+        assert!(!seated(&chain, "general", CHIEF));
+        assert!(seated(&chain, "general", DEV));
     }
-    assert!(!seated(&chain, "general", CHIEF));
-    assert!(seated(&chain, "general", DEV));
 
     let closed = Op::SetPostPolicy {
         channel_id: "general".into(),
         post_policy: crate::PostPolicy::MembersOnly,
     };
     chain.submit(signed(ADA), crate::PROGRAM, &closed).unwrap();
-    spoken(&chain, &theirs).unwrap();
+    their_chat(&chain, &theirs).unwrap();
     assert!(!seated(&chain, "general", CHIEF));
     assert!(!seated(&chain, "general", DEV));
     let owners = Op::SetMembership {
@@ -1518,7 +1589,7 @@ fn spans_of(ctx: &::program::QueryCtx, file: ::program::BlobId) -> files::Reply 
 }
 
 fn messaging_role() -> String {
-    <Messaging as Protocol>::ROLE.to_owned()
+    Wire::ROLE.to_owned()
 }
 
 fn chunk_of(bytes: &[u8]) -> Chunk {
@@ -1563,8 +1634,8 @@ fn copied_under(path: &str, room: &str, message: &str) -> bool {
     matches!(parts.as_slice(), [identity, "photo.png"] if identity.len() == 16)
 }
 
-fn posting(room: &str, id: &str, blocks: Vec<Block>, files: Vec<File>) -> messaging_protocol::Op {
-    messaging_protocol::Op::Post {
+fn posting(room: &str, id: &str, blocks: Vec<Block>, files: Vec<File>) -> Wire {
+    Wire::Post {
         room: room.into(),
         message_id: id.into(),
         thread: None,
@@ -1573,25 +1644,8 @@ fn posting(room: &str, id: &str, blocks: Vec<Block>, files: Vec<File>) -> messag
     }
 }
 
-fn spoken(chain: &MockChain, op: &messaging_protocol::Op) -> Result<Vec<u8>, Error> {
-    spoken_via(chain, Some(Messaging::ROLE), op)
-}
-
-fn spoken_via(
-    chain: &MockChain,
-    via: Option<&str>,
-    op: &messaging_protocol::Op,
-) -> Result<Vec<u8>, Error> {
-    let version = *(Messaging::VERSIONS.last()).expect("messaging-protocol records a version");
-    let envelope = Envelope {
-        version,
-        op: abi::encode(op),
-    };
-    let delivered = protocol::Delivered {
-        via: via.map(str::to_owned),
-        op: abi::encode(&envelope),
-    };
-    chain.submit_acting(crosspond::PROGRAM, CHIEF, crate::PROGRAM, &delivered)
+fn spoken(chain: &MockChain, op: &Wire) -> Result<Vec<u8>, Error> {
+    afar(chain, CHIEF, op)
 }
 
 fn fetched(chain: &MockChain, chunk: &Chunk, state: role::Carrying) -> Result<Vec<u8>, Error> {
@@ -1660,7 +1714,7 @@ fn a_file_a_write_from_afar_attaches_is_fetched_put_in_files_here_and_named_by_t
     );
     assert_eq!(landed[0].name, "photo.png");
 
-    let edit = messaging_protocol::Op::Edit {
+    let edit = Wire::Edit {
         room: "general".into(),
         message: Named::There("p1".into()),
         blocks: vec![Block::paragraph("look again"), block],
@@ -1678,7 +1732,7 @@ fn a_file_a_write_from_afar_attaches_is_fetched_put_in_files_here_and_named_by_t
 
     let dusk: &[u8] = b"the pond at dusk";
     let (renewed, version) = file_at(THEIR_PATH, [0x34; 32], dusk);
-    let swap = messaging_protocol::Op::Edit {
+    let swap = Wire::Edit {
         room: "general".into(),
         message: Named::There("p1".into()),
         blocks: vec![renewed],
@@ -1729,7 +1783,7 @@ fn a_write_waits_only_for_its_own_files_and_for_a_message_it_names_that_still_wa
         held(&chain, &copy_id(LINK, "p2")),
         "p2 names nothing still waiting"
     );
-    let reply = messaging_protocol::Op::Post {
+    let reply = Wire::Post {
         room: "general".into(),
         message_id: "r1".into(),
         thread: Some(Named::There("p1".into())),
@@ -1737,7 +1791,7 @@ fn a_write_waits_only_for_its_own_files_and_for_a_message_it_names_that_still_wa
         files: Vec::new(),
     };
     spoken(&chain, &reply).unwrap();
-    let edit = messaging_protocol::Op::Edit {
+    let edit = Wire::Edit {
         room: "general".into(),
         message: Named::There("p1".into()),
         blocks: vec![Block::paragraph("edited")],
@@ -1809,13 +1863,6 @@ fn a_file_in_a_direct_room_with_a_user_there_lands_in_that_rooms_files() {
 }
 
 fn attachable(chain: &MockChain) -> (Block, ::program::BlobId) {
-    let heard = store::Map::<(LinkId, String), ()>::new("heard/").key(&(LINK, messaging_role()));
-    let versions = (1u64, Messaging::VERSIONS.to_vec());
-    let crosspond_rows = chain.host(crosspond::PROGRAM);
-    crosspond_rows
-        .borrow_mut()
-        .state
-        .insert(heard, abi::encode(&versions));
     let chunk = chain.put_blob(files::CHUNK, PICTURE.to_vec()).unwrap();
     let object = chain.put_blob("file", abi::encode(&chunk)).unwrap();
     let path = "/chat/general/b1/photo.png";
@@ -1884,29 +1931,14 @@ fn a_file_is_offered_to_a_link_while_a_message_sent_there_attaches_it() {
 }
 
 #[test]
-fn a_post_with_a_file_sends_its_chunks_in_the_messaging_wire_once_the_link_speaks_it() {
+fn a_post_with_a_file_names_the_files_chunks() {
     let chain = chain();
     let (block, chunk) = attachable(&chain);
     let path = "/chat/general/b1/photo.png";
     write(&chain, BO, &posted("general", "b1", vec![block])).unwrap();
-
-    let asked = role::Query::Outbound {
-        to: LINK,
-        after: 0,
-        limit: None,
-    };
-    let role::Reply::Outbound { packets, .. } = chain.query(crosspond::PROGRAM, &asked).unwrap()
-    else {
-        panic!("Outbound answers packets");
-    };
-    let posts: Vec<messaging_protocol::Op> = (packets.iter())
-        .filter(|packet| packet.port == messaging_role())
-        .map(|packet| abi::decode::<Envelope>(&packet.op).unwrap())
-        .map(|envelope| abi::decode(&envelope.op).unwrap())
-        .filter(|op| matches!(op, messaging_protocol::Op::Post { .. }))
-        .collect();
-    let [messaging_protocol::Op::Post { room, files, .. }] = posts.as_slice() else {
-        panic!("one post is one messaging packet, not {posts:?}");
+    let posts: Vec<Wire> = outbound(&chain).iter().map(sent).collect();
+    let [Wire::Post { room, files, .. }] = posts.as_slice() else {
+        panic!("one post is one packet, not {posts:?}");
     };
     assert_eq!(room, "lobby");
     let ::program::BlobId::Sha256(sha256) = chunk else {

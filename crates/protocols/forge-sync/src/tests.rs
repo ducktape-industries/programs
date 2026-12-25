@@ -4,12 +4,12 @@ use std::path::Path;
 use pack::Change;
 use protocol::{Protocol, baseline, from_baseline, record, versions};
 
-use crate::{ForgeSync, PAGE, asks_whole_packs};
+use crate::{Op, PAGE, asks_whole_packs};
 
 #[test]
 fn each_version_grows_only_at_its_end_and_the_newest_is_the_wire() {
-    let current = baseline(&record::<ForgeSync>()).unwrap();
-    let mut written: Vec<&[u8]> = ForgeSync::records().to_vec();
+    let current = baseline(&record::<Op>()).unwrap();
+    let mut written: Vec<&[u8]> = Op::records().to_vec();
     written.push(current.as_slice());
     for pair in written.windows(2) {
         let (old, new) = (
@@ -25,7 +25,7 @@ fn each_version_grows_only_at_its_end_and_the_newest_is_the_wire() {
             "a version reads its elder's bytes otherwise: {breaking:?}"
         );
     }
-    let records = ForgeSync::records();
+    let records = Op::records();
     let newest_is_current = records
         .last()
         .is_some_and(|newest| *newest == current.as_slice());
@@ -45,7 +45,7 @@ fn each_version_grows_only_at_its_end_and_the_newest_is_the_wire() {
 #[test]
 fn the_page_both_recorded_versions_were_written_with_is_theirs_for_good() {
     let written_with_a_page_of_64 = 2;
-    assert_eq!(ForgeSync::VERSIONS.len(), written_with_a_page_of_64);
+    assert_eq!(Op::VERSIONS.len(), written_with_a_page_of_64);
     assert_eq!(
         PAGE, 64,
         "a network that speaks a recorded version refuses more ids than its page: a wider page is a new version's"
@@ -54,6 +54,6 @@ fn the_page_both_recorded_versions_were_written_with_is_theirs_for_good() {
 
 #[test]
 fn only_the_first_version_asks_a_pack_as_one_blob() {
-    let whole: Vec<bool> = ForgeSync::VERSIONS.iter().map(asks_whole_packs).collect();
+    let whole: Vec<bool> = Op::VERSIONS.iter().map(asks_whole_packs).collect();
     assert_eq!(whole, [true, false]);
 }

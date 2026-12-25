@@ -15,7 +15,7 @@ use identity_contract::{Kind, Profile};
 use notifications_contract::{Object, Strength, Words};
 use programs::{Change, ENDED_KIND, Entry, SCHEDULED_KIND, Why};
 use protocol::{Peer, Protocol};
-use release_protocol::{Answer, Arrival as Taken, ReleasePeer};
+use release_protocol::{Answer, Arrival as Taken};
 use subscriptions_contract::Announcement;
 use valset_contract::protocol::{Activation, Binary, Core, Platform};
 use valset_contract::{Adopted, CoreUpdate, Later, Motion, web::Web};
@@ -204,7 +204,7 @@ fn crosspond_role(_: Env, request: &[u8]) -> Result<Vec<u8>, Error> {
     use crosspond_contract::{Query, Reply};
     match decoded::<Query>(request)? {
         Query::Heard { link, .. } => {
-            let versions = release_protocol::Release::VERSIONS;
+            let versions = release_protocol::Op::VERSIONS;
             let speaks = match link {
                 OLDER_LINK => &versions[..1],
                 UNHEARD_LINK => &[],
@@ -215,7 +215,7 @@ fn crosspond_role(_: Env, request: &[u8]) -> Result<Vec<u8>, Error> {
         Query::Takes { role, after, .. } => {
             let links = [LINK, OLDER_LINK, RELINKED, UNHEARD_LINK].into_iter();
             let takes = links
-                .filter(|_| role == release_protocol::Release::ROLE)
+                .filter(|_| role == release_protocol::Op::ROLE)
                 .filter(|link| after.is_none_or(|after| *link > after))
                 .filter(|link| CLOSED_LINKS.with_borrow(|closed| !closed.contains(link)));
             Ok(abi::encode(&Reply::Linked {
@@ -577,7 +577,7 @@ fn set_of_a_release(host: &MockHost) -> u64 {
 }
 
 fn version() -> protocol::Version {
-    *release_protocol::Release::VERSIONS.last().unwrap()
+    *release_protocol::Op::VERSIONS.last().unwrap()
 }
 
 fn over(link: u64) -> Peer {
@@ -593,13 +593,13 @@ fn peer(account: AccountNumber) -> Peer {
         account,
         here: HERE,
         version: version(),
-        via: Some(release_protocol::Release::ROLE.to_owned()),
+        speaks_for_its_network: true,
     }
 }
 
 fn plain(account: AccountNumber) -> Peer {
     Peer {
-        via: None,
+        speaks_for_its_network: false,
         ..peer(account)
     }
 }
@@ -634,16 +634,24 @@ fn released(channel: &str, what: What) -> Released {
 }
 
 fn arrive(host: &MockHost, from: &Peer, released: Released) -> Result<Taken, Error> {
-    host.attempt(|| <Release as ReleasePeer>::released(&host.exec(delivered()), from, released))
+    host.attempt(|| {
+        <Release as release_protocol::Release>::released(&host.exec(delivered()), from, released)
+    })
 }
 
 fn followed(host: &MockHost, from: &Peer) -> Result<(), Error> {
-    host.attempt(|| <Release as ReleasePeer>::follow(&host.exec(delivered()), from, STABLE.into()))
+    host.attempt(|| {
+        <Release as release_protocol::Release>::follow(&host.exec(delivered()), from, STABLE.into())
+    })
 }
 
 fn unfollowed(host: &MockHost, from: &Peer) -> Result<(), Error> {
     host.attempt(|| {
-        <Release as ReleasePeer>::unfollow(&host.exec(delivered()), from, STABLE.into())
+        <Release as release_protocol::Release>::unfollow(
+            &host.exec(delivered()),
+            from,
+            STABLE.into(),
+        )
     })
 }
 
@@ -2211,6 +2219,18 @@ fn a_page_can_follow_the_open_links_that_carry_releases_protocol_to_a_network_he
     assert_eq!(page.next, None);
 }
 
+fn told_in(emitted: &[Emitted]) -> Vec<protocol::Version> {
+    sent_to(emitted, CROSSPOND)
+        .iter()
+        .filter_map(|(_, payload)| match decoded(payload).unwrap() {
+            crosspond_contract::Op::SendAbout { op, .. } => {
+                Some(decoded::<protocol::Envelope>(&op).unwrap().version)
+            }
+            _ => None,
+        })
+        .collect()
+}
+
 fn told_links(host: &MockHost) -> Vec<u64> {
     sent_to(&host.take_emitted(), CROSSPOND)
         .iter()
@@ -2379,11 +2399,11 @@ fn moving_a_subject_to_another_channel_asks_that_channel_for_its_newest_again() 
 }
 
 #[test]
-fn a_web_app_is_told_to_each_follower_that_reads_one_and_holds_up_no_other() {
+fn a_web_app_is_told_to_each_follower_in_a_version_that_has_a_word_for_it() {
     let host = host();
     let older = Peer {
         link: OLDER_LINK,
-        version: release_protocol::Release::VERSIONS[0],
+        version: release_protocol::Op::VERSIONS[0],
         ..peer(THEIRS)
     };
     followed(&host, &older).unwrap();
@@ -2414,15 +2434,18 @@ fn a_web_app_is_told_to_each_follower_that_reads_one_and_holds_up_no_other() {
             })
             .collect()
     };
-    assert_eq!(told_links(&host.take_emitted()), [LINK, LINK]);
-    assert!(matches!(answers(&host)[..], [(OLDER_LINK, 1, Err(_))]));
+    let versions = release_protocol::Op::VERSIONS;
+    let newest = *versions.last().unwrap();
+    let web_is_told = host.take_emitted();
+    let to_both = [LINK, LINK, OLDER_LINK, OLDER_LINK];
+    assert_eq!(told_links(&web_is_told), to_both);
+    assert_eq!(told_in(&web_is_told), [newest, newest]);
     publish(&host, HOLDER, PUBLISHED).unwrap();
-    assert_eq!(
-        told_links(&host.take_emitted()),
-        [LINK, LINK, OLDER_LINK, OLDER_LINK]
-    );
+    let program_is_told = host.take_emitted();
+    assert_eq!(told_links(&program_is_told), to_both);
+    assert_eq!(told_in(&program_is_told), [newest, versions[0]]);
     followed(&host, &older).unwrap();
-    assert_eq!(told_links(&host.take_emitted()), [OLDER_LINK, OLDER_LINK]);
+    assert_eq!(told_links(&host.take_emitted()), [OLDER_LINK; 4]);
 }
 
 #[test]

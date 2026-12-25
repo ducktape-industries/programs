@@ -9,12 +9,9 @@ use protocol::{Peer, Protocol, Sending, Version};
 
 include!(concat!(env!("OUT_DIR"), "/versions.rs"));
 
-pub struct Profile;
-
-impl Protocol for Profile {
+impl Protocol for Op {
     const ROLE: &'static str = "crosspond/profile";
     const VERSIONS: &'static [Version] = VERSIONS;
-    type Op = Op;
     type Answer = Answer;
 
     fn records() -> &'static [&'static [u8]] {
@@ -78,12 +75,12 @@ pub struct Blob {
     pub media: String,
 }
 
-/// What a program filling the `crosspond/profile` role does with each op a linked network sends.
-pub trait ProfilePeer {
+/// The messages of the profile protocol: a program that implements each may fill `crosspond/profile`.
+pub trait Profile {
     fn entry(ctx: &ExecCtx, peer: &Peer, theirs: Entry) -> Result<Entry, Error>;
 }
 
-pub fn take<M: ProfilePeer>(ctx: &ExecCtx, peer: &Peer, op: Op) -> Result<Answer, Error> {
+pub fn take<M: Profile>(ctx: &ExecCtx, peer: &Peer, op: Op) -> Result<Answer, Error> {
     match op {
         Op::Entry(theirs) => M::entry(ctx, peer, theirs).map(Answer::Entry),
     }
@@ -96,7 +93,7 @@ pub fn send(
     account: AccountNumber,
     told: Option<Vec<u8>>,
 ) -> Result<MessageId, Error> {
-    protocol::send::<Profile>(
+    protocol::send(
         ctx,
         Sending {
             link,

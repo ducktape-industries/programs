@@ -11,7 +11,7 @@ pub use store::{PageRequest, PageResponse};
 
 pub const PROGRAM: &str = "ducktape-industries/release";
 
-pub const ROLE: &str = <release_protocol::Release as protocol::Protocol>::ROLE;
+pub const ROLE: &str = <release_protocol::Op as protocol::Protocol>::ROLE;
 pub const STABLE: &str = "stable";
 
 pub const OBJECT: &str = "arrival";
@@ -189,7 +189,7 @@ pub mod op {
             source: Option<String>,
             tag: Option<String>,
         } = 0,
-        #[tool_op(ends = later, description = "Follow channel (stable where the publisher names no other) of the network over link: release asks that network's release to send it, and takes follows and releases only through crosspond/release there, never from a plain Send. Each program or view release is fetched as it comes. auto: Set each at once (live params kept), save one held for review, which needs the vote to let release's account update what runs (programs LetUpdate); off, each waits for a person's own Set and ring is told once that updates wait, and a channel that is automatic already stays so (Settings turns it off). ring: the account told of what waits and what stopped. The vote or release's holder; the vote alone where auto turns a channel automatic, since what it sends is then installed with nobody here looking. Refused not_yet while crosspond has heard no version of the release protocol on link.", example = crate::examples::follow)]
+        #[tool_op(ends = later, description = "Follow channel (stable where the publisher names no other) of the network over link: release asks that network's release to send it, and takes follows and releases only through crosspond/release there, never from a plain Send. Each program or view release is fetched as it comes. auto: Set each at once (live params kept), save one held for review, which needs the vote to let release's account update what runs (programs LetUpdate); off, each waits for a person's own Set and ring is told once that updates wait, and a channel that is automatic already stays so (Settings turns it off). ring: the account told of what waits and what stopped. The vote or release's holder; the vote alone where auto turns a channel automatic, since what it sends is then installed with nobody here looking. Follows then says what became of it: following, or refused with that network's reason, as one where no program fills crosspond/release refuses it.", example = crate::examples::follow)]
         Follow {
             link: LinkId,
             channel: String,
@@ -338,7 +338,7 @@ pub enum Query {
         change: Box<notifications_contract::Reported>,
     } = 10,
     #[ask(Reply::Followable(PageResponse<LinkId>))]
-    #[tool_query(description = "A page of the links Follow takes: open, taking release's packets here, and to a network heard to run release. It does not say whether that network published anything.", example = crate::examples::followable)]
+    #[tool_query(description = "A page of the links to networks known to take a follow: open, taking release's packets here, and heard to run release. Follow goes over any other open link too, and Follows says what that network answered. It does not say whether a network published anything.", example = crate::examples::followable)]
     Followable { page: PageRequest } = 11,
 }
 

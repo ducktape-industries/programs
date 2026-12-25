@@ -1,11 +1,11 @@
 //! What crosses a link to a protocol role (`crosspond/<name>`): an op written in one version of
 //! the role's protocol, the peer it comes from, the records each version is written in, the entry
-//! a program takes another network's deliveries by ([`entry!`]), and [`send`].
+//! of a program that implements it ([`entry!`]), and [`send`], which writes an op to another network.
 use borsh::schema::{BorshSchemaContainer, Declaration, Definition};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use crosspond_contract::LinkId;
 use program::{
-    AccountNumber, Error, ExecCtx, MessageId, Need, QueryCtx, Reply as Wanted, invalid, not_found,
+    AccountNumber, Error, ExecCtx, MessageId, QueryCtx, Reply as Wanted, invalid, not_found,
     unauthorized, unexpected_reply,
 };
 
@@ -23,35 +23,31 @@ pub struct Envelope {
 }
 
 /// Who a delivery comes from: the link, their account on their network, the account identity
-/// issued them here, the version they wrote in, and the role it came through there.
+/// issued them here, the version they wrote in, and whether crosspond answers that the program
+/// filling the protocol's role there sent it, which alone speaks for its network.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Peer {
     pub link: LinkId,
     pub account: AccountNumber,
     pub here: AccountNumber,
     pub version: Version,
-    pub via: Option<String>,
+    pub speaks_for_its_network: bool,
 }
 
-/// A protocol: its role, its wire op and the answer to it, and each version it was written in,
-/// oldest first, by the sha256 of its record (the baseline JSON of `(Op, Answer)`).
-pub trait Protocol {
+/// A protocol, by its wire op: the role the op crosses a link to, the answer to it, and each
+/// version the two were written in, oldest first, by the sha256 of its record (the baseline JSON
+/// of `(Op, Answer)`). Its crate holds beside the op the trait a program implements it by, a method
+/// for each op, and the `take` that runs an op by its method.
+pub trait Protocol: BorshSerialize + BorshDeserialize + BorshSchema {
     const ROLE: &'static str;
     const VERSIONS: &'static [Version];
-    type Op: BorshSerialize + BorshDeserialize + BorshSchema;
     type Answer: BorshSerialize + BorshDeserialize + BorshSchema;
 
     fn records() -> &'static [&'static [u8]];
 }
 
-/// What a program that fills a protocol role does with each op a peer sends in it.
-pub trait Speaks<P: Protocol> {
-    fn take(ctx: &ExecCtx, peer: &Peer, op: P::Op) -> Result<P::Answer, Error>;
-
-    fn needs(_ctx: &QueryCtx, _peer: &Peer, _op: &P::Op) -> Result<Vec<Need>, Error> {
-        Ok(Vec::new())
-    }
-}
+/// A protocol crate's `take` for one program that implements it.
+pub type Take<P> = fn(&ExecCtx, &Peer, P) -> Result<<P as Protocol>::Answer, Error>;
 
 pub fn recorded<P: Protocol>() -> (String, Vec<Vec<u8>>) {
     let records = P::records().iter().map(|record| record.to_vec()).collect();
@@ -59,7 +55,7 @@ pub fn recorded<P: Protocol>() -> (String, Vec<Vec<u8>>) {
 }
 
 pub fn record<P: Protocol>() -> BorshSchemaContainer {
-    BorshSchemaContainer::for_type::<(P::Op, P::Answer)>()
+    BorshSchemaContainer::for_type::<(P, P::Answer)>()
 }
 
 pub fn version_of(record: &[u8]) -> Version {
@@ -190,31 +186,42 @@ fn part_of(container: &BorshSchemaContainer, part: usize) -> Result<Declaration,
     }
 }
 
-pub fn opened(bytes: &[u8]) -> Result<(Option<String>, Envelope), Error> {
-    let unread = || invalid("what crosspond handed over does not read");
-    let Delivered { via, op } = Delivered::read(bytes).ok_or_else(unread)?;
-    let envelope = abi::open::read(&op).ok_or_else(unread)?;
-    Ok((via, envelope))
+pub fn opened(bytes: &[u8]) -> Result<Envelope, Error> {
+    let unread = || {
+        invalid(
+            "another network reaches this program only by a protocol it implements, and what came is no op of one",
+        )
+    };
+    let delivered = Delivered::read(bytes).ok_or_else(unread)?;
+    abi::open::read(&delivered.op).ok_or_else(unread)
 }
 
 pub fn speaks<P: Protocol>(envelope: &Envelope) -> bool {
     P::VERSIONS.contains(&envelope.version)
 }
 
-pub fn unheard(envelope: &Envelope) -> Error {
+pub fn unheard(envelope: &Envelope, spoken: &[(&str, &[Version])]) -> Error {
+    let named = |version: &Version| abi::hex(version.as_slice());
+    let spoken: Vec<String> = spoken
+        .iter()
+        .map(|(role, versions)| {
+            let versions: Vec<String> = versions.iter().map(named).collect();
+            format!("{role} in {}", versions.join(", "))
+        })
+        .collect();
     Error::new(
         program::code::UNSUPPORTED,
         format!(
-            "this program speaks no protocol in version {}",
-            abi::hex(envelope.version.as_slice())
+            "this program speaks no protocol in version {}: it speaks {}",
+            named(&envelope.version),
+            spoken.join("; ")
         ),
     )
 }
 
-pub fn peer_of(
-    ctx: &QueryCtx,
+fn peer_of<P: Protocol>(
+    ctx: &ExecCtx,
     here: AccountNumber,
-    via: Option<String>,
     version: Version,
 ) -> Result<Peer, Error> {
     use identity_contract::{Kind, Query, Reply};
@@ -226,7 +233,7 @@ pub fn peer_of(
                 account,
                 here,
                 version,
-                via,
+                speaks_for_its_network: crosspond_contract::delegated(ctx, P::ROLE)?.is_some(),
             }),
             _ => Err(unauthorized(format!(
                 "account {here} is no account of another network"
@@ -237,46 +244,36 @@ pub fn peer_of(
     }
 }
 
-pub fn take<M: Speaks<P>, P: Protocol>(
+pub fn take<P: Protocol>(
     ctx: &ExecCtx,
     here: AccountNumber,
-    via: Option<String>,
     envelope: Envelope,
+    run: Take<P>,
 ) -> Result<(), Error> {
     let record = written_in::<P>(&envelope.version)?;
     fits(record, OP, &envelope.op)?;
-    let op: P::Op = abi::decode(&envelope.op).map_err(program::kernel::error_from)?;
-    let peer = peer_of(ctx, here, via, envelope.version)?;
-    let answered = abi::encode(&M::take(ctx, &peer, op)?);
+    let op: P = abi::decode(&envelope.op).map_err(program::kernel::error_from)?;
+    let peer = peer_of::<P>(ctx, here, envelope.version)?;
+    let answered = abi::encode(&run(ctx, &peer, op)?);
     fits(record, ANSWER, &answered)?;
     ctx.set_return_data(answered);
     Ok(())
 }
 
-pub fn judge<M: Speaks<P>, P: Protocol>(
-    ctx: &QueryCtx,
-    here: AccountNumber,
-    via: Option<String>,
-    envelope: Envelope,
-) -> Result<Vec<Need>, Error> {
-    let op: P::Op = abi::decode(&envelope.op).map_err(program::kernel::error_from)?;
-    let peer = peer_of(ctx, here, via, envelope.version)?;
-    M::needs(ctx, &peer, &op)
-}
-
-/// The entry of a program that speaks the protocols named: `const CROSSPOND: Option<Entry> =
-/// Some(protocol::entry!(Release: release_protocol::Release));`.
+/// The entry of a program that implements the protocols named by their crates, which compiles only
+/// for a program with each one's trait: `const CROSSPOND: Option<Entry> =
+/// Some(protocol::entry!(Release: release_protocol));`.
 #[macro_export]
 macro_rules! entry {
-    ($program:ty: $($protocol:ty),+ $(,)?) => {
+    ($program:ty: $($protocol:ident),+ $(,)?) => {
         $crate::Entry {
             speaks: &[$((
-                <$protocol as $crate::Protocol>::ROLE,
-                <$protocol as $crate::Protocol>::VERSIONS,
+                <$protocol::Op as $crate::Protocol>::ROLE,
+                <$protocol::Op as $crate::Protocol>::VERSIONS,
             )),+],
             records: {
                 fn records() -> $crate::program::crosspond::Records {
-                    ::std::vec![$($crate::recorded::<$protocol>()),+]
+                    ::std::vec![$($crate::recorded::<$protocol::Op>()),+]
                 }
                 records
             },
@@ -286,102 +283,65 @@ macro_rules! entry {
                     from: $crate::program::AccountNumber,
                     bytes: &[u8],
                 ) -> ::core::result::Result<(), $crate::program::Error> {
-                    let (via, envelope) = $crate::opened(bytes)?;
+                    let envelope = $crate::opened(bytes)?;
                     $(
-                        if $crate::speaks::<$protocol>(&envelope) {
-                            return $crate::take::<$program, $protocol>(ctx, from, via, envelope);
+                        if $crate::speaks::<$protocol::Op>(&envelope) {
+                            let run: $crate::Take<$protocol::Op> = $protocol::take::<$program>;
+                            return $crate::take(ctx, from, envelope, run);
                         }
                     )+
-                    Err($crate::unheard(&envelope))
+                    Err($crate::unheard(&envelope, &[$((
+                        <$protocol::Op as $crate::Protocol>::ROLE,
+                        <$protocol::Op as $crate::Protocol>::VERSIONS,
+                    )),+]))
                 }
                 run
-            },
-            needs: {
-                fn needs(
-                    ctx: &$crate::program::QueryCtx,
-                    from: $crate::program::AccountNumber,
-                    bytes: &[u8],
-                ) -> ::core::result::Result<
-                    ::std::vec::Vec<$crate::program::Need>,
-                    $crate::program::Error,
-                > {
-                    let (via, envelope) = $crate::opened(bytes)?;
-                    $(
-                        if $crate::speaks::<$protocol>(&envelope) {
-                            return $crate::judge::<$program, $protocol>(ctx, from, via, envelope);
-                        }
-                    )+
-                    Err($crate::unheard(&envelope))
-                }
-                needs
             },
         }
     };
 }
 
-pub fn heard<P: Protocol>(ctx: &QueryCtx, link: LinkId) -> Result<Vec<Version>, Error> {
+/// The newest version of the protocol both ends speak, as far as the other end has proved to
+/// crosspond which it speaks. It says how to write there, never whether to: the other network takes
+/// what comes or refuses it with its reason.
+pub fn common<P: Protocol>(ctx: &QueryCtx, link: LinkId) -> Result<Option<Version>, Error> {
     use crosspond_contract::{Query, Reply};
     let crosspond = ctx.env().role(abi::role::CROSSPOND)?.clone();
     let asked = Query::Heard {
         link,
         role: P::ROLE.to_owned(),
     };
-    match ctx.query::<Query, Reply>(&crosspond, &asked)? {
-        Reply::Spoken(heard) => Ok(heard.unwrap_or_default()),
-        other => Err(unexpected_reply(&crosspond, "Heard", &other)),
-    }
+    let heard = match ctx.query::<Query, Reply>(&crosspond, &asked)? {
+        Reply::Spoken(heard) => heard.unwrap_or_default(),
+        other => return Err(unexpected_reply(&crosspond, "Heard", &other)),
+    };
+    let newest = P::VERSIONS.iter().rev().find(|ours| heard.contains(ours));
+    Ok(newest.copied())
 }
 
-pub fn chosen<P: Protocol>(heard: &[Version]) -> Option<Version> {
-    P::VERSIONS
-        .iter()
-        .rev()
-        .find(|ours| heard.contains(ours))
-        .copied()
-}
-
-/// A send of an op in a protocol over a link, for an account of this network, told back with
+/// A send of an op in its protocol over a link, for an account of this network, told back with
 /// `told` (the sending program's own op prefix) once the other network acks it, carrying the card
 /// of each account of this network in `about`.
 pub struct Sending<'o, P: Protocol> {
     pub link: LinkId,
-    pub op: &'o P::Op,
+    pub op: &'o P,
     pub account: AccountNumber,
     pub told: Option<Vec<u8>>,
     pub about: Vec<AccountNumber>,
 }
 
-fn no_shared_version(heard: &[Version], link: LinkId, role: &str) -> String {
-    match heard.is_empty() {
-        true => format!(
-            "the network over link {link} has not told what it speaks for {role} yet. It is asked once this network takes {role} from that link, and takes this network's packets once it takes {role} from its own end: whoever sets crosspond's ports (its Holder) names the link in Port {{ role, from }}, on each of the two networks. The answer comes some blocks later (crosspond Hears)"
-        ),
-        false => format!(
-            "the network over link {link} speaks no version of {role} that this program speaks: one of the two networks runs too old a program for the role, and puts the newer one up first"
-        ),
-    }
-}
-
-fn enveloped<P: Protocol>(heard: &[Version], link: LinkId, op: &P::Op) -> Result<Envelope, Error> {
-    let Some(version) = chosen::<P>(heard) else {
-        return Err(Error::new(
-            program::code::NOT_YET,
-            no_shared_version(heard, link, P::ROLE),
-        ));
-    };
-    let record = written_in::<P>(&version)?;
+/// The op in the version both ends speak, or, where none is known or that one has no word for the
+/// op, in the oldest that has, which the most networks read.
+fn enveloped<P: Protocol>(common: Option<Version>, op: &P) -> Result<Envelope, Error> {
     let bytes = abi::encode(op);
-    fits(record, OP, &bytes)?;
-    Ok(Envelope { version, op: bytes })
-}
-
-pub fn untold<P: Protocol>(
-    ctx: &QueryCtx,
-    link: LinkId,
-    op: &P::Op,
-) -> Result<Option<Error>, Error> {
-    let heard = heard::<P>(ctx, link)?;
-    Ok(enveloped::<P>(&heard, link, op).err())
+    let mut unwritten = invalid(format!("{} is written in no version", P::ROLE));
+    for version in common.into_iter().chain(P::VERSIONS.iter().copied()) {
+        match fits(written_in::<P>(&version)?, OP, &bytes) {
+            Ok(()) => return Ok(Envelope { version, op: bytes }),
+            Err(why) => unwritten = why,
+        }
+    }
+    Err(unwritten)
 }
 
 pub fn send<P: Protocol>(ctx: &ExecCtx, sending: Sending<P>) -> Result<MessageId, Error> {
@@ -392,8 +352,7 @@ pub fn send<P: Protocol>(ctx: &ExecCtx, sending: Sending<P>) -> Result<MessageId
         told,
         about,
     } = sending;
-    let heard = heard::<P>(ctx, link)?;
-    let envelope = enveloped::<P>(&heard, link, op)?;
+    let envelope = enveloped(common::<P>(ctx, link)?, op)?;
     let crosspond = ctx.env().role(abi::role::CROSSPOND)?.clone();
     let sent = crosspond_contract::Op::SendAbout {
         to: link,

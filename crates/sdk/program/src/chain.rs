@@ -857,6 +857,24 @@ impl MockChain {
         self.run_alone(env, Call::Execute(&payload))
     }
 
+    /// [`submit_acting`](MockChain::submit_acting) as the message `id` its program sent.
+    pub fn submit_message<O: BorshSerialize>(
+        &self,
+        id: MessageId,
+        account: AccountNumber,
+        target: impl Into<ProgramId>,
+        op: &O,
+    ) -> Result<Vec<u8>, Error> {
+        let env = Env {
+            origin: Origin::Program(id.program.clone()),
+            sender: self.run_by(&id.program, account)?,
+            cause: Cause::Message(id),
+            ..self.env(target)
+        };
+        let payload = abi::encode(op);
+        self.run_alone(env, Call::Execute(&payload))
+    }
+
     /// [`submit`](MockChain::submit) with the payload's bytes as they are.
     pub fn submit_raw(
         &self,

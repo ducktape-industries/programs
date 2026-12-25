@@ -66,9 +66,9 @@ keeps of such a blob.
 default) names the protocol roles (`crosspond/<name>`, `is_protocol_role`) the
 program speaks with their versions, and the entry a delivery runs: a frame the
 program bound to the crosspond role sends as an account of another network
-(`Env::delivery`, the `FOREIGN` bit) runs `Entry::run` and is judged by
-`Entry::needs` in place of the program's `Op`; every other frame, and every frame
-of a program with no entry, decodes as its `Op` as before. `spoken::<P>()` is
+(`Env::delivery`, the `FOREIGN` bit) runs `Entry::run` in place of the program's
+`Op`, and what it needs is the entry's to judge as it runs; every other frame, and
+every frame of a program with no entry, decodes as its `Op` as before. `spoken::<P>()` is
 what founding packs as the `ducktape.protocols` section (`SECTION`), and
 `records::<P>()` (the entry's `records`: each role with the record of each
 version) what it packs as the `ducktape.records` section (`RECORDS_SECTION`).

@@ -74,6 +74,9 @@ activity = { path = "../activity" }
 transcripts = { path = "../../halo-extension-transcripts/chain" }
 identity = { path = "../../system/identity" }
 chat = { path = "../chat" }
+# what another network's messenger posts here through crosspond
+messaging-protocol = { path = "../../protocols/messaging" }
+protocol = { path = "../../sdk/protocol" }
 conversations = { path = "../conversations" }
 files = { path = "../files" }
 forge = { path = "../forge" }

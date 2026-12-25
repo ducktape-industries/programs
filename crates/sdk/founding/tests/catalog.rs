@@ -1,4 +1,6 @@
 //! What the shipped catalog offers and what the shipped founding founds agree.
+use std::collections::BTreeMap;
+
 fn programs() -> Vec<toml::Value> {
     let catalog: toml::Table = founding::offered().unwrap().parse().unwrap();
     catalog["programs"].as_array().unwrap().clone()
@@ -80,4 +82,34 @@ fn an_update_of_forge_brings_the_program_that_runs_its_checks_in_its_role() {
         offer(forge_ci::PROGRAM)["params"].as_str(),
         Some("forge-ci.params")
     );
+}
+
+#[test]
+fn the_shipped_catalog_offers_a_protocol_role_only_to_a_program_that_implements_it() {
+    let every = (founding::PROGRAMS.iter().map(|(program, _)| *program))
+        .chain(founding::UNVIEWED.iter().copied())
+        .chain(founding::UNFOUNDED.iter().copied());
+    let implemented: BTreeMap<&str, Vec<String>> = every
+        .map(|program| {
+            let spoken = founding::spoken(program).unwrap();
+            let roles = spoken.into_iter().map(|(role, _)| role).collect();
+            (founding::name(program).unwrap(), roles)
+        })
+        .collect();
+    let mut offered = Vec::new();
+    for program in programs() {
+        let id = program["id"].as_str().unwrap();
+        let roles = program.get("roles").and_then(toml::Value::as_array);
+        for role in roles.into_iter().flatten() {
+            let role = role.as_str().unwrap();
+            if program::crosspond::is_protocol_role(role) {
+                assert!(
+                    implemented[id].iter().any(|held| held == role),
+                    "{id} implements no {role}"
+                );
+                offered.push(role.to_owned());
+            }
+        }
+    }
+    assert!(!offered.is_empty());
 }

@@ -4826,6 +4826,7 @@ dependencies = [
  "identity-contract",
  "image",
  "json-render-spec",
+ "messaging-protocol",
  "model",
  "model-wire",
  "moves",
@@ -4835,6 +4836,7 @@ dependencies = [
  "program",
  "programs",
  "programs-contract",
+ "protocol",
  "scheduler",
  "scheduler-contract",
  "serde",
@@ -6464,9 +6466,11 @@ dependencies = [
 name = "messaging-protocol"
 version = "0.1.0"
 dependencies = [
+ "abi",
  "borsh",
  "conversations-contract",
  "pack",
+ "program",
  "protocol",
 ]
 

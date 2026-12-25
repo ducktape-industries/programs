@@ -1198,6 +1198,13 @@ fn crossed(
     })
 }
 
+fn unfilled(port: &str) -> Refusal {
+    Refusal::new(
+        code::UNSUPPORTED,
+        format!("no program fills the {port} role on this network"),
+    )
+}
+
 fn take(
     ctx: &ExecCtx,
     id: LinkId,
@@ -1227,6 +1234,9 @@ fn take(
         ends::heard(ctx, id, &packet)?;
         return settled(Ok(Vec::new()));
     }
+    if env.roles.get(&packet.port).is_none() {
+        return settled(Err(unfilled(&packet.port)));
+    }
     if !carriage::open_to(ctx, id, &packet.port)? {
         return settled(Err(Refusal::new(
             code::UNAUTHORIZED,
@@ -1234,12 +1244,6 @@ fn take(
                 "this network takes no packets for {} from {name}",
                 packet.port
             ),
-        )));
-    }
-    if env.roles.get(&packet.port).is_none() {
-        return settled(Err(Refusal::new(
-            code::UNSUPPORTED,
-            format!("no program fills the {} role on this network", packet.port),
         )));
     }
     let identity = env.role(abi::role::IDENTITY)?.clone();
@@ -1310,10 +1314,7 @@ pub(crate) fn replied(ctx: &ExecCtx, id: &MessageId, outcome: &Outcome) -> Resul
         Err(refusal) => return settled(Err(refusal)),
     };
     let Some(target) = ctx.env().roles.get(&port).cloned() else {
-        return settled(Err(Refusal::new(
-            code::UNSUPPORTED,
-            format!("no program fills the {port} role on this network"),
-        )));
+        return settled(Err(unfilled(&port)));
     };
     let ran = match running {
         Step::Called => {

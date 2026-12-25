@@ -4,7 +4,7 @@ A network publishes prebuilt program, view, core and web app releases in named c
 networks that follow a channel take each release and install it, at a person's press or by
 themselves. Only metadata travels as release's ops; the bytes a release names cross a link once,
 when the following network asks for them, by crosspond's `Offer` and `Request`. release fills the
-protocol role `crosspond/release` and speaks the `release-protocol` crate's protocol there
+protocol role `crosspond/release` by implementing the `release-protocol` crate's trait `Release`
 (crosspond README, "Protocol roles and carrying blobs").
 
 ## Publishing
@@ -32,21 +32,23 @@ The same release published again, by whoever, is published once: `Publish` answe
 One that carries the newest release's code with another note, params, source or tag is refused, naming who
 published that code and when, since nothing tells a follower of a note alone.
 
-A link that speaks only a version of the protocol from before a kind of release existed is passed
-over for a release of that kind, with that as its answer in `Answers`, and told it when it follows
-again speaking a newer one.
+A release is told to every following link, in the newest version of the protocol both ends speak or,
+for a kind of release that version has no word for, in the oldest that has. A network that speaks no
+version so new refuses it, and `Answers` keeps that reason; it is told the channel's newest of each
+subject again when it follows again.
 
 ## Following
 
 A plain `Send` from any account of another network reaches a protocol port too, so release takes
 `Follow`, `Unfollow` and `Released` only through `crosspond/release` on the other end: crosspond
-names the role a packet came through (`Delivered.via`), and only the program filling that role there
-sends through it. `Follow { link, channel, auto, ring }` sends `Follow { channel }` from release's
-own account; it is refused `not_yet` while crosspond has heard no version of the protocol on that
-link. A release that arrives before the follow's answer is taken: the channel's row is kept from the
-moment it is asked. Nothing asks another network which channels it publishes, so the one everybody
-is meant to follow is `STABLE`, and `Followable` lists the links a follow can go over: open,
-carrying `crosspond/release`, to a network heard to speak the protocol. When the link closes,
+answers whether the program filling that role there sent a packet
+(`Peer::speaks_for_its_network`). `Follow { link, channel, auto, ring }` sends `Follow { channel }` from release's
+own account, whatever is known of what that network speaks: one with no program in the role refuses
+it, and `Follows` says `Refused` with its reason. A release that arrives before the follow's answer
+is taken: the channel's row is kept from the moment it is asked. Nothing asks another network which channels it publishes, so the one everybody
+is meant to follow is `STABLE`, and `Followable` lists the links to networks known to take a follow:
+open, carrying `crosspond/release`, and heard to speak a version of the protocol release speaks. It is
+a list to choose from, and `Follow` itself goes over any open link. When the link closes,
 `Follows` says `LinkClosed`, a fetch over it ends `Failed`, a subject takes its releases from the
 next channel that sends one, even the release it had from the closed one, and `Unfollow` removes the
 row without asking anyone.

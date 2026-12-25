@@ -1776,7 +1776,7 @@ fn broken(ctx: &QueryCtx, before: &Roster, after: &Roster) -> Result<Vec<Broken>
         })
         .collect();
     found.extend(unfilled(before, after));
-    found.extend(shrunk(ctx, before, after)?);
+    found.extend(misspoken(ctx, before, after)?);
     Ok(found)
 }
 
@@ -1795,36 +1795,39 @@ fn fills(role: &str, before: &Roster, after: &Roster) -> Box<dyn Fn(&Change) -> 
     })
 }
 
-fn shrunk(ctx: &QueryCtx, before: &Roster, after: &Roster) -> Result<Vec<Broken>, Error> {
+fn misspoken(ctx: &QueryCtx, before: &Roster, after: &Roster) -> Result<Vec<Broken>, Error> {
     let mut found = Vec::new();
-    for (role, program) in &before.roles {
-        if !::program::crosspond::is_protocol_role(role) {
-            continue;
-        }
-        let was = before.programs.get(program).map(|entry| entry.code);
-        let is = after
-            .roles
-            .get(role)
-            .and_then(|filler| after.programs.get(filler))
+    for (role, program) in &after.roles {
+        let filled = before.roles.get(role);
+        let was = filled
+            .and_then(|filler| before.programs.get(filler))
             .map(|entry| entry.code);
-        let (Some(was), Some(is)) = (was, is) else {
+        let is = after.programs.get(program).map(|entry| entry.code);
+        let Some(code) = is.filter(|_| is != was) else {
             continue;
         };
-        if was == is {
-            continue;
-        }
-        let spoke = spoken_by(ctx, was, role)?;
-        let speaks = spoken_by(ctx, is, role)?;
-        if !speaks.starts_with(&spoke) {
-            found.push(Broken {
-                why: invalid(format!(
-                    "the change leaves {role} speaking {} versions that do not begin with the {} it speaks now: a protocol role's versions only grow, since another network may send any of them",
-                    speaks.len(),
-                    spoke.len()
-                )),
-                by: fills(role, before, after),
-            });
-        }
+        let spoke = match was {
+            Some(replaced) if ctx.blob_stat(replaced).is_some() => spoken_by(ctx, replaced, role)?,
+            _ => Vec::new(),
+        };
+        let speaks = spoken_by(ctx, code, role)?;
+        let implements_none = ::program::crosspond::is_protocol_role(role) && speaks.is_empty();
+        let seated_anew = filled != Some(program);
+        let why = match (speaks.starts_with(&spoke), implements_none && seated_anew) {
+            (false, _) => format!(
+                "the change leaves {role} speaking {} versions that do not begin with the {} it speaks now: a protocol role's versions only grow, since another network may send any of them",
+                speaks.len(),
+                spoke.len()
+            ),
+            (true, true) => format!(
+                "{program} implements none of {role}: its code names no version of that protocol, so it could answer none of its messages. A program takes a protocol role once it implements the protocol"
+            ),
+            (true, false) => continue,
+        };
+        found.push(Broken {
+            why: invalid(why),
+            by: fills(role, before, after),
+        });
     }
     Ok(found)
 }

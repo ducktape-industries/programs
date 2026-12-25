@@ -217,9 +217,10 @@ left out.
 A user of a linked network is an account of this network's identity: identity issues it for the
 link and their account there (`identity_contract::Op::Foreign`, a number at or above `identity_contract::FOREIGN`,
 `Kind::Foreign { link, account }`, named as they are named there), and crosspond runs each packet
-of theirs as it. chat takes from such an account only `FromPeer`, sent by crosspond and only into a
-channel linked over the link the account came over (`Peer.link`), and refuses every other op from
-them `unauthorized`, so they write only in a channel linked to their network. There a room takes
+of theirs as it. chat takes from such an account only the messages of the protocol
+`crosspond/messaging`, sent by crosspond and only into a channel linked over the link the account
+came over (`Peer.link`), and none of its own ops, so they write only in a channel linked to their
+network. There a room takes
 them as it takes any account: an open room lets them post, a members-only room once its owner
 seats them with `SetMembership`, and a message they post is theirs, so they edit and delete it and
 the room's owner deletes it. A local write names a user of another network only in a linked
@@ -238,12 +239,12 @@ channel links it, never a direct room, and only to a link crosspond holds open. 
 links their own side. `Query::Peer { channel_id }` answers it.
 
 Every post, notice, edit, delete and reaction an account of this network makes in a linked channel
-is sent to the peer as one packet, in the messaging protocol once the link speaks it (below) and
-otherwise as crosspond's `SendAbout { to, port: "chat", op, account, told, about }`, `op` being
-`Op::FromPeer { channel_id: <the peer's>, write }`; either way `about` names the accounts
-of this network a post or an edit mentions, so their cards ride with it (crosspond's README,
-"Cards"). A post's or notice's `told` is the
-start of `Op::Delivered { channel_id, message_id, delivery }` for it: chat keeps the message
+is sent to the peer as one packet of the messaging protocol (below), whatever messenger that network
+runs. `about` names the accounts of this network a post or an edit mentions, so their cards ride with
+it (crosspond's README, "Cards"). The write goes whatever is known of that network: one where no
+program implements the protocol refuses it, and it stands here, kept as not taken with that network's
+reason. Nothing sends it again: its author writes once more when they know it can be taken. A post's
+or notice's `told` is the start of `Op::Delivered { channel_id, message_id, delivery }` for it: chat keeps the message
 `Owed`, and once the peer's ack lands crosspond sends that op back with the packet's `Delivery`
 appended, which chat takes only from crosspond and keeps as `Delivered` or `Refused` with the
 peer's reason. `Query::Deliveries { channel_id, message_ids }` answers each one's state; an id
@@ -259,32 +260,32 @@ the same kind on the same message (or its delete): `Query::Untaken { channel_id,
 them, and `Deliveries` answers `Refused`, naming the write, for a message the peer took and whose
 later write it did not. The `delivery` module owns what became of each write.
 
-Once a link closed, its rooms are written in as any room of this network: the write stands, no
-packet is sent, and it is kept as not taken with the link's close as the reason, through the same
-place as a peer's refusal. So a direct room with a user there, which no one can unlink, still
+Over a link that closed, or one not confirmed yet, crosspond carries nothing, and the room is written
+in as any room of this network: the write stands, no packet is sent, and it is kept as not taken with
+that as the reason, through the same place as a peer's refusal. So a direct room with a user there, which no one can unlink, still
 takes its people's deletes. A write whose packet crosspond refuses for another reason (one past
-its `max_packet`, a link not confirmed yet) is refused with it. A notice is sent with no `concerns`, which name accounts of this
+its `max_packet`) is refused with it. A notice is sent with no `concerns`, which name accounts of this
 network. What a user of another network writes here is never sent on.
 
-`FromPeer { channel_id, write }` runs the peer's write here as its author, a user of the peer's
-network. It is refused `unauthorized` from anyone else: an account here, or a user of any network
-but the one `channel_id` is linked to, so an unlinked channel takes none. A post is kept under the id `chat:<network id>:<its id
-there>` (`copy_id`), which only chat writes. The peer names a message by `PeerMessage::Here(id)`,
-its id on the network the write is sent to, or `PeerMessage::There(id)`, its id where the write was
-made; a message neither side holds is `not_found`. Mentions are written in the receiver's terms: an
+A message of the protocol runs the peer's write here as its author, a user of the peer's network. It
+is refused `unauthorized` from a user of any network but the one the room is linked to, so an
+unlinked channel takes none. A post is kept under the id `chat:<link>:<its id there>` (`copy_id`),
+which only chat writes. The peer names a message by `Named::Here(id)`, its id on the network the
+write is sent to, or `Named::There(id)`, its id where the write was made; a message neither side
+holds is `not_found`. Mentions are written in the receiver's terms: an
 account of the sender is a foreign user of the sender's network, and a user of the receiver's
 network is its own account. The room's rules and every check of the op it carries hold as for a
 local write.
 
-A linked channel's seats cross too, as `PeerWrite::Seats { first, seated, risen }` with the cards
+A linked channel's seats cross too, as the protocol's `seats { first, seated, risen }` with the cards
 of the accounts seated in `about`. When an account of this network takes or leaves a seat in a
 linked channel, chat sends one such write as that account. When the channel is linked, by an
 account of this network, chat sends the first page of its seats as that account, marked `first`:
 the accounts of this network seated there, at most crosspond's `MAX_PAGE` seats a page, its `told`
 the start of `Op::SeatsDelivered { channel_id, account, after, delivery }` with `after` the page's
 last account. The peer takes such a write only from the program filling `crosspond/messaging` there
-(the packet's `via`): from `FromPeer` or a plain `Send`, which any account there may write, it is
-refused, since who sits there is that network's chat's to say. It seats each account of `seated` its
+(crosspond answers that, not the packet's own bytes): from a plain `Send`, which any account there
+may write, it is refused, since who sits there is for the program filling that role to say. It seats each account of `seated` its
 identity issued (from the card that rode beside the packet) and passes over any other, except in a
 members-only room, whose seats are its owner's to give, and unseats each of `risen` it issued. Once the ack
 lands, `SeatsDelivered`, which chat takes only from crosspond, sends the page after `after`: the
@@ -318,23 +319,23 @@ there sees it.
 
 ### The wire and the files a write attaches
 
-chat fills the protocol role `crosspond/messaging` beside `chat` and speaks the wire of
-`crates/protocols/messaging` there: `Post`, `Notify`, `Edit`, `Delete`, `React` and `Seats`, each
-naming the room on the receiving network. A post or an edit also names each file it attaches by
+chat fills the protocol role `crosspond/messaging` beside `chat`, by implementing the trait
+`Messaging` of `crates/protocols/messaging`: `post`, `notify`, `edit`, `delete`, `react` and `seats`,
+each naming the room on the receiving network. A program that implements those six exchanges with
+chat, whatever else it is. A post or an edit also names each file it attaches by
 its files path and snapshot here, its size and its chunks (sha256 and length), read from the file
 object conversations holds for the message. Before sending, chat offers those chunks to the link
 with crosspond's `Offer` for that role, and notes per message what it offered (`offered/`,
 `offering/`). An offer stands while a message sent over that link attaches the chunk: chat sends
 `Withdraw` once the last such message is deleted or edited to attach it no more, and, a page of
 messages a block (`Op::WithdrawOffers`), once the room is unlinked or linked elsewhere. Serving a
-chunk no longer held here is refused. chat writes in `crosspond/messaging` (`protocol::send`, with `about`) once crosspond has
-heard a version of it from the link's other end, and otherwise as `Op::FromPeer` on port `chat`,
-whose writes carry no file's bytes.
+chunk no longer held here is refused. chat sends with `protocol::send` (its `about` the accounts
+mentioned), in the newest version both ends speak, or the oldest that has a word for the write where
+none is known or that one has not.
 
-chat takes a delivery for either role through one entry (`Program::CROSSPOND`): an `Envelope` in a
-version chat speaks runs as the messaging wire's op, anything else as chat's own `Op`, which a user
-of another network sends only as `FromPeer`. Both end in the same `from_peer`. A write lands
-at once unless a file it attaches is not here yet or it names a message still waiting here (a
+chat takes a delivery through its entry (`Program::CROSSPOND`): an `Envelope` in a version chat
+speaks runs as the protocol's message, and anything else from another network, an op of chat's own
+among them, is refused. A write lands at once unless a file it attaches is not here yet or it names a message still waiting here (a
 reply's thread root, or the message an edit, a delete or a reaction names). Such a write waits in
 that message's line, behind the writes that came before it about the same message (the `arriving`
 module); a write about any other message never waits on it. chat asks crosspond (`Request`, told
@@ -353,7 +354,7 @@ crosspond's `Later` as it puts the write in its line, and sends `Settle` once co
 the write or refused it. So the sender's network counts the write owed (`Owed` there) until it
 stands here, and hears the refusal when it does not. The line goes on either way.
 
-`Op::FromPeer` keeps tag 34 and the `PeerWrite` shapes, so a peer still writing `FromPeer` is read
-as before; a variant one side lacks, such as a `Mark` or `Block` appended on one network only,
-makes that side refuse the packet: the write stands where it was made and is missing on the other
-side.
+A write that uses what the version both ends speak lacks, such as a `Mark` or `Block` added since,
+goes in the version that has it, for the other network to take or refuse. `Op::FromPeer`, by which
+linked rooms wrote to each other before the protocol, keeps tag 34 and its shapes and is always
+refused.

@@ -4,8 +4,8 @@ use ::program::requires::Requires;
 use ::program::tools::Tools;
 use ::program::{Error, ExecCtx, Program, QueryCtx, code};
 
-use profile_protocol::{Answer, Entry, ProfilePeer};
-use protocol::{Peer, Speaks};
+use profile_protocol::Entry;
+use protocol::Peer;
 
 use crate::linked;
 use crate::rules::{clear, entries, named, set};
@@ -13,15 +13,9 @@ use crate::{Op, PROGRAM, Query, Reply, kinds};
 
 pub struct Profile;
 
-impl ProfilePeer for Profile {
+impl profile_protocol::Profile for Profile {
     fn entry(ctx: &ExecCtx, peer: &Peer, theirs: Entry) -> Result<Entry, Error> {
         linked::told(ctx, peer, theirs)
-    }
-}
-
-impl Speaks<profile_protocol::Profile> for Profile {
-    fn take(ctx: &ExecCtx, peer: &Peer, op: profile_protocol::Op) -> Result<Answer, Error> {
-        profile_protocol::take::<Profile>(ctx, peer, op)
     }
 }
 
@@ -41,7 +35,7 @@ impl Program for Profile {
     const TABLES: &'static [::program::schema::Table] = crate::state::TABLES;
 
     const CROSSPOND: Option<::program::crosspond::Entry> =
-        Some(protocol::entry!(Profile: profile_protocol::Profile));
+        Some(protocol::entry!(Profile: profile_protocol));
 
     fn calls() -> Option<::program::schema::Calls> {
         ::program::calls!()
@@ -60,8 +54,8 @@ impl Program for Profile {
             Op::Set { name, value } => set(ctx, name, value),
             Op::Clear { name } => clear(ctx, name),
             Op::Exchange { after } => {
-                let unheard = linked::exchange(ctx, after)?;
-                ctx.set_return_data(abi::encode(&unheard));
+                let unconfirmed = linked::exchange(ctx, after)?;
+                ctx.set_return_data(abi::encode(&unconfirmed));
                 Ok(())
             }
             Op::Answered {

@@ -1,6 +1,8 @@
 //! Listening remains explicit, and a listened message starts a turn immediately.
 use ::program::{ExecCtx, MockHost, Origin, Program, QueryCtx};
 use crosspond_contract as role;
+use messaging_protocol::Op as Wire;
+use protocol::{Delivered, Envelope, Protocol as _};
 
 use super::*;
 
@@ -227,6 +229,27 @@ fn issue(chain: &MockChain, account: u64, name: &str) -> u64 {
     }
 }
 
+fn posted_there(chain: &MockChain, author: AccountNumber, id: &str, text: &str) {
+    let post = Wire::Post {
+        room: "general".into(),
+        message_id: id.into(),
+        thread: None,
+        blocks: ::conversations::parse_message(text),
+        files: Vec::new(),
+    };
+    let envelope = Envelope {
+        version: *Wire::VERSIONS.last().expect("messaging has a version"),
+        op: abi::encode(&post),
+    };
+    let delivered = Delivered {
+        via: Some(Wire::ROLE.to_owned()),
+        op: abi::encode(&envelope),
+    };
+    chain
+        .submit_acting("crosspond", author, chat::PROGRAM, &delivered)
+        .unwrap();
+}
+
 #[test]
 fn a_post_from_another_network_wakes_a_listening_agent_only_when_it_tags_it_and_names_its_author() {
     let roles = MockHost::roles_with(abi::role::CROSSPOND, "crosspond");
@@ -251,33 +274,14 @@ fn a_post_from_another_network_wakes_a_listening_agent_only_when_it_tags_it_and_
         }),
     };
     chain.submit(signed(ADA), chat::PROGRAM, &link).unwrap();
-    let from_there = chat::Op::FromPeer {
-        channel_id: "general".into(),
-        write: chat::PeerWrite::Post {
-            message_id: "b0".into(),
-            blocks: ::conversations::parse_message("is this on?"),
-            thread: None,
-        },
-    };
-    chain
-        .submit_acting("crosspond", chief, chat::PROGRAM, &from_there)
-        .unwrap();
+    posted_there(chain, chief, "b0", "is this on?");
     assert_eq!(
         called(chain).len(),
         0,
         "an untagged post from there wakes no one"
     );
-    let tagged = chat::Op::FromPeer {
-        channel_id: "general".into(),
-        write: chat::PeerWrite::Post {
-            message_id: "b1".into(),
-            blocks: ::conversations::parse_message(&format!("<@{}> anyone here?", world.agent)),
-            thread: None,
-        },
-    };
-    chain
-        .submit_acting("crosspond", chief, chat::PROGRAM, &tagged)
-        .unwrap();
+    let tagged = format!("<@{}> anyone here?", world.agent);
+    posted_there(chain, chief, "b1", &tagged);
     assert_eq!(called(chain).len(), 1, "the post woke the agent");
     let heard = last_said(chain);
     let who = format!(

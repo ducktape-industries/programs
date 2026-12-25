@@ -3,7 +3,7 @@
 //! record each version is the sha256 of.
 use borsh::schema::BorshSchemaContainer;
 
-use crate::{AccountNumber, Env, Error, ExecCtx, Need, Origin, Principal, Program, QueryCtx};
+use crate::{AccountNumber, Env, Error, ExecCtx, Origin, Principal, Program};
 
 pub const SECTION: &str = "ducktape.protocols";
 
@@ -15,8 +15,6 @@ pub type Version = [u8; 32];
 
 pub type Run = fn(&ExecCtx, AccountNumber, &[u8]) -> Result<(), Error>;
 
-pub type Needs = fn(&QueryCtx, AccountNumber, &[u8]) -> Result<Vec<Need>, Error>;
-
 pub const PROTOCOL_ROLES: &str = "crosspond/";
 
 pub fn is_protocol_role(role: &str) -> bool {
@@ -25,17 +23,18 @@ pub fn is_protocol_role(role: &str) -> bool {
 }
 
 /// What a program takes from other networks: each protocol role with the versions it speaks,
-/// oldest first, their records, and the functions a delivery's bytes run and are judged by.
+/// oldest first, their records, and the function a delivery's bytes run by.
 #[derive(Clone, Copy)]
 pub struct Entry {
     pub speaks: &'static [(&'static str, &'static [Version])],
     pub records: fn() -> Records,
     pub run: Run,
-    pub needs: Needs,
 }
 
-/// A packet crosspond hands a protocol role: the role it came through there (none: a plain Send).
-/// It may only gain a field at its end, as an `abi::open::Later`: [`Delivered::read`] passes over one.
+/// A packet crosspond hands a protocol role: the role it came through there (none: a plain Send),
+/// which a program asks crosspond for (`Delegated`), since a packet to any other port may hold these
+/// bytes. It may only gain a field at its end, as an `abi::open::Later`: [`Delivered::read`] passes
+/// over one.
 #[derive(
     Clone, Debug, PartialEq, Eq, borsh::BorshSerialize, borsh::BorshDeserialize, borsh::BorshSchema,
 )]
@@ -112,7 +111,7 @@ impl Env {
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests {
     use super::*;
-    use crate::{MockHost, access, code, execute};
+    use crate::{MockHost, Need, QueryCtx, access, execute};
 
     mod before {
         #[derive(borsh::BorshSerialize, borsh::BorshSchema)]
@@ -189,13 +188,6 @@ mod tests {
         )]
     }
 
-    fn judged(_: &QueryCtx, from: AccountNumber, _: &[u8]) -> Result<Vec<Need>, Error> {
-        Err(Error::new(
-            code::UNAUTHORIZED,
-            format!("entry judged {from}"),
-        ))
-    }
-
     impl Program for Door {
         const NAME: &'static str = "door";
         type Op = u64;
@@ -205,7 +197,6 @@ mod tests {
             speaks: &[("crosspond/door", &[[1; 32], [2; 32]])],
             records: recorded,
             run: ran,
-            needs: judged,
         });
 
         fn execute(ctx: &ExecCtx, op: u64) -> Result<(), Error> {
@@ -268,15 +259,14 @@ mod tests {
     }
 
     #[test]
-    fn a_delivery_is_judged_by_the_entry_and_any_other_frame_by_its_op() {
-        let bytes = abi::encode(&7u64);
+    fn a_delivery_is_judged_as_it_runs_and_any_other_frame_by_its_op() {
+        let no_op = [7];
         let host = MockHost::default();
-        let refused = access::<Door>(&host.query(env("crosspond", FOREIGN_SENDER)), &bytes);
-        assert_eq!(
-            refused.map_err(|error| error.message),
-            Err(format!("entry judged {FOREIGN_SENDER}"))
-        );
-        access::<Door>(&host.query(env("chat", FOREIGN_SENDER)), &bytes).unwrap();
+        let judged = |name| access::<Door>(&host.query(env(name, FOREIGN_SENDER)), &no_op);
+        judged("crosspond").unwrap();
+        let needs: Vec<Need> = abi::decode(&host.take_response()).unwrap();
+        assert!(needs.is_empty());
+        assert!(judged("chat").is_err());
     }
 
     #[test]

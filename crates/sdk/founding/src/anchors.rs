@@ -111,7 +111,7 @@ name = "example"
 epoch_length = 64
 epoch = 3
 validators = ["0505050505050505050505050505050505050505050505050505050505050505"]
-ports = ["chat"]
+ports = ["crosspond/messaging"]
 
 [[links.relays]]
 key = "0707070707070707070707070707070707070707070707070707070707070707"
@@ -137,7 +137,7 @@ at = "halo.example.org:9100"
         let packed = founding("", &offering).unwrap();
         assert!(packed.links.is_empty());
         assert_eq!(packed.offered.len(), 1);
-        assert_eq!(packed.offered[0].ports, ["chat"]);
+        assert_eq!(packed.offered[0].ports, ["crosspond/messaging"]);
     }
 
     #[test]
@@ -152,7 +152,7 @@ at = "halo.example.org:9100"
         assert_eq!(anchor.validators[0].len(), 32);
         assert_eq!(anchor.relays[0].key, vec![7; 32]);
         assert_eq!(anchor.relays[0].at, "halo.example.org:9100");
-        assert_eq!(anchor.ports, ["chat"]);
+        assert_eq!(anchor.ports, ["crosspond/messaging"]);
         let short = founding("", &ANCHORED.replacen("0a1b2c3d", "", 1));
         assert!(short.is_err());
     }

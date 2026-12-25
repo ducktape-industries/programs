@@ -10,7 +10,7 @@ use ::program::{
 use awaits_contract::{Ending, Ends as _, WorkEnd};
 use crosspond_contract::{Carried, Carrying, Delivery, LinkId};
 use forge_contract::{PackFrom, Received, RefMove, Repo, hash_of};
-use forge_sync_protocol::{Answer, Code, PAGE, Ref, asks_whole_packs};
+use forge_sync_protocol::{Answer, Code, PAGE, Ref};
 use gitcore::server::valid_ref_name;
 use gitcore::wire::pktline;
 use gitcore::wire::receive::parse_request;
@@ -18,8 +18,8 @@ use protocol::Peer;
 use store::{PageRequest, PageResponse};
 
 use super::{
-    book, exhausted, notice, own_account, port, refs_after, repo_of, role, tried_at_crosspond,
-    untold, watched,
+    book, exhausted, link_is_open, notice, own_account, port, refs_after, repo_of, role,
+    tried_at_crosspond, watched,
 };
 use crate::state::{
     COMMANDS, MIRRORS, NEXT_ASK, PENDING, PROVEN, Pending, TAKING, Taking, UNSTAGING, WAITING,
@@ -242,17 +242,6 @@ pub(crate) fn unstage(ctx: &ExecCtx, local: String) -> Result<(), Error> {
 }
 
 fn start(ctx: &ExecCtx, row: Mirror) -> Result<(), Error> {
-    let heard = protocol::heard::<forge_sync_protocol::ForgeSync>(ctx, row.link)?;
-    let spoken = protocol::chosen::<forge_sync_protocol::ForgeSync>(&heard);
-    if spoken.as_ref().is_some_and(asks_whole_packs) {
-        return Err(Error::new(
-            code::NOT_YET,
-            format!(
-                "the network over link {} speaks the first version of forge-sync's protocol, which tells no repository's hash and head: it is mirrored once it runs a newer forge-sync",
-                row.link
-            ),
-        ));
-    }
     let local = &row.local;
     let restarted = format!("mirror {local}'s sync was stopped for a newer one");
     sync_ended(ctx, &row, WorkEnd::withdrawn(restarted))?;
@@ -390,7 +379,8 @@ fn ask_refs(ctx: &ExecCtx, row: Mirror, after: Option<String>) -> Result<(), Err
         after: after.clone(),
         limit: PAGE,
     };
-    if let Some(why) = untold(ctx, row.link, &op)? {
+    if !link_is_open(ctx, row.link)? {
+        let why = format!("link {} is closed", row.link);
         return failed(ctx, row, why);
     }
     say(ctx, &row, asked, &op)?;
@@ -770,7 +760,8 @@ fn ask_pack(
         haves,
         ask: asked,
     };
-    if let Some(why) = untold(ctx, row.link, &op)? {
+    if !link_is_open(ctx, row.link)? {
+        let why = format!("link {} is closed", row.link);
         return failed(ctx, row, why);
     }
     WAITING.put(ctx, &(row.link, asked), &row.local);

@@ -21,7 +21,7 @@ use forge_sync_protocol::PAGE;
 use protocol::Protocol;
 
 fn port() -> String {
-    <forge_sync_protocol::ForgeSync as Protocol>::ROLE.to_owned()
+    <forge_sync_protocol::Op as Protocol>::ROLE.to_owned()
 }
 
 fn role(ctx: &QueryCtx, name: &str) -> Result<ProgramId, Error> {
@@ -50,20 +50,8 @@ fn link_is_open(ctx: &QueryCtx, link: LinkId) -> Result<bool, Error> {
     }
 }
 
-fn untold(
-    ctx: &QueryCtx,
-    link: LinkId,
-    op: &forge_sync_protocol::Op,
-) -> Result<Option<String>, Error> {
-    if !link_is_open(ctx, link)? {
-        return Ok(Some(format!("link {link} is closed")));
-    }
-    let refused = protocol::untold::<forge_sync_protocol::ForgeSync>(ctx, link, op)?;
-    Ok(refused.map(|refused| refused.message))
-}
-
 fn notice(ctx: &ExecCtx, link: LinkId, op: &forge_sync_protocol::Op) -> Result<(), Error> {
-    if untold(ctx, link, op)?.is_some() {
+    if !link_is_open(ctx, link)? {
         return Ok(());
     }
     let account = own_account(ctx)?;

@@ -9,12 +9,9 @@ use protocol::{Peer, Protocol, Sending, Version};
 
 include!(concat!(env!("OUT_DIR"), "/versions.rs"));
 
-pub struct Release;
-
-impl Protocol for Release {
+impl Protocol for Op {
     const ROLE: &'static str = "crosspond/release";
     const VERSIONS: &'static [Version] = VERSIONS;
-    type Op = Op;
     type Answer = Answer;
 
     fn records() -> &'static [&'static [u8]] {
@@ -144,14 +141,14 @@ impl What {
     }
 }
 
-/// What a program filling the `crosspond/release` role does with each op a linked network sends.
-pub trait ReleasePeer {
+/// The messages of the release protocol: a program that implements each may fill `crosspond/release`.
+pub trait Release {
     fn follow(ctx: &ExecCtx, peer: &Peer, channel: String) -> Result<(), Error>;
     fn unfollow(ctx: &ExecCtx, peer: &Peer, channel: String) -> Result<(), Error>;
     fn released(ctx: &ExecCtx, peer: &Peer, released: Released) -> Result<Arrival, Error>;
 }
 
-pub fn take<M: ReleasePeer>(ctx: &ExecCtx, peer: &Peer, op: Op) -> Result<Answer, Error> {
+pub fn take<M: Release>(ctx: &ExecCtx, peer: &Peer, op: Op) -> Result<Answer, Error> {
     match op {
         Op::Follow { channel } => M::follow(ctx, peer, channel).map(|()| Answer::Following),
         Op::Unfollow { channel } => M::unfollow(ctx, peer, channel).map(|()| Answer::Unfollowed),
@@ -166,7 +163,7 @@ pub fn send(
     account: AccountNumber,
     told: Option<Vec<u8>>,
 ) -> Result<MessageId, Error> {
-    protocol::send::<Release>(
+    protocol::send(
         ctx,
         Sending {
             link,

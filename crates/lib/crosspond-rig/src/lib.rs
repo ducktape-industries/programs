@@ -19,6 +19,7 @@ use node::{Block, Settled};
 use state::{Commitment, OpProof, RowAt, Rows, Slot, Storage};
 use tempfile::TempDir;
 
+pub mod delegated;
 pub mod halo;
 
 pub use commonware_runtime::Runner;

@@ -12,7 +12,7 @@ Every step handles one page of refs or one part of a pack, and forge takes a par
 
 `Repoint { local, link, repo }` gives a mirror another link or another repository and syncs from there. `End { local }` forgets the mirror and archives its repository; a later `Mirror` of that name takes the repository up again, if the hash still fits. The hash, the head and whether the repository exists or is archived are forge's facts: forge-sync reads them from forge when it needs them and keeps no copy.
 
-The other network must speak version 2 of the protocol, since version 1 cannot say what a repository is. Over a link that speaks only version 1, `Mirror`, `Repoint` and `Sync` are refused `not_yet`, and so they are until each network takes the role from the link (crosspond's `Port`) and the other has told its version. The network that holds the repository runs forge-sync on at least one node (halo's `PlaceOn`), or no pack is built there and the sync fails, saying so.
+The other network must speak version 2 of the protocol, since version 1 cannot say what a repository is. A sync asks all the same, whatever is known of the network over the link: one that speaks only version 1, or where no program fills the role, refuses the first ask, and the sync is `Failed` with its reason until someone sends `Sync` again. The network that holds the repository runs forge-sync on at least one node (halo's `PlaceOn`), or no pack is built there and the sync fails, saying so.
 
 ## A sync, from the mirroring network
 
@@ -29,7 +29,7 @@ Anyone may send `Sync { local }` while the mirror is idle or failed. A sync walk
 
 After a page lands, or when it changed nothing, the sync goes on from `to`: to the next mirror page if the proven page is not used up, to the next `Refs` page if it is, and to `Idle` with `synced` at that height once neither side has more.
 
-A sync waits on the other network, which may never answer. The vote or forge-sync's holder may send `Sync` again, or `Repoint` or `End`, in any state but `Making`, and `Staging` or `Landing` while a run is asked of forge, which answers by the next block. Each drops the ask it waited on, cancels the crosspond request it holds (or the one crosspond numbers later), clears a page of what the sync kept, tells the other network `LetGo` if a pack was asked, and gives up in forge the objects it had stored there without a ref. forge drops a page of them at a time, and `Unstage`, booked page by page, asks for the next. While another sync of the mirror stores there, it waits for that one's end, since forge keeps no more than who stored an object, not for which sync. Late answers and request ends for the old sync are ignored by their numbers. No timer decides this. A failed sync lets its pack and its stages go the same way, the pack unless the other network dropped it itself. None of this depends on the other side: `LetGo` is said only over an open link whose heard version carries it, and crosspond may refuse a `Cancel` of a request that ended already without holding the op back. A step that must ask the other network, and cannot over its link now, fails the sync with that reason.
+A sync waits on the other network, which may never answer. The vote or forge-sync's holder may send `Sync` again, or `Repoint` or `End`, in any state but `Making`, and `Staging` or `Landing` while a run is asked of forge, which answers by the next block. Each drops the ask it waited on, cancels the crosspond request it holds (or the one crosspond numbers later), clears a page of what the sync kept, tells the other network `LetGo` if a pack was asked, and gives up in forge the objects it had stored there without a ref. forge drops a page of them at a time, and `Unstage`, booked page by page, asks for the next. While another sync of the mirror stores there, it waits for that one's end, since forge keeps no more than who stored an object, not for which sync. Late answers and request ends for the old sync are ignored by their numbers. No timer decides this. A failed sync lets its pack and its stages go the same way, the pack unless the other network dropped it itself. None of this depends on the other side: `LetGo` is said over any open link with nothing waiting on its answer, and crosspond may refuse a `Cancel` of a request that ended already without holding the op back. A step that must ask the other network over a link that closed fails the sync with that reason.
 
 `Mirror`, `Repoint` and `Sync` answer as a sync starts and end as it does: in step, failed with why, or
 stopped for a newer one or by the mirror's end.
@@ -38,13 +38,13 @@ stopped for a newer one or by the mirror's end.
 
 `Repo` answers a repository's hash and head, and `Refs` answers forge's `RefsAfter` a page at a time, its `after` and `next` being ref names.
 
-`Pack` names a repository forge holds, at most 64 wants and 64 haves. It is refused while forge-sync is placed on no node, since nothing would build it, and `not_yet` while crosspond has heard no version over the link, since nothing could tell it. Each link has one live pack per repository. A new ask takes the last one's place, whose asker is told `Unpackable`. So a linked network cannot grow this forge's state or its halo's work by asking more, and every ask it was answered `Packing` gets an end.
+`Pack` names a repository forge holds, at most 64 wants and 64 haves. It is refused while forge-sync is placed on no node, since nothing would build it. Each link has one live pack per repository. A new ask takes the last one's place, whose asker is told `Unpackable`. So a linked network cannot grow this forge's state or its halo's work by asking more, and every ask it was answered `Packing` gets an end.
 
 A pack's `state` is `Open`, then `Begun { node, parts }`, then `Built { parts }`. forge-sync's halo code (`crates/halo-extension-forge-sync/halo`) moves it, on a node forge-sync is placed on:
 
 - `Begin { n }` takes an open pack for the node that sends it. A pack begun by a node forge-sync is placed on no more may be begun again, which releases the parts it held.
 - `Part { n, part }` adds one part, a blob of kind `pack` the node has put. forge-sync holds it on a line of its own, `pack/<n>/<i>`, so the node ends its own custody of the bundle at once.
-- `Built { n }` offers every part to that link alone with crosspond `Offer`, and tells `Parts` under the asker's number. If the link cannot take that by now, the pack is let go instead.
+- `Built { n }` offers every part to that link alone with crosspond `Offer`, and tells `Parts` under the asker's number. If the link closed by now, the pack is let go instead.
 - `Unpackable { n, why }` tells the asker and lets the pack go. A node sends it when a step fails, and for a pack it began that no run of it builds any more: it restarted, or the run ended refused.
 
 Rows start the halo code, never each block. It follows the open packs, and halo's rows of the nodes forge-sync is placed on, so a pack a node began and left behind is begun again once that node's placement goes.
@@ -53,7 +53,7 @@ The halo builds from forge's declared queries only. `Closure` lists the objects 
 
 A pack is let go when its asker says `LetGo`, when a newer ask takes its place, or when it cannot be built: its offers are withdrawn, its holds released and its row deleted. Two live packs of one link may name the same blob, so `offered/` keeps which pack offers which blob, and an offer is withdrawn only with the last pack that names it.
 
-A network that crosspond has heard only version 1 from is still answered. Its packs are built as one blob, `whole`, and told with `Packed`. It has no `LetGo`, so its last pack of each repository stays until its next ask.
+A network that crosspond has heard only version 1 from, or that asked in version 1 before crosspond heard any, is still answered. Its packs are built as one blob, `whole`, and told with `Packed`. It has no `LetGo`, so its last pack of each repository stays until its next ask.
 
 ## When a link closes
 

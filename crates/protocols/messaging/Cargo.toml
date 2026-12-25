@@ -5,8 +5,10 @@ version.workspace = true
 license.workspace = true
 
 [dependencies]
+abi = { workspace = true }
 borsh = { workspace = true }
 conversations-contract = { path = "../../app/conversations/contract" }
+program = { path = "../../sdk/program" }
 protocol = { path = "../../sdk/protocol" }
 
 [build-dependencies]

@@ -21,10 +21,7 @@ pub(super) fn verify(
 }
 
 fn attaching(file: File, block: Block) -> Packet {
-    let envelope = Envelope {
-        version: *(Messaging::VERSIONS.last()).unwrap(),
-        op: abi::encode(&posting("general", "p1", vec![block], vec![file])),
-    };
+    let handed = handed(None, &posting("general", "p1", vec![block], vec![file]));
     Packet {
         source: THERE_LINK,
         destination: LINK,
@@ -32,7 +29,7 @@ fn attaching(file: File, block: Block) -> Packet {
         from: 18,
         name: "chief".into(),
         port: messaging_role(),
-        op: abi::encode(&envelope),
+        op: handed.op,
         sent: 0,
         deadline: None,
         via: Some(messaging_role()),

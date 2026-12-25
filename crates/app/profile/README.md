@@ -21,7 +21,7 @@ A new kind of information is a new name added at the end of that table. A name i
 
 The profile also fills the `crosspond/profile` role (`crates/protocols/profile`), over each open link crosspond takes the role from (`Takes`: one its port names, or one that joined while the door named the role), and tells each linked network its logo there. `Entry` carries one entry of the sender's by its name and its answer the receiver's under the same name, so one packet settles both. A profile sends and takes only `logo` today. One told a name it does not take answers with no value and drops it, so a new kind of information crosses as a new name, with no new version of the wire.
 
-An entry is told with the revision its network counts it by, and one no newer than the one kept changes nothing. The picture's bytes come by crosspond's `Offer` and `Request`; `shown` stays the picture before until they are here, and a picture that did not come is asked for again by the next `Exchange`. An entry is taken only from the program filling the role there (`Peer::via`), since any account of the other network can `Send` to the port.
+An entry is told with the revision its network counts it by, and one no newer than the one kept changes nothing. The picture's bytes come by crosspond's `Offer` and `Request`; `shown` stays the picture before until they are here, and a picture that did not come is asked for again by the next `Exchange`. An entry is taken only from the program filling the role there (`Peer::speaks_for_its_network`, which crosspond answers), since any account of the other network can `Send` to the port.
 
 After the role is given to the program and the role open to the link on both ends, send `Exchange` once. A later change of either logo is told by itself. The people of a linked network are identity's, and crosspond brings their changed cards (its README, "Cards").
 
@@ -47,7 +47,7 @@ The profile carries no version number. What keeps every app and every network re
 - `SetOwners { group }`: refused. The group that owns the network is ownership's one fact, named by the validators' vote with ownership's `NameOwners`, and the profile asks it at each write. While ownership names none, the group the vote named here before still writes it; where none was, no one does, and the refusal says which vote is missing.
 - `Set { name, value }`, a member of the owners group: sets one entry; of two that set it the later stands, and one that names the value it holds writes nothing. A name the profile does not take, or a value not of its kind, is refused. A blob value names a blob the network holds, which the profile holds on the entry's line, letting go of the blob that line held; a blob the network does not hold is refused.
 - `Clear { name }`, a member of the owners group: removes one entry and lets go of the blob on its line. A name the profile does not take is refused, and an entry with no value writes nothing.
-- `Exchange { after }`, anyone: tells each link the logo it lacks, asks again for a picture that did not come, and answers the page's links whose other end speaks no version of the role yet.
+- `Exchange { after }`, anyone: tells each link the logo it lacks, asks again for a picture that did not come, and answers the page's links whose other end has not confirmed them, over which nothing is sent. A network that refused the logo and never took one, as one where no program fills the role, is told it again.
 - `Answered` and `Carried`, crosspond alone: how a told logo was answered, and how a picture's request ended.
 
 ## Queries

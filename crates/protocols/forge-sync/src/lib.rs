@@ -9,18 +9,15 @@ use protocol::{Peer, Protocol, Sending, Version};
 
 include!(concat!(env!("OUT_DIR"), "/versions.rs"));
 
-pub struct ForgeSync;
-
 pub const PAGE: u32 = 64;
 
 pub fn asks_whole_packs(version: &Version) -> bool {
     VERSIONS.first() == Some(version)
 }
 
-impl Protocol for ForgeSync {
+impl Protocol for Op {
     const ROLE: &'static str = "crosspond/forge-sync";
     const VERSIONS: &'static [Version] = VERSIONS;
-    type Op = Op;
     type Answer = Answer;
 
     fn records() -> &'static [&'static [u8]] {
@@ -104,7 +101,9 @@ pub struct RepoIs {
     pub head: String,
 }
 
-pub trait ForgeSyncPeer {
+/// The messages of the forge-sync protocol: a program that implements each may fill
+/// `crosspond/forge-sync`.
+pub trait ForgeSync {
     fn repo(ctx: &ExecCtx, peer: &Peer, repo: String) -> Result<RepoIs, Error>;
     fn refs(
         ctx: &ExecCtx,
@@ -126,7 +125,7 @@ pub trait ForgeSyncPeer {
     fn let_go(ctx: &ExecCtx, peer: &Peer, repo: String, ask: u64) -> Result<(), Error>;
 }
 
-pub fn take<M: ForgeSyncPeer>(ctx: &ExecCtx, peer: &Peer, op: Op) -> Result<Answer, Error> {
+pub fn take<M: ForgeSync>(ctx: &ExecCtx, peer: &Peer, op: Op) -> Result<Answer, Error> {
     match op {
         Op::Refs { repo, after, limit } => {
             M::refs(ctx, peer, repo, after, limit).map(|page| Answer::Refs {
@@ -158,7 +157,7 @@ pub fn send(
     account: AccountNumber,
     told: Option<Vec<u8>>,
 ) -> Result<MessageId, Error> {
-    protocol::send::<ForgeSync>(
+    protocol::send(
         ctx,
         Sending {
             link,

@@ -7,6 +7,7 @@ use borsh::schema::BorshSchemaContainer;
 use parts::Written;
 use program::Program;
 use program::answers::{self, Routes};
+use program::crosspond::Spoken;
 use program::requires::{self, Stated};
 use program::schema::Calls;
 use program::tools::Tools;
@@ -20,6 +21,7 @@ struct Interface {
     calls: fn() -> Option<Calls>,
     requires: fn() -> Stated,
     answers: fn() -> &'static [u8],
+    spoken: fn() -> Spoken,
     parts: fn(&str) -> std::result::Result<Written, String>,
 }
 
@@ -50,6 +52,10 @@ pub fn answers(program: &str) -> Option<Routes> {
     })
 }
 
+pub fn spoken(program: &str) -> Option<Spoken> {
+    interface(program).map(|program| (program.spoken)())
+}
+
 include!(concat!(env!("OUT_DIR"), "/interfaces.rs"));
 
 fn of<P: Program>() -> Interface
@@ -65,6 +71,7 @@ where
         calls: P::calls,
         requires: requires::of::<P>,
         answers: answers::routes::<P>,
+        spoken: program::crosspond::spoken::<P>,
         parts: parts::of::<P>,
     }
 }

@@ -4,8 +4,8 @@ use ::program::requires::{Halo, Requires};
 use ::program::tools::Tools;
 use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
 use abi::role::halo::Capability;
-use forge_sync_protocol::{Answer, Code, ForgeSyncPeer, RefsPage, RepoIs};
-use protocol::{Peer, Speaks};
+use forge_sync_protocol::{Code, RefsPage, RepoIs};
+use protocol::Peer;
 
 use crate::rules;
 use crate::state::{
@@ -16,7 +16,7 @@ use crate::{Op, PROGRAM, Query, Reply};
 
 pub struct ForgeSync;
 
-impl ForgeSyncPeer for ForgeSync {
+impl forge_sync_protocol::ForgeSync for ForgeSync {
     fn repo(ctx: &ExecCtx, _peer: &Peer, repo: String) -> Result<RepoIs, Error> {
         rules::repo(ctx, &repo)
     }
@@ -52,12 +52,6 @@ impl ForgeSyncPeer for ForgeSync {
 
     fn let_go(ctx: &ExecCtx, peer: &Peer, repo: String, ask: u64) -> Result<(), Error> {
         rules::let_go(ctx, peer, &repo, ask)
-    }
-}
-
-impl Speaks<forge_sync_protocol::ForgeSync> for ForgeSync {
-    fn take(ctx: &ExecCtx, peer: &Peer, op: forge_sync_protocol::Op) -> Result<Answer, Error> {
-        forge_sync_protocol::take::<ForgeSync>(ctx, peer, op)
     }
 }
 
@@ -100,7 +94,7 @@ impl Program for ForgeSync {
     ];
 
     const CROSSPOND: Option<::program::crosspond::Entry> =
-        Some(protocol::entry!(ForgeSync: forge_sync_protocol::ForgeSync));
+        Some(protocol::entry!(ForgeSync: forge_sync_protocol));
 
     fn calls() -> Option<::program::schema::Calls> {
         ::program::calls!()

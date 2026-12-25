@@ -4,12 +4,12 @@ use std::path::Path;
 use pack::Change;
 use protocol::{Protocol, baseline, from_baseline, record, versions};
 
-use crate::Messaging;
+use crate::Op;
 
 #[test]
 fn each_version_grows_only_at_its_end_and_the_newest_is_the_wire() {
-    let current = baseline(&record::<Messaging>()).unwrap();
-    let mut written: Vec<&[u8]> = Messaging::records().to_vec();
+    let current = baseline(&record::<Op>()).unwrap();
+    let mut written: Vec<&[u8]> = Op::records().to_vec();
     written.push(current.as_slice());
     for pair in written.windows(2) {
         let (old, new) = (
@@ -25,7 +25,7 @@ fn each_version_grows_only_at_its_end_and_the_newest_is_the_wire() {
             "a version reads its elder's bytes otherwise: {breaking:?}"
         );
     }
-    let records = Messaging::records();
+    let records = Op::records();
     let newest_is_current = records
         .last()
         .is_some_and(|newest| *newest == current.as_slice());

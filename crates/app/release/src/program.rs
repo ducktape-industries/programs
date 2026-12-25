@@ -3,8 +3,8 @@
 use ::program::requires::Requires;
 use ::program::tools::Tools;
 use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
-use protocol::{Peer, Speaks};
-use release_protocol::{Answer, ReleasePeer, Released};
+use protocol::Peer;
+use release_protocol::{Arrival, Released};
 
 use crate::rules::{self, Publishing, Subscribing};
 use crate::state::{
@@ -16,7 +16,7 @@ use crate::{Op, PROGRAM, Query, Reply};
 
 pub struct Release;
 
-impl ReleasePeer for Release {
+impl release_protocol::Release for Release {
     fn follow(ctx: &ExecCtx, peer: &Peer, channel: String) -> Result<(), Error> {
         rules::followed(ctx, peer, channel)
     }
@@ -25,19 +25,9 @@ impl ReleasePeer for Release {
         rules::unfollowed(ctx, peer, channel)
     }
 
-    fn released(
-        ctx: &ExecCtx,
-        peer: &Peer,
-        released: Released,
-    ) -> Result<release_protocol::Arrival, Error> {
+    fn released(ctx: &ExecCtx, peer: &Peer, released: Released) -> Result<Arrival, Error> {
         rules::hear(ctx)?;
         rules::released(ctx, peer, released)
-    }
-}
-
-impl Speaks<release_protocol::Release> for Release {
-    fn take(ctx: &ExecCtx, peer: &Peer, op: release_protocol::Op) -> Result<Answer, Error> {
-        release_protocol::take::<Release>(ctx, peer, op)
     }
 }
 
@@ -87,7 +77,7 @@ impl Program for Release {
     ];
 
     const CROSSPOND: Option<::program::crosspond::Entry> =
-        Some(protocol::entry!(Release: release_protocol::Release));
+        Some(protocol::entry!(Release: release_protocol));
 
     fn calls() -> Option<::program::schema::Calls> {
         ::program::calls!()

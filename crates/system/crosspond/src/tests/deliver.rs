@@ -174,16 +174,18 @@ fn a_port_that_does_not_take_the_link_refuses_its_packets() {
 }
 
 #[test]
-fn a_port_whose_role_no_program_fills_is_unsupported() {
+fn a_port_whose_role_no_program_fills_is_unsupported_open_to_the_link_or_not() {
     let forge = Packet {
         port: "forge".into(),
         ..post(1)
     };
-    let (chain, proven) = headed(vec![forge]);
-    open_port(&chain, "forge", vec![LINK]);
-    deliver(&chain, 1, proven).unwrap();
-    let receipts = receipts(&chain, LINK, 0);
-    assert_eq!(refusal_code(&receipts[0]), Some(code::UNSUPPORTED));
+    for from in [vec![LINK], Vec::new()] {
+        let (chain, proven) = headed(vec![forge.clone()]);
+        open_port(&chain, "forge", from);
+        deliver(&chain, 1, proven).unwrap();
+        let receipts = receipts(&chain, LINK, 0);
+        assert_eq!(refusal_code(&receipts[0]), Some(code::UNSUPPORTED));
+    }
 }
 
 #[test]
