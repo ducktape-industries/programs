@@ -13,6 +13,7 @@ const FORGE: &str = "forge";
 const FORGE_ONCE: &str = "forge-once";
 const TASK: &str = "task";
 const WAKE: &str = "wake";
+const GONE: &str = "gone";
 const CHANGE: &str = "forge/programs/change/7";
 const CHECK: &str = "forge/programs/commit/abc/check/lint";
 
@@ -79,13 +80,14 @@ impl Program for Programs {
         query: ::program::roster::Read,
     ) -> Result<::program::roster::Reply, Error> {
         let ::program::roster::Read::Program(asked) = query;
-        let program = match asked == FORGE_ONCE {
-            true => FORGE.to_owned(),
-            false => asked,
+        let program = match asked.as_str() {
+            GONE => None,
+            FORGE_ONCE => Some(FORGE.to_owned()),
+            _ => Some(asked),
         };
         Ok(::program::roster::Reply::Program {
             height: ctx.env().height,
-            entry: Some(abi::kernel::programs::Entry {
+            entry: program.map(|program| abi::kernel::programs::Entry {
                 program,
                 code: abi::BlobId::Sha256([0; 32]),
                 params: Vec::new(),
@@ -103,7 +105,7 @@ fn world() -> World {
     chain.seat::<Programs>("programs");
     chain.seat::<Subscriptions>(PROGRAM);
     chain.register(PROGRAM, 40);
-    for (program, number) in [(FORGE, 41), (TASK, 42), (WAKE, 43)] {
+    for (program, number) in [(FORGE, 41), (TASK, 42), (WAKE, 43), (GONE, 44)] {
         chain.seat::<Standin>(program);
         chain.register(program, number);
     }
@@ -146,6 +148,23 @@ impl World {
 
     fn heard(&self, program: &str) -> Vec<Announcement> {
         self.chain.query(program, &()).unwrap()
+    }
+
+    fn refuses(&self, program: &str) {
+        self.chain
+            .submit(Origin::Signed(KEY.to_vec()), program, &Stand::Refuse)
+            .unwrap();
+    }
+
+    fn subscribers(&self, address: &str) -> Vec<String> {
+        let asked = Query::Subscribers {
+            address: address.into(),
+            page: PageRequest::default(),
+        };
+        let Reply::Subscribers(page) = self.chain.query(PROGRAM, &asked).unwrap() else {
+            panic!("Subscribers answers Subscribers");
+        };
+        page.items
     }
 
     fn undelivered(&self, subscriber: &str) -> Vec<Undelivered> {
@@ -219,14 +238,7 @@ fn a_subscription_goes_on_when_its_subscriber_or_its_addresss_program_is_renamed
     world.send("o/forge", again).unwrap();
     let heard = world.heard("o/task");
     assert_eq!(heard.last().unwrap().addresses, [now]);
-    let asked = Query::Subscribers {
-        address: "@o/forge/programs".into(),
-        page: PageRequest::default(),
-    };
-    let Reply::Subscribers(page) = world.chain.query(PROGRAM, &asked).unwrap() else {
-        panic!("Subscribers answers Subscribers");
-    };
-    assert_eq!(page.items, ["o/task"]);
+    assert_eq!(world.subscribers("@o/forge/programs"), ["o/task"]);
 }
 
 #[test]
@@ -244,10 +256,7 @@ fn a_subscribers_refusal_is_kept_undelivered_and_fails_neither_the_announcer_nor
     let world = world();
     world.subscribe(TASK, CHANGE);
     world.subscribe(WAKE, CHANGE);
-    world
-        .chain
-        .submit(Origin::Signed(KEY.to_vec()), TASK, &Stand::Refuse)
-        .unwrap();
+    world.refuses(TASK);
     world.announce(CHANGE, &[]).unwrap();
     assert!(world.heard(TASK).is_empty());
     assert_eq!(world.heard(WAKE).len(), 1);
@@ -256,6 +265,23 @@ fn a_subscribers_refusal_is_kept_undelivered_and_fails_neither_the_announcer_nor
     assert_eq!(undelivered[0].activity.addresses, [CHANGE]);
     assert!(undelivered[0].refusal.contains("not now"));
     assert!(world.undelivered(WAKE).is_empty());
+}
+
+#[test]
+fn a_program_that_no_longer_runs_loses_its_subscriptions_at_the_first_activity_it_would_hear() {
+    let world = world();
+    let elsewhere = "forge/core";
+    for address in [CHANGE, "forge/programs", elsewhere] {
+        world.subscribe(GONE, address);
+    }
+    world.subscribe(TASK, CHANGE);
+    world.refuses(GONE);
+    world.announce(CHANGE, &[]).unwrap();
+    assert_eq!(world.heard(TASK).len(), 1);
+    assert_eq!(world.subscribers(CHANGE), [TASK]);
+    assert!(world.subscribers("forge/programs").is_empty());
+    assert_eq!(world.subscribers(elsewhere), [GONE], "nothing came there");
+    assert!(world.undelivered(GONE).is_empty(), "nobody will read them");
 }
 
 #[test]

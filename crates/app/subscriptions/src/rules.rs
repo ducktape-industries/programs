@@ -1,11 +1,12 @@
 //! What each op checks and writes: an announcement numbered and handed once to each program
-//! subscribed at or above one of its addresses or to a related one, a refusal kept as undelivered,
-//! and the newest activity each account caused.
+//! subscribed at or above one of its addresses or to a related one, a refusal kept as undelivered
+//! or, of a program that no longer runs, its subscriptions dropped, and each account's newest.
 use std::collections::{BTreeMap, BTreeSet};
 
 use ::program::abi::open::{Later, Open};
 use ::program::{
-    Error, ExecCtx, MessageId, Outcome, ProgramId, QueryCtx, Reply as Wanted, invalid, unauthorized,
+    Error, ExecCtx, MessageId, Outcome, ProgramId, QueryCtx, Reply as Wanted, invalid, roster,
+    unauthorized,
 };
 
 use crate::state::{HANDING, LAST, NAMES, NEWEST, NEWEST_OF, SUBSCRIBED, UNDELIVERED};
@@ -99,14 +100,18 @@ fn subscribed_to(ctx: &QueryCtx, address: &str) -> Result<Vec<(ProgramId, Vec<u8
         .collect())
 }
 
-fn hearing(ctx: &QueryCtx, activity: &Announcement) -> Result<BTreeMap<ProgramId, Vec<u8>>, Error> {
+fn heard_at(ctx: &QueryCtx, activity: &Announcement) -> Result<BTreeSet<String>, Error> {
     let named = activity.addresses.iter().chain(&activity.related);
     let mut above = BTreeSet::new();
     for at in named {
         above.extend(lineage(&kept(ctx, at)?).unwrap_or_default());
     }
+    Ok(above)
+}
+
+fn hearing(ctx: &QueryCtx, activity: &Announcement) -> Result<BTreeMap<ProgramId, Vec<u8>>, Error> {
     let mut hearing = BTreeMap::new();
-    for address in above {
+    for address in heard_at(ctx, activity)? {
         for (subscriber, deliver) in subscribed_to(ctx, &address)? {
             hearing.insert(subscriber, deliver);
         }
@@ -187,15 +192,29 @@ pub(crate) fn replied(ctx: &ExecCtx, id: &MessageId, outcome: &Outcome) -> Resul
         return Ok(());
     };
     HANDING.remove(ctx, &id.seq);
-    if let Outcome::Rejected(refused) = outcome {
-        let key = (subscriber, activity.n);
-        let undelivered = Undelivered {
-            activity,
-            refusal: refused.message.clone(),
-        };
-        UNDELIVERED.put(ctx, &key, &undelivered);
+    let Outcome::Rejected(refused) = outcome else {
+        return Ok(());
+    };
+    if !runs(ctx, &subscriber)? {
+        for address in heard_at(ctx, &activity)? {
+            SUBSCRIBED.remove(ctx, &(address, subscriber.clone()));
+        }
+        return Ok(());
     }
+    let key = (subscriber, activity.n);
+    let undelivered = Undelivered {
+        activity,
+        refusal: refused.message.clone(),
+    };
+    UNDELIVERED.put(ctx, &key, &undelivered);
     Ok(())
+}
+
+fn runs(ctx: &QueryCtx, subscriber: &str) -> Result<bool, Error> {
+    let role = ctx.env().role(abi::role::PROGRAMS)?.clone();
+    let asked = roster::Read::Program(NAMES.now(ctx, subscriber)?);
+    let roster::Reply::Program { entry, .. } = ctx.query(role, &asked)?;
+    Ok(entry.is_some())
 }
 
 pub(crate) fn subscribers(
