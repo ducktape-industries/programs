@@ -55,9 +55,10 @@ fn every_program_calls_the_others_as_a_founding_seats_them() {
             };
             let contract = BorshSchemaContainer::try_from_slice(&contract).unwrap();
             let runs = founding::schema(seated).unwrap();
-            for difference in diff::called(&contract, &runs).unwrap() {
+            let answers = founding::answers(seated).unwrap();
+            for (request, difference) in diff::met(&contract, &runs, &answers).unwrap() {
                 wrong.push(format!(
-                    "{seated}'s contract, which {program} calls: {difference}"
+                    "{seated}'s contract, which {program} calls by {request}: {difference}"
                 ));
             }
         }

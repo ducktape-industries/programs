@@ -21,7 +21,7 @@ use program::view::{MANIFEST_SECTION, NOTIFIER_MANIFEST_SECTION};
 pub use found::{found, granted, needs};
 pub use program::schema::diff::delivered as deliveries;
 pub use program::schema::diff::{
-    Change, Difference, Request, Routes, called, decoded, differences, met, protocol, sent,
+    Change, Difference, Request, Routes, decoded, differences, met, protocol, sent,
 };
 pub use program::source::Source;
 

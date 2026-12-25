@@ -1,12 +1,14 @@
 //! release over a `MockHost` whose programs, crosspond and identity roles answer as scripted:
 //! publishing, the follow handshake, and an arrived release from Announced to its end, its code
 //! judged against the live code's interface.
-use ::program::requires;
+use ::program::{answers, requires};
 use std::cell::{Cell, RefCell};
 
 use ::program::section::{CUSTOM, MODULE};
 use ::program::{AccountNumber, Emitted, Env, Error, MessageId, MockHost, Outcome, Program, code};
 use abi::Roles;
+use borsh::BorshSchema;
+use borsh::schema::{BorshSchemaContainer, Definition};
 use crosspond_contract::{Carried, Carrying, Delivery, Link};
 use identity_contract::mock::HostIdentity;
 use identity_contract::{Kind, Profile};
@@ -49,6 +51,7 @@ const OTHER: BlobId = BlobId::Sha256([6; 32]);
 const BREAKS: BlobId = BlobId::Sha256([5; 32]);
 const CALLS_GONE: BlobId = BlobId::Sha256([4; 32]);
 const CALLS_NEWER_CHAT: BlobId = BlobId::Sha256([3; 32]);
+const CALLS_OLDER_CHAT: BlobId = BlobId::Sha256([16; 32]);
 const UNCALLED: BlobId = BlobId::Sha256([2; 32]);
 const NEEDS_ROLE_GONE: BlobId = BlobId::Sha256([15; 32]);
 const NEEDS_GONE: BlobId = BlobId::Sha256([13; 32]);
@@ -267,8 +270,8 @@ fn custom(out: &mut Vec<u8>, name: &str, payload: &[u8]) {
 }
 
 fn module_declaring(
-    interface: &borsh::schema::BorshSchemaContainer,
-    calls: Option<Vec<(Callee, &borsh::schema::BorshSchemaContainer)>>,
+    interface: &BorshSchemaContainer,
+    calls: Option<Vec<(Callee, &BorshSchemaContainer)>>,
     needs: Option<requires::Stated>,
 ) -> Vec<u8> {
     let mut out = MODULE.to_vec();
@@ -292,6 +295,20 @@ fn module_declaring(
         custom(&mut out, requires::SECTION, &requires::write(&stated));
     }
     out
+}
+
+fn before_its_last_query(interface: &BorshSchemaContainer) -> BorshSchemaContainer {
+    let grew = [Query::declaration(), Reply::declaration()];
+    let definitions = interface.definitions().map(|(name, definition)| {
+        let mut definition = definition.clone();
+        if let Definition::Enum { variants, .. } = &mut definition
+            && grew.contains(name)
+        {
+            variants.pop();
+        }
+        (name.clone(), definition)
+    });
+    BorshSchemaContainer::new(interface.declaration().clone(), definitions.collect())
 }
 
 fn needs(programs: &[&str], roles: &[&str]) -> Option<requires::Stated> {
@@ -327,7 +344,8 @@ fn scripted(host: &MockHost) {
         let theirs = ::program::schema::interface::<programs::Programs>();
         let program = |name: &str| Callee::Program(name.into());
         let role = Callee::Role(BOARD_ROLE.into());
-        let release = module_declaring(&ours, Some(vec![(role.clone(), &ours)]), None);
+        let mut release = module_declaring(&ours, Some(vec![(role.clone(), &ours)]), None);
+        custom(&mut release, answers::SECTION, answers::routes::<Release>());
         let other = module_declaring(&theirs, Some(Vec::new()), None);
         let gone = vec![(program(GONE), &ours), (Callee::Role("gone".into()), &ours)];
         let calls_gone = module_declaring(&ours, Some(gone.clone()), None);
@@ -335,6 +353,8 @@ fn scripted(host: &MockHost) {
         let needs_role = module_declaring(&ours, Some(gone.clone()), needs(&[], &["gone"]));
         let does_without = module_declaring(&ours, Some(gone), needs(&[CHAT], &[BOARD_ROLE]));
         let calls_newer = module_declaring(&ours, Some(vec![(program(CHAT), &theirs)]), None);
+        let older = before_its_last_query(&ours);
+        let calls_older = module_declaring(&ours, Some(vec![(program(CHAT), &older)]), None);
         let calls_role = module_declaring(&ours, Some(vec![(role, &theirs)]), None);
         let uncalled = module_declaring(&ours, None, None);
         let bodies = [
@@ -346,6 +366,7 @@ fn scripted(host: &MockHost) {
             (NEEDS_ROLE_GONE, &needs_role),
             (DOES_WITHOUT_GONE, &does_without),
             (CALLS_NEWER_CHAT, &calls_newer),
+            (CALLS_OLDER_CHAT, &calls_older),
             (UNCALLED, &uncalled),
             (CALLS_NEWER_BOARD_ROLE, &calls_role),
         ];
@@ -1842,6 +1863,22 @@ fn a_release_calling_a_program_that_runs_another_interface_here_is_rung_for_revi
     assert_eq!(over, LIVE);
     let rung = told(&sent_to(&host.take_emitted(), ATTRIBUTION));
     assert_eq!(rung.last(), Some(&(RING, Some(Strength::Alert))));
+}
+
+#[test]
+fn a_release_built_before_a_program_it_calls_answered_one_more_query_is_set() {
+    let host = host();
+    MAY_UPDATE.set(true);
+    follow(&host, STABLE, true);
+    arrive(
+        &host,
+        &peer(THEIRS),
+        released(STABLE, board(CALLS_OLDER_CHAT)),
+    )
+    .unwrap();
+    fetched_as(&host, CALLS_OLDER_CHAT);
+    assert_eq!(stands(&host, 1), State::Held);
+    assert_eq!(set_sent(&host), Some(new_code(BOARD, CALLS_OLDER_CHAT)));
 }
 
 #[test]

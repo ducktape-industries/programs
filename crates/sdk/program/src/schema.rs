@@ -316,21 +316,8 @@ mod tests {
 
     mod near {
         #[derive(Debug, borsh::BorshSerialize, borsh::BorshDeserialize, borsh::BorshSchema)]
-        pub enum Op {
-            Schedule { height: u64 },
-        }
-
-        #[derive(Debug, borsh::BorshSerialize, borsh::BorshDeserialize, borsh::BorshSchema)]
         pub enum Reply {
             Done,
-        }
-    }
-
-    mod far {
-        #[derive(Debug, borsh::BorshSerialize, borsh::BorshDeserialize, borsh::BorshSchema)]
-        pub enum Reply {
-            Done,
-            Later { at: u64 },
         }
     }
 
@@ -348,34 +335,6 @@ mod tests {
         }
     }
 
-    struct Narrower;
-
-    impl Program for Narrower {
-        const NAME: &'static str = "asked";
-        type Op = near::Op;
-        type Query = ();
-        type Reply = near::Reply;
-        const TABLES: &'static [Table] = &[];
-
-        fn query(_: &QueryCtx, (): ()) -> Result<near::Reply, Error> {
-            Ok(near::Reply::Done)
-        }
-    }
-
-    struct Wider;
-
-    impl Program for Wider {
-        const NAME: &'static str = "asked";
-        type Op = Op;
-        type Query = ();
-        type Reply = far::Reply;
-        const TABLES: &'static [Table] = &[];
-
-        fn query(_: &QueryCtx, (): ()) -> Result<far::Reply, Error> {
-            Ok(far::Reply::Done)
-        }
-    }
-
     #[test]
     fn an_interface_marks_that_its_program_opens_a_query_for_an_account() {
         let marked = interface::<Asked>();
@@ -383,28 +342,6 @@ mod tests {
         assert_eq!(marked.validate(), Ok(()));
         let plain = abi::section::schema::interface::<Op, (), near::Reply>("asked", &[], &[]);
         assert!(!reads_for(&plain));
-    }
-
-    #[test]
-    fn a_caller_meets_what_it_sends_unread_or_replies_it_cannot_read_and_nothing_else() {
-        let asked = interface::<Asked>();
-        assert_eq!(diff::called(&asked, &asked), Ok(Vec::new()));
-        let narrower = interface::<Narrower>();
-        let unread = diff::called(&asked, &narrower).unwrap();
-        assert!(!unread.is_empty());
-        assert!(
-            unread
-                .iter()
-                .all(|found| found.change == diff::Change::Breaking)
-        );
-        assert_eq!(diff::called(&narrower, &asked), Ok(Vec::new()));
-        let wider = interface::<Wider>();
-        let replies = diff::called(&asked, &wider).unwrap();
-        assert!(
-            replies
-                .iter()
-                .any(|found| found.change == diff::Change::Appended)
-        );
     }
 
     struct Quiet;

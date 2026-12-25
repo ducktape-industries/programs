@@ -9,6 +9,7 @@ use abi::version::Version;
 use crosspond::Crosspond;
 use halo::{Capability, Contract as Halo, Grants};
 use identity::Identity;
+use program::answers;
 use program::requires::{self, Stated, StatedHalo};
 use program::schema::{CALLS_SECTION, Callee, Calls};
 use program::since;
@@ -49,6 +50,7 @@ const NEEDS_RANK: u8 = 15;
 const NEW_VALSET: u8 = 16;
 const NEEDS_NEWER: u8 = 17;
 const CALLS_CHAT: u8 = 18;
+const ANSWERS_MORE: u8 = 41;
 const RANK: &str = "ducktape-industries/rank";
 const CHAT: &str = "ducktape-industries/chat";
 const MESSAGING: &str = "crosspond/messaging";
@@ -83,8 +85,33 @@ enum Answers {
     Links(u64),
 }
 
+mod more {
+    #[allow(dead_code)]
+    #[derive(borsh::BorshSchema)]
+    pub enum Asks {
+        Links,
+        Doors,
+    }
+
+    #[allow(dead_code)]
+    #[derive(borsh::BorshSchema)]
+    pub enum Answers {
+        Links(u64),
+        Doors(u64),
+    }
+}
+
 fn interface<O: borsh::BorshSchema>() -> Vec<u8> {
-    let interface = abi::section::schema::interface::<O, Asks, Answers>("fake", &[], &[]);
+    interface_of::<O, Asks, Answers>()
+}
+
+fn interface_of<O, Q, R>() -> Vec<u8>
+where
+    O: borsh::BorshSchema,
+    Q: borsh::BorshSchema,
+    R: borsh::BorshSchema,
+{
+    let interface = abi::section::schema::interface::<O, Q, R>("fake", &[], &[]);
     borsh::to_vec(&interface).unwrap()
 }
 
@@ -132,10 +159,15 @@ fn section(
             ..Stated::default()
         }));
     }
+    let answers_more = code_asked == code(ANSWERS_MORE);
+    if name == answers::SECTION {
+        return answers_more.then(|| b"Links Links\nDoors Doors\n".to_vec());
+    }
     if name != CALLS_SECTION {
-        return Some(match runs_the_old {
-            true => interface::<old::Op>(),
-            false => interface::<new::Op>(),
+        return Some(match (runs_the_old, answers_more) {
+            (true, _) => interface::<old::Op>(),
+            (false, true) => interface_of::<new::Op, more::Asks, more::Answers>(),
+            (false, false) => interface::<new::Op>(),
         });
     }
     let calls = [
@@ -1780,6 +1812,16 @@ fn new_code_that_does_not_fit_what_runs_is_refused_with_its_reason_and_offers_no
     assert!(says_why, "{texts:?}");
     assert!(cx.find("apps-update-checked").is_none(), "{texts:?}");
     assert!(cx.host().requests::<Submit<Valset>>().is_empty());
+}
+
+#[test]
+fn new_code_built_before_an_app_it_calls_answered_one_more_query_goes_with_it() {
+    let mut cx = network(Network {
+        crosspond_offered: ANSWERS_MORE,
+        ..Network::default()
+    });
+    press(&mut cx, "apps-update");
+    reads(&cx, &["Updates together", "Update 2 apps"]);
 }
 
 #[test]

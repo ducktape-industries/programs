@@ -156,8 +156,10 @@ The set is judged as the network will run it, by the judgment release's review m
   that gained a kind earlier readers can't read (`Change::Outgrown`) is no reason to stay behind: the
   contract gate refuses it before a pack is made, and a network founded before such a change has only
   this code to go to;
-- each program the new code calls meets it. That program's code is the set's where it is in the set,
-  else the code scheduled for it, else its live code. One the network does not run stops the update
+- each program the new code calls meets it: it reads each op and query the new code can send as the
+  new code writes it, and answers with nothing the new code cannot read (`judge::meets`, over that
+  program's `ducktape.schema` and `ducktape.answers`). That program's code is the set's where it is
+  in the set, else the code scheduled for it, else its live code. One the network does not run stops the update
   only where the new code's `ducktape.requires` section says it cannot run without it
   (`judge::stops`, the rule release holds a release by); such an app the pack offers joins the set
   where the network lacks it, by the catalog's `needs`, written from the same statement;

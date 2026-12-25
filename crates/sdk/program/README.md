@@ -109,9 +109,9 @@ as the `ducktape.requires` section of every program, an empty one where it needs
 what it reaches through a role, whichever program fills it, and by id only a program it calls by
 that id. `schema::judge` lets code go live beside an absent callee it does not need (`stops`).
 `schema::diff` compares two interfaces. `differences`, `decoded` and `sent` say
-where a new interface reads old bytes otherwise (pack's `schema-diff` prints them), `called`
-what a caller built against one meets in the other (what it sends and the other can't read, and
-what it is answered and can't read itself), `met` the same for each request it can send, and
+where a new interface reads old bytes otherwise (pack's `schema-diff` prints them), `met`
+what each request of a caller built against one meets in the other (what it sends and the other
+can't read, and what it may be answered and can't read itself), and
 `agrees` says whether the variants a client sends (`Direction::Sends`) or reads
 (`Direction::Reads`) of its own enum agree, at the same tag and name and with the same shape,
 with an enum another program's section declares. A variant only one side has is never a
@@ -168,7 +168,8 @@ A program takes them up with `const ANSWERS: Option<Answers<Query, Reply>> = Som
 `export!` and `export_awaiting!` write the same relation into the wasm as the custom section `ducktape.answers`: a line per query, its name and then the names of the replies that answer it, separated by spaces.
 The names end the line where the answer is no `Reply` of its own.
 
-The deploy check reads the section to tell which requests of a program's readers meet a change of its replies (`schema-diff --met`).
+The deploy check (`schema-diff --met`), the Apps page and release (`schema::judge::meets`) read the section to tell which requests of a program's callers meet a change of its replies.
+So a program may gain a query with a reply of its own while callers built before it run on, and may not answer a query they know by a reply they do not.
 A program that leaves `ANSWERS` out is answered for as before, and there every query counts as one that any reply may answer.
 
 ### Handlers by query

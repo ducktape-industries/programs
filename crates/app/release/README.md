@@ -133,17 +133,19 @@ stateDiagram-v2
     it fills or else by its name, with the interface it was built against (founding writes it from
     the crate's links). release finds a role's program in this network's role table, so a network
     that fills the role with another program judges against that one, and holds the release when,
-    by `diff::called`, it meets one that runs here otherwise: an op or
-    query it sends that the callee reads otherwise, or a reply the callee writes that it does not
-    read. A callee that runs nowhere here, or a role nothing fills, holds the release only where
+    by `judge::meets`, it meets one that runs here otherwise: an op or
+    query it sends that the callee reads otherwise, or may answer by a reply it does not read
+    (the callee's `ducktape.answers` section says which replies answer which query), so a callee
+    that only gained queries, each with a reply of its own, holds nothing. A callee that runs
+    nowhere here, or a role nothing fills, holds the release only where
     its code needs it (`judge::stops`): its `ducktape.requires` section names the programs and the
     roles it cannot run without, so harness, which calls rank and does not need it, is Set on a
     network without rank. Code from before that section named roles names the program that filled one,
     so an unfilled role holds it too where one of the programs it names does not run here. Code that
     carries no `ducktape.requires` section is held for any callee absent,
     and code that carries no `ducktape.calls` section is held too, since what it calls is
-    unknown. The deploy check's rulings and its relief for replies only new requests get are a
-    reviewer's to apply, so release holds what they would pass.
+    unknown. The deploy check's rulings are a reviewer's to apply, so release holds what they
+    would pass.
   Both are judged against the code that will run at the height a Set sent now lands
   (`NOTICE` blocks ahead), which programs answers for the names asked with every Set already booked
   counted (`Standing`), and the release is Set over that code. So one of two releases of a

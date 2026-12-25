@@ -1,6 +1,7 @@
 use borsh::{BorshSchema, BorshSerialize};
 
-use super::{breaks, callee, calls, meets, needs, since, stops};
+use super::{Runs, breaks, callee, calls, meets, needs, since, stops};
+use crate::answers;
 use crate::requires::{self, Stated};
 use crate::schema::{Callee, Calls};
 
@@ -119,6 +120,79 @@ fn a_called_role_is_the_program_that_fills_it_here() {
     );
 }
 
+fn runs(interface: super::Read, answers: super::Read) -> Runs {
+    Runs { interface, answers }
+}
+
+#[allow(dead_code)]
+mod library {
+    #[derive(borsh::BorshSchema)]
+    pub enum Op {
+        Lend,
+    }
+
+    #[derive(borsh::BorshSchema)]
+    pub enum Query {
+        Title,
+    }
+
+    #[derive(borsh::BorshSchema)]
+    pub enum Reply {
+        Title(String),
+    }
+
+    pub mod since_it_counts {
+        #[derive(borsh::BorshSchema)]
+        pub enum Query {
+            Title,
+            Count,
+        }
+
+        #[derive(borsh::BorshSchema)]
+        pub enum Reply {
+            Title(String),
+            Count(u64),
+        }
+    }
+}
+
+#[test]
+fn a_reply_is_met_where_it_answers_a_query_the_caller_knows_or_code_does_not_say_what_does() {
+    use library::since_it_counts;
+    let interface = |interface| borsh::to_vec(&interface).unwrap();
+    let built_against = interface(abi::section::schema::interface::<
+        library::Op,
+        library::Query,
+        library::Reply,
+    >("library", &[], &[]));
+    let counts = interface(abi::section::schema::interface::<
+        library::Op,
+        since_it_counts::Query,
+        since_it_counts::Reply,
+    >("library", &[], &[]));
+    let met = |answers| {
+        meets(
+            "library",
+            &built_against,
+            Some(runs(Ok(Some(counts.clone())), answers)),
+        )
+    };
+    let said = |routes: &str| Ok(Some(routes.as_bytes().to_vec()));
+    assert_eq!(met(said("Title Title\nCount Count\n")), None);
+    for answers in [said("Title Title Count\nCount Count\n"), Ok(None)] {
+        let why = met(answers).unwrap();
+        let named = "otherwise than it was built against: query Title: ";
+        assert!(why.contains(named), "{why}");
+    }
+    let why = met(said("Title Title\nTitle Count\n")).unwrap();
+    assert!(why.contains(answers::SECTION), "{why}");
+    let why = met(Err("gone".to_owned()));
+    assert_eq!(
+        why.as_deref(),
+        Some("the code library runs could not be read: gone")
+    );
+}
+
 #[test]
 fn a_callee_that_does_not_run_or_an_unreadable_built_against_interface_is_a_finding() {
     assert_eq!(
@@ -128,7 +202,7 @@ fn a_callee_that_does_not_run_or_an_unreadable_built_against_interface_is_a_find
     let mut garbage = Vec::new();
     7u8.serialize(&mut garbage).unwrap();
     assert_eq!(
-        meets("identity", &garbage, Some(Ok(None))).as_deref(),
+        meets("identity", &garbage, Some(runs(Ok(None), Ok(None)))).as_deref(),
         Some("the interface of identity it was built against is no interface")
     );
 }

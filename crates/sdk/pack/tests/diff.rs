@@ -709,7 +709,6 @@ fn a_caller_on_either_side_of_a_field_added_as_a_later_meets_nothing() {
     let old = of::<before::Op, notes::Query, notes::Reply>();
     let new = of::<before::Op, notes::Query, notes::grown::Reply>();
     for (caller, runs) in [(&old, &new), (&new, &old)] {
-        assert!(pack::called(caller, runs).unwrap().is_empty());
         assert!(met(caller, runs, &[("Note", &["Note"])]).is_empty());
     }
     let dropped = pack::differences(&new, &old).unwrap();

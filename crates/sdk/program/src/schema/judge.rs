@@ -5,12 +5,20 @@ use borsh::BorshDeserialize;
 use borsh::schema::BorshSchemaContainer;
 
 use super::{CALLS_SECTION, Callee, Calls, SECTION, diff};
+use crate::answers::{self, Routes};
 use crate::requires::{self, Stated};
 
 #[cfg(test)]
 mod tests;
 
 pub type Read = Result<Option<Vec<u8>>, String>;
+
+/// Two sections of the code a called program runs: its interface, and which replies answer each of its
+/// queries ([`answers::SECTION`]; code that carries none may answer a query by any reply).
+pub struct Runs {
+    pub interface: Read,
+    pub answers: Read,
+}
 
 pub fn interface(read: Read, whose: &str) -> Result<BorshSchemaContainer, String> {
     let section = read.map_err(|message| format!("{whose} could not be read: {message}"))?;
@@ -89,7 +97,10 @@ pub fn stops(callee: &Callee, needs: Option<&Stated>, lacks_a_stated_program: bo
     }
 }
 
-pub fn meets(callee: &str, built_against: &[u8], runs: Option<Read>) -> Option<String> {
+/// What keeps code built against `built_against` from calling `callee` as it runs here: each request the
+/// code can send that `runs` reads otherwise, or may answer with what the code cannot read. A reply that
+/// answers only requests the code does not know keeps nothing.
+pub fn meets(callee: &str, built_against: &[u8], runs: Option<Runs>) -> Option<String> {
     let Some(runs) = runs else {
         return Some(format!("it calls {callee}, which does not run here"));
     };
@@ -98,15 +109,20 @@ pub fn meets(callee: &str, built_against: &[u8], runs: Option<Read>) -> Option<S
             "the interface of {callee} it was built against is no interface"
         ));
     };
-    let met = interface(runs, &format!("the code {callee} runs")).and_then(|runs| {
-        diff::called(&built_against, &runs)
+    let whose = format!("the code {callee} runs");
+    let met = interface(runs.interface, &whose).and_then(|interface| {
+        let routes = routes(runs.answers, &whose)?;
+        diff::met(&built_against, &interface, &routes)
             .map_err(|why| format!("{callee}'s interface could not be compared: {why}"))
     });
     let met = match met {
         Ok(met) => met,
         Err(why) => return Some(why),
     };
-    let met: Vec<String> = met.iter().map(ToString::to_string).collect();
+    let met: Vec<String> = met
+        .iter()
+        .map(|(request, difference)| format!("{request}: {difference}"))
+        .collect();
     match met.is_empty() {
         true => None,
         false => Some(format!(
@@ -114,4 +130,11 @@ pub fn meets(callee: &str, built_against: &[u8], runs: Option<Read>) -> Option<S
             met.join("; ")
         )),
     }
+}
+
+fn routes(read: Read, whose: &str) -> Result<Routes, String> {
+    let section = read.map_err(|message| format!("{whose} could not be read: {message}"))?;
+    let routes = section.map(|section| answers::read(&section)).transpose();
+    let routes = routes.map_err(|refusal| format!("{whose}: {}", refusal.message))?;
+    Ok(routes.unwrap_or_default())
 }

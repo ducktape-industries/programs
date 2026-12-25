@@ -1,12 +1,12 @@
 //! Each op's rule: publishing and sending a channel's releases, following another network's channels,
 //! and walking each arrived release to its end: installed by release where its channel is automatic,
 //! else left for a person to install, and moved by what programs and valset announce of it.
-use ::program::requires;
 use ::program::schema::{CALLS_SECTION, SECTION as SCHEMA_SECTION, judge};
 use ::program::{
     AccountNumber, Error, ExecCtx, MessageId, Outcome, ProgramId, QueryCtx, Reply as Wanted,
     invalid, is_name, not_found, unauthorized, unexpected_reply, wrong_state,
 };
+use ::program::{answers, requires};
 use awaits_contract::{Ending, Ends as _, Unhindered, WorkWent};
 use borsh::BorshDeserialize;
 use crosspond_contract::{Carried, Carrying, Delivery, LinkId};
@@ -1559,8 +1559,11 @@ fn callees(ctx: &QueryCtx, code: crate::BlobId) -> Result<Vec<(Option<ProgramId>
         let runs = standing.and_then(|standing| standing.program.as_ref());
         let judged = stops | runs.is_some();
         if judged {
-            let schema = runs.map(|entry| section(ctx, entry.code, SCHEMA_SECTION));
-            let unmet = judge::meets(&callee, built_against, schema);
+            let runs = runs.map(|entry| judge::Runs {
+                interface: section(ctx, entry.code, SCHEMA_SECTION),
+                answers: section(ctx, entry.code, answers::SECTION),
+            });
+            let unmet = judge::meets(&callee, built_against, runs);
             let runs_as = standing.and_then(|standing| standing.names.first());
             let runs_as = runs_as.unwrap_or(&callee);
             found.extend(unmet.into_iter().map(|why| (Some(runs_as.clone()), why)));

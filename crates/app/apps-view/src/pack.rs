@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use hosting_view::Row;
 use program::schema::{CALLS_SECTION, SECTION, judge};
-use program::{requires, since};
+use program::{answers, requires, since};
 use programs_contract::{Change, NOTICE, Op, Scheduled};
 use schedule_view::{Reader, Undone, VOTE_FLOOR, Waits, Way, Whose};
 use serde::{Deserialize, Serialize};
@@ -1238,7 +1238,10 @@ async fn judged(codes: &mut Codes<'_>, pack: &Pack, set: &Set, unfit: &Unfit) ->
             let beside = callee.as_ref().ok();
             let beside = beside.and_then(|callee| pack.code_beside(callee, set));
             let runs = match beside {
-                Some(code) => Some(codes.section(code, SECTION).await),
+                Some(code) => Some(judge::Runs {
+                    interface: codes.section(code, SECTION).await,
+                    answers: codes.section(code, answers::SECTION).await,
+                }),
                 None => None,
             };
             let named = callee.as_ref().ok();
