@@ -859,23 +859,24 @@ fn a_node_runs_as_many_runs_at_once_as_its_slot_runs_and_takes_the_next_as_one_e
 }
 
 #[test]
-fn a_run_goes_to_the_node_holding_fewest_and_a_stopped_node_holds_no_more_than_its_slot_runs() {
+fn a_run_goes_to_the_node_with_most_places_free_and_a_stopped_one_holds_no_more_than_its_slot() {
     let World { chain, agent } = world();
     offered(&chain, OWNER_KEY, NODE, Some(offer(&["host=a"], false))).unwrap();
     offered(&chain, OTHER_KEY, RESERVED, Some(offer(&["host=b"], false))).unwrap();
-    at_once(&chain, OWNER_KEY, NODE, Some(2)).unwrap();
+    at_once(&chain, OWNER_KEY, NODE, Some(4)).unwrap();
     at_once(&chain, OTHER_KEY, RESERVED, Some(2)).unwrap();
-    for _ in 1..=5 {
+    for _ in 1..=7 {
         run(&chain, agent, &[]);
     }
-    let held: Vec<_> = (1..=5).map(|id| handed(&chain, id)).collect();
+    let held: Vec<_> = (1..=7).filter_map(|id| handed(&chain, id)).collect();
     assert_eq!(
         held,
-        [Some(NODE), Some(RESERVED), Some(NODE), Some(RESERVED), None]
+        [NODE, NODE, RESERVED, NODE, RESERVED, NODE],
+        "the node of two places is handed none before the one of four has two left"
     );
     chain.at(2, 0);
     let ended = Op::End {
-        id: 2,
+        id: 3,
         events: 0,
         end: End::Complete(stream::end()),
     };
@@ -883,7 +884,7 @@ fn a_run_goes_to_the_node_holding_fewest_and_a_stopped_node_holds_no_more_than_i
         .submit(Origin::Signed(RESERVED.to_vec()), PROGRAM, &ended)
         .unwrap();
     assert_eq!(
-        handed(&chain, 5),
+        handed(&chain, 7),
         Some(RESERVED),
         "the node whose run ended takes the next run, the silent one nothing more"
     );
@@ -1483,6 +1484,7 @@ fn a_run_whose_node_holds_computes_placement_no_more_goes_back_and_a_cancelled_o
     let World { chain, agent } = world();
     offered(&chain, OWNER_KEY, NODE, Some(offer(&[], false))).unwrap();
     offered(&chain, OTHER_KEY, RESERVED, Some(offer(&[], false))).unwrap();
+    at_once(&chain, OWNER_KEY, NODE, Some(AT_ONCE + 1)).unwrap();
     run(&chain, agent, &[]);
     run(&chain, agent, &[]);
     assert_eq!(handed(&chain, 1), Some(NODE));
@@ -1576,6 +1578,7 @@ fn a_node_whose_offer_is_withdrawn_is_handed_nothing_more() {
     let World { chain, agent } = world();
     offered(&chain, OWNER_KEY, NODE, Some(offer(&["host=a"], false))).unwrap();
     offered(&chain, OTHER_KEY, RESERVED, Some(offer(&["host=b"], false))).unwrap();
+    at_once(&chain, OWNER_KEY, NODE, Some(AT_ONCE + 1)).unwrap();
     run(&chain, agent, &[]);
     assert_eq!(handed(&chain, 1), Some(NODE));
     offered(&chain, OWNER_KEY, NODE, None).unwrap();
@@ -1786,15 +1789,46 @@ fn a_run_is_a_programs_call_and_a_keys_own_frame_is_refused() {
     assert!(refused.message.contains("tool file"), "{refused}");
 }
 
-#[test]
-fn an_upgrade_ends_the_runs_a_node_was_still_stopping() {
-    let chain = runs_a_node_was_still_stopping();
+fn carried_on_from_the_first_move(chain: &MockChain) {
     (chain.host(PROGRAM).borrow_mut().state).retain(|key, _| !key.starts_with(b"moves/"));
-    let pages_until_the_end = 5;
+    let pages_until_the_end = 7;
     for _ in 0..pages_until_the_end {
         let anyone = Origin::Signed(OTHER_KEY.to_vec());
         chain.submit(anyone, PROGRAM, &Op::CarryOn).unwrap();
     }
+}
+
+#[test]
+fn an_upgrade_reads_the_nodes_an_earlier_build_kept_by_runs_held_by_their_places_free() {
+    let World { chain, agent } = world();
+    offered(&chain, OWNER_KEY, NODE, Some(offer(&["host=a"], false))).unwrap();
+    offered(&chain, OTHER_KEY, RESERVED, Some(offer(&["host=b"], false))).unwrap();
+    at_once(&chain, OWNER_KEY, NODE, Some(4)).unwrap();
+    at_once(&chain, OTHER_KEY, RESERVED, Some(2)).unwrap();
+    run(&chain, agent, &["host=b"]);
+    let held_by_node = [(NODE, 0u64), (RESERVED, 1)];
+    (chain.host(PROGRAM).borrow_mut().state).retain(|key, _| !key.starts_with(b"room"));
+    for (node, held) in held_by_node {
+        let node = node.to_vec();
+        let rows = [
+            (ROOM_OF.key(&node), abi::encode(&held)),
+            (ROOMS.key(&(held, node)), Vec::new()),
+        ];
+        chain.host(PROGRAM).borrow_mut().state.extend(rows);
+    }
+    carried_on_from_the_first_move(&chain);
+    run(&chain, agent, &[]);
+    assert_eq!(handed(&chain, 2), Some(NODE), "four places free, not one");
+    let ctx = chain.host(PROGRAM).query(chain.env(PROGRAM));
+    let kept = ROOMS.scan(&ctx, ROOMS.prefix_of(&())).unwrap();
+    let free = [(1, RESERVED.to_vec()), (3, NODE.to_vec())];
+    assert_eq!(kept, free, "and no row of the old meaning is left");
+}
+
+#[test]
+fn an_upgrade_ends_the_runs_a_node_was_still_stopping() {
+    let chain = runs_a_node_was_still_stopping();
+    carried_on_from_the_first_move(&chain);
     let cancelled = String::from("cancelled");
     assert_eq!(ends_heard(&chain), [(1, cancelled.clone()), (2, cancelled)]);
     assert!(state(&chain, 3).is_some());

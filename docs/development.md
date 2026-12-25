@@ -251,7 +251,7 @@ and `reproducible`, asks for `["after-landing"]` in its place: nobody waits for 
 waits for the `merge` machines below, so it goes to the others. A job whose output ships or is committed asks for
 `["pods"]` instead, and that computer never takes it. A job the merge line runs for minutes asks for
 `["merge"]` in place of `check`, as `gates` and `interfaces` do: every change behind a landing waits for its
-slowest job, and compute hands a run to the machine holding the fewest, however fast that machine is. A
+slowest job, and compute hands a run to the machine with the most places free, however fast that machine is. A
 network that hosts this repository rules the label `check` on the terms of the compute slots that take its
 checks (halo `terms`), `merge` on the slots of its fastest machines alone, and `after-landing` on slots that
 carry no `merge`, or they wait in compute's queue. The merge line runs a job of its two only while the repository requires

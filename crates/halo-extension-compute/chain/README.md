@@ -3,7 +3,8 @@
 compute runs confined builds and tests on the computers their owners offer. A run is a command
 with its inputs. compute hands it at once to the node whose compute slot's terms take its want,
 whose offer holds the toolchain it names and which holds fewer runs than its slot runs at once (8
-unless the node's owner says otherwise with `at_once`), the one holding fewest; a run handed so
+unless the node's owner says otherwise with `at_once`), the one with the most places free: a small
+machine fills last, which leaves its places for the runs no other takes. A run handed so
 books no `unclaimed` expiry, which only a run left waiting needs. With no such node
 the run waits in one queue, indexed by its kind (account, labels, toolchain), until a place frees:
 when a node's run ends, its node gives it back or the node's offer, limit or terms move (`fill`),

@@ -4,7 +4,7 @@ use ::program::{Error, ExecCtx};
 use moves::Move;
 
 use crate::migrate::OFFERED;
-use crate::{Migrating, OFFERING, OFFERING_NOTED, Op};
+use crate::{Migrating, OFFERING, OFFERING_NOTED, Op, ROOM_OF};
 
 const PAGE: u32 = abi::role::halo::MAX_PAGE;
 
@@ -26,6 +26,13 @@ pub(crate) const MOVES: &[Move] = &[
     })
     .whole_at(OFFERING_NOTED.table())
     .refilling(&[OFFERING.table()]),
+    Move::new("nodes by places free", |ctx, after| {
+        let kept = ROOM_OF.batch(ctx, moves::row(after).as_deref(), u64::from(PAGE))?;
+        for (node, _) in &kept.rows {
+            crate::seat(ctx, node)?;
+        }
+        Ok(kept.next)
+    }),
 ];
 
 pub(crate) fn carry_on(ctx: &ExecCtx) -> Result<(), Error> {

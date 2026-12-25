@@ -1,5 +1,5 @@
 //! The compute extension's chain side: a node's owner offers confined runs; compute hands each run to
-//! the node with room whose offer and slot's terms take it, holding fewest, else queues it by kind till
+//! the node with most places free whose offer and slot's terms take it, else queues it by kind till
 //! a place frees and its account's turn comes; its node's beats, kept files and end answer it; Lost hands it again.
 mod checks;
 mod migrate;
@@ -514,35 +514,36 @@ impl Room {
         Ok(Some(Room { taker, held, runs }))
     }
 
-    fn free(&self) -> bool {
-        self.held < self.runs
+    fn free(&self) -> u64 {
+        self.runs.saturating_sub(self.held)
     }
 }
 
 fn seat(ctx: &ExecCtx, node: &[u8]) -> Result<(), Error> {
     let node = node.to_vec();
-    if let Some(held) = ROOM_OF.get(ctx, &node)? {
-        ROOMS.remove(ctx, &(held, node.clone()));
+    if let Some(free) = ROOM_OF.get(ctx, &node)? {
+        ROOMS.remove(ctx, &(free, node.clone()));
         ROOM_OF.remove(ctx, &node);
     }
     let Some(room) = Room::of(ctx, &node)? else {
         return Ok(());
     };
-    if room.free() {
-        ROOMS.insert(ctx, &(room.held, node.clone()));
-        ROOM_OF.put(ctx, &node, &room.held);
+    let free = room.free();
+    if free > 0 {
+        ROOMS.insert(ctx, &(free, node.clone()));
+        ROOM_OF.put(ctx, &node, &free);
     }
     Ok(())
 }
 
 fn roomiest(ctx: &QueryCtx, kind: &Kind) -> Result<Option<Vec<u8>>, Error> {
-    let mut rooms = ROOMS.prefix_of(&());
+    let mut rooms = ROOMS.prefix_of(&()).reverse();
     loop {
         let page = ROOMS.scan(ctx, rooms.clone().limit(u64::from(MAX_PAGE)))?;
         let Some(last) = page.last() else {
             return Ok(None);
         };
-        rooms = rooms.after(ROOMS.key(last));
+        rooms.end = Some(ROOMS.key(last));
         for (_, node) in page {
             let Some(taker) = Taker::of(ctx, &node)? else {
                 continue;
@@ -589,10 +590,10 @@ type Holders = BTreeMap<(AccountNumber, bool), u64>;
 async fn fill(ctx: &Ctx, node: &[u8]) -> Result<(), Error> {
     if let Some(mut room) = Room::of(ctx, node)? {
         let mut holders = match room.free() {
-            true => holders(ctx, node)?,
-            false => BTreeMap::new(),
+            0 => BTreeMap::new(),
+            _ => holders(ctx, node)?,
         };
-        while room.free() {
+        while room.free() > 0 {
             let Some(next) = next_taken(ctx, &room.taker, &holders)? else {
                 break;
             };

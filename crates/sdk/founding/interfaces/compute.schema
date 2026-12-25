@@ -2950,6 +2950,10 @@
               [
                 "offers by toolchain",
                 "()"
+              ],
+              [
+                "nodes by places free",
+                "()"
               ]
             ]
           }

@@ -20,6 +20,7 @@ chat: rooms by whose list shows them
 compute: offers and runs
 compute: cancelled runs that waited for their node
 compute: offers by toolchain
+compute: nodes by places free
 conversations: who takes part
 conversations: who replied let go
 conversations: who was mentioned let go
