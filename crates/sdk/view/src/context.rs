@@ -908,6 +908,13 @@ impl<V: 'static> Context<'_, V> {
         })
     }
 
+    pub fn once_all_landed(
+        &mut self,
+        each: impl FnOnce(&mut V, &mut Context<V>) + 'static,
+    ) -> Task<()> {
+        self.land_after_events(async {}, |view, (), cx| each(view, cx))
+    }
+
     /// Hands what `work` read to `each`, as [`land`](Self::land) does, once all the tick brought is
     /// in the state: what a person typed as the answer landed is there to be weighed against it.
     pub(crate) fn land_after_events<R: 'static>(

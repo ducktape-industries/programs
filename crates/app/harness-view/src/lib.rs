@@ -562,11 +562,9 @@ impl Agents {
         if std::mem::replace(&mut self.settles, true) {
             return;
         }
-        cx.spawn(async move |this, cx| {
-            let _ = this.update(cx, |view, cx| {
-                view.settles = false;
-                view.settle(cx);
-            });
+        cx.once_all_landed(|view, cx| {
+            view.settles = false;
+            view.settle(cx);
         })
         .detach();
     }

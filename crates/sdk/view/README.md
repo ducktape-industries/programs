@@ -1091,6 +1091,10 @@ with no test sending it one.
 - `cx.see_out(work, |part, answer, cx| ..)` is `cx.hear` for work that ends though its part was let
   go of meanwhile, such as a commit whose form was closed: the part stands until the answer landed
   and what it emitted was heard. It returns no task, since nothing cancels it.
+- `cx.once_all_landed(|view, cx| ..)` runs once every answer the tick brought is in the state. It is for
+  what is worked out from several of them: each answer is handed over and drawn from by itself, so a
+  hundred that land together would else have it worked out a hundred times. The view keeps whether it
+  asked already, as the harness view's `settle_soon` does.
 - The theme, the text size, a touch screen, the reader's offset, the languages they read and a window
   that moves what a draw measured (`cx.measure`, a list's rows), or that is told before there was a
   draw, notify the view, so what follows from them follows in `cx.observe_self` too. All that a tick

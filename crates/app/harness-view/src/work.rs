@@ -182,6 +182,8 @@ pub(crate) struct State {
     /// What gave a conversation its work, by which one that is its own work is called.
     given: BTreeMap<u64, Given>,
     wanted: BTreeMap<About, ToName>,
+    links: BTreeMap<About, String>,
+    links_moved: bool,
     standings: Standings,
     owners: BTreeMap<About, Option<Standing>>,
     owners_heard: u64,
@@ -885,15 +887,36 @@ impl State {
             || due.any(|due| due.contains(&conversation))
     }
 
-    /// The hours the conversation moved in, by every part of the day.
-    fn hours_of(&self, conversation: u64) -> Hourly {
-        let is_at_work = |day: &&Day| day.working.contains(&conversation);
-        let now = self.asked.as_ref().filter(is_at_work);
-        let now = now.map(|day| (day.to - HOUR, 0));
-        let mut hours: Hourly = now.into_iter().collect();
-        let parts = self.hours.values().filter_map(|part| part.read.as_ref());
-        hours.extend(parts.filter_map(|moved| moved.get(&conversation)).flatten());
-        hours
+    fn is_whole(&self) -> bool {
+        let mut blocks = self.blocks.values();
+        self.is_in() && blocks.all(|block| block.seats.read.is_some())
+    }
+
+    fn hours_of(&self, conversations: BTreeSet<u64>) -> Moved {
+        let asked = self.asked.as_ref();
+        let working = |conversation: &u64| {
+            let day = asked.filter(|day| day.working.contains(conversation));
+            Hourly::from_iter(day.map(|day| (day.to - HOUR, 0)))
+        };
+        let conversations = conversations.into_iter();
+        let mut of: Moved = conversations.map(|one| (one, working(&one))).collect();
+        for moved in self.hours.values().filter_map(|part| part.read.as_ref()) {
+            match of.len() < moved.len() {
+                true => {
+                    for (conversation, hours) in &mut of {
+                        hours.extend(moved.get(conversation).into_iter().flatten());
+                    }
+                }
+                false => {
+                    for (conversation, more) in moved {
+                        if let Some(hours) = of.get_mut(conversation) {
+                            hours.extend(more);
+                        }
+                    }
+                }
+            }
+        }
+        of
     }
 
     fn open(&mut self) {
@@ -904,9 +927,7 @@ impl State {
         let blocks = self.blocks.values();
         let blocks = blocks.map(|block| block.seats.refused.as_ref());
         let refused = hours.chain(blocks).flatten().next();
-        let mut blocks = self.blocks.values();
-        let all_read = self.is_in() && blocks.all(|block| block.seats.read.is_some());
-        let all_read = all_read && self.owners.len() == self.pieces.of.len();
+        let all_read = self.is_whole() && self.owners.len() == self.pieces.of.len();
         self.opened = match (all_read, refused) {
             (true, _) => Loadable::Ready(()),
             (false, Some(refusal)) => Loadable::Failed(refusal.clone()),
@@ -950,28 +971,54 @@ impl State {
     }
 
     fn hear_the_owners(&mut self) {
-        let heard = self.standings.moved();
-        if heard == self.owners_heard && self.pieces.moved.is_empty() {
-            return;
+        let moved = self.pieces.moved.clone();
+        for about in &moved {
+            self.follow_its_link(about);
         }
-        let of = self.pieces.of.keys();
-        let owners = of.filter_map(|about| {
-            let said = match self.link(about) {
-                Some(link) => self.standings.heard(link).map(Option::<&_>::cloned),
-                None => Some(None),
-            };
-            let said = said.or_else(|| self.owners.get(about).cloned())?;
-            Some((about.clone(), said))
-        });
-        let owners = owners.collect();
-        self.owners_say(owners);
+        let heard = self.standings.moved();
+        let abouts = match heard == self.owners_heard {
+            true => moved,
+            false => self.pieces.of.keys().cloned().chain(moved).collect(),
+        };
         self.owners_heard = heard;
+        for about in abouts {
+            let said = self.owner_of(&about);
+            self.owner_says(about, said);
+        }
     }
 
-    fn owners_say(&mut self, owners: BTreeMap<About, Option<Standing>>) {
-        let otherwise = differing(&self.owners, &owners);
-        self.pieces.moved.extend(otherwise.cloned());
-        self.owners = owners;
+    fn follow_its_link(&mut self, about: &About) {
+        let link = self.link(about).map(str::to_owned);
+        if self.links.get(about) == link.as_ref() {
+            return;
+        }
+        self.links_moved = true;
+        match link {
+            Some(link) => self.links.insert(about.clone(), link),
+            None => self.links.remove(about),
+        };
+    }
+
+    fn owner_of(&self, about: &About) -> Option<Option<Standing>> {
+        if !self.pieces.of.contains_key(about) {
+            return None;
+        }
+        let said = match self.links.get(about) {
+            Some(link) => self.standings.heard(link).map(Option::<&_>::cloned),
+            None => Some(None),
+        };
+        said.or_else(|| self.owners.get(about).cloned())
+    }
+
+    fn owner_says(&mut self, about: About, said: Option<Option<Standing>>) {
+        if self.owners.get(&about) == said.as_ref() {
+            return;
+        }
+        self.pieces.moved.insert(about.clone());
+        match said {
+            Some(said) => self.owners.insert(about, said),
+            None => self.owners.remove(&about),
+        };
     }
 
     fn link(&self, about: &About) -> Option<&str> {
@@ -1249,18 +1296,24 @@ impl State {
         }
         let of: fn(&mut Self) -> &mut Standings = |work| &mut work.standings;
         self.standings.show(&self.chain, Vec::new(), 1, cx, of);
+        self.links_moved = true;
         self.wanted.clear();
         self.names.rest();
     }
 
     /// Lays the page that stands over what is read by now, and reads what it lacks: nothing is laid
-    /// again while nothing it is laid from moved.
+    /// again while nothing it is laid from moved, and nothing at all before the whole day is read.
     fn follow(&mut self, page: Page, around: &Around<'_>, cx: &mut Context<Self>) {
         if self.chain != around.chain {
             self.chain = around.chain.to_owned();
+            self.links_moved = true;
         }
         self.read_what_is_due(around.me, cx);
         self.read_the_day(around, cx);
+        let is_awaited = self.opened.ready().is_none() && !self.is_whole();
+        if is_awaited {
+            return self.await_the_day(page, around.tip, cx);
+        }
         self.hear_the_owners();
         let is_stale = std::mem::take(&mut self.is_stale) || !self.pieces.moved.is_empty();
         if is_stale {
@@ -1275,6 +1328,13 @@ impl State {
         self.show(around.tip, cx);
         self.count_the_day(cx);
         self.follow_names(cx);
+    }
+
+    fn await_the_day(&mut self, page: Page, now: u64, cx: &mut Context<Self>) {
+        self.page = Some(page);
+        self.open();
+        self.show(now, cx);
+        self.count_the_day(cx);
     }
 
     /// Says whether the roster or the clock named another day. Which parts a day has says as much of
@@ -1418,8 +1478,8 @@ impl State {
     /// Dates each conversation that moved, and says which blocks are of others by it.
     fn date(&mut self) -> BTreeSet<u64> {
         let mut otherwise = BTreeSet::new();
-        for conversation in std::mem::take(&mut self.restless) {
-            let hours = self.hours_of(conversation);
+        let restless = std::mem::take(&mut self.restless);
+        for (conversation, hours) in self.hours_of(restless) {
             let stays = self.stays(conversation);
             let at = Block::of(conversation);
             let block = self.blocks.entry(at).or_default();
@@ -1484,12 +1544,12 @@ impl State {
     }
 
     fn follow_names(&mut self, cx: &mut Context<Self>) {
-        let pieces = self.pieces.of.keys();
-        let links = pieces.filter_map(|about| self.link(about));
-        let links: Vec<String> = links.map(str::to_owned).collect();
-        let limit = links.len() as u64;
-        let of: fn(&mut Self) -> &mut Standings = |work| &mut work.standings;
-        self.standings.show(&self.chain, links, limit, cx, of);
+        if std::mem::take(&mut self.links_moved) {
+            let links: Vec<String> = self.links.values().cloned().collect();
+            let limit = PageRequest::default().limit();
+            let of: fn(&mut Self) -> &mut Standings = |work| &mut work.standings;
+            self.standings.show(&self.chain, links, limit, cx, of);
+        }
         let wanted = self.to_name();
         if wanted != self.wanted {
             self.wanted = wanted;

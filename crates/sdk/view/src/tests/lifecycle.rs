@@ -147,3 +147,51 @@ fn an_export_dresses_the_view_it_opens_and_the_one_it_restores_before_either_att
     assert!(cx.has_text("bold"), "{:?}", cx.texts());
     cx.update(&bold, |view, _, _| assert_eq!(view.kept, 7));
 }
+
+#[derive(Default, Serialize, Deserialize)]
+struct Counts {
+    landed: usize,
+    counted: Vec<usize>,
+    counts: bool,
+}
+
+impl View for Counts {
+    const NAME: &'static str = "Counts";
+    const CAPABILITIES: &'static [crate::methods::Capability] =
+        &[crate::methods::Capability::Program];
+    fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
+        cx.follow::<Changes<Probe>>((), |view: &mut Counts, _, cx| {
+            view.landed += 1;
+            if std::mem::replace(&mut view.counts, true) {
+                return;
+            }
+            cx.once_all_landed(|view, _| {
+                view.counts = false;
+                view.counted.push(view.landed);
+            })
+            .detach();
+        })
+        .detach();
+    }
+}
+
+impl Render for Counts {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl crate::IntoElement {
+        crate::div()
+    }
+}
+
+#[test]
+fn what_follows_from_several_answers_is_worked_out_once_a_tick() {
+    let mut cx = TestAppContext::new();
+    let feed = cx.host().stream::<Changes<Probe>>();
+    let counts = cx.open::<Counts>();
+    for _ in 0..3 {
+        feed.send(None);
+    }
+    cx.run_until_parked();
+    counts.read(|counts| assert_eq!(counts.counted, [3]));
+    feed.send(None);
+    cx.run_until_parked();
+    counts.read(|counts| assert_eq!(counts.counted, [3, 4]));
+}

@@ -16,7 +16,7 @@ fn task_of(conversation: u64) -> &'static str {
         INVOICES => "Send invoices on the first of the month",
         RECEIPTS => "Keep receipts for seven years",
         REMINDERS => "Remind whoever pays late",
-        300..320 => "One of many tasks",
+        300..400 => "One of many tasks",
         other => panic!("no task is worked on in conversation {other}"),
     }
 }

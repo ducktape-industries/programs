@@ -260,10 +260,11 @@ the numbers in it and one question for each row drawn:
   or the hour names others. An agent's page reads the day of that agent alone, in a `work::State` of its
   own that begins with what everyone's has read of it (`work::State::of_one`), and the one of the two
   that is not on the screen rests. A model call more in an hour known to hold some moves no piece and no
-  shelf: the day on that agent's own page is counted again, and nothing else (`work::Otherwise`). How
-  the things they work on stand is one question to each program for all of the day: a row of it is a
-  few words and moves as the thing changes hands, not at every step, and pages of it would each wait
-  for the one before. A name asks its place's label, and `Topic` of the conversation a thing's row is
+  shelf: the day on that agent's own page is counted again, and nothing else (`work::Otherwise`). A day
+  that has yet to open lays nothing: every block of it would else be weighed against all the others as
+  each lands (`work::State::await_the_day`). How the things they work on stand is asked of each program
+  once the whole day is read, twenty of them to a question and every question at once, so one that
+  changes hands sends its twenty and not the day. A name asks its place's label, and `Topic` of the conversation a thing's row is
   drawn by, and a refused one is asked again while the others stand.
 - Each conversation shown by what it was asked stands its `Thread` and the `Gists` of the frames it
   gained while a screen draws it; the ones before them are read once, back to the ask (`src/record.rs`).
@@ -297,7 +298,7 @@ root tells the roll whom the page shows (`Roll::drawn`), and the shelves and wai
 agent hear `roll::Moved` instead. An "ago" is drawn again at the head by which it reads otherwise.
 
 What follows from several of them, such as which conversations the record asks for, is said in one
-place, `Agents::settle`, once all that landed together has. `src/tests/parts.rs` holds both: an agent
+place, `Agents::settle`, once all that landed together has (`cx.once_all_landed`). `src/tests/parts.rs` holds both: an agent
 off the page at work for ten blocks, and one of the list that moved. `src/tests/roster.rs` holds what
 the screens ask among three agents and among forty.
 

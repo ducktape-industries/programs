@@ -121,10 +121,11 @@ impl Told {
             state.blocks.entry(at).or_default().moved = hours.collect();
             state.block_landed(at, Ok(its));
         }
-        let of = state.pieces.of.keys();
-        let owners = of.map(|about| (about.clone(), self.owners.get(about).cloned()));
-        let owners = owners.collect();
-        state.owners_say(owners);
+        let abouts: Vec<About> = state.pieces.of.keys().cloned().collect();
+        for about in abouts {
+            let said = self.owners.get(&about).cloned();
+            state.owner_says(about, Some(said));
+        }
     }
 
     fn lay(&self, state: &mut State) {
@@ -310,7 +311,9 @@ fn a_piece_at_rest_stands_nowhere_before_its_own_program_says_whose_move_it_is()
     told.owners.insert(at_rest.clone(), waits_on(1));
     let mut state = State::default();
     told.land(&mut state);
-    state.owners_say(BTreeMap::new());
+    for about in [&at_rest, &at_work] {
+        state.owner_says(about.clone(), None);
+    }
     let basis = told.basis(&state);
     state.lay(basis, &told.names(), NOW);
     let shelf = |state: &State, about: &About| {
