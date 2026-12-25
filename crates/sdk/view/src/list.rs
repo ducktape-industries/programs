@@ -249,14 +249,7 @@ impl ListState {
             item_ix: scroll_top.item_ix.min(inner.item_count),
             offset_in_item: px(f32::from(scroll_top.offset_in_item).max(0.)),
         };
-        let start = offset
-            .item_ix
-            .min(inner.item_count.saturating_sub(INITIAL_ROWS));
-        inner.hold(start..offset.item_ix.saturating_add(INITIAL_ROWS));
-        inner.seen = None;
-        inner.following_tail &= offset.item_ix >= inner.item_count;
-        inner.anchor = Some(offset);
-        inner.asked_to_show = None;
+        inner.goes_to(offset);
         inner.push(wire::ListCommand::ScrollTo(to_wire_offset(offset)));
     }
     pub fn scroll_to_end(&self) {
@@ -271,10 +264,6 @@ impl ListState {
     pub fn scroll_to_reveal_item(&self, ix: usize) {
         let mut inner = self.0.inner.borrow_mut();
         let ix = ix.min(inner.item_count.saturating_sub(1));
-        let held = inner.requested.clone();
-        let end = held.end.max(ix.saturating_add(1)).min(inner.item_count);
-        let start = held.start.min(ix);
-        inner.requested = start..end;
         inner.ask_to_show(wire::ListCommand::ScrollToRevealItem(ix));
     }
     pub fn set_follow_mode(&self, mode: FollowMode) {
@@ -558,6 +547,48 @@ impl Inner {
         self.asked_to_show = Some(command.clone());
         self.push(command);
     }
+    fn goes_to(&mut self, offset: ListOffset) {
+        let last_screenful = self.item_count.saturating_sub(INITIAL_ROWS);
+        let start = offset.item_ix.min(last_screenful);
+        self.hold(start..offset.item_ix.saturating_add(INITIAL_ROWS));
+        self.seen = None;
+        self.following_tail &= offset.item_ix >= self.item_count;
+        self.anchor = Some(offset);
+        self.asked_to_show = None;
+    }
+    /// The window takes in the row a reveal asked for since the last frame. In a list that scrolls
+    /// itself a far row is gone to instead, and the reveal crosses as that scroll.
+    fn holds_the_row_to_reveal(&mut self, scrolls_itself: bool) {
+        let is_new = |command: &wire::ListCommand| {
+            matches!(command, wire::ListCommand::ScrollToRevealItem(_))
+        };
+        let row = match self.asked_to_show {
+            Some(wire::ListCommand::ScrollToRevealItem(row)) => row,
+            _ => return,
+        };
+        if !self.commands.iter().any(is_new) {
+            return;
+        }
+        let asked = row..row.saturating_add(1);
+        if !(scrolls_itself & self.is_a_jump(&asked)) {
+            let held = self.requested.clone();
+            let grown = held.start.min(asked.start)..held.end.max(asked.end);
+            self.requested = bounded_range(grown, self.item_count);
+            return;
+        }
+        self.goes_to(ListOffset {
+            item_ix: row,
+            offset_in_item: px(0.),
+        });
+        for command in &mut self.commands {
+            if let wire::ListCommand::ScrollToRevealItem(item_ix) = *command {
+                *command = wire::ListCommand::ScrollTo(wire::ListOffset {
+                    item_ix,
+                    offset_in_item: 0.,
+                });
+            }
+        }
+    }
     fn rows_are_unsent(&mut self) {
         if !self.kept.is_empty() {
             self.requested = self.on_screen();
@@ -587,12 +618,15 @@ impl Inner {
             return;
         }
         let held = self.requested.clone();
-        let apart = held.start.saturating_sub(asked.end) + asked.start.saturating_sub(held.end);
-        let is_a_jump = apart > self.most_rows_at_rest();
-        self.requested = match is_a_jump {
+        self.requested = match self.is_a_jump(&asked) {
             true => asked,
             false => held.start.min(asked.start)..held.end.max(asked.end),
         };
+    }
+    fn is_a_jump(&self, asked: &Range<usize>) -> bool {
+        let held = &self.requested;
+        let apart = held.start.saturating_sub(asked.end) + asked.start.saturating_sub(held.end);
+        apart > self.most_rows_at_rest()
     }
     fn most_rows_at_rest(&self) -> usize {
         INITIAL_ROWS + 2 * margin_rows(self.overdraw)
@@ -732,6 +766,12 @@ impl Element for List {
             read,
         } = *rows;
         let path = lowering.current_path().to_vec();
+        let scrolls_itself = matches!(sizing_behavior, ListSizingBehavior::Auto);
+        state
+            .0
+            .inner
+            .borrow_mut()
+            .holds_the_row_to_reveal(scrolls_itself);
         let commands = state.commands_drawing_it_at(&path);
         lowering.draws_list(&state);
         let request_state = state.clone();
@@ -1057,7 +1097,7 @@ mod tests {
     }
 
     #[test]
-    fn revealing_a_row_grows_the_window_and_keeps_the_rows_on_screen() {
+    fn revealing_a_row_near_the_window_grows_it_and_keeps_the_rows_on_screen() {
         let (mut cx, view) = opened();
         let state = view.read(|view| view.state.clone());
         let window = |cx: &TestAppContext| match cx.root() {
@@ -1073,10 +1113,33 @@ mod tests {
         cx.app_mut().notify();
         cx.tick(vec![]);
         assert_eq!(window(&cx), 2_000 - INITIAL_ROWS - 1..2_000);
-        state.scroll_to_reveal_item(100);
-        cx.app_mut().notify();
-        cx.tick(vec![]);
-        assert_eq!(window(&cx), 100..2_000);
+    }
+
+    #[test]
+    fn revealing_a_row_far_from_the_window_goes_there_and_draws_no_row_between() {
+        let (mut cx, view, state) = placed();
+        let mut from = 0;
+        for row in [400, 100, 499] {
+            scrolled(&mut cx, 500, from, 0.);
+            let said = told((&mut cx, &view), |_| state.scroll_to_reveal_item(row));
+            assert_eq!(said, [to(row, 0.)], "from {from}");
+            let start = row.min(500 - INITIAL_ROWS);
+            assert_eq!(sent(&cx), start..start + INITIAL_ROWS, "from {from}");
+            from = row;
+        }
+    }
+
+    #[test]
+    fn a_list_as_tall_as_its_rows_reveals_a_far_row_and_lets_none_it_holds_go() {
+        let (mut cx, view, state) = placed();
+        let said = told((&mut cx, &view), |view| {
+            view.is_whole = true;
+            state.splice(10..10, 150);
+            state.scroll_to_reveal_item(130);
+        });
+        let shown = wire::ListCommand::ScrollToRevealItem(130);
+        assert_eq!(said.last(), Some(&shown), "the host scrolls the page to it");
+        assert_eq!(sent(&cx), 0..131);
     }
 
     #[test]
@@ -1505,6 +1568,7 @@ mod tests {
         #[serde(skip)]
         under: Option<&'static str>,
         beside: usize,
+        is_whole: bool,
     }
     impl View for Placed {
         const NAME: &'static str = "Placed";
@@ -1515,17 +1579,24 @@ mod tests {
                 state,
                 under: Some("wide"),
                 beside: 0,
+                is_whole: false,
             }
         }
     }
     impl Render for Placed {
         fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let is_whole = self.is_whole;
+            let sizing = match is_whole {
+                true => ListSizingBehavior::Infer,
+                false => ListSizingBehavior::Auto,
+            };
             let listed = self.under.map(|under| {
                 let state = self.state.clone();
-                crate::memo(under, (), move |_, _| {
-                    div().id(under).child(list("rows", state, |index, _, _| {
+                crate::memo(under, is_whole, move |_, _| {
+                    let rows = list("rows", state, |index, _, _| {
                         div().child(index.to_string()).into_any_element()
-                    }))
+                    });
+                    div().id(under).child(rows.with_sizing_behavior(sizing))
                 })
             });
             div()
@@ -1608,12 +1679,12 @@ mod tests {
         scrolled(&mut cx, 500, 120, 7.);
         let asked = told((&mut cx, &view), |view| {
             view.under = Some("narrow");
-            view.state.scroll_to_reveal_item(300);
+            view.state.scroll_to_reveal_item(80);
         });
-        assert_eq!(asked, whole(500, 120, 300));
+        assert_eq!(asked, whole(500, 120, 80));
         let unheard = told((&mut cx, &view), |view| view.state.splice(0..0, 1));
-        assert_eq!(unheard, whole(501, 121, 301), "no scroll came since");
-        scrolled(&mut cx, 501, 296, 0.);
+        assert_eq!(unheard, whole(501, 121, 81), "no scroll came since");
+        scrolled(&mut cx, 501, 81, 0.);
         let heard = told((&mut cx, &view), |view| view.state.splice(0..0, 1));
         let row = Splice {
             start: 0,

@@ -263,7 +263,15 @@ Ours, defined in this crate:
   lacks: one on screen, or one it measures past it, named by the numbers the
   rows had when it last drew. So an ask near the window joins it and lets no
   row go; one farther from it than a window at rest is long is a jump, and
-  the window goes there. A list whose rows are a whole
+  the window goes there. A row a view asks to be shown
+  (`scroll_to_reveal_item`) is judged the same way as the list is drawn: near
+  the window the list moves no further than it must, and farther off it goes
+  to that row, which then stands at the top, and none of the rows between is
+  drawn. A list as tall as its rows (`ListSizingBehavior::Infer`) has no
+  scroll of its own: the host shows a row of it by scrolling the page around
+  it, which only a reveal asks for, and needs the rows above it to know where
+  it lies. So it is sent the reveal however far the row is, and lets no row
+  it holds go. A list whose rows are a whole
   document (a page) is made with `ListState::lower_every_row`: it opens on a
   screenful round where it lands, the next frame holds every other row, and
   the host measures the ones it has not measured yet a view ahead per frame.
