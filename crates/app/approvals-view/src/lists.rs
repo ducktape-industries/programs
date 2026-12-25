@@ -548,6 +548,7 @@ fn waiting_row(
     let row = div()
         .id(format!("approval-row-{n}"))
         .when(ladder.touch, Stateful::detent)
+        .w_full()
         .flex()
         .items_start()
         .gap(space::SM)

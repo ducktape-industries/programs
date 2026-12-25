@@ -123,3 +123,26 @@ fn a_page_of_answers_is_read_in_two_questions() {
     assert_eq!(questions(&cx, of_one), 0);
     assert!(cx.host().requests::<ChainFacts>().is_empty());
 }
+
+#[test]
+fn a_row_of_either_list_is_as_wide_as_the_list() {
+    let book = of(4);
+    book.close(4, Answered::Ran);
+    let mut cx = wide(&book);
+    let whole = Some(view::relative(1.).into());
+    let fills = |cx: &TestAppContext, row: String| cx.style(&row).size.width == whole;
+    for width in [390., 1_440.] {
+        cx.simulate_resize(width, 700.);
+        cx.run_until_parked();
+        press(&mut cx, "approval-tab-waiting");
+        assert!((1..4).all(|n| fills(&cx, format!("approval-row-{n}"))));
+        press(&mut cx, "approval-tab-history");
+        let answered = cx.node("approval-history-lines").children();
+        let answered = answered.iter().filter_map(Node::key);
+        let answered: Vec<_> = answered
+            .filter(|key| key.starts_with("approval-answered"))
+            .collect();
+        assert!(!answered.is_empty());
+        assert!(answered.into_iter().all(|key| fills(&cx, key.to_string())));
+    }
+}
