@@ -53,7 +53,7 @@ impl Described for Ops {
             ),
             op(
                 "Assign",
-                "Set the nodes, by key, that may answer a service, replacing its list and its Servers: a non-empty list admits only the nodes it names, each while it runs egress, and an empty one admits nobody. A registered service's owner, or whom its policy admits; the validators' vote for http, relay and crosspond.",
+                "Set the nodes, by key, that may answer a service, replacing its list and its Servers: a non-empty list admits only the nodes it names, each while it runs egress, and an empty one admits nobody. A slot its owner placed or reserved (halo Terms, label node=<key>) answers only a service whose list names its node, for the accounts its terms name. A registered service's owner, or whom its policy admits; the validators' vote for http, relay and crosspond.",
                 Op::Assign {
                     service: "pods".into(),
                     nodes: vec![key()],
@@ -61,7 +61,7 @@ impl Described for Ops {
             ),
             op(
                 "Servers",
-                "Choose who answers a service, replacing its Assign list: nobody (where Register starts it), any node that runs egress, or the nodes whose key's identity account the ownership policy admits, asked at each election, so an edit of the policy counts from the next request and a key it no longer admits is passed over. A retired or unknown policy is refused. For http it is the public web's switch: nobody turns it off, anyone turns it on through every node whose egress placement holds the http grant, whoever owns the node. The same write as Assign.",
+                "Choose who answers a service, replacing its Assign list: nobody (where Register starts it), any node that runs egress, or the nodes whose key's identity account the ownership policy admits, asked at each election, so an edit of the policy counts from the next request and a key it no longer admits is passed over. A retired or unknown policy is refused. For http it is the public web's switch: nobody turns it off, anyone turns it on through every node whose egress placement holds the http grant and whose halo terms take the account that asks, whoever owns the node. The same write as Assign.",
                 Op::Servers {
                     service: "pods".into(),
                     servers: Servers::Policy(150),
@@ -81,7 +81,7 @@ impl Described for Ops {
             ),
             op(
                 "Request",
-                "Fetch or send anything on the web: a page, a feed, an API, a webhook. A program sends it as a call it awaits, and an agent sends it with network_call, which harness makes such a call; a person's own frame is refused. An HTTP request to the public internet (service http, a full http:// or https:// target; refused, saying how the validators' vote turns it on, while the network has the web off) or to a registered service (a target path), its body parts blobs put first. The elected node answers whole, or as events egress delivers to the caller after the bytes of deliver. It stays open until its node answers, its caller withdraws it or its node loses egress's placement; wait names a number of blocks after which it ends instead (null: none).",
+                "Fetch or send anything on the web: a page, a feed, an API, a webhook. A program sends it as a call it awaits, and an agent sends it with network_call, which harness makes such a call; a person's own frame is refused. An HTTP request to the public internet (service http, a full http:// or https:// target; refused, saying how the validators' vote turns it on, while the network has the web off) or to a registered service (a target path), its body parts blobs put first. Refused unauthorized, saying what to change, where every node that could answer keeps to accounts or labels its halo terms name. The elected node answers whole, or as events egress delivers to the caller after the bytes of deliver. It stays open until its node answers, its caller withdraws it or its node loses egress's placement; wait names a number of blocks after which it ends instead (null: none).",
                 Op::Request {
                     request: Request::Http {
                         service: "http".into(),

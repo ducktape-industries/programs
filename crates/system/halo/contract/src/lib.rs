@@ -239,6 +239,10 @@ impl Terms {
     }
 }
 
+pub fn node_label(node: &[u8]) -> String {
+    format!("node={}", abi::hex(node))
+}
+
 /// What a node's owner rules for it: whether the chain places there, the grants it allows, and
 /// the grants the node takes, those allowed within what its computer can do.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]

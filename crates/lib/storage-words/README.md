@@ -2,7 +2,8 @@
 
 What a program speaks to be a kind of storage: a place that has the contents of the network's files, so
 that validators need not. Two kinds ship, `storage-folder` (a folder on a node) and `storage-bucket`
-(a bucket of a server that speaks S3 at a public address, since a halo's `http` asks no private one).
+(a bucket of a server that speaks S3 at a public address, since a halo's `http` asks no private one,
+nor its own computer or home network by a public one; a store on the halo's own machine is a folder).
 Any other program that honours what follows is a third, and shows in Nodes, under Storage, with no
 change to the view, to blobs or to a node.
 

@@ -19,6 +19,7 @@ mod injecting;
 mod order;
 mod owned;
 mod servers;
+mod terms;
 mod unregister;
 mod upgrade;
 
@@ -1314,10 +1315,7 @@ fn sender(chain: &MockChain, id: u64) -> Option<AccountNumber> {
     account
 }
 
-#[test]
-fn a_request_names_the_account_it_was_sent_as_until_it_closes() {
-    let chain = chain();
-    runs_egress(&chain, ADA);
+fn agent(chain: &MockChain) -> AccountNumber {
     let register = abi::kernel::identity::Ask::RegisterProgram {
         program: ASKER.into(),
     };
@@ -1331,7 +1329,7 @@ fn a_request_names_the_account_it_was_sent_as_until_it_closes() {
     let made = chain
         .submit(owner.clone(), identity::PROGRAM, &create)
         .unwrap();
-    let agent: AccountNumber = abi::decode(&made).unwrap();
+    let agent = abi::decode(&made).unwrap();
     let script = identity::Op::SetScript {
         account: agent,
         script: Some(identity::Script {
@@ -1340,10 +1338,22 @@ fn a_request_names_the_account_it_was_sent_as_until_it_closes() {
         }),
     };
     chain.submit(owner, identity::PROGRAM, &script).unwrap();
-    let as_agent = Ask::CallAs(agent, relay(b"ping"));
+    agent
+}
+
+fn ask_as(chain: &MockChain, account: AccountNumber, request: Request) {
+    let asked = Ask::CallAs(account, request);
     chain
-        .submit(Origin::Signed(STRANGER.to_vec()), ASKER, &as_agent)
+        .submit(Origin::Signed(STRANGER.to_vec()), ASKER, &asked)
         .unwrap();
+}
+
+#[test]
+fn a_request_names_the_account_it_was_sent_as_until_it_closes() {
+    let chain = chain();
+    runs_egress(&chain, ADA);
+    let agent = agent(&chain);
+    ask_as(&chain, agent, relay(b"ping"));
     ask(&chain, relay(b"pong"));
     assert_eq!(sender(&chain, 1), Some(agent));
     assert_ne!(sender(&chain, 2), Some(agent));

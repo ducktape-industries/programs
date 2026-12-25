@@ -15,8 +15,8 @@ use ::program::{
 use abi::role::halo::{Event as Handed, FOLLOW, FollowAsk, MAX_PAGE, Placement, SUBMIT, Seeding};
 use awaits_contract::Resolve as _;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-pub use halo::Terms;
 use halo::{Query as HaloQuery, Reply as HaloReply};
+pub use halo::{Terms, node_label};
 use scheduler_contract::EntryId;
 use scheduler_contract::Schedule as _;
 use store::{PageRequest, PageResponse};

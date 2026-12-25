@@ -26,7 +26,7 @@ fn served_by(servers: &Servers) -> String {
     }
 }
 
-const TURNED_ON: &str = "agents here can open public web addresses, through every node that runs egress with the web permission, other people's computers among them";
+const TURNED_ON: &str = "agents here can open public web addresses, through every node that runs egress with the web permission and takes their requests, other people's computers among them";
 const TURNED_OFF: &str = "agents here can't open public web addresses; a service someone registered still reaches the web";
 
 pub fn describe(op: &Op) -> describe::Description {

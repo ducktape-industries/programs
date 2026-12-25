@@ -322,13 +322,24 @@ fn owns_the_node(chain: &MockChain, founder: u64) {
 }
 
 fn hosting(chain: &MockChain, program: &str) {
+    let attach = halo::Op::Attach {
+        node: NODE.to_vec(),
+        attached: true,
+    };
+    chain
+        .submit(Origin::Signed(FOUNDER.to_vec()), halo::PROGRAM, &attach)
+        .unwrap();
     let place = halo::Op::PlaceOn {
         node: NODE.to_vec(),
         program: program.into(),
         folder: None,
     };
+    let voted = valset::Op::Vote(valset::Motion::Role {
+        role: abi::role::HALO.into(),
+        op: abi::encode(&place),
+    });
     chain
-        .submit(Origin::Signed(FOUNDER.to_vec()), halo::PROGRAM, &place)
+        .submit(Origin::Signed(NODE.to_vec()), valset::PROGRAM, &voted)
         .unwrap();
 }
 

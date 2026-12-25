@@ -15,11 +15,11 @@ const WEB_ACCESS: &str = "web access";
 const NONE: &str = "Egress, which opens web pages for agents, does not run here.";
 const IS_ON: &str = "Agents here can open public web pages.";
 const IS_OFF: &str = "Agents here cannot open public web pages.";
-const NEEDS_NODE: &str = "Web access is on, but no computer here answers for it yet. One that runs egress with the web permission does.";
+const NEEDS_NODE: &str = "Web access is on, but no computer here answers for it yet. One that runs egress with the web permission, and not for its owner alone, does.";
 const NEEDS_UPDATE: &str =
     "Egress, which opens web pages for agents here, is too old for this. Update it in Apps first.";
 const PAGE_TOO_OLD: &str = "Egress asks for something this page is too old to name, so web access cannot be turned on from here. Update Validators in Apps first.";
-const THROUGH: &str = "They go through every computer that runs egress with the web permission, other people’s among them.";
+const THROUGH: &str = "They go through every computer that runs egress with the web permission, and not for its owner alone, other people’s among them.";
 const SERVICES: &str = "Services someone registered still reach the web. Taking a computer’s web permission away on the Nodes page stops them there.";
 const COMMANDS: &str =
     "Commands an agent runs on a computer still reach the web through that computer.";

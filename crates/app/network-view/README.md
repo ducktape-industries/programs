@@ -75,7 +75,8 @@ computer, shows a button that opens it in Nodes, since the app opens a link by a
 ## Web access
 
 - On where a node serves `http` now (egress `ServingPage`); one button votes its `Servers` to `Nobody`.
-- Needs a node where `Servers` names someone and halo offers egress `http`, but no node serves it.
+- Needs a node where `Servers` names someone and halo offers egress `http`, but no node serves it,
+  an owner's own node that takes no one else's requests among them.
 - Off otherwise, an old `Assign` list whose nodes no longer run egress among it. The button votes what
   egress's running code states and halo's row lacks (`hosting_view::row`), then `Servers` `Anyone` where
   it names no one, which replaces such a list. Where the running code does not state `http` either there

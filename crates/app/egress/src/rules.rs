@@ -8,6 +8,7 @@ use ::program::{
     not_found, unauthorized, wrong_state,
 };
 use abi::role::halo::{Capability, MAX_PAGE, Placement};
+use halo_queue::{Terms, node_label};
 use store::{PageRequest, PageResponse};
 
 use crate::state::{Asked, CODED, ELECTED, ENDPOINTS, RESERVED_NODES, RETIRED, SERVERS, SERVICES};
@@ -354,6 +355,12 @@ pub(crate) fn endpoint(ctx: &QueryCtx, name: &str) -> Result<Option<Endpoint>, E
     ENDPOINTS.get(ctx, &name.to_owned())
 }
 
+enum Answers {
+    Never,
+    Refuses(Terms),
+    Yes,
+}
+
 struct Eligible {
     service: String,
     needs: Option<Vec<Capability>>,
@@ -452,29 +459,102 @@ impl Eligible {
         }
     }
 
-    fn least_busy(&self, ctx: &QueryCtx, last: Option<Vec<u8>>) -> Result<Option<Vec<u8>>, Error> {
+    fn wanted(&self, terms: &Terms, node: &[u8]) -> Vec<String> {
+        let label = node_label(node);
+        let named_by_key = self.listed.is_some() & terms.labels.contains(&label);
+        named_by_key.then_some(label).into_iter().collect()
+    }
+
+    fn takes(&self, terms: &Terms, node: &[u8], caller: Option<AccountNumber>) -> bool {
+        terms.takes(&self.wanted(terms, node), caller)
+    }
+
+    fn answers_someone(&self, ctx: &QueryCtx, placed: &Placement) -> Result<bool, Error> {
+        if !self.admits(ctx, placed)? {
+            return Ok(false);
+        }
+        let terms = halo_queue::terms_of(ctx, placed.id)?;
+        let first_named = terms.callers.iter().flatten().next().copied();
+        Ok(self.takes(&terms, &placed.node, first_named))
+    }
+
+    fn answers(
+        &self,
+        ctx: &QueryCtx,
+        placed: &Placement,
+        caller: Option<AccountNumber>,
+    ) -> Result<Answers, Error> {
+        if !self.admits(ctx, placed)? {
+            return Ok(Answers::Never);
+        }
+        let terms = halo_queue::terms_of(ctx, placed.id)?;
+        Ok(match self.takes(&terms, &placed.node, caller) {
+            true => Answers::Yes,
+            false => Answers::Refuses(terms),
+        })
+    }
+
+    fn least_busy(
+        &self,
+        ctx: &QueryCtx,
+        last: Option<Vec<u8>>,
+        caller: Option<AccountNumber>,
+    ) -> Result<Vec<u8>, Error> {
         let mut turn = self.turn_after(ctx, last)?;
         let first = turn.as_ref().map(|placed| placed.node.clone());
         let mut least: Option<(u64, Vec<u8>)> = None;
+        let mut refusal: Option<Error> = None;
         while let Some(placed) = turn {
             let fewer_than = least
                 .as_ref()
                 .map_or(u64::from(MAX_PAGE), |(open, _)| *open);
-            if self.admits(ctx, &placed)? {
-                let open = halo_queue::held(ctx, &placed.node, fewer_than)?;
-                let fewest = least.is_none() | (open < fewer_than);
-                if fewest {
-                    least = Some((open, placed.node.clone()));
+            match self.answers(ctx, &placed, caller)? {
+                Answers::Never => {}
+                Answers::Refuses(terms) => {
+                    refusal.get_or_insert_with(|| self.refused(&placed, &terms, caller));
                 }
-                if open == 0 {
-                    break;
+                Answers::Yes => {
+                    let open = halo_queue::held(ctx, &placed.node, fewer_than)?;
+                    let fewest = least.is_none() | (open < fewer_than);
+                    if fewest {
+                        least = Some((open, placed.node.clone()));
+                    }
+                    if open == 0 {
+                        break;
+                    }
                 }
             }
             turn = self
                 .turn_after(ctx, Some(placed.node))?
                 .filter(|next| Some(&next.node) != first.as_ref());
         }
-        Ok(least.map(|(_, node)| node))
+        match least {
+            Some((_, node)) => Ok(node),
+            None => Err(refusal.unwrap_or_else(|| self.unanswered())),
+        }
+    }
+
+    fn refused(&self, placed: &Placement, terms: &Terms, caller: Option<AccountNumber>) -> Error {
+        let unnamed = terms.reserved & self.wanted(terms, &placed.node).is_empty();
+        let why = match (unnamed, caller) {
+            (true, _) => format!(
+                "is reserved to requests that name one of its labels ({}), and a request names one only where its service's Assign list names the node by key: the validators' vote opens the slot to every request with halo's Terms, once the node's owner lets the network place there with Attach",
+                terms.labels.join(", ")
+            ),
+            (false, Some(account)) => format!(
+                "takes calls only from the accounts its terms name, and account {account} is not one: whoever rules the slot adds it with halo's ChangeTerms"
+            ),
+            (false, None) => {
+                "takes calls only from the accounts its terms name, and this one was sent as none"
+                    .to_owned()
+            }
+        };
+        unauthorized(format!(
+            "no node that may answer {} takes this request: egress's slot {} on node {} {why}",
+            self.service,
+            placed.id,
+            abi::hex(&placed.node)
+        ))
     }
 
     fn web_is_off(&self) -> bool {
@@ -520,19 +600,17 @@ pub(crate) fn serving(
     let (placed, next) = eligible.placed_after(ctx, after, listing.limit() as u32)?;
     let mut nodes = Vec::new();
     for placed in placed {
-        if eligible.admits(ctx, &placed)? {
+        if eligible.answers_someone(ctx, &placed)? {
             nodes.push(placed.node);
         }
     }
     Ok(listing.page(nodes, next))
 }
 
-fn elect(ctx: &ExecCtx, service: &str) -> Result<Vec<u8>, Error> {
+fn elect(ctx: &ExecCtx, service: &str, caller: Option<AccountNumber>) -> Result<Vec<u8>, Error> {
     let eligible = Eligible::of(ctx, service)?;
     let last = ELECTED.get(ctx, &eligible.service)?;
-    let Some(node) = eligible.least_busy(ctx, last)? else {
-        return Err(eligible.unanswered());
-    };
+    let node = eligible.least_busy(ctx, last, caller)?;
     ELECTED.put(ctx, &eligible.service, &node);
     Ok(node)
 }
@@ -590,8 +668,8 @@ pub(crate) async fn request(
             "a relay is answered whole: ask it with Delivery::Whole",
         ));
     }
-    let node = elect(ctx, request.service())?;
     let sender = ctx.env().sender.clone().and_then(|sender| sender.account());
+    let node = elect(ctx, request.service(), sender)?;
     let parts = request.parts().to_vec();
     let asked = halo_queue::Asked {
         ask: abi::encode(&Asked { request, sender }),

@@ -18,7 +18,7 @@ use store::{Item, Map};
 use crate::{
     Capability, Grants, HEARS, Hosting, MAX_PAGE, Migrated, Moved, NODES, Node, Op, PLACED_FOR,
     Placement, PlacementId, ProgramGrants, ProgramPlacers, Removed, Running, Runs, Slot, TERMS,
-    Terms, Unrunnable, Writes,
+    Terms, Unrunnable, Writes, node_label,
 };
 
 pub(crate) const SLOTS: Map<(Vec<u8>, PlacementId), Slot> = Map::new(abi::role::halo::SLOTS);
@@ -268,10 +268,6 @@ fn new_node_grants() -> Vec<Capability> {
     (Capability::BY_DEFAULT.into_iter())
         .filter(|grant| *grant != Capability::Shell)
         .collect()
-}
-
-pub fn node_label(node: &[u8]) -> String {
-    format!("node={}", abi::hex(node))
 }
 
 fn owners_terms(node: &[u8], owner: AccountNumber) -> Terms {
