@@ -553,6 +553,9 @@ impl ExecCtx {
             line: line.into(),
         })) {
             HostReply::Done => Ok(()),
+            HostReply::Refused(refusal) if refusal.reason == crate::code::NOT_FOUND => {
+                Err(self.env().unheld("blob", id))
+            }
             HostReply::Refused(refusal) => Err(crate::kernel::error_from(refusal)),
             other => protocol("done", other),
         }

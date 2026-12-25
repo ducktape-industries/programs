@@ -1,6 +1,6 @@
 //! The errors a program hands back: a [`code`] token, each with one message.
 
-use crate::{Error, code};
+use crate::{Env, Error, code};
 use borsh::BorshDeserialize;
 
 pub fn invalid(message: impl Into<String>) -> Error {
@@ -9,6 +9,19 @@ pub fn invalid(message: impl Into<String>) -> Error {
 
 pub fn not_found(message: impl Into<String>) -> Error {
     Error::new(code::NOT_FOUND, message)
+}
+
+impl Env {
+    pub fn unheld(&self, what: &str, id: abi::BlobId) -> Error {
+        let blobs = match self.role(abi::role::BLOBS) {
+            Ok(blobs) => blobs,
+            Err(unfilled) => return unfilled,
+        };
+        not_found(format!(
+            "{what} {} is not held on this network: put it with {blobs} and wait until a quorum of validators holds it, then send this again",
+            abi::hex(id.digest())
+        ))
+    }
 }
 
 pub fn already_exists(message: impl Into<String>) -> Error {

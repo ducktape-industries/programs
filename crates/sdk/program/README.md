@@ -15,7 +15,8 @@ judges: the sender's account and, for a message, the sending program),
 `ctx.resource(program, key)` (another program's owner of a key), `Env.roles` (the
 program that fills each role, as the programs role answers), the `Env` origin checks
 (`signer`, `sending_program`, `sent_by`) and `authority` (a message from the program
-bound to the validators role), `export!`, `Awaiting` and `export_awaiting!` (an `async
+bound to the validators role), `Env::ask_to_sign` (the sentence that ends a refusal for want of
+someone else's signature: whom to ask, and the program that fills the approvals role), `export!`, `Awaiting` and `export_awaiting!` (an `async
 fn execute(ctx: Ctx, op)` whose `ctx.call(target, &op).await` waits, parked between
 blocks when it must, for the target's answer, and which sets its own answer after its last
 wait, since what it set before one is lost; `Call::ticket` starts that same call and
@@ -47,8 +48,10 @@ The host sends kernel asks either as `Kernel` or, before that envelope is active
 pure byte preparation lifecycle explicitly; ordinary `answer_reads` is unchanged.
 
 `ExecCtx::blob_hold_on(id, line)` attaches an already-readable blob to a program-owned
-line without reading, copying or hashing its payload. It returns the host refusal
-when the id is not logically readable. Reusing a line replaces its old hold; repeating
+line without reading, copying or hashing its payload. An id that is not
+logically readable is refused with `Env::unheld(what, id)`: put it with the program that fills
+the blobs role, wait until a quorum of validators holds it, send again. A program that looks for
+a blob itself refuses with the same words. Reusing a line replaces its old hold; repeating
 the same id on that line is idempotent. Prefix release removes only this program's
 lines. Attachment does not transfer or retire an upload bundle's independent custody.
 `blob_unread(kind)` says for good that no block of the program reads the bodies of that kind it

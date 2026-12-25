@@ -203,10 +203,7 @@ pub(crate) fn check_chunks(ctx: &QueryCtx, size: u64, chunks: &[BlobId]) -> Resu
     for (index, id) in chunks.iter().enumerate() {
         digest(id)?;
         let Some(header) = ctx.blob_stat(*id) else {
-            return Err(::program::not_found(format!(
-                "chunk {} is not on the network: put it through the blob upload first",
-                abi::hex(id.digest())
-            )));
+            return Err(ctx.env().unheld("chunk", *id));
         };
         if header.kind != CHUNK {
             return Err(invalid(format!(

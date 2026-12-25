@@ -1,18 +1,23 @@
 //! Who may call, read off the env's [`Origin`]: the checks a program makes
 //! before it trusts a frame's raw caller rather than its sender.
 
+use std::borrow::Cow;
+
 use crate::{Env, Error, Origin, Party, Principal, ProgramId, unauthorized};
 
-pub(crate) fn told(origin: &Origin) -> &str {
-    match origin {
-        Origin::Signed(key) if key.is_empty() => "an unsigned query",
-        Origin::Signed(_) => "a signed frame",
-        Origin::Program(program) => program,
-        Origin::Root => "the kernel",
-    }
-}
-
 impl Env {
+    pub(crate) fn told(&self) -> Cow<'_, str> {
+        match (&self.origin, &self.sender) {
+            (Origin::Signed(_), Some(Principal::Account(account))) => {
+                format!("account {account}").into()
+            }
+            (Origin::Signed(key), _) if key.is_empty() => "an unsigned query".into(),
+            (Origin::Signed(_), _) => "a signed frame".into(),
+            (Origin::Program(program), _) => program.as_str().into(),
+            (Origin::Root, _) => "the kernel".into(),
+        }
+    }
+
     pub fn actor(&self) -> Vec<Party> {
         let sender = match &self.sender {
             Some(Principal::Account(number)) => Some(Party::Account(*number)),
@@ -28,13 +33,16 @@ impl Env {
     /// The signing key of a signed frame; any other origin is refused.
     pub fn signer(&self) -> Result<Vec<u8>, Error> {
         match &self.origin {
-            Origin::Signed(key) if key.is_empty() => Err(unauthorized(
-                "an unsigned query holds no key: only a signed frame may do this",
-            )),
+            Origin::Signed(key) if key.is_empty() => Err(unauthorized(match &self.sender {
+                Some(Principal::Account(account)) => format!(
+                    "only a frame signed with a key may do this: account {account}'s op came through a program and holds none"
+                ),
+                _ => "an unsigned query holds no key: only a signed frame may do this".to_owned(),
+            })),
             Origin::Signed(key) => Ok(key.clone()),
-            other => Err(unauthorized(format!(
+            _ => Err(unauthorized(format!(
                 "only a signed frame may do this, not {}",
-                told(other)
+                self.told()
             ))),
         }
     }
@@ -43,9 +51,9 @@ impl Env {
     pub fn sending_program(&self) -> Result<ProgramId, Error> {
         match &self.origin {
             Origin::Program(program) => Ok(program.clone()),
-            other => Err(unauthorized(format!(
+            _ => Err(unauthorized(format!(
                 "only a program may do this, not {}",
-                told(other)
+                self.told()
             ))),
         }
     }
@@ -60,7 +68,7 @@ impl Env {
         }
         Err(unauthorized(format!(
             "only the validators' vote ({validators}) may do this, not {}",
-            told(&self.origin)
+            self.told()
         )))
     }
 
@@ -70,14 +78,14 @@ impl Env {
         }
         Err(unauthorized(format!(
             "only the kernel may do this, not {}",
-            told(&self.origin)
+            self.told()
         )))
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use crate::{Env, MockHost, Origin, code};
+    use crate::{Env, MockHost, Origin, Principal, code};
 
     fn env(origin: Origin) -> Env {
         Env {
@@ -121,6 +129,30 @@ mod tests {
         ] {
             assert!(refused.message.ends_with(&format!("not {who}")));
         }
+    }
+
+    #[test]
+    fn a_refused_account_is_named_whether_it_signed_or_a_program_carried_its_op() {
+        let as_account = |origin| Env {
+            sender: Some(Principal::Account(21)),
+            ..env(origin)
+        };
+        let carried = as_account(Origin::Signed(Vec::new()));
+        for sent in [&carried, &as_account(Origin::Signed(vec![7; 2_592]))] {
+            let refused = [
+                sent.sending_program().unwrap_err(),
+                sent.authority().unwrap_err(),
+                sent.kernel().unwrap_err(),
+            ];
+            for refusal in refused {
+                let said = refusal.message;
+                assert!(said.ends_with("may do this, not account 21"), "{said}");
+            }
+        }
+        assert_eq!(
+            carried.signer().unwrap_err().message,
+            "only a frame signed with a key may do this: account 21's op came through a program and holds none"
+        );
     }
 
     #[test]

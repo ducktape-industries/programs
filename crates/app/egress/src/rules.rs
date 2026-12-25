@@ -249,10 +249,7 @@ pub(crate) fn servers(ctx: &QueryCtx, name: &str) -> Result<Option<Servers>, Err
 fn check_parts(ctx: &QueryCtx, parts: &[BlobId]) -> Result<(), Error> {
     let missing = parts.iter().find(|part| ctx.blob_stat(**part).is_none());
     match missing {
-        Some(part) => Err(not_found(format!(
-            "part {} is not on the network: put it first",
-            abi::hex(part.digest())
-        ))),
+        Some(part) => Err(ctx.env().unheld("part", *part)),
         None => Ok(()),
     }
 }

@@ -683,8 +683,11 @@ named by it:
 `program::code` has the full list; `unknown_program`, `trap`, `protocol` and
 `sequence` are the host's, which a program meets only as a sibling's
 answer. Word the
-sentence for the person who reads it in a refusal: what was asked and why
-not, no internals.
+sentence for the person or agent who reads it in a refusal and knows nothing
+else of your program: what was asked, why not and what to do next, no
+internals. Where only someone else may send the op, end it with
+`env.ask_to_sign("account 7", "this op")`, which says whom to ask and through
+which program of this network.
 
 Bytes that do not decode as your `Op` or `Query` are refused `invalid_input`
 before `execute` runs ("poll: Op did not decode: …"); `init`'s params go
