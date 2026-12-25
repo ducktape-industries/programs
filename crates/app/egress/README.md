@@ -129,7 +129,8 @@ URL on the public internet; any other service is registered (`Register`) by an a
 which owns the name and says who may answer it (`Servers`, `Assign`), and its
 target is a path under the base its endpoint names. A program calls egress with a request and
 awaits it; egress checks the head (the framing headers and every `ducktape-` header are
-the node's to set) and that its parts are on the network, then elects a node ("Who
+the node's to set) and that its parts are on the network, holds those until the request ends, so
+whoever put them may end their upload meanwhile, then elects a node ("Who
 answers a service", above); that key alone answers (`Answer`), in a later block than the request, and its
 answer, or its reported failure as a refusal, resolves the program's call. An `Http`
 request's call answers an encoded `http::Response`. One that asks for its reply as

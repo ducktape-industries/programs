@@ -101,6 +101,7 @@ mod tool_continuation;
 mod transcript;
 mod two_writers;
 mod under_way;
+mod uploads;
 mod usage_index;
 mod voices;
 mod waits_cleared;

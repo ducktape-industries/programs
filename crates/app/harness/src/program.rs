@@ -598,7 +598,7 @@ impl Awaiting for Harness {
                 crate::promises::retire(&ctx, after, limit).await
             }
             Op::PickUp { since } => crate::cut_off::pick_up(&ctx, since).await,
-            Op::LetGoClosed => crate::leaving::let_go_closed(&ctx),
+            Op::LetGoClosed => crate::leaving::let_go_closed(&ctx).await,
             Op::Brought {
                 waiter,
                 agent,

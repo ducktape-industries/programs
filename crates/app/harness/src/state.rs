@@ -366,6 +366,7 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     SEALED_PARTS.table(),
     crate::leaving::LEAVING.table(),
     crate::leaving::BOOKED_FOR.table(),
+    crate::uploads::UPLOADS.table(),
     RELINED.table(),
     LANES.table(),
     LANES.packs_table(),

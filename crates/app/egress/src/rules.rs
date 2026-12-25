@@ -589,13 +589,15 @@ pub(crate) async fn request(
     }
     let node = elect(ctx, request.service())?;
     let sender = ctx.env().sender.clone().and_then(|sender| sender.account());
+    let parts = request.parts().to_vec();
     let asked = halo_queue::Asked {
         ask: abi::encode(&Asked { request, sender }),
         node,
         delivery,
         wait,
     };
-    halo_queue::request(ctx, asked, expiring).await.map(drop)
+    let id = halo_queue::request(ctx, asked, expiring).await?;
+    halo_queue::hold(ctx, id, &parts)
 }
 
 pub(crate) async fn answer(ctx: &Ctx, id: u64, answer: Answer) -> Result<(), Error> {

@@ -18,10 +18,12 @@ program holds keeps its bundles, and another account's bundles are left as they 
 putter sends Taken once the program it uploaded for holds what it put: compute's placed code
 does for a run's kept chunks, which files holds, and for its outputs, which compute holds while the
 folder the run kept to stands, or the CI program does whose check it ran; harness does for the
-chunks an agent's own commit to files names, and the app for a view's `op.put` once an op of that
+chunks an agent's own commit to files names, and ends the other bundles an agent put once the
+conversation that sent them closed, and the app for a view's `op.put` once an op of that
 view naming the digests applies, so no view ends custody itself. A program that names a blob holds
 it, so that nothing it names goes with the upload: programs holds the code each name runs, ran just
-before and is to run by a change that waits. The kernel puts the bundle
+before and is to run by a change that waits, egress an open request's body, and compute the inputs of
+a run queued or at a node. The kernel puts the bundle
 of a `$reads` answer in its caller's name and ends it with `Release`, as the caller holds the
 answer or as the read expires. Whoever puts a bundle ends it; one its putter forgets stays for the
 life of the network.

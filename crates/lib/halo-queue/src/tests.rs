@@ -11,6 +11,8 @@ use store::{Item, PageRequest, PageResponse};
 
 use crate::*;
 
+mod holds;
+
 const WORKER: &str = "worker";
 const ASKER: &str = "asker";
 const NODE: [u8; 32] = [7; 32];
@@ -80,6 +82,10 @@ enum Work {
         limit: u64,
     },
     WithdrawDelivering(Delivery),
+    Hold {
+        id: u64,
+        blobs: Vec<::program::BlobId>,
+    },
 }
 
 struct Worker;
@@ -135,6 +141,7 @@ impl Awaiting for Worker {
             }
             Work::RequeueUntold { id } => requeue_untold(&ctx, id).await,
             Work::PutBackUntold { id } => put_back_untold(&ctx, id).await,
+            Work::Hold { id, blobs } => hold(&ctx, id, &blobs),
             Work::FailQueued { id } => fail_queued(&ctx, id, "none can".into()).await,
             Work::WithdrawDelivering(delivery) => {
                 withdraw_delivering(&ctx, &delivery).await.map(drop)

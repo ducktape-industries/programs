@@ -89,7 +89,7 @@ pub(super) fn refused(chain: &MockChain, thread: u64, call: &str) -> String {
     text
 }
 
-fn book(height: u64, channel: &str, id: &str) -> Value {
+pub(super) fn book(height: u64, channel: &str, id: &str) -> Value {
     let post = json!({ "post": {
         "at": { "resource": { "program": chat::PROGRAM, "kind": "room", "id": channel }, "anchor": [] },
         "message_id": id,

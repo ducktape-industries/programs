@@ -597,9 +597,17 @@ any other is sent as the call's agent the way `network_call` sends one, once per
 ask heard again is answered what it answered the first time (or refused while that is still
 coming), never sent twice. A commit to files that applied, a command's or `network_call`'s, leaves
 the chunks it names held by files, so harness then sends blobs `Taken` for them as the agent
-(`src/taken.rs`): the bundle `ducktape blob put` made for them ends there. What else a command puts
-stays until its putter ends it with blobs `Taken` or `Release`. Each op is kept, with what it answered or why it was refused, under that
-tool call (`Carried` query), and the answer goes back to the command.
+(`src/taken.rs`): the bundle `ducktape blob put` made for them ends there. Any other bundle an op of
+the agent puts in blobs, a command's or `network_call`'s, is kept under the conversation that sent it
+(`uploads/`, `src/uploads.rs`) and stands while that conversation is open, a call it made still
+streams or a run it booked is still to come, so one upload serves any number of its runs and requests.
+Then harness ends it as the agent.
+Of the kinds `part` and `pack` it sends `Release`: forge takes a pack in the push that names it, and
+egress and compute hold a part while a request or run that names it is open. Of every other kind it
+sends `Taken`, which ends only what a program holds, since a chunk, a web app or a program's code may
+still wait for a person or a vote to name it. An op that waits for a person in approvals keeps
+nothing: a part it names has to be put again once the conversation that uploaded it closed.
+Each op a command sends is kept, with what it answered or why it was refused, under that tool call (`Carried` query), and the answer goes back to the command.
 Each message reaches one conversation of the agent. An answer in a thread goes to the conversation
 that wrote there last (`spoke-last/`, `src/spoke_last.rs`), while it or its heir is open: it alone knows
 what it asked. A conversation opened for that very thread, and a review asked for, come before it. Else
@@ -790,8 +798,9 @@ a summary, or a turn asked of another account or in another wire, only starts th
 sealed parts at 0 again, and each part sealed then lets go of the one it is sealed over, so a
 block lets go of as many old parts as it seals new ones and what is left goes once the thread
 closes: its close only puts it in `leaving/`, and harness's own run (`LetGoClosed`, booked for the
-block `leaving-booked-for` names) walks 64 rows a block across every thread there: a thread's sealed
-parts, then its calls, then its frames' pictures, letting go of each one's lines, `leaving/` keeping
+block `leaving-booked-for` names) walks 64 rows a block across every thread there: the bundles its
+agent put (each counts as 8 rows, and a thread whose call still streams or whose booked run is still to
+come keeps them until that ends), a thread's sealed parts, then its calls, then its frames' pictures, letting go of each one's lines, `leaving/` keeping
 where it stopped. What one request alone holds goes with the last page, so no block's work grows
 with how long a closed thread was. Anyone may send `LetGoClosed`, which does one more page; where a booked run was refused, that
 or the next close books it again. `HoldSealed` puts parts an open thread sealed before lines on that

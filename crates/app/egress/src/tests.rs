@@ -914,6 +914,34 @@ fn a_request_names_parts_already_on_the_network() {
     assert_eq!(assigned(&chain, ADA)[0].request.parts(), [part]);
 }
 
+fn held(chain: &MockChain) -> Vec<BlobId> {
+    let host = chain.host(PROGRAM).borrow();
+    let lines = host.lines.iter();
+    let own = lines.filter(|((holder, _), _)| holder.as_str() == PROGRAM);
+    own.map(|(_, part)| *part).collect()
+}
+
+#[test]
+fn an_open_request_holds_its_body_until_its_node_answers() {
+    let chain = chain();
+    runs_egress(&chain, ADA);
+    let part = chain.put_blob("part", b"{}".to_vec()).unwrap();
+    for _ in 0..2 {
+        ask(&chain, http_request(HTTP, MESSAGES, vec![part]));
+    }
+    assert_eq!(
+        held(&chain),
+        [part, part],
+        "each request on lines of its own"
+    );
+    chain.at(2, 0);
+    let [first, second] = assigned(&chain, ADA).try_into().unwrap();
+    answer(&chain, ADA, first.id, Answer::Failed("cut".into())).unwrap();
+    assert_eq!(held(&chain), [part]);
+    answer(&chain, ADA, second.id, Answer::Failed("cut".into())).unwrap();
+    assert!(held(&chain).is_empty());
+}
+
 #[test]
 fn a_head_names_a_url_or_a_path_and_leaves_framing_and_identity_to_the_node() {
     let head = |headers: Vec<(&str, &str)>, target: &str| http::Head {

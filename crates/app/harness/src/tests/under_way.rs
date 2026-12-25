@@ -294,7 +294,7 @@ fn an_end_that_comes_while_its_command_runs_asks_the_model_nothing_until_the_com
     let host = chain.host(PROGRAM);
     let ctx = host.exec(chain.env(PROGRAM));
     crate::state::WATCHES.remove(&ctx, &4);
-    crate::resume::unlistened(&ctx, thread, 4);
+    crate::resume::unlistened(&ctx, thread, 4).unwrap();
     launch(&world, "Elk");
     chain.at(6, 0);
     chain.at(7, 0);

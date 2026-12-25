@@ -226,6 +226,7 @@ pub(crate) async fn written(
     for write in writes {
         relayable(ctx, &write.target, &write.payload, write.rollback)?;
         let request = crate::usage::egress::request(ctx, &write.target, &write.payload);
+        let uploads = crate::uploads::puts(ctx, &write.target, &write.payload)?;
         let started = ctx.env().time;
         let answer = sent_for(ctx, agent, &waiter, write.target, write.payload).await;
         if let Some(request) = request {
@@ -233,6 +234,9 @@ pub(crate) async fn written(
             crate::usage::egress::called(ctx, thread, call, &request, started, output)?;
         }
         let answer = answer?;
+        if uploads {
+            crate::uploads::sent(ctx, thread, agent, &answer.output)?;
+        }
         wrote.output = answer.output;
         wrote.started.extend(answer.started);
     }

@@ -180,7 +180,7 @@ pub(crate) async fn rejoined(ctx: &Ctx, watch: u64) -> Result<(), Error> {
 }
 
 async fn ended(ctx: &Ctx, watch: u64, row: &Watching, said: CallSaid) -> Result<(), Error> {
-    crate::resume::unlistened(ctx, row.thread, watch);
+    crate::resume::unlistened(ctx, row.thread, watch)?;
     if !WATCHES.has(ctx, &watch) {
         return Ok(());
     }
@@ -223,7 +223,7 @@ pub(crate) async fn let_go(ctx: &Ctx, watch: u64) -> Result<(), Error> {
     };
     let running_on = row.request.place();
     ctx.blob_release_lines(tools::held_for(row.thread, &row.call));
-    crate::resume::unlistened(ctx, row.thread, watch);
+    crate::resume::unlistened(ctx, row.thread, watch)?;
     woken(ctx, &row, CallSaid::BrokeOff { why, running_on }).await
 }
 
@@ -274,7 +274,7 @@ pub(crate) async fn heard(ctx: &Ctx, watch: u64, event: Event) -> Result<(), Err
     };
     WATCHES.remove(ctx, &watch);
     ctx.blob_release_lines(tools::held_for(row.thread, &row.call));
-    crate::resume::unlistened(ctx, row.thread, watch);
+    crate::resume::unlistened(ctx, row.thread, watch)?;
     let said = said.to_string();
     woken(ctx, &row, CallSaid::Ended { said }).await
 }

@@ -117,7 +117,9 @@ optional field, in a Set of compute that ships before any caller writes it.
 - `inputs`, each `{path, forge: {repo, commit, depth?, target?}}`, `{path, files: {path,
   snapshot?}}` or `{path, blob}`, lands at its `path` in `work`. No path reaches above `work`,
   and no input lies in or above another, so none is written through another's files or into a
-  repository's `.git`.
+  repository's `.git`. compute holds the blobs its inputs name from when it takes the run, queued or
+  at a node, until the run ends, so whoever put them may end their upload meanwhile. A blob the
+  network does not hold as the run is asked is held by nothing.
 - A forge input is a repository whose `origin` is the forge repository, checked out at `commit`
   by a step of its own before the command. With `depth` (a count above 0) it holds that commit
   and the commits under it to that depth; without it, the commit's whole history. Both come

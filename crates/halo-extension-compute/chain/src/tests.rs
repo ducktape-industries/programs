@@ -5,7 +5,7 @@ use ::program::{
     Awaiting, Ctx, Error, MockChain, MockHost, Origin, Program, QueryCtx, Scheme, code,
 };
 use borsh::{BorshDeserialize, BorshSerialize};
-use serde_json::Value;
+use serde_json::{Value, json};
 use store::Item;
 
 use ::identity;
@@ -919,6 +919,38 @@ fn a_free_place_takes_the_oldest_queued_runs_its_node_takes_and_passes_over_the_
         matches!(state(&chain, 1), Some(State::Queued(_))),
         "a run no slot takes waits"
     );
+}
+
+#[test]
+fn a_run_holds_the_blobs_its_inputs_name_from_the_queue_until_it_ends() {
+    let World { chain, agent } = world();
+    let [code, chunk] = ["code", "chunk"].map(|body| {
+        let body = body.as_bytes().to_vec();
+        chain.put_blob("part", body).unwrap()
+    });
+    let [code_id, chunk_id] = [code, chunk].map(|id| json!({ "sha256": abi::hex(id.digest()) }));
+    let body = json!({
+        "command": ["true"],
+        "inputs": [
+            { "path": "code", "blob": code_id },
+            { "path": "notes", "chunks": [chunk_id] },
+        ],
+    });
+    let body = body.to_string();
+    run_asking(&chain, agent, body.as_bytes(), &[], None, None);
+    let sorted = |mut blobs: Vec<BlobId>| {
+        blobs.sort();
+        blobs
+    };
+    let named = sorted(vec![code, chunk]);
+    assert!(matches!(state(&chain, 1), Some(State::Queued(_))));
+    assert_eq!(sorted(held(&chain)), named, "queued");
+    offered(&chain, OWNER_KEY, NODE, Some(offer(&[], false))).unwrap();
+    assert_eq!(handed(&chain, 1), Some(NODE));
+    assert_eq!(sorted(held(&chain)), named, "at its node");
+    chain.at(2, 0);
+    ends(&chain, 1);
+    assert!(held(&chain).is_empty(), "ended");
 }
 
 fn ends(chain: &MockChain, id: u64) {

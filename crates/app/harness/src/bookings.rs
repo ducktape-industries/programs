@@ -56,6 +56,27 @@ pub(crate) fn ahead(ctx: &QueryCtx, agent: AccountNumber) -> Result<Vec<u64>, Er
     Ok(ahead)
 }
 
+pub(crate) fn any_ahead_of(
+    ctx: &QueryCtx,
+    agent: AccountNumber,
+    thread: u64,
+) -> Result<bool, Error> {
+    for entry in ahead(ctx, agent)? {
+        if booked(ctx, entry)?.thread == Some(thread) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+fn no_more_ahead(ctx: &ExecCtx, booking: &Booking) -> Result<(), Error> {
+    keep_ahead(ctx, booking, false)?;
+    match booking.thread {
+        Some(thread) => crate::uploads::leave_with_a_closed(ctx, thread),
+        None => Ok(()),
+    }
+}
+
 fn keep_ahead(ctx: &ExecCtx, booking: &Booking, holds: bool) -> Result<(), Error> {
     if !AHEAD_KEPT.has(ctx, &booking.agent) {
         for entry in ahead(ctx, booking.agent)? {
@@ -137,7 +158,7 @@ pub(crate) async fn unbook(ctx: &Ctx, entry: u64) -> Result<(), Error> {
     let cancel = scheduler::Op::Cancel { entry };
     ctx.call_raw(bound_scheduler(ctx)?, abi::encode(&cancel))
         .await?;
-    keep_ahead(ctx, &booking, false)?;
+    no_more_ahead(ctx, &booking)?;
     BOOKINGS.remove(ctx, &entry);
     BOOKED.remove(ctx, &(booking.agent, entry));
     Ok(())
@@ -216,7 +237,7 @@ pub(crate) async fn refused(ctx: &Ctx, entry: u64, why: String) -> Result<(), Er
 async fn ended(ctx: &Ctx, mut booking: Booking, ran: Ran) -> Result<(), Error> {
     let notice = report(&booking, &ran);
     UNDER_WAY.remove(ctx, &booking.entry);
-    keep_ahead(ctx, &booking, false)?;
+    no_more_ahead(ctx, &booking)?;
     booking.ran = Some(ran);
     BOOKINGS.put(ctx, &booking.entry, &booking);
     tell(ctx, booking.agent, booking.thread, notice).await

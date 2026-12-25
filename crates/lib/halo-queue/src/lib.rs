@@ -1,6 +1,7 @@
 //! One queue of requests a program's halo placements answer: a program's call parks on a ticket, named to a placed node or queued
 //! until one claims it or its program assigns it, and ends by that node's answer or end, its placement going, a withdrawal or the wait
 //! its caller named. A program that streams here answers every `reply` Ok: an event its caller refuses is passed over and undoes nothing.
+mod holds;
 mod state;
 pub mod stream;
 #[cfg(test)]
@@ -25,6 +26,7 @@ use state::{
     STREAMS, Stored, Stream, Waiting,
 };
 
+pub use holds::hold;
 pub use state::TABLES;
 
 pub const EXPIRED: &str = "queue_expired";
@@ -878,6 +880,7 @@ fn unqueue(
         tell(ctx, id, requester, delivery, data, Reply::Wanted)?;
     }
     QUEUED.remove(ctx, &id);
+    holds::let_go(ctx, id);
     if let Some(key) = delivering_key(ctx, &queued.requester, &queued.delivery)? {
         DELIVERING.remove(ctx, &(key, id));
     }
@@ -1727,6 +1730,7 @@ fn close(
     REQUESTS.remove(ctx, &id);
     EXPIRIES.remove(ctx, &id);
     CALLS.remove(ctx, &id);
+    holds::let_go(ctx, id);
     ASSIGNED.remove(ctx, &(call.node, id));
     if let Some(key) = delivering_key(ctx, &call.requester, &call.delivery)? {
         DELIVERING.remove(ctx, &(key, id));

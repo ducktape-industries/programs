@@ -1,7 +1,7 @@
 //! What closed conversations let go of: a close puts its conversation in `leaving/`, and harness's
 //! own run walks what each one held, one page a block across all of them (`Op::LetGoClosed`), so
 //! what a close costs a block does not grow with how long its conversation was.
-use ::program::{Error, ExecCtx, QueryCtx, Range};
+use ::program::{Ctx, Error, ExecCtx, QueryCtx, Range};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use scheduler_contract::again_next_block;
 use store::{Item, Map};
@@ -9,6 +9,7 @@ use store::{Item, Map};
 use crate::Op;
 use crate::state::{CALL_POSITIONS, PICTURES, SEALED, SEALED_PARTS};
 use crate::turns::{held_on, sealed_line};
+use crate::uploads::{self, ROWS_AN_UPLOAD};
 
 pub(crate) const LET_GO_A_BLOCK: u64 = 64;
 
@@ -48,12 +49,19 @@ pub(crate) fn leave(ctx: &ExecCtx, thread: u64) -> Result<(), Error> {
     book_while_any_is_left(ctx)
 }
 
-pub(crate) fn let_go_closed(ctx: &ExecCtx) -> Result<(), Error> {
+pub(crate) async fn let_go_closed(ctx: &Ctx) -> Result<(), Error> {
     let mut left = LET_GO_A_BLOCK;
+    let mut ending = Vec::new();
     while left > 0 {
         let Some((thread, at)) = next_leaving(ctx)? else {
             break;
         };
+        let uploads = uploads::leaving(ctx, thread, left.div_ceil(ROWS_AN_UPLOAD))?;
+        left = left.saturating_sub(uploads.len() as u64 * ROWS_AN_UPLOAD);
+        ending.extend(uploads);
+        if left == 0 {
+            break;
+        }
         let let_go = page(ctx, thread, &at, left)?;
         left -= let_go.len() as u64;
         let next = match left {
@@ -72,7 +80,8 @@ pub(crate) fn let_go_closed(ctx: &ExecCtx) -> Result<(), Error> {
             }
         }
     }
-    book_while_any_is_left(ctx)
+    book_while_any_is_left(ctx)?;
+    uploads::end(ctx, ending).await
 }
 
 fn page(ctx: &ExecCtx, thread: u64, at: &Leaving, limit: u64) -> Result<Vec<Vec<u8>>, Error> {

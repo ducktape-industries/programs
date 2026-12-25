@@ -42,6 +42,15 @@ impl Body {
     pub fn written(&self) -> Vec<u8> {
         serde_json::to_vec(self).unwrap_or_default()
     }
+
+    pub fn blobs(&self) -> Vec<BlobId> {
+        let named = self.inputs.iter().flat_map(|input| match &input.source {
+            Source::Blob(blob) => std::slice::from_ref(blob),
+            Source::Chunks(chunks) => chunks.as_slice(),
+            Source::Forge(_) | Source::Files(_) => &[],
+        });
+        named.map(|Id(blob)| *blob).collect()
+    }
 }
 
 #[derive(Default, Deserialize)]

@@ -265,6 +265,7 @@ async fn run_it(
         )));
     }
     let read = Body::read(&run.body).map_err(invalid)?;
+    let inputs = read.blobs();
     let unheld = match read.toolchain {
         Some(named) if !held_by_an_offer(ctx, &named)? => Some(named),
         _ => None,
@@ -282,6 +283,7 @@ async fn run_it(
         unclaimed: unclaimed.filter(|_| node.is_none()),
     };
     let id = halo_queue::queue(ctx, queue, |id| Op::Expire { id }).await?;
+    halo_queue::hold(ctx, id, &inputs)?;
     accepted(id)?;
     handed_to(ctx, id, &run, node).await
 }

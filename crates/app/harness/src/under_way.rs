@@ -261,6 +261,11 @@ async fn answer_came(
     };
     unsent(ctx, &waiter);
     let op = sent.map(|sent| sent.op).unwrap_or_default();
+    if let (Ok(output), Waiter::Call { thread, .. }) = (&answer, &waiter)
+        && crate::uploads::puts(ctx, &call.program, &op)?
+    {
+        crate::uploads::sent(ctx, *thread, agent, output)?;
+    }
     let said = answer.map(|output| {
         crate::tools::interface::answered(ctx, &call.program, &op, &output).to_string()
     });

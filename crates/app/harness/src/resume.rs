@@ -250,16 +250,17 @@ pub(crate) fn listening(ctx: &ExecCtx, id: u64, watch: u64, made: u64) {
     STREAMING.put(ctx, &(id, watch), &flight);
 }
 
-pub(crate) fn unlistened(ctx: &ExecCtx, id: u64, watch: u64) {
+pub(crate) fn unlistened(ctx: &ExecCtx, id: u64, watch: u64) -> Result<(), Error> {
     STREAMING.remove(ctx, &(id, watch));
     ACTIVITY_STREAMS.remove(ctx, &(id, watch));
+    crate::uploads::leave_with_a_closed(ctx, id)
 }
 
 async fn lost_streams(ctx: &Ctx, id: u64, since: Option<u64>) -> Result<Vec<Rejoin>, Error> {
     let mut rejoins = Vec::new();
     for ((_, watch), flight) in STREAMING.scan(ctx, STREAMING.prefix_of(&id))? {
         let Some(row) = WATCHES.get(ctx, &watch)? else {
-            unlistened(ctx, id, watch);
+            unlistened(ctx, id, watch)?;
             if let Some(head) = CUT_WATCHES.get(ctx, &watch)? {
                 CUT_WATCHES.remove(ctx, &watch);
                 ctx.blob_release_lines(crate::tools::held_for(head.thread, &head.call));
