@@ -215,7 +215,7 @@ pub(crate) enum InPlace {
 
 const OPENS: Timing = design::along(380, 0, [0.2, 0.0, 0.0, 1.0]);
 
-/// The picture going from its place to whole and back, over everything until it has come.
+/// The picture going from its place to whole and back, over all of its view until it has come.
 pub(crate) fn opens_in_place(name: String) -> view::motion::Motion {
     view::motion::Motion {
         moves: Some(Moves {

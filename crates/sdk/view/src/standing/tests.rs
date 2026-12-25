@@ -1,7 +1,9 @@
 //! What a view follows is answers: a `Reread` slot and `cx.watch` hear every answer that moved,
 //! wherever the program keeps it now, on a node that stands questions and on one that does not.
 use crate::host::Error;
-use crate::methods::{Capability, Change, Changes, HostSession, Query, Session, Watch, refusal};
+use crate::methods::{
+    Capability, Change, Changes, HostSession, Query, Session, StoreGet, Watch, refusal,
+};
 use crate::testing::TestAppContext;
 use crate::{Context, IntoElement, ParentElement, Render, Reread, Standing, View, Whence, Window};
 use borsh::{BorshDeserialize, BorshSerialize};
@@ -427,6 +429,131 @@ fn what_was_last_heard_answers_nothing_asked_once_a_node_has_answered() {
         cx.run_until_parked();
         view.read(|view| assert_eq!(view.heard, [Ok(heard)], "node answers: {node_answers}"));
     }
+}
+
+#[derive(Default, Serialize, Deserialize)]
+struct Both {
+    #[serde(skip)]
+    count: Reread<u64>,
+    #[serde(skip)]
+    tea: Reread<u64>,
+}
+
+impl View for Both {
+    const NAME: &'static str = "Both";
+    const CAPABILITIES: &'static [Capability] = &[Capability::Program, Capability::Store];
+    fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
+        self.read(cx);
+    }
+}
+
+impl Both {
+    fn read(&mut self, cx: &mut Context<Self>) {
+        cx.reread(
+            self,
+            |view| &mut view.count,
+            |_, reading| {
+                let host = reading.host();
+                async move {
+                    let tea = host.query(ask::Count { of: "tea".into() }).await?;
+                    host.ask::<StoreGet>("between".to_owned()).await?;
+                    let milk = host.query(ask::Count { of: "milk".into() }).await?;
+                    Ok(tea + milk)
+                }
+            },
+            Self::read,
+        );
+    }
+
+    fn read_tea(&mut self, cx: &mut Context<Self>) {
+        cx.reread(
+            self,
+            |view| &mut view.tea,
+            |_, reading| {
+                let host = reading.host();
+                async move { host.query(ask::Count { of: "tea".into() }).await }
+            },
+            Self::read_tea,
+        );
+    }
+}
+
+impl Render for Both {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let shown = self.count.ready().map(ToString::to_string);
+        let tea = self.tea.ready().map(|tea| format!("tea {tea}"));
+        crate::div()
+            .child(shown.unwrap_or_else(|| "…".to_owned()))
+            .children(tea)
+    }
+}
+
+/// A node that says `tea` and is slow with everything else.
+fn a_node_says_tea(cx: &TestAppContext, tea: u64) {
+    cx.host()
+        .handle_or_hold::<Query<Tally>>(move |asked| match asked {
+            Asked::Count { of } if of == "tea" => Some(Ok(Said::Count(tea))),
+            _ => None,
+        });
+    cx.host().answer_held::<Query<Tally>>();
+}
+
+#[test]
+fn a_read_begun_before_a_node_answered_ends_as_the_view_last_heard_it() {
+    let counts = counts(&[("tea", 5), ("milk", 8)]);
+    let mut cx = counted(&counts);
+    cx.host().handle::<StoreGet>(|_| Ok(None));
+    cx.open::<Both>();
+    cx.run_until_parked();
+    assert!(cx.has_text("13"), "{:?}", cx.texts());
+    let state = cx.snapshot().unwrap();
+    for tea in [5, 6] {
+        let mut cx = TestAppContext::new();
+        cx.host().never::<Query<Tally>>();
+        cx.host().never::<StoreGet>();
+        cx.restore::<Both>(&state).unwrap();
+        cx.run_until_parked();
+        a_node_says_tea(&cx, tea);
+        cx.run_until_parked();
+        assert!(cx.has_text("…"), "{:?}", cx.texts());
+        cx.host().handle::<StoreGet>(|_| Ok(None));
+        cx.host().answer_held::<StoreGet>();
+        cx.run_until_parked();
+        let shown = (tea + 8).to_string();
+        assert!(cx.has_text(&shown), "tea is {tea}: {:?}", cx.texts());
+        counts.set("tea", tea);
+        counts.set("milk", 9);
+        reached(&mut cx, &counts);
+        let shown = (tea + 9).to_string();
+        assert!(cx.has_text(&shown), "tea is {tea}: {:?}", cx.texts());
+    }
+}
+
+#[test]
+fn a_slow_read_opens_what_was_last_heard_to_none_begun_once_a_node_has_answered() {
+    let mut cx = counted(&counts(&[("tea", 5), ("milk", 8)]));
+    cx.host().handle::<StoreGet>(|_| Ok(None));
+    cx.open::<Both>();
+    cx.run_until_parked();
+    let state = cx.snapshot().unwrap();
+    let mut cx = TestAppContext::new();
+    cx.host().never::<Query<Tally>>();
+    cx.host().never::<StoreGet>();
+    let view = cx.restore::<Both>(&state).unwrap();
+    cx.update(&view, |view, _, cx| view.read_tea(cx));
+    cx.run_until_parked();
+    assert_eq!(cx.texts(), ["…", "tea 5"]);
+    a_node_says_tea(&cx, 6);
+    cx.run_until_parked();
+    assert_eq!(cx.texts(), ["…", "tea 6"]);
+    cx.host().never::<Query<Tally>>();
+    cx.update(&view, |view, _, cx| {
+        view.tea = Reread::default();
+        view.read_tea(cx);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    assert_eq!(cx.texts(), ["…"]);
 }
 
 #[derive(Default, Serialize, Deserialize)]

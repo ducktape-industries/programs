@@ -33,7 +33,6 @@ struct Line {
 
 #[derive(Default, Serialize, Deserialize)]
 pub struct Now {
-    #[serde(skip)]
     reader: Option<(String, Option<u64>)>,
     #[serde(skip)]
     at_work: AtWork,
@@ -91,6 +90,7 @@ impl View for Now {
         self.accounts = Accounts::follow(cx, |view| &mut view.accounts);
         cx.host().notify::<HostTitle>(Self::NAME.to_owned());
         cx.host().notify::<HostShowing>(SHOWING.to_owned());
+        self.reads(cx);
         cx.follow::<HostSession>((), |view, session, cx| match session {
             Ok(session) => view.seated(session, cx),
             Err(refused) => cx.log_refused("the session", &refused),
@@ -137,8 +137,15 @@ impl Now {
         if the_same {
             return;
         }
-        (self.reader, self.lines) = (reader, None);
-        let chain = session.chain_id;
+        self.reader = reader;
+        self.reads(cx);
+    }
+
+    fn reads(&mut self, cx: &mut Context<Self>) {
+        let Some((chain, _)) = self.reader.clone() else {
+            return;
+        };
+        self.lines = None;
         follow_work(self, &chain, cx);
         self.lines = Some(Paged::new(
             move |reading, after| lines(reading.host(), chain.clone(), after),

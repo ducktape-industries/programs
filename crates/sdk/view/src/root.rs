@@ -466,8 +466,7 @@ impl<V: 'static> Context<'_, V> {
         slot.question = None;
         let failed = matches!(slot.shown, Loadable::Failed(_));
         let asks = slot.asks.get_or_insert_with(|| Asks::new(self)).clone();
-        asks.begin();
-        let work = work(view, &asks.reading());
+        let work = work(view, &asks.begin().reading());
         let (at, shows) = (Rc::new(at), Rc::new(shows));
         let (land, showing) = (at.clone(), shows.clone());
         let task = self.spawn(async move |this, cx| {

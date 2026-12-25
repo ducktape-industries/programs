@@ -1200,12 +1200,14 @@ bytes differ. A program declares nothing for this, and moving a table changes no
   closed pane); the next read of it asks again. A read still out when the slot is told lands what it
   read, and nothing is followed after it. A pane the host does not draw needs none of this: what
   stands goes on standing, and only the drawing rests.
-- A view that starts from its state asks its questions anew, and each is answered at once as the view
-  last heard it, a slot it keeps `#[serde(skip)]` included: with no node in reach it shows what it
-  showed. The node's answer moves only what differs, and from the first one on nothing remembered
-  answers any more. A refusal that holds no node's word (`host::unheard`) takes none of it away. A
-  read that fails over remembered answers lands no failure: it is made again of the node's. What a
-  read asks of the host itself is not remembered.
+- A view that starts from its state asks its questions anew, and each is answered at once as the
+  view last heard it, a slot it keeps `#[serde(skip)]` included: with no node in reach it shows what
+  it showed. The node's answer moves only what differs, and once a node has answered, a read that
+  begins hears nothing remembered, not even one that another read's landing begins. One begun before
+  ends as it began, so a list whose rows ask again of what they were answered comes whole from what
+  was last heard, and never waits for the node once per ask. A refusal that holds no node's word
+  (`host::unheard`) takes none of it away. A read that fails over remembered answers lands no
+  failure: it is made again of the node's. What a read asks of the host itself is not remembered.
 - What a view asks outside these, and no node answered (`host::unanswered`), it asks again when
   `AskAgain::due` says so: at each block past the newest one told so far, and once the app is
   connected again. An answer that did not move is not told twice, so a standing question says nothing
@@ -1306,7 +1308,7 @@ derives only borsh goes in the state as its bytes:
 the app keeps the one of a pane that leaves on its own disk, as plain bytes, to open the pane
 where it was for as long as the app runs, and seals the one of each pane that stands open as the app
 goes, to open the next start with it. What the view's standing questions were last answered goes with
-it, and answers them in the next instance until a node does ("What changed"). So nothing sealed or
+it, and answers them in the next instance, in every read begun before a node does ("What changed"). So nothing sealed or
 private goes in it (a decrypted name, a sealed file's text, the words of a draft in a sealed place):
 keep it `#[serde(skip)]` and read it again, or keep it sealed in the store (files-sealed
 `keep_sealed`). No view is owed it at a launch: an app may keep none (an older one, a device with no
@@ -1528,7 +1530,7 @@ what an agent reads in pages-view, and the band over a check that goes on in for
 | One of a few is picked | `design::slid_marks(of, placed)` in the picked one draws the mark that slides there from the one before. The kit's segments and strips of tabs do it. |
 | Something is unfolded | `design::fold_mark(is_unfolded, size)`, or `design::drop_mark` at the end of its line, and `design::unfolded(id, held)` in every render, folded too, with `None` for what it holds: it opens to its height and shuts from it. Spacing goes inside what is held. Rows of a `list` turn the mark alone. |
 | A menu opens at a press | `design::grown_ground(Corner::of(at, size, window_size))` behind it, `design::comes_after(turn)` on what it holds and `design::shuts()` on the whole. `design::drawn_out(field, blank, &ladder)` does it for a field that comes out of its magnifier, while the field is blank: one that holds words was opened before, and coming back to it plays nothing. |
-| A picture is opened whole | `Motion { moves: Some(Moves { timing, name, above: true, .. }), .. }` on it in its place and on the whole one, under one name: it grows from there and goes back, over everything until it has come. |
+| A picture is opened whole | `Motion { moves: Some(Moves { timing, name, above: true, .. }), .. }` on it in its place and on the whole one, under one name: it grows from there and goes back, over everything of its view until it has come and never past the view's pane. |
 | A row opens a page | `design::goes_on(name, what)` round the words or the face in the row and `Page::goes_on(name)` on the page, or `goes_on` again round what stands there: it goes from the one to the other in the time of any other change (`CHANGE`), and back, and the pages change over in that time. The name is the row's own, one node on a screen. Under a pointer the row stays on the screen beside the page, and nothing goes. |
 | A page's head gives way to its scroll | `Page::shrinks(scroller)` answers the page and the room that scroller must hold first. `Motion { follows: Some(Follows { pose, scroll: Some(Scroll { of, distance, .. }), .. }), .. }` does it for anything else: a picture that gives way, a line that grows as its reader goes down. The finger moves them, and no render follows it. |
 | Something is deleted for good | `Exit { timing, dust: true, .. }` turns it to dust as it leaves, from a place that stays: `design::stands_as_tall()` on what holds it, and in the next render the same place with nothing in it and a `height`, so that it closes behind the dust. What a neighbour takes over from it opens as the place closes: anything that comes or goes at once moves the rows the dust lies over. |

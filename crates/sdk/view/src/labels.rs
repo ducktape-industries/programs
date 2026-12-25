@@ -253,8 +253,7 @@ fn keep<V: 'static, Q: Question>(
         let host = asks.host();
         let mut blocks = Blocks::default();
         loop {
-            asks.begin();
-            let read = read::<Q>(&host, &program, &paths, limit).await;
+            let read = read::<Q>(&asks.begin().host(), &program, &paths, limit).await;
             let answered = matches!(read, Read::Answered(_) | Read::Unasked);
             if !answered && asks.waits_for_a_node() {
                 continue;

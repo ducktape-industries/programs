@@ -80,7 +80,7 @@ pub struct Light {
 /// As the node stands elsewhere than in the frame before: from the box it had to the one it has. With
 /// a `name` it is the node that had the name, wherever in the tree that stood, and `slides` has it go
 /// as well where it is only laid elsewhere, which a node with no name always does. `line` keeps one
-/// line of words at the size it is read, and `above` draws it over the whole window on its way.
+/// line of words at the size it is read, and `above` draws it over everything of its view on its way.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, remote = "Self")]
 pub struct Moves {

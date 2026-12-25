@@ -286,7 +286,10 @@ impl<T: PartialEq + Clone + 'static, V: 'static> Paged<T, V> {
     fn read_next(&mut self, after: Vec<u8>, cx: &mut Context<V>) {
         self.asks.let_go_refused();
         let given = Given::default();
-        let page = (self.ask)(&self.asks.reading_into(&given), Some(after.clone()));
+        let page = (self.ask)(
+            &self.asks.starting().reading_into(&given),
+            Some(after.clone()),
+        );
         let at = self.at.clone();
         let task = cx.spawn(async move |view, cx| {
             let page = page.await;
@@ -377,9 +380,9 @@ impl<T: PartialEq + Clone + 'static, V: 'static> Paged<T, V> {
     }
 
     fn walk(&mut self, pages: usize, anew: bool, cx: &mut Context<V>) {
-        self.asks.begin();
+        let asks = self.asks.begin();
         self.hearing = None;
-        let (ask, at, asks) = (self.ask.clone(), self.at.clone(), self.asks.clone());
+        let (ask, at) = (self.ask.clone(), self.at.clone());
         let reads_on = pages > self.held.len();
         let until = Until {
             pages,

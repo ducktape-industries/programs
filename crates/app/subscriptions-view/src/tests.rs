@@ -11,7 +11,9 @@ use newest_view::testing::{
     a_room, answered, did, posted, serve,
 };
 use subscriptions::Subscriptions;
-use view::methods::{ChainHeads, Head, HostSession, HostShowing, HostTitle, LinkPlace, Session};
+use view::methods::{
+    ChainHeads, Head, HostSession, HostShowing, HostTitle, LinkPlace, NamedQuery, Session, StoreGet,
+};
 use view::motion::Timing;
 use view::prelude::Query as Asked;
 use view::testing::{TestAppContext, drawn_px};
@@ -144,15 +146,19 @@ fn opened(net: &Net) -> TestAppContext {
     shown(cx)
 }
 
+fn the_readers() -> Session {
+    Session {
+        chain_id: "testnet#0a1b2c3d".into(),
+        account: Some(READER),
+        ..Session::default()
+    }
+}
+
 fn shown(mut cx: TestAppContext) -> TestAppContext {
     let session = cx.host().stream::<HostSession>();
     cx.open::<Now>();
     cx.simulate_resize(862., 800.);
-    session.send(Session {
-        chain_id: "testnet#0a1b2c3d".into(),
-        account: Some(READER),
-        ..Session::default()
-    });
+    session.send(the_readers());
     cx.run_until_parked();
     cx
 }
@@ -1081,4 +1087,29 @@ fn at_the_largest_letters_a_rows_words_go_under_its_face_and_none_are_cut() {
     cx.simulate_click(&format!("now-count-{ADA}"));
     cx.run_until_parked();
     assert_eq!(cx.cut(), Vec::<String>::new());
+}
+
+/// The network says who acted and who works, and is slow with every word of what they did.
+#[test]
+fn now_opened_again_stands_as_it_was_left_before_the_network_has_said_it_all() {
+    let net = ada_at_three_things();
+    let left = opened(&net);
+    let state = left.snapshot().unwrap();
+    let mut cx = TestAppContext::new();
+    net.serve(&cx);
+    cx.host().never::<Asked<conversations_contract::Contract>>();
+    cx.host().never::<NamedQuery>();
+    cx.host().never::<StoreGet>();
+    let session = cx.host().stream::<HostSession>();
+    cx.restore::<Now>(&state).unwrap();
+    cx.simulate_resize(862., 800.);
+    cx.run_until_parked();
+    cx.host().handle::<StoreGet>(|_| Ok(None));
+    cx.host().answer_held::<StoreGet>();
+    cx.run_until_parked();
+    let as_it_was = (rows(&left), left.texts());
+    assert_eq!((rows(&cx), cx.texts()), as_it_was, "ahead of the session");
+    session.send(the_readers());
+    cx.run_until_parked();
+    assert_eq!((rows(&cx), cx.texts()), as_it_was);
 }

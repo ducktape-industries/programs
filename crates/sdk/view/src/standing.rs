@@ -95,9 +95,8 @@ impl<V: 'static> Context<'_, V> {
         self.spawn_hearing(async move |this, cx| {
             let mut told: Option<(Result<T, Error>, Whence)> = None;
             loop {
-                asks.begin();
-                let reading = asks.reading();
-                let Ok(read) = this.update(cx, |view, _| work(view, &reading)) else {
+                let begun = this.update(cx, |view, _| work(view, &asks.begin().reading()));
+                let Ok(read) = begun else {
                     return;
                 };
                 let mut read = read.await;
