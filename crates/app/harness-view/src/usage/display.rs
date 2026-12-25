@@ -1,7 +1,7 @@
 //! The agent's tabs and its dashboard: a range, its figures, four charts over it and ranked tables
 //! whose rows open the calls behind them, a page at a time, each drawn apart. Each table and each
 //! chart is one Tab stop, its rows and columns named by the figures they draw.
-use super::{DAY, Dashboard, Filter, HOUR, Interval, Ranked, Span, State, Tab, Table};
+use super::{CALLS_AHEAD, DAY, Dashboard, Filter, HOUR, Interval, Ranked, Span, State, Tab, Table};
 use crate::read::Detail;
 use crate::ui::{caption, panel, waiting};
 use crate::walked::List;
@@ -10,7 +10,7 @@ use crate::{Agents, Screen};
 use harness_contract::{UsageCause, UsageFacet, UsageKind, UsageRecord, UsageStat, UsageStatRow};
 use view::design::{Ladder, Orientation, Presses, Rows, space};
 use view::prelude::*;
-use view::{Div, FontWeight, Memo, Rems, Stateful};
+use view::{Div, FontWeight, Memo, Rems, Sensor, Stateful};
 
 const CELL: f32 = 84.;
 const NAME_AT_LEAST: f32 = 180.;
@@ -1390,6 +1390,16 @@ fn call_row(
     made.row(at, row)
 }
 
+fn come_to(at: usize, cx: &Context<Agents>) -> Sensor {
+    let seen = cx.listener(move |view: &mut Agents, _: &Bounds<Pixels>, _, cx| {
+        view.usage_reached(at, cx);
+    });
+    sensor(format!("usage-calls-to-{at}"), div().size_full())
+        .absolute()
+        .inset_0()
+        .on_bounds(seen)
+}
+
 const CALLS: &str = "usage-calls";
 
 pub(crate) fn calls(
@@ -1471,12 +1481,20 @@ fn behind(
     let rows = (!presses.is_empty()).then(|| {
         let list = view.walks(List::Calls, "Calls", presses, cx);
         let (list, made) = design::partly(list, calls.next.is_some());
-        let rows = shown.iter().enumerate().map(|(at, record)| {
+        let drawn = state.drawn(calls, made.stands_at()).min(shown.len());
+        let rows = shown.iter().enumerate().take(drawn).map(|(at, record)| {
             let open = state.open.contains(&record.event);
             call_row(at, open, record, &made, theme, ladder)
         });
-        let rows: Vec<_> = rows.collect();
-        list.flex().flex_col().children(rows)
+        let mut rows: Vec<_> = rows.collect();
+        let from = drawn.saturating_sub(CALLS_AHEAD);
+        let last = div()
+            .relative()
+            .flex()
+            .flex_col()
+            .when(drawn < shown.len(), |last| last.child(come_to(from, cx)))
+            .children(rows.split_off(from));
+        list.flex().flex_col().children(rows).child(last)
     });
     let none = match (rows.is_none(), calls.next.is_some()) {
         (true, true) => Some("None among these calls; older ones may hold some."),

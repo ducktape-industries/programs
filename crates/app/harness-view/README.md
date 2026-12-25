@@ -269,7 +269,10 @@ the numbers in it and one question for each row drawn:
 - Each conversation shown by what it was asked stands its `Thread` and the `Gists` of the frames it
   gained while a screen draws it; the ones before them are read once, back to the ask (`src/record.rs`).
 - The newest calls are read once; what stands is the calls since the newest one shown and each call
-  that has yet to end (`usage::follow`), so no answer grows with the list.
+  that has yet to end (`usage::follow`), so no answer grows with the list. Two hundred are read at a
+  time and drawn as far as a person came down them, and twenty to forty further (`usage::State::drawn`).
+  A sensor lies behind the last twenty, so a scroll that lands anywhere among them, the very end too,
+  is heard and draws the next ones.
 
 ## What draws again
 

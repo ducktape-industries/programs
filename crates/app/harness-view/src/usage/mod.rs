@@ -19,6 +19,7 @@ const BUCKETS_AT_MOST: u64 = 31;
 const STEP_HOURS: [u64; 6] = [1, 3, 6, 12, 24, 168];
 const TABLE_ROWS: u64 = 10;
 const CALLS_WALKED: u64 = 200;
+pub(crate) const CALLS_AHEAD: usize = 20;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct Interval {
@@ -189,6 +190,8 @@ pub(crate) struct State {
     pub data: Reread<Dashboard>,
     #[serde(skip)]
     pub calls: Reread<Calls>,
+    #[serde(skip)]
+    reached: Option<(Walk, usize)>,
     /// The time its tables' "ago" is counted from.
     #[serde(skip)]
     pub now: u64,
@@ -325,6 +328,16 @@ impl State {
         let calls = self.calls.ready()?;
         let is_of_these = (calls.of.agent == agent) & (Some(calls.of.interval) == range);
         is_of_these.then_some(calls)
+    }
+
+    pub(crate) fn drawn(&self, calls: &Calls, stands_at: usize) -> usize {
+        let came_to = self.came_to(calls).max(stands_at);
+        (came_to / CALLS_AHEAD + 2) * CALLS_AHEAD
+    }
+
+    fn came_to(&self, calls: &Calls) -> usize {
+        let reached = self.reached.as_ref().filter(|(of, _)| *of == calls.of);
+        reached.map_or(0, |(_, at)| *at)
     }
 
     pub fn shown(&self, table: Table) -> u64 {
@@ -801,6 +814,16 @@ impl State {
         cx.notify();
     }
 
+    fn reach(&mut self, at: usize, cx: &mut Context<Self>) {
+        let Some(calls) = self.calls.ready() else {
+            return;
+        };
+        if at > self.came_to(calls) {
+            self.reached = Some((calls.of.clone(), at));
+            cx.notify();
+        }
+    }
+
     fn fold(&mut self, event: u64, cx: &mut Context<Self>) {
         if !self.open.remove(&event) {
             self.open.insert(event);
@@ -850,6 +873,10 @@ impl Agents {
 
     pub(crate) fn usage_newest(&mut self, cx: &mut Context<Self>) {
         tell(&self.usage, cx, State::newest);
+    }
+
+    pub(crate) fn usage_reached(&mut self, at: usize, cx: &mut Context<Self>) {
+        tell(&self.usage, cx, |usage, cx| usage.reach(at, cx));
     }
 
     pub(crate) fn usage_fold(&mut self, event: u64, cx: &mut Context<Self>) {

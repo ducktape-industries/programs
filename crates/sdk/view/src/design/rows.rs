@@ -121,6 +121,10 @@ impl Rows {
         (at == self.row).then_some(self.press)
     }
 
+    pub fn stands_at(&self) -> usize {
+        self.row
+    }
+
     pub fn is_lit(&self, at: usize) -> bool {
         self.by_keys && at == self.row
     }
