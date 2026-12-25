@@ -227,8 +227,7 @@ fn words_too_small_to_read_are_marks_until_the_paper_comes_closer() {
 fn the_open_list_of_objects_stands_as_a_hand_passes_over_the_paper() {
     let (mut cx, view) = beside(boxes(400));
     kept::go(&mut cx, "7");
-    cx.simulate_focus("paper");
-    cx.simulate_key_down("paper", "enter");
+    cx.simulate_enter("paper");
     cx.run_until_parked();
     cx.simulate_viewport(10);
     for id in [221, 222] {
