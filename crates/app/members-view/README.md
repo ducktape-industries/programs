@@ -4,8 +4,12 @@ the system views, which link the system programs' contract crates
 
 People, Agents and Programs are three lists, each identity's `Among` of its sort, a page
 at a time as Show more asks, with its count from `Count`. The field finds accounts by the
-start of any word of their name (`Named`) or by number. Only the account shown is read
-whole (`Get`), and a revoked one is in none of the lists.
+start of any word of their name (`Named`) or by number, the three sorts in one answer. So
+while a search has found nobody of the sort the chip shows, it reads its next page by
+itself, until it finds one or no account is left; from then on Show more reads the rest. A
+search that its program cuts short before that says more accounts are left, never that
+nobody matches. Only the account shown is read whole (`Get`), and a revoked one is in none
+of the lists.
 
 The three stand as the lines of one kit `list`: each group's head, its accounts and its
 Show more. So a draw builds the lines on screen, however many accounts are loaded. When
@@ -36,7 +40,7 @@ Each profile lists the policies its account owns, and Members opens two pages of
 the ownership program: a group's (its manager, its members and its policies) and
 a policy's (`policy-view`'s page), at `duck://<chain>/identity/group/<id>` and
 `duck://<chain>/identity/policy/<id>`; a profile stays at
-`duck://<chain>/identity/<n>`. Every listing reads a page at a time as Show more
+`duck://<chain>/identity/<n>`. Every listing there reads a page at a time as Show more
 asks, and an ownership block re-reads the page on top. They are read-only:
 policies are made and edited in Settings.
 

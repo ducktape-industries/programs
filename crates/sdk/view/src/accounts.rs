@@ -436,6 +436,7 @@ pub struct Found {
     starts: Option<String>,
     pages: u64,
     faces: Vec<Face>,
+    held: u64,
     more: bool,
     asking: bool,
     landed: bool,
@@ -513,6 +514,14 @@ impl Found {
         self.more
     }
 
+    pub fn is_asking(&self) -> bool {
+        self.asking
+    }
+
+    pub fn reads_further(&self) -> bool {
+        !self.asking && self.more && self.held >= ::store::LISTED * self.pages
+    }
+
     pub fn further(&self) -> crate::design::Further<'_> {
         let refused = self.refused.as_ref();
         crate::design::Further::of(self.more | refused.is_some(), self.asking, refused)
@@ -544,12 +553,13 @@ fn ask_found<V: View>(
                 of(view).meet(faces.iter().cloned());
                 let found = found(view);
                 (found.faces, found.more) = (faces, page.next.is_some());
+                found.held = page.items.len() as u64;
                 (found.landed, found.refused) = (true, None);
             }
             Err(refusal) => {
                 cx.log_refused("the accounts found by name", &refusal);
                 let found = found(view);
-                (found.faces, found.more) = (Vec::new(), false);
+                (found.faces, found.held, found.more) = (Vec::new(), 0, false);
                 (found.landed, found.refused) = (false, Some(refusal));
             }
         }

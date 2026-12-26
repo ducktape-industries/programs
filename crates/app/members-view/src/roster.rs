@@ -186,9 +186,15 @@ impl Members {
         !self.filter.text().trim().is_empty()
     }
 
+    pub(crate) fn seeks(&self) -> bool {
+        let goes_on = self.found.is_asking() || self.found.reads_further();
+        goes_on && self.finds() && self.matching().iter().all(|listed| listed.faces.is_empty())
+    }
+
     fn waits(&self) -> Option<Instead<'_>> {
         if self.finds() {
-            return waits_for(self.found.refused(), self.found.is_loading());
+            let is_loading = self.found.is_loading() || self.seeks();
+            return waits_for(self.found.refused(), is_loading);
         }
         self.groups().find_map(|group| {
             let list = self.lists.get(group as usize);
@@ -203,6 +209,14 @@ impl Members {
                 id: "members-empty",
                 title: words::NO_ACCOUNTS,
                 detail: words::NO_ACCOUNTS_WHY.into(),
+            };
+        }
+        let leaves_some_unread = self.finds() & self.found.goes_on();
+        if leaves_some_unread {
+            return Instead::Nobody {
+                id: "members-no-match-yet",
+                title: words::NOTHING_MATCHES_YET,
+                detail: words::left_unread(self.filter.text().trim()),
             };
         }
         let only = self.only.map(Group::label);

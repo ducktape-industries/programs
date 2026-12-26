@@ -15,6 +15,7 @@ pub(crate) const ACCOUNT: &str = "Account";
 pub(crate) const NO_ACCOUNTS: &str = "No accounts";
 pub(crate) const NO_ACCOUNTS_WHY: &str = "People and agents show here once they join.";
 pub(crate) const NOTHING_MATCHES: &str = "Nothing matches";
+pub(crate) const NOTHING_MATCHES_YET: &str = "Nothing matches so far";
 pub(crate) const ALL: &str = "All";
 pub(crate) const YOU: &str = "you";
 pub(crate) const ACTIVE: &str = "active";
@@ -53,6 +54,10 @@ pub(crate) fn no_match(needle: &str, only: Option<&str>) -> String {
         ("", Some(group)) => format!("No {} on this network yet.", group.to_lowercase()),
         (needle, _) => format!("No account reads like “{needle}”."),
     }
+}
+
+pub(crate) fn left_unread(needle: &str) -> String {
+    format!("More accounts read like “{needle}” than could be read. Type more of the name.")
 }
 
 pub(crate) fn accounts(count: u64) -> String {

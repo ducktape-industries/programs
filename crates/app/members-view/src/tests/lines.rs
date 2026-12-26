@@ -1,5 +1,7 @@
 //! The list of a network with a thousand people: which rows a draw builds, and where its reader
 //! stands as accounts come and go, a page is read on and the list is narrowed.
+use abi::open::Open;
+
 use super::phone::on_a_phone;
 use super::*;
 
@@ -189,4 +191,49 @@ fn an_account_that_moves_among_those_found_is_drawn_where_it_moved() {
         Ok(reply)
     });
     assert_eq!(rows(&cx), [3, 1, 2]);
+}
+
+fn a_scout_among_people(
+    held_at_most: u64,
+) -> impl Fn(identity::Query) -> Result<identity::Reply, Error> {
+    let mut accounts = people(45);
+    let keys = vec![key(SCOUT, "sandbox")];
+    let life = identity::Life::Active { keys };
+    accounts.push(agent(200, "person's scout", 1, life));
+    let knows = knows(accounts);
+    move |query| {
+        let asked = match &query {
+            identity::Query::Named { page, .. } => page.limit,
+            _ => None,
+        };
+        let mut reply = knows(query)?;
+        if let (Some(asked), identity::Reply::Found(found)) = (asked, &mut reply) {
+            let held = asked.min(held_at_most);
+            found.next = (found.items.len() as u64 > held).then(|| vec![held as u8]);
+            found.items.truncate(held as usize);
+            found.items[0] = Open::carried(Vec::new());
+        }
+        Ok(reply)
+    }
+}
+
+#[test]
+fn a_kind_found_on_a_later_page_alone_is_read_on_to_past_an_account_that_does_not_read() {
+    let mut cx = opened(a_scout_among_people(u64::MAX), false);
+    cx.simulate_click("members-chip-2");
+    cx.simulate_input("members-filter", "person");
+    cx.run_until_parked();
+    assert_eq!(rows(&cx), [200], "{:?}", cx.texts());
+    cx.simulate_click("members-chip-3");
+    cx.run_until_parked();
+    assert!(cx.has_text("Nothing matches"), "{:?}", cx.texts());
+}
+
+#[test]
+fn a_search_its_program_cuts_short_says_more_are_left_and_ends() {
+    let mut cx = opened(a_scout_among_people(20), false);
+    cx.simulate_click("members-chip-2");
+    cx.simulate_input("members-filter", "person");
+    cx.run_until_parked();
+    assert!(cx.has_text("Nothing matches so far"), "{:?}", cx.texts());
 }

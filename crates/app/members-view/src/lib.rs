@@ -466,6 +466,10 @@ impl Members {
 
     fn settle(&mut self, _: &mut Window, cx: &mut Context<Self>) {
         self.look(cx);
+        let reads_on = self.found.reads_further() && self.seeks();
+        if reads_on {
+            self.find_more(cx);
+        }
         self.lay();
         let titled = cx.touch();
         if let Some(member) = self.member() {
