@@ -269,6 +269,20 @@ impl<T> Reread<T> {
         }
     }
 
+    pub fn set_aside(&mut self) -> Self {
+        self.out = None;
+        self.again = false;
+        let shown = match self.shown.take() {
+            Loadable::Ready(shown) | Loadable::Reloading(shown, _) => Loadable::Ready(shown),
+            Loadable::Failed(refusal) => Loadable::Failed(refusal),
+            Loadable::Idle | Loadable::Loading(_) => Loadable::Idle,
+        };
+        Self {
+            refused: self.refused.take(),
+            ..Self::from(shown)
+        }
+    }
+
     fn superseded(&mut self) {
         self.out = None;
         self.again = false;
@@ -440,8 +454,24 @@ impl<V: 'static> Context<'_, V> {
         F: Future<Output = Result<T, Error>> + 'static,
         S: PartialEq + 'static,
     {
+        self.reread_showing_then(view, at, shows, work, read_again, |_, _| {});
+    }
+
+    pub fn reread_showing_then<T, F, S>(
+        &mut self,
+        view: &mut V,
+        at: impl Fn(&mut V) -> &mut Reread<T> + 'static,
+        shows: impl Fn(&V) -> S + 'static,
+        work: impl FnOnce(&mut V, &Reading) -> F,
+        read_again: impl FnOnce(&mut V, &mut Context<V>) + 'static,
+        then: impl FnOnce(&mut V, &mut Context<V>) + 'static,
+    ) where
+        T: PartialEq + 'static,
+        F: Future<Output = Result<T, Error>> + 'static,
+        S: PartialEq + 'static,
+    {
         let shows = move |view: &V| Some(shows(view));
-        self.reread_landing(view, at, shows, work, read_again, |_, _| {});
+        self.reread_landing(view, at, shows, work, read_again, then);
     }
 
     fn reread_landing<T, F, S>(

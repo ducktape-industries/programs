@@ -3102,6 +3102,10 @@ pub fn menu(
     }
 }
 
+pub fn under_its_menu(row: Stateful<Div>, is_open: bool, ground: Hsla) -> Stateful<Div> {
+    row.when(is_open, |row| row.bg(ground))
+}
+
 /// A [`menu`] being built.
 #[derive(IntoElement)]
 pub struct Menu {

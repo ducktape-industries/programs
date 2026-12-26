@@ -41,11 +41,12 @@ pub(crate) fn render(view: &Files, cx: Cx, k: &Kit) -> AnyElement {
         Some(Sheet::Menu(_)) | None => None,
     };
     let seal = crate::sealing::sheet(view, cx, &k.ladder, &k.theme);
-    let pops = view.visits.pops(view.pages.depth());
+    let pops = view.visits.pops(view.on_screen().depth());
     let back = (sheet.is_some() || seal.is_some() || view.policy_sheet_open() || pops)
         .then(|| cx.listener(|view: &mut Files, _: &BackEvent, _, cx| view.back(cx)));
     div()
         .id("files")
+        .relative()
         .size_full()
         .flex()
         .flex_col()
@@ -53,6 +54,7 @@ pub(crate) fn render(view: &Files, cx: Cx, k: &Kit) -> AnyElement {
         .text_color(k.theme.foreground)
         .text_type(k.ladder.body)
         .child(page)
+        .children(super::coming(view, k))
         .children(sheet)
         .children(crate::policies::sheet(view, &k.ladder, &k.theme))
         .children(seal)
@@ -62,7 +64,7 @@ pub(crate) fn render(view: &Files, cx: Cx, k: &Kit) -> AnyElement {
 }
 
 fn nav(view: &Files, cx: Cx) -> Nav {
-    match view.pages.depth() {
+    match view.on_screen().depth() {
         0 => {
             let reader = view.reader.account;
             let face = reader.map(|account| view.accounts.faces().of(account));

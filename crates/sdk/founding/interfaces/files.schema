@@ -1820,6 +1820,19 @@
       }
     ],
     [
+      "Open<SealedTo>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Open<State>",
       {
         "sequence": {
@@ -1960,6 +1973,26 @@
               1,
               "Some",
               "Leaf"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Open<SealedTo>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Open<SealedTo>"
             ]
           ]
         }
@@ -3226,6 +3259,11 @@
               52,
               "GuardedBeneath",
               "Query__GuardedBeneath"
+            ],
+            [
+              53,
+              "SealedTo",
+              "Query__SealedTo"
             ]
           ]
         }
@@ -4095,6 +4133,21 @@
       }
     ],
     [
+      "Query__SealedTo",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "paths",
+                "Vec<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__Snapshot",
       {
         "struct": {
@@ -4409,6 +4462,11 @@
               46,
               "Paths",
               "Reply__Paths"
+            ],
+            [
+              47,
+              "SealedTo",
+              "Reply__SealedTo"
             ]
           ]
         }
@@ -4911,6 +4969,18 @@
       }
     ],
     [
+      "Reply__SealedTo",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<Option<Open<SealedTo>>>"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply__Snapshot",
       {
         "struct": {
@@ -5129,6 +5199,46 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "SealedTo",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Group",
+              "SealedTo__Group"
+            ],
+            [
+              1,
+              "Account",
+              "SealedTo__Account"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "SealedTo__Account",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "u64"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "SealedTo__Group",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],
@@ -5757,6 +5867,19 @@
       {
         "sequence": {
           "elements": "Option<Leaf>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Option<Open<SealedTo>>>",
+      {
+        "sequence": {
+          "elements": "Option<Open<SealedTo>>",
           "length_range": {
             "end": 4294967295,
             "start": 0

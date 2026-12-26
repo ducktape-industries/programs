@@ -21,7 +21,7 @@ use std::collections::BTreeMap;
 use std::marker::PhantomData;
 
 use error::Error;
-use files_contract::{EntryRow, NodeRow, Op, SealedState, ask};
+use files_contract::{EntryRow, NodeRow, Op, SealedState, SealedTo, ask};
 use mls_groups::{generation_of, place_at, placed};
 use mls_view::mls_keys::{self, KeptAt, Keys, Names};
 use mls_view::{Device, Group, Program};
@@ -165,11 +165,30 @@ pub fn inside(folder: &str, path: &str) -> bool {
         .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
 }
 
-pub async fn over<H: FilesHost>(
-    host: &H,
-    path: &str,
-    clear: &str,
-) -> Result<Option<SealedState>, Error> {
+/// The sealed folder a path lies in, and who opens it.
+pub enum Over {
+    Group(Box<SealedState>),
+    Account { folder: String, account: u64 },
+}
+
+async fn sealed_at<H: FilesHost>(host: &H, folder: &str) -> Result<Option<Over>, Error> {
+    let folder = folder.to_owned();
+    let paths = vec![folder.clone()];
+    let sealed = host.query(ask::SealedTo { paths }).await?;
+    let Some(sealed) = sealed.into_iter().next().flatten() else {
+        return Ok(None);
+    };
+    match sealed.read() {
+        Some(SealedTo::Account(account)) => Ok(Some(Over::Account { folder, account })),
+        Some(SealedTo::Group) => {
+            let state = state(host, &folder).await?;
+            Ok(state.map(|state| Over::Group(Box::new(state))))
+        }
+        None => Err(fault("sealed in a way this build cannot read")),
+    }
+}
+
+pub async fn over<H: FilesHost>(host: &H, path: &str, clear: &str) -> Result<Option<Over>, Error> {
     let known = inside(clear, path).then_some(clear.len());
     let ends = path.match_indices('/').map(|(at, _)| at).skip(1);
     for end in ends.chain([path.len()]) {
@@ -177,7 +196,7 @@ pub async fn over<H: FilesHost>(
         if is_known_open {
             continue;
         }
-        if let Some(sealed) = state(host, &path[..end]).await? {
+        if let Some(sealed) = sealed_at(host, &path[..end]).await? {
             return Ok(Some(sealed));
         }
     }

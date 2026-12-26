@@ -34,7 +34,7 @@ pub(super) fn bare(
     }
 }
 
-pub(super) fn note(view: &Files, cx: &App, k: &Kit) -> Option<Stateful<Div>> {
+pub(super) fn note(view: &Files, cx: &App, k: &Kit) -> Option<AnyElement> {
     let line = |said: String| {
         div()
             .px(space::BLOCK)
@@ -44,7 +44,7 @@ pub(super) fn note(view: &Files, cx: &App, k: &Kit) -> Option<Stateful<Div>> {
             .text_color(k.theme.muted)
             .child(said)
     };
-    super::super::noted(view, cx, line)
+    super::super::noted(view, cx, k, line)
 }
 
 pub(super) fn scroller(id: &'static str) -> Stateful<Div> {

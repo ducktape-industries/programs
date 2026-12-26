@@ -403,13 +403,15 @@ fn a_group_folder_no_device_can_open_is_removed_at_a_press() {
     press(&mut laptop, "files/sealed/act");
     assert!(laptop.has_text(words::SEALED_LOST), "{:?}", laptop.texts());
     press(&mut laptop, "files/sealed/delete");
+    laptop.simulate_slide_to("files/sealed/delete-confirm");
+    laptop.run_until_parked();
     let left = listed(&net, "/shared");
     assert!(left.iter().all(|entry| entry.path != FOLDER), "{left:?}");
     assert!(!laptop.has_text(words::SEALED_LOST), "{:?}", laptop.texts());
 }
 
 #[test]
-fn a_press_on_a_page_read_before_the_folder_was_sealed_again_leaves_the_new_one() {
+fn a_folder_sealed_again_while_its_page_asks_to_delete_it_is_not_the_one_asked_about() {
     let net = seeded();
     let dev = net.me();
     sealed_finance(&net);
@@ -418,6 +420,10 @@ fn a_press_on_a_page_read_before_the_folder_was_sealed_again_leaves_the_new_one(
     press(&mut laptop, "files/entry/finance");
     press(&mut laptop, "files/sealed/act");
     assert!(laptop.has_text(words::SEALED_LOST), "{:?}", laptop.texts());
+    press(&mut laptop, "files/sealed/delete");
+    let slides =
+        |laptop: &TestAppContext| laptop.find("files/sealed/delete-confirm-grip").is_some();
+    assert!(slides(&laptop));
 
     let lost = sealed_state(&net, FOLDER);
     let close = Op::CloseSealed {
@@ -437,7 +443,8 @@ fn a_press_on_a_page_read_before_the_folder_was_sealed_again_leaves_the_new_one(
     let again = sealed_state(&net, FOLDER).group.group_id;
     assert_ne!(again, lost.group.group_id);
 
-    press(&mut laptop, "files/sealed/delete");
+    laptop.run_until_parked();
+    assert!(!slides(&laptop), "{:?}", laptop.texts());
     assert_eq!(sealed_state(&net, FOLDER).group.group_id, again);
 }
 
@@ -498,7 +505,7 @@ fn a_group_folder_no_device_can_open_is_kept_at_a_press_beside_a_new_one() {
         "{:?}",
         laptop.texts()
     );
-    press(&mut laptop, "files/sealed/act");
+    press(&mut laptop, "files/sealed/open");
     assert!(
         laptop.find("files/begin/new-file").is_some(),
         "the device that started it writes in it: {:?}",

@@ -129,10 +129,23 @@ fn snapshot_look(
     k: &Kit,
 ) -> (Stateful<Div>, String) {
     let author = words::author(&snapshot.author, view.accounts.names());
-    let aside = words::byline(author, snapshot.time);
     let message = words::message_or_none(&snapshot.message).to_owned();
-    let said = design::heard([message.clone(), aside.clone()]);
+    let byline = words::byline(author.clone(), snapshot.time);
+    let said = design::heard([message.clone(), byline]);
+    let aside = aside(author, snapshot.time);
     (row_look(id, SNAPSHOT_GLYPH, message, aside, k), said)
+}
+
+fn aside(author: String, time: u64) -> Div {
+    let is_read = !author.is_empty();
+    let line = || div().flex().gap(space::XXS);
+    let by = line()
+        .flex_none()
+        .w(design::widths::COLUMN)
+        .justify_end()
+        .child(div().min_w_0().truncate().child(author))
+        .when(is_read, |by| by.child("·"));
+    line().child(by).child(date(time))
 }
 
 pub(super) fn snapshot(view: &Files, id: BlobId, cx: Cx, k: &Kit) -> AnyElement {

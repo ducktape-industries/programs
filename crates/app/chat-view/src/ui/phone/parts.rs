@@ -224,6 +224,6 @@ fn dismissed(
         theme,
         ladder,
     )
-    .motion(view::design::appears())
+    .motion(view::design::arrives())
     .into_any_element()
 }

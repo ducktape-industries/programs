@@ -11,7 +11,7 @@ use crate::methods::ClipboardWrite;
 use crate::motion::{Motion, Pose};
 use crate::prelude::*;
 use crate::wire::Timing;
-use crate::{Div, Rems, Stateful, Svg};
+use crate::{Div, Rems, Stateful, Svg, deferred};
 use gpui::StyleRefinement;
 
 pub(super) const STANDS_MS: u32 = 1500;
@@ -190,7 +190,8 @@ pub fn done_line(
     said: impl Into<SharedString>,
     times: u64,
     line: impl IntoElement,
-) -> Stateful<Div> {
+    theme: &Theme,
+) -> Div {
     let mut stands = StyleRefinement {
         opacity: Some(1.),
         ..Default::default()
@@ -200,10 +201,17 @@ pub fn done_line(
         style: Some(stands),
         ..Default::default()
     };
-    passes(("line", times), said.into(), comes_from(stands, GOES))
+    let shown = passes(("line", times), said.into(), comes_from(stands, GOES))
+        .absolute()
+        .top_0()
+        .left_0()
+        .right_0()
         .max_h(px(0.))
         .overflow_hidden()
-        .child(line)
+        .bg(theme.background)
+        .child(line);
+    let no_room = div().relative().flex_none().w_full().h_0();
+    no_room.child(deferred(shown))
 }
 
 pub(super) fn done_check(theme: &Theme) -> Svg {
@@ -288,6 +296,28 @@ mod tests {
             assert_eq!(stands, ["Link copied", "icons/check.svg"]);
             assert_eq!(rests, ["Copy link"]);
         }
+    }
+
+    #[test]
+    fn an_answering_line_lies_over_what_is_under_it_and_takes_no_room() {
+        let theme = Theme::light();
+        let line = |answer: Option<u64>| {
+            let times = answer.unwrap_or_default();
+            done_line("Link copied", times, "Link copied", &theme).into_any_element()
+        };
+        assert_eq!(
+            played(Some(1), line),
+            [vec!["Link copied".to_owned()], vec![]]
+        );
+        let (node, styles, _) = crate::testing::lower(|_: &mut Context<()>| line(Some(1)));
+        let room = &styles[node.style().unwrap()];
+        assert_eq!(room.size.height, Some(px(0.).into()));
+        let [wire::Node::Deferred { content, .. }] = node.children() else {
+            panic!("the line is drawn over what comes after it: {node:?}")
+        };
+        let lies = &styles[content.style().unwrap()];
+        assert_eq!(lies.position, Some(gpui::Position::Absolute));
+        assert!(lies.background.is_some(), "what it lies over shows through");
     }
 
     #[test]

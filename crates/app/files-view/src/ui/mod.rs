@@ -69,11 +69,13 @@ pub(crate) fn render(view: &Files, cx: Cx, k: &Kit) -> AnyElement {
         .child(
             div()
                 .id("files-main")
+                .relative()
                 .flex_1()
                 .min_h_0()
                 .flex()
                 .flex_col()
-                .child(body(view, layout, cx, k)),
+                .child(body(view, layout, cx, k))
+                .children(coming(view, k)),
         );
     let form = form::sheet(view, cx, k);
     let policy = crate::policies::sheet(view, &k.ladder, &k.theme);
@@ -81,6 +83,21 @@ pub(crate) fn render(view: &Files, cx: Cx, k: &Kit) -> AnyElement {
     let files = files.children(form).children(policy).children(seal);
     let files = files.children(view.aloud(cx));
     menu::over(view, files, cx, k)
+}
+
+const READ_UNSEEN_MS: u32 = 200;
+
+fn coming(view: &Files, k: &Kit) -> Option<Stateful<Div>> {
+    view.left.as_ref()?;
+    let once_it_lasts = design::along(0, READ_UNSEEN_MS, [0., 0., 1., 1.]);
+    let shown = div()
+        .id("files-coming")
+        .absolute()
+        .top_0()
+        .left_0()
+        .w_full()
+        .motion(design::fades_from(0., once_it_lasts));
+    Some(shown.child(design::top_bar("bar", words::READING_FOLDER, &k.theme)))
 }
 
 fn page(view: &Files, layout: Layout, cx: Cx, k: &Kit) -> AnyElement {
@@ -96,7 +113,9 @@ fn page(view: &Files, layout: Layout, cx: Cx, k: &Kit) -> AnyElement {
 
 fn body(view: &Files, layout: Layout, cx: Cx, k: &Kit) -> AnyElement {
     if layout != Layout::Split {
-        return scrolled("files-page", page(view, layout, cx, k)).into_any_element();
+        return scrolled("files-page", page(view, layout, cx, k))
+            .track_scroll(&view.page_scroll)
+            .into_any_element();
     }
     let (list, detail) = match view.page().clone() {
         Route::Places => {
@@ -124,7 +143,7 @@ fn body(view: &Files, layout: Layout, cx: Cx, k: &Kit) -> AnyElement {
         .flex_1()
         .min_h(px(0.))
         .flex()
-        .child(list_pane(view).pane(scrolled("files-list", list)))
+        .child(list_pane(view).pane(scrolled("files-list", list).track_scroll(&view.list_scroll)))
         .child(design::divider(
             "files-list-resize",
             words::RESIZE_LIST,
@@ -219,7 +238,7 @@ fn bar(view: &Files, cx: Cx, k: &Kit) -> impl IntoElement {
         )
 }
 
-fn note(view: &Files, cx: &App, k: &Kit) -> Option<Stateful<Div>> {
+fn note(view: &Files, cx: &App, k: &Kit) -> Option<AnyElement> {
     let line = |said: String| {
         div()
             .px(space::BLOCK)
@@ -231,18 +250,19 @@ fn note(view: &Files, cx: &App, k: &Kit) -> Option<Stateful<Div>> {
             .text_color(k.theme.muted)
             .child(said)
     };
-    noted(view, cx, line)
+    noted(view, cx, k, line)
 }
 
-fn noted(view: &Files, cx: &App, line: impl FnOnce(String) -> Div) -> Option<Stateful<Div>> {
+fn noted(view: &Files, cx: &App, k: &Kit, line: impl FnOnce(String) -> Div) -> Option<AnyElement> {
     let note = view.note.as_ref()?;
     let said = words::note(note);
     let line = line(said.clone());
     if let Note::Refused(_) = note {
-        return Some(line.id("files-note").motion(design::appears()));
+        let refused = line.id("files-note").motion(design::arrives());
+        return Some(refused.into_any_element());
     }
     let times = view.answers.of(DONE, cx)?;
-    Some(design::done_line(said, times, line))
+    Some(design::done_line(said, times, line, &k.theme).into_any_element())
 }
 
 const CRUMB_REACHES: view::Rems = design::rem(3.);

@@ -14,7 +14,7 @@ pub(super) fn file(view: &Files, path: &str, cx: Cx, k: &Kit) -> AnyElement {
     let page = page("files-file", name_of(path).to_owned(), view, cx, k);
     let body = match view.file_at(path) {
         Some(file) => {
-            let refusal = view.file.refused();
+            let refusal = view.file_shown().refused();
             let again = refusal.map(|why| refused("files-file", why, cx, k));
             let shown = opened(view, file, cx, k);
             div()
@@ -24,7 +24,7 @@ pub(super) fn file(view: &Files, path: &str, cx: Cx, k: &Kit) -> AnyElement {
                 .child(shown)
                 .into_any_element()
         }
-        None => match view.file.failed() {
+        None => match view.file_shown().failed() {
             Some(refusal) => refused("files-file", refusal, cx, k),
             None => waiting("files-file-reading", words::READING_FILE, k),
         },

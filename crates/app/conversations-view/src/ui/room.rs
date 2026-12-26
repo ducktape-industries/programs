@@ -198,7 +198,7 @@ fn copied(chat: &Conversation, cx: &App, theme: &Theme) -> Option<impl IntoEleme
         .flex()
         .items_center()
         .child(chat.copied.clone());
-    Some(design::done_line(chat.copied.clone(), times, line))
+    Some(design::done_line(chat.copied.clone(), times, line, theme))
 }
 
 fn foot(

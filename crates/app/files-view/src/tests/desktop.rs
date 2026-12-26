@@ -9,7 +9,7 @@ use view::methods::{
     self, BlobBody, BlobGet, ChainHeads, ChainTx, ClipboardWrite, FilePick, Head, HostRoute,
     HostShowing, Method, NewBlob, OpPut, Pick, Picked, PutBlobs, Query as Ask, Submit, Submitted,
 };
-use view::prelude::{Error, MouseButton, MouseDownEvent, Role, px};
+use view::prelude::{Error, MouseButton, MouseDownEvent, Role, Theme, px};
 use view::{Point, Styled, wire};
 
 use super::*;
@@ -18,6 +18,8 @@ use crate::menu::MENU;
 use crate::state::Note;
 use crate::words;
 use view::file_preview::Preview;
+
+const ASK: &str = "program.query";
 
 fn place_of(cx: &TestAppContext, part: &str) -> usize {
     cx.texts()
@@ -107,11 +109,11 @@ fn a_link_opens_the_file_it_points_at() {
     assert!(cx.has_text("readme.txt"), "{:?}", cx.texts());
 }
 
-fn holds_reads(cx: &TestAppContext) {
+pub(super) fn holds_reads(cx: &TestAppContext) {
     cx.host().never::<Ask<files::Files>>();
 }
 
-fn answers_held_reads(cx: &mut TestAppContext, net: &Network) {
+pub(super) fn answers_held_reads(cx: &mut TestAppContext, net: &Network) {
     let chain = net.clone();
     cx.host()
         .handle::<Ask<files::Files>>(move |query| chain.query(files::PROGRAM, &query));
@@ -119,7 +121,7 @@ fn answers_held_reads(cx: &mut TestAppContext, net: &Network) {
     cx.run_until_parked();
 }
 
-fn page(cx: &TestAppContext) -> Option<String> {
+pub(super) fn page(cx: &TestAppContext) -> Option<String> {
     cx.host().requests::<HostShowing>().last().cloned()
 }
 
@@ -217,7 +219,59 @@ fn the_history_lists_snapshots_newest_first_and_their_authors() {
     cx.simulate_click("files/tab/history");
     cx.run_until_parked();
     assert!(place_of(&cx, "Say more") < place_of(&cx, "Share the readme"));
-    assert!(shows(&cx, "ada · "), "an author is named: {:?}", cx.texts());
+    assert!(cx.has_text("ada"), "an author is named: {:?}", cx.texts());
+}
+
+#[test]
+fn a_name_read_after_the_history_moves_no_words_of_its_rows() {
+    let net = seeded();
+    let zoe = net.person("zoe");
+    commit(
+        &net,
+        zoe,
+        "Say hi",
+        vec![put(&net, "/shared/hi.txt", b"hi")],
+    );
+    for tick in 0..5 {
+        let file = put(&net, "/home/dev/tick.txt", tick.to_string().as_bytes());
+        commit(&net, net.me(), &format!("Tick {tick}"), vec![file]);
+    }
+    let mut cx = desktop(&net);
+    cx.host().never::<Ask<identity_contract::Contract>>();
+    cx.simulate_click("files/tab/history");
+    cx.run_until_parked();
+    let unnamed = by(&cx, "files/snapshot/4");
+    assert_eq!(unnamed.1, "", "{:?}", cx.texts());
+    let chain = net.clone();
+    cx.host()
+        .handle::<Ask<identity_contract::Contract>>(move |query| {
+            chain.query(identity_contract::PROGRAM, &query)
+        });
+    cx.host().answer_held::<Ask<identity_contract::Contract>>();
+    cx.run_until_parked();
+    let named = by(&cx, "files/snapshot/4");
+    assert_eq!(named.1, "zoe·");
+    assert_eq!(
+        named.0, unnamed.0,
+        "the name has its room before it is read"
+    );
+    assert!(named.0.is_some());
+}
+
+fn by(cx: &TestAppContext, row: &str) -> (Option<view::Length>, String) {
+    fn words(node: &wire::Node) -> String {
+        let own = node.text().unwrap_or_default().to_owned();
+        node.children()
+            .iter()
+            .map(words)
+            .fold(own, |all, one| all + &one)
+    }
+    let row = cx.find(row).expect("the row is drawn");
+    let aside = row.children().last().expect("what stands at its end");
+    let line = &aside.children()[0];
+    let by = &line.children()[0];
+    let width = by.style().and_then(|style| cx.styles()[style].size.width);
+    (width, words(by))
 }
 
 #[test]
@@ -443,6 +497,57 @@ fn a_guard_is_seen_to_go_until_the_chain_answers() {
     cx.simulate_click("files/guard");
     cx.run_until_parked();
     assert!(cx.interactivity("files/guard").aria.busy);
+}
+
+#[test]
+fn a_guard_that_landed_is_seen_to_go_until_its_page_was_read_with_it() {
+    let net = seeded();
+    let mut cx = desktop(&net);
+    open_notes(&mut cx);
+    cx.host().never::<Ask<files::Files>>();
+    cx.simulate_click("files/guard");
+    cx.run_until_parked();
+    let guarded = guard_at(&net, "/home/dev/notes.txt").0;
+    assert_eq!(guarded.as_deref(), Some("/home/dev/notes.txt"));
+    assert!(
+        cx.interactivity("files/guard").aria.busy,
+        "the page still shows what stood before it"
+    );
+    let chain = net.clone();
+    let answers = move |payload: &[u8]| chain.answer(ASK, Some(files::PROGRAM), payload);
+    cx.host().answer_with(ASK, Some(files::PROGRAM), answers);
+    cx.host().answer_held::<Ask<files::Files>>();
+    cx.run_until_parked();
+    assert!(cx.find("files/guard").is_none(), "{:?}", cx.texts());
+}
+
+#[test]
+fn who_can_edit_opens_whole_and_its_row_shows_that_it_comes() {
+    let net = seeded();
+    let mut cx = desktop(&net);
+    open_notes(&mut cx);
+    cx.simulate_click("files/guard");
+    cx.run_until_parked();
+    cx.host().never::<Ask<ownership::Ownership>>();
+    cx.simulate_click("files-policy");
+    cx.run_until_parked();
+    assert!(cx.find("files-policy/sheet").is_none(), "{:?}", cx.texts());
+    assert!(cx.interactivity("files-policy").aria.busy);
+    let chain = net.clone();
+    let answers = move |payload: &[u8]| chain.answer(ASK, Some(ownership::PROGRAM), payload);
+    cx.host()
+        .answer_with(ASK, Some(ownership::PROGRAM), answers);
+    cx.host().answer_held::<Ask<ownership::Ownership>>();
+    let mut sheets = Vec::new();
+    for _ in 0..200 {
+        cx.tick(Vec::new());
+        if cx.find("files-policy/sheet").is_some() {
+            sheets.push(cx.texts());
+        }
+    }
+    let whole = sheets.last().expect("the sheet stands");
+    assert!(sheets.iter().all(|sheet| sheet == whole), "{sheets:?}");
+    assert!(shows(&cx, "Transfer…"), "{:?}", cx.texts());
 }
 
 #[test]
@@ -1972,18 +2077,133 @@ fn backspace_goes_up_a_folder_and_stands_on_the_one_left() {
 }
 
 #[test]
-fn a_folder_still_being_read_keeps_the_keys_and_says_it_is_read() {
+fn a_folder_still_being_read_keeps_the_keys_and_the_page_left_stands() {
     let net = seeded();
     let mut cx = desktop(&net);
     cx.simulate_enter("files/place/home");
     cx.run_until_parked();
+    let left = cx.texts();
     holds_reads(&cx);
     key(&mut cx, ENTRIES, "enter");
     assert_eq!(focused(&cx), Some(ENTRIES));
-    assert!(cx.has_text(words::READING_FOLDER), "{:?}", cx.texts());
+    assert_eq!(cx.texts(), left, "nothing is taken away before it is read");
+    assert_eq!(page(&cx).as_deref(), Some("home/dev"));
+    assert!(
+        cx.find("files-coming").is_some(),
+        "a read that lasts is said"
+    );
     answers_held_reads(&mut cx, &net);
     assert_eq!(focused(&cx), Some(ENTRIES));
     assert!(cx.has_text("plan.md"), "{:?}", cx.texts());
+    assert!(!cx.has_text("notes.txt"), "{:?}", cx.texts());
+    assert_eq!(page(&cx).as_deref(), Some("home/dev/docs"));
+    assert!(cx.find("files-coming").is_none());
+}
+
+#[test]
+fn a_folder_that_cannot_be_read_has_its_own_page_say_why() {
+    let net = seeded();
+    let mut cx = desktop(&net);
+    open_home(&mut cx);
+    holds_reads(&cx);
+    cx.simulate_click("files/entry/docs");
+    cx.run_until_parked();
+    cx.host()
+        .refuse::<Ask<files::Files>>("unavailable", "the node is away");
+    cx.host().answer_held::<Ask<files::Files>>();
+    cx.run_until_parked();
+    assert_eq!(page(&cx).as_deref(), Some("home/dev/docs"));
+    assert!(
+        cx.find("files-folder-refused").is_some(),
+        "{:?}",
+        cx.texts()
+    );
+    assert!(!cx.has_text("notes.txt"), "{:?}", cx.texts());
+    answers_held_reads(&mut cx, &net);
+    cx.simulate_click("files-folder-retry");
+    cx.run_until_parked();
+    assert!(cx.has_text("plan.md"), "{:?}", cx.texts());
+}
+
+fn holds_the_rows_of_shared(cx: &TestAppContext, net: &Network, reads_files: bool) {
+    let chain = net.clone();
+    let answers = move |query: files::Query| match &query {
+        files::Query::Listing { path, .. } if path == "/shared" => None,
+        files::Query::Spans { .. } if !reads_files => {
+            Some(Err(Error::new("unavailable", "the node is away")))
+        }
+        _ => Some(chain.query(files::PROGRAM, &query)),
+    };
+    cx.host().handle_or_hold::<Ask<files::Files>>(answers);
+}
+
+#[test]
+fn an_open_file_stays_until_the_folder_of_the_file_gone_to_is_read() {
+    for reads_files in [true, false] {
+        let net = seeded();
+        let mut cx = linked(&net);
+        let routes = cx.host().stream::<HostRoute>();
+        routes.send("home/dev/notes.txt".into());
+        cx.run_until_parked();
+        let left = cx.texts();
+        assert!(cx.has_text(NOTES), "{left:?}");
+        holds_the_rows_of_shared(&cx, &net, reads_files);
+        routes.send("shared/readme.txt".into());
+        cx.run_until_parked();
+        assert_eq!(
+            cx.texts(),
+            left,
+            "the file read meanwhile shows nothing yet"
+        );
+        assert!(cx.find("files-file-refused").is_none());
+        assert!(cx.find("files-coming").is_some());
+        answers_held_reads(&mut cx, &net);
+        assert_eq!(page(&cx).as_deref(), Some("shared/readme.txt"));
+        assert!(!cx.has_text(NOTES), "{:?}", cx.texts());
+        assert_eq!(cx.has_text("read me"), reads_files, "{:?}", cx.texts());
+        assert_eq!(cx.find("files-file-refused").is_some(), !reads_files);
+    }
+}
+
+#[test]
+fn back_before_the_next_file_is_read_leaves_the_open_file_as_it_is() {
+    let net = with_guide();
+    let mut cx = linked(&net);
+    let routes = cx.host().stream::<HostRoute>();
+    routes.send("home/dev/docs/guide.md".into());
+    cx.run_until_parked();
+    holds_the_rows_of_shared(&cx, &net, true);
+    routes.send("shared/readme.txt".into());
+    cx.run_until_parked();
+    routes.send("home/dev/docs/guide.md".into());
+    cx.run_until_parked();
+    assert!(cx.find("files-coming").is_none());
+    assert!(cx.find("files-markdown-0-h").is_some(), "{:?}", cx.texts());
+    answers_held_reads(&mut cx, &net);
+    assert_eq!(page(&cx).as_deref(), Some("home/dev/docs/guide.md"));
+    assert!(!cx.has_text("read me"), "{:?}", cx.texts());
+}
+
+#[test]
+fn the_row_a_menu_was_opened_on_keeps_the_ground_it_had_under_the_pointer() {
+    let net = seeded();
+    let mut cx = linked(&net);
+    open_home(&mut cx);
+    let ground = |cx: &TestAppContext, row: &str| {
+        let fill = cx.style(row).background.as_ref();
+        fill.and_then(|fill| fill.color())
+            .and_then(|fill| fill.as_solid())
+    };
+    let lit = Some(Theme::light().surface);
+    assert_ne!(ground(&cx, "files/entry/docs"), lit);
+    right_press(&mut cx, "files/entry/docs");
+    assert_eq!(ground(&cx, "files/entry/docs"), lit);
+    assert_ne!(ground(&cx, "files/entry/notes.txt"), lit);
+    cx.simulate_focus(MENU);
+    cx.simulate_key_down(MENU, "escape");
+    cx.run_until_parked();
+    assert_eq!(menu(&cx), None);
+    assert_ne!(ground(&cx, "files/entry/docs"), lit);
 }
 
 #[test]

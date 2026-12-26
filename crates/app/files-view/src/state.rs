@@ -140,6 +140,14 @@ impl Route {
         }
     }
 
+    pub(crate) fn lists(&self) -> Option<&str> {
+        match self {
+            Route::Folder(path) => Some(path),
+            Route::File(path) => Some(parent_of(path)),
+            Route::Places | Route::History | Route::Snapshot(_) => None,
+        }
+    }
+
     pub(crate) fn in_the_open(&self, view: &Files) -> Route {
         let (Route::Folder(path) | Route::File(path)) = self else {
             return self.clone();
@@ -211,9 +219,29 @@ pub struct Folder {
     /// who writes the folder itself; `None` for `/`, which no change names
     pub guard: Option<Guard>,
     pub sealed: Option<crate::sealing::Seal>,
+    pub sealed_folders_in_it: Arc<BTreeSet<String>>,
+}
+
+/// What a row can say of its entry: a folder's count is known where names lie in the open.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Seen {
+    InTheOpen,
+    BelowASeal,
+    Sealed,
 }
 
 impl Folder {
+    pub fn seen(&self, entry: &EntryRow) -> Seen {
+        match (
+            &self.sealed,
+            self.sealed_folders_in_it.contains(&entry.path),
+        ) {
+            (Some(_), _) => Seen::BelowASeal,
+            (None, true) => Seen::Sealed,
+            (None, false) => Seen::InTheOpen,
+        }
+    }
+
     pub fn children(&self) -> Guard {
         self.guard.clone().unwrap_or_default()
     }
@@ -458,6 +486,7 @@ impl From<Kept> for Files {
 #[serde(from = "Kept")]
 pub struct Files {
     pub(crate) pages: Pages<Route>,
+    pub(crate) left: Option<Left>,
     pub(crate) reader: Reader,
     pub(crate) folder: Reread<Folder>,
     pub(crate) listed: (String, usize),
@@ -471,12 +500,15 @@ pub struct Files {
     pub(crate) note: Option<Note>,
     pub(crate) answers: design::Answers,
     pub(crate) saving: BTreeSet<String>,
-    pub(crate) guarding: BTreeSet<String>,
+    pub(crate) out: crate::out::Out,
+    pub(crate) deleting: crate::sealing::Deleting,
     pub(crate) sheet: Option<Sheet>,
     pub(crate) come_back: Vec<view::Entity<crate::write::Form>>,
     pub(crate) whose: view::Whose,
     pub(crate) opening: Option<crate::actions::Opening>,
     pub(crate) list_width: Option<f32>,
+    pub(crate) list_scroll: view::ScrollHandle,
+    pub(crate) page_scroll: view::ScrollHandle,
     pub(crate) picture: crate::picture::Zoomed,
     pub(crate) picking: bool,
     pub(crate) path_policy: policy_view::Held,
@@ -501,6 +533,7 @@ impl Default for Files {
     fn default() -> Self {
         Self {
             pages: Pages::root(Route::Places),
+            left: None,
             reader: Reader::default(),
             folder: Reread::default(),
             listed: (String::new(), 1),
@@ -514,12 +547,15 @@ impl Default for Files {
             note: None,
             answers: Default::default(),
             saving: BTreeSet::new(),
-            guarding: BTreeSet::new(),
+            out: Default::default(),
+            deleting: Default::default(),
             sheet: None,
             come_back: Vec::new(),
             whose: Default::default(),
             opening: None,
             list_width: None,
+            list_scroll: Default::default(),
+            page_scroll: Default::default(),
             picture: Default::default(),
             picking: false,
             path_policy: policy_view::Held::default(),
@@ -542,6 +578,16 @@ impl Default for Files {
     }
 }
 
+/// The pages as they stood when the reader left the top one, with the folder and the file they draw
+/// once those are read for another: they stay on the screen until the folder of the page gone to is read.
+pub(crate) struct Left {
+    pub(crate) pages: Pages<Route>,
+    pub(crate) note: Option<Note>,
+    pub(crate) goes_back: bool,
+    pub(crate) folder: Option<Reread<Folder>>,
+    pub(crate) file: Option<Reread<Opened>>,
+}
+
 impl Files {
     fn pages_in_the_open(&self) -> Pages<Route> {
         let mut kept = Pages::root(self.pages.first().in_the_open(self));
@@ -554,8 +600,12 @@ impl Files {
         kept
     }
 
+    pub(crate) fn on_screen(&self) -> &Pages<Route> {
+        self.left.as_ref().map_or(&self.pages, |left| &left.pages)
+    }
+
     pub(crate) fn page(&self) -> &Route {
-        self.pages.top()
+        self.on_screen().top()
     }
 
     pub(crate) fn shows_source(&self, path: &str) -> bool {
@@ -607,31 +657,51 @@ impl Files {
             .is_none_or(|roots| roots.holds_namespace_roots(&segments_of(&folder.path)))
     }
 
+    pub(crate) fn folder_shown(&self) -> &Reread<Folder> {
+        let aside = self.left.as_ref().and_then(|left| left.folder.as_ref());
+        aside.unwrap_or(&self.folder)
+    }
+
+    pub(crate) fn file_shown(&self) -> &Reread<Opened> {
+        let aside = self.left.as_ref().and_then(|left| left.file.as_ref());
+        aside.unwrap_or(&self.file)
+    }
+
     pub(crate) fn folder_at(&self, path: &str) -> Option<&Folder> {
-        self.folder.ready().filter(|folder| folder.path == path)
+        let shown = self.folder_shown().ready();
+        shown.filter(|folder| folder.path == path)
     }
 
     pub(crate) fn rows_of<'a>(&self, folder: &'a Folder) -> (&'a [EntryRow], bool) {
         let all = folder.shown();
-        let rows = first_of(all, self.listed.1 * FOLDER_PAGE as usize);
+        let rows = first_of(all, self.pages_of(folder) * FOLDER_PAGE as usize);
         let goes_on = folder.goes_on | (rows.len() < all.len());
         (rows, goes_on & !all.is_empty())
     }
 
+    fn pages_of(&self, folder: &Folder) -> usize {
+        match self.listed.0 == folder.path {
+            true => self.listed.1,
+            false => folder.pages,
+        }
+    }
+
     pub(crate) fn awaits_rows(&self, folder: &Folder) -> bool {
-        folder.goes_on & (folder.pages < self.listed.1)
+        folder.goes_on & (folder.pages < self.pages_of(folder))
     }
 
     pub(crate) fn further_in(&self, folder: &Folder) -> Further<'_> {
         let (_, goes_on) = self.rows_of(folder);
         let awaits = self.awaits_rows(folder);
-        let refused = self.folder.refused().filter(|_| awaits);
-        let is_reading = matches!(*self.folder, Loadable::Reloading(..)) & refused.is_none();
+        let shown = self.folder_shown();
+        let refused = shown.refused().filter(|_| awaits);
+        let is_reading = matches!(**shown, Loadable::Reloading(..)) & refused.is_none();
         Further::of(goes_on, awaits & is_reading, refused)
     }
 
     pub(crate) fn stale_folder(&self, folder: &Folder) -> Option<&Error> {
-        self.folder.refused().filter(|_| !self.awaits_rows(folder))
+        let refused = self.folder_shown().refused();
+        refused.filter(|_| !self.awaits_rows(folder))
     }
 
     pub(crate) fn changes_of<'a>(&self, snapshot: &'a Snapshot) -> (&'a [DiffEntry], bool) {
@@ -640,7 +710,7 @@ impl Files {
     }
 
     pub(crate) fn file_at(&self, path: &str) -> Option<&Opened> {
-        self.file.ready().filter(|file| file.path == path)
+        self.file_shown().ready().filter(|file| file.path == path)
     }
 
     pub(crate) fn entry_at(&self, path: &str) -> Option<&EntryRow> {

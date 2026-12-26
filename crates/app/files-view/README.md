@@ -7,8 +7,14 @@ folders this device is a member of. See the [files contract](../files/README.md)
 
 - **One question finds what is at a path.** `queries::entry`, `queries::folder` and `queries::file`
   first ask `Protection::at` what covers the path, and only a path in the open goes to files as it
-  is written. A group's folder is found from the top down (`files_sealed::over`), so files hears
-  no name below the seal. A read that skips this question tells the node a sealed name.
+  is written. The account's own folders are known by their rows; any other seal is found from the
+  top down (`files_sealed::over`), so files hears no name below it. A read that skips this question
+  tells the node a sealed name.
+- **Every sealed folder has a page.** One of a group opens for its readers and the account's own
+  folder for its devices. The folder an app keeps the account's settings in, and another account's
+  folder, never open here: their page says what they are (`Stands::Settings`, `Stands::Anothers`).
+  In its parent's list each is said to be sealed (`Folder::seen`, from `SealedTo`), never counted, and
+  offers no rename or delete, which files refuses for a sealed folder.
 - **The snapshot holds no listing and no file.** The app writes a leaving pane's snapshot to disk
   as it is. `Files` serializes its pages, the reader and the snapshot opened from the history, and
   each page is cut to the part of its path known to lie in the open: a page inside a sealed folder
@@ -77,6 +83,37 @@ access role where a program fills it, the guard and its policy (`policies::with_
 land together or not at all. A network that runs no bulk yet (`view::bulk`) makes neither, and the
 form says so. Who can edit it is typed by name or number, with commas between. Each is found before
 the commit leaves (`Form::find_writers`), and a name nobody or several go by stops it in the form.
+
+## The page left stays until the folder gone to is read
+
+Opening a folder takes nothing off the screen before there is something to put there: its path, its
+buttons and its rows come together, in one drawing. `Files::pages` is where the reader goes, at once;
+`Files::on_screen` is what is drawn, the pages as they stood (`Left`) until the folder of the page
+gone to has landed or was refused (`arrives`). So a view of a page and everything it offers ask
+`Files::page()`, which is the one on the screen, and only the loaders read for `pages.top()`. The
+folder and the file work the same way: a slot emptied to read another hands what it showed to `Left`
+(`turns_to`), which draws it (`folder_shown`, `file_shown`) and gives it back to a reader who goes back
+before the read is over. So what lands for the page gone to, a refusal too, is drawn on that page alone.
+A page opened meanwhile is opened from the one on the screen, and Back goes back from the one gone to. A read
+that lasts is said by a bar over the page (`coming`), and the pointer and the keys stay where they are.
+The note of a page goes with it: a line that takes room is gone in the drawing that takes its place
+back, or it would lie over the next page's path as it fades.
+
+## A press is over once its page was read with it
+
+An op that landed has not moved the page yet: the read that shows what it did is still to come. So a
+press on a page (Limit who can edit, or an act of a sealed folder's card) is out until a read that
+began after it landed has answered (`Out`), and until then its button alone is busy and the page's
+other acts are off. A card's page also hears nothing meanwhile (`Files::act`), or it would show each
+step of an act that takes several. Starting a new personal folder lands when this device holds the
+new folder's key (`Sharing::shared_started`), not when the old one is closed.
+
+What deletes a folder asks first: the button becomes a knob to slide, for the very folder it was
+pressed on (`Deleting`).
+
+While this device is still finding out whether it holds the folder's key, the page says that it
+reads the folder; that it waits for another device, or that none can open it, is said once it is known
+(`sealing::finds_its_key`).
 
 ## Parts, and what each may touch
 

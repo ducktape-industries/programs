@@ -10,6 +10,7 @@ use view::methods::{BulkStep, Bulked, Submitted};
 use view::prelude::*;
 use view::{Div, Ended, Stateful};
 
+use crate::out::Sent;
 use crate::state::{Guard, Note, Route};
 use crate::{Files, words};
 
@@ -144,9 +145,10 @@ impl Files {
         let Some(path) = self.guardable() else {
             return;
         };
-        if !self.guarding.insert(path.clone()) {
+        if self.out.on(&path).is_some() {
             return;
         }
+        self.out.sends(&path, Sent::Guard);
         cx.notify();
         let (host, whose) = (cx.host(), self.whose.clone());
         let asked = path.clone();
@@ -156,18 +158,23 @@ impl Files {
             host.ended(files_contract::PROGRAM, answer).await
         };
         cx.hear(work, move |view, ended, cx| {
-            view.guarding.remove(&asked);
             if view.whose == whose {
-                view.written(&ended, cx);
+                view.guarded(&asked, &ended, cx);
             }
         })
         .detach();
     }
 
-    fn written(&mut self, ended: &Ended, cx: &mut Context<Self>) {
+    fn guarded(&mut self, page: &str, ended: &Ended, cx: &mut Context<Self>) {
         match design::ended(ended) {
-            None => self.read_all(cx),
-            Some(problem) => self.note = Some(Note::Refused(problem)),
+            None => {
+                self.out.lands(page);
+                self.read_all(cx);
+            }
+            Some(problem) => {
+                self.out.ends(page);
+                self.note = Some(Note::Refused(problem));
+            }
         }
         cx.notify();
     }
@@ -193,9 +200,12 @@ pub(crate) fn row(
         None => open_row(ladder, theme),
     };
     let guarding = view.guardable().map(|path| {
+        let sent = view.out.on(&path);
+        let guards = sent == Some(&Sent::Guard);
         let press = cx.listener(|view: &mut Files, _: &ClickEvent, _, cx| view.guard(cx));
         let guard = design::button(GUARD.to_owned(), words::GUARD, ladder, theme, press)
-            .busy(view.guarding.contains(&path));
+            .enabled(guards || sent.is_none())
+            .busy(guards);
         div()
             .px(design::space::BLOCK)
             .py(design::space::SM)

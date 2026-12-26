@@ -91,6 +91,20 @@ impl PolicyPage {
         read.policy.as_ref().map(|policy| policy.name.clone())
     }
 
+    pub(crate) fn is_whole(&self) -> bool {
+        match &*self.read {
+            Loadable::Ready(read) | Loadable::Reloading(read, _) => {
+                let lists_items = read
+                    .policy
+                    .as_ref()
+                    .is_some_and(|it| it.switched_to.is_none());
+                !lists_items || self.items.as_ref().is_some_and(|items| !items.is_loading())
+            }
+            Loadable::Failed(_) => true,
+            Loadable::Idle | Loadable::Loading(_) => false,
+        }
+    }
+
     fn reread(&mut self, cx: &mut Context<Self>) {
         let shows = self.shows.clone();
         cx.reread_then(

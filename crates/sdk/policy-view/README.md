@@ -59,8 +59,10 @@ caller's one `op.bulk`.
   may write it, said once ("Only you", "You and Ada"), the row growing with its
   words (a press for its owner and, once a policy governs it, for anyone), and
   `sheet(id, chain, ..)` the sheet over the view, which `close_sheet(cx)`
-  closes and `open_sheet(cx)` opens for an item with no row: the governing
-  policy's `page`, then for the owner Change
+  closes. Pressed on the row, it stands once its page was read whole, so it never
+  grows under the hand; the row shows a spinner until then. `open_sheet(cx)` opens it
+  for an item with no row to show that: it stands at once, saying that it reads. In it
+  are the governing policy's `page`, then for the owner Change
   policy… (`Relink`, among their live policies) and Transfer… (an account found
   by name or `#number`, then a plain confirm that names it). An item with no
   record reads "Anyone (no policy yet)". `item::find` is that lookup.

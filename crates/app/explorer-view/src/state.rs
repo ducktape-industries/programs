@@ -387,10 +387,8 @@ impl Explorer {
     }
 
     pub(crate) fn kind_of(&self, account: &Account) -> String {
-        view::design::kind(&account.kind(), |manager| {
-            let manager = Principal::Account(manager);
-            self.accounts.names().name(&manager).map(str::to_owned)
-        })
+        let names = self.accounts.names();
+        view::design::kind(&account.kind(), |manager| names.called_or_number(manager))
     }
 
     pub(crate) fn holder(&self, key: &[u8]) -> Option<u64> {

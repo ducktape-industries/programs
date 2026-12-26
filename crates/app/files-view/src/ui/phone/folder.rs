@@ -28,7 +28,7 @@ pub(super) fn folder(view: &Files, path: &str, cx: Cx, k: &Kit) -> AnyElement {
                 .children(more)
                 .into_any_element()
         }
-        None => match view.folder.failed() {
+        None => match view.folder_shown().failed() {
             Some(refusal) => refused("files-folder", refusal, cx, k),
             None => {
                 let reading = waiting("files-folder-reading", words::READING_FOLDER, k);
@@ -50,6 +50,7 @@ pub(super) fn folder(view: &Files, path: &str, cx: Cx, k: &Kit) -> AnyElement {
         .map(|search| search.px(design::space::BLOCK));
     let seal = crate::sealing::seal_button(view, path, cx, &k.ladder, &k.theme);
     let scroller = scroller("files-page")
+        .track_scroll(&view.page_scroll)
         .children(path_to_copy(view, path, cx, k))
         .children(badge)
         .children(stands)
@@ -75,10 +76,9 @@ fn entries(view: &Files, folder: &Folder, writable: bool, cx: Cx, k: &Kit) -> An
         );
         return list.child(empty).into_any_element();
     }
-    let sealed = folder.sealed.is_some();
     let rows = view::keyed(shown, |entry| entry_key(&entry.path));
     let rows = rows.enumerate().map(|(at, (id, entry))| {
-        let caption = words::shown_caption(&entry.node, sealed);
+        let caption = words::shown_caption(&entry.node, folder.seen(entry));
         let words = (name_of(&entry.path).to_owned(), caption);
         let row = listed_row(id, entry_glyph(entry), words, made.is_lit(at), k);
         made.option(at, row, false)

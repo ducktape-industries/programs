@@ -7,7 +7,7 @@ use view::{Div, Stateful};
 
 use super::*;
 use crate::menu::{On, entry_key};
-use crate::state::{Folder, entry_glyph, name_of, parent_of};
+use crate::state::{Folder, Seen, entry_glyph, name_of, parent_of};
 
 struct Listing<'a> {
     crumbs: &'a str,
@@ -78,7 +78,7 @@ fn listed(view: &Files, path: &str, listing: Listing, cx: Cx, k: &Kit) -> AnyEle
             .children(more_entries(view, folder, cx, k))
             .into_any_element();
     }
-    let waiting = match view.folder.failed() {
+    let waiting = match view.folder_shown().failed() {
         Some(refusal) => refused("files-folder", refusal, cx, k),
         None => {
             let reading = reading("files-folder-reading", words::READING_FOLDER, k);
@@ -121,7 +121,7 @@ fn entries(view: &Files, folder: &Folder, listing: &Listing, cx: Cx, k: &Kit) ->
     let rows = view::keyed(shown, |entry| entry_key(&entry.path));
     let rows = rows.enumerate().map(|(at, (id, entry))| {
         let marked = listing.marked == Some(entry.path.as_str());
-        let row = entry_row(id, entry, (listing.columns, folder.sealed.is_some()), k)
+        let row = entry_row(id, entry, (listing.columns, folder.seen(entry)), k)
             .when(made.is_lit(at), |row| row.bg(k.theme.surface));
         let row = menu::row(made.option(at, row, marked), &entry.path, view, cx);
         mark(row, marked, k)
@@ -185,19 +185,19 @@ fn cells(kind: &'static str, size: String) -> Div {
 fn entry_row(
     id: ElementId,
     entry: &EntryRow,
-    (columns, sealed): (bool, bool),
+    (columns, seen): (bool, Seen),
     k: &Kit,
 ) -> Stateful<Div> {
     let name = name_of(&entry.path).to_owned();
     let aside = match columns {
         true => cells(
-            words::entry_kind(entry),
-            words::shown_size(&entry.node, sealed),
+            words::entry_kind(entry, seen),
+            words::shown_size(&entry.node, seen),
         )
         .into_any_element(),
-        false => words::shown_caption(&entry.node, sealed).into_any_element(),
+        false => words::shown_caption(&entry.node, seen).into_any_element(),
     };
-    let caption = words::shown_caption(&entry.node, sealed);
+    let caption = words::shown_caption(&entry.node, seen);
     let said = design::heard([name.clone(), caption]);
     pointed_row(row_look(id, entry_glyph(entry), name, aside, k), k).aria_label(said)
 }

@@ -3,6 +3,49 @@
 //! sealed under a 64-hex name and reads back as written.
 use super::*;
 
+const OP: &str = "op.submit";
+
+fn holds_its_ops(cx: &TestAppContext) {
+    cx.host().never::<Submit<files::Files>>();
+}
+
+fn lets_its_ops_go(cx: &TestAppContext, net: &Network) {
+    let chain = net.clone();
+    let lands = move |payload: &[u8]| chain.answer(OP, Some(files::PROGRAM), payload);
+    cx.host().answer_with(OP, Some(files::PROGRAM), lands);
+    cx.host().answer_held::<Submit<files::Files>>();
+}
+
+fn drawn_until_it_rests(cx: &mut TestAppContext) -> Vec<Vec<String>> {
+    let mut drawn = Vec::new();
+    let mut still = 0;
+    while still < 8 {
+        let ticked = cx.tick(Vec::new());
+        still = match ticked.rendered || ticked.requests > 0 {
+            true => 0,
+            false => still + 1,
+        };
+        drawn.push(cx.texts());
+    }
+    cx.run_until_parked();
+    assert_eq!(drawn.last(), Some(&cx.texts()), "it rested");
+    drawn
+}
+
+fn is_busy(cx: &TestAppContext, id: &str) -> bool {
+    cx.interactivity(id).aria.busy
+}
+
+fn is_off(cx: &TestAppContext, id: &str) -> bool {
+    cx.interactivity(id).aria.disabled == Some(true)
+}
+
+fn slides(cx: &mut TestAppContext) {
+    press(cx, "files/sealed/delete");
+    cx.simulate_slide_to("files/sealed/delete-confirm");
+    cx.run_until_parked();
+}
+
 fn open(cx: &mut TestAppContext) {
     press(cx, "files/place/home");
     press(cx, "files/entry/Personal");
@@ -88,7 +131,7 @@ fn a_personal_folder_no_device_can_open_is_kept_at_a_press_beside_a_new_one() {
         "{:?}",
         laptop.texts()
     );
-    press(&mut laptop, "files/sealed/act");
+    press(&mut laptop, "files/sealed/open");
     write(&mut laptop, "heron.txt", "wren");
     assert!(laptop.has_text("heron.txt"), "{:?}", laptop.texts());
 
@@ -114,7 +157,7 @@ fn a_personal_folder_no_device_can_open_is_kept_at_a_press_beside_a_new_one() {
         "each earlier one names the one in use: {:?}",
         third.texts()
     );
-    press(&mut third, "files/sealed/delete");
+    slides(&mut third);
     let left = listed(&net, "/home/dev");
     let gone = left.iter().all(|entry| entry.path != "/home/dev/Personal");
     assert!(gone, "{left:?}");
@@ -127,6 +170,10 @@ fn a_personal_folder_no_device_can_open_is_deleted_and_started_again_at_a_press(
     let (_, mut laptop) = at_a_lost_folder(&net);
     let first = folder(&net).personal.verifier;
     press(&mut laptop, "files/sealed/delete");
+    assert_eq!(folder(&net).personal.verifier, first, "a press only asks");
+    press(&mut laptop, "files/sealed/delete-cancel");
+    assert!(laptop.has_text(words::PERSONAL_LOST_DELETE));
+    slides(&mut laptop);
     let now = folder(&net);
     assert_eq!(now.folder, "/home/dev/Personal");
     assert_ne!(now.personal.verifier, first);
@@ -138,6 +185,113 @@ fn a_personal_folder_no_device_can_open_is_deleted_and_started_again_at_a_press(
     assert!(
         laptop.find("files/begin/new-file").is_some(),
         "the device that started it writes in it: {:?}",
+        laptop.texts()
+    );
+}
+
+#[test]
+fn keeping_the_files_shows_that_press_alone_until_the_new_folder_stands() {
+    let net = seeded();
+    let (_, mut laptop) = at_a_lost_folder(&net);
+    holds_its_ops(&laptop);
+    press(&mut laptop, "files/sealed/act");
+    assert!(is_busy(&laptop, "files/sealed/act"));
+    assert!(
+        !is_busy(&laptop, "files/sealed/delete"),
+        "nothing is deleted"
+    );
+    assert!(is_off(&laptop, "files/sealed/delete"));
+    lets_its_ops_go(&laptop, &net);
+    let next = words::kept_beside("Personal-2");
+    for drawn in drawn_until_it_rests(&mut laptop) {
+        let stands = [words::PERSONAL_LOST, next.as_str()];
+        let shown = drawn.iter().filter(|text| stands.contains(&text.as_str()));
+        assert_eq!(shown.count(), 1, "{drawn:?}");
+    }
+    assert!(laptop.has_text(&next), "{:?}", laptop.texts());
+}
+
+#[test]
+fn starting_over_says_it_deletes_until_the_new_folder_is_open() {
+    let net = seeded();
+    let (_, mut laptop) = at_a_lost_folder(&net);
+    holds_its_ops(&laptop);
+    slides(&mut laptop);
+    assert!(laptop.has_text(words::DELETING), "{:?}", laptop.texts());
+    assert!(!is_busy(&laptop, "files/sealed/act"));
+    assert!(is_off(&laptop, "files/sealed/act"));
+    lets_its_ops_go(&laptop, &net);
+    for drawn in drawn_until_it_rests(&mut laptop) {
+        let stands = [words::DELETING, words::EMPTY_FOLDER];
+        let shown = drawn.iter().filter(|text| stands.contains(&text.as_str()));
+        assert_eq!(shown.count(), 1, "{drawn:?}");
+    }
+    assert!(laptop.has_text(words::EMPTY_FOLDER));
+}
+
+#[test]
+fn a_start_that_is_refused_says_why_and_can_be_pressed_again() {
+    let net = seeded();
+    let (_, mut laptop) = at_a_lost_folder(&net);
+    holds_its_ops(&laptop);
+    press(&mut laptop, "files/sealed/act");
+    let refused = "the ledger is full";
+    laptop
+        .host()
+        .refuse::<Submit<files::Files>>("refused", refused);
+    laptop.host().answer_held::<Submit<files::Files>>();
+    laptop.run_until_parked();
+    assert!(shows(&laptop, refused), "{:?}", laptop.texts());
+    assert!(!is_busy(&laptop, "files/sealed/act"));
+    lets_its_ops_go(&laptop, &net);
+    press(&mut laptop, "files/sealed/act");
+    assert_eq!(folder(&net).folder, "/home/dev/Personal-2");
+}
+
+#[test]
+fn a_folder_an_app_keeps_settings_in_is_listed_as_sealed_and_says_what_it_is() {
+    let net = seeded();
+    net.host(files::PROGRAM).borrow_mut().verifier = Some(Box::new(|_, _, _, _, _| true));
+    let settings = Op::SealProgramPersonal {
+        path: "/home/dev/Personal-sidebar".into(),
+        program: "ducktape-industries/sidebar".into(),
+        key: files::delivery::FolderKey {
+            verifier: vec![1],
+            proof: vec![1],
+        },
+    };
+    net.submit(net.me(), files::PROGRAM, &settings).unwrap();
+    let mut laptop = rigged(&net);
+    press(&mut laptop, "files/place/home");
+    let row = laptop.interactivity("files/entry/Personal-sidebar");
+    let said = row.aria.label.clone().expect("a row says what it draws");
+    assert!(said.contains(words::SEALED), "{said}");
+    assert!(!said.contains("item"), "{said}");
+    press(&mut laptop, "files/entry/Personal-sidebar");
+    assert!(
+        laptop.has_text(words::SETTINGS_FOLDER),
+        "{:?}",
+        laptop.texts()
+    );
+    assert!(
+        !laptop.has_text(view::design::TRY_AGAIN),
+        "{:?}",
+        laptop.texts()
+    );
+
+    let reader = net.person("ada");
+    laptop.host().stream::<HostSession>().send(Session {
+        account: Some(reader),
+        ..net.session()
+    });
+    laptop.run_until_parked();
+    press(&mut laptop, "files/place/everything");
+    for entry in ["home", "dev", "Personal-sidebar"] {
+        press(&mut laptop, &format!("files/entry/{entry}"));
+    }
+    assert!(
+        laptop.has_text(words::ANOTHERS_FOLDER),
+        "{:?}",
         laptop.texts()
     );
 }

@@ -8,7 +8,6 @@
 //! Reads the model (`Members`) and `words`; writes the choice, the filter,
 //! the chip and the list's dragged width.
 use identity_contract::Face;
-use view::accounts::Principal;
 use view::design::{Column, size, space, text, widths};
 use view::prelude::*;
 use view::{Div, FontWeight, Rems, Stateful};
@@ -363,11 +362,10 @@ fn member_row(
     let number = row.number;
     let dim = design::note(&row.kind).is_some();
     let names = view.names();
-    let name_of = |manager| names.name(&Principal::Account(manager)).map(str::to_owned);
     let kind = match row.manager() {
         // an agent: identity's words name its manager and why it no longer
         // acts
-        Some(_) => view::design::kind(&row.kind, name_of),
+        Some(_) => view::design::kind(&row.kind, |manager| names.called_or_number(manager)),
         None => row.kind_word(),
     };
     let me = view.me == Some(number);

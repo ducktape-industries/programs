@@ -67,6 +67,8 @@ pub fn waits(chat: &Chat, room: &str) -> bool {
 }
 
 pub fn row(row: Stateful<Div>, room: &str, chat: &Chat, cx: &mut Context<Chat>) -> Stateful<Div> {
+    let is_open = (chat.room_menu.as_ref()).is_some_and(|menu| menu.room == room);
+    let row = design::under_its_menu(row, is_open, cx.global::<Theme>().sidebar_raised);
     let pressed = room.to_owned();
     let open = cx.listener(move |chat, event: &MouseDownEvent, window, cx| {
         chat.open_room_menu(pressed.clone(), Some(event.position), window, cx)

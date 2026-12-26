@@ -5,10 +5,11 @@ mls-view, a personal folder's key and its chain of earlier keys, names, bytes an
 index. files-view uses it on a person's device; the files node device uses it on a company's
 halo.
 
-`over(host, path, clear)` answers the group folder whose seal covers a path. It asks files from the
-top of the path down and stops at the seal, so no name below one is sent; `clear` is the part of the
-path the caller already knows to lie in the open. `state` asks about one path as it is written: give
-it a sealed folder's own path, never one below it.
+`over(host, path, clear)` answers the folder whose seal covers a path: a group's with its state, or
+an account's with whose it is. It asks files from the top of the path down (`SealedTo`, one folder at
+a time) and stops at the seal, so no name below one is sent; `clear` is the part of the path the
+caller already knows to lie in the open. `state` asks about one path as it is written: give it a
+group folder's own path, never one below it.
 
 `keep_sealed` and `kept_sealed` (feature `view`) keep one text of a view in its device store under
 a label, sealed by the same key as the member's state. A view uses them for what its snapshot must
@@ -88,7 +89,9 @@ generic methods (`store`, `store.secret`, `program.query`, `program.watch`, `op.
   across openings, until the person has read the view's note (`Shared::heard_started_again`); a view
   that follows its store hands what changed to `Shared::reread`. The account's own folder holds the person's files,
   so it waits for a press (`Shared::lost`, `Shared::start_again`): `Start::Beside` keeps it and
-  founds another in its place, `Start::Over` deletes it first. One that was kept is held by
+  founds another in its place, `Start::Over` deletes it first. `Shared::starting` stays true until this
+  device holds the new folder's key, and `Sharing::shared_started` then says so once, or why there is
+  no new folder. One that was kept is held by
   `hold_earlier` as its page is read (`before` lists them), so a device that comes back with its key
   opens it and hands the key to the account's other devices.
 - **Names.** A folder takes the first free name of `Personal`, `Personal-2`, `Personal-3`

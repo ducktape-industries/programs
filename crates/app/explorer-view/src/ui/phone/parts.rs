@@ -169,7 +169,7 @@ pub(super) fn note(view: &Explorer, cx: Cx, k: &Look) -> Option<Stateful<Div>> {
         label: "Dismiss",
         press: Box::new(dismiss),
     };
-    Some(notice("explorer-note", note, tone, Some(dismiss), k).motion(design::appears()))
+    Some(notice("explorer-note", note, tone, Some(dismiss), k).motion(design::arrives()))
 }
 
 pub(super) struct Act {

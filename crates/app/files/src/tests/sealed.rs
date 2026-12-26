@@ -527,6 +527,16 @@ fn nothing_is_put_over_a_folder_holding_a_sealed_one() {
     };
     let held = folder.run(1, &key, plain(vec![link]));
     assert_eq!(refusal(held), code::WRONG_STATE, "a link put over it");
+    let asked = Query::SealedTo {
+        paths: vec![inner.clone(), FOLDER.into()],
+    };
+    let Reply::SealedTo(sealed) = folder.ask(asked) else {
+        panic!("SealedTo answers for each path")
+    };
+    let sealed: Vec<_> = (sealed.iter())
+        .map(|to| to.as_ref().and_then(|to| to.read()))
+        .collect();
+    assert_eq!(sealed, [Some(SealedTo::Group), None], "a group's own path");
     let asked = Query::Sealed { path: inner };
     assert!(
         matches!(folder.ask(asked), Reply::Sealed(Some(_))),

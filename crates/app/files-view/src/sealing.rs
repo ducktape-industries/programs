@@ -6,7 +6,7 @@
 use std::sync::Arc;
 
 use files_contract::{BlobId, Change, EntryRow, Layout, NodeRow, SealedState};
-use files_sealed::settings::{Shared, Start};
+use files_sealed::settings::{Abreast, Shared, Start};
 use ownership_contract::{Party, PolicyId};
 use policy_view::Holdings;
 use view::design::{Ladder, space};
@@ -15,6 +15,7 @@ use view::prelude::Role as Aria;
 use view::prelude::*;
 use view::{Div, Ended, Stateful, Whose};
 
+use crate::out::Sent;
 use crate::sealed::{self, Named, Protection, Slot, Source, Writing};
 use crate::searching::Searching;
 use crate::standing::{self, Held, Names, Went};
@@ -30,6 +31,8 @@ pub enum Stands {
     Adding(u64),
     Behind,
     FolderKey,
+    Settings,
+    Anothers,
     Lost { key: Vec<u8>, reads: bool },
 }
 
@@ -46,21 +49,22 @@ impl Seal {
     pub(crate) fn shut(&self) -> bool {
         match self.stands {
             Stands::Open | Stands::Adding(_) | Stands::Behind => false,
-            Stands::Unpublished | Stands::Waiting | Stands::FolderKey | Stands::Lost { .. } => true,
+            Stands::Unpublished | Stands::Waiting | Stands::FolderKey => true,
+            Stands::Settings | Stands::Anothers | Stands::Lost { .. } => true,
         }
     }
 }
 
-#[derive(Clone)]
-enum Act {
+/// What a press on a folder's card does: this device to its seal, or a new personal folder.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Act {
     Press(Press),
     Start(Start),
-    Open(String),
 }
 
 /// What a reader's device does to a seal at a press.
-#[derive(Clone)]
-enum Press {
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Press {
     SetUp,
     BringUp,
     Beside(Vec<u8>),
@@ -76,18 +80,30 @@ pub(crate) struct Device {
     pub(crate) signer: Vec<u8>,
 }
 
-/// How a press ended, for the pages that show its folder.
-pub(crate) enum Pressed {
+/// How a press ended, for the page it was made on.
+pub(crate) struct Pressed {
+    page: String,
+    end: End,
+}
+
+enum End {
     Landed,
     Closed(String),
     Refused(String),
+}
+
+/// The delete a page asks about before it does it, and how far the knob that does it was slid.
+#[derive(Default)]
+pub(crate) struct Deleting {
+    asked: Option<(String, Act)>,
+    slid: design::Slid,
 }
 
 /// What this device does to the seals the reader opens: one press at a time, as the reader who made
 /// it, so another reader's session starts with none out.
 pub(crate) struct Sealing {
     device: Device,
-    pub(crate) is_pressing: bool,
+    is_pressing: bool,
 }
 
 impl EventEmitter<Pressed> for Sealing {}
@@ -127,15 +143,13 @@ impl Sealing {
         }
     }
 
-    fn press(&mut self, folder: String, press: Press, cx: &mut Context<Self>) {
-        if self.is_pressing {
-            return;
-        }
+    fn press(&mut self, page: String, folder: String, press: Press, cx: &mut Context<Self>) {
         self.is_pressing = true;
         let work = pressed(cx.host(), self.device.clone(), folder, press);
         cx.land(work, |sealing, answer, cx| {
             sealing.is_pressing = false;
-            cx.emit(answer.unwrap_or_else(|why| Pressed::Refused(design::sentence(&why))));
+            let end = answer.unwrap_or_else(|why| End::Refused(design::sentence(&why)));
+            cx.emit(Pressed { page, end });
             cx.notify();
         })
         .detach();
@@ -143,12 +157,7 @@ impl Sealing {
     }
 }
 
-async fn pressed(
-    host: Host,
-    device: Device,
-    folder: String,
-    press: Press,
-) -> Result<Pressed, Error> {
+async fn pressed(host: Host, device: Device, folder: String, press: Press) -> Result<End, Error> {
     let held = || sealed::ready(&host, &device.slot, device.me);
     match press {
         Press::SetUp => {
@@ -167,10 +176,10 @@ async fn pressed(
         }
         Press::Close(lost) => {
             sealed::close(&host, &folder, lost).await?;
-            return Ok(Pressed::Closed(folder));
+            return Ok(End::Closed(folder));
         }
     }
-    Ok(Pressed::Landed)
+    Ok(End::Landed)
 }
 
 impl SealForm {
@@ -332,7 +341,7 @@ pub(crate) async fn folder(
     let mut entries: Vec<EntryRow> = named.iter().map(|named| shown(path, named)).collect();
     entries.sort_by_key(|entry| !matches!(entry.node, NodeRow::Dir { .. }));
     let stands = match sealed {
-        Protection::Personal(_) | Protection::Earlier(..) => Stands::Open,
+        Protection::Personal(_) | Protection::Earlier(..) | Protection::Account(..) => Stands::Open,
         Protection::Group(state) => match stands(state) {
             Stands::Open => waiting(host, state).await?,
             marked => marked,
@@ -488,7 +497,9 @@ async fn pressed_below(
     let writing = ready.writing(host).await?;
     let public = match sealed {
         Protection::Group(_) => message.as_str(),
-        Protection::Personal(_) | Protection::Earlier(..) => words::SEALED_MESSAGE,
+        Protection::Personal(_) | Protection::Earlier(..) | Protection::Account(..) => {
+            words::SEALED_MESSAGE
+        }
     };
     let clear: Vec<Change> = changes.iter().map(|(change, _)| change.clone()).collect();
     let send = async |base| {
@@ -562,6 +573,8 @@ impl Files {
             cx.subscribe(sealing, Self::pressed).detach();
         }
         self.seal_form = None;
+        self.out = Default::default();
+        self.deleting = Default::default();
     }
 
     pub(crate) fn device(&self) -> Option<Device> {
@@ -580,8 +593,8 @@ impl Files {
     }
 
     pub(crate) fn clear_to(&self, path: &str) -> String {
-        let folder = self.folder.ready();
-        let file = self.file.ready();
+        let folder = self.folder_shown().ready();
+        let file = self.file_shown().ready();
         let seals = [
             folder.and_then(|folder| folder.sealed.as_ref()),
             file.and_then(|file| file.sealed.as_ref()),
@@ -625,24 +638,49 @@ impl Files {
         guard.is_some_and(|guard| self.reader.writes(guard))
     }
 
-    fn act(&mut self, folder: &str, act: Act, cx: &mut Context<Self>) {
-        match act {
-            Act::Start(start) => Shared::start_again(self, start, cx),
-            Act::Open(path) => self.open(Route::Folder(path), cx),
+    fn takes_a_press(&self, page: &str) -> bool {
+        let seals = (self.sealing.as_ref()).is_some_and(|sealing| sealing.get().is_pressing);
+        let is_out = seals || self.shared.starting() || self.out.on(page).is_some();
+        !is_out
+    }
+
+    fn act(&mut self, page: &str, folder: &str, act: Act, cx: &mut Context<Self>) {
+        if !self.takes_a_press(page) {
+            return;
+        }
+        let goes = match &act {
+            Act::Start(start) => Shared::start_again(self, *start, cx),
             Act::Press(press) => {
-                if let Some(sealing) = self.sealing.clone() {
-                    let folder = folder.to_owned();
-                    sealing.update(cx, |sealing, cx| sealing.press(folder, press, cx));
-                }
+                let (page, folder, press) = (page.to_owned(), folder.to_owned(), press.clone());
+                let sealing = self.sealing.as_ref().map(|sealing| {
+                    sealing.update(cx, |sealing, cx| sealing.press(page, folder, press, cx))
+                });
+                sealing.is_some()
             }
+        };
+        if goes {
+            self.out.sends(page, Sent::Seal(act));
+            self.deleting.asked = None;
+            let is_the_one_read = self.left.is_none();
+            if is_the_one_read {
+                self.folder.rest();
+            }
+            cx.notify();
         }
     }
 
     fn pressed(&mut self, _: Entity<Sealing>, pressed: &Pressed, cx: &mut Context<Self>) {
-        match pressed {
-            Pressed::Landed => {}
-            Pressed::Closed(path) => self.follow(&Change::Remove { path: path.clone() }),
-            Pressed::Refused(why) => self.note = Some(Note::Refused(why.clone())),
+        let Pressed { page, end } = pressed;
+        match end {
+            End::Landed => self.out.lands(page),
+            End::Closed(path) => {
+                self.out.lands(page);
+                self.follow(&Change::Remove { path: path.clone() });
+            }
+            End::Refused(why) => {
+                self.out.ends(page);
+                self.note = Some(Note::Refused(why.clone()));
+            }
         }
         self.read_all(cx);
         cx.notify();
@@ -734,7 +772,8 @@ struct Card {
     glyph: &'static str,
     title: String,
     caption: String,
-    act: Option<(Act, String)>,
+    act: Option<(Act, &'static str)>,
+    opens: Option<String>,
     delete: Option<(Act, &'static str)>,
 }
 
@@ -745,20 +784,21 @@ impl Card {
             title: title.into(),
             caption: caption.into(),
             act: None,
+            opens: None,
             delete: None,
         }
     }
 
-    fn acts(self, act: Act, label: &str) -> Self {
+    fn acts(self, act: Act, label: &'static str) -> Self {
         Self {
-            act: Some((act, label.to_owned())),
+            act: Some((act, label)),
             ..self
         }
     }
 
     fn opens(self, newer: Option<&String>) -> Self {
         Self {
-            act: newer.map(|path| (Act::Open(path.clone()), words::open_folder(name_of(path)))),
+            opens: newer.cloned(),
             ..self
         }
     }
@@ -771,8 +811,22 @@ impl Card {
     }
 }
 
+fn finds_its_key(view: &Files, path: &str, seal: &Seal) -> bool {
+    let waits_for_it = seal.stands == Stands::FolderKey && seal.newer.is_none();
+    let may_have_it = waits_for_it && !is_lost(view, path);
+    let goes_on = matches!(view.shared.abreast(), Abreast::InStep | Abreast::Receiving);
+    let is_found_out = view.shared.settled() && !(view.sealing.is_some() && goes_on);
+    may_have_it && !is_found_out
+}
+
+fn is_lost(view: &Files, path: &str) -> bool {
+    let starts = matches!(view.out.on(path), Some(Sent::Seal(Act::Start(_))));
+    starts || view.shared.lost()
+}
+
 fn card(view: &Files, path: &str, seal: &Seal) -> Option<Card> {
     let newer = seal.newer.as_ref();
+    let no_device_opens_it = newer.is_none() && is_lost(view, path);
     let card = match &seal.stands {
         Stands::Open => {
             let started = words::started_beside(name_of(newer?));
@@ -802,7 +856,7 @@ fn card(view: &Files, path: &str, seal: &Seal) -> Option<Card> {
             words::SEALED_BEHIND_CAPTION,
         )
         .acts(Act::Press(Press::BringUp), words::SEALED_BEHIND_VERB),
-        Stands::FolderKey if newer.is_none() && view.shared.lost() => Card::new(
+        Stands::FolderKey if no_device_opens_it => Card::new(
             "key-round",
             words::PERSONAL_LOST,
             words::PERSONAL_LOST_CAPTION,
@@ -814,6 +868,16 @@ fn card(view: &Files, path: &str, seal: &Seal) -> Option<Card> {
             words::PERSONAL_WAITING_CAPTION,
             words::PERSONAL_WAITING_OR_START,
             newer,
+        ),
+        Stands::Settings => Card::new(
+            "lock",
+            words::SETTINGS_FOLDER,
+            words::SETTINGS_FOLDER_CAPTION,
+        ),
+        Stands::Anothers => Card::new(
+            "lock",
+            words::ANOTHERS_FOLDER,
+            words::ANOTHERS_FOLDER_CAPTION,
         ),
         Stands::Lost { key, reads } => lost(view, path, seal, key, *reads),
     };
@@ -861,6 +925,9 @@ fn lost(view: &Files, path: &str, seal: &Seal, key: &[u8], reads: bool) -> Card 
 
 pub(crate) fn stands_said(view: &Files, path: &str) -> Option<String> {
     let seal = view.folder_at(path)?.sealed.as_ref()?;
+    if finds_its_key(view, path, seal) {
+        return None;
+    }
     let card = card(view, path, seal)?;
     Some(design::heard([card.title, card.caption]))
 }
@@ -873,28 +940,35 @@ pub(crate) fn boxed(
     theme: &Theme,
 ) -> Option<AnyElement> {
     let seal = view.folder_at(path)?.sealed.as_ref()?;
+    if finds_its_key(view, path, seal) {
+        let reading = design::waiting("files-key-reading", words::READING_FOLDER, theme);
+        let reading = div().px(space::BLOCK).py(space::LG).child(reading);
+        return Some(reading.into_any_element());
+    }
     let card = card(view, path, seal)?;
-    let is_pressing = (view.sealing.as_ref()).is_some_and(|sealing| sealing.get().is_pressing);
-    let busy = is_pressing || view.shared.starting();
-    let button = |id: &'static str, act: Act, label: String| {
-        let folder = seal.folder.clone();
-        let press = cx.listener(move |view: &mut Files, _: &ClickEvent, _, cx| {
-            view.act(&folder, act.clone(), cx);
-        });
-        design::button(id, label, ladder, theme, press).busy(busy)
-    };
     let kind = match seal.stands {
         Stands::Open => design::Kind::Outline,
         _ => design::Kind::Primary,
     };
-    let act = card
-        .act
-        .map(|(act, label)| button("files/sealed/act", act, label).kind(kind));
-    let delete = card.delete.map(|(act, label)| {
-        button("files/sealed/delete", act, label.to_owned())
-            .kind(design::Kind::Danger)
-            .small()
+    let act = card.act.map(|(act, label)| {
+        let is_sent = view.out.on(path) == Some(&Sent::Seal(act.clone()));
+        let (page, folder) = (path.to_owned(), seal.folder.clone());
+        let press = cx.listener(move |view: &mut Files, _: &ClickEvent, _, cx| {
+            view.act(&page, &folder, act.clone(), cx);
+        });
+        design::button("files/sealed/act", label, ladder, theme, press)
+            .kind(kind)
+            .enabled(is_sent || view.takes_a_press(path))
+            .busy(is_sent)
     });
+    let opens = card.opens.map(|newer| {
+        let label = words::open_folder(name_of(&newer));
+        let press = cx.listener(move |view: &mut Files, _: &ClickEvent, _, cx| {
+            view.open(Route::Folder(newer.clone()), cx);
+        });
+        design::button("files/sealed/open", label, ladder, theme, press).kind(kind)
+    });
+    let delete = (card.delete).map(|delete| deletes(view, (path, seal), delete, cx, ladder, theme));
     let named = card.title.clone();
     let title = div()
         .text_type(ladder.body)
@@ -918,6 +992,7 @@ pub(crate) fn boxed(
         .gap(space::SM)
         .pt(space::MD)
         .children(act)
+        .children(opens)
         .children(delete);
     let lead = design::icon(card.glyph, ladder.icon_row).text_color(theme.muted);
     Some(
@@ -939,6 +1014,60 @@ pub(crate) fn boxed(
             .child(words.child(acts))
             .into_any_element(),
     )
+}
+
+const DELETE: &str = "files/sealed/delete";
+const KEEP: &str = "files/sealed/delete-cancel";
+
+fn deletes(
+    view: &Files,
+    (path, seal): (&str, &Seal),
+    (act, label): (Act, &'static str),
+    cx: Cx,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> AnyElement {
+    let is_sent = view.out.on(path) == Some(&Sent::Seal(act.clone()));
+    let asked = view.deleting.asked.as_ref();
+    let is_asked = asked.is_some_and(|(page, asked)| page == path && *asked == act);
+    let (page, folder) = (path.to_owned(), seal.folder.clone());
+    let stands_still = !is_sent && !is_asked;
+    if stands_still {
+        let ask = cx.listener(move |view: &mut Files, _: &ClickEvent, window, cx| {
+            view.deleting.asked = Some((page.clone(), act.clone()));
+            window.focus(KEEP);
+            cx.notify();
+        });
+        return design::button(DELETE, label, ladder, theme, ask)
+            .kind(design::Kind::Danger)
+            .small()
+            .enabled(view.takes_a_press(path))
+            .into_any_element();
+    }
+    let says = design::Says {
+        slide: words::SLIDE_TO_DELETE,
+        done: words::DELETING,
+        glyph: "trash",
+    };
+    let track = design::slide_to(
+        "files/sealed/delete-confirm",
+        says,
+        (view.deleting.slid, is_sent),
+        ladder,
+        theme,
+        cx,
+        |view| &mut view.deleting.slid,
+        move |view, _, cx| view.act(&page, &folder, act.clone(), cx),
+    );
+    let keep = cx.listener(|view: &mut Files, _: &ClickEvent, window, cx| {
+        view.deleting.asked = None;
+        window.focus(DELETE);
+        cx.notify();
+    });
+    let keep = design::button(KEEP, words::CANCEL, ladder, theme, keep)
+        .kind(design::Kind::Quiet)
+        .enabled(!is_sent);
+    design::slide_verbs(track, keep, ladder).into_any_element()
 }
 
 pub(crate) fn sheet(view: &Files, cx: Cx, ladder: &Ladder, theme: &Theme) -> Option<AnyElement> {

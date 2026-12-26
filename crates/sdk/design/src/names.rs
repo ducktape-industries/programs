@@ -319,6 +319,14 @@ impl Names {
         }
     }
 
+    pub fn called_or_number(&self, number: AccountNumber) -> Option<String> {
+        match self.read(number) {
+            Read::Coming => None,
+            Read::Nobody => Some(format!("#{number}")),
+            Read::Is(face) => self.called(face).map(str::to_owned),
+        }
+    }
+
     pub fn network(&self, principal: &Principal) -> Option<Network<'_>> {
         self.home(self.face(principal)?)
     }
@@ -394,7 +402,10 @@ impl Names {
 
     pub fn badge(&self, principal: &Principal) -> Option<String> {
         let kind = self.kind(principal)?;
-        crate::badge(kind, |manager| self.member(&Principal::Account(manager)))
+        crate::badge(kind, |manager| {
+            let named = self.member(&Principal::Account(manager));
+            Some(named).filter(|named| !named.is_empty())
+        })
     }
 }
 
@@ -468,6 +479,15 @@ mod tests {
         assert_eq!(names.name(&Principal::Account(8)), Some("ada"));
         let whole = Names::of([user(8, "ada", Kind::User)]);
         assert_eq!(whole.member(&seven), "account 7");
+    }
+
+    #[test]
+    fn a_manager_is_called_by_nothing_until_read_then_by_a_name_or_a_number() {
+        let mut names = Names::empty();
+        assert_eq!(names.called_or_number(8), None);
+        names.learn([(7, None), (8, Some(user(8, "ada", Kind::User)))]);
+        assert_eq!(names.called_or_number(8), Some("ada".to_owned()));
+        assert_eq!(names.called_or_number(7), Some("#7".to_owned()));
     }
 
     #[test]

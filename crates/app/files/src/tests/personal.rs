@@ -592,3 +592,20 @@ fn a_personal_folder_no_device_opens_stays_whole_beside_the_one_started_in_its_p
     devices.run(LAPTOP, close(2)).unwrap();
     assert_eq!(devices.before(), [NEXT]);
 }
+
+#[test]
+fn a_listing_learns_which_of_its_rows_are_sealed_and_to_whom() {
+    let devices = Devices::new();
+    let paths = [PATH, "/shared", "/shared/nothing-here"].map(str::to_owned);
+    let below = format!("{PATH}/{ID}");
+    let asked = Query::SealedTo {
+        paths: paths.into_iter().chain([below]).collect(),
+    };
+    let Reply::SealedTo(sealed) = ask(&devices.host, asked).unwrap() else {
+        panic!("SealedTo answers for each path")
+    };
+    let sealed: Vec<_> = (sealed.iter())
+        .map(|to| to.as_ref().and_then(|to| to.read()))
+        .collect();
+    assert_eq!(sealed, [Some(SealedTo::Account(1)), None, None, None]);
+}

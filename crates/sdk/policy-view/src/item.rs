@@ -76,9 +76,26 @@ struct Editing {
 // governs it), the owner's policies to relink it to, or the transfer.
 enum Open {
     Nothing,
-    About(Option<Entity<PolicyPage>>),
+    About(About),
     Relink,
     Transfer(Transfer),
+}
+
+/// What the row says, in a sheet that stands once the governing policy's page is whole, or at once.
+struct About {
+    page: Option<Entity<PolicyPage>>,
+    page_is_whole: bool,
+    at_once: bool,
+}
+
+impl About {
+    fn reads_its_page(&self) -> bool {
+        self.page.is_some() && !self.page_is_whole
+    }
+
+    fn stands(&self) -> bool {
+        self.at_once || !self.reads_its_page()
+    }
 }
 
 // A transfer asks for a person, finds them, then confirms by their name.
@@ -171,13 +188,17 @@ impl Held {
     }
 
     pub fn sheet_is_open(&self) -> bool {
-        (self.shown.as_ref()).is_some_and(|shown| !matches!(shown.get().open, Open::Nothing))
+        (self.shown.as_ref()).is_some_and(|shown| match &shown.get().open {
+            Open::Nothing => false,
+            Open::About(about) => about.stands(),
+            Open::Relink | Open::Transfer(_) => true,
+        })
     }
 
     // The sheet over the row, for an item whose row is not drawn: opened from a menu.
     pub fn open_sheet<C: AppContext>(&self, cx: &mut C) {
         if let Some(shown) = &self.shown {
-            shown.update(cx, |shown, cx| shown.open_about(cx));
+            shown.update(cx, |shown, cx| shown.open_about(true, cx));
         }
     }
 
@@ -185,7 +206,8 @@ impl Held {
     // one was open.
     pub fn close_sheet<C: AppContext>(&self, cx: &mut C) -> bool {
         let is_open = self.sheet_is_open();
-        if let Some(shown) = self.shown.as_ref().filter(|_| is_open) {
+        let opened = |shown: &&Entity<Editing>| !matches!(shown.get().open, Open::Nothing);
+        if let Some(shown) = self.shown.as_ref().filter(opened) {
             shown.update(cx, |shown, cx| shown.close(cx));
         }
         is_open
@@ -225,11 +247,17 @@ impl Held {
         if !(shown.owns() || shown.governed()) {
             return Some(row);
         }
+        let comes = shown.sheet_comes();
+        let opens = match comes {
+            true => design::spinner(format!("{id}/reading"), READING, theme).into_any_element(),
+            false => design::chevron(ladder, theme).into_any_element(),
+        };
         Some(
             row.role(Role::Button)
                 .focusable()
-                .on_click(press(editing, Editing::open_about))
-                .child(design::chevron(ladder, theme)),
+                .aria_busy(comes)
+                .on_click(press(editing, Editing::press_row))
+                .child(opens),
         )
     }
 
@@ -258,8 +286,10 @@ impl Held {
             Open::Transfer(transfer) if read => {
                 (transfer_title(&shown.item), drawn.transferring(transfer))
             }
-            Open::About(page) => (about_title(&shown.item), drawn.about(page.as_ref())),
-            Open::Relink | Open::Transfer(_) => (about_title(&shown.item), drawn.about(None)),
+            Open::About(about) if !about.stands() => return None,
+            Open::About(_) | Open::Relink | Open::Transfer(_) => {
+                (about_title(&shown.item), drawn.about())
+            }
         };
         let close = editing.clone();
         let sheet = design::sheet(format!("{id}/sheet"), title, ladder, theme)
@@ -317,7 +347,7 @@ impl Editing {
         let handed_over = (self.standing.ready()).is_some_and(|standing| !standing.owns);
         let gives_way = changes_it && handed_over && !self.sending();
         if gives_way {
-            self.open_about(cx);
+            self.open_about(true, cx);
         }
     }
 
@@ -333,23 +363,53 @@ impl Editing {
         matches!(self.write, Write::Sent { .. })
     }
 
-    fn open_about(&mut self, cx: &mut Context<Self>) {
-        self.open = Open::About(None);
-        self.show_page(cx);
+    fn sheet_comes(&self) -> bool {
+        matches!(&self.open, Open::About(about) if !about.stands())
+    }
+
+    fn press_row(&mut self, cx: &mut Context<Self>) {
+        if !self.sheet_comes() {
+            self.open_about(false, cx);
+        }
+    }
+
+    fn open_about(&mut self, at_once: bool, cx: &mut Context<Self>) {
+        self.open = Open::About(About {
+            page: self.governed().then(|| self.page(cx)),
+            page_is_whole: false,
+            at_once,
+        });
         cx.notify();
     }
 
     fn show_page(&mut self, cx: &mut Context<Self>) {
-        let waits = matches!(self.open, Open::About(None)) && self.governed();
-        if !waits {
-            return;
+        let has_none = matches!(&self.open, Open::About(about) if about.page.is_none());
+        let is_governed_since = has_none && self.governed();
+        if is_governed_since {
+            self.open_about(true, cx);
         }
+    }
+
+    fn page(&self, cx: &mut Context<Self>) -> Entity<PolicyPage> {
         let shows = page::Shows::Governing {
             program: self.item.program.clone(),
             key: self.item.key.clone(),
         };
-        self.open = Open::About(Some(PolicyPage::open(shows, cx)));
-        cx.notify();
+        let page = PolicyPage::open(shows, cx);
+        cx.observe(&page, Self::page_moved).detach();
+        page
+    }
+
+    fn page_moved(&mut self, page: Entity<PolicyPage>, cx: &mut Context<Self>) {
+        let Open::About(about) = &mut self.open else {
+            return;
+        };
+        let is_whole_now =
+            about.reads_its_page() && about.page.as_ref() == Some(&page) && page.get().is_whole();
+        if is_whole_now {
+            about.page_is_whole = true;
+            cx.notify();
+        }
     }
 
     fn open_relink(&mut self, cx: &mut Context<Self>) {
@@ -724,8 +784,19 @@ struct Drawn<'a> {
 }
 
 impl Drawn<'_> {
-    fn about(&self, page: Option<&Entity<PolicyPage>>) -> AnyElement {
+    fn about(&self) -> AnyElement {
         let (id, ladder, theme) = (self.id, self.ladder, self.theme);
+        let about = match &self.shown.open {
+            Open::About(about) => Some(about),
+            Open::Nothing | Open::Relink | Open::Transfer(_) => None,
+        };
+        let reads_its_page = about.is_some_and(About::reads_its_page);
+        let page = about.filter(|_| !reads_its_page);
+        let page = page.and_then(|about| about.page.as_ref());
+        let told = match reads_its_page {
+            true => vec![READING.to_owned()],
+            false => self.shown.told(),
+        };
         let body = match (page, self.shown.standing.failed()) {
             (Some(page), _) => {
                 let sheet = self.editing.clone();
@@ -744,13 +815,11 @@ impl Drawn<'_> {
                 .gap(design::space::XXS)
                 .px(design::space::BLOCK)
                 .py(design::space::LG)
-                .children(
-                    (self.shown.told().into_iter())
-                        .map(|line| note(line, theme.foreground, ladder)),
-                )
+                .children((told.into_iter()).map(|line| note(line, theme.foreground, ladder)))
                 .into_any_element(),
         };
-        let owner = self.shown.owns().then(|| {
+        let changes_it = self.shown.owns() && !reads_its_page;
+        let owner = changes_it.then(|| {
             let relink = design::sheet_row(
                 format!("{id}/relink"),
                 "Change policy…",

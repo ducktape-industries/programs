@@ -8,7 +8,7 @@ use view::Image;
 use view::accounts::Names;
 use view::design::{byte_size, date, grouped, plural};
 
-use crate::state::{NoHome, Note, Opened, PREVIEW, Place, name_of};
+use crate::state::{NoHome, Note, Opened, PREVIEW, Place, Seen, name_of};
 use crate::write::{ListChoice, Naming, Write};
 use view::file_preview::Preview;
 
@@ -18,6 +18,7 @@ pub const ZOOM_OUT: &str = "Zoom out";
 pub const FIT_WIDTH: &str = "Fit width";
 pub const DELETE: &str = "Delete";
 pub const DELETING: &str = "Deleting";
+pub const SLIDE_TO_DELETE: &str = "Slide to delete";
 pub const TITLE: &str = "Files";
 pub const PLACES: &str = "Places";
 pub const HOME: &str = "Home";
@@ -252,11 +253,14 @@ pub fn kind(node: &NodeRow, preview: Preview) -> &'static str {
 
 /// What a folder's entry holds, in a word, by its name: a listing
 /// carries no bytes.
-pub fn entry_kind(entry: &EntryRow) -> &'static str {
-    kind(
-        &entry.node,
-        view::file_preview::of_name(name_of(&entry.path)),
-    )
+pub fn entry_kind(entry: &EntryRow, seen: Seen) -> &'static str {
+    match seen {
+        Seen::Sealed => SEALED,
+        Seen::InTheOpen | Seen::BelowASeal => kind(
+            &entry.node,
+            view::file_preview::of_name(name_of(&entry.path)),
+        ),
+    }
 }
 
 pub fn picture(file: &Opened) -> Result<&Arc<Image>, String> {
@@ -441,6 +445,11 @@ pub const STAYS_LOCKED: &str =
 pub const BOTH_OPEN: &str =
     "Both folders open now, each with its own files. Nothing moves between them by itself.";
 pub const BESIDE_UNSEEN: &str = "The new folder is not there yet";
+pub const SETTINGS_FOLDER: &str = "An app keeps your settings here";
+pub const SETTINGS_FOLDER_CAPTION: &str = "They are sealed for your own devices, and the app reads them by itself. There is nothing here to open.";
+pub const ANOTHERS_FOLDER: &str = "Sealed for someone's own devices";
+pub const ANOTHERS_FOLDER_CAPTION: &str =
+    "Only the person who keeps this folder can open what is in it.";
 pub const SEALED_WAITING: &str = "Waiting for a reader to add this device";
 pub const SEALED_WAITING_CAPTION: &str =
     "Once another reader's device opens this folder, it adds yours.";
@@ -532,16 +541,17 @@ pub fn search_layout(layout: &files_contract::Layout) -> &'static str {
     }
 }
 
-pub fn shown_caption(node: &NodeRow, sealed: bool) -> String {
-    match (node, sealed) {
-        (NodeRow::Dir { .. }, true) => SEALED_FOLDER_ENTRY.into(),
+pub fn shown_caption(node: &NodeRow, seen: Seen) -> String {
+    match (node, seen) {
+        (NodeRow::Dir { .. }, Seen::Sealed) => SEALED.into(),
+        (NodeRow::Dir { .. }, Seen::BelowASeal) => SEALED_FOLDER_ENTRY.into(),
         (node, _) => entry_caption(node),
     }
 }
 
-pub fn shown_size(node: &NodeRow, sealed: bool) -> String {
-    match (node, sealed) {
-        (NodeRow::Dir { .. }, true) => "—".into(),
+pub fn shown_size(node: &NodeRow, seen: Seen) -> String {
+    match (node, seen) {
+        (NodeRow::Dir { .. }, Seen::Sealed | Seen::BelowASeal) => "—".into(),
         (node, _) => entry_size(node),
     }
 }

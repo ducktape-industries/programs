@@ -25,7 +25,7 @@ use view::{Ended, Whose};
 use crate::again::Began;
 use crate::sealing::Device;
 use crate::standing::{self, Names};
-use crate::state::{Note, Route, Sheet, child_of, parent_of};
+use crate::state::{Note, Route, Seen, Sheet, child_of, parent_of};
 use crate::upload::{self, Upload};
 use crate::{Files, words};
 
@@ -605,7 +605,8 @@ impl Files {
         let Some(entry) = self.entry_at(path) else {
             return Vec::new();
         };
-        match self.reader.writes(&listed.children()) && !self.is_root(path) {
+        let stays = self.is_root(path) || listed.seen(entry) == Seen::Sealed;
+        match self.reader.writes(&listed.children()) && !stays {
             true => moved(path, matches!(entry.node, NodeRow::Dir { .. })),
             false => Vec::new(),
         }
@@ -738,20 +739,23 @@ impl Files {
         if let Change::Move { to, .. } = change {
             self.stands_on(to);
         }
-        match (self.page().clone(), change) {
-            (Route::File(shown), Change::Move { from, to }) if shown == *from => {
-                self.pages.replace(Route::File(to.clone()))
+        let mut pages = self.pages.clone();
+        match (self.pages.top(), change) {
+            (Route::File(shown), Change::Move { from, to }) if shown == from => {
+                pages.replace(Route::File(to.clone()))
             }
-            (Route::Folder(shown), Change::Move { from, to }) if shown == *from => {
-                self.pages.replace(Route::Folder(to.clone()))
+            (Route::Folder(shown), Change::Move { from, to }) if shown == from => {
+                pages.replace(Route::Folder(to.clone()))
             }
             (Route::File(shown) | Route::Folder(shown), Change::Remove { path })
-                if shown == *path =>
+                if shown == path =>
             {
-                self.pages.pop();
+                pages.pop();
             }
-            _ => {}
+            _ => return,
         }
+        self.note = None;
+        self.leaves_for(pages, false);
     }
 }
 

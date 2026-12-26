@@ -259,7 +259,7 @@ fn node_invite(
                 .children(refused.map(|why| {
                     design::alerted(secondary("settings/invite/copied", why, theme))
                         .text_color(theme.danger)
-                        .motion(view::design::appears())
+                        .motion(view::design::arrives())
                 }))
                 .into_any_element()
         }
@@ -447,7 +447,7 @@ fn made_invite(
         .children(refused.map(|why| {
             design::alerted(secondary("settings/device-invite/copied", why, theme))
                 .text_color(theme.danger)
-                .motion(view::design::appears())
+                .motion(view::design::arrives())
         }))
 }
 

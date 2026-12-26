@@ -122,6 +122,13 @@ impl Failed {
     }
 }
 
+/// A start a person asked for: for the next pass to do, or done and its folder not yet held.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Starting {
+    Asked(Start),
+    Founding,
+}
+
 /// All a view asks of its settings beside their values.
 #[derive(PartialEq)]
 struct Tells {
@@ -172,6 +179,7 @@ struct Passed {
 pub trait Sharing: View {
     fn shared(&mut self) -> &mut Shared;
     fn shared_changed(&mut self, keys: Vec<String>, cx: &mut Context<Self>);
+    fn shared_started(&mut self, _ended: Result<(), Error>, _cx: &mut Context<Self>) {}
     fn shared_held(&mut self, _held: bool, _cx: &mut Context<Self>) {}
     fn shared_loaded(&mut self, _cx: &mut Context<Self>) {}
     fn shared_settled(&mut self, _cx: &mut Context<Self>) {}
@@ -193,7 +201,7 @@ pub struct Shared {
     lost: bool,
     failed: Option<Failed>,
     has_others: bool,
-    starting: Option<Start>,
+    starting: Option<Starting>,
     started_again: bool,
     seen: Option<State>,
     keys: Option<Rc<Keys>>,
@@ -315,14 +323,45 @@ impl Shared {
         .detach();
     }
 
-    pub fn start_again<V: Sharing>(view: &mut V, start: Start, cx: &mut Context<V>) {
+    pub fn start_again<V: Sharing>(view: &mut V, start: Start, cx: &mut Context<V>) -> bool {
         let shared = view.shared();
-        if !shared.lost || shared.starting() {
-            return;
+        let starts = shared.lost && !shared.starting();
+        if starts {
+            shared.starting = Some(Starting::Asked(start));
+            Self::kick(view, cx);
+            cx.notify();
         }
-        shared.starting = Some(start);
-        Self::kick(view, cx);
-        cx.notify();
+        starts
+    }
+
+    fn start_ended(
+        &mut self,
+        asked: Option<Start>,
+        passed: &Result<Passed, Error>,
+    ) -> Option<Result<(), Error>> {
+        let is_founding = self.starting == Some(Starting::Founding);
+        let is_another_pass = asked.is_none() && !is_founding;
+        if is_another_pass {
+            return None;
+        }
+        let ended = match passed {
+            Ok(Passed {
+                followed: Ok(followed),
+                ..
+            }) => {
+                let founds = |followed: &Followed| followed.watched == Watched::Folder;
+                (!followed.as_ref().is_some_and(founds)).then_some(Ok(()))
+            }
+            Ok(Passed {
+                followed: Err(why), ..
+            })
+            | Err(why) => {
+                let is_asked_again = is_founding && view::host::unanswered(why);
+                (!is_asked_again).then(|| Err(why.clone()))
+            }
+        };
+        self.starting = ended.is_none().then_some(Starting::Founding);
+        ended
     }
 
     fn queued(&self, key: &str) -> Option<&Value> {
@@ -523,7 +562,10 @@ impl Shared {
         shared.again = false;
         let opening = shared.opening;
         let first = !shared.exchanged;
-        let start = shared.starting;
+        let start = match shared.starting {
+            Some(Starting::Asked(start)) => Some(start),
+            Some(Starting::Founding) | None => None,
+        };
         let keys = shared.keys.clone();
         let from = shared.goes_on_from.clone();
         let work = pass(
@@ -559,9 +601,7 @@ impl Shared {
         let told = shared.tells();
         let mut has_changed = false;
         shared.passing = false;
-        if start.is_some() {
-            shared.starting = None;
-        }
+        let start_ended = shared.start_ended(start, &passed);
         let failed = match &passed {
             Ok(passed) => passed.followed.as_ref().err().map(|why| (why, true)),
             Err(why) => Some((why, false)),
@@ -577,6 +617,9 @@ impl Shared {
                     shared.failed = failed;
                 }
             }
+        }
+        if let Some(ended) = start_ended {
+            view.shared_started(ended, cx);
         }
         let shared = view.shared();
         match passed {

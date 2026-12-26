@@ -366,6 +366,9 @@ impl Program for Files {
                 ))
             }
             Query::Sealed { path } => Ok(Reply::Sealed(crate::sealed::state(ctx, &path)?)),
+            Query::SealedTo { paths } => {
+                Ok(Reply::SealedTo(crate::sealed::sealed_to(ctx, &paths)?))
+            }
             Query::FolderCommits { path, from, limit } => {
                 let folder = crate::sealed::folder_of(&path)?;
                 let commits = crate::sealed::commits(

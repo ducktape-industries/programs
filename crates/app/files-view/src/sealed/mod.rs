@@ -6,7 +6,7 @@ pub(crate) use access::{Personal, Protection, Ready};
 #[cfg(test)]
 pub(crate) use files_sealed::NAME;
 pub(crate) use files_sealed::{
-    Named, Source, beside, close, commit, crypt, index, inside, over, seal, sealed_by, state,
+    Named, Over, Source, beside, close, commit, crypt, index, inside, over, seal, sealed_by, state,
     waiting,
 };
 pub(crate) use mls_view::{enroll, enrolled, offer_key_packages, ready};

@@ -1,6 +1,6 @@
 //! What protects a path, found before any name below a seal is sent: the folder the account keeps now
-//! and those set aside before it by their rows, a group's folder asked from the top down, from `clear`,
-//! the part of the path known to lie in the open. Only a group uses a published MLS member.
+//! and those set aside before it by their rows, any other asked from the top down, from `clear`, the
+//! part of the path known to lie in the open. Only a group uses a published MLS member.
 use std::rc::Rc;
 
 use files_contract::delivery::State;
@@ -11,7 +11,7 @@ use files_sealed::settings::{Earlier, Seat, before, hold_earlier};
 use futures::lock::Mutex;
 use view::prelude::*;
 
-use super::{Held, Writing};
+use super::{Held, Over, Writing};
 use crate::sealing::{Device, Stands};
 use crate::state::ROOT;
 use crate::words;
@@ -27,6 +27,7 @@ pub(crate) enum Protection {
     Group(Box<SealedState>),
     Personal(State),
     Earlier(State, Option<String>),
+    Account(String, Stands),
 }
 
 pub(crate) enum Ready<'a> {
@@ -61,15 +62,24 @@ impl Protection {
                 return Ok(Some(Self::Earlier(state, newer)));
             }
         }
-        Ok(super::over(host, path, clear)
-            .await?
-            .map(|state| Self::Group(Box::new(state))))
+        match super::over(host, path, clear).await? {
+            None => Ok(None),
+            Some(Over::Group(state)) => Ok(Some(Self::Group(state))),
+            Some(Over::Account { folder, account }) => {
+                let stands = match reader == Some(account) {
+                    true => Stands::Settings,
+                    false => Stands::Anothers,
+                };
+                Ok(Some(Self::Account(folder, stands)))
+            }
+        }
     }
 
     pub(crate) fn folder(&self) -> &str {
         match self {
             Self::Group(state) => &state.folder,
             Self::Personal(state) | Self::Earlier(state, _) => &state.folder,
+            Self::Account(folder, _) => folder,
         }
     }
 
@@ -83,7 +93,7 @@ impl Protection {
                 let path = state.folder.clone();
                 host.query(files_contract::ask::FolderBeside { path }).await
             }
-            Self::Personal(_) => Ok(None),
+            Self::Personal(_) | Self::Account(..) => Ok(None),
             Self::Earlier(_, newer) => Ok(newer.clone()),
         }
     }
@@ -101,9 +111,11 @@ impl Protection {
             return Ok(Ready::Closed(match self {
                 Self::Group(_) => Stands::Unpublished,
                 Self::Personal(_) | Self::Earlier(..) => Stands::FolderKey,
+                Self::Account(_, stands) => stands.clone(),
             }));
         };
         match self {
+            Self::Account(_, stands) => Ok(Ready::Closed(stands.clone())),
             Self::Group(state) => {
                 let held = super::ready(host, &device.slot, device.me).await?;
                 Ok(Ready::Group(state, device, held))

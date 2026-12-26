@@ -57,7 +57,7 @@ pub(crate) fn list(
         let line = design::quiet(words::LINK_COPIED, theme)
             .px(design::space::BLOCK)
             .py(design::space::SM);
-        design::done_line(words::LINK_COPIED, times, line)
+        design::done_line(words::LINK_COPIED, times, line, theme)
     });
     let refused = refused.map(IntoElement::into_any_element);
     let refused = refused.or(copied.map(IntoElement::into_any_element));
@@ -156,8 +156,10 @@ fn saved_row(
     let placed = cx.listener(|desk, bounds: &Bounds<Pixels>, window, cx| {
         desk.place_saved_menu(*bounds, window, cx)
     });
-    let waits = (desk.saved_menu.as_ref())
-        .is_some_and(|menu| menu.at.is_none() && menu.room == room && menu.seq == seq);
+    let menu_over_it =
+        (desk.saved_menu.as_ref()).filter(|menu| menu.room == room && menu.seq == seq);
+    let waits = menu_over_it.is_some_and(|menu| menu.at.is_none());
+    let is_under_its_menu = menu_over_it.is_some();
     let ago = design::ago(chat.block_time.unwrap_or_default(), saved.saved_at);
     let taken = room.clone();
     let unsave = cx.listener(move |desk, _: &ClickEvent, _, cx| {
@@ -251,6 +253,7 @@ fn saved_row(
             false => theme.background,
         })
         .hover(move |style| style.bg(theme_copy.surface_raised))
+        .map(|row| design::under_its_menu(row, is_under_its_menu, theme.surface_raised))
         .aria_label(heard)
         .aria_selected(active)
         .on_mouse_down(MouseButton::Right, menu)

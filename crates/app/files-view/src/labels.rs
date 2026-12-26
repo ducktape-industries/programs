@@ -7,7 +7,7 @@ use crate::Files;
 impl Files {
     pub(crate) fn settle_labels(&mut self, cx: &mut Context<Self>) {
         let links = self
-            .file
+            .file_shown()
             .ready()
             .filter(|file| file.sealed.is_none())
             .and_then(|file| file.doc.as_ref())

@@ -63,10 +63,13 @@ impl Files {
     }
 
     pub(crate) fn settle_keys(&mut self, window: &mut Window) {
+        if self.left.is_some() {
+            return;
+        }
         if !std::mem::take(&mut self.keys.wanted) {
             return;
         }
-        let draws_its_list = self.folder.failed().is_none();
+        let draws_its_list = self.folder_shown().failed().is_none();
         if draws_its_list & matches!(self.page(), Route::Folder(_)) {
             window.focus(ENTRIES);
         }

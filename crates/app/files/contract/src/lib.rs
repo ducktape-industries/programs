@@ -220,6 +220,15 @@ pub struct SealedState {
     pub behind: Option<String>,
 }
 
+/// Who opens a sealed folder: the readers of a group, or one account on its own devices.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+#[borsh(use_discriminant = true)]
+#[repr(u8)]
+pub enum SealedTo {
+    Group,
+    Account(AccountNumber),
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub enum Change {
     Put {
@@ -648,6 +657,9 @@ pub enum Query {
     #[ask(Reply::Paths(PageRows<String>))]
     #[tool_query(description = "The paths beneath path that keep a guard of their own, in path order, a page at a time: each one's own policy decides who writes it, so whoever is let in or taken off at path is neither there (GuardKey asked of one names it and its key). One in a sealed folder the reader may not read is left out, so a page may hold few and still go on.", example = examples::guarded_beneath)]
     GuardedBeneath { path: String, page: PageRequest },
+    #[ask(Reply::SealedTo(Vec<Option<Open<SealedTo>>>))]
+    #[tool_query(description = "To whom the folder sealed right at each of paths is sealed, in the order asked: a group, whose seal Sealed answers, or one account's own devices, whose folder PersonalFolder answers. null where no folder is sealed at that very path, one below a sealed folder too. It says of a listing's rows which of them are sealed, and which of Sealed and PersonalFolder to ask of a path. Below a sealed folder names are not sent in the clear, so whoever looks for the seal over a path asks each folder over it from the top down, one at a time.", example = examples::sealed_to)]
+    SealedTo { paths: Vec<String> },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -718,6 +730,7 @@ pub enum Reply {
     GuardKey(Option<GuardKey>),
     LinkEnds(::store::ends::Endings),
     Paths(PageRows<String>),
+    SealedTo(Vec<Option<Open<SealedTo>>>),
 }
 
 /// files as its callers speak to it.

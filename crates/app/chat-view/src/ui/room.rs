@@ -249,7 +249,7 @@ fn quiet(
 ) -> AnyElement {
     div()
         .id(id)
-        .motion(view::design::appears())
+        .motion(view::design::arrives())
         .mx(design::space::MD)
         .my(design::space::SM)
         .px(design::space::SM)

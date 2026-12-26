@@ -304,7 +304,9 @@ it (`personal-of/` holds the own folder, `program-personal-of/` the others). `Pe
 the seal at or above a path. Each program's view holds its own folder's key through files-sealed's
 `settings` (founding, asking, handing over and rotating); the app carries only generic methods.
 The group query `Sealed` refuses a personal folder rather than telling an old reader that a
-clear write is safe. The same path and envelope checks apply to both kinds of seal.
+clear write is safe. `SealedTo { paths }` says which kind is sealed right at each path, a group's or
+an account's, so a listing marks its sealed rows and a reader knows which of the two queries to
+ask. The same path and envelope checks apply to both kinds of seal.
 
 After a device is registered, `RequestFolderKey` records its receiving key and type separately
 from the signing key. `FolderRequest` reads one request; `FolderRequests` pages through pending

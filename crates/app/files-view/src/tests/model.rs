@@ -35,6 +35,7 @@ fn folder(path: &str, guard: Option<Guard>) -> Folder {
         goes_on: false,
         guard,
         sealed: None,
+        sealed_folders_in_it: Default::default(),
     }
 }
 

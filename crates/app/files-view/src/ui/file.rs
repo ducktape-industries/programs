@@ -26,7 +26,7 @@ pub(super) fn file(view: &Files, path: &str, cx: Cx, k: &Kit) -> AnyElement {
 pub(super) fn detail(view: &Files, path: &str, cx: Cx, k: &Kit) -> AnyElement {
     let page = div().id("files-file-detail").flex().flex_col();
     let Some(file) = view.file_at(path) else {
-        let waiting = match view.file.failed() {
+        let waiting = match view.file_shown().failed() {
             Some(refusal) => refused("files-file", refusal, cx, k),
             None => reading("files-file-reading", words::READING_FILE, k),
         };
@@ -44,7 +44,7 @@ pub(super) fn detail(view: &Files, path: &str, cx: Cx, k: &Kit) -> AnyElement {
             ))
             .into_any_element();
     };
-    let refusal = view.file.refused();
+    let refusal = view.file_shown().refused();
     let again = refusal.map(|why| refused("files-file", why, cx, k));
     let under = format!(
         "{} · {}",

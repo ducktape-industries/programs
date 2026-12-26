@@ -727,7 +727,7 @@ pub fn preview(bytes: &[u8]) -> String {
 // names the manager.
 pub fn badge(
     kind: &identity_contract::Kind,
-    name_of: impl FnOnce(identity_contract::AccountNumber) -> String,
+    name_of: impl FnOnce(identity_contract::AccountNumber) -> Option<String>,
 ) -> Option<String> {
     use identity_contract::{Category, Kind};
     match kind {
@@ -736,12 +736,12 @@ pub fn badge(
             manager,
             category: Category::Agent,
             ..
-        } => Some(format!("Agent · managed by {}", name_of(*manager))),
+        } => Some(managed("Agent", name_of(*manager))),
         Kind::Program {
             manager,
             category: Category::Resource,
             ..
-        } => Some(format!("Resource · managed by {}", name_of(*manager))),
+        } => Some(managed("Resource", name_of(*manager))),
         Kind::Program {
             category: Category::Other(_),
             ..
@@ -772,14 +772,21 @@ pub fn runs(kind: &identity_contract::Kind) -> Option<String> {
     }
 }
 
+fn managed(what: &str, manager_once_read: Option<String>) -> String {
+    match manager_once_read {
+        Some(manager) => format!("{what} · managed by {manager}"),
+        None => what.to_owned(),
+    }
+}
+
 pub fn runner_badge(
     kind: &identity_contract::Kind,
-    name_of: impl FnOnce(identity_contract::AccountNumber) -> String,
+    name_of: impl FnOnce(identity_contract::AccountNumber) -> Option<String>,
 ) -> Option<String> {
     use identity_contract::Kind;
     match (runs(kind), kind) {
         (Some(runs), Kind::Program { manager, .. }) => {
-            Some(format!("Agent · {runs} · managed by {}", name_of(*manager)))
+            Some(managed(&format!("Agent · {runs}"), name_of(*manager)))
         }
         _ => badge(kind, name_of),
     }
@@ -819,10 +826,7 @@ pub fn kind(
     kind: &identity_contract::Kind,
     name_of: impl FnOnce(identity_contract::AccountNumber) -> Option<String>,
 ) -> String {
-    let what = runner_badge(kind, |manager| {
-        name_of(manager).unwrap_or_else(|| format!("#{manager}"))
-    })
-    .unwrap_or_else(|| "User".into());
+    let what = runner_badge(kind, name_of).unwrap_or_else(|| "User".into());
     match note(kind) {
         Some(note) => format!("{what} · {note}"),
         None => what,
@@ -889,7 +893,7 @@ mod tests {
             standing,
             script: None,
         };
-        let named = |number: u64| format!("#{number}");
+        let named = |number: u64| Some(format!("#{number}"));
         let active = agent(Standing::Active);
         assert_eq!(
             badge(&active, named).as_deref(),
@@ -928,7 +932,12 @@ mod tests {
             calls: "ducktape-industries/harness".into(),
             config: "/home/maya/agents/scout.md".into(),
         }));
-        let named = |number: u64| format!("#{number}");
+        let named = |number: u64| Some(format!("#{number}"));
+        assert_eq!(
+            kind(&harness, |_| None),
+            "Agent · harness",
+            "a manager not read yet is not named by a number first"
+        );
         assert_eq!(runs(&harness).as_deref(), Some("harness"));
         assert_eq!(runs(&agent(None)).as_deref(), Some("external"));
         assert_eq!(runs(&Kind::User), None);

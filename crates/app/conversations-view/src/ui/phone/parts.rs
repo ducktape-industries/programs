@@ -229,7 +229,7 @@ fn copied(chat: &Conversation, cx: &App, theme: &Theme, ladder: &Ladder) -> Opti
         theme,
         ladder,
     );
-    Some(design::done_line(chat.copied.clone(), times, line).into_any_element())
+    Some(design::done_line(chat.copied.clone(), times, line, theme).into_any_element())
 }
 
 pub(super) fn gate_strip(

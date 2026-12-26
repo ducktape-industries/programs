@@ -9,6 +9,7 @@ use ::program::{
     AccountNumber, BlobId, Error, ExecCtx, Principal, ProgramId, QueryCtx, Range, invalid,
     not_found, unauthorized, unexpected_reply, wrong_state,
 };
+use abi::open::Open;
 use ownership_contract::{GroupId, PolicyId, Writers};
 use store::PageRequest;
 
@@ -16,7 +17,7 @@ use crate::commit::ReadBy;
 use crate::objects::{At, Folders};
 use crate::paths::{change_path, join};
 use crate::state::{BESIDE, CHAIN, GUARDED, HEAD, PERSONAL, SEALED};
-use crate::{Change, Layout, Node, SealedFolder, SealedState};
+use crate::{Change, Layout, Node, SealedFolder, SealedState, SealedTo};
 
 use mls_groups::{Admits, Asked};
 pub(crate) use mls_groups::{commits, generation, key_packages, publish_key_packages, welcome};
@@ -536,6 +537,20 @@ pub(crate) fn personal_state(
         Some((folder, Seal::Personal(key))) => personal::state(ctx, folder, key).map(Some),
         Some((_, Seal::Mls(_))) | None => Ok(None),
     }
+}
+
+pub(crate) fn sealed_to(
+    ctx: &QueryCtx,
+    paths: &[String],
+) -> Result<Vec<Option<Open<SealedTo>>>, Error> {
+    let to = |path: &String| {
+        let sealed = at(ctx, &folder_of(path)?)?;
+        Ok(sealed.map(|sealed| match sealed {
+            Seal::Mls(_) => SealedTo::Group.into(),
+            Seal::Personal(folder) => SealedTo::Account(folder.account).into(),
+        }))
+    };
+    paths.iter().map(to).collect()
 }
 
 pub(crate) fn state(ctx: &QueryCtx, path: &str) -> Result<Option<SealedState>, Error> {

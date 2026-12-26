@@ -86,6 +86,10 @@ pub(super) fn opens(row: Stateful<Div>, on: On, view: &Files, cx: Cx) -> Statefu
         .on_key_down(keys)
 }
 
+fn is_over(view: &Files, on: &On) -> bool {
+    matches!(&view.sheet, Some(Sheet::Menu(menu)) if menu.on == *on)
+}
+
 fn waits(view: &Files, on: &On) -> bool {
     matches!(
         &view.sheet,
@@ -108,8 +112,11 @@ fn offers(row: Stateful<Div>, on: On, view: &Files, cx: Cx) -> Stateful<Div> {
     let show = cx.listener(move |view: &mut Files, _: &(), window, cx| {
         view.open_menu(asked.clone(), None, window, cx)
     });
-    let is_waiting = waits(view, &on) && matches!(on, On::Entry(_) | On::Place { .. });
-    pointed(row, on, cx)
+    let is_a_row = matches!(on, On::Entry(_) | On::Place { .. });
+    let is_open = is_a_row && is_over(view, &on);
+    let is_waiting = is_a_row && waits(view, &on);
+    let ground = cx.global::<Theme>().surface;
+    pointed(design::under_its_menu(row, is_open, ground), on, cx)
         .on_a11y_action(Action::ShowContextMenu, move |_, window, app| {
             show(&(), window, app)
         })

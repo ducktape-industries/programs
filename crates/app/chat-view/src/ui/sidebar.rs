@@ -41,7 +41,7 @@ pub fn render(
                     cx,
                 )),
         )
-        .children(link_copied(chat, cx))
+        .children(link_copied(chat, cx, theme))
         .child(match chat.search.query.is_empty() {
             true => rooms(chat, cx, theme, ladder).into_any_element(),
             false => super::room::search_results(chat, cx, theme, ladder).into_any_element(),
@@ -49,15 +49,16 @@ pub fn render(
 }
 
 /// What a room's menu answers with once it copied the room's link: the menu is closed by then.
-fn link_copied(chat: &Chat, cx: &App) -> Option<Stateful<Div>> {
+fn link_copied(chat: &Chat, cx: &App, theme: &Theme) -> Option<Div> {
     let times = chat.answers.of(words::LINK_COPIED, cx)?;
     let line = div()
         .id("chat-sidebar-link-copied")
         .px(design::space::MD)
-        .pb(design::space::SM)
+        .py(design::space::SM)
+        .bg(theme.sidebar)
         .text_size(design::text::SECONDARY)
         .child(words::LINK_COPIED);
-    Some(design::done_line(words::LINK_COPIED, times, line))
+    Some(design::done_line(words::LINK_COPIED, times, line, theme))
 }
 
 /// The message search field, and its clear button once it holds a search.

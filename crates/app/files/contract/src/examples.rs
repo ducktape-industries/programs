@@ -545,6 +545,12 @@ pub fn seal_personal_beside() -> Op {
     }
 }
 
+pub fn sealed_to() -> Query {
+    Query::SealedTo {
+        paths: vec![FOLDER.into(), PRIVATE.into()],
+    }
+}
+
 pub fn folder_beside() -> Query {
     Query::FolderBeside {
         path: FOLDER.into(),

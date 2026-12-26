@@ -1,9 +1,10 @@
 //! Typed reads of `files`, its roots (its entry's params in the programs role), ownership and
 //! identity. A folder and a path are read at the head by the queries that name no snapshot, so a
 //! commit elsewhere moves nothing here; a file is read as its object's blobs, which never change.
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
-use files_contract::{BlobId, EntryRow, PageRequest};
+use files_contract::{BlobId, EntryRow, NodeRow, PageRequest};
 use policy_view::item;
 use view::prelude::*;
 
@@ -37,26 +38,33 @@ pub(crate) async fn folder(
             goes_on: false,
             guard,
             sealed: Some(listed.seal),
+            sealed_folders_in_it: Default::default(),
         });
     }
     let read = futures::try_join!(listed(&host, &path, pages), guard(&host, &path, reader));
-    let ((base, entries, goes_on), guard) = read?;
+    let (listed, guard) = read?;
     Ok(Folder {
         path,
-        base,
-        entries: Arc::new(entries),
+        base: listed.base,
+        entries: Arc::new(listed.entries),
         pages,
-        goes_on,
+        goes_on: listed.goes_on,
         guard,
         sealed: None,
+        sealed_folders_in_it: Arc::new(listed.sealed),
     })
 }
 
-type Listed = (Option<BlobId>, Vec<EntryRow>, bool);
+struct Listed {
+    base: Option<BlobId>,
+    entries: Vec<EntryRow>,
+    sealed: BTreeSet<String>,
+    goes_on: bool,
+}
 
 async fn listed(host: &Host, path: &str, pages: usize) -> Result<Listed, Error> {
     let base = base(host, path).await?;
-    let mut entries = Vec::new();
+    let (mut entries, mut sealed) = (Vec::new(), BTreeSet::new());
     let mut after = None;
     for _ in 0..pages {
         let asked = files_contract::ask::Listing {
@@ -64,13 +72,35 @@ async fn listed(host: &Host, path: &str, pages: usize) -> Result<Listed, Error> 
             page: PageRequest::resume(after, FOLDER_PAGE),
         };
         let page = host.query(asked).await?;
+        sealed.extend(sealed_among(host, &page.items).await?);
         entries.extend(page.items);
         after = page.next;
         if after.is_none() {
             break;
         }
     }
-    Ok((base, entries, after.is_some()))
+    Ok(Listed {
+        base,
+        entries,
+        sealed,
+        goes_on: after.is_some(),
+    })
+}
+
+async fn sealed_among(host: &Host, entries: &[EntryRow]) -> Result<Vec<String>, Error> {
+    let folders = entries
+        .iter()
+        .filter(|entry| matches!(entry.node, NodeRow::Dir { .. }));
+    let paths: Vec<String> = folders.map(|entry| entry.path.clone()).collect();
+    if paths.is_empty() {
+        return Ok(paths);
+    }
+    let asked = files_contract::ask::SealedTo {
+        paths: paths.clone(),
+    };
+    let sealed = host.query(asked).await?;
+    let sealed = paths.into_iter().zip(sealed);
+    Ok(sealed.filter_map(|(path, to)| to.map(|_| path)).collect())
 }
 
 async fn guard(host: &Host, path: &str, reader: Option<u64>) -> Result<Option<Guard>, Error> {

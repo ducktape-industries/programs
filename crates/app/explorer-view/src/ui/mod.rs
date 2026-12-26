@@ -71,7 +71,7 @@ pub fn render(view: &Explorer, cx: Cx) -> AnyElement {
     if let Some(note) = &view.here.note {
         root = root.child(
             heard(div().id("explorer-note"), note)
-                .motion(design::appears())
+                .motion(design::arrives())
                 .px(design::space::BLOCK)
                 .py(design::space::SM)
                 .border_b_1()

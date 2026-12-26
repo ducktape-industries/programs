@@ -9,7 +9,7 @@ use view::design::Pages;
 use view::prelude::*;
 
 use crate::sealing::At;
-use crate::state::{Note, ROOT, Route, Sheet, name_of, parent_of};
+use crate::state::{Left, Note, ROOT, Route, Sheet, name_of, parent_of};
 use crate::{Files, queries};
 
 // What a markdown file at `path` hands a pressed link to, its folder's, and what each leads to.
@@ -74,23 +74,20 @@ impl Files {
     }
 
     fn open_route(&mut self, route: Route, cx: &mut Context<Self>) {
-        let left = self.page().path();
+        let mut pages = self.on_screen().clone();
         match self.page() {
-            Route::File(_) | Route::Snapshot(_) => self.pages.replace(route),
-            Route::Places | Route::Folder(_) | Route::History => self.pages.push(route),
+            Route::File(_) | Route::Snapshot(_) => pages.replace(route),
+            Route::Places | Route::Folder(_) | Route::History => pages.push(route),
         }
-        self.stands_in_the_folder(&left);
-        self.moved(cx);
+        self.goes_to(pages, false, cx);
     }
 
     pub(crate) fn open_from_places(&mut self, route: Route, cx: &mut Context<Self>) {
-        let left = self.page().path();
-        self.pages = Pages::root(Route::Places);
+        let mut pages = Pages::root(Route::Places);
         if route != Route::Places {
-            self.pages.push(route);
+            pages.push(route);
         }
-        self.stands_in_the_folder(&left);
-        self.moved(cx);
+        self.goes_to(pages, false, cx);
     }
 
     pub(crate) fn edited_in_pages(&self) -> Option<String> {
@@ -211,11 +208,9 @@ impl Files {
             cx.notify();
             return;
         }
-        let left = self.page().path();
-        if self.pages.pop().is_some() {
-            self.visits.replaces();
-            self.stands_in_the_folder(&left);
-            self.moved(cx);
+        let mut pages = self.pages.clone();
+        if pages.pop().is_some() {
+            self.goes_to(pages, true, cx);
         }
     }
 
@@ -234,16 +229,59 @@ impl Files {
         cx.notify();
     }
 
-    fn moved(&mut self, cx: &mut Context<Self>) {
+    fn goes_to(&mut self, pages: Pages<Route>, goes_back: bool, cx: &mut Context<Self>) {
         self.opening = None;
-        self.picture.starts_over();
         self.show_sheet(None, cx);
-        self.note = None;
+        self.close_policy_sheet(cx);
+        self.leaves_for(pages, goes_back);
         self.read_page(cx);
         cx.notify();
     }
 
+    pub(crate) fn leaves_for(&mut self, pages: Pages<Route>, goes_back: bool) {
+        let stood = std::mem::replace(&mut self.pages, pages);
+        let (on_screen, folder, file) = match self.left.take() {
+            Some(left) => (left.pages, left.folder, left.file),
+            None => (stood, None, None),
+        };
+        self.left = Some(Left {
+            pages: on_screen,
+            note: self.note.clone(),
+            goes_back,
+            folder,
+            file,
+        });
+    }
+
+    pub(crate) fn arrives(&mut self, cx: &mut Context<Self>) {
+        let Some(left) = self.left.take() else {
+            return;
+        };
+        if left.goes_back {
+            self.visits.replaces();
+        }
+        let was = left.pages.top();
+        self.stands_in_the_folder(&was.path());
+        self.picture.starts_over();
+        self.deleting = Default::default();
+        self.page_scroll.set_offset(Default::default());
+        if was.lists() != self.page().lists() {
+            self.list_scroll.set_offset(Default::default());
+        }
+        if self.note == left.note {
+            self.note = None;
+        }
+        let is_of_what_was_left = matches!(self.sheet, Some(Sheet::Menu(_) | Sheet::Actions));
+        if is_of_what_was_left {
+            self.show_sheet(None, cx);
+        }
+        cx.notify();
+    }
+
     pub(crate) fn settle_showing(&mut self, cx: &mut Context<Self>) {
+        if self.left.is_some() {
+            return;
+        }
         let visit = self.page().visit().into_bytes();
         self.visits.settle(self.pages.depth(), visit, cx);
         let open = self.page().in_the_open(self).path();

@@ -8,6 +8,7 @@ use files::DiffKind;
 use view::methods::{ClipboardWrite, Submit};
 use view::testing::sweep;
 
+use super::desktop::{answers_held_reads, holds_reads, page};
 use super::*;
 use crate::words;
 use view::file_preview::Preview;
@@ -48,6 +49,47 @@ fn a_folder_screen_lists_its_entries_and_back_returns_to_the_places() {
     cx.run_until_parked();
     assert!(cx.has_text(words::PLACES));
     assert!(!cx.has_text("notes.txt"));
+}
+
+#[test]
+fn back_before_the_folder_is_read_leaves_the_page_as_it_is() {
+    let net = seeded();
+    let mut cx = phone(&net);
+    tap(&mut cx, "files/place/home");
+    let stood = cx.texts().join("|");
+    holds_reads(&cx);
+    tap(&mut cx, "files/entry/docs");
+    assert_eq!(cx.texts().join("|"), stood);
+    assert!(
+        cx.find("files-coming").is_some(),
+        "a read that lasts is said"
+    );
+    cx.simulate_back();
+    cx.run_until_parked();
+    assert!(cx.find("files-coming").is_none());
+    answers_held_reads(&mut cx, &net);
+    assert_eq!(cx.texts().join("|"), stood, "the folder let go never shows");
+    assert_eq!(page(&cx).as_deref(), Some("home/dev"));
+}
+
+#[test]
+fn another_row_pressed_before_the_first_is_read_opens_from_the_page_on_the_screen() {
+    let net = seeded();
+    let more = Change::Mkdir {
+        path: "/home/dev/more".into(),
+    };
+    commit(&net, net.me(), "Make room", vec![more]);
+    let mut cx = phone(&net);
+    tap(&mut cx, "files/place/home");
+    holds_reads(&cx);
+    tap(&mut cx, "files/entry/docs");
+    tap(&mut cx, "files/entry/more");
+    answers_held_reads(&mut cx, &net);
+    assert_eq!(page(&cx).as_deref(), Some("home/dev/more"));
+    cx.simulate_back();
+    cx.run_until_parked();
+    assert_eq!(page(&cx).as_deref(), Some("home/dev"));
+    assert!(cx.has_text("notes.txt"), "{:?}", cx.texts());
 }
 
 #[test]

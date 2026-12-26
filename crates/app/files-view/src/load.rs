@@ -12,6 +12,24 @@ use crate::{Files, queries};
 
 const SETTLED: &str = "screens-settled";
 
+fn turns_to<T>(
+    slot: &mut Reread<T>,
+    aside: Option<&mut Option<Reread<T>>>,
+    is_it: impl Fn(&T) -> bool,
+) {
+    let was = slot.set_aside();
+    let Some(aside) = aside else {
+        return;
+    };
+    let comes_back = aside.take_if(|stood| stood.ready().is_some_and(&is_it));
+    match comes_back {
+        Some(stood) => *slot = stood,
+        None => {
+            aside.get_or_insert(was);
+        }
+    }
+}
+
 impl Files {
     pub(crate) fn read_page(&mut self, cx: &mut Context<Self>) {
         self.read(false, cx);
@@ -29,7 +47,7 @@ impl Files {
 
     fn read(&mut self, all: bool, cx: &mut Context<Self>) {
         self.accounts.ask_again();
-        let page = self.page().clone();
+        let page = self.pages.top().clone();
         match page {
             Route::Places | Route::History | Route::Snapshot(_) => {
                 self.folder.rest();
@@ -53,13 +71,22 @@ impl Files {
             Route::File(path) => {
                 let clear = self.clear_to(&path);
                 let folder = parent_of(&path);
-                if all || self.folder_at(folder).is_none() {
+                let is_due = all || !self.has_the_folder(folder);
+                if is_due {
                     self.read_folder(folder.to_owned(), !all, cx);
                 }
                 self.read_file(path, clear, !all, cx);
             }
             Route::Snapshot(id) => self.read_snapshot(id, cx),
         }
+        let is_read = (self.pages.top().lists()).is_none_or(|path| self.has_the_folder(path));
+        if is_read {
+            self.arrives(cx);
+        }
+    }
+
+    fn has_the_folder(&self, path: &str) -> bool {
+        self.folder.ready().is_some_and(|read| read.path == path)
     }
 
     fn read_roots(&mut self, cx: &mut Context<Self>) {
@@ -73,18 +100,21 @@ impl Files {
 
     fn read_folder(&mut self, path: String, moved: bool, cx: &mut Context<Self>) {
         let clear = self.clear_to(&path);
-        let another = match self.folder.ready() {
+        let is_another = match self.folder.ready() {
             Some(shown) => shown.path != path,
-            None => moved,
+            None => moved || self.listed.0 != path,
         };
-        if another {
-            *self.folder = Loadable::Idle;
+        if is_another {
+            let aside = self.left.as_mut().map(|left| &mut left.folder);
+            turns_to(&mut self.folder, aside, |stood| stood.path == path);
         }
         if self.listed.0 != path {
-            self.listed = (path.clone(), 1);
+            let drawn = self.folder.ready().map_or(1, |shown| shown.pages);
+            self.listed = (path.clone(), drawn);
         }
         let pages = self.listed.1;
-        cx.reread_showing(
+        let read = path.clone();
+        cx.reread_showing_then(
             self,
             |view| &mut view.folder,
             |view| {
@@ -94,11 +124,21 @@ impl Files {
                 (slot.is_idle(), drawn, refused)
             },
             |view, reading| {
+                view.out.begins_a_read(&path);
                 let (reader, device) = (view.reader.account, view.device());
                 queries::folder(reading.host(), path, clear, reader, device, pages)
             },
             Self::reread_folder,
+            move |view, cx| view.has_read_the_folder(&read, cx),
         );
+    }
+
+    fn has_read_the_folder(&mut self, path: &str, cx: &mut Context<Self>) {
+        self.has_read(path, cx);
+        let is_gone_to = self.pages.top().lists() == Some(path);
+        if is_gone_to {
+            self.arrives(cx);
+        }
     }
 
     pub(crate) fn more_entries(&mut self, cx: &mut Context<Self>) {
@@ -114,27 +154,28 @@ impl Files {
     }
 
     fn reread_folder(&mut self, cx: &mut Context<Self>) {
-        match self.page().clone() {
-            Route::Folder(path) => self.read_folder(path, false, cx),
-            Route::File(path) => self.read_folder(parent_of(&path).to_owned(), false, cx),
-            Route::Places | Route::History | Route::Snapshot(_) => {}
+        let path = self.pages.top().lists().map(str::to_owned);
+        if let Some(path) = path {
+            self.read_folder(path, false, cx);
         }
     }
 
     fn read_file(&mut self, path: String, clear: String, moved: bool, cx: &mut Context<Self>) {
-        let shown = self.file_at(&path);
-        let kept = shown.and_then(Opened::kept_drawn);
-        let another = match self.file.ready() {
+        let is_another = match self.file.ready() {
             Some(shown) => shown.path != path,
             None => moved,
         };
-        if another {
-            *self.file = Loadable::Idle;
+        if is_another {
+            let aside = self.left.as_mut().map(|left| &mut left.file);
+            turns_to(&mut self.file, aside, |stood| stood.path == path);
         }
-        cx.reread(
+        let kept = self.file.ready().and_then(Opened::kept_drawn);
+        let read = path.clone();
+        cx.reread_then(
             self,
             |view| &mut view.file,
             move |view, reading| {
+                view.out.begins_a_read(&path);
                 let device = view.device();
                 queries::file(
                     reading.host(),
@@ -146,11 +187,19 @@ impl Files {
                 )
             },
             Self::reread_file,
+            move |view, cx| view.has_read(&read, cx),
         );
     }
 
+    fn has_read(&mut self, page: &str, cx: &mut Context<Self>) {
+        let is_over = self.out.ends_with_its_read(page);
+        if is_over {
+            cx.notify();
+        }
+    }
+
     pub(crate) fn reread_file(&mut self, cx: &mut Context<Self>) {
-        if let Route::File(path) = self.page().clone() {
+        if let Route::File(path) = self.pages.top().clone() {
             let clear = self.clear_to(&path);
             self.read_file(path, clear, false, cx);
         }
@@ -224,6 +273,7 @@ impl Files {
         }
         self.chain = session.chain_id;
         self.sit(sits, cx);
+        self.left = None;
         *self.folder = Loadable::Idle;
         *self.file = Loadable::Idle;
         self.reader.account = session.account;
