@@ -425,7 +425,9 @@ A bare link to a message on this network is drawn as the view SDK's link card, a
 is, titled by the name its place's program gives the place (conversations `PlaceLabel`: a page's
 block reads as its first line; followed while the card shows), captioned by the message's author and text as it reads now
 (`Quotes`), and opened, when its words are pressed, at the place's own link where the program gives one (a block opens its
-page at the block).
+page at the block). chat's and conversations' own links say in themselves which message they name. One of any other
+program that ends in a number may name one too, as `task/7/136` does, and only that program can tell, so the view
+asks (`LinkedAt`) and the card stands empty until it hears; one that names no message is that link's own card.
 
 A notice with no subject whose link names a message is a remark, drawn as a quote the way a
 reply quotes in chat: the place's name in a quote strip over the message's own blocks as they

@@ -180,6 +180,7 @@ impl Conversation {
         self.settle_gates(cx);
         self.settle_away(cx);
         let links = self.links_shown();
+        self.settle_messages_linked(&links, cx);
         self.settle_quotes(&links, cx);
         self.follow_working(cx);
         self.settle_story(cx);

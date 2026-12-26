@@ -288,7 +288,9 @@ query. It answers `Quoted` pairs, each with the reference and its message or `No
 missing, deleted or unreadable source. No limit asks for one source; explicit limits and
 opaque cursors traverse the batch. The source set is part of the cursor scope. The caller may
 be anyone; each source read follows the same Reader rules as other message reads, including
-trusted `As` proxies. References never grant access, and quote composition never creates a thread.
+trusted `As` proxies. Who reads a conversation is asked only of one where the message stands, whose access was
+kept as it was posted, so a program may ask for a message of its own resource while it answers a query itself.
+References never grant access, and quote composition never creates a thread.
 
 ## Asking for a few
 
@@ -940,7 +942,13 @@ deduplicated; an omitted limit returns one reference, and `next` resumes the sam
 A missing or unsupported target returns no label. Labels are plain text for the current
 reader, not content to copy into a post. Queries are available to anyone.
 The same reader checks hold as for other message reads: a deleted or unreadable message has no label.
-chat labels its own older `[room, seq]` paths itself (its README, Conversations).
+
+A program whose own links name a message of a resource's conversation, by the message's number after the resource's
+own path, owns that shape: its `link` hook answers it with the `seq`, and it labels the message in these same words
+under the name it gives the resource (`linked_message_label` of the contract crate), so a message reads the same
+from any program's link. chat (`[room, seq]`), task (`[task, seq]`) and forge (`[repo, change, n, seq]`) do. A
+page's link reads a number after the page as a block, so a message of its conversation is named by conversations'
+own link alone.
 
 `LinkPreview { path, lines }` returns `LinkPreview(Option<program::preview::Preview>)`: what a
 reader shows of one link to this program when it previews it, under the same reader checks. A

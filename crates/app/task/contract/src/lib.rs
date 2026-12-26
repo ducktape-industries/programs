@@ -341,7 +341,7 @@ pub enum Query {
     #[tool_query(description = "The river: a page of every task, newest first, each with when it was opened and finished.", example = crate::examples::river)]
     River { page: PageRequest },
     #[ask(Reply::LinkPreviews(::store::labels::Labels))]
-    #[tool_query(description = "Labels of task links, a page at a time: a link [n] reads as task n's title; null for a task that does not exist. An omitted limit returns one reference.", example = crate::examples::link_previews)]
+    #[tool_query(description = "Labels of task links, a page at a time: a link [n] reads as task n's title, and [n, seq] as the message seq of its conversation: that title, its author and its words. Null for a task that does not exist, or a message that is gone or not the reader's to read. An omitted limit returns one reference.", example = crate::examples::link_previews)]
     LinkPreviews(::store::labels::LinkPreviews) = 6,
     #[ask(Reply::Discussable(Option<conversations_contract::Access>))]
     #[tool_query(description = "For conversations: a task's access, open to anyone and closed to posts once it is finished; none where there is no such task. A task kept in a Personal Workspace is open to its keeper alone, and answers none to any reader but its keeper, conversations and the chain.", example = crate::examples::discussable)]
@@ -409,7 +409,7 @@ pub enum Query {
     #[tool_query(description = "How the tasks a reader's links [n] name stand, a page at a time: not started, under way (waiting on what its wait names, or on its owner when a person owns it), done or cancelled, each with when it got there; null for a task that does not exist. An omitted limit returns one reference.", example = crate::examples::link_standings)]
     LinkStandings(::store::standings::LinkStandings),
     #[ask(Reply::Link(Option<conversations_contract::Linked>))]
-    #[tool_query(description = "For conversations: the task a task link's tail, [n], names.", example = crate::examples::linked)]
+    #[tool_query(description = "For conversations: the task a task link's tail names, [n], or [n, seq] for the message seq of its conversation.", example = crate::examples::linked)]
     Link { tail: Vec<String> },
     #[ask(Reply::Waits(PageResponse<(TaskId, Wait)>))]
     #[tool_query(description = "The waits of the tasks given, in their order, a page of tasks at a time, each task's together with the one a reader is shown first: the link each waits on, the account whose own act there ends it, where it stands (waiting, telling the owner, or unwoken) and who marked it when; a task that waits on nothing is left out.", example = crate::examples::waits)]

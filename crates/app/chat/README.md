@@ -40,7 +40,7 @@ deletes their own message with conversations' `Delete`.
 `#name`, or a direct room as the name of the other one in it, and `[room, seq]` as a message of the room, at the top level or in a thread, worded as
 conversations words any message (`message_label`, `message_preview`: room, author, first line,
 whom it mentions by name).
-Chat answers the room itself and reads the message with conversations' `Quotes` through its `As`,
+Chat answers the room itself and reads the message with conversations' `Quotes` through its `As` (`message_at`),
 naming the reader, so a direct room's message answers its peers where conversations' params list
 chat as a proxy, and reads as chat's own account (null) where they do not. A missing, deleted or
 unreadable room or message answers null.

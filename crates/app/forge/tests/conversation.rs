@@ -28,6 +28,42 @@ impl Program for Deaf {
     }
 }
 
+/// conversations where one message was said, the seventh of whatever conversation it is asked for.
+struct Saying;
+
+impl Program for Saying {
+    const NAME: &'static str = conversations::PROGRAM;
+    type Op = conversations::Op;
+    type Query = conversations::Query;
+    type Reply = conversations::Reply;
+
+    fn execute(_ctx: &ExecCtx, _op: conversations::Op) -> Result<(), Error> {
+        Ok(())
+    }
+
+    fn query(_ctx: &QueryCtx, query: conversations::Query) -> Result<conversations::Reply, Error> {
+        let conversations::Query::Quotes { sources, .. } = query else {
+            return Err(program::invalid("only what was said is asked here"));
+        };
+        let said = |seq: u64| {
+            (seq == 7).then(|| conversations::MsgRow {
+                seq,
+                blocks: vec![conversations::Block::paragraph("ship it")],
+                ..conversations::MsgRow::by(Principal::Root)
+            })
+        };
+        let items = sources.into_iter().map(|source| {
+            let row = said(source.1);
+            (source, row)
+        });
+        Ok(conversations::Reply::Quoted(conversations::PageResponse {
+            height: 0,
+            items: items.collect(),
+            next: None,
+        }))
+    }
+}
+
 fn talked() -> MemorySandbox {
     let mut sandbox = founded();
     sandbox.chain.seat::<Talk>(conversations::PROGRAM);
@@ -490,8 +526,40 @@ fn a_change_link_names_the_change_s_conversation() {
         linked.map(|linked| (linked.kind, linked.id, linked.seq))
     };
     let here = change_one().resource;
-    let change = Some((here.kind, here.id, None));
+    let change = Some((here.kind.clone(), here.id.clone(), None));
+    let said = Some((here.kind, here.id, Some(7)));
     assert_eq!(named(&["project", "change", "1"]), change);
+    assert_eq!(named(&["project", "change", "1", "7"]), said);
     assert_eq!(named(&["project", "1"]), change);
     assert_eq!(named(&["project"]), None);
+}
+
+#[test]
+fn a_change_link_with_a_number_after_it_is_called_by_what_was_said_of_the_change() {
+    let mut sandbox = founded();
+    sandbox.chain.seat::<Saying>(conversations::PROGRAM);
+    sandbox.chain.register(conversations::PROGRAM, 904);
+    create(&sandbox, REPO, HashKind::Sha1);
+    opened(&sandbox, Vec::new());
+    let link =
+        |tail: &[&str]| -> Vec<String> { tail.iter().map(|part| part.to_string()).collect() };
+    let asked = Query::LinkPreviews(store::labels::LinkPreviews {
+        paths: vec![
+            link(&["project", "change", "1", "7"]),
+            link(&["project", "change", "1", "8"]),
+            link(&["project", "change", "2", "7"]),
+        ],
+        page: PageRequest::every(),
+    });
+    let Reply::LinkPreviews(labels) = answered(&sandbox, asked) else {
+        panic!("what each link is called")
+    };
+    let labels: Vec<Option<String>> = labels.items.into_iter().map(|(_, label)| label).collect();
+    let [said, unsaid, elsewhere] = labels.as_slice() else {
+        panic!("a label for each link: {labels:?}")
+    };
+    let said = said.as_deref().unwrap_or_default();
+    assert!(said.starts_with("project #1: Feature · "), "{said}");
+    assert!(said.ends_with(": ship it"), "{said}");
+    assert_eq!((unsaid, elsewhere), (&None, &None));
 }

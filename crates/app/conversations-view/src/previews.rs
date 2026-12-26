@@ -109,7 +109,7 @@ impl Conversation {
     /// its way.
     pub(crate) fn card_title<'a>(&'a self, link: &'a str) -> Option<Cow<'a, str>> {
         let title = self.link_title(link);
-        title.filter(|_| !self.room_seal_is_coming())
+        title.filter(|_| !self.room_seal_is_coming() && !self.reads_which_message(link))
     }
 
     pub(crate) fn link_title<'a>(&'a self, link: &'a str) -> Option<Cow<'a, str>> {

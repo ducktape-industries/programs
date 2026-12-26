@@ -401,6 +401,7 @@ impl Talk {
                 path: vec![resource.id],
             })),
             Query::PlaceLabel { at } => Reply::Label(place_label(&at)),
+            Query::LinkedAt { link } => Reply::LinkedAt(cards::linked_at(&link)),
             Query::Quotes { sources, .. } => Reply::Quoted(page(
                 (sources.into_iter())
                     .map(|source| {

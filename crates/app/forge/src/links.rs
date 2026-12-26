@@ -3,7 +3,9 @@
 //! names them by.
 use crate::LineRead;
 #[cfg(test)]
-pub(crate) use forge_contract::{CheckLink, change_link, change_path, check_link};
+pub(crate) use forge_contract::{
+    CheckLink, change_link, change_message_link, change_path, check_link,
+};
 pub(crate) use forge_contract::{line_range, names_a_commit};
 
 /// Lines of a file at a commit: `<repo>/blob/<commit>/<path>/L<first>-L<last>`.
@@ -117,6 +119,24 @@ mod tests {
         assert_eq!(change_link(&change_path("programs", 1524)), programs_1524);
         for not_a_change in ["programs/changes/1524", "programs/change/x", "programs"] {
             assert_eq!(change_link(&tail(not_a_change)), None, "{not_a_change}");
+        }
+    }
+
+    #[test]
+    fn a_number_after_a_changes_path_names_a_message_of_its_conversation() {
+        let said = |link: &str| change_message_link(&tail(link));
+        let in_programs = Some(("programs".to_owned(), 1524, 7));
+        assert_eq!(said("programs/change/1524/7"), in_programs);
+        assert_eq!(
+            said("~21/notes/change/4/7"),
+            Some(("~21/notes".to_owned(), 4, 7))
+        );
+        for no_message in [
+            "programs/change/1524",
+            "programs/1524/7",
+            "programs/change/1524/x",
+        ] {
+            assert_eq!(said(no_message), None, "{no_message}");
         }
     }
 

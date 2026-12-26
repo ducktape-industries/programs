@@ -88,8 +88,9 @@ impl Conversation {
             }
         }
         let embedded = found.embedded.iter();
-        let messages = embedded.filter_map(|link| links::link_target(chain, &self.stored, link));
-        found.messages = messages.filter(|(_, seq)| *seq != 0).collect();
+        found.messages = embedded
+            .filter_map(|link| self.message_linked(link))
+            .collect();
         found
     }
 

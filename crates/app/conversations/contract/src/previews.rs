@@ -1,9 +1,48 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::{AccountNumber, Block, Mark, MsgRow, Principal, Span};
+use crate::{
+    AccountNumber, Block, Mark, MsgRow, PageRequest, Principal, Query, Reply, Resource, Span,
+};
 use ::program::preview::{Preview, PreviewBody, first_lines};
-use ::program::{Error, QueryCtx};
+use ::program::{Error, QueryCtx, unexpected_reply};
 use identity_contract::CallsAccount as _;
+
+/// The message `seq` of a resource's conversation, for a program whose own links name one: read as `reader`, or as
+/// whoever the program itself is asked for. None where it is gone or not theirs to read.
+pub fn message_at(
+    ctx: &QueryCtx,
+    reader: Option<Principal>,
+    resource: Resource,
+    seq: u64,
+) -> Result<Option<MsgRow>, Error> {
+    let quotes = Query::Quotes {
+        sources: vec![(resource, seq)],
+        page: PageRequest::first(1),
+    };
+    let asked = match reader {
+        Some(reader) => Query::As {
+            reader,
+            query: abi::encode(&quotes),
+        },
+        None => quotes,
+    };
+    match ctx.query::<Query, Reply>(crate::PROGRAM, &asked)? {
+        Reply::Quoted(page) => Ok(page.items.into_iter().find_map(|(_, row)| row)),
+        other => Err(unexpected_reply(crate::PROGRAM, "Quoted", &other)),
+    }
+}
+
+/// What a link of a resource's own program to the message `seq` of its conversation is called, where that program
+/// calls the resource `place`: as `message_label` words it from any program's link.
+pub fn linked_message_label(
+    ctx: &QueryCtx,
+    place: &str,
+    resource: Resource,
+    seq: u64,
+) -> Result<Option<String>, Error> {
+    let row = message_at(ctx, None, resource, seq)?;
+    row.map(|row| message_label(ctx, place, &row)).transpose()
+}
 
 pub fn message_label(ctx: &QueryCtx, place: &str, row: &MsgRow) -> Result<String, Error> {
     let author = author_name(ctx, &row.author)?;

@@ -1,8 +1,8 @@
 //! Reader-scoped labels and previews for chat's links: `[room]` names the room, `[room, seq]` a
-//! message in it, read from conversations' `Quotes` as the reader (`As`) and worded as there.
+//! message in it, read from conversations as the reader (`message_at`) and worded as there.
 use ::program::preview::{Preview, PreviewBody};
-use ::program::{Error, QueryCtx, unexpected_reply};
-use conversations_contract::{MsgRow, PageRequest};
+use ::program::{Error, QueryCtx};
+use conversations_contract::MsgRow;
 
 use crate::reader::Reader;
 
@@ -71,27 +71,6 @@ fn room_title(ctx: &QueryCtx, reader: &Reader, room: &str) -> Result<Option<Stri
 }
 
 fn message(ctx: &QueryCtx, reader: &Reader, room: &str, seq: u64) -> Result<Option<MsgRow>, Error> {
-    let quotes = conversations_contract::Query::Quotes {
-        sources: vec![(crate::discussed::resource(room), seq)],
-        page: PageRequest {
-            after: None,
-            limit: Some(1),
-        },
-    };
-    let asked = match reader.account(ctx)? {
-        Some(reader) => conversations_contract::Query::As {
-            reader,
-            query: abi::encode(&quotes),
-        },
-        None => quotes,
-    };
-    let program = conversations_contract::PROGRAM;
-    match ctx
-        .query::<conversations_contract::Query, conversations_contract::Reply>(program, &asked)?
-    {
-        conversations_contract::Reply::Quoted(page) => {
-            Ok(page.items.into_iter().find_map(|(_, row)| row))
-        }
-        other => Err(unexpected_reply(program, "Quoted", &other)),
-    }
+    let source = crate::discussed::resource(room);
+    conversations_contract::message_at(ctx, reader.account(ctx)?, source, seq)
 }

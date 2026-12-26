@@ -1,6 +1,8 @@
 //! task beside the real chat and conversations on one chain: a task opened for a message shows in the
 //! conversation the message was said in, as conversations answers `Linking`, though nobody there
-//! writes the task's link.
+//! writes the task's link, and a task's link with a message's number after it is called by what was said.
+use std::collections::BTreeMap;
+
 use ::program::{Error, ExecCtx, MockChain, MockHost, Origin, Program, QueryCtx};
 
 use crate::tests::crosspond_answers;
@@ -77,8 +79,12 @@ fn asked_in_the_room(chain: &MockChain) -> u64 {
         text: "show the work where it was asked for".into(),
     };
     chain.submit(ada(), conversations::PROGRAM, &post).unwrap();
+    number_of(chain, ASKED)
+}
+
+fn number_of(chain: &MockChain, message_id: &str) -> u64 {
     let asked = conversations::Query::MessageById {
-        message_id: ASKED.into(),
+        message_id: message_id.into(),
     };
     match chain.query(conversations::PROGRAM, &asked).unwrap() {
         conversations::Reply::Message(Some(row)) => row.seq,
@@ -126,4 +132,51 @@ fn a_task_shows_in_the_room_it_was_asked_for_in_though_nobody_writes_its_link_th
         link: "duck://net-725bcad1/@ducktape-industries/task/1104".into(),
     };
     assert_eq!(linking(&chain), [the_task]);
+}
+
+fn labels(chain: &MockChain, paths: Vec<Vec<String>>) -> BTreeMap<Vec<String>, Option<String>> {
+    let asked = Query::LinkPreviews(::store::labels::LinkPreviews {
+        paths,
+        page: PageRequest::every(),
+    });
+    match chain.query(PROGRAM, &asked).unwrap() {
+        Reply::LinkPreviews(page) => page.items.into_iter().collect(),
+        other => panic!("link_previews answers a page of labels: {other:?}"),
+    }
+}
+
+#[test]
+fn a_task_link_with_a_number_after_it_is_called_by_what_was_said_in_the_tasks_conversation() {
+    let chain = chain();
+    for title in ["ship the feed", "nobody spoke here"] {
+        let open = Op::Open {
+            title: title.into(),
+            owner: Some(1),
+            requester: Some(1),
+            now: "opened".into(),
+            links: Vec::new(),
+            brief: String::new(),
+        };
+        chain.submit(ada(), PROGRAM, &open).unwrap();
+    }
+    let post = conversations::Op::PostText {
+        at: conversations::Address::of(resource(1104)),
+        message_id: "which".into(),
+        text: "which **colour**?\n\nred or blue".into(),
+    };
+    chain.submit(ada(), conversations::PROGRAM, &post).unwrap();
+    let said = number_of(&chain, "which");
+    let link = |task: u32, seq: u64| vec![task.to_string(), seq.to_string()];
+    let paths = vec![
+        link(1104, said),
+        link(1104, said + 9),
+        link(1105, 1),
+        link(9, 1),
+    ];
+    let labelled = labels(&chain, paths);
+    let words = "ship the feed · account 1: which colour?";
+    assert_eq!(labelled[&link(1104, said)].as_deref(), Some(words));
+    assert_eq!(labelled[&link(1104, said + 9)], None, "no such message");
+    assert_eq!(labelled[&link(1105, 1)], None, "nothing was said there");
+    assert_eq!(labelled[&link(9, 1)], None, "no such task");
 }

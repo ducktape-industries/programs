@@ -14,6 +14,15 @@ pub(super) fn comment_link(block_id: &str) -> String {
     links::conversation_link(&session().chain_id, &block(block_id), Some(2)).expect("a link")
 }
 
+/// A page's own link to a comment, by the block it stands at and its number there.
+fn pages_link(tail: &[&str]) -> String {
+    ducklink::mint(&session().chain_id, "ducktape-industries/pages", tail).expect("a link")
+}
+
+pub(super) fn linked_at(link: &str) -> Option<(Address, Option<u64>)> {
+    (link == pages_link(&["7", "9", "2"])).then(|| (block("9"), Some(2)))
+}
+
 fn with_a_row_linking(link: &str) -> Talk {
     let talk = Talk::new();
     let linking = MsgRow {
@@ -85,6 +94,21 @@ fn a_comment_link_draws_its_block_over_the_comment_and_opens_the_page_at_the_blo
         assert_eq!(card.title.as_deref(), Some("Ship the comment row"));
         assert_eq!(card.caption.as_deref(), Some("ada: looks right"));
         assert_eq!(card.opens, the_block);
+    });
+}
+
+#[test]
+fn a_message_another_programs_own_link_names_draws_as_its_card_once_that_program_says_so() {
+    let link = pages_link(&["7", "9", "2"]);
+    let (cx, view) = drawn_with_embeds(with_a_row_linking(&link));
+    assert!(cx.has_text("Ship the comment row"), "{:?}", cx.texts());
+    assert!(cx.has_text("ada: looks right"), "{:?}", cx.texts());
+    view.read(|chat| assert!(chat.message_card(&link).is_some()));
+    let names_no_message = pages_link(&["7", "9"]);
+    let (_cx, view) = drawn_with_embeds(with_a_row_linking(&names_no_message));
+    view.read(|chat| {
+        assert!(chat.message_card(&names_no_message).is_none());
+        assert!(!chat.reads_which_message(&names_no_message));
     });
 }
 

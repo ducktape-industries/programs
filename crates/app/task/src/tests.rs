@@ -3503,6 +3503,8 @@ fn a_task_link_names_the_tasks_conversation() {
     };
     let named = Some((TASK.to_owned(), "1104".to_owned(), None));
     assert_eq!(asked(&["1104"]), named);
+    let said = Some((TASK.to_owned(), "1104".to_owned(), Some(7)));
+    assert_eq!(asked(&["1104", "7"]), said, "a message of it");
     assert_eq!(asked(&["1104", "steps"]), None);
     assert_eq!(asked(&["river"]), None);
 }

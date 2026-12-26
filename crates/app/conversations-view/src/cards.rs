@@ -5,7 +5,7 @@ use std::borrow::Cow;
 
 use conversations_contract::MsgRow;
 
-use crate::{Conversation, links};
+use crate::Conversation;
 
 /// What a message link's card shows and where it opens.
 #[derive(Clone, PartialEq)]
@@ -27,8 +27,7 @@ pub(crate) struct Remark<'a> {
 
 impl Conversation {
     pub(crate) fn message_card(&self, link: &str) -> Option<MessageCard> {
-        let chain = &self.session.chain_id;
-        let source = links::link_target(chain, &self.stored, link).filter(|(_, seq)| *seq != 0)?;
+        let source = self.message_linked(link)?;
         let named = self.place_name(&source.0);
         let is_coming = self.room_seal_is_coming()
             || self.reads_place_name(&source.0)
@@ -48,8 +47,7 @@ impl Conversation {
     }
 
     pub(crate) fn remark(&self, link: &str) -> Option<Remark<'_>> {
-        let chain = &self.session.chain_id;
-        let source = links::link_target(chain, &self.stored, link).filter(|(_, seq)| *seq != 0)?;
+        let source = self.message_linked(link)?;
         let named = self.place_name(&source.0);
         let opens = named.and_then(|named| named.link.clone());
         Some(Remark {

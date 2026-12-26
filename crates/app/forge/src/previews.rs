@@ -1,4 +1,5 @@
-//! Forge owns the labels for links to its changes, its commits and the checks on them.
+//! Forge owns the labels for links to its changes, the messages of their conversations, its commits and the
+//! checks on them.
 use ::program::preview::{Preview, PreviewBody};
 use ::program::{Error, QueryCtx};
 
@@ -16,6 +17,16 @@ fn lines_shown(link: &crate::CodeLink) -> String {
     }
 }
 
+fn message_label(ctx: &QueryCtx, repo: String, n: u64, seq: u64) -> Result<Option<String>, Error> {
+    let Some(talk) = crate::conversation::conversation(ctx, &repo, n)? else {
+        return Ok(None);
+    };
+    let Some(called) = crate::conversation::label(ctx, &talk.kind, &talk.id)? else {
+        return Ok(None);
+    };
+    conversations_contract::linked_message_label(ctx, &called.title, talk, seq)
+}
+
 pub(crate) fn label(ctx: &QueryCtx, path: &[String]) -> Result<Option<String>, Error> {
     if let Some(link) = crate::code_link(path) {
         let known = crate::state::REPOS.has(ctx, &link.repo);
@@ -29,6 +40,9 @@ pub(crate) fn label(ctx: &QueryCtx, path: &[String]) -> Result<Option<String>, E
     if let Some((repo, commit)) = crate::commit_link(path) {
         let known = crate::state::REPOS.has(ctx, &repo);
         return Ok(known.then(|| format!("{repo} {}", short(&commit))));
+    }
+    if let Some((repo, n, seq)) = crate::change_message_link(path) {
+        return message_label(ctx, repo, n, seq);
     }
     let Some((repo, n)) = crate::change_link(path) else {
         return Ok(None);

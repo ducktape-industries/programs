@@ -55,14 +55,16 @@ pub(crate) fn hooks() -> Hooks {
 }
 
 pub(crate) fn link(tail: &[String]) -> Option<conversations_contract::Linked> {
-    let [task] = tail else {
-        return None;
+    let (task, seq) = match tail {
+        [task] => (task, None),
+        [task, seq] => (task, Some(seq.parse().ok()?)),
+        _ => return None,
     };
     let task: TaskId = task.parse().ok()?;
     Some(conversations_contract::Linked {
         kind: TASK.to_owned(),
         id: task.to_string(),
-        seq: None,
+        seq,
     })
 }
 

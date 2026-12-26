@@ -1239,6 +1239,8 @@ deduplicated; an omitted limit returns one reference, and `next` resumes the sam
 A missing or unsupported target returns no label. Labels are plain text for the current
 reader, not content to copy into a post. Queries are available to anyone.
 Forge accepts `[repo, number]` and `[repo, "change", number]` change paths and labels the title and current state,
+`[repo, "change", number, seq]` for the message `seq` of the change's conversation (`change_message_link`), labelled by
+its author and words under the change's name (conversations' README, Link previews),
 and the path a check's end is announced at, `[repo, "commit", commit, "check", context…]` (`check_path`, `check_link`),
 labelled by its repository, short commit and context whether or not the check reported yet, so a wait on it reads.
 A code link (`[repo, "blob", commit, path…, "L<a>-L<b>"]`) is labelled by its file's name and its lines.
@@ -1247,8 +1249,8 @@ A code link (`[repo, "blob", commit, path…, "L<a>-L<b>"]`) is labelled by its 
 link_standings contract (`store::standings`): merged or closed, or open and waiting on whoever
 moves next: its checks while it is in its merge line, else the first of its reviewers it still asks for
 a review (the ones `ReviewRequests` lists it for), else its author. `Link { tail }` is the hook by which
-conversations learns the change a change link names, so harness finds the conversations bound to it
-from a link (`StandingAt`).
+conversations learns the change a change link names, and the message where it names one, so harness finds the
+conversations bound to it from a link (`StandingAt`).
 
 `LinkPreview { path, lines }` returns `LinkPreview(Option<program::preview::Preview>)`: what a
 reader shows of one link to this program when it previews it. A code link

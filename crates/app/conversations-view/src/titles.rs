@@ -1,17 +1,20 @@
 //! What a conversation is called, the open one and those the agent posts here were written from:
 //! the title its program gives the resource (conversations `Label`), and what a place a message
-//! link names is called, with its own link (`PlaceLabel`); each stands while it shows here.
+//! link names is called, with its own link (`PlaceLabel`), and which message another program's own link
+//! names (`LinkedAt`); each stands while it shows here.
 use std::collections::BTreeMap;
 
 use conversations_contract::{Address, Resource};
 use view::prelude::*;
 
-use crate::{Conversation, links_shown::LinksShown, words};
+use crate::{Conversation, links, links_shown::LinksShown, words};
 
 #[derive(Default)]
 pub(crate) struct Titles {
     by_resource: BTreeMap<String, Reread<Option<String>>>,
     by_place: BTreeMap<String, Reread<Option<PlaceName>>>,
+    /// The place and number of the message each link names, where the link's program says it names one.
+    by_link: BTreeMap<String, Reread<Option<(String, u64)>>>,
 }
 
 /// What a place is called and the link its resource's program gives it there.
@@ -27,6 +30,7 @@ impl Titles {
     pub(crate) fn rest(&mut self) {
         self.by_resource.values_mut().for_each(Reread::rest);
         self.by_place.values_mut().for_each(Reread::rest);
+        self.by_link.values_mut().for_each(Reread::rest);
     }
 }
 
@@ -81,6 +85,51 @@ impl Conversation {
     pub(crate) fn reads_place_name(&self, place: &str) -> bool {
         let name = self.titles.by_place.get(place);
         name.is_some_and(|name| name.is_idle() || name.is_loading())
+    }
+
+    /// The message `link` names: as chat's and conversations' own links write one, or as the link's program
+    /// says of any other.
+    pub(crate) fn message_linked(&self, link: &str) -> Option<(String, u64)> {
+        let chain = &self.session.chain_id;
+        match links::link_target(chain, &self.stored, link) {
+            Some(target) => Some(target).filter(|(_, seq)| *seq != 0),
+            None => self.titles.by_link.get(link)?.ready()?.clone(),
+        }
+    }
+
+    pub(crate) fn reads_which_message(&self, link: &str) -> bool {
+        let named = self.titles.by_link.get(link);
+        named.is_some_and(|named| named.is_idle() || named.is_loading())
+    }
+
+    /// Asks which message each link names that only its program can tell, a number standing last in it.
+    pub(crate) fn settle_messages_linked(&mut self, links: &LinksShown, cx: &mut Context<Self>) {
+        let chain = self.session.chain_id.clone();
+        for link in &links.embedded {
+            if links::may_name_a_message(&chain, &self.stored, link) {
+                self.follow_message_linked(link, cx);
+            }
+        }
+    }
+
+    fn follow_message_linked(&mut self, link: &str, cx: &mut Context<Self>) {
+        let (key, landed) = (link.to_owned(), link.to_owned());
+        let link = link.to_owned();
+        cx.stand(
+            self,
+            move |chat| chat.titles.by_link.entry(key.clone()).or_default(),
+            conversations_contract::ask::LinkedAt { link },
+            |named| {
+                let (at, seq) = named?;
+                Some((crate::place::of_root_key(&at.root_key()), seq?))
+            },
+            move |chat, cx| {
+                let named = chat.titles.by_link.get(&landed);
+                if let Some(refusal) = named.and_then(|named| named.refused()) {
+                    cx.log_refused("the message a link names", refusal);
+                }
+            },
+        );
     }
 
     pub(crate) fn settle_place_names(&mut self, links: &LinksShown, cx: &mut Context<Self>) {

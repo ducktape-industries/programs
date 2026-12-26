@@ -52,11 +52,14 @@ pub(crate) fn discuss(ctx: &ExecCtx) {
 }
 
 pub(crate) fn link(tail: &[String]) -> Option<conversations_contract::Linked> {
-    let (repo, n) = crate::change_link(tail)?;
+    let (repo, n, seq) = match crate::change_link(tail) {
+        Some((repo, n)) => (repo, n, None),
+        None => crate::change_message_link(tail).map(|(repo, n, seq)| (repo, n, Some(seq)))?,
+    };
     Some(conversations_contract::Linked {
         kind: CHANGE_KIND.to_owned(),
         id: change_id(&repo, n),
-        seq: None,
+        seq,
     })
 }
 

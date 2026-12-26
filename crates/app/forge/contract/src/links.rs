@@ -37,6 +37,18 @@ pub fn change_link(tail: &[String]) -> Option<(String, u64)> {
     Some((repo, number.parse().ok()?))
 }
 
+/// A message of a change's conversation: its number there, last after the change's own path.
+pub fn change_message_link(tail: &[String]) -> Option<(String, u64, u64)> {
+    let (seq, change) = tail.split_last()?;
+    let (repo, rest) = crate::repo_in(change)?;
+    match rest {
+        [kind, number] if kind == crate::CHANGE_KIND => {
+            Some((repo, number.parse().ok()?, seq.parse().ok()?))
+        }
+        _ => None,
+    }
+}
+
 pub fn change_path(repo: &str, n: u64) -> Vec<String> {
     crate::repo_segments(repo)
         .into_iter()

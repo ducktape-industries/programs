@@ -94,7 +94,14 @@ pub(crate) fn shown_of(
 }
 
 pub(crate) fn link_label(ctx: &QueryCtx, path: &[String]) -> Result<Option<String>, Error> {
-    Ok(linked(ctx, path)?.map(|task| task.title))
+    let Some(seq) = crate::discussed::link(path).and_then(|named| named.seq) else {
+        return Ok(linked(ctx, path)?.map(|task| task.title));
+    };
+    let Some(task) = linked(ctx, &path[..1])? else {
+        return Ok(None);
+    };
+    let talk = task_contract::resource(task.id);
+    conversations_contract::linked_message_label(ctx, &task.title, talk, seq)
 }
 
 pub(crate) fn link_standing(ctx: &QueryCtx, path: &[String]) -> Result<Option<Standing>, Error> {

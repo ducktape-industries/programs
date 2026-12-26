@@ -458,12 +458,12 @@ pub(crate) fn quotes(
     keys.sort_by(|a, b| a.0.cmp(&b.0));
     let mut rows = Vec::new();
     for (key, source) in keys.into_iter().take(want.saturating_add(1)) {
-        let row = if reader.may_read(ctx, &source.0)? {
-            stored(ctx, &source)?
-                .map(|row| row.row())
-                .filter(|row| !row.deleted)
-        } else {
-            None
+        let said = stored(ctx, &source)?
+            .map(|row| row.row())
+            .filter(|row| !row.deleted);
+        let row = match said {
+            Some(row) => reader.may_read(ctx, &source.0)?.then_some(row),
+            None => None,
         };
         let row = crate::blocked::shown_row(ctx, reader, row)?;
         rows.push((key, (source, row)));

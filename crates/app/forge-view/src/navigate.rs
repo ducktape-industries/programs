@@ -875,7 +875,10 @@ fn change_of(route: &str) -> Option<(String, u64)> {
     let taken = view::wire::manifest::Taken::of_taken(route, forge_contract::CHANGE_KIND);
     let taken = taken
         .and_then(|taken| forge_contract::change_named(forge_contract::CHANGE_KIND, &taken.id));
-    taken.or_else(|| forge_contract::change_link(&segments))
+    let said_in = || forge_contract::change_message_link(&segments).map(|(repo, n, _)| (repo, n));
+    taken
+        .or_else(|| forge_contract::change_link(&segments))
+        .or_else(said_in)
 }
 
 pub(crate) fn item_of(route: &str) -> String {
@@ -897,6 +900,7 @@ mod taken_routes {
         assert_eq!(super::change_of(&marked), change);
         assert_eq!(super::change_of("app/change/851"), change);
         assert_eq!(super::change_of("app/851"), change);
+        assert_eq!(super::change_of("app/change/851/12"), change);
         assert_eq!(super::change_of("app/src/lib.rs"), None);
     }
 

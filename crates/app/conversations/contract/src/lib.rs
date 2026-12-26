@@ -74,7 +74,8 @@ pub use moved::{Held, Moved};
 pub use names::Name;
 pub use parent::{ACTIVITY, activity_id, parent_activity};
 pub use previews::{
-    author_name, first_line, message_label, message_preview, name_of, naming_mentions, with_names,
+    author_name, first_line, linked_message_label, message_at, message_label, message_preview,
+    name_of, naming_mentions, with_names,
 };
 pub use queries::text_search_after;
 pub use quoted::this_chain;

@@ -634,7 +634,7 @@ pub enum Query {
     #[tool_query(description = "Whether the repository requires independent approval of the source before merging.", example = crate::examples::review_required)]
     ReviewRequired { repo: String },
     #[ask(Reply::LinkPreviews(::store::labels::Labels))]
-    #[tool_query(description = "Plain-text title and state labels for [repo, change number] or [repo, change, change number] link paths, sorted and deduplicated, a page at a time. Missing or unsupported targets have a null label. An omitted limit returns one reference; resume the same paths with next.", example = crate::examples::link_previews)]
+    #[tool_query(description = "Plain-text labels of links, sorted and deduplicated, a page at a time: [repo, change number] and [repo, change, change number] read as the change's title and state, and [repo, change, change number, seq] as the message seq of its conversation: the change's name, the message's author and its words. Missing or unsupported targets have a null label. An omitted limit returns one reference; resume the same paths with next.", example = crate::examples::link_previews)]
     LinkPreviews(::store::labels::LinkPreviews),
     #[ask(Reply::Entries { height: u64, entries: Vec<ObjectEntry> })]
     #[tool_query(description = "For a fetch: how Forge stores each named object, loose (read it as the blob whose id is its oid) or packed (its kind, size, delta base and a slice of its pack entry's bytes). Packed bytes stop at the founded diff bytes, and the answer where one question's reads do, at one object at least: ask for the rest again; first_entry_from resumes the first object's entry at that byte.", example = crate::examples::entries)]
@@ -707,7 +707,7 @@ pub enum Query {
     #[tool_query(description = "How the changes a reader's links [repo, change number] or [repo, change, change number] name stand, a page at a time: merged, closed, or open and waiting on the account whose move it is (the first of its reviewers it still asks for a review, as ReviewRequests lists them, else its author) or on its checks while it is in its merge line, each with when it last moved. Null for any other target. An omitted limit returns one reference.", example = crate::examples::link_standings)]
     LinkStandings(::store::standings::LinkStandings),
     #[ask(Reply::Link(Option<conversations_contract::Linked>))]
-    #[tool_query(description = "For conversations: the change a change link's tail, [repo, number] or [repo, change, number], names.", example = crate::examples::link)]
+    #[tool_query(description = "For conversations: the change a change link's tail names, [repo, number] or [repo, change, number], or [repo, change, number, seq] for the message seq of its conversation.", example = crate::examples::link)]
     Link { tail: Vec<String> },
     #[ask(Reply::MergeLeft { height: u64, left: Option<MergeLeft> })]
     #[tool_query(description = "Why change n last left a merge line without landing, the target it was asked into and the height it left at, kept until it is asked again or its source moves; null otherwise.", example = crate::examples::merge_left)]

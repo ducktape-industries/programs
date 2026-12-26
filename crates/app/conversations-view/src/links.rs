@@ -70,6 +70,24 @@ pub fn link_target(chain: &str, stored: &Stored, url: &str) -> Option<(String, u
     }
 }
 
+/// Whether only a link's own program can say if it names a message: a link of another program on this network
+/// that ends in a number after what it names.
+pub(crate) fn may_name_a_message(chain: &str, stored: &Stored, url: &str) -> bool {
+    let Ok(link) = ducklink::Link::parse(url) else {
+        return false;
+    };
+    let its_own = [conversations_contract::PROGRAM, ::chat_contract::PROGRAM];
+    let reads_here = its_own.contains(&stored.current_program(&link.program));
+    let is_here = chain
+        .parse()
+        .is_ok_and(|here: ducklink::ChainId| here == link.chain);
+    let ends_in_a_number = match link.tail.as_slice() {
+        [_, .., last] => last.parse::<u64>().is_ok(),
+        _ => false,
+    };
+    is_here && !reads_here && ends_in_a_number
+}
+
 fn chat_target(tail: &[&str]) -> Option<(String, u64)> {
     if let Some((at, seq)) =
         conversations_contract::link::of_chat(conversations_contract::link::CHAT_AT, tail)
