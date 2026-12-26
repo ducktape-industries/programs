@@ -37,17 +37,12 @@ pub(crate) async fn since(
     .await
 }
 
-pub(crate) async fn make(
-    host: Host,
-    page: PageId,
-    place: Place,
-    title: String,
-) -> Result<Submitted, Error> {
+pub(crate) async fn make(host: Host, page: PageId, place: Place) -> Result<Submitted, Error> {
     let op = pages_contract::Op::CreatePage {
         page,
         place,
         parent: None,
-        title,
+        title: String::new(),
     };
     host.ask::<Submit<pages_contract::Contract>>(op).await
 }

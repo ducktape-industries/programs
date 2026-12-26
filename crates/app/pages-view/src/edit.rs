@@ -458,7 +458,7 @@ impl Pages {
                 kinds
             }
             MenuKind::Pages => (self.linkable.choices(&query))
-                .map(|(page, title)| Choice::Page(*page, title.clone()))
+                .map(|(page, title)| Choice::Page(*page, words::shown_title(title)))
                 .collect(),
             MenuKind::People => {
                 let people = self.people();

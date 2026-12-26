@@ -193,7 +193,7 @@ fn page(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
     let Some(doc) = &view.doc else {
         return div().into_any_element();
     };
-    let title = doc.title().unwrap_or_else(|| words::UNTITLED.to_owned());
+    let title = doc.called();
     let back = cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| view.step_back(cx));
     let acts = cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| view.open_page_menu(cx));
     let discussion =

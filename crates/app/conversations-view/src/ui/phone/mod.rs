@@ -1,8 +1,9 @@
 //! The phone's conversation, on the pane's ladder, chosen at the view's root by
 //! `window.touch()`: the open conversation and the sheets over it. Back lets go
-//! of the sheet on top through [`Chat::back`].
+//! of the sheet on top through [`Conversation::back`].
 use view::prelude::*;
 
+use super::Back;
 use crate::Conversation;
 use crate::words;
 use view::design::Ladder;
@@ -23,7 +24,10 @@ pub(crate) use composer::written;
 pub(crate) use thread::{body as thread_body, replies as thread_replies};
 mod timeline;
 
-pub fn render(chat: &Conversation, cx: &mut Context<Conversation>) -> AnyElement {
+pub(crate) fn render(
+    chat: &Conversation,
+    cx: &mut Context<Conversation>,
+) -> (AnyElement, Option<Back>) {
     let theme = *cx.global::<Theme>();
     let ladder = &chat.layout.ladder;
     let sheet = crate::ui::emoji_add::sheet(chat, cx, &theme, ladder)
@@ -38,15 +42,15 @@ pub fn render(chat: &Conversation, cx: &mut Context<Conversation>) -> AnyElement
     let asks = sheet.is_some() || confirm.is_some();
     let over = chat.lifts_any() || chat.enlarged.is_some();
     let open = asks || over || is_asking;
-    let back = open.then(|| {
-        cx.listener(|chat, _: &BackEvent, _window, cx| {
+    let back = open.then(|| -> Back {
+        Box::new(cx.listener(|chat, _: &BackEvent, _window, cx| {
             let is_asking = chat.trust_held().get().is_open();
             match is_asking {
                 true => chat.trust_held().update(cx, trust_view::Trust::close),
                 false => chat.back(cx),
             }
             cx.notify();
-        })
+        }))
     });
     let screen = div()
         .id("chat-root")
@@ -69,12 +73,11 @@ pub fn render(chat: &Conversation, cx: &mut Context<Conversation>) -> AnyElement
     let screen = actions::with_confirm(chat, screen, confirm, cx, &theme);
     let screen = crate::ui::attachment::over(chat, screen, cx, &theme, ladder);
     let screen = crate::trust::over(chat, screen, ladder, &theme, cx);
-    div()
+    let screen = div()
         .id("chat")
         .map(|root| chat.frame_box(root))
-        .when_some(back, |root, back| root.on_back(back))
-        .child(screen)
-        .into_any_element()
+        .child(screen);
+    (screen.into_any_element(), back)
 }
 
 fn screen(

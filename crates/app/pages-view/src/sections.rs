@@ -242,6 +242,7 @@ impl Pages {
         self.open_page.contents.chosen = Some(block);
         self.open_page.contents.went_to_heading();
         self.reveal_block(block, cx);
+        self.tops_the_page(block);
     }
 }
 

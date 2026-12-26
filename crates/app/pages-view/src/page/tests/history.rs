@@ -357,7 +357,12 @@ fn a_version_reads_as_the_document_it_was_and_its_links_open() {
         cx.run_until_parked();
         let heading = cx.interactivity("pages-version-block-0-h").aria.level;
         assert_eq!(heading, Some(2), "a heading, touch {touch}");
-        for said in ["Moving house", "1.", "Pack the kitchen"] {
+        for said in [
+            "Moving house",
+            "1.",
+            "Pack the kitchen",
+            crate::words::UNTITLED,
+        ] {
             assert!(cx.has_text(said), "{said}, touch {touch}");
         }
         let texts = cx.texts();

@@ -21,6 +21,17 @@ pub type BlockId = u64;
 
 pub const TITLE: BlockId = 0;
 
+/// What a page with no title is called.
+pub const UNTITLED: &str = "Untitled";
+
+/// What a page is called wherever it is named: its title, or [`UNTITLED`] where that holds no word.
+pub fn called(title: &str) -> &str {
+    match title.trim().is_empty() {
+        true => UNTITLED,
+        false => title,
+    }
+}
+
 pub const KEPT_FOR_THE_FRAME_ANCHOR_WINDOW: u64 = 256;
 
 /// Where a page lives and who edits it.

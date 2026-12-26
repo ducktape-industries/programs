@@ -378,8 +378,8 @@ impl Carries for Pages {
     }
 
     fn called(&self, page: &PageId) -> String {
-        let title = self.title_of(*page).unwrap_or_default();
-        words::shown_title(&title).to_string()
+        let called = self.title_of(*page);
+        called.unwrap_or_else(|| words::UNTITLED.to_owned())
     }
 
     fn in_words(&self, _: &PageId, (over, lands): &(PageId, Lands)) -> String {

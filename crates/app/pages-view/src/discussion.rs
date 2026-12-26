@@ -438,7 +438,7 @@ impl Pages {
         }
     }
 
-    fn tops_the_page(&mut self, block: BlockId) {
+    pub(crate) fn tops_the_page(&mut self, block: BlockId) {
         if let Some(line) = self.line_of(block) {
             self.open_page.listed.aim_at_the_top(line);
         }

@@ -1,6 +1,7 @@
 //! The open page's contents left of it: its headings and subheadings, each going to its heading,
 //! the one being read marked; docked where that margin has room, else a thin rail that unfolds
 //! them while the mouse is on it, and on a press opens them as a dialog a press outside closes.
+//! Unfolded they keep to that margin, and lie over the page only where it is too narrow for them.
 use std::rc::Rc;
 
 use pages_contract::BlockId;
@@ -12,11 +13,28 @@ use view::{Div, HoverListenerMode, Memo, MouseMoveEvent, Rems, Stateful};
 use crate::sections::{Entry, Slot, reading};
 use crate::{Cx, Kit, Pages, words};
 
+const LEAST: f32 = 180.;
+
 pub(crate) fn shown(view: &Pages, cx: &App) -> bool {
+    in_the_margin(view, cx, |margin| margin >= design::width::SIDE as f32)
+}
+
+fn in_the_margin<T: PartialEq + Clone + 'static>(
+    view: &Pages,
+    cx: &App,
+    of: impl Fn(f32) -> T + 'static,
+) -> T {
     let column = super::blocks::column_w(view);
-    super::measured(view, cx, move |pane| {
-        (pane - column) / 2. >= design::width::SIDE as f32
-    })
+    super::measured(view, cx, move |pane| of((pane - column) / 2.))
+}
+
+fn unfolded_w(view: &Pages, cx: &App) -> Rems {
+    let side = design::width::SIDE as f32;
+    let width = in_the_margin(view, cx, move |margin| match margin >= LEAST {
+        true => margin.min(side).floor(),
+        false => side,
+    });
+    design::rem(f64::from(width))
 }
 
 pub(crate) fn around(view: &Pages, scroll: AnyElement, cx: Cx, k: &Kit) -> AnyElement {
@@ -147,14 +165,15 @@ fn edge(
         .map(|entry| (read == Some(entry.block), entry.depth))
         .collect();
     let peeking = view.open_page.contents.peeks();
+    let width = unfolded_w(view, cx);
     let (shown, over) = match (peeking, view.open_page.contents.floats()) {
         (true, _) => {
-            let panel = panel("pages-contents-peek", list(entries, read, cx, k), k);
+            let panel = panel("pages-contents-peek", list(entries, read, cx, k), k).w(width);
             (deferred(panel).into_any_element(), None)
         }
         (false, true) => (
             rail(ticks, cx, k).into_any_element(),
-            Some(over(list(entries, read, cx, k), cx, k)),
+            Some(over(list(entries, read, cx, k), width, cx, k)),
         ),
         (false, false) => (rail(ticks, cx, k).into_any_element(), None),
     };
@@ -174,7 +193,7 @@ fn edge(
     let edge = div()
         .id("pages-contents-edge")
         .h_full()
-        .when(peeking, |edge| edge.w(design::widths::SIDE))
+        .when(peeking, |edge| edge.w(width))
         .occlude()
         .hover_listener_mode(HoverListenerMode::InputModalityIndependent)
         .on_mouse_move(moved)
@@ -230,7 +249,6 @@ fn panel(id: &'static str, list: Memo, k: &Kit) -> Stateful<Div> {
         .id(id)
         .relative()
         .h_full()
-        .w(design::widths::SIDE)
         .bg(theme.surface_raised)
         .border_r_1()
         .border_color(theme.border)
@@ -238,13 +256,14 @@ fn panel(id: &'static str, list: Memo, k: &Kit) -> Stateful<Div> {
         .child(list)
 }
 
-fn over(list: Memo, cx: Cx, k: &Kit) -> AnyElement {
+fn over(list: Memo, width: Rems, cx: Cx, k: &Kit) -> AnyElement {
     let theme = k.theme;
     let close = cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| {
         view.open_page.contents.close();
         cx.notify();
     });
     panel("pages-contents-over", list, k)
+        .w(width)
         .child(
             div()
                 .absolute()
@@ -268,7 +287,10 @@ mod tests {
     use view::wire::Node;
 
     use crate::Pages;
+    use view::{design, px};
+
     use crate::doc::Doc;
+    use crate::page_lines::Line;
     use crate::sync::{Sync, Tree};
 
     fn doc_of(blocks: &[(u64, pages::Kind, &str)]) -> Doc {
@@ -516,6 +538,47 @@ mod tests {
         assert!(!unfolded(&cx));
         mouse_moves_on_the_rail(&mut cx);
         assert!(unfolded(&cx));
+    }
+
+    fn width_of(cx: &TestAppContext, key: &str) -> Option<view::Length> {
+        cx.style(key).size.width
+    }
+
+    #[test]
+    fn unfolded_contents_keep_to_the_margin_where_it_holds_them() {
+        let widths = [
+            (1168., 224.),
+            (1300., 290.),
+            (1000., design::width::SIDE as f32),
+        ];
+        for (pane, width) in widths {
+            let mut cx = TestAppContext::new();
+            opened(&mut cx, pane);
+            mouse_moves_on_the_rail(&mut cx);
+            let width = Some(view::design::rem(f64::from(width)).into());
+            assert_eq!(width_of(&cx, "pages-contents-peek"), width, "{pane}");
+            assert_eq!(width_of(&cx, "pages-contents-edge"), width, "{pane}");
+            cx.simulate_click("pages-contents-2");
+            cx.simulate_click("pages-contents-rail");
+            cx.run_until_parked();
+            assert_eq!(width_of(&cx, "pages-contents-over"), width, "{pane}");
+        }
+    }
+
+    #[test]
+    fn a_heading_pressed_goes_to_the_top_though_it_was_on_the_screen() {
+        let mut cx = TestAppContext::new();
+        let pages = opened(&mut cx, 1000.);
+        cx.simulate_click("pages-contents-rail");
+        cx.run_until_parked();
+        cx.simulate_click("pages-contents-4");
+        cx.run_until_parked();
+        let top = cx.update(&pages, |view, _, _| {
+            let drawn = view.open_page.listed.drawn()?;
+            let at = drawn.state.logical_scroll_top();
+            Some((drawn.laid.lines[at.item_ix], at.offset_in_item))
+        });
+        assert_eq!(top, Some((Line::Block(4), px(0.))));
     }
 
     #[test]

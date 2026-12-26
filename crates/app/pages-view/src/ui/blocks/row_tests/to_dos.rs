@@ -191,7 +191,6 @@ fn a_box_ticked_by_hand_leaves_the_keys_in_the_words_and_one_come_to_by_keys_kee
     let words = crate::hand::field_id(5);
     for ticked in [5, 6] {
         cx.simulate_focus(&words);
-        cx.simulate_select(&words, 1..1);
         cx.run_until_parked();
         cx.simulate_press(&format!("pages-check-{ticked}"));
         cx.run_until_parked();

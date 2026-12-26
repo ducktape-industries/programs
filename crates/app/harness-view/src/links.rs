@@ -37,6 +37,12 @@ pub(crate) fn work_target(route: &str) -> Option<Option<&str>> {
     }
 }
 
+/// The item a route belongs to: an agent's tab and range are the agent, a conversation its own.
+pub(crate) fn item_of(route: &str) -> String {
+    let agent = usage_target(route).map(|(agent, ..)| agent.to_string());
+    agent.unwrap_or_else(|| route.to_owned())
+}
+
 /// The link of a page of this view, by the route it is on.
 pub(crate) fn page_link(chain: &str, route: &str) -> Option<String> {
     let tail: Vec<&str> = route.split('/').collect();

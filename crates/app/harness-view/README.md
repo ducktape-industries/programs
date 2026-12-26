@@ -200,7 +200,9 @@ Each page names a place for its window's history (`Agents::place`), which `retur
 empty place is the tab a look opens on (`Look::root`) and no other page: the host takes it for the root of
 the view, so Back leaves from there and leads there from anywhere else. A tab turned, of these or of an
 agent's page, renames the visit it is turned in, and a form that was sent gives its place to the agent it
-made, so Back steps through neither. A form's place says whose it is and whether it edits or begins
+made, so Back steps through neither. An agent's tabs and their ranges are one item to the host
+(`links::item_of`, answered to `host.items`), so the Desk keeps one row for an agent, wherever its page was
+left; a conversation of its own is an item of its own. A form's place says whose it is and whether it edits or begins
 (`Draft::place`). Back opens it again as it was left only while the draft held is that form. Otherwise an
 edit's place leads to its agent, a new agent's to a form that begins, and that of an account still to be
 set up opens as its link does.

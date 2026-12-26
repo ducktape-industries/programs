@@ -23,6 +23,13 @@ fn called(cx: &TestAppContext, id: &str) -> String {
     aria.label.as_ref().map(ToString::to_string).expect("named")
 }
 
+fn over_named(cx: &TestAppContext) -> Option<&str> {
+    match cx.find("sidebar-menu-overlay")? {
+        view::wire::Node::Overlay { label, .. } => label.as_deref(),
+        _ => None,
+    }
+}
+
 fn picked(view: &view::Entity<Sidebar>) -> Option<Spot> {
     view.read(|sidebar| sidebar.picked.clone())
 }
@@ -198,6 +205,22 @@ fn a_rows_own_presses_are_no_tab_stops_and_its_menu_opens_for_a_screen_reader() 
     cx.simulate_a11y_action(HEAD, Action::ShowContextMenu, None);
     cx.run_until_parked();
     assert!(cx.find(&format!("{MENU}/rename")).is_some());
+}
+
+#[test]
+fn a_menu_is_told_by_what_it_is_of_and_never_as_the_one_that_makes_things() {
+    let Workspace { mut cx, .. } = three_put_together_and_two_opened_after();
+    cx.simulate_bounds(&format!("bounds-{HEAD}"), (0., 0.), (200., 26.));
+    cx.simulate_a11y_action(HEAD, Action::ShowContextMenu, None);
+    cx.run_until_parked();
+    assert_eq!(over_named(&cx), Some("Group"));
+    cx.simulate_dismiss("sidebar-menu-overlay");
+    cx.run_until_parked();
+    cx.simulate_click("sidebar-new");
+    cx.run_until_parked();
+    cx.simulate_bounds("sidebar-menu-anchor", (160., 0.), (24., 24.));
+    cx.run_until_parked();
+    assert_eq!(over_named(&cx), Some("New"));
 }
 
 #[test]

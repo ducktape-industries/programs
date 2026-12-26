@@ -352,8 +352,7 @@ impl Pages {
             return;
         };
         if let Saving::Refused(why) = &doc.saving {
-            let title = words::shown_title(&doc.title().unwrap_or_default());
-            self.note = Some(words::left_unsaved(&title, why));
+            self.note = Some(words::left_unsaved(&doc.called(), why));
         }
     }
 

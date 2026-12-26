@@ -1173,6 +1173,30 @@ fn a_frame_that_fits_on_a_phone_stands_at_what_it_holds_up_to_its_box() {
 }
 
 #[test]
+fn back_lets_go_of_a_message_held_on_a_phone_in_a_frame_that_fits_as_in_one_that_fills() {
+    for layout in [FrameLayout::Fit, FrameLayout::Fill] {
+        let (mut cx, _view, _) = opened();
+        cx.host().stream::<FramingGiven>().send(Framing {
+            given: conversations::frame::encode(&Given::default()),
+            hears: true,
+            layout,
+        });
+        cx.run_until_parked();
+        super::lifted::held(&mut cx, "m3");
+        super::lifted::laid(&mut cx);
+        assert!(super::lifted::is_open(&cx), "{layout:?}");
+        cx.simulate_back();
+        cx.run_until_parked();
+        assert!(!super::lifted::is_open(&cx), "{layout:?}");
+        assert_eq!(
+            cx.back_handler(),
+            None,
+            "{layout:?}: nothing is left over it"
+        );
+    }
+}
+
+#[test]
 fn a_flowing_timeline_pages_older_from_a_control_and_a_pane_as_its_first_row_shows() {
     let (mut cx, view, _) = opened();
     flowing(&mut cx);
@@ -1497,5 +1521,69 @@ fn a_frame_given_latest_opens_at_its_newest_message_wherever_the_reader_stood() 
         opens,
         (false, 0, false),
         "a frame given latest opens at its newest message with nothing to jump to"
+    );
+}
+
+fn stands_at_what_it_holds(cx: &TestAppContext) -> bool {
+    let root = &cx.styles()[cx.root().style().expect("the root is styled")];
+    root.size.height.is_none()
+}
+
+#[test]
+fn a_frame_takes_no_room_until_its_view_knows_its_room_or_how_it_is_framed() {
+    let talk = Talk::new();
+    let mut cx = TestAppContext::new();
+    configure(&mut cx, &talk);
+    let view = cx.open::<Conversation>();
+    cx.run_until_parked();
+    view.read(|chat| assert!(chat.framing.is_none() && chat.room.is_none()));
+    assert!(
+        stands_at_what_it_holds(&cx),
+        "a view that fills its frame stands it at its most, with nothing in it"
+    );
+    framed(&mut cx, None, false);
+    assert!(
+        !stands_at_what_it_holds(&cx),
+        "told that it has a box of its own, it fills it"
+    );
+}
+
+#[test]
+fn a_frame_its_host_says_nothing_of_is_filled() {
+    let talk = Talk::new();
+    let mut cx = TestAppContext::new();
+    configure(&mut cx, &talk);
+    let _view = cx.open::<Conversation>();
+    cx.run_until_parked();
+    cx.host()
+        .stream::<FramingGiven>()
+        .refuse("unsupported", "an older host");
+    cx.run_until_parked();
+    assert!(!stands_at_what_it_holds(&cx));
+}
+
+#[test]
+fn a_fitting_frame_whose_messages_are_read_holds_its_composer_alone() {
+    let shapes = |layout| {
+        let talk = Talk::new();
+        let mut cx = TestAppContext::new();
+        configure(&mut cx, &talk);
+        cx.host().never::<Ask<::conversations::Conversations>>();
+        let _view = cx.open::<Conversation>();
+        cx.host().stream::<HostSession>().send(session());
+        cx.host().stream::<HostVisible>().send(true);
+        cx.host().stream::<HostRoute>().send(route());
+        framed_to_write(&mut cx, layout);
+        assert!(cx.find("chat-room-compose").is_some());
+        let [shapes] = cx.node("chat-messages-loading").children() else {
+            panic!("the shapes stand in one box");
+        };
+        shapes.children().len()
+    };
+    assert_eq!(shapes(FrameLayout::Fill), 3);
+    assert_eq!(
+        shapes(FrameLayout::Fit),
+        0,
+        "the composer stands where it stays when nothing was said"
     );
 }

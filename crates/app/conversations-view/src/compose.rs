@@ -257,6 +257,7 @@ impl Conversation {
         self.settle_microphone(cx);
         self.settle_kept_drafts(cx);
         self.settle_quotes(cx);
+        self.settle_quote_previews();
         self.settle_files(cx);
         self.settle_deliveries(cx);
         self.settle_typing(cx);

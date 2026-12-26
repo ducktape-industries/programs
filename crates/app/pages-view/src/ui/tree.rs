@@ -276,10 +276,7 @@ fn tree_row(shown: &Shown, cx: Cx, k: &Kit) -> Stateful<Div> {
     } = shown;
     let (here, open) = (*here, *open);
     let page = found.page;
-    let label = match found.title.is_empty() {
-        true => words::UNTITLED.to_owned(),
-        false => found.title.clone(),
-    };
+    let label = words::shown_title(&found.title);
     let slot = div()
         .flex_none()
         .min_w(SMALLEST_PRESS)

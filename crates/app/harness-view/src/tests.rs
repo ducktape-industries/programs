@@ -2842,6 +2842,26 @@ fn the_route_shown_is_the_link_that_opened_it() {
 }
 
 #[test]
+fn an_agent_its_tabs_and_their_ranges_are_asked_as_one_item() {
+    let mut cx = seated(Net::default(), EDDY).0;
+    let asks = cx.host().stream::<view::methods::WatchItemAsks>();
+    let agent = SCOUT.to_string();
+    let its = ["", "/metrics", "/metrics/7d", "/calls/24h"].map(|tail| format!("{SCOUT}{tail}"));
+    let others = [format!("{SCOUT}/chat/general"), "stats".to_owned()];
+    for (ask, route) in (0u64..).zip(its.iter().chain(&others)) {
+        let route = route.clone();
+        asks.send(view::methods::ItemAsk { ask, route });
+    }
+    cx.run_until_parked();
+    let items: Vec<String> = (cx.host().requests::<view::methods::AnswerItem>())
+        .into_iter()
+        .map(|answer| answer.item)
+        .collect();
+    let expected: Vec<String> = (its.iter().map(|_| agent.clone())).chain(others).collect();
+    assert_eq!(items, expected);
+}
+
+#[test]
 fn a_create_link_continues_only_the_readers_own_scriptless_agent() {
     let mut net = Net::default();
     net.accounts.push(agent(40, "Echo", ADA, false));

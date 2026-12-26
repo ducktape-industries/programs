@@ -58,10 +58,9 @@ impl Conversation {
         let title = (named.map(|named| Cow::Borrowed(named.title.as_str())))
             .or_else(|| self.link_title(link))
             .filter(|_| !is_coming);
-        let names = self.names();
         let caption = self.quotes.row(&source).flatten().map(|row| {
-            let body = crate::message::message_body(&row.blocks, names);
-            format!("{}: {body}", names.author(&row.author))
+            let (author, words) = self.words_quoted(row, &self.rooms_shown);
+            format!("{author}: {words}")
         });
         Some(MessageCard {
             title: title.map(Cow::into_owned),

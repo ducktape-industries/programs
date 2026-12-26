@@ -47,6 +47,9 @@ use view::design::{Further, Ladder};
 
 pub(crate) const REST: &str = "chat-keys-rest";
 
+/// What a phone's Back does in the screen drawn beside it.
+pub(crate) type Back = Box<dyn Fn(&BackEvent, &mut Window, &mut App)>;
+
 /// What stands under a listing's rows, its first page refused among it.
 fn further<T, V>(listed: &view::Paged<T, V>) -> Further<'_> {
     match listed.failed().or(listed.refused()) {
@@ -90,8 +93,12 @@ impl Conversation {
             .into_any_element()
     }
 
+    // With nothing to show and its frame not heard yet it takes no room, since a frame is as tall as
+    // it may be for a view that fills it.
     pub(crate) fn fits_frame(&self) -> bool {
-        self.frame_layout == view::methods::FrameLayout::Fit
+        let shows_nothing = self.room.is_none() & !self.reports.opened;
+        let waits_for_its_frame = self.framing.is_none() & shows_nothing;
+        waits_for_its_frame || self.frame_layout == view::methods::FrameLayout::Fit
     }
 
     fn frame_box<T: Styled>(&self, node: T) -> T {
@@ -101,15 +108,17 @@ impl Conversation {
         }
     }
 
-    pub(crate) fn in_its_frame(&self, screen: AnyElement, touch: bool) -> AnyElement {
-        let frame = div().id("chat-frame");
-        match (self.fits_frame(), touch) {
-            (true, _) => {
+    // The frame is the view's root, and the root alone hears a phone's Back.
+    pub(crate) fn in_its_frame(&self, screen: AnyElement, back: Option<Back>) -> AnyElement {
+        let frame = div()
+            .id("chat-frame")
+            .when_some(back, |frame, back| frame.on_back(back));
+        match self.fits_frame() {
+            true => {
                 let frame = frame.w_full().flex().flex_col().child(screen);
                 fitted(frame, |size, style| style.max_h(size.height)).into_any_element()
             }
-            (false, false) => frame.size_full().child(screen).into_any_element(),
-            (false, true) => screen,
+            false => frame.size_full().child(screen).into_any_element(),
         }
     }
 }

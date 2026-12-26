@@ -150,6 +150,7 @@ impl Conversation {
         self.settle_web_pages(linking_pages, cx);
         self.settle_linked(embedded, cx);
         self.settle_rooms();
+        self.settle_quote_previews();
     }
 
     pub(crate) fn link_shown(&self, link: &str) -> Option<&LinkShown> {

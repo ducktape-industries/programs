@@ -11,7 +11,7 @@ use pages_contract::{
 use view::Paged;
 use view::design::{self, Further};
 use view::host::Ended;
-use view::methods::{Submit, Submitted};
+use view::methods::{Submit, Submitted, decode};
 use view::prelude::*;
 use view::{Reading, TextField};
 
@@ -34,6 +34,8 @@ pub(crate) struct History {
     pub(crate) compared: Reread<Rc<Changed>>,
     pub(crate) changed: Rc<Changed>,
     pub(crate) note: TextField,
+    /// The version last frozen from here, which its op tells before the list is read again.
+    frozen: Option<u64>,
     pub(crate) viewing: Option<u64>,
     pub(crate) viewed: Loadable<Viewed>,
     pub(crate) viewed_lines: ListState,
@@ -159,6 +161,19 @@ impl History {
         read(&self.versions)
     }
 
+    fn newest_listed(&self) -> u64 {
+        self.versions().first().map_or(0, |version| version.n)
+    }
+
+    fn lists_what_was_frozen(&self) -> bool {
+        self.frozen
+            .is_none_or(|frozen| frozen <= self.newest_listed())
+    }
+
+    pub(crate) fn next_version(&self) -> u64 {
+        self.newest_listed().max(self.frozen.unwrap_or_default()) + 1
+    }
+
     pub(crate) fn further(&self) -> Further<'_> {
         self.runs.as_ref().map_or(Further::Ended, Paged::further)
     }
@@ -189,7 +204,8 @@ impl History {
         }
         let is_read = |loading: Option<bool>| loading == Some(false);
         let are_read = is_read(self.runs.as_ref().map(Paged::is_loading))
-            & is_read(self.versions.as_ref().map(Paged::is_loading));
+            & is_read(self.versions.as_ref().map(Paged::is_loading))
+            & self.lists_what_was_frozen();
         rows.extend((are_read & (rows.len() == 1)).then_some(Row::Nothing));
         let goes_on = self.runs.as_ref().is_some_and(Paged::goes_on);
         rows.extend(goes_on.then_some(Row::More));
@@ -634,8 +650,12 @@ impl Pages {
         let freeze = cx.land(work, move |view, ended, cx| {
             let ended = ended.unwrap_or_else(Ended::Unsent);
             view.freezes.remove(&page);
+            let made = match &ended {
+                Ended::Applied(output) => decode(output).ok(),
+                _ => None,
+            };
             match design::ended(&ended) {
-                None => view.frozen_with(page, &sent),
+                None => view.frozen_with(page, made, &sent),
                 Some(said) => view.note = Some(said),
             }
             cx.notify();
@@ -644,12 +664,14 @@ impl Pages {
         cx.notify();
     }
 
-    fn frozen_with(&mut self, page: PageId, sent: &str) {
-        let is_open = self.shown_page() == Some(page);
-        let note = &mut self.open_page.history.note;
-        let is_still_there = note.text().trim() == sent;
-        if is_open & is_still_there {
-            note.reset("");
+    fn frozen_with(&mut self, page: PageId, made: Option<u64>, sent: &str) {
+        if self.shown_page() != Some(page) {
+            return;
+        }
+        let history = &mut self.open_page.history;
+        history.frozen = made;
+        if history.note.text().trim() == sent {
+            history.note.reset("");
         }
     }
 }

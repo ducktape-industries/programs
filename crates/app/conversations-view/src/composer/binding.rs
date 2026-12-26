@@ -1067,7 +1067,7 @@ pub(crate) fn quote_preview<V: 'static>(
                     draft
                         .quote_preview
                         .clone()
-                        .unwrap_or_else(|| "Quoted message · unavailable".into()),
+                        .unwrap_or_else(|| crate::words::QUOTED.into()),
                 ),
             )
             .children(click.map(|click| {

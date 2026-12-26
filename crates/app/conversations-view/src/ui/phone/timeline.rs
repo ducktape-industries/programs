@@ -73,10 +73,7 @@ fn drawn(
     if has_nothing_to_show {
         return frame
             .child(crate::ui::placeholders::phone_messages(
-                pane,
-                chat.full_width,
-                theme,
-                ladder,
+                chat, pane, theme, ladder,
             ))
             .into_any_element();
     }
@@ -148,7 +145,7 @@ fn filtered_state(
         .filtered()
         .filter(|filter| pane == Pane::Timeline && filter.pages.rows().is_empty())?;
     if filter.pages.is_loading() {
-        let held = crate::ui::placeholders::phone_messages(pane, chat.full_width, theme, ladder);
+        let held = crate::ui::placeholders::phone_messages(chat, pane, theme, ladder);
         return Some(held.into_any_element());
     }
     if let Some(refusal) = filter.pages.failed() {

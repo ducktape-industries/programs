@@ -215,23 +215,19 @@ pub(super) fn bubble(
 }
 
 pub(super) fn done_after_the_titles_last_word(
-    titled: Div,
+    titled: Stateful<Div>,
     title: &str,
     done: Done,
     k: &Kit,
-) -> Div {
+) -> Stateful<Div> {
     let room = design::rem(RING_ROOM);
     let role = title_type(&k.ladder);
-    let shown = match title.is_empty() {
-        true => words::UNTITLED.to_owned(),
-        false => title.to_owned(),
-    };
     let unseen_copy_that_wraps_alike = div()
         .min_w_0()
         .opacity(0.)
         .text_type(role)
         .font_weight(FontWeight::BOLD)
-        .child(shown);
+        .child(words::shown_title(title));
     let was = done.was.map(|was| was.share());
     let ring = design::done_ring(
         "pages-done",

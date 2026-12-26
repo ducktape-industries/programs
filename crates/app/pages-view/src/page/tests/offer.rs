@@ -2,7 +2,7 @@
 //! and how a page just made has its title in hand and is anyone's to write in.
 use conversations::frame::{self, Given};
 use conversations::{Access, PartHead, Posting, Readers};
-use view::methods::{CreateAsk, WatchCreateAsks};
+use view::methods::{CreateAsk, HostTitle, WatchCreateAsks};
 
 use super::left::{CHAIN, paragraph};
 use super::*;
@@ -57,7 +57,13 @@ fn new_page(
     let host = cx.host();
     host.handle::<Asked<pages::Pages>>(move |query| match query {
         Query::Page { page } => Ok(Reply::Page(Some(made_page(page)))),
-        Query::Blocks { .. } => Ok(Reply::Blocks(answered(vec![title()]))),
+        Query::Blocks { .. } => {
+            let untitled = pages::PageBlock {
+                text: String::new(),
+                ..title()
+            };
+            Ok(Reply::Blocks(answered(vec![untitled])))
+        }
         Query::Discussable { .. } => Ok(Reply::Discussable(Some(access.clone()))),
         _ => unasked(),
     });
@@ -305,22 +311,23 @@ fn the_apps_new_and_the_phones_plus_make_a_page_anyone_writes_in() {
 }
 
 #[test]
-fn a_page_just_made_has_its_title_chosen_and_enter_goes_on_under_it() {
-    let (mut cx, pages) = new_page(Access::OPEN, ADA);
-    let chosen = |pages: &Entity<Pages>| {
-        pages.read(|view| {
-            let doc = view.doc.as_ref().expect("an open page");
-            doc.row(pages::TITLE).map(|title| title.selection())
-        })
-    };
+fn a_page_just_made_has_the_keys_in_its_empty_title_and_enter_goes_on_under_it() {
+    let (mut cx, _pages) = new_page(Access::OPEN, ADA);
+    let made = cx.host().requests::<Makes>().into_iter();
+    let titles = made.filter_map(|op| match op {
+        pages::Op::CreatePage { title, .. } => Some(title),
+        _ => None,
+    });
+    assert_eq!(titles.collect::<Vec<_>>(), [""]);
     let holds_the_keys = cx.focused().and_then(|node| node.key().map(str::to_owned));
     assert_eq!(holds_the_keys.as_deref(), Some(TITLE_FIELD));
-    assert_eq!(chosen(&pages), Some(0..words::UNTITLED.len()));
-    assert!(cx.find("pages-format").is_none(), "{:?}", cx.texts());
+    assert_eq!(cx.field_text(TITLE_FIELD).as_deref(), Some(""));
+    let called = |cx: &TestAppContext| cx.host().requests::<HostTitle>().pop();
+    assert_eq!(called(&cx).as_deref(), Some(words::UNTITLED));
+    assert!(cx.has_text(words::UNTITLED), "{:?}", cx.texts());
     cx.simulate_field_key(TITLE_FIELD, "enter");
     cx.run_until_parked();
-    let title = cx.field_text(TITLE_FIELD);
-    assert_eq!(title.as_deref(), Some(words::UNTITLED));
+    assert_eq!(cx.field_text(TITLE_FIELD).as_deref(), Some(""));
     let holds_the_keys = cx.focused().and_then(|node| node.key().map(str::to_owned));
     assert_ne!(holds_the_keys.as_deref(), Some(TITLE_FIELD));
     assert!(cx.find(OFFER).is_some());

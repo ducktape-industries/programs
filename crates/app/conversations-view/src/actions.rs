@@ -683,9 +683,10 @@ impl Conversation {
     pub(crate) fn settle_rooms(&mut self) {
         let rooms = links::Rooms::new(&self.session.chain_id)
             .with_names(self.named.links())
-            .with_quotes(self.quote_spans())
             .with_previews(self.preview_labels())
             .with_stored(self.stored.clone());
+        let quotes = self.quote_spans(&rooms);
+        let rooms = rooms.with_quotes(quotes);
         if *self.rooms_shown != rooms {
             self.rooms_shown = Rc::new(rooms);
         }

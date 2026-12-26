@@ -3,15 +3,17 @@ use std::collections::BTreeMap;
 
 use conversations_contract::{Block, Mark, MsgRow, Span};
 use view::FontWeight;
-use view::accounts::Names;
 use view::prelude::*;
 
-use crate::{Conversation, Pane, composer::Target, links};
+use crate::links::{self, Rooms};
+use crate::{Conversation, Pane, composer::Target, words};
 
 #[derive(Default)]
 pub(crate) struct Quotes {
     wanted: Vec<(String, u64)>,
     rows: BTreeMap<(String, u64), Option<MsgRow>>,
+    /// The newest read of these was refused: what is not among the rows is not on its way.
+    refused: bool,
     followed: Option<view::Task<()>>,
 }
 
@@ -23,20 +25,16 @@ impl Quotes {
     }
 
     pub(crate) fn is_coming(&self, source: &(String, u64)) -> bool {
-        self.wanted.binary_search(source).is_ok() && !self.rows.contains_key(source)
+        let is_unread = !self.refused & !self.rows.contains_key(source);
+        is_unread && self.wanted.binary_search(source).is_ok()
     }
 }
 
 pub(crate) fn block(link: &str) -> Block {
     Block::Quote(vec![Span {
-        text: "Quoted message".into(),
+        text: words::QUOTED.into(),
         marks: vec![Mark::Link(link.into())],
     }])
-}
-
-fn said(names: &Names, row: &MsgRow) -> String {
-    let body = crate::message::message_body(&row.blocks, names);
-    format!("{} · {body}", names.author(&row.author))
 }
 
 pub(crate) fn card(
@@ -50,7 +48,7 @@ pub(crate) fn card(
     let (link, row) = quoted;
     let source = match row {
         Some(row) => chat.names().author(&row.author),
-        None => "Quoted message · unavailable".to_owned(),
+        None => words::QUOTED_IS_GONE.to_owned(),
     };
     let address = link.clone();
     let opens = cx.listener(move |chat, _: &ClickEvent, _, cx| chat.open_link(link.clone(), cx));
@@ -117,7 +115,11 @@ impl Conversation {
     pub(crate) fn copy_quote(&mut self, seq: u64, cx: &mut Context<Self>) {
         if let Some(link) = self.message_link(seq) {
             self.close_menu();
-            self.copy_text(format!("> [Quoted message]({link})"), "message quote", cx);
+            self.copy_text(
+                format!("> [{}]({link})", words::QUOTED),
+                "message quote",
+                cx,
+            );
         }
     }
 
@@ -154,13 +156,13 @@ impl Conversation {
         cx.notify();
     }
 
-    pub(crate) fn quote_spans(&self) -> BTreeMap<(String, u64), Vec<Span>> {
+    pub(crate) fn quote_spans(&self, rooms: &Rooms) -> BTreeMap<(String, u64), Vec<Span>> {
         self.quotes
             .rows
             .iter()
             .filter_map(|(source, row)| {
                 let link = links::message_link(&self.session.chain_id, &source.0, source.1)?;
-                let text = self.quote_label(row.as_ref());
+                let text = self.quote_label(row.as_ref(), rooms);
                 Some((
                     source.clone(),
                     vec![Span {
@@ -172,9 +174,46 @@ impl Conversation {
             .collect()
     }
 
-    fn quote_label(&self, row: Option<&MsgRow>) -> String {
-        let label = row.map(|row| said(self.names(), row));
-        label.unwrap_or_else(|| "Quoted message · unavailable".into())
+    fn quote_label(&self, row: Option<&MsgRow>, rooms: &Rooms) -> String {
+        let label = row.map(|row| {
+            let (author, words) = self.words_quoted(row, rooms);
+            format!("{author} · {words}")
+        });
+        label.unwrap_or_else(|| words::QUOTED_IS_GONE.into())
+    }
+
+    /// Who said a message and what, in the words it is drawn in.
+    pub(crate) fn words_quoted(&self, row: &MsgRow, rooms: &Rooms) -> (String, String) {
+        let names = self.names();
+        let message = crate::message::chat_message(row.clone(), names, rooms, &self.stored);
+        let words = crate::message::quoted(&message, names);
+        (message.author, words)
+    }
+
+    /// What each composer says of the message it quotes: a message on the screen says itself at
+    /// once, and one not read yet is not called unavailable.
+    pub(crate) fn settle_quote_previews(&self) {
+        for (_, draft) in self.drafts.entities() {
+            let source = (draft.get().quote.as_deref())
+                .and_then(|link| links::link_target(&self.session.chain_id, &self.stored, link));
+            let preview = source.and_then(|source| self.preview_of(&source));
+            if draft.get().quote_preview != preview {
+                draft.as_mut().quote_preview = preview;
+            }
+        }
+    }
+
+    fn preview_of(&self, source: &(String, u64)) -> Option<String> {
+        let read = self.quotes.row(source).map(|row| row.cloned());
+        let row = read.or_else(|| self.row_on_screen(source).map(Some))?;
+        Some(self.quote_label(row.as_ref(), &self.rooms_shown))
+    }
+
+    fn row_on_screen(&self, (place, seq): &(String, u64)) -> Option<MsgRow> {
+        if *place != self.room_id() {
+            return None;
+        }
+        (self.on_screen().iter()).find_map(|shown| shown.row(*seq).map(|row| self.opened_row(row)))
     }
 
     pub(crate) fn settle_quotes(&mut self, cx: &mut Context<Self>) {
@@ -204,17 +243,8 @@ impl Conversation {
         if wanted != self.quotes.wanted {
             self.quotes.rows.retain(|source, _| wanted.contains(source));
             self.quotes.wanted = wanted;
+            self.quotes.refused = false;
             self.quotes.followed = None;
-        }
-        for (_, draft) in self.drafts.entities() {
-            let preview = (draft.get().quote.as_deref())
-                .and_then(|link| links::link_target(chain, stored, link))
-                .and_then(|source| self.quotes.rows.get(&source))
-                .and_then(|row| row.as_ref())
-                .map(|row| said(self.accounts.names(), row));
-            if draft.get().quote_preview != preview {
-                draft.as_mut().quote_preview = preview;
-            }
         }
         let settled = self.quotes.wanted.is_empty() || self.quotes.followed.is_some();
         if !settled {
@@ -237,10 +267,18 @@ impl Conversation {
                 }
             },
             move |chat, read, cx| {
-                if let Err(refusal) = &read {
-                    cx.log_refused("the quoted messages", refusal);
+                let is_refused = read.is_err();
+                if chat.quotes.refused != is_refused {
+                    chat.quotes.refused = is_refused;
+                    cx.notify();
                 }
-                let read = read.unwrap_or_default();
+                let read = match read {
+                    Ok(read) => read,
+                    Err(refusal) => {
+                        cx.log_refused("the quoted messages", &refusal);
+                        return;
+                    }
+                };
                 let row = |(room, seq): &(String, u64)| {
                     let resource = crate::place::resource(room);
                     let answered =

@@ -168,6 +168,10 @@ form a column that can shrink all the way down to the list: the pane's list is a
 until the body is full, then shrinks and scrolls inside it, and the composer, with the close
 button beside it, stays under it and in sight.
 The list follows its end and pages older rows in as a capped thread box's does.
+While its messages are read such a frame holds the composer alone, with no placeholder shapes over it: how many there
+are is not known yet, and the composer goes down once, as they land, and never up. Until a view knows its room and
+its host has said how it is framed, its root stands at what it holds too (`fits_frame`), since a frame is drawn at its most
+for a view that fills it.
 
 Framed at a part of a resource (a page's block, or the page's own comments at its title block),
 the conversation is a linear comment list. It fills the box its embedder lays out, or in a frame
@@ -406,6 +410,12 @@ a block comment this way: conversations leaves an activity notice there with no 
 comment's link, and nothing is copied into the row. A notice with no subject that links anything
 else draws as that link's card where embeds draw, and as its link where they don't.
 
+A composer that quotes a message says who said it and what in the words that message is drawn in
+(`words_quoted`): a notice by its subject, never the address under it, a program's post by its line.
+A message on the screen says itself in the frame it is quoted in (`src/tests/quotes.rs`). One not read
+yet, or whose read was refused, is "Quoted message"; only one read and not there is called
+unavailable.
+
 ## Who owns what
 
 Each part keeps its own state and its own reads, and moves alone (view SDK README, entities):
@@ -592,6 +602,9 @@ press, and what is left of it is counted down. The app says where the sound is a
 second and as it is held, and the bars fill from one to the next in steps, so a playing voice costs a
 frame a bar and one at rest none. An app that plays no placed sound (`Hosted::draws`)
 shows the file's row.
+
+What records a voice is a strip of one height in the composer, but for a microphone that was refused:
+the app words why, so the strip is as tall as those words are.
 
 What a voice says stands under it, whole however long, in muted text, since a machine wrote it down and
 may have misheard (`src/spoken.rs`): conversations' `Voices` is followed for the messages held that

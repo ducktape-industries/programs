@@ -39,6 +39,8 @@ fn a_page_block_and_version_link_read_as_the_title_and_a_removed_or_unknown_page
     let host = MockHost::default();
     made(&host, 7, "Roadmap", 1);
     made(&host, 8, "Gone", 2);
+    made(&host, 10, "", 2);
+    made(&host, 11, "  ", 2);
     run(&host, 1, 3, Op::RemovePage { page: 8 });
     let asked = [
         path(&["7"]),
@@ -47,6 +49,8 @@ fn a_page_block_and_version_link_read_as_the_title_and_a_removed_or_unknown_page
         path(&["7", "v", "3"]),
         path(&["8"]),
         path(&["9"]),
+        path(&["10"]),
+        path(&["11"]),
         path(&["7", "x", "3"]),
         path(&["seven"]),
     ];
@@ -55,6 +59,8 @@ fn a_page_block_and_version_link_read_as_the_title_and_a_removed_or_unknown_page
         assert_eq!(
             labels(&host, &asked, limit),
             vec![
+                (path(&["10"]), Some(UNTITLED.to_owned())),
+                (path(&["11"]), Some(UNTITLED.to_owned())),
                 (path(&["7"]), roadmap.clone()),
                 (path(&["7", "12"]), roadmap.clone()),
                 (path(&["7", "12", "comments"]), roadmap.clone()),

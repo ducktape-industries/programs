@@ -19,13 +19,10 @@ pub(crate) const SEARCHING: &str = "Searching";
 pub(crate) const NO_PAGES_MATCH: &str = "No pages match";
 pub(crate) const MORE_PAGES: &str = "Show more pages";
 pub(crate) const TRY_AGAIN: &str = "Try again";
-pub(crate) const UNTITLED: &str = "Untitled";
+pub(crate) const UNTITLED: &str = pages_contract::UNTITLED;
 
 pub(crate) fn shown_title(title: &str) -> String {
-    match title.is_empty() {
-        true => UNTITLED.to_owned(),
-        false => title.to_owned(),
-    }
+    pages_contract::called(title).to_owned()
 }
 
 pub(crate) const SAVED: &str = "Saved";

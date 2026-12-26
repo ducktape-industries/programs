@@ -941,7 +941,8 @@ pub(crate) fn link_label(ctx: &QueryCtx, path: &[String]) -> Result<Option<Strin
     if live(ctx, id)?.is_none() {
         return Ok(None);
     }
-    Ok(BLOCKS.get(ctx, &(id, TITLE))?.map(|title| title.text))
+    let title = BLOCKS.get(ctx, &(id, TITLE))?.map(|title| title.text);
+    Ok(title.map(|title| crate::called(&title).to_owned()))
 }
 
 pub(crate) fn blocks(

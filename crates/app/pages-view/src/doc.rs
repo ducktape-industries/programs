@@ -788,6 +788,11 @@ impl Doc {
             .map(|row| row.block.inline.text.clone())
     }
 
+    /// What the page is called where it is named, whatever its title field holds.
+    pub(crate) fn called(&self) -> String {
+        crate::words::shown_title(&self.title().unwrap_or_default())
+    }
+
     pub(crate) fn locate(&self, id: u64) -> Option<Vec<usize>> {
         fn find(rows: &[Row], id: u64, at: &mut Vec<usize>) -> bool {
             for (index, row) in rows.iter().enumerate() {

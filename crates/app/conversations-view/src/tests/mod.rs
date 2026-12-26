@@ -52,6 +52,7 @@ mod picture_line;
 mod pills;
 mod post_debug;
 mod pressed;
+mod quotes;
 mod reports;
 mod role_vote;
 mod said_alone;

@@ -70,7 +70,7 @@ fn a_sub_page_and_its_link_are_one_write_and_it_opens_once_they_land() {
         page: SUB,
         place: Place::Shared,
         parent: Some(PLANS),
-        title: words::UNTITLED.into(),
+        title: String::new(),
     };
     assert_eq!((make, *page), (&made, PLANS));
     assert_eq!((chain.made(), chain.linked()), (true, true));

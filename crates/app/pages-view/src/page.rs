@@ -128,7 +128,7 @@ impl Pages {
         let place = visit.map(Visit::place).unwrap_or_default();
         self.visits.settle(depth, place, cx);
         let open = self.doc.as_ref();
-        let title = open.map(|doc| words::shown_title(&doc.title().unwrap_or_default()));
+        let title = open.map(crate::doc::Doc::called);
         cx.set_showing(open.map_or_else(String::new, |doc| doc.page.id.to_string()));
         cx.set_title(title.unwrap_or_default());
     }
@@ -155,7 +155,7 @@ impl Pages {
     }
 
     pub(crate) fn title_of(&self, page: PageId) -> Option<String> {
-        self.places.title_of(page).map(str::to_owned)
+        self.places.title_of(page).map(words::shown_title)
     }
 
     pub(crate) fn link(&self, page: PageId) -> Option<String> {
@@ -253,7 +253,7 @@ impl Pages {
         self.doc = Some(doc);
         self.stands(cx);
         if is_just_made {
-            self.takes_up_the_title();
+            self.open_page.pending_focus = Some(pages_contract::TITLE);
         }
         if self.side == crate::Side::History {
             self.open_history(cx);
@@ -349,8 +349,7 @@ impl Pages {
         let host = cx.host();
         let made = async move {
             let page = store::random(host.clone()).await? >> 1;
-            let title = words::UNTITLED.to_owned();
-            let answer = store::make(host.clone(), page, place, title).await;
+            let answer = store::make(host.clone(), page, place).await;
             let ended = host.ended(pages_contract::PROGRAM, answer).await;
             Ok::<_, Error>((page, ended))
         };
@@ -612,6 +611,58 @@ mod tests {
         assert_eq!(kept, "for the board");
         let said = said.unwrap_or_default();
         assert!(said.contains("Only its owner freezes it"), "{said}");
+    }
+
+    #[test]
+    fn a_page_just_frozen_is_not_said_to_have_no_history_before_the_version_is_listed() {
+        let mut cx = TestAppContext::new();
+        answer(&cx, Rc::new(Cell::new(true)));
+        cx.host().handle::<Submit<pages::Pages>>(|_| {
+            Ok(view::testing::applied(view::methods::encode(&1_u64)))
+        });
+        let listed = Rc::new(Cell::new(false));
+        let lists = listed.clone();
+        cx.host()
+            .handle::<view::methods::Query<pages::Pages>>(move |query| match query {
+                Query::Page { page } => Ok(Reply::Page(Some(made_page(page)))),
+                Query::Blocks { .. } => Ok(Reply::Blocks(answered(vec![title()]))),
+                Query::Titles { .. } => Ok(Reply::Titles(answered(Vec::new()).into())),
+                Query::RunHeads { .. } => Ok(Reply::RunHeads(answered(Vec::new()).into())),
+                Query::Versions { .. } => {
+                    let version = pages::Version {
+                        n: 1,
+                        seq: 0,
+                        by: 18,
+                        height: 4,
+                        note: "for the board".into(),
+                        marks: Vec::new(),
+                    };
+                    let versions = lists.get().then_some(version).into_iter().collect();
+                    Ok(Reply::Versions(answered(versions)))
+                }
+                _ => Err(view::host::malformed("not asked in this test".to_owned())),
+            });
+        let pages = cx.open::<Pages>();
+        cx.run_until_parked();
+        cx.update(&pages, |view, _, cx| {
+            view.me = Some(18);
+            view.open(7, cx);
+        });
+        cx.run_until_parked();
+        cx.update(&pages, |view, _, cx| view.show_history(cx));
+        cx.run_until_parked();
+        assert!(cx.has_text(words::NO_HISTORY), "{:?}", cx.texts());
+        assert!(cx.has_text(&words::freeze(1)));
+        cx.simulate_input("pages-freeze-note", "for the board");
+        cx.simulate_click("pages-freeze");
+        cx.run_until_parked();
+        assert!(!cx.has_text(words::NO_HISTORY), "{:?}", cx.texts());
+        assert!(cx.has_text(&words::freeze(2)), "{:?}", cx.texts());
+        listed.set(true);
+        cx.host().stand::<pages::Pages>().moved();
+        cx.run_until_parked();
+        assert!(cx.find("pages-version-1").is_some());
+        assert!(cx.has_text(&words::freeze(2)), "{:?}", cx.texts());
     }
 
     #[test]

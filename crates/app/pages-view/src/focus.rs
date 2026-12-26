@@ -1,15 +1,13 @@
 //! The block in hand on the open page, which its menus act on, and whether the keyboard is in its
 //! words. Every move of the keyboard this view makes or is told of goes through here, so whatever
 //! asks where this person writes reads the one answer.
-use pages_contract::{BlockId, TITLE};
+use pages_contract::BlockId;
 use view::prelude::*;
-use view::wire::{ElementIdWire, WidgetCommand};
 
 use crate::Pages;
 use crate::block::Shape;
 use crate::blocks::InHand;
 use crate::find::Place;
-use crate::hand::field_id;
 
 /// A block's words that hold the caret: the row they are drawn in, and the block they are of,
 /// which in a table is the caret's line.
@@ -101,11 +99,17 @@ impl Pages {
         self.focus_words(Place::Block(row), window);
     }
 
-    pub(crate) fn takes_up_the_title(&mut self) {
-        let target = vec![ElementIdWire::Name(field_id(TITLE).into())];
-        let chooses_its_words = WidgetCommand::SelectAll { target };
-        self.open_page.pending.push((TITLE, chooses_its_words));
-        self.open_page.pending_focus = Some(TITLE);
+    /// The keys came to the words of `row`, or left them. A caret that stands where it stood moves
+    /// nothing their field tells of.
+    pub(crate) fn came_to_words(&mut self, row: BlockId, within: bool, cx: &mut Context<Self>) {
+        let open = &mut self.open_page;
+        let was_there = open.focus.caret() == Some(Words { row, block: row });
+        let is_choosing = open.pointer.across();
+        if within & !was_there & !is_choosing {
+            open.focus.types_in(Place::Block(row), row);
+            open.selected.clear();
+            cx.notify();
+        }
     }
 
     pub(crate) fn focus_words(&mut self, place: Place, window: &mut Window) {

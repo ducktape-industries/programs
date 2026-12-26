@@ -446,6 +446,16 @@ impl View for Agents {
             }
         })
         .detach();
+        cx.follow::<view::methods::WatchItemAsks>((), |_, ask, cx| match ask {
+            Ok(ask) => {
+                let item = links::item_of(&ask.route);
+                let answer = view::methods::ItemIs { ask: ask.ask, item };
+                cx.host().notify::<view::methods::AnswerItem>(answer);
+            }
+            Err(refused) if refused.code == view::methods::refusal::UNKNOWN_REQUEST => {}
+            Err(refused) => cx.log_refused("the host's item asks", &refused),
+        })
+        .detach();
         cx.follow::<ChainHeads>((), |view, head, cx| match head {
             Ok(head) => view.ticked(head.height, head.time, cx),
             Err(refusal) => cx.log_refused("the chain's heads", &refusal),

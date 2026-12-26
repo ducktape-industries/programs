@@ -125,7 +125,7 @@ pub(crate) fn paper(view: &Pages, cx: Cx, k: &Kit) -> Stateful<Div> {
         .id("pages-paper")
         .relative()
         .role(Role::Document)
-        .aria_label(doc.title().unwrap_or_else(|| words::UNTITLED.to_owned()))
+        .aria_label(doc.called())
         .focusable()
         .size_full()
         .on_key_down(keys)
@@ -1169,7 +1169,16 @@ fn body(view: &Pages, row: &Row, stood: Stood, cx: Cx, k: &Kit) -> AnyElement {
                 }
                 _ => area,
             };
-            let boxed = div().flex_1().min_w_0().child(styled.w_full());
+            let id = row.id;
+            let came = cx.listener(move |view: &mut Pages, within: &bool, _, cx| {
+                view.came_to_words(id, *within, cx)
+            });
+            let boxed = div()
+                .id(words_box(id))
+                .on_focus_within(came)
+                .flex_1()
+                .min_w_0()
+                .child(styled.w_full());
             match kind {
                 Kind::Quote => boxed
                     .border_l_2()
@@ -1194,7 +1203,7 @@ fn body(view: &Pages, row: &Row, stood: Stood, cx: Cx, k: &Kit) -> AnyElement {
                                 .child(lang.clone()),
                         )
                     });
-                    div()
+                    return div()
                         .flex_1()
                         .min_w_0()
                         .flex()
@@ -1202,6 +1211,7 @@ fn body(view: &Pages, row: &Row, stood: Stood, cx: Cx, k: &Kit) -> AnyElement {
                         .bg(theme.surface)
                         .child(code)
                         .child(copy_code(view, row.id, cx, k))
+                        .into_any_element();
                 }
                 _ => boxed,
             }
@@ -1266,6 +1276,11 @@ fn kind_type(kind: &Kind, ladder: &design::Ladder) -> Option<design::Type> {
         _ => return None,
     };
     Some(role)
+}
+
+/// The box around the words of a block, which is told as the keys come to them.
+fn words_box(block: u64) -> ElementId {
+    ElementId::Name(format!("{}-box", field_id(block)).into())
 }
 
 fn field(view: &Pages, row: &Row, cx: Cx, k: &Kit) -> Textarea {
@@ -1541,7 +1556,7 @@ fn table_line(
                 view.came_to_cell(at, *within, cx)
             });
             div()
-                .id(ElementId::Name(format!("{}-box", field_id(cell)).into()))
+                .id(words_box(cell))
                 .on_hover(hovered)
                 .on_focus_within(came)
                 .flex_none()

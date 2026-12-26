@@ -6,6 +6,7 @@ use view::design::{Kind, Ladder, Nav, rem, space};
 use view::prelude::*;
 use view::{Div, FontWeight, Rems, Stateful, relative};
 
+use super::Back;
 use crate::reports::{Message, accused, place};
 use crate::{Conversation, words};
 
@@ -15,13 +16,14 @@ const BESIDE: f32 = 560.;
 
 type Cx<'a, 'b> = &'a mut Context<'b, Conversation>;
 
-pub(crate) fn render(chat: &Conversation, touch: bool, cx: Cx) -> AnyElement {
+pub(crate) fn render(chat: &Conversation, touch: bool, cx: Cx) -> (AnyElement, Option<Back>) {
     let theme = *cx.global::<Theme>();
     let ladder = &chat.layout.ladder;
     let over = chat.trust_held().get().is_open() || chat.reports.deleting;
     let picked = chat.reports.shown().filter(|_| touch);
-    let back = (touch && (over || picked.is_some()))
-        .then(|| cx.listener(|chat, _: &BackEvent, _, cx| chat.reports_back(cx)));
+    let back = (touch && (over || picked.is_some())).then(|| -> Back {
+        Box::new(cx.listener(|chat, _: &BackEvent, _, cx| chat.reports_back(cx)))
+    });
     let screen = match (touch, picked) {
         (true, Some(row)) => {
             let nav = Nav::back(
@@ -53,12 +55,8 @@ pub(crate) fn render(chat: &Conversation, touch: bool, cx: Cx) -> AnyElement {
         .into_any_element();
     let screen = with_delete(chat, screen, cx, ladder, &theme);
     let screen = crate::trust::over(chat, screen, ladder, &theme, cx);
-    div()
-        .id("chat")
-        .size_full()
-        .when_some(back, |root, back| root.on_back(back))
-        .child(screen)
-        .into_any_element()
+    let screen = div().id("chat").size_full().child(screen);
+    (screen.into_any_element(), back)
 }
 
 fn framed(body: AnyElement, ladder: &Ladder, theme: &Theme) -> AnyElement {

@@ -451,15 +451,17 @@ Cursors are on chain, so who has read which page through which seq is public.
 
 `LinkPreviews { paths, page }` answers the link_previews contract (`store::labels`): a page link
 (`[page]`, `[page, block]`, a block's comments `[page, block, comments]` or a version's
-`[page, v, n]`) reads as the page's title, and a removed
-or missing page as null.
+`[page, v, n]`) reads as what the page is called (`called`), and a removed or missing page as null.
 
 ## A page nobody has written in
 
-A page just made opens with the keyboard in its title and the words `Untitled` chosen, so the first
-letter takes their place. Enter in a title keeps the words chosen there and goes on under it. The bar
-that turns and marks chosen words stands over a block's words and never over the title's: a title is
-the one block that takes no other kind.
+A page just made has an empty title and opens with the keyboard in it, so whatever is typed there is
+the title. `Untitled` is the hint of the empty field and what such a page is called wherever it is
+named: its pane, the lists, the pages `[[` offers and the link it writes, a frozen version of it, its
+conversation, a notice. The contract's `called` says so for every one of them, and a title of nothing
+but spaces is no title. A page somebody titled `Untitled` keeps that word as its title. Enter in a
+title goes on under it. The bar that turns and marks chosen words stands over a block's words and
+never over the title's: a title is the one block that takes no other kind.
 
 While a page holds nothing but its title and empty lines and nobody commented on it or on a block of
 it, the view offers under them to have an agent write it (`crates/app/pages-view/src/offer.rs`): the
@@ -562,6 +564,11 @@ over the words, and so is one whose own undo is not to go on (below). A table's 
 held as blocks are, by their own block's id, so a line put above leaves the reader's keys in their
 cell. Where the block the reader types in is joined into another or drawn in another place, the
 caret goes with its words.
+
+The page goes by which words have the caret in what follows it: a pressed box gives the keys back to
+them, a menu opens at them. It learns that from their field, which tells where the caret moved, and
+from the keys coming to the box around the words (`Pages::came_to_words`), since a press that puts the
+caret where it already stood moves nothing.
 
 A block whose kind shows no words (a divider, a table) keeps none: turned into one, its words go to a
 paragraph right below it, and words this view's edit lands in one go there too. What a block holds is

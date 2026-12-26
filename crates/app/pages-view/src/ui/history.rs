@@ -143,8 +143,7 @@ fn unread(refusal: Option<&Error>, k: &Kit) -> Option<Div> {
 
 fn freeze(view: &Pages, cx: Cx, k: &Kit) -> Div {
     let theme = k.theme;
-    let newest = view.open_page.history.versions().first();
-    let next = newest.map_or(1, |version| version.n + 1);
+    let next = view.open_page.history.next_version();
     let send = cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| view.freeze(cx));
     let changed = cx.listener(|view: &mut Pages, _: &view::wire::TextChange, _, cx| {
         view.open_page.focus.lets_go();
@@ -274,7 +273,7 @@ fn version_head(view: &Pages, n: u64, cx: Cx, k: &Kit) -> AnyElement {
     let theme = k.theme;
     let back = cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| view.view_version(None, cx));
     let viewed = view.open_page.history.viewed.ready();
-    let title = viewed.map(|viewed| viewed.title.clone());
+    let title = viewed.map(|viewed| words::shown_title(&viewed.title));
     div()
         .id("pages-version-head")
         .p(space::BLOCK)

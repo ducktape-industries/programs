@@ -91,7 +91,7 @@ fn drags(cx: &mut TestAppContext, on: &str, down: f32, ends: TouchPhase) {
     }
 }
 
-fn is_open(cx: &TestAppContext) -> bool {
+pub(super) fn is_open(cx: &TestAppContext) -> bool {
     cx.find("chat-lifted-card").is_some()
 }
 

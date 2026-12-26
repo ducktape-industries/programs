@@ -3,8 +3,8 @@ use std::collections::BTreeMap;
 
 use hierarchy::{Entry, Parent, Placed, Step};
 use pages::Titled;
-use view::wire::Node;
 use view::wire::keyboard::{Key, Named};
+use view::wire::{Mark, Node, TextMark, TextRange};
 
 use super::left::seated;
 use super::*;
@@ -13,6 +13,8 @@ use crate::filed::{address, page_of};
 use crate::tree::Line;
 
 const LINE: pages::BlockId = 8;
+const EMPTY: PageId = 50;
+const SPACES: PageId = 51;
 
 type Asked<P> = view::methods::Query<P>;
 
@@ -108,7 +110,11 @@ pub(super) fn shared(
     answer(cx, Rc::new(Cell::new(true)));
     let host = cx.host();
     workspace_answers(cx, filed);
-    let title = |page: PageId| format!("page {page}");
+    let title = |page: PageId| match page {
+        EMPTY => String::new(),
+        SPACES => "  ".to_owned(),
+        page => format!("page {page}"),
+    };
     host.handle::<Asked<pages::Pages>>(move |query| {
         Ok(match query {
             Query::Titles {
@@ -255,6 +261,39 @@ fn a_network_with_no_workspace_lists_every_page_at_the_top() {
         .refuse::<Asked<hierarchy::Hierarchy>>(refused, "no program fills it");
     let (pages, _session) = opened(&mut cx);
     assert_eq!(titles(&pages), ["page 1", "page 2", "page 3"]);
+}
+
+#[test]
+fn a_page_with_no_title_is_offered_and_linked_by_what_it_is_called() {
+    let mut cx = TestAppContext::new();
+    shared(&cx, EMPTY..SPACES + 1, 100, &Filed::default());
+    let (pages, _session) = opened(&mut cx);
+    cx.update(&pages, |view, _, cx| view.open(SPACES, cx));
+    cx.run_until_parked();
+    let line = format!("pages-block-{LINE}");
+    cx.simulate_input(&line, "[");
+    cx.simulate_input(&line, "[[");
+    cx.run_until_parked();
+    let offered = |choice| match choice {
+        Choice::Page(page, called) => (page, called),
+        _ => panic!("a page menu lists pages"),
+    };
+    let offered: Vec<_> = pages.read(|view| view.menu_choices().into_iter().map(offered).collect());
+    let called = words::UNTITLED.to_owned();
+    assert_eq!(offered, [(EMPTY, called.clone()), (SPACES, called)]);
+    cx.simulate_field_key(&line, "enter");
+    cx.run_until_parked();
+    assert_eq!(cx.field_text(&line).as_deref(), Some("Untitled "));
+    let (marks, link) = pages.read(|view| {
+        let doc = view.doc.as_ref().expect("the page is open");
+        let row = doc.row(LINE).expect("the line stands");
+        (row.block.inline.marks.clone(), view.link(EMPTY))
+    });
+    let linked = TextMark {
+        range: TextRange::from(0..words::UNTITLED.len()),
+        mark: Mark::Link(link.expect("a page has a link")),
+    };
+    assert_eq!(marks, [linked]);
 }
 
 fn linkable(pages: &Entity<Pages>) -> Vec<PageId> {

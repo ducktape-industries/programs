@@ -282,7 +282,22 @@ pub(crate) fn notice_spans(notice: &Notice, chain: &str) -> Vec<Span> {
         text,
         marks: link.into_iter().map(Mark::Link).collect(),
     };
-    let mut spans = vec![subject];
+    std::iter::once(subject)
+        .chain(after_the_subject(notice))
+        .collect()
+}
+
+/// A notice's words as they are drawn: its link stands under its subject and is not written out.
+fn notice_said(notice: &Notice, names: &Names) -> String {
+    let said = notice.subject.clone() + &span_text(&after_the_subject(notice), names);
+    match said.trim() {
+        "" => notice.status.word().to_owned(),
+        said => said.to_owned(),
+    }
+}
+
+fn after_the_subject(notice: &Notice) -> Vec<Span> {
+    let mut spans = Vec::new();
     if notice.status != conversations_contract::message::Status::Note {
         spans.push(Span::plain(" "));
         spans.push(Span {
@@ -553,12 +568,20 @@ pub fn message_body(blocks: &[Block], names: &Names) -> String {
 }
 
 pub(crate) fn heard(message: &ChatMessage, names: &Names) -> String {
+    words_of(message, names, For::Hearing)
+}
+
+pub(crate) fn quoted(message: &ChatMessage, names: &Names) -> String {
+    words_of(message, names, For::Quoting)
+}
+
+fn words_of(message: &ChatMessage, names: &Names, to: For) -> String {
     if let Some(post) = &message.system {
         return post.said.clone();
     }
     match message.joined || message.blocks.is_empty() {
         true => message.body.clone(),
-        false => body_text(&message.blocks, names, For::Hearing),
+        false => body_text(&message.blocks, names, to),
     }
 }
 
@@ -567,13 +590,15 @@ pub(crate) fn heard(message: &ChatMessage, names: &Names) -> String {
 enum For {
     Copying,
     Hearing,
+    Quoting,
 }
 
 fn body_text(blocks: &[Block], names: &Names, to: For) -> String {
     let is_heard = to == For::Hearing;
+    let is_copied = to == For::Copying;
     blocks
         .iter()
-        .filter(|block| !is_heard || !matches!(block, Block::Divider))
+        .filter(|block| is_copied || !matches!(block, Block::Divider))
         .map(|block| match block {
             Block::Details { summary, blocks } => {
                 let pieces = [span_text(summary, names), body_text(blocks, names, to)];
@@ -591,7 +616,8 @@ fn body_text(blocks: &[Block], names: &Names, to: For) -> String {
             Block::Divider => "────────".to_owned(),
             Block::Attachment(file) if is_heard => words::file_heard(file),
             Block::Attachment(file) => file.name.clone(),
-            Block::Notice(notice) => conversations_contract::notice_text(notice),
+            Block::Notice(notice) if is_copied => conversations_contract::notice_text(notice),
+            Block::Notice(notice) => notice_said(notice, names),
             Block::Citations(citations) => conversations_contract::citations::text(citations),
         })
         .collect::<Vec<_>>()

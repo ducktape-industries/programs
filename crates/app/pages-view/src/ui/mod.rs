@@ -259,7 +259,7 @@ fn header(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
         let title = title.unwrap_or_else(|| words::READING_PAGE.to_owned());
         return design::page_header("pages-head", title, &k.ladder, &theme).into_any_element();
     };
-    let title = doc.title().unwrap_or_else(|| words::UNTITLED.to_owned());
+    let title = doc.called();
     let state = match &doc.saving {
         Saving::Saved => words::SAVED.to_owned(),
         Saving::Edited => words::EDITED.to_owned(),

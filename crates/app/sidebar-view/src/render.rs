@@ -78,9 +78,9 @@ impl Render for Sidebar {
             Some(menu) => Some(menu.into_any_element()),
             None => self.ask_popover(tongue, &ladder, &theme, cx),
         };
-        let named = match self.over.asking() {
-            Some(_) => asking::LABEL,
-            None => "New",
+        let named = match self.over.menu() {
+            Some(menu) => menu.target.label(),
+            None => asking::LABEL,
         };
         let out = cx.listener(|view, _: &(), window, cx| view.step_out(window, cx));
         let overlay = modal_overlay("sidebar-menu-overlay", named, column, popup).on_dismiss(out);

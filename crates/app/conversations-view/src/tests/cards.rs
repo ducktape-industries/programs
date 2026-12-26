@@ -53,7 +53,14 @@ pub(super) fn with_an_activity_notice_linking(link: &str) -> Talk {
 }
 
 fn drawn_with_embeds(talk: Talk) -> (TestAppContext, Entity<Conversation>) {
-    let (mut cx, view, _) = open_on(talk, |_| {});
+    drawn_with_embeds_on(talk, |_| {})
+}
+
+fn drawn_with_embeds_on(
+    talk: Talk,
+    answers: impl FnOnce(&mut TestAppContext),
+) -> (TestAppContext, Entity<Conversation>) {
+    let (mut cx, view, _) = open_on(talk, answers);
     cx.update(&view, |chat, _, cx| {
         chat.host_draws_embeds = true;
         cx.notify();
@@ -78,6 +85,20 @@ fn a_comment_link_draws_its_block_over_the_comment_and_opens_the_page_at_the_blo
         assert_eq!(card.title.as_deref(), Some("Ship the comment row"));
         assert_eq!(card.caption.as_deref(), Some("ada: looks right"));
         assert_eq!(card.opens, the_block);
+    });
+}
+
+#[test]
+fn a_card_whose_message_was_refused_still_says_its_place() {
+    let link = comment_link("9");
+    let talk = with_a_row_linking(&link);
+    let answering = talk.clone();
+    let refused = |cx: &mut TestAppContext| super::quotes::with_quotes_unread(&answering, cx);
+    let (_cx, view) = drawn_with_embeds_on(talk, refused);
+    view.read(|chat| {
+        let card = chat.message_card(&link).expect("a message link's card");
+        assert_eq!(card.title.as_deref(), Some("Ship the comment row"));
+        assert_eq!(card.caption, None);
     });
 }
 

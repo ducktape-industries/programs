@@ -74,7 +74,7 @@ impl Pages {
                 page,
                 place: place.clone(),
                 parent: Some(key.1),
-                title: words::UNTITLED.to_owned(),
+                title: String::new(),
             })
             .collect()
     }

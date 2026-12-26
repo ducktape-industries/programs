@@ -153,6 +153,8 @@ fn a_reports_link_opens_that_one() {
         let (cx, view, _) = operating(&link_of(1), touch, vec![reported(2, 2), settled(1)]);
         let shown = view.read(|chat| chat.reports.shown().map(|row| row.number));
         assert_eq!(shown, Some(1), "touch {touch}: {:?}", cx.texts());
+        let root = &cx.styles()[cx.root().style().expect("the root is styled")];
+        assert!(root.size.height.is_some(), "touch {touch}: it fills");
     }
 }
 

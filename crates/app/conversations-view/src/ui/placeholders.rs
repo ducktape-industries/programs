@@ -1,10 +1,12 @@
 //! A pane's messages while they are read, as the SDK's static shapes, laid out as the rows that
-//! replace them on the desktop and the phone: a room's at its foot, a thread's from its top.
+//! replace them on the desktop and the phone: a room's at its foot, a thread's from its top. A frame
+//! that is as tall as what it holds has none, since the composer under them would move twice.
 use view::design::placeholder::{self, CAPTION, ROWS, TITLE};
 use view::design::{Ladder, Type};
 use view::prelude::*;
 use view::{Div, Stateful};
 
+use crate::threads_open::ListFit;
 use crate::words;
 use crate::{Conversation, Pane};
 
@@ -12,7 +14,7 @@ pub(crate) fn messages(chat: &Conversation, pane: Pane, theme: &Theme) -> Statef
     let fill = theme.surface_raised;
     let body = Type::size(design::text::BODY);
     let (id, label) = loading(pane);
-    let shapes = div().children((0..ROWS).map(move |_| {
+    let shapes = div().children((0..shapes(chat, pane)).map(move |_| {
         if chat.full_width {
             let lines = div()
                 .w_full()
@@ -49,16 +51,16 @@ pub(crate) fn messages(chat: &Conversation, pane: Pane, theme: &Theme) -> Statef
 }
 
 pub(crate) fn phone_messages(
+    chat: &Conversation,
     pane: Pane,
-    full_width: bool,
     theme: &Theme,
     ladder: &Ladder,
 ) -> Stateful<Div> {
     let fill = theme.surface_raised;
     let ladder = *ladder;
     let (id, label) = loading(pane);
-    let shapes = div().children((0..ROWS).map(move |_| {
-        if full_width {
+    let shapes = div().children((0..shapes(chat, pane)).map(move |_| {
+        if chat.full_width {
             return div()
                 .w_full()
                 .px(design::space::BLOCK)
@@ -100,6 +102,13 @@ fn held(pane: Pane, shapes: Stateful<Div>) -> Stateful<Div> {
         .flex_col()
         .when(pane == Pane::Timeline, |shapes| shapes.justify_end())
         .overflow_hidden()
+}
+
+fn shapes(chat: &Conversation, pane: Pane) -> usize {
+    match chat.list_fit(pane) {
+        ListFit::Shrinks => 0,
+        ListFit::Fill | ListFit::Capped(_) | ListFit::Whole => ROWS,
+    }
 }
 
 fn loading(pane: Pane) -> (&'static str, &'static str) {

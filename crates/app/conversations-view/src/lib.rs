@@ -212,12 +212,12 @@ impl Render for Conversation {
         self.lays(window.ladder());
         // the one pick: a phone draws the Expo app's own screens, every
         // other window the desktop's (STRUCTURE v2)
-        let screen = match (self.reports.opened, window.touch()) {
+        let (screen, back) = match (self.reports.opened, window.touch()) {
             (true, touch) => ui::reports::render(self, touch, cx),
             (false, true) => ui::phone::render(self, cx),
-            (false, false) => ui::render(self, cx).into_any_element(),
+            (false, false) => (ui::render(self, cx).into_any_element(), None),
         };
-        self.in_its_frame(screen, window.touch())
+        self.in_its_frame(screen, back)
     }
 }
 
