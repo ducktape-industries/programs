@@ -6,6 +6,7 @@ use std::rc::Rc;
 
 use pages_contract::text::{self, transform};
 use pages_contract::{BlockEdit, BlockId, Splice};
+use view::TextField;
 use view::wire::{ChangedBy, Edit, TextChange, WidgetCommand, changed_span};
 
 use super::{Doc, Drawn, answering, grid};
@@ -763,11 +764,26 @@ impl Doc {
     }
 
     pub(crate) fn caret_at(&self, place: Place, at: usize) -> Option<WidgetCommand> {
-        let field = match place {
-            Place::Block(row) => &self.row(row)?.field,
-            Place::Cell(table, cell) => &self.row(table)?.holding(cell)?.1.field,
-        };
+        let field = self.field_drawn_at(place)?;
         let at = field.text().floor_char_boundary(at);
         Some(hand::chooses(field, place.words(), at..at))
+    }
+
+    /// The caret goes to the end of what is chosen at `place`, where something is.
+    pub(crate) fn chooses_no_more(&self, place: Place) -> Option<WidgetCommand> {
+        let field = self.field_drawn_at(place)?;
+        let chosen = field.selection();
+        let rests = || hand::chooses(field, place.words(), chosen.end..chosen.end);
+        (!chosen.is_empty()).then(rests)
+    }
+
+    fn field_drawn_at(&self, place: Place) -> Option<&TextField> {
+        if !self.draws_a_field_of(place.words(), Some(place.row())) {
+            return None;
+        }
+        match place {
+            Place::Block(row) => Some(&self.row(row)?.field),
+            Place::Cell(table, cell) => Some(&self.row(table)?.holding(cell)?.1.field),
+        }
     }
 }

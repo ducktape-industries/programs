@@ -336,6 +336,11 @@ impl Row {
         hand::selection(&self.field, self.asked.as_ref())
     }
 
+    /// Whether all the chosen words have `mark`, which it then takes off as it is asked for again.
+    pub(crate) fn is_marked(&self, mark: &Mark) -> bool {
+        self.block.inline.has(mark, self.selection())
+    }
+
     pub(crate) fn caret(&self, at: usize) -> (Caret, WidgetCommand) {
         let field = hand::field_id(self.id);
         let goes_there = self.field.replace(field, at..at, "", None, at);

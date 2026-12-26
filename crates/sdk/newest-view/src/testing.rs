@@ -249,6 +249,24 @@ fn profile(number: u64) -> Profile {
     }
 }
 
+/// What identity says of these accounts: whether one is a person's, as a line asks before it stands,
+/// and their names and faces, as a view asks of who it draws.
+pub fn who(query: &identity_contract::Query) -> identity_contract::Reply {
+    let answer = match query {
+        identity_contract::Query::Profile { number } => {
+            Some(identity_contract::Reply::Profile(Some(profile(*number))))
+        }
+        identity_contract::Query::Faces { accounts } => {
+            let faces: Vec<_> = (accounts.iter())
+                .map(|number| Face::from(profile(*number)))
+                .collect();
+            mock::found(&faces, query)
+        }
+        _ => None,
+    };
+    answer.unwrap_or_else(|| panic!("a view of Newest asked identity {query:?}"))
+}
+
 pub type Kept = Rc<RefCell<Vec<Newest>>>;
 
 pub fn serve(cx: &TestAppContext, kept: &Kept) {
@@ -315,21 +333,7 @@ pub fn serve(cx: &TestAppContext, kept: &Kept) {
     cx.host()
         .handle::<Asked<conversations_contract::Contract>>(|query| Ok(the_rooms(query)));
     cx.host()
-        .handle::<Asked<identity_contract::Contract>>(|query| {
-            let answer = match &query {
-                identity_contract::Query::Profile { number } => {
-                    Some(identity_contract::Reply::Profile(Some(profile(*number))))
-                }
-                identity_contract::Query::Faces { accounts } => {
-                    let faces: Vec<_> = (accounts.iter())
-                        .map(|number| Face::from(profile(*number)))
-                        .collect();
-                    mock::found(&faces, &query)
-                }
-                _ => None,
-            };
-            Ok(answer.unwrap_or_else(|| panic!("a view of Newest asked identity {query:?}")))
-        });
+        .handle::<Asked<identity_contract::Contract>>(|query| Ok(who(&query)));
     let kept = kept.clone();
     cx.host()
         .handle::<Asked<subscriptions_contract::Contract>>(move |query| {

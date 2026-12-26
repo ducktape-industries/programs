@@ -10,7 +10,6 @@ use view::prelude::*;
 use view::{Div, Stateful};
 
 use crate::Sidebar;
-use crate::menu::Over;
 use crate::render::{pressable, widely};
 
 const STARTED_AGAIN: Note = Note {
@@ -142,7 +141,7 @@ impl Sidebar {
     }
 
     pub(crate) fn settle_notes(&mut self) {
-        let is_left_alone = !self.attended.pointed_at & matches!(self.over, Over::Nothing);
+        let is_left_alone = self.is_left_alone();
         let has_one = self.notes().next().is_some();
         self.notes_in_sight = has_one & (self.notes_in_sight | is_left_alone);
     }

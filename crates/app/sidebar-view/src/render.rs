@@ -69,7 +69,7 @@ impl Render for Sidebar {
             .text_color(theme.sidebar_foreground)
             .on_hover(cx.listener(|view, over: &bool, _, cx| view.pointed_at(*over, cx)))
             .child(notes)
-            .children(now)
+            .child(now)
             .children(desk)
             .child(head)
             .child(body);

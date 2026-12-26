@@ -23,6 +23,7 @@ pub(crate) struct Focus {
     words: Option<BlockId>,
     cell: Option<BlockId>,
     pressed_off: bool,
+    has_keys: bool,
     wrote_in: Option<Place>,
 }
 
@@ -41,6 +42,12 @@ impl Focus {
     pub(crate) fn caret(self) -> Option<Words> {
         let (row, block) = self.row.zip(self.words)?;
         (!self.pressed_off).then_some(Words { row, block })
+    }
+
+    /// Whether the person is at the words of `row` now: the keys are in them or in what floats by
+    /// them, and nothing else drawn there, such as its comments, took them.
+    pub(crate) fn is_at_the_words_of(self, row: BlockId) -> bool {
+        self.has_keys & self.words.is_some() & (self.row == Some(row))
     }
 
     pub(crate) fn cell(self) -> Option<Place> {
@@ -67,12 +74,16 @@ impl Focus {
             words: Some(block),
             cell,
             pressed_off: false,
+            has_keys: true,
             wrote_in: None,
         };
     }
 
     pub(crate) fn lets_go(&mut self) {
-        *self = Self::on(self.row);
+        *self = Self {
+            has_keys: self.has_keys,
+            ..Self::on(self.row)
+        };
     }
 
     pub(crate) fn press_begins(&mut self) {
@@ -110,6 +121,26 @@ impl Pages {
             open.selected.clear();
             cx.notify();
         }
+    }
+
+    /// The keys came into what is drawn of `row`, or left it. The app may tell of the row they came
+    /// to before the one they left, so what is told of any row but the one in hand changes nothing.
+    pub(crate) fn keys_came_to_row(&mut self, row: BlockId, within: bool, cx: &mut Context<Self>) {
+        let focus = &mut self.open_page.focus;
+        if (focus.row == Some(row)) & (focus.has_keys != within) {
+            focus.has_keys = within;
+            cx.notify();
+        }
+    }
+
+    /// The page brings the reader to words they were not in. What they last chose there is chosen
+    /// no more: they do not see it as they come, and the first letter typed would take it away.
+    pub(crate) fn brings_to_words(&mut self, place: Place, window: &mut Window) {
+        let rests = (self.doc.as_ref()).and_then(|doc| doc.chooses_no_more(place));
+        if let Some(rests) = rests {
+            window.dispatch(rests);
+        }
+        self.focus_words(place, window);
     }
 
     pub(crate) fn focus_words(&mut self, place: Place, window: &mut Window) {

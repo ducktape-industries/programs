@@ -276,7 +276,7 @@ impl Sidebar {
         let column = column(title("Desk", None, Some(new), theme, ladder))
             .children(self.phone_refused(theme, ladder, cx))
             .child(notes)
-            .children(now.map(|now| now.px(space::SM)))
+            .child(now.px(space::SM))
             .child(self.phone_desk_strip(theme, ladder, cx))
             .children(self.phone_tidy_status(tongue, theme, ladder, cx));
         if rows.is_empty() {

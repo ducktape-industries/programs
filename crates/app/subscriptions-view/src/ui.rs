@@ -10,7 +10,7 @@ use std::rc::Rc;
 
 use view::accounts::Principal;
 use view::design::{Ladder, Moved, Nav, space};
-use view::faces::Worn;
+use view::faces::{Known, Worn};
 use view::motion::Motion;
 use view::prelude::*;
 use view::{Bounds, Div, FontWeight, Memo, Paged, Pixels, Rems, Stateful, sensor};
@@ -35,6 +35,7 @@ struct AtRest {
     came: Came,
     is_told: bool,
     is_met: bool,
+    names_are_refused: bool,
     is_narrow: bool,
     ladder: Ladder,
     spoken_of: String,
@@ -122,6 +123,13 @@ impl Now {
         let busy = self.at_work.busy();
         let is_told = busy.is_some();
         let busy = busy.unwrap_or_default();
+        let who = (busy.iter().map(|busy| busy.agent))
+            .chain(lines.rows().iter().map(|line| line.did.who));
+        let first_waits = !self.has_said_who && self.reads_who(who);
+        if first_waits {
+            return reading("now-reading", theme).into_any_element();
+        }
+        self.has_said_who = true;
         if lines.rows().is_empty() & busy.is_empty() {
             return design::empty_scene(
                 "now-quiet",
@@ -200,6 +208,15 @@ impl Now {
             .into_any_element()
     }
 
+    /// One of `accounts` is still being read, and each that is not read yet is asked for.
+    fn reads_who(&self, accounts: impl IntoIterator<Item = u64>) -> bool {
+        let faces = self.accounts.faces();
+        let coming = accounts
+            .into_iter()
+            .filter(|account| faces.of(*account).being == Known::Coming);
+        (coming.count() > 0) & self.accounts.refused().is_none()
+    }
+
     fn row(&self, account: u64, came: &Came, look: &Look) -> Stateful<Div> {
         let measures = look.measures;
         div()
@@ -229,6 +246,7 @@ impl Now {
             came,
             is_told,
             is_met: self.walk.is_met(who),
+            names_are_refused: self.accounts.refused().is_some(),
             is_narrow: look.measures.is_narrow,
             ladder: look.ladder,
             spoken_of: self.accounts.names().spoken(&Principal::Account(who)),
@@ -287,22 +305,24 @@ impl Now {
             theme, measures, ..
         } = look;
         let who = Principal::Account(line.did.who);
+        let who = self.accounts.names().member(&who);
         let small = |tone: Hsla| div().text_type(measures.small).text_color(tone);
         let ago = (line.did.at).map(|at| design::aged("ago", at, design::ago));
         let place = match look.ladder.narrow {
             true => small(theme.muted).max_w_full(),
             false => small(theme.muted).flex_1().min_w_0().truncate(),
         };
-        div()
+        let head = div()
             .flex()
             .when(look.ladder.narrow, |head| head.flex_wrap())
             .items_center()
-            .gap_x(space::SM)
+            .gap_x(space::SM);
+        (self.accounts.once_named(head, [who.as_ref()]))
             .child(
                 design::one_line(div(), &look.ladder)
                     .text_type(name)
                     .font_weight(FontWeight::SEMIBOLD)
-                    .child(self.accounts.names().member(&who)),
+                    .child(who),
             )
             .child(place.child(line.place.clone()))
             .child(small(theme.muted).flex_none().children(ago))

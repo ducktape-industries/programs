@@ -153,7 +153,14 @@ trace. The reader's own acts are left out, and so is what a program did by itsel
 reader's own) and, where those hold fewer than three lines it may show, the rest of one page in one question more;
 fewer than three are then the whole answer. A new line comes in from below, the
 dot beside the head beats once, and all rests until the next. A network whose subscriptions has no `Newest`
-shows no Now. On a phone it stands in Desk, between the title and the tabs, as one row a finger high: the dot,
+shows no Now.
+
+Desk, the + and the list stand under Now, so its room is there from the first frame, three lines tall, and the
+lines come in without moving a row (`Now::room`). Where fewer come, or none, the room goes to what was found only
+while the sidebar is left alone (`Sidebar::is_left_alone`): no pointer is over it and no menu, name or ask is open
+there. The first line of a network where nobody had done anything waits for that too.
+
+On a phone it stands in Desk, between the title and the tabs, as one row a finger high: the dot,
 the newest line, and a chevron. A newer line rolls the one before it up and out within that row. A press unfolds
 Now to its head and the three lines, and a press on the head folds it. The view keeps which it is and tells no
 one, so it starts folded, and does again for another account or network.

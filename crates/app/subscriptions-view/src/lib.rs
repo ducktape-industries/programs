@@ -39,6 +39,8 @@ pub struct Now {
     #[serde(skip)]
     lines: Option<Paged<Line, Now>>,
     #[serde(skip)]
+    has_said_who: bool,
+    #[serde(skip)]
     accounts: Accounts,
     #[serde(skip)]
     hands: BTreeMap<u64, Hands>,
@@ -139,6 +141,7 @@ impl Now {
             return;
         };
         self.lines = None;
+        self.has_said_who = false;
         follow_work(self, &chain, cx);
         self.lines = Some(Paged::new(
             move |reading, after| lines(reading.host(), chain.clone(), after),

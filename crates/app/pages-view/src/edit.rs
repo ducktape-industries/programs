@@ -269,7 +269,7 @@ impl Pages {
     fn step_words(&mut self, from: Place, down: bool, window: &mut Window, cx: &mut Context<Self>) {
         let next = (self.doc.as_ref()).and_then(|doc| doc.words_beside(from, down));
         if let Some(next) = next {
-            self.focus_words(next, window);
+            self.brings_to_words(next, window);
         }
         cx.notify();
     }
@@ -298,7 +298,7 @@ impl Pages {
             return;
         };
         if let Some(below) = doc.cell_below(table, cell) {
-            self.focus_words(below, window);
+            self.brings_to_words(below, window);
             return cx.notify();
         }
         let new = doc.reshape(table, cell, Ask::AddRow);
@@ -332,7 +332,7 @@ impl Pages {
     fn lands_in(&mut self, place: Option<Place>, window: &mut Window, cx: &mut Context<Self>) {
         let Some(place) = place else { return };
         self.edited(cx);
-        self.focus_words(place, window);
+        self.brings_to_words(place, window);
         cx.notify();
     }
 
@@ -744,7 +744,7 @@ impl Pages {
             return;
         };
         self.open_page.selected.clear();
-        self.focus_words(words, window);
+        self.brings_to_words(words, window);
         cx.notify();
     }
 

@@ -66,6 +66,28 @@ fn the_first_comment_keeps_the_frame_in_place_and_toggle_and_escape_still_close(
 }
 
 #[test]
+fn a_box_closed_leaves_nothing_chosen_in_the_words_it_brings_the_keys_to() {
+    let (mut cx, pages) = paged(2000., false, |view| {
+        *view.open_page.talk.parts = Loadable::Ready(vec![heard(5, 2)]);
+    });
+    let words = crate::hand::field_id(5);
+    let long = cx.field_text(&words).expect("block 5 is drawn").len();
+    cx.simulate_focus(&words);
+    cx.simulate_select(&words, 0..long);
+    cx.run_until_parked();
+    cx.simulate_press("pages-row-5-comments");
+    cx.run_until_parked();
+    cx.simulate_frame_ask(FRAME, None, frame::CLOSE, Vec::new());
+    cx.run_until_parked();
+    assert_eq!(cx.focused().and_then(Node::key), Some(words.as_str()));
+    let chosen = pages.read(|view| {
+        let row = view.doc.as_ref().and_then(|doc| doc.row(5));
+        row.expect("block 5").selection()
+    });
+    assert_eq!(chosen, long..long, "a letter typed takes no word away");
+}
+
+#[test]
 fn a_box_that_cannot_report_a_press_still_closes() {
     for hears in [false, true] {
         let (mut cx, pages) = opened_on_two_blocks();

@@ -1,11 +1,12 @@
 //! Now: the newest thing each of the network's other people and agents did, as the subscriptions
 //! role keeps it, three lines at the top of the sidebar or, under a finger, one that unfolds to
 //! them. Each is worded by the program whose thing it is, so what the reader may not read is none.
+//! Its room stands before its lines do and is let go only while the sidebar is left alone.
 use futures::StreamExt as _;
 use newest_view::{Did, Place, beat};
 use subscriptions_contract::PageRequest;
 use view::accounts::Principal;
-use view::design::{self, Ladder};
+use view::design::{self, Ladder, placeholder, space};
 use view::motion::{Enter, Motion, Pose, Timing};
 use view::prelude::*;
 use view::{Div, FontWeight, Rems, Stateful, StyleRefinement, relative};
@@ -23,18 +24,39 @@ const ROLLS: Timing = Timing {
     ..design::CHANGE
 };
 
-#[derive(Default)]
 pub(crate) struct Now {
     reader: Option<(String, Option<u64>)>,
     did: Reread<Vec<Did>>,
+    room: usize,
     came: design::Arrivals<u64>,
     newest: design::Moves<(), Did>,
     unfolded: bool,
 }
 
+impl Default for Now {
+    fn default() -> Self {
+        Self {
+            reader: None,
+            did: Reread::default(),
+            room: SHOWN,
+            came: design::Arrivals::default(),
+            newest: design::Moves::default(),
+            unfolded: false,
+        }
+    }
+}
+
 impl Now {
-    pub(crate) fn shows(&self) -> bool {
-        self.did.ready().is_some_and(|did| !did.is_empty())
+    /// How many lines its reading found, none where it was refused, and no number before it answers.
+    fn found(&self) -> Option<usize> {
+        match self.did.failed() {
+            Some(_) => Some(0),
+            None => self.did.ready().map(Vec::len),
+        }
+    }
+
+    pub(crate) fn wants_other_room(&self) -> bool {
+        self.found().is_some_and(|lines| lines != self.room)
     }
 }
 
@@ -64,14 +86,23 @@ impl Sidebar {
         );
     }
 
+    pub(crate) fn settle_now(&mut self) {
+        let is_left_alone = self.is_left_alone();
+        if let Some(lines) = self.now.found().filter(|_| is_left_alone) {
+            self.now.room = lines;
+        }
+    }
+
+    /// Now's newest lines, as many as its room takes, or the room alone while it has none.
     pub(crate) fn happening(
         &self,
         ladder: &Ladder,
         theme: &Theme,
         cx: &mut Context<Self>,
-    ) -> Option<Stateful<Div>> {
-        let did = self.now.did.ready()?;
-        let newest = did.last()?;
+    ) -> Stateful<Div> {
+        let did = self.now.did.ready().map_or(&[][..], Vec::as_slice);
+        let did = &did[did.len().saturating_sub(self.now.room)..];
+        let is_one_row = ladder.touch & !self.now.unfolded;
         let drawn = (!ladder.touch).then(|| {
             self.desk_sensor(
                 "sidebar-now-drawn",
@@ -79,20 +110,40 @@ impl Sidebar {
                 cx,
             )
         });
-        let now = div()
-            .id("sidebar-now")
-            .role(view::Role::Group)
-            .aria_label("Now")
+        let now = match did.last() {
+            None => self.room_of_now(is_one_row, ladder, theme),
+            Some(newest) => {
+                let now = div()
+                    .id("sidebar-now")
+                    .role(view::Role::Group)
+                    .aria_label("Now")
+                    .flex()
+                    .flex_col();
+                match is_one_row {
+                    true => now.child(self.newest_alone(newest, ladder, theme, cx)),
+                    false => now.children(self.every_line(did, newest.n, ladder, theme, cx)),
+                }
+            }
+        };
+        div()
+            .id("sidebar-now-held")
             .relative()
             .flex_none()
-            .flex()
-            .flex_col()
-            .children(drawn);
-        let is_one_row = ladder.touch & !self.now.unfolded;
-        Some(match is_one_row {
-            true => now.child(self.newest_alone(newest, ladder, theme, cx)),
-            false => now.children(self.every_line(did, newest.n, ladder, theme, cx)),
-        })
+            .children(drawn)
+            .child(now)
+    }
+
+    fn room_of_now(&self, is_one_row: bool, ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
+        let is_read = self.now.found().is_some();
+        let room = (self.now.room > 0).then(|| {
+            let shapes = shapes(self.now.room, is_one_row, ladder, theme);
+            match is_read {
+                true => shapes.invisible().into_any_element(),
+                false => placeholder::region("sidebar-now-reading", "Reading Now…", shapes)
+                    .into_any_element(),
+            }
+        });
+        design::unfolded("sidebar-now-room", room)
     }
 
     fn every_line(
@@ -124,18 +175,18 @@ impl Sidebar {
             }
             (None, false) => in_a_row(head)
                 .h(ladder.row)
-                .px(design::space::SM)
+                .px(space::SM)
                 .into_any_element(),
         };
-        let rule = div()
-            .p(design::space::SM)
-            .child(div().border_t_1().border_color(theme.sidebar_border));
+        let gone = self.now.room - did.len();
+        let kept = (gone > 0).then(|| div().h(Rems(each(ladder).0 * gone as f32)));
         let mut lines = vec![head];
         for did in did {
             let row = self.did_row(did, came.contains_key(&did.n), ladder, theme, cx);
             lines.push(row.into_any_element());
         }
-        lines.push(rule.into_any_element());
+        lines.extend(kept.map(IntoElement::into_any_element));
+        lines.push(rule(theme).into_any_element());
         lines
     }
 
@@ -208,7 +259,7 @@ impl Sidebar {
         let head = in_a_row(head)
             .id("now-head")
             .min_h(ladder.hit)
-            .pl(design::space::SM)
+            .pl(space::SM)
             .cursor_pointer()
             .aria_expanded(unfolded)
             .on_click(turns)
@@ -232,7 +283,7 @@ impl Sidebar {
             let line = (div().flex().flex_1().flex_wrap().items_center())
                 .id(ElementId::Name(format!("now-{}", newest.n).into()))
                 .min_w_0()
-                .gap_x(design::space::SM)
+                .gap_x(space::SM)
                 .children(self.said_of(newest, ladder, theme));
             let head = div().child(beat(newest.n, false, theme)).child(line);
             return self.now_head(head, said, ladder, theme, cx);
@@ -335,7 +386,35 @@ fn each(ladder: &Ladder) -> Rems {
 }
 
 fn in_a_row(line: Div) -> Div {
-    line.flex().items_center().gap(design::space::SM)
+    line.flex().items_center().gap(space::SM)
+}
+
+fn rule(theme: &Theme) -> Div {
+    div()
+        .p(space::SM)
+        .child(div().border_t_1().border_color(theme.sidebar_border))
+}
+
+fn shapes(lines: usize, is_one_row: bool, ladder: &Ladder, theme: &Theme) -> Div {
+    let fill = theme.sidebar_raised;
+    let line = |_| {
+        let words = placeholder::line(ladder.secondary, relative(0.7), fill);
+        in_a_row(div())
+            .h(each(ladder))
+            .px(space::SM)
+            .child(placeholder::face(FACE, fill))
+            .child(words.flex_1().min_w_0())
+    };
+    let column = div().flex().flex_col();
+    if is_one_row {
+        return column.child(line(0));
+    }
+    let name = placeholder::line(ladder.secondary, design::rem(28.), fill);
+    let head = in_a_row(div()).h(ladder.row).px(space::SM).child(name);
+    column
+        .child(head)
+        .children((0..lines).map(line))
+        .child(rule(theme))
 }
 
 fn placed(opacity: f32, below: Rems) -> Pose {

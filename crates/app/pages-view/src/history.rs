@@ -43,6 +43,13 @@ pub(crate) struct History {
     marks_read: Option<Task<()>>,
 }
 
+/// A version this reader asked for: which it is at the least, its note, and the op on its way.
+pub(crate) struct Freezing {
+    n: u64,
+    note: String,
+    _sent: Task<()>,
+}
+
 /// The run opened to its blocks.
 pub(crate) struct Opened {
     pub(crate) run: u64,
@@ -172,6 +179,19 @@ impl History {
 
     pub(crate) fn next_version(&self) -> u64 {
         self.newest_listed().max(self.frozen.unwrap_or_default()) + 1
+    }
+
+    /// The version asked for, once it is read: until then the list it was asked from stays.
+    pub(crate) fn viewing_read(&self) -> Option<u64> {
+        let viewed = self.viewed.ready()?;
+        self.viewing.filter(|n| *n == viewed.n)
+    }
+
+    /// Whether the page may have been edited since `version`, once its runs are read or refused.
+    pub(crate) fn may_be_edited_since(&self, version: &Version) -> Option<bool> {
+        let runs = self.runs.as_ref().filter(|runs| !runs.is_loading())?;
+        let is_edited = runs.rows().iter().any(|run| run.to_seq > version.seq);
+        Some(is_edited | runs.failed().is_some())
     }
 
     pub(crate) fn further(&self) -> Further<'_> {
@@ -450,6 +470,7 @@ impl Pages {
     }
 
     fn read_every_version(&mut self, cx: &mut Context<Self>) {
+        self.freezes_until_listed();
         let Some(versions) = &mut self.open_page.history.versions else {
             return;
         };
@@ -638,8 +659,9 @@ impl Pages {
         let Some(page) = self.shown_page().filter(|_| !self.is_freezing()) else {
             return;
         };
+        let n = self.open_page.history.next_version();
         let note = self.open_page.history.note.text().trim().to_owned();
-        let sent = note.clone();
+        let (sent, noted) = (note.clone(), note.clone());
         let host = cx.host();
         let work = async move {
             let marks = crate::discussion::marked(&host, &note).await?;
@@ -660,8 +682,29 @@ impl Pages {
             }
             cx.notify();
         });
-        self.freezes.insert(page, freeze);
+        let asked = Freezing {
+            n,
+            note: noted,
+            _sent: freeze,
+        };
+        self.freezes.insert(page, asked);
         cx.notify();
+    }
+
+    /// The list tells of the version asked for before the op's own end does: it is frozen then.
+    fn freezes_until_listed(&mut self) {
+        let asked = (self.shown_page()).and_then(|page| Some((page, self.freezes.get(&page)?)));
+        let Some((page, asked)) = asked else { return };
+        let is_the_one = |version: &&Version| {
+            (version.n >= asked.n) & (Some(version.by) == self.me) & (version.note == asked.note)
+        };
+        let listed = self.open_page.history.versions().iter().find(is_the_one);
+        let Some(n) = listed.map(|version| version.n) else {
+            return;
+        };
+        if let Some(asked) = self.freezes.remove(&page) {
+            self.frozen_with(page, Some(n), &asked.note);
+        }
     }
 
     fn frozen_with(&mut self, page: PageId, made: Option<u64>, sent: &str) {

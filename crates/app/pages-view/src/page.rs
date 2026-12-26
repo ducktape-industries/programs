@@ -252,6 +252,7 @@ impl Pages {
         let is_just_made = self.just_made.take() == Some(doc.page.id);
         self.doc = Some(doc);
         self.stands(cx);
+        self.open_page.is_just_made = is_just_made;
         if is_just_made {
             self.open_page.pending_focus = Some(pages_contract::TITLE);
         }
@@ -613,13 +614,10 @@ mod tests {
         assert!(said.contains("Only its owner freezes it"), "{said}");
     }
 
-    #[test]
-    fn a_page_just_frozen_is_not_said_to_have_no_history_before_the_version_is_listed() {
+    /// Page 7 with no history yet beside it, whose version 1 pages lists once `listed` is set.
+    fn beside_no_history() -> (TestAppContext, Rc<Cell<bool>>) {
         let mut cx = TestAppContext::new();
         answer(&cx, Rc::new(Cell::new(true)));
-        cx.host().handle::<Submit<pages::Pages>>(|_| {
-            Ok(view::testing::applied(view::methods::encode(&1_u64)))
-        });
         let listed = Rc::new(Cell::new(false));
         let lists = listed.clone();
         cx.host()
@@ -653,9 +651,45 @@ mod tests {
         cx.run_until_parked();
         assert!(cx.has_text(words::NO_HISTORY), "{:?}", cx.texts());
         assert!(cx.has_text(&words::freeze(1)));
+        (cx, listed)
+    }
+
+    fn freezes(cx: &mut TestAppContext) {
         cx.simulate_input("pages-freeze-note", "for the board");
         cx.simulate_click("pages-freeze");
         cx.run_until_parked();
+    }
+
+    #[test]
+    fn a_version_listed_before_its_op_ends_is_frozen_then() {
+        let (mut cx, listed) = beside_no_history();
+        cx.host().never::<Submit<pages::Pages>>();
+        freezes(&mut cx);
+        assert!(cx.interactivity("pages-freeze").aria.busy);
+        listed.set(true);
+        cx.host().stand::<pages::Pages>().moved();
+        let stands = |cx: &mut TestAppContext, when: &str| {
+            cx.run_until_parked();
+            assert!(cx.has_text(&words::freeze(2)), "{when}: {:?}", cx.texts());
+            assert!(!cx.interactivity("pages-freeze").aria.busy, "{when}");
+            let note = cx.field_text("pages-freeze-note");
+            assert_eq!(note.as_deref(), Some(""), "{when}");
+        };
+        stands(&mut cx, "as it is listed");
+        cx.host().handle::<Submit<pages::Pages>>(|_| {
+            Ok(view::testing::applied(view::methods::encode(&1_u64)))
+        });
+        cx.host().answer_held::<Submit<pages::Pages>>();
+        stands(&mut cx, "as its op ends");
+    }
+
+    #[test]
+    fn a_page_just_frozen_is_not_said_to_have_no_history_before_the_version_is_listed() {
+        let (mut cx, listed) = beside_no_history();
+        cx.host().handle::<Submit<pages::Pages>>(|_| {
+            Ok(view::testing::applied(view::methods::encode(&1_u64)))
+        });
+        freezes(&mut cx);
         assert!(!cx.has_text(words::NO_HISTORY), "{:?}", cx.texts());
         assert!(cx.has_text(&words::freeze(2)), "{:?}", cx.texts());
         listed.set(true);

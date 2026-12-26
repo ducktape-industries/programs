@@ -332,3 +332,18 @@ fn a_page_just_made_has_the_keys_in_its_empty_title_and_enter_goes_on_under_it()
     assert_ne!(holds_the_keys.as_deref(), Some(TITLE_FIELD));
     assert!(cx.find(OFFER).is_some());
 }
+
+/// A title goes up from the row it was pressed on: a page just made was pressed on none.
+#[test]
+fn the_title_of_a_page_just_made_on_a_phone_comes_from_no_row_of_the_list() {
+    let (mut cx, pages) = new_page(Access::OPEN, ADA);
+    cx.simulate_touch(true);
+    cx.simulate_resize(390., 844.);
+    cx.run_until_parked();
+    let comes_from_a_row =
+        |cx: &TestAppContext, page: PageId| cx.find(&format!("pages-{page}-title")).is_some();
+    assert!(cx.find("pages-page").is_some());
+    assert!(!comes_from_a_row(&cx, PAGE));
+    opens(&mut cx, &pages, OTHER);
+    assert!(comes_from_a_row(&cx, OTHER));
+}

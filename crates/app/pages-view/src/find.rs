@@ -81,7 +81,7 @@ impl Pages {
         let landed =
             (self.open_page.find.take()).and_then(|find| find.landed().map(|(place, _)| *place));
         match landed {
-            Some(place) => self.focus_words(place, window),
+            Some(place) => self.brings_to_words(place, window),
             None => self.focus_off("pages-paper", window),
         }
         cx.notify();
@@ -368,10 +368,19 @@ mod tests {
             cx.find(FIELD).is_some(),
             "Cmd+F on the page opens the find bar"
         );
+        let leads_nowhere = |cx: &TestAppContext| {
+            ["previous", "next"].map(|step| {
+                let button = format!("{FIELD}-{step}");
+                cx.interactivity(&button).aria.disabled == Some(true)
+            })
+        };
+        assert_eq!(leads_nowhere(&cx), [true, true], "nothing is looked for");
         typed(&mut cx, "cat zebra");
         assert!(cx.has_text("No matches"), "{:?}", cx.texts());
+        assert_eq!(leads_nowhere(&cx), [true, true]);
         assert!(found(&cx, &field_id(5)).is_empty());
         typed(&mut cx, "cat sat");
+        assert_eq!(leads_nowhere(&cx), [false, false]);
         assert_eq!(found(&cx, &field_id(5)), [(4, 7, true), (8, 11, false)]);
         assert!(
             found(&cx, &field_id(8)).is_empty(),

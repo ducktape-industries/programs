@@ -333,6 +333,11 @@ impl View for Sidebar {
 }
 
 impl Sidebar {
+    /// No pointer is over the sidebar and nothing is open there, so what stands in it may move.
+    pub(crate) fn is_left_alone(&self) -> bool {
+        !self.attended.pointed_at & matches!(self.over, Over::Nothing)
+    }
+
     fn settle(&mut self, cx: &mut Context<Self>) {
         self.tell_place(cx);
         self.take_openings(cx);
@@ -340,6 +345,7 @@ impl Sidebar {
         self.settle_naming(cx);
         self.settle_ask();
         self.settle_notes();
+        self.settle_now();
         self.settle_tidys_line(cx);
         self.once_moved(Step::Lists, Self::follow_lists, cx);
         self.once_moved(Step::Workspace, Self::follow_workspace, cx);

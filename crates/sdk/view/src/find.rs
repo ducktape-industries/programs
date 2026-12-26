@@ -228,6 +228,11 @@ impl<P: Clone + Eq + Hash> Find<P> {
         Step::Landed(self.places[next.0].clone())
     }
 
+    fn leads(&self, forward: bool) -> bool {
+        let looks_further = forward & self.more & !self.terms.is_empty();
+        (self.total > 0) | looks_further
+    }
+
     pub fn landed(&self) -> Option<(&P, Range<usize>)> {
         let (at, span) = self.current?;
         Some((&self.places[at], self.hits.get(&at)?.get(span)?.clone()))
@@ -312,7 +317,8 @@ type OnClose = Rc<dyn Fn(&(), &mut Window, &mut App)>;
 type OnChange = Box<dyn Fn(&wire::TextChange, &mut Window, &mut App)>;
 
 /// The find bar: its field, where it stands among the matches, and the buttons Enter, Shift+Enter
-/// and Escape stand for, the one Enter stands for drawn up where a view's next match lies above.
+/// and Escape stand for, the one Enter stands for drawn up where a view's next match lies above. A
+/// step that would lead nowhere has its button off.
 pub struct Bar {
     id: String,
     field: TextField,
@@ -320,13 +326,19 @@ pub struct Bar {
     said: Option<String>,
     searching: bool,
     forward_up: bool,
+    leads_back: bool,
+    leads_on: bool,
     changed: Option<OnChange>,
     step: Option<OnStep>,
     close: Option<OnClose>,
 }
 
 impl Bar {
-    pub fn new<P>(id: impl Into<String>, find: &Find<P>, label: impl Into<String>) -> Self {
+    pub fn new<P: Clone + Eq + Hash>(
+        id: impl Into<String>,
+        find: &Find<P>,
+        label: impl Into<String>,
+    ) -> Self {
         Self {
             id: id.into(),
             field: find.draft.clone(),
@@ -334,6 +346,8 @@ impl Bar {
             said: None,
             searching: false,
             forward_up: false,
+            leads_back: find.leads(false),
+            leads_on: find.leads(true),
             changed: None,
             step: None,
             close: None,
@@ -381,6 +395,8 @@ impl Bar {
             said,
             searching,
             forward_up,
+            leads_back,
+            leads_on,
             changed,
             step,
             close,
@@ -448,9 +464,9 @@ impl Bar {
         };
         let named = |name: &str| ElementId::Name(format!("{id}-{name}").into());
         let button = |forward: bool| {
-            let (name, label) = match forward {
-                true => ("next", NEXT),
-                false => ("previous", PREVIOUS),
+            let (name, label, leads) = match forward {
+                true => ("next", NEXT, leads_on),
+                false => ("previous", PREVIOUS, leads_back),
             };
             let icon = match forward == forward_up {
                 true => "chevron-up",
@@ -464,6 +480,7 @@ impl Bar {
                 theme,
                 stepping(forward),
             )
+            .enabled(leads)
         };
         let bar = div()
             .id(ElementId::Name(format!("{id}-bar").into()))
@@ -598,6 +615,7 @@ mod tests {
         );
         assert_eq!(find.step(false), Step::Stayed);
         assert_eq!(find.step(true), Step::Further);
+        assert_eq!([find.leads(false), find.leads(true)], [false, true]);
         laid(&mut find, &[(1, "dog"), (2, "a cat")]);
         assert_eq!(find.step(true), Step::Landed(2));
         assert_eq!(find.said().as_deref(), Some("1 of 1+"));
@@ -626,9 +644,12 @@ mod tests {
         laid(&mut find, &[(1, "a cat")]);
         assert_eq!(find.step(true), Step::Stayed);
         assert_eq!(find.said().as_deref(), Some("No matches"));
+        assert_eq!([find.leads(false), find.leads(true)], [false, false]);
         find.draft = TextField::new("  ");
         assert!(find.retyped());
+        find.set_more(true);
         assert_eq!(find.said(), None, "no words, nothing to say");
+        assert_eq!([find.leads(false), find.leads(true)], [false, false]);
     }
 
     #[test]

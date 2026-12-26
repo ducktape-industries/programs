@@ -53,6 +53,10 @@ only some may read it (a post in a direct room). Then the others see the last on
   those at work go on moving.
 - **The list.** One row an account, newest first, and no log: an account's next act takes the place of its last. An
   account not seen before comes in; a first drawing and a scroll move nothing.
+- **Who they are comes first.** Whether an account is an agent, and so asleep over the list or in it, is read with
+  its name. So the screen first stands once everyone on its first page is read, or a read of names is refused, and
+  until then says that it is reading. A line that comes later takes its place at once, and its head waits unseen for
+  the name (`Accounts::once_named`), which would push aside what stands after it.
 - **Keys and a screen reader.** Everyone at rest is one Tab stop (`src/walk.rs`): the arrows, Home and End go from row
   to row, each heard as all it shows, and Enter opens what was done. The cards of an agent at several things, and the
   faces of those asleep, are one stop each whose arrows pick. Nothing here is told by itself: who begins, ends or acts

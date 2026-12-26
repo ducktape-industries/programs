@@ -82,9 +82,7 @@ impl Pages {
             }
             Lands::Caret(place, at) => {
                 doc.unfold_to(place.row());
-                let goes_there = doc.caret_at(place, at);
-                let is_drawn = doc.draws_a_field_of(place.words(), Some(place.row()));
-                if let Some(goes_there) = goes_there.filter(|_| is_drawn) {
+                if let Some(goes_there) = doc.caret_at(place, at) {
                     window.dispatch(goes_there);
                 }
                 self.open_page.selected.clear();

@@ -2,7 +2,6 @@ use view::methods::Navigation;
 use view::wire::{Event, ListOffset, ListScroll, Node};
 
 use super::*;
-use crate::focus::Focus;
 
 const LINES: u64 = 40;
 
@@ -65,7 +64,9 @@ fn stands_at(pages: &Entity<Pages>) -> (usize, f32) {
 fn press_a_link_to(cx: &mut TestAppContext, pages: &Entity<Pages>, path: &[&str]) {
     let link = ducklink::mint("duckpond-725bcad1", pages::PROGRAM, path).expect("a link");
     cx.update(pages, |view, _, cx| {
-        view.open_page.focus = Focus::on(Some(20));
+        view.open_page
+            .focus
+            .types_in(crate::find::Place::Block(20), 20);
         view.open_page.link_under = Some((20, link));
         cx.notify();
     });

@@ -54,6 +54,7 @@ pub(crate) struct OpenPage {
     pub(crate) pending_focus: Option<BlockId>,
     pub(crate) struck: BTreeSet<BlockId>,
     pub(crate) offer: offer::Offer,
+    pub(crate) is_just_made: bool,
 }
 
 /// A page asked for and still being read: what was on the screen before it, a page or the list, stays

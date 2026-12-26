@@ -8,7 +8,7 @@ use conversations_contract::Principal;
 use harness_contract::{AskedIn, Contract as Harness, PageRows, Place, ToolKind, TurnNow, WorkNow};
 use newest_view::testing::{
     ADA, BEN, CLO, COMPUTE, DOV, DOVS_THREAD, DOVS_THREAD_ANSWERED, Kept, READER, a_busy_network,
-    a_room, answered, did, posted, serve,
+    a_room, answered, did, posted, serve, who,
 };
 use subscriptions::Subscriptions;
 use view::methods::{
@@ -851,6 +851,74 @@ fn nobody_at_work_shows_the_agents_asleep_in_a_row_and_people_under_it() {
         [READER, BEN, CLO],
         "one that does not fit is not lost"
     );
+}
+
+type Identity = identity_contract::Contract;
+
+/// Whose each act is stays answered, as a line asks it before it stands. The names and faces the
+/// screen draws are another question: held out, or refused with `refusal`.
+fn names_wait(cx: &TestAppContext, refusal: Option<Error>) {
+    let answer = move |query| match query {
+        identity_contract::Query::Faces { .. } => refusal.clone().map(Err),
+        query => Some(Ok(who(&query))),
+    };
+    cx.host().handle_or_hold::<Asked<Identity>>(answer);
+}
+
+/// Who is an agent comes with the names: drawn before them, the list stood first and was pushed down
+/// as its agents went up into the row of those asleep.
+#[test]
+fn the_screen_first_stands_as_everyone_on_it_is_known() {
+    let net = Net::of(a_busy_network());
+    let cx = TestAppContext::new();
+    net.serve(&cx);
+    names_wait(&cx, None);
+    let mut cx = shown(cx);
+    assert!(cx.find("now-reading").is_some(), "{:?}", cx.texts());
+    assert!(cx.find("now-lines").is_none());
+    net.serve(&cx);
+    cx.host().answer_held::<Asked<Identity>>();
+    cx.run_until_parked();
+    assert!(cx.has_text("Everyone is asleep"), "{:?}", cx.texts());
+    assert_eq!(at_rest(&cx), [READER, CLO]);
+}
+
+#[test]
+fn names_that_are_refused_leave_the_lines_to_be_read_without_them() {
+    let cx = TestAppContext::new();
+    Net::of(a_busy_network()).serve(&cx);
+    names_wait(&cx, Some(Error::new("busy", "not at the moment")));
+    let cx = shown(cx);
+    assert_eq!(at_rest(&cx), [READER, ADA, BEN, CLO]);
+    assert!(!waits_for_its_name(&cx, CLO));
+}
+
+fn waits_for_its_name(cx: &TestAppContext, account: u64) -> bool {
+    fn is_unseen(cx: &TestAppContext, node: &Node) -> bool {
+        let own = node
+            .style()
+            .is_some_and(|style| cx.styles()[style].opacity == Some(0.));
+        own || node.children().iter().any(|child| is_unseen(cx, child))
+    }
+    is_unseen(cx, cx.node(&format!("now-{account}")))
+}
+
+#[test]
+fn a_line_scrolled_to_says_who_at_once_or_waits_unseen_for_the_name() {
+    let net = at_rest_under(Kept::default());
+    let everyone = (1..=21).map(|n| did(n, 200 + n, MERGED, "merged"));
+    net.kept.borrow_mut().extend(everyone);
+    let mut cx = opened(&net);
+    names_wait(&cx, None);
+    cx.simulate_bounds("now-rest-20", (0., 560.), (800., 36.));
+    cx.run_until_parked();
+    assert_eq!(at_rest(&cx).len(), 21, "the lines read stay");
+    let waits = |cx: &TestAppContext| [202, 201].map(|account| waits_for_its_name(cx, account));
+    assert_eq!(waits(&cx), [false, true]);
+    net.serve(&cx);
+    cx.host().answer_held::<Asked<Identity>>();
+    cx.run_until_parked();
+    assert_eq!(waits(&cx), [false, false]);
 }
 
 #[test]

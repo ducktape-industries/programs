@@ -404,7 +404,7 @@ fn what_history_could_not_read_says_why() {
     cx.host().handle::<Asked>(move |query| match query {
         Query::RunHeads { .. } => heads(vec![ran(9)], None),
         Query::Versions { .. } => Ok(Reply::Versions(answered(vec![version.clone()]))),
-        Query::RunBlocks { .. } | Query::ChangedSince { .. } | Query::Frozen { .. } => {
+        Query::RunBlocks { .. } | Query::ChangedSince { .. } => {
             Err(view::host::Error::new("unavailable", WHY))
         }
         _ => Err(view::host::malformed("not asked in this test".to_owned())),
@@ -425,15 +425,11 @@ fn what_history_could_not_read_says_why() {
         cx.simulate_click(id);
         cx.run_until_parked();
     };
-    for (opens, closes) in [
-        ("pages-version-1-since", "pages-version-1-since"),
-        ("pages-version-1-view", "pages-version-back"),
-        ("pages-run-9-open", "pages-run-9-open"),
-    ] {
-        presses(&mut cx, opens);
-        assert!(says_why(&cx), "{opens}: {:?}", cx.texts());
-        presses(&mut cx, closes);
-        assert!(!says_why(&cx), "{opens}: {:?}", cx.texts());
+    for row in ["pages-version-1-since", "pages-run-9-open"] {
+        presses(&mut cx, row);
+        assert!(says_why(&cx), "{row}: {:?}", cx.texts());
+        presses(&mut cx, row);
+        assert!(!says_why(&cx), "{row}: {:?}", cx.texts());
     }
 }
 

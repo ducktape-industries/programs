@@ -154,16 +154,19 @@ impl Inline {
     }
 
     pub(crate) fn has(&self, mark: &Mark, range: std::ops::Range<usize>) -> bool {
-        let covered = |at: usize| {
-            self.marks.iter().any(|kept| {
-                let over = (kept.range.start as usize <= at) & (at < kept.range.end as usize);
-                over & same_kind(&kept.mark, mark)
-            })
+        let marked = || (self.marks.iter()).filter(|kept| same_kind(&kept.mark, mark));
+        let end_of_the_one_over = |at: usize| {
+            let mut ranges = marked().map(|kept| kept.range.range());
+            ranges.find(|over| over.contains(&at)).map(|over| over.end)
         };
-        match range.is_empty() {
-            true => false,
-            false => range.clone().all(covered),
+        let mut at = range.start;
+        while at < range.end {
+            match end_of_the_one_over(at) {
+                Some(end) => at = end,
+                None => return false,
+            }
         }
+        !range.is_empty()
     }
 
     pub(crate) fn toggle(&mut self, mark: Mark, range: std::ops::Range<usize>) {

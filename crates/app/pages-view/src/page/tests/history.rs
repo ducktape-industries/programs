@@ -51,9 +51,41 @@ fn blocks_of_a_run(lines: u64, after: Option<Vec<u8>>) -> PageRows<pages::RunBlo
     }
 }
 
+/// Version 1 of a page of so many lines, which held them as they were.
+fn kept_of(lines: u64, query: Query) -> Reply {
+    match query {
+        Query::Frozen { .. } => {
+            let kept = |line| pages::FrozenBlock {
+                block: line_id(line),
+                hash: hash_of(line),
+            };
+            Reply::Frozen(answered((0..lines).map(kept).collect()))
+        }
+        Query::Shapes { hashes, .. } => {
+            Reply::Shapes(answered(hashes.into_iter().map(shape_of).collect()))
+        }
+        query => panic!("not asked of a version: {query:?}"),
+    }
+}
+
+fn changed_since(lines: &[u64]) -> Reply {
+    let changed = |line: &u64| pages::ChangedBlock {
+        block: line_id(*line),
+        by: 18,
+    };
+    Reply::Changed(PageRows {
+        items: lines.iter().map(changed).collect(),
+        next: None,
+    })
+}
+
 /// A page of so many lines with its history beside it: run 9, which wrote all of them, over
 /// version 1, since which only line 7 changed.
 fn beside_its_history(lines: u64) -> TestAppContext {
+    beside_a_version_of(5, lines)
+}
+
+fn beside_a_version_of(seq: u64, lines: u64) -> TestAppContext {
     let (mut cx, pages, chain) = at_plans_of(lines);
     cx.simulate_resize(1800., 1000.);
     cx.host().handle::<Asked>(move |query| {
@@ -69,29 +101,14 @@ fn beside_its_history(lines: u64) -> TestAppContext {
             Query::RunBlocks { list, .. } => Reply::RunBlocks(blocks_of_a_run(lines, list.after)),
             Query::Versions { .. } => Reply::Versions(answered(vec![pages::Version {
                 n: 1,
-                seq: 5,
+                seq,
                 by: 15,
                 height: 5,
                 note: String::new(),
                 marks: Vec::new(),
             }])),
-            Query::Frozen { .. } => {
-                let kept = |line| pages::FrozenBlock {
-                    block: line_id(line),
-                    hash: hash_of(line),
-                };
-                Reply::Frozen(answered((0..lines).map(kept).collect()))
-            }
-            Query::Shapes { hashes, .. } => {
-                Reply::Shapes(answered(hashes.into_iter().map(shape_of).collect()))
-            }
-            Query::ChangedSince { .. } => Reply::Changed(PageRows {
-                items: vec![pages::ChangedBlock {
-                    block: line_id(7),
-                    by: 18,
-                }],
-                next: None,
-            }),
+            query @ (Query::Frozen { .. } | Query::Shapes { .. }) => kept_of(lines, query),
+            Query::ChangedSince { .. } => changed_since(&[7]),
             query => return chain.answer(query),
         })
     });
@@ -188,6 +205,84 @@ fn a_page_compared_with_a_version_draws_the_lines_that_changed_since() {
         lowered(&cx)
     });
     assert_eq!(short, long, "nodes lowered");
+}
+
+fn says(cx: &TestAppContext, words: &str) -> bool {
+    cx.texts().iter().any(|text| text.contains(words))
+}
+
+/// On a phone the history lies over the page, and a change may be of a block that is gone or folded
+/// away: the marks on the page alone would answer a press with nothing.
+#[test]
+fn a_comparison_says_under_its_version_what_it_found_and_that_it_is_reading() {
+    const WROTE_NOTHING_SINCE: u64 = 9;
+    const WROTE_SINCE: u64 = 5;
+    for (touch, wide) in [(false, 1800.), (true, 390.)] {
+        for (seq, changed, found) in [
+            (WROTE_NOTHING_SINCE, &[][..], "Nothing has changed since v1"),
+            (
+                WROTE_SINCE,
+                &[],
+                "Nothing still on the page has changed since v1",
+            ),
+            (WROTE_SINCE, &[7, 8, 9], "3 blocks changed since v1"),
+        ] {
+            let mut cx = beside_a_version_of(seq, SHORT);
+            cx.simulate_touch(touch);
+            cx.simulate_resize(wide, 844.);
+            cx.host().never::<Asked>();
+            cx.simulate_click("pages-version-1-since");
+            cx.run_until_parked();
+            assert!(says(&cx, "Reading what changed since v1"), "{found}");
+            assert!(!says(&cx, found));
+            let answer = move |query| match query {
+                Query::ChangedSince { .. } => Ok(changed_since(changed)),
+                query => panic!("not asked by a comparison: {query:?}"),
+            };
+            cx.host().handle::<Asked>(answer);
+            cx.host().answer_held::<Asked>();
+            cx.run_until_parked();
+            assert!(cx.has_text(found), "{touch} {:?}", cx.texts());
+            cx.simulate_click("pages-version-1-since");
+            cx.run_until_parked();
+            assert!(!cx.has_text(found), "compared no more, it says nothing");
+        }
+    }
+}
+
+#[test]
+fn a_version_takes_the_lists_place_once_it_is_read_and_one_refused_says_why_until_asked_again() {
+    const VIEW: &str = "pages-version-1-view";
+    let is_listed = |cx: &TestAppContext| cx.find("pages-history-list").is_some();
+    let says_why = |cx: &TestAppContext| says(cx, "ersion 1 is not kept here");
+    let asks = |cx: &mut TestAppContext| {
+        cx.host().never::<Asked>();
+        cx.simulate_click(VIEW);
+        cx.run_until_parked();
+        assert!(is_listed(cx));
+        assert!(cx.interactivity(VIEW).aria.busy);
+        assert!(!says_why(cx), "{:?}", cx.texts());
+    };
+    let mut cx = beside_its_history(SHORT);
+    asks(&mut cx);
+    cx.host()
+        .refuse::<Asked>("pruned", "version 1 is not kept here");
+    cx.host().answer_held::<Asked>();
+    cx.run_until_parked();
+    assert!(is_listed(&cx));
+    assert!(!cx.interactivity(VIEW).aria.busy);
+    assert!(says_why(&cx), "{:?}", cx.texts());
+
+    asks(&mut cx);
+    cx.host().handle::<Asked>(|query| Ok(kept_of(SHORT, query)));
+    cx.host().answer_held::<Asked>();
+    cx.run_until_parked();
+    assert!(!is_listed(&cx));
+    assert!(cx.has_text("was 0"));
+    cx.simulate_click("pages-version-back");
+    cx.run_until_parked();
+    assert!(is_listed(&cx));
+    assert!(!says_why(&cx), "{:?}", cx.texts());
 }
 
 #[test]

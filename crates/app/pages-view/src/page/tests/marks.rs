@@ -4,7 +4,7 @@ use pages::{BlockEdit, BlockId, Kind, Style};
 use view::methods::{ClipboardWrite, LinkPlace};
 use view::testing::TestAppContext;
 use view::wire::{Mark, Node};
-use view::{StyleRefinement, Styled};
+use view::{StyleRefinement, Styled, Toggled};
 
 use super::two_writers::{ADA, Desk, Net, put};
 use super::*;
@@ -46,6 +46,19 @@ impl Desk {
         lit.map(|mark| (mark.range.start, mark.range.end)).collect()
     }
 
+    fn goes_to(&mut self, field: &str) {
+        self.cx.simulate_focus(field);
+        self.cx.run_until_parked();
+    }
+
+    fn has_the_bar(&self) -> bool {
+        self.cx.find("pages-format").is_some()
+    }
+
+    fn chosen_in(&mut self, block: BlockId) -> std::ops::Range<usize> {
+        self.reads(|doc| doc.row(block).expect("a block of the page").selection())
+    }
+
     fn keys_on_the_address(&mut self, key: &str) {
         self.cx.simulate_field_key(FIELD, key);
         self.cx.run_until_parked();
@@ -71,6 +84,80 @@ fn words_chosen_in_a_block_bring_the_bar_and_a_titles_do_not() {
     assert!(ada.cx.find("pages-format").is_some());
     ada.chooses(pages::TITLE, 0..1);
     assert!(ada.cx.find("pages-format").is_none());
+}
+
+#[test]
+fn the_bar_goes_as_the_keys_leave_the_words_chosen_and_is_back_with_them() {
+    let (_net, mut ada) = at_a_line("the van at ten");
+    ada.cx.simulate_resize(1800., 1000.);
+    let words = field_id(LINE);
+    ada.goes_to(&words);
+    ada.chooses(LINE, 4..7);
+    ada.cx.simulate_press("pages-format-bold");
+    ada.cx.run_until_parked();
+    assert!(ada.has_the_bar(), "a press on the bar keeps it");
+    for elsewhere in ["pages-history", "pages-discussion"] {
+        ada.cx.simulate_press(elsewhere);
+        ada.cx.run_until_parked();
+        assert!(!ada.has_the_bar(), "{elsewhere}");
+        assert_eq!(ada.chosen_in(LINE), 4..7);
+        ada.goes_to(&words);
+        assert!(ada.has_the_bar(), "back from {elsewhere}");
+    }
+    ada.cx.simulate_press("pages-row-5-comment");
+    ada.cx.run_until_parked();
+    assert!(!ada.has_the_bar(), "the block's comments took the keys");
+}
+
+#[test]
+fn a_mark_is_lit_on_either_bar_while_all_the_words_chosen_have_it() {
+    for (bold, touch, wide) in [
+        ("pages-format-bold", false, 1800.),
+        ("pages-bar-bold", true, 390.),
+    ] {
+        let (_net, mut ada) = at_a_line("the van at ten");
+        ada.cx.simulate_touch(touch);
+        ada.cx.simulate_resize(wide, 844.);
+        ada.goes_to(&field_id(LINE));
+        ada.chooses(LINE, 4..7);
+        let is_on = |ada: &Desk| ada.cx.interactivity(bold).aria.toggled == Some(Toggled::True);
+        assert!(!is_on(&ada), "{bold}");
+        ada.presses(LINE, "cmd-b");
+        assert!(is_on(&ada), "{bold}");
+        ada.chooses(LINE, 4..10);
+        assert!(!is_on(&ada), "{bold}: only some of them have it");
+        ada.chooses(LINE, 5..6);
+        assert!(is_on(&ada), "{bold}");
+        ada.cx.simulate_press(bold);
+        ada.cx.run_until_parked();
+        assert!(!is_on(&ada), "{bold}");
+    }
+}
+
+/// What is chosen in words a person left is not seen as they come back, and what they type first
+/// would take it away.
+#[test]
+fn words_come_to_by_an_arrow_or_as_find_closes_have_nothing_chosen_to_type_over() {
+    let words = "the van at ten";
+    let net = Net::of(&[words, "the road at noon"]);
+    let mut ada = Desk::of(&net, ADA);
+    let under = ada.order()[2];
+    let end = words.len()..words.len();
+    ada.chooses(LINE, 0..words.len());
+    ada.presses_at(under, 0, "up");
+    assert_eq!(ada.types_in(), Some(field_id(LINE).as_str()));
+    assert_eq!(ada.chosen_in(LINE), end);
+
+    ada.chooses(LINE, 0..words.len());
+    ada.goes_to(&field_id(LINE));
+    ada.cx.simulate_key_down(&field_id(LINE), "ctrl-f");
+    ada.cx.run_until_parked();
+    ada.cx.simulate_input(crate::find::FIELD, "van");
+    ada.cx.run_until_parked();
+    ada.cx.simulate_field_key(crate::find::FIELD, "escape");
+    ada.cx.run_until_parked();
+    assert_eq!(ada.types_in(), Some(field_id(LINE).as_str()));
+    assert_eq!(ada.chosen_in(LINE), end);
 }
 
 #[test]

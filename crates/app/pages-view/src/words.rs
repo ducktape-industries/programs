@@ -283,6 +283,19 @@ pub(crate) fn since_version(n: u64) -> String {
     format!("{SINCE} {}", version(n))
 }
 
+pub(crate) fn reading_since(n: u64) -> String {
+    format!("Reading what changed since {}", version(n))
+}
+
+pub(crate) fn found_since(n: u64, changed: usize, is_edited: bool) -> String {
+    let version = version(n);
+    match (changed, is_edited) {
+        (0, false) => format!("Nothing has changed since {version}"),
+        (0, true) => format!("Nothing still on the page has changed since {version}"),
+        (some, _) => format!("{} changed since {version}", blocks(some)),
+    }
+}
+
 pub(crate) fn open_run(who: &str, blocks: &str) -> String {
     format!("{who}, {blocks}: show what changed")
 }

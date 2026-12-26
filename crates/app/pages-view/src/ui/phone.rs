@@ -203,9 +203,12 @@ fn page(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
         false => Nav::back(1, back),
     };
     let is_open = view.open_page.page_menu.is_some();
-    let page = design::page("pages-page", title, nav, &k.ladder, &theme)
-        .goes_on(super::title_key(doc.page.id))
-        .drops(words::PAGE_ACTIONS, is_open, acts);
+    let page = design::page("pages-page", title, nav, &k.ladder, &theme);
+    let page = match view.open_page.is_just_made {
+        true => page,
+        false => page.goes_on(super::title_key(doc.page.id)),
+    };
+    let page = page.drops(words::PAGE_ACTIONS, is_open, acts);
     page.trailing(design::icon_button(
         "pages-discussion",
         design::icon("messages-square", k.ladder.icon),
@@ -243,9 +246,9 @@ fn under_the_page(view: &Pages, cx: Cx, k: &Kit) -> Option<AnyElement> {
 fn keyboard_bar(view: &Pages, row: BlockId, cx: Cx, k: &Kit) -> AnyElement {
     let theme = k.theme;
     let to_link = (view.doc.as_ref()).and_then(|doc| doc.words_to_link(row));
-    let marks = (view.doc.as_ref())
-        .and_then(|doc| doc.row(row))
-        .is_some_and(|row| row.block.kind.has_inline() & !row.selection().is_empty());
+    let written = view.doc.as_ref().and_then(|doc| doc.row(row));
+    let takes_marks =
+        written.is_some_and(|row| row.block.kind.has_inline() & !row.selection().is_empty());
     let tool = |id: &'static str, glyph: &'static str, label: &'static str, press: Press| {
         design::icon_button(
             id,
@@ -262,12 +265,12 @@ fn keyboard_bar(view: &Pages, row: BlockId, cx: Cx, k: &Kit) -> AnyElement {
     let undo: Press = Box::new(cx.listener(|view: &mut Pages, _: &ClickEvent, window, cx| {
         view.take_back(Way::Back, window, cx)
     }));
-    let mark = |mark: Mark, cx: Cx| -> Press {
-        Box::new(
-            cx.listener(move |view: &mut Pages, _: &ClickEvent, window, cx| {
-                view.mark_selection(mark.clone(), window, cx)
-            }),
-        )
+    let marks = |id: &'static str, glyph: &'static str, label: &'static str, mark: Mark, cx: Cx| {
+        let is_on = written.is_some_and(|row| row.is_marked(&mark));
+        let press = cx.listener(move |view: &mut Pages, _: &ClickEvent, window, cx| {
+            view.mark_selection(mark.clone(), window, cx)
+        });
+        super::blocks::says_if_on(tool(id, glyph, label, Box::new(press)), is_on, &theme)
     };
     let turn = |kind: Kind, cx: Cx| -> Press {
         Box::new(cx.listener(move |view: &mut Pages, _: &ClickEvent, _, cx| {
@@ -302,46 +305,32 @@ fn keyboard_bar(view: &Pages, row: BlockId, cx: Cx, k: &Kit) -> AnyElement {
     if let Some(asks) = super::tables::on_the_bar(view, cx, k) {
         return bar.children(asks).child(comment).into_any_element();
     }
-    bar.child(
-        tool(
-            "pages-bar-bold",
-            "bold",
-            words::BOLD,
-            mark(Mark::Strong, cx),
+    let link = Mark::Link(String::new());
+    bar.child(marks("pages-bar-bold", "bold", words::BOLD, Mark::Strong, cx).enabled(takes_marks))
+        .child(
+            marks(
+                "pages-bar-italic",
+                "italic",
+                words::ITALIC,
+                Mark::Emphasis,
+                cx,
+            )
+            .enabled(takes_marks),
         )
-        .enabled(marks),
-    )
-    .child(
-        tool(
-            "pages-bar-italic",
-            "italic",
-            words::ITALIC,
-            mark(Mark::Emphasis, cx),
-        )
-        .enabled(marks),
-    )
-    .child(tool("pages-bar-code", "code", words::CODE, mark(Mark::Code, cx)).enabled(marks))
-    .child(
-        tool(
-            "pages-bar-link",
-            "link",
-            words::LINK,
-            mark(Mark::Link(String::new()), cx),
-        )
-        .enabled(to_link.is_some()),
-    )
-    .child(tool(
-        "pages-bar-list",
-        "list",
-        words::LIST,
-        turn(Kind::Bullet { indent: 0 }, cx),
-    ))
-    .child(tool(
-        "pages-bar-todo",
-        "square-check",
-        words::TODO,
-        turn(Kind::Todo { indent: 0 }, cx),
-    ))
-    .child(comment)
-    .into_any_element()
+        .child(marks("pages-bar-code", "code", words::CODE, Mark::Code, cx).enabled(takes_marks))
+        .child(marks("pages-bar-link", "link", words::LINK, link, cx).enabled(to_link.is_some()))
+        .child(tool(
+            "pages-bar-list",
+            "list",
+            words::LIST,
+            turn(Kind::Bullet { indent: 0 }, cx),
+        ))
+        .child(tool(
+            "pages-bar-todo",
+            "square-check",
+            words::TODO,
+            turn(Kind::Todo { indent: 0 }, cx),
+        ))
+        .child(comment)
+        .into_any_element()
 }

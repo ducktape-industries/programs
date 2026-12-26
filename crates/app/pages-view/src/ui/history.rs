@@ -25,7 +25,7 @@ pub(crate) fn panel(view: &Pages, cx: Cx, k: &Kit, close: Option<AnyElement>) ->
         .flex()
         .flex_col()
         .child(head);
-    if let Some(n) = view.open_page.history.viewing {
+    if let Some(n) = view.open_page.history.viewing_read() {
         return panel.child(version_page(view, n, cx, k));
     }
     let stays = (!k.ladder.narrow).then(|| freeze(view, cx, k));
@@ -176,7 +176,9 @@ fn freeze(view: &Pages, cx: Cx, k: &Kit) -> Div {
 fn version_row(view: &Pages, version: &Version, cx: Cx, k: &Kit) -> AnyElement {
     let theme = k.theme;
     let n = version.n;
-    let on = view.open_page.history.since == Some(n);
+    let history = &view.open_page.history;
+    let on = history.since == Some(n);
+    let opens = history.viewing == Some(n);
     let compare =
         cx.listener(move |view: &mut Pages, _: &ClickEvent, _, cx| view.compare_with(n, cx));
     let shows =
@@ -220,7 +222,8 @@ fn version_row(view: &Pages, version: &Version, cx: Cx, k: &Kit) -> AnyElement {
                         shows,
                     )
                     .named(words::view_version(n))
-                    .small(),
+                    .small()
+                    .busy(opens & history.viewed.is_loading()),
                 )
                 .child(
                     design::button(
@@ -238,11 +241,30 @@ fn version_row(view: &Pages, version: &Version, cx: Cx, k: &Kit) -> AnyElement {
         .when(!version.note.is_empty(), |row| {
             row.child(div().whitespace_normal().child(version.note.clone()))
         })
-        .children(unread(
-            (view.open_page.history.compared.failed()).filter(|_| on),
-            k,
-        ))
+        .children(unread(history.viewed.failed().filter(|_| opens), k))
+        .children(on.then(|| compared(view, version, k)).flatten())
         .into_any_element()
+}
+
+/// What comparing with `version` found, where the page's own marks may be out of sight or none.
+fn compared(view: &Pages, version: &Version, k: &Kit) -> Option<AnyElement> {
+    let history = &view.open_page.history;
+    if let Some(refusal) = history.compared.failed() {
+        return unread(Some(refusal), k).map(Div::into_any_element);
+    }
+    let id = format!("pages-version-{}-compared", version.n);
+    let line = |said: String| design::quiet(said, &k.theme).id(ElementId::Name(id.into()));
+    let is_edited = history.may_be_edited_since(version);
+    let Some((changed, is_edited)) = history.compared.ready().zip(is_edited) else {
+        let reading = design::reading(line(words::reading_since(version.n)), &k.theme);
+        return Some(reading.into_any_element());
+    };
+    let said = line(words::found_since(version.n, changed.len(), is_edited));
+    let said = said.whitespace_normal().role(Role::Status);
+    Some(
+        said.aria_live(view::accesskit::Live::Polite)
+            .into_any_element(),
+    )
 }
 
 fn version_page(view: &Pages, n: u64, cx: Cx, k: &Kit) -> Stateful<Div> {
@@ -301,7 +323,6 @@ fn version_head(view: &Pages, n: u64, cx: Cx, k: &Kit) -> AnyElement {
                 .font_weight(FontWeight::SEMIBOLD)
                 .child(title.unwrap_or_default()),
         )
-        .children(unread(view.open_page.history.viewed.failed(), k))
         .into_any_element()
 }
 

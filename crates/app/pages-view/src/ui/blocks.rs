@@ -443,8 +443,12 @@ fn block(view: &Pages, row: &Row, depth: usize, marks: &Marks, cx: Cx, k: &Kit) 
         Kind::Heading(level) => usize::from(*level),
         _ => 1,
     };
+    let came = cx.listener(move |view: &mut Pages, within: &bool, _, cx| {
+        view.keys_came_to_row(id, *within, cx)
+    });
     let mut line = div()
         .id(ElementId::Name(format!("pages-row-{id}").into()))
+        .on_focus_within(came)
         .relative()
         .flex()
         .items_start()
@@ -523,25 +527,21 @@ fn block(view: &Pages, row: &Row, depth: usize, marks: &Marks, cx: Cx, k: &Kit) 
     line = line
         .children(here::beside(view, (id, 0), people, first, k))
         .children(edited.map(|edited| fresh::name_tag(view, edited, people, k)));
-    let focused = view.open_page.focus.row() == Some(id);
+    let is_at_words = view.open_page.focus.is_at_the_words_of(id);
     let has_words = !row.field.selection().is_empty();
     let linking = view.open_page.linking.as_ref().map(|open| open.row) == Some(id);
     let is_title = row.block.kind == Kind::Title;
-    let has_bar = focused & has_words & !is_title & view.open_page.menu.is_none();
+    let has_bar = is_at_words & has_words & !is_title & view.open_page.menu.is_none();
     let bar = match (k.ladder.touch, linking) {
         (true, _) => None,
         (false, true) => super::linking::floating(view, cx, k),
-        (false, false) => has_bar.then(|| toolbar(row.block.kind.has_inline(), cx, k)),
+        (false, false) => has_bar.then(|| toolbar(row, cx, k)),
     };
     if let Some(bar) = bar {
         line = line.child(super::popup_by(Stands::Over, clear, bar));
     }
-    if view
-        .open_page
-        .menu
-        .as_ref()
-        .is_some_and(|menu| menu.row == id)
-    {
+    let open_menu = view.open_page.menu.as_ref().filter(|menu| menu.row == id);
+    if open_menu.is_some_and(|_| is_at_words) {
         line = line.child(super::popup_by(
             Stands::Under,
             clear,
@@ -553,7 +553,7 @@ fn block(view: &Pages, row: &Row, depth: usize, marks: &Marks, cx: Cx, k: &Kit) 
         .link_under
         .as_ref()
         .filter(|(row, _)| *row == id);
-    let is_alone = focused & !has_words & !linking & view.open_page.menu.is_none();
+    let is_alone = is_at_words & !has_words & !linking & view.open_page.menu.is_none();
     if let Some((_, leads)) = link.filter(|_| is_alone) {
         let chip = super::linking::chip(view, id, leads, cx, k);
         line = line.child(super::popup_by(Stands::Over, clear, chip));
@@ -1795,22 +1795,40 @@ fn picture(view: &Pages, row: &Row, url: &str, cx: Cx, k: &Kit) -> AnyElement {
         .into_any_element()
 }
 
-fn toolbar(takes_marks: bool, cx: Cx, k: &Kit) -> Stateful<Div> {
+/// A mark's button on either bar stands lit while all the chosen words have its mark.
+pub(super) fn says_if_on<F>(
+    button: design::IconButton<F>,
+    is_on: bool,
+    theme: &Theme,
+) -> design::IconButton<F>
+where
+    F: Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+{
+    let button = button.toggled(is_on);
+    match is_on {
+        true => button.bg(theme.accent_soft).text_color(theme.foreground),
+        false => button,
+    }
+}
+
+fn toolbar(row: &Row, cx: Cx, k: &Kit) -> Stateful<Div> {
     let theme = k.theme;
     let mark = |id: &'static str, glyph: &'static str, label: &'static str, mark: Mark, cx: Cx| {
+        let is_on = row.is_marked(&mark);
         let press = cx.listener(move |view: &mut Pages, _: &ClickEvent, window, cx| {
             view.mark_selection(mark.clone(), window, cx)
         });
-        design::icon_button(
+        let button = design::icon_button(
             id,
             design::icon(glyph, k.ladder.icon),
             label,
             &k.ladder,
             &theme,
             press,
-        )
-        .enabled(takes_marks)
-        .into_any_element()
+        );
+        says_if_on(button, is_on, &theme)
+            .enabled(row.block.kind.has_inline())
+            .into_any_element()
     };
     let turn =
         cx.listener(|view: &mut Pages, _: &ClickEvent, window, cx| view.turn_into_menu(window, cx));
@@ -2063,6 +2081,7 @@ mod row_tests {
 
     use crate::block::Kind;
     use crate::doc::Doc;
+    use crate::find::Place;
     use crate::focus::Focus;
     use crate::sync::{Sync, Tree};
     use crate::ui::blocks::first_line;
@@ -3062,7 +3081,7 @@ mod row_tests {
         cx.update(&pages, |view, _, cx| {
             view.me = Some(15);
             view.doc = Some(Doc::of(page(), Sync::of(1, 0, two_blocks()), 100));
-            view.open_page.focus = Focus::on(Some(5));
+            view.open_page.focus.types_in(Place::Block(5), 5);
             view.open_page.menu = Some(Menu {
                 row: 5,
                 kind: MenuKind::TurnInto,
@@ -3094,7 +3113,7 @@ mod row_tests {
         cx.update(pages, |view, _, cx| {
             let row = view.doc.as_ref().and_then(|doc| doc.row(5));
             let caret = row.expect("the page holds block 5").selection().start;
-            view.open_page.focus = Focus::on(Some(5));
+            view.open_page.focus.types_in(Place::Block(5), 5);
             view.open_page.menu = Some(Menu {
                 row: 5,
                 kind,

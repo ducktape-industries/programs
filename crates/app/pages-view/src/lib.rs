@@ -148,7 +148,7 @@ pub struct Pages {
     #[serde(skip)]
     pub(crate) just_made: Option<pages_contract::PageId>,
     #[serde(skip)]
-    pub(crate) freezes: BTreeMap<pages_contract::PageId, Task<()>>,
+    pub(crate) freezes: BTreeMap<pages_contract::PageId, history::Freezing>,
     #[serde(skip)]
     pub(crate) removals: BTreeMap<pages_contract::PageId, Task<()>>,
     #[serde(skip)]

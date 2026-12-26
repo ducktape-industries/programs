@@ -14,6 +14,7 @@ use view::prelude::*;
 use crate::Pages;
 use crate::block::Shape;
 use crate::doc::Row;
+use crate::find::Place;
 use crate::focus::Focus;
 use crate::page_lines::{self, Line};
 
@@ -428,6 +429,12 @@ impl Pages {
         let held = doc.and_then(|doc| doc.row(row));
         let is_a_table = held.is_some_and(|row| row.block.kind.is_table());
         let stays_down = is_a_table | cx.touch();
+        let rests = doc
+            .filter(|_| !stays_down)
+            .and_then(|doc| doc.chooses_no_more(Place::Block(row)));
+        self.open_page
+            .pending
+            .extend(rests.map(|command| (row, command)));
         self.open_page.focus = Focus::on(Some(row));
         self.open_page.pending_focus = (!stays_down).then_some(row);
     }

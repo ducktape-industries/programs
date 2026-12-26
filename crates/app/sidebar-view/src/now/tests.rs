@@ -11,6 +11,7 @@ use subscriptions::{Newest, Subscriptions};
 use view::methods::{HostSession, LinkPlace, Session, SlotRail, SlotRow, WatchSlotRail};
 use view::prelude::Query as Asked;
 use view::testing::TestAppContext;
+use view::wire::Node;
 
 use super::*;
 
@@ -22,8 +23,12 @@ fn serve(cx: &TestAppContext, kept: &Kept) {
 }
 
 fn opened(kept: &Kept, account: Option<u64>) -> TestAppContext {
-    let mut cx = TestAppContext::new();
+    let cx = TestAppContext::new();
     serve(&cx, kept);
+    seated(cx, account)
+}
+
+fn seated(mut cx: TestAppContext, account: Option<u64>) -> TestAppContext {
     let session = cx.host().stream::<HostSession>();
     cx.open::<Sidebar>();
     cx.run_until_parked();
@@ -217,6 +222,88 @@ fn a_newer_activity_comes_in_below_the_rest_and_the_dot_beats_once() {
     assert_eq!(cx.host().visited(LinkPlace::Here).len(), 1);
 }
 
+const ROOM: &str = "sidebar-now-room";
+
+fn in_px(rems: f32) -> f32 {
+    (rems * view::design::ROOT as f32).round()
+}
+
+/// How many pixels tall Now stands on a computer: its lines, or the room it keeps for them.
+fn tall(cx: &TestAppContext) -> f32 {
+    fn rems(cx: &TestAppContext, node: &Node) -> f32 {
+        let style = node.style().map(|style| &cx.styles()[style]);
+        let set = style.and_then(|style| style.size.height.or(style.min_size.height));
+        match set {
+            Some(view::Length::Definite(own)) => f32::from(own.to_pixels(px(0.).into(), px(1.))),
+            _ => node.children().iter().map(|child| rems(cx, child)).sum(),
+        }
+    }
+    in_px(rems(cx, cx.node("sidebar-now-held")))
+}
+
+fn is_reading(cx: &TestAppContext) -> bool {
+    cx.find("sidebar-now-reading").is_some()
+}
+
+/// Under Now stand Desk and the + of Workspace: what comes in late there takes the place of what
+/// the person is about to press.
+#[test]
+fn now_has_its_room_before_its_lines_and_their_coming_moves_nothing() {
+    for kept in [3, 1] {
+        let net = a_busy_network();
+        if kept == 1 {
+            net.borrow_mut().retain(|newest| newest.by == ADA);
+        }
+        let cx = TestAppContext::new();
+        serve(&cx, &net);
+        cx.host().never::<Asked<Subscriptions>>();
+        let mut cx = seated(cx, Some(READER));
+        assert!(is_reading(&cx));
+        let room = tall(&cx);
+        assert_eq!(room, in_px(view::design::POINTER.row.0 + 3. * EACH.0));
+        cx.simulate_hover("sidebar", true);
+        testing::serve(&cx, &net);
+        cx.host().answer_held::<Asked<Subscriptions>>();
+        cx.run_until_parked();
+        assert!(!is_reading(&cx));
+        assert_eq!(stands_in_now(&cx).len(), kept);
+        assert_eq!(tall(&cx), room, "{kept} came under a hand");
+        cx.simulate_hover("sidebar", false);
+        cx.run_until_parked();
+        let lines = in_px(view::design::POINTER.row.0 + kept as f32 * EACH.0);
+        assert_eq!(tall(&cx), lines, "{kept}");
+    }
+}
+
+#[test]
+fn nows_room_goes_and_comes_only_while_the_sidebar_is_left_alone() {
+    let net: Kept = Kept::default();
+    let cx = TestAppContext::new();
+    serve(&cx, &net);
+    cx.host().never::<Asked<Subscriptions>>();
+    let mut cx = seated(cx, Some(READER));
+    let room = tall(&cx);
+    cx.simulate_hover("sidebar", true);
+    testing::serve(&cx, &net);
+    cx.host().answer_held::<Asked<Subscriptions>>();
+    cx.run_until_parked();
+    assert_eq!((is_reading(&cx), tall(&cx)), (false, room));
+    cx.simulate_hover("sidebar", false);
+    cx.run_until_parked();
+    assert_eq!(tall(&cx), 0., "nobody did anything here");
+    let folds = cx.interactivity(ROOM).motion.clone();
+    assert!(folds.is_some_and(|motion| motion.height.is_some()));
+
+    cx.simulate_hover("sidebar", true);
+    net.borrow_mut().push(posted(1, ADA, 121));
+    cx.host().stand::<Subscriptions>().moved();
+    cx.run_until_parked();
+    assert_eq!((says(&cx, 1), tall(&cx)), (None, 0.), "under a hand");
+    cx.simulate_hover("sidebar", false);
+    cx.run_until_parked();
+    assert!(says(&cx, 1).is_some());
+}
+
 #[test]
 fn a_network_that_keeps_no_newest_shows_no_now() {
     let kept = a_busy_network();
@@ -234,6 +321,7 @@ fn a_network_that_keeps_no_newest_shows_no_now() {
     });
     cx.run_until_parked();
     assert!(cx.find("sidebar-now").is_none());
+    assert!(cx.node(ROOM).children().is_empty(), "nor room for one");
 }
 
 #[test]

@@ -496,6 +496,12 @@ reader writes at once. One opened by a link, a notification's included, or by a 
 rose is opened to be read and asks for nothing. A box closed leaves its block in hand, with the
 caret in its words under a pointer and with the keyboard down under a finger.
 
+Where the page itself brings the keys to words, nothing stays chosen there
+(`Doc::chooses_no_more`): a box closed, a link or a line of History that leads to a block, find
+closed, an arrow from the words beside, a step to the row under. What was chosen in them once is not
+seen as the reader comes back, and the first letter typed would take it away. What goes on with the
+words chosen, such as a mark, a link or an undo, keeps them chosen.
+
 Under a finger a block with no comments shows the control to start one while it is the block in
 hand: the one the last press landed on, its own control being part of the block wherever it is
 drawn. Where the page has no lane beside it, as on a phone, only a block that takes no caret does (an
@@ -569,6 +575,14 @@ The page goes by which words have the caret in what follows it: a pressed box gi
 them, a menu opens at them. It learns that from their field, which tells where the caret moved, and
 from the keys coming to the box around the words (`Pages::came_to_words`), since a press that puts the
 caret where it already stood moves nothing.
+
+What floats at words, the bar over chosen ones, a link's chip and a menu, stands only while the
+person is at them (`Focus::is_at_the_words_of`): the keys are in the words or in what floats there. The
+app tells of the keys coming to a block's line and leaving it, so the bar goes as they go to a side of
+the page, to the block's comments or to another pane, and is back with them. That is another fact than
+whose words the caret is in, which outlives an app that lies behind another: a block that joins
+another meanwhile still takes the caret along. A mark's button on the bar, and on the one over the
+keyboard, stands lit while all the words chosen have its mark, which is when a press takes it off.
 
 A block whose kind shows no words (a divider, a table) keeps none: turned into one, its words go to a
 paragraph right below it, and words this view's edit lands in one go there too. What a block holds is
@@ -734,7 +748,13 @@ still in the page leads to it, as a link to the block does; on a phone the sheet
 lies over the page. A version opened is
 the document it was (`crates/app/pages-view/src/frozen.rs`): its blocks become the `markdown`
 crate's, a toggle standing unfolded as a list item with what it holds under it, an embed as a link
-that says where it leads.
+that says where it leads. It takes the list's place once it is read, its button busy until then; one
+refused says why under its line in the list, until View is pressed again, which asks again, or
+another version is viewed. A version compared with says under its line how many
+blocks changed since, since the marks on the page may be under the phone's sheet, in a folded toggle or
+none at all. `ChangedSince` leaves out blocks that are gone, so `Nothing has changed since v1` is said
+only where no run wrote after the version. A version asked for is frozen as soon as the list has it,
+which may be before its op's own end is told.
 
 A line of the page is drawn again only when what it is drawn from moved, so a letter, a scroll or
 an edit that arrives costs what is on screen and never what the page holds.
