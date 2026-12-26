@@ -8,7 +8,7 @@ use ::program::{Error, ProgramId, QueryCtx};
 use store::Renamed;
 
 use crate::address;
-use crate::{Arrival, Child, Entry, Filing, Op, Parent, Placed, Registration, Spot, Step};
+use crate::{Child, Entry, Filing, Op, Parent, Placed, Registration, Spot, Step};
 
 pub(crate) const NAMES: Renamed = Renamed::new("program-name/");
 
@@ -232,11 +232,4 @@ pub(crate) fn shown_steps(ctx: &QueryCtx, steps: Vec<Step>) -> Result<Vec<Step>,
         })
     };
     steps.into_iter().map(shown_step).collect()
-}
-
-pub(crate) fn shown_arrival(ctx: &QueryCtx, arrival: Arrival) -> Result<Arrival, Error> {
-    Ok(Arrival {
-        address: shown(ctx, arrival.address)?,
-        ..arrival
-    })
 }

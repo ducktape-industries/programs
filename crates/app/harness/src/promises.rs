@@ -1,8 +1,8 @@
-//! Bounded retirement of legacy promise rows and their indexed callbacks, without completing work.
-use scheduler_contract::Schedule as _;
+//! Legacy promise rows and what an upgrade lets go of them, a bounded page a run, without completing
+//! any work.
 use std::collections::BTreeSet;
 
-use ::program::{Ctx, Error, ExecCtx, Range, code, invalid};
+use ::program::{Error, ExecCtx, Range};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use store::{Item, Map, Set};
 
@@ -73,29 +73,6 @@ fn uncounted_when_empty(ctx: &ExecCtx) -> Result<(), Error> {
     if promises.is_empty() && entries.is_empty() {
         ctx.delete(COUNT.key());
     }
-    Ok(())
-}
-
-pub(crate) async fn retire(ctx: &Ctx, after: Option<u64>, limit: u64) -> Result<(), Error> {
-    if limit == 0 {
-        return Err(invalid("retirement needs a nonzero page limit"));
-    }
-    let (ids, more) = next_ids(ctx, after, limit)?;
-    for id in &ids {
-        if let Some(entry) = ENTRIES.get(ctx, id)? {
-            match ctx.cancel(entry).await {
-                Err(error)
-                    if matches!(error.code.as_str(), code::WRONG_STATE | code::NOT_FOUND) => {}
-                cancelled => cancelled?,
-            }
-        }
-        forget(ctx, *id)?;
-    }
-    let next = ids.last().copied().filter(|_| more);
-    if next.is_none() {
-        uncounted_when_empty(ctx)?;
-    }
-    ctx.set_return_data(abi::encode(&next));
     Ok(())
 }
 

@@ -527,7 +527,7 @@ const MARKED: &[Move] = &[
         WHOLE.put(ctx, &next.is_none());
         Ok(next)
     })
-    .whole_at(WHOLE.table())
+    .whole_at(WHOLE.table(), |ctx| WHOLE.put(ctx, &true))
     .refilling(&[SEEN.table()]),
 ];
 
@@ -537,6 +537,7 @@ fn begins_again(host: &MockHost, before: BlobId) -> Vec<&'static str> {
     for (walk, end) in ended {
         super::REACHED.put(&ctx, &walk, &end);
     }
+    WHOLE.put(&ctx, &true);
     upgraded(&ctx, MARKED, before);
     let names = MARKED.iter().map(|each| each.name);
     names
@@ -572,6 +573,27 @@ fn what_says_an_index_is_whole_goes_as_the_code_lands_and_not_at_its_walks_turn(
     assert_eq!(WHOLE.get(&ctx).unwrap(), None);
     let (first, _) = first_unfinished(&ctx, MARKED).unwrap().unwrap();
     assert_eq!(first.name, "new", "another walk's turn");
+}
+
+#[test]
+fn a_founding_writes_what_says_an_index_is_whole_as_its_walks_end_does() {
+    let host = with_rows(0);
+    let ctx = at(&host, 2);
+    founded(&ctx, MARKED);
+    assert_eq!(WHOLE.get(&ctx).unwrap(), Some(true));
+}
+
+#[test]
+fn a_walk_that_ended_at_a_founding_that_wrote_no_mark_begins_again() {
+    let host = with_rows(1);
+    let ctx = at(&host, 9);
+    for each in MARKED {
+        super::REACHED.put(&ctx, &each.name.to_owned(), &MoveReached::End);
+    }
+    let names_both = code_naming(&host, &super::names::<2>(MARKED));
+    upgraded(&ctx, MARKED, names_both);
+    let (first, _) = first_unfinished(&ctx, MARKED).unwrap().unwrap();
+    assert_eq!(first.name, "seen");
 }
 
 #[test]

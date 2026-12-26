@@ -9,16 +9,6 @@ fn first_page() -> PageRequest {
     }
 }
 
-pub(crate) fn create() -> Op {
-    Op::Create {
-        title: "Inline video playback in chat".into(),
-        owner: Some(21),
-        requester: Some(18),
-        now: "Trying two ways to play a video in place; the simpler one goes in next".into(),
-        links: vec!["duck://example-0a1b2c3d/@ducktape-industries/pages/7".into()],
-    }
-}
-
 pub(crate) fn set_now() -> Op {
     Op::SetNow {
         task: 1104,
@@ -138,18 +128,6 @@ pub(crate) fn panels() -> Query {
     })
 }
 
-pub(crate) fn hear() -> Op {
-    Op::Hear { limit: 200 }
-}
-
-pub(crate) fn withdraw_post_notices() -> Op {
-    Op::WithdrawPostNotices { limit: 200 }
-}
-
-pub(crate) fn index() -> Op {
-    Op::Index { limit: 200 }
-}
-
 pub(crate) fn note() -> Op {
     Op::Note {
         task: 1104,
@@ -159,20 +137,6 @@ pub(crate) fn note() -> Op {
 
 pub(crate) fn task() -> Query {
     Query::Task { task: 1104 }
-}
-
-pub(crate) fn tasks() -> Query {
-    Query::Tasks {
-        status: Status::Active,
-        page: first_page(),
-    }
-}
-
-pub(crate) fn links() -> Query {
-    Query::Links {
-        task: 1104,
-        page: first_page(),
-    }
 }
 
 pub(crate) fn steps() -> Query {
@@ -310,17 +274,6 @@ pub(crate) fn set_link_kind() -> Op {
     }
 }
 
-pub(crate) fn link_kinds() -> Query {
-    Query::LinkKinds {
-        task: 1104,
-        page: first_page(),
-    }
-}
-
-pub(crate) fn file_by_status() -> Op {
-    Op::FileByStatus { limit: 200 }
-}
-
 pub(crate) fn set_threads() -> Op {
     Op::SetThreads { on: true }
 }
@@ -356,10 +309,6 @@ pub(crate) fn kinded_links_of() -> Query {
         links: vec!["duck://example-0a1b2c3d/@ducktape-industries/pages/9".into()],
         page: first_page(),
     }
-}
-
-pub(crate) fn register_existing() -> Op {
-    Op::RegisterExisting { list: first_page() }
 }
 
 pub(crate) fn open_under() -> Op {

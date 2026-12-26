@@ -89,10 +89,6 @@ pub(crate) fn put(ctx: &ExecCtx, blobs: Vec<Entry>) -> Result<(), Error> {
         named_as_put(ctx, entry)?;
     }
     let n: u64 = ctx.record(NEXT)?.unwrap_or(0);
-    let first_of_the_network = n == 0;
-    if first_of_the_network {
-        CLAIMS_INDEXED.begun(ctx);
-    }
     for entry in &blobs {
         ctx.set(index_key(&entry.id, n), Vec::new());
         ctx.set(claim_key(putter, &entry.id, n), Vec::new());

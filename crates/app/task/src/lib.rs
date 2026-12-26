@@ -26,23 +26,12 @@ mod upgrade;
 mod waits;
 
 pub use attributed::{REQUESTER, relations};
-use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use program::Task;
 pub use task_contract::*;
-
-/// The program's params: the number the first task takes (1 if none).
-#[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct Params {
-    pub first: TaskId,
-}
 
 pub fn describe(op: &Op) -> describe::Description {
     use describe::{Value, field};
     let (title, fields) = match op {
-        Op::Create { title, links, .. } => (
-            format!("Open task {title:?}"),
-            vec![field("links", Value::count(links.len() as u64))],
-        ),
         Op::SetNow { task, now } => (
             format!("Set task {task}'s NOW"),
             vec![field("now", Value::text(now.clone()))],
@@ -73,29 +62,12 @@ pub fn describe(op: &Op) -> describe::Description {
             format!("Set task {task}'s brief"),
             vec![field("brief", Value::text(brief.clone()))],
         ),
-        Op::Forged(_) => (
-            "Refused: tell tasks of a change event".to_owned(),
-            Vec::new(),
-        ),
-        Op::Posted(_) => ("Refused: tell tasks of a post".to_owned(), Vec::new()),
-        Op::Hear { limit } => (
-            "Hear events for linked resources".to_owned(),
-            vec![field("limit", Value::count(u64::from(*limit)))],
-        ),
-        Op::Index { limit } => (
-            "Report open tasks to attribution".to_owned(),
-            vec![field("limit", Value::count(u64::from(*limit)))],
-        ),
         Op::SetLinkKind { task, link, kind } => (
             format!("Mark a link of task {task}"),
             vec![
                 field("link", Value::text(link.clone())),
                 field("kind", Value::text(kind.clone())),
             ],
-        ),
-        Op::FileByStatus { limit } => (
-            "File tasks by status".to_owned(),
-            vec![field("limit", Value::count(u64::from(*limit)))],
         ),
         Op::SetThreads { on: true } => (
             "Turn threads on in task conversations".to_owned(),
@@ -116,10 +88,6 @@ pub fn describe(op: &Op) -> describe::Description {
                 field("conversation", Value::count(*conversation)),
             ],
         ),
-        Op::WithdrawPostNotices { limit } => (
-            "Delete the notices once sent for posts".to_owned(),
-            vec![field("limit", Value::count(u64::from(*limit)))],
-        ),
         Op::OpenUnder {
             title,
             links,
@@ -131,10 +99,6 @@ pub fn describe(op: &Op) -> describe::Description {
                 field("links", Value::count(links.len() as u64)),
                 field("parent", Value::text(parent.clone())),
             ],
-        ),
-        Op::RegisterExisting { .. } => (
-            "Register the tasks opened before with the workspace".to_owned(),
-            Vec::new(),
         ),
         Op::Kept { rest } => (format!("Retell who reads task {rest}"), Vec::new()),
         Op::Await { task, link, .. } => (

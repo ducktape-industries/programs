@@ -20,8 +20,8 @@ pub(super) fn offered_on(world: &mut World, service: &str, accounts: &[&str]) {
     holds_account(&world.chain, service, ACCOUNT, true);
 }
 
-pub(super) fn from_node(chain: &MockChain, op: &model::Op) {
-    by_node(chain, op).unwrap();
+pub(super) fn from_node(chain: &MockChain, said: NodeSaid) {
+    by_node(chain, said).unwrap();
 }
 
 fn asked_at(chain: &MockChain, service: &str, target: &str) -> Vec<Called> {
@@ -138,18 +138,18 @@ pub(super) fn replied(
         seq: 0,
         data: model_wire::sse(&Event::Reply(reply)).into_bytes(),
     };
-    from_node(chain, &model::Op::Events(vec![event]));
+    from_node(chain, NodeSaid::Events(vec![event]));
     let end = http::Response {
         status: 200,
         headers,
         body: Vec::new(),
     };
-    let ended = model::Op::End {
+    let ended = NodeSaid::End {
         id: request.id,
         events: 1,
         end: model::End::Complete(abi::encode(&end)),
     };
-    from_node(chain, &ended);
+    from_node(chain, ended);
 }
 
 pub(super) fn says_as(chain: &MockChain, thread: u64, account: &str) {
@@ -304,11 +304,11 @@ fn a_conversation_prefers_the_account_that_answered_it_and_after_a_429_moves_to_
     );
     let (call, _) = turn_open(chain, thread);
     chain.at(5, 0);
-    let limited = model::Op::Limited {
+    let limited = NodeSaid::Limited {
         id: call.id,
         until: Some(FAR),
     };
-    from_node(chain, &limited);
+    from_node(chain, limited);
     assert!(
         !held_for_the_reset(chain, thread),
         "another account has room"

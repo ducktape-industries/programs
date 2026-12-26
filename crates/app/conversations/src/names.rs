@@ -1,7 +1,7 @@
 //! Program renames: every row stays under the name its program had when the row was first
 //! written, and a program is named by its current name only where an op, a query, a reply, a
 //! link or an emit crosses into or out of conversations.
-use ::program::{Error, ProgramId, QueryCtx, invalid};
+use ::program::{Error, ProgramId, QueryCtx};
 
 use crate::moved::Moved;
 use crate::state::NAMES;
@@ -17,12 +17,6 @@ pub(crate) fn current(ctx: &QueryCtx, program: &str) -> Result<ProgramId, Error>
 
 pub(crate) fn renamed(ctx: &::program::ExecCtx, from: &str, to: &str) -> Result<(), Error> {
     NAMES.follow(ctx, from, to)
-}
-
-pub(crate) fn migrate() -> Result<(), Error> {
-    Err(invalid(
-        "conversations follows each rename as it lands: there is nothing to migrate",
-    ))
 }
 
 #[derive(Clone, Copy)]
@@ -105,6 +99,7 @@ impl<'a> Names<'a> {
     }
 }
 
+#[allow(deprecated)]
 pub(crate) fn op_in(ctx: &QueryCtx, op: &mut Op) -> Result<(), Error> {
     let names = Names::stored(ctx);
     match op {
@@ -132,8 +127,6 @@ pub(crate) fn op_in(ctx: &QueryCtx, op: &mut Op) -> Result<(), Error> {
         | Op::SealGroup { resource }
         | Op::RestartGroup { resource, .. }
         | Op::Commit { resource, .. }
-        | Op::Enter { resource, .. }
-        | Op::OpenDoor { resource, .. }
         | Op::Rejoin { resource }
         | Op::PrepareLive { resource }
         | Op::Relay { resource, .. }
@@ -144,26 +137,18 @@ pub(crate) fn op_in(ctx: &QueryCtx, op: &mut Op) -> Result<(), Error> {
         | Op::NewsRefused { resource, .. }
         | Op::ArchiveThere { resource, .. } => names.resource(resource),
         Op::PublishKeyPackages { program, .. }
-        | Op::SealDevices { program, .. }
-        | Op::CommitDevices { program, .. }
-        | Op::AccountKey { program, .. }
         | Op::PublishAccountKeyPackages { program, .. }
         | Op::AnswerAsks { program, .. }
         | Op::Move { program, .. } => names.program(program),
         Op::AddEmoji { .. }
         | Op::RemoveEmoji { .. }
-        | Op::WatchPlaces { .. }
-        | Op::Sweep { .. }
         | Op::Register { .. }
         | Op::Retell { .. }
-        | Op::Migrate { .. }
-        | Op::FillDiscussions { .. }
         | Op::RegisterHearing { .. }
         | Op::RegisterMembers { .. }
         | Op::RegisterNaming { .. }
         | Op::RegisterWritten { .. }
         | Op::Switch { .. }
-        | Op::WatchPosts { .. }
         | Op::DropWatches
         | Op::RegisterPartLabel { .. }
         | Op::RegisterPlaceOf { .. }
@@ -172,11 +157,8 @@ pub(crate) fn op_in(ctx: &QueryCtx, op: &mut Op) -> Result<(), Error> {
         | Op::RegisterSealing { .. }
         | Op::SettleReport { .. }
         | Op::KeepDrafts { .. }
-        | Op::RetireTurns { .. }
-        | Op::IndexSeats { .. }
         | Op::CarryOn
-        | Op::Transcribed { .. }
-        | Op::IndexThreadLinks { .. } => Ok(()),
+        | Op::Transcribed { .. } => Ok(()),
     }
 }
 
@@ -193,8 +175,7 @@ pub(crate) fn query_in(ctx: &QueryCtx, query: &mut Query) -> Result<(), Error> {
         | Query::Writers { at, .. }
         | Query::Linking { at, .. }
         | Query::PlaceLabel { at } => names.address(at),
-        Query::ThreadAttention { resource, .. }
-        | Query::MessagesAround { resource, .. }
+        Query::MessagesAround { resource, .. }
         | Query::Thread { resource, .. }
         | Query::RepliesBetween { resource, .. }
         | Query::RepliesFrom { resource, .. }
@@ -211,7 +192,6 @@ pub(crate) fn query_in(ctx: &QueryCtx, query: &mut Query) -> Result<(), Error> {
         | Query::WebPages { resource, .. }
         | Query::Clients { resource, .. }
         | Query::Repliers { resource, .. }
-        | Query::InTimeline { resource, .. }
         | Query::SavedIn { resource, .. }
         | Query::Access { resource }
         | Query::Wraps { resource, .. }
@@ -219,7 +199,6 @@ pub(crate) fn query_in(ctx: &QueryCtx, query: &mut Query) -> Result<(), Error> {
         | Query::Group { resource }
         | Query::Commits { resource, .. }
         | Query::Welcome { resource, .. }
-        | Query::Door { resource }
         | Query::MlsSealed { resource, .. }
         | Query::Label { resource }
         | Query::Parts { resource, .. }
@@ -283,7 +262,6 @@ pub(crate) fn query_in(ctx: &QueryCtx, query: &mut Query) -> Result<(), Error> {
         | Query::LinkPreview { .. }
         | Query::As { .. }
         | Query::Reread { .. }
-        | Query::Swept
         | Query::Linked { .. }
         | Query::LinkedAt { .. }
         | Query::Reached { .. }
@@ -300,7 +278,7 @@ pub(crate) fn query_in(ctx: &QueryCtx, query: &mut Query) -> Result<(), Error> {
 pub(crate) fn reply_out(ctx: &QueryCtx, reply: &mut Reply) -> Result<(), Error> {
     let names = Names::current(ctx);
     match reply {
-        Reply::Message(row) | Reply::Attention(row) => names.rows(row.iter_mut()),
+        Reply::Message(row) => names.rows(row.iter_mut()),
         Reply::Roots(page) | Reply::TagHits(page) | Reply::TextHits(page) => {
             names.rows(page.items.iter_mut())
         }
@@ -367,7 +345,6 @@ pub(crate) fn reply_out(ctx: &QueryCtx, reply: &mut Reply) -> Result<(), Error> 
         | Reply::Welcome(_)
         | Reply::KeyPackages(_)
         | Reply::MlsSealed(_)
-        | Reply::Swept { .. }
         | Reply::NewReports(_)
         | Reply::KeptDrafts(_)
         | Reply::Linking(_)

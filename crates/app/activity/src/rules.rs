@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 
 use ::program::abi::open::Open;
-use ::program::{AccountNumber, Error, ExecCtx, ProgramId, QueryCtx, code, hook};
+use ::program::{AccountNumber, Error, ExecCtx, ProgramId, QueryCtx, hook};
 use store::{Item, Map, PageRequest, PageResponse, Renamed};
 
 use crate::{Day, Frame, Sent, Used};
@@ -77,12 +77,6 @@ fn add(ctx: &ExecCtx, account: AccountNumber, day: u64, hours: &[u32; 24]) -> Re
     Ok(())
 }
 
-pub(crate) fn count_days(ctx: &ExecCtx, limit: u64) -> Result<(), Error> {
-    let done = count_days_page(ctx, limit)?;
-    ctx.set_return_data(::program::abi::encode(&done));
-    Ok(())
-}
-
 pub(crate) fn count_days_page(ctx: &ExecCtx, limit: u64) -> Result<bool, Error> {
     let reached = COUNTED.get(ctx)?;
     let done = matches!(reached, Some(None));
@@ -118,15 +112,6 @@ pub(crate) fn count_days_page(ctx: &ExecCtx, limit: u64) -> Result<bool, Error> 
         COUNTED_FROM.remove(ctx);
     }
     Ok(done)
-}
-
-pub(crate) fn unkept(what: &str) -> Error {
-    Error::new(
-        code::UNSUPPORTED,
-        format!(
-            "activity no longer keeps {what}: the node lists every frame in its blocks (chain.blocks, /v1/blocks) and by signing key (/v1/activity)"
-        ),
-    )
 }
 
 pub(crate) fn acted(

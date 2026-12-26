@@ -228,14 +228,6 @@ fn a_kept_folder_and_what_it_holds_are_read_by_its_owner_alone() {
             Reply::Trails(trails) => assert_eq!(trails[0].1.is_some(), shown),
             other => panic!("{other:?}"),
         }
-        let arrivals = Query::Arrivals {
-            after: 0,
-            limit: None,
-        };
-        match ask(&host, account, arrivals).unwrap() {
-            Reply::Arrivals(arrivals) => assert_eq!(arrivals.arrived.len(), usize::from(shown)),
-            other => panic!("{other:?}"),
-        }
     }
 
     let children = vec![

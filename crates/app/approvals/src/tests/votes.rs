@@ -144,9 +144,8 @@ fn an_open_vote_request_from_before_the_list_is_indexed_and_closes() {
     passed(&chain, 7, None);
     assert_eq!(approval(&chain, n).state, State::Open);
     let page = PageRequest::default();
-    chain
-        .submit(signed(STRANGER), PROGRAM, &Op::IndexHistory { page })
-        .unwrap();
+    let ctx = host.exec(chain.env(PROGRAM));
+    crate::rules::index_history_page(&ctx, &page).unwrap();
     passed(&chain, 7, None);
     assert_eq!(approval(&chain, n).state, State::Decided { refused: None });
 }

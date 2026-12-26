@@ -48,19 +48,11 @@ pub enum Op {
     Cancel {
         entry: EntryId,
     },
-    Migrate {
-        height: u64,
-        first: Option<(u64, EntryId)>,
-        last: Option<(u64, EntryId)>,
-    } = 3,
-    Index {
-        limit: u64,
-    },
     ScheduleAt {
         time: u64,
         target: ::program::ProgramId,
         payload: Vec<u8>,
-    },
+    } = 5,
     ScheduleTold {
         when: When,
         target: ::program::ProgramId,
@@ -249,8 +241,8 @@ fn op_variants_only_append() {
             "Schedule",
             "Cancel",
             "-",
-            "Migrate",
-            "Index",
+            "-",
+            "-",
             "ScheduleAt",
             "ScheduleTold",
             "CarryOn"

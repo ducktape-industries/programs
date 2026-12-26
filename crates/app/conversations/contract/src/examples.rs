@@ -248,14 +248,6 @@ pub(crate) fn break_hold() -> Op {
     }
 }
 
-pub(crate) fn watch_places() -> Op {
-    Op::WatchPlaces { deliver: vec![] }
-}
-
-pub(crate) fn watch_posts() -> Op {
-    Op::WatchPosts { deliver: vec![] }
-}
-
 pub(crate) fn publish_key_packages() -> Op {
     Op::PublishKeyPackages {
         program: "ducktape-industries/chat".into(),
@@ -294,28 +286,10 @@ pub(crate) fn post_mls() -> Op {
     }
 }
 
-pub(crate) fn enter() -> Op {
-    Op::Enter {
-        resource: sealed_room(),
-        commit: vec![0; 32],
-    }
-}
-
-pub(crate) fn open_door() -> Op {
-    Op::OpenDoor {
-        resource: sealed_room(),
-        group_info: vec![0; 32],
-    }
-}
-
 pub(crate) fn rejoin() -> Op {
     Op::Rejoin {
         resource: sealed_room(),
     }
-}
-
-pub(crate) fn sweep() -> Op {
-    Op::Sweep { limit: 100 }
 }
 
 pub(crate) fn prepare_live() -> Op {
@@ -618,33 +592,6 @@ pub(crate) fn relay() -> Op {
     }
 }
 
-pub(crate) fn migrate() -> Op {
-    Op::Migrate {
-        height: 300_000,
-        first: Some("ducktape-industries/task".into()),
-        last: None,
-    }
-}
-
-pub(crate) fn fill_discussions() -> Op {
-    Op::FillDiscussions {
-        from: None,
-        limit: 500,
-    }
-}
-
-pub(crate) fn retire_turns() -> Op {
-    Op::RetireTurns { limit: 20 }
-}
-
-pub(crate) fn index_seats() -> Op {
-    Op::IndexSeats { limit: 20 }
-}
-
-pub(crate) fn index_thread_links() -> Op {
-    Op::IndexThreadLinks { limit: 100 }
-}
-
 pub(crate) fn thread_links() -> Query {
     Query::ThreadLinks {
         at: crate::Address::in_thread(
@@ -694,13 +641,6 @@ pub(crate) fn by_id() -> Query {
 pub(crate) fn refused() -> Query {
     Query::Refused {
         message_id: "design-1".into(),
-    }
-}
-
-pub(crate) fn attention() -> Query {
-    Query::ThreadAttention {
-        resource: room(),
-        author: Principal::Account(21),
     }
 }
 
@@ -910,13 +850,6 @@ pub(crate) fn repliers() -> Query {
     Query::Repliers {
         resource: room(),
         roots: vec![4],
-    }
-}
-
-pub(crate) fn in_timeline() -> Query {
-    Query::InTimeline {
-        resource: room(),
-        seqs: vec![4, 5],
     }
 }
 
@@ -1145,12 +1078,6 @@ pub(crate) fn welcome() -> Query {
     }
 }
 
-pub(crate) fn door() -> Query {
-    Query::Door {
-        resource: sealed_room(),
-    }
-}
-
 pub(crate) fn old_seats() -> Query {
     Query::OldSeats {
         program: "ducktape-industries/chat".into(),
@@ -1174,26 +1101,6 @@ pub(crate) fn mls_sealed() -> Query {
     }
 }
 
-pub(crate) fn swept() -> Query {
-    Query::Swept
-}
-
-pub(crate) fn seal_devices() -> Op {
-    Op::SealDevices {
-        program: "ducktape-industries/chat".into(),
-        generation: 0,
-    }
-}
-
-pub(crate) fn commit_devices() -> Op {
-    Op::CommitDevices {
-        program: "ducktape-industries/chat".into(),
-        commit: vec![0; 1401],
-        welcome: Some(vec![0; 2380]),
-        chain: vec![0; 60],
-    }
-}
-
 pub(crate) fn archive() -> Op {
     Op::Archive {
         resource: sealed_room(),
@@ -1212,16 +1119,6 @@ pub(crate) fn archive_at() -> Op {
         generation: 0,
         devices_epoch: 1,
         sealed: vec![0; 4096],
-    }
-}
-
-pub(crate) fn account_key() -> Op {
-    Op::AccountKey {
-        program: "ducktape-industries/chat".into(),
-        generation: 0,
-        epoch: 2,
-        mls_signature_key: [0; 32],
-        sealed: vec![0; 88],
     }
 }
 

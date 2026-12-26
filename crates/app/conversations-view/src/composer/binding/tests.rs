@@ -300,26 +300,6 @@ fn a_restored_mention_draft_is_a_new_document_with_its_mention_as_a_span() {
 }
 
 #[test]
-fn a_held_send_reads_as_waiting_with_nothing_to_restore() {
-    let choices = roster();
-    let mut draft = caret("", 0);
-    draft.held_sends.push(crate::composer::draft::HeldSend {
-        send: Send {
-            body: "later".into(),
-            quote: None,
-            to_channel: false,
-            over: None,
-        },
-        files: Vec::new(),
-        message: None,
-        why: "this device's key isn't on the network yet".into(),
-    });
-    let root = lowered(&draft, "c", &choices);
-    assert!(node(&root, "c/held").is_some());
-    assert!(node(&root, "c/restore").is_none());
-}
-
-#[test]
 fn toolbar_mention_and_restore_actions_have_reachable_aria_routes() {
     let choices = roster();
     let mut draft = caret("@A", 2);

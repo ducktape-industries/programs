@@ -72,16 +72,13 @@ impl View for Chat {
         Capability::Chain,
         Capability::Program,
         Capability::Op,
-        Capability::Live,
         Capability::Host,
         Capability::Link,
         Capability::Clipboard,
         Capability::Notify,
         Capability::Store,
         Capability::Blob,
-        Capability::File,
         Capability::Key,
-        Capability::Sound,
         Capability::Text,
     ];
     const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(560.);

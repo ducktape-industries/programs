@@ -5,6 +5,7 @@ use describe::{Description, Value, field};
 
 use crate::{Op, Principal, Revision, Verdict};
 
+#[allow(deprecated)]
 /// An op as a person reads it: a title and its fields. The source of the
 /// `ducktape.describe` module this program ships (`make wasm-programs`).
 pub fn describe(op: &Op) -> Description {
@@ -324,10 +325,9 @@ pub fn describe(op: &Op) -> Description {
             repo,
             vec![field("branch", text(branch))],
         ),
-        Op::Watch { deliver } => return watching(deliver),
         Op::DropWatch => {
             return Description {
-                title: DROPS_ITS_WATCH.into(),
+                title: "Drop a watch kept from before".into(),
                 fields: Vec::new(),
             };
         }
@@ -346,7 +346,6 @@ pub fn describe(op: &Op) -> Description {
                 field("state", Value::text(state.word())),
             ],
         ),
-        Op::SetTrain { repo, .. } => ("Refuse retired merge train", repo, Vec::new()),
         Op::Dispatch {
             repo, event_type, ..
         } => (
@@ -399,12 +398,6 @@ pub fn describe(op: &Op) -> Description {
                 fields: Vec::new(),
             };
         }
-        Op::Discuss => {
-            return Description {
-                title: "Register forge's changes with conversations".into(),
-                fields: Vec::new(),
-            };
-        }
         Op::Unstage { repo } => {
             return Description {
                 title: "Give up staged objects".into(),
@@ -415,18 +408,6 @@ pub fn describe(op: &Op) -> Description {
             return Description {
                 title: "Move forge's older rows on by a page".into(),
                 fields: Vec::new(),
-            };
-        }
-        Op::TellReviews { .. } => {
-            return Description {
-                title: "Tell the notifications role who each open change asks to review it".into(),
-                fields: Vec::new(),
-            };
-        }
-        Op::IndexRepos { limit } => {
-            return Description {
-                title: "Index the repositories forge's listings read".into(),
-                fields: vec![field("limit", Value::text(limit.to_string()))],
             };
         }
         Op::Transferred { event } => {
@@ -444,29 +425,6 @@ pub fn describe(op: &Op) -> Description {
             return Description {
                 title,
                 fields: Vec::new(),
-            };
-        }
-        Op::Unwatch { program } => {
-            return Description {
-                title: "Stop telling a program that no longer runs".into(),
-                fields: vec![field("program", Value::text(program))],
-            };
-        }
-        Op::Migrate {
-            height,
-            first,
-            last,
-        } => {
-            let bound = |bound: &Option<::program::ProgramId>, open: &str| {
-                Value::text(bound.clone().unwrap_or_else(|| open.to_owned()))
-            };
-            return Description {
-                title: "Migrate".into(),
-                fields: vec![
-                    field("height", Value::text(height.to_string())),
-                    field("first", bound(first, "the first")),
-                    field("last", bound(last, "the last")),
-                ],
             };
         }
         Op::ReviewSubmit { repo, n, review } => (
@@ -492,19 +450,6 @@ pub fn describe(op: &Op) -> Description {
     Description {
         title: format!("{verb} · {repo}"),
         fields: all,
-    }
-}
-
-const DROPS_ITS_WATCH: &str = "Drop a watch kept from before";
-
-fn watching(deliver: &[u8]) -> Description {
-    let title = match deliver.is_empty() {
-        true => DROPS_ITS_WATCH,
-        false => "Refused: watch forge",
-    };
-    Description {
-        title: title.to_owned(),
-        fields: vec![field("prefix", Value::count(deliver.len() as u64))],
     }
 }
 

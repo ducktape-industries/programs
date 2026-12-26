@@ -1,7 +1,7 @@
 //! The pictures harness kept before each named its source, every one a files path at a snapshot,
-//! read only to move them: MovePictures moves a bounded page of their rows a call to the rows that
-//! name the source, ahead of what a row there already holds, until none is left.
-use ::program::{BlobId, Entry, Error, ExecCtx, not_found};
+//! read only to move them: an upgrade moves a bounded page of their rows a run to the rows that name
+//! the source, ahead of what a row there already holds, until none is left.
+use ::program::{BlobId, Entry, Error, ExecCtx};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use moves::Taken;
 use store::{KeyCodec, Map};
@@ -36,15 +36,6 @@ pub(crate) const TABLES: &[&str] = &[
     HELD_FILE_PICTURES.prefix(),
     CALL_FILE_PICTURES.prefix(),
 ];
-
-pub(crate) fn moved(ctx: &ExecCtx, limit: u64) -> Result<(), Error> {
-    match moved_page(ctx, None, limit.max(1))?.rows.is_empty() {
-        true => Err(not_found(
-            "no picture kept before pictures named their source is left",
-        )),
-        false => Ok(()),
-    }
-}
 
 pub(crate) fn moved_page(
     ctx: &ExecCtx,

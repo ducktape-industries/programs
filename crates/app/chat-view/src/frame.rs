@@ -6,9 +6,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use conversations_contract::Address;
 use conversations_contract::frame::{
     self, ACCESSORIES, ACCESSORY_ACT, Accessories, AccessoriesAsk, Accessory, AccessoryAct, Given,
-    LANDED, Landed, NOTES, NamedRoom, NamedRooms, Notes, NotesAsk, POST, Piece, PostAsk, Posted,
-    ROOMS, ROOMS_OFFERED, RoomsAsk, SEALED_OPEN, SealedOpen, SealedOpened, Slot, THREAD_OPEN,
-    ThreadOpen, ThreadOpened,
+    LANDED, Landed, NamedRoom, NamedRooms, POST, Piece, PostAsk, Posted, ROOMS, ROOMS_OFFERED,
+    RoomsAsk, SEALED_OPEN, SealedOpen, SealedOpened, Slot, THREAD_OPEN, ThreadOpen, ThreadOpened,
 };
 use view::methods::{FrameAnswer, FrameAnswering};
 use view::prelude::*;
@@ -156,7 +155,7 @@ impl Chat {
             rows: None,
             fold: self.folds.on,
             tag: room.and_then(|room| room.filter.clone()),
-            notes: room.map_or(0, |room| room.notes),
+            notes: 0,
             inline: self.inline,
             intro: root.is_none().then(|| self.intro()).flatten(),
             posts,
@@ -164,7 +163,7 @@ impl Chat {
             rooms: self.rooms_named,
             seal: self.seal_revision(id),
             close_only: false,
-            accessories: room.map_or(0, |room| room.notes).max(waits),
+            accessories: room.map_or(0, |room| room.accessories).max(waits),
             compose: false,
             latest: false,
             hidden: false,
@@ -293,8 +292,6 @@ impl Chat {
             THREAD_OPEN => {
                 frame::decode::<ThreadOpen>(body).map(|open| self.thread_asked(open, cx))
             }
-            NOTES => frame::decode::<NotesAsk>(body)
-                .map(|notes| self.notes_asked(thread, ask, notes, cx)),
             ACCESSORIES => frame::decode::<AccessoriesAsk>(body)
                 .map(|offer| self.accessories_asked(thread, ask, offer, cx)),
             ROOMS_OFFERED => frame::decode::<RoomsAsk>(body).map(|_| {
@@ -342,23 +339,6 @@ impl Chat {
             }
         };
         Some(frame::encode(&opened))
-    }
-
-    fn notes_asked(
-        &mut self,
-        thread: Option<u64>,
-        ask: u64,
-        notes: NotesAsk,
-        cx: &mut Context<Self>,
-    ) -> Option<Vec<u8>> {
-        let asked_by = (place_of(&notes.at), (thread, NOTES));
-        self.deliveries_asked(ask, asked_by, notes.messages, cx, |_, deliveries| {
-            let notes = deliveries
-                .into_iter()
-                .map(|(message, outcome)| (message, words::delivery(&outcome.delivery)))
-                .collect();
-            frame::encode(&Notes { notes })
-        })
     }
 
     fn accessories_asked(

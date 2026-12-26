@@ -31,7 +31,7 @@ use crate::{Op, Query, Reply};
 
 const PLACE: &str = "place";
 const FROM: &str = "followed";
-/// Where the sender of a `SetSender` route stood: through which change, and how many batches it built.
+/// Where the sender of a route set before relays named a web key stood: through which change, and how many batches it built.
 /// A relay sends no batch of a key whose number it took already, so the count goes on from there.
 const COUNTED: &str = "sender";
 pub(super) const FOLLOWED: u32 = 0;

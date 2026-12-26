@@ -910,18 +910,6 @@ fn memberships_page_in_key_order_at_the_answering_height() {
     assert_eq!(rest.next, None);
 }
 
-#[test]
-fn role_asks_the_program_bound_to_the_validators_role() {
-    let store = founded();
-    store.sibling::<Valset>("third-party-valset", &store);
-    let mut bound = env(Origin::Root);
-    bound.roles = MockHost::roles_with(abi::role::VALIDATORS, "third-party-valset");
-    assert_eq!(
-        crate::role(&store.query(bound), &key(1)).unwrap(),
-        Some(Role::Validator)
-    );
-}
-
 const ADA: AccountNumber = 10;
 const BOB: AccountNumber = 14;
 

@@ -53,16 +53,6 @@ impl Send {
     }
 }
 
-/// A send sealing holds until the room can seal, with sealing's reason, sent
-/// whole, files and message id, once it can.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct HeldSend {
-    pub send: Send,
-    pub files: Vec<Attachment>,
-    pub message: Option<String>,
-    pub why: String,
-}
-
 /// A mention is an atomic span of the field whose token is what it means.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
@@ -78,7 +68,6 @@ pub struct Draft {
     pub to_channel: bool,
     pub field: TextField,
     pub failed_send: Option<Send>,
-    pub held_sends: Vec<HeldSend>,
     pub submitted: Option<Send>,
     pub in_flight: Vec<Send>,
     pub note: String,
@@ -112,7 +101,6 @@ pub struct Draft {
     // a send that waits for files still going up
     pub queued: Option<(Send, Target)>,
     pub waiting: Vec<super::Waiting>,
-    pub waits_for_seal: Option<Target>,
     pub calls: Vec<(Call, Send)>,
     pub adopted: Vec<(Call, Send)>,
     #[serde(skip)]
@@ -931,18 +919,8 @@ impl Draft {
         if let Some((send, _)) = self.queued.take() {
             self.in_flight.push(send);
         }
-        for waiting in std::mem::take(&mut self.waiting) {
-            if waiting.stage != crate::delivery::Stage::Legacy {
-                let mut waiting = waiting;
-                waiting.reattach();
-                self.waiting.push(waiting);
-                continue;
-            }
-            self.in_flight.push(waiting.send);
-            self.attachments.extend(waiting.files);
-            if self.message_id.is_none() {
-                self.message_id = waiting.message_id;
-            }
+        for waiting in &mut self.waiting {
+            waiting.reattach();
         }
         for file in &mut self.attachments {
             if file.landed().is_none() && file.failed().is_none() {
@@ -1678,26 +1656,6 @@ mod tests {
         draft.act("restore", "c/editor", &[]);
         assert_eq!(draft.quote.as_deref(), Some("new"));
         assert_eq!(draft.failed_send.unwrap().quote.as_deref(), Some("old"));
-    }
-
-    #[test]
-    fn a_held_send_waits_apart_from_a_refused_one_and_restores_nothing() {
-        let mut draft = Draft::default();
-        draft.held_sends.push(HeldSend {
-            send: Send {
-                body: "later".into(),
-                quote: None,
-                to_channel: false,
-                over: None,
-            },
-            files: Vec::new(),
-            message: Some("m1".into()),
-            why: "held".into(),
-        });
-        assert!(draft.failed_send.is_none());
-        draft.act("restore", "c/editor", &[]);
-        assert_eq!(draft.field.text(), "");
-        assert_eq!(draft.held_sends.len(), 1);
     }
 
     #[test]

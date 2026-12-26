@@ -1,16 +1,15 @@
-//! Moves the offers compute kept in `offered/` while a want also named owners into `offers/`, recodes
-//! such runs to name labels alone, drops the start reports `unreported/` kept while a node claimed
-//! again once it reported, indexes by kind, in the line each waits in, the runs queued before, and
-//! ends the runs `stopping/` kept while a cancelled run waited for its node.
+//! The rows earlier builds kept, which an upgrade walks: the offers kept in `offered/` while a want
+//! also named owners go into `offers/`, such runs are recoded to name labels alone, the start reports
+//! `unreported/` kept while a node claimed again once it reported are dropped, the runs queued before
+//! are indexed by kind in the line each waits in, and the runs `stopping/` kept while a cancelled run
+//! waited for its node are ended.
 use ::program::kernel::error_from;
-use ::program::{Ctx, Error, ExecCtx, Range, Reply};
+use ::program::{Ctx, Error, ExecCtx, Range};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use identity_contract::AccountNumber;
 use store::{Map, PageRequest, Set};
 
-use crate::{
-    Kind, Migrating, OFFERS, Offer, Op, OwnersOffer, Run, Want, run_of, runs_ahead, waiting_line,
-};
+use crate::{Kind, OFFERS, Offer, OwnersOffer, Run, Want, run_of, runs_ahead, waiting_line};
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub(crate) struct LabeledOffer {
@@ -43,68 +42,62 @@ struct OldRun {
     keep: String,
 }
 
+/// Where the walk over offers and runs goes on: a page stores it as its cursor, so its tags stay.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
+pub(crate) enum Stage {
+    Offers { after: Option<Vec<u8>> },
+    Runs { after: Option<u64> },
+    Unreported,
+    Waiting { after: Option<u64> },
+}
+
 pub(crate) const OFFERED: Map<Vec<u8>, LabeledOwnersOffer> = Map::new("offered/");
 pub(crate) const UNREPORTED: Set<(Vec<u8>, u64)> = Set::new("unreported/");
 pub(crate) const STOPPING: Set<u64> = Set::new("stopping/");
 
-pub(crate) async fn migrate(
-    ctx: &Ctx,
-    rows: Migrating,
-    limit: u32,
-) -> Result<Option<Migrating>, Error> {
-    match rows {
-        Migrating::Cancelled => stopping(ctx, limit).await,
-        kept => page(ctx, kept, limit),
-    }
-}
-
-pub(crate) fn page(ctx: &ExecCtx, rows: Migrating, limit: u32) -> Result<Option<Migrating>, Error> {
-    match rows {
-        Migrating::Offers { after } => offers(ctx, after, limit),
-        Migrating::Runs { after } => {
+pub(crate) fn page(ctx: &ExecCtx, from: Stage, limit: u32) -> Result<Option<Stage>, Error> {
+    match from {
+        Stage::Offers { after } => offers(ctx, after, limit),
+        Stage::Runs { after } => {
             let next = halo_queue::recode_asks(ctx, after, limit, recoded)?;
-            let runs = next.map(|after| Migrating::Runs { after: Some(after) });
-            Ok(Some(runs.unwrap_or(Migrating::Unreported)))
+            let runs = next.map(|after| Stage::Runs { after: Some(after) });
+            Ok(Some(runs.unwrap_or(Stage::Unreported)))
         }
-        Migrating::Unreported => unreported(ctx, limit),
-        Migrating::Waiting { after } => waiting(ctx, after, limit),
-        Migrating::Cancelled => Ok(Some(Migrating::Cancelled)),
+        Stage::Unreported => unreported(ctx, limit),
+        Stage::Waiting { after } => waiting(ctx, after, limit),
     }
 }
 
-pub(crate) fn cancelled_page(ctx: &ExecCtx, limit: u32) -> Result<bool, Error> {
+/// Whether runs are left to end. Ending one waits on other programs, which no upgrade can, so each
+/// `CarryOn` ends a page of them (`end_stopping`) before its walks go on.
+pub(crate) fn still_stopping(ctx: &ExecCtx) -> Result<bool, Error> {
+    let left = STOPPING.range(ctx, &PageRequest::first(1))?;
+    Ok(!left.items.is_empty())
+}
+
+pub(crate) async fn end_stopping(ctx: &Ctx, limit: u32) -> Result<(), Error> {
     let left = STOPPING.range(ctx, &PageRequest::first(u64::from(limit)))?;
-    if !left.items.is_empty() {
-        let rows = Migrating::Cancelled;
-        let own = ctx.env().program.clone();
-        ctx.emit(own, &Op::Migrate { rows, limit }, Reply::None);
-    }
-    Ok(left.next.is_some())
-}
-
-async fn stopping(ctx: &Ctx, limit: u32) -> Result<Option<Migrating>, Error> {
-    let left = STOPPING.range(ctx, &PageRequest::first(u64::from(limit.max(1))))?;
-    for id in &left.items {
-        STOPPING.remove(ctx, id);
-        if halo_queue::call_of(ctx, *id)?.is_some() {
-            crate::cancelled(ctx, *id).await?;
+    for id in left.items {
+        STOPPING.remove(ctx, &id);
+        if halo_queue::call_of(ctx, id)?.is_some() {
+            crate::cancelled(ctx, id).await?;
         }
     }
-    Ok(left.next.map(|_| Migrating::Cancelled))
+    Ok(())
 }
 
-fn unreported(ctx: &ExecCtx, limit: u32) -> Result<Option<Migrating>, Error> {
+fn unreported(ctx: &ExecCtx, limit: u32) -> Result<Option<Stage>, Error> {
     let left = UNREPORTED.range(ctx, &PageRequest::first(u64::from(limit.max(1))))?;
     for report in &left.items {
         UNREPORTED.remove(ctx, report);
     }
     Ok(Some(match left.next {
-        Some(_) => Migrating::Unreported,
-        None => Migrating::Waiting { after: None },
+        Some(_) => Stage::Unreported,
+        None => Stage::Waiting { after: None },
     }))
 }
 
-fn waiting(ctx: &ExecCtx, after: Option<u64>, limit: u32) -> Result<Option<Migrating>, Error> {
+fn waiting(ctx: &ExecCtx, after: Option<u64>, limit: u32) -> Result<Option<Stage>, Error> {
     let size = u64::from(limit.max(1));
     let queued = halo_queue::queued_after(ctx, after, size)?;
     for waiting in &queued {
@@ -113,12 +106,12 @@ fn waiting(ctx: &ExecCtx, after: Option<u64>, limit: u32) -> Result<Option<Migra
     }
     let last = queued.last().map(|waiting| waiting.id);
     Ok(match ((queued.len() as u64) < size, last) {
-        (false, Some(after)) => Some(Migrating::Waiting { after: Some(after) }),
-        _ => Some(Migrating::Cancelled),
+        (false, Some(after)) => Some(Stage::Waiting { after: Some(after) }),
+        _ => None,
     })
 }
 
-fn offers(ctx: &ExecCtx, after: Option<Vec<u8>>, limit: u32) -> Result<Option<Migrating>, Error> {
+fn offers(ctx: &ExecCtx, after: Option<Vec<u8>>, limit: u32) -> Result<Option<Stage>, Error> {
     let size = u64::from(limit.max(1));
     let mut range = Range::prefix(OFFERED.prefix());
     if let Some(after) = &after {
@@ -140,8 +133,8 @@ fn offers(ctx: &ExecCtx, after: Option<Vec<u8>>, limit: u32) -> Result<Option<Mi
         OFFERED.remove(ctx, &node);
     }
     let next = match (every_offer_read, last) {
-        (false, Some(after)) => Migrating::Offers { after: Some(after) },
-        _ => Migrating::Runs { after: None },
+        (false, Some(after)) => Stage::Offers { after: Some(after) },
+        _ => Stage::Runs { after: None },
     };
     Ok(Some(next))
 }

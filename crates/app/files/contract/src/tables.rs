@@ -3,7 +3,7 @@ use ::program::ProgramId;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use store::{Item, Kind, Map, Owned};
 
-use crate::{DiffEntry, LostFile, Node, SnapshotRow};
+use crate::{DiffEntry, Node, SnapshotRow};
 
 pub const HEAD: Item<SnapshotRow> = Item::new("head");
 pub const HISTORY: Map<u64, SnapshotRow> = Map::new("history/");
@@ -21,8 +21,9 @@ pub const HOMES_RECORDED: Item<u64> = Item::new("homes-recorded");
 pub const LEAVING: Map<Vec<u8>, Leaving> = Map::new("leaving/");
 pub const LINED_AGAIN: Map<Vec<u8>, u32> = Map::new("lined-again/");
 pub const SWEEPING: Item<Sweeping> = Item::new("sweeping");
-// each program told of every commit, and the prefix it hears them under
+// each program whose watch is kept from before subscriptions, and the prefix it hears commits under
 pub const WATCHERS: Map<ProgramId, Vec<u8>> = Map::new("watchers/");
+// each program told of every commit, and the prefix it hears them under
 // each sealed folder (sealed.rs), and the key of each epoch before sealed under the next one's
 pub const SEALED: Map<String, crate::SealedFolder> = Map::new("sealed/");
 pub const BESIDE: Map<String, (String, Vec<u8>)> = Map::new("sealed-beside/");
@@ -38,7 +39,6 @@ pub const REQUESTS: Map<(String, u64, Vec<u8>), crate::delivery::Request> =
     Map::new("personal-request/");
 pub const GRANTS: Map<(String, u64, Vec<u8>), crate::delivery::Grant> = Map::new("personal-grant/");
 pub const CHAIN: Map<(String, u64), Vec<u8>> = Map::new("sealed-chain/");
-pub const LOST: Map<String, LostFile> = Map::new("lost/");
 pub const EXTENSION_OF: Map<String, Indexed> = Map::new("extension-of/");
 pub const BY_EXTENSION: Map<(String, u64, String), Node> = Map::new("by-extension/");
 pub const EXTENSION_WALK: Item<ExtensionWalk> = Item::new("extension-walk");

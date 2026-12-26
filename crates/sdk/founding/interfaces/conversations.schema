@@ -3021,11 +3021,6 @@
               "Op__Break"
             ],
             [
-              17,
-              "WatchPlaces",
-              "Op__WatchPlaces"
-            ],
-            [
               18,
               "PublishKeyPackages",
               "Op__PublishKeyPackages"
@@ -3051,11 +3046,6 @@
               "Op__Rejoin"
             ],
             [
-              23,
-              "Sweep",
-              "Op__Sweep"
-            ],
-            [
               24,
               "PrepareLive",
               "Op__PrepareLive"
@@ -3076,11 +3066,6 @@
               "Op__Relay"
             ],
             [
-              28,
-              "Migrate",
-              "Op__Migrate"
-            ],
-            [
               29,
               "Move",
               "Op__Move"
@@ -3096,34 +3081,14 @@
               "Op__Switch"
             ],
             [
-              32,
-              "WatchPosts",
-              "Op__WatchPosts"
-            ],
-            [
               33,
               "RegisterPartLabel",
               "Op__RegisterPartLabel"
             ],
             [
-              35,
-              "SealDevices",
-              "Op__SealDevices"
-            ],
-            [
-              36,
-              "CommitDevices",
-              "Op__CommitDevices"
-            ],
-            [
               37,
               "Archive",
               "Op__Archive"
-            ],
-            [
-              38,
-              "AccountKey",
-              "Op__AccountKey"
             ],
             [
               39,
@@ -3141,16 +3106,6 @@
               "Op__RegisterPlaceOf"
             ],
             [
-              45,
-              "FillDiscussions",
-              "Op__FillDiscussions"
-            ],
-            [
-              48,
-              "RetireTurns",
-              "Op__RetireTurns"
-            ],
-            [
               49,
               "RegisterMembers",
               "Op__RegisterMembers"
@@ -3159,26 +3114,6 @@
               50,
               "RegisterNaming",
               "Op__RegisterNaming"
-            ],
-            [
-              51,
-              "Enter",
-              "Op__Enter"
-            ],
-            [
-              52,
-              "OpenDoor",
-              "Op__OpenDoor"
-            ],
-            [
-              53,
-              "IndexSeats",
-              "Op__IndexSeats"
-            ],
-            [
-              54,
-              "IndexThreadLinks",
-              "Op__IndexThreadLinks"
             ],
             [
               55,
@@ -3281,37 +3216,6 @@
               "Op__ShowWebPage"
             ]
           ]
-        }
-      }
-    ],
-    [
-      "Op__AccountKey",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "program",
-                "String"
-              ],
-              [
-                "generation",
-                "u64"
-              ],
-              [
-                "epoch",
-                "u64"
-              ],
-              [
-                "mls_signature_key",
-                "[u8; 32]"
-              ],
-              [
-                "sealed",
-                "Vec<u8>"
-              ]
-            ]
-          }
         }
       }
     ],
@@ -3547,33 +3451,6 @@
       }
     ],
     [
-      "Op__CommitDevices",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "program",
-                "String"
-              ],
-              [
-                "commit",
-                "Vec<u8>"
-              ],
-              [
-                "welcome",
-                "Option<Vec<u8>>"
-              ],
-              [
-                "chain",
-                "Vec<u8>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Op__Delete",
       {
         "struct": {
@@ -3655,44 +3532,6 @@
       }
     ],
     [
-      "Op__Enter",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "resource",
-                "Resource"
-              ],
-              [
-                "commit",
-                "Vec<u8>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__FillDiscussions",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "from",
-                "Option<(String, u64)>"
-              ],
-              [
-                "limit",
-                "u32"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Op__Follow",
       {
         "struct": {
@@ -3709,36 +3548,6 @@
               [
                 "following",
                 "bool"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__IndexSeats",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "limit",
-                "u64"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__IndexThreadLinks",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "limit",
-                "u64"
               ]
             ]
           }
@@ -3773,29 +3582,6 @@
               [
                 "listening",
                 "bool"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__Migrate",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "height",
-                "u64"
-              ],
-              [
-                "first",
-                "Option<String>"
-              ],
-              [
-                "last",
-                "Option<String>"
               ]
             ]
           }
@@ -3873,25 +3659,6 @@
               [
                 "text",
                 "Option<String>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__OpenDoor",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "resource",
-                "Resource"
-              ],
-              [
-                "group_info",
-                "Vec<u8>"
               ]
             ]
           }
@@ -4386,21 +4153,6 @@
       }
     ],
     [
-      "Op__RetireTurns",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "limit",
-                "u64"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Op__Save",
       {
         "struct": {
@@ -4417,25 +4169,6 @@
               [
                 "saved",
                 "bool"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__SealDevices",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "program",
-                "String"
-              ],
-              [
-                "generation",
-                "u64"
               ]
             ]
           }
@@ -4512,21 +4245,6 @@
               [
                 "page",
                 "Option<Open<WebPage>>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__Sweep",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "limit",
-                "u32"
               ]
             ]
           }
@@ -4630,36 +4348,6 @@
               [
                 "watching",
                 "bool"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__WatchPlaces",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "deliver",
-                "Vec<u8>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__WatchPosts",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "deliver",
-                "Vec<u8>"
               ]
             ]
           }
@@ -6612,11 +6300,6 @@
               "Query__MessageById"
             ],
             [
-              1,
-              "ThreadAttention",
-              "Query__ThreadAttention"
-            ],
-            [
               2,
               "Roots",
               "Query__Roots"
@@ -6702,11 +6385,6 @@
               "Query__Repliers"
             ],
             [
-              24,
-              "InTimeline",
-              "Query__InTimeline"
-            ],
-            [
               25,
               "Quotes",
               "Query__Quotes"
@@ -6790,11 +6468,6 @@
               41,
               "MlsSealed",
               "Query__MlsSealed"
-            ],
-            [
-              42,
-              "Swept",
-              "Query__Swept"
             ],
             [
               43,
@@ -6950,11 +6623,6 @@
               78,
               "Nameable",
               "Query__Nameable"
-            ],
-            [
-              79,
-              "Door",
-              "Query__Door"
             ],
             [
               80,
@@ -7642,21 +7310,6 @@
       }
     ],
     [
-      "Query__Door",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "resource",
-                "Resource"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Query__Drawn",
       {
         "struct": {
@@ -7866,25 +7519,6 @@
               [
                 "page",
                 "PageRequest"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Query__InTimeline",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "resource",
-                "Resource"
-              ],
-              [
-                "seqs",
-                "Vec<u64>"
               ]
             ]
           }
@@ -8915,14 +8549,6 @@
       }
     ],
     [
-      "Query__Swept",
-      {
-        "struct": {
-          "fields": "empty"
-        }
-      }
-    ],
-    [
       "Query__Switches",
       {
         "struct": {
@@ -9012,25 +8638,6 @@
               [
                 "page",
                 "PageRequest"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Query__ThreadAttention",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "resource",
-                "Resource"
-              ],
-              [
-                "author",
-                "Principal"
               ]
             ]
           }
@@ -9449,11 +9056,6 @@
               "Reply__Message"
             ],
             [
-              1,
-              "Attention",
-              "Reply__Attention"
-            ],
-            [
               2,
               "Roots",
               "Reply__Roots"
@@ -9622,11 +9224,6 @@
               40,
               "MlsSealed",
               "Reply__MlsSealed"
-            ],
-            [
-              41,
-              "Swept",
-              "Reply__Swept"
             ],
             [
               42,
@@ -9980,18 +9577,6 @@
           "fields": {
             "unnamed_fields": [
               "PageRows<Open<AttachedIn>>"
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Reply__Attention",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "Option<MsgRow>"
             ]
           }
         }
@@ -10763,25 +10348,6 @@
       }
     ],
     [
-      "Reply__Swept",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "swept",
-                "u64"
-              ],
-              [
-                "head",
-                "u64"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Reply__Switches",
       {
         "struct": {
@@ -11050,10 +10616,6 @@
               [
                 "Move",
                 "bool"
-              ],
-              [
-                "FillDiscussions",
-                "Option<(String, u64)>"
               ]
             ]
           }
@@ -11835,25 +11397,6 @@
       }
     ],
     [
-      "Swept",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "seq",
-                "u64"
-              ],
-              [
-                "after_room",
-                "Option<String>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Switch",
       {
         "enum": {
@@ -11978,10 +11521,6 @@
               [
                 "client/",
                 "String"
-              ],
-              [
-                "answered/",
-                "u64"
               ],
               [
                 "listener/",
@@ -12114,10 +11653,6 @@
               [
                 "account-generation/",
                 "()"
-              ],
-              [
-                "mls-swept",
-                "Swept"
               ],
               [
                 "emoji/",
@@ -13375,6 +12910,10 @@
               ],
               [
                 "pictures of the custom emoji held",
+                "()"
+              ],
+              [
+                "threads by their newest answer let go",
                 "()"
               ],
               [

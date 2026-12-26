@@ -71,7 +71,6 @@ pub(crate) struct Seen {
     offers: Vec<crate::offers::Stands>,
     linking: Vec<String>,
     fold: crate::folds::Fold,
-    note: Option<String>,
     accessories: Vec<crate::accessories::Held>,
     opened: Vec<String>,
     answers: Vec<u64>,
@@ -195,7 +194,6 @@ impl Seen {
             offers: carded().map(|link| chat.offer_stands(link)).collect(),
             linking: linking.to_vec(),
             fold: chat.fold_of(pane, message),
-            note: chat.note_of(&message.id).map(str::to_owned),
             accessories: chat.accessories_of(&message.id).to_vec(),
             opened: chat.opened_under(&format!("chat-message-{}-", message.id)),
             answers: (chat.answers).under(&format!("chat-message-{}-", message.id), cx),
@@ -851,7 +849,6 @@ fn said(
     let things = proposal.into_iter().chain(link_cards).chain(linking);
     let marks = (fold.into_iter())
         .chain(edited_mark(message, theme))
-        .chain(note_mark(chat, message, theme))
         .chain(under);
     (over.map(|words| (Part::Words, words)))
         .chain(blocks)
@@ -1194,16 +1191,6 @@ fn code_panel(
         &chat.layout.ladder,
     );
     markdown::desktop::code_with(key, lang, text, Some(copy.into_any_element()), theme)
-}
-
-fn note_mark(chat: &Conversation, message: &ChatMessage, theme: &Theme) -> Option<AnyElement> {
-    let note = chat.note_of(&message.id)?;
-    let mark = div()
-        .id(format!("chat-message-{}-note", message.id))
-        .text_size(design::text::CAPTION)
-        .text_color(theme.muted)
-        .child(note.to_owned());
-    Some(mark.into_any_element())
 }
 
 fn edited_mark(message: &ChatMessage, theme: &Theme) -> Option<AnyElement> {

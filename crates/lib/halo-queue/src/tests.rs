@@ -86,6 +86,10 @@ enum Work {
         id: u64,
         blobs: Vec<::program::BlobId>,
     },
+    BookingRefused(Asked),
+    Refused {
+        id: u64,
+    },
 }
 
 struct Worker;
@@ -100,7 +104,11 @@ impl Program for Worker {
 
     fn query(ctx: &QueryCtx, (page, open): Look) -> Result<(PageResponse<Row>, bool), Error> {
         let open = match open {
-            Some((requester, delivery)) => delivering(ctx, &requester, &delivery)?,
+            Some((requester, delivery)) => {
+                let first = PageRequest::first(1);
+                let named = delivering_calls(ctx, &requester, &delivery, &first)?;
+                !named.items.is_empty()
+            }
             None => false,
         };
         Ok((pending(ctx, &NODE, &page)?, open))
@@ -130,6 +138,11 @@ impl Awaiting for Worker {
                 request(&ctx, asked, untimed_at_expiry).await.map(drop)
             }
             Work::Untimed { id } => untimed(&ctx, id).await,
+            Work::BookingRefused(asked) => {
+                let refused_at_expiry = |id| Work::Refused { id };
+                request(&ctx, asked, refused_at_expiry).await.map(drop)
+            }
+            Work::Refused { .. } => Err(invalid("this build takes no such run")),
             Work::Lose { id } => lose(&ctx, id, "lost".into()).await,
             Work::HandOver { id, node } => {
                 hand_over(&ctx, id, node, b"handed over".to_vec()).map(drop)
@@ -165,6 +178,7 @@ enum Ask {
     Batch(Vec<Event>),
     Queue(Queue),
     Converting(Asked),
+    BookingRefused(Asked),
     Withdraw(Delivery),
 }
 
@@ -193,6 +207,7 @@ impl Awaiting for Asker {
             Ask::Call(asked) => return called(&ctx, Work::Ask(asked)).await,
             Ask::Queue(queued) => return called(&ctx, Work::Queue(queued)).await,
             Ask::Converting(asked) => return called(&ctx, Work::Converting(asked)).await,
+            Ask::BookingRefused(asked) => return called(&ctx, Work::BookingRefused(asked)).await,
             Ask::Withdraw(delivery) => {
                 let withdrawn = Work::WithdrawDelivering(delivery);
                 return ctx
@@ -1147,6 +1162,24 @@ fn a_request_its_own_expiry_run_moves_untimed_stays_open_for_its_node() {
     assert_eq!(kept_as(&chain, 1), (false, true), "its expiry run moved it");
     assert!(asker(&chain).0.is_empty());
     chain.at(6, 0);
+    work(&chain, NODE, &done(1)).unwrap();
+    let [answered] = asker(&chain).0.try_into().unwrap();
+    assert_eq!(answered.unwrap(), b"done");
+}
+
+#[test]
+fn a_request_whose_expiry_ran_and_was_refused_still_moves_untimed() {
+    let chain = chain();
+    let booking = Ask::BookingRefused(asked(NODE, Delivery::Whole, Some(3)));
+    chain
+        .submit(Origin::Signed(OWNER_KEY.to_vec()), ASKER, &booking)
+        .unwrap();
+    let [row] = pending_rows(&chain).try_into().unwrap();
+    chain.at(5, 0);
+    assert!(booked(&chain, row.expiry), "the refused run is kept");
+    assert_eq!(kept_as(&chain, 1), (true, false));
+    work(&chain, NODE, &Work::Untimed { id: 1 }).unwrap();
+    assert_eq!(kept_as(&chain, 1), (false, true));
     work(&chain, NODE, &done(1)).unwrap();
     let [answered] = asker(&chain).0.try_into().unwrap();
     assert_eq!(answered.unwrap(), b"done");

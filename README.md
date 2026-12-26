@@ -7,7 +7,7 @@ that link core alongside the SDK use that same revision so their ABI types agree
 ## Guides
 
 - [Development and builds](docs/development.md)
-- [Opt-in agent-ready founding and default agents](crates/sdk/founding/agents/README.md)
+- [The agents a founding starts with](crates/sdk/founding/agents/README.md)
 - [Writing a program](crates/system/programs/README.md)
 - [Roles and accounts](docs/roles.md)
 - [SDK](docs/sdk.md)

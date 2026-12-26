@@ -164,12 +164,6 @@ pub(crate) fn editing() -> Query {
     }
 }
 
-pub(crate) fn index_history() -> Op {
-    Op::IndexHistory {
-        list: PageRequest::first(50),
-    }
-}
-
 pub(crate) fn block_runs() -> Query {
     Query::BlockRuns {
         page: 7,
@@ -200,22 +194,12 @@ pub(crate) fn editing_of() -> Query {
     }
 }
 
-pub(crate) fn index_words() -> Op {
-    Op::IndexWords {
-        list: PageRequest::first(200),
-    }
-}
-
 pub(crate) fn search() -> Query {
     Query::Search {
         place: Place::Shared,
         text: "listening rules".into(),
         list: PageRequest::first(20),
     }
-}
-
-pub(crate) fn discuss() -> Op {
-    Op::Discuss
 }
 
 pub(crate) fn handed() -> Op {
@@ -314,12 +298,6 @@ pub(crate) fn reword() -> Op {
     }
 }
 
-pub(crate) fn register_existing() -> Op {
-    Op::RegisterExisting {
-        list: PageRequest::first(50),
-    }
-}
-
 pub(crate) fn pages_of() -> Query {
     Query::PagesOf {
         place: Place::Shared,
@@ -337,16 +315,6 @@ pub(crate) fn titles() -> Query {
 
 pub(crate) fn kept() -> Op {
     Op::Kept { rest: "7".into() }
-}
-
-pub(crate) fn index_writers() -> Op {
-    Op::IndexWriters { limit: 20 }
-}
-
-pub(crate) fn retell_kept() -> Op {
-    Op::RetellKept {
-        list: PageRequest::first(50),
-    }
 }
 
 pub(crate) fn alone() -> Query {

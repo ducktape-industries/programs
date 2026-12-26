@@ -371,7 +371,6 @@ fn part_key(part: Part) -> &'static str {
         Part::Model => "model",
         Part::File => "file",
         Part::Prompt => "prompt",
-        Part::Usage => "usage",
     }
 }
 
@@ -401,7 +400,6 @@ fn part_page(
         Part::Model => "Model, thinking, tools",
         Part::File => "Configuration file",
         Part::Prompt => "System prompt",
-        Part::Usage => "Usage",
     };
     let page = super::page(PART, title, view, cx, theme, ladder).caption(view.agent_name(agent));
     let body = agent_to_come(view, cx, theme, ladder).unwrap_or_else(|| {
@@ -416,7 +414,6 @@ fn part_page(
             Part::Model => model_part(view, setup, detail, cx, theme, ladder),
             Part::File => file_part(view, setup, detail, theme, ladder),
             Part::Prompt => prompt_part(setup, theme, ladder),
-            Part::Usage => crate::usage::metrics(agent, cx, theme, ladder),
         }
     });
     page.child(scroller("part-scroll").child(body))

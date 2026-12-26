@@ -9,7 +9,6 @@ pub(crate) use harness_contract::{
 use crate::PageRequest;
 use program::{Error, ExecCtx, QueryCtx, Range};
 
-use scheduler_contract::Schedule as _;
 use std::collections::BTreeMap;
 use store::{Budget, Item, Map};
 
@@ -114,19 +113,6 @@ pub(crate) fn changed(ctx: &ExecCtx, old: &UsageRecord, new: &UsageRecord) -> Re
     }
     apply(ctx, old, false)?;
     apply(ctx, new, true)
-}
-
-pub(crate) async fn fill(ctx: &program::Ctx, limit: u64) -> Result<(), Error> {
-    if fill_page(ctx, limit)? {
-        let env = ctx.env();
-        ctx.schedule(
-            env.height + 1,
-            &env.program,
-            &crate::Op::FillUsageStats { limit },
-        )
-        .await?;
-    }
-    Ok(())
 }
 
 pub(crate) fn fill_page(ctx: &ExecCtx, limit: u64) -> Result<bool, Error> {

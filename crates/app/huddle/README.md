@@ -254,14 +254,6 @@ A track of someone else's that is up and does not reach you is said by their
 name, and their face stands where the picture would. A voice the node opened to
 you is through before it says a word: a muted person sends nothing.
 
-## Migrate
-
-Migrate once carried the calls an earlier seat clock left open into Join
-and Leave records. Every call is now judged by Join and Leave alone, so it
-has nothing left to do: it answers true, the walk done, and writes
-nothing. It stays an op because the op list only grows. Anyone may send
-it.
-
 ## What the notifications role is told
 
 Each ask is reported to the program seated at the `notifications` role, in
@@ -289,5 +281,5 @@ Conversations' `Label` asks huddle `Label { kind, id }`: for an ask that stands,
 `Huddle with <n> people`, a knock as `Asking to join your Huddle`, a let in
 as `You were let into the Huddle`) and the call's link path; null once the
 ask ended. huddle registers that hook with conversations in its init and again
-as its code is upgraded; `Discuss`, which anyone may send, does the same. `Discussable` always answers null: nothing of huddle's is a
+as its code is upgraded. `Discussable` always answers null: nothing of huddle's is a
 place people post at.

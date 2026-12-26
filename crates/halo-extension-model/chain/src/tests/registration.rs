@@ -195,12 +195,6 @@ fn a_late_node_report_does_not_ready_a_replacement_on_the_same_node() {
     };
     add_as(&chain, OWNER_KEY, NODE, "team", BASE).unwrap();
     node_says(&chain, NODE, &Op::Checked(vec![(id, State::Ready)])).unwrap();
-    let old = Op::Account {
-        provider: "anthropic".into(),
-        name: "team".into(),
-        state: State::Ready,
-    };
-    node_says(&chain, NODE, &old).unwrap();
     assert_eq!(one_account(&chain).account.state, State::Waiting);
     took(&chain, NODE, "anthropic", "team", State::Ready).unwrap();
     assert_eq!(one_account(&chain).account.state, State::Ready);

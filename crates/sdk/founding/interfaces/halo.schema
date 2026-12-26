@@ -425,33 +425,6 @@
       }
     ],
     [
-      "Migrated",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "id",
-                "u64"
-              ],
-              [
-                "node",
-                "Vec<u8>"
-              ],
-              [
-                "program",
-                "String"
-              ],
-              [
-                "moved",
-                "Moved"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "MoveReached",
       {
         "enum": {
@@ -488,69 +461,6 @@
       {
         "struct": {
           "fields": "empty"
-        }
-      }
-    ],
-    [
-      "Moved",
-      {
-        "enum": {
-          "tag_width": 1,
-          "variants": [
-            [
-              0,
-              "Same",
-              "Moved__Same"
-            ],
-            [
-              1,
-              "Recoded",
-              "Moved__Recoded"
-            ],
-            [
-              2,
-              "Unplaced",
-              "Moved__Unplaced"
-            ]
-          ]
-        }
-      }
-    ],
-    [
-      "Moved__Recoded",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "from",
-                "BlobId"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Moved__Same",
-      {
-        "struct": {
-          "fields": "empty"
-        }
-      }
-    ],
-    [
-      "Moved__Unplaced",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "why",
-                "String"
-              ]
-            ]
-          }
         }
       }
     ],
@@ -628,19 +538,9 @@
               "Op__PlaceOn"
             ],
             [
-              10,
-              "Placers",
-              "Op__Placers"
-            ],
-            [
               11,
               "Terms",
               "Op__Terms"
-            ],
-            [
-              12,
-              "Migrate",
-              "Op__Migrate"
             ],
             [
               13,
@@ -1013,21 +913,6 @@
       }
     ],
     [
-      "Op__Migrate",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "limit",
-                "u32"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Op__Open",
       {
         "struct": {
@@ -1082,21 +967,6 @@
               [
                 "folder",
                 "Option<String>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__Placers",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "policy",
-                "Option<u64>"
               ]
             ]
           }
@@ -2531,10 +2401,6 @@
           "fields": {
             "named_fields": [
               [
-                "Migrate",
-                "Vec<Migrated>"
-              ],
-              [
                 "Leave",
                 "Removed"
               ],
@@ -2929,19 +2795,6 @@
       {
         "sequence": {
           "elements": "Lane",
-          "length_range": {
-            "end": 4294967295,
-            "start": 0
-          },
-          "length_width": 4
-        }
-      }
-    ],
-    [
-      "Vec<Migrated>",
-      {
-        "sequence": {
-          "elements": "Migrated",
           "length_range": {
             "end": 4294967295,
             "start": 0

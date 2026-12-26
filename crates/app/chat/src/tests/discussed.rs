@@ -290,43 +290,6 @@ fn chat_registers_its_hooks_with_conversations_as_it_is_founded() {
 }
 
 #[test]
-fn discuss_tells_conversations_the_hooks_chat_answers() {
-    let mut chat = Chat::default();
-    chat.ok(&ADA, Op::Discuss);
-    let register = conversations::Op::Register {
-        hooks: crate::discussed::hooks(false),
-    };
-    let hearing = conversations::Op::RegisterHearing {
-        hearing: crate::discussed::hearing_tags(),
-    };
-    let members = conversations::Op::RegisterMembers {
-        members: crate::discussed::members_tags(),
-    };
-    let naming = conversations::Op::RegisterNaming {
-        naming: crate::discussed::naming_tags(),
-    };
-    let written = conversations::Op::RegisterWritten {
-        written: crate::discussed::written_tag(),
-    };
-    let (sealed_only, news) = crate::discussed::sealing_tags();
-    let sealing = conversations::Op::RegisterSealing { sealed_only, news };
-    let sent = vec![register, hearing, members, naming, written, sealing];
-    assert_eq!(chat.sent(), sent);
-    let hooks = crate::discussed::hooks(true);
-    let discussable = Query::Discussable {
-        kind: String::new(),
-        id: String::new(),
-    };
-    assert_eq!(hooks.discussable.query, abi::encode(&discussable)[0]);
-    assert_eq!(
-        hooks.told,
-        Some(abi::encode(&Op::Told(posted(&BO, &[], false)))[0])
-    );
-    let written = Op::Written(posted(&BO, &[], false).into());
-    assert_eq!(crate::discussed::written_tag(), abi::encode(&written)[0]);
-}
-
-#[test]
 fn a_room_is_labelled_by_its_name_and_its_link_path() {
     let chat = Chat::with_channel(PostPolicy::Open);
     let label = |id: &str| match chat.ask(Query::Label {

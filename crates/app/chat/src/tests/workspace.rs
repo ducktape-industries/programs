@@ -80,8 +80,7 @@ fn the_rooms_made_before_are_registered_a_page_at_a_time_then_chat_registers_all
             limit: Some(2),
         };
         let ctx = chat.beside_a_workspace(&CY);
-        crate::Chat::execute(&ctx, Op::RegisterExisting { list }).unwrap();
-        abi::decode(&chat.store.borrow().output).unwrap()
+        crate::workspace::register_existing_page(&ctx, list).unwrap()
     };
     let dm = crate::dm_channel_id(1, 2);
     let next = walk(&mut chat, None);
@@ -127,7 +126,7 @@ fn a_room_linked_to_another_network_is_registered_for_everyone_like_any_room() {
         limit: Some(10),
     };
     let ctx = chat.beside_a_workspace(&CY);
-    crate::Chat::execute(&ctx, Op::RegisterExisting { list }).unwrap();
+    crate::workspace::register_existing_page(&ctx, list).unwrap();
     let dm = crate::dm_channel_id(1, 2);
     assert_eq!(
         chat.told_the_workspace(),

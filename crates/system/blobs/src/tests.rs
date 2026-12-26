@@ -40,6 +40,7 @@ fn seated(validators: &[u8]) -> MockHost {
 fn host(validators: &[u8]) -> MockHost {
     let host = MockHost::default();
     host.sibling::<Valset>(valset::PROGRAM, &seated(validators));
+    Blobs::init(&host.exec(at(0)), &[]).unwrap();
     host
 }
 

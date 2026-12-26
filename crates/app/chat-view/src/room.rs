@@ -173,7 +173,7 @@ impl Chat {
         self.deliveries_revised += 1;
         let revised = self.deliveries_revised;
         if let Some(room) = self.room.as_mut() {
-            room.notes = revised;
+            room.accessories = revised;
         }
         cx.notify();
     }
@@ -226,7 +226,7 @@ impl Chat {
         if linked {
             return self.deliveries_moved(cx);
         }
-        room.notes = 0;
+        room.accessories = 0;
         let waiting = std::mem::take(&mut room.sent_on).waiting();
         for asked in waiting {
             asked.answer(self, Vec::new(), cx);

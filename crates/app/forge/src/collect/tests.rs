@@ -291,9 +291,16 @@ fn only_a_placement_the_vote_made_and_still_rules_chooses_the_node() {
 #[test]
 fn an_upgrade_leaves_a_watch_kept_from_before_to_its_program() {
     let host = host();
+    let left = ["collection", "collect-again", "collect-swept"];
+    for key in left {
+        (host.borrow_mut().state).insert(key.as_bytes().to_vec(), vec![5]);
+    }
     let kept = [("wake".to_owned(), vec![5])];
     crate::state::WATCHERS.put(&at(&host, 2), &kept[0].0, &kept[0].1);
     moves::walked(|| at(&host, 2), crate::upgrade::MOVES);
+    for key in left {
+        assert!(!host.borrow().state.contains_key(key.as_bytes()), "{key}");
+    }
     assert_eq!(crate::state::WATCHERS.all(&at(&host, 2)).unwrap(), kept);
 }
 

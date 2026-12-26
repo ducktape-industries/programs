@@ -1,13 +1,13 @@
 use super::*;
 
 fn facts(chain: &MockChain, messages: Vec<String>, page: PageRequest) -> PageResponse<PostFacts> {
-    let Reply::PostFacts(page) = chain
-        .query(PROGRAM, &Query::PostFacts { messages, page })
+    let Reply::PostDetails(page) = chain
+        .query(PROGRAM, &Query::PostDetails { messages, page })
         .unwrap()
     else {
         panic!()
     };
-    page
+    page.try_map(|detail| Ok(detail.facts)).unwrap()
 }
 
 #[test]
@@ -227,7 +227,6 @@ fn posts_keep_the_effort_of_their_request_across_a_pending_change() {
         format!("harness-{thread}-second"),
     ];
     let page = PageRequest::first(messages.len() as u64);
-    let old = facts(chain, messages.clone(), page.clone());
     let Reply::PostDetails(details) = chain
         .query(PROGRAM, &Query::PostDetails { messages, page })
         .unwrap()
@@ -237,7 +236,4 @@ fn posts_keep_the_effort_of_their_request_across_a_pending_change() {
     assert_eq!(details.items.len(), 2);
     assert_eq!(details.items[0].thinking, None);
     assert_eq!(details.items[1].thinking, Some(Thinking::Off));
-    for (post, detail) in old.items.iter().zip(details.items) {
-        assert_eq!(post, &detail.facts);
-    }
 }

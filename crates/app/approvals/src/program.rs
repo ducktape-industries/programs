@@ -5,9 +5,9 @@ use ::program::{Error, ExecCtx, Program, QueryCtx};
 use abi::open::Open;
 
 use crate::rules::{
-    actions, approval, approve, ask, ask_from, asked, came_from, decided, decline, glance, history,
-    index_history, label, preview, ran, settle, stands, status, suggestions, voted, waiting,
-    waiting_for, withdraw, withdraw_choice, words,
+    actions, approval, ask, ask_from, asked, came_from, decided, decline, glance, history, label,
+    preview, ran, settle, stands, status, suggestions, voted, waiting, waiting_for, withdraw,
+    withdraw_choice, words,
 };
 use crate::state::{ANSWERED, APPROVALS, ASKED, CHOICES, FROM, MOVED, NAMES, NEXT, VOTES, WAITING};
 use crate::{Op, PROGRAM, Query, Reply};
@@ -80,12 +80,10 @@ impl Program for Approvals {
                 signers,
                 from,
             } => ask_from(ctx, target, why, signers, from),
-            Op::Approve { n } => approve(n),
             Op::Decline { n } => decline(ctx, n),
             Op::Withdraw { n } => withdraw(ctx, n),
             Op::Ran { n } => ran(ctx, n),
             Op::CarryOn => crate::upgrade::carry_on(ctx),
-            Op::IndexHistory { page } => index_history(ctx, &page),
             Op::Settle { key, by, approved } => settle(ctx, key, by, approved),
             Op::WithdrawChoice { key } => withdraw_choice(ctx, key),
             Op::Decided { role, op, refused } => decided(ctx, role, op, refused, None),

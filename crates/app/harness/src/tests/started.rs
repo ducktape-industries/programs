@@ -148,7 +148,7 @@ fn a_start_that_lands_before_its_reply_is_recorded_rests_the_same_way() {
             seq: seq as u64,
             data: data.to_vec(),
         };
-        by_node(chain, &model::Op::Events(vec![event])).unwrap();
+        by_node(chain, NodeSaid::Events(vec![event])).unwrap();
     };
     for (seq, data) in before.iter().enumerate() {
         stream(seq, data);
@@ -159,7 +159,7 @@ fn a_start_that_lands_before_its_reply_is_recorded_rests_the_same_way() {
     assert!(matches!(asking, Asking::Asked { .. }), "{asking:?}");
     assert_eq!(thread_row(chain, thread).open_calls, 0, "the call answered");
     stream(before.len(), last);
-    let ended = model::Op::End {
+    let ended = NodeSaid::End {
         id: request.id,
         events: events.len() as u64,
         end: model::End::Complete(abi::encode(&http::Response {
@@ -168,7 +168,7 @@ fn a_start_that_lands_before_its_reply_is_recorded_rests_the_same_way() {
             body: Vec::new(),
         })),
     };
-    by_node(chain, &ended).unwrap();
+    by_node(chain, ended).unwrap();
     assert_rests(chain, thread);
     let started = frames(chain, thread)
         .iter()
@@ -193,23 +193,19 @@ fn a_stream_that_could_not_be_sent_wakes_the_turn_that_rests_on_it() {
 }
 
 #[test]
-fn a_place_shows_its_agent_waiting_on_a_stream_until_the_turn_its_end_wakes_is_over() {
+fn a_place_shows_its_agent_again_once_the_end_of_its_stream_wakes_it() {
     let world = local(world());
     let chain = &world.chain;
     let thread = world.opened("m1", "build it", Some(WINDOW));
     turn(chain, 3, &[("b1", "bash", bash())]);
     let states = || -> Vec<ActivityState> {
-        let shown = Query::Activity {
-            channel: "general".into(),
-            page: PageRequest::first(1),
-            tool_limit: None,
-        };
-        let Reply::Activity(page) = chain.query(PROGRAM, &shown).unwrap() else {
-            panic!("Activity answers Activity")
-        };
-        page.items.into_iter().map(|row| row.state).collect()
+        let shown = super::public_activity::shown(chain);
+        shown.into_iter().map(|mark| mark.state).collect()
     };
-    assert_eq!(states(), [ActivityState::Waiting]);
+    assert!(
+        states().is_empty(),
+        "one that waits on its stream is not at work"
+    );
     let row = streams(chain);
     event(chain, &row, 0, ENDED);
     assert_eq!(states(), [ActivityState::Preparing], "where it was asked");

@@ -1,7 +1,7 @@
 //! pages' search natively over `program::MockHost`: the pages whose title holds every word come
 //! first, then the first block holding them, newest page first; edits and removes keep the index,
-//! a removed page is left out, IndexWords writes the index of the pages made before it, and an
-//! upgrade's walk ends each page by the word rows it wrote.
+//! a removed page is left out, an upgrade's walk writes the index of the pages made before it
+//! and ends each of its own pages by the word rows it wrote.
 use ::program::{Env, Error, ExecCtx, MockHost, Program, QueryCtx, Range};
 
 use crate::state::{TITLE_WORDS, WORDS};
@@ -343,7 +343,7 @@ fn a_text_with_no_word_is_refused() {
 }
 
 #[test]
-fn index_words_writes_the_index_of_pages_made_before_it() {
+fn the_words_walk_writes_the_index_of_pages_made_before_it() {
     let host = MockHost::default();
     four_pages(&host);
     let before = found(&host, "listening rules");
@@ -361,15 +361,10 @@ fn index_words_writes_the_index_of_pages_made_before_it() {
     assert!(found(&host, "listening rules").is_empty());
     let mut after = None;
     loop {
-        let walk = Op::IndexWords {
-            list: PageRequest::resume(after, 2),
-        };
-        run(&host, 90, walk).unwrap();
-        let next: Option<Vec<u8>> = abi::decode(&host.take_output()).unwrap();
-        let Some(next) = next else {
+        after = crate::search::index_words_until(&host.exec(env(90)), after, 2).unwrap();
+        if after.is_none() {
             break;
-        };
-        after = Some(next);
+        }
     }
     assert_eq!(found(&host, "listening rules"), before);
 }

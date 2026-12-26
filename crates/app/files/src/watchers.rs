@@ -3,7 +3,7 @@
 //! personal folder, which is what ends a wait there. A watch kept from before is told until dropped.
 use std::collections::BTreeSet;
 
-use ::program::{Error, ExecCtx, Principal, QueryCtx, Reply, invalid};
+use ::program::{Error, ExecCtx, Principal, QueryCtx, Reply};
 use store::ends::WaitEnd;
 use subscriptions_contract::Op;
 
@@ -11,17 +11,6 @@ use crate::SnapshotRow;
 use crate::commit::ReadBy;
 use crate::paths::change_path;
 use crate::state::WATCHERS;
-
-pub(crate) fn watch(ctx: &ExecCtx, deliver: Vec<u8>) -> Result<(), Error> {
-    let program = ctx.env().sending_program()?;
-    if !deliver.is_empty() {
-        return Err(invalid(
-            "files takes no new watch: subscribe at the subscriptions role to a path's duck:// path; an empty deliver drops a watch kept from before",
-        ));
-    }
-    WATCHERS.remove(ctx, &program);
-    Ok(())
-}
 
 pub(crate) fn drop_kept(ctx: &ExecCtx) -> Result<(), Error> {
     let program = ctx.env().sending_program()?;

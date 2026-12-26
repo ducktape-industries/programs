@@ -331,11 +331,6 @@
               "Op__Resolve"
             ],
             [
-              3,
-              "Migrate",
-              "Op__Migrate"
-            ],
-            [
               4,
               "Stopped",
               "Op__Stopped"
@@ -438,29 +433,6 @@
               [
                 "about",
                 "Option<String>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__Migrate",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "height",
-                "u64"
-              ],
-              [
-                "first",
-                "Option<u64>"
-              ],
-              [
-                "last",
-                "Option<u64>"
               ]
             ]
           }

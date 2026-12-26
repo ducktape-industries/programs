@@ -12,8 +12,8 @@ use crate::listen::note;
 use crate::mentions::resolve_typed;
 use crate::rules;
 use crate::state::{
-    ANSWERED, HEADS, MESSAGE_IDS, REACTIONS, REPLIES, ROOTS, message, newest_first, put_message,
-    rooted, toggle,
+    HEADS, MESSAGE_IDS, REACTIONS, REPLIES, ROOTS, message, newest_first, put_message, rooted,
+    toggle,
 };
 use crate::{Block, Carried, MsgRow, Notice, Principal, Reaction, Resource, Writing, Written};
 
@@ -360,26 +360,11 @@ pub(crate) fn placed(
 
 fn answer(ctx: &ExecCtx, root_key: &str, root: u64, seq: u64) -> Result<(), Error> {
     let mut row = message(ctx, root_key, root)?;
-    forget_answer(ctx, &row);
-    let root_key = crate::state::seq_key(root_key);
-    let answered = (root_key.clone(), row.author.clone(), newest_first(seq));
-    ANSWERED.put(ctx, &answered, &root);
-    REPLIES.insert(ctx, &(root_key.clone(), root, seq));
+    REPLIES.insert(ctx, &(crate::state::seq_key(root_key), root, seq));
     row.reply_count += 1;
     row.last_reply_seq = Some(seq);
     put_message(ctx, &row)?;
     Ok(())
-}
-
-fn forget_answer(ctx: &ExecCtx, root: &MsgRow) {
-    if let Some(last) = root.last_reply_seq {
-        let key = (
-            crate::state::seq_key(&root.root_key),
-            root.author.clone(),
-            newest_first(last),
-        );
-        ANSWERED.remove(ctx, &key);
-    }
 }
 
 pub(crate) fn touch_message_for_author_policy(ctx: &ExecCtx, row: &MsgRow) -> Result<(), Error> {

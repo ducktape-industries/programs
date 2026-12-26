@@ -7,7 +7,6 @@ use crate::{PageRequest, PageResponse, Usage};
 
 use program::{Error, ExecCtx, QueryCtx};
 
-use scheduler_contract::Schedule as _;
 use store::{Item, Map};
 
 pub const HOUR: u64 = 3_600_000;
@@ -80,19 +79,6 @@ fn add(ctx: &ExecCtx, record: &UsageRecord) -> Result<(), Error> {
 pub(crate) fn saved(ctx: &ExecCtx, record: &UsageRecord) -> Result<(), Error> {
     since(ctx, record.event)?;
     add(ctx, record)
-}
-
-pub(crate) async fn fill(ctx: &program::Ctx, limit: u64) -> Result<(), Error> {
-    if fill_page(ctx, limit)? {
-        let env = ctx.env();
-        ctx.schedule(
-            env.height + 1,
-            &env.program,
-            &crate::Op::FillUsageHours { limit },
-        )
-        .await?;
-    }
-    Ok(())
 }
 
 pub(crate) fn fill_page(ctx: &ExecCtx, limit: u64) -> Result<bool, Error> {

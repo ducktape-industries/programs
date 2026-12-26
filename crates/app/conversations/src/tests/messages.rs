@@ -90,7 +90,7 @@ fn an_id_chat_refuses_is_refused_saying_what_is_wrong_with_it() {
 }
 
 #[test]
-fn a_reply_joins_its_root_and_the_authors_attention() {
+fn a_reply_joins_its_root() {
     let mut chat = Talk::with_room(Posting::Anyone);
     chat.post(&ADA, "m1", "question", None);
     chat.post(&BO, "m2", "answer", Some(1));
@@ -106,8 +106,6 @@ fn a_reply_joins_its_root_and_the_authors_attention() {
         panic!("a thread answers a thread");
     };
     assert_eq!((root.unwrap().seq, seqs(&replies.items)), (1, vec![2, 3]));
-    assert_eq!(attention(&chat, ADA).map(|row| row.seq), Some(1));
-    assert_eq!(attention(&chat, BO), None);
     let orphan = chat.refused(&CY, post("general", "m4", "nowhere", Some(99)));
     assert_eq!(orphan, code::NOT_FOUND);
 }
@@ -290,7 +288,6 @@ fn a_delete_leaves_a_tombstone_that_holds_its_thread() {
     assert_eq!(tombstone.reply_count, 1, "the thread under it stands");
     assert_eq!(chat.search("hello"), [2]);
     assert!(tagged(&chat, "launch").is_empty());
-    assert_eq!(attention(&chat, BO), None);
     let once = chat.store.borrow().state.clone();
     chat.ok(&BO, delete(1));
     assert_eq!(
@@ -601,16 +598,6 @@ fn pages(chat: &Talk, limit: u64, ask: impl Fn(PageRequest) -> Query) -> Vec<Vec
 
 fn seqs(rows: &[crate::MsgRow]) -> Vec<u64> {
     rows.iter().map(|row| row.seq).collect()
-}
-
-fn attention(chat: &Talk, author: Principal) -> Option<crate::MsgRow> {
-    let Reply::Attention(row) = chat.ask(Query::ThreadAttention {
-        resource: room("general"),
-        author,
-    }) else {
-        panic!("attention answers attention");
-    };
-    row
 }
 
 pub(super) fn tagged(chat: &Talk, tag: &str) -> Vec<u64> {

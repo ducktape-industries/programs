@@ -1130,16 +1130,6 @@
               "Op__RunOut"
             ],
             [
-              12,
-              "Migrate",
-              "Op__Migrate"
-            ],
-            [
-              13,
-              "Discuss",
-              "Op__Discuss"
-            ],
-            [
               14,
               "JoinThrough",
               "Op__JoinThrough"
@@ -1206,14 +1196,6 @@
               ]
             ]
           }
-        }
-      }
-    ],
-    [
-      "Op__Discuss",
-      {
-        "struct": {
-          "fields": "empty"
         }
       }
     ],
@@ -1324,21 +1306,6 @@
               [
                 "call",
                 "String"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__Migrate",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "limit",
-                "u64"
               ]
             ]
           }
@@ -2927,10 +2894,6 @@
               [
                 "Leave",
                 "String"
-              ],
-              [
-                "Migrate",
-                "bool"
               ]
             ]
           }

@@ -263,18 +263,12 @@ pub const PROGRAM: &str = "ducktape-industries/attribution";
 pub enum Op {
     #[tool_op(ends = at_once, description = "From a program: be handed each change about an account whose script calls it, as deliver followed by the borsh of the Change; registering again replaces deliver.", example = crate::examples::register)]
     Register { deliver: Vec<u8> } = 2,
-    #[tool_op(ends = at_once, description = "Refused: attribution follows each program rename as the programs role lands it. A renamed program's objects and their changes are read and reported on under its new id, its registration goes on under it, and each change keeps the ids it was recorded with, so there is nothing to migrate.", example = crate::examples::migrate)]
-    Migrate { height: u64, rows: Rows },
-    #[tool_op(ends = at_once, description = "Index the relations reported before attribution kept them by the account that holds them, limit objects after the last this walk reached, so LiveTo lists them too. Returns whether the walk is done. Anyone; running it again after the end changes nothing.", returns = bool, example = crate::examples::index)]
-    Index { limit: u64 },
     #[tool_op(ends = at_once, description = "From a program, about one of its objects (a kind and an id, each named and with no /): replace the accounts it relates to, at a revision later than the last one reported, each account once per reason and each with the strength it is told at (ring: someone is waiting for the recipient now, and it rings until withdrawn; alert: a banner or a push; present: only for a reader following as it happens; quiet: listed only), or none for a relation that is no notice. Transfers match a withdrawal and an addition of the same report. Each account added or withdrawn is recorded as a change (a new detail alone records none), and each change is handed to the registered program a recipient's script calls when that recipient is an active program account. An addition that names a strength, made by another than its recipient, joins that account's notices; the withdrawal of one that joined them joins them too, whoever withdraws it. A strength is fixed when its relation is added: a new strength alone records no change.", example = crate::examples::report)]
-    Report(Report),
+    Report(Report) = 5,
     #[tool_op(ends = at_once, description = "Report several of the sending program's objects in one op, each as Report does, in order; one refused refuses them all.", example = crate::examples::report_batch)]
     ReportBatch { reports: Vec<Report> },
-    #[tool_op(ends = at_once, description = "Index the changes recorded before attribution kept notices, limit changes after the last this walk reached: an addition another than its recipient made joins the recipient's notices as quiet, and stands among them while its relation stands; every withdrawal joins them as quiet. Returns whether the walk is done. Anyone; running it again after the end changes nothing.", returns = bool, example = crate::examples::index_notices)]
-    IndexNotices { limit: u64 },
     #[tool_op(ends = at_once, description = "From an account, as itself: it has received its notices through change number `through` (a device showed them). Moves the account's received number forward; one at or below it changes nothing, and one past the newest change is refused. The key that moved it is kept beside it, so a sender of notices reads that this device is up. It says nothing of whether the person saw them, and a sender skips none for it.", example = crate::examples::received_through)]
-    Received { through: u64 },
+    Received { through: u64 } = 8,
     #[tool_op(ends = at_once, description = "Report, from a program that words its own notices: ask names the tag of its query that takes one Change and the tag of its reply that answers the notice's words or none (title, body, the duck:// path it opens without the network, the program and item it is filed under, and for a ring the path that leaves it). Worded asks it when a notice is read, so every notice of this program reads in the words its code gives now.", example = crate::examples::report_worded)]
     ReportWorded { report: Report, ask: WordsAsk },
     #[tool_op(ends = at_once, description = "From an account, as itself: keep how far it has read, one row a name, for its own devices to follow with Reads. A row is a 32-byte name for a place, which its devices change with the key they share, and how far it was read, both sealed by the device for the account's other devices, so what is kept here says that something was read and when, never what. Each row takes the next of the account's read numbers and the place of the row kept under the same name. after is the newest of those numbers the sending device had taken in: the op is refused as stale, changing nothing, where a row under one of its names is newer, so a device that was away takes that one in and never puts an older read over it.", example = crate::examples::read)]
@@ -290,22 +284,6 @@ pub enum Op {
     CarryOn,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub enum Rows {
-    Objects {
-        first: Option<(ProgramId, String, String)>,
-        last: Option<(ProgramId, String, String)>,
-    },
-    Of {
-        first: Option<(ProgramId, String, String, u64)>,
-        last: Option<(ProgramId, String, String, u64)>,
-    },
-    Registered {
-        first: Option<ProgramId>,
-        last: Option<ProgramId>,
-    },
-}
-
 #[derive(
     Clone,
     Debug,
@@ -318,6 +296,8 @@ pub enum Rows {
     ::program::Described,
 )]
 #[ask(Contract)]
+#[borsh(use_discriminant = true)]
+#[repr(u8)]
 pub enum Query {
     #[ask(Reply::Relations(Option<Relations>))]
     #[tool_query(description = "The accounts a program's object relates to at its latest revision, each with its reason and detail. Answered whole to the program whose object it is and to the chain; anyone else reads the relations to the account they read as alone (Notices says which key or program that is), and null where there is none, as for an object never reported.", example = crate::examples::relations)]
@@ -326,40 +306,21 @@ pub enum Query {
     #[tool_query(description = "A page of every change to relations, oldest first: each with its object, revision, recipient, reason, kind (added, withdrawn, transferred in or out), actor, cause and height. A reader is shown the changes about the account they read as, a program also those about its own objects, the chain every one; the others are left out, so a page may hold few or none and still have next.", example = crate::examples::changes)]
     Changes { page: PageRequest },
     #[ask(Reply::Changes(PageResponse<Change>))]
-    #[tool_query(description = "A page of the changes about one account, oldest first: what an account's inbox reads. Answered as Notices is.", example = crate::examples::changes_to)]
-    ChangesTo {
-        recipient: AccountNumber,
-        page: PageRequest,
-    },
-    #[ask(Reply::Changes(PageResponse<Change>))]
     #[tool_query(description = "A page of the changes to one program's object, oldest first: every one to that program and to the chain, and to anyone else those about the account they read as, the others left out as in Changes.", example = crate::examples::changes_of)]
-    ChangesOf { source: Source, page: PageRequest },
+    ChangesOf { source: Source, page: PageRequest } = 3,
     #[ask(Reply::Registered(Vec<ProgramId>))]
     #[tool_query(description = "The programs registered to be handed changes.", example = crate::examples::registered)]
     Registered,
     #[ask(Reply::Change(Option<Change>))]
     #[tool_query(description = "One change by its number; null for none. Answered to the account it is about, as Notices is, to the program whose object it is about and to the chain; refused to anyone else.", example = crate::examples::change)]
     Change { seq: u64 },
-    #[ask(Reply::Changes(PageResponse<Change>))]
-    #[tool_query(description = "A page of the relations one account holds now, newest first, each as the change that added it: one withdrawn or transferred out since is gone. Where a device that never read ChangesTo starts. Answered as Notices is.", example = crate::examples::live_to)]
-    LiveTo {
-        recipient: AccountNumber,
-        page: PageRequest,
-    },
-    #[ask(Reply::Changes(PageResponse<Change>))]
-    #[tool_query(description = "A page of the changes about one account after change `after`, oldest first, withdrawals included: where a device that read them up to `after` catches up. A page's cursor resumes it. Answered as Notices is.", example = crate::examples::changes_to_after)]
-    ChangesToAfter {
-        recipient: AccountNumber,
-        after: u64,
-        page: PageRequest,
-    },
     #[ask(Reply::Notices(PageResponse<Notice>))]
     #[tool_query(description = "A page of one account's notices after change `after`, oldest first, each the change with the strength it is told at, withdrawals included: where a reader that read them up to `after` goes on. A page's cursor resumes it. Answered to a key identity says acts as the account or reads as it, to the account's own program and to the chain; refused to anyone else.", example = crate::examples::notices)]
     Notices {
         recipient: AccountNumber,
         after: u64,
         page: PageRequest,
-    },
+    } = 8,
     #[ask(Reply::Notices(PageResponse<Notice>))]
     #[tool_query(description = "A page of the notices one account holds now, newest first, each as the change that added it with its strength: one withdrawn since is gone. Where a reader that never read Notices starts. Answered as Notices is.", example = crate::examples::live_notices)]
     LiveNotices {
@@ -424,11 +385,11 @@ fn op_variants_only_append() {
             "-",
             "-",
             "Register",
-            "Migrate",
-            "Index",
+            "-",
+            "-",
             "Report",
             "ReportBatch",
-            "IndexNotices",
+            "-",
             "Received",
             "ReportWorded",
             "Read",
@@ -436,14 +397,6 @@ fn op_variants_only_append() {
             "RegisterPanels",
             "CarryOn",
         ]
-    );
-}
-
-#[test]
-fn rows_variants_only_append() {
-    assert_eq!(
-        describe::variants::<Rows>(),
-        ["Objects", "Of", "Registered"]
     );
 }
 

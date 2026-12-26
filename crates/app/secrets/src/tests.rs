@@ -109,15 +109,6 @@ fn a_secret_is_made_under_its_senders_own_name_and_a_second_of_the_same_name_is_
 }
 
 #[test]
-fn a_secrets_row_key_is_the_key_its_ownership_record_is_kept_under() {
-    let host = MockHost::default();
-    create(&host, ALICE, "deploy").unwrap();
-    let key = row_key(ALICE, "deploy");
-    assert!(key.starts_with(b"s/"));
-    assert!(host.borrow().state.contains_key(&key));
-}
-
-#[test]
 fn a_blank_name_is_refused() {
     let host = MockHost::default();
     let refused = create(&host, ALICE, "").unwrap_err();

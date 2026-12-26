@@ -245,7 +245,7 @@ resource's head and unread counts cover every part. A thread is its root's, so `
 and `Holders` take the resource and the root's seq wherever the root sits, and a hold on a part's
 timeline is the resource's. Rows are kept by place, and `SEQ_PLACES` names the part a part row's
 seq sits at, so a read by resource and seq finds it. `Roots`, `MessagesAroundAt` and
-`InTimelineAt` read the one place `at` names; `MessagesAround` and `InTimeline`, by resource, read
+`InTimelineAt` read the one place `at` names; `MessagesAround`, by resource, reads
 its own place. A message ahead of a part in
 an anchor is refused. `Parts` pages a resource's parts that hold a message, each with its anchor,
 how many messages show in its timeline and its newest seq, replies counted.
@@ -310,9 +310,9 @@ these.
 ## Who reads
 
 A direct room (`dm-<a>-<b>`) reads only for its two peers:
-`MessageById`, `ThreadAttention`, `Roots`, `MessagesAround`, `MessagesAroundAt`, `Thread`, `Members`, `Reactors`,
+`MessageById`, `Roots`, `MessagesAround`, `MessagesAroundAt`, `Thread`, `Members`, `Reactors`,
 `SomeReactors`, `ReactorsOf`, `Writers`, `RepliesBetween`, `RepliesFrom`,
-`Clients`, `AttachedIn`, `InTimeline`, `InTimelineAt`, `Repliers`, `Wraps` and `Sealed` naming such a room are refused `unauthorized` for anyone else,
+`Clients`, `AttachedIn`, `InTimelineAt`, `Repliers`, `Wraps` and `Sealed` naming such a room are refused `unauthorized` for anyone else,
 and `TextSearch` and `TagSearch` leave out every room their reader can't read (naming one is
 refused). Every other room reads for anyone, a members-only one included: its post policy says
 who posts, not who reads. conversations judges the query's origin, never a field the caller
@@ -354,9 +354,8 @@ message (which `at` names as its last part) and its replies, newest message firs
 message that writes it, to whoever may read the conversation. It reads `thread-link/` (`src/thread_links.rs`),
 which every write of a message keeps: a post adds its links, an edit swaps them, a delete takes them out.
 A link is a paragraph's link mark whose address parses as a duck:// link, so one in
-a quote or in a fold's summary is left out. `IndexThreadLinks { limit }`, from
-anyone, notes the messages kept before that, a page a block, booking its own next page, and does nothing once
-done; an upgrade walks it by itself (`src/upgrade.rs`). A sealed message's links are never seen here, so none is noted.
+a quote or in a fold's summary is left out. An upgrade notes the
+messages kept before that, a page a block (`src/upgrade.rs`). A sealed message's links are never seen here, so none is noted.
 
 ## What links a message
 
@@ -612,13 +611,12 @@ took an account off it (`Follow`, `following` false) or retold its access (`Rete
 `borsh(AccessChanged { resource, account })`, `account` null where it may be anyone; it has no `by`
 and settles nothing. A program that let someone in because a resource let them post (huddle, a call
 held in a room) subscribes to that resource and asks its program again when told, so nobody keeps a
-place they no longer have. `WatchPlaces` and `WatchPosts` with a non-empty deliver are refused. A watch
-kept from before, under its program's stored name (below), is told each event as it always was
-(`deliver ++ borsh(event)`) until its program drops it, as it does with `DropWatches` once it is
-subscribed: no walk of an upgrade drops one, since its program may be updated later than this one. A
-conversations that tells watches alone has no `DropWatches`, so a program that sends it is updated after
-this one and never stops the only telling there is. An empty deliver drops one too, for programs built
-before `DropWatches`.
+place they no longer have. A watch
+kept from before subscriptions, under its program's stored name (below), is told each event as it always
+was (`deliver ++ borsh(event)`) until its program drops it with `DropWatches`, once it is subscribed: no
+walk of an upgrade drops one, since its program may be updated later than this one. A conversations that
+tells watches alone has no `DropWatches`, so a program that sends it is updated after this one and never
+stops the only telling there is.
 
 ## Program renames
 
@@ -632,9 +630,7 @@ names in, `names::reply_out` translates every reply's resources and root keys ou
 queries, told emits, watcher emits, the program a caller acts as, links read in and links written
 for readers cross the same way. An op or query under either name reaches the same conversation,
 and every answer names the program as it is now. Every query that translates reads `NAMES`.
-`Migrate { height, first, last }` keeps its shape and is refused: renames are followed as their
-hook lands, and the renames landed before this (board, activity, attribution, wake, speech,
-arcade) left their rows under their new names. A retired name is never given to a new program.
+A rename is followed as its hook lands. A retired name is never given to a new program.
 
 ## Each reader's own lists
 
@@ -738,9 +734,7 @@ discussion, and every message there is said in it.
 The rows conversations kept while it decided the turn are retired: whom each message passed it
 to (`turn/`), each place's last responder (`last-responder/`), each owed line (`owed/`,
 `owed-at/` and the counter `owed-next`) and who said they answer where (`answering/`).
-An upgrade removes them a page a block (the move `turns retired`), and `RetireTurns { limit }`, sent
-by anyone, sets that walk going again where it stopped, as `CarryOn` does; the walk sizes its own
-pages (`retired.rs`). The ops `Answer`, `AnswerFor`, `Responded` and
+An upgrade removes them a page a block (the move `turns retired`, `retired.rs`). The ops `Answer`, `AnswerFor`, `Responded` and
 `EndedUnanswered` and the queries `Answering`, `OwedResponses`, `Misplaced`, `OwedFor` and
 `LastResponders` are retired with their tags kept.
 
@@ -760,8 +754,7 @@ counterpart (`direct`), `@channel`/`@here`, or one a notice concerns (`notice`)
 listeners, watchers and the agents a post calls are related without being addressed, and a
 reader tells a person of an addressed relation alone. The upgrade fills these facts in
 for the messages kept before them (the move `who takes part`, which reads every message kept) and
-lets the rows it once kept them in go. `FillDiscussions` (op 45)
-did the same by hand and is refused now, kept as a variant so its tag stays taken.
+lets the rows it once kept them in go.
 
 ## Notices
 
@@ -843,7 +836,7 @@ never takes a chain from the path, so a path can't point at another network.
 
 A direct room between two people, or a members-only room of people, can be sealed, so what its readers write is ciphertext on chain and in every block. Its posts are MLS (RFC 9420) application messages to the room's group, one leaf per reader's device: conversations is the Delivery Service and checks the framing and the leaf table with `mls-check` (`crates/lib/mls-check`); each device does the crypto. Participation still shows: who posts, when, how much, reactions and thread shape. The protocol, end to end: [docs/sealed-rooms.md](../../../docs/sealed-rooms.md).
 
-**Devices.** A device is a person's signing key in identity, and conversations reads there the entry it holds for the resource's program (chat, for a room; identity `PublishDeviceEntry`, `Device`, `Devices`): the X25519 agreement key and the Ed25519 MLS signature key that device's view of that program put there in a frame the device's key signed. Removing the key in identity, or retiring the entry, ends the device in every room: identity raises the account's `Departed` count in the removing op, and a room where that account holds a leaf reads as Behind from that block until its next commit (Commits, below). An entry counts only on a person's device (identity `kind: Person`). `PublishKeyPackages { program, key_packages, last_resort }` publishes the device's KeyPackages (suite 1, its entry's MLS key, `mls_groups::credential(chain id, account)`), kept under that key; `KeyPackages { program, devices }` answers one under each device's current key an add may take. Nothing is swept: `Sweep` does nothing and `Swept` answers 0 of 0, both kept for earlier clients.
+**Devices.** A device is a person's signing key in identity, and conversations reads there the entry it holds for the resource's program (chat, for a room; identity `PublishDeviceEntry`, `Device`, `Devices`): the X25519 agreement key and the Ed25519 MLS signature key that device's view of that program put there in a frame the device's key signed. Removing the key in identity, or retiring the entry, ends the device in every room: identity raises the account's `Departed` count in the removing op, and a room where that account holds a leaf reads as Behind from that block until its next commit (Commits, below). An entry counts only on a person's device (identity `kind: Person`). `PublishKeyPackages { program, key_packages, last_resort }` publishes the device's KeyPackages (suite 1, its entry's MLS key, `mls_groups::credential(chain id, account)`), kept under that key; `KeyPackages { program, devices }` answers one under each device's current key an add may take. 
 
 **Sealing.** `SealGroup { resource }` seals a conversation for good, or gives a room sealed before MLS its group: the signing device, a reader's with a live entry for the resource's program, becomes leaf 0 at epoch 0 of the group whose id the program names in its `Discussable` answer (chat's `group_id(chain id, room)`), or of `conversations_contract::group_id(chain id, <the resource's key>)` where it names none. An open room is refused, since anyone reads it, and so is one with an agent among its readers. The readers of a resource kept to its members are those of its followers its program counts as members (`RegisterMembers`); a direct one's are its two peers. The other readers count as seated, so the room takes no post until a `Commit` adds their devices.
 
@@ -851,11 +844,11 @@ A direct room between two people, or a members-only room of people, can be seale
 
 **Starting again.** `RestartGroup { resource, generation }` ends a conversation's group and founds the next one in the same op, from a live device of a person who reads it: for a group no device can follow any more. `generation` names the one it starts, the current one's plus one, so of two devices that send it at once one starts it. Generation 0 keeps the group id of the place; generation n's place is `<n>//<place>` (`mls_groups::place_at`), so its commits, Welcomes and archive rows never meet an earlier one's. `Group` answers the current group; `GroupAt { resource, generation }`, `CommitsAt`, `WelcomeAt` and `ArchivedAt` answer a named one, an ended one as it ended, and `ArchiveAt { resource, room, … }` archives for generation `room`. `Restarts { resource, from, limit }` answers each generation begun with the seq of the newest message before it (`RESTARTS`, written by the restart). It takes nobody's reading away: the next commit must add every other reader who can be added.
 
-**Device groups and history.** An account's device group for `program`'s sealed conversations, its account MLS key and the secrets its devices share are identity's (identity `FoundDeviceGroup`, `CommitDeviceGroup`, `SetAccountMlsKey`, `ShareSecret`); conversations asks identity for an account leaf's standing (`AccountLeaves`) and keeps none of it. The device groups it kept before (`devices/<program>/<account>/<generation>`) are frozen rows in `src/legacy.rs`: `SealDevices`, `CommitDevices` and the op `AccountKey` are refused naming identity's op, and an account none of whose devices has founded its group in identity keeps its account leaf standing on the kept key only while identity counts no departure for it. `Archive { resource, epoch, generation, devices_epoch, sealed }` keeps a room group's state on entering `epoch`, sealed under the current device group's archive key of `devices_epoch`, from a device that holds a leaf of the room and of its account's current device group; the first row for (room, account, epoch) stays. `Archived` answers an account's rows of a room from an epoch to the room's readers; `DeviceGroup`, `DeviceCommits`, `DeviceWelcome` and `ArchiveChain` answer the kept rows, for a device that moves its account to identity and for archive rows sealed under those generations. The protocol: [docs/sealed-rooms.md](../../../docs/sealed-rooms.md).
+**Device groups and history.** An account's device group for `program`'s sealed conversations, its account MLS key and the secrets its devices share are identity's (identity `FoundDeviceGroup`, `CommitDeviceGroup`, `SetAccountMlsKey`, `ShareSecret`); conversations asks identity for an account leaf's standing (`AccountLeaves`) and keeps none of it. The device groups it kept before (`devices/<program>/<account>/<generation>`) are frozen rows in `src/legacy.rs`: an account none of whose devices has founded its group in identity keeps its account leaf standing on the kept key only while identity counts no departure for it. `Archive { resource, epoch, generation, devices_epoch, sealed }` keeps a room group's state on entering `epoch`, sealed under the current device group's archive key of `devices_epoch`, from a device that holds a leaf of the room and of its account's current device group; the first row for (room, account, epoch) stays. `Archived` answers an account's rows of a room from an epoch to the room's readers; `DeviceGroup`, `DeviceCommits`, `DeviceWelcome` and `ArchiveChain` answer the kept rows, for a device that moves its account to identity and for archive rows sealed under those generations. The protocol: [docs/sealed-rooms.md](../../../docs/sealed-rooms.md).
 
 **Account leaves.** An account may hold one leaf in a room for all its devices, its account leaf, at the device `account/<program>/<account>`. The Ed25519 key that leaf signs under is the account's MLS key identity keeps for the program. `PublishAccountKeyPackages { program, key_packages, last_resort, upload }` publishes a batch of the account leaf's KeyPackages (that key, `credential(chain id, account)`) from such a device, with `upload`, the batch's openmls KeyPackageUpload sealed under the device group's archive key of its current epoch, for the account's other devices to open Welcomes to the batch. The batch replaces every package the account leaf offered; `AccountPool { program, account }` names the device group's generation and epoch it was made under, so a device publishes again when its group has moved on, and `LeafKeys { program, accounts }` answers, for each account in order, the MLS key its account leaf stands on (identity's live one, else the one kept here while identity counts no departure for it, else null), the key a device seats each account's leaf under when it plans a commit. `PoolUploads { program, account, from, limit }` answers the uploads with the generation and epoch that seal each (`AccountUploads` answers the ones kept before identity owned the group); `KeyPackages` answers the packages under the account device like any device's. A commit for an account leaf is framed by any device holding a leaf of the account's device group, and so is its post, `PostAccountMls { at, message_id, message, in_timeline, generation_id }`: the devices share the leaf's sender ratchet, so the first post at a generation id of an epoch stays and another device hears it before it posts again (`PostMls` stays a device leaf's). A commit must add a leafless reader's account leaf once it has KeyPackages, in place of its devices. `AccountKey { program, account }` answers the key kept before identity owned it.
 
-**Seats on an earlier key.** `src/seats.rs` keeps, for each account, the conversations it sits in by its account leaf and the key each leaf stands on, in the op that changes the leaves. `OldSeats { program, after, limit }` answers the asking account the seats that stand on another key than its current one, for its device to move by a `Commit` in each; it answers no other account's. The commit that takes an account's last seat off the key kept before identity removes that key's row and its uploads. `IndexSeats { limit }`, from anyone, fills the record for groups committed before it was kept, a page a block, booking its own next page, and does nothing once done.
+**Seats on an earlier key.** `src/seats.rs` keeps, for each account, the conversations it sits in by its account leaf and the key each leaf stands on, in the op that changes the leaves. `OldSeats { program, after, limit }` answers the asking account the seats that stand on another key than its current one, for its device to move by a `Commit` in each; it answers no other account's. The commit that takes an account's last seat off the key kept before identity removes that key's row and its uploads. An upgrade fills the record for groups committed before it was kept, a page a block.
 
 **Commits.** `Commit { resource, commit, welcome }` takes a PublicMessage commit at the current epoch from the signing device's own leaf, under its current MLS key, with adds (KeyPackages published here, used up; a device whose old leaf the same commit removes may be added again) and removes by value. After it every leaf is a reader's live device and every joinable device of an account seated since the last commit is a leaf; a commit that adds carries its Welcome. A room goes Behind when its readers move, when a key or a device entry of an account holding a leaf stops acting for it (the group keeps identity's `Departed` count of each such account at its commit and reads them again, in one `Departures` read, at each post and `Group` answer), when identity keeps another account key than an account leaf's, or when a device whose Welcome doesn't open sends `Rejoin { resource }` for a leaf of its own (which the next commit must remove, and may add again; a leaf an account holds takes none); a commit clears that. `Group { resource }` answers the group (epoch, leaves with the epoch each was added at, Behind, seated), `Commits { resource, from, limit }` its commits, `Welcome { resource, epoch }` a commit's Welcome.
 
@@ -865,7 +858,7 @@ A direct room between two people, or a members-only room of people, can be seale
 
 **Posting.** `PostMls { at, message_id, message, in_timeline }` posts a PrivateMessage at the group's current epoch, from a device holding a leaf of the group. It's refused "commit first" while the room is Behind, so nothing is sealed to a group that still holds a gone device. In a direct conversation it is refused until both hold a leaf, since a person without one would never open it: "commit first" while they offer a KeyPackage to add, else naming that they offer none, which no commit mends.
 
-**Reading.** A sealed post is listed once a block carries it: its readers keep its words, its MLS message key and how far they have read by its seq, which only a block fixes. So whatever a reader keeps or compares that place with is as the last block has it: the rows listed, a root's `reply_count` and `last_reply_seq`, `Heads`, `Newest`, `SpokenAt`, `Parts`, `PartHeads`, `Unread`, `Speakers`, `Started`, `ThreadAttention` and `MlsSealed`. `MessageById` answers the post from the node's prediction, so its sender hears it is there at once (`src/carried.rs`). Every existing read shows a sealed post as one paragraph, `conversations::SEALED` ("🔒 Sealed message"), so an older reader sees that line. Its notice carries no line of it: it says who wrote and why it reached the one it is for. `MlsSealed { resource, after, limit }` answers the MLS posts past a seq, in seq order, each with its author, message id and epoch; the program whose resource it is reads them as the state stands, since it carries a post to another network in the frame that wrote it. A room sealed before MLS keeps its wraps and ciphertext: `Sealed { resource, seqs }`, `Wraps { resource, devices }` and `Sealing { resources }` answer them, and a device holding its X25519 key opens them as before. `TextSearch` and `TagSearch` leave sealed rooms out, history from before the seal included. Deleting a sealed post drops its ciphertext.
+**Reading.** A sealed post is listed once a block carries it: its readers keep its words, its MLS message key and how far they have read by its seq, which only a block fixes. So whatever a reader keeps or compares that place with is as the last block has it: the rows listed, a root's `reply_count` and `last_reply_seq`, `Heads`, `Newest`, `SpokenAt`, `Parts`, `PartHeads`, `Unread`, `Speakers`, `Started` and `MlsSealed`. `MessageById` answers the post from the node's prediction, so its sender hears it is there at once (`src/carried.rs`). Every existing read shows a sealed post as one paragraph, `conversations::SEALED` ("🔒 Sealed message"), so an older reader sees that line. Its notice carries no line of it: it says who wrote and why it reached the one it is for. `MlsSealed { resource, after, limit }` answers the MLS posts past a seq, in seq order, each with its author, message id and epoch; the program whose resource it is reads them as the state stands, since it carries a post to another network in the frame that wrote it. A room sealed before MLS keeps its wraps and ciphertext: `Sealed { resource, seqs }`, `Wraps { resource, devices }` and `Sealing { resources }` answer them, and a device holding its X25519 key opens them as before. `TextSearch` and `TagSearch` leave sealed rooms out, history from before the seal included. Deleting a sealed post drops its ciphertext.
 
 What came before the seal stays plaintext in every block anyone kept.
 

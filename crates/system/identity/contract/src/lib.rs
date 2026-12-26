@@ -410,14 +410,6 @@ impl Device {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct Removed {
-    pub seq: u64,
-    pub key: Vec<u8>,
-    pub account: AccountNumber,
-    pub program: Option<ProgramId>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct DeviceLeaf {
     pub key: Vec<u8>,
     pub mls_signature_key: [u8; 32],
@@ -781,17 +773,11 @@ pub enum Op {
         account: AccountNumber,
         script: Option<Script>,
     },
-    #[tool_op(ends = at_once, description = "Refused: identity follows each program rename as the programs role lands it. The program a script calls and each program an account answers are read as the ids they run under now, so there is nothing to migrate.", example = examples::migrate)]
-    Migrate {
-        height: u64,
-        first: Option<AccountNumber>,
-        last: Option<AccountNumber>,
-    } = 13,
     #[tool_op(ends = at_once, description = "Move a program account to a new manager at once, dropping every reader key it has (whoever reads as it for the new manager gets one of theirs), and, while a program fills the access role, clear the list on its key there. Its signing keys stay, whoever added them: a key the old manager holds still signs as the account until the new manager takes it off (RemoveKey). Its manager sends it; for an account that manages itself or whose manager is revoked, only the validators' vote. Naming the account itself makes it manage itself: it then runs its own name, profile, script and whom it answers, and only the validators' vote suspends, resumes, revokes or moves it, or adds a key to it that no key of its own consents to. Not a user's, a system account's or a revoked one's, and never to a revoked account or one the network suspended. Naming the manager it has already changes nothing.", example = examples::set_manager)]
     SetManager {
         account: AccountNumber,
         manager: AccountNumber,
-    },
+    } = 14,
     #[tool_op(ends = at_once, description = "Set or clear an account's custom status, under the same authority as profile editing. account names whose status it is: a person who says \"my status\" means their own number, not yours, and signs it themselves (approvals AskFrom asks them). The execution actor is recorded as its setter. Blank or null clears it. The text that stands already changes nothing, its setter included.", example = examples::set_status)]
     SetStatus {
         account: AccountNumber,
@@ -806,15 +792,13 @@ pub enum Op {
         key: Vec<u8>,
         label: Option<String>,
     },
-    #[tool_op(ends = at_once, description = "Does nothing and returns true: an upgrade lists the accounts an older build kept by their names, their sort and the program that runs them. Anyone.", returns = bool, example = examples::index)]
-    Index { limit: u64 },
     #[tool_op(ends = at_once, description = "The program bound to the crosspond role alone: the account the user account of the network over link acts as here, issued from FOREIGN up the first time and its name kept as the packet names it. It holds no key and only crosspond runs it. Returns its number.", returns = AccountNumber, example = examples::foreign)]
     Foreign {
         link: LinkId,
         account: AccountNumber,
         name: String,
-    },
-    #[tool_op(ends = at_once, description = "Put one program's entry on the device record of the key that signs this frame, a key your account holds: that program's X25519 agreement key and Ed25519 MLS signature key. An empty signature leaves the entry to the frame's own, by this same key; one that is not empty must be this key's under VIEW_SIGN (ducktape/view-sign/v1) over device_entry_statement (borsh of program, device-entry/v1 and borsh(chain id, account, key, agreement key, MLS signature key)), as an older view of that program signed it with key.sign. kind says whether the device is a person's or a node's. An entry the program already had, under this id or one the program was renamed from or to, is replaced: one with other keys goes into the removal log and raises Departed under its own id, and one with the same keys goes quietly.", example = examples::publish_device_entry)]
+    } = 19,
+    #[tool_op(ends = at_once, description = "Put one program's entry on the device record of the key that signs this frame, a key your account holds: that program's X25519 agreement key and Ed25519 MLS signature key. An empty signature leaves the entry to the frame's own, by this same key; one that is not empty must be this key's under VIEW_SIGN (ducktape/view-sign/v1) over device_entry_statement (borsh of program, device-entry/v1 and borsh(chain id, account, key, agreement key, MLS signature key)), as an older view of that program signed it with key.sign. kind says whether the device is a person's or a node's. An entry the program already had, under this id or one the program was renamed from or to, is replaced: one with other keys raises Departed under its own id, and one with the same keys goes quietly.", example = examples::publish_device_entry)]
     PublishDeviceEntry {
         kind: DeviceKind,
         program: ProgramId,
@@ -822,7 +806,7 @@ pub enum Op {
         mls_signature_key: [u8; 32],
         signature: Vec<u8>,
     },
-    #[tool_op(ends = at_once, description = "Take one program's entry, under any id the program had across renames, off the device record of the key that signs this frame, into the removal log; a record left with no entry goes. The key's own.", example = examples::retire_device_entry)]
+    #[tool_op(ends = at_once, description = "Take one program's entry, under any id the program had across renames, off the device record of the key that signs this frame, which raises Departed under that id; a record left with no entry goes. The key's own.", example = examples::retire_device_entry)]
     RetireDeviceEntry { program: ProgramId },
     #[tool_op(ends = at_once, description = "The program bound to the crosspond role, acting as itself, alone: the account the account of the network over link acts as here, issued as Foreign issues it, with the card that network's packet carries: its name, its picture, when it changed there and what it is (a person, an agent with its standing, or a program's own account). Crossed carries what an account is in a form that takes later kinds. A card older at home than the one kept changes nothing. Its picture must be readable on this network, and identity holds it on the account's own line; a card naming a picture this network can't read is refused. The copy's own updated_at stays the time it changed here. It holds no key and only crosspond runs it. Returns its number.", returns = AccountNumber, example = examples::foreign_card)]
     ForeignCard {
@@ -987,6 +971,8 @@ pub enum Reference {
     ::program::Described,
 )]
 #[ask(Contract)]
+#[borsh(use_discriminant = true)]
+#[repr(u8)]
 pub enum Query {
     /// The identity role's queries (`identity_contract::Query`), first
     /// and in its order: the account a key acts as (refused while it does
@@ -1081,12 +1067,9 @@ pub enum Query {
         account: AccountNumber,
         page: PageRequest,
     },
-    #[ask(Reply::Removals { removed: Vec<Removed>, head: u64 })]
-    #[tool_query(description = "The removal log, numbered from 1: each device record that went with its key (program null) or one program's entry that was replaced or retired, after after, at most limit of them; head is the newest number, 0 before any.", example = examples::removals)]
-    Removals { after: u64, limit: u32 },
     #[ask(Reply::Number(Option<AccountNumber>))]
     #[tool_query(description = "The account of whoever founded the network, the one its founding named by key, or null for a network whose founding named none.", example = examples::founder)]
-    Founder,
+    Founder = 22,
     #[ask(Reply::LinkPreviews(::store::labels::Labels))]
     #[tool_query(description = "Labels of identity links, sorted and deduplicated, a page at a time: an account link [account] reads as the account's name; null for an account that does not exist or a path that names none. An omitted limit returns one reference; resume the same paths with next.", example = examples::link_previews)]
     LinkPreviews(::store::labels::LinkPreviews),
@@ -1173,23 +1156,12 @@ pub enum Query {
         program: ProgramId,
         page: PageRequest,
     },
-    #[ask(Reply::Programs {
-        programs: Vec<ProgramId>,
-        next: Option<ProgramId>,
-    })]
-    #[tool_query(description = "The programs account has a device group for that device holds no live leaf of, so cannot read what the account keeps sealed there: walks at most limit of the programs any account has a device group for, in order after after, and next is the last one walked while more may follow. An empty answer with no next means device acts for account in every device group it has.", example = examples::groups_without)]
-    GroupsWithout {
-        account: AccountNumber,
-        device: Vec<u8>,
-        after: Option<ProgramId>,
-        limit: u32,
-    },
     #[ask(Reply::RecoveryKeys(PageResponse<RecoveryKey>))]
     #[tool_query(description = "The keys of account that published a sealing key (PublishRecoveryKey), a page at a time: each key, its scheme, its sealing key and when it published it.", example = examples::recovery_keys)]
     RecoveryKeys {
         account: AccountNumber,
         page: PageRequest,
-    },
+    } = 40,
     #[ask(Reply::RecoveryKeys(PageResponse<RecoveryKey>))]
     #[tool_query(description = "The recovery keys of account that nothing is sealed to yet of the current epoch of its device group for program, a page at a time: what a device of the group seals to next (SealToRecoveryKey). None while the account has no such group. A page may hold fewer than it asked for, or none, and still have a next.", example = examples::recovery_keys_to_seal)]
     RecoveryKeysToSeal {
@@ -1285,6 +1257,8 @@ pub enum Acting {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+#[borsh(use_discriminant = true)]
+#[repr(u8)]
 pub enum Reply {
     /// The identity role's replies (`identity_contract::Reply`), first
     /// and in its order.
@@ -1310,11 +1284,7 @@ pub enum Reply {
     },
     Device(Option<Device>),
     Devices(PageResponse<Device>),
-    Removals {
-        removed: Vec<Removed>,
-        head: u64,
-    },
-    LinkPreviews(::store::labels::Labels),
+    LinkPreviews(::store::labels::Labels) = 17,
     Being(Option<Being>),
     HomeCard(Option<HomeCard>),
     DeviceGroup(Option<DeviceGroup>),
@@ -1326,11 +1296,7 @@ pub enum Reply {
     SharedSecret(Option<SharedSecret>),
     Departures(Vec<u64>),
     Invites(PageResponse<Vec<u8>>),
-    Programs {
-        programs: Vec<ProgramId>,
-        next: Option<ProgramId>,
-    },
-    RecoveryKeys(PageResponse<RecoveryKey>),
+    RecoveryKeys(PageResponse<RecoveryKey>) = 30,
     RecoverySeals(PageResponse<RecoverySeal>),
     Crossing(Option<Open<Crossing>>),
     Asking(Option<Open<Asking>>),
@@ -1699,12 +1665,12 @@ fn op_variants_only_append() {
             "SetOwnership",
             "SetScript",
             "-",
-            "Migrate",
+            "-",
             "SetManager",
             "SetStatus",
             "RevokeMany",
             "AddReaderKey",
-            "Index",
+            "-",
             "Foreign",
             "PublishDeviceEntry",
             "RetireDeviceEntry",
@@ -1764,7 +1730,7 @@ fn query_and_reply_variants_only_append() {
             "ForeignNamed",
             "Device",
             "Devices",
-            "Removals",
+            "-",
             "Founder",
             "LinkPreviews",
             "Being",
@@ -1782,7 +1748,7 @@ fn query_and_reply_variants_only_append() {
             "Invites",
             "DeviceEntry",
             "DeviceEntries",
-            "GroupsWithout",
+            "-",
             "RecoveryKeys",
             "RecoveryKeysToSeal",
             "RecoverySeals",
@@ -1825,7 +1791,7 @@ fn query_and_reply_variants_only_append() {
             "Numbers",
             "Device",
             "Devices",
-            "Removals",
+            "-",
             "LinkPreviews",
             "Being",
             "HomeCard",
@@ -1838,7 +1804,7 @@ fn query_and_reply_variants_only_append() {
             "SharedSecret",
             "Departures",
             "Invites",
-            "Programs",
+            "-",
             "RecoveryKeys",
             "RecoverySeals",
             "Crossing",

@@ -15,7 +15,6 @@ programs-contract = { path = "../../system/programs/contract" }
 crosspond-contract = { path = "../../system/crosspond/contract" }
 identity-contract = { path = "../../system/identity/contract" }
 ownership-contract = { path = "../../system/ownership/contract" }
-# `scheduler_contract::Op::Schedule`: RetireTurns books its next page
 scheduler-contract = { path = "../../system/scheduler/contract" }
 abi = { workspace = true }
 design = { path = "../../sdk/design" }

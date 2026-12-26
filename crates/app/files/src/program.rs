@@ -41,7 +41,6 @@ impl Program for Files {
 
     fn init(ctx: &ExecCtx, _params: &[u8]) -> Result<(), Error> {
         moves::founded(ctx, crate::upgrade::MOVES);
-        crate::extensions::dated_from_the_start(ctx);
         open_lanes(ctx)
     }
 
@@ -51,21 +50,10 @@ impl Program for Files {
         crate::upgrade::carry_on(ctx)
     }
 
+    #[allow(deprecated)]
     fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
-        if let Op::Watch { deliver } = op {
-            return crate::watchers::watch(ctx, deliver);
-        }
         if let Op::DropWatch = op {
             return crate::watchers::drop_kept(ctx);
-        }
-        if let Op::HoldHead { after } = op {
-            return crate::hold::hold_head(ctx, after);
-        }
-        if let Op::IndexExtensions { limit } = op {
-            return crate::extensions::index_extensions(ctx, limit);
-        }
-        if let Op::Migrate { .. } = op {
-            return store::Renamed::migrate();
         }
         if let Op::OpenLanes = op {
             return open_lanes(ctx);
@@ -86,7 +74,6 @@ impl Program for Files {
                 crate::sealed::plain(ctx, &changes)?;
                 commit(ctx, writer, base, message, changes, ReadBy::Anyone)
             }
-            Op::Watch { .. } => Ok(()),
             Op::DropWatch => Ok(()),
             Op::SetFileLimit { bytes } => crate::file_limit::set(ctx, bytes),
             Op::Guard { path } => crate::guards::guard(ctx, path),
@@ -98,9 +85,6 @@ impl Program for Files {
                 crate::adopt::adopt_owners(ctx, &kind, after, limit)
             }
             Op::Vacate { paths } => crate::guards::vacate(ctx, paths),
-            Op::HoldHead { .. } => Ok(()),
-            Op::IndexExtensions { .. } => Ok(()),
-            Op::Migrate { .. } => Ok(()),
             Op::OpenLanes => Ok(()),
             Op::SweepRemoved => Ok(()),
             Op::CarryOn => Ok(()),
@@ -163,10 +147,6 @@ impl Program for Files {
                 welcome,
                 chain,
             } => crate::sealed::commit_folder(ctx, path, commit, welcome, chain),
-            Op::Sweep { .. } => {
-                ctx.set_return_data(abi::encode(&false));
-                Ok(())
-            }
             Op::Rejoin { path } => crate::sealed::rejoin(ctx, path),
             Op::SealedCommit {
                 folder,
@@ -415,7 +395,6 @@ impl Program for Files {
                     crate::sealed::ANY_FOLDER,
                 )?))
             }
-            Query::Swept => Ok(Reply::Swept { swept: 0, head: 0 }),
             Query::FileLimit => Ok(Reply::FileLimit(crate::state::FILE_LIMIT.get(ctx)?)),
             Query::Chain { path, from, limit } => {
                 Ok(Reply::Chain(crate::sealed::chain(ctx, &path, from, limit)?))
@@ -423,7 +402,6 @@ impl Program for Files {
             Query::Readers { path, after, limit } => Ok(Reply::Readers(crate::sealed::readers_of(
                 ctx, &path, after, limit,
             )?)),
-            Query::Lost { page } => Ok(Reply::Lost(crate::lost::page(ctx, &page)?)),
             Query::FindByExtension { extension, page } => {
                 let (snapshot, entries) = crate::extensions::find(ctx, &extension, &page)?;
                 Ok(Reply::Listing { snapshot, entries })

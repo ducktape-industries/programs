@@ -8,14 +8,14 @@ fn working_at(
     chain: &MockChain,
     at: ::conversations::Address,
     page: PageRequest,
-) -> PageResponse<Working> {
-    let Reply::Working(page) = chain.query(PROGRAM, &Query::Working { at, page }).unwrap() else {
+) -> PageResponse<Mark> {
+    let Reply::Marks(page) = chain.query(PROGRAM, &Query::Marks { at, page }).unwrap() else {
         panic!()
     };
     page
 }
 
-fn conversations_of(page: &PageResponse<Working>) -> Vec<u64> {
+fn conversations_of(page: &PageResponse<Mark>) -> Vec<u64> {
     page.items.iter().map(|work| work.conversation).collect()
 }
 

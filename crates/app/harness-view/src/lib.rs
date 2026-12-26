@@ -197,14 +197,6 @@ const STEPS_PLACE: &str = "steps/";
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) enum Screen {
     #[default]
-    #[serde(
-        alias = "Budget",
-        alias = "Accounts",
-        alias = "Models",
-        alias = "Routes",
-        alias = "SetModel",
-        alias = "SetRoute"
-    )]
     List,
     Create,
     Team,
@@ -222,7 +214,6 @@ pub(crate) enum Part {
     Model,
     File,
     Prompt,
-    Usage,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

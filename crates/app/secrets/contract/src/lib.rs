@@ -227,15 +227,13 @@ pub enum Op {
     Answer { id: u64, sealed: Vec<u8> } = 13,
     #[tool_op(ends = at_once, description = "Take an ask away: the key that asked closes its own once it took the answer or stopped asking, and the secret's owner closes any ask for it, such as one of a device that is gone. One closed already stays gone.", example = crate::examples::close)]
     Close { id: u64 } = 14,
-    #[tool_op(ends = at_once, description = "Register secrets' label hook with conversations, so an ask waiting for its owner reaches them as a notice that opens it, and open the halo lane one vault hands its values to the next on (`<secrets>/vault`) unless halo lists it already. Anyone. secrets does both as a network founds or adds it, and a node that places secrets sends this as it loads where halo lists no such lane.", example = crate::examples::register)]
+    #[tool_op(ends = at_once, description = "Open the halo lane one vault hands its values to the next on (`<secrets>/vault`), unless halo lists it already. Anyone. secrets opens it as a network founds or adds it and as its code changes, and a node that places secrets sends this as it loads where halo lists no such lane.", example = crate::examples::register)]
     Register = 15,
     #[tool_op(ends = at_once, description = "The values a node held are gone once halo places no secrets slot on it: anyone sends a page of the secrets HeldBy or Waiting lists for it. Each one it still holds is no longer held, so every open ask of it waits for its owner to put it in again, and one sealed to it reads as untaken. Refused while halo places a secrets slot on the node.", example = crate::examples::unplaced)]
     Unplaced {
         node: Vec<u8>,
         secrets: Vec<SecretRef>,
     } = 16,
-    #[tool_op(ends = at_once, description = "Ask the owner of each ask that waited before secrets asked choices, through approvals, and withdraw the notice it kept: a walk over every ask in number order, page.limit asks a call. An ask of a secret its owner never made is dropped. Answers the cursor to pass as page.after for the next call, null once every ask is walked. Anyone: an ask already asked is passed over, so walking again changes nothing.", returns = Option<Vec<u8>>, example = crate::examples::index_choices)]
-    IndexChoices { page: PageRequest } = 17,
     #[tool_op(ends = at_once, description = "A node running a secrets slot says it holds these values: ones sealed to it by Store (from null), or ones handed over by the node that held them (from that node, taken by the vault's node). Each is settled by itself: a value replaced or removed meanwhile changes nothing and is listed for that node to delete.", example = crate::examples::held_values)]
     HeldValues {
         values: Vec<ValueRef>,
@@ -322,12 +320,6 @@ pub enum Query {
     #[ask(Reply::Asks(PageResponse<AskEntry>))]
     #[tool_query(description = "A page of the asks one key (a device) made.", example = crate::examples::asks_of)]
     AsksOf { key: Vec<u8>, page: PageRequest } = 11,
-    #[ask(Reply::Discussable(Option<()>))]
-    #[tool_query(description = "For conversations' discussable hook: an ask has no conversation, so this is always null, which reads as conversations' Option<Access> null.", example = crate::examples::discussable)]
-    Discussable { kind: String, id: String } = 13,
-    #[ask(Reply::Label(Option<conversations_contract::Label>))]
-    #[tool_query(description = "For conversations: an ask's title (who asks for which secret) and its link path, [ask, id]; null for none.", example = crate::examples::label)]
-    Label { kind: String, id: String } = 14,
     #[ask(Reply::Unplaced(PageResponse<Vec<u8>>))]
     #[tool_query(description = "A page of the nodes that by the chain hold, await or must delete values but on which halo places no secrets slot any more: whose values Unplaced and Deleted end.", example = crate::examples::unplaced_holders)]
     Unplaced { page: PageRequest } = 15,
@@ -365,8 +357,6 @@ pub enum Reply {
     Stored(PageResponse<StoredRow>) = 8,
     Ask(Option<AskRow>) = 9,
     Asks(PageResponse<AskEntry>) = 10,
-    Discussable(Option<()>) = 12,
-    Label(Option<conversations_contract::Label>) = 13,
     Unplaced(PageResponse<Vec<u8>>) = 14,
     Waiting(PageResponse<WaitingValue>) = 15,
     Values(PageResponse<ValueRef>) = 16,
@@ -395,7 +385,7 @@ fn op_variants_only_append() {
             "Close",
             "Register",
             "Unplaced",
-            "IndexChoices",
+            "-",
             "HeldValues",
             "LostValues",
             "UntakenValues",
@@ -425,8 +415,8 @@ fn query_and_reply_variants_only_append() {
             "Asks",
             "AsksOf",
             "-",
-            "Discussable",
-            "Label",
+            "-",
+            "-",
             "Unplaced",
             "Waiting",
             "Values",
@@ -450,8 +440,8 @@ fn query_and_reply_variants_only_append() {
             "Ask",
             "Asks",
             "-",
-            "Discussable",
-            "Label",
+            "-",
+            "-",
             "Unplaced",
             "Waiting",
             "Values",
@@ -480,7 +470,6 @@ fn the_inject_paths_tags_stay_retired() {
     assert!(For::try_from_slice(&[0]).is_err(), "Inject");
     assert_eq!(abi::encode(&For::Deliver), [1]);
     assert_eq!(abi::encode(&To::Device { recipient: [0; 32] })[0], 1);
-    assert_eq!(abi::encode(&Op::Register), [15]);
 }
 
 pub struct Contract;

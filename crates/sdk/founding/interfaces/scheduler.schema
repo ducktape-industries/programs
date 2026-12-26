@@ -19,17 +19,6 @@
       }
     ],
     [
-      "(u64, u64)",
-      {
-        "tuple": {
-          "elements": [
-            "u64",
-            "u64"
-          ]
-        }
-      }
-    ],
-    [
       "Entry",
       {
         "struct": {
@@ -165,16 +154,6 @@
               "Op__Cancel"
             ],
             [
-              3,
-              "Migrate",
-              "Op__Migrate"
-            ],
-            [
-              4,
-              "Index",
-              "Op__Index"
-            ],
-            [
               5,
               "ScheduleAt",
               "Op__ScheduleAt"
@@ -213,44 +192,6 @@
       {
         "struct": {
           "fields": "empty"
-        }
-      }
-    ],
-    [
-      "Op__Index",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "limit",
-                "u64"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__Migrate",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "height",
-                "u64"
-              ],
-              [
-                "first",
-                "Option<(u64, u64)>"
-              ],
-              [
-                "last",
-                "Option<(u64, u64)>"
-              ]
-            ]
-          }
         }
       }
     ],
@@ -324,26 +265,6 @@
               ]
             ]
           }
-        }
-      }
-    ],
-    [
-      "Option<(u64, u64)>",
-      {
-        "enum": {
-          "tag_width": 1,
-          "variants": [
-            [
-              0,
-              "None",
-              "()"
-            ],
-            [
-              1,
-              "Some",
-              "(u64, u64)"
-            ]
-          ]
         }
       }
     ],
@@ -664,10 +585,6 @@
                 "u64"
               ],
               [
-                "Index",
-                "bool"
-              ],
-              [
                 "ScheduleAt",
                 "u64"
               ],
@@ -952,12 +869,6 @@
             ]
           }
         }
-      }
-    ],
-    [
-      "bool",
-      {
-        "primitive": 1
       }
     ],
     [

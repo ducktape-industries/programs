@@ -12,6 +12,7 @@ mod tests;
 
 use abi::open::Open;
 use abi::role::halo::Capability;
+use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use crosspond_contract as crosspond;
 pub use description::describe;
 use devices::{DEVICES, ORDER};
@@ -24,10 +25,23 @@ use program::{
 pub use push_contract::*;
 use store::{Item, Map};
 
-/// What `SetSender` kept: no one sends by it, and `SetRoute` takes its place.
+/// A route set before relays named a web key: no one sends by it, and `SetRoute` takes its place.
 const ROUTE: Item<Route> = Item::new("route");
 const ROUTED: Item<Routed> = Item::new("routed");
 const PEERS: Map<LinkId, Key> = Map::new("peer/");
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+struct Route {
+    link: Option<LinkId>,
+    key: Key,
+    relay: Relay,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+struct Relay {
+    at: String,
+    key: Key,
+}
 
 pub struct Push;
 
@@ -77,7 +91,6 @@ impl Program for Push {
 
     fn query(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
         Ok(match query {
-            Query::Route => Reply::Route(None),
             Query::Sender { link } => Reply::Authority(sender(ctx, link)?),
             Query::Outbound => Reply::Authority(outbound(ctx)?),
             Query::Devices { account, page } => {
@@ -105,15 +118,8 @@ impl Program for Push {
 impl Awaiting for Push {
     async fn execute(ctx: Ctx, op: Op) -> Result<(), Error> {
         match op {
-            Op::SetSender { .. } => Err(unsupported("SetRoute selects this network's sender")),
             Op::Delegated { key } => delegated(&ctx, key),
-            Op::Register { .. } => Err(unsupported("Enroll registers a device")),
             Op::Unregister => devices::unregister(&ctx),
-            Op::Send {
-                signed,
-                body,
-                wakes,
-            } => send::send(&ctx, &signed, body, wakes).await,
             Op::SendBatch {
                 signed,
                 body,
@@ -141,10 +147,6 @@ impl Awaiting for Push {
 
 fn announced_as() -> Vec<u8> {
     vec![9]
-}
-
-fn unsupported(instead: &str) -> Error {
-    Error::new(program::code::UNSUPPORTED, instead)
 }
 
 fn linked(ctx: &QueryCtx, link: LinkId) -> Result<Option<End>, Error> {

@@ -4,7 +4,7 @@
 mod display;
 use crate::told::tell;
 use crate::words::read_otherwise;
-use crate::{Agents, Look, Part, Screen};
+use crate::{Agents, Look};
 use chrono::NaiveDate;
 pub(crate) use display::{calls, key, metrics, tabs};
 use harness_contract::{UsageFacet, UsageFacets, UsageRecord, UsageStat, UsageStatRow, UsageSum};
@@ -205,14 +205,7 @@ pub(crate) struct State {
     #[serde(skip)]
     tip: u64,
     #[serde(skip)]
-    followed: Option<Page>,
-}
-
-/// The page that stands: one agent's, or the one of its figures alone, whatever tab is picked.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct Page {
-    agent: u64,
-    of_figures: bool,
+    followed: Option<u64>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -624,12 +617,12 @@ impl State {
         };
     }
 
-    fn follow(&mut self, page: Option<Page>, first: Tab, cx: &mut Context<Self>) {
-        if self.followed == page {
+    fn follow(&mut self, agent: Option<u64>, first: Tab, cx: &mut Context<Self>) {
+        if self.followed == agent {
             return;
         }
-        let Some(Page { agent, .. }) = page else {
-            self.followed = None;
+        self.followed = agent;
+        let Some(agent) = agent else {
             self.count.rest();
             self.data.rest();
             self.calls.rest();
@@ -641,11 +634,11 @@ impl State {
                 tab: first,
                 now: self.tip,
                 tip: self.tip,
+                followed: self.followed,
                 ..State::default()
             };
             cx.notify();
         }
-        self.followed = page;
         self.read(cx);
     }
 
@@ -689,11 +682,11 @@ impl State {
     }
 
     fn draws_metrics(&self) -> bool {
-        (self.followed).is_some_and(|page| page.of_figures || self.tab == Tab::Metrics)
+        self.followed.is_some() && self.tab == Tab::Metrics
     }
 
     fn asked(&self) -> Option<(u64, Interval)> {
-        Some((self.followed?.agent, self.interval?))
+        Some((self.followed?, self.interval?))
     }
 
     fn read_count(&mut self, cx: &mut Context<Self>) {
@@ -854,12 +847,9 @@ impl State {
 
 impl Agents {
     pub(crate) fn follow_usage(&mut self, cx: &mut Context<Self>) {
-        let page = self.screen.agent().map(|agent| Page {
-            agent,
-            of_figures: matches!(self.screen, Screen::Part(_, Part::Usage)),
-        });
+        let agent = self.screen.agent();
         let first = self.look.first_tab();
-        tell(&self.usage, cx, |usage, cx| usage.follow(page, first, cx));
+        tell(&self.usage, cx, |usage, cx| usage.follow(agent, first, cx));
     }
 
     pub(crate) fn usage_tab(&mut self, tab: Tab, cx: &mut Context<Self>) {

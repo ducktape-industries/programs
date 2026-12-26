@@ -65,12 +65,10 @@ pub fn warning(op: &Op) -> Description {
         | Op::AnswerParty { .. }
         | Op::SetBio { .. }
         | Op::NarrowTo { .. }
-        | Op::Migrate { .. }
         | Op::SetManager { .. }
         | Op::SetStatus { .. }
         | Op::SetLook { .. }
         | Op::AddReaderKey { .. }
-        | Op::Index { .. }
         | Op::Foreign { .. }
         | Op::PublishDeviceEntry { .. }
         | Op::RetireDeviceEntry { .. }

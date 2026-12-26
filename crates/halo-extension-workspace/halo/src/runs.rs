@@ -213,7 +213,7 @@ async fn stop_kept(
         return Ok(None);
     };
     let reach = workspace::placed_reach(ctx, call, node, agent).map_err(Refused::of)?;
-    let shell = Shell::of(agent, Some(reach), hosted::halo(ctx).await)?;
+    let shell = Shell::of(agent, Some(reach));
     hosted::process(ctx, &shell.stop(started.id)).await
 }
 

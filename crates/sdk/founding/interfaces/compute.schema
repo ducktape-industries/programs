@@ -310,29 +310,6 @@
       }
     ],
     [
-      "Chunks",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "path",
-                "String"
-              ],
-              [
-                "size",
-                "u64"
-              ],
-              [
-                "chunks",
-                "Vec<BlobId>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Delivery",
       {
         "enum": {
@@ -707,41 +684,6 @@
       }
     ],
     [
-      "Kept",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "outcome",
-                "Outcome"
-              ],
-              [
-                "exit_code",
-                "Option<i32>"
-              ],
-              [
-                "line",
-                "String"
-              ],
-              [
-                "tail",
-                "String"
-              ],
-              [
-                "changes",
-                "Vec<Chunks>"
-              ],
-              [
-                "outputs",
-                "Vec<Output>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "KeptFile",
       {
         "struct": {
@@ -920,102 +862,6 @@
       }
     ],
     [
-      "Migrating",
-      {
-        "enum": {
-          "tag_width": 1,
-          "variants": [
-            [
-              0,
-              "Offers",
-              "Migrating__Offers"
-            ],
-            [
-              1,
-              "Runs",
-              "Migrating__Runs"
-            ],
-            [
-              2,
-              "Unreported",
-              "Migrating__Unreported"
-            ],
-            [
-              3,
-              "Waiting",
-              "Migrating__Waiting"
-            ],
-            [
-              4,
-              "Cancelled",
-              "Migrating__Cancelled"
-            ]
-          ]
-        }
-      }
-    ],
-    [
-      "Migrating__Cancelled",
-      {
-        "struct": {
-          "fields": "empty"
-        }
-      }
-    ],
-    [
-      "Migrating__Offers",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "after",
-                "Option<Vec<u8>>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Migrating__Runs",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "after",
-                "Option<u64>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Migrating__Unreported",
-      {
-        "struct": {
-          "fields": "empty"
-        }
-      }
-    ],
-    [
-      "Migrating__Waiting",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "after",
-                "Option<u64>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "MoveReached",
       {
         "enum": {
@@ -1149,11 +995,6 @@
               "Op__Events"
             ],
             [
-              5,
-              "Kept",
-              "Op__Kept"
-            ],
-            [
               6,
               "End",
               "Op__End"
@@ -1167,11 +1008,6 @@
               9,
               "Requeue",
               "Op__Requeue"
-            ],
-            [
-              10,
-              "Migrate",
-              "Op__Migrate"
             ],
             [
               13,
@@ -1345,29 +1181,6 @@
       }
     ],
     [
-      "Op__Kept",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "id",
-                "u64"
-              ],
-              [
-                "events",
-                "u64"
-              ],
-              [
-                "kept",
-                "Kept"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Op__KeptFiles",
       {
         "struct": {
@@ -1403,25 +1216,6 @@
               [
                 "limit",
                 "u64"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__Migrate",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "rows",
-                "Migrating"
-              ],
-              [
-                "limit",
-                "u32"
               ]
             ]
           }
@@ -1585,26 +1379,6 @@
               1,
               "Some",
               "Branch"
-            ]
-          ]
-        }
-      }
-    ],
-    [
-      "Option<Migrating>",
-      {
-        "enum": {
-          "tag_width": 1,
-          "variants": [
-            [
-              0,
-              "None",
-              "()"
-            ],
-            [
-              1,
-              "Some",
-              "Migrating"
             ]
           ]
         }
@@ -2068,29 +1842,6 @@
       }
     ],
     [
-      "PageResponse<Row>",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "height",
-                "u64"
-              ],
-              [
-                "items",
-                "Vec<Row>"
-              ],
-              [
-                "next",
-                "Option<Vec<u8>>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Query",
       {
         "enum": {
@@ -2105,11 +1856,6 @@
               1,
               "Offers",
               "Query__Offers"
-            ],
-            [
-              3,
-              "Pending",
-              "Query__Pending"
             ],
             [
               4,
@@ -2236,25 +1982,6 @@
         "struct": {
           "fields": {
             "named_fields": [
-              [
-                "page",
-                "PageRequest"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Query__Pending",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "node",
-                "Vec<u8>"
-              ],
               [
                 "page",
                 "PageRequest"
@@ -2397,11 +2124,6 @@
               "Reply__Offers"
             ],
             [
-              3,
-              "Pending",
-              "Reply__Pending"
-            ],
-            [
               4,
               "Run",
               "Reply__Run"
@@ -2513,18 +2235,6 @@
       }
     ],
     [
-      "Reply__Pending",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "PageResponse<Row>"
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Reply__Queued",
       {
         "struct": {
@@ -2566,10 +2276,6 @@
         "struct": {
           "fields": {
             "named_fields": [
-              [
-                "Migrate",
-                "Option<Migrating>"
-              ],
               [
                 "Lost",
                 "LostRuns"
@@ -2630,35 +2336,11 @@
               "State__Queued"
             ],
             [
-              1,
-              "Assigned",
-              "State__Assigned"
-            ],
-            [
               2,
               "Handed",
               "State__Handed"
             ]
           ]
-        }
-      }
-    ],
-    [
-      "State__Assigned",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "row",
-                "Row"
-              ],
-              [
-                "stopping",
-                "bool"
-              ]
-            ]
-          }
         }
       }
     ],
@@ -3023,19 +2705,6 @@
       }
     ],
     [
-      "Vec<Chunks>",
-      {
-        "sequence": {
-          "elements": "Chunks",
-          "length_range": {
-            "end": 4294967295,
-            "start": 0
-          },
-          "length_width": 4
-        }
-      }
-    ],
-    [
       "Vec<Event>",
       {
         "sequence": {
@@ -3105,19 +2774,6 @@
       {
         "sequence": {
           "elements": "Queued",
-          "length_range": {
-            "end": 4294967295,
-            "start": 0
-          },
-          "length_width": 4
-        }
-      }
-    ],
-    [
-      "Vec<Row>",
-      {
-        "sequence": {
-          "elements": "Row",
           "length_range": {
             "end": 4294967295,
             "start": 0

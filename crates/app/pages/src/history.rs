@@ -629,12 +629,6 @@ pub(crate) fn index_history_page(
     Ok(answered.next)
 }
 
-pub(crate) fn index_history(ctx: &ExecCtx, list: PageRequest) -> Result<(), Error> {
-    let answered = index_history_page(ctx, list)?;
-    ctx.set_return_data(abi::encode(&answered));
-    Ok(())
-}
-
 fn note_author(
     ctx: &ExecCtx,
     (page, block, by): (PageId, BlockId, AccountNumber),

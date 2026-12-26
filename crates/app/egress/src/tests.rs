@@ -15,7 +15,6 @@ mod catalog;
 mod crosspond;
 mod election;
 mod failover;
-mod injecting;
 mod order;
 mod owned;
 mod servers;
@@ -41,7 +40,6 @@ enum Ask {
     CallAs(AccountNumber, Request),
     Batch(Request),
     HeardBatch(Vec<Event>),
-    CallInjectingAs(AccountNumber, Request, Vec<Inject>),
     Tell(Box<Op>),
 }
 
@@ -130,21 +128,6 @@ impl Awaiting for Asker {
                     request,
                     delivery: whole,
                     wait: None,
-                };
-                let answer = ctx
-                    .call_raw_as(account, egress, abi::encode(&request))
-                    .await;
-                let mut answers = ANSWERS.get(&ctx)?.unwrap_or_default();
-                answers.push(answer);
-                ANSWERS.put(&ctx, &answers);
-                return Ok(());
-            }
-            Ask::CallInjectingAs(account, request, inject) => {
-                let request = Op::RequestInjecting {
-                    request,
-                    delivery: whole,
-                    wait: None,
-                    inject,
                 };
                 let answer = ctx
                     .call_raw_as(account, egress, abi::encode(&request))
@@ -354,17 +337,6 @@ fn unplace(chain: &MockChain, id: u64) {
     chain
         .submit(by_the_vote, halo::PROGRAM, &halo::Op::Unplace { id })
         .unwrap();
-}
-
-fn coded(chain: &MockChain, code: BlobId) -> Vec<String> {
-    let asked = Query::Coded {
-        code,
-        page: PageRequest::first(10),
-    };
-    let Reply::Coded(page) = chain.query(PROGRAM, &asked).unwrap() else {
-        panic!()
-    };
-    page.items
 }
 
 fn submit(chain: &MockChain, key: &[u8], op: &Op) -> Result<Vec<u8>, Error> {
@@ -720,14 +692,6 @@ fn an_open_service_is_answered_wherever_egress_runs_with_its_endpoints_grants() 
     );
     let endpoint = endpoint_needing(&chain, SERVICE, needs.clone());
     submit(&chain, OWNER, &endpoint).unwrap();
-    let Op::Endpoint {
-        endpoint: Some(Endpoint { code: wasm, .. }),
-        ..
-    } = endpoint
-    else {
-        unreachable!()
-    };
-    assert_eq!(coded(&chain, wasm), [SERVICE]);
     for lacking in [vec![Capability::Submit], vec![Capability::Http]] {
         place(&chain, STRANGER, lacking);
         assert!(serving(&chain, SERVICE).is_empty());
@@ -744,7 +708,6 @@ fn an_open_service_is_answered_wherever_egress_runs_with_its_endpoints_grants() 
     );
     submit(&chain, OWNER, &cleared).unwrap();
     assert!(serving(&chain, SERVICE).is_empty());
-    assert!(coded(&chain, wasm).is_empty());
 }
 
 #[test]

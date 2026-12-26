@@ -146,12 +146,13 @@ impl Tasks {
         let Some(making) = making else {
             return;
         };
-        let op = ::task_contract::Op::Create {
+        let op = ::task_contract::Op::Open {
             title: making.title.text().trim().to_owned(),
             owner,
             requester,
             now: String::new(),
             links: Vec::new(),
+            brief: String::new(),
         };
         let host = cx.host();
         let sent = async move {

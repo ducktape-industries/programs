@@ -8,17 +8,6 @@
       }
     ],
     [
-      "(String, String)",
-      {
-        "tuple": {
-          "elements": [
-            "String",
-            "String"
-          ]
-        }
-      }
-    ],
-    [
       "Action",
       {
         "enum": {
@@ -193,16 +182,6 @@
               "Op__Move"
             ],
             [
-              3,
-              "Migrate",
-              "Op__Migrate"
-            ],
-            [
-              4,
-              "Index",
-              "Op__Index"
-            ],
-            [
               5,
               "SetReaders",
               "Op__SetReaders"
@@ -253,44 +232,6 @@
       {
         "struct": {
           "fields": "empty"
-        }
-      }
-    ],
-    [
-      "Op__Index",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "limit",
-                "u64"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__Migrate",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "height",
-                "u64"
-              ],
-              [
-                "first",
-                "Option<(String, String)>"
-              ],
-              [
-                "last",
-                "Option<(String, String)>"
-              ]
-            ]
-          }
         }
       }
     ],
@@ -356,26 +297,6 @@
               ]
             ]
           }
-        }
-      }
-    ],
-    [
-      "Option<(String, String)>",
-      {
-        "enum": {
-          "tag_width": 1,
-          "variants": [
-            [
-              0,
-              "None",
-              "()"
-            ],
-            [
-              1,
-              "Some",
-              "(String, String)"
-            ]
-          ]
         }
       }
     ],
@@ -1050,12 +971,7 @@
       {
         "struct": {
           "fields": {
-            "named_fields": [
-              [
-                "Index",
-                "bool"
-              ]
-            ]
+            "named_fields": []
           }
         }
       }
@@ -1301,12 +1217,6 @@
             ]
           }
         }
-      }
-    ],
-    [
-      "bool",
-      {
-        "primitive": 1
       }
     ],
     [

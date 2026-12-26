@@ -1,21 +1,19 @@
 //! Device records: each signing key's entries, one per program that keeps device keys on it (a
-//! renamed program's ids are one program, `Device::entry_for`), and the removal log of every record
-//! or entry that went (`Removals`).
+//! renamed program's ids are one program, `Device::entry_for`). What stops acting raises its
+//! account's `Departed` count.
 use ::program::{Error, ExecCtx, ProgramId, QueryCtx, invalid, not_found, unauthorized};
 use identity_contract::tables::DEVICES;
-use store::{Item, Map, Set};
+use store::{Map, Set};
 
 use crate::groups::{Gone, departed};
 use crate::rules::{ACCOUNTS, OF_KEY, account};
 use crate::{
     AccountNumber, Acting, Control, DEVICE_ENTRY_PURPOSE, Device, DeviceEntry, DeviceKind, Life,
-    PageRequest, PageResponse, Removed, Reply, device_entry_statement,
+    PageRequest, PageResponse, device_entry_statement,
 };
 
 pub(crate) const DEVICES_OF: Set<(AccountNumber, Vec<u8>)> = Set::new("devices/");
 pub(crate) const STOPPED: Map<(AccountNumber, Vec<u8>), u64> = Map::new("stopped/");
-pub(crate) const REMOVALS: Map<u64, Removed> = Map::new("removed/");
-pub(crate) const REMOVAL_HEAD: Item<u64> = Item::new("removed-head");
 
 pub(crate) fn signing(ctx: &ExecCtx) -> Result<(Vec<u8>, AccountNumber), Error> {
     let key = ctx.env().signer()?;
@@ -89,9 +87,6 @@ pub(crate) fn publish(
             left.push(entry.program);
         }
     }
-    for gone in &left {
-        log(ctx, &key, number, Some(gone.clone()))?;
-    }
     if !left.is_empty() {
         departed(ctx, number, &key, &Gone::EntriesOf(left))?;
     }
@@ -128,9 +123,6 @@ pub(crate) fn retire(ctx: &ExecCtx, program: ProgramId) -> Result<(), Error> {
         )));
     }
     device.entries = kept;
-    for name in &gone {
-        log(ctx, &key, number, Some(name.clone()))?;
-    }
     departed(ctx, number, &key, &Gone::EntriesOf(gone))?;
     if device.entries.is_empty() {
         DEVICES.remove(ctx, &key);
@@ -181,26 +173,7 @@ pub(crate) fn forget(ctx: &ExecCtx, account: AccountNumber, key: &[u8]) -> Resul
     };
     DEVICES.remove(ctx, &key);
     DEVICES_OF.remove(ctx, &(device.account, key.clone()));
-    log(ctx, &key, device.account, None)?;
     departed(ctx, account, &key, &Gone::Key)
-}
-
-fn log(
-    ctx: &ExecCtx,
-    key: &[u8],
-    account: AccountNumber,
-    program: Option<ProgramId>,
-) -> Result<(), Error> {
-    let seq = REMOVAL_HEAD.get(ctx)?.unwrap_or(0) + 1;
-    REMOVAL_HEAD.put(ctx, &seq);
-    let removed = Removed {
-        seq,
-        key: key.to_vec(),
-        account,
-        program,
-    };
-    REMOVALS.put(ctx, &seq, &removed);
-    Ok(())
 }
 
 pub(crate) fn device(ctx: &QueryCtx, key: &[u8]) -> Result<Option<Device>, Error> {
@@ -247,19 +220,4 @@ pub(crate) fn devices_of(
                 .get(ctx, &key)?
                 .ok_or_else(|| not_found("a listed device record is not kept"))
         })
-}
-
-pub(crate) fn removals(ctx: &QueryCtx, after: u64, limit: u32) -> Result<Reply, Error> {
-    let limit = u64::from(limit.max(1));
-    let range = REMOVALS
-        .prefix_of(&())
-        .after(REMOVALS.key(&after))
-        .limit(limit);
-    let removed = REMOVALS
-        .scan(ctx, range)?
-        .into_iter()
-        .map(|(_, removed)| removed)
-        .collect();
-    let head = REMOVAL_HEAD.get(ctx)?.unwrap_or(0);
-    Ok(Reply::Removals { removed, head })
 }

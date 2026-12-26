@@ -101,41 +101,6 @@ impl Awaiting for Workspace {
     async fn execute(ctx: Ctx, op: Op) -> Result<(), Error> {
         let expiring = |id| Op::Expire { id };
         match op {
-            Op::Route {
-                want,
-                call,
-                delivery,
-                wait,
-            } => {
-                let routing = Routing {
-                    node: None,
-                    want,
-                    call,
-                    delivery,
-                    wait,
-                    carry: None,
-                    reads: None,
-                };
-                routed(&ctx, routing, expiring).await
-            }
-            Op::RouteCarrying {
-                want,
-                call,
-                delivery,
-                wait,
-                carry,
-            } => {
-                let routing = Routing {
-                    node: None,
-                    want,
-                    call,
-                    delivery,
-                    wait,
-                    carry: Some(carry),
-                    reads: None,
-                };
-                routed(&ctx, routing, expiring).await
-            }
             Op::RouteTo {
                 node,
                 want,
@@ -222,12 +187,6 @@ impl Awaiting for Workspace {
                     disconnect,
                 };
                 reach::change(&ctx, node, agent, changed).await
-            }
-            Op::Migrate { limit } => {
-                reach::migrate(&ctx, None, limit)?;
-                let left = reach::any_kept_before(&ctx)?;
-                ctx.set_return_data(abi::encode(&left));
-                Ok(())
             }
             Op::CarryOn => upgrade::carry_on(&ctx),
             Op::Rejoin { delivery } => halo_queue::rejoin(&ctx, &delivery).map(drop),
@@ -690,25 +649,12 @@ pub fn describe(op: &Op) -> describe::Description {
     use describe::{Value, field};
     let call = |title: String, id: u64| (title, vec![field("call", Value::count(id))]);
     let (title, fields) = match op {
-        Op::Route { want, .. } => (
-            "Make a tool call on a machine that takes it".to_owned(),
-            vec![field("labels", Value::text(want.labels.join(", ")))],
-        ),
-        Op::RouteCarrying { want, .. } => (
-            "Make a tool call that may send ops as its agent, on a machine that takes it"
-                .to_owned(),
-            vec![field("labels", Value::text(want.labels.join(", ")))],
-        ),
         Op::RouteTo { node, want, .. } | Op::RouteAsking { node, want, .. } => (
             match node {
                 None => "Make a tool call on a machine that takes it".to_owned(),
                 Some(node) => format!("Make a tool call on node {}", abi::hex(node)),
             },
             vec![field("labels", Value::text(want.labels.join(", ")))],
-        ),
-        Op::Migrate { limit } => (
-            "Name the owners the reaches kept before are of".to_owned(),
-            vec![field("limit", Value::count(*limit))],
         ),
         Op::CarryOn => (
             "Move workspace's older rows on by a page".to_owned(),

@@ -36,8 +36,7 @@ overflow, pictures, limited, refused; `message`; a limit's `reset`) under the pr
 ## Accounts
 
 `Request.target` names the account a service answers as: `pinned {service, account}` that
-account alone, `preferred {service, account}` that one first and another if it is limited,
-`unpinned` or `unnamed` the service's choice.
+account alone, `unpinned` the service's choice, which a request that names no target is.
 
 ## Answer header
 

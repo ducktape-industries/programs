@@ -33,7 +33,8 @@ fn a_seeded_room_is_read_off_the_chain_and_a_post_comes_back_through_it() {
     let net = Network::new();
     net.seat::<chat::Chat>(chat::PROGRAM);
     net.seat::<conversations::Conversations>(conversations::PROGRAM);
-    net.submit(net.me(), chat::PROGRAM, &Op::Discuss).unwrap();
+    net.seat::<scheduler::Scheduler>(scheduler::PROGRAM);
+    net.init(chat::PROGRAM, &()).unwrap();
     net.at(minute(0));
     let ada = net.person("ada");
     net.at(minute(1));

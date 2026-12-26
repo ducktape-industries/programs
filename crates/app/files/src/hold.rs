@@ -1,94 +1,14 @@
-//! `HoldHead`: one folder of the head a call, the first after `after` in path order (the root and
-//! the snapshot when none), held on its line with each file object and chunk in it (`lost.rs` keeps
-//! a file missing one); the call that finds no folder left commits the walk's end in its own root.
-use std::collections::BTreeMap;
+//! The head put back on its lines, a folder a run: the first after `after` in path order (the root and
+//! the snapshot when none), held on its line with each file object and chunk in it the network has.
+use ::program::{BlobId, Error, ExecCtx};
 
-use ::program::{BlobId, Error, ExecCtx, Principal, Reply, not_found, unauthorized};
-
+use crate::Node;
 use crate::folder::Folder;
 use crate::objects::{
-    At, CHUNK, COMMIT_CHUNKS, FILE, FileObj, SNAPSHOT, SNAPSHOT_LINE, TREE, body, decoded, folder,
-    hold_chunks, put_file, put_on,
+    At, FILE, FileObj, SNAPSHOT, SNAPSHOT_LINE, TREE, body, decoded, folder, hold_chunks, put_on,
 };
-use crate::paths::{Roots, join, segments};
+use crate::paths::{join, segments};
 use crate::state::HEAD;
-use crate::{Change, Content, Node, Op, PROGRAM};
-
-pub(crate) fn hold_head(ctx: &ExecCtx, after: Option<String>) -> Result<(), Error> {
-    if let Some(after) = &after {
-        continues_its_own_chain(ctx, after)?;
-    }
-    let held = hold_next(ctx, after)?;
-    match &held {
-        Some(path) => book_the_next_call(ctx, path)?,
-        None => commit_the_walks_end(ctx)?,
-    }
-    ctx.set_return_data(abi::encode(&held));
-    Ok(())
-}
-
-fn continues_its_own_chain(ctx: &ExecCtx, after: &str) -> Result<(), Error> {
-    if ctx.sent_by_program(ctx.env().program.as_str())? {
-        return Ok(());
-    }
-    Err(unauthorized(format!(
-        "HoldHead past {after} is the chain's own next call, which files books for itself: start a chain at the root with after: null, so its end follows a walk of the whole head"
-    )))
-}
-
-fn book_the_next_call(ctx: &ExecCtx, path: &str) -> Result<(), Error> {
-    let scheduler = ctx.env().role(abi::role::SCHEDULER)?.clone();
-    let next = scheduler_contract::Op::Schedule {
-        height: ctx.env().height.saturating_add(1),
-        target: PROGRAM.into(),
-        payload: abi::encode(&Op::HoldHead {
-            after: Some(path.to_owned()),
-        }),
-    };
-    ctx.emit(scheduler, &next, Reply::None);
-    Ok(())
-}
-
-fn walks_end_path(ctx: &ExecCtx) -> Result<String, Error> {
-    let env = ctx.env();
-    let program = env.program.as_str();
-    let roots = Roots::read(ctx)?;
-    let Some(root) = roots.kept_by(program) else {
-        return Err(not_found(format!(
-            "files' params name no root {program} keeps (depth 1 or more, owner Program({program})), so the walk's end has no path the chain alone writes"
-        )));
-    };
-    Ok(format!("/{root}/hold-head"))
-}
-
-fn commit_the_walks_end(ctx: &ExecCtx) -> Result<(), Error> {
-    let path = walks_end_path(ctx)?;
-    let text = format!(
-        "HoldHead held every folder of the head, and its walk ended at height {}. The Lost query lists each file it could not hold whole.\n",
-        ctx.env().height
-    );
-    let size = text.len() as u64;
-    let chunk = put_on(ctx, CHUNK, text.into_bytes(), COMMIT_CHUNKS.to_vec())?;
-    let end = vec![Change::Put {
-        path,
-        exec: false,
-        meta: BTreeMap::new(),
-        content: Content::Chunks {
-            size,
-            chunks: vec![chunk],
-        },
-    }];
-    crate::sealed::plain(ctx, &end)?;
-    let base = HEAD.get(ctx)?.map(|row| row.id);
-    crate::commit::commit(
-        ctx,
-        Principal::Root,
-        base,
-        "HoldHead walked the whole head".to_owned(),
-        end,
-        crate::commit::ReadBy::Anyone,
-    )
-}
 
 pub(crate) fn hold_next(ctx: &ExecCtx, after: Option<String>) -> Result<Option<String>, Error> {
     let Some(head) = HEAD.get(ctx)? else {
@@ -108,42 +28,26 @@ pub(crate) fn hold_next(ctx: &ExecCtx, after: Option<String>) -> Result<Option<S
     let held = folder(ctx, &id, At::Head)?;
     let lines = crate::lines::of(ctx, &at)?;
     put_on(ctx, TREE, held.bytes().to_vec(), crate::lines::own(&lines))?;
-    let mut path = at.clone();
     for entry in held.nodes() {
         let (name, Node::File { file, .. }) = entry? else {
             continue;
         };
         let its_lines = crate::lines::child(ctx, &lines, name)?;
-        path.push(name.to_owned());
-        hold_file(ctx, &file, &path, &its_lines)?;
-        path.pop();
+        hold_file(ctx, &file, &its_lines)?;
     }
     Ok(Some(join(&at)))
 }
 
-fn hold_file(ctx: &ExecCtx, file: &BlobId, path: &[String], lines: &[u8]) -> Result<(), Error> {
-    let object_is_gone = ctx.blob_stat(*file).is_none();
-    if object_is_gone {
-        crate::lost::record(ctx, path, *file, vec![*file]);
+fn hold_file(ctx: &ExecCtx, file: &BlobId, lines: &[u8]) -> Result<(), Error> {
+    let held = |id: &BlobId| ctx.blob_stat(*id).is_some();
+    if !held(file) {
         return Ok(());
     }
     let body = body(ctx, FILE, file, At::Head)?;
     let object: FileObj = decoded(FILE, file, &body)?;
-    let (readable, mut missing): (Vec<BlobId>, Vec<BlobId>) = object
-        .chunks
-        .iter()
-        .copied()
-        .partition(|chunk| ctx.blob_stat(*chunk).is_some());
-    if missing.is_empty() {
-        crate::lost::forget(ctx, path);
-        put_file(ctx, body, lines)?;
-        return Ok(());
-    }
-    missing.sort();
-    missing.dedup();
+    let readable: Vec<BlobId> = object.chunks.into_iter().filter(held).collect();
     hold_chunks(ctx, &readable, &crate::lines::chunks(lines))?;
     put_on(ctx, FILE, body, crate::lines::own(lines))?;
-    crate::lost::record(ctx, path, *file, missing);
     Ok(())
 }
 

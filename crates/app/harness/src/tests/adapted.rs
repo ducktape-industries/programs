@@ -123,8 +123,8 @@ pub(super) fn adapted(events: &[Vec<u8>]) -> Vec<Vec<u8>> {
     each.collect()
 }
 
-fn from_node(chain: &MockChain, op: &model::Op) {
-    by_node(chain, op).unwrap();
+fn from_node(chain: &MockChain, said: NodeSaid) {
+    by_node(chain, said).unwrap();
 }
 
 pub(super) enum Adapted {
@@ -144,18 +144,18 @@ pub(super) fn stream_whole(
     let count = events.len() as u64;
     let each = (0u64..).zip(events);
     let events = each.map(|(seq, data)| model::Event { id, seq, data });
-    from_node(chain, &model::Op::Events(events.collect()));
+    from_node(chain, NodeSaid::Events(events.collect()));
     let ended = http::Response {
         status: 200,
         headers,
         body: Vec::new(),
     };
-    let ended = model::Op::End {
+    let ended = NodeSaid::End {
         id,
         events: count,
         end: model::End::Complete(abi::encode(&ended)),
     };
-    from_node(chain, &ended);
+    from_node(chain, ended);
 }
 
 fn asked_model(chain: &MockChain, row: &Called) -> String {

@@ -4,24 +4,13 @@
 use store::Map;
 use store::ends::WaitEnd;
 
-use ::program::{Error, ExecCtx, ProgramId, QueryCtx, Reply, invalid};
+use ::program::{Error, ExecCtx, ProgramId, QueryCtx, Reply};
 use subscriptions_contract::{Announced, Op};
 
 use crate::state::{PLACE_WATCHERS, POST_WATCHERS};
 use crate::{Address, Posting};
 
 type Watchers = Map<ProgramId, Vec<u8>>;
-
-pub(crate) fn watch(ctx: &ExecCtx, watchers: &Watchers, deliver: Vec<u8>) -> Result<(), Error> {
-    let program = crate::names::stored(ctx, &ctx.env().sending_program()?)?;
-    if !deliver.is_empty() {
-        return Err(invalid(
-            "conversations takes no new watch: subscribe at the subscriptions role to a place's duck:// path; an empty deliver drops a watch kept from before",
-        ));
-    }
-    watchers.remove(ctx, &program);
-    Ok(())
-}
 
 pub(crate) fn drop_kept(ctx: &ExecCtx) -> Result<(), Error> {
     let program = crate::names::stored(ctx, &ctx.env().sending_program()?)?;

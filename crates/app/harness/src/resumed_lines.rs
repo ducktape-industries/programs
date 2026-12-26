@@ -1,8 +1,7 @@
 //! The lines harness once wrote in the place a conversation is bound to each time it picked a cut
 //! turn up again (`harness-resume-<conversation>-<block>`): no one acts on them, so harness deletes
-//! its own, found through conversations' text search, a page a block (`WithdrawResumeNotices`).
-use ::program::{Ctx, Error, ExecCtx, Reply, invalid, unexpected_reply};
-use scheduler_contract::Schedule as _;
+//! its own, found through conversations' text search, a page a run of its upgrade.
+use ::program::{Error, ExecCtx, Reply, invalid, unexpected_reply};
 use store::Item;
 
 const SAID: &str = "turn resumed after block";
@@ -10,15 +9,6 @@ const LINE_ID: &str = "harness-resume-";
 
 pub(crate) const WITHDRAWN: Item<Vec<u8>> = Item::new("resume-lines-after");
 pub(crate) const WITHDRAW_DONE: Item<bool> = Item::new("resume-lines-done");
-
-pub(crate) async fn withdraw(ctx: &Ctx, limit: u64) -> Result<(), Error> {
-    if withdraw_page(ctx, limit)? {
-        let env = ctx.env();
-        let again = crate::Op::WithdrawResumeNotices { limit };
-        ctx.schedule(env.height + 1, &env.program, &again).await?;
-    }
-    Ok(())
-}
 
 pub(crate) fn withdraw_page(ctx: &ExecCtx, limit: u64) -> Result<bool, Error> {
     if limit == 0 {

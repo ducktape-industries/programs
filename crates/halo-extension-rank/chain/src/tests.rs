@@ -733,7 +733,7 @@ fn op_variants_only_append_and_the_retired_tags_are_refused() {
             "-",
             "Remove",
             "Ranker",
-            "Serving",
+            "-",
             "-",
             "Refused",
             "Lost",

@@ -280,11 +280,11 @@ fn a_turn_heard_through_coverage_works_where_it_was_heard() {
     assert!(heard(chain, task, "a review in eng"));
     chain.at(4, 0);
     let working = |channel: &str| {
-        let asked = Query::Working {
+        let asked = Query::Marks {
             at: ::conversations::Address::of(chat::room(channel)),
             page: PageRequest::first(10),
         };
-        let Reply::Working(page) = chain.query(PROGRAM, &asked).unwrap() else {
+        let Reply::Marks(page) = chain.query(PROGRAM, &asked).unwrap() else {
             panic!("a page of work")
         };
         page.items

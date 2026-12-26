@@ -4,15 +4,15 @@ use ::program::schema::{HttpResponse, Return, returns};
 use ::program::tools::{Described, Tool, example};
 
 use crate::{
-    Answer, BlobId, Capability, Delivery, Endpoint, Event, Inject, Op, PageRequest, Query, Request,
+    Answer, BlobId, Capability, Delivery, Endpoint, Event, Op, PageRequest, Query, Request,
     Servers, StreamEnd, http,
 };
 
 pub const ENDS: &str = "\
     Register at_once\nAssign at_once\nServers at_once\nEndpoint at_once\n\
-    Request at_once\nRequestInjecting at_once\nAnswer at_once\nEvents at_once\n\
+    Request at_once\nAnswer at_once\nEvents at_once\n\
     EndStream at_once\nExpire at_once\nRejoin at_once\nWithdraw at_once\nLost at_once\n\
-    Hear at_once\nCarryOn at_once\nUnregister at_once\nMigrate at_once\n";
+    Hear at_once\nCarryOn at_once\nUnregister at_once\n";
 
 pub struct Ops;
 
@@ -97,27 +97,6 @@ impl Described for Ops {
                 },
             ),
             op(
-                "RequestInjecting",
-                "Retired, always refused: no request takes a secret. Send Request.",
-                Op::RequestInjecting {
-                    request: Request::Http {
-                        service: "github-api".into(),
-                        head: http::Head {
-                            method: http::Method::Get,
-                            target: "/user".into(),
-                            headers: Vec::new(),
-                        },
-                        body: Vec::new(),
-                    },
-                    delivery: Delivery::Whole,
-                    wait: None,
-                    inject: vec![Inject {
-                        header: "authorization".into(),
-                        secret: "@ducktape-industries/secrets/secret/15/github".into(),
-                    }],
-                },
-            ),
-            op(
                 "Answer",
                 "Signed by the node a request was elected to, in a block after the one that made it: the request's whole answer, its output or why it failed.",
                 Op::Answer {
@@ -190,15 +169,6 @@ impl Described for Ops {
                     service: "pods".into(),
                 },
             ),
-            op(
-                "Migrate",
-                "Refused: egress follows each program rename as the programs role lands it. An open request's requester is read as the id it runs under now, so its events and stream reach the program under its new id and there is nothing to migrate.",
-                Op::Migrate {
-                    height: 300_000,
-                    first: None,
-                    last: None,
-                },
-            ),
         ]
     }
 }
@@ -241,19 +211,8 @@ pub(crate) fn endpoint() -> Query {
     }
 }
 
-pub(crate) fn coded() -> Query {
-    Query::Coded {
-        code: BlobId::Sha256([7; 32]),
-        page: page(),
-    }
-}
-
 pub(crate) fn servers() -> Query {
     Query::Servers {
         service: "pods".into(),
     }
-}
-
-pub(crate) fn injects() -> Query {
-    Query::Injects { id: 1 }
 }

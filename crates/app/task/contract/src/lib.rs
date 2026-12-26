@@ -208,17 +208,11 @@ pub struct Candidate {
 #[tool_about(
     "Where decided work is tracked, so people and agents both see who does what and where it stands. Use it to record work someone asked for, hand it to an agent or a person, and keep its status and NOW current. Look here too when someone names a piece of work, or asks who has it, how it stands, what holds it up or what was done: search finds a task by the words of its number, title and NOW, and it is changed there rather than opened anew. Tasks: a shared list of the work people and agents do together. Each task has a number, a title saying what should be done, a status (todo, active, waiting, done or cancelled), an owner who does it, a requester who asked for it, and NOW, one plain line saying where it stands; one whose work goes in parts has stages, which show how far along it is (write_stages, reach_named_stage). Link the pages, chats and code changes it concerns, and talk about it in its own conversation at task/<n>; everything that happens to it is kept in order as its steps. Give a task to an agent by opening it for the agent or assigning it to the agent, and the agent starts on it in a conversation of its own, with no one tagging it. Done or cancelled closes it. Anyone may open or change any task, save one filed in a Personal Workspace: that workspace's owner alone reads and changes it, every op and query naming it refuses anyone else, listings leave it out, its link reads as nothing and its conversation is the owner's alone. An agent cannot put one there for a person: everyone reads what it opens, and what it asks of them in approvals, so a person who wants a task nobody else sees makes it themselves, in the app."
 )]
+#[borsh(use_discriminant = true)]
+#[repr(u8)]
 pub enum Op {
-    #[tool_op(ends = at_once, description = "Open a task, which everyone on the network reads from then on, whoever it is for: its title, owner, requester, first NOW and duck:// links. It takes the next number and its first step; owner and requester follow its conversation, and when it is opened for an agent, by anyone or by that agent itself, the agent starts on it in a conversation of its own (harness Give). An agent that does it where it is opens it with no owner, then Hands it to itself and the conversation it is in. Returns its number. A blank title, or a link that is not a whole duck:// link, its network's name and salt included, is refused. It files nothing in the workspace: OpenUnder does. Anyone.", returns = u32, example = crate::examples::create)]
-    Create {
-        title: String,
-        owner: Option<AccountNumber>,
-        requester: Option<AccountNumber>,
-        now: String,
-        links: Vec<String>,
-    },
     #[tool_op(ends = at_once, description = "Set a task's NOW, the one line saying what is being done on it now; each change is a step. Write it for the task's requester, in their language: one or two plain sentences saying what is being handled and what comes next, with no commit, change, run or check numbers or block heights (guide: Writing a task). Writes nothing when it is unchanged. Anyone.", example = crate::examples::set_now)]
-    SetNow { task: TaskId, now: String },
+    SetNow { task: TaskId, now: String } = 1,
     #[tool_op(ends = at_once, description = "Set a task's status; each change is a step. Moving it to done or cancelled finishes it: its conversation takes no more posts and harness closes every conversation bound there, where nothing called after it runs: tell whoever asked for the task first. Reopening it starts an agent owner on it again in a conversation of its own (harness Give), whoever reopens it. Writes nothing when it is unchanged. Anyone.", example = crate::examples::set_status)]
     SetStatus { task: TaskId, status: Status },
     #[tool_op(ends = at_once, description = "Set a task's owner, or none; the new owner follows its conversation, and an agent made owner, by anyone or by itself, starts on it in a conversation of its own (harness Give); one that goes on with it where it is Hands it to itself and that conversation instead. A step. Anyone.", example = crate::examples::assign)]
@@ -245,38 +239,20 @@ pub enum Op {
     },
     #[tool_op(ends = at_once, description = "Set a task's brief whatever stands there now, so it puts away what someone else wrote since you read it: use WriteBrief, which tells you of that instead. Each change is a step; it writes nothing when it is unchanged. Anyone.", example = crate::examples::set_brief)]
     SetBrief { task: TaskId, brief: String },
-    #[tool_op(
-        ends = at_once,
-        description = "Refused: task hears what happens at a linked change from the subscriptions role (Announced)."
-    )]
-    Forged(forge_contract::Watched),
-    #[tool_op(
-        ends = at_once,
-        description = "Refused: task hears posts at a linked place or in a task's own conversation from the subscriptions role (Announced)."
-    )]
-    Posted(conversations_contract::Posted),
-    #[tool_op(ends = at_once, description = "Register task's hearing with conversations, tell the program filling the hierarchy role its keep hooks (alone, kept), subscribe at the subscriptions role to every task's own conversation, and subscribe up to limit more links of open tasks at the addresses each names (its own duck:// path and its conversation's), from where the last call stopped; it writes only what the links already hold. The call that passes the last link lets go of the program roots (forge, conversations, compute, task) a network's params subscribed task to while it moved onto subscriptions, unless a task links one; the calls after it leave, up to limit a call, the addresses kept for a link that names them no longer, with what harness was told the task covers there. Returns whether all of it is walked; an upgrade walks it by itself. Anyone.", returns = bool, example = crate::examples::hear)]
-    Hear { limit: u32 },
-    #[tool_op(ends = at_once, description = "Report to attribution, as the task program and from where the last call stopped, up to limit open tasks (todo, then active, then waiting) with an owner or requester that attribution holds nothing for yet; it writes no step and wakes no one. Returns whether the walk has passed every open task; an upgrade walks it by itself, and the call after that starts a new walk. Anyone.", returns = bool, example = crate::examples::index)]
-    Index { limit: u32 },
     #[tool_op(ends = at_once, description = "Mark a link of a task with a kind, any short name such as Specification or Related chat: it links the address first when it is not linked yet, and a blank kind clears the mark. Each change is a step; unchanged writes nothing. Unlinking drops the kind. A link that is not a whole duck:// link, its network's name and salt included, is refused. Anyone.", example = crate::examples::set_link_kind)]
     SetLinkKind {
         task: TaskId,
         link: String,
         kind: String,
-    },
-    #[tool_op(ends = at_once, description = "File up to limit more tasks, from where the last call stopped, in each status's newest-first listing and its count, and a finished one in what Finished lists, skipping a task filed already; it writes no step and wakes no one. Returns whether the walk has passed every task; an upgrade walks it by itself, and the call after that starts a new walk. Anyone.", returns = bool, example = crate::examples::file_by_status)]
-    FileByStatus { limit: u32 },
+    } = 14,
     #[tool_op(ends = at_once, description = "Turn thread replies in every task's conversation on or off, a setting of task's own: task tells conversations (Switch threads), which then refuses a reply in a thread at task/<n> and the app offers none; threads already there stay readable. task turns threads off when it is installed, so they stay off until this turns them on. Only the validators' vote or an account holding task's name (programs Owner).", example = crate::examples::set_threads)]
-    SetThreads { on: bool },
+    SetThreads { on: bool } = 16,
     #[tool_op(ends = at_once, description = "Hand a task to its owner and the conversation of theirs that works on it, in one update: task sends harness BindFor so that conversation, by harness's number for it, works at the task, then sets the owner as Assign sets it, so harness gives the owner no second conversation there. harness judges the sender of this op as Bind judges its own sender (the conversation's agent, or whom its lists admit, such as its manager), and a refusal there refuses the whole update. It is refused while another conversation of that agent is open at the task, one Assign or Open gave it: close that one first. A conversation bound to a place is bound to the task's too, and closes when the task finishes, as every one bound there does; the one an agent has in direct rooms, bound to no place, stays as it is and open. A finished task is refused. An account.", example = crate::examples::hand)]
     Hand {
         task: TaskId,
         owner: AccountNumber,
         conversation: u64,
     },
-    #[tool_op(ends = at_once, description = "Delete, as task and from where the last call stopped, the notices task once sent for posts: of up to limit more steps, each one that records a post has its notice at task/<n> deleted in conversations, where one still stands; no other notice is touched and no step is written. Returns whether the walk has passed every step; an upgrade walks it by itself, and the call after that starts a new walk. Anyone.", returns = bool, example = crate::examples::withdraw_post_notices)]
-    WithdrawPostNotices { limit: u32 },
     #[tool_op(ends = at_once, description = "Open a task as Open does and file it in the workspace under the resource it was made in. parent is where it was asked for: the duck:// path, without duck:// and the network, of the message that asked for it (@ducktape-industries/chat/<room id>/<seq>, or another resource's message as LinkedAt reads its link), or, where no message did, of the resource it was made in as the workspace files it (@ducktape-industries/chat/<room id>, @ducktape-industries/pages/<id>, @ducktape-industries/task/<n>). A task whose parent is a message links that message, so the conversation shows the task under it with nobody writing its link there, and goes under the resource the message was said in; links need not repeat it. task registers the new task with the program filling the hierarchy role, as itself, with that resource as what it goes under: the workspace files it last under it where it holds a filing there and leaves it Ungrouped where it does not (a direct room, a removed resource). Everyone on the network reads a task opened under a private page or in any Personal Workspace, title and NOW included, as it is left Ungrouped there: to keep one to yourself, open it yourself as its requester and owner and move it into your own Personal Workspace, which takes it only while no other account has changed it, so never one opened for you by another account. Otherwise the task sits wherever its parent sits and moves with it, and a parent filed nowhere yet holds it in Ungrouped. A parent not in its one spelling refuses the whole open; on a network that fills no hierarchy role the task opens and nothing is told. Returns its number. Anyone.", returns = u32, example = crate::examples::open_under)]
     OpenUnder {
         title: String,
@@ -286,11 +262,9 @@ pub enum Op {
         links: Vec<String>,
         brief: String,
         parent: String,
-    },
-    #[tool_op(ends = at_once, description = "Register with the program filling the hierarchy role the tasks opened before task registered each task it opens: a walk over every task in number order, list.limit tasks a call (the store's page when null), each registered for everyone; the call that reaches the end also says task registers every task of its own. Answers the cursor to pass as list.after for the next call, null once every task is walked. Anyone: it says only what task already holds.", returns = Option<Vec<u8>>, example = crate::examples::register_existing)]
-    RegisterExisting { list: PageRequest },
+    } = 19,
     #[tool_op(ends = at_once, description = "From the program filling the hierarchy role alone: a task, by the rest of its address, went into or came out of a Personal Workspace, so task tells conversations again who reads it.", example = crate::examples::kept)]
-    Kept { rest: String },
+    Kept { rest: String } = 21,
     #[tool_op(ends = at_once, description = "Make a task wait on one of its links, linking it first: a duck:// address of this network, and awaited, when given, the account whose own act there (a reply in a linked thread or page, a review) ends the wait. The task becomes waiting, on this in place of all it waited on; await_also adds one beside those. The wait ends when the link's own program announces that what one waits for there came (a change merged or closed, a check or run ended, a task finished, a branch or file moved), whoever did it, or when awaited acts there. A review, or a change that leaves its merge line, is told to the owner of a task that links the change and ends no wait: name the reviewer as awaited to wait for the review itself. To ask a person something and have them answer inside the task, write the question in the task's own conversation, say it in NOW, which is what their list of tasks shows them, and wait on that message's link with them as awaited: their next post anywhere in that conversation ends the wait. Such a link stays out of the task's links, and without awaited it is refused. Once its wait ends the task is active again by itself, unless it still waits on something else: at once where its owner is a person or it has none, and where its owner is an agent once harness has taken what tells it (harness Tell); when harness takes nothing the wait stays, marked unwoken, for a person to see. Moving the task out of waiting, or unlinking the link, drops the wait there. A finished task and an address of another network are refused, and so is a wait nothing would end, saying why: what one waits for there came already (the refusal says what came, so go on from it), only an account's act ends a wait there and awaited names nobody (a chat message, a page), or the link's program announces nothing at that address (its link_ends query says at which it does: forge at <repo>/change/<n> and <repo>/commit/<commit>/check/<context>, forge-ci at check/<n>, compute at run/<n>). Each change is a step. Anyone.", example = crate::examples::await_on)]
     Await {
         task: TaskId,
@@ -360,15 +334,9 @@ pub enum Query {
     #[ask(Reply::Task(Option<TaskRow>))]
     #[tool_query(description = "One task by number; null for none.", example = crate::examples::task)]
     Task { task: TaskId },
-    #[ask(Reply::Tasks(PageResponse<TaskRow>))]
-    #[tool_query(description = "A page of the tasks in one status, by number.", example = crate::examples::tasks)]
-    Tasks { status: Status, page: PageRequest },
-    #[ask(Reply::Links(PageResponse<String>))]
-    #[tool_query(description = "A page of the duck:// addresses a task links, in address order.", example = crate::examples::links)]
-    Links { task: TaskId, page: PageRequest },
     #[ask(Reply::Steps(PageResponse<Step>))]
     #[tool_query(description = "A page of a task's steps, oldest first.", example = crate::examples::steps)]
-    Steps { task: TaskId, page: PageRequest },
+    Steps { task: TaskId, page: PageRequest } = 3,
     #[ask(Reply::Tasks(PageResponse<TaskRow>))]
     #[tool_query(description = "The river: a page of every task, newest first, each with when it was opened and finished.", example = crate::examples::river)]
     River { page: PageRequest },
@@ -399,12 +367,9 @@ pub enum Query {
     #[ask(Reply::Accounts(PageResponse<AccountNumber>))]
     #[tool_query(description = "A page of the accounts in a task, by number: its owner, its requester and everyone who changed it.", example = crate::examples::participants)]
     Participants { task: TaskId, page: PageRequest },
-    #[ask(Reply::LinkKinds(PageResponse<(String, String)>))]
-    #[tool_query(description = "A page of a task's links marked with a kind, in address order, each with its kind.", example = crate::examples::link_kinds)]
-    LinkKinds { task: TaskId, page: PageRequest },
     #[ask(Reply::Hearing(Option<conversations_contract::Hearing>))]
     #[tool_query(description = "For conversations: who hears a task's conversation by default, its owner hearing all of it; none where there is no such task, and for a task kept in a Personal Workspace to any reader but its keeper, conversations and the chain.", example = crate::examples::hearing)]
-    Hearing { kind: String, id: String },
+    Hearing { kind: String, id: String } = 15,
     #[ask(Reply::Tasks(PageResponse<TaskRow>))]
     #[tool_query(description = "A page of the tasks in one status, newest first.", example = crate::examples::newest_in_status)]
     NewestInStatus { status: Status, page: PageRequest },
@@ -521,16 +486,14 @@ pub enum Query {
 pub enum Reply {
     Task(Option<TaskRow>),
     Tasks(PageResponse<TaskRow>),
-    Links(PageResponse<String>),
-    Steps(PageResponse<Step>),
+    Steps(PageResponse<Step>) = 3,
     LinkPreviews(::store::labels::Labels) = 5,
     Discussable(Option<conversations_contract::Access>),
     Label(Option<conversations_contract::Label>),
     Brief(Option<BriefRow>),
     LinkStamps(PageResponse<(String, Option<Stamp>)>),
     Accounts(PageResponse<AccountNumber>),
-    LinkKinds(PageResponse<(String, String)>),
-    Hearing(Option<conversations_contract::Hearing>),
+    Hearing(Option<conversations_contract::Hearing>) = 12,
     Counts(Vec<(Status, u64)>),
     KindedLinks(PageResponse<(String, Option<String>)>),
     Alone(bool),
@@ -555,7 +518,7 @@ fn op_variants_only_append() {
     assert_eq!(
         describe::variants::<Op>(),
         [
-            "Create",
+            "-",
             "SetNow",
             "SetStatus",
             "Assign",
@@ -565,17 +528,17 @@ fn op_variants_only_append() {
             "Note",
             "Open",
             "SetBrief",
-            "Forged",
-            "Posted",
-            "Hear",
-            "Index",
+            "-",
+            "-",
+            "-",
+            "-",
             "SetLinkKind",
-            "FileByStatus",
+            "-",
             "SetThreads",
             "Hand",
-            "WithdrawPostNotices",
+            "-",
             "OpenUnder",
-            "RegisterExisting",
+            "-",
             "Kept",
             "Await",
             "Announced",
@@ -596,8 +559,8 @@ fn query_and_reply_variants_only_append() {
         describe::variants::<Query>(),
         [
             "Task",
-            "Tasks",
-            "Links",
+            "-",
+            "-",
             "Steps",
             "River",
             "-",
@@ -609,7 +572,7 @@ fn query_and_reply_variants_only_append() {
             "Brief",
             "LinkStamps",
             "Participants",
-            "LinkKinds",
+            "-",
             "Hearing",
             "NewestInStatus",
             "Counts",
@@ -641,7 +604,7 @@ fn query_and_reply_variants_only_append() {
         [
             "Task",
             "Tasks",
-            "Links",
+            "-",
             "Steps",
             "-",
             "LinkPreviews",
@@ -650,7 +613,7 @@ fn query_and_reply_variants_only_append() {
             "Brief",
             "LinkStamps",
             "Accounts",
-            "LinkKinds",
+            "-",
             "Hearing",
             "Counts",
             "KindedLinks",

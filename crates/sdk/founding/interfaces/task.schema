@@ -52,17 +52,6 @@
       }
     ],
     [
-      "(String, String)",
-      {
-        "tuple": {
-          "elements": [
-            "String",
-            "String"
-          ]
-        }
-      }
-    ],
-    [
       "(String, u64)",
       {
         "tuple": {
@@ -169,17 +158,6 @@
           "elements": [
             "u32",
             "bool"
-          ]
-        }
-      }
-    ],
-    [
-      "(u8, Option<Vec<u8>>)",
-      {
-        "tuple": {
-          "elements": [
-            "u8",
-            "Option<Vec<u8>>"
           ]
         }
       }
@@ -344,119 +322,6 @@
               [
                 "text",
                 "String"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "CheckState",
-      {
-        "enum": {
-          "tag_width": 1,
-          "variants": [
-            [
-              0,
-              "Pending",
-              "CheckState__Pending"
-            ],
-            [
-              1,
-              "Passed",
-              "CheckState__Passed"
-            ],
-            [
-              2,
-              "Failed",
-              "CheckState__Failed"
-            ],
-            [
-              3,
-              "Errored",
-              "CheckState__Errored"
-            ],
-            [
-              4,
-              "Superseded",
-              "CheckState__Superseded"
-            ]
-          ]
-        }
-      }
-    ],
-    [
-      "CheckState__Errored",
-      {
-        "struct": {
-          "fields": "empty"
-        }
-      }
-    ],
-    [
-      "CheckState__Failed",
-      {
-        "struct": {
-          "fields": "empty"
-        }
-      }
-    ],
-    [
-      "CheckState__Passed",
-      {
-        "struct": {
-          "fields": "empty"
-        }
-      }
-    ],
-    [
-      "CheckState__Pending",
-      {
-        "struct": {
-          "fields": "empty"
-        }
-      }
-    ],
-    [
-      "CheckState__Superseded",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "by",
-                "Option<String>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "CommitStatus",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "reporter",
-                "Principal"
-              ],
-              [
-                "context",
-                "String"
-              ],
-              [
-                "state",
-                "CheckState"
-              ],
-              [
-                "url",
-                "Option<String>"
-              ],
-              [
-                "height",
-                "u64"
               ]
             ]
           }
@@ -1257,11 +1122,6 @@
           "tag_width": 1,
           "variants": [
             [
-              0,
-              "Create",
-              "Op__Create"
-            ],
-            [
               1,
               "SetNow",
               "Op__SetNow"
@@ -1307,34 +1167,9 @@
               "Op__SetBrief"
             ],
             [
-              10,
-              "Forged",
-              "Op__Forged"
-            ],
-            [
-              11,
-              "Posted",
-              "Op__Posted"
-            ],
-            [
-              12,
-              "Hear",
-              "Op__Hear"
-            ],
-            [
-              13,
-              "Index",
-              "Op__Index"
-            ],
-            [
               14,
               "SetLinkKind",
               "Op__SetLinkKind"
-            ],
-            [
-              15,
-              "FileByStatus",
-              "Op__FileByStatus"
             ],
             [
               16,
@@ -1347,19 +1182,9 @@
               "Op__Hand"
             ],
             [
-              18,
-              "WithdrawPostNotices",
-              "Op__WithdrawPostNotices"
-            ],
-            [
               19,
               "OpenUnder",
               "Op__OpenUnder"
-            ],
-            [
-              20,
-              "RegisterExisting",
-              "Op__RegisterExisting"
             ],
             [
               21,
@@ -1501,64 +1326,6 @@
       }
     ],
     [
-      "Op__Create",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "title",
-                "String"
-              ],
-              [
-                "owner",
-                "Option<u64>"
-              ],
-              [
-                "requester",
-                "Option<u64>"
-              ],
-              [
-                "now",
-                "String"
-              ],
-              [
-                "links",
-                "Vec<String>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__FileByStatus",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "limit",
-                "u32"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__Forged",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "Watched"
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Op__Hand",
       {
         "struct": {
@@ -1575,36 +1342,6 @@
               [
                 "conversation",
                 "u64"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__Hear",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "limit",
-                "u32"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__Index",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "limit",
-                "u32"
               ]
             ]
           }
@@ -1739,18 +1476,6 @@
       }
     ],
     [
-      "Op__Posted",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "Posted"
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Op__ReachNamedStage",
       {
         "struct": {
@@ -1786,21 +1511,6 @@
               [
                 "at",
                 "u32"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__RegisterExisting",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "list",
-                "PageRequest"
               ]
             ]
           }
@@ -1957,21 +1667,6 @@
               [
                 "link",
                 "String"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__WithdrawPostNotices",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "limit",
-                "u32"
               ]
             ]
           }
@@ -2142,26 +1837,6 @@
             "start": 0
           },
           "length_width": 4
-        }
-      }
-    ],
-    [
-      "Option<(u8, Option<Vec<u8>>)>",
-      {
-        "enum": {
-          "tag_width": 1,
-          "variants": [
-            [
-              0,
-              "None",
-              "()"
-            ],
-            [
-              1,
-              "Some",
-              "(u8, Option<Vec<u8>>)"
-            ]
-          ]
         }
       }
     ],
@@ -2360,26 +2035,6 @@
               1,
               "Some",
               "Over"
-            ]
-          ]
-        }
-      }
-    ],
-    [
-      "Option<Principal>",
-      {
-        "enum": {
-          "tag_width": 1,
-          "variants": [
-            [
-              0,
-              "None",
-              "()"
-            ],
-            [
-              1,
-              "Some",
-              "Principal"
             ]
           ]
         }
@@ -2654,29 +2309,6 @@
       }
     ],
     [
-      "PageResponse<(String, String)>",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "height",
-                "u64"
-              ],
-              [
-                "items",
-                "Vec<(String, String)>"
-              ],
-              [
-                "next",
-                "Option<Vec<u8>>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "PageResponse<(Vec<String>, Option<Open<Glance>>)>",
       {
         "struct": {
@@ -2919,29 +2551,6 @@
               [
                 "items",
                 "Vec<Step>"
-              ],
-              [
-                "next",
-                "Option<Vec<u8>>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "PageResponse<String>",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "height",
-                "u64"
-              ],
-              [
-                "items",
-                "Vec<String>"
               ],
               [
                 "next",
@@ -3255,45 +2864,6 @@
       }
     ],
     [
-      "Posted",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "resource",
-                "Resource"
-              ],
-              [
-                "seq",
-                "u64"
-              ],
-              [
-                "message_id",
-                "String"
-              ],
-              [
-                "author",
-                "Principal"
-              ],
-              [
-                "thread",
-                "Option<u64>"
-              ],
-              [
-                "mentions",
-                "Vec<u64>"
-              ],
-              [
-                "notice",
-                "bool"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Posting",
       {
         "enum": {
@@ -3433,16 +3003,6 @@
               "Query__Task"
             ],
             [
-              1,
-              "Tasks",
-              "Query__Tasks"
-            ],
-            [
-              2,
-              "Links",
-              "Query__Links"
-            ],
-            [
               3,
               "Steps",
               "Query__Steps"
@@ -3491,11 +3051,6 @@
               13,
               "Participants",
               "Query__Participants"
-            ],
-            [
-              14,
-              "LinkKinds",
-              "Query__LinkKinds"
             ],
             [
               15,
@@ -3905,25 +3460,6 @@
       }
     ],
     [
-      "Query__LinkKinds",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "task",
-                "u32"
-              ],
-              [
-                "page",
-                "PageRequest"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Query__LinkPreviews",
       {
         "struct": {
@@ -4003,25 +3539,6 @@
               [
                 "between",
                 "Vec<Between>"
-              ],
-              [
-                "page",
-                "PageRequest"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Query__Links",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "task",
-                "u32"
               ],
               [
                 "page",
@@ -4250,25 +3767,6 @@
       }
     ],
     [
-      "Query__Tasks",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "status",
-                "Status"
-              ],
-              [
-                "page",
-                "PageRequest"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Query__Waits",
       {
         "struct": {
@@ -4344,11 +3842,6 @@
               "Reply__Tasks"
             ],
             [
-              2,
-              "Links",
-              "Reply__Links"
-            ],
-            [
               3,
               "Steps",
               "Reply__Steps"
@@ -4382,11 +3875,6 @@
               10,
               "Accounts",
               "Reply__Accounts"
-            ],
-            [
-              11,
-              "LinkKinds",
-              "Reply__LinkKinds"
             ],
             [
               12,
@@ -4651,18 +4139,6 @@
       }
     ],
     [
-      "Reply__LinkKinds",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "PageResponse<(String, String)>"
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Reply__LinkPreviews",
       {
         "struct": {
@@ -4729,18 +4205,6 @@
           "fields": {
             "unnamed_fields": [
               "PageRows<Open<Linking>>"
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Reply__Links",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "PageResponse<String>"
             ]
           }
         }
@@ -4860,81 +4324,13 @@
           "fields": {
             "named_fields": [
               [
-                "Create",
-                "u32"
-              ],
-              [
                 "Open",
                 "u32"
               ],
               [
-                "Hear",
-                "bool"
-              ],
-              [
-                "Index",
-                "bool"
-              ],
-              [
-                "FileByStatus",
-                "bool"
-              ],
-              [
-                "WithdrawPostNotices",
-                "bool"
-              ],
-              [
                 "OpenUnder",
                 "u32"
-              ],
-              [
-                "RegisterExisting",
-                "Option<Vec<u8>>"
               ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Revision",
-      {
-        "enum": {
-          "tag_width": 1,
-          "variants": [
-            [
-              0,
-              "Ref",
-              "Revision__Ref"
-            ],
-            [
-              1,
-              "Oid",
-              "Revision__Oid"
-            ]
-          ]
-        }
-      }
-    ],
-    [
-      "Revision__Oid",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "String"
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Revision__Ref",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "Vec<u8>"
             ]
           }
         }
@@ -5292,10 +4688,6 @@
                 "Step"
               ],
               [
-                "b/",
-                "()"
-              ],
-              [
                 "n/",
                 "()"
               ],
@@ -5328,18 +4720,6 @@
                 "String"
               ],
               [
-                "heard",
-                "Option<Vec<u8>>"
-              ],
-              [
-                "leaving",
-                "Option<Vec<u8>>"
-              ],
-              [
-                "reporting",
-                "Option<(u8, Option<Vec<u8>>)>"
-              ],
-              [
                 "lk/",
                 "String"
               ],
@@ -5350,14 +4730,6 @@
               [
                 "bc/",
                 "u64"
-              ],
-              [
-                "filing",
-                "Option<Vec<u8>>"
-              ],
-              [
-                "withdrawing",
-                "Option<Vec<u8>>"
               ],
               [
                 "kl/",
@@ -5609,19 +4981,6 @@
       }
     ],
     [
-      "Vec<(String, String)>",
-      {
-        "sequence": {
-          "elements": "(String, String)",
-          "length_range": {
-            "end": 4294967295,
-            "start": 0
-          },
-          "length_width": 4
-        }
-      }
-    ],
-    [
       "Vec<(Vec<String>, Option<Open<Glance>>)>",
       {
         "sequence": {
@@ -5817,19 +5176,6 @@
       }
     ],
     [
-      "Vec<Principal>",
-      {
-        "sequence": {
-          "elements": "Principal",
-          "length_range": {
-            "end": 4294967295,
-            "start": 0
-          },
-          "length_width": 4
-        }
-      }
-    ],
-    [
       "Vec<StageMark>",
       {
         "sequence": {
@@ -5943,55 +5289,6 @@
             "start": 0
           },
           "length_width": 4
-        }
-      }
-    ],
-    [
-      "Verdict",
-      {
-        "enum": {
-          "tag_width": 1,
-          "variants": [
-            [
-              0,
-              "Approve",
-              "Verdict__Approve"
-            ],
-            [
-              1,
-              "RequestChanges",
-              "Verdict__RequestChanges"
-            ],
-            [
-              2,
-              "Comment",
-              "Verdict__Comment"
-            ]
-          ]
-        }
-      }
-    ],
-    [
-      "Verdict__Approve",
-      {
-        "struct": {
-          "fields": "empty"
-        }
-      }
-    ],
-    [
-      "Verdict__Comment",
-      {
-        "struct": {
-          "fields": "empty"
-        }
-      }
-    ],
-    [
-      "Verdict__RequestChanges",
-      {
-        "struct": {
-          "fields": "empty"
         }
       }
     ],
@@ -6154,7 +5451,7 @@
                 "()"
               ],
               [
-                "open tasks reported",
+                "open tasks reported, newest first",
                 "()"
               ],
               [
@@ -6180,380 +5477,10 @@
               [
                 "ends task kept of what it links let go",
                 "()"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Watched",
-      {
-        "enum": {
-          "tag_width": 1,
-          "variants": [
-            [
-              0,
-              "Moved",
-              "Watched__Moved"
-            ],
-            [
-              1,
-              "Opened",
-              "Watched__Opened"
-            ],
-            [
-              3,
-              "Closed",
-              "Watched__Closed"
-            ],
-            [
-              4,
-              "Merged",
-              "Watched__Merged"
-            ],
-            [
-              5,
-              "Reviewed",
-              "Watched__Reviewed"
-            ],
-            [
-              7,
-              "Dispatched",
-              "Watched__Dispatched"
-            ],
-            [
-              8,
-              "Status",
-              "Watched__Status"
-            ],
-            [
-              9,
-              "Edited",
-              "Watched__Edited"
-            ],
-            [
-              10,
-              "Head",
-              "Watched__Head"
-            ],
-            [
-              11,
-              "Staged",
-              "Watched__Staged"
-            ],
-            [
-              12,
-              "Left",
-              "Watched__Left"
-            ]
-          ]
-        }
-      }
-    ],
-    [
-      "Watched__Closed",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "repo",
-                "String"
               ],
               [
-                "n",
-                "u64"
-              ],
-              [
-                "by",
-                "Principal"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Watched__Dispatched",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "repo",
-                "String"
-              ],
-              [
-                "event_type",
-                "String"
-              ],
-              [
-                "payload",
-                "Vec<u8>"
-              ],
-              [
-                "commit",
-                "String"
-              ],
-              [
-                "by",
-                "Principal"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Watched__Edited",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "repo",
-                "String"
-              ],
-              [
-                "n",
-                "u64"
-              ],
-              [
-                "asked",
-                "Vec<Principal>"
-              ],
-              [
-                "by",
-                "Option<Principal>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Watched__Head",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "repo",
-                "String"
-              ],
-              [
-                "n",
-                "u64"
-              ],
-              [
-                "head",
-                "String"
-              ],
-              [
-                "by",
-                "Option<Principal>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Watched__Left",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "repo",
-                "String"
-              ],
-              [
-                "n",
-                "u64"
-              ],
-              [
-                "into",
-                "Vec<u8>"
-              ],
-              [
-                "reason",
-                "String"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Watched__Merged",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "repo",
-                "String"
-              ],
-              [
-                "n",
-                "u64"
-              ],
-              [
-                "oid",
-                "String"
-              ],
-              [
-                "by",
-                "Principal"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Watched__Moved",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "repo",
-                "String"
-              ],
-              [
-                "reference",
-                "Vec<u8>"
-              ],
-              [
-                "old",
-                "Option<String>"
-              ],
-              [
-                "new",
-                "Option<String>"
-              ],
-              [
-                "by",
-                "Option<Principal>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Watched__Opened",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "repo",
-                "String"
-              ],
-              [
-                "n",
-                "u64"
-              ],
-              [
-                "from",
-                "Revision"
-              ],
-              [
-                "into",
-                "Vec<u8>"
-              ],
-              [
-                "head",
-                "String"
-              ],
-              [
-                "by",
-                "Principal"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Watched__Reviewed",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "repo",
-                "String"
-              ],
-              [
-                "n",
-                "u64"
-              ],
-              [
-                "id",
-                "u64"
-              ],
-              [
-                "verdict",
-                "Verdict"
-              ],
-              [
-                "by",
-                "Principal"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Watched__Staged",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "repo",
-                "String"
-              ],
-              [
-                "n",
-                "u64"
-              ],
-              [
-                "into",
-                "Vec<u8>"
-              ],
-              [
-                "commit",
-                "String"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Watched__Status",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "repo",
-                "String"
-              ],
-              [
-                "commit",
-                "String"
-              ],
-              [
-                "status",
-                "CommitStatus"
+                "tasks by number in each status let go",
+                "()"
               ]
             ]
           }

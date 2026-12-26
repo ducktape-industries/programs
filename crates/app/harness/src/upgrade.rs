@@ -5,6 +5,7 @@ use ::program::{Error, ExecCtx};
 use moves::Move;
 
 use crate::moments::{MOMENTS, NOTED, STEPS};
+use crate::respelled::{RESPELLING, Respelling};
 use crate::resumed_lines::{WITHDRAW_DONE, WITHDRAWN};
 use crate::state::{
     ANSWERED, CALL_POSITIONS, CALLS, CARRIED, FRAMES, HELD, LANES, LIVE, POST_THINKING, POST_TURNS,
@@ -20,6 +21,8 @@ const IN_BLOBS: &[Table] = &[
     LIVE.blob_ids_table(),
 ];
 const IN_RUNS: &[Table] = &[FRAMES.tables()[2]];
+const COPIED: &[&str] = &["inherited-tally/", "inherited-tally-at"];
+const PLACES_PASSED: &[&str] = &["relined/next", "taken-over"];
 const NOTED_AS_KEPT: &[Table] = &[MOMENTS.packs_table(), STEPS.packs_table(), NOTED.table()];
 
 pub(crate) const MOVES: &[Move] = &[
@@ -43,7 +46,9 @@ pub(crate) const MOVES: &[Move] = &[
     Move::new("place keys", |ctx, _| {
         Ok(moves::more(crate::respelled::respell_page(ctx, 64)?))
     })
-    .whole_at(crate::respelled::RESPELLING.table()),
+    .whole_at(RESPELLING.table(), |ctx| {
+        RESPELLING.put(ctx, &Respelling::Done)
+    }),
     Move::new("sealed parts on lines", |ctx, after| {
         let from = moves::cursor(after)?;
         let next = crate::relined::hold_page(ctx, from.unwrap_or(0))?;
@@ -52,16 +57,16 @@ pub(crate) const MOVES: &[Move] = &[
     Move::new("conversations by channel", |ctx, _| {
         Ok(moves::more(crate::channels::index_page(ctx, 64)?))
     })
-    .whole_at(channels::INDEX_DONE.table())
-    .refilling(&[
-        channels::INDEXED.table(),
-        channels::INHERITING.table(),
-        channels::BY_CHANNEL.table(),
-    ]),
+    .whole_at(channels::INDEX_DONE.table(), |ctx| {
+        channels::INDEX_DONE.put(ctx, &true)
+    })
+    .refilling(&[channels::INDEXED.table(), channels::BY_CHANNEL.table()]),
     Move::new("open conversations by place", |ctx, _| {
         Ok(moves::more(crate::channels::fill_open_page(ctx, 64)?))
     })
-    .whole_at(channels::OPEN_FILL_DONE.table())
+    .whole_at(channels::OPEN_FILL_DONE.table(), |ctx| {
+        channels::OPEN_FILL_DONE.put(ctx, &true)
+    })
     .refilling(&[
         channels::OPEN_FILLED.table(),
         channels::OPEN_AT.table(),
@@ -77,12 +82,16 @@ pub(crate) const MOVES: &[Move] = &[
     Move::new("usage", |ctx, _| {
         Ok(moves::more(usage::index_page(ctx, 64)?))
     })
-    .whole_at(usage::COMPLETE.table())
+    .whole_at(usage::COMPLETE.table(), |ctx| {
+        usage::COMPLETE.put(ctx, &true)
+    })
     .refilling(&[usage::CURSOR.table()]),
     Move::new("usage by hour", |ctx, _| {
         Ok(moves::more(usage::hours::fill_page(ctx, 64)?))
     })
-    .whole_at(usage::hours::FILL_DONE.table())
+    .whole_at(usage::hours::FILL_DONE.table(), |ctx| {
+        usage::hours::FILL_DONE.put(ctx, &true)
+    })
     .refilling(&[
         usage::hours::FILLED.table(),
         usage::hours::SINCE.table(),
@@ -92,7 +101,9 @@ pub(crate) const MOVES: &[Move] = &[
     Move::new("usage stats", |ctx, _| {
         Ok(moves::more(usage::stats::fill_page(ctx, 64)?))
     })
-    .whole_at(usage::stats::FILL_DONE.table())
+    .whole_at(usage::stats::FILL_DONE.table(), |ctx| {
+        usage::stats::FILL_DONE.put(ctx, &true)
+    })
     .refilling(&[
         usage::stats::FILLED.table(),
         usage::stats::SINCE.table(),
@@ -104,15 +115,17 @@ pub(crate) const MOVES: &[Move] = &[
     }),
     Move::new("routes retired", |ctx, after| {
         Ok(moves::clear(ctx, crate::retired::OF_ROUTES, after, 64))
-    }),
+    })
+    .out_of(crate::retired::OF_ROUTES),
     Move::new("notice queue retired", |ctx, after| {
         let tables = crate::retired::OF_THE_NOTICE_QUEUE;
         Ok(moves::clear(ctx, tables, after, 64))
-    }),
+    })
+    .out_of(crate::retired::OF_THE_NOTICE_QUEUE),
     Move::new("resumed lines withdrawn", |ctx, _| {
         Ok(moves::more(crate::resumed_lines::withdraw_page(ctx, 64)?))
     })
-    .whole_at(WITHDRAW_DONE.table())
+    .whole_at(WITHDRAW_DONE.table(), |ctx| WITHDRAW_DONE.put(ctx, &true))
     .clearing(&[WITHDRAWN.table()]),
     Move::new("when each agent last moved", |ctx, after| {
         crate::sessions::moved_page(ctx, after, 64)
@@ -169,6 +182,14 @@ pub(crate) const MOVES: &[Move] = &[
         Ok(moves::clear(ctx, &["sealed-for/"], after, 64))
     })
     .out_of(&["sealed-for/"]),
+    Move::new("notes of what branches copied let go", |ctx, after| {
+        Ok(moves::clear(ctx, COPIED, after, 64))
+    })
+    .out_of(COPIED),
+    Move::new("places finished passes stopped at let go", |ctx, after| {
+        Ok(moves::clear(ctx, PLACES_PASSED, after, 64))
+    })
+    .out_of(PLACES_PASSED),
 ];
 
 pub(crate) fn upgraded(ctx: &ExecCtx) -> Result<(), Error> {

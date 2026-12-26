@@ -8,6 +8,10 @@ use crate::Op;
 const PAGE: u64 = abi::role::halo::MAX_PAGE as u64;
 
 pub(crate) const MOVES: &[Move] = &[
+    Move::new(
+        "calls asked before their attempts were numbered",
+        |ctx, after| crate::attempts::numbered(ctx, after, PAGE),
+    ),
     Move::new("accounts into the pool", |ctx, after| {
         crate::accounts_moved(ctx, after, PAGE)
     })

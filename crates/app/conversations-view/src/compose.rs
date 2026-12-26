@@ -376,7 +376,6 @@ pub(crate) fn says_nothing(key: &str, draft: &Draft) -> bool {
         && draft.attachments.is_empty();
     (unwritten || Target::edits(key))
         && draft.failed_send.is_none()
-        && draft.held_sends.is_empty()
         && draft.submitted.is_none()
         && draft.in_flight.is_empty()
         && draft.adopted.is_empty()

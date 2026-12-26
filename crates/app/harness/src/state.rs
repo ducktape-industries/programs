@@ -71,7 +71,6 @@ pub(crate) const HELD_PARTS: Map<(String, String, u64, String), Place> = Map::ne
 pub(crate) const HELD_ROOMS: Set<(u64, String)> = Set::new("held-room/");
 pub const SEALED: Map<(u64, u64), Sealed> = Map::new("sealed/");
 pub const SEALED_PARTS: Map<(u64, u64), Vec<BlobId>> = Map::new("sealed-parts/");
-pub const RELINED: Item<u64> = Item::new("relined/next");
 pub const LANES: Map<(u64, u64), Lane> =
     Map::packed("lane/", "lanes/").brought_by("lanes in packs");
 pub const ASKED: Map<u64, Lane> = Map::new("asked-lane/");
@@ -331,8 +330,6 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     ACTIVITY_ICONS.table(),
     ACTIVITY_STREAMS.table(),
     CONVERSATIONS.table(),
-    crate::retired::PROVIDER_ROUTES.table(),
-    crate::retired::PREFERRED_SERVICES.table(),
     PROVIDER_WINDOWS.table(),
     PROVIDER_MODELS.table(),
     PRICES.table(),
@@ -370,7 +367,6 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     crate::leaving::LEAVING.table(),
     crate::leaving::BOOKED_FOR.table(),
     crate::uploads::UPLOADS.table(),
-    RELINED.table(),
     LANES.table(),
     LANES.packs_table(),
     ASKED.table(),
@@ -423,8 +419,6 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     crate::unbooked::REPORTS.table(),
     REPORTS.table(),
     DROPPED.table(),
-    crate::retired::BUDGET_FACTS.table(),
-    crate::retired::PACES.table(),
     COUNT.table(),
     WATCHES.table(),
     CUT_WATCHES.table(),
@@ -445,15 +439,11 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     crate::cut_off::PICKING_UP.table(),
     ROUTES.table(),
     PICKS.table(),
-    crate::retired::PASSED.table(),
     PREFERRED.table(),
     ANSWERED.table(),
     ANSWERED.packs_table(),
     RULES_TOLD.table(),
     FINAL_ERRORS.table(),
-    crate::retired::UNANSWERED.table(),
-    crate::retired::UNANSWERED_CLOSED.table(),
-    crate::retired::QUEUED.table(),
     MODEL_KEPT.table(),
     SECTIONS.table(),
     crate::tools::file::FOLDERS.table(),
@@ -516,11 +506,8 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     crate::usage::stats::FILL_DONE.table(),
     crate::channels::INDEXED.table(),
     crate::channels::INDEX_DONE.table(),
-    crate::channels::INHERITED.table(),
-    crate::channels::INHERITING.table(),
     crate::channels::OPEN_FILLED.table(),
     crate::channels::OPEN_FILL_DONE.table(),
-    crate::retired::TAKEN_OVER.table(),
     crate::owed::RECORDS.table(),
     crate::owed::RECORD_COUNT.table(),
     crate::answering::ANSWERS.table(),
@@ -538,10 +525,6 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     crate::idle_compaction::DUE.table(),
     crate::promises::PROMISING.table(),
     crate::promises::ASKING.table(),
-    crate::retired::MANAGED_SERVICES.table(),
-    crate::retired::SHARED_SERVICES.table(),
-    crate::retired::UNANSWERED_HELD.table(),
-    crate::retired::UNANSWERED_UNHEARD.table(),
     crate::calls::QUIET.table(),
     crate::calls::WAITED.table(),
     crate::calls::STARTED.table(),

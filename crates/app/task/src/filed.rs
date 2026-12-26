@@ -80,12 +80,6 @@ pub(crate) fn registers_all(ctx: &ExecCtx) {
     hierarchy_contract::tell_the_workspace(ctx, &Op::RegistersAll);
 }
 
-pub(crate) fn register_existing(ctx: &ExecCtx, list: PageRequest) -> Result<(), Error> {
-    let next = register_a_page(ctx, &list)?;
-    ctx.set_return_data(abi::encode(&next));
-    Ok(())
-}
-
 pub(crate) fn register_a_page(ctx: &ExecCtx, list: &PageRequest) -> Result<Option<Vec<u8>>, Error> {
     let walked = TASKS.range(ctx, list)?;
     let resources = (walked.items.iter())

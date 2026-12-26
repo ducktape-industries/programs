@@ -6,7 +6,6 @@ use std::ops::Range;
 use view::prelude::*;
 
 use crate::chain::{self, Chain, TxRow};
-use crate::load::{Ranged, txs_read};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum TxList {
@@ -47,11 +46,10 @@ pub(crate) struct Txs {
     followed: Option<u64>,
     reads: Vec<(TxRange, Lands, Task<()>)>,
     failed: Option<String>,
-    ranged: Ranged,
 }
 
 impl Txs {
-    pub(crate) fn new(list: TxList, ranged: Ranged) -> Self {
+    pub(crate) fn new(list: TxList) -> Self {
         Self {
             list,
             rows: Vec::new(),
@@ -62,7 +60,6 @@ impl Txs {
             followed: None,
             reads: Vec::new(),
             failed: None,
-            ranged,
         }
     }
 
@@ -125,7 +122,7 @@ impl Txs {
         if let Lands::Instead { above } = lands {
             self.followed = Some(above);
         }
-        let read = filled(cx.host(), self.ranged.clone(), ask.clone());
+        let read = filled(cx.host(), ask.clone());
         let asked = ask.clone();
         let task = cx.land(read, move |txs, read, cx| {
             txs.reads.retain(|(ask, ..)| *ask != asked);
@@ -233,12 +230,12 @@ pub(crate) fn reaching(rows: usize, blocks: u64) -> u32 {
     rows.max(u32::try_from(blocks).unwrap_or(u32::MAX))
 }
 
-async fn filled(host: Host, ranged: Ranged, ask: TxRange) -> Result<Read, Error> {
+async fn filled(host: Host, ask: TxRange) -> Result<Read, Error> {
     let wanted = ask.limit as usize;
     let mut range = ask;
     let mut rows = Vec::new();
     loop {
-        let page = txs_read(host.clone(), ranged.clone(), range.clone()).await?;
+        let page = host.ask::<ChainTxs>(range.clone()).await?;
         rows.extend(page.txs);
         let is_filled = rows.len() >= wanted;
         match page.next {

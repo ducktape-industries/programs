@@ -13,7 +13,7 @@ const PAGE: u64 = abi::role::halo::MAX_PAGE as u64;
 
 pub(crate) const MOVES: &[Move] = &[
     Move::new("placements before slots", |ctx, after| {
-        Ok(unslotted_taken_away(ctx, moves::row(after), PAGE)?.1)
+        unslotted_taken_away(ctx, moves::row(after), PAGE)
     })
     .out_of(&[PLACED.prefix()]),
     Move::new("nodes their owners switch", |ctx, _| {

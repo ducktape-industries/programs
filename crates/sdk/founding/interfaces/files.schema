@@ -977,29 +977,6 @@
       }
     ],
     [
-      "LostFile",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "path",
-                "String"
-              ],
-              [
-                "file",
-                "BlobId"
-              ],
-              [
-                "missing",
-                "Vec<BlobId>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Matched",
       {
         "struct": {
@@ -1230,11 +1207,6 @@
               "Op__Commit"
             ],
             [
-              4,
-              "Watch",
-              "Op__Watch"
-            ],
-            [
               5,
               "Guard",
               "Op__Guard"
@@ -1255,16 +1227,6 @@
               "Op__Vacate"
             ],
             [
-              9,
-              "HoldHead",
-              "Op__HoldHead"
-            ],
-            [
-              10,
-              "Migrate",
-              "Op__Migrate"
-            ],
-            [
               11,
               "SealFolder",
               "Op__SealFolder"
@@ -1280,11 +1242,6 @@
               "Op__CommitFolder"
             ],
             [
-              14,
-              "Sweep",
-              "Op__Sweep"
-            ],
-            [
               15,
               "Rejoin",
               "Op__Rejoin"
@@ -1293,11 +1250,6 @@
               16,
               "SealedCommit",
               "Op__SealedCommit"
-            ],
-            [
-              17,
-              "IndexExtensions",
-              "Op__IndexExtensions"
             ],
             [
               18,
@@ -1513,59 +1465,6 @@
               [
                 "path",
                 "String"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__HoldHead",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "after",
-                "Option<String>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__IndexExtensions",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "limit",
-                "u32"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__Migrate",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "height",
-                "u64"
-              ],
-              [
-                "first",
-                "Option<String>"
-              ],
-              [
-                "last",
-                "Option<String>"
               ]
             ]
           }
@@ -1857,21 +1756,6 @@
       }
     ],
     [
-      "Op__Sweep",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "limit",
-                "u32"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Op__SweepRemoved",
       {
         "struct": {
@@ -1903,21 +1787,6 @@
               [
                 "paths",
                 "Vec<String>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__Watch",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "deliver",
-                "Vec<u8>"
               ]
             ]
           }
@@ -2490,29 +2359,6 @@
               [
                 "items",
                 "Vec<Hit>"
-              ],
-              [
-                "next",
-                "Option<Vec<u8>>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "PageResponse<LostFile>",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "height",
-                "u64"
-              ],
-              [
-                "items",
-                "Vec<LostFile>"
               ],
               [
                 "next",
@@ -3232,11 +3078,6 @@
               "Query__KeyPackages"
             ],
             [
-              21,
-              "Swept",
-              "Query__Swept"
-            ],
-            [
               22,
               "Chain",
               "Query__Chain"
@@ -3245,11 +3086,6 @@
               23,
               "Readers",
               "Query__Readers"
-            ],
-            [
-              24,
-              "Lost",
-              "Query__Lost"
             ],
             [
               25,
@@ -4042,21 +3878,6 @@
       }
     ],
     [
-      "Query__Lost",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "page",
-                "PageRequest"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Query__Owner",
       {
         "struct": {
@@ -4331,14 +4152,6 @@
       }
     ],
     [
-      "Query__Swept",
-      {
-        "struct": {
-          "fields": "empty"
-        }
-      }
-    ],
-    [
       "Query__WithExtension",
       {
         "struct": {
@@ -4473,11 +4286,6 @@
               "Reply__KeyPackages"
             ],
             [
-              20,
-              "Swept",
-              "Reply__Swept"
-            ],
-            [
               21,
               "Chain",
               "Reply__Chain"
@@ -4486,11 +4294,6 @@
               22,
               "Readers",
               "Reply__Readers"
-            ],
-            [
-              23,
-              "Lost",
-              "Reply__Lost"
             ],
             [
               24,
@@ -4969,18 +4772,6 @@
       }
     ],
     [
-      "Reply__Lost",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "PageResponse<LostFile>"
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Reply__Matched",
       {
         "struct": {
@@ -5163,25 +4954,6 @@
       }
     ],
     [
-      "Reply__Swept",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "swept",
-                "u64"
-              ],
-              [
-                "head",
-                "u64"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Reply__Welcome",
       {
         "struct": {
@@ -5239,20 +5011,8 @@
                 "Option<Vec<u8>>"
               ],
               [
-                "HoldHead",
-                "Option<String>"
-              ],
-              [
-                "Sweep",
-                "bool"
-              ],
-              [
                 "SealedCommit",
                 "BlobId"
-              ],
-              [
-                "IndexExtensions",
-                "bool"
               ],
               [
                 "SealPersonal",
@@ -5650,10 +5410,6 @@
                 "Vec<u8>"
               ],
               [
-                "lost/",
-                "LostFile"
-              ],
-              [
                 "extension-of/",
                 "Indexed"
               ],
@@ -5910,19 +5666,6 @@
       {
         "sequence": {
           "elements": "Hit",
-          "length_range": {
-            "end": 4294967295,
-            "start": 0
-          },
-          "length_width": 4
-        }
-      }
-    ],
-    [
-      "Vec<LostFile>",
-      {
-        "sequence": {
-          "elements": "LostFile",
           "length_range": {
             "end": 4294967295,
             "start": 0
@@ -6259,6 +6002,10 @@
               ],
               [
                 "the head on its lines",
+                "()"
+              ],
+              [
+                "files that lost a chunk let go",
                 "()"
               ]
             ]

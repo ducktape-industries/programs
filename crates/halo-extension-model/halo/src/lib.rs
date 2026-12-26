@@ -23,7 +23,6 @@ use program::{Awaiting, Ctx, Error, Placed, Program, QueryCtx};
 use reply::Replying;
 
 pub const RESTARTED: &str = "the halo restarted while this call was answered";
-pub const NO_ATTEMPT: &str = "this node holds no attempt of this call to answer";
 
 pub struct ModelHalo;
 
@@ -46,43 +45,30 @@ fn replying(ctx: &Ctx, row: &Call) -> Result<Option<Replying>, Error> {
         .map(|assignment| Replying::new(assignment.attempt, streamed)))
 }
 
-pub(crate) fn lost_without_attempt(row: &Call, why: String) -> contract::Op {
-    let id = row.id;
-    match row.delivery.whole() {
-        true => contract::Op::Answer {
-            id,
-            answer: contract::Answer::Lost(why),
-        },
-        false => contract::Op::End {
-            id,
-            events: 0,
-            end: contract::End::Lost(why),
-        },
-    }
+fn no_attempt(row: &Call) -> Error {
+    program::wrong_state(format!(
+        "call {} names no attempt this node may answer by",
+        row.id
+    ))
 }
 
 async fn ended_lost(ctx: &Ctx, row: &Call, why: String) -> Result<(), Error> {
     match replying(ctx, row)? {
         Some(mut delivery) => delivery.lost(ctx, why).await,
-        None => hosted::land(ctx, &lost_without_attempt(row, why))
-            .await
-            .map(drop),
+        None => Err(no_attempt(row)),
     }
 }
 
 async fn ended_broken(ctx: &Ctx, row: &Call, why: String) -> Result<(), Error> {
     match replying(ctx, row)? {
         Some(mut delivery) => delivery.broke(ctx, why).await,
-        None => hosted::land(ctx, &lost_without_attempt(row, why))
-            .await
-            .map(drop),
+        None => Err(no_attempt(row)),
     }
 }
 
 async fn handled(ctx: &Ctx, row: Call) -> Result<(), Error> {
     let Some(mut replying) = replying(ctx, &row)? else {
-        let ended = lost_without_attempt(&row, NO_ATTEMPT.to_owned());
-        return hosted::land(ctx, &ended).await.map(drop);
+        return Err(no_attempt(&row));
     };
     let ask: Ask = match abi::decode(&row.ask) {
         Ok(ask) => ask,

@@ -1,6 +1,7 @@
 //! What forge's listings read of each repository, kept as it moves: whose it is by the ownership
 //! role's record, how many branches, tags and open changes it has, and how many repositories are
-//! not archived. A repository from before this index is indexed by its next write or `IndexRepos`.
+//! not archived. A repository from before this index is indexed by its next write or by
+//! the walk an upgrade starts.
 use ::program::{Error, ExecCtx, Principal, QueryCtx, wrong_state};
 use ownership_contract::{KeyEvent, Party, acting_account, owner_of, recorded_owner};
 use store::Listing;
@@ -217,7 +218,7 @@ fn every_repo_is_indexed(ctx: &QueryCtx) -> Result<(), Error> {
     match REPOS_INDEXED.get(ctx)? {
         Some(IndexWalk::Done) => Ok(()),
         Some(IndexWalk::After(_)) | None => Err(wrong_state(
-            "forge's repositories are not all indexed yet: send IndexRepos until it answers that it is done",
+            "forge's repositories are not all indexed yet: the walk its new code started is still on its way, a page a block",
         )),
     }
 }

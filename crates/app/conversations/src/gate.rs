@@ -22,6 +22,7 @@ pub(crate) fn moderates(ctx: &QueryCtx, resource: &crate::Resource) -> Result<bo
     }
 }
 
+#[allow(deprecated)]
 pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
     Ok(match op {
         Op::Edit { resource, seq, .. }
@@ -51,19 +52,14 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         | Op::Take { .. }
         | Op::Release { .. }
         | Op::Break { .. }
-        | Op::WatchPlaces { .. }
-        | Op::WatchPosts { .. }
         | Op::DropWatches
         | Op::PublishKeyPackages { .. }
         | Op::SealGroup { .. }
         | Op::RestartGroup { .. }
         | Op::Commit { .. }
-        | Op::Enter { .. }
-        | Op::OpenDoor { .. }
         | Op::PostMls { .. }
         | Op::PostAccountMls { .. }
         | Op::Rejoin { .. }
-        | Op::Sweep { .. }
         | Op::PrepareLive { .. }
         | Op::Register { .. }
         | Op::RegisterHearing { .. }
@@ -83,21 +79,13 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         | Op::Switch { .. }
         | Op::Retell { .. }
         | Op::Relay { .. }
-        | Op::Migrate { .. }
-        | Op::FillDiscussions { .. }
         | Op::Move { .. }
-        | Op::SealDevices { .. }
-        | Op::CommitDevices { .. }
         | Op::Archive { .. }
         | Op::ArchiveAt { .. }
-        | Op::AccountKey { .. }
         | Op::PublishAccountKeyPackages { .. }
-        | Op::RetireTurns { .. }
-        | Op::IndexSeats { .. }
         | Op::CarryOn
         | Op::Transcribed { .. }
-        | Op::WriteDown { .. }
-        | Op::IndexThreadLinks { .. } => Vec::new(),
+        | Op::WriteDown { .. } => Vec::new(),
     })
 }
 

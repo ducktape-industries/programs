@@ -6,8 +6,8 @@ pub(crate) use conversations_contract::{Held, Moved};
 use mls_groups::{COMMITS, DEVICE_GROUPS, GROUPS, WELCOMES};
 
 use crate::state::{
-    ANSWERED, Body, CLIENTS, EMOJIS, HANDING, HEADS, HOOKS, LISTENERS, LISTENING, MESSAGE_IDS,
-    MLS_BODIES, NOTICES, REACTIONS, REPLIES, ROOM_EPOCHS, ROOTS, SAVED, SAVED_AT, SEALED_BODIES,
+    Body, CLIENTS, EMOJIS, HANDING, HEADS, HOOKS, LISTENERS, LISTENING, MESSAGE_IDS, MLS_BODIES,
+    NOTICES, REACTIONS, REPLIES, ROOM_EPOCHS, ROOTS, SAVED, SAVED_AT, SEALED_BODIES,
     SEALED_READERS, WATCHERS, WATCHING, WRAPS, Wrapping, newest_first, put_message,
 };
 
@@ -186,21 +186,9 @@ fn message(
     }
     let root_key = row.root_key.clone();
     let seq = row.seq;
-    match row.thread {
-        Some(root) => {
-            let thread_key = crate::state::seq_key(&root_key);
-            REPLIES.insert(ctx, &(thread_key, root, seq));
-        }
-        None => {
-            if let Some(last) = row.last_reply_seq {
-                let answered = (
-                    crate::state::seq_key(&root_key),
-                    row.author.clone(),
-                    newest_first(last),
-                );
-                ANSWERED.put(ctx, &answered, &seq);
-            }
-        }
+    if let Some(root) = row.thread {
+        let thread_key = crate::state::seq_key(&root_key);
+        REPLIES.insert(ctx, &(thread_key, root, seq));
     }
     if row.thread.is_none() || in_timeline {
         ROOTS.insert(ctx, &(root_key.clone(), newest_first(seq)));

@@ -81,8 +81,7 @@ when `SetProfile` or `SetAvatar` names another or none, or the account is revoke
 that brought it ends there: whoever put the blob sends the blobs program `Taken` and nothing else
 keeps it. An avatar no one holds is refused; one the account already shows never stops a change of
 its bio. `SetAvatar` leaves the bio as it is and `SetBio` the picture, so whoever changes one sends
-back nothing of the other they read earlier. An upgrade holds the pictures set before identity did this, by itself (`src/upgrade.rs`),
-as `Migrate` does.
+back nothing of the other they read earlier. An upgrade holds the pictures set before identity did this, by itself (`src/upgrade.rs`).
 
 ## Looks
 
@@ -201,15 +200,10 @@ A renamed program is one program under each of its ids (`QueryCtx::same_program`
 role's renames), and it publishes under the id it runs under now. So the one rule that
 matches an entry to a program, `Device::entry_for`, takes the newest entry of that program under
 any of its ids, and every reader goes through it. A publish replaces each such entry: one with
-other keys goes into the removal log and raises `Departed` under its own id (the id device groups
+other keys raises `Departed` under its own id (the id device groups
 are kept under); one with the same keys goes quietly, since nothing stopped acting.
 `DeviceEntry { key, program }` and `DeviceEntries { account, program, page }` answer each record
 with only that entry, so no view compares ids itself.
-
-The removal log numbers, from 1, each record that went with its key (`RemoveKey`, `Revoke`,
-`RevokeMany`; `program` null) and each entry that was replaced or retired (`program` names it).
-`Removals { after, limit }` reads it with its head. Programs whose MLS groups hold leaves
-(chat, files) do not read it: they compare `Departed` counts (Device groups, below).
 
 `Acts { account, key }` answers whether a key acts for an account now, until which height it did, or
 that it never did. A program that settles later what a key signed before (a session's inputs, which
@@ -275,10 +269,6 @@ MLS key and whether the device acts for the account. An account of a linked netw
 group there, so its leaf here is the key its card carries for the protocol the program fills (Accounts
 of linked networks, below), and null while the card carries none. `DeviceGroup`, `DeviceGroupCommits`, `DeviceGroupWelcome`, `DeviceKeyPackages`,
 `DeviceGroupChain` and `SharedSecret` are what the account's devices follow the group by.
-`GroupsWithout { account, device, after, limit }` answers the programs whose device group of the
-account the device holds no live leaf of: a device that approved a new one stays until the new
-device's answer is empty, and one that finds a program in its own answer has nothing to hand over
-there.
 `Departed { account }` is one number a reader compares with the one it saw, and
 `Departures { accounts }` answers it for several accounts in one read: a program that keeps a
 group of several accounts' devices keeps the numbers at the group's commit and refuses to go on

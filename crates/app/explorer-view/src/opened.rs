@@ -189,8 +189,7 @@ impl Explorer {
         if is_held {
             return;
         }
-        let ranged = self.ranged.clone();
-        self.open_block = Some(cx.new(|cx| OpenBlock::open(height, ranged, cx)));
+        self.open_block = Some(cx.new(|cx| OpenBlock::open(height, cx)));
         cx.notify();
     }
 

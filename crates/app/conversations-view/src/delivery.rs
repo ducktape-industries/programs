@@ -13,11 +13,8 @@ use serde::{Deserialize, Serialize};
 use view::methods::{self, ChainTx, Held, HeldEnd, Submitted, TxAsk, TxRef, refusal};
 use view::prelude::*;
 
-#[derive(Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub(crate) enum Stage {
-    #[default]
-    Legacy,
-    #[serde(alias = "Asking")]
     Uploading,
     Replacing,
     Minting,

@@ -15,45 +15,6 @@ pub(crate) fn stopped() -> Op {
     }
 }
 
-fn read_readme() -> ToolCall {
-    let tool = Tool::Read {
-        path: "README.md".into(),
-        offset: None,
-        limit: Some(40),
-        pages: None,
-    };
-    ToolCall { tool, every: None }
-}
-
-pub(crate) fn route() -> Op {
-    Op::Route {
-        want: Want {
-            labels: vec!["host=build-1".into()],
-        },
-        call: read_readme(),
-        delivery: Delivery::Whole,
-        wait: None,
-    }
-}
-
-pub(crate) fn route_carrying() -> Op {
-    Op::RouteCarrying {
-        want: Want {
-            labels: vec!["host=build-1".into()],
-        },
-        call: ToolCall {
-            tool: Tool::Bash {
-                command: "ducktape blob put dist/app.wasm program".into(),
-                background: false,
-            },
-            every: None,
-        },
-        delivery: Delivery::Whole,
-        wait: None,
-        carry: vec![60],
-    }
-}
-
 pub(crate) fn act() -> Op {
     Op::Act {
         id: CALL,
@@ -175,10 +136,6 @@ pub(crate) fn route_asking() -> Op {
         carry: Some(vec![60]),
         reads: Some(vec![61]),
     }
-}
-
-pub(crate) fn migrate() -> Op {
-    Op::Migrate { limit: 100 }
 }
 
 pub(crate) fn reaches() -> Query {

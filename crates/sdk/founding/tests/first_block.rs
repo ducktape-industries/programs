@@ -128,7 +128,7 @@ fn params(offer: &Offer, picked: &[&Offer]) -> Raw {
         "forge.params" => abi::encode(&founding::forge_bounds()),
         "files.params" => abi::encode(&founding::files_roots()),
         "forge-ci.params" => abi::encode(&founding::ci_runner()),
-        "conversations.params" => abi::encode(&founding::conversations_proxies()),
+        "chat.params" | "conversations.params" => abi::encode(&founding::reader_proxies()),
         "crosspond.params" => {
             abi::encode(&founding::anchors::founding(founding::FOUNDING, "").unwrap())
         }
@@ -295,7 +295,6 @@ fn what_an_older_network_sent_by_hand_changes_nothing_on_a_new_one() {
     };
     again(secrets::PROGRAM, abi::encode(&secrets::Op::Register));
     again(quickchat::PROGRAM, abi::encode(&quickchat::Op::Register));
-    again(harness::PROGRAM, abi::encode(&harness::Op::Register));
     again(files::PROGRAM, abi::encode(&files::Op::OpenLanes));
     again(connect::PROGRAM, abi::encode(&connect::Op::OpenLanes));
     again(model::PROGRAM, abi::encode(&model::Op::OpenLanes));

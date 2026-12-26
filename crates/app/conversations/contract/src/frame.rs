@@ -28,8 +28,6 @@ pub const SHOWN: &str = "conversations.shown";
 
 pub const ROWS: &str = "conversations.rows";
 
-pub const NOTES: &str = "conversations.notes";
-
 pub const SEALED_OPEN: &str = "conversations.sealed.open";
 
 pub const POST: &str = "conversations.post";
@@ -50,6 +48,7 @@ pub struct Given {
     pub rows: Option<u64>,
     pub fold: bool,
     pub tag: Option<String>,
+    // the place of a revision older frames asked an embedder's lines by, kept for the fields after it
     pub notes: u64,
     pub inline: bool,
     pub intro: Option<String>,
@@ -123,17 +122,6 @@ impl BorshDeserialize for Given {
 pub struct Landed {
     pub at: Address,
     pub seq: u64,
-}
-
-#[derive(BorshSerialize, BorshDeserialize, Clone, Debug, PartialEq, Eq)]
-pub struct NotesAsk {
-    pub at: Address,
-    pub messages: Vec<String>,
-}
-
-#[derive(BorshSerialize, BorshDeserialize, Clone, Debug, Default, PartialEq, Eq)]
-pub struct Notes {
-    pub notes: Vec<(String, String)>,
 }
 
 /// Where a message's row places what its embedder draws for it.
@@ -593,7 +581,7 @@ mod tests {
         };
         assert_eq!(decode::<SealedOpened>(&encode(&opened)), Some(opened));
         let post = PostAsk {
-            at: at.clone(),
+            at,
             message_id: "m1".into(),
             blocks: vec![Block::paragraph("hi")],
             in_timeline: true,
@@ -601,15 +589,6 @@ mod tests {
         assert_eq!(decode::<PostAsk>(&encode(&post)), Some(post));
         let refused = Posted::Refused("no".into());
         assert_eq!(decode::<Posted>(&encode(&refused)), Some(refused));
-        let notes = NotesAsk {
-            at,
-            messages: vec!["m1".into()],
-        };
-        assert_eq!(decode::<NotesAsk>(&encode(&notes)), Some(notes));
-        let noted = Notes {
-            notes: vec![("m1".into(), "Delivered".into())],
-        };
-        assert_eq!(decode::<Notes>(&encode(&noted)), Some(noted));
     }
 
     #[test]

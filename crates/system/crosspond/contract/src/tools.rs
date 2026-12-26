@@ -44,6 +44,18 @@ fn op(variant: &'static str, description: &'static str, value: Op) -> Tool {
     }
 }
 
+/// An op this build refuses, kept because the letters between linked networks carry the whole of
+/// `Op`, whose layout only ever grows at its end.
+fn refused(variant: &'static str, why: &'static str) -> Tool {
+    Tool {
+        variant,
+        description: "Refused wrong_state.",
+        example: None,
+        reply: "",
+        deprecated: Some(why),
+    }
+}
+
 fn query(variant: &'static str, description: &'static str, value: Query) -> Tool {
     Tool {
         variant,
@@ -372,14 +384,9 @@ impl Described for Ops {
                     }]),
                 },
             ),
-            op(
+            refused(
                 "ServeRows",
-                "Refused wrong_state: an earlier build kept here that each request of a linked network was served, and served no request twice, so one whose bytes were cut on their way was lost. A relay now judges each ask by its own network's rows, as often as it is asked, and lands nothing.",
-                Op::ServeRows {
-                    link: LINK,
-                    fetcher: vec![5; 32],
-                    rows: rows(Vec::new()),
-                },
+                "An earlier build kept here that each request of a linked network was served, and served no request twice, so one whose bytes were cut on their way was lost. A relay now judges each ask by its own network's rows, as often as it is asked, and lands nothing.",
             ),
             op(
                 "CarryOn",
@@ -473,28 +480,9 @@ impl Described for Ops {
                 "Take an open request to fetch, as the halo whose node key signs. Only a halo this network names in Halos.",
                 Op::Claim { request: 1 },
             ),
-            op(
+            refused(
                 "Serve",
-                "Refused wrong_state: an earlier build kept here that a linked network's request was served, and served no request twice, so one whose bytes were cut on their way was lost. A relay now judges each ask by its own network's rows, as often as it is asked, and lands nothing.",
-                Op::Serve {
-                    link: LINK,
-                    fetcher: vec![5; 32],
-                    asking: crate::Asking {
-                        request: 1,
-                        carriage: crate::Carriage {
-                            link: 3,
-                            port: "crosspond/release".into(),
-                            blob: abi::BlobId::Sha256([4; 32]),
-                            len: 1024,
-                            program: "ducktape-industries/release".into(),
-                            told: None,
-                            state: crate::Carrying::Claimed { key: vec![5; 32] },
-                        },
-                        height: 3,
-                        header: Some(header()),
-                        proof: proof(),
-                    },
-                },
+                "An earlier build kept here that a linked network's request was served, and served no request twice, so one whose bytes were cut on their way was lost. A relay now judges each ask by its own network's rows, as often as it is asked, and lands nothing.",
             ),
             op(
                 "Received",
@@ -514,14 +502,9 @@ impl Described for Ops {
                 "Cancel an open or claimed request, or drop one that ended. Only the program that asked.",
                 Op::Cancel { request: 1 },
             ),
-            op(
+            refused(
                 "Said",
-                "Refused wrong_state: an earlier build's relay kept here what it had told a link once its letter was written, whether or not the other end heard it. A protocol role is now told a link until the other end's proven standing reaches the height the role's Spoken row was written at.",
-                Op::Said {
-                    link: LINK,
-                    role: "crosspond/release".into(),
-                    versions: vec![[3; 32]],
-                },
+                "An earlier build's relay kept here what it had told a link once its letter was written, whether or not the other end heard it. A protocol role is now told a link until the other end's proven standing reaches the height the role's Spoken row was written at.",
             ),
             op(
                 "Unspoken",
@@ -580,13 +563,9 @@ impl Described for Ops {
                     proof: proof(),
                 },
             ),
-            op(
+            refused(
                 "Written",
-                "Refused wrong_state: an earlier build's relay kept here that a letter was written. Wrote keeps the letter a halo wrote, and the other end's Closed keeps that it knows a link closed.",
-                Op::Written {
-                    link: LINK,
-                    reported: None,
-                },
+                "An earlier build's relay kept here that a letter was written. Wrote keeps the letter a halo wrote, and the other end's Closed keeps that it knows a link closed.",
             ),
             op(
                 "Letters",

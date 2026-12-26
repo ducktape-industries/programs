@@ -112,7 +112,6 @@ impl Conversation {
         self.asked_full_width = given.full_width;
         self.lays(self.layout.ladder);
         self.tag = given.tag;
-        self.noted.given = given.notes;
         self.offered.given = given.accessories;
         self.named.given = given.rooms;
         self.opened.given = given.seal;

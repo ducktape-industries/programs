@@ -27,13 +27,6 @@ pub(crate) fn offers() -> Query {
     Query::Offers { page: page() }
 }
 
-pub(crate) fn pending() -> Query {
-    Query::Pending {
-        node: NODE.to_vec(),
-        page: page(),
-    }
-}
-
 pub(crate) fn handed() -> Query {
     Query::Handed {
         node: NODE.to_vec(),

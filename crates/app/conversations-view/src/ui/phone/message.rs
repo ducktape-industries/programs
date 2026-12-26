@@ -594,9 +594,8 @@ fn body(
         let line = div().text_type(ladder.caption).text_color(theme.muted);
         line.child(words).into_any_element()
     };
-    let note = chat.note_of(&message.id).map(|note| quiet(note.to_owned()));
     let edited = (message.edited && !message.deleted).then(|| quiet(words::EDITED.to_owned()));
-    let marks = (fold.into_iter().chain(note))
+    let marks = (fold.into_iter())
         .chain(under)
         .chain(edited)
         .map(|mark| (Part::Mark, mark));

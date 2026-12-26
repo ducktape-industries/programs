@@ -116,6 +116,5 @@ reason it was rung with, and the ring's link, which answers it.
 
 Conversations' `Label` asks speech `Label { kind, id }`: a
 ring that rings answers its reason and its link path, and one that ended answers null. speech
-registers that hook with conversations in its init, and `Discuss`, which anyone may send,
-registers it on a network where speech ran before the hook. `Discussable` always answers null:
+registers that hook with conversations in its init, and again as its code is upgraded. `Discussable` always answers null:
 nothing of speech's is a place people post at.

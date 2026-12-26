@@ -294,16 +294,6 @@ fn a_vote_tells_its_asker_the_outcome_once_every_signer_answered() {
 }
 
 #[test]
-fn approve_is_retired_and_sends_nothing() {
-    let chain = chain();
-    let n = ask(&chain, probe(), vec![ORTHORY]);
-    let refused = answer(&chain, ORTHORY, Op::Approve { n }).unwrap_err();
-    assert_eq!(refused.code, code::INVALID_INPUT);
-    assert_eq!(approval(&chain, n).state, State::Open);
-    assert!(answered(&chain, n).is_empty());
-}
-
-#[test]
 fn only_a_signer_still_to_answer_answers_an_open_request() {
     let chain = chain();
     let n = ask(&chain, probe(), vec![ORTHORY, EDDY]);
@@ -505,11 +495,11 @@ fn op_variants_only_append() {
         describe::variants::<Op>(),
         [
             "Ask",
-            "Approve",
+            "-",
             "Decline",
             "Withdraw",
             "Ran",
-            "IndexHistory",
+            "-",
             "Settle",
             "WithdrawChoice",
             "Decided",

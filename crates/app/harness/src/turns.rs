@@ -449,13 +449,9 @@ fn put_constant(
     text: String,
 ) -> Result<BlobId, Error> {
     let aimed = match target {
-        model_wire::Target::Unnamed => vec![0],
         model_wire::Target::Unpinned => vec![1],
         model_wire::Target::Pinned { service, account } => {
             [vec![2], abi::encode(&(service, account))].concat()
-        }
-        model_wire::Target::Preferred { service, account } => {
-            [vec![3], abi::encode(&(service, account))].concat()
         }
     };
     let line = [

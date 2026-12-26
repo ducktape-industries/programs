@@ -373,13 +373,7 @@ fn scheduler_round_trips() {
 #[test]
 fn activity_round_trips() {
     let activity = roots(interface::<activity::Activity>());
-    let migrated = activity.op(&activity::Op::Migrate {
-        height: 9,
-        first: Some((3, "chat".into())),
-        last: None,
-    });
-    assert_eq!(migrated["migrate"]["height"], 9);
-    assert_eq!(migrated["migrate"]["last"], json!(null));
+    assert_eq!(activity.op(&activity::Op::CarryOn), json!("carry_on"));
     activity.query(&activity::Query::Acted {
         account: 3,
         page: first(),
@@ -473,7 +467,6 @@ fn attribution_round_trips() {
 #[test]
 fn harness_round_trips() {
     let harness = roots(interface::<crate::Harness>());
-    harness.op(&crate::Op::RetireRoutes { limit: 64 });
     harness.op(&crate::Op::Streamed {
         thread: 1,
         event: crate::Event {
@@ -503,15 +496,6 @@ fn harness_round_trips() {
     });
     harness.query(&crate::Query::ModelChange { thread: 144 });
     harness.reply(&crate::Reply::ModelChange(None));
-    harness.query(&crate::Query::Activity {
-        tool_limit: None,
-        channel: "general".into(),
-        page: first(),
-    });
-    harness.query(&crate::Query::ActivityTools {
-        conversation: 1,
-        page: first(),
-    });
     harness.query(&crate::Query::Tools);
     harness.query(&crate::Query::Threads {
         agent: 3,

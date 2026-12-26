@@ -1,4 +1,4 @@
-//! The answers each account gave, newest first: listed as each lands, and by IndexHistory for
+//! The answers each account gave, newest first: listed as each lands, and by an upgrade for
 //! the answers given before approvals kept the list.
 use super::*;
 use crate::{Answer, AnsweredRequest, PageResponse};
@@ -24,10 +24,8 @@ fn history(chain: &MockChain, signer: AccountNumber) -> Vec<(u64, u64, Answered)
 }
 
 fn index_history(chain: &MockChain, page: PageRequest) -> Option<Vec<u8>> {
-    let walked = chain
-        .submit(signed(STRANGER), PROGRAM, &Op::IndexHistory { page })
-        .unwrap();
-    abi::decode(&walked).unwrap()
+    let ctx = chain.host(PROGRAM).exec(chain.env(PROGRAM));
+    crate::rules::index_history_page(&ctx, &page).unwrap()
 }
 
 fn egress_vote() -> Target {
@@ -113,7 +111,7 @@ fn a_history_page_resumes_after_its_last_row_and_only_for_its_own_signer() {
 }
 
 #[test]
-fn index_history_lists_the_answers_given_before_the_list_was_kept() {
+fn the_walk_lists_the_answers_given_before_the_list_was_kept() {
     let chain = chain();
     let first = ask(&chain, probe(), vec![ORTHORY]);
     let voted = ask(&chain, egress_vote(), vec![ORTHORY, EDDY]);

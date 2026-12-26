@@ -26,7 +26,7 @@ and the word index by place first).
 - `feed/` — each op's changes as they landed, by seq, with the op's `tag`: what a follower applies.
 - `placed/` — each place's pages, listed in one paged read.
 - `tree/`, `spot/` — which pages an earlier build kept under each page, by position, and each page's
-  position: let go as each is told to the workspace (`RegisterExisting`). No op writes them.
+  position: let go as each is told to the workspace (the walk "pages in the workspace"). No op writes them.
 - `shape/` — block shapes by hash, each written once and shared by every run and version.
 - `run/` — each run by number: its author, the seq and height it opened at, whether it is open,
   and each block's shape before and after it.
@@ -56,10 +56,10 @@ and the word index by place first).
   follower as a conversations follower, and then these rows go.
 - `writer/`, `written-through/`, `writers-pass`: each page with each account that has written it,
   put by every `Edit` and `WriteMarkdown` and with every block author pages notes (an edit's, a
-  closed run's, `IndexHistory`'s), and by `IndexWriters` for the edits a build that kept no writers
+  closed run's, the walk "history by block"'s), and by the walk "writers" for the edits a build that kept no writers
   made; the page seq through which a page's writers are whole, which an edit moves only when it
-  follows on from it, so an edit such a build made leaves the page short until `IndexWriters` reads
-  it; and where `IndexWriters`'s pass stands.
+  follows on from it, so an edit such a build made leaves the page short until that walk reads
+  it; and where the walk's pass stands.
 - `hidden/`: each account that keeps to itself which block of a page it is on (`ShowPlace`).
 - `live/page/<id>/*`: who may say and hear, over the page's live tracks, which block each person
   on it is on (`crates/sdk/program/src/live.rs`), once someone opened it.
@@ -179,7 +179,7 @@ block and every block under it lose their `author/` rows in the same edit and ke
 block opens only once every other run holding it has closed, so a reader of what changed past a
 seq stops at the first run at or below it. Who wrote a
 block and when it last changed are one keyed read, never a walk over the page's runs.
-`IndexHistory` writes the same rows for runs kept before this, from each run's blocks and the seq
+The walk "history by block" writes the same rows for runs kept before this, from each run's blocks and the seq
 of its latest edit.
 
 A version (`Freeze`) keeps every block's shape hash under the next number: one op, so concurrent
@@ -269,7 +269,7 @@ this one.
   `removed` row and its `alone/` row (a removal that takes the page alone) and nothing else. A
   removal from before removals took their page alone also hid each page under it, by the `parent`
   those pages' rows were left with, which no answer names. As the workspace is told where a page
-  sat (`RegisterExisting`, which an upgrade runs), its parent is let go and a page hidden so gets a
+  sat (the walk "pages in the workspace"), its parent is let go and a page hidden so gets a
   `removed` row of its own; until then its parent hides it. The page alone leaves `Placed` and
   `Behind` (the pages the
   workspace files under it stay), `Page` answers null for it, `Edit` and `Freeze` on it are
@@ -280,42 +280,17 @@ this one.
   restore, and nothing is erased: blocks, threads and history still read, by whoever read the page
   as it was removed (a page kept in a Personal Workspace, its owner alone), and the chain keeps
   every write.
-- `IndexHistory { list }` — anyone. Walks every page's runs (`latest/` from its last key, so a
-  page's runs oldest first), `list.limit` a call, and writes each run's `blockrun/` row for each of
-  its blocks with the seq of the run's latest edit and its author's `author/` row unless that one
-  is later; a block's row an edit wrote is left as it is. Answers the cursor for `list.after`,
-  null once the walk is done.
-- `IndexWords { list }` — anyone. Walks `block/` in page and block order, `list.limit` a call,
-  and writes each block's words into `title-word/` or `word/` as its text stands now, so an edit
-  between calls or a second walk leaves the index as the edits would have. It indexes the pages
-  made before the index. Answers the cursor for `list.after`, null once the walk is done.
-- `CarryOn` — anyone: the next page of what an upgrade began (`crates/sdk/moves`); nobody has to send it.
-- `RegisterExisting { list }` — anyone. Walks `page/` in id order, `list.limit` a call, and
-  registers each live page for everyone with the program filling the hierarchy role, each with
-  the pages an earlier build kept under it in `tree/`, in their order (or under the parent its row
-  names, where `tree/` never held it), so a page filed nowhere is filed there and one filed anywhere
-  stays. The same call lets go of what it told (the parent, `tree/`, `spot/`), so a later call never
-  puts back a page someone has taken out since; where no program fills the role nothing is told and
-  all of it stays for a call made once one does. The hierarchy that fills it has to be one that
-  files a page registered before (its `register`, task 1352): **set hierarchy before pages**, since
-  an older one passes the parents over and they are gone. A call also ends with the page that brings
-  it to 50 registrations; the call that
-  reaches the end also sends `RegistersAll`, so the workspace may sweep the entries of pages
-  removed before. Answers the cursor for `list.after`, null once the walk is done.
-- `IndexWriters { limit }` — anyone. A pass over `page/` in id order, `limit` rows a call (each
-  page and each `run/` row read is one; 0 is refused). A page whose `written-through/` row is its
-  seq is passed over; any other has the author of each of its `run/` rows put in `writer/` (every
-  edit is in a run of its author's and no run is removed, while `author/` lets a block's authors
-  go with the block) and its seq written to `written-through/` once they are all read with no edit
-  landing between (an edit between calls starts its read again). pages keeps where the pass stands in `writers-pass`,
-  so no caller marks a page whole early. Answers true once a whole pass found every page whole
-  already, so the pass that writes is followed by one more; a call after that starts a new pass.
-  An upgrade walks it by itself.
-- `RetellKept { list }` — anyone. Walks `page/` in id order, `list.limit` a call, asks the program
-  filling the hierarchy role which of them it keeps, and has conversations read each kept page's
-  access again (`Retell`). conversations keeps the access it read when a discussion opened, so a
-  kept page's discussion first opened while the network ran a pages build that knew no Personal
-  Workspace stays open to anyone until it is retold: an upgrade walks it by itself. Answers the cursor for `list.after`, null once the walk is done.
+- `CarryOn` — anyone: the next page of what an upgrade began (`crates/sdk/moves`); nobody has to send
+  it. What pages walks so is `MOVES` in `src/upgrade.rs`. "pages in the workspace" registers each
+  live page with the program filling the hierarchy role, each with the pages an earlier build kept
+  under it in `tree/`, in their order (or under the parent its row names, where `tree/` never held
+  it), and lets go of what it told in the same run, so a page someone has taken out since is never put
+  back; its last run sends `RegistersAll`, so the workspace may sweep the entries of pages removed
+  before. The hierarchy that fills the role has to be one that files a page registered before (its
+  `register`, task 1352): **set hierarchy before pages**, since an older one passes the parents over
+  and they are gone. "who reads a kept page" has conversations read each kept page's access again
+  (`Retell`), since a kept page's discussion first opened under a pages build that knew no Personal
+  Workspace stays open to anyone until then.
 - `Kept { rest }` — the program filling the hierarchy role alone. The page that `rest` names went
   into or came out of a Personal Workspace: pages retells conversations, which reads the page's
   access again.
@@ -330,17 +305,18 @@ this one.
   refused with whom to ask. Whether the others on a page may see which block
   it is on, on every page; they may until it says otherwise. The account's own view keeps it (it
   says no place while this is off), and it still sees where the others are.
-- `Discuss` — anyone. Registers pages with conversations as a program whose pages are discussed
-  there (its hooks: `Discussable`, `MayPost`, `Label`, `Link`, its part label hook `PartLabel`, its place hook `PlaceOf`,
-  its link place hook `LinkPlace`, and the hand stream while pages holds notes from before; and to the program filling the hierarchy role its keep hooks, `Alone` and `Kept`; its switches: `NotifyParent` on, so a
-  block's comment leaves its bare link as an activity row in the page's conversation, and `Threads` off, so its conversations take no thread reply), as `init` does when pages is founded and `upgraded` as its code is (the keep hooks and the pages it files once the program at the hierarchy role has landed, where both come together); no page op registers. While pages still holds notes from before, it offers conversations its history so the stream can move it. A page's
-  access there: anyone reads and anyone posts on a `Shared` page, a `Home(a)` page asks `MayPost`
-  (only `a`), a page in a Personal Workspace is read by its owner alone and asks `MayPost` (its
-  owner alone), and a removed page is closed. `CreatePage` makes its maker a follower of the page's
-  conversation.
 - `Handed { through }` — conversations alone. Lets go of the rows conversations took from `Held`
   up to `through`, sends each follower it passes as a conversations `Follow`, and has
   conversations read a page's access again once its last note is handed.
+
+No op registers pages with conversations as a program whose pages are discussed there: `init` does
+as pages is founded, and `upgraded` as its code changes (its hooks: `Discussable`, `MayPost`, `Label`, `Link`, its part label hook `PartLabel`, its place hook `PlaceOf`,
+its link place hook `LinkPlace`, and the hand stream while pages holds notes from before; and to the program filling the hierarchy role its keep hooks, `Alone` and `Kept`; its switches: `NotifyParent` on, so a
+block's comment leaves its bare link as an activity row in the page's conversation, and `Threads` off, so its conversations take no thread reply; the keep hooks and the pages it files follow once the program at the hierarchy role has landed, where both come together). While pages still holds notes from before, it offers conversations its history so the stream can move it. A page's
+access there: anyone reads and anyone posts on a `Shared` page, a `Home(a)` page asks `MayPost`
+(only `a`), a page in a Personal Workspace is read by its owner alone and asks `MayPost` (its
+owner alone), and a removed page is closed. `CreatePage` makes its maker a follower of the page's
+conversation.
 
 A version's `Style::Mention` marks are told to whichever program fills the `notifications` role (attribution, where a
 founding seats it; none, and no one is told), at the strength an account's act gives (alert), as
@@ -386,7 +362,7 @@ be shared, so no upgrade files them.
 
 `Alone { rest, account }` is the workspace's question before a page goes in: the account made the
 page and is its one writer, as its `Home` page or by `writer/` for a shared page (false while its
-`written-through/` row is short of its seq, until `IndexWriters` reads the edits in between). Of the hooks
+`written-through/` row is short of its seq, until the walk "writers" reads the edits in between). Of the hooks
 conversations asks, `Discussable`, `MayPost`, `Hearing`, `PartLabel`, `PlaceOf` and, for the page
 itself, `Label` answer conversations and the page's readers: conversations shows a title or a place
 to those readers alone, and answers anyone who may read, post and hear. A block or a version has no

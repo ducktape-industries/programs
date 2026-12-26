@@ -30,14 +30,6 @@ pub struct ActivityTool {
     pub state: CallState,
 }
 
-/// One conversation's `TurnSoFar`, as `WorkingTurns` answers it.
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct WorkingTurn {
-    pub conversation: u64,
-    pub tools: u64,
-    pub latest: String,
-}
-
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct PostedWork {
     pub activity: Activity,
@@ -46,38 +38,11 @@ pub struct PostedWork {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct Working {
-    pub conversation: u64,
-    pub agent: u64,
-    pub place: Place,
-    pub state: ActivityState,
-    pub text: String,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Mark {
     pub conversation: u64,
     pub agent: u64,
     pub place: Place,
     pub state: ActivityState,
-}
-
-impl From<Working> for Mark {
-    fn from(working: Working) -> Mark {
-        let Working {
-            conversation,
-            agent,
-            place,
-            state,
-            text: _,
-        } = working;
-        Mark {
-            conversation,
-            agent,
-            place,
-            state,
-        }
-    }
 }
 
 abi::words! {

@@ -121,8 +121,8 @@ fn a_device_whose_app_replaced_its_keys_enters_its_account_as_chat_opens_with_no
     net.seat::<chat::Chat>(chat::PROGRAM);
     let talk = net.seat::<conversations::Conversations>(conversations::PROGRAM);
     talk.borrow_mut().verifier = Some(Box::new(|_, _, _, _, _| true));
-    net.submit(net.me(), chat::PROGRAM, &chat::Op::Discuss)
-        .unwrap();
+    net.seat::<scheduler::Scheduler>(scheduler::PROGRAM);
+    net.init(chat::PROGRAM, &()).unwrap();
     let before = identity::Op::PublishDeviceEntry {
         kind: identity::DeviceKind::Person,
         program: chat::PROGRAM.into(),

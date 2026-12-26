@@ -41,6 +41,7 @@ activity = { path = "../activity" }
 valset = { path = "../../system/valset" }
 chat = { path = "../chat" }
 # `examples/explorer-live.rs`: the view in the real app over the fake node
+scheduler = { path = "../../system/scheduler" }
 rig = { path = "../../sdk/rig" }
 # the ops a test posts, and the describe functions its host answers with,
 # as the modules in those programs' code would

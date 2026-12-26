@@ -146,7 +146,6 @@ pub fn describe(op: &Op) -> describe::Description {
             )
         }
         Op::Expire { id } => (format!("Expire request {id}"), Vec::new()),
-        Op::RequestInjecting { .. } => ("A retired request with secrets".to_owned(), Vec::new()),
         Op::Rejoin { delivery } => (
             "Wait again on a request".to_owned(),
             vec![field("delivery", Value::text(delivered(delivery)))],
@@ -171,23 +170,6 @@ pub fn describe(op: &Op) -> describe::Description {
             Vec::new(),
         ),
         Op::Unregister { service } => (format!("Unregister service {service}"), Vec::new()),
-        Op::Migrate {
-            height,
-            first,
-            last,
-        } => {
-            let bound = |bound: &Option<u64>, open: &str| {
-                bound.map_or_else(|| Value::text(open), Value::count)
-            };
-            (
-                "Migrate".to_owned(),
-                vec![
-                    field("height", Value::count(*height)),
-                    field("first", bound(first, "the first")),
-                    field("last", bound(last, "the last")),
-                ],
-            )
-        }
     };
     describe::Description { title, fields }
 }

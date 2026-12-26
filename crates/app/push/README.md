@@ -64,15 +64,13 @@ sequence if one was sent: a peer still holds a revoked key until the revocation 
   wake it calls gone removes its registration, or its card, while the row still holds that ciphertext. A relay that
   says the batch can never be taken (400, 421) ends it with no receipt; any other answer fails the op,
   and the sender keeps the batch. Push holds the body as a blob for as long as the relay takes it, one
-  at a time: a batch that failed leaves its own until the next is handed. `Send` is the same with the
-  body in a blob the network holds already, as a sender built before `SendBatch` hands it.
-- `SetSender` and `Register` are refused, and `Route` answers null: an app that knows only them reads
-  no letter of today's, so it finds no route and enrolls nowhere. A route `SetSender` set before is no
-  route any more: the network runs `SetRoute` once, which revokes the key at that route's link if it
-  names another, and until then no notice reaches a phone. A device registered then stays unread,
-  so the sender drops it when it next looks for a phone of that account, and it is woken again once its
-  app enrolls it. The sender's batches count on from the ones it built for that route,
-  because a relay sends no batch of a key whose number it took already.
+  at a time: a batch that failed leaves its own until the next is handed.
+- A route set before relays named a web key (`route`) is no route any more: the network runs `SetRoute`
+  once, which revokes the key at that route's link if it names another, and until then no notice
+  reaches a phone. A device registered under it stays unread, so the sender drops it when it next looks
+  for a phone of that account, and it is woken again once its app enrolls it. The sender's batches count
+  on from the ones it built for that route, because a relay sends no batch of a key whose number it took
+  already.
 
 ## Queries
 

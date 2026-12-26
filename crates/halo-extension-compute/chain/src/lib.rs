@@ -131,9 +131,6 @@ impl Program for Compute {
                     next: found.next,
                 }))
             }
-            Query::Pending { node, page } => {
-                Ok(Reply::Pending(halo_queue::pending(ctx, &node, &page)?))
-            }
             Query::Run { id } => Ok(Reply::Run(state(ctx, id)?)),
             Query::Queued { page } => Ok(Reply::Queued(halo_queue::queued(ctx, &page)?)),
             Query::Terms { node } => Ok(Reply::Terms(halo_queue::terms_on(ctx, &node)?)),
@@ -152,7 +149,6 @@ impl Program for Compute {
 
     fn init(ctx: &ExecCtx, _params: &[u8]) -> Result<(), Error> {
         moves::founded(ctx, crate::upgrade::MOVES);
-        OFFERING_NOTED.begun(ctx);
         Ok(())
     }
 
@@ -223,9 +219,6 @@ impl Awaiting for Compute {
                 }
                 halo_queue::events_saying(&ctx, events, expiring, last_word).await
             }
-            Op::Kept { .. } => Err(invalid(
-                "Kept says no file's mode: a node says how a run ended with KeptFiles",
-            )),
             Op::KeptFiles { id, events, kept } => keep(&ctx, id, events, kept, expiring).await,
             Op::End { id, events, end } => {
                 halo_queue::end_saying(&ctx, id, events, end, last_word).await
@@ -246,12 +239,7 @@ impl Awaiting for Compute {
                 };
                 halo_queue::hear_lost(&ctx, &lost)
             }
-            Op::CarryOn => crate::upgrade::carry_on(&ctx),
-            Op::Migrate { rows, limit } => {
-                let next = migrate::migrate(&ctx, rows, limit).await?;
-                ctx.set_return_data(abi::encode(&next));
-                Ok(())
-            }
+            Op::CarryOn => crate::upgrade::carried_on(&ctx).await,
             Op::AtOnce { node, runs } => {
                 said_at_once(&ctx, &node, runs)?;
                 fill(&ctx, &node).await
@@ -839,11 +827,6 @@ fn state(ctx: &QueryCtx, id: u64) -> Result<Option<State>, Error> {
     if let Some(queued) = halo_queue::waiting(ctx, id)? {
         return Ok(Some(State::Queued(queued)));
     }
-    let timed = halo_queue::row(ctx, id)?.filter(|row| row.expiry != halo_queue::NO_EXPIRY);
-    if let Some(row) = timed {
-        let stopping = false;
-        return Ok(Some(State::Assigned { row, stopping }));
-    }
     let handed = halo_queue::call_of(ctx, id)?;
     Ok(handed.map(|call| State::Handed {
         call,
@@ -879,10 +862,6 @@ async fn cancel(ctx: &Ctx, id: u64) -> Result<(), Error> {
             let run = run_of(&queued.ask)?;
             waiting_line(runs_ahead(&run)).remove(ctx, &(Kind::of(&run).key(), id));
             halo_queue::withdraw_saying(ctx, id, was_cancelled(id), cancelled_word).await
-        }
-        Some(State::Assigned { row, .. }) => {
-            theirs(ctx, id, &row.ask, &row.requester)?;
-            cancelled(ctx, id).await
         }
         Some(State::Handed { call, .. }) => {
             theirs(ctx, id, &call.ask, &call.requester)?;
@@ -1194,7 +1173,6 @@ struct Asking {
 fn asked_by(ctx: &QueryCtx, id: u64) -> Option<Asking> {
     let (program, ask, node) = match state(ctx, id).ok()?? {
         State::Queued(queued) => (queued.requester, queued.ask, None),
-        State::Assigned { row, .. } => (row.requester, row.ask, Some(row.node)),
         State::Handed { call, .. } => (call.requester, call.ask, Some(call.node)),
     };
     let run = run_of(&ask).ok()?;
@@ -1340,10 +1318,6 @@ pub fn describe(op: &Op) -> describe::Description {
             format!("Send {} events of runs", events.len()),
             vec![field("events", Value::count(events.len() as u64))],
         ),
-        Op::Kept { id, .. } => run(
-            format!("Keep how run {id} ended, with no modes (refused)"),
-            *id,
-        ),
         Op::KeptFiles { id, .. } => run(format!("Keep how run {id} ended"), *id),
         Op::End { id, .. } => run(format!("End run {id}'s stream"), *id),
         Op::Expire { id } => run(format!("Expire run {id}"), *id),
@@ -1351,12 +1325,6 @@ pub fn describe(op: &Op) -> describe::Description {
         Op::CarryOn => (
             "Move compute's older rows on by a page".to_owned(),
             Vec::new(),
-        ),
-        Op::Migrate { limit, .. } => (
-            format!(
-                "Recode at most {limit} offers or runs kept in the old shape, drop start reports left or index queued runs"
-            ),
-            vec![field("limit", Value::count(u64::from(*limit)))],
         ),
         Op::AtOnce { node, runs } => (
             match runs {

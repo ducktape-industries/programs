@@ -1,9 +1,6 @@
 //! A working value of each compute op, as `#[tool_op]` names them: what an agent edits rather than
 //! build one from the schema.
-use crate::{
-    Alive, Body, End, Event, Kept, KeptFile, KeptFiles, Migrating, Offer, Op, Outcome, Told, Want,
-    stream,
-};
+use crate::{Alive, Body, End, Event, KeptFile, KeptFiles, Offer, Op, Outcome, Told, Want, stream};
 
 const NODE: [u8; 32] = [0xab; 32];
 const RUN: u64 = 7;
@@ -52,22 +49,6 @@ pub(crate) fn events() -> Op {
     }])
 }
 
-pub(crate) fn kept() -> Op {
-    let kept = Kept {
-        outcome: Outcome::Passed,
-        exit_code: Some(0),
-        line: "exit code 0".into(),
-        tail: String::new(),
-        changes: Vec::new(),
-        outputs: Vec::new(),
-    };
-    Op::Kept {
-        id: RUN,
-        events: 1,
-        kept,
-    }
-}
-
 pub(crate) fn kept_files() -> Op {
     let script = KeptFile {
         path: "/shared/jobs/J-1-x/runs/r1/out/run.sh".into(),
@@ -106,13 +87,6 @@ pub(crate) fn requeue() -> Op {
     Op::Requeue {
         id: RUN,
         why: "this node's halo holds this run no more: the halo restarted while it ran".into(),
-    }
-}
-
-pub(crate) fn migrate() -> Op {
-    Op::Migrate {
-        rows: Migrating::Offers { after: None },
-        limit: 64,
     }
 }
 

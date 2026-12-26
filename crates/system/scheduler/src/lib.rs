@@ -28,29 +28,10 @@ pub fn describe(op: &Op) -> describe::Description {
             format!("Cancel entry {entry}"),
             vec![field("entry", text(*entry))],
         ),
-        Op::Migrate {
-            height,
-            first,
-            last,
-        } => {
-            let bound = |bound: &Option<(u64, EntryId)>, open: &str| match bound {
-                Some((height, entry)) => Value::Text(format!("entry {entry} at {height}")),
-                None => Value::Text(open.into()),
-            };
-            (
-                "Migrate".to_owned(),
-                vec![
-                    field("height", text(*height)),
-                    field("first", bound(first, "the first")),
-                    field("last", bound(last, "the last")),
-                ],
-            )
-        }
         Op::CarryOn => (
             "Move the scheduler's older rows on by a page".to_owned(),
             Vec::new(),
         ),
-        Op::Index { limit } => ("Index".to_owned(), vec![field("limit", text(*limit))]),
         Op::ScheduleAt {
             time,
             target,

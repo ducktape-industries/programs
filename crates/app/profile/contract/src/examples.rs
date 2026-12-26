@@ -4,10 +4,6 @@ use crosspond_contract::Carrying;
 
 use crate::{BlobId, Carried, Delivery, Op, PageRequest, Query, Value};
 
-pub(crate) fn set_owners() -> Op {
-    Op::SetOwners { group: 1 }
-}
-
 pub(crate) fn set() -> Op {
     Op::Set {
         name: "logo".into(),

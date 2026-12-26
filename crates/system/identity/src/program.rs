@@ -5,7 +5,7 @@ use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
 use abi::open::Open;
 use abi::{carrier, kernel};
 
-use crate::devices::{device, devices_of, publish, removals, retire};
+use crate::devices::{device, devices_of, publish, retire};
 use crate::rules::{
     ACCOUNTS, FOUNDER, MANAGED, NAMES, OF_FOREIGN, OF_PROGRAM, STATUSES, account, add_key,
     add_reader_key, answer_party, answers, as_now, create, create_agent, foreign, foreign_named,
@@ -83,7 +83,6 @@ impl Program for Identity {
             } => answer_party(ctx, account, party, answered),
             Op::NarrowTo { account, party } => narrow_to(ctx, account, party),
             Op::SetScript { account, script } => set_script(ctx, account, script),
-            Op::Migrate { .. } => store::Renamed::migrate(),
             Op::SetManager { account, manager } => set_manager(ctx, account, manager),
             Op::SetStatus { account, text } => set_status(ctx, account, text),
             Op::RevokeMany { accounts } => revoke_many(ctx, accounts),
@@ -94,7 +93,6 @@ impl Program for Identity {
                 label,
             } => add_reader_key(ctx, account, scheme, key, label),
             Op::CarryOn => crate::upgrade::carry_on(ctx),
-            Op::Index { .. } => store::Renamed::index(ctx),
             Op::Foreign {
                 link,
                 account,
@@ -326,7 +324,6 @@ impl Program for Identity {
             } => foreign_named(ctx, link, name, after, limit)?,
             Query::Device { key } => Reply::Device(device(ctx, &key)?),
             Query::Devices { account, page } => Reply::Devices(devices_of(ctx, account, &page)?),
-            Query::Removals { after, limit } => removals(ctx, after, limit)?,
             Query::Founder => Reply::Number(FOUNDER.get(ctx)?),
             Query::FirstAccountOf { key } => {
                 Reply::Number(crate::rules::first_account_of(ctx, &key)?)
@@ -414,12 +411,6 @@ impl Program for Identity {
                 program,
                 page,
             } => Reply::Devices(crate::devices::entries_of(ctx, account, &program, &page)?),
-            Query::GroupsWithout {
-                account,
-                device,
-                after,
-                limit,
-            } => crate::groups::groups_without(ctx, account, &device, after, limit)?,
             Query::RecoveryKeys { account, page } => {
                 Reply::RecoveryKeys(crate::recovery::keys(ctx, account, &page)?)
             }

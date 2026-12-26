@@ -68,12 +68,13 @@ fn a_harness_subscribed_to_no_post_hears_a_tag_only_once_it_registers_again() {
         "a Set runs no init, so the subscriptions role hands this harness no post"
     );
     let anyone = key_of(world.agent);
-    chain.submit(signed(&anyone), &id, &Op::Register).unwrap();
+    chain.submit(signed(&anyone), &id, &Op::CarryOn).unwrap();
     let heard = format!("<@{}> and now", world.agent);
     world.post_owing(ADA, "general", "m2", &heard);
     assert_eq!(world.threads().len(), before + 1);
 }
 
+#[allow(deprecated)]
 #[test]
 fn a_harness_drops_the_post_watch_it_kept_from_before_as_it_subscribes() {
     let world = world();

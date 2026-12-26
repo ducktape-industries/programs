@@ -3,7 +3,7 @@
 use super::*;
 use conversations::frame::{
     self as talk, ACCESSORIES, ACCESSORY_ACT, Accessories, AccessoriesAsk, Accessory, AccessoryAct,
-    NOTES, Notes, NotesAsk, Piece, Slot, Tone,
+    Piece, Slot, Tone,
 };
 use view::methods::{FrameAnswer, FrameAnswering};
 
@@ -158,10 +158,6 @@ fn a_linked_rooms_posts_wear_where_they_got_to_in_the_slots_the_frame_places() {
     let (mut cx, _view) = linked();
     let given = super::frame::given(&cx);
     assert!(given.accessories > 0, "the room is linked");
-    assert_eq!(
-        given.accessories, given.notes,
-        "a frame that knows no accessories asks the same revision's notes"
-    );
     let answered = asked(&mut cx, ROOM, 10, 1);
     let delivered = beside("m1", crate::words::SENT_ON_MARK, crate::words::SENT_ON);
     let owed = beside("m2", crate::words::OWED_MARK, crate::words::OWED);
@@ -239,26 +235,6 @@ fn a_room_opened_again_hands_a_revision_it_never_handed() {
     cx.update(&view, |chat, _, cx| chat.open_at("general".into(), 0, cx));
     cx.run_until_parked();
     assert!(revision(&cx) > first);
-}
-
-#[test]
-fn a_frame_that_knows_no_accessories_is_still_answered_its_notes() {
-    let (mut cx, _view) = linked();
-    let notes = talk::encode(&NotesAsk {
-        at: at(None),
-        messages: vec!["m1".into(), "m3".into()],
-    });
-    cx.simulate_frame_ask(ROOM, Some(5), NOTES, notes);
-    cx.run_until_parked();
-    let answers = cx.host().requests::<FrameAnswer>();
-    let found = answers.into_iter().find(|answer| answer.ask == 5);
-    let FrameAnswering { body, .. } = found.expect("chat answers the notes");
-    let lines = deliveries()
-        .into_iter()
-        .filter(|(message, _)| message != "m2")
-        .map(|(message, delivery)| (message, crate::words::delivery(&delivery)))
-        .collect();
-    assert_eq!(talk::decode::<Notes>(&body), Some(Notes { notes: lines }));
 }
 
 fn deliveries_read(cx: &TestAppContext) -> usize {

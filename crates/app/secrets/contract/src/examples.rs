@@ -120,6 +120,10 @@ pub(crate) fn dropped() -> Op {
     }
 }
 
+pub(crate) fn register() -> Op {
+    Op::Register
+}
+
 pub(crate) fn unplaced() -> Op {
     let (owner, name) = github();
     Op::Unplaced {
@@ -214,28 +218,6 @@ pub(crate) fn asks_of() -> Query {
         key: node(),
         page: first_page(),
     }
-}
-
-pub(crate) fn register() -> Op {
-    Op::Register
-}
-
-pub(crate) fn discussable() -> Query {
-    Query::Discussable {
-        kind: "ask".into(),
-        id: "0".into(),
-    }
-}
-
-pub(crate) fn label() -> Query {
-    Query::Label {
-        kind: "ask".into(),
-        id: "0".into(),
-    }
-}
-
-pub(crate) fn index_choices() -> Op {
-    Op::IndexChoices { page: first_page() }
 }
 
 fn numbered() -> ValueRef {

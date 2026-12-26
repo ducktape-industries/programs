@@ -161,13 +161,6 @@ fn usable(chat: &Talk, device: &[u8]) -> Option<Vec<u8>> {
     answered.remove(0).1
 }
 
-fn swept(chat: &Talk) -> (u64, u64) {
-    let Reply::Swept { swept, head } = chat.ask(Query::Swept) else {
-        panic!("Swept answers Swept");
-    };
-    (swept, head)
-}
-
 fn accounts_of(group: &crate::Group) -> Vec<Option<u64>> {
     let leaves = group.leaves.iter();
     leaves
@@ -827,13 +820,10 @@ fn a_room_sealed_before_mls_keeps_its_history_readable_and_takes_a_group() {
 }
 
 #[test]
-fn nothing_is_swept_and_only_a_commit_takes_a_gone_device_out() {
+fn only_a_commit_takes_a_gone_device_out() {
     let (mut chat, registry) = dm();
     let (_ada, bo) = joined(&mut chat, &registry);
     registry.borrow_mut().remove(&bo.key);
-    assert_eq!(swept(&chat), (0, 0));
-    chat.ok(&CY, Op::Sweep { limit: 10 });
-    assert_eq!(swept(&chat), (0, 0));
     assert!(group(&chat, ROOM).unwrap().behind);
 }
 
@@ -868,12 +858,7 @@ fn a_device_that_replaces_its_chat_entry_is_removed_and_added_again_in_one_commi
     let (mut ada, old) = joined(&mut chat, &registry);
     publish(&mut chat, &old, &BO);
     let mut bo = handset(&registry, 2, old.key.clone());
-    registry.borrow_mut().removed.push(::identity::Removed {
-        seq: 1,
-        key: bo.key.clone(),
-        account: 2,
-        program: Some(ROOMS.into()),
-    });
+    registry.borrow_mut().departed.push(2);
     let fresh = publish(&mut chat, &bo, &BO);
     assert_eq!(
         usable(&chat, &bo.key),
@@ -1159,38 +1144,17 @@ fn an_account_yet_to_found_its_group_in_identity_stands_on_the_rows_kept_here_un
         "the kept key stands for the account that has not moved, and none for one with no leaf key"
     );
 
-    let identitys_now = [
-        Op::SealDevices {
-            program: ROOMS.into(),
-            generation: 1,
-        },
-        Op::CommitDevices {
-            program: ROOMS.into(),
-            commit: vec![1],
-            welcome: None,
-            chain: vec![7; 48],
-        },
-        Op::AccountKey {
-            program: ROOMS.into(),
-            generation: 0,
-            epoch: 1,
-            mls_signature_key: key,
-            sealed: vec![9; 88],
-        },
-        Op::PublishAccountKeyPackages {
-            program: ROOMS.into(),
-            key_packages: vec![bytes(&package)],
-            last_resort: None,
-            upload: vec![5; 40],
-        },
-    ];
-    for op in identitys_now {
-        assert_eq!(
-            refusal(chat.from(&ADA, &laptop(1), op)),
-            code::WRONG_STATE,
-            "a device group and its account key are founded and kept in identity"
-        );
-    }
+    let published = Op::PublishAccountKeyPackages {
+        program: ROOMS.into(),
+        key_packages: vec![bytes(&package)],
+        last_resort: None,
+        upload: vec![5; 40],
+    };
+    assert_eq!(
+        refusal(chat.from(&ADA, &laptop(1), published)),
+        code::WRONG_STATE,
+        "an account key is kept in identity"
+    );
 
     let adas_phone = handset(&registry, 1, phone(1));
     registry.borrow_mut().remove(&adas_phone.key);
@@ -1223,7 +1187,7 @@ fn an_account_yet_to_found_its_group_in_identity_stands_on_the_rows_kept_here_un
     let left = group(&chat, ROOM).unwrap();
     assert_eq!((left.epoch, left.behind), (2, false));
 
-    index_seats(&mut chat);
+    index_seats(&chat);
     let kept = |chat: &Talk| {
         let at = (ROOMS.to_owned(), 1);
         crate::state::ACCOUNT_KEYS.get(&chat.reads(), &at).unwrap()
@@ -1453,14 +1417,11 @@ fn old_seats(chat: &Talk, who: &Principal) -> Vec<crate::AccountSeat> {
     seats
 }
 
-fn index_seats(chat: &mut Talk) {
-    let index = Op::IndexSeats { limit: 1 };
-    let done = |chat: &Talk| {
-        crate::seats::INDEXING.get(&chat.reads()).unwrap() == Some(crate::seats::Indexing::Done)
-    };
-    while !done(chat) {
-        chat.from(&CY, &laptop(3), index.clone()).unwrap();
-    }
+fn index_seats(chat: &Talk) {
+    let env = chat.env(Origin::Root, Some(Principal::Root));
+    let ctx = chat.store.exec(env);
+    crate::seats::INDEXING.remove(&ctx);
+    while crate::seats::index_page(&ctx, 1).unwrap() {}
 }
 
 #[test]
@@ -1475,7 +1436,7 @@ fn an_accounts_seats_on_an_earlier_key_are_answered_to_it_alone_until_a_commit_m
     for seat in crate::seats::SEATS.all(&ctx).unwrap() {
         crate::seats::SEATS.remove(&ctx, &seat);
     }
-    index_seats(&mut chat);
+    index_seats(&chat);
 
     let next = account_handset(&registry, 1);
     found_in_identity(&registry, 1, 5, signature_key(&next), &[laptop(1)]);
@@ -1505,24 +1466,6 @@ fn an_accounts_seats_on_an_earlier_key_are_answered_to_it_alone_until_a_commit_m
         None,
         "the key kept before identity goes with the last seat on it"
     );
-}
-
-#[test]
-fn no_device_enters_a_group_from_outside_it() {
-    let (mut chat, registry) = dm();
-    joined(&mut chat, &registry);
-    let enter = Op::Enter {
-        resource: room(ROOM),
-        commit: vec![1],
-    };
-    assert_eq!(
-        refusal(chat.from(&ADA, &tablet(1), enter)),
-        code::WRONG_STATE
-    );
-    let door = Query::Door {
-        resource: room(ROOM),
-    };
-    assert!(matches!(chat.ask(door), Reply::Welcome(None)));
 }
 
 fn restart(generation: u64) -> Op {

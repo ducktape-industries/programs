@@ -578,11 +578,6 @@
               "Op__Expire"
             ],
             [
-              8,
-              "Route",
-              "Op__Route"
-            ],
-            [
               9,
               "Claim",
               "Op__Claim"
@@ -596,11 +591,6 @@
               11,
               "Rejoin",
               "Op__Rejoin"
-            ],
-            [
-              12,
-              "RouteCarrying",
-              "Op__RouteCarrying"
             ],
             [
               13,
@@ -636,11 +626,6 @@
               19,
               "RouteTo",
               "Op__RouteTo"
-            ],
-            [
-              20,
-              "Migrate",
-              "Op__Migrate"
             ],
             [
               21,
@@ -843,21 +828,6 @@
       }
     ],
     [
-      "Op__Migrate",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "limit",
-                "u64"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Op__Reach",
       {
         "struct": {
@@ -889,33 +859,6 @@
               [
                 "delivery",
                 "Delivery"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__Route",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "want",
-                "Want"
-              ],
-              [
-                "call",
-                "ToolCall"
-              ],
-              [
-                "delivery",
-                "Delivery"
-              ],
-              [
-                "wait",
-                "Option<u64>"
               ]
             ]
           }
@@ -955,37 +898,6 @@
               [
                 "reads",
                 "Option<Vec<u8>>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__RouteCarrying",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "want",
-                "Want"
-              ],
-              [
-                "call",
-                "ToolCall"
-              ],
-              [
-                "delivery",
-                "Delivery"
-              ],
-              [
-                "wait",
-                "Option<u64>"
-              ],
-              [
-                "carry",
-                "Vec<u8>"
               ]
             ]
           }
@@ -1668,15 +1580,7 @@
           "fields": {
             "named_fields": [
               [
-                "Route",
-                "Answered"
-              ],
-              [
                 "Rejoin",
-                "Answered"
-              ],
-              [
-                "RouteCarrying",
                 "Answered"
               ],
               [
@@ -1694,10 +1598,6 @@
               [
                 "RouteTo",
                 "Answered"
-              ],
-              [
-                "Migrate",
-                "bool"
               ],
               [
                 "RouteAsking",

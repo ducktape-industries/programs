@@ -22,20 +22,6 @@ mod upgrade;
 pub use program::Valset;
 pub use valset_contract::*;
 
-/// The ask another program makes of valset, at the program genesis bound to
-/// the validators role.
-pub fn role(ctx: &::program::QueryCtx, key: &[u8]) -> Result<Option<Role>, ::program::Error> {
-    let validators = &ctx.env().role(abi::role::VALIDATORS)?.clone();
-    match ctx.query::<Query, Reply>(validators, &Query::Membership { key: key.to_vec() })? {
-        Reply::Membership(membership) => Ok(membership.map(|membership| membership.role)),
-        other => Err(::program::unexpected_reply(
-            validators,
-            "Membership",
-            &other,
-        )),
-    }
-}
-
 /// An op as a person reads it: a title and its fields. The source of the
 /// `ducktape.describe` module this program ships (`make wasm-programs`).
 pub fn describe(op: &Op) -> describe::Description {

@@ -2,9 +2,7 @@
 
 use ::program::{Error, ExecCtx, Program, QueryCtx, hook};
 
-use store::Renamed;
-
-use crate::rules::{NAMES, acted, count_days, days, keep, sent, unkept, used, used_by};
+use crate::rules::{NAMES, acted, days, keep, sent, used, used_by};
 use crate::{Op, PROGRAM, Query, Reply};
 
 pub struct Activity;
@@ -40,10 +38,7 @@ impl Program for Activity {
 
     fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
         match op {
-            Op::Migrate { .. } => Renamed::migrate(),
             Op::CarryOn => crate::upgrade::carry_on(ctx),
-            Op::Index { .. } => Renamed::index(ctx),
-            Op::CountDays { limit } => count_days(ctx, limit),
         }
     }
 
@@ -57,7 +52,6 @@ impl Program for Activity {
 
     fn query(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
         Ok(match query {
-            Query::Frames { .. } => return Err(unkept("every frame")),
             Query::Acted { account, page } => Reply::Frames(acted(ctx, account, &page)?),
             Query::Sent { account, page } => Reply::Sent(sent(ctx, account, &page)?),
             Query::Used { page } => Reply::Used(used(ctx, &page)?),

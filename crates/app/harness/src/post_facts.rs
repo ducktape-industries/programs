@@ -1,5 +1,5 @@
 //! Recorded public diagnostics for successful chat posts, with where each post's conversation is.
-pub(crate) use harness_contract::{PostFacts, PostTurn};
+pub(crate) use harness_contract::{PostDetails, PostFacts, PostTurn};
 use identity_contract::AccountNumber;
 use program::{Error, ExecCtx, QueryCtx};
 use std::collections::BTreeMap;
@@ -30,12 +30,11 @@ pub(crate) fn recorded(
     }
 }
 
-pub(crate) fn read<T>(
+pub(crate) fn read(
     ctx: &QueryCtx,
     messages: Vec<String>,
     page: &PageRequest,
-    project: impl Fn(PostFacts, &(u64, String)) -> Result<T, Error>,
-) -> Result<PageResponse<T>, Error> {
+) -> Result<PageResponse<PostDetails>, Error> {
     let listing = page.listing(ctx, PageRequest::scope_of(&messages))?;
     let selected = listing.slice(&messages)?;
     let mut currents: BTreeMap<AccountNumber, Option<u64>> = BTreeMap::new();
@@ -66,7 +65,8 @@ pub(crate) fn read<T>(
                 topic: TOPICS.get(ctx, &conversation)?,
                 turn,
             };
-            items.push(project(facts, &key)?);
+            let thinking = POST_THINKING.get(ctx, &key)?;
+            items.push(PostDetails { facts, thinking });
         }
     }
     Ok(PageResponse {

@@ -60,9 +60,3 @@ pub(crate) fn register_existing_page(
     }
     Ok(walked.next)
 }
-
-pub(crate) fn register_existing(ctx: &ExecCtx, list: PageRequest) -> Result<(), Error> {
-    let answered = register_existing_page(ctx, list)?;
-    ctx.set_return_data(abi::encode(&answered));
-    Ok(())
-}

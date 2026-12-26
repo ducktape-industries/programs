@@ -1,7 +1,7 @@
 //! What forge tells of each event it makes: CI, the change's conversation, the notifications role
 //! and the subscriptions role (`announced.rs`), and each program whose watch is kept from before,
-//! until it is dropped (DropWatch, Watch with an empty deliver, Unwatch).
-use ::program::{Error, ExecCtx, ProgramId, Reply, invalid, not_found};
+//! until it drops it (DropWatch).
+use ::program::{Error, ExecCtx, Reply, invalid, not_found};
 use gitcore::{Link, Objects};
 
 use crate::objects::ObjectStore;
@@ -10,36 +10,8 @@ use crate::state::OPEN_CHANGES_BY_SOURCE;
 use crate::state::{WATCHERS, load_repo, repo_hash, resolve};
 use crate::{Principal, Revision, Watched};
 
-pub(crate) fn watch(ctx: &ExecCtx, deliver: Vec<u8>) -> Result<(), Error> {
-    let program = ctx.env().sending_program()?;
-    if !deliver.is_empty() {
-        return Err(invalid(
-            "forge takes no new watch: subscribe at the subscriptions role to a repository's, a change's, a ref's or a commit's duck:// path; an empty deliver drops a watch kept from before",
-        ));
-    }
-    WATCHERS.remove(ctx, &program);
-    Ok(())
-}
-
 pub(crate) fn drop_kept(ctx: &ExecCtx) -> Result<(), Error> {
     let program = ctx.env().sending_program()?;
-    WATCHERS.remove(ctx, &program);
-    Ok(())
-}
-
-pub(crate) fn unwatch(ctx: &ExecCtx, program: ProgramId) -> Result<(), Error> {
-    let roster = ctx.env().role(abi::role::PROGRAMS)?.clone();
-    let asked = programs_contract::Query::Program(program.clone());
-    let runs =
-        match ctx.query::<programs_contract::Query, programs_contract::Reply>(&roster, &asked)? {
-            programs_contract::Reply::Program { entry, .. } => entry.is_some(),
-            other => return Err(::program::unexpected_reply(&roster, "Program", &other)),
-        };
-    if runs {
-        return Err(::program::wrong_state(format!(
-            "{program} runs: forge unwatches only a program that no longer runs"
-        )));
-    }
     WATCHERS.remove(ctx, &program);
     Ok(())
 }

@@ -399,11 +399,6 @@ fn a_gone_device_holds_the_folder_from_the_block_it_left_until_a_commit_removes_
     let file = folder.sealed_put(1, ID, Some("00"));
     let held = folder.run(1, &key, write(1, vec![file]));
     assert_eq!(refusal(held), code::WRONG_STATE, "commit first");
-    folder.run(3, &laptop(3), Op::Sweep { limit: 10 }).unwrap();
-    assert!(
-        folder.state().behind.is_some(),
-        "nothing is swept: only a commit clears it"
-    );
     let removed = ada.remove(&[1]);
     folder
         .run(1, &key, commit_folder(removed, None, 9))

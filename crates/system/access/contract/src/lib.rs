@@ -80,19 +80,11 @@ pub enum Op {
         from: String,
         to: String,
     },
-    #[tool_op(ends = at_once, description = "Refused: access follows each program rename as the programs role lands it. A renamed program's lists are found under every id it had, and each program a list names is read as the id it runs under now, so there is nothing to migrate.", example = examples::migrate)]
-    Migrate {
-        height: u64,
-        first: Option<(ProgramId, String)>,
-        last: Option<(ProgramId, String)>,
-    },
-    #[tool_op(ends = at_once, description = "Does nothing and returns true: a program's rename needs no index of the lists that name it. Anyone.", returns = bool, example = examples::index)]
-    Index { limit: u64 },
     #[tool_op(ends = at_once, description = "The validators' vote alone: set who reads a program or view, by its name, as an ownership policy that admits its readers (Admits: its owner and the parties it lists), or clear it with null so anyone reads it. A policy that does not exist admits no one. A node answers a listed name's queries, changes and roster entry only to a reader its policy admits, and blocks, transactions and proofs only to a reader every list admits.", example = examples::set_readers)]
     SetReaders {
         program: ProgramId,
         policy: Option<PolicyId>,
-    },
+    } = 5,
     #[tool_op(
         ends = at_once,
         description = "The next page of what access' rows from earlier builds need. An upgrade starts it and access books each next page itself, so nobody has to send it; sent while a page is booked, it moves one more. Writes nothing once every move is done. Anyone."
@@ -208,8 +200,8 @@ fn op_variants_only_append() {
             "-",
             "Set",
             "Move",
-            "Migrate",
-            "Index",
+            "-",
+            "-",
             "SetReaders",
             "CarryOn",
             "Amend",

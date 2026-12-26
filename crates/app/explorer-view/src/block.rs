@@ -3,30 +3,26 @@ use view::prelude::*;
 
 use crate::BlockRow;
 use crate::chain;
-use crate::load::{Ranged, facts_read};
 
 pub(crate) struct OpenBlock {
     height: u64,
     pub(crate) read: Loadable<Option<BlockRow>>,
-    ranged: Ranged,
 }
 
 impl OpenBlock {
-    pub(crate) fn open(height: u64, ranged: Ranged, cx: &mut Context<Self>) -> Self {
+    pub(crate) fn open(height: u64, cx: &mut Context<Self>) -> Self {
         let mut page = Self {
             height,
             read: Loadable::Idle,
-            ranged,
         };
         page.ask(cx);
         page
     }
 
-    pub(crate) fn holding(block: BlockRow, ranged: Ranged) -> Self {
+    pub(crate) fn holding(block: BlockRow) -> Self {
         Self {
             height: block.height,
             read: Loadable::Ready(Some(block)),
-            ranged,
         }
     }
 
@@ -44,7 +40,7 @@ impl OpenBlock {
             before: Some(height.saturating_add(1)),
             limit: 1,
         };
-        let page = facts_read(cx.host(), self.ranged.clone(), ask);
+        let page = cx.host().ask::<ChainFacts>(ask);
         let found = async move {
             let blocks = page.await?.blocks;
             let found = blocks.into_iter().find(|facts| facts.height == height);

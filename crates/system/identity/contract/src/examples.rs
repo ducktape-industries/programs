@@ -368,14 +368,6 @@ pub(crate) fn managed() -> Query {
     }
 }
 
-pub(crate) fn migrate() -> Op {
-    Op::Migrate {
-        height: 300_000,
-        first: None,
-        last: None,
-    }
-}
-
 pub(crate) fn set_manager() -> Op {
     Op::SetManager {
         account: 40,
@@ -428,10 +420,6 @@ pub(crate) fn reader_keys() -> Query {
             limit: None,
         },
     }
-}
-
-pub(crate) fn index() -> Op {
-    Op::Index { limit: 500 }
 }
 
 pub(crate) fn foreign() -> Op {
@@ -564,13 +552,6 @@ pub(crate) fn device_entries() -> Query {
         account: 21,
         program: "ducktape-industries/chat".into(),
         page: PageRequest::first(20),
-    }
-}
-
-pub(crate) fn removals() -> Query {
-    Query::Removals {
-        after: 0,
-        limit: 20,
     }
 }
 
@@ -739,15 +720,6 @@ pub(crate) fn departed() -> Query {
 pub(crate) fn departures() -> Query {
     Query::Departures {
         accounts: vec![21, 15],
-    }
-}
-
-pub(crate) fn groups_without() -> Query {
-    Query::GroupsWithout {
-        account: 21,
-        device: key(),
-        after: None,
-        limit: 20,
     }
 }
 

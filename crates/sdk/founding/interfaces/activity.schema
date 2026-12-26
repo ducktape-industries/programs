@@ -8,17 +8,6 @@
       }
     ],
     [
-      "(u64, String)",
-      {
-        "tuple": {
-          "elements": [
-            "u64",
-            "String"
-          ]
-        }
-      }
-    ],
-    [
       "Day",
       {
         "struct": {
@@ -163,21 +152,6 @@
           "tag_width": 1,
           "variants": [
             [
-              0,
-              "Migrate",
-              "Op__Migrate"
-            ],
-            [
-              1,
-              "Index",
-              "Op__Index"
-            ],
-            [
-              2,
-              "CountDays",
-              "Op__CountDays"
-            ],
-            [
               3,
               "CarryOn",
               "Op__CarryOn"
@@ -191,59 +165,6 @@
       {
         "struct": {
           "fields": "empty"
-        }
-      }
-    ],
-    [
-      "Op__CountDays",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "limit",
-                "u64"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__Index",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "limit",
-                "u64"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__Migrate",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "height",
-                "u64"
-              ],
-              [
-                "first",
-                "Option<(u64, String)>"
-              ],
-              [
-                "last",
-                "Option<(u64, String)>"
-              ]
-            ]
-          }
         }
       }
     ],
@@ -270,26 +191,6 @@
             "start": 0
           },
           "length_width": 4
-        }
-      }
-    ],
-    [
-      "Option<(u64, String)>",
-      {
-        "enum": {
-          "tag_width": 1,
-          "variants": [
-            [
-              0,
-              "None",
-              "()"
-            ],
-            [
-              1,
-              "Some",
-              "(u64, String)"
-            ]
-          ]
         }
       }
     ],
@@ -488,11 +389,6 @@
               "Query__Used"
             ],
             [
-              3,
-              "Frames",
-              "Query__Frames"
-            ],
-            [
               4,
               "Days",
               "Query__Days"
@@ -540,21 +436,6 @@
                 "account",
                 "u64"
               ],
-              [
-                "page",
-                "PageRequest"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Query__Frames",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
               [
                 "page",
                 "PageRequest"
@@ -713,16 +594,7 @@
       {
         "struct": {
           "fields": {
-            "named_fields": [
-              [
-                "Index",
-                "bool"
-              ],
-              [
-                "CountDays",
-                "bool"
-              ]
-            ]
+            "named_fields": []
           }
         }
       }

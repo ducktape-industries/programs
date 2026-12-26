@@ -275,7 +275,6 @@ impl Program for Model {
     Status(ctx, request) => status::page(ctx, &request.page),
     Node(ctx, request) => on_node(ctx, &request.node, &request.page),
     Sealed(ctx, request) => sealed(ctx, &request.node, &request.page),
-    Pending(ctx, request) => halo_queue::pending(ctx, &request.node, &request.page),
     Ready(ctx, request) => {
         let pool = destinations(ctx, &request.provider, Purpose::Route, None)?;
         Ok(pool.routable())
@@ -293,11 +292,9 @@ impl Program for Model {
         )?;
         Ok(pool.availability(ctx.env().height))
     },
-    Delivering(ctx, request) => halo_queue::delivering(ctx, &request.requester, &request.delivery),
     DeliveringCalls(ctx, request) => {
         halo_queue::open_calls(ctx, &request.requester, &request.delivery, &request.page)
     },
-    Call(ctx, request) => halo_queue::row(ctx, request.id),
     Usage(ctx, request) => usage_of(ctx, &request.page),
     Limits(ctx, request) => limits_of(ctx, &request.page),
     Unreached(ctx, request) => unreached_of(ctx, &request.page),
@@ -323,9 +320,6 @@ impl Program for Model {
 
 impl Awaiting for Model {
     async fn execute(ctx: Ctx, op: Op) -> Result<(), Error> {
-        for id in calls_named(&op) {
-            halo_queue::untimed(&ctx, id).await?;
-        }
         match op {
             Op::Add {
                 node,
@@ -372,20 +366,6 @@ impl Awaiting for Model {
                 remove(&ctx, (provider.clone(), name))?;
                 unroutable(&ctx, &provider).await
             }
-            Op::Account {
-                provider,
-                name,
-                state,
-            } => {
-                let key = (provider, name);
-                became(
-                    &ctx,
-                    registered(&key, None),
-                    state,
-                    CredentialCheck::Unnumbered,
-                )?;
-                unroutable(&ctx, &key.0).await
-            }
             Op::Checked(reports) => {
                 let providers = (reports.iter())
                     .map(|(account, _)| account.provider.clone())
@@ -416,49 +396,8 @@ impl Awaiting for Model {
                 readings::measured(&ctx, readings)?;
                 unroutable_each(&ctx, providers).await
             }
-            Op::Answer { id, .. }
-            | Op::End { id, .. }
-            | Op::Limited { id, .. }
-            | Op::Refused { id, .. }
-                if attempts::numbered(&ctx, id)? || halo_queue::left(&ctx, id)? =>
-            {
-                Ok(())
-            }
-            Op::Answer {
-                id,
-                answer: Answer::Lost(_),
-            }
-            | Op::End {
-                id,
-                end: End::Lost(_),
-                ..
-            } if !halo_queue::delivered(&ctx, id)? => returned_undelivered(&ctx, id).await,
-            Op::Answer { id, answer } => {
-                halo_queue::answer(&ctx, id, answer).await?;
-                REQUIREMENTS.remove(&ctx, &id);
-                Ok(())
-            }
-            Op::Events(events) => match still_its(&ctx, events)? {
-                Some(events) => halo_queue::events(&ctx, events, |id| Op::Expire { id }).await,
-                None => Ok(()),
-            },
-            Op::End { id, events, end } => {
-                halo_queue::end(&ctx, id, events, end).await?;
-                if halo_queue::call_of(&ctx, id)?.is_none() {
-                    REQUIREMENTS.remove(&ctx, &id);
-                }
-                Ok(())
-            }
-            Op::Limited { id, .. } => limited(&ctx, id, this_nodes_call(&ctx, id)?).await,
-            Op::Expire { .. } => Ok(()),
-            Op::Refused { id, why } => refused(&ctx, id, this_nodes_call(&ctx, id)?, why).await,
-            Op::Serving => Err(invalid(
-                "Serving is retired: model passes no node over, so no node serves again",
-            )),
             Op::CarryOn => crate::upgrade::carry_on(&ctx),
-            Op::Migrate { limit } => migrate(&ctx, limit),
             Op::AskUsage => readings::request_all(&ctx),
-            Op::Usage(read) => usage_heard(&ctx, read).await,
             Op::Withdraw { delivery } => withdrawn(&ctx, delivery).await,
             Op::Rejoin { delivery } => halo_queue::rejoin(&ctx, &delivery).map(drop),
             Op::Lost { node, limit } => lost(&ctx, node, limit).await,
@@ -472,12 +411,7 @@ impl Awaiting for Model {
             Op::Opener { node, key, sealed } => opener(&ctx, node, key, sealed),
             Op::Order { provider, name, at } => reorder(&ctx, (provider, name), at),
             Op::Ahead { provider, name, of } => ahead(&ctx, (provider, name), &of),
-            Op::SetOwners { .. } => Err(Error::new(
-                ::program::code::UNSUPPORTED,
-                "model refuses SetOwners: the validators' vote names the group that owns the network with ownership's NameOwners",
-            )),
             Op::Unroutable { provider } => unroutable(&ctx, &provider).await,
-            Op::Renews { .. } => Ok(()),
             Op::Holds {
                 account,
                 ends,
@@ -569,29 +503,6 @@ fn opener(ctx: &ExecCtx, node: Vec<u8>, key: [u8; 32], sealed: Vec<u8>) -> Resul
     }
     OPENERS.put(ctx, &node, &SealedOpener { key, sealed });
     Ok(())
-}
-
-fn calls_named(op: &Op) -> Vec<u64> {
-    match op {
-        Op::Answer { id, .. }
-        | Op::End { id, .. }
-        | Op::Limited { id, .. }
-        | Op::Refused { id, .. }
-        | Op::Expire { id } => vec![*id],
-        Op::Events(events) => events.iter().map(|event| event.id).collect(),
-        _ => Vec::new(),
-    }
-}
-
-fn still_its(ctx: &ExecCtx, events: Vec<Event>) -> Result<Option<Vec<Event>>, Error> {
-    let sent = events.len();
-    let mut kept = Vec::with_capacity(sent);
-    for event in events {
-        if !attempts::numbered(ctx, event.id)? && !halo_queue::left(ctx, event.id)? {
-            kept.push(event);
-        }
-    }
-    Ok((sent == 0 || !kept.is_empty()).then_some(kept))
 }
 
 fn open_lanes(ctx: &ExecCtx) -> Result<(), Error> {
@@ -879,22 +790,12 @@ fn one_page<T>(entries: &[T]) -> Result<(), Error> {
 fn checked_accounts(ctx: &ExecCtx, reports: Vec<(Registered, State)>) -> Result<(), Error> {
     one_page(&reports)?;
     for (account, state) in reports {
-        became(ctx, account, state, CredentialCheck::Matched)?;
+        became(ctx, account, state)?;
     }
     Ok(())
 }
 
-enum CredentialCheck {
-    Matched,
-    Unnumbered,
-}
-
-fn became(
-    ctx: &ExecCtx,
-    account: Registered,
-    state: State,
-    check: CredentialCheck,
-) -> Result<(), Error> {
+fn became(ctx: &ExecCtx, account: Registered, state: State) -> Result<(), Error> {
     let key = account.key();
     if number(ctx, &key)? != account.number {
         return Ok(());
@@ -911,18 +812,16 @@ fn became(
     let said_by_the_node = matches!(state, State::Ready | State::Failed(_));
     if !said_by_the_node {
         return Err(invalid(
-            "a node says an account ready or failed; one its provider refuses lapses by Refused, which hands its call on",
+            "a node says an account ready or failed; one its provider refuses lapses by the Refused of its attempt's Report, which hands the call on",
         ));
     }
     let accepts = matches!(kept.state, State::Waiting | State::Ready);
     if !accepts {
         return Ok(());
     }
-    match check {
-        CredentialCheck::Unnumbered if VERIFIED.has(ctx, &key) => return Ok(()),
-        CredentialCheck::Unnumbered => (),
-        CredentialCheck::Matched if state == State::Ready => VERIFIED.insert(ctx, &key),
-        CredentialCheck::Matched => VERIFIED.remove(ctx, &key),
+    match state {
+        State::Ready => VERIFIED.insert(ctx, &key),
+        _ => VERIFIED.remove(ctx, &key),
     }
     SEALED.remove(ctx, &key);
     WAITING.remove(ctx, &(kept.node.clone(), key.clone()));
@@ -958,65 +857,6 @@ pub(crate) fn accounts_moved(
         }
     }
     Ok(batch.next)
-}
-
-fn migrate(ctx: &ExecCtx, limit: u64) -> Result<(), Error> {
-    let page = PageRequest {
-        after: None,
-        limit: Some(limit.clamp(1, u64::from(MAX_PAGE))),
-    };
-    let before = BEFORE.range(ctx, &page)?.items;
-    let moved = before.len() as u64;
-    for (old, kept) in before {
-        moved_into_the_pool(ctx, old, kept)?;
-    }
-    let room = u64::from(MAX_PAGE).saturating_sub(moved);
-    let left = PageRequest {
-        after: None,
-        limit: Some(room),
-    };
-    let switches = match room {
-        0 => Vec::new(),
-        _ => MEMBERS.range(ctx, &left)?.items,
-    };
-    let cleared = switches.len() as u64;
-    for node in switches {
-        MEMBERS.remove(ctx, &node);
-    }
-    let room_for_last_picks = room.saturating_sub(cleared);
-    let last_picks = match room_for_last_picks {
-        0 => Vec::new(),
-        _ => {
-            let last_picks_page = PageRequest {
-                after: None,
-                limit: Some(room_for_last_picks),
-            };
-            USED.range(ctx, &last_picks_page)?.items
-        }
-    };
-    let let_go = last_picks.len() as u64;
-    for (key, _) in last_picks {
-        USED.remove(ctx, &key);
-    }
-    let room_for_passed_over = room_for_last_picks.saturating_sub(let_go);
-    let passed_over = match room_for_passed_over {
-        0 => Vec::new(),
-        _ => {
-            let passed_over_page = PageRequest {
-                after: None,
-                limit: Some(room_for_passed_over),
-            };
-            UNHEARD.range(ctx, &passed_over_page)?.items
-        }
-    };
-    let forgotten = passed_over.len() as u64;
-    for node in passed_over {
-        UNHEARD.remove(ctx, &node);
-    }
-    if moved + cleared + let_go + forgotten == 0 {
-        return Err(not_found("no account is left to move into the pool"));
-    }
-    Ok(())
 }
 
 fn moved_into_the_pool(ctx: &ExecCtx, old: Key, before: Before) -> Result<(), Error> {
@@ -1358,13 +1198,7 @@ async fn requested(
         head,
         body,
     };
-    let queued = halo_queue::Queue {
-        ask: abi::encode(&ask),
-        delivery,
-        wait: None,
-        unclaimed: None,
-    };
-    let id = halo_queue::queue(ctx, queued, |id| Op::Expire { id }).await?;
+    let id = halo_queue::queue_untimed(ctx, abi::encode(&ask), delivery).await?;
     if let Some(capability) = need {
         REQUIREMENTS.put(ctx, &id, &capability);
     }
@@ -1579,12 +1413,6 @@ async fn failed<K: KeyCodec>(
     Ok(count)
 }
 
-async fn usage_heard(ctx: &Ctx, read: Vec<Used>) -> Result<(), Error> {
-    let providers = read.iter().map(|used| used.provider.clone()).collect();
-    heard_usage(ctx, read)?;
-    unroutable_each(ctx, providers).await
-}
-
 async fn unroutable_each(ctx: &Ctx, mut providers: Vec<String>) -> Result<(), Error> {
     providers.sort();
     providers.dedup();
@@ -1614,36 +1442,6 @@ fn count(ctx: &ExecCtx, key: &Key, change: impl FnOnce(&mut Counts)) -> Result<(
     let mut counts = COUNTS.get(ctx, key)?.unwrap_or_default();
     change(&mut counts);
     COUNTS.put(ctx, key, &counts);
-    Ok(())
-}
-
-fn heard_usage(ctx: &ExecCtx, read: Vec<Used>) -> Result<(), Error> {
-    let node = ctx.env().signer()?;
-    if halo_queue::placed_on(ctx, &node)?.is_none() {
-        return Err(unauthorized(
-            "a node model is placed on gives the usage of the accounts it holds",
-        ));
-    }
-    for used in read {
-        let key = (used.provider, used.name);
-        let on_this_node = ACCOUNTS
-            .get(ctx, &key)?
-            .is_some_and(|kept| kept.node == node);
-        if on_this_node && number(ctx, &key)?.is_none() && !VERIFIED.has(ctx, &key) {
-            let newer = USAGE.get(ctx, &key)?.is_some_and(|last| last.at > used.at);
-            if newer {
-                continue;
-            }
-            let last = LastRead {
-                reading: used.reading,
-                at: used.at,
-            };
-            let mut window = Window::of(ctx, &key)?;
-            window.read(&last, ctx.env().height, ctx.env().time);
-            WINDOWS.put(ctx, &key, &window);
-            USAGE.put(ctx, &key, &last);
-        }
-    }
     Ok(())
 }
 
@@ -1939,10 +1737,6 @@ pub fn describe(op: &Op) -> describe::Description {
             format!("Report {} credential checks", reports.len()),
             Vec::new(),
         ),
-        Op::Account { provider, name, .. } => (
-            format!("Say what became of {provider} account {name}"),
-            Vec::new(),
-        ),
         Op::Report { attempt, .. } => call(
             format!("Report attempt {} of call {}", attempt.turn, attempt.call),
             attempt.call,
@@ -1955,22 +1749,8 @@ pub fn describe(op: &Op) -> describe::Description {
             format!("Ask {provider}"),
             vec![field("parts", Value::count(body.len() as u64))],
         ),
-        Op::Answer { id, .. } => call(format!("Answer call {id}"), *id),
-        Op::Events(events) => (
-            format!("Send {} events of calls", events.len()),
-            vec![field("events", Value::count(events.len() as u64))],
-        ),
-        Op::End { id, .. } => call(format!("End call {id}'s stream"), *id),
-        Op::Limited { id, .. } => call(format!("Say call {id}'s account is limited"), *id),
-        Op::Expire { id } => call(format!("Take call {id}'s expiry off"), *id),
-        Op::Refused { id, .. } => call(format!("Say call {id}'s account was refused"), *id),
-        Op::Serving => ("Retired: say this node serves again".to_owned(), Vec::new()),
         Op::CarryOn => (
             "Move model's older rows on by a page".to_owned(),
-            Vec::new(),
-        ),
-        Op::Migrate { limit } => (
-            format!("Move up to {limit} accounts into the one pool"),
             Vec::new(),
         ),
         Op::Withdraw { .. } => (
@@ -1989,10 +1769,6 @@ pub fn describe(op: &Op) -> describe::Description {
             "Ask the nodes to read each account's usage".to_owned(),
             Vec::new(),
         ),
-        Op::Usage(read) => (
-            format!("Say what {} accounts have used", read.len()),
-            vec![field("accounts", Value::count(read.len() as u64))],
-        ),
         Op::Opener { node, .. } => (
             format!("Give node {} the opener key", abi::hex(node)),
             Vec::new(),
@@ -2005,12 +1781,10 @@ pub fn describe(op: &Op) -> describe::Description {
             format!("Ask {provider} account {name} before {of}"),
             Vec::new(),
         ),
-        Op::SetOwners { group } => (format!("Name group {group} the owners"), Vec::new()),
         Op::Rejoin { .. } => (
             "Wait again on the call delivered as named".to_owned(),
             Vec::new(),
         ),
-        Op::Renews { .. } => ("Retired: say when a login renews".to_owned(), Vec::new()),
         Op::Holds { account, .. } => (
             format!("Say which access login {} holds", account.name),
             Vec::new(),

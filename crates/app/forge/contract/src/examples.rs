@@ -201,13 +201,6 @@ pub fn retarget() -> Op {
     }
 }
 
-pub fn tell_reviews() -> Op {
-    Op::TellReviews {
-        after: None,
-        limit: 128,
-    }
-}
-
 pub fn prune() -> Op {
     Op::Prune {
         repo: repo(),
@@ -233,10 +226,6 @@ pub fn protect() -> Op {
     }
 }
 
-pub fn watch() -> Op {
-    Op::Watch { deliver: vec![] }
-}
-
 pub fn status() -> Op {
     Op::Status {
         repo: repo(),
@@ -244,36 +233,6 @@ pub fn status() -> Op {
         context: "gates.toml#tests".into(),
         state: CheckState::Passed,
         url: None,
-    }
-}
-
-pub(crate) fn set_train() -> Op {
-    let train = Train {
-        length: 4,
-        tip: vec!["gates.toml#tests".into()],
-    };
-    Op::SetTrain {
-        repo: repo(),
-        branch: main(),
-        train: Some(train),
-    }
-}
-
-pub fn adopt() -> Op {
-    Op::AdoptOwners {
-        kind: "forge.change".into(),
-        after: None,
-        limit: 100,
-    }
-}
-
-pub fn discuss() -> Op {
-    Op::Discuss
-}
-
-pub fn unwatch() -> Op {
-    Op::Unwatch {
-        program: "ducktape-industries/chat".into(),
     }
 }
 
@@ -298,14 +257,6 @@ pub fn conversation() -> Query {
     }
 }
 
-pub fn migrate() -> Op {
-    Op::Migrate {
-        height: 300_000,
-        first: Some("ducktape-industries/forge-ci".into()),
-        last: None,
-    }
-}
-
 pub(crate) fn review_query() -> Query {
     Query::Review {
         repo: "project".into(),
@@ -322,14 +273,6 @@ pub fn unreached() -> Op {
             oids: vec![vec![0; 20]],
             unstaged: Vec::new(),
         },
-    }
-}
-
-pub fn collection() -> Query {
-    Query::Collection {
-        list: Some(BlobId::Sha256([7; 32])),
-        from: 0,
-        limit: 2000,
     }
 }
 
@@ -723,10 +666,6 @@ pub(crate) fn link() -> Query {
     }
 }
 
-pub(crate) fn index_repos() -> Op {
-    Op::IndexRepos { limit: 50 }
-}
-
 pub(crate) fn transferred() -> Op {
     let key = crate::tables::CUSTODY.key(&repo());
     Op::Transferred {
@@ -853,4 +792,12 @@ pub(crate) fn link_ends() -> Query {
         paths: vec![vec!["programs".into(), "change".into(), "7".into()]],
         page: page(),
     })
+}
+
+pub fn adopt() -> Op {
+    Op::AdoptOwners {
+        kind: "forge.change".into(),
+        after: None,
+        limit: 100,
+    }
 }

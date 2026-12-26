@@ -46,7 +46,6 @@ pub(crate) fn open_lanes(ctx: &ExecCtx) -> Result<(), Error> {
 
 pub(crate) fn init(ctx: &ExecCtx, params: &[u8]) -> Result<(), Error> {
     open_lanes(ctx)?;
-    OPEN_NOTED.begun(ctx);
     match ctx.env().height {
         0 => found(ctx, params),
         _ => published(ctx, params),

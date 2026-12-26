@@ -50,9 +50,7 @@ impl Program for Scheduler {
                 payload,
             } => schedule(ctx, height, target, payload).map(drop),
             Op::Cancel { entry: id } => cancel(ctx, id),
-            Op::Migrate { .. } => store::Renamed::migrate(),
             Op::CarryOn => crate::upgrade::carry_on(ctx),
-            Op::Index { .. } => store::Renamed::index(ctx),
             Op::ScheduleAt {
                 time,
                 target,

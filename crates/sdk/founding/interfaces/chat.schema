@@ -2604,11 +2604,6 @@
               "Op__Link"
             ],
             [
-              34,
-              "FromPeer",
-              "Op__FromPeer"
-            ],
-            [
               47,
               "CreateForeignDm",
               "Op__CreateForeignDm"
@@ -2624,16 +2619,6 @@
               "Op__CreateChannelInviting"
             ],
             [
-              59,
-              "JoinEveryone",
-              "Op__JoinEveryone"
-            ],
-            [
-              61,
-              "UnjoinRevoked",
-              "Op__UnjoinRevoked"
-            ],
-            [
               63,
               "Delivered",
               "Op__Delivered"
@@ -2647,11 +2632,6 @@
               73,
               "Told",
               "Op__Told"
-            ],
-            [
-              74,
-              "Discuss",
-              "Op__Discuss"
             ],
             [
               75,
@@ -2674,19 +2654,9 @@
               "Op__SeatsDelivered"
             ],
             [
-              79,
-              "RegisterExisting",
-              "Op__RegisterExisting"
-            ],
-            [
               80,
               "Fetched",
               "Op__Fetched"
-            ],
-            [
-              81,
-              "NoteOpened",
-              "Op__NoteOpened"
             ],
             [
               82,
@@ -2947,14 +2917,6 @@
       }
     ],
     [
-      "Op__Discuss",
-      {
-        "struct": {
-          "fields": "empty"
-        }
-      }
-    ],
-    [
       "Op__Fetched",
       {
         "struct": {
@@ -2975,25 +2937,6 @@
               [
                 "state",
                 "Carrying"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__FromPeer",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "channel_id",
-                "String"
-              ],
-              [
-                "write",
-                "PeerWrite"
               ]
             ]
           }
@@ -3028,21 +2971,6 @@
               [
                 "joined",
                 "bool"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__JoinEveryone",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "limit",
-                "u64"
               ]
             ]
           }
@@ -3104,21 +3032,6 @@
       }
     ],
     [
-      "Op__NoteOpened",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "limit",
-                "u64"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Op__OpenPond",
       {
         "struct": {
@@ -3146,21 +3059,6 @@
               [
                 "link",
                 "u64"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__RegisterExisting",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "list",
-                "PageRequest"
               ]
             ]
           }
@@ -3379,29 +3277,6 @@
               [
                 "event",
                 "KeyEvent"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__UnjoinRevoked",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "since",
-                "u64"
-              ],
-              [
-                "until",
-                "u64"
-              ],
-              [
-                "limit",
-                "u64"
               ]
             ]
           }
@@ -3715,26 +3590,6 @@
               1,
               "Some",
               "Peer"
-            ]
-          ]
-        }
-      }
-    ],
-    [
-      "Option<PeerMessage>",
-      {
-        "enum": {
-          "tag_width": 1,
-          "variants": [
-            [
-              0,
-              "None",
-              "()"
-            ],
-            [
-              1,
-              "Some",
-              "PeerMessage"
             ]
           ]
         }
@@ -4143,220 +3998,6 @@
           "fields": {
             "unnamed_fields": [
               "Refusal"
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "PeerMessage",
-      {
-        "enum": {
-          "tag_width": 1,
-          "variants": [
-            [
-              0,
-              "Here",
-              "PeerMessage__Here"
-            ],
-            [
-              1,
-              "There",
-              "PeerMessage__There"
-            ]
-          ]
-        }
-      }
-    ],
-    [
-      "PeerMessage__Here",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "String"
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "PeerMessage__There",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "String"
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "PeerWrite",
-      {
-        "enum": {
-          "tag_width": 1,
-          "variants": [
-            [
-              0,
-              "Post",
-              "PeerWrite__Post"
-            ],
-            [
-              1,
-              "Notify",
-              "PeerWrite__Notify"
-            ],
-            [
-              2,
-              "Edit",
-              "PeerWrite__Edit"
-            ],
-            [
-              3,
-              "Delete",
-              "PeerWrite__Delete"
-            ],
-            [
-              4,
-              "React",
-              "PeerWrite__React"
-            ],
-            [
-              5,
-              "Seats",
-              "PeerWrite__Seats"
-            ]
-          ]
-        }
-      }
-    ],
-    [
-      "PeerWrite__Delete",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "message",
-                "PeerMessage"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "PeerWrite__Edit",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "message",
-                "PeerMessage"
-              ],
-              [
-                "blocks",
-                "Vec<Block>"
-              ],
-              [
-                "base_rev",
-                "Option<u32>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "PeerWrite__Notify",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "message_id",
-                "String"
-              ],
-              [
-                "thread",
-                "Option<PeerMessage>"
-              ],
-              [
-                "notice",
-                "Notice"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "PeerWrite__Post",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "message_id",
-                "String"
-              ],
-              [
-                "blocks",
-                "Vec<Block>"
-              ],
-              [
-                "thread",
-                "Option<PeerMessage>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "PeerWrite__React",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "message",
-                "PeerMessage"
-              ],
-              [
-                "emoji",
-                "String"
-              ],
-              [
-                "on",
-                "bool"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "PeerWrite__Seats",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "first",
-                "bool"
-              ],
-              [
-                "seated",
-                "Vec<u64>"
-              ],
-              [
-                "risen",
-                "Vec<u64>"
-              ]
             ]
           }
         }
@@ -6095,22 +5736,6 @@
               [
                 "CreateChannelInviting",
                 "OpenedRoom"
-              ],
-              [
-                "JoinEveryone",
-                "bool"
-              ],
-              [
-                "UnjoinRevoked",
-                "bool"
-              ],
-              [
-                "RegisterExisting",
-                "Option<Vec<u8>>"
-              ],
-              [
-                "NoteOpened",
-                "bool"
               ]
             ]
           }
@@ -6753,18 +6378,6 @@
                 "u64"
               ],
               [
-                "joined-everyone",
-                "JoinWalk"
-              ],
-              [
-                "unjoined-uninvolved",
-                "Unjoin"
-              ],
-              [
-                "unjoined-revoked",
-                "Unjoin"
-              ],
-              [
                 "newcomers-room",
                 "String"
               ],
@@ -7053,33 +6666,6 @@
               [
                 "generation",
                 "u64"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Unjoin",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "since",
-                "u64"
-              ],
-              [
-                "until",
-                "u64"
-              ],
-              [
-                "after",
-                "Option<Vec<u8>>"
-              ],
-              [
-                "done",
-                "bool"
               ]
             ]
           }
@@ -7488,6 +7074,10 @@
               ],
               [
                 "rooms handed to another owner",
+                "()"
+              ],
+              [
+                "seating walks let go",
                 "()"
               ]
             ]

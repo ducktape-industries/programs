@@ -1,4 +1,5 @@
 //! Each shape read back by the end it is for, and by nobody else.
+use abi::BlobId;
 use abi::open::Later;
 use notifications_contract::{
     Actor, Cause, Change, Kind, Notice, Object, Reason, Said, Sealed as Sealing, Source, Strength,

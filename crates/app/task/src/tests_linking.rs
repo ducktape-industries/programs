@@ -52,9 +52,11 @@ fn chain() -> MockChain {
         let mut host = chain.host(asker).borrow_mut();
         host.siblings.insert(crosspond.into(), answers);
     }
-    let discuss = chat::Op::Discuss;
-    chain.submit(ada(), chat::PROGRAM, &discuss).unwrap();
-    chain.init(PROGRAM, &Params { first: 1104 }).unwrap();
+    chain.init(chat::PROGRAM, &()).unwrap();
+    chain.init(PROGRAM, &()).unwrap();
+    let ctx = chain.host(PROGRAM).exec(chain.env(PROGRAM));
+    crate::state::NEXT.put(&ctx, &1104);
+    drop(ctx);
     chain
 }
 

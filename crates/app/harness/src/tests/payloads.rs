@@ -59,11 +59,11 @@ fn physical_conversion_is_bounded_resumable_and_idempotent() {
         .put(&ctx, &(7, 2), &result(2, "new full 2".repeat(512)))
         .unwrap();
     let before = FRAMES.scan(&ctx, FRAMES.prefix_of(&7u64)).unwrap();
-    crate::payloads::store_transcripts(&ctx, None, 1).unwrap();
+    crate::payloads::store_transcripts_page(&ctx, None, 1).unwrap();
     assert_eq!(old.scan(&ctx, Range::prefix("frame/")).unwrap().len(), 1);
     assert_eq!(FRAMES.scan(&ctx, FRAMES.prefix_of(&7u64)).unwrap(), before);
-    crate::payloads::store_transcripts(&ctx, None, 1).unwrap();
-    crate::payloads::store_transcripts(&ctx, None, 1).unwrap();
+    crate::payloads::store_transcripts_page(&ctx, None, 1).unwrap();
+    crate::payloads::store_transcripts_page(&ctx, None, 1).unwrap();
     assert!(old.all(&ctx).unwrap().is_empty());
     assert_eq!(FRAMES.scan(&ctx, FRAMES.prefix_of(&7u64)).unwrap(), before);
 }
@@ -84,11 +84,10 @@ fn conversion_cursor_resumes_across_pending_payload_tables() {
             outcome: Some(body.clone()),
         },
     );
-    crate::payloads::store_transcripts(&ctx, None, 1).unwrap();
-    let cursor: Option<Vec<u8>> = abi::decode(&host.borrow().output).unwrap();
+    let cursor = crate::payloads::store_transcripts_page(&ctx, None, 1).unwrap();
     assert_eq!(cursor, Some(held.key(&(7u64, 0u64))));
     assert_eq!(HELD.get(&ctx, &(7, 0)).unwrap(), Some(body.clone()));
-    crate::payloads::store_transcripts(&ctx, cursor, 1).unwrap();
+    crate::payloads::store_transcripts_page(&ctx, cursor, 1).unwrap();
     assert_eq!(
         LIVE.get(&ctx, &(7, 0)).unwrap().unwrap().outcome,
         Some(body)
@@ -123,7 +122,7 @@ fn mixed_storage_keeps_descending_limits_and_reports_missing_blobs() {
 }
 
 #[test]
-fn conversion_op_preserves_public_frames_for_closed_history() {
+fn the_conversion_preserves_public_frames_for_closed_history() {
     let world = world();
     let chain = &world.chain;
     let thread = world.opened("m1", "keep all history", Some(WINDOW));
@@ -141,16 +140,7 @@ fn conversion_op_preserves_public_frames_for_closed_history() {
         page: PageRequest::every(),
     };
     let before: Reply = chain.query(PROGRAM, &query).unwrap();
-    chain
-        .submit(
-            signed(ADA),
-            PROGRAM,
-            &Op::StoreTranscripts {
-                after: None,
-                limit: 100,
-            },
-        )
-        .unwrap();
+    crate::payloads::store_transcripts_page(&ctx, None, 100).unwrap();
     let after: Reply = chain.query(PROGRAM, &query).unwrap();
     assert_eq!(after, before);
     assert!(!old.has(&ctx, &(thread, 99)));
@@ -158,7 +148,7 @@ fn conversion_op_preserves_public_frames_for_closed_history() {
 }
 
 #[test]
-fn a_stored_light_input_still_reads_and_retire_light_is_refused() {
+fn a_stored_light_input_still_reads() {
     let world = world();
     let chain = &world.chain;
     let thread = world.opened("m1", "keep all history", Some(WINDOW));
@@ -175,12 +165,5 @@ fn a_stored_light_input_still_reads_and_retire_light_is_refused() {
         },
     };
     FRAMES.put(&ctx, &(thread, 97), &light).unwrap();
-    #[allow(deprecated)]
-    let retire = Op::RetireLight {
-        held: false,
-        after: None,
-        limit: 1,
-    };
-    assert!(chain.submit(signed(ADA), PROGRAM, &retire).is_err());
     assert_eq!(FRAMES.get(&ctx, &(thread, 97)).unwrap(), Some(light));
 }

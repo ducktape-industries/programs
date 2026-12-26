@@ -337,7 +337,7 @@ fn a_whole_stream_a_switch_cut_off_records_its_calls_and_waits_for_their_results
     for (seq, data) in (0u64..).zip(adapted::adapted(&crate::wire::tests::events(&fixture))) {
         by_node(
             chain,
-            &model::Op::Events(vec![model::Event {
+            NodeSaid::Events(vec![model::Event {
                 id: request.id,
                 seq,
                 data,

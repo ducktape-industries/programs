@@ -173,7 +173,7 @@ Who may do what (the acting account is `ctx.sender()`):
 | `AddReaderKey { account, scheme, key, label }` | the account itself (a key on it signs), or a program account's manager; never a system account's or a revoked one's, nor an empty key or one that already belongs to an account. The key then reads as the account while the account acts (`ReadsAs { key }`; `ReaderKeys { account, page }` lists them) and signs nothing for it: `OfKey` answers null, so a frame it signs is one of a key on no account. The key is not asked, so its own signature outranks this: once it joins an account or gets one of its own, it is a reader key no more. What a device hands a server that reads the account's notices for it. It keeps the key that signed the op (`added_by`) and goes when that key leaves its account (`RemoveKey` of it, or revoking the account that held it), so a reader a device derived from its own key goes with that key, and a program account's go when `SetManager` hands it to another manager. `RemoveKey` takes it away; revoking the account drops it |
 | `NodeAccount { key, active }` | the program bound to the halo role, acting as itself, alone. `active` gives an Ed25519 key that never held an account a program account halo's own account manages (`Agent`, no script, named `machine-` and the key's first 8 hex digits, the key labelled `halo node`), and lets the account halo manages for the key act again; not `active` stops it acting, its key kept. Asked to act, a key that is no Ed25519 key, held an account before or is on a revoked one is refused, saying why. A key on an account halo does not manage changes nothing, nor does the same state twice. It answers the account halo manages for the key, or null |
 | `ResourceAccount { kind, id, name }` | any program, acting as itself, for a resource of its own: the program is the one that sends the op, so none names another's. The first time it gives the resource, by the kind and id its program knows it by, a program account of the `Resource` category, with no key and no script, that the program's own account manages and the program alone acts as (`Runs`); from then on it answers the same account, renamed to `name` when it shows another. Refused once that account is revoked: a resource never gets a second one |
-| `PublishDeviceEntry { kind, program, agreement_key, mls_signature_key, signature }`, `RetireDeviceEntry { program }` | the key that signs the frame, on its own device record, while the sender's account holds it; a publish must carry that key's signature over `device_entry_statement` under VIEW_SIGN. A replaced or retired entry, and a record that goes with its key (`RemoveKey`, `Revoke`, `RevokeMany`), lands in the removal log (`Removals { after, limit }`) |
+| `PublishDeviceEntry { kind, program, agreement_key, mls_signature_key, signature }`, `RetireDeviceEntry { program }` | the key that signs the frame, on its own device record, while the sender's account holds it; a publish must carry that key's signature over `device_entry_statement` under VIEW_SIGN. |
 | `FoundDeviceGroup { program, generation, chain }`, `CommitDeviceGroup { program, commit, welcome, chain }`, `PublishDeviceKeyPackages { program, key_packages, last_resort }`, `SetAccountMlsKey { program, generation, epoch, mls_signature_key, sealed }`, `ShareSecret { program, name, generation, epoch, sealed }` | a person's own device: the key that signs the frame, with a live entry for the program on its device record. Founding the next generation from any such device, in the current group or out of it; a commit by the committer's own leaf; the account's MLS key and a shared secret from a device that holds a live leaf of the group, on its current epoch while it is not behind. A key or an entry that leaves marks the group behind, retires the account's MLS key and raises `Departed { account }` in that same op |
 | `PublishRecoveryKey { scheme, sealing_key }` | the key that signs the frame, for itself, while the sender's account holds it. It goes when the key leaves the account |
 | `SealToRecoveryKey { key, program, generation, epoch, sealed }` | a device that holds a live leaf of the account's device group for the program, on its current epoch while it is not behind, to a key of its own account that published a sealing key |
@@ -263,7 +263,6 @@ ids, never names, so renaming an account changes nothing it allows.
 | `Check { program, actor, needs }` | the kernel alone (`Root`); judges each need and refuses the first it does not allow |
 | `Set { program, key, list }` | the key's owner, or `program` itself for its own keys. `Some(list)` sets the key's list (each listed account and program must exist in identity), `None` clears it |
 | `Move { program, from, to }` | `program` alone: moves every list at and below `from` to the same place under `to`, when a path is renamed |
-| `Migrate { height, first, last }` | no one: a rename is followed as it lands ("Renaming a program"), so it is refused as nothing to migrate. A renamed program's lists, and each renamed `Party::Program` a list names, are read under the new id |
 
 Its queries: `List { program, key }` (the list set on the key, if any),
 `Resource { program, key }` (the program's answer for the key),
@@ -282,7 +281,7 @@ What each program asks:
 | Program | Key | Ops that need it | Owner, default |
 |---|---|---|---|
 | `files` | the path | `Put`, `Mkdir`, `Symlink` write the path, `Remove` deletes it, `Move` writes both ends (and, while a program fills the access role, moves the lists there with `access_contract::Op::Move`) | the path's creator in the head tree, and for a namespace root's folders the owner files' params name (`files_contract::paths::Root`: a `Named` root's folder one level down, the one account named so; a `Program` root's folders down to its depth, that program); no default |
-| `forge` | `forge_contract::repo_key(repo)`, `forge_contract::settings_key(repo)`, `forge_contract::change_key(repo, n)` | `Push`, `Receive`, `Merge`, `SquashMerge`, `Stage`, `DeleteBranch`, `MergeAsk`, `Dispatch`, `Retarget` and `Prune` (but forge's own continuing of the last two), and `ChangeClose` and `MergeLeave` by anyone but the change's author, write the repository's key; `Configure`, `SettingsEdit`, `Protect`, `RequireReview`, `RequireStatus`, `SetMergeDepth`, `SetTrain` and `Archive` write its settings key; `ChangeEdit`, `ChangeAmend`, `ChangeRepoint` and `ChangeRetarget` write the change's key; `Rebase` writes the change's key and the repository's; `Create` in a space writes the space's key | the repository's owner, the change's author; a repository's default `Owner` for its key and its settings key (a repository created before that default, with no `d/` row in forge: `Anyone`, its settings key following the repository's list), a change's default `Owner` |
+| `forge` | `forge_contract::repo_key(repo)`, `forge_contract::settings_key(repo)`, `forge_contract::change_key(repo, n)` | `Push`, `Receive`, `Merge`, `SquashMerge`, `Stage`, `DeleteBranch`, `MergeAsk`, `Dispatch`, `Retarget` and `Prune` (but forge's own continuing of the last two), and `ChangeClose` and `MergeLeave` by anyone but the change's author, write the repository's key; `Configure`, `SettingsEdit`, `Protect`, `RequireReview`, `RequireStatus`, `SetMergeDepth` and `Archive` write its settings key; `ChangeEdit`, `ChangeAmend`, `ChangeRepoint` and `ChangeRetarget` write the change's key; `Rebase` writes the change's key and the repository's; `Create` in a space writes the space's key | the repository's owner, the change's author; a repository's default `Owner` for its key and its settings key (a repository created before that default, with no `d/` row in forge: `Anyone`, its settings key following the repository's list), a change's default `Owner` |
 | `identity` | `identity::account_key(n)` | `SetName`, `SetProfile`, `SetAvatar`, `SetBio`, `SetLook`, `SetStatus`, `Suspend`, `Resume`, `Revoke`, `RevokeMany`, `SetScript`, `SetOwnership`, `AnswerParty`, `NarrowTo` write it | a user or a system account itself, a program account's manager (the validators role's program for one that manages itself or whose manager is revoked); default `Owner`, for a program account `Listed` with the account itself, and the validators role's program listed too on a user's or a program account's key, since its vote revokes either. identity checks the owner and default itself on each of these ops, the vote only for `Revoke`, `RevokeMany`, `Suspend` and `Resume`; an operator's `Suspend` and `Resume` ask for no write, since the network's suspension is not the account owner's to grant. A list set here narrows the others |
 | `chat` | the channel id | `RenameChannel`, `SetChannelArchived`, `SetChannelMeta`, `RemoveChannelMeta`, `SetChannelMetaOver`, `SetPostPolicy`, `Link`, `DeleteMessage`, and `SetMembership` unless it seats someone in an open room, write it | the channel's owner; default `Owner` |
 | `conversations` | `conversations::message_key` | `Edit` and `EditOver` write the message; `Delete` deletes it, unless its sender moderates the conversation | the message's author; default `Owner` |
@@ -334,7 +333,7 @@ Who asks it:
 | Asker | What it judges |
 |---|---|
 | the node | a query, a change stream or a watch of a program, by the key that signed the read pass; the blocks, frames and sync routes, open to a key every list admits or to a member; blobs, to a key that acts as an account or a member |
-| `programs` | a signed `At`, `ProgramsAt`, `ViewsAt`, `Program`, `Roster` or `Sources` leaves out the names its signer may not read; the chain's own queries see every name |
+| `programs` | a signed `At`, `ViewsAt`, `Program`, `Roster` or `Sources` leaves out the names its signer may not read; the chain's own queries see every name |
 | `harness` | every read of another program a tool makes for an agent (`network_query` and a tool file's query steps, `files_*`, `image_view`, `blob_put`'s source, `network_account(s)`, `chat_*`, pictures it is shown), by the agent's account, where the read is made |
 
 ## Updating a program
@@ -495,8 +494,7 @@ had when the row was written, and the table answers which id that is
 (`stored`) and which id the program runs under now (`now`). An id in a key
 goes through `stored` when it is written and when it is read; an id in a
 value is written as it is and goes through `now` when it is read. Nothing
-is rewritten and nothing is indexed, so there is nothing to migrate: the
-`Migrate` and `Index` ops these programs once took do no work. An id an op
+is rewritten and nothing is indexed, so there is nothing to migrate. An id an op
 or a query names is read as the one that runs now by asking the programs
 role for that one program (`ctx.runs_as`, and `party_runs_as`,
 `ownership_runs_as`, `same_program` and `sent_by` over it), never for every
@@ -541,9 +539,8 @@ the block goes on. `activity` (`crates/app/activity`) is the hook this
 repo founds: it keeps the frames each account acted in, newest first, and
 how many each account sent each program and each day, hour by hour. Every
 frame, and every frame by signing key, is the node's to list (`/v1/blocks`,
-`/v1/activity`). Its ops are anyone's:
-`CountDays`, a page at a time, counts what was kept before the program kept
-that count. A renamed program's counts are read under its new id
+`/v1/activity`). Its one op, `CarryOn`, is anyone's: it goes on with the walks
+over what earlier code kept. A renamed program's counts are read under its new id
 ("Renaming a program"), and each frame's record keeps the id it called.
 
 Who may schedule or cancel (putting a blob is open to any account):
@@ -596,8 +593,10 @@ done thing.
 
 ## Membership
 
-`valset` takes `valset_contract::Op`, signed by a node's identity
-key (`env.signer()`); every other origin is refused.
+`valset` takes `valset_contract::Op`. A node's identity key signs what is about
+that node (`env.signer()`); a vote is a validator's own node key's, or, through
+any device of theirs, that of the person who manages the account the node's key
+sits on.
 
 - `Enroll { address, halo, invite }`: `address` is where peers dial the
   node, or none for a node that only dials out; `halo` is the host:port
@@ -680,10 +679,9 @@ README has the steps). What the kernel does with the answers: identity's
 it fails a founding or undoes a later admission; a refusal of
 `Account(key)` or `OfProgram(program)` rejects the frame or the message.
 The programs role's `At(height)` answers every program that runs at that height; one
-it leaves out is dropped. A client names the height it asks about:
-`ProgramsAt`, `ViewsAt` and `HooksAt { at_height }` answer the lists at block
-`at_height` (0 is genesis, not now), and `Roster` answers at the query's own
-height. `At` and `Hooks` are the kernel's role queries and answer the same;
-`Views(height)` is retired: its tag answers no query, and `ViewsAt` lists the
-view-only entries. `Renames(height)` is the kernel's too, and a filler may
+it leaves out is dropped. A client names the height it asks about: `At`,
+`Hooks` and `ViewsAt { at_height }` answer the lists at that block (0 is
+genesis, not now), and `Roster` answers at the query's own height. `At` and
+`Hooks` are the kernel's role queries too; `Views(height)` is retired: its tag
+answers no query, and `ViewsAt` lists the view-only entries. `Renames(height)` is the kernel's too, and a filler may
 refuse it: that reads as no renames. A refusal of validators' `Members` stops the node.

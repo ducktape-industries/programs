@@ -146,8 +146,7 @@ fn readers(host: &MockHost, page: PageId) -> conversations::Readers {
 }
 
 fn index_writers(host: &MockHost) -> bool {
-    send(host, TECH, Op::IndexWriters { limit: 1 }).unwrap();
-    abi::decode(&host.borrow().output).unwrap()
+    crate::kept::index_writers_page(&host.exec(MockHost::env(PROGRAM)), 1).unwrap()
 }
 
 fn index_every_writer(host: &MockHost) {
@@ -409,7 +408,7 @@ fn may_post(host: &MockHost, page: PageId, account: u64) -> bool {
 }
 
 #[test]
-fn retell_kept_has_conversations_read_each_kept_page_again_and_no_other() {
+fn the_kept_pages_walk_has_conversations_read_each_kept_page_again_and_no_other() {
     let host = host();
     for page in [6, 7, 8] {
         send(&host, ORTHORY, make(page, Place::Shared)).unwrap();
@@ -422,8 +421,8 @@ fn retell_kept_has_conversations_read_each_kept_page_again_and_no_other() {
             after,
             limit: Some(2),
         };
-        send(&host, TECH, Op::RetellKept { list }).unwrap();
-        after = abi::decode::<Option<Vec<u8>>>(&host.borrow().output).unwrap();
+        let run = &host.exec(MockHost::env(PROGRAM));
+        after = crate::kept::retell_kept_page(run, list).unwrap();
         if after.is_none() {
             break;
         }

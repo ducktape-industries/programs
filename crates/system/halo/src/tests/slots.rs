@@ -13,8 +13,8 @@ use super::{
     registered,
 };
 use crate::{
-    Capability, Grants, Halo, Hosting, MAX_PAGE, Migrated, Moved, Op, Open, PROGRAM, Placement,
-    PlacementId, ProgramPlacers, Query, Removed, Reply, Running, Runs, Terms, Unrunnable,
+    Capability, Grants, Halo, Hosting, MAX_PAGE, Op, Open, PROGRAM, Placement, PlacementId,
+    ProgramPlacers, Query, Removed, Reply, Running, Runs, Terms, Unrunnable,
 };
 
 pub(super) const DEPLOYER: u8 = 30;
@@ -307,11 +307,6 @@ fn on_an_attached_node_a_programs_placers_or_the_vote_place_and_unplace_and_the_
             program: "compute".into(),
             policy: 1
         }]
-    );
-    let retired = Op::Placers { policy: Some(1) };
-    assert_eq!(
-        enacted(&chain, &retired).unwrap_err().code,
-        code::INVALID_INPUT
     );
 }
 
@@ -652,7 +647,7 @@ fn a_node_is_told_its_rows_as_they_were_written_past_what_this_build_reads() {
 }
 
 #[test]
-fn until_migrate_seeds_it_a_node_listed_before_owners_switched_it_reads_as_before() {
+fn until_an_upgrade_seeds_it_a_node_listed_before_owners_switched_it_reads_as_before() {
     use crate::placements::CHAIN_PLACES;
     use halo_contract::tables::OWNER_GRANTS;
     let chain = placed();
@@ -672,10 +667,8 @@ fn until_migrate_seeds_it_a_node_listed_before_owners_switched_it_reads_as_befor
     let as_told = vec![Capability::Http, Capability::Process, Capability::Lane];
     assert!(before.chain_places);
     assert_eq!((&before.allowed, &before.takes), (&as_told, &as_told));
-    let migrate = Op::Migrate { limit: 1 };
-    for _ in 0..5 {
-        chain.submit(as_key(OUTSIDER), PROGRAM, &migrate).unwrap();
-    }
+    let ctx = store.exec(MockHost::env(PROGRAM));
+    while crate::placements::owners_seeded(&ctx, 1).unwrap() {}
     assert_eq!(hosting(&chain, 20).unwrap(), before);
     describe(&chain, 20, Capability::ALL.to_vec()).unwrap();
     let after = hosting(&chain, 20).unwrap();
@@ -861,8 +854,8 @@ fn kept_old(chain: &MockChain, placed: Placement) {
 }
 
 #[test]
-fn migrate_takes_away_each_placement_kept_in_the_shape_before_slots_then_drops_the_approved_codes()
-{
+fn an_upgrade_takes_away_each_placement_kept_in_the_shape_before_slots_then_drops_the_approved_codes()
+ {
     use crate::placements::{CODES, GRANTS_COPIED_KEY};
     let chain = placed();
     for node in [20, 21] {
@@ -906,36 +899,16 @@ fn migrate_takes_away_each_placement_kept_in_the_shape_before_slots_then_drops_t
         on.iter().map(|placement| placement.id).collect()
     };
     assert_eq!((ids(20), ids(21)), (vec![0], vec![]));
-    let migrate = |limit| {
-        let answer = chain
-            .submit(as_key(OUTSIDER), PROGRAM, &Op::Migrate { limit })
-            .unwrap();
-        abi::decode::<Vec<Migrated>>(&answer).unwrap()
-    };
-    let first = migrate(1);
-    assert!(
-        matches!(
-            &first[..],
-            [Migrated {
-                id: 4,
-                moved: Moved::Unplaced { .. },
-                ..
-            }]
-        ),
-        "{first:?}"
-    );
+    let ctx = store.exec(MockHost::env(PROGRAM));
+    let next = crate::placements::unslotted_taken_away(&ctx, None, 1).unwrap();
+    assert_eq!((terms(&chain, 4), left()), (None, (true, true)));
+    let next = crate::placements::unslotted_taken_away(&ctx, next, 10).unwrap();
+    assert!(next.is_none());
     assert_eq!(left(), (true, true));
-    let rest = migrate(10);
     assert!(
-        matches!(
-            &rest[..],
-            [Migrated {
-                id: 5,
-                moved: Moved::Unplaced { .. },
-                ..
-            }]
-        ),
-        "{rest:?}"
+        crate::placements::codes_dropped(&ctx, None, 10)
+            .unwrap()
+            .is_none()
     );
     assert_eq!(left(), (false, false));
     assert_eq!(
@@ -943,7 +916,6 @@ fn migrate_takes_away_each_placement_kept_in_the_shape_before_slots_then_drops_t
         (None, None, None)
     );
     assert_eq!((ids(20), ids(21)), (vec![0], vec![]));
-    assert_eq!(migrate(10), []);
 }
 
 #[test]

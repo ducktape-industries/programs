@@ -22,21 +22,16 @@ fn bound_world() -> World {
     world
 }
 
-fn shown(chain: &MockChain) -> Vec<Activity> {
-    let Reply::Activity(page) = chain
-        .query(
-            PROGRAM,
-            &Query::Activity {
-                tool_limit: None,
-                channel: "general".into(),
-                page: PageRequest::first(1),
-            },
-        )
-        .unwrap()
-    else {
+pub(super) fn marked(chain: &MockChain, at: ::conversations::Address) -> Vec<Mark> {
+    let page = PageRequest::first(10);
+    let Reply::Marks(page) = chain.query(PROGRAM, &Query::Marks { at, page }).unwrap() else {
         panic!()
     };
     page.items
+}
+
+pub(super) fn shown(chain: &MockChain) -> Vec<Mark> {
+    marked(chain, ::conversations::Address::of(chat::room("general")))
 }
 
 #[test]
@@ -45,8 +40,7 @@ fn preparation_is_public_but_model_transcript_and_tool_arguments_are_not() {
     let thread = world.opened("m1", "hello", Some(WINDOW));
     assert_eq!(shown(&world.chain)[0].conversation, thread);
     assert_eq!(shown(&world.chain)[0].state, ActivityState::Preparing);
-    assert!(shown(&world.chain)[0].text.is_empty());
-    assert!(shown(&world.chain)[0].tools.items.is_empty());
+    assert!(posted_work(&world.chain).items[0].activity.text.is_empty());
     world.chain.at(3, 0);
     model_says(
         &world.chain,
@@ -54,115 +48,6 @@ fn preparation_is_public_but_model_transcript_and_tool_arguments_are_not() {
         "end_turn",
     );
     assert!(shown(&world.chain).is_empty());
-}
-
-#[test]
-fn tool_projection_has_names_and_outcomes_without_inputs() {
-    let world = bound_world();
-    let thread = world.opened("m1", "hello", Some(WINDOW));
-    world.chain.at(3, 0);
-    model_says(
-        &world.chain,
-        json!([{ "type": "tool_use", "id": "read", "name": "chat_channels", "input": {} }]),
-        "tool_use",
-    );
-    let Reply::ActivityTools(page) = world
-        .chain
-        .query(
-            PROGRAM,
-            &Query::ActivityTools {
-                conversation: thread,
-                page: PageRequest::first(1),
-            },
-        )
-        .unwrap()
-    else {
-        panic!()
-    };
-    assert_eq!(page.items[0].id, "read");
-    assert_eq!(page.items[0].name, "chat_channels");
-    assert!(!matches!(page.items[0].state, CallState::Showing));
-}
-
-#[test]
-fn waiting_is_real_and_close_clears_the_display() {
-    let world = super::under_way::yard();
-    bind(&world);
-    let thread = world.opened("waiting", "wait", Some(WINDOW));
-    super::schedule::turn(
-        &world,
-        3,
-        &[("wait", "network_call", super::under_way::lay("Ark"))],
-    );
-    super::under_way::rests(&world, 5);
-    assert_eq!(shown(&world.chain)[0].state, ActivityState::Waiting);
-    assert!(shown(&world.chain)[0].tools.items.is_empty());
-    let Reply::ActivityTools(tools) = world
-        .chain
-        .query(
-            PROGRAM,
-            &Query::ActivityTools {
-                conversation: thread,
-                page: PageRequest::first(20),
-            },
-        )
-        .unwrap()
-    else {
-        panic!()
-    };
-    assert!(tools.items.is_empty());
-    assert!(tools.next.is_none());
-    world
-        .chain
-        .submit(signed(ADA), PROGRAM, &Op::Close { thread })
-        .unwrap();
-    assert!(shown(&world.chain).is_empty());
-}
-
-#[test]
-fn activity_and_tools_have_continuations_not_total_caps() {
-    let world = bound_world();
-    let thread = world.opened("pages", "read", Some(WINDOW));
-    world.chain.at(3, 0);
-    model_says(
-        &world.chain,
-        json!([
-            {"type":"tool_use","id":"a","name":"chat_channels","input":{}},
-            {"type":"tool_use","id":"b","name":"chat_channels","input":{}}
-        ]),
-        "tool_use",
-    );
-    let Reply::ActivityTools(first) = world
-        .chain
-        .query(
-            PROGRAM,
-            &Query::ActivityTools {
-                conversation: thread,
-                page: PageRequest::first(1),
-            },
-        )
-        .unwrap()
-    else {
-        panic!()
-    };
-    assert_eq!(first.items.len(), 1);
-    assert!(first.next.is_some());
-    let Reply::ActivityTools(second) = world
-        .chain
-        .query(
-            PROGRAM,
-            &Query::ActivityTools {
-                conversation: thread,
-                page: PageRequest::resume(first.next, 1),
-            },
-        )
-        .unwrap()
-    else {
-        panic!()
-    };
-    assert_eq!(second.items.len(), 1);
-    assert_ne!(first.items[0].id, second.items[0].id);
-    assert!(second.next.is_none());
 }
 
 #[test]
@@ -199,17 +84,10 @@ fn closing_one_of_the_same_agents_conversations_does_not_clear_the_other() {
             },
         )
         .unwrap();
-    let query = || Query::Activity {
-        channel: "general".into(),
-        page: PageRequest::first(10),
-        tool_limit: None,
-    };
-    let Reply::Activity(both) = world.chain.query(PROGRAM, &query()).unwrap() else {
-        panic!()
-    };
-    assert_eq!(both.items.len(), 2);
-    assert!(both.items.iter().any(|row| row.conversation == first));
-    assert!(both.items.iter().any(|row| row.conversation == second
+    let both = shown(&world.chain);
+    assert_eq!(both.len(), 2);
+    assert!(both.iter().any(|row| row.conversation == first));
+    assert!(both.iter().any(|row| row.conversation == second
         && row.place
             == Place::Thread {
                 channel: "general".into(),
@@ -219,11 +97,9 @@ fn closing_one_of_the_same_agents_conversations_does_not_clear_the_other() {
         .chain
         .submit(signed(ADA), PROGRAM, &Op::Close { thread: first })
         .unwrap();
-    let Reply::Activity(left) = world.chain.query(PROGRAM, &query()).unwrap() else {
-        panic!()
-    };
-    assert_eq!(left.items.len(), 1);
-    assert_eq!(left.items[0].conversation, second);
+    let left = shown(&world.chain);
+    assert_eq!(left.len(), 1);
+    assert_eq!(left[0].conversation, second);
 }
 
 #[test]
@@ -233,9 +109,9 @@ fn a_duplicate_call_does_not_replace_the_running_call() {
     world.chain.at(3, 0);
     let call = json!({ "type": "tool_use", "id": "read", "name": "chat_channels", "input": {} });
     model_says(&world.chain, json!([call.clone(), call]), "tool_use");
-    let activity = shown(&world.chain);
-    assert_eq!(activity[0].tools.items.len(), 1);
-    assert_eq!(activity[0].tools.items[0].state, CallState::Relaying);
+    let work = posted_work(&world.chain).items;
+    assert_eq!(work[0].activity.tools.items.len(), 1);
+    assert_eq!(work[0].activity.tools.items[0].state, CallState::Relaying);
     world.chain.at(4, 0);
     let_call_run(&world.chain, "read");
     assert_eq!(thread_row(&world.chain, thread).open_calls, 0);
@@ -341,8 +217,6 @@ fn canonical_public_input_owns_activity_without_a_permanent_binding() {
         }
     );
     assert_eq!(activity.state, ActivityState::Preparing);
-    assert!(activity.text.is_empty());
-    assert!(activity.tools.items.is_empty());
     assert_eq!(
         posted_work(&world.chain).items[0].activity.conversation,
         thread
@@ -373,21 +247,9 @@ fn a_canonical_turn_heard_in_a_direct_room_works_there_and_not_where_it_sidepost
     learn(&world.chain, Some(WINDOW));
     assert!(shown(&world.chain).is_empty());
     let at = ::conversations::Address::of(chat::room(&room));
-    let Reply::Working(page) = world
-        .chain
-        .query(
-            PROGRAM,
-            &Query::Working {
-                at,
-                page: PageRequest::first(10),
-            },
-        )
-        .unwrap()
-    else {
-        panic!()
-    };
-    let [work] = &page.items[..] else {
-        panic!("a turn heard in a direct room works there: {page:?}");
+    let marks = marked(&world.chain, at);
+    let [work] = &marks[..] else {
+        panic!("a turn heard in a direct room works there: {marks:?}");
     };
     assert_eq!(work.agent, world.agent);
     assert_eq!(work.place.room(), room);
@@ -525,15 +387,9 @@ fn a_turn_another_programs_object_woke_works_where_that_program_places_the_objec
         .unwrap();
     chain.at(2, 0);
     learn(chain, Some(WINDOW));
-    let at_card = Query::Working {
-        at: card("5"),
-        page: PageRequest::first(10),
-    };
-    let Reply::Working(page) = chain.query(PROGRAM, &at_card).unwrap() else {
-        panic!()
-    };
-    let [work] = &page.items[..] else {
-        panic!("a turn a card's mention woke works at that card: {page:?}");
+    let marks = marked(chain, card("5"));
+    let [work] = &marks[..] else {
+        panic!("a turn a card's mention woke works at that card: {marks:?}");
     };
     assert_eq!(work.agent, world.agent);
     assert_eq!(
@@ -543,22 +399,22 @@ fn a_turn_another_programs_object_woke_works_where_that_program_places_the_objec
             root: None
         }
     );
-    let in_board = Query::WorkingInParts {
+    let in_board = Query::MarksInParts {
         resource: card("5").resource,
         page: PageRequest::first(10),
     };
-    let Reply::Working(parts) = chain.query(PROGRAM, &in_board).unwrap() else {
+    let Reply::Marks(parts) = chain.query(PROGRAM, &in_board).unwrap() else {
         panic!()
     };
     assert_eq!(
-        parts.items, page.items,
+        parts.items, marks,
         "the board answers its card's work at once"
     );
-    let elsewhere = Query::WorkingInParts {
+    let elsewhere = Query::MarksInParts {
         resource: ::conversations::Resource::new(BOARDS, "board", "2"),
         page: PageRequest::first(10),
     };
-    let Reply::Working(none) = chain.query(PROGRAM, &elsewhere).unwrap() else {
+    let Reply::Marks(none) = chain.query(PROGRAM, &elsewhere).unwrap() else {
         panic!()
     };
     assert!(none.items.is_empty());
@@ -568,7 +424,7 @@ fn a_turn_another_programs_object_woke_works_where_that_program_places_the_objec
         json!([{ "type": "text", "text": "done" }]),
         "end_turn",
     );
-    let Reply::Working(after) = chain.query(PROGRAM, &in_board).unwrap() else {
+    let Reply::Marks(after) = chain.query(PROGRAM, &in_board).unwrap() else {
         panic!()
     };
     assert!(after.items.is_empty(), "a settled turn leaves its part");
@@ -598,53 +454,8 @@ fn bound_conversation_does_not_publish_in_an_incidentally_touched_room() {
         ]),
         "tool_use",
     );
-    let Reply::Activity(page) = world
-        .chain
-        .query(
-            PROGRAM,
-            &Query::Activity {
-                channel: "elsewhere".into(),
-                page: PageRequest::first(20),
-                tool_limit: Some(20),
-            },
-        )
-        .unwrap()
-    else {
-        panic!()
-    };
-    assert!(page.items.is_empty());
+    assert!(work_in(&world.chain, "elsewhere", None).items.is_empty());
     assert_eq!(shown(&world.chain).len(), 1);
-}
-
-#[test]
-fn settled_tools_do_not_reappear_when_the_end_of_their_work_wakes() {
-    let world = super::under_way::yard();
-    bind(&world);
-    let thread = world.opened("wait-wake", "wait", Some(WINDOW));
-    super::schedule::turn(
-        &world,
-        3,
-        &[("wait", "network_call", super::under_way::lay("Ark"))],
-    );
-    super::under_way::rests(&world, 5);
-    super::under_way::launch(&world, "Ark");
-    world.chain.at(6, 0);
-    world.chain.at(7, 0);
-    assert_ne!(thread_row(&world.chain, thread).asking, Asking::Idle);
-    let Reply::ActivityTools(tools) = world
-        .chain
-        .query(
-            PROGRAM,
-            &Query::ActivityTools {
-                conversation: thread,
-                page: PageRequest::first(20),
-            },
-        )
-        .unwrap()
-    else {
-        panic!()
-    };
-    assert!(tools.items.is_empty());
 }
 
 #[test]
@@ -744,19 +555,7 @@ fn reviewer750_wait_batch_retains_still_running_tools() {
         "tool_use",
     );
     assert_eq!(thread_row(&world.chain, thread).open_calls, 2);
-    let Reply::ActivityTools(tools) = world
-        .chain
-        .query(
-            PROGRAM,
-            &Query::ActivityTools {
-                conversation: thread,
-                page: PageRequest::first(20),
-            },
-        )
-        .unwrap()
-    else {
-        panic!()
-    };
+    let tools = &posted_work(&world.chain).items[0].activity.tools;
     assert!(
         tools.items.iter().any(|row| row.id == "read"),
         "still-running read vanished: {:?}",
@@ -765,112 +564,7 @@ fn reviewer750_wait_batch_retains_still_running_tools() {
 }
 
 #[test]
-fn reviewer750_legacy_wait_tools_do_not_revive_on_wake() {
-    let world = super::under_way::yard();
-    bind(&world);
-    let thread = world.opened("legacy-wait", "wait", Some(WINDOW));
-    super::schedule::turn(
-        &world,
-        3,
-        &[("wait", "network_call", super::under_way::lay("Ark"))],
-    );
-    super::under_way::rests(&world, 5);
-    world.chain.at(99, 0);
-    let host = world.chain.host(PROGRAM);
-    let ctx = host.exec(world.chain.env(PROGRAM));
-    crate::state::ACTIVITY_CALLS.insert(&ctx, &(thread, "wait".to_owned()));
-    let tools = || match world
-        .chain
-        .query(
-            PROGRAM,
-            &Query::ActivityTools {
-                conversation: thread,
-                page: PageRequest::first(20),
-            },
-        )
-        .unwrap()
-    {
-        Reply::ActivityTools(tools) => tools,
-        _ => panic!(),
-    };
-    assert!(
-        tools().items.is_empty(),
-        "legacy tools must be hidden while waiting"
-    );
-    super::under_way::launch(&world, "Ark");
-    world.chain.at(100, 0);
-    world.chain.at(101, 0);
-    assert_ne!(
-        thread_row(&world.chain, thread).asking,
-        Asking::Idle,
-        "challenge requires real wake"
-    );
-    assert!(
-        tools().items.is_empty(),
-        "legacy completed tools revived on wake: {:?}",
-        tools().items
-    );
-}
-
-#[test]
-fn reviewer750_sync_arrived_continuation_keeps_completed_outcome() {
-    let world = bound_world();
-    let prompt = crate::config::PromptConfig {
-        config: scout(),
-        pin: pin_of(PROVIDER),
-        tool_continuation: crate::config::ToolContinuation::Sync,
-        also_posts_in: Vec::new(),
-        keep_at_work: None,
-    };
-    commit(&world.chain, ADA, CONFIG, &prompt.write());
-    let thread = world.opened("sync-retain", "work", Some(WINDOW));
-    world.chain.at(3, 0);
-    model_says(
-        &world.chain,
-        json!([{"type":"tool_use","id":"read","name":"chat_channels","input":{}}]),
-        "tool_use",
-    );
-    assert_eq!(thread_row(&world.chain, thread).asking, Asking::Idle);
-    world.chain.at(4, 0);
-    let_call_run(&world.chain, "read");
-    assert_eq!(shown(&world.chain).len(), 1);
-    assert!(
-        shown(&world.chain)[0]
-            .tools
-            .items
-            .iter()
-            .any(|tool| tool.id == "read" && matches!(tool.state, CallState::Done { .. }))
-    );
-    world.chain.at(7, 0);
-    assert!(matches!(
-        thread_row(&world.chain, thread).asking,
-        Asking::Asked { .. }
-    ));
-    let Reply::ActivityTools(tools) = world
-        .chain
-        .query(
-            PROGRAM,
-            &Query::ActivityTools {
-                conversation: thread,
-                page: PageRequest::first(20),
-            },
-        )
-        .unwrap()
-    else {
-        panic!()
-    };
-    assert!(
-        tools
-            .items
-            .iter()
-            .any(|tool| tool.id == "read" && matches!(tool.state, CallState::Done { .. })),
-        "completed outcome removed at Arrived continuation: {:?}",
-        tools.items
-    );
-}
-
-#[test]
-fn current_tool_slice_skips_completed_prefix_and_keeps_outcome_query() {
+fn current_tool_slice_skips_completed_prefix() {
     let world = bound_world();
     let thread = world.opened("current-slice", "work", Some(WINDOW));
     let host = world.chain.host(PROGRAM);
@@ -901,138 +595,13 @@ fn current_tool_slice_skips_completed_prefix_and_keeps_outcome_query() {
         );
         crate::state::ACTIVITY_CALLS.insert(&ctx, &(thread, id.into()));
     }
-    let Reply::Activity(page) = world
-        .chain
-        .query(
-            PROGRAM,
-            &Query::CurrentWork {
-                channel: "general".into(),
-                page: PageRequest::first(1),
-                thread: None,
-            },
-        )
-        .unwrap()
-    else {
-        panic!()
-    };
-    assert_eq!(page.items[0].tools.items[0].id, "c");
-    assert!(page.items[0].tools.next.is_some());
-    let Reply::ActivityTools(outcomes) = world
-        .chain
-        .query(
-            PROGRAM,
-            &Query::ActivityTools {
-                conversation: thread,
-                page: PageRequest::first(1),
-            },
-        )
-        .unwrap()
-    else {
-        panic!()
-    };
-    assert_eq!(outcomes.items[0].id, "a");
-    assert!(matches!(outcomes.items[0].state, CallState::Done { .. }));
+    let work = &posted_work(&world.chain).items[0].activity;
+    assert_eq!(work.tools.items[0].id, "c");
+    assert!(work.tools.next.is_some());
 }
 
 #[test]
-fn activity_continuation_reaches_preparing_thread_after_waiting_channel() {
-    let world = super::under_way::yard();
-    bind(&world);
-    let first = world.opened("overlap", "first", Some(WINDOW));
-    super::schedule::turn(
-        &world,
-        3,
-        &[("wait", "network_call", super::under_way::lay("Ark"))],
-    );
-    super::under_way::rests(&world, 5);
-    let second: u64 = abi::decode(
-        &world
-            .chain
-            .submit(
-                signed(ADA),
-                PROGRAM,
-                &Op::OpenThread {
-                    agent: world.agent,
-                    place: Place::Thread {
-                        channel: "general".into(),
-                        root: 1,
-                    },
-                },
-            )
-            .unwrap(),
-    )
-    .unwrap();
-    world
-        .chain
-        .submit(
-            signed(ADA),
-            ::conversations::PROGRAM,
-            &::conversations::Op::Post {
-                at: ::conversations::Address::in_thread(chat::room("general"), Some(1)),
-                message_id: "second".into(),
-                blocks: ::conversations::parse_message(&format!("<@{}> second", world.agent)),
-                in_timeline: false,
-            },
-        )
-        .unwrap();
-    let query = || Query::Activity {
-        channel: "general".into(),
-        page: PageRequest::first(10),
-        tool_limit: None,
-    };
-    let Reply::Activity(both) = world.chain.query(PROGRAM, &query()).unwrap() else {
-        panic!()
-    };
-    assert_eq!(both.items.len(), 2);
-    assert!(both.items.iter().any(|row| row.conversation == first));
-    assert!(both.items.iter().any(|row| row.conversation == second
-        && row.place
-            == Place::Thread {
-                channel: "general".into(),
-                root: 1
-            }));
-    let Reply::Activity(first_page) = world
-        .chain
-        .query(
-            PROGRAM,
-            &Query::Activity {
-                channel: "general".into(),
-                page: PageRequest::first(1),
-                tool_limit: None,
-            },
-        )
-        .unwrap()
-    else {
-        panic!()
-    };
-    assert_eq!(first_page.items.len(), 1);
-    assert_eq!(first_page.items[0].conversation, first);
-    assert_eq!(first_page.items[0].state, ActivityState::Waiting);
-    assert!(matches!(first_page.items[0].place, Place::Channel { .. }));
-    assert!(first_page.next.is_some());
-    let Reply::Activity(second_page) = world
-        .chain
-        .query(
-            PROGRAM,
-            &Query::Activity {
-                channel: "general".into(),
-                page: PageRequest::resume(first_page.next, 1),
-                tool_limit: None,
-            },
-        )
-        .unwrap()
-    else {
-        panic!()
-    };
-    assert_eq!(second_page.items[0].conversation, second);
-    assert!(matches!(
-        second_page.items[0].state,
-        ActivityState::Preparing
-    ));
-}
-
-#[test]
-fn current_work_selects_state_and_place_before_paging() {
+fn posted_work_selects_state_and_place_before_paging() {
     let world = bound_world();
     let first = world.opened("overlap", "first", Some(WINDOW));
     let host = world.chain.host(PROGRAM);
@@ -1074,11 +643,11 @@ fn current_work_selects_state_and_place_before_paging() {
     row.seen = row.last_input;
     crate::state::THREADS.put(&ctx, &first, &row);
     let read = |thread, page| {
-        let Reply::Activity(page) = world
+        let Reply::PostedWork(page) = world
             .chain
             .query(
                 PROGRAM,
-                &Query::CurrentWork {
+                &Query::PostedWork {
                     channel: "general".into(),
                     thread,
                     page,
@@ -1095,7 +664,7 @@ fn current_work_selects_state_and_place_before_paging() {
         first
             .items
             .iter()
-            .map(|row| row.conversation)
+            .map(|row| row.activity.conversation)
             .collect::<Vec<_>>(),
         vec![102]
     );
@@ -1105,7 +674,7 @@ fn current_work_selects_state_and_place_before_paging() {
             .chain
             .query::<_, Reply>(
                 PROGRAM,
-                &Query::CurrentWork {
+                &Query::PostedWork {
                     channel: "general".into(),
                     thread: Some(9),
                     page: PageRequest::resume(first.next.clone(), 1),
@@ -1114,10 +683,10 @@ fn current_work_selects_state_and_place_before_paging() {
             .is_err()
     );
     let second = read(None, PageRequest::resume(first.next, 1));
-    assert_eq!(second.items[0].conversation, 103);
+    assert_eq!(second.items[0].activity.conversation, 103);
     assert!(second.next.is_none());
     let thread = read(Some(9), PageRequest::first(1));
-    assert_eq!(thread.items[0].conversation, 101);
+    assert_eq!(thread.items[0].activity.conversation, 101);
     assert!(thread.next.is_none());
     assert!(read(Some(10), PageRequest::first(1)).items.is_empty());
 }
@@ -1559,53 +1128,19 @@ fn a_held_lifecycle_wake_cannot_restore_public_scope_after_private_input() {
 }
 
 #[test]
-fn working_of_answers_the_conversations_asked_as_working_shows_them() {
-    let world = world();
-    let thread = world.opened("canonical-public", "hello", Some(WINDOW));
-    let at = ::conversations::Address::of(chat::room("general"));
-    let asked = |conversations: Vec<u64>| {
-        let query = Query::WorkingOf {
-            at: at.clone(),
-            conversations,
-        };
-        match world.chain.query(PROGRAM, &query).unwrap() {
-            Reply::WorkingOf(rows) => rows,
-            other => panic!("{other:?}"),
-        }
-    };
-    let paged = Query::Working {
-        at: at.clone(),
-        page: PageRequest::first(10),
-    };
-    let Reply::Working(page) = world.chain.query(PROGRAM, &paged).unwrap() else {
-        panic!()
-    };
-    assert_eq!(page.items.len(), 1, "{page:?}");
-    assert_eq!(asked(vec![thread + 1000, thread, thread]), page.items);
-    world.chain.at(3, 0);
-    model_says(
-        &world.chain,
-        json!([{ "type": "text", "text": "private model text" }]),
-        "end_turn",
-    );
-    assert!(
-        asked(vec![thread]).is_empty(),
-        "a turn that ended works no more"
-    );
-}
-
-#[test]
 fn a_turn_counts_its_tool_calls_and_says_what_the_last_does_until_it_closes() {
     let world = bound_world();
     let thread = world.opened("count", "read", Some(WINDOW));
-    let turns = |chain: &MockChain| {
-        let asked = Query::WorkingTurns {
+    let turns = |chain: &MockChain| -> Vec<(u64, u64, String)> {
+        let asked = Query::TurnsNow {
             conversations: vec![thread + 1, thread],
         };
-        let Reply::WorkingTurns(turns) = chain.query(PROGRAM, &asked).unwrap() else {
+        let Reply::TurnsNow(turns) = chain.query(PROGRAM, &asked).unwrap() else {
             panic!()
         };
-        turns
+        (turns.iter().map(|turn| turn.read().expect("a turn")))
+            .map(|turn| (turn.conversation, turn.tools, turn.latest))
+            .collect()
     };
     assert!(turns(&world.chain).is_empty());
     world.chain.at(3, 0);
@@ -1619,11 +1154,7 @@ fn a_turn_counts_its_tool_calls_and_says_what_the_last_does_until_it_closes() {
     );
     assert_eq!(
         turns(&world.chain),
-        [WorkingTurn {
-            conversation: thread,
-            tools: 2,
-            latest: "reading chat".into(),
-        }]
+        [(thread, 2, "reading chat".to_owned())]
     );
     world
         .chain

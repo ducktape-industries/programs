@@ -13,9 +13,7 @@ use identity_contract::{FOREIGN, Kind, Nature, Profile, Standing};
 use messaging_protocol::{Chunk, File, Named, Op as Wire};
 use protocol::{Delivered, Envelope, Protocol as _, Version};
 
-use crate::{
-    Op, PageRequest, Peer, PeerMessage, PeerWrite, PostPolicy, Principal, Query, Reply, SentWrite,
-};
+use crate::{Op, PageRequest, Peer, PostPolicy, Principal, Query, Reply, SentWrite};
 
 mod waiting;
 
@@ -63,6 +61,7 @@ fn without_accounts() -> MockChain {
     chain.seat::<crate::Chat>(crate::PROGRAM);
     chain.seat::<FilesHere>(files::PROGRAM);
     chain.seat::<conversations::Conversations>(conversations::PROGRAM);
+    chain.seat::<scheduler::Scheduler>(scheduler::PROGRAM);
     chain.seat::<access::Access>("access");
     chain.seat::<Attribution>(attribution::PROGRAM);
     chain.seat::<ownership::Ownership>(ownership::PROGRAM);
@@ -127,9 +126,7 @@ fn opened(chain: MockChain) -> MockChain {
     chain
         .submit(vote, crosspond::PROGRAM, &held_by_ada)
         .unwrap();
-    chain
-        .submit(signed(ADA), crate::PROGRAM, &Op::Discuss)
-        .unwrap();
+    chain.init(crate::PROGRAM, &()).unwrap();
     for id in ["general", "quiet"] {
         let create = Op::CreateChannel {
             channel_id: id.into(),
@@ -636,24 +633,12 @@ fn an_op_of_chats_own_is_taken_from_no_user_of_another_network() {
         channel_id: "general".into(),
         joined: true,
     };
-    let retired = Op::FromPeer {
-        channel_id: "general".into(),
-        write: PeerWrite::React {
-            message: PeerMessage::Here("a1".into()),
-            emoji: "👍".into(),
-            on: true,
-        },
-    };
-    for op in [&join, &retired] {
-        let over_the_link = chain.submit_acting(crosspond::PROGRAM, CHIEF, crate::PROGRAM, op);
-        let refused = over_the_link.expect_err("a delivery is an op of a protocol");
-        assert!(refused.message.contains("by a protocol"), "{refused:?}");
-        let by_another_program =
-            chain.submit_acting(attribution::PROGRAM, CHIEF, crate::PROGRAM, op);
-        assert_eq!(code_of(by_another_program), code::UNAUTHORIZED);
-    }
-    let here = chain.submit(signed(BO), crate::PROGRAM, &retired);
-    assert_eq!(code_of(here), code::UNSUPPORTED);
+    let over_the_link = chain.submit_acting(crosspond::PROGRAM, CHIEF, crate::PROGRAM, &join);
+    let refused = over_the_link.expect_err("a delivery is an op of a protocol");
+    assert!(refused.message.contains("by a protocol"), "{refused:?}");
+    let by_another_program =
+        chain.submit_acting(attribution::PROGRAM, CHIEF, crate::PROGRAM, &join);
+    assert_eq!(code_of(by_another_program), code::UNAUTHORIZED);
     assert!(!seated(&chain, "general", CHIEF));
 }
 
@@ -692,6 +677,18 @@ fn a_write_over_a_link_not_confirmed_yet_stands_here_and_says_why() {
     assert!(refusal.sentence.contains("not confirmed yet"), "{refusal}");
 }
 
+fn told_to(chain: &MockChain, recipient: AccountNumber) -> Vec<attribution::Change> {
+    let page = Paged::default();
+    let asked = attribution::Query::Changes { page };
+    let attribution::Reply::Changes(page) = chain.query(attribution::PROGRAM, &asked).unwrap()
+    else {
+        panic!("Changes answers changes");
+    };
+    (page.items.into_iter())
+        .filter(|change| change.recipient == recipient)
+        .collect()
+}
+
 #[test]
 fn a_post_from_the_peer_reaches_whoever_listens_to_the_channel_here() {
     let chain = chain();
@@ -701,15 +698,8 @@ fn a_post_from_the_peer_reaches_whoever_listens_to_the_channel_here() {
     };
     write(&chain, BO, &listen).unwrap();
     afar(&chain, CHIEF, &peer_post("b1", "anyone here?", None)).unwrap();
-    let asked = attribution::Query::ChangesTo {
-        recipient: 2,
-        page: Paged::default(),
-    };
-    let attribution::Reply::Changes(page) = chain.query(attribution::PROGRAM, &asked).unwrap()
-    else {
-        panic!("ChangesTo answers changes");
-    };
-    let heard: Vec<(Reason, Actor)> = (page.items.into_iter())
+    let told = told_to(&chain, 2);
+    let heard: Vec<(Reason, Actor)> = (told.into_iter())
         .map(|change| (change.reason, change.actor))
         .collect();
     assert_eq!(
@@ -731,15 +721,8 @@ fn a_notice_names_whom_a_message_mentions_on_either_network() {
     ])];
     let arriving = posting("general", "b1", mentions, Vec::new());
     afar(&chain, CHIEF, &arriving).unwrap();
-    let asked = attribution::Query::ChangesTo {
-        recipient: 2,
-        page: Paged::default(),
-    };
-    let attribution::Reply::Changes(page) = chain.query(attribution::PROGRAM, &asked).unwrap()
-    else {
-        panic!("ChangesTo answers changes");
-    };
-    let told = (page.items.iter())
+    let told = told_to(&chain, 2);
+    let told = (told.iter())
         .find(|change| change.reason == Reason::Mention)
         .expect("Bo is told of the mention");
     let asked = attribution::Query::Worded { seq: told.seq };

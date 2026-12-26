@@ -188,23 +188,6 @@ pub fn describe(op: &Op) -> describe::Description {
                 None => vec![account(number), field("script", Value::text("—"))],
             },
         ),
-        Op::Migrate {
-            height,
-            first,
-            last,
-        } => {
-            let bound = |bound: &Option<AccountNumber>, open: &str| {
-                bound.map_or_else(|| Value::text(open), Value::Account)
-            };
-            (
-                "Migrate".into(),
-                vec![
-                    field("height", Value::Text(height.to_string())),
-                    field("first", bound(first, "the first")),
-                    field("last", bound(last, "the last")),
-                ],
-            )
-        }
         Op::SetManager {
             account: number,
             manager,
@@ -229,10 +212,6 @@ pub fn describe(op: &Op) -> describe::Description {
         Op::CarryOn => (
             "Move identity's older rows on by a page".to_owned(),
             Vec::new(),
-        ),
-        Op::Index { limit } => (
-            "Index".into(),
-            vec![field("limit", Value::Text(limit.to_string()))],
         ),
         Op::Foreign {
             link,

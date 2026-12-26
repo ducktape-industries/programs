@@ -21,6 +21,7 @@ fn chain() -> MockChain {
     identity_contract::mock::answer_identity(&chain);
     chain.seat::<crate::Chat>(crate::PROGRAM);
     chain.seat::<conversations::Conversations>(conversations::PROGRAM);
+    chain.seat::<scheduler::Scheduler>(scheduler::PROGRAM);
     chain.seat::<access::Access>("access");
     chain.register("access", 907);
     chain.register(crate::PROGRAM, 906);
@@ -28,9 +29,7 @@ fn chain() -> MockChain {
     for (key, account) in KEYS {
         chain.hold(key, account);
     }
-    chain
-        .submit(signed(b"ada"), crate::PROGRAM, &Op::Discuss)
-        .unwrap();
+    chain.init(crate::PROGRAM, &()).unwrap();
     chain
 }
 

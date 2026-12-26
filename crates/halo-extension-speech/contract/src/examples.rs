@@ -189,10 +189,6 @@ pub(crate) fn setup() -> Query {
     Query::Setup
 }
 
-pub(crate) fn discuss() -> Op {
-    Op::Discuss
-}
-
 pub(crate) fn hear() -> Op {
     Op::Hear
 }

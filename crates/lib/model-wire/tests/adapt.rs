@@ -191,7 +191,7 @@ fn an_openai_model_is_known_without_asking_and_an_anthropic_one_is_asked() {
 
 #[test]
 fn a_providers_own_list_is_asked_and_read_as_ids_and_names() {
-    let asked = request(Target::Unnamed);
+    let asked = request(Target::Unpinned);
     let anthropic = adapt::head(Provider::Anthropic, &Ask::Models, &asked, false).unwrap();
     let spelled = (anthropic.method.as_str(), anthropic.target.as_str());
     assert_eq!(spelled, ("GET", "/v1/models?limit=1000"));

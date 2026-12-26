@@ -849,24 +849,26 @@ fn a_stream_the_node_starts_again_mid_commit_places_its_call_once() {
     );
 }
 
-fn drafts(chain: &MockChain) -> Vec<(String, String)> {
-    let Reply::Activity(page) = chain
-        .query(
-            PROGRAM,
-            &Query::Activity {
-                channel: "general".into(),
-                page: PageRequest::default(),
-                tool_limit: None,
-            },
-        )
-        .unwrap()
-    else {
+// every post being written in #general, whole
+fn drafted(chain: &MockChain) -> Vec<Draft> {
+    let held = (super::super::public_activity::shown(chain).into_iter())
+        .filter(|mark| mark.state == ActivityState::Answering)
+        .map(|mark| DraftHeld {
+            conversation: mark.conversation,
+            message: None,
+            bytes: 0,
+        })
+        .collect();
+    let Reply::Drafts(drafts) = chain.query(PROGRAM, &Query::Drafts { held }).unwrap() else {
         panic!()
     };
-    page.items
+    (drafts.iter().map(|draft| draft.read().expect("a draft"))).collect()
+}
+
+fn drafts(chain: &MockChain) -> Vec<(String, String)> {
+    drafted(chain)
         .into_iter()
-        .filter(|activity| activity.state == ActivityState::Answering)
-        .map(|activity| ("writing an answer".into(), activity.text))
+        .map(|draft| ("writing an answer".into(), draft.text))
         .collect()
 }
 
@@ -960,29 +962,15 @@ fn a_reader_of_a_forming_post_is_told_only_the_text_it_lacks_until_the_post_land
 
 // each draft in #general: the thread root it answers under, and its text
 fn placed(chain: &MockChain) -> Vec<(Option<u64>, String)> {
-    let Reply::Activity(page) = chain
-        .query(
-            PROGRAM,
-            &Query::Activity {
-                channel: "general".into(),
-                page: PageRequest::default(),
-                tool_limit: None,
-            },
-        )
-        .unwrap()
-    else {
-        panic!()
-    };
-    page.items
+    drafted(chain)
         .into_iter()
-        .filter(|activity| activity.state == ActivityState::Answering)
-        .map(|activity| {
+        .map(|draft| {
             (
-                match activity.place {
+                match draft.place {
                     Place::Thread { root, .. } => Some(root),
                     _ => None,
                 },
-                activity.text,
+                draft.text,
             )
         })
         .collect()

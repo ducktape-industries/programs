@@ -236,28 +236,7 @@ fn a_role_that_refuses_what_it_is_told_never_refuses_the_push() {
     );
 }
 
-#[test]
-fn watch_with_a_deliver_is_refused_and_an_empty_one_drops_a_watch_kept_from_before() {
-    let sandbox = watched();
-    let by_account = refused(&sandbox, OWNER, &Op::Watch { deliver: vec![] });
-    assert_eq!(by_account.code, code::UNAUTHORIZED);
-    forge::tables::WATCHERS.put(&sandbox.exec(1), &ProgramId::from(WATCHER), &vec![1]);
-    let watcher = || Origin::Program(WATCHER.into());
-    let deliver = Op::Watch { deliver: vec![1] };
-    let refusal = sandbox
-        .chain
-        .submit(watcher(), forge::PROGRAM, &deliver)
-        .unwrap_err();
-    assert_eq!(refusal.code, code::INVALID_INPUT);
-    let unwatch = Op::Watch { deliver: vec![] };
-    sandbox
-        .chain
-        .submit(watcher(), forge::PROGRAM, &unwatch)
-        .unwrap();
-    let kept = forge::tables::WATCHERS.all(&sandbox.reads(1)).unwrap();
-    assert!(kept.is_empty());
-}
-
+#[allow(deprecated)]
 #[test]
 fn a_watch_kept_from_before_is_told_each_event_until_its_program_drops_it() {
     let mut sandbox = watched();

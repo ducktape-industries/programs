@@ -770,25 +770,14 @@ fn the_schedule_lists_only_changes_still_to_land_folded_or_not() {
 }
 
 #[test]
-fn a_list_at_a_named_height_answers_as_the_kernels_queries_do() {
+fn views_at_zero_are_those_of_genesis() {
     let (store, code) = founded();
-    schedule(&store, 5, Change::Set(entry("o/new", code))).unwrap();
     let explorer = View {
         name: "o/explorer".into(),
         view: code,
     };
     schedule(&store, 5, Change::SetView(explorer)).unwrap();
-    schedule(&store, 6, Change::SetHook("o/new".into())).unwrap();
     let ask = |query: Query| Programs::query(&store.query(env(7, Origin::Root)), query).unwrap();
-    for at_height in [0, 4, 5, 6] {
-        let pairs = [
-            (Query::ProgramsAt { at_height }, Query::At(at_height)),
-            (Query::HooksAt { at_height }, Query::Hooks(at_height)),
-        ];
-        for (named, unnamed) in pairs {
-            assert_eq!(ask(named.clone()), ask(unnamed), "{named:?}");
-        }
-    }
     assert_ne!(
         ask(Query::ViewsAt { at_height: 0 }),
         ask(Query::ViewsAt { at_height: 7 }),
@@ -808,12 +797,8 @@ fn the_retired_views_tag_is_no_query_and_the_live_ones_keep_theirs() {
         .starts_with(&format!("{}: Query did not decode: ", crate::PROGRAM));
     assert!(undecoded, "{refused:?}");
     let tag = |query: &Query| borsh::to_vec(query).unwrap()[0];
-    let live = [
-        tag(&Query::Roles),
-        tag(&Query::ViewsAt { at_height: 7 }),
-        tag(&Query::HooksAt { at_height: 7 }),
-    ];
-    assert_eq!(live, [4, 10, 11]);
+    let live = [tag(&Query::Roles), tag(&Query::ViewsAt { at_height: 7 })];
+    assert_eq!(live, [4, 10]);
 }
 
 #[test]

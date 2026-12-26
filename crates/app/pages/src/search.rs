@@ -69,14 +69,6 @@ fn words_of(text: &str) -> BTreeSet<String> {
     cut.map(|(word, _)| word.to_owned()).collect()
 }
 
-pub(crate) fn index_words_page(ctx: &ExecCtx, list: PageRequest) -> Result<Option<Vec<u8>>, Error> {
-    let walked = BLOCKS.range(ctx, &list)?;
-    for ((page, block), row) in &walked.items {
-        index_block(ctx, *page, *block, &row.text)?;
-    }
-    Ok(walked.next)
-}
-
 pub(crate) fn index_words_until(
     ctx: &ExecCtx,
     mut after: Option<Vec<u8>>,
@@ -114,12 +106,6 @@ fn index_block(ctx: &ExecCtx, page: PageId, block: BlockId, text: &str) -> Resul
         indexed.mark(ctx, block, word, true);
     }
     Ok(words.len())
-}
-
-pub(crate) fn index_words(ctx: &ExecCtx, list: PageRequest) -> Result<(), Error> {
-    let answered = index_words_page(ctx, list)?;
-    ctx.set_return_data(abi::encode(&answered));
-    Ok(())
 }
 
 pub(crate) fn search(

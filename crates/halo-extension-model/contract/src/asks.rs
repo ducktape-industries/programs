@@ -29,13 +29,6 @@ pub(crate) fn sealed() -> Query {
     }
 }
 
-pub(crate) fn pending() -> Query {
-    Query::Pending {
-        node: NODE.to_vec(),
-        page: page(),
-    }
-}
-
 pub(crate) fn ready() -> Query {
     Query::Ready {
         provider: "anthropic".into(),
@@ -49,15 +42,6 @@ pub(crate) fn availability() -> Query {
     }
 }
 
-pub(crate) fn delivering() -> Query {
-    Query::Delivering {
-        requester: "ducktape-industries/harness".into(),
-        delivery: crate::Delivery::Events {
-            deliver: vec![4, 7, 0, 0, 0, 0, 0, 0, 0],
-        },
-    }
-}
-
 pub(crate) fn delivering_calls() -> Query {
     Query::DeliveringCalls {
         requester: "ducktape-industries/harness".into(),
@@ -66,10 +50,6 @@ pub(crate) fn delivering_calls() -> Query {
         },
         page: page(),
     }
-}
-
-pub(crate) fn call() -> Query {
-    Query::Call { id: 7 }
 }
 
 pub(crate) fn usage() -> Query {

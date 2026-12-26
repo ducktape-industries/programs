@@ -78,10 +78,6 @@ pub fn describe(op: &Op) -> describe::Description {
             ],
         ),
         #[allow(deprecated)]
-        Op::MigrateOrder => (
-            "Move the workspace's order into one list per level".to_owned(),
-            vec![],
-        ),
         Op::CarryOn => (
             "Move the next page of the workspace's older rows".to_owned(),
             vec![],

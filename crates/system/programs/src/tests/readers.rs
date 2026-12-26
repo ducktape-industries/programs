@@ -147,7 +147,7 @@ fn no_query_names_what_a_read_list_keeps_from_its_signer() {
             Query::Scheduled { page: page() },
             Query::Landed { page: page() },
             Query::Sections { page: page() },
-            Query::HooksAt { at_height: 7 },
+            Query::Hooks(7),
             Query::Standing {
                 names: names(&["o/compute"]),
                 at_height: 7,

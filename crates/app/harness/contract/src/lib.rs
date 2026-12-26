@@ -29,7 +29,7 @@ pub use ::program::{BlobId, Principal};
 use abi::open::Open;
 pub use body::Body;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-pub use channels::{BoundConversation, InChannel, ThreadPlace};
+pub use channels::{BoundConversation, ThreadPlace};
 pub use config::{Config, Malformed, Pin, ServerTool, Settings, Thinking};
 pub use context_shares::{ContextKind, ContextReport, ContextShare, FrameShare, ToolShare};
 pub use conversation_link::{conversation_of, conversation_path};
@@ -54,7 +54,7 @@ pub use post_facts::{PostDetails, PostFacts, PostTurn};
 pub use price::{Cost, ModelPrice, Price};
 pub use public_activity::{
     Activity, ActivityState, ActivityTool, Draft, DraftHeld, KeptAtWork, Mark, PostedWork,
-    ToldOfRoom, ToolKind, ToolOf, TurnNow, WorkNow, Working, WorkingTurn,
+    ToldOfRoom, ToolKind, ToolOf, TurnNow, WorkNow,
 };
 pub use reading::{quoted, unescaped, unescaped as result_text};
 pub use replies::{PartialDelta, Piece, PieceAt, grown_partial, text, text_mut};
@@ -150,24 +150,10 @@ pub mod op {
         Heard { watch: u64, event: Event },
         #[tool_op(ends = at_once, description = "Claim who besides an agent itself may act on its conversations: the ownership role records the row as yours, and from then on its policy decides who else starts one (NewThread, OpenExternal, and ForkThread, the agent's own too), closes, renews or binds one (Close, CloseBound, CloseQuiet, Renew, Bind, BindFor), changes the model of one (ChangeModel), and speaks as the agent in one kept outside harness (Record, Ask). Whoever that policy lists may do all of these. Claimed alone the row follows your default in ownership, Only me where you set none; to name somebody, send ownership's AmendItem right after it, in the same request, with this program and the key ClaimKey answers. An agent given another manager leaves the row yours until you Transfer it. The agent's manager only.", example = examples::claim)]
         ClaimConversations { agent: AccountNumber } = 24,
-        #[tool_op(ends = at_once, description = "One-time backfill of owners for harness's rows from before ownership was recorded, a page at a time; returns the key to resume after, or null when done.", returns = Option<Vec<u8>>, example = examples::adopt)]
-        AdoptOwners {
-            kind: String,
-            after: Option<Vec<u8>>,
-            limit: u64,
-        },
-        #[tool_op(ends = at_once, description = "One-time backfill of tallies: walks at most limit conversations after the cursor and tallies the first one that has none, added up from its frames, so a run reads one transcript at most, as Tally and ForkThread do. While a conversation may be left, it books itself again for the next block after that one, so one call tallies every conversation, one a block. Anyone may; a conversation already tallied is left as it is, so chains started together never tally one twice. Returns the key it resumes after, or null when done.", returns = Option<Vec<u8>>, example = examples::adopt_tallies)]
-        AdoptTallies { after: Option<Vec<u8>>, limit: u64 } = 31,
-        #[tool_op(ends = at_once, description = "One-time: put every part an open conversation sealed before harness held sealed parts on lines on its thread's line, and set a closed idle conversation's sealed parts leaving as its close would (LetGoClosed), one thread a block from harness's own scheduled run until none is left. Anyone may start it; a start while it runs is refused.", example = examples::hold_sealed)]
-        HoldSealed = 33,
-        #[tool_op(ends = at_once, description = "Refused: a retry the scheduler refused, as at the kernel's nesting cap, is booked by the next op harness runs.", example = examples::sweep)]
-        Sweep = 38,
         #[tool_op(ends = at_once, description = "Close a conversation bound to a place, or the current conversation of an agent whose configuration says single_conversation, and open its heir there in one op (a current conversation's heir becomes current): the heir takes over the work under way for it and its unanswered messages and starts with a post naming the one it renews, so the place is never left without one. The parts and packs the old one uploaded to blobs end with it as Close says, so the heir uploads again what no request or run has named yet. Who may is as for Close; a conversation that is neither is refused and stays as it is, and one closed already answers the heir that took its place, or is refused where it has none. Returns the heir's id.", returns = u64, example = examples::renew)]
-        Renew { thread: u64 },
-        #[tool_op(ends = at_once, description = "Retire legacy promise records and only their indexed scheduled callbacks, at most limit ids after the cursor. No work is marked fulfilled or dropped. Anyone may. Returns the last retired id when more remain, otherwise null.", returns = Option<u64>, example = examples::retire_promises)]
-        RetirePromises { after: Option<u64>, limit: u64 },
+        Renew { thread: u64 } = 39,
         #[tool_op(ends = at_once, description = "Explicitly pick up a conversation whose model ask failed (retrying, exhausted or given up) with a fresh initial attempt and three automatic retries, preserving its context: the input a step gave up on is asked again, and a failed idle compaction compacts again. A conversation still waiting on its model call has that call withdrawn, and its turn asks again. Anyone may, as with Resume; closed conversations, inactive agents and conversations neither failed nor waiting on the model cannot be retried. Background Resume does not replenish exhaustion. It asks the model the conversation keeps, which its agent's settings file does not move: where FinalErrors says that the provider has no such model, send ChangeModel for this conversation instead, which asks the input again on the new one.", example = examples::retry)]
-        Retry { thread: u64 },
+        Retry { thread: u64 } = 41,
         #[tool_op(
             ends = at_once,
             description = "Request an in-place model change. Who may is as for Close: the agent itself always; otherwise its manager, for a program agent a member of the network's owners group, or, where a program fills the access role, whom the conversation's write list there names; and once its manager claims the agent's conversations (ClaimConversations), only whom that row's policy admits. Anyone else asks one of those, or puts this op to one of them through approvals. The expected kept settings prevent stale replacement: refused naming the model the conversation keeps now, or who asked for the change under way. Asking for the settings it keeps already, or for the change under way, changes nothing. A destination provider harness has no route for is refused; the destination is applied only after its answered turn, and a change that fails leaves the conversation asking on its kept settings. The conversation keeps its tools, its history and the work under way for it. Name the destination's model as the provider lists it now (ListModels, then ProviderModels), never from memory: one it does not have fails only once it is asked, after this op, or the approval that ran it, has answered. ModelChange says whether it was applied, so read that before saying it is done.",
@@ -179,18 +165,11 @@ pub mod op {
             destination: ModelKept,
             compact: bool,
         },
-        #[tool_op(ends = at_once, description = "Move inline transcript payloads to held blobs, at most limit rows after the raw-key cursor. Complete transcript contents and readers are preserved, including closed conversations. Anyone may. Returns the last converted key, or null when this pass is complete.", returns = Option<Vec<u8>>)]
-        StoreTranscripts { after: Option<Vec<u8>>, limit: u64 },
         #[tool_op(
             ends = at_once,
             description = "From the program bound to the egress role only: ordered ready events from one delivered frame of a model reply, preserving tool-action boundaries."
         )]
-        StreamedBatch { thread: u64, events: Vec<Event> },
-        #[tool_op(
-            ends = at_once,
-            description = "Index historical timestamped usage evidence in resumable pages, continuing in later blocks until complete. Anyone may. Existing execution records are not counted twice."
-        )]
-        IndexUsage { limit: u64 },
+        StreamedBatch { thread: u64, events: Vec<Event> } = 44,
         #[tool_op(
             ends = at_once,
             description = "Harness's own scheduled run only: runs a tool call in the block after the one that accepted it, while the call is still the one booked (its made height unchanged)."
@@ -199,20 +178,15 @@ pub mod op {
             thread: u64,
             call: String,
             made: u64,
-        },
+        } = 46,
         #[tool_op(ends = at_once, description = "Bind an open conversation bound to a place to one more place (a chat channel or a thread) beside those it has: what's heard there goes to it and it answers there, its manual names every place, Close lets every place go and Renew moves every place to the heir. Who may is as for Close. Refused while the agent has another conversation open there. A conversation that hears the place already, one bound there, an agent's canonical conversation bound to no place or the one conversation of an agent whose configuration says single_conversation, is left as it is. It takes over the waits of the closed conversation last bound there.", example = examples::bind)]
         Bind { thread: u64, place: Place } = 48,
-        #[tool_op(
-            ends = at_once,
-            description = "Add the usage records saved before the hourly sums began to those sums (`UsageHours`, `UsageThreadHours`), at most limit records a block, continuing in later blocks until done. Anyone may. A record is counted once."
-        )]
-        FillUsageHours { limit: u64 },
         #[tool_op(ends = at_once, description = "Open a conversation an agent keeps itself, outside harness: it records its own frames there and what it is forming now (Record), harness shows it beside the conversations it runs, asks no model for it, and routes nothing it hears to it. place names where it happens as a thread's place does (chat/<channel>), or is empty; topic is its line, or empty. The agent itself, which may be any account; else as for NewThread. Returns the conversation's id.", returns = u64, example = examples::open_external)]
         OpenExternal {
             agent: AccountNumber,
             place: String,
             topic: String,
-        },
+        } = 50,
         #[tool_op(ends = at_once, description = "Append frames, in order, to a conversation its agent keeps outside harness (OpenExternal), when it holds from frames: posts, turns, refusals, results and notices. Then show what it is forming now, a partial turn as harness shows its own streaming, running; or with forming null, nothing, idle. The agent itself, its manager, or, where a program fills the access role, whom a write list there at its kept key (threads/<n>/kept) or above names; and once its manager claims the agent's conversations (ClaimConversations), only whom that row's policy admits. Refused whole for a conversation harness runs, one closed, one holding other than from frames (the refusal says how many), or a frame of another kind.", example = examples::record)]
         Record {
             thread: u64,
@@ -220,20 +194,10 @@ pub mod op {
             bodies: Vec<Body>,
             forming: Option<Partial>,
         },
-        #[tool_op(
-            ends = at_once,
-            description = "Add the usage records saved before the usage stats began to those stats (`UsageStats`), at most limit records a block, continuing in later blocks until done. Anyone may. A record is counted once, and a record changed after it was counted moves its counts."
-        )]
-        FillUsageStats { limit: u64 },
         #[tool_op(ends = at_once, description = "Ask a provider for the models its accounts reach: model asks a ready account of the provider the harness wire's GET /models, whose list replaces the one ProviderModels read before. Anyone may. Returns how many it lists.", returns = u64, example = examples::list_models)]
         ListModels { provider: String } = 55,
-        #[tool_op(
-            ends = at_once,
-            description = "Add the conversations bound to a chat channel before ChannelTallies began to it, at most limit conversations a block, and split each branch made before then into what it copied and what it spent, at most limit of its frames a block, continuing in later blocks until done. Anyone may."
-        )]
-        IndexChannels { limit: u64 },
         #[tool_op(ends = at_once, description = "Name the files folder the network's context is read from: its context.toml lists sections, each [[section]] with a name and a file (its text) or a folder (one entry per agent, named <account>.md; an agent suspended or retired is left out until it is resumed). Every agent harness runs is told it whole when a conversation starts or after a summary, and what changed before its next turn once it changes, waking no one; a folder that goes missing leaves the last context read. An account holding the name harness runs under in programs (programs Owner) sends it, or the validators' vote, which holds that name on a new network: as a vote of the role scheduler, whose ScheduleAt with time 0 carries this op to harness.", example = examples::set_context)]
-        SetContext { root: String },
+        SetContext { root: String } = 57,
         #[tool_op(ends = at_once, description = "Name a sealed model gateway: an egress service that opens a turn sealed to key (core node-seal), asks model (the model each turn names) on the accounts it holds and seals the answer to the one-time key the turn names, so a conversation kept outside harness asks a model (Ask) with words no node reads. An account holding the name harness runs under in programs (programs Owner) sends it, as for SetContext: a person's device trusts the key a gateway names.", example = examples::set_gateway)]
         SetGateway {
             name: String,
@@ -246,18 +210,6 @@ pub mod op {
             thread: u64,
             gateway: String,
             sealed: Vec<u8>,
-        },
-        #[deprecated(
-            note = "a stored light input reads as it was written, so there is nothing to rewrite"
-        )]
-        #[tool_op(
-            ends = at_once,
-            description = "Refused: harness no longer rewrites light inputs, which read as they were written."
-        )]
-        RetireLight {
-            held: bool,
-            after: Option<Vec<u8>>,
-            limit: u64,
         },
         #[tool_op(
             ends = at_once,
@@ -277,24 +229,6 @@ pub mod op {
             reason: String,
             model_of: Option<u64>,
         } = 63,
-        #[tool_op(
-        ends = at_once,
-        description = "Refused, and nothing needs it: an account becomes an agent as identity SetScript names harness and its settings file, and an agent's prompt is that plain file, read where it is (the guide's ## Make an agent).",
-        returns = String
-    )]
-        Adopt { agent: u64, with: Vec<String> },
-        #[tool_op(
-        ends = at_once,
-        description = "Refused: the network's context is read from the folder SetContext names, wherever it is.",
-        returns = String
-    )]
-        AdoptContext { rule: String },
-        #[tool_op(
-        ends = at_once,
-        description = "Refused: harness keeps no replaced copies; a prompt's earlier text is files' to keep.",
-        returns = Revised
-    )]
-        Restore { path: String, snapshot: BlobId },
         #[tool_op(ends = at_once, description = "As an agent harness runs, from a conversation of yours (thread): open a work conversation of yours bound to a place (a chat channel or thread, or a resource's conversation or a thread in it), whose first input is handoff, the brief thread writes for it. What is heard there goes to it, and so do the answers thread owes there, which it answers from then on. When it closes, thread (or the conversation that took its place) is told, with the topic it set. Refused while you have a conversation open there, and for an agent whose configuration says single_conversation. Returns the work conversation's id.", returns = u64, example = examples::open_work)]
         OpenWork {
             thread: u64,
@@ -305,62 +239,20 @@ pub mod op {
         CloseBound {
             resource: ::conversations_contract::Resource,
         },
-        #[tool_op(ends = at_once, description = "Let go of the provider routes, pool switches, preferred services and passed-over services kept before the one network pool: removes at most limit of their rows. A route goes only as an account its ownership policy admits sends this, and an upgrade leaves it; anyone may let the rest go. Run it again until it is refused as not_found, with none left.", example = examples::retire_routes)]
-        RetireRoutes { limit: u64 },
-        #[tool_op(ends = at_once, description = "Move at most limit watches after a watch id, kept while a compute run's want also named owners, into the watches harness reads. Anyone may. Returns the last watch read, or null when none is left.", returns = Option<u64>, example = examples::recode_compute_watches)]
-        RecodeComputeWatches { after: Option<u64>, limit: u64 },
-        #[tool_op(ends = at_once, description = "Move at most limit rows of the pictures kept before a picture named its source (a files path at a snapshot, or a held blob) to the rows that name it. Anyone may; run it again until it is refused as not_found, with none left.", example = examples::move_pictures)]
-        MovePictures { limit: u64 },
         #[tool_op(ends = at_once, description = "Say whether a resource covers a place (a chat channel or thread, or a resource's conversation, a part of one or a thread in it): a conversation bound to the resource whole then hears what reaches its agent there and posts and reacts there as at its own place. Routing takes a message's places from the most specific (its thread, its place, the whole resource of a part) and, at each, a conversation bound to the place itself before one whose resource covers it. Sent by the program the resource names, as itself (task, for each place a task's links name); covered false lets the place go. It writes the state it is sent, so sending it again changes nothing.", example = examples::covers)]
         Covers {
             resource: ::conversations_contract::Resource,
             place: Place,
             covered: bool,
         } = 74,
-        #[tool_op(
-        ends = at_once,
-        description = "Refused: every guard harness kept while files' params named it owner of a root is handed on; its owner relinks or transfers it with ownership.",
-        returns = Option<Vec<u8>>
-    )]
-        Release {
-            path: String,
-            to: ::ownership_contract::Party,
-            after: Option<Vec<u8>>,
-            limit: u64,
-        } = 75,
-        #[tool_op(
-            ends = at_once,
-            description = "Refused: no counter that once sent a revised prompt whole is left."
-        )]
-        RetirePromptRevisions { limit: u64 } = 76,
         #[tool_op(ends = at_once, description = "From the program a place belongs to only, as itself (task, for a task's conversation): bind an open conversation to that place for account, the account that sent that program the op that binds it. account is judged as Bind judges its sender: the conversation's agent always may; otherwise its manager, for a program agent a member of the owners group, or, where a program fills the access role, whom its rule admits to the write Bind needs (threads/<n>); and once the agent's manager claims its conversations, only whom that row's policy admits. Otherwise as Bind, but that an agent's current conversation bound to no place, which stays unbound, carries the place's work from then on as if given it (Give), so the program opens no second one there, and the work's end does not close it.", example = examples::bind_for)]
         BindFor {
             account: AccountNumber,
             thread: u64,
             place: Place,
         } = 77,
-        #[tool_op(
-            ends = at_once,
-            description = "Refused: the group that owns the network is ownership's one fact (its NameOwners, the validators' vote), and harness asks it."
-        )]
-        SetOwners {
-            group: ::ownership_contract::GroupId,
-        } = 78,
-        #[tool_op(
-            ends = at_once,
-            description = "Refused: the notice queue it moved is retired, and RetireUnanswered lets its rows go."
-        )]
-        MoveQueued { limit: u64 } = 79,
         #[tool_op(ends = at_once, description = "As an agent harness runs, from an open conversation of yours (from): hand text to another conversation of yours (to), or to the one that took its place once it closed. It hears the text as a harness notice naming from and the place from was opened bound to, and wakes with it as with anything it hears; while it is asking, the text waits until its turn settles. Sent with answers you owe named in the call's owed, it moves them to that conversation, which answers them from then on. Refused for a conversation of another agent, for from itself, for empty text, for a closed one no conversation took the place of, and for one kept outside harness.", example = examples::hand)]
         Hand { from: u64, to: u64, text: String } = 81,
-        #[tool_op(ends = at_once, description = "Let go of at most limit rows of the notice queue harness kept before conversations owned the answers each account owes (each mention, direct message or thread reply a conversation held until its agent posted in its place). Anyone may; run it again until it is refused as not_found, with none left.", example = examples::retire_unanswered)]
-        RetireUnanswered { limit: u64 } = 82,
-        #[tool_op(ends = at_once, description = "Refused: harness keeps the answers each agent owes itself, and TakeOverTurns carried the ones conversations kept.", returns = Option<Vec<u8>>, example = examples::drain_owed)]
-        DrainOwed {
-            agent: AccountNumber,
-            after: Option<Vec<u8>>,
-            limit: u64,
-        } = 83,
         #[tool_op(
             ends = at_once,
             description = "From workspace only: an op the command of a workspace call harness routed sends as the call's agent, under the carry harness gave the call. Sent as network_call sends one, it is refused for harness and identity, which keep who an agent is, and kept under the conversation's tool call that routed the call (Carried). Answers what it answered, or why it was refused."
@@ -370,43 +262,17 @@ pub mod op {
             call: String,
             carried: workspace::Carried,
         } = 84,
-        #[tool_op(
-            ends = at_once,
-            description = "Refused: harness hears each post from the subscriptions role as Announced. It once heard, from conversations only, that a post was said. Harness decides whose move it passes (a tag hands it to the first agent tagged that is not suspended or revoked, and the agent that tagged one that is hears so; a person's top-level @agents to each agent of the place that its program counts as taking part (conversations Members); an agent's untagged word back to the agent whose tag gave it that turn there, and no further; a person's untagged word to the one agent answering its place), delivers it to them holding what each owes, and closes what its author answered by saying it there."
-        )]
-        Posted(::conversations_contract::Posted) = 85,
         #[tool_op(ends = at_once, description = "As an agent harness runs: mark the messages you owe an answer at a place answered without posting there: each one said at at (a resource's conversation, or a thread in it) whose seq is at most seq, as a post there would, and pass the turn to no one. Nobody hears anything of it, so it is for a message that asks nothing of you: whoever asked you for something is told with a post what came of it. An agent whose tag handed you one of them no longer counts on your answer there, so what it still owes itself is asked of it again.", example = examples::answered)]
         Answered {
             at: ::conversations_contract::Address,
             seq: u64,
         } = 86,
-        #[tool_op(
-            ends = at_once,
-            description = "Refused: harness took the turn over from conversations once, and keeps it alone."
-        )]
-        TakeOverTurns { limit: u64 } = 87,
-        #[tool_op(
-            ends = at_once,
-            description = "Make harness's registrations again, as init and every upgrade do: attribution hands harness each change that concerns an agent it runs, and the subscriptions role hands it every post announced at conversations' own address (the WatchPosts kept from before is dropped). Each registration replaces the one before. Open to anyone: it reads nothing from its sender."
-        )]
-        Register = 88,
         #[tool_op(ends = at_once, description = "From the program a resource names only, as itself (task, as it tells a task's owner of a step): give agent a conversation of its own at that resource. harness opens one for agent bound to the resource's conversation, as OpenThread would, and starts its turn there with the handoff itself (heard from by, as a notice at the resource), since a program's untagged notice there passes no turn. Nothing changes when agent is no active agent harness runs, keeps a single conversation, already has a conversation that hears the place (bound there, bound to a resource that covers it, or handed the work there by BindFor), or does not answer by (identity's Hears), the account whose act gave it; an agent always answers its own act, as when it opens a task for itself. Sent by anyone else it is refused.", example = examples::give)]
         Give {
             resource: ::conversations_contract::Resource,
             agent: AccountNumber,
             by: AccountNumber,
         } = 89,
-        #[tool_op(
-            ends = at_once,
-            description = "Delete the lines harness once wrote in the place a conversation is bound to each time it picked a cut turn up again (message ids harness-resume-<conversation>-<block>, found through conversations' TextSearch for the words they said, turn resumed after block), at most limit search hits a block, continuing in later blocks until the search ends. An upgrade walks it by itself. Anyone may: it deletes only harness's own such lines, in the places harness may read."
-        )]
-        WithdrawResumeNotices { limit: u64 } = 90,
-        #[tool_op(
-        ends = at_once,
-        description = "Move each row harness keyed by a place under a spelling of its program that harness no longer reads (chat's kept name, from before harness named chat by its contract's id) to the key it reads now: each part's last answerer, the places agents answer and the answers agents owe, at most limit rows a block, continuing in later blocks until none is left. Anyone may; once done it changes nothing.",
-        example = examples::respell_place_keys
-    )]
-        RespellPlaceKeys { limit: u64 } = 91,
         #[tool_op(
             ends = at_once,
             description = "From harness itself only, as a conversation comes to rest, once the posts and calls its turn made are heard: tells it so when it carries given work and nothing is left to wake it, once until it hears something new; and tells its agent's current conversation when fewer of the agent's conversations are at work than its settings file keeps (keep_at_work), once until one opens."
@@ -418,16 +284,11 @@ pub mod op {
             before: u64,
             limit: u64,
         } = 93,
-        #[tool_op(
-            ends = at_once,
-            description = "Add the open conversations bound to each place before BoundHere began to keep them apart, at most limit conversations a block, continuing in later blocks until every conversation is read. Anyone may."
-        )]
-        FillOpenPlaces { limit: u64 },
         #[tool_op(ends = at_once, description = "Stop waiting for what one of an agent's calls sent, which a machine that sleeps or is gone may never answer: a stream by its watch, as the call answered it; a tool call still running, by its conversation and id as Calls lists them (a gather ends each of its calls that waits); or a booked run that has started, by its entry. The program that holds it (egress, model, rank or workspace) withdraws it, workspace's machine stops the command it still runs, what that command sent is withdrawn too, and the conversation hears that it broke off. A compute run goes on unheard until compute's Cancel ends it. A call that waits for any other answer is told at once that harness waits no more, and what it sent may still run. Who may is as for Close. Refused as not_found for what waits for nothing.", example = examples::let_go)]
         LetGo { of: Waited } = 97,
         #[tool_op(
             ends = at_once,
-            description = "From the subscriptions role only: an activity announced at an address harness subscribed to. Register subscribes to conversations' own address, so every post on the network reaches harness here: an activity of kind posted from conversations carries its borsh Posted as event, and harness decides from it whose move the post passes, delivers it and ends the message waits it matches. Any other activity changes nothing."
+            description = "From the subscriptions role only: an activity announced at an address harness subscribed to. Harness subscribes to conversations' own address as it is founded and upgraded, so every post on the network reaches harness here: an activity of kind posted from conversations carries its borsh Posted as event, and harness decides from it whose move the post passes, delivers it and ends the message waits it matches. Any other activity changes nothing."
         )]
         Announced(::subscriptions_contract::Announcement),
         #[tool_op(ends = at_once, description = "From the program a resource names only, as itself (task, as something linked to a task ends what its owner waits on or asks its owner to look): tell agent what happened there. text is heard from by as a notice at the resource, in agent's conversation that hears the resource's conversation, or in one opened there as Give opens one, which then carries the place as given work, and that conversation wakes. Refused when agent is no active agent harness runs, when it neither hears the place nor gets a conversation there as Give would open one (it keeps a single conversation, or does not answer by), when that conversation is kept outside harness, when text is empty, and from anyone else, so the sender hears that no one was told.", example = examples::tell)]
@@ -1751,7 +1612,7 @@ pub enum Query {
         page: PageRequest,
     } = 35,
     #[ask(Reply::Conversations(PageResponse<Conversation>))]
-    #[tool_query(description = "An agent's conversations, newest first, each with its topic and its token and cost tally as harness keeps it, in one read; a conversation not tallied yet answers null, and AdoptTallies tallies those.", example = examples::conversations)]
+    #[tool_query(description = "An agent's conversations, newest first, each with its topic and its token and cost tally as harness keeps it, in one read; a conversation an upgrade has not tallied yet answers null.", example = examples::conversations)]
     Conversations {
         agent: AccountNumber,
         page: PageRequest,
@@ -1780,42 +1641,16 @@ pub enum Query {
         description = "The latest in-place model change request and its pending, prepared, applied or failed outcome.", example = examples::model_change
     )]
     ModelChange { thread: u64 },
-    #[ask(Reply::Activity(PageResponse<Activity>))]
-    #[tool_query(description = "Public activity of conversations in a chat channel: preparation, outgoing public answer, tool outcomes and what is waited for, without model reasoning, tool inputs or results. Page and tool_limit bound the returned slice; continuations retrieve more.", example = examples::activity)]
-    Activity {
-        channel: String,
-        page: PageRequest,
-        tool_limit: Option<u64>,
-    },
-    #[ask(Reply::ActivityTools(PageResponse<ActivityTool>))]
-    #[tool_query(description = "A page of public tool identities and outcomes for one conversation's current activity, without tool inputs or results; follow its continuation for more.", example = examples::activity_tools)]
-    ActivityTools {
-        conversation: u64,
-        page: PageRequest,
-    },
-    #[ask(Reply::Activity(PageResponse<Activity>))]
-    #[tool_query(description = "Current public work in one chat place: thinking or the current running tool and public answer text. Only active conversations in this channel and optional thread are selected before paging; no private model text, tool inputs or results.", example = examples::current_work)]
-    CurrentWork {
-        channel: String,
-        thread: Option<u64>,
-        page: PageRequest,
-    },
     #[ask(Reply::PostedWork(PageResponse<PostedWork>))]
     #[tool_query(description = "Current public work and its latest successful post identity in one chat place: thinking or the current running tool and public answer text. Only active conversations in this channel and optional thread are selected before paging; no private model text, tool inputs or results.", example = examples::posted_work)]
     PostedWork {
         channel: String,
         thread: Option<u64>,
         page: PageRequest,
-    },
-    #[ask(Reply::PostFacts(PageResponse<PostFacts>))]
-    #[tool_query(description = "Recorded origin and answering-turn model, usage and context for the requested successful chat message ids, a page at a time, each with the place its conversation is bound to (null for an unbound one), whether that conversation is its agent's current one, and its topic. Unknown posts are omitted; a streamed post whose turn has not recorded yet has no turn facts. Anyone may read. No transcript or tool payloads.", example = examples::post_facts)]
-    PostFacts {
-        messages: Vec<String>,
-        page: PageRequest,
-    },
+    } = 50,
     #[ask(bytes)]
     #[tool_query(description = "One read tool call of a conversation, run as a read: harness asks `$reads` for it, so the member the epoch assigns runs the tool off the block path. It answers the call's result text JSON-escaped (what goes between the quotes of a JSON string) as plain UTF-8 bytes, not as a Reply, so the blob the member puts of it is a request part as it stands; a read the tool refuses answers that refusal.", example = examples::tool)]
-    Tool { thread: u64, call: String },
+    Tool { thread: u64, call: String } = 52,
     #[ask(Reply::Usage(UsagePage))]
     #[tool_query(
         description = "Timestamped model and execution evidence for an agent in [from,to), in milliseconds since Unix epoch (2027-01-01T00:00Z is 1798761600000, a day is 86400000). Pages contain records, not lifetime totals. Model tokens belong to the response, never to each tool it produced. Unknown summary usage and duration remain unavailable. Anyone may.", example = examples::usage
@@ -1900,18 +1735,12 @@ pub enum Query {
     #[ask(Reply::ProviderModels(PageResponse<ProviderModel>))]
     #[tool_query(description = "The models a provider listed when ListModels last asked it, by id, each with the name it gives; empty until one asks. A provider never says when it takes a new model, so send ListModels first to choose from what it lists now; a configuration may name a model off the list.", example = examples::provider_models)]
     ProviderModels { provider: String, page: PageRequest } = 64,
-    #[ask(Reply::ChannelTallies(PageResponse<InChannel>))]
-    #[tool_query(description = "Every conversation, of any agent, bound to each of the chat channels named, by channel then conversation, each with its agent and its token and cost tally: what it spent itself, the frames a branch copied left out (null for one not tallied yet, or a branch IndexChannels has not split yet), a page at a time. Anyone may.", example = examples::channel_tallies)]
-    ChannelTallies {
-        channels: Vec<String>,
-        page: PageRequest,
-    },
     #[ask(Reply::ThreadPlaces(PageResponse<ThreadPlace>))]
     #[tool_query(description = "For each conversation named, its agent and the chat channel it was opened bound to (null for one opened unbound, such as an agent's canonical conversation), a page at a time; a conversation that does not exist is left out. Anyone may.", example = examples::thread_places)]
     ThreadPlaces {
         conversations: Vec<u64>,
         page: PageRequest,
-    },
+    } = 66,
     #[ask(bytes)]
     #[tool_query(description = "One picture a conversation keeps, read and scaled for `wire` off the block path: harness asks `$reads` for it before the first request that shows the picture, and keeps the image as the part blob each later request splices. It answers the borsh of what the model is shown (the image's label, media type and base64 data, or the words said in its place), not as a Reply.", example = examples::look)]
     Look {
@@ -1959,59 +1788,32 @@ pub enum Query {
         example = examples::link_previews
     )]
     LinkPreviews(::store::labels::LinkPreviews) = 77,
-    #[ask(Reply::Working(PageResponse<Working>))]
-    #[tool_query(description = "Who is working now at one conversation, in it or in any thread under it: each active conversation's agent, the place it answers (its root is the message it answers; none answers the conversation itself), whether it is preparing, running a tool or writing a post, and that post's text so far. Waiting, retrying and stopped conversations are left out before paging; no private model text, tool inputs or results.", example = examples::working)]
-    Working {
-        at: ::conversations_contract::Address,
-        page: PageRequest,
-    },
-    #[ask(Reply::Working(PageResponse<Working>))]
-    #[tool_query(description = "Who is working now at the parts of one resource (a page's blocks, say), every part at once: the rows Working answers at each part of it, in part order. The resource's own conversation is Working's to answer.", example = examples::working_in_parts)]
-    WorkingInParts {
-        resource: ::conversations_contract::Resource,
-        page: PageRequest,
-    },
     #[ask(Reply::Owners(Option<::ownership_contract::GroupId>))]
     #[tool_query(
         description = "The ownership group whose members, as ownership's InGroup answers at each op, close, renew, bind and start a program agent's conversations (Close, Renew, Bind, BindFor's account, NewThread, ForkThread, OpenExternal) as its manager does, whatever a list at its keys says; a kept conversation's Record and Ask stay its owner's. It is the network's owners (ownership's Owners); null while ownership names none. Anyone may."
     )]
-    Owners,
+    Owners = 80,
     #[ask(Reply::AgentCard(Option<Box<AgentCard>>))]
     #[tool_query(description = "One agent as a list of agents draws it, the card `Cards` pages through: its setup without the system prompt, how many conversations it has open and closed, when one last moved, its newest and each open one asking with their topics, and how many accounts model holds ready for its provider; null for an account that is no agent harness runs.", example = examples::agent_card)]
     AgentCard { agent: AccountNumber },
-    #[ask(Reply::WorkingOf(Vec<Working>))]
-    #[tool_query(description = "Working for the conversations asked alone, in conversation order: each one placed at the conversation at that is working there now, as Working shows it. A reader holding Working puts these in place of the rows it holds of them, and drops the ones asked that are not answered.", example = examples::working_of)]
-    WorkingOf {
-        at: ::conversations_contract::Address,
-        conversations: Vec<u64>,
-    },
     #[ask(Reply::BoundPlaces(Option<BoundPlaces>))]
     #[tool_query(description = "Every place a conversation is bound to: the place it was opened bound to (null for one opened unbound, such as an agent's canonical conversation) and a page of the places Bind and BindFor added since, each keyed as harness hears it. null for a conversation that does not exist. Anyone may.", example = examples::bound_places)]
     BoundPlaces {
         conversation: u64,
         page: PageRequest,
-    },
-    #[ask(Reply::WorkingTurns(Vec<WorkingTurn>))]
-    #[tool_query(description = "How far each conversation asked has got in its current turn, in conversation order: how many tools it has called and what the last one does, in the words its tool gives itself (a tool file's `doing`, or what its workspace or compute step does), or its name when it gives none. A conversation that has called no tool this turn is left out. Anyone may.", example = examples::working_turns)]
-    WorkingTurns { conversations: Vec<u64> },
+    } = 83,
     #[ask(Reply::Marks(PageResponse<Mark>))]
     #[tool_query(description = "Working's rows without the post's text: who is working now at one conversation, in it or in any thread under it, each active conversation's agent, the place it answers and whether it is preparing, running a tool or writing a post. A block that only grows a post's text moves none of them.", example = examples::marks)]
     Marks {
         at: ::conversations_contract::Address,
         page: PageRequest,
-    },
-    #[ask(Reply::MarksOf(Vec<Mark>))]
-    #[tool_query(description = "WorkingOf's rows without the post's text: the conversations asked alone, in conversation order, each placed at the conversation at that is working there now.", example = examples::marks_of)]
-    MarksOf {
-        at: ::conversations_contract::Address,
-        conversations: Vec<u64>,
-    },
+    } = 85,
     #[ask(Reply::Marks(PageResponse<Mark>))]
-    #[tool_query(description = "WorkingInParts's rows without the post's text: who is working now at the parts of one resource, every part at once, in part order.", example = examples::marks_in_parts)]
+    #[tool_query(description = "Marks's rows for the parts of one resource: who is working now at each part, every part at once, in part order.", example = examples::marks_in_parts)]
     MarksInParts {
         resource: ::conversations_contract::Resource,
         page: PageRequest,
-    },
+    } = 87,
     #[ask(Reply::PartialSince(Option<PartialDelta>))]
     #[tool_query(description = "The reply a model is streaming into a conversation after what a reader holds: the reply's number, its head without text and a page of the text pieces after after, each block's first piece marked starts; every piece when after is null or names an earlier reply. grown_partial folds an answer onto what the reader holds. null when no reply streams.", example = examples::partial_since)]
     PartialSince {
@@ -2041,7 +1843,7 @@ pub enum Query {
         page: PageRequest,
     },
     #[ask(Reply::PostDetails(PageResponse<PostDetails>))]
-    #[tool_query(description = "The public PostFacts for the requested message ids plus the thinking effort requested for each recorded answer, a page at a time. Off is explicit; null means no recorded setting, including older or unfinished answers. Unknown posts are omitted. Anyone may read.", example = examples::post_details)]
+    #[tool_query(description = "Who wrote each of the messages asked, by its message id: its conversation and tool call, the model, usage and context of the turn it was written in, and the thinking effort requested, a page at a time. Off is explicit; null means no recorded setting, including older or unfinished answers. Unknown posts are omitted. Anyone may read.", example = examples::post_details)]
     PostDetails {
         messages: Vec<String>,
         page: PageRequest,
@@ -2110,7 +1912,7 @@ pub enum Query {
         limit: Option<u64>,
     },
     #[ask(Reply::TurnsNow(Vec<Open<TurnNow>>))]
-    #[tool_query(description = "What each conversation asked is doing in its current turn, in conversation order: WorkingTurns's count and words of the tool it called last, with the kind of act that tool's call is, read off what the tool sends: looks (it only reads), writes (it changes something) or runs (it runs work on a computer), and null for a tool that is none of them, such as gather, and the name of the icon its tool says for itself, null for one that says none. One whose turn is over while a call it made still streams answers what that call does, with tools 0. A conversation that has called no tool this turn and has none streaming is left out. Anyone may.", example = examples::turns_now)]
+    #[tool_query(description = "What each conversation asked is doing in its current turn, in conversation order: how many tools it has called, what the one it called last does, in the words its tool gives itself (a tool file's `doing`, or what its workspace or compute step does) or by its name when it gives none, and the kind of act that tool's call is, read off what the tool sends: looks (it only reads), writes (it changes something) or runs (it runs work on a computer), and null for a tool that is none of them, such as gather, and the name of the icon its tool says for itself, null for one that says none. One whose turn is over while a call it made still streams answers what that call does, with tools 0. A conversation that has called no tool this turn and has none streaming is left out. Anyone may.", example = examples::turns_now)]
     TurnsNow { conversations: Vec<u64> },
     #[ask(Reply::Drafts(Vec<Open<Draft>>))]
     #[tool_query(description = "The post each conversation asked is writing, as Working shows it, without the part of its text the reader holds: in conversation order, the place it answers, the id of the message it becomes once posted, and its text from byte from on. Name the message and how many bytes of its text are held: from is that many when the post is still the one held, and 0 when it is another or nothing is held. A conversation writing no post is left out. Anyone may.", example = examples::drafts)]
@@ -2246,11 +2048,8 @@ pub enum Reply {
     LastTurn(Option<u64>),
     Sessions(PageResponse<Session>),
     ModelChange(Option<ModelChange>),
-    Activity(PageResponse<Activity>),
-    ActivityTools(PageResponse<ActivityTool>),
-    PostedWork(PageResponse<PostedWork>),
-    PostFacts(PageResponse<PostFacts>),
-    Usage(UsagePage),
+    PostedWork(PageResponse<PostedWork>) = 42,
+    Usage(UsagePage) = 44,
     UsageEgress(PageResponse<UsageEgress>),
     Meter(PageResponse<MeterRow>),
     UsageHours(PageResponse<UsageHour>) = 48,
@@ -2259,8 +2058,7 @@ pub enum Reply {
     UsageCalls(UsagePage),
     Context(Option<ContextReport>),
     ProviderModels(PageResponse<ProviderModel>) = 54,
-    ChannelTallies(PageResponse<InChannel>),
-    ThreadPlaces(PageResponse<ThreadPlace>),
+    ThreadPlaces(PageResponse<ThreadPlace>) = 56,
     Gateway(Option<Gateway>),
     Gateways(PageResponse<Gateway>),
     SealedAnswer(Option<SealedAnswer>),
@@ -2268,15 +2066,11 @@ pub enum Reply {
     Extensions(Vec<Extension>),
     Inherited(u64),
     LinkPreviews(::store::labels::Labels) = 65,
-    Working(PageResponse<Working>),
-    Owners(Option<::ownership_contract::GroupId>),
+    Owners(Option<::ownership_contract::GroupId>) = 67,
     AgentCard(Option<Box<AgentCard>>),
-    WorkingOf(Vec<Working>),
-    BoundPlaces(Option<BoundPlaces>),
-    WorkingTurns(Vec<WorkingTurn>),
-    Marks(PageResponse<Mark>),
-    MarksOf(Vec<Mark>),
-    PartialSince(Option<PartialDelta>),
+    BoundPlaces(Option<BoundPlaces>) = 70,
+    Marks(PageResponse<Mark>) = 72,
+    PartialSince(Option<PartialDelta>) = 74,
     Askable(PageResponse<AskableAgent>),
     Carried(PageResponse<CarriedOp>),
     Owed(PageResponse<Owed>),
@@ -2392,76 +2186,76 @@ fn op_variants_only_append() {
             "-",
             "-",
             "ClaimConversations",
-            "AdoptOwners",
             "-",
             "-",
             "-",
             "-",
             "-",
-            "AdoptTallies",
-            "-",
-            "HoldSealed",
             "-",
             "-",
             "-",
             "-",
-            "Sweep",
+            "-",
+            "-",
+            "-",
+            "-",
+            "-",
             "Renew",
-            "RetirePromises",
+            "-",
             "Retry",
             "ChangeModel",
-            "StoreTranscripts",
+            "-",
             "StreamedBatch",
-            "IndexUsage",
+            "-",
             "RunCall",
             "-",
             "Bind",
-            "FillUsageHours",
+            "-",
             "OpenExternal",
             "Record",
-            "FillUsageStats",
+            "-",
             "-",
             "-",
             "ListModels",
-            "IndexChannels",
+            "-",
             "SetContext",
             "SetGateway",
             "Ask",
-            "RetireLight",
+            "-",
             "SetExtensions",
             "-",
             "Revise",
-            "Adopt",
-            "AdoptContext",
-            "Restore",
+            "-",
+            "-",
+            "-",
             "-",
             "OpenWork",
             "CloseBound",
-            "RetireRoutes",
-            "RecodeComputeWatches",
-            "MovePictures",
+            "-",
+            "-",
+            "-",
             "-",
             "Covers",
-            "Release",
-            "RetirePromptRevisions",
+            "-",
+            "-",
             "BindFor",
-            "SetOwners",
-            "MoveQueued",
+            "-",
+            "-",
             "-",
             "Hand",
-            "RetireUnanswered",
-            "DrainOwed",
+            "-",
+            "-",
             "Carried",
-            "Posted",
+            "-",
             "Answered",
-            "TakeOverTurns",
-            "Register",
+            "-",
+            "-",
             "Give",
-            "WithdrawResumeNotices",
-            "RespellPlaceKeys",
+            "-",
+            "-",
             "Rested",
             "CloseQuiet",
-            "FillOpenPlaces",
+            "-",
             "-",
             "-",
             "LetGo",
@@ -2535,11 +2329,11 @@ fn query_variants_only_append() {
             "LastTurn",
             "Sessions",
             "ModelChange",
-            "Activity",
-            "ActivityTools",
-            "CurrentWork",
+            "-",
+            "-",
+            "-",
             "PostedWork",
-            "PostFacts",
+            "-",
             "Tool",
             "Usage",
             "UsageEgress",
@@ -2553,7 +2347,7 @@ fn query_variants_only_append() {
             "Replied",
             "-",
             "ProviderModels",
-            "ChannelTallies",
+            "-",
             "ThreadPlaces",
             "Look",
             "Gateway",
@@ -2566,15 +2360,15 @@ fn query_variants_only_append() {
             "-",
             "-",
             "LinkPreviews",
-            "Working",
-            "WorkingInParts",
+            "-",
+            "-",
             "Owners",
             "AgentCard",
-            "WorkingOf",
+            "-",
             "BoundPlaces",
-            "WorkingTurns",
+            "-",
             "Marks",
-            "MarksOf",
+            "-",
             "MarksInParts",
             "PartialSince",
             "Askable",

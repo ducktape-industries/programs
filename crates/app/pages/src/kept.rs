@@ -96,16 +96,7 @@ pub(crate) fn op_writes(ctx: &ExecCtx, op: &Op) -> Result<(), Error> {
         | Op::Reword { page, .. }
         | Op::PrepareLive { page } => vec![*page],
         Op::CreatePage { parent, .. } => parent.iter().copied().collect(),
-        Op::IndexHistory { .. }
-        | Op::Discuss
-        | Op::Handed { .. }
-        | Op::IndexWords { .. }
-        | Op::RegisterExisting { .. }
-        | Op::Kept { .. }
-        | Op::IndexWriters { .. }
-        | Op::RetellKept { .. }
-        | Op::CarryOn
-        | Op::ShowPlace { .. } => return Ok(()),
+        Op::Handed { .. } | Op::Kept { .. } | Op::CarryOn | Op::ShowPlace { .. } => return Ok(()),
     };
     for page in pages {
         KEEPERS.changes(ctx, page)?;
@@ -142,12 +133,6 @@ pub(crate) fn retell_kept_page(ctx: &ExecCtx, list: PageRequest) -> Result<Optio
         }
     }
     Ok(walked.next)
-}
-
-pub(crate) fn retell_kept(ctx: &ExecCtx, list: PageRequest) -> Result<(), Error> {
-    let answered = retell_kept_page(ctx, list)?;
-    ctx.set_return_data(abi::encode(&answered));
-    Ok(())
 }
 
 pub(crate) fn alone(ctx: &QueryCtx, rest: &str, account: AccountNumber) -> Result<bool, Error> {
@@ -227,12 +212,6 @@ pub(crate) fn index_writers_page(ctx: &ExecCtx, limit: u32) -> Result<bool, Erro
     }
     WRITERS_PASS.put(ctx, &pass);
     Ok(false)
-}
-
-pub(crate) fn index_writers(ctx: &ExecCtx, limit: u32) -> Result<(), Error> {
-    let answered = index_writers_page(ctx, limit)?;
-    ctx.set_return_data(abi::encode(&answered));
-    Ok(())
 }
 
 fn page_after(ctx: &QueryCtx, page: Option<PageId>) -> Result<Option<(PageId, u64)>, Error> {

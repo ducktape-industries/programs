@@ -1,5 +1,7 @@
 //! files' wire: the ops, queries and replies a view and a client speak, and the tables files keeps.
 //! A reader asks `Spans` which blobs hold a file's bytes; `FileObj` is for one that holds its id alone.
+#![allow(deprecated)]
+
 pub mod client;
 pub mod delivery;
 mod examples;
@@ -60,10 +62,8 @@ pub enum Op {
         message: String,
         changes: Vec<Change>,
     } = 1,
-    #[tool_op(ends = at_once, description = "From a program built before DropWatch: drop the watch it kept from before, which is told until then. Each commit is announced at the subscriptions role, at the duck:// path of every path it names: subscribe there, then send DropWatch. A non-empty deliver is refused.", example = examples::watch)]
-    Watch { deliver: Vec<u8> } = 4,
     #[tool_op(ends = at_once, description = "Guard a path: from then on the ownership program's policy for it decides who writes it and everything beneath it that keeps no guard of its own. Its owner alone guards it: the account that made it, for a namespace root's folders the account or program files' params name. The guard starts on the owner's default policy for files.path, their Only me where they set none, so they alone write there. To let others write, make a policy that lists them with ownership Create and put the path under it with ownership Relink, by the key GuardKey answers. A path its owner guards again keeps its guard and policy as they are.", example = examples::guard)]
-    Guard { path: String },
+    Guard { path: String } = 5,
     #[tool_op(ends = at_once, description = "Drop a path's guard, so the guard above it decides again, else anyone. Whom the guard's policy admits. A path with no guard of its own is left as it is.", example = examples::unguard)]
     Unguard { path: String },
     #[tool_op(ends = at_once, description = "One-time backfill of owners for files' guarded paths (files.path: each write list the access program keeps for files, and each file beneath a chat message), a page at a time; returns the key to resume after, or null when done.", returns = Option<Vec<u8>>, example = examples::adopt)]
@@ -73,15 +73,7 @@ pub enum Op {
         limit: u64,
     },
     #[tool_op(ends = at_once, description = "From files itself only: drop the guards a move carried away from their old paths, once ownership moved their records.", example = examples::vacate)]
-    Vacate { paths: Vec<String> },
-    #[tool_op(ends = at_once, description = "Hold one folder of the head on its lines: the first folder after `after` in path order (the root and the snapshot when null), its tree and each file object and chunk in it, put again with the same bytes, then book the next call a block later. A one-time step for objects put before files held them on lines, which an upgrade walks by itself; open to anyone at the root, and past it only to files' own booked next call. The call that finds no folder left commits the walk's end, as the network, to /<root>/hold-head in the root files' params give the program (depth 1 or more, which the chain alone writes), naming the height it ended at; a second chain holds nothing new and commits its own end. A file whose object or a chunk the network no longer holds is held as far as it reads and listed by Lost, and the chain goes on past it. Returns the folder it held, or null once none is left.", returns = Option<String>, example = examples::hold_head)]
-    HoldHead { after: Option<String> },
-    #[tool_op(ends = at_once, description = "Refused: files follows each program rename as the programs role lands it, so there is nothing to migrate.", example = examples::migrate)]
-    Migrate {
-        height: u64,
-        first: Option<::program::ProgramId>,
-        last: Option<::program::ProgramId>,
-    },
+    Vacate { paths: Vec<String> } = 8,
     #[tool_op(ends = at_once, description = "Seal an empty folder that keeps a guard of its own, for good: its readers are the people of its read and recover policies (ownership policies: their owner and listed accounts, a group's members; none may let anyone in or name a program), who keep its files' keys in an MLS group. The device whose key signs this frame, a reader's with a live files entry in identity, becomes leaf 0 at epoch 0; the other readers count as seated, so the folder takes no write until a CommitFolder adds their devices. The folder's write policy decides who seals it, as it decides who writes it; audit names who reads the fetch records. No sealed folder may be above or below it.", example = examples::seal_folder)]
     SealFolder {
         path: String,
@@ -89,7 +81,7 @@ pub enum Op {
         recover: u64,
         audit: u64,
         layout: Layout,
-    },
+    } = 11,
     #[tool_op(ends = at_once, description = "Publish one-time MLS KeyPackages, and optionally a last-resort one that replaces the device's last, for the device whose key signs this frame: a person's key, or a Node-kind device's of any account, holding a live files entry in identity; a Node device joins only company folders. Each is an RFC 9420 KeyPackage of cipher suite 1 whose leaf signature key is that entry's MLS key and whose basic credential is mls_groups::credential(chain id, account). An add takes a one-time one up; it takes the last-resort one only once none is left.", example = examples::publish_key_packages)]
     PublishKeyPackages {
         key_packages: Vec<Vec<u8>>,
@@ -102,11 +94,9 @@ pub enum Op {
         welcome: Option<Vec<u8>>,
         chain: Vec<u8>,
     },
-    #[tool_op(ends = at_once, description = "Does nothing and returns false. A sealed folder's group keeps identity's Departed counts of its accounts from its last commit and reads them again at each write, so no removal log is swept. Kept for clients that still send it.", returns = bool, example = examples::sweep)]
-    Sweep { limit: u32 },
     #[tool_op(ends = at_once, description = "Ask to be added to a sealed folder's group again, from a device holding a leaf there that cannot follow it: the folder takes no write until a commit removes that leaf and adds the device again.", example = examples::rejoin)]
-    Rejoin { path: String },
-    #[tool_op(ends = at_once, description = "Commit under a sealed folder, as Commit does, from a device holding a leaf of its group at epoch, its current one. Every path is below the folder and each name below it is a 64-hex name id; no symlinks; each Put's meta carries sealed-epoch (epoch) and sealed-wrap (its key wrapped under that epoch's folder key). Refused 'commit first' while the folder is Behind and 'sweep first' while files has not swept identity's removal log to its head. Returns the new snapshot's id.", returns = BlobId, example = examples::sealed_commit)]
+    Rejoin { path: String } = 15,
+    #[tool_op(ends = at_once, description = "Commit under a sealed folder, as Commit does, from a device holding a leaf of its group at epoch, its current one. Every path is below the folder and each name below it is a 64-hex name id; no symlinks; each Put's meta carries sealed-epoch (epoch) and sealed-wrap (its key wrapped under that epoch's folder key). Refused 'commit first' while the folder is Behind. Returns the new snapshot's id.", returns = BlobId, example = examples::sealed_commit)]
     SealedCommit {
         folder: String,
         epoch: u64,
@@ -114,13 +104,11 @@ pub enum Op {
         message: String,
         changes: Vec<Change>,
     },
-    #[tool_op(ends = at_once, description = "Fill the extension index FindByExtension reads with the head files that predate it, limit steps a call and no more than 200 files, then book the next call a block later until the walk is done: first the head's folders in path order, each step indexing the files directly in one folder (a move into a folder the walk has passed takes it back there), then the commits files recorded before the walk began, oldest first, each step dating every indexed file at or beneath a path that commit added to that commit. A call that meets its 200 files inside a step leaves the rest of that step to the next. Anyone may; every commit keeps the index itself, and an upgrade walks it by itself. Returns whether the walk goes on.", returns = bool, example = examples::index_extensions)]
-    IndexExtensions { limit: u32 },
     #[tool_op(ends = at_once, description = "Create, guard and seal your account's own personal folder at a free writable path: the one PersonalOf finds, and ProgramPersonalOf names as program files. Returns its snapshot id. Its signing device establishes the first folder key's verification key and proves possession. Existing MLS folders are unchanged.", returns = BlobId, example = examples::seal_personal)]
     SealPersonal {
         path: String,
         key: delivery::FolderKey,
-    },
+    } = 18,
     #[tool_op(ends = later, description = "As a device of the account, request the current folder key with a one-use typed receiving key. Replaces the same device's previous pending request. Its end comes once a holder delivers the key, or as the request is replaced or the folder has another key.", example = examples::request_folder_key)]
     RequestFolderKey {
         path: String,
@@ -181,6 +169,9 @@ pub enum Op {
     #[tool_op(
         ends = at_once,
         description = "From a program only: drop the watch it kept from before, which is told until then. Send it once you are subscribed at the subscriptions role, where this files announces each commit. One that still tells watches alone has no such op, so a program that sends it is updated after files."
+    )]
+    #[deprecated(
+        note = "only a program whose watch is kept from before the subscriptions role sends it"
     )]
     DropWatch,
 }
@@ -415,13 +406,6 @@ pub struct DiffEntry {
     pub kind: DiffKind,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct LostFile {
-    pub path: String,
-    pub file: BlobId,
-    pub missing: Vec<BlobId>,
-}
-
 #[derive(
     Clone,
     Debug,
@@ -529,12 +513,9 @@ pub enum Query {
     #[ask(Reply::KeyPackages(Vec<(Vec<u8>, Option<Vec<u8>>)>))]
     #[tool_query(description = "One KeyPackage an add may take for each of devices, in the order asked: one under the device's current files MLS key, a one-time one while any is left, else the last-resort one, else null.", example = examples::key_packages)]
     KeyPackages { devices: Vec<Vec<u8>> },
-    #[ask(Reply::Swept { swept: u64, head: u64 })]
-    #[tool_query(description = "Answers swept 0 and head 0: nothing is swept (see Sweep). Kept for clients that still ask.", example = examples::swept)]
-    Swept,
     #[ask(Reply::Chain(Vec<(u64, Vec<u8>)>))]
     #[tool_query(description = "A sealed folder's key chain from epoch from on, at most limit links: each the key of the epoch before, sealed under that epoch's key, so a device that joined late opens what was written before it.", example = examples::chain)]
-    Chain { path: String, from: u64, limit: u32 },
+    Chain { path: String, from: u64, limit: u32 } = 22,
     #[ask(Reply::Readers(Vec<u64>))]
     #[tool_query(description = "The readers of the sealed folder at or above path, in account order past after, at most limit of them: the people of its read and recover policies now, whose devices with a live files entry a commit makes its leaves.", example = examples::readers)]
     Readers {
@@ -542,15 +523,12 @@ pub enum Query {
         after: Option<u64>,
         limit: u32,
     },
-    #[ask(Reply::Lost(PageResponse<LostFile>))]
-    #[tool_query(description = "Each head file whose object or a chunk the network no longer holds, as HoldHead found it walking the head, in path order a page at a time: its path, its file object and the ids the network lacks. A commit that puts, links, moves or removes the path, or a folder above it, takes its row off. Paths in a sealed folder the reader may not read are left out.", example = examples::lost)]
-    Lost { page: PageRequest },
     #[ask(Reply::Listing { snapshot: Option<BlobId>, entries: PageResponse<EntryInfo> })]
     #[tool_query(description = "Every head file whose name ends in a dot and extension (the text after its last dot, never a name's first character), newest created first a page at a time, read from an index every commit keeps rather than a walk of the tree. A file is created by the commit that first put it at its path; rewriting or moving it keeps that, and files created before files recorded its commits come last, in path order. Paths in a sealed folder the reader may not read are left out, so a page may hold fewer than its limit and still go on. An extension that is empty or holds a dot or a slash is refused.", example = examples::find_by_extension)]
     FindByExtension {
         extension: String,
         page: PageRequest,
-    },
+    } = 25,
     #[ask(Reply::PersonalFolder(Option<delivery::State>))]
     #[tool_query(description = "The personal folder enclosing path, its account, current key epoch and whether an account departure requires rotation. No folder key is returned.", example = examples::personal_folder)]
     PersonalFolder { path: String },
@@ -715,14 +693,9 @@ pub enum Reply {
     Commits(Vec<(u64, Vec<u8>)>),
     Welcome(Option<Vec<u8>>),
     KeyPackages(Vec<(Vec<u8>, Option<Vec<u8>>)>),
-    Swept {
-        swept: u64,
-        head: u64,
-    },
-    Chain(Vec<(u64, Vec<u8>)>),
+    Chain(Vec<(u64, Vec<u8>)>) = 21,
     Readers(Vec<u64>),
-    Lost(PageResponse<LostFile>),
-    PersonalFolder(Option<delivery::State>),
+    PersonalFolder(Option<delivery::State>) = 24,
     FolderRequests(PageResponse<delivery::Request>),
     FolderGrant(Option<delivery::Grant>),
     PersonalUpdates(PageResponse<PersonalUpdate>),
@@ -784,20 +757,20 @@ fn op_variants_only_append() {
             "Commit",
             "-",
             "-",
-            "Watch",
+            "-",
             "Guard",
             "Unguard",
             "AdoptOwners",
             "Vacate",
-            "HoldHead",
-            "Migrate",
+            "-",
+            "-",
             "SealFolder",
             "PublishKeyPackages",
             "CommitFolder",
-            "Sweep",
+            "-",
             "Rejoin",
             "SealedCommit",
-            "IndexExtensions",
+            "-",
             "SealPersonal",
             "RequestFolderKey",
             "DeliverFolderKeys",

@@ -182,8 +182,7 @@ impl Explorer {
             match found {
                 Ok(Some(Found::Block(row))) => {
                     let route = Route::Block(row.height);
-                    let ranged = view.ranged.clone();
-                    view.open_block = Some(cx.new(|_| OpenBlock::holding(row, ranged)));
+                    view.open_block = Some(cx.new(|_| OpenBlock::holding(row)));
                     if routed {
                         view.visits.routed();
                     }

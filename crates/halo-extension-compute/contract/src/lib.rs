@@ -15,7 +15,7 @@ pub use body::{
     toolchain_of,
 };
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-pub use halo_queue::{Call, Delivery, End, Event, Queued, Row, Terms, stream};
+pub use halo_queue::{Call, Delivery, End, Event, Queued, Terms, stream};
 use identity_contract::AccountNumber;
 use serde::{Deserialize, Serialize};
 pub use store::{PageRequest, PageResponse};
@@ -35,15 +35,6 @@ pub struct Offer {
 #[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Want {
     pub labels: Vec<String>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub enum Migrating {
-    Offers { after: Option<Vec<u8>> },
-    Runs { after: Option<u64> },
-    Unreported,
-    Waiting { after: Option<u64> },
-    Cancelled,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -76,27 +67,10 @@ pub enum Outcome {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct Chunks {
-    pub path: String,
-    pub size: u64,
-    pub chunks: Vec<BlobId>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Output {
     pub path: String,
     pub blob: BlobId,
     pub size: u64,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct Kept {
-    pub outcome: Outcome,
-    pub exit_code: Option<i32>,
-    pub line: String,
-    pub tail: String,
-    pub changes: Vec<Chunks>,
-    pub outputs: Vec<Output>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -148,16 +122,12 @@ pub enum Op {
     Cancel { id: u64 } = 2,
     #[tool_op(ends = at_once, description = "The node running a run sends its notes, delivered to the caller in order.", example = crate::examples::events)]
     Events(Vec<Event>) = 4,
-    #[tool_op(ends = at_once, description = "Refused: it says no file's mode, and a node says how a run ended with KeptFiles.", example = crate::examples::kept)]
-    Kept { id: u64, events: u64, kept: Kept } = 5,
     #[tool_op(ends = at_once, description = "The node running a run ends its stream after so many events, whole or cut short.", example = crate::examples::end)]
     End { id: u64, events: u64, end: End } = 6,
     #[tool_op(ends = at_once, description = "compute's own scheduled run alone: a run queued past the blocks its asker let it wait unclaimed expires, refusing its caller; a run handed to a node never expires, and an expiry booked for one before that only comes off.", example = crate::examples::expire)]
     Expire { id: u64 } = 7,
     #[tool_op(ends = at_once, description = "The node a run is assigned to lost it, as when its halo restarted while the run ran (compute's new code takes up the runs its halo still holds): compute tells its caller a `note` whose `requeued` names the node and why, and hands the run again under its id as it hands a new run, and it runs from its start.", example = crate::examples::requeue)]
     Requeue { id: u64, why: String } = 9,
-    #[tool_op(ends = at_once, description = "Anyone: move up to limit offers kept in the shape before wants named labels alone into the offers compute reads, then recode such runs, then drop the start reports nodes sent while a node claimed again once it reported on its runs, then index the runs still queued by their kind (account, labels and toolchain), then end the runs cancelled while a cancelled run waited for its node, and answer where to go on (null once none is left). An old run whose want named owners keeps its labels alone.", returns = Option<Migrating>, example = crate::examples::migrate)]
-    Migrate { rows: Migrating, limit: u32 } = 10,
     #[tool_op(ends = at_once, description = "halo has the scheduler run it on compute when a node stops running it or takes less of its work (compute named it with Hear), and anyone may send it, once a node holds compute's placement no more: up to limit of the runs handed to it are handed again under their ids as a new run is, each telling its caller a `note` whose `requeued` names the node and why. Answers Back with whether more of its runs are left, which a scheduled run books itself again for in the next block, or Placed, doing nothing, while the node still holds the placement.", returns = LostRuns, example = crate::examples::lost)]
     Lost { node: Vec<u8>, limit: u64 } = 13,
     #[tool_op(ends = at_once, description = "The node running a run says how it ended and what it kept, each file with whether the run left it executable: compute commits the log and out to files under the folder the run's asker named, where that account may write or the folder's write list names compute, each file executable where the run left it so, tells the caller its end and ends its stream.", example = crate::examples::kept_files)]
@@ -184,10 +154,11 @@ pub enum Op {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+#[borsh(use_discriminant = true)]
+#[repr(u8)]
 pub enum State {
     Queued(Queued),
-    Assigned { row: Row, stopping: bool },
-    Handed { call: Call, stopping: bool },
+    Handed { call: Call, stopping: bool } = 2,
 }
 
 #[derive(
@@ -211,9 +182,6 @@ pub enum Query {
     #[ask(Reply::Offers(PageResponse<(Vec<u8>, crate::Offer)>))]
     #[tool_query(description = "Every node's offer by its key, a page at a time.", example = crate::asks::offers)]
     Offers { page: PageRequest } = 1,
-    #[ask(Reply::Pending(PageResponse<Row>))]
-    #[tool_query(description = "The runs handed to a node, before compute held handed runs with no expiry, that it has not ended, a page at a time; Handed answers every run handed to it.", example = crate::asks::pending)]
-    Pending { node: Vec<u8>, page: PageRequest } = 3,
     #[ask(Reply::Run(Option<State>))]
     #[tool_query(description = "A run still open: queued, or handed to a node, with that node; null once it ended. stopping is never true: a cancelled run ends at once.", example = crate::asks::run)]
     Run { id: u64 } = 4,
@@ -260,7 +228,6 @@ pub struct Glance {
 pub enum Reply {
     Offer(Option<Offer>) = 0,
     Offers(PageResponse<(Vec<u8>, Offer)>) = 1,
-    Pending(PageResponse<Row>) = 3,
     Run(Option<State>) = 4,
     Queued(PageResponse<Queued>) = 5,
     Terms(Terms) = 6,

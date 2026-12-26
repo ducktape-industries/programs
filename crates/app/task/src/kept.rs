@@ -33,17 +33,14 @@ pub(crate) fn query_reads(ctx: &QueryCtx, query: &Query) -> Result<(), Error> {
     let task = match query {
         Query::Task { task }
         | Query::Brief { task }
-        | Query::Links { task, .. }
         | Query::Steps { task, .. }
         | Query::NewestSteps { task, .. }
         | Query::LinkStamps { task, .. }
         | Query::Participants { task, .. }
-        | Query::LinkKinds { task, .. }
         | Query::KindedLinks { task, .. }
         | Query::KindedLinksOf { task, .. }
         | Query::Stages { task } => *task,
-        Query::Tasks { .. }
-        | Query::River { .. }
+        Query::River { .. }
         | Query::Candidates { .. }
         | Query::Involved { .. }
         | Query::Finished { .. }
@@ -155,17 +152,9 @@ pub(crate) fn op_writes(ctx: &ExecCtx, op: &Op) -> Result<(), Error> {
         | Op::WriteStages { task, .. }
         | Op::ReachStage { task, .. }
         | Op::ReachNamedStage { task, .. } => *task,
-        Op::Create { .. }
-        | Op::Open { .. }
+        Op::Open { .. }
         | Op::OpenUnder { .. }
-        | Op::Forged(_)
-        | Op::Posted(_)
-        | Op::Hear { .. }
-        | Op::Index { .. }
-        | Op::FileByStatus { .. }
         | Op::SetThreads { .. }
-        | Op::WithdrawPostNotices { .. }
-        | Op::RegisterExisting { .. }
         | Op::Kept { .. }
         | Op::Announced(_)
         | Op::CarryOn => return Ok(()),

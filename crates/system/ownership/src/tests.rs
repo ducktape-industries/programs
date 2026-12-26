@@ -2,8 +2,8 @@
 //! `test.note`, a shared `c/` counter), and `bot` sends `notes` the same op as its own account.
 
 use ::program::{
-    Error, ExecCtx, MockChain, MockHost, Origin, Program, QueryCtx, Reply as Wanted, Roles, Work,
-    code,
+    Error, ExecCtx, MockChain, MockHost, Origin, Program, ProgramId, QueryCtx, Reply as Wanted,
+    Roles, Work, code,
 };
 use identity_contract::mock::Profiles as _;
 

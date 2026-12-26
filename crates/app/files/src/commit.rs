@@ -380,7 +380,6 @@ fn apply(
             let over_a_file = edit.has_a_file_at(&segments)?;
             let created = crate::extensions::created(ctx, &segments, over_a_file)?;
             replaced(ctx, edit, let_go, &segments)?;
-            crate::lost::forget(ctx, &segments);
             let lines = edit.place(ctx, &segments, by, roots)?;
             let object = FileObj { size, chunks, meta };
             let file = put_file(ctx, abi::encode(&object), &lines)?;

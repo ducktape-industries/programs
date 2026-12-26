@@ -8,6 +8,7 @@ use ::program::{
 use abi::Refusal;
 use abi::open::Open;
 use mls_groups::{Ends, Followed, person};
+use scheduler_contract::again_next_block;
 use store::Map;
 
 use crate::foreign::{crosspond, foreign_of, is_foreign, link_of};
@@ -185,7 +186,7 @@ pub(crate) fn published(ctx: &ExecCtx, program: &str, account: AccountNumber) ->
         true => Ok(()),
         false => {
             let program = program.to_owned();
-            crate::retired::next_block(ctx, &Op::AnswerAsks { program, account })
+            again_next_block(ctx, &Op::AnswerAsks { program, account })
         }
     }
 }

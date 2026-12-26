@@ -118,13 +118,6 @@ fn pinned(service: &str, account: &str) -> Target {
     }
 }
 
-fn preferred(service: &str, account: &str) -> Target {
-    Target::Preferred {
-        service: service.into(),
-        account: account.into(),
-    }
-}
-
 fn kinds(message: &Message) -> Vec<String> {
     let Message::Assistant { blocks, .. } = message else {
         return Vec::new();
@@ -316,46 +309,8 @@ fn codex_on_another_account_or_unpinned_reads_no_encrypted_reasoning() {
 }
 
 #[test]
-fn a_harness_that_names_no_target_keeps_what_it_judged_and_no_account_scoped_reasoning() {
-    let fitted = fit::fit(&request(CLAUDE, Target::Unnamed), anthropic::PROVIDER);
-    let claude = [
-        "reasoning",
-        "redacted",
-        "server_tool_use",
-        "server_tool_result",
-        "cited",
-        "tool_use",
-    ];
-    assert_eq!(shown(&fitted).0, claude.map(String::from).to_vec());
-    let asked = request(GPT, Target::Unnamed);
-    assert_eq!(
-        shown(&fit::fit(&asked, codex::PROVIDER)).1,
-        ["tool_use", "tool_use"]
-    );
-    let text = codex::body(&asked).to_string();
-    assert!(
-        !text.contains("gAAAA-codex-sealed"),
-        "no harness judged its account: {text}"
-    );
-}
-
-#[test]
-fn a_preferred_account_reads_exactly_what_a_pin_to_it_reads() {
-    for (model, provider, service, account) in [
-        (CLAUDE, anthropic::PROVIDER, "models", "claude-a"),
-        (CLAUDE, anthropic::PROVIDER, "models", "claude-b"),
-        (GPT, codex::PROVIDER, "zk-codex", "codex-a"),
-        (GPT, codex::PROVIDER, "zk-codex", "codex-b"),
-    ] {
-        let as_pinned = fit::fit(&request(model, pinned(service, account)), provider);
-        let as_preferred = fit::fit(&request(model, preferred(service, account)), provider);
-        assert_eq!(as_preferred.messages, as_pinned.messages, "{account}");
-    }
-}
-
-#[test]
-fn codex_preferred_on_its_own_account_replays_its_reasoning_and_refitted_unpinned_drops_it() {
-    let asked = request(GPT, preferred("zk-codex", "codex-a"));
+fn codex_pinned_to_its_own_account_replays_its_reasoning_and_refitted_unpinned_drops_it() {
+    let asked = request(GPT, pinned("zk-codex", "codex-a"));
     let body = codex::body(&asked);
     let replayed = body["input"]
         .as_array()
@@ -372,8 +327,8 @@ fn codex_preferred_on_its_own_account_replays_its_reasoning_and_refitted_unpinne
 }
 
 #[test]
-fn claude_preferred_on_its_own_account_keeps_its_search_and_refitted_unpinned_sends_words() {
-    let asked = request(CLAUDE, preferred("models", "claude-a"));
+fn claude_pinned_to_its_own_account_keeps_its_search_and_refitted_unpinned_sends_words() {
+    let asked = request(CLAUDE, pinned("models", "claude-a"));
     let text = anthropic::body(&asked, anthropic::Ask::Turn).to_string();
     for sealed in ["Eq-search-sealed", "Eo-index-sealed"] {
         assert!(
@@ -429,7 +384,7 @@ fn a_summarys_seal_goes_back_only_to_the_model_and_account_that_wrote_it() {
     assert!(text.contains("claude-compacted"), "{text}");
     let elsewhere = [
         (own.clone(), pinned("models", "claude-b")),
-        (own.clone(), preferred("other", "claude-a")),
+        (own.clone(), pinned("other", "claude-a")),
         (own.clone(), Target::Unpinned),
         (
             lane(anthropic::PROVIDER, "claude-older", "models", "claude-a"),

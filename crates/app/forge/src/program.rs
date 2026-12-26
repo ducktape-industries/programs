@@ -25,7 +25,6 @@ use crate::reads::{
     blob, comparison, comparisons, diff, lines, log, owned_repos, repo_card, repo_cards, tree,
 };
 use crate::state::{load_bounds, load_repo};
-use crate::watchers::watch;
 use crate::*;
 
 pub struct Forge;
@@ -65,7 +64,6 @@ impl Program for Forge {
         init(ctx, params)?;
         crate::conversation::discuss(ctx);
         moves::founded(ctx, crate::upgrade::MOVES);
-        crate::state::CHANGES_LISTED.begun(ctx);
         Ok(())
     }
 
@@ -327,11 +325,6 @@ impl Program for Forge {
                 height,
                 page: crate::folder::folder(ctx, repo, at, into.as_deref(), path, &listing(page)?)?,
             },
-            Query::Collection { .. } => Reply::Collection {
-                height,
-                collection: None,
-                page: None,
-            },
             Query::Reaches { oids } => Reply::Reaches {
                 height,
                 children: crate::collect::reaches(ctx, oids)?,
@@ -413,6 +406,7 @@ fn said(answer: impl borsh::BorshSerialize) -> Option<Vec<u8>> {
     Some(abi::encode(&answer))
 }
 
+#[allow(deprecated)]
 pub(crate) fn ran(ctx: &ExecCtx, op: Op) -> Result<Option<Vec<u8>>, Error> {
     let repo = op.repo().map(str::to_owned);
     let actor = &Principal::Account(ctx.sender_account()?);
@@ -444,7 +438,6 @@ pub(crate) fn ran(ctx: &ExecCtx, op: Op) -> Result<Option<Vec<u8>>, Error> {
         Op::SetMergeDepth { repo, depth } => {
             crate::line::set_depth(ctx, &repo, depth).map(|()| None)
         }
-        Op::Watch { deliver } => return watch(ctx, deliver).map(|()| None),
         Op::DropWatch => return crate::watchers::drop_kept(ctx).map(|()| None),
         Op::Create { repo, hash } => create(ctx, actor, &repo, hash).map(|()| None),
         Op::Configure { repo, settings } => configure(ctx, &repo, settings).map(|()| None),
@@ -605,20 +598,9 @@ pub(crate) fn ran(ctx: &ExecCtx, op: Op) -> Result<Option<Vec<u8>>, Error> {
             };
             status(ctx, actor, &repo, report).map(|()| None)
         }
-        Op::SetTrain { .. } => {
-            return Err(::program::wrong_state(
-                "merge scheduling is retired: MergeAsk puts a change in its target's merge line, and SquashMerge merges at once where the repository requires no status",
-            ));
-        }
         Op::AdoptOwners { kind, after, limit } => {
             crate::adopt::adopt_owners(ctx, &kind, after, limit)
         }
-        Op::Discuss => {
-            crate::conversation::discuss(ctx);
-            Ok(None)
-        }
-        Op::Unwatch { program } => crate::watchers::unwatch(ctx, program).map(|()| None),
-        Op::Migrate { .. } => store::Renamed::migrate().map(|()| None),
         Op::Archive { repo, archived } => crate::ops::archive(ctx, &repo, archived).map(|()| None),
         Op::Dispatch {
             repo,
@@ -629,8 +611,6 @@ pub(crate) fn ran(ctx: &ExecCtx, op: Op) -> Result<Option<Vec<u8>>, Error> {
         Op::Unreached { step } => crate::collect::unreached(ctx, step).map(said),
         Op::SetFileLimit { bytes } => crate::file_limit::set(ctx, bytes).map(|()| None),
         Op::CarryOn => crate::upgrade::carry_on(ctx).map(|()| None),
-        Op::TellReviews { after, limit } => crate::told::tell_reviews(ctx, after, limit).map(said),
-        Op::IndexRepos { limit } => crate::listing::index_repos(ctx, limit).map(said),
         Op::Transferred { event } => crate::listing::heard(ctx, event).map(|()| None),
         Op::Retarget {
             repo,

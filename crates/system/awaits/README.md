@@ -75,6 +75,6 @@ each type once and refuses two that share a name.
 | `Hold` | a program, for itself: what comes goes to an op or work of its own |
 | `Later` | the program that was called |
 | `End` | the program that said `Later` of that work |
-| `Bring`, `Stopped`, `Migrate` | anyone: what they do is read from what awaits and `programs` hold, never from the sender |
+| `Bring`, `Stopped` | anyone: what they do is read from what awaits and `programs` hold, never from the sender |
 
 Queries answer anyone: `Ticket`, `Owed`, `Held`, `HeldFrom`, `Holders`, `Waited`.

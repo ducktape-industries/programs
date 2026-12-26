@@ -285,8 +285,6 @@ pub struct Explorer {
     #[serde(skip)]
     pub(crate) sight: Wanted<Sight>,
     #[serde(skip)]
-    pub(crate) ranged: crate::load::Ranged,
-    #[serde(skip)]
     pub(crate) pulling: Option<Task<()>>,
     /// the newest head `chain.heads` announced; the status moves to it
     /// when the page that reaches it lands (`pull`), not before

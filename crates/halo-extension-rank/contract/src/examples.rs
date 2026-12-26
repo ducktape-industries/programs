@@ -80,10 +80,6 @@ pub(crate) fn ranker() -> Op {
     }
 }
 
-pub(crate) fn serving() -> Op {
-    Op::Serving
-}
-
 pub(crate) fn refused() -> Op {
     Op::Refused {
         id: ASK,

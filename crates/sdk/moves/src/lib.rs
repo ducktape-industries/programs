@@ -22,9 +22,14 @@ pub struct Move {
     pub name: &'static str,
     pub page: Page,
     into: &'static [Table],
-    whole: Option<Table>,
+    whole: Option<Whole>,
     clears: &'static [Table],
     out_of: &'static [&'static str],
+}
+
+struct Whole {
+    mark: Table,
+    written: fn(&ExecCtx),
 }
 
 impl Move {
@@ -43,10 +48,12 @@ impl Move {
         Move { into, ..self }
     }
 
-    /// The one row that says everything is walked, which readers ask before they trust `into`.
-    pub const fn whole_at(self, mark: Table) -> Move {
+    /// The one row that says everything is walked, which readers ask before they trust `into`, and
+    /// `written`, which writes it as the walk's own end does: a founding has nothing to walk, so
+    /// `founded` writes it at once.
+    pub const fn whole_at(self, mark: Table, written: fn(&ExecCtx)) -> Move {
         Move {
-            whole: Some(mark),
+            whole: Some(Whole { mark, written }),
             ..self
         }
     }
@@ -174,6 +181,9 @@ pub fn founded(ctx: &ExecCtx, moves: &[Move]) {
     CONSIDERED.put(ctx, &ctx.env().time);
     for each in moves {
         REACHED.put(ctx, &each.name.to_owned(), &MoveReached::End);
+        if let Some(whole) = &each.whole {
+            (whole.written)(ctx);
+        }
     }
 }
 
@@ -253,6 +263,7 @@ pub fn walked(mut run: impl FnMut() -> ExecCtx, moves: &[Move]) {
         let taken = moves[..at].iter().any(|other| other.name == each.name);
         assert!(!taken, "two moves are named {}", each.name);
         REACHED.remove(&ctx, &each.name.to_owned());
+        again::not_whole(&ctx, each);
     }
     drop(ctx);
     walked_unlisted(run, moves);

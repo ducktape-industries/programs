@@ -1,5 +1,5 @@
 //! The watches harness keeps in `watched/`: a compute row kept while a run's want also named owners
-//! reads as today's; RecodeComputeWatches rewrites a bounded page a call, deleted once none is left.
+//! reads as today's, and an upgrade rewrites a bounded page of them a run until none is left.
 use ::program::{Error, ExecCtx, QueryCtx, Range};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use identity_contract::AccountNumber;
@@ -103,12 +103,6 @@ pub(crate) fn recode_page(
         false => last,
     };
     Ok(next)
-}
-
-pub(crate) fn recode(ctx: &ExecCtx, after: Option<u64>, limit: u64) -> Result<(), Error> {
-    let answered = recode_page(ctx, after, limit)?;
-    ctx.set_return_data(abi::encode(&answered));
-    Ok(())
 }
 
 fn watching(row: KeptWatching) -> Watching {

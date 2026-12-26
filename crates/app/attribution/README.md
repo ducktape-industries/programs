@@ -19,14 +19,8 @@ and that program registered (`Register`, with the prefix of its own `Op` attribu
 before the change), attribution hands it the change as it is recorded; its refusal changes
 nothing. The reporting program reads back what its object holds with `Relations`. A change
 about any other account is recorded and handed to no one, and is read back
-by recipient (`ChangesTo`), by object (`ChangesOf`) or one at a time by its seq (`Change {
-seq }`, `null` for a seq no change has): something off the network that follows
-attribution's `to/<recipient>/<seq>` rows reads each change this way. What an account
-holds now is read with `LiveTo`, newest first: each relation as the change that added it,
-one withdrawn or transferred out since gone, so a device that never read `ChangesTo`
-starts there, and one that read them up to a change catches up with `ChangesToAfter {
-recipient, after }`, withdrawals included. `Index` fills those rows for objects reported before attribution kept
-them, `limit` objects a call, answering whether the walk is done. chat reports each
+by object (`ChangesOf`) or one at a time by its seq (`Change { seq }`, `null` for a seq no change
+has). What an account is told of them is its notices (below). chat reports each
 message's mentions, in a direct message the counterpart (`chat::attributed::DIRECT`),
 and in a thread reply everyone who took part in the thread before it
 (`chat::attributed::THREAD`), and whoever takes the message's turn
@@ -59,7 +53,7 @@ reads `Head`, the newest change number, before what stands, and goes on after it
 none of the account's past. A reader that catches up on `Notices` after being away asks
 `Standing { recipient, seqs }` which of the numbers it read still stand, and raises only those,
 so a notice taken back while it was away never rings. Notices keep the numbers of the changes
-they are, so a number read from `ChangesToAfter` resumes `Notices`. Something off the network
+they are. Something off the network
 follows the rows themselves, `seq`, `change/<seq>`, `notice/<recipient>/<seq>`,
 `live-notice/<recipient>/<seq counted down>`, `received/<account>` and `received-on/<account>`, which the
 contract's `tables` name.
@@ -129,9 +123,8 @@ say of the change, as conversations does of a deleted message, and a reader then
 reader composes words of its own, and none lists the programs it knows: how a notice is told is its
 strength's to say, and the rest its words'.
 
-`IndexNotices` fills the notices for changes recorded before attribution kept them, which an
-upgrade walks by itself (`src/upgrade.rs`), `limit` changes a call, answering whether the walk is done: an addition another than its recipient
-made joins as `quiet` and stands among `LiveNotices` while its relation stands, and every
+An upgrade fills the notices for changes recorded before attribution kept them
+(`src/upgrade.rs`): an addition another than its recipient made joins as `quiet` and stands among `LiveNotices` while its relation stands, and every
 withdrawal joins as `quiet`.
 
 ## At a glance
@@ -159,15 +152,14 @@ gives two: the work the account asked agents for, and what waits on the account 
 - `Register`, `RegisterPanels`: a program, for itself.
 - `Received` (the op) and `Read`: an account, for itself.
 - `CarryOn`: anyone: the next page of what an upgrade began (`crates/sdk/moves`); nobody has to send it.
-- `Index`, `IndexNotices`: anyone; each changes nothing once its work is done.
-- `Migrate`: refused. A program's rename writes which id its objects are kept under and moves none of
+- A program's rename writes which id its objects are kept under and moves none of
   them: they are read, and reported on, under the new id where they stand.
 - What one account was told is that account's alone, on every query that can say it. Its reader is
   a key identity says acts as the recipient or reads as it, the program whose own account the
   recipient is, a program asking for an account it runs (`Query::Runs`, how harness
   asks for an agent), or the chain (`Reading`, `crates/system/identity/contract/src/lib.rs`):
-  - by recipient, `Notices`, `LiveNotices`, `Standing`, `Received`, `Reads`, `ChangesTo`, `LiveTo`,
-    `ChangesToAfter` and `Panels` refuse anyone else;
+  - by recipient, `Notices`, `LiveNotices`, `Standing`, `Received`, `Reads` and
+    `Panels` refuse anyone else;
   - `Notice`, `Told`, `Worded` and `Change` answer the recipient and the program whose object it is about,
     and refuse anyone else, but that the first three answer the program at the `push` role too: it puts what a
     notice says in the letter that wakes the recipient's phone;

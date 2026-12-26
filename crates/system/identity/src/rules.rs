@@ -370,7 +370,6 @@ fn answer(ctx: &ExecCtx, number: AccountNumber, settled: Ownership) {
 }
 
 pub(crate) fn init(ctx: &ExecCtx, params: &[u8]) -> Result<(), Error> {
-    crate::finding::LISTED.begun(ctx);
     let genesis: Genesis = match params.is_empty() {
         true => Genesis::default(),
         false => decoded(crate::PROGRAM, "Genesis", params)?,
@@ -1426,9 +1425,7 @@ pub(crate) fn needs(op: &Op) -> Vec<Need> {
             .iter()
             .map(|account| Need::write(account_key(*account)))
             .collect(),
-        Op::Migrate { .. }
-        | Op::CarryOn
-        | Op::Index { .. }
+        Op::CarryOn
         | Op::SetManager { .. }
         | Op::Create { .. }
         | Op::CreateAgent { .. }

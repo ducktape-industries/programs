@@ -27,14 +27,6 @@ pub fn model_path(name: &str) -> String {
     format!("{MODELS}{name}")
 }
 
-pub fn windows_of(provider: &str, headers: &[(String, String)]) -> Vec<budget::Window> {
-    match provider {
-        anthropic::PROVIDER => anthropic::windows(headers),
-        codex::PROVIDER => codex::windows(headers),
-        _ => Vec::new(),
-    }
-}
-
 pub fn answers(provider: &str, sealed: &str) -> Option<String> {
     match provider {
         anthropic::PROVIDER => anthropic::answers(sealed),
@@ -75,13 +67,8 @@ pub struct SealedTurn {
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Target {
     #[default]
-    Unnamed,
     Unpinned,
     Pinned {
-        service: String,
-        account: String,
-    },
-    Preferred {
         service: String,
         account: String,
     },

@@ -1533,11 +1533,6 @@
               "Op__SetScript"
             ],
             [
-              13,
-              "Migrate",
-              "Op__Migrate"
-            ],
-            [
               14,
               "SetManager",
               "Op__SetManager"
@@ -1556,11 +1551,6 @@
               17,
               "AddReaderKey",
               "Op__AddReaderKey"
-            ],
-            [
-              18,
-              "Index",
-              "Op__Index"
             ],
             [
               19,
@@ -2069,21 +2059,6 @@
       }
     ],
     [
-      "Op__Index",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "limit",
-                "u64"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Op__Invite",
       {
         "struct": {
@@ -2092,29 +2067,6 @@
               [
                 "key",
                 "Vec<u8>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__Migrate",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "height",
-                "u64"
-              ],
-              [
-                "first",
-                "Option<u64>"
-              ],
-              [
-                "last",
-                "Option<u64>"
               ]
             ]
           }
@@ -3808,11 +3760,6 @@
               "Query__Devices"
             ],
             [
-              21,
-              "Removals",
-              "Query__Removals"
-            ],
-            [
               22,
               "Founder",
               "Query__Founder"
@@ -3896,11 +3843,6 @@
               38,
               "DeviceEntries",
               "Query__DeviceEntries"
-            ],
-            [
-              39,
-              "GroupsWithout",
-              "Query__GroupsWithout"
             ],
             [
               40,
@@ -4548,33 +4490,6 @@
       }
     ],
     [
-      "Query__GroupsWithout",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "account",
-                "u64"
-              ],
-              [
-                "device",
-                "Vec<u8>"
-              ],
-              [
-                "after",
-                "Option<String>"
-              ],
-              [
-                "limit",
-                "u32"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Query__Hears",
       {
         "struct": {
@@ -4973,25 +4888,6 @@
       }
     ],
     [
-      "Query__Removals",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "after",
-                "u64"
-              ],
-              [
-                "limit",
-                "u32"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Query__Resolve",
       {
         "struct": {
@@ -5322,33 +5218,6 @@
       }
     ],
     [
-      "Removed",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "seq",
-                "u64"
-              ],
-              [
-                "key",
-                "Vec<u8>"
-              ],
-              [
-                "account",
-                "u64"
-              ],
-              [
-                "program",
-                "Option<String>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Reply",
       {
         "enum": {
@@ -5435,11 +5304,6 @@
               "Reply__Devices"
             ],
             [
-              16,
-              "Removals",
-              "Reply__Removals"
-            ],
-            [
               17,
               "LinkPreviews",
               "Reply__LinkPreviews"
@@ -5498,11 +5362,6 @@
               28,
               "Invites",
               "Reply__Invites"
-            ],
-            [
-              29,
-              "Programs",
-              "Reply__Programs"
             ],
             [
               30,
@@ -5999,25 +5858,6 @@
       }
     ],
     [
-      "Reply__Programs",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "programs",
-                "Vec<String>"
-              ],
-              [
-                "next",
-                "Option<String>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Reply__ReaderKeys",
       {
         "struct": {
@@ -6060,25 +5900,6 @@
           "fields": {
             "unnamed_fields": [
               "Vec<RemovalAgreement>"
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Reply__Removals",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "removed",
-                "Vec<Removed>"
-              ],
-              [
-                "head",
-                "u64"
-              ]
             ]
           }
         }
@@ -6204,10 +6025,6 @@
               [
                 "CreateAgent",
                 "u64"
-              ],
-              [
-                "Index",
-                "bool"
               ],
               [
                 "Foreign",
@@ -6660,14 +6477,6 @@
               [
                 "devices/",
                 "()"
-              ],
-              [
-                "removed/",
-                "Removed"
-              ],
-              [
-                "removed-head",
-                "u64"
               ],
               [
                 "stopped/",
@@ -7226,19 +7035,6 @@
       }
     ],
     [
-      "Vec<Removed>",
-      {
-        "sequence": {
-          "elements": "Removed",
-          "length_range": {
-            "end": 4294967295,
-            "start": 0
-          },
-          "length_width": 4
-        }
-      }
-    ],
-    [
       "Vec<RoleKey>",
       {
         "sequence": {
@@ -7349,6 +7145,10 @@
               ],
               [
                 "walk of that index let go",
+                "()"
+              ],
+              [
+                "log of removed keys let go",
                 "()"
               ]
             ]

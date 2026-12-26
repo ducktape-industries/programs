@@ -601,9 +601,7 @@ fn world_seating(id: &str, roles: ::program::Roles) -> World {
     }
     scripted(&chain, agent, CONFIG);
     keyed(&chain, agent);
-    chain
-        .submit(signed(ADA), chat::PROGRAM, &chat::Op::Discuss)
-        .unwrap();
+    chain.init(chat::PROGRAM, &()).unwrap();
     let general = chat::Op::CreateChannel {
         channel_id: "general".into(),
         name: "general".into(),
@@ -760,42 +758,62 @@ fn called(chain: &MockChain) -> Vec<Called> {
     calls
 }
 
-// what the node a call is named to sends model about it
-fn by_node(chain: &MockChain, op: &model::Op) -> Result<Vec<u8>, Error> {
-    let id = match op {
-        model::Op::Answer { id, .. }
-        | model::Op::End { id, .. }
-        | model::Op::Limited { id, .. } => Some(*id),
-        model::Op::Events(events) => events.first().map(|event| event.id),
-        _ => None,
-    };
-    let named = id.and_then(|id| called(chain).into_iter().find(|call| call.id == id));
-    let Some(call) = named else {
-        return chain.submit(signed(&NODE), model::PROGRAM, op);
+// what the node a call is named to says of its attempt, `Limited` with no more evidence than when
+enum NodeSaid {
+    Events(Vec<model::Event>),
+    End {
+        id: u64,
+        events: u64,
+        end: model::End,
+    },
+    Answer {
+        id: u64,
+        answer: Answer,
+    },
+    Limited {
+        id: u64,
+        until: Option<u64>,
+    },
+}
+
+fn by_node(chain: &MockChain, said: NodeSaid) -> Result<Vec<u8>, Error> {
+    let evidence = model::Evidence::default();
+    let (id, report) = match said {
+        NodeSaid::Events(events) => (events[0].id, model::Report::Events(events)),
+        NodeSaid::End { id, events, end } => {
+            let report = model::Report::End {
+                events,
+                end,
+                evidence,
+            };
+            (id, report)
+        }
+        NodeSaid::Answer { id, answer } => (id, model::Report::Answer(answer, evidence)),
+        NodeSaid::Limited { id, until } => (id, model::Report::Limited { until, evidence }),
     };
     let ctx = chain.host(model::PROGRAM).query(chain.env(model::PROGRAM));
-    let assigned = model::ASSIGNMENTS.get(&ctx, &call.id)?;
-    let Some(assignment) = assigned.and_then(|state| state.active()) else {
-        return chain.submit(signed(&NODE), model::PROGRAM, op);
+    let assigned = model::ASSIGNMENTS.get(&ctx, &id)?;
+    let attempt = match assigned.and_then(|state| state.active()) {
+        Some(assignment) => assignment.attempt,
+        None => ended_attempt(id),
     };
-    let attempt = assignment.attempt;
-    let evidence = model::Evidence::default();
-    let report = match op.clone() {
-        model::Op::Events(events) => model::Report::Events(events),
-        model::Op::End { events, end, .. } => model::Report::End {
-            events,
-            end,
-            evidence,
-        },
-        model::Op::Answer { answer, .. } => model::Report::Answer(answer, evidence),
-        model::Op::Limited { until, .. } => model::Report::Limited { until, evidence },
-        _ => panic!("unexpected model response"),
+    let named = called(chain).into_iter().find(|call| call.id == id);
+    let node = named.map_or(NODE.to_vec(), |call| call.node);
+    let op = model::Op::Report { attempt, report };
+    chain.submit(Origin::Signed(node), model::PROGRAM, &op)
+}
+
+fn ended_attempt(call: u64) -> model::Attempt {
+    let account = model::Registered {
+        provider: "anthropic".into(),
+        name: String::new(),
+        number: None,
     };
-    chain.submit(
-        Origin::Signed(call.node),
-        model::PROGRAM,
-        &model::Op::Report { attempt, report },
-    )
+    model::Attempt {
+        call,
+        turn: 1,
+        account,
+    }
 }
 
 fn assigned(chain: &MockChain, service: &str) -> Vec<RequestRow> {
@@ -874,7 +892,7 @@ impl Sent for Called {
 
     fn answered(&self, chain: &MockChain, answer: Answer) {
         let id = self.id;
-        by_node(chain, &model::Op::Answer { id, answer }).unwrap();
+        by_node(chain, NodeSaid::Answer { id, answer }).unwrap();
     }
 }
 
@@ -991,13 +1009,13 @@ fn lost_after_an_event(chain: &MockChain, call: &Called, why: &str) {
         seq: 0,
         data: b": quiet\n\n".to_vec(),
     };
-    by_node(chain, &model::Op::Events(vec![quiet])).unwrap();
-    let end = model::Op::End {
+    by_node(chain, NodeSaid::Events(vec![quiet])).unwrap();
+    let end = NodeSaid::End {
         id: call.id,
         events: 1,
         end: model::End::Lost(why.into()),
     };
-    by_node(chain, &end).unwrap();
+    by_node(chain, end).unwrap();
 }
 
 fn model_says(chain: &MockChain, content: Value, stop: &str) {
@@ -2393,11 +2411,11 @@ fn retry_withdraws_the_call_a_turn_waits_on_and_the_turn_asks_again() {
         }),
         "{told:?}"
     );
-    let late = model::Op::Answer {
+    let late = NodeSaid::Answer {
         id: request.id,
         answer: Answer::Output(reply(json!([]), "end_turn", 10)),
     };
-    by_node(chain, &late).unwrap();
+    by_node(chain, late).unwrap();
     let asked_after: Vec<u64> = called(chain).iter().map(|row| row.id).collect();
     assert_eq!(
         asked_after, asked,

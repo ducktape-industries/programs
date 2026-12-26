@@ -325,12 +325,6 @@ pub(crate) fn index_choices_page(
     Ok(walked.next)
 }
 
-pub(crate) fn index_choices(ctx: &ExecCtx, page: &PageRequest) -> Result<(), Error> {
-    let answered = index_choices_page(ctx, page)?;
-    ctx.set_return_data(abi::encode(&answered));
-    Ok(())
-}
-
 fn entry(ctx: &QueryCtx, id: u64) -> Result<AskEntry, Error> {
     Ok(AskEntry {
         id,

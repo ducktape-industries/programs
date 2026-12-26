@@ -1,5 +1,5 @@
-//! What valset tells an agent of its ops and queries. Its Op is the validators role's, defined in
-//! abi, so a marker carries each variant's words and a working value of it.
+//! What valset tells an agent of its ops and queries: a marker carries each variant's words and a
+//! working value of it, apart from the shapes core reads.
 use ::program::schema::{Return, returns};
 use ::program::tools::{Described, Tool, example};
 

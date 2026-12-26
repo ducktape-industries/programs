@@ -1173,11 +1173,6 @@
               "Op__Lapse"
             ],
             [
-              13,
-              "Discuss",
-              "Op__Discuss"
-            ],
-            [
               14,
               "Lost",
               "Op__Lost"
@@ -1271,14 +1266,6 @@
               ]
             ]
           }
-        }
-      }
-    ],
-    [
-      "Op__Discuss",
-      {
-        "struct": {
-          "fields": "empty"
         }
       }
     ],

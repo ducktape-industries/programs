@@ -217,8 +217,8 @@ fn a_swap_mid_reply_records_what_streamed_whole_and_places_its_call_once() {
     for (seq, data) in (0u64..).zip(adapted::adapted(&read_tool())) {
         let id = request.id;
         let event = model::Event { id, seq, data };
-        let op = model::Op::Events(vec![event]);
-        by_node(chain, &op).unwrap();
+        let op = NodeSaid::Events(vec![event]);
+        by_node(chain, op).unwrap();
     }
     let [call]: [CallRow; 1] = calls(chain, thread).try_into().unwrap();
     assert_eq!(call.state, CallState::Relaying);
@@ -312,7 +312,7 @@ fn the_manager_hears_one_line_for_a_blocks_cut_turns_and_a_bound_room_nothing() 
 }
 
 #[test]
-fn withdraw_resume_notices_deletes_harness_own_resumed_lines_and_nothing_else() {
+fn the_walk_deletes_harness_own_resumed_lines_and_nothing_else() {
     let world = world();
     let chain = &world.chain;
     let room = chat::Op::CreateChannel {
@@ -352,11 +352,14 @@ fn withdraw_resume_notices_deletes_harness_own_resumed_lines_and_nothing_else() 
         "m1",
         "its turn resumed after block 3, the line said",
     );
-    let none = Op::WithdrawResumeNotices { limit: 0 };
-    assert!(chain.submit(signed(ADA), PROGRAM, &none).is_err());
-    let withdraw = Op::WithdrawResumeNotices { limit: 1 };
-    chain.submit(signed(ADA), PROGRAM, &withdraw).unwrap();
-    chain.at(12, 0);
+    let host = chain.host(PROGRAM);
+    let ctx = host.exec(chain.env(PROGRAM));
+    crate::resumed_lines::WITHDRAW_DONE.remove(&ctx);
+    store::REACHED.remove(&ctx, &"resumed lines withdrawn".to_owned());
+    chain.submit(signed(ADA), PROGRAM, &Op::CarryOn).unwrap();
+    for height in 4..12 {
+        chain.at(height, 0);
+    }
     let search = ::conversations::Query::TextSearch {
         text: "turn resumed after block".into(),
         viewer: Vec::new(),

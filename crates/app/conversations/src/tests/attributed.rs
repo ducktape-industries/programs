@@ -88,12 +88,10 @@ fn changes(chain: &MockChain, asked: attribution::Query) -> Vec<Change> {
 }
 
 fn changes_to(chain: &MockChain, recipient: u64) -> Vec<(String, Reason, Changed)> {
-    let asked = attribution::Query::ChangesTo {
-        recipient,
-        page: PageRequest::every(),
-    };
-    changes(chain, asked)
+    let page = PageRequest::every();
+    changes(chain, attribution::Query::Changes { page })
         .into_iter()
+        .filter(|change| change.recipient == recipient)
         .map(|change| {
             (
                 change.source.object.id().to_owned(),
@@ -670,13 +668,16 @@ fn an_account_that_turned_a_conversation_off_is_related_to_nothing_said_there() 
 }
 
 fn live_to(chain: &MockChain, recipient: u64) -> Vec<String> {
-    let asked = attribution::Query::LiveTo {
+    let asked = attribution::Query::LiveNotices {
         recipient,
         page: PageRequest::every(),
     };
-    changes(chain, asked)
-        .into_iter()
-        .map(|change| change.source.object.id().to_owned())
+    let attribution::Reply::Notices(page) = chain.query(attribution::PROGRAM, &asked).unwrap()
+    else {
+        panic!()
+    };
+    (page.items.into_iter())
+        .map(|notice| notice.change.source.object.id().to_owned())
         .collect()
 }
 

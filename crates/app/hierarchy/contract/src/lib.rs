@@ -107,20 +107,6 @@ pub enum Step {
     Entry(String),
 }
 
-/// An entry's arrival: the number its first filing took, and its address.
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct Arrival {
-    pub number: u64,
-    pub address: String,
-}
-
-/// The arrivals after a number, oldest first, and the last number any entry has taken.
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct Arrivals {
-    pub arrived: Vec<Arrival>,
-    pub last: u64,
-}
-
 /// A resource its own program registers: its address, the accounts it is for alone (none: everyone's), and what it goes under last where the shared hierarchy holds it.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Registration {
@@ -162,6 +148,8 @@ mod op {
     #[tool_about(
         "The folder tree people browse to find the network's rooms, pages and other resources. Use it whenever you make something others should find again, and to find where related work lives. Workspace: the one hierarchy every account of this network shares. Folders (a name, a one-line description) hold folders and entries; an entry is a resource by its duck:// path on this network without the network (@ducktape-industries/chat/<room>, @ducktape-industries/pages/<id>), and any entry may hold entries under it, as a sub-page sits under its page. Each sits in its place among its siblings, folders and entries in one order. A resource no entry names is Ungrouped. A kept folder (a Personal Workspace) and what sits within it are read and changed by its owner alone. The query {\"trails\": {\"addresses\": [\"<address>\"]}} says which folders a resource sits in, {\"level\": {\"parent\": \"top\"}} what is at the top and {\"level\": {\"parent\": {\"folder\": <n>}}} what a folder holds, its own folders among it. File a new resource where it belongs: read the folders' names and descriptions first, make a folder only when none fits, and send {\"file_by_path\": {\"address\": \"<address>\", \"folders\": [\"<a folder at the top>\", \"<one within it>\"]}}."
     )]
+    #[borsh(use_discriminant = true)]
+    #[repr(u8)]
     pub enum Op {
         #[tool_op(ends = at_once, description = "Make a folder under the top (parent null) or a folder, at spot among what sits there, folders and entries alike; next to a sibling that has moved away or is gone it is refused as stale. A blank name is refused. Within a kept folder, its owner alone makes one. Returns its number. Any account of this network; one of a linked network is refused.", returns = u64, example = crate::examples::create_folder)]
         CreateFolder {
@@ -194,13 +182,8 @@ mod op {
             address: String,
             folders: Vec<String>,
         },
-        #[deprecated(
-            note = "it orders nothing and is refused: move_folder or file with its spot puts a folder or an entry elsewhere among its siblings"
-        )]
-        #[tool_op(ends = at_once, description = "Retired, and refused: it orders nothing. To put a folder or an entry elsewhere among its siblings, send move_folder or file with its spot. Its place is kept so its number is never reused.")]
-        MigrateOrder,
         #[tool_op(ends = at_once, description = "Register resources of the sending program's own as it makes them: each address names that program, and members are the accounts a resource is for alone (none: it is everyone's). One for everyone and filed nowhere is Ungrouped; one for its members alone is never placed in the shared hierarchy, is taken out if it was, and is listed by personal for each member. Registering again replaces the members. under, when given, files a resource for everyone that is filed nowhere last under that parent where File would take it; where File would refuse (a deleted folder, a parent for its members alone, of a program that registers every resource a parent no registration covers, an account of a linked network), it stays Ungrouped and the registration still stands. An under entry not in its one spelling refuses the whole. Only the program each address names.", example = crate::examples::register)]
-        Register { resources: Vec<Registration> },
+        Register { resources: Vec<Registration> } = 9,
         #[tool_op(ends = at_once, description = "End resources of the sending program's own as it removes them: each address and every address under it (its path followed by /) is no longer registered, each filed one among them is taken out, and the entries filed right under them are Ungrouped, keeping what sits under those; one within a kept folder stays kept for its owner alone though it is gone, and what it held takes its place there, so ending shows nothing to others. Only the program each address names.", example = crate::examples::end)]
         End { addresses: Vec<String> },
         #[tool_op(ends = at_once, description = "Say the sending program registers every resource of its own, the ones made before included: from then on an address of it, or an entry parent of it, is filed only while a registration for everyone covers it (its own, or one of an address above it), and sweep ends its entries no registration covers. Only a program, for itself.", example = crate::examples::registers_all)]
@@ -247,6 +230,8 @@ mod op {
     ::program::Described,
 )]
 #[ask(Contract)]
+#[borsh(use_discriminant = true)]
+#[repr(u8)]
 pub enum Query {
     #[ask(Reply::Level(PageResponse<Placed>))]
     #[tool_query(description = "A page of what sits under the top, a folder or an entry, in its one order of folders and entries. A folder that does not exist is refused, and so is a level within another account's kept folder; at the top, another account's kept folders are left out.", example = crate::examples::level)]
@@ -260,12 +245,9 @@ pub enum Query {
     #[ask(Reply::Holds(Vec<(String, bool)>))]
     #[tool_query(description = "Whether each address asked holds entries under it, in the order asked: a page with sub-pages does, a resource nothing is filed under does not. One within another account's kept folder answers false.", example = crate::examples::holds)]
     Holds { addresses: Vec<String> },
-    #[ask(Reply::Arrivals(Arrivals))]
-    #[tool_query(description = "The entries filed since arrival number after, oldest first, at most limit of them (the store's page if omitted), and last, the number the newest arrival took. An entry's first filing takes the next number; moving keeps it; unfiling drops it, and filing again takes a new one. limit 0 answers last alone. Entries within another account's kept folder are left out.", example = crate::examples::arrivals)]
-    Arrivals { after: u64, limit: Option<u64> },
     #[ask(Reply::Trails(Vec<(String, Option<Vec<Step>>)>))]
     #[tool_query(description = "Where each address asked sits, in the order asked: every folder (with its name) and entry it is within, from the top down, the one it sits right under last; empty for one filed at the top, null for one that is Ungrouped. An entry filed under an Ungrouped entry answers from that entry down. Null for one within another account's kept folder.", example = crate::examples::trails)]
-    Trails { addresses: Vec<String> },
+    Trails { addresses: Vec<String> } = 5,
     #[ask(Reply::Ungrouped(PageResponse<String>))]
     #[tool_query(description = "A page of a program's resources that it registered for everyone and that are filed nowhere, by address in order.", example = crate::examples::ungrouped)]
     Ungrouped { program: String, page: PageRequest },
@@ -281,13 +263,14 @@ pub enum Query {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+#[borsh(use_discriminant = true)]
+#[repr(u8)]
 pub enum Reply {
     Level(PageResponse<Placed>),
     Where(Vec<(String, Option<Parent>)>),
     Folder(Option<Folder>),
     Holds(Vec<(String, bool)>),
-    Arrivals(Arrivals),
-    Trails(Vec<(String, Option<Vec<Step>>)>),
+    Trails(Vec<(String, Option<Vec<Step>>)>) = 5,
     Ungrouped(PageResponse<String>),
     Personal(PageResponse<String>),
     Kept(Vec<(Child, Option<AccountNumber>)>),
@@ -313,7 +296,7 @@ fn op_variants_only_append() {
             "File",
             "Unfile",
             "FileByPath",
-            "MigrateOrder",
+            "-",
             "Register",
             "End",
             "RegistersAll",
@@ -338,7 +321,7 @@ fn query_and_reply_variants_only_append() {
             "Where",
             "Folder",
             "Holds",
-            "Arrivals",
+            "-",
             "Trails",
             "Ungrouped",
             "Personal",
@@ -352,7 +335,7 @@ fn query_and_reply_variants_only_append() {
             "Where",
             "Folder",
             "Holds",
-            "Arrivals",
+            "-",
             "Trails",
             "Ungrouped",
             "Personal",

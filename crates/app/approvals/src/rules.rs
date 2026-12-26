@@ -137,12 +137,6 @@ fn end(ctx: &ExecCtx, approval: &Approval, actor: AccountNumber) -> Result<(), E
     keep(ctx, approval, actor, told)
 }
 
-pub(crate) fn approve(n: u64) -> Result<(), Error> {
-    Err(invalid(format!(
-        "approvals sends no op: run request {n}'s op yourself, then record it with ran"
-    )))
-}
-
 pub(crate) fn ran(ctx: &ExecCtx, n: u64) -> Result<(), Error> {
     let (mut approval, signer) = open_to_answer(ctx, n, &Answered::Ran)?;
     answer(ctx, &mut approval, signer, Answered::Ran)
@@ -344,12 +338,6 @@ pub(crate) fn index_history_page(
         }
     }
     Ok(walked.next)
-}
-
-pub(crate) fn index_history(ctx: &ExecCtx, page: &PageRequest) -> Result<(), Error> {
-    let answered = index_history_page(ctx, page)?;
-    ctx.set_return_data(abi::encode(&answered));
-    Ok(())
 }
 
 pub(crate) fn approval(ctx: &QueryCtx, n: u64) -> Result<Option<Approval>, Error> {

@@ -7,7 +7,6 @@ license.workspace = true
 [dependencies]
 egress-contract = { path = "contract" }
 scheduler-contract = { path = "../../system/scheduler/contract" }
-valset-contract = { path = "../../system/valset/contract" }
 abi = { workspace = true }
 borsh = { workspace = true }
 describe = { path = "../../sdk/describe" }
@@ -32,3 +31,4 @@ access = { path = "../../system/access" }
 awaits = { path = "../../system/awaits" }
 scheduler = { path = "../../system/scheduler" }
 valset = { path = "../../system/valset" }
+valset-contract = { path = "../../system/valset/contract" }

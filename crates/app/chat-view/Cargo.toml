@@ -63,6 +63,7 @@ hierarchy = { path = "../hierarchy" }
 ownership = { path = "../../system/ownership" }
 programs = { path = "../../system/programs" }
 # `examples/chat-live.rs` and the chain-backed tests: the fake node
+scheduler = { path = "../../system/scheduler" }
 rig = { path = "../../sdk/rig" }
 # the sealed-room tests seat the real chat program on the rig
 chat = { path = "../chat" }

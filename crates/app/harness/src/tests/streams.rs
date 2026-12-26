@@ -1,8 +1,8 @@
 use super::*;
 use crate::wire::tests::{CUT_OFF, ERROR, FORGE_COMMIT, TEXT, events, pieces};
 
-fn node(chain: &MockChain, op: &model::Op) -> Result<Vec<u8>, Error> {
-    by_node(chain, op)
+fn node(chain: &MockChain, said: NodeSaid) -> Result<Vec<u8>, Error> {
+    by_node(chain, said)
 }
 
 fn stream(chain: &MockChain, request: &Called, events: &[Vec<u8>], seqs: &[u64]) {
@@ -13,7 +13,7 @@ fn stream(chain: &MockChain, request: &Called, events: &[Vec<u8>], seqs: &[u64])
             seq,
             data: events[seq as usize].clone(),
         };
-        node(chain, &model::Op::Events(vec![event])).unwrap();
+        node(chain, NodeSaid::Events(vec![event])).unwrap();
     }
 }
 
@@ -33,7 +33,7 @@ fn handed(chain: &MockChain, thread: u64, request: &Called, events: &[Vec<u8>], 
 }
 
 fn end(chain: &MockChain, request: &Called, events: u64) {
-    let ended = model::Op::End {
+    let ended = NodeSaid::End {
         id: request.id,
         events,
         end: model::End::Complete(abi::encode(&http::Response {
@@ -42,7 +42,7 @@ fn end(chain: &MockChain, request: &Called, events: u64) {
             body: Vec::new(),
         })),
     };
-    node(chain, &ended).unwrap();
+    node(chain, ended).unwrap();
 }
 
 fn partial(chain: &MockChain, thread: u64) -> Option<Partial> {
@@ -225,20 +225,10 @@ fn a_whole_reply_to_a_streamed_request_is_read_as_today() {
             "the model answered 429, rate_limit_error: Slow down; harness asks the model again at block 4 (attempt 1)"
         ]
     );
-    let Reply::Activity(activity) = chain
-        .query(
-            PROGRAM,
-            &Query::Activity {
-                channel: "general".into(),
-                page: PageRequest::first(1),
-                tool_limit: None,
-            },
-        )
-        .unwrap()
-    else {
-        panic!()
-    };
-    assert_eq!(activity.items[0].state, ActivityState::Retrying);
+    assert!(
+        super::public_activity::shown(chain).is_empty(),
+        "one that waits to ask again is not at work"
+    );
 }
 
 #[test]

@@ -10,7 +10,6 @@ mod discussed;
 mod finding;
 mod gate;
 mod held;
-mod joined;
 mod linked;
 mod newcomers;
 mod opened;
@@ -26,7 +25,6 @@ mod shown;
 mod state;
 #[cfg(test)]
 mod tests;
-mod unjoined;
 mod upgrade;
 mod whose;
 mod workspace;

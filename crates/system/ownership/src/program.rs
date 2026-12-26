@@ -35,7 +35,6 @@ impl Program for Ownership {
 
     fn init(ctx: &ExecCtx, _: &[u8]) -> Result<(), Error> {
         moves::founded(ctx, crate::upgrade::MOVES);
-        rules::SWITCHES_NOTED.begun(ctx);
         Ok(())
     }
 
@@ -96,9 +95,7 @@ impl Program for Ownership {
             Op::SetDefault { scope, policy } => set_default(ctx, scope_now(ctx, scope)?, policy),
             Op::Adopt { items } => rules::adopt(ctx, adopted_now(ctx, items)?),
             Op::Moved { from_key, to_key } => rules::moved(ctx, from_key, to_key),
-            Op::Migrate { .. } => store::Renamed::migrate(),
             Op::CarryOn => crate::upgrade::carry_on(ctx),
-            Op::Index { .. } => store::Renamed::index(ctx),
             Op::CreateGroup {
                 name,
                 manager,

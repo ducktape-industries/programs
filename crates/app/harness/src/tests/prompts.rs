@@ -456,20 +456,3 @@ fn an_agents_own_compaction_text_beside_its_configuration_follows_the_networks_o
         "Keep each decision with its purpose.\n\nCarry every open task."
     );
 }
-
-#[test]
-fn release_and_retire_prompt_revisions_are_refused_once_their_work_is_done() {
-    let world = networked();
-    let chain = &world.chain;
-    let release = Op::Release {
-        path: format!("/prompts/{}", world.agent),
-        to: ownership::Party::Account(world.ada),
-        after: None,
-        limit: 1,
-    };
-    let refused = chain.submit(vote(), harness(), &release).unwrap_err();
-    assert_eq!(refused.code, code::UNSUPPORTED, "{}", refused.message);
-    let retire = Op::RetirePromptRevisions { limit: 1 };
-    let refused = chain.submit(signed(ADA), harness(), &retire).unwrap_err();
-    assert_eq!(refused.code, code::UNSUPPORTED, "{}", refused.message);
-}

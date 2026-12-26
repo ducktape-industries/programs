@@ -17,7 +17,6 @@ pub const OPENED_NOTED: Item<JoinWalk> = Item::new("open-noted");
 pub const CHANNEL_META: Map<ChannelId, BTreeMap<String, String>> = Map::new("channel-meta/");
 pub const MEMBERS: Map<(ChannelId, Principal), MemberRow> = Map::new("member/");
 pub const SEAT_COUNTS: Map<ChannelId, u64> = Map::new("seat-count/");
-pub const JOINED_EVERYONE: Item<JoinWalk> = Item::new("joined-everyone");
 
 #[derive(BorshSerialize, BorshDeserialize, BorshSchema, Clone, Debug, PartialEq, Eq)]
 pub enum JoinWalk {
@@ -25,16 +24,6 @@ pub enum JoinWalk {
     Done,
 }
 
-pub const UNJOINED: Item<Unjoin> = Item::new("unjoined-uninvolved");
-pub const UNJOINED_REVOKED: Item<Unjoin> = Item::new("unjoined-revoked");
-
-#[derive(BorshSerialize, BorshDeserialize, BorshSchema, Clone, Debug, PartialEq, Eq)]
-pub struct Unjoin {
-    pub since: u64,
-    pub until: u64,
-    pub after: Option<Vec<u8>>,
-    pub done: bool,
-}
 type Sha256 = Vec<u8>;
 pub const OFFERED: Map<(ChannelId, String), (crate::LinkId, Vec<Sha256>)> = Map::new("offered/");
 pub const OFFERING: Set<(crate::LinkId, Sha256, ChannelId, String)> = Set::new("offering/");
@@ -60,9 +49,6 @@ const OWN: &[Table] = &[
     CHANNEL_META.table(),
     MEMBERS.table(),
     SEAT_COUNTS.table(),
-    JOINED_EVERYONE.table(),
-    UNJOINED.table(),
-    UNJOINED_REVOKED.table(),
     crate::newcomers::NEWCOMERS_ROOM.table(),
     PEERS.table(),
     DELIVERIES.table(),

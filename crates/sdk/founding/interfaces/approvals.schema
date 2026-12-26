@@ -1245,11 +1245,6 @@
               "Op__Ask"
             ],
             [
-              1,
-              "Approve",
-              "Op__Approve"
-            ],
-            [
               2,
               "Decline",
               "Op__Decline"
@@ -1263,11 +1258,6 @@
               4,
               "Ran",
               "Op__Ran"
-            ],
-            [
-              5,
-              "IndexHistory",
-              "Op__IndexHistory"
             ],
             [
               6,
@@ -1300,21 +1290,6 @@
               "Op__Voted"
             ]
           ]
-        }
-      }
-    ],
-    [
-      "Op__Approve",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "n",
-                "u64"
-              ]
-            ]
-          }
         }
       }
     ],
@@ -1408,21 +1383,6 @@
               [
                 "n",
                 "u64"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__IndexHistory",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "page",
-                "PageRequest"
               ]
             ]
           }
@@ -2667,10 +2627,6 @@
               [
                 "Ask",
                 "u64"
-              ],
-              [
-                "IndexHistory",
-                "Option<Vec<u8>>"
               ],
               [
                 "AskFrom",

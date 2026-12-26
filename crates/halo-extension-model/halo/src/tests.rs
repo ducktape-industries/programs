@@ -919,22 +919,6 @@ fn a_halo_ends_only_the_calls_still_named_to_its_node() {
 }
 
 #[test]
-fn a_call_this_node_holds_no_attempt_of_ends_lost_as_its_delivery_reads_it() {
-    let whole = crate::lost_without_attempt(&call(1, 7), "why".into());
-    let lost = contract::Answer::Lost("why".into());
-    assert!(matches!(whole, Op::Answer { id: 1, answer } if answer == lost));
-    let streamed = Call {
-        delivery: Delivery::Events {
-            deliver: Vec::new(),
-        },
-        ..call(2, 7)
-    };
-    let ended = crate::lost_without_attempt(&streamed, "why".into());
-    let lost = End::Lost("why".into());
-    assert!(matches!(ended, Op::End { id: 2, events: 0, end } if end == lost));
-}
-
-#[test]
 fn readiness_requires_the_actual_kind_and_registration() {
     use contract::Kind;
     let mut entry = login("https://api.anthropic.com");

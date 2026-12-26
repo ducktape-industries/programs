@@ -142,6 +142,4 @@ fn a_root_whose_keeper_was_renamed_is_kept_by_its_id_now() {
         roots.keeper(&at("/srv/site")),
         Some(Keeper::Program("o/forge"))
     );
-    assert_eq!(roots.kept_by("o/forge"), Some("srv"));
-    assert_eq!(roots.kept_by("forge"), None);
 }

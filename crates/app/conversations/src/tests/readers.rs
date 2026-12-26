@@ -102,10 +102,6 @@ fn reads_of(id: &str) -> Vec<Query> {
             viewer: vec![],
             page: PageRequest::every(),
         },
-        Query::ThreadAttention {
-            resource: room(id),
-            author: ADA,
-        },
         Query::Reactors {
             resource: room(id),
             seqs: vec![1],
@@ -141,10 +137,6 @@ fn reads_of(id: &str) -> Vec<Query> {
             page: PageRequest::first(1),
         },
         Query::Clients {
-            resource: room(id),
-            seqs: vec![1],
-        },
-        Query::InTimeline {
             resource: room(id),
             seqs: vec![1],
         },

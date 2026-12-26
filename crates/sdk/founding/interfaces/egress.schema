@@ -783,11 +783,6 @@
               "Op__Unregister"
             ],
             [
-              9,
-              "Migrate",
-              "Op__Migrate"
-            ],
-            [
               10,
               "Endpoint",
               "Op__Endpoint"
@@ -796,11 +791,6 @@
               11,
               "Servers",
               "Op__Servers"
-            ],
-            [
-              12,
-              "RequestInjecting",
-              "Op__RequestInjecting"
             ],
             [
               13,
@@ -974,29 +964,6 @@
       }
     ],
     [
-      "Op__Migrate",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "height",
-                "u64"
-              ],
-              [
-                "first",
-                "Option<u64>"
-              ],
-              [
-                "last",
-                "Option<u64>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Op__Register",
       {
         "struct": {
@@ -1043,33 +1010,6 @@
               [
                 "wait",
                 "Option<u64>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__RequestInjecting",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "request",
-                "Request"
-              ],
-              [
-                "delivery",
-                "Delivery"
-              ],
-              [
-                "wait",
-                "Option<u64>"
-              ],
-              [
-                "inject",
-                "Vec<Inject>"
               ]
             ]
           }
@@ -1351,29 +1291,6 @@
       }
     ],
     [
-      "PageResponse<String>",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "height",
-                "u64"
-              ],
-              [
-                "items",
-                "Vec<String>"
-              ],
-              [
-                "next",
-                "Option<Vec<u8>>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "PageResponse<Vec<u8>>",
       {
         "struct": {
@@ -1507,11 +1424,6 @@
               "Query__Endpoint"
             ],
             [
-              8,
-              "Coded",
-              "Query__Coded"
-            ],
-            [
               9,
               "ServingPage",
               "Query__ServingPage"
@@ -1539,25 +1451,6 @@
               [
                 "key",
                 "Vec<u8>"
-              ],
-              [
-                "page",
-                "PageRequest"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Query__Coded",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "code",
-                "BlobId"
               ],
               [
                 "page",
@@ -1787,11 +1680,6 @@
               "Reply__Endpoint"
             ],
             [
-              8,
-              "Coded",
-              "Reply__Coded"
-            ],
-            [
               9,
               "ServingPage",
               "Reply__ServingPage"
@@ -1817,18 +1705,6 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<RequestRow>"
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Reply__Coded",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "PageResponse<String>"
             ]
           }
         }
@@ -2360,10 +2236,6 @@
                 "Endpoint"
               ],
               [
-                "coded/",
-                "()"
-              ],
-              [
                 "reserved-nodes/",
                 "Vec<Vec<u8>>"
               ],
@@ -2528,19 +2400,6 @@
       }
     ],
     [
-      "Vec<String>",
-      {
-        "sequence": {
-          "elements": "String",
-          "length_range": {
-            "end": 4294967295,
-            "start": 0
-          },
-          "length_width": 4
-        }
-      }
-    ],
-    [
       "Vec<Vec<u8>>",
       {
         "sequence": {
@@ -2609,6 +2468,10 @@
               ],
               [
                 "when a node last served let go",
+                "()"
+              ],
+              [
+                "services by their endpoint's code let go",
                 "()"
               ]
             ]

@@ -16,9 +16,9 @@ use identity_contract::{AccountNumber, AsksAccount as _};
 use store::{Item, Map};
 
 use crate::{
-    Capability, Grants, HEARS, Hosting, MAX_PAGE, Migrated, Moved, NODES, Node, Op, PLACED_FOR,
-    Placement, PlacementId, ProgramGrants, ProgramPlacers, Removed, Running, Runs, Slot, TERMS,
-    Terms, Unrunnable, Writes, node_label,
+    Capability, Grants, HEARS, Hosting, MAX_PAGE, NODES, Node, Op, PLACED_FOR, Placement,
+    PlacementId, ProgramGrants, ProgramPlacers, Removed, Running, Runs, Slot, TERMS, Terms,
+    Unrunnable, Writes, node_label,
 };
 
 pub(crate) const SLOTS: Map<(Vec<u8>, PlacementId), Slot> = Map::new(abi::role::halo::SLOTS);
@@ -409,12 +409,6 @@ fn its_owners(ctx: &ExecCtx, node: &Node, said: &str, what: &str) -> Result<Erro
         abi::hex(&node.key),
         ask_its_owner(ctx, node, what)?
     )))
-}
-
-pub(crate) fn retired_placers() -> Result<(), Error> {
-    Err(invalid(
-        "placers are named per program now: PlacersOf names one program's, by the validators' vote or that program itself",
-    ))
 }
 
 pub(crate) fn set_placers_of(
@@ -1062,38 +1056,17 @@ pub(crate) fn grants_of(
     Ok((rows, next))
 }
 
-pub(crate) fn migrate(ctx: &ExecCtx, limit: u32) -> Result<(), Error> {
-    let size = u64::from(page_size(Some(limit)));
-    let (migrated, next) = unslotted_taken_away(ctx, None, size)?;
-    if next.is_none() {
-        owners_seeded(ctx, size)?;
-        codes_dropped(ctx, None, size)?;
-    }
-    ctx.set_return_data(abi::encode(&migrated));
-    Ok(())
-}
-
 pub(crate) fn unslotted_taken_away(
     ctx: &ExecCtx,
     after: Option<Vec<u8>>,
     size: u64,
-) -> Result<(Vec<Migrated>, Option<Vec<u8>>), Error> {
+) -> Result<Option<Vec<u8>>, Error> {
     let page = PLACED.batch(ctx, after.as_deref(), size)?;
-    let mut migrated = Vec::with_capacity(page.rows.len());
     for (_, placed) in page.rows {
         remove(ctx, &placed.node, placed.id, &placed.program)?;
         PLACED.remove(ctx, &(placed.node.clone(), placed.id));
-        migrated.push(Migrated {
-            id: placed.id,
-            node: placed.node,
-            program: placed.program,
-            moved: Moved::Unplaced {
-                why: "kept in the shape before slots, and no approved code is left to judge it by"
-                    .to_owned(),
-            },
-        });
     }
-    Ok((migrated, page.next))
+    Ok(page.next)
 }
 
 pub(crate) fn codes_dropped(

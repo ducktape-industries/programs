@@ -50,17 +50,9 @@ fn programs_of(store: &MockHost, key: &[u8]) -> Vec<ProgramId> {
         .unwrap_or_default()
 }
 
-type Logged = (Vec<(Vec<u8>, Option<ProgramId>)>, u64);
-
-fn removals(store: &MockHost, after: u64) -> Logged {
-    match query(store, Query::Removals { after, limit: 10 }) {
-        Reply::Removals { removed, head } => (
-            removed
-                .into_iter()
-                .map(|removed| (removed.key, removed.program))
-                .collect(),
-            head,
-        ),
+fn departed(store: &MockHost, account: u64) -> u64 {
+    match query(store, Query::Departed { account }) {
+        Reply::Departed(count) => count,
         other => panic!("{other:?}"),
     }
 }
@@ -75,14 +67,14 @@ fn add_second(store: &MockHost, alice: u64) {
 }
 
 #[test]
-fn a_key_holds_one_entry_per_program_and_a_replaced_or_retired_entry_is_logged() {
+fn a_key_holds_one_entry_per_program_and_a_replaced_or_retired_entry_is_counted_gone() {
     let store = memory();
     let alice = create(&store, ALICE, "Alice");
     let as_alice = signed(&store, ALICE);
     run(&store, &as_alice, entry(ALICE, alice, "chat", 1)).unwrap();
     run(&store, &as_alice, entry(ALICE, alice, "files", 3)).unwrap();
     assert_eq!(programs_of(&store, ALICE), ["chat", "files"]);
-    assert_eq!(removals(&store, 0), (vec![], 0));
+    assert_eq!(departed(&store, alice), 0);
 
     run(&store, &as_alice, entry(ALICE, alice, "chat", 5)).unwrap();
     let held = device(&store, ALICE).unwrap();
@@ -93,20 +85,14 @@ fn a_key_holds_one_entry_per_program_and_a_replaced_or_retired_entry_is_logged()
         .find(|entry| entry.program == "chat")
         .unwrap();
     assert_eq!(chat.agreement_key, [5; 32]);
-    assert_eq!(
-        removals(&store, 0),
-        (vec![(ALICE.to_vec(), Some("chat".into()))], 1)
-    );
+    assert_eq!(departed(&store, alice), 1);
 
     run(&store, &as_alice, retire("files")).unwrap();
     assert_eq!(programs_of(&store, ALICE), ["chat"]);
-    assert_eq!(
-        removals(&store, 1),
-        (vec![(ALICE.to_vec(), Some("files".into()))], 2)
-    );
+    assert_eq!(departed(&store, alice), 2);
     run(&store, &as_alice, retire("chat")).unwrap();
     assert_eq!(device(&store, ALICE), None);
-    assert_eq!(removals(&store, 2).1, 3);
+    assert_eq!(departed(&store, alice), 3);
     assert_eq!(
         refused(&store, &as_alice, retire("chat")).code,
         code::NOT_FOUND
@@ -157,7 +143,7 @@ fn an_entry_with_no_signature_of_its_own_stands_on_the_key_that_signed_its_frame
 }
 
 #[test]
-fn a_removed_key_takes_its_record_with_it_into_the_log() {
+fn a_removed_key_takes_its_record_with_it_and_is_counted_gone() {
     let store = memory();
     let alice = create(&store, ALICE, "Alice");
     add_second(&store, alice);
@@ -187,12 +173,12 @@ fn a_removed_key_takes_its_record_with_it_into_the_log() {
     };
     run(&store, &as_second, removal).unwrap();
     assert_eq!(device(&store, SECOND), None);
-    assert_eq!(removals(&store, 0), (vec![(SECOND.to_vec(), None)], 1));
+    assert_eq!(departed(&store, alice), 1);
     assert!(device(&store, ALICE).is_some());
 }
 
 #[test]
-fn a_revoked_agent_takes_its_records_with_it_into_the_log() {
+fn a_revoked_agent_takes_its_records_with_it_and_is_counted_gone() {
     let store = memory();
     create(&store, ALICE, "Alice");
     let bot = create_agent(&store, ALICE, "bot");
@@ -202,14 +188,7 @@ fn a_revoked_agent_takes_its_records_with_it_into_the_log() {
 
     run(&store, &signed(&store, ALICE), Op::Revoke { account: bot }).unwrap();
     assert_eq!(device(&store, BOT), None);
-    assert_eq!(removals(&store, 0), (vec![(BOT.to_vec(), None)], 1));
-}
-
-fn departed(store: &MockHost, account: u64) -> u64 {
-    match query(store, Query::Departed { account }) {
-        Reply::Departed(count) => count,
-        other => panic!("{other:?}"),
-    }
+    assert_eq!(departed(&store, bot), 1);
 }
 
 fn serving(store: &MockHost, key: &[u8], program: &str) -> Option<Vec<ProgramId>> {
@@ -252,14 +231,10 @@ fn an_entry_serves_its_program_under_every_id_a_rename_gave_it() {
         before,
         "the same keys left nothing"
     );
-    assert_eq!(removals(&store, 0), (vec![], 0));
+    assert_eq!(departed(&store, alice), 0);
 
     run(&store, &as_alice, entry(ALICE, alice, "o/chat", 5)).unwrap();
     assert_eq!(departed(&store, alice), before + 1, "other keys departed");
-    assert_eq!(
-        removals(&store, 0),
-        (vec![(ALICE.to_vec(), Some("o/chat".into()))], 1)
-    );
     let asked = Query::DeviceEntries {
         account: alice,
         program: "chat".into(),

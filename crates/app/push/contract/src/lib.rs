@@ -10,9 +10,9 @@ mod seen;
 #[cfg(test)]
 mod tests;
 
+use abi::NetworkId;
 pub use abi::carrier::crosspond::LinkId;
 use abi::open::Open;
-use abi::{BlobId, NetworkId};
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD as URL;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
@@ -62,12 +62,6 @@ impl Path {
             Self::Linked { source, .. } => &source.network,
         }
     }
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct Relay {
-    pub at: String,
-    pub key: Key,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -196,36 +190,21 @@ pub fn read_header(value: &str) -> Option<Signed> {
     abi::decode(&bytes).ok()
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct Route {
-    pub link: Option<LinkId>,
-    pub key: Key,
-    pub relay: Relay,
-}
-
 #[derive(
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, program::Described,
 )]
 #[tool_about(
     "How a network's notices and calls reach a phone or browser whose app is closed. Read Routed when someone asks why their phone stays quiet: null means this network has no push yet, and SetRoute gives it one, by the validators' vote or the holder of this program's name. It holds the network's route (the key of the node that sends, and the app publisher's relay, trusted over a crosspond link or here) and each device's sealed enrollment, and its placement on the sending node wakes one device of an account for each notice the notifications role rings or alerts, and again when that notice is over. Where another of the account's devices is up, an alert waits a minute for its person to see it there first, and goes to no phone if they did. A device also raises a card of one thing (a task, a call) to its lock screen, and the placement moves it as that thing's program announces that it moved on, until it is over. Neither the relay nor the chain reads what a notice or a card says."
 )]
+#[borsh(use_discriminant = true)]
+#[repr(u8)]
 pub enum Op {
-    #[tool_op(ends = at_once, description = "Refused: SetRoute selects the sender, with the relay's web key beside its address, and only a phone that reads today's letters enrolls with it.", returns = Update, example = set_example)]
-    SetSender { route: Option<Route> },
     #[tool_op(ends = at_once, description = "Only a verified peer push role, delivered through crosspond, can set or revoke its sending key.", example = delegated_example)]
-    Delegated { key: Option<Key> },
-    #[tool_op(ends = at_once, description = "Refused: Enroll registers a device that reads today's letters.", example = register_example)]
-    Register { sender: Key, sealed: Vec<u8> },
+    Delegated { key: Option<Key> } = 1,
     #[tool_op(ends = at_once, description = "The device signing this frame removes its own registration and every card it raised.", example = unregister_example)]
-    Unregister,
-    #[tool_op(ends = at_once, description = "SendBatch with the body in a blob the network holds already, as senders built before SendBatch hand it. Only a frame signed by the route's sending key.", example = send_example)]
-    Send {
-        signed: Signed,
-        body: BlobId,
-        wakes: Vec<Retired>,
-    },
+    Unregister = 3,
     #[tool_op(ends = at_once, description = "Give this network its push sender, so notices reach phones and browsers: the validators' vote or the holder of this program's name sets the route. key is the node key of the node this program is placed on, which signs every batch and reads what each notice says to write its letter, all but a message said sealed, so name a node that may read them. relay is the app publisher's relay: at where it is reached (its https URL, asked through egress's http, or the name of an egress service on this network whose base is that URL), key the key devices seal their provider tokens to, web the key a browser subscribes with (null where it reaches no browser). link is the crosspond link to the network that keeps the sending keys this relay trusts, or null where this network keeps them itself; a network that already sends through a relay answers its relay in Routed, so read it from the network you link to; an at that is a name there is that network's own, and its URL is the base its egress answers in Endpoint. Null clears the route and stops push here. Returns the status of any revocation and the crosspond sequence of a new grant, not delivery receipts.", returns = Update, example = set_route_example)]
-    SetRoute { route: Option<Routed> },
+    SetRoute { route: Option<Routed> } = 5,
     #[tool_op(ends = at_once, description = "A device key signs its own fresh enrollment, sealed to this network's sender: how to wake it, and the key its letters are sealed to. The seal replaces its previous one.", example = enroll_example)]
     Enroll {
         sender: Key,
@@ -277,13 +256,12 @@ pub enum Op {
     program::Described,
 )]
 #[ask(Contract)]
+#[borsh(use_discriminant = true)]
+#[repr(u8)]
 pub enum Query {
-    #[ask(Reply::Route(Option<Route>))]
-    #[tool_query(description = "Null: Routed answers this network's route.", example = route_example)]
-    Route,
     #[ask(Reply::Authority(Option<Authority>))]
     #[tool_query(description = "The effective sender and path here, for an open peer link or null for local delivery. Null answer means no permission.", example = sender_example)]
-    Sender { link: Option<LinkId> },
+    Sender { link: Option<LinkId> } = 1,
     #[ask(Reply::Authority(Option<Authority>))]
     #[tool_query(description = "The path and key the home sender signs with, or null if there is no active route.", example = outbound_example)]
     Outbound,
@@ -318,9 +296,10 @@ pub enum Query {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+#[borsh(use_discriminant = true)]
+#[repr(u8)]
 pub enum Reply {
-    Route(Option<Route>),
-    Authority(Option<Authority>),
+    Authority(Option<Authority>) = 1,
     Devices(PageResponse<Device>),
     Registration(Option<Registration>),
     Routed(Option<Open<Routed>>),
@@ -328,19 +307,6 @@ pub enum Reply {
     Cards(PageResponse<Open<Card>>),
     SeenTo(Option<Key>),
     Says(Option<Open<Says>>),
-}
-
-fn set_example() -> Op {
-    Op::SetSender {
-        route: Some(Route {
-            link: Some(1),
-            relay: Relay {
-                at: "https://push.example.org".into(),
-                key: [3; 32],
-            },
-            key: [1; 32],
-        }),
-    }
 }
 
 fn set_route_example() -> Op {
@@ -421,23 +387,12 @@ fn delegated_example() -> Op {
     Op::Delegated { key: None }
 }
 
-fn route_example() -> Query {
-    Query::Route
-}
-
 fn sender_example() -> Query {
     Query::Sender { link: Some(1) }
 }
 
 fn outbound_example() -> Query {
     Query::Outbound
-}
-
-fn register_example() -> Op {
-    Op::Register {
-        sender: [1; 32],
-        sealed: vec![],
-    }
 }
 
 fn unregister_example() -> Op {
@@ -456,14 +411,6 @@ fn signed_example() -> Signed {
             digest: [0; 32],
         },
         signature: vec![],
-    }
-}
-
-fn send_example() -> Op {
-    Op::Send {
-        signed: signed_example(),
-        body: BlobId::Sha256([0; 32]),
-        wakes: vec![],
     }
 }
 

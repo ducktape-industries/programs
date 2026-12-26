@@ -129,68 +129,76 @@ fn relations(chain: &MockChain, source: Source) -> Option<Relations> {
     relations
 }
 
-fn changes_to(chain: &MockChain, recipient: AccountNumber) -> Vec<(String, Reason, Kind)> {
-    let asked = Query::ChangesTo {
-        recipient,
-        page: PageRequest::default(),
-    };
-    let Reply::Changes(page) = chain.query(PROGRAM, &asked).unwrap() else {
+fn every_change(chain: &MockChain) -> Vec<Change> {
+    let page = PageRequest::default();
+    let Reply::Changes(page) = chain.query(PROGRAM, &Query::Changes { page }).unwrap() else {
         panic!()
     };
     page.items
-        .into_iter()
-        .map(|change| {
-            (
-                change.source.object.id().to_owned(),
-                change.reason,
-                change.kind,
-            )
-        })
+}
+
+fn read(change: Change) -> (String, Reason, Kind) {
+    let object = change.source.object.id().to_owned();
+    (object, change.reason, change.kind)
+}
+
+fn changes_to(chain: &MockChain, recipient: AccountNumber) -> Vec<(String, Reason, Kind)> {
+    (every_change(chain).into_iter())
+        .filter(|change| change.recipient == recipient)
+        .map(read)
         .collect()
 }
 
-fn changes_to_after(
+fn notices_page(
     chain: &MockChain,
     recipient: AccountNumber,
     after: u64,
     page: PageRequest,
-) -> PageResponse<Change> {
-    let asked = Query::ChangesToAfter {
+) -> PageResponse<Notice> {
+    let asked = Query::Notices {
         recipient,
         after,
         page,
     };
-    let Reply::Changes(page) = chain.query(PROGRAM, &asked).unwrap() else {
+    let Reply::Notices(page) = chain.query(PROGRAM, &asked).unwrap() else {
         panic!()
     };
     page
 }
 
-fn kinds(page: &PageResponse<Change>) -> Vec<(String, Kind)> {
+fn kinds(page: &PageResponse<Notice>) -> Vec<(String, Kind)> {
     (page.items.iter())
-        .map(|change| (change.source.object.id().to_owned(), change.kind.clone()))
+        .map(|notice| {
+            let change = &notice.change;
+            (change.source.object.id().to_owned(), change.kind.clone())
+        })
         .collect()
 }
 
 #[test]
-fn changes_after_a_seq_resume_past_it_withdrawals_included() {
+fn notices_after_a_seq_resume_past_it_withdrawals_included() {
     let chain = chain();
     report(&chain, update("t", 1, vec![owner(1)], Vec::new())).unwrap();
-    let first = changes_to_after(&chain, 1, 0, PageRequest::default());
+    let first = notices_page(&chain, 1, 0, PageRequest::default());
     let [added] = first.items.as_slice() else {
         panic!("{:?}", first.items)
     };
-    assert_eq!(added.kind, Kind::Added);
+    assert_eq!(added.change.kind, Kind::Added);
 
     report(&chain, update("t", 2, Vec::new(), Vec::new())).unwrap();
     report(&chain, update("u", 1, vec![owner(1)], Vec::new())).unwrap();
-    let after = changes_to_after(&chain, 1, added.seq, PageRequest::first(1));
+    let after = notices_page(&chain, 1, added.change.seq, PageRequest::first(1));
     assert_eq!(kinds(&after), [("t".to_string(), Kind::Withdrawn)]);
-    let rest = changes_to_after(&chain, 1, added.seq, PageRequest::resume(after.next, 1));
+    let rest = notices_page(
+        &chain,
+        1,
+        added.change.seq,
+        PageRequest::resume(after.next, 1),
+    );
     assert_eq!(kinds(&rest), [("u".to_string(), Kind::Added)]);
     assert_eq!(rest.next, None);
     assert!(
-        changes_to_after(&chain, 2, 0, PageRequest::default())
+        notices_page(&chain, 2, 0, PageRequest::default())
             .items
             .is_empty()
     );
@@ -510,22 +518,15 @@ fn a_change_reads_back_by_its_seq() {
 }
 
 fn live_to(chain: &MockChain, recipient: AccountNumber) -> Vec<(String, Reason, Kind)> {
-    let asked = Query::LiveTo {
+    let asked = Query::LiveNotices {
         recipient,
         page: PageRequest::default(),
     };
-    let Reply::Changes(page) = chain.query(PROGRAM, &asked).unwrap() else {
+    let Reply::Notices(page) = chain.query(PROGRAM, &asked).unwrap() else {
         panic!()
     };
-    page.items
-        .into_iter()
-        .map(|change| {
-            (
-                change.source.object.id().to_owned(),
-                change.reason,
-                change.kind,
-            )
-        })
+    (page.items.into_iter())
+        .map(|notice| read(notice.change))
         .collect()
 }
 
@@ -569,48 +570,6 @@ fn an_account_holds_each_relation_newest_first_until_it_is_withdrawn_or_handed_o
     );
 }
 
-#[test]
-fn index_lists_the_relations_reported_before_attribution_kept_them_by_account() {
-    let chain = chain();
-    report(&chain, update("t", 1, vec![owner(1)], Vec::new())).unwrap();
-    report(&chain, update("u", 1, vec![owner(1), owner(2)], Vec::new())).unwrap();
-    report(&chain, update("v", 1, vec![owner(1)], Vec::new())).unwrap();
-    report(&chain, update("v", 2, Vec::new(), Vec::new())).unwrap();
-    let ctx = chain.host(PROGRAM).exec(chain.env(PROGRAM));
-    for held in crate::state::LIVE
-        .scan(&ctx, crate::state::LIVE.prefix_of(&()))
-        .unwrap()
-    {
-        crate::state::LIVE.remove(&ctx, &held);
-    }
-    assert!(
-        live_to(&chain, 1).is_empty(),
-        "as before the rows were kept"
-    );
-
-    let index = || {
-        let out = chain
-            .submit(signed(ADA), PROGRAM, &Op::Index { limit: 1 })
-            .unwrap();
-        ::program::abi::decode::<bool>(&out).unwrap()
-    };
-    while !index() {}
-    assert_eq!(
-        live_to(&chain, 1),
-        [
-            ("u".into(), Reason::Ownership, Kind::Added),
-            ("t".into(), Reason::Ownership, Kind::Added)
-        ]
-    );
-    assert_eq!(
-        live_to(&chain, 2),
-        [("u".into(), Reason::Ownership, Kind::Added)]
-    );
-    assert!(index(), "a walk that ended answers done");
-    let refused = chain.submit(signed(ADA), PROGRAM, &Op::Index { limit: 0 });
-    assert_eq!(refused.unwrap_err().code, code::INVALID_INPUT);
-}
-
 fn noted(recipient: AccountNumber, strength: Option<Strength>) -> Noted {
     Noted {
         recipient,
@@ -635,15 +594,7 @@ fn tell(chain: &MockChain, told: crate::Report) {
 }
 
 fn notices_after(chain: &MockChain, recipient: AccountNumber, after: u64) -> Vec<Notice> {
-    let asked = Query::Notices {
-        recipient,
-        after,
-        page: PageRequest::default(),
-    };
-    let Reply::Notices(page) = chain.query(PROGRAM, &asked).unwrap() else {
-        panic!()
-    };
-    page.items
+    notices_page(chain, recipient, after, PageRequest::default()).items
 }
 
 fn told_at(notices: &[Notice]) -> Vec<(String, Kind, Strength)> {
@@ -896,6 +847,7 @@ fn index_notices_tells_quietly_of_the_changes_recorded_before_notices_were_kept(
         crate::state::LIVE_NOTICES.remove(&ctx, &held);
     }
     crate::state::NOTICES_SINCE.put(&ctx, &(recorded + 1));
+    crate::state::NOTICE_WALK.remove(&ctx);
     assert!(
         notices(&chain, 1).is_empty(),
         "as it was before notices were kept"
@@ -909,10 +861,8 @@ fn index_notices_tells_quietly_of_the_changes_recorded_before_notices_were_kept(
     );
 
     let index = || {
-        let out = chain
-            .submit(signed(ADA), PROGRAM, &Op::IndexNotices { limit: 1 })
-            .unwrap();
-        ::program::abi::decode::<bool>(&out).unwrap()
+        let ctx = chain.host(PROGRAM).exec(chain.env(PROGRAM));
+        crate::rules::index_notices_page(&ctx, 1).unwrap()
     };
     while !index() {}
     assert_eq!(
@@ -938,8 +888,6 @@ fn index_notices_tells_quietly_of_the_changes_recorded_before_notices_were_kept(
     );
     assert!(live_notices(&chain, 2).is_empty());
     assert!(index(), "a walk that ended answers done");
-    let refused = chain.submit(signed(ADA), PROGRAM, &Op::IndexNotices { limit: 0 });
-    assert_eq!(refused.unwrap_err().code, code::INVALID_INPUT);
 }
 
 #[test]
@@ -1102,17 +1050,13 @@ fn what_an_account_is_told_is_refused_to_every_other_reader_by_whatever_query_it
     let stranger = || signed(b"a key of no account");
     let by_recipient = |recipient| {
         [
-            Query::ChangesTo {
-                recipient,
-                page: page(),
-            },
-            Query::LiveTo {
-                recipient,
-                page: page(),
-            },
-            Query::ChangesToAfter {
+            Query::Notices {
                 recipient,
                 after: 0,
+                page: page(),
+            },
+            Query::LiveNotices {
+                recipient,
                 page: page(),
             },
         ]

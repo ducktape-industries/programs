@@ -10,7 +10,7 @@ mod tests;
 use ::program::kernel::error_from;
 use ::program::{
     Cause, Ctx, Error, ExecCtx, Origin, ProgramId, QueryCtx, Reply, Ticket, invalid, not_found,
-    unauthorized, wrong_state,
+    unauthorized, unexpected_reply, wrong_state,
 };
 use abi::role::halo::{Event as Handed, FOLLOW, FollowAsk, MAX_PAGE, Placement, SUBMIT, Seeding};
 use awaits_contract::Resolve as _;
@@ -327,8 +327,7 @@ pub async fn untimed(ctx: &Ctx, id: u64) -> Result<(), Error> {
         return Ok(());
     };
     let entry = expiry_of(ctx, &stored.row)?;
-    let running = matches!(ctx.env().cause, Cause::Scheduled { entry: due } if due == entry);
-    if !running {
+    if to_run(ctx, entry)? {
         ctx.cancel(entry).await?;
     }
     REQUESTS.remove(ctx, &id);
@@ -339,12 +338,40 @@ pub async fn untimed(ctx: &Ctx, id: u64) -> Result<(), Error> {
     Ok(())
 }
 
+// Whether a booked expiry is still to run: not the run this op comes in, nor one that ran and was
+// refused, as it is once its program no longer takes the op an earlier build booked.
+fn to_run(ctx: &QueryCtx, entry: EntryId) -> Result<bool, Error> {
+    let running = matches!(ctx.env().cause, Cause::Scheduled { entry: due } if due == entry);
+    if running {
+        return Ok(false);
+    }
+    let scheduler = ctx.env().role(abi::role::SCHEDULER)?.clone();
+    let asked = scheduler_contract::Query::Entry { id: entry };
+    match ctx.query::<_, scheduler_contract::Reply>(&scheduler, &asked)? {
+        scheduler_contract::Reply::Entry(kept) => {
+            Ok(kept.is_some_and(|kept| kept.receipt.is_none()))
+        }
+        other => Err(unexpected_reply(&scheduler, "Entry", &other)),
+    }
+}
+
 pub async fn queue<O: BorshSerialize>(
     ctx: &Ctx,
     queue: Queue,
     expire: impl Fn(u64) -> O,
 ) -> Result<u64, Error> {
     queue_to(ctx, queue, None, expire).await
+}
+
+pub async fn queue_untimed(ctx: &Ctx, ask: Vec<u8>, delivery: Delivery) -> Result<u64, Error> {
+    let queue = Queue {
+        ask,
+        delivery,
+        wait: None,
+        unclaimed: None,
+    };
+    let never_expires = |_| ();
+    queue_to(ctx, queue, None, never_expires).await
 }
 
 pub async fn queue_to<O: BorshSerialize>(
@@ -931,18 +958,6 @@ fn requested_now(ctx: &QueryCtx, mut waiting: Waiting) -> Result<Waiting, Error>
     Ok(waiting)
 }
 
-pub fn delivering(
-    ctx: &QueryCtx,
-    requester: &ProgramId,
-    delivery: &Delivery,
-) -> Result<bool, Error> {
-    let Some(key) = delivering_key(ctx, requester, delivery)? else {
-        return Ok(false);
-    };
-    let open = DELIVERING.range_of(ctx, &key, &PageRequest::first(1))?;
-    Ok(!open.items.is_empty())
-}
-
 pub fn delivering_calls(
     ctx: &QueryCtx,
     requester: &ProgramId,
@@ -1093,6 +1108,21 @@ pub fn pending_calls(
         .try_map(|(_, id)| opened(ctx, id).map(|opened| opened.call()))
 }
 
+/// The calls named to any node and still open, a page at a time: what each asks, and where the next
+/// page starts.
+pub fn open_batch(
+    ctx: &QueryCtx,
+    after: Option<&[u8]>,
+    limit: u64,
+) -> Result<(Vec<Call>, Option<Vec<u8>>), Error> {
+    let batch = ASSIGNED.batch(ctx, after, limit)?;
+    let mut calls = Vec::with_capacity(batch.rows.len());
+    for ((_, id), ()) in batch.rows {
+        calls.extend(call_of(ctx, id)?);
+    }
+    Ok((calls, batch.next))
+}
+
 pub fn held(ctx: &QueryCtx, node: &[u8], up_to: u64) -> Result<u64, Error> {
     if up_to == 0 {
         return Ok(0);
@@ -1215,6 +1245,11 @@ pub async fn events<O: BorshSerialize>(
     expire: impl Fn(u64) -> O,
 ) -> Result<(), Error> {
     events_saying(ctx, events, expire, no_last_word).await
+}
+
+pub async fn events_untimed(ctx: &Ctx, sent: Vec<Event>) -> Result<(), Error> {
+    let never_expires = |_| ();
+    events(ctx, sent, never_expires).await
 }
 
 pub async fn events_saying<O: BorshSerialize>(

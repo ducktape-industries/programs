@@ -23,7 +23,7 @@ The program reads none.
 
 ## The vault lane
 
-`lane` is the wire between two vaults, on halo lane `ducktape-industries/secrets/vault`, which secrets opens as it starts, or a vault as it loads (`Register`) where halo lists none: once halo places a newer secrets slot, the vault that holds values opens a stream to it, sends `Hello::Hand` and then frames of `Vec<Handed>`, each with its number and sealed to the newer vault's node. Frames are a big-endian u32 length and the borsh bytes, at most a block's bytes. `Hello`'s tags 0 (a node's ask for an inject) and 1 (values without numbers) are retired and do not decode.
+`lane` is the wire between two vaults, on halo lane `ducktape-industries/secrets/vault`, which secrets opens as it starts and as its code changes, or a vault as it loads (`Register`) where halo lists none: once halo places a newer secrets slot, the vault that holds values opens a stream to it, sends `Hello::Hand` and then frames of `Vec<Handed>`, each with its number and sealed to the newer vault's node. Frames are a big-endian u32 length and the borsh bytes, at most a block's bytes. `Hello`'s tags 0 (a node's ask for an inject) and 1 (values without numbers) are retired and do not decode.
 
 ## The judge
 
@@ -33,7 +33,7 @@ An ask is a delivery: `To::Device { recipient }` names the X25519 key the device
 
 An ask that waits (`WaitingOwner`, `WaitingValue`) is its owner's to answer, and the one place they answer it is approvals, the program the `approvals` role names. secrets asks it `Choice { program: secrets, key: <id>, approve: Approve { id }, decline: Decline { id } }` with the owner as its one signer and why `<asker> asks for <name> on a device`, so it lists in the owner's Waiting and their card sends one of the two ops. `c/` holds the id while that choice is open. In the frame where `Approve` or `Decline` moves the ask out of waiting, secrets sends approvals `Settle { key, by: owner, approved }`, which closes the request; a refused op leaves it open. An ask closed or removed while it waits sends `WithdrawChoice { key }`, and one that waits again (its value was lost after an approval) asks a new choice. Where no program fills the role an `Ask` is refused, since no owner could answer it. `src/chosen.rs` is the one place secrets writes a choice.
 
-Before choices an ask that waited was reported the owner's to the `notifications` role as object `ask`/<id>, reason `Waiting for you`. `IndexChoices` asks a choice for each such ask and withdraws that notice at the row's next `revision`; one answered, closed or moved before it is walked withdraws its notice the same way. secrets reports nothing else to the role. `Register` (anyone) opens the vault lane unless halo lists it, and registers the `Label` hook with conversations, which still names such a notice by who asks for which secret, path `[ask, <id>]`. `Discussable` answers null: an ask has no conversation.
+Before choices an ask that waited was reported the owner's to the `notifications` role as object `ask`/<id>, reason `Waiting for you`. An upgrade asks a choice for each such ask (the walk "asks as choices", `src/upgrade.rs`) and withdraws that notice at the row's next `revision`; one answered, closed or moved before it is walked withdraws its notice the same way. secrets reports nothing else to the role.
 
 ## The vault
 
@@ -73,7 +73,6 @@ Every op acts on the sender's own secret, keyed by `sender_account`: anyone may 
 - `Ask { owner, name, to, why }`: signed by the device the answer is for, as its own account; refused for a secret not made and where no program fills the approvals role. `Approve { id }`, `Decline { id }`: the secret's owner, as their approvals card sends them. The first answer stands: the same one again writes nothing, and the other one is refused saying what was answered, so a late press on a second device neither undoes an approval nor wipes a value already sent. The owner takes an approval back with `Close`. A declined ask stays `Declined` until one of them closes it. `Answer { id, sealed }` and `Unanswerable { id, why }`: signed by the node holding the value, for an admitted ask. `Close { id }`: signed by the key that asked, or sent by the secret's owner, who clears the ask of a device that is gone; an ask closed already, or gone with its secret, stays gone, and `Approve` or `Decline` of it is refused saying so.
 - `Follow { owner, name }`: anyone, though secrets books it itself. It takes the next page of a secret's asks and offers along and changes nothing once all have followed.
 - `CarryOn`: anyone: the next page of what an upgrade began (`crates/sdk/moves`); nobody has to send it.
-- `IndexChoices { page }`: anyone; an upgrade walks it by itself (`src/upgrade.rs`), once the programs at the approvals and notifications roles have landed where they come together with it. It walks `k/` a page at a time (`page.limit` asks) and answers the next cursor, null at the end: each ask that waits with no open choice is asked one and its old notice withdrawn, and one of a secret never made is dropped. Walking again changes nothing.
 - Tag 6 (`SetInject`) is retired and does not decode.
 
 ## Queries

@@ -5,16 +5,15 @@ use ::program::tools::Tools;
 use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
 
 use crate::keep::{keep, kept_for};
-use crate::names::{Kept, NAMES, shown, shown_arrival, shown_parent, shown_placed, shown_steps};
+use crate::names::{Kept, NAMES, shown, shown_parent, shown_placed, shown_steps};
 use crate::registered::{
     end, moved, personal, register, register_made, registers_all, sweep, ungrouped,
 };
 use crate::rules::{
-    arrivals, create_folder, create_kept, delete_folder, describe_folder, file, file_by_path,
-    file_kept, folder, holding, level, migrate_order, move_folder, rename_folder, trails, unfile,
-    unfile_kept, where_filed,
+    create_folder, create_kept, delete_folder, describe_folder, file, file_by_path, file_kept,
+    folder, holding, level, move_folder, rename_folder, trails, unfile, unfile_kept, where_filed,
 };
-use crate::{Arrivals, Op, PROGRAM, Query, Reply};
+use crate::{Op, PROGRAM, Query, Reply};
 
 pub struct Hierarchy;
 
@@ -81,7 +80,6 @@ impl Program for Hierarchy {
             Op::UnfileKept { addresses } => unfile_kept(ctx, &addresses),
             Op::FileByPath { address, folders } => file_by_path(ctx, &address, &folders),
             #[allow(deprecated)]
-            Op::MigrateOrder => migrate_order(),
             Op::Register { resources } => register(ctx, &resources),
             Op::RegisterMade {
                 address,
@@ -121,16 +119,6 @@ impl Program for Hierarchy {
             Query::Holds { addresses } => {
                 let holds = holding(ctx, &kept.asked(&addresses)?)?;
                 Reply::Holds(as_asked(addresses, answers(holds)))
-            }
-            Query::Arrivals { after, limit } => {
-                let arrivals = arrivals(ctx, after, limit)?;
-                let arrived = arrivals.arrived.into_iter();
-                Reply::Arrivals(Arrivals {
-                    arrived: arrived
-                        .map(|arrival| shown_arrival(ctx, arrival))
-                        .collect::<Result<_, _>>()?,
-                    ..arrivals
-                })
             }
             Query::Trails { addresses } => {
                 let trails = trails(ctx, &kept.asked(&addresses)?)?.into_iter();

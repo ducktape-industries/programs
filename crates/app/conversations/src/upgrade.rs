@@ -41,22 +41,26 @@ pub(crate) const MOVES: &[Move] = &[
     Move::new("account seats", |ctx, _| {
         Ok(moves::more(crate::seats::index_page(ctx, 20)?))
     })
-    .whole_at(seats::INDEXING.table())
+    .whole_at(seats::INDEXING.table(), |ctx| {
+        seats::INDEXING.put(ctx, &seats::Indexing::Done)
+    })
     .refilling(&[seats::SEATS.table()]),
     Move::new("links by thread", |ctx, _| {
         Ok(moves::more(crate::thread_links::index_page(ctx, 100)?))
     })
-    .whole_at(thread_links::INDEXING.table())
+    .whole_at(thread_links::INDEXING.table(), |ctx| {
+        thread_links::INDEXING.put(ctx, &thread_links::LinksIndexing::Done)
+    })
     .refilling(&[THREAD_LINKS.table()]),
     Move::new("writers by place", |ctx, _| {
         Ok(moves::more(!crate::writers::note_page(ctx, 100)?))
     })
-    .whole_at(NOTED.table())
+    .whole_at(NOTED.table(), |ctx| NOTED.begun(ctx))
     .refilling(&[WROTE.table()]),
     Move::new("repliers by thread", |ctx, _| {
         Ok(moves::more(!repliers::note_page(ctx, 100)?))
     })
-    .whole_at(repliers::NOTED.table())
+    .whole_at(repliers::NOTED.table(), |ctx| repliers::NOTED.begun(ctx))
     .refilling(&[repliers::REPLIED.table()]),
     Move::new("newest post of each writer let go", |ctx, after| {
         Ok(moves::clear(ctx, &["posted/"], after, 200))
@@ -73,6 +77,10 @@ pub(crate) const MOVES: &[Move] = &[
     Move::new("pictures of the custom emoji held", |ctx, after| {
         crate::custom_emoji::hold_page(ctx, after, 100)
     }),
+    Move::new("threads by their newest answer let go", |ctx, after| {
+        Ok(moves::clear(ctx, &["answered/", "mls-swept"], after, 200))
+    })
+    .out_of(&["answered/", "mls-swept"]),
     Move::new(WORDS.walk(), |ctx, after| WORDS.bring(ctx, after)).into(&[WORDS.packs_table()]),
     Move::new(ROOM_WORDS.walk(), |ctx, after| ROOM_WORDS.bring(ctx, after))
         .into(&[ROOM_WORDS.packs_table()]),

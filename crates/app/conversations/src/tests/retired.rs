@@ -1,5 +1,5 @@
-//! The turn's older rows: RetireTurns sets the upgrade's walk going, which lets them go a bounded page
-//! a block with the owed counter and books nothing more once none is left.
+//! The turn's older rows: the upgrade's walk lets them go a bounded page a block, with the owed counter,
+//! and books nothing more once none is left.
 use ::program::{MockChain, Origin};
 
 use crate::Op;
@@ -30,7 +30,7 @@ fn rows_left(chain: &MockChain) -> (usize, usize, usize, usize, Option<u64>) {
 }
 
 #[test]
-fn retire_turns_lets_every_older_row_go_a_page_a_block_and_then_stops() {
+fn an_upgrade_lets_every_older_row_go_a_page_a_block_and_then_stops() {
     let chain = chain();
     {
         let ctx = chain.host(crate::PROGRAM).exec(chain.env(crate::PROGRAM));
@@ -43,24 +43,12 @@ fn retire_turns_lets_every_older_row_go_a_page_a_block_and_then_stops() {
         ANSWERING.put(&ctx, &(GENERAL.to_owned(), Some(1), 4), &7);
         OWED_NEXT.put(&ctx, &2);
     }
-    let retire = Op::RetireTurns { limit: 2 };
     chain
-        .submit(Origin::Signed(ADA.to_vec()), crate::PROGRAM, &retire)
+        .submit(Origin::Signed(ADA.to_vec()), crate::PROGRAM, &Op::CarryOn)
         .unwrap();
     let blocks = crate::upgrade::MOVES.len() as u64 + 2;
     for height in 1..blocks {
         chain.at(height, 0);
     }
     assert_eq!(rows_left(&chain), (0, 0, 0, 0, None));
-}
-
-#[test]
-fn retire_turns_refuses_a_page_of_nothing() {
-    let chain = chain();
-    let retire = Op::RetireTurns { limit: 0 };
-    assert!(
-        chain
-            .submit(Origin::Signed(ADA.to_vec()), crate::PROGRAM, &retire)
-            .is_err()
-    );
 }

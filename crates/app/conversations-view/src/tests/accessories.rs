@@ -3,8 +3,8 @@
 use super::kept_drafts::{sent, typed};
 use super::*;
 use conversations::frame::{
-    ACCESSORIES, ACCESSORY_ACT, Accessories, AccessoriesAsk, Accessory, AccessoryAct, Given, NOTES,
-    Notes, Piece, Slot, Tone,
+    ACCESSORIES, ACCESSORY_ACT, Accessories, AccessoriesAsk, Accessory, AccessoryAct, Given, Piece,
+    Slot, Tone,
 };
 use view::methods::{FrameAsk, FrameAsking, FrameTell, Framing, FramingGiven};
 
@@ -18,9 +18,8 @@ fn told(cx: &mut TestAppContext) -> Rc<RefCell<Vec<FrameAsking>>> {
     told
 }
 
-fn offered(cx: &mut TestAppContext, notes: u64, accessories: u64) {
+fn offered(cx: &mut TestAppContext, accessories: u64) {
     let given = conversations::frame::encode(&Given {
-        notes,
         accessories,
         ..Given::default()
     });
@@ -43,11 +42,6 @@ fn mark(message: &str, slot: Slot) -> Accessory {
 }
 
 fn answer(asking: &FrameAsking, silent_at: Option<u64>) -> Vec<u8> {
-    if asking.kind == NOTES {
-        return conversations::frame::encode(&Notes {
-            notes: vec![("m1".into(), "an older line".into())],
-        });
-    }
     if asking.kind != ACCESSORIES {
         return Vec::new();
     }
@@ -140,7 +134,7 @@ fn an_embedder_that_offers_accessories_is_asked_the_rows_held_and_each_lands_in_
     });
     let heard = heard.expect("what the frame tells is heard");
     let asked = asked.expect("the frame's asks are answered");
-    offered(&mut cx, 1, 1);
+    offered(&mut cx, 1);
     let asks = accessories_asked(&asked.borrow());
     let first = AccessoriesAsk {
         at: at(),
@@ -173,12 +167,12 @@ fn a_batch_starts_when_the_place_opens_or_the_revision_moves_and_an_older_ones_a
         let _ = told(cx);
         cx.host().never::<FrameAsk>();
     });
-    offered(&mut cx, 0, 1);
+    offered(&mut cx, 1);
     cx.host().stream::<HostRoute>().send(elsewhere());
     cx.run_until_parked();
     cx.host().stream::<HostRoute>().send(route());
     cx.run_until_parked();
-    offered(&mut cx, 0, 2);
+    offered(&mut cx, 2);
     let held = accessories_asked(&cx.host().requests::<FrameAsk>());
     let mut batches: Vec<u64> = held.iter().map(|ask| ask.batch).collect();
     batches.dedup();
@@ -201,34 +195,6 @@ fn a_batch_starts_when_the_place_opens_or_the_revision_moves_and_an_older_ones_a
 }
 
 #[test]
-fn an_embedder_that_offers_none_is_asked_its_notes_and_one_that_offers_them_is_not() {
-    let mut asked = None;
-    let (mut cx, _view, _) = opened_with(|cx| {
-        let _ = told(cx);
-        asked = Some(embedder(cx, None));
-    });
-    let asked = asked.expect("the frame's asks are answered");
-    let notes_asked =
-        |asked: &[FrameAsking]| asked.iter().filter(|asking| asking.kind == NOTES).count();
-    offered(&mut cx, 1, 0);
-    assert_eq!(notes_asked(&asked.borrow()), 1);
-    assert!(accessories_asked(&asked.borrow()).is_empty());
-    assert!(cx.has_text("an older line"), "{:?}", cx.texts());
-    offered(&mut cx, 2, 1);
-    assert_eq!(
-        notes_asked(&asked.borrow()),
-        1,
-        "an embedder that offers accessories is not asked its notes"
-    );
-    assert!(!accessories_asked(&asked.borrow()).is_empty());
-    assert!(
-        !cx.has_text("an older line"),
-        "a row never wears a note and an accessory"
-    );
-    assert!(cx.has_text("batch 1"), "{:?}", cx.texts());
-}
-
-#[test]
 fn a_place_with_no_rows_still_starts_its_batch() {
     let talk = Talk::new();
     talk.rows.borrow_mut().clear();
@@ -238,7 +204,7 @@ fn a_place_with_no_rows_still_starts_its_batch() {
         asked = Some(embedder(cx, None));
     });
     let asked = asked.expect("the frame's asks are answered");
-    offered(&mut cx, 0, 1);
+    offered(&mut cx, 1);
     let asks = accessories_asked(&asked.borrow());
     let empty = AccessoriesAsk {
         at: at(),
@@ -259,7 +225,7 @@ fn on_a_phone_the_accessories_land_in_the_same_slots_and_a_press_is_told() {
     let heard = heard.expect("what the frame tells is heard");
     cx.simulate_touch(true);
     cx.simulate_resize(390., 640.);
-    offered(&mut cx, 0, 1);
+    offered(&mut cx, 1);
     drawn_in_their_slots(&cx);
     cx.simulate_click("chat-message-m2-accessory-under");
     cx.run_until_parked();

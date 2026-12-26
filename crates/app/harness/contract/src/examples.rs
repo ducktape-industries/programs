@@ -212,14 +212,6 @@ pub(crate) fn claim() -> Op {
     Op::ClaimConversations { agent: 21 }
 }
 
-pub(crate) fn adopt() -> Op {
-    Op::AdoptOwners {
-        kind: "harness.agent-conversation".into(),
-        after: None,
-        limit: 100,
-    }
-}
-
 pub(crate) fn agent() -> Query {
     Query::Agent { agent: 21 }
 }
@@ -391,42 +383,11 @@ pub(crate) fn agent_card() -> Query {
     Query::AgentCard { agent: 21 }
 }
 
-pub(crate) fn retire_routes() -> Op {
-    Op::RetireRoutes { limit: 64 }
-}
-
-pub(crate) fn move_pictures() -> Op {
-    Op::MovePictures { limit: 64 }
-}
-
-pub(crate) fn retire_unanswered() -> Op {
-    Op::RetireUnanswered { limit: 64 }
-}
-
-pub(crate) fn drain_owed() -> Op {
-    Op::DrainOwed {
-        agent: 21,
-        after: None,
-        limit: 64,
-    }
-}
-
 pub(crate) fn bound_places() -> Query {
     Query::BoundPlaces {
         conversation: 144,
         page: page(),
     }
-}
-
-pub(crate) fn recode_compute_watches() -> Op {
-    Op::RecodeComputeWatches {
-        after: None,
-        limit: 64,
-    }
-}
-
-pub(crate) fn respell_place_keys() -> Op {
-    Op::RespellPlaceKeys { limit: 64 }
 }
 
 pub(crate) fn covers() -> Op {
@@ -448,13 +409,6 @@ pub(crate) fn covers() -> Op {
 pub(crate) fn set_context() -> Op {
     Op::SetContext {
         root: "/shared/network".into(),
-    }
-}
-
-pub(crate) fn channel_tallies() -> Query {
-    Query::ChannelTallies {
-        channels: vec!["release-notes".into()],
-        page: page(),
     }
 }
 
@@ -518,31 +472,9 @@ pub(crate) fn conversations() -> Query {
     }
 }
 
-pub(crate) fn adopt_tallies() -> Op {
-    Op::AdoptTallies {
-        after: None,
-        limit: 100,
-    }
-}
-
-pub(crate) fn hold_sealed() -> Op {
-    Op::HoldSealed
-}
-
 pub(crate) fn let_go() -> Op {
     let of = crate::Waited::Stream { watch: 78688 };
     Op::LetGo { of }
-}
-
-pub(crate) fn sweep() -> Op {
-    Op::Sweep
-}
-
-pub(crate) fn retire_promises() -> Op {
-    Op::RetirePromises {
-        after: None,
-        limit: 20,
-    }
 }
 
 pub(crate) fn thread_card() -> Query {
@@ -568,54 +500,11 @@ pub(crate) fn sessions() -> Query {
     }
 }
 
-pub(crate) fn activity() -> Query {
-    Query::Activity {
-        channel: "general".into(),
-        page: page(),
-        tool_limit: Some(1),
-    }
-}
-
-pub(crate) fn activity_tools() -> Query {
-    Query::ActivityTools {
-        conversation: 144,
-        page: page(),
-    }
-}
-
-pub(crate) fn current_work() -> Query {
-    Query::CurrentWork {
-        channel: "general".into(),
-        thread: None,
-        page: page(),
-    }
-}
-
 pub(crate) fn posted_work() -> Query {
     Query::PostedWork {
         channel: "general".into(),
         thread: None,
         page: page(),
-    }
-}
-
-pub(crate) fn working() -> Query {
-    Query::Working {
-        at: ::conversations_contract::Address::of(chat_contract::room("general")),
-        page: page(),
-    }
-}
-
-pub(crate) fn working_of() -> Query {
-    Query::WorkingOf {
-        at: ::conversations_contract::Address::of(chat_contract::room("general")),
-        conversations: vec![11],
-    }
-}
-
-pub(crate) fn working_turns() -> Query {
-    Query::WorkingTurns {
-        conversations: vec![11],
     }
 }
 
@@ -726,24 +615,10 @@ pub(crate) fn askable_named() -> Query {
     }
 }
 
-pub(crate) fn working_in_parts() -> Query {
-    Query::WorkingInParts {
-        resource: ::conversations_contract::Resource::new("ducktape-industries/pages", "page", "7"),
-        page: page(),
-    }
-}
-
 pub(crate) fn marks() -> Query {
     Query::Marks {
         at: ::conversations_contract::Address::of(chat_contract::room("general")),
         page: page(),
-    }
-}
-
-pub(crate) fn marks_of() -> Query {
-    Query::MarksOf {
-        at: ::conversations_contract::Address::of(chat_contract::room("general")),
-        conversations: vec![11],
     }
 }
 
@@ -758,13 +633,6 @@ pub(crate) fn partial_since() -> Query {
     Query::PartialSince {
         thread: 144,
         after: Some(crate::PieceAt { reply: 2, seq: 17 }),
-        page: page(),
-    }
-}
-
-pub(crate) fn post_facts() -> Query {
-    Query::PostFacts {
-        messages: vec!["harness-11-post".into()],
         page: page(),
     }
 }

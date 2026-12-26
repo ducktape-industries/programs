@@ -1,9 +1,8 @@
 //! The rows harness keyed by a place under a spelling of its program place_names no longer gives
-//! (chat's kept name, before chat was named by its contract's id): RespellPlaceKeys moves a bounded
-//! page a block to the key harness reads now, each table's owner moving its own, until none is left.
-use ::program::{Ctx, Error, ExecCtx, invalid};
+//! (chat's kept name, before chat was named by its contract's id): an upgrade moves a bounded page a
+//! run to the key harness reads now, each table's owner moving its own, until none is left.
+use ::program::{Error, ExecCtx, invalid};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use scheduler_contract::Schedule as _;
 use store::{Item, PageRequest};
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -15,15 +14,6 @@ pub enum Respelling {
 }
 
 pub(crate) const RESPELLING: Item<Respelling> = Item::new("respelling");
-
-pub(crate) async fn respell(ctx: &Ctx, limit: u64) -> Result<(), Error> {
-    if respell_page(ctx, limit)? {
-        let env = ctx.env();
-        let again = crate::Op::RespellPlaceKeys { limit };
-        ctx.schedule(env.height + 1, &env.program, &again).await?;
-    }
-    Ok(())
-}
 
 pub(crate) fn respell_page(ctx: &ExecCtx, limit: u64) -> Result<bool, Error> {
     if limit == 0 {

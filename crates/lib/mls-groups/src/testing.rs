@@ -24,7 +24,7 @@ pub const SUITE: Ciphersuite = Ciphersuite::MLS_128_DHKEMX25519_AES128GCM_SHA256
 #[derive(Default)]
 pub struct Registry {
     pub devices: BTreeMap<Vec<u8>, ::identity::Device>,
-    pub removed: Vec<::identity::Removed>,
+    pub departed: Vec<::program::AccountNumber>,
     pub groups: BTreeMap<(::program::ProgramId, u64), DeviceGroup>,
 }
 
@@ -43,13 +43,7 @@ impl Registry {
         let Some(device) = self.devices.remove(key) else {
             panic!("no device to remove");
         };
-        let seq = self.removed.len() as u64 + 1;
-        self.removed.push(::identity::Removed {
-            seq,
-            key: key.to_vec(),
-            account: device.account,
-            program: None,
-        });
+        self.departed.push(device.account);
     }
 }
 
@@ -71,7 +65,7 @@ pub fn identity_answer(registry: &Registry, request: &[u8]) -> Option<Vec<u8>> {
         }
         ::identity::Query::Departures { accounts } => {
             let departed = |account: &u64| {
-                let gone = (registry.removed.iter()).filter(|removed| removed.account == *account);
+                let gone = (registry.departed.iter()).filter(|gone| *gone == account);
                 gone.count() as u64
             };
             ::identity::Reply::Departures(accounts.iter().map(departed).collect())

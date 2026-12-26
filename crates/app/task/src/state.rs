@@ -14,7 +14,6 @@ pub const LINKS: Set<(TaskId, String)> = Set::new("l/");
 pub const LINKED_AT: Map<(TaskId, String), Stamp> = Map::new("la/");
 pub const LINK_KINDS: Map<(TaskId, String), String> = Map::new("lk/");
 pub const STEPS: Map<(TaskId, u32), Step> = Map::new("s/");
-pub const BY_STATUS: Set<(u8, TaskId)> = Set::new("b/");
 pub const NEWEST: Set<TaskId> = Set::new("n/");
 pub const INVOLVED: Set<(AccountNumber, TaskId)> = Set::new("i/");
 pub const BRIEFS: Map<TaskId, BriefRow> = Map::new("r/");
@@ -23,13 +22,8 @@ pub const CHANGES_LINKED: Map<(String, u64, TaskId), String> = Map::new("kc/");
 pub const COMMITS_LINKED: Map<(String, String, TaskId), String> = Map::new("kk/");
 pub const PLACES_LINKED: Map<(String, TaskId), String> = Map::new("kp/");
 pub const THREADS_LINKED: Map<(String, u64, TaskId), String> = Map::new("kt/");
-pub const HEARD: Item<Option<Vec<u8>>> = Item::new("heard");
-pub const LEAVING: Item<Option<Vec<u8>>> = Item::new("leaving");
-pub const REPORTING: Item<Option<(u8, Option<Vec<u8>>)>> = Item::new("reporting");
 pub const NEWEST_BY_STATUS: Set<(u8, TaskId)> = Set::new("bn/");
 pub const COUNTS: Map<u8, u64> = Map::new("bc/");
-pub const FILING: Item<Option<Vec<u8>>> = Item::new("filing");
-pub const WITHDRAWING: Item<Option<Vec<u8>>> = Item::new("withdrawing");
 pub const LISTENED: Set<(String, TaskId, String)> = Set::new("kl/");
 pub const WAITS: Map<TaskId, Wait> = Map::new("w/");
 pub const MORE_WAITS: Map<(TaskId, u64), Wait> = Map::new("wm/");
@@ -59,7 +53,6 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     LINKS.table(),
     LINKED_AT.table(),
     STEPS.table(),
-    BY_STATUS.table(),
     NEWEST.table(),
     INVOLVED.table(),
     BRIEFS.table(),
@@ -68,14 +61,9 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     COMMITS_LINKED.table(),
     PLACES_LINKED.table(),
     THREADS_LINKED.table(),
-    HEARD.table(),
-    LEAVING.table(),
-    REPORTING.table(),
     LINK_KINDS.table(),
     NEWEST_BY_STATUS.table(),
     COUNTS.table(),
-    FILING.table(),
-    WITHDRAWING.table(),
     LISTENED.table(),
     WAITS.table(),
     MORE_WAITS.table(),

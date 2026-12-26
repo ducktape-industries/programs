@@ -1,6 +1,6 @@
 //! One-time: `AdoptOwners` links each owned row forge keeps with no owner record, or on its
 //! owner's built-in Open, to the policy matching what the access program enforces for it now, one
-//! page a block until the last. Goes once duckpond has run it.
+//! page a block until the last. Goes once every network that had such rows has run it.
 use ::program::{Error, ExecCtx, Reply, invalid};
 use identity_contract::by_itself;
 use ownership_contract::{Adopted, Rule, adopt, owner_of, rule_of, writers_of};

@@ -555,8 +555,8 @@ fn reply_streams(chain: &MockChain, request: &Called, fixture: &str) {
             seq,
             data,
         };
-        let op = model::Op::Events(vec![event]);
-        by_node(chain, &op).unwrap();
+        let op = NodeSaid::Events(vec![event]);
+        by_node(chain, op).unwrap();
     }
 }
 
@@ -1082,7 +1082,7 @@ fn a_compute_watch_kept_while_its_want_named_owners_reads_as_its_labels_and_reco
     };
     let read = crate::state::WATCHES.get(&ctx, &watch).unwrap().unwrap();
     assert_eq!(read.request, today, "the kept row reads as today's want");
-    crate::recode::recode(&ctx, None, 10).unwrap();
+    assert_eq!(crate::recode::recode_page(&ctx, None, 10).unwrap(), None);
     let stored = ctx.get(crate::state::WATCHES.0.key(&watch)).unwrap();
     let stored: crate::recode::KeptWatching = borsh::from_slice(&stored).unwrap();
     assert!(

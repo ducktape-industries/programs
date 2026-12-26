@@ -18,7 +18,7 @@ pub(crate) const MOVES: &[Move] = &[
     Move::new("frames by day", |ctx, _| {
         Ok(moves::more(!count_days_page(ctx, 500)?))
     })
-    .whole_at(COUNTED.table())
+    .whole_at(COUNTED.table(), |ctx| COUNTED.put(ctx, &None))
     .refilling(&[DAYS.table(), COUNTED_FROM.table()]),
     Move::new(ACTED.walk(), |ctx, after| ACTED.bring(ctx, after)).into(&[ACTED.packs_table()]),
 ];

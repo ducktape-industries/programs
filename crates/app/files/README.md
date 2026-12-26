@@ -35,12 +35,11 @@ is no one's newest act there (`AnnounceTo` with no readers): one that only remov
 put for a message (`PUT_FOR`, `source.message` in a file's meta: the message's id), since the
 message says what was done, to those who read it. `LinkEnds { paths, page }`
 says what ends a wait on a path (the link_ends contract, `store::ends`): `Comes` at every one but
-one in a sealed personal folder. `Watch` with a
-non-empty `deliver` is refused. A watch kept from before is told each commit as it always was
-(`deliver ++ borsh(SnapshotRow)`) until its program drops it, as it does with `DropWatch` once
-it is subscribed: no walk of an upgrade drops one, since its program may be updated later. A files
-that tells watches alone has no `DropWatch`, so a program that sends it is updated after files and
-never stops the only telling there is; an empty `deliver` drops one too, for programs built before. A
+one in a sealed personal folder. A watch
+kept from before is told each commit as it always was (`deliver ++ borsh(SnapshotRow)`) until its
+program drops it with `DropWatch`, once it is subscribed: no walk of an upgrade drops one, since its
+program may be updated later. A files that tells watches alone has no `DropWatch`, so a program that
+sends it is updated after files and never stops the only telling there is. A
 write is allowed by the ownership policy of the nearest guard at or above the path (a
 `files.path` row, which the path's owner makes with `Guard` and which starts on their default
 policy, "Only me" where they set none), and with none by anyone. A guard asked for again, or
@@ -62,8 +61,7 @@ An account matches a policy or a list by its number; a program matches when the 
 whatever account it acts as, so one naming harness allows every agent's write through
 harness. A commit by an account at the namespace roots themselves, `/home`, `/shared`
 and each `/home/<name>`, is refused; the chain's own writes are never checked. Either
-only controls writing: every member holds every file. `Change::SetOwnership` is always
-refused. A file's bytes are `chunk` blobs of at most `CHUNK_SIZE` (1 MiB), put through
+only controls writing: every member holds every file. A file's bytes are `chunk` blobs of at most `CHUNK_SIZE` (1 MiB), put through
 the node's blob upload (a view's `op.put`) and held by the network before one commit
 names them: no transaction carries a file's bytes; trees, files and snapshots are blobs
 too, each held on its path's lines (they begin with `n` and the path's segments, each a
@@ -84,8 +82,7 @@ that asks `Read`, `Grep`, `GrepAny`, `GrepFiles`, `LinkPreview` or `PersonalCont
 `Spans` is answered as ever. A program reads this way before there is a storage too, since one whose
 op asks them itself keeps the network from listing its first (the blobs program's `Readers`):
 `files_contract::client::read_all` is an op's read of a whole file, and `read_here` a query's.
-`HoldHead` also
-attaches each file's chunks. What leaves a path lets go of that path's holds (Letting go,
+What leaves a path lets go of that path's holds (Letting go,
 below), not another path, program or upload bundle's custody; existing upload bundles are
 not retired by Files. files keeps the newest contents of each path and, for good, the record of every commit: nothing
 holds an earlier version, so whoever wants one puts it at a path of its own before writing over
@@ -99,24 +96,12 @@ wrote them is stale. A stale refusal on a base files records names the newest co
 since that base that changed the path or wrote a folder above it: its snapshot,
 sequence, author, block and message, read from those rows and never from old file
 bytes. A commit with no base that finds the path already there, and a commit on a base
-older than the records, are refused naming no commit. `HoldHead { after }` puts one folder of the head (the first after
-`after` in path order; the root and the snapshot when none) and each file object in it
-on their lines, then books the next call a block later, so the one-time step for objects
-put before files held them there runs as a chain of bounded calls. Anyone starts a chain at the root; only files' own booked next call passes
-`after`, so an end always follows a walk of the whole head. The call that finds no folder
-left commits the walk's end, as the network, to `/<root>/hold-head`, where `<root>` is the
-root files' params give the program (`Owner::Program`, depth 1 or more, so the chain alone
-writes it; the program a root names is read as the id it runs under now, by the programs
-role's Renames, so a renamed files keeps the root it was founded with), with the height it
-ended at: the end is a commit anyone can wait on. With no
-such root in its params, that last call is refused and nothing marks the end. An upgrade walks the head by
-itself (`src/upgrade.rs`), again where code that held no line ran in between, and commits nothing: the place it reached is kept in
-`moves/`. `CarryOn` (anyone) is the next page of what an upgrade began (`crates/sdk/moves`); nobody has to send it. A file whose object or
-a chunk the network no longer holds is held as far as it reads and kept as a `lost/` row
-(its path, its file object and the ids the network lacks), so the chain goes on past it;
-`Lost { page }` answers those rows in path order, leaving out paths in a sealed folder the
-reader may not read, and a row goes as a commit writes a file at its path, or with the lines of
-the file that left it. Every commit also keeps an index of the head's files by extension
+older than the records, are refused naming no commit. An upgrade walks
+the head, for the objects put before files held them there (`hold.rs`), a folder a run in path order,
+and puts each file object in it on their lines, again where code that held no line ran in between; it
+commits nothing, and the place it reached is kept in `moves/`. `CarryOn` (anyone) is the next page of
+what an upgrade began (`crates/sdk/moves`); nobody has to send it. A file whose object or a chunk the
+network no longer holds is held as far as it reads, and the walk goes on past it. Every commit also keeps an index of the head's files by extension
 (the text after a name's last dot, never its first character) and the commit that created
 each: a put at a new path writes the file's row dated to its commit, a put over the file
 keeps the date (one the walk below has not reached yet is left for the walk to date), a
@@ -126,15 +111,15 @@ is answered no more and its rows go with its lines, and a move carries them, dat
 new path. `FindByExtension { extension,
 page }` answers a page of that index, the files of one extension newest created first (files
 created before files recorded its commits last, in path order), leaving out paths in a
-sealed folder the reader may not read; it reads the head only. `IndexExtensions { limit }`
-(anyone) fills the index with the files that predate it, limit steps a call and no more than
-200 files (`FILES_A_RUN`, `src/extensions.rs`), booking the next call a block later until it is done; an upgrade walks it by itself, and a network founded with it has nothing to
+sealed folder the reader may not read; it reads the head only. An upgrade's walk
+fills the index with the files that predate it, no more than 200 files a run (`FILES_A_RUN`,
+`src/extensions.rs`), and a network founded with it has nothing to
 fill: first one folder of the head a step in path order
 (a move into a folder the walk has passed takes the walk back to that folder), then one
 recorded commit a step, oldest first up to the walk's start, dating every indexed file at
 or beneath a path the commit added to that commit, the newest such commit winning. One commit can
-add a whole tree, so a call that meets its 200 files inside a step ends there: in a folder the next
-call reads that folder again and passes over the files indexed, and in a commit `dated-to` keeps the
+add a whole tree, so a run that meets its 200 files inside a step ends there: in a folder the next
+run reads that folder again and passes over the files indexed, and in a commit `dated-to` keeps the
 path and the file reached. A file
 moved inside a folder before the walk is dated to the move, and one moved while the walk goes on
 keeps the date it had by then. Reads (stat, list,
@@ -240,9 +225,8 @@ it, and the next call is booked again if the one booked never ran. What such a r
 stays: blobs held for nothing, until that path is next removed or moved and its own line lets go of
 them all at once, and index rows that no query answers.
 
-A file's extension row and `lost/` row go with its lines, so a row alone does not say its file is
-there. `FindByExtension`, `WithExtension` and `Lost` ask the head, and leave out a row with no
-file at its path. Two costs still
+A file's extension row goes with its lines, so a row alone does not say its file is there.
+`FindByExtension` and `WithExtension` ask the head, and leave out a row with no file at its path. Two costs still
 grow with what a change names, in its own commit: a remove drops every guard at or beneath its
 path, since each one's policy must admit it, and a move holds all it moves on new lines and
 carries its extension rows.
@@ -291,8 +275,7 @@ search lands on the chain.
 A folder is Behind, and takes no write, while its group is marked (a reader seated, or
 `Rejoin`), while its read or recover policy's ownership `Revision` is past the one it last
 committed at, or while identity's `Departed` count of an account holding a leaf is not the
-one the group kept at its last commit (a key or a device entry of it left; nothing is
-swept, and `Sweep` does nothing); a commit whose leaves are
+one the group kept at its last commit (a key or a device entry of it left); a commit whose leaves are
 exactly its readers' live devices clears it. Below a sealed folder files never sees a name
 or a byte in clear: `SealedCommit { folder, epoch, …, changes }` is files' commit for it,
 from a device holding a leaf, at the group's current epoch; each name below the folder is
@@ -304,8 +287,7 @@ refused, and so are `Unguard` of a sealed folder and sealing one inside or aroun
 another. `Sealed { path }` answers the sealed folder at or above a path, its group and why
 it is Behind; `Readers { path, after, limit }` answers a page of its readers' accounts in
 order, from after `after`, for the device that adds them; `FolderCommits`, `FolderWelcome`
-and `KeyPackages` answer as chat's do for rooms; `Swept` answers 0 of 0, kept for earlier
-clients.
+and `KeyPackages` answer as chat's do for rooms.
 
 `RequestFolderKey` ends as a holder delivers the key, or as the device asks again, the folder takes
 another key or it is gone.

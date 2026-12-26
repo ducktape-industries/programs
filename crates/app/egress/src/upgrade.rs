@@ -18,6 +18,10 @@ pub(crate) const MOVES: &[Move] = &[
         Ok(moves::clear(ctx, &["served/"], after, 200))
     })
     .out_of(&["served/"]),
+    Move::new("services by their endpoint's code let go", |ctx, after| {
+        Ok(moves::clear(ctx, &["coded/"], after, 200))
+    })
+    .out_of(&["coded/"]),
 ];
 
 pub(crate) fn carry_on(ctx: &ExecCtx) -> Result<(), Error> {

@@ -2,9 +2,8 @@
 //! each ask from the room facts it owns.
 use super::*;
 use conversations::frame::{
-    self as talk, Given, NOTES, NamedRooms, Notes, NotesAsk, POST, PostAsk, Posted, ROOMS,
-    ROOMS_OFFERED, RoomsAsk, SEALED_OPEN, SHOWN, SealedOpen, SealedOpened, Shown, THREAD_OPEN,
-    ThreadOpen, ThreadOpened,
+    self as talk, Given, NamedRooms, POST, PostAsk, Posted, ROOMS, ROOMS_OFFERED, RoomsAsk,
+    SEALED_OPEN, SHOWN, SealedOpen, SealedOpened, Shown, THREAD_OPEN, ThreadOpen, ThreadOpened,
 };
 use view::methods::{FrameAnswer, FrameAnswering};
 
@@ -211,17 +210,6 @@ fn a_send_ask_from_an_older_frame_is_answered_at_once_whoever_it_mentions() {
         .iter()
         .any(|op| matches!(op, Op::SetMembership { .. }));
     assert!(!seated, "{submitted:?}");
-}
-
-#[test]
-fn notes_of_a_room_with_no_linked_peer_answer_none() {
-    let (mut cx, _view) = opened();
-    let notes = talk::encode(&NotesAsk {
-        at: at("general", None),
-        messages: vec!["m1".into()],
-    });
-    let answer = asked(&mut cx, 5, NOTES, notes).expect("answered");
-    assert_eq!(talk::decode::<Notes>(&answer), Some(Notes::default()));
 }
 
 #[test]

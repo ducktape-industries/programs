@@ -230,7 +230,6 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         Op::Ask { thread, .. } => thread_needs(ctx, *thread, true)?,
         Op::OpenExternal { agent, .. } if sent_by_agent(ctx, *agent) => Vec::new(),
         Op::OpenExternal { agent, .. } => conversation_needs(ctx, *agent)?,
-        Op::DrainOwed { agent, .. } => conversation_needs(ctx, *agent)?,
         Op::LetGo { of } => match crate::let_go::waits_in(ctx, of)? {
             Some((_, Some(thread))) => thread_needs(ctx, thread, false)?,
             Some((agent, None)) if !sent_by_agent(ctx, agent) => conversation_needs(ctx, agent)?,
@@ -259,50 +258,22 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         | Op::Watch { .. }
         | Op::Heard { .. }
         | Op::ClaimConversations { .. }
-        | Op::AdoptOwners { .. }
         | Op::ListModels { .. }
         | Op::SetPrice { .. }
-        | Op::RetireRoutes { .. }
         | Op::Revise { .. }
-        | Op::Adopt { .. }
-        | Op::AdoptContext { .. }
-        | Op::Restore { .. }
-        | Op::Release { .. }
-        | Op::RetirePromptRevisions { .. }
         | Op::SetContext { .. }
         | Op::SetGateway { .. }
         | Op::SetExtensions { .. }
         | Op::ChangeExtensions { .. }
-        | Op::SetOwners { .. }
-        | Op::IndexUsage { .. }
-        | Op::FillUsageHours { .. }
-        | Op::FillUsageStats { .. }
         | Op::OpenWork { .. }
         | Op::Hand { .. }
         | Op::Carried { .. }
-        | Op::Posted(_)
         | Op::Answered { .. }
-        | Op::TakeOverTurns { .. }
-        | Op::Register
-        | Op::WithdrawResumeNotices { .. }
-        | Op::RespellPlaceKeys { .. }
         | Op::Rested { .. }
         | Op::CloseQuiet { .. }
-        | Op::IndexChannels { .. }
         | Op::CarryOn
-        | Op::FillOpenPlaces { .. }
         | Op::EndReadCustody { .. }
-        | Op::AdoptTallies { .. }
-        | Op::HoldSealed
-        | Op::StoreTranscripts { .. }
-        | Op::RetireLight { .. }
-        | Op::RetirePromises { .. }
-        | Op::Sweep
         | Op::RunCall { .. }
-        | Op::RecodeComputeWatches { .. }
-        | Op::MovePictures { .. }
-        | Op::MoveQueued { .. }
-        | Op::RetireUnanswered { .. }
         | Op::Covers { .. }
         | Op::Give { .. }
         | Op::Announced(_)

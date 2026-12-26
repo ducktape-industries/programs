@@ -161,10 +161,6 @@ pub fn describe(op: &Op) -> describe::Description {
         ),
         Op::Answer { id, .. } => (format!("Answer speech ask {id}"), Vec::new()),
         Op::Lapse { id } => (format!("Speech ask {id} lapses"), Vec::new()),
-        Op::Discuss => (
-            "Register the names speech answers with conversations".to_owned(),
-            Vec::new(),
-        ),
         Op::Hear => (
             "Hear from halo each node that stops running speech".to_owned(),
             Vec::new(),

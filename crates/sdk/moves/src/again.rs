@@ -7,7 +7,7 @@ use borsh::schema::BorshSchemaContainer;
 use program::schema::{self, SECTION};
 use program::{BlobId, Error, ExecCtx, QueryCtx};
 use programs_contract::{Change, Query, Reply as Programs};
-use store::{Item, Map, PageRequest, REACHED, Set};
+use store::{Item, Map, MoveReached, PageRequest, REACHED, Set};
 
 use crate::Move;
 
@@ -50,7 +50,8 @@ impl Kept {
         };
         let walked = kept.contains(REACHED.table().name);
         let says_no_table = each.into.is_empty() && each.whole.is_none() && each.out_of.is_empty();
-        let mut new_ones = each.into.iter().chain(&each.whole);
+        let mark = each.whole.as_ref().map(|whole| &whole.mark);
+        let mut new_ones = each.into.iter().chain(mark);
         let every_new_one = new_ones.all(|table| kept.contains(table.name));
         let an_old_one = each.out_of.iter().any(|table| kept.contains(*table));
         !walked || says_no_table || !every_new_one || an_old_one
@@ -74,7 +75,19 @@ pub(crate) fn after(ctx: &ExecCtx, moves: &[Move], ran_before: BlobId) {
             CLEARED_TO.remove(ctx, &each.name.to_owned());
         }
     }
-    from_the_start(ctx, moves.iter().filter(|each| kept.passed_over(each)));
+    let begins = |each: &&Move| kept.passed_over(each) || ended_without_its_mark(ctx, each);
+    from_the_start(ctx, moves.iter().filter(begins));
+}
+
+// As every walk with a mark stands on a network founded before `founded` wrote the marks: its
+// readers would never trust what the walk fills.
+fn ended_without_its_mark(ctx: &QueryCtx, each: &Move) -> bool {
+    let Some(whole) = &each.whole else {
+        return false;
+    };
+    let reached = REACHED.get(ctx, &each.name.to_owned());
+    let ended = matches!(reached, Ok(Some(MoveReached::End)));
+    ended && ctx.get(whole.mark.name).is_none()
 }
 
 pub(crate) fn from_the_start<'m>(ctx: &ExecCtx, moves: impl IntoIterator<Item = &'m Move>) {
@@ -89,9 +102,9 @@ pub(crate) fn from_the_start<'m>(ctx: &ExecCtx, moves: impl IntoIterator<Item = 
     }
 }
 
-fn not_whole(ctx: &ExecCtx, each: &Move) {
-    if let Some(whole) = each.whole {
-        ctx.delete(whole.name);
+pub(crate) fn not_whole(ctx: &ExecCtx, each: &Move) {
+    if let Some(whole) = &each.whole {
+        ctx.delete(whole.mark.name);
     }
 }
 

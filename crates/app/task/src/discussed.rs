@@ -3,7 +3,7 @@
 //! told), the Delete of notices once sent for posts, Covers, TakeBack, CloseBound, BindFor, the Switch.
 use std::collections::BTreeSet;
 
-use ::program::{AccountNumber, Error, ExecCtx, Principal, QueryCtx, invalid, unexpected_reply};
+use ::program::{AccountNumber, Error, ExecCtx, Principal, QueryCtx, unexpected_reply};
 pub(crate) use task_contract::{TASK, resource};
 
 use borsh::BorshSerialize;
@@ -11,7 +11,7 @@ use conversations_contract::{
     Access, Address, Hearing, Hooks, Label, Level, Notice, Posting, Readers, Switch, Tags,
 };
 
-use crate::state::{PARTICIPANTS, STEPS, TASKS, WITHDRAWING};
+use crate::state::{PARTICIPANTS, STEPS, TASKS};
 
 use crate::{Happened, PageRequest, PageRows, Query, Reply, Stamp, TaskId, TaskRow, What};
 
@@ -335,21 +335,6 @@ fn standing_notice_of(ctx: &QueryCtx, task: TaskId, step: u32) -> Result<Option<
         is_a_notice_of_task && row.root_key == its_conversation
     });
     Ok(standing.map(|row| row.seq))
-}
-
-pub(crate) fn withdraw_post_notices(ctx: &ExecCtx, limit: u32) -> Result<bool, Error> {
-    if limit == 0 {
-        return Err(invalid("a withdrawing walk reads at least one step"));
-    }
-    let page = PageRequest {
-        after: WITHDRAWING.get(ctx)?.flatten(),
-        limit: Some(u64::from(limit)),
-    };
-    let next = withdraw_a_page(ctx, &page)?;
-    let ended = next.is_none();
-    WITHDRAWING.put(ctx, &next);
-    ctx.set_return_data(abi::encode(&ended));
-    Ok(ended)
 }
 
 pub(crate) fn withdraw_a_page(ctx: &ExecCtx, page: &PageRequest) -> Result<Option<Vec<u8>>, Error> {

@@ -6,12 +6,9 @@ use common::talk::{Talk, heard, told};
 use common::*;
 use conversations::message::Status;
 use conversations::{Access, Address, Posting, Readers};
-use program::{Error, ExecCtx, ProgramId, QueryCtx};
-use store::Item;
+use program::{Error, ExecCtx, QueryCtx};
 use store::standings::{LinkStandings, On, Stage};
 
-const RUNNING: Item<Vec<ProgramId>> = Item::new("running");
-const WATCHER: &str = "watcher";
 const REPO: &str = "project";
 
 struct Deaf;
@@ -28,36 +25,6 @@ impl Program for Deaf {
 
     fn query(_ctx: &QueryCtx, (): ()) -> Result<(), Error> {
         Ok(())
-    }
-}
-
-struct Roster;
-
-impl Program for Roster {
-    const NAME: &'static str = "programs";
-    type Op = Vec<ProgramId>;
-    type Query = programs_contract::Query;
-    type Reply = programs_contract::Reply;
-
-    fn execute(ctx: &ExecCtx, running: Vec<ProgramId>) -> Result<(), Error> {
-        RUNNING.put(ctx, &running);
-        Ok(())
-    }
-
-    fn query(
-        ctx: &QueryCtx,
-        query: programs_contract::Query,
-    ) -> Result<programs_contract::Reply, Error> {
-        let programs_contract::Query::Program(program) = query else {
-            return Err(program::invalid("the test's roster answers only Program"));
-        };
-        let runs = RUNNING.get(ctx)?.unwrap_or_default().contains(&program);
-        let entry = runs.then(|| programs_contract::Entry {
-            program,
-            code: BlobId::Sha256([0; 32]),
-            params: Vec::new(),
-        });
-        Ok(programs_contract::Reply::Program { height: 0, entry })
     }
 }
 
@@ -387,9 +354,10 @@ fn conversations_reads_a_change_as_open_to_anyone_and_named_for_its_title() {
 }
 
 #[test]
-fn discuss_registers_the_discussable_label_and_link_hooks() {
+fn forge_registers_the_discussable_label_and_link_hooks_as_its_code_lands() {
     let sandbox = talked();
-    act(&sandbox, STRANGER, &Op::Discuss).unwrap();
+    let older = program::BlobId::Sha256([1; 32]);
+    sandbox.chain.upgrade(forge::PROGRAM, older).unwrap();
     let ops = heard(&sandbox);
     let [conversations::Op::Register { hooks }] = ops.as_slice() else {
         panic!("{ops:?}")
@@ -407,35 +375,6 @@ fn discuss_registers_the_discussable_label_and_link_hooks() {
     let link = hooks.link.as_ref().expect("a link hook");
     assert_eq!(link.query, tag(&Query::Link { tail: vec![] }));
     assert!(hooks.may_post.is_none());
-}
-
-#[test]
-fn unwatch_drops_a_watcher_only_once_it_no_longer_runs() {
-    let mut sandbox = talked();
-    sandbox.chain.seat::<Roster>("programs");
-    let anyone = || Origin::Signed(STRANGER.to_vec());
-    forge::tables::WATCHERS.put(&sandbox.exec(1), &ProgramId::from(WATCHER), &vec![1]);
-    let running = vec![WATCHER.to_owned()];
-    sandbox
-        .chain
-        .submit(anyone(), "programs", &running)
-        .unwrap();
-    let watching = |sandbox: &MemorySandbox| -> Vec<String> {
-        let all = forge::tables::WATCHERS.all(&sandbox.reads(1)).unwrap();
-        all.into_iter().map(|(program, _)| program).collect()
-    };
-    let unwatch = Op::Unwatch {
-        program: WATCHER.into(),
-    };
-    let error = refused(&sandbox, STRANGER, &unwatch);
-    assert_eq!(error.code, program::code::WRONG_STATE, "{error:?}");
-    assert_eq!(watching(&sandbox), [WATCHER]);
-    sandbox
-        .chain
-        .submit(anyone(), "programs", &Vec::<ProgramId>::new())
-        .unwrap();
-    act(&sandbox, STRANGER, &unwatch).unwrap();
-    assert!(watching(&sandbox).is_empty());
 }
 
 fn stands(sandbox: &MemorySandbox) -> Stage {

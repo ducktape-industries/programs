@@ -35,7 +35,7 @@ hands the call to another ready account. A login's 401 refuses the access it was
 login: model marks the login lapsed only until its node holds a later access, and while the login is
 being renewed its calls wait for that.
 Every answer also names the account that gave it in `x-harness-account` (`budget::ACCOUNT`), by the name
-a `pinned` or `preferred` target gives it where the service names its accounts, else the provider's own id for it.
+a `pinned` target gives it where the service names its accounts, else the provider's own id for it.
 What an account has used is model's to read from its provider (model `Usage`), never an answer
 header. A provider's own rate-limit windows are read here (`usage_windows`), every one its answer
 holds and none dropped: a window is named as model keeps it (`five_hour`, `seven_day`, else the
@@ -59,12 +59,11 @@ How the vocabulary grows, and what each side does with a word it was not built f
   adapter sends a level under its provider's own name for that level, and the nearest one
   where the provider has none; a model that takes fewer levels than its provider refuses the
   others itself), system, tools (name, description, JSON schema), server
-  tools, messages, the `target` the call goes to (`pinned` to a service and account, `preferred`:
-  that account first and any other if it can't answer, `unpinned`, or `unnamed` from a harness
-  that names none; harness names the account that last answered, else `unpinned`, and the node
-  that answers pins the request to the account model gave the call before it fits it), and a `cache_key` the conversation's calls share
-  (harness sends its conversation's number; the Codex surface sends it as the body's
-  `prompt_cache_key` and as the `session-id`, `thread-id` and `x-client-request-id` headers, as
+  tools, messages, the `target` the call goes to (`pinned` to a service and account, or
+  `unpinned`, as a request that names none reads; harness names the account that last answered,
+  else `unpinned`, and the node that answers pins the request to the account model gave the call
+  before it fits it), and a `cache_key` the conversation's calls share (harness sends its
+  conversation's number; the Codex surface sends it as the body's `prompt_cache_key` and as the `session-id`, `thread-id` and `x-client-request-id` headers, as
   the Codex CLI does). A user message holds text, images, tool results and tool changes; an image whose media
   is `application/pdf` (`PDF`) is a PDF, which each adapter sends as its provider's document;
   a tool change (`tools`) names the tools defined anew or differently (`defined`) and the ones taken
@@ -248,16 +247,6 @@ the call:
 - A sealed summary goes back to its own provider; any other reads its words. One that covers a tool
   change has no seal: Anthropic records the change in the block (`tool_changes`), under its signature, and
   would put it over the `tools` sent beside it, so its own provider reads its words too.
-
-A request with an `unnamed` target comes from a harness that judged accounts itself, so its server
-tool's blocks and cited text go as harness sent them. Codex's encrypted reasoning, which that
-harness never judged, goes only to a pinned or preferred, matching account, and is left out
-otherwise.
-
-A `preferred` target reads as a pin to its account, so the fitted request carries that account's
-seals. Whoever sends it asks that account first; when the account refuses it or answers 429, the
-same request is fitted again as `unpinned` and asked once more of any account, so no seal reaches
-an account that did not mint it.
 
 `Summarized` optionally preserves `model` (as actually reported, distinct from the selected
 seal lane) and `usage` (the four reported billed token counts). Missing fields remain absent

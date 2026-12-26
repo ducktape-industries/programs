@@ -130,9 +130,3 @@ fn parent_its_row_alone_kept(ctx: &ExecCtx, row: &Page) -> Result<Option<PageId>
     };
     Ok(stands(ctx, parent)?.then_some(parent))
 }
-
-pub(crate) fn register_existing(ctx: &ExecCtx, list: PageRequest) -> Result<(), Error> {
-    let answered = register_existing_page(ctx, list)?;
-    ctx.set_return_data(abi::encode(&answered));
-    Ok(())
-}

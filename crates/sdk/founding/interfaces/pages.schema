@@ -3334,16 +3334,6 @@
               "Op__RemovePage"
             ],
             [
-              8,
-              "IndexHistory",
-              "Op__IndexHistory"
-            ],
-            [
-              13,
-              "Discuss",
-              "Op__Discuss"
-            ],
-            [
               14,
               "Handed",
               "Op__Handed"
@@ -3354,29 +3344,9 @@
               "Op__WriteMarkdown"
             ],
             [
-              16,
-              "IndexWords",
-              "Op__IndexWords"
-            ],
-            [
-              18,
-              "RegisterExisting",
-              "Op__RegisterExisting"
-            ],
-            [
               19,
               "Kept",
               "Op__Kept"
-            ],
-            [
-              20,
-              "IndexWriters",
-              "Op__IndexWriters"
-            ],
-            [
-              21,
-              "RetellKept",
-              "Op__RetellKept"
             ],
             [
               22,
@@ -3434,14 +3404,6 @@
               ]
             ]
           }
-        }
-      }
-    ],
-    [
-      "Op__Discuss",
-      {
-        "struct": {
-          "fields": "empty"
         }
       }
     ],
@@ -3507,51 +3469,6 @@
       }
     ],
     [
-      "Op__IndexHistory",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "list",
-                "PageRequest"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__IndexWords",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "list",
-                "PageRequest"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__IndexWriters",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "limit",
-                "u32"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Op__Kept",
       {
         "struct": {
@@ -3582,21 +3499,6 @@
       }
     ],
     [
-      "Op__RegisterExisting",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "list",
-                "PageRequest"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Op__RemovePage",
       {
         "struct": {
@@ -3605,21 +3507,6 @@
               [
                 "page",
                 "u64"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__RetellKept",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "list",
-                "PageRequest"
               ]
             ]
           }
@@ -6230,28 +6117,8 @@
                 "u64"
               ],
               [
-                "IndexHistory",
-                "Option<Vec<u8>>"
-              ],
-              [
                 "WriteMarkdown",
                 "Vec<u64>"
-              ],
-              [
-                "IndexWords",
-                "Option<Vec<u8>>"
-              ],
-              [
-                "RegisterExisting",
-                "Option<Vec<u8>>"
-              ],
-              [
-                "IndexWriters",
-                "bool"
-              ],
-              [
-                "RetellKept",
-                "Option<Vec<u8>>"
               ],
               [
                 "Reword",

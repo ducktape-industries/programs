@@ -1,10 +1,8 @@
 //! This repository's programs and the founding they make: packs each program with the view that rides
 //! it, and writes the config `pack`'s `found` founds from: founding.toml, catalog.toml, its programs'
-//! params, the procedure a node runs (founding.wasm) and the onboarding it seeds a network with.
+//! params and the procedure a node runs (founding.wasm), which has the starting team baked in.
 
-pub mod agents;
 pub mod anchors;
-pub mod onboarding;
 
 #[cfg(test)]
 mod derive;
@@ -130,7 +128,9 @@ pub fn programs_founding() -> programs::Founding {
     }
 }
 
-pub fn conversations_proxies() -> Vec<abi::ProgramId> {
+// The programs that read a direct room for the member they name, as chat's and conversations' params
+// list them: harness, for the agent it runs.
+pub fn reader_proxies() -> Vec<abi::ProgramId> {
     vec![harness::PROGRAM.to_owned()]
 }
 
@@ -149,17 +149,14 @@ pub fn config(release: &Path, anchors: Option<&Path>, out: &Path) -> Result<()> 
     fs::write(out.join("forge-ci.params"), abi::encode(&ci_runner()))?;
     fs::write(out.join("halo.params"), abi::encode(&halo_lanes()))?;
     fs::write(out.join("files.params"), abi::encode(&files_roots()))?;
-    fs::write(
-        out.join("conversations.params"),
-        abi::encode(&conversations_proxies()),
-    )?;
+    let proxies = abi::encode(&reader_proxies());
+    fs::write(out.join("conversations.params"), &proxies)?;
+    fs::write(out.join("chat.params"), &proxies)?;
     let anchored = anchors.map(fs::read_to_string).transpose()?;
     let crosspond = anchors::founding(FOUNDING, anchored.as_deref().unwrap_or_default())?;
     fs::write(out.join("crosspond.params"), abi::encode(&crosspond))?;
     fs::write(out.join("founding.toml"), FOUNDING)?;
     fs::write(out.join("catalog.toml"), CATALOG)?;
-    agents::bundle(out)?;
-    onboarding::bundle(out)?;
     Ok(())
 }
 

@@ -1270,7 +1270,6 @@ fn copied(ctx: &ExecCtx, from: &ThreadRow, row: &mut ThreadRow, first: u64) -> R
     frames.truncate(answered(&frames));
     let cut = frames.last().map_or(0, |frame| frame.seq);
     crate::state::INHERITED_THROUGH.put(ctx, &row.id, &cut);
-    crate::channels::inherited(ctx, row.id, &frames);
     for frame in &frames {
         FRAMES.put(ctx, &(row.id, frame.seq), frame)?;
         if WITHHELD.has(ctx, &(from.id, frame.seq)) {

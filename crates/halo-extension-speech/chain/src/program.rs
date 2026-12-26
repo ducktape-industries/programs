@@ -131,10 +131,6 @@ impl Awaiting for Speech {
             Op::Lapse { id } => halo_queue::expire(&ctx, id),
             Op::Lost { node, limit } => lost(&ctx, node, limit).await,
             Op::Hear => hear(&ctx),
-            Op::Discuss => {
-                crate::told::discuss(&ctx);
-                Ok(())
-            }
         }
     }
 }

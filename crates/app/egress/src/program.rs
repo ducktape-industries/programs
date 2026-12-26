@@ -1,13 +1,13 @@
 //! The program: every op and every query, each handed to its rule.
 use ::program::requires::{Halo, Requires};
 use ::program::tools::Tools;
-use ::program::{Awaiting, Ctx, Error, ExecCtx, MessageId, Outcome, Program, QueryCtx, invalid};
+use ::program::{Awaiting, Ctx, Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
 use abi::role::halo::Capability;
 
 use crate::rules::{
-    answer, assign, assigned, coded, end_stream, endpoint, events, expire, hear, lost, open_web,
-    register, request, request_row, sender, servers, service, services, serving, set_endpoint,
-    set_servers, unregister,
+    answer, assign, assigned, end_stream, endpoint, events, expire, hear, lost, open_web, register,
+    request, request_row, sender, servers, service, services, serving, set_endpoint, set_servers,
+    unregister,
 };
 use crate::{Op, PROGRAM, Query, Reply};
 
@@ -85,8 +85,8 @@ impl Program for Egress {
             } => Ok(Reply::ServingPage(serving(ctx, &name, &page)?)),
             Query::Sender { id } => Ok(Reply::Sender(sender(ctx, id)?)),
             Query::Endpoint { service: name } => Ok(Reply::Endpoint(endpoint(ctx, &name)?)),
-            Query::Coded { code, page } => Ok(Reply::Coded(coded(ctx, code, &page)?)),
             Query::Servers { service: name } => Ok(Reply::Servers(servers(ctx, &name)?)),
+            #[allow(deprecated)]
             Query::Injects { .. } => Ok(Reply::Injects(Vec::new())),
         }
     }
@@ -110,7 +110,6 @@ impl Awaiting for Egress {
             Op::EndStream { id, events, end } => end_stream(&ctx, id, events, end).await,
             Op::Expire { id } => expire(&ctx, id),
             Op::Unregister { service: name } => unregister(&ctx, name),
-            Op::Migrate { .. } => store::Renamed::migrate(),
             Op::Endpoint {
                 service: name,
                 endpoint: set,
@@ -119,9 +118,6 @@ impl Awaiting for Egress {
                 service: name,
                 servers: set,
             } => set_servers(&ctx, name, set),
-            Op::RequestInjecting { .. } => Err(invalid(
-                "RequestInjecting is retired: no request takes a secret; send Request",
-            )),
             Op::Rejoin { delivery } => halo_queue::rejoin(&ctx, &delivery).map(drop),
             Op::Withdraw { delivery } => halo_queue::withdraw_delivering(&ctx, &delivery)
                 .await

@@ -741,11 +741,8 @@ fn two_authors_on_two_pages(host: &MockHost) {
 }
 
 fn index_history(host: &MockHost, after: Option<Vec<u8>>, limit: u64) -> Option<Vec<u8>> {
-    let op = Op::IndexHistory {
-        list: PageRequest::resume(after, limit),
-    };
-    Pages::execute(&host.exec(env(BO, 60)), op).unwrap();
-    abi::decode(&host.take_output()).unwrap()
+    let list = PageRequest::resume(after, limit);
+    crate::history::index_history_page(&host.exec(env(BO, 60)), list).unwrap()
 }
 
 fn index_every_run(host: &MockHost, limit: u64) -> usize {
@@ -845,7 +842,7 @@ fn a_block_s_runs_and_authors_page_with_a_limit_and_a_cursor() {
 }
 
 #[test]
-fn index_history_walks_every_pages_runs_a_call_at_a_time_from_what_the_runs_say() {
+fn the_history_walk_goes_through_every_pages_runs_a_call_at_a_time_from_what_the_runs_say() {
     let host = MockHost::default();
     two_authors_on_two_pages(&host);
     forget_block_history(&host);
@@ -871,7 +868,7 @@ fn index_history_walks_every_pages_runs_a_call_at_a_time_from_what_the_runs_say(
 }
 
 #[test]
-fn index_history_leaves_what_edits_noted_as_they_wrote_it() {
+fn the_history_walk_leaves_what_edits_noted_as_they_wrote_it() {
     let host = MockHost::default();
     two_authors_on_two_pages(&host);
     let noted = (authors(&host, PAGE), runs_of_block(&host, 11));

@@ -31,6 +31,7 @@ type Part = (String, Option<u64>);
 type Stopped = (AccountNumber, Standing);
 pub(crate) type Handoff = (String, Option<u64>, AccountNumber);
 
+#[allow(deprecated)]
 pub(crate) fn watch_posts(ctx: &ExecCtx) {
     let Some(subscriptions) = subscriptions_contract::seated(ctx.env()) else {
         return;
@@ -46,12 +47,6 @@ pub(crate) fn watch_posts(ctx: &ExecCtx) {
     let unwatch = ::conversations_contract::Op::DropWatches;
     let conversations = ::conversations_contract::PROGRAM;
     ctx.emit(conversations, &unwatch, ::program::Reply::None);
-}
-
-pub(crate) fn posted(_posted: Posted) -> Result<(), Error> {
-    Err(unauthorized(
-        "harness hears each post from the subscriptions role (Announced), not as Posted",
-    ))
 }
 
 pub(crate) async fn announced(ctx: Ctx, activity: Announcement) -> Result<(), Error> {

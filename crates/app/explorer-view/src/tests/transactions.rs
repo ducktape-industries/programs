@@ -10,15 +10,8 @@ fn far_past_the_window() -> TestAppContext {
     cx
 }
 
-fn asks_for_frames(cx: &TestAppContext) -> bool {
-    let asked = cx.host().requests::<Query<Activity>>();
-    asked
-        .iter()
-        .any(|query| matches!(query, activity::Query::Frames { .. }))
-}
-
 #[test]
-fn the_transactions_page_lists_the_windows_transactions_and_asks_activity_for_none() {
+fn the_transactions_page_lists_the_windows_transactions_and_reads_none_of_them_whole() {
     let (mut cx, _) = ready();
     cx.simulate_click("explorer-tab-transactions");
     cx.run_until_parked();
@@ -36,7 +29,6 @@ fn the_transactions_page_lists_the_windows_transactions_and_asks_activity_for_no
         !cx.has_text(crate::words::OLDER_TRANSACTIONS),
         "the window reaches the chain's start"
     );
-    assert!(!asks_for_frames(&cx));
     assert!(
         cx.host().requests::<ChainTx>().is_empty(),
         "no transaction is read to list it"
@@ -58,7 +50,6 @@ fn a_transaction_older_than_the_window_is_not_listed_and_the_page_says_where_it_
         cx.texts()
     );
     assert!(cx.find("explorer-tx-11-0").is_none());
-    assert!(!asks_for_frames(&cx));
 }
 
 #[test]
@@ -163,7 +154,6 @@ fn a_programs_transactions_are_the_windows_sent_to_it() {
         cx.texts()
     );
     assert!(cx.find("explorer-tx-11-0").is_some() && cx.find("explorer-tx-12-0").is_none());
-    assert!(!asks_for_frames(&cx));
 }
 
 fn three_to_chat(apart: u64) -> Vec<Block> {

@@ -245,9 +245,8 @@ What the two say to each other is `conversations_contract::frame`, each in borsh
   if none are accepted) stay above any pending posts. While older messages are not read, no row
   older than the oldest one read is listed or asked for, whether that message is drawn or left out; while a window around a landing may have
   newer messages below it, no row newer than its last one is listed.
-- `Given { fold, tag, notes, inline, intro, posts, whole, rooms, seal, accessories }`: the embedder's settings and the
-  place's facts it owns: fold long messages; the tag whose posts alone are listed; the revision of
-  the line under the reader's posts (0 asks none); only the linked post (`inline`); the intro over
+- `Given { fold, tag, inline, intro, posts, whole, rooms, seal, accessories }`: the embedder's settings and the
+  place's facts it owns: fold long messages; the tag whose posts alone are listed; only the linked post (`inline`); the intro over
   the first message; `posts` when the embedder sends the place's posts; `whole` when, on showing the last
   main row at the foot, the loaded roots' replies are read with it; the revision of the rooms it names (0 names none);
   the revision of what its seal opens; the revision of the accessories it draws beside messages
@@ -265,9 +264,6 @@ What the two say to each other is `conversations_contract::frame`, each in borsh
   and not the room's timeline, and a thread the frame is moved off closes. A route that names one of
   its replies lands on that reply, the thread read around it. The frame reads the
   thread without asking `THREAD_OPEN`, and tells it read in `SHOWN` as that thread.
-- `NOTES` (`NotesAsk { at, messages }`, answered `Notes { notes }`): the line under each of the
-  reader's posts, asked again when `notes` moves. Asked only of an embedder whose `accessories`
-  is 0.
 - `ACCESSORIES` (`AccessoriesAsk { at, batch, slots, messages }`, answered
   `Accessories { items }`): what the embedder draws for the rows held, in the slots this view
   places (`accessories.rs`, `ui/accessory.rs`): `Byline` beside the time of a row that shows its

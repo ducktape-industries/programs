@@ -13,7 +13,7 @@ pub(crate) const MOVES: &[Move] = &[
         Ok(moves::more(!crate::rules::index_page(ctx, PAGE)?))
     })
     .into(CLAIMED)
-    .whole_at(CLAIMS_INDEXED.table()),
+    .whole_at(CLAIMS_INDEXED.table(), |ctx| CLAIMS_INDEXED.begun(ctx)),
     Move::new("walk of bundles by putter let go", |ctx, after| {
         Ok(moves::clear(ctx, &["indexed"], after, PAGE))
     })

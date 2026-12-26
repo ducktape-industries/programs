@@ -8,7 +8,7 @@ use ::program::{Error, ExecCtx, QueryCtx, abi, already_exists, invalid, unauthor
 
 use crate::opened::keep;
 use crate::rules;
-use crate::state::{CHANNEL_META, CHANNELS, MEMBERS, PEERS, SEAT_COUNTS, channel};
+use crate::state::{CHANNEL_META, CHANNELS, ChannelId, MEMBERS, PEERS, SEAT_COUNTS, channel};
 use crate::{
     AccountNumber, ChannelRow, MemberRow, OpenedRoom, Peer, PostPolicy, Principal, dm_channel_id,
     foreign_dm_channel_id,
@@ -392,10 +392,22 @@ fn count_seats(ctx: &ExecCtx, id: &str, change: fn(u64) -> u64) -> Result<(), Er
     let id = id.to_owned();
     let seats = match SEAT_COUNTS.get(ctx, &id)? {
         Some(seats) => change(seats),
-        None => MEMBERS.scan(ctx, MEMBERS.prefix_of(&id))?.len() as u64,
+        None => count(ctx, &id)?,
     };
     SEAT_COUNTS.put(ctx, &id, &seats);
     Ok(())
+}
+
+fn count(ctx: &QueryCtx, id: &ChannelId) -> Result<u64, Error> {
+    Ok(MEMBERS.scan(ctx, MEMBERS.prefix_of(id))?.len() as u64)
+}
+
+/// How many sit in a room, counted from its seats where none was given or taken since counts are kept.
+pub(crate) fn seat_count(ctx: &QueryCtx, id: &ChannelId) -> Result<u64, Error> {
+    match SEAT_COUNTS.get(ctx, id)? {
+        Some(seats) => Ok(seats),
+        None => count(ctx, id),
+    }
 }
 
 pub(crate) fn unseat(

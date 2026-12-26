@@ -4,7 +4,7 @@ use ::program::{Env, MockHost, Program, Work, code, hook};
 
 use store::PageRequest;
 
-use crate::{Activity, Day, Frame, Op, PROGRAM, Query, Reply, Sent, Used};
+use crate::{Activity, Day, Frame, PROGRAM, Query, Reply, Sent, Used};
 
 mod frames;
 mod view;
@@ -327,11 +327,8 @@ fn the_walk_counts_every_earlier_frame_once_and_none_that_was_counted_as_it_came
     tell_at(&host, 6, 6 * DAY, 5);
     let mut walked = 0;
     loop {
-        let step = Op::CountDays { limit: 2 };
-        Activity::execute(&host.exec(kernel(7)), step).unwrap();
-        let done: bool = ::program::abi::decode(&host.take_output()).unwrap();
         walked += 1;
-        if done {
+        if crate::rules::count_days_page(&host.exec(kernel(7)), 2).unwrap() {
             break;
         }
     }
@@ -343,8 +340,7 @@ fn the_walk_counts_every_earlier_frame_once_and_none_that_was_counted_as_it_came
     assert_eq!(days(&host, 5), [vec![today], whole[0].clone()].concat());
     assert_eq!(days(&host, 8), whole[1]);
     host.borrow_mut().touched.clear();
-    let again = Op::CountDays { limit: 2 };
-    Activity::execute(&host.exec(MockHost::env(PROGRAM)), again).unwrap();
+    assert!(crate::rules::count_days_page(&host.exec(kernel(8)), 2).unwrap());
     assert!(host.borrow().touched.is_empty(), "the walk ended");
 }
 

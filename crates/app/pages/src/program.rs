@@ -5,20 +5,18 @@ use ::program::tools::Tools;
 use ::program::{Error, ExecCtx, Program, QueryCtx};
 use abi::open::Open;
 
-use crate::discussed::{
-    discuss, discussable, follow, hearing, label, link, may_post, part_label, retell,
-};
+use crate::discussed::{discussable, follow, hearing, label, link, may_post, part_label, retell};
 use crate::held::{handed, held, holds};
 use crate::history::{
-    authors, block_runs, changed_since, editing, editing_of, freeze, frozen, index_history,
-    run_blocks, run_heads, runs, shapes, unseen, versions,
+    authors, block_runs, changed_since, editing, editing_of, freeze, frozen, run_blocks, run_heads,
+    runs, shapes, unseen, versions,
 };
 use crate::people::{prepare, presence, show_place};
 use crate::rules::{
     Removal, blocks, create_page, edit, page, pages, pages_of, remove_page, reword, since, titles,
     write_markdown,
 };
-use crate::search::{index_words, search};
+use crate::search::search;
 use crate::seen::{behind, cursor, seen};
 use crate::{Op, PROGRAM, Query, Reply};
 
@@ -178,11 +176,6 @@ fn run(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
             crate::workspace::end(ctx, page);
             crate::people::refresh(ctx, page)
         }
-        Op::IndexHistory { list } => index_history(ctx, list),
-        Op::Discuss => {
-            crate::kept::keep(ctx);
-            discuss(ctx)
-        }
         Op::Handed { through } => handed(ctx, through),
         Op::WriteMarkdown {
             page,
@@ -198,11 +191,7 @@ fn run(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
             reword(ctx, page, tag, changes)?;
             crate::kept::wrote(ctx, page)
         }
-        Op::IndexWords { list } => index_words(ctx, list),
         Op::Kept { rest } => crate::kept::kept(ctx, &rest),
-        Op::IndexWriters { limit } => crate::kept::index_writers(ctx, limit),
-        Op::RetellKept { list } => crate::kept::retell_kept(ctx, list),
-        Op::RegisterExisting { list } => crate::workspace::register_existing(ctx, list),
         Op::PrepareLive { page } => prepare(ctx, page),
         Op::ShowPlace { shown } => show_place(ctx, shown),
     }

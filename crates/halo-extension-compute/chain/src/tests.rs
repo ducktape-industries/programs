@@ -449,13 +449,7 @@ fn an_offer_withdrawn_before_migrate_stays_withdrawn() {
     };
     migrate::OFFERED.put(&ctx, &NODE.to_vec(), &kept);
     offered(&chain, OWNER_KEY, NODE, None).unwrap();
-    let migrate = Op::Migrate {
-        rows: Migrating::Offers { after: None },
-        limit: 10,
-    };
-    chain
-        .submit(Origin::Signed(OWNER_KEY.to_vec()), PROGRAM, &migrate)
-        .unwrap();
+    migrate::page(&ctx, migrate::Stage::Offers { after: None }, 10).unwrap();
     let query = Query::Offer {
         node: NODE.to_vec(),
     };
@@ -502,22 +496,6 @@ fn a_run_goes_to_a_node_whose_slot_takes_it_and_its_beats_and_end_reach_the_call
             &Op::Events(vec![beat]),
         )
         .unwrap();
-    let modeless = Op::Kept {
-        id: 1,
-        events: 1,
-        kept: Kept {
-            outcome: Outcome::Passed,
-            exit_code: Some(0),
-            line: "exit code 0".into(),
-            tail: "done".into(),
-            changes: Vec::new(),
-            outputs: Vec::new(),
-        },
-    };
-    let refused = chain
-        .submit(Origin::Signed(NODE.to_vec()), PROGRAM, &modeless)
-        .unwrap_err();
-    assert_eq!(refused.code, code::INVALID_INPUT);
     let kept = KeptFiles {
         outcome: Outcome::Passed,
         exit_code: Some(0),
@@ -1108,7 +1086,7 @@ fn a_run_ahead_counts_its_accounts_runs_ahead_alone_and_an_ordinary_run_counts_t
 }
 
 #[test]
-fn runs_queued_before_compute_indexed_them_are_indexed_by_migrate_and_handed_by_fill() {
+fn runs_queued_before_compute_indexed_them_are_indexed_by_an_upgrade_and_handed_by_fill() {
     let World { chain, agent } = world();
     run(&chain, agent, &[]);
     let ctx = chain.host(PROGRAM).exec(chain.env(PROGRAM));
@@ -1122,17 +1100,8 @@ fn runs_queued_before_compute_indexed_them_are_indexed_by_migrate_and_handed_by_
         matches!(state(&chain, 1), Some(State::Queued(_))),
         "a run compute never indexed is handed nothing"
     );
-    let migrate = Op::Migrate {
-        rows: Migrating::Waiting { after: None },
-        limit: 10,
-    };
-    let next = chain
-        .submit(Origin::Signed(OTHER_KEY.to_vec()), PROGRAM, &migrate)
-        .unwrap();
-    assert_eq!(
-        abi::decode::<Option<Migrating>>(&next).unwrap(),
-        Some(Migrating::Cancelled)
-    );
+    let walked = migrate::page(&ctx, migrate::Stage::Waiting { after: None }, 10);
+    assert_eq!(walked.unwrap(), None);
     fill(&chain, NODE);
     assert_eq!(handed(&chain, 1), Some(NODE));
 }
@@ -1316,11 +1285,11 @@ fn the_retired_tags_read_as_nothing_and_at_once_and_fill_take_new_ones() {
     let mut evict = vec![8];
     evict.extend([0; 28]);
     assert!(Op::try_from_slice(&evict).is_err());
-    let pending = Query::Pending {
+    let handed = Query::Handed {
         node: NODE.to_vec(),
         page: PageRequest::first(1),
     };
-    let mut claimable = abi::encode(&pending);
+    let mut claimable = abi::encode(&handed);
     claimable[0] = 2;
     assert!(Query::try_from_slice(&claimable).is_err());
     let mut claimable_reply = abi::encode(&Reply::Run(None));
@@ -1334,7 +1303,7 @@ fn the_retired_tags_read_as_nothing_and_at_once_and_fill_take_new_ones() {
         sent[0] = retired;
         assert!(Op::try_from_slice(&sent).is_err());
     }
-    let mut claimable_now = abi::encode(&pending);
+    let mut claimable_now = abi::encode(&handed);
     claimable_now[0] = 9;
     assert!(Query::try_from_slice(&claimable_now).is_err());
     let mut claimable_reply_now = abi::encode(&Reply::Run(None));
@@ -1353,7 +1322,7 @@ fn the_retired_tags_read_as_nothing_and_at_once_and_fill_take_new_ones() {
         node: NODE.to_vec(),
     };
     assert_eq!(abi::encode(&runs)[0], 10);
-    assert_eq!(abi::encode(&pending)[0], 3);
+    assert_eq!(abi::encode(&handed)[0], 8);
     assert_eq!(abi::encode(&Reply::Run(None))[0], 4);
 }
 
@@ -1817,15 +1786,14 @@ fn runs_a_node_was_still_stopping() -> MockChain {
 }
 
 #[test]
-fn a_run_a_node_was_still_stopping_when_cancel_began_to_end_runs_is_ended_by_the_migration() {
+fn a_run_a_node_was_still_stopping_when_cancel_began_to_end_runs_is_ended_by_carry_on() {
     let chain = runs_a_node_was_still_stopping();
-    let step = |rows| {
-        let op = Op::Migrate { rows, limit: 2 };
-        let answer = chain.submit(Origin::Signed(OTHER_KEY.to_vec()), PROGRAM, &op);
-        abi::decode::<Option<Migrating>>(&answer.unwrap()).unwrap()
-    };
-    assert_eq!(step(Migrating::Cancelled), Some(Migrating::Cancelled));
-    assert_eq!(step(Migrating::Cancelled), None);
+    let host = chain.host(PROGRAM);
+    let ctx = host.exec(chain.env(PROGRAM));
+    assert!(migrate::still_stopping(&ctx).unwrap());
+    let carry_on = || chain.submit(Origin::Signed(OTHER_KEY.to_vec()), PROGRAM, &Op::CarryOn);
+    carry_on().unwrap();
+    assert!(!migrate::still_stopping(&ctx).unwrap());
     let cancelled = String::from("cancelled");
     assert_eq!(ends_heard(&chain), [(1, cancelled.clone()), (2, cancelled)]);
     assert!(state(&chain, 3).is_some());

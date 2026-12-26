@@ -12,7 +12,7 @@ pub use abi::hex;
 use abi::open::Open;
 pub use arrivals::{JOINED, joined_by};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use conversations_contract::{Block, NewsTold, Notice, Undone};
+use conversations_contract::{Block, NewsTold, Undone};
 pub use conversations_contract::{foreign_handle, foreign_of, is_foreign};
 pub use crosspond_contract::LinkId;
 pub use discussed::{
@@ -104,11 +104,6 @@ pub enum Op {
         channel_id: String,
         peer: Option<Peer>,
     } = 33,
-    #[tool_op(ends = at_once, description = "Retired, always refused: a linked channel's peer writes here in crosspond/messaging, the protocol the program filling that role on each network implements.", example = examples::from_peer)]
-    FromPeer {
-        channel_id: String,
-        write: PeerWrite,
-    } = 34,
     #[tool_op(ends = at_once, description = "Open the members-only room between you and a user of another network crosspond holds a confirmed open link to (counterpart: the account identity issued them here), id `dm-<you>-<their account there>@<link>`. What either of you writes there reaches the other through crosspond, and the first write to arrive opens the room on their side. Only the two of you see it in the app, but its text is public on both chains: a secret never goes in a plain post. Returns the room's id and the two who sit in it, each by name; opening it again changes nothing.", returns = OpenedRoom, example = examples::foreign_dm)]
     CreateForeignDm {
         counterpart: AccountNumber,
@@ -124,10 +119,6 @@ pub enum Op {
         meta: BTreeMap<String, String>,
         invited: Vec<Principal>,
     } = 58,
-    #[tool_op(ends = at_once, description = "Join every user account that holds a key (identity's users; agents join where they post or listen) to each room open to every poster, and each room's owner to its own, leaving archived and direct rooms unjoined and seating no one but the owner in a room whose meta says listed = involved, and count every non-direct room's seats for MemberCounts: the next limit rooms after where chat's own walk stopped, walking on by itself, a run a block, until the last, which marks it done: a run after that does nothing. Anyone may. Returns whether the walk goes on.", returns = bool, example = examples::join_everyone)]
-    JoinEveryone { limit: u64 } = 59,
-    #[tool_op(ends = at_once, description = "Take back the seats JoinEveryone gave user accounts that hold no key (identity's revoked users) in rooms open to every poster and not archived: each such seat taken in a block since..=until, the room's owner's left. Its first run is the validators' vote's or chat's name holder's and fixes since and until; it then walks on by itself from chat's own cursor, a run a block, until the last, which marks it done: a run after that does nothing. Returns whether the walk goes on.", returns = bool, example = examples::unjoin_revoked)]
-    UnjoinRevoked { since: u64, until: u64, limit: u64 } = 61,
     #[tool_op(ends = at_once, description = "What became of a post or notice sent to a linked channel's peer, for message_id in channel_id: delivery is crosspond's Delivery of its packet, Ok once the peer took it, the peer's refusal otherwise. Deliveries reads it back. Only crosspond sends it, once the packet's ack lands.", example = examples::delivered)]
     Delivered {
         channel_id: String,
@@ -138,8 +129,6 @@ pub enum Op {
     Pond { greeting: Vec<Block>, link: LinkId } = 64,
     #[tool_op(ends = at_once, description = "From conversations: a write landed in a room, so chat seats its author and whom it mentions, and sends it on over the room's link.", example = examples::told)]
     Told(conversations_contract::Told) = 73,
-    #[tool_op(ends = at_once, description = "Tell conversations, as chat, the hooks it asks chat by about rooms, and, while chat still holds older history, offer conversations the records of chat's owned keys to take with it (ownership Offer). Anyone may.", example = examples::discuss)]
-    Discuss = 74,
     #[tool_op(ends = at_once, description = "From conversations: it took over the page of chat's older history that through names, so chat lets that page go and tells it of each room whose history all moved; an empty through says it took everything, and chat withdraws its offer of records.", example = examples::handed)]
     Handed { through: Vec<u8> } = 75,
     #[tool_op(ends = at_once, description = "Delete another's message in a room you moderate: its owner, or whom the owner lists. Chat judges the room and has conversations delete the message; your own message you delete with conversations' Delete.", example = examples::delete_message)]
@@ -153,8 +142,6 @@ pub enum Op {
         after: AccountNumber,
         delivery: crosspond_contract::Delivery,
     } = 78,
-    #[tool_op(ends = at_once, description = "Register with the program filling the hierarchy role the rooms made before chat registered each room it makes: a walk over every room in id order, list.limit rooms a call (the store's page when null), each registered for everyone, or a direct room for its two seats alone; the call that reaches the end also says chat registers every room of its own. Answers the cursor to pass as list.after for the next call, null once every room is walked. Anyone: it says only what chat already holds.", returns = Option<Vec<u8>>, example = examples::register_existing)]
-    RegisterExisting { list: PageRequest } = 79,
     #[tool_op(ends = at_once, description = "What became of a chunk of a file that a write from another network attaches, which chat asked crosspond to fetch over link: crosspond's Carried, sent once the request ends. The writes waiting on it go on: their files are put in files here once every chunk is held, and a file whose fetch failed stays named as its sender named it. Only crosspond sends it.", example = examples::fetched)]
     Fetched {
         link: LinkId,
@@ -162,8 +149,6 @@ pub enum Op {
         blob: BlobId,
         state: crosspond_contract::Carrying,
     } = 80,
-    #[tool_op(ends = at_once, description = "Note which of the rooms opened before chat kept them are not archived, for Rooms to answer from: limit rooms a run, walking on by itself, a run a block, until the last, which marks it done: a run after that does nothing. Until then Rooms reads every room. An upgrade walks it by itself. Anyone may. Returns whether the walk goes on.", returns = bool, example = examples::note_opened)]
-    NoteOpened { limit: u64 } = 81,
     #[tool_op(ends = at_once, description = "What became of an edit, a delete, a reaction or a change of seats sent to a linked channel's peer: delivery is crosspond's Delivery of its packet. Untaken keeps one the peer refused, and Deliveries shows it on its message, until the peer takes a later one of the same kind. Only crosspond sends it, once the packet's ack lands.", example = examples::write_delivered)]
     WriteDelivered {
         channel_id: String,
@@ -589,44 +574,6 @@ pub struct Peer {
     pub channel_id: String,
 }
 
-#[derive(BorshSerialize, BorshDeserialize, BorshSchema, Debug, Clone, PartialEq, Eq)]
-pub enum PeerMessage {
-    Here(String),
-    There(String),
-}
-
-#[derive(BorshSerialize, BorshDeserialize, BorshSchema, Debug, Clone, PartialEq, Eq)]
-pub enum PeerWrite {
-    Post {
-        message_id: String,
-        blocks: Vec<Block>,
-        thread: Option<PeerMessage>,
-    },
-    Notify {
-        message_id: String,
-        thread: Option<PeerMessage>,
-        notice: Notice,
-    },
-    Edit {
-        message: PeerMessage,
-        blocks: Vec<Block>,
-        base_rev: Option<u32>,
-    },
-    Delete {
-        message: PeerMessage,
-    },
-    React {
-        message: PeerMessage,
-        emoji: String,
-        on: bool,
-    },
-    Seats {
-        first: bool,
-        seated: Vec<AccountNumber>,
-        risen: Vec<AccountNumber>,
-    },
-}
-
 pub fn dm_channel_id(a: AccountNumber, b: AccountNumber) -> String {
     format!("dm-{}-{}", a.min(b), a.max(b))
 }
@@ -745,7 +692,7 @@ fn op_variants_only_append() {
             "SetPostPolicy",
             "-",
             "Link",
-            "FromPeer",
+            "-",
             "-",
             "-",
             "-",
@@ -770,9 +717,9 @@ fn op_variants_only_append() {
             "-",
             "Join",
             "CreateChannelInviting",
-            "JoinEveryone",
             "-",
-            "UnjoinRevoked",
+            "-",
+            "-",
             "-",
             "Delivered",
             "Pond",
@@ -785,14 +732,14 @@ fn op_variants_only_append() {
             "-",
             "-",
             "Told",
-            "Discuss",
+            "-",
             "Handed",
             "DeleteMessage",
             "OpenPond",
             "SeatsDelivered",
-            "RegisterExisting",
+            "-",
             "Fetched",
-            "NoteOpened",
+            "-",
             "WriteDelivered",
             "Written",
             "WithdrawOffers",

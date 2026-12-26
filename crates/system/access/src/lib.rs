@@ -9,7 +9,6 @@ mod rules;
 mod tests;
 mod upgrade;
 
-use ::program::ProgramId;
 pub use access_contract::*;
 pub use program::Access;
 
@@ -46,31 +45,9 @@ pub fn describe(op: &Op) -> describe::Description {
                 field("to", Value::text(to)),
             ],
         ),
-        Op::Migrate {
-            height,
-            first,
-            last,
-        } => {
-            let bound = |bound: &Option<(ProgramId, String)>, open: &str| match bound {
-                Some((program, key)) => Value::Text(format!("{program} {key}")),
-                None => Value::Text(open.into()),
-            };
-            (
-                "Migrate".into(),
-                vec![
-                    field("height", Value::Text(height.to_string())),
-                    field("first", bound(first, "the first")),
-                    field("last", bound(last, "the last")),
-                ],
-            )
-        }
         Op::CarryOn => (
             "Move access's older rows on by a page".to_owned(),
             Vec::new(),
-        ),
-        Op::Index { limit } => (
-            "Index".into(),
-            vec![field("limit", Value::Text(limit.to_string()))],
         ),
         Op::SetReaders { program, policy } => (
             format!("Read list · {program}"),

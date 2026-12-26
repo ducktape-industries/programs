@@ -9,7 +9,7 @@ mod rules;
 mod tests;
 mod upgrade;
 
-use ::program::{AccountNumber, ProgramId};
+use ::program::AccountNumber;
 pub use ownership_contract::*;
 pub use program::Ownership;
 
@@ -207,50 +207,9 @@ pub fn describe(op: &Op) -> describe::Description {
             "Name the group that owns this network".into(),
             vec![field("group", Value::text(format!("#{group}")))],
         ),
-        Op::Migrate { height, rows } => {
-            let (table, first, last) = match rows {
-                Rows::Records { first, last } => {
-                    let at = |(program, key): &(ProgramId, Vec<u8>)| {
-                        format!("{program} {}", design::preview(key))
-                    };
-                    ("records", first.as_ref().map(at), last.as_ref().map(at))
-                }
-                Rows::Policies { first, last } => {
-                    let at = |id: &PolicyId| format!("#{id}");
-                    ("policies", first.as_ref().map(at), last.as_ref().map(at))
-                }
-                Rows::Defaults { first, last } => {
-                    let at = |(owner, scope): &(Party, Scope)| format!("{owner} {}", scoped(scope));
-                    ("defaults", first.as_ref().map(at), last.as_ref().map(at))
-                }
-                Rows::Converted { first, last } => {
-                    let at = |(program, list): &(ProgramId, String)| format!("{program} {list}");
-                    (
-                        "converted lists",
-                        first.as_ref().map(at),
-                        last.as_ref().map(at),
-                    )
-                }
-            };
-            let bound = |bound: Option<String>, open: &str| {
-                Value::text(bound.unwrap_or_else(|| open.to_owned()))
-            };
-            (
-                format!("Migrate · {table}"),
-                vec![
-                    field("height", Value::text(height.to_string())),
-                    field("first", bound(first, "the first")),
-                    field("last", bound(last, "the last")),
-                ],
-            )
-        }
         Op::CarryOn => (
             "Move ownership's older rows on by a page".to_owned(),
             Vec::new(),
-        ),
-        Op::Index { limit } => (
-            "Index".into(),
-            vec![field("limit", Value::text(limit.to_string()))],
         ),
     };
     describe::Description { title, fields }

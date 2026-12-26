@@ -3,7 +3,7 @@ use borsh::schema::Definition;
 
 use super::*;
 
-const LIVE_OPS: [(&str, i64); 17] = [
+const LIVE_OPS: [(&str, i64); 14] = [
     ("Close", 0),
     ("Attributed", 1),
     ("Streamed", 4),
@@ -18,9 +18,6 @@ const LIVE_OPS: [(&str, i64); 17] = [
     ("Watch", 14),
     ("Heard", 15),
     ("ClaimConversations", 24),
-    ("AdoptOwners", 25),
-    ("AdoptTallies", 31),
-    ("HoldSealed", 33),
 ];
 
 const LIVE_QUERIES: [(&str, i64); 26] = [

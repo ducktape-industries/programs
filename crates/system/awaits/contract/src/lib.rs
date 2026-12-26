@@ -61,11 +61,6 @@ pub enum Op {
         ticket: Ticket,
         answer: Answer,
     } = 1,
-    Migrate {
-        height: u64,
-        first: Option<Ticket>,
-        last: Option<Ticket>,
-    } = 3,
     Stopped {
         program: ProgramId,
     } = 4,
@@ -299,7 +294,7 @@ fn op_variants_only_append() {
     assert_eq!(
         describe::variants::<Op>(),
         [
-            "-", "Resolve", "-", "Migrate", "Stopped", "Hold", "Later", "End", "Bring"
+            "-", "Resolve", "-", "-", "Stopped", "Hold", "Later", "End", "Bring"
         ]
     );
 }

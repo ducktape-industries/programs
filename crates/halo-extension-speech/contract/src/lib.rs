@@ -22,6 +22,8 @@ pub const HANG_UP: &str = "hang_up";
 #[tool_about(
     "Lets one person talk with one agent by voice, live, from their app. A call among people, or one an agent starts and rings them into, is huddle's Start and never opened here; an agent that wants a person to talk with itself sends Ring. What the network decides about its voice calls is set here, by speech's owners: who may start one (SetOpeners), what money was put in for them (SetBudget; Spent answers what they cost so far), and how agents speak in them, such as their language and their greeting (RewordSetup). A person who says one of these wants it set, so ask an owner to sign it. Voice sessions with a full-duplex voice model whose backend is an agent: open hands the app's WebRTC offer, sealed to a node its owners name, to that node's placement, which opens the session and seals its answer to the app; Ring calls a person back."
 )]
+#[borsh(use_discriminant = true)]
+#[repr(u8)]
 pub enum Op {
     #[tool_op(ends = at_once, description = "A person's app sends this, with a WebRTC offer and a key only an app makes, so no agent does: an agent rings a person to talk with itself with Ring, and rings people into a call with each other with huddle's Start, {\"start\":{\"call\":\"call-7f3a\",\"invited\":[18]}}. Open a voice session under an id you choose: offer is your WebRTC offer sealed to node, one Serving names, for this program; the node opens it, creates the session with the setup the program holds, naming the agent it talks with, and the program's data-channel events, and the session's row keeps its answer sealed to to (a 32-byte X25519 key of yours) or the refusal. room is the chat place the session talks in, with the agent it talks to there, who may close it too: a session never talks with a person, so any other account is refused. answers names the ring this session answers, which must ring you. You have one session at a time: opening one closes the one you had open. Speech's owners, or an account SetOpeners names; anyone while they name no openers.", example = crate::examples::open)]
     Open {
@@ -65,10 +67,8 @@ pub enum Op {
     Answer { id: u64, answer: halo_queue::Answer },
     #[tool_op(ends = at_once, description = "This program's own scheduled run alone, ending an ask made while asks still had a wait. An ask made since has none: it ends by its node's answer, by Close, or as its node leaves (Lost).", example = crate::examples::lapse)]
     Lapse { id: u64 },
-    #[tool_op(ends = at_once, description = "Register with conversations the name speech answers for a ring (kind ring, id the ring's), which a reader of the rung person's notices shows, as speech's init does on a new network. Anyone may; sending it again changes nothing.", example = crate::examples::discuss)]
-    Discuss,
     #[tool_op(ends = at_once, description = "halo has the scheduler run it on speech when a node stops running it or takes less of its work (speech named it with Hear), and anyone may send it, once a node holds speech's placement no more: up to limit of the session asks named to it end refused queue_node_lost, refusing their sessions. Answers whether more are left, which a scheduled run books itself again for in the next block; a node that still holds the placement loses nothing.", returns = bool, example = crate::examples::lost)]
-    Lost { node: Vec<u8>, limit: u64 },
+    Lost { node: Vec<u8>, limit: u64 } = 14,
     #[tool_op(ends = at_once, description = "Anyone: speech names Lost to halo as the op it hears each node that stops running it by. speech's placed code sends it when it loads and halo names no such op for speech yet.", example = crate::examples::hear)]
     Hear,
     #[tool_op(ends = at_once, description = "Write the session setup: a JSON object the service takes as the session's config (model, instructions, voice, delegation); the program sets client itself, and writes the name of the agent a session talks with wherever a text says {agent}. A function the setup declares hands the agent an ask, with question, intent and opinion, and one named hang_up ends the call. over is the setup you wrote it over, whole, as Setup answered it: where another owner wrote one since, this is refused stale; read Setup again, put your change into what it says now and send that. The setup that stands there already writes nothing. Speech's owners alone.", example = crate::examples::write_setup)]
@@ -262,7 +262,7 @@ fn op_variants_only_append() {
             "Relay",
             "Answer",
             "Lapse",
-            "Discuss",
+            "-",
             "Lost",
             "Hear",
             "WriteSetup",

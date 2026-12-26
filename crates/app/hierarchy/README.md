@@ -105,10 +105,6 @@ Every op but `keep` is for any account of this network, and within a kept folder
 - `sweep {program, page}`: anyone, a page at a time: ends each entry of a program that registers
   all that no registration covers (left by a removal made before its program ended what it
   removes) and takes out each left in a deleted folder. Answers the next cursor, null at the end.
-- `migrate_order` (deprecated): refused, naming `move_folder` and `file`, whose spot orders a
-  level. It once moved each level's rows, kept with the folders
-  apart from the entries, into the one order, which an upgrade now does itself; its place is kept
-  so its number is never reused.
 - `carry_on`: anyone: the next page of what an upgrade began (`crates/sdk/moves`); nobody has to
   send it.
 - `create_kept {name, description, spot}`: a kept folder at the top, at `spot` among what sits
@@ -145,7 +141,7 @@ whose resources go in, not secrecy: a node that reads the chain's blocks reads i
   asking program's own account, or for the chain itself, which reads everything (`Reading` in
   `crates/system/identity/contract/src/lib.rs`). For any other reader, `level` refuses a level
   within another account's kept folder and leaves that folder out of the top; `where`, `trails`
-  and `folder` answer null, `holds` false, and `arrivals` leave its entries out. `kept` answers
+  and `folder` answer null, and `holds` false. `kept` answers
   anyone: a resource's program and a view read it to know who alone reads the resource.
 - **Who writes.** Only the owner makes, renames, describes, moves or deletes a folder within it,
   and files or unfiles an entry within it. A kept folder stays at the top. A folder never goes
@@ -216,11 +212,6 @@ in the commit's step order.
   nowhere, by address in order. Resources lists them under each program.
 - `personal {account, page}`: a page of the resources registered for an account among their few
   members alone, newest registered first. Workspace lists the reader's as Direct Messages.
-- `arrivals {after, limit}`: the entries filed since arrival number `after`, oldest first, at most
-  `limit` of them (the store's page if omitted), and `last`, the number the newest arrival took.
-  An entry's first filing takes the next number; moving it keeps it; unfiling drops it, and filing
-  it again takes a new one. `limit` 0 answers `last` alone, so a reader starting fresh begins at
-  the end without reading what came before.
 - `kept {children}`: for each folder or entry asked, in order, the account whose kept folder it
   sits within, or null. Answered for anyone.
 
@@ -230,8 +221,7 @@ Every other query leaves out what sits within another account's kept folder (Kep
 
 When the roster renames a program, the kernel calls `renamed(from, to)` and the workspace writes two
 rows of `program-name/` (`store::Renamed`) and nothing else, however many entries, registrations and
-levels name the program: each stays under the id it is kept by, holds its place and its arrival
-number, and is read and changed under the program's new id. Its former ids go on naming it.
+levels name the program: each stays under the id it is kept by, holds its place, and is read and changed under the program's new id. Its former ids go on naming it.
 
 ## Levels kept before the one order
 
@@ -252,9 +242,7 @@ out each entry such a build left in a folder it deleted, as `sweep` does.
 `next` (the next folder's number), `f/` folders, `e/` entries by program and rest of path, `o/` each
 level's rows in one order (holder, position, child), `l/` the rows a build before that order kept
 with a level's folders apart from its entries (holder, 0 for a folder or 1 for an entry, position,
-child), `n/` folders by parent and name, `arrived` the last
-arrival number taken, `a/` each arrival's address by number, `r/` each filed entry's arrival
-number by program and rest of path, `g/` registrations by program and rest of path, `registered`
+child), `n/` folders by parent and name, `g/` registrations by program and rest of path, `registered`
 the last registration number, `u/` Ungrouped by program and rest of path, `p/` each member's
 resources by account and newest number, `s/` the programs that register every resource, `k/` each kept folder's owner by folder number, `h/` each program's keep hooks by its id,
 `x/` whom each resource that ended in a kept folder is still kept for, by program and rest of path,

@@ -1,5 +1,5 @@
 //! Parts held on lines beyond a thread's own request parts: the close and summarize parts on lines
-//! named by wire and target, `HoldSealed` putting parts sealed before lines back on their lines, and
+//! named by wire and target, an upgrade putting parts sealed before lines back on their lines, and
 //! how the parts from before a summary and those of closed conversations are let go.
 use ::program::{HashKind, MockHost};
 
@@ -57,8 +57,18 @@ fn the_close_and_summarize_parts_are_held_on_their_wires_lines() {
     assert_eq!(held_under(chain, b"const/summarize/").len(), 1);
 }
 
+fn held_again(chain: &MockChain) {
+    let walk = "sealed parts on lines".to_owned();
+    let run = || chain.host(PROGRAM).exec(chain.env(PROGRAM));
+    store::REACHED.remove(&run(), &walk);
+    let ended = || store::REACHED.get(&run(), &walk).unwrap() == Some(store::MoveReached::End);
+    while !ended() {
+        chain.submit(signed(ADA), PROGRAM, &Op::CarryOn).unwrap();
+    }
+}
+
 #[test]
-fn hold_sealed_puts_parts_sealed_before_lines_back_on_their_threads_lines() {
+fn the_walk_puts_parts_sealed_before_lines_back_on_their_threads_lines() {
     let world = world();
     let thread = summarizing(&world);
     let chain = &world.chain;
@@ -69,15 +79,9 @@ fn hold_sealed_puts_parts_sealed_before_lines_back_on_their_threads_lines() {
         "the summary request is made of sealed parts"
     );
     released_alone(chain, &mine, &before);
-    chain.submit(signed(ADA), PROGRAM, &Op::HoldSealed).unwrap();
+    held_again(chain);
     assert_eq!(held_under(chain, &mine), before);
-    let again = chain
-        .submit(signed(ADA), PROGRAM, &Op::HoldSealed)
-        .unwrap_err();
-    assert_eq!(again.code, code::WRONG_STATE, "{}", again.message);
-    chain.at(6, 0);
-    chain.at(7, 0);
-    chain.submit(signed(ADA), PROGRAM, &Op::HoldSealed).unwrap();
+    held_again(chain);
     assert_eq!(held_under(chain, &mine), before);
 }
 
@@ -120,7 +124,7 @@ fn hold_sealed_sets_a_closed_idle_threads_sealed_rows_leaving_and_holds_nothing(
         !kept.is_empty(),
         "a thread closed before lines kept its sealed rows"
     );
-    chain.submit(signed(ADA), PROGRAM, &Op::HoldSealed).unwrap();
+    held_again(chain);
     assert!(
         held_under(chain, &mine).is_empty(),
         "a closed thread's parts are not held"

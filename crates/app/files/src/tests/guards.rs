@@ -386,36 +386,6 @@ fn a_file_beneath_a_chat_message_is_its_uploaders() {
 }
 
 #[test]
-fn adoption_guards_each_listed_path_and_chat_attachment_as_before() {
-    let mut chain = bare();
-    write(&chain, ADA, "/docs/a").unwrap();
-    write(&chain, ADA, "/chat/general/m1/pic.png").unwrap();
-    let set = access::Op::Set {
-        program: PROGRAM.into(),
-        key: "/docs/a".into(),
-        list: Some(Ownership::Owner),
-    };
-    chain.submit(signed(ADA), "access", &set).unwrap();
-    chain.seat::<ownership::Ownership>(ownership::PROGRAM);
-    let adopt = Op::AdoptOwners {
-        kind: "files.path".into(),
-        after: None,
-        limit: 10,
-    };
-    let next = chain.submit(signed(BO), PROGRAM, &adopt).unwrap();
-    assert_eq!(abi::decode::<Option<Vec<u8>>>(&next).unwrap(), None);
-    for path in ["/docs/a", "/chat/general/m1/pic.png"] {
-        let owned = record(&chain, path).expect("adopted");
-        assert_eq!(owned.owner, ownership::Party::Account(1), "{path}");
-        assert_eq!(policy_name(&chain, path), ownership::ONLY_ME, "{path}");
-    }
-    assert_eq!(guarded(&chain, "/docs/a"), Some("/docs/a".into()));
-    let again = chain.submit(signed(BO), PROGRAM, &adopt).unwrap();
-    assert_eq!(abi::decode::<Option<Vec<u8>>>(&again).unwrap(), None);
-    assert_eq!(policy_name(&chain, "/docs/a"), ownership::ONLY_ME);
-}
-
-#[test]
 fn a_file_or_link_put_over_a_guarded_folder_answers_to_every_guard_beneath_it() {
     let chain = chain();
     write(&chain, ADA, "/docs/a").unwrap();
@@ -568,4 +538,34 @@ fn a_failed_frame_restores_content_lines_and_the_readable_head() {
 #[test]
 fn ownership_knows_a_guarded_path_by_the_key_it_always_had() {
     assert_eq!(guard_key("/docs"), b"guarded//docs\0\0");
+}
+
+#[test]
+fn adoption_guards_each_listed_path_and_chat_attachment_as_before() {
+    let mut chain = bare();
+    write(&chain, ADA, "/docs/a").unwrap();
+    write(&chain, ADA, "/chat/general/m1/pic.png").unwrap();
+    let set = access::Op::Set {
+        program: PROGRAM.into(),
+        key: "/docs/a".into(),
+        list: Some(Ownership::Owner),
+    };
+    chain.submit(signed(ADA), "access", &set).unwrap();
+    chain.seat::<ownership::Ownership>(ownership::PROGRAM);
+    let adopt = Op::AdoptOwners {
+        kind: "files.path".into(),
+        after: None,
+        limit: 10,
+    };
+    let next = chain.submit(signed(BO), PROGRAM, &adopt).unwrap();
+    assert_eq!(abi::decode::<Option<Vec<u8>>>(&next).unwrap(), None);
+    for path in ["/docs/a", "/chat/general/m1/pic.png"] {
+        let owned = record(&chain, path).expect("adopted");
+        assert_eq!(owned.owner, ownership::Party::Account(1), "{path}");
+        assert_eq!(policy_name(&chain, path), ownership::ONLY_ME, "{path}");
+    }
+    assert_eq!(guarded(&chain, "/docs/a"), Some("/docs/a".into()));
+    let again = chain.submit(signed(BO), PROGRAM, &adopt).unwrap();
+    assert_eq!(abi::decode::<Option<Vec<u8>>>(&again).unwrap(), None);
+    assert_eq!(policy_name(&chain, "/docs/a"), ownership::ONLY_ME);
 }

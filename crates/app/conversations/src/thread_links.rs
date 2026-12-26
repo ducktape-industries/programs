@@ -1,8 +1,8 @@
 //! The duck:// links the messages of each thread write, newest message first: kept as a message is
-//! written, edited and deleted, and noted for the messages kept before that by `IndexThreadLinks`.
+//! written, edited and deleted, and noted for the messages kept before that by an upgrade's walk.
 use std::collections::BTreeSet;
 
-use ::program::{Error, ExecCtx, QueryCtx, invalid};
+use ::program::{Error, ExecCtx, QueryCtx};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use store::{Item, PageRequest, PageResponse, Set};
 
@@ -14,7 +14,7 @@ type Thread = (RootKey, u64);
 pub const THREAD_LINKS: Set<(RootKey, u64, u64, String)> = Set::new("thread-link/");
 pub const INDEXING: Item<LinksIndexing> = Item::new("thread-links-indexing");
 
-/// How far `IndexThreadLinks` has read the messages.
+/// How far the walk has read the messages.
 #[derive(BorshSerialize, BorshDeserialize, BorshSchema, Debug, PartialEq, Eq)]
 pub enum LinksIndexing {
     /// Through the message at this key.
@@ -55,17 +55,7 @@ pub(crate) fn in_thread(
     Ok(page.map(|(_, _, newest, link)| (newest_first(newest), link)))
 }
 
-pub(crate) fn index(ctx: &ExecCtx, limit: u64) -> Result<(), Error> {
-    match index_page(ctx, limit)? {
-        true => crate::retired::next_block(ctx, &crate::Op::IndexThreadLinks { limit }),
-        false => Ok(()),
-    }
-}
-
 pub(crate) fn index_page(ctx: &ExecCtx, limit: u64) -> Result<bool, Error> {
-    if limit == 0 {
-        return Err(invalid("noting threads' links needs a nonzero page limit"));
-    }
     let through = match INDEXING.get(ctx)? {
         Some(LinksIndexing::Done) => return Ok(false),
         Some(LinksIndexing::Through(key)) => Some(key),

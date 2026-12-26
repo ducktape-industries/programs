@@ -212,11 +212,6 @@ fn standing(state: compute_contract::State) -> Run {
     match state {
         State::Queued(run) => queued(run),
         State::Handed { call, .. } => running(call),
-        State::Assigned { row, .. } => {
-            let requester = row.requester.to_string();
-            let run = run_of(row.id, requester, &row.ask, Placed::Running, row.assigned);
-            handed(&row.node, run)
-        }
     }
 }
 

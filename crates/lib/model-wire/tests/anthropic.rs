@@ -5,8 +5,8 @@ use model_wire::adapt::{self, Ask as Action, Credential, Provider};
 use model_wire::anthropic::{self, Ask, Fold, Gather};
 use model_wire::budget::Window;
 use model_wire::{
-    Block, Class, Event, Failure, Lane, Message, Pictures, Reply, Request, Shown, Stop, Thinking,
-    Tool, Usage, UserBlock,
+    Block, Class, Event, Failure, Lane, Message, Pictures, Reply, Request, Shown, Stop, Target,
+    Thinking, Tool, Usage, UserBlock,
 };
 use serde_json::{Value, json};
 
@@ -40,6 +40,21 @@ fn reply(fixture: &str) -> Reply {
 
 fn lane() -> Lane {
     Lane::of(anthropic::PROVIDER, MODEL)
+}
+
+fn of_the_account(lane: Lane) -> Lane {
+    Lane {
+        service: Some("models".into()),
+        account: Some("claude-a".into()),
+        ..lane
+    }
+}
+
+fn the_account() -> Target {
+    Target::Pinned {
+        service: "models".into(),
+        account: "claude-a".into(),
+    }
 }
 
 fn usage(output: u64) -> Usage {
@@ -355,11 +370,13 @@ fn request(messages: Vec<Message>) -> Request {
         }],
         server_tools: Vec::new(),
         messages,
+        target: the_account(),
         ..Request::default()
     }
 }
 
 fn assistant(lane: Lane, blocks: Vec<Block>) -> Message {
+    let lane = of_the_account(lane);
     Message::Assistant { lane, blocks }
 }
 
@@ -748,7 +765,7 @@ fn a_streamed_summary_reads_back_its_compaction_block_and_its_words() {
 #[test]
 fn a_turn_after_this_providers_compaction_asks_under_the_compaction_beta() {
     let summary = |provider: &str| Message::Assistant {
-        lane: Lane::of(provider, MODEL),
+        lane: of_the_account(Lane::of(provider, MODEL)),
         blocks: vec![Block::Summary {
             text: "so far".into(),
             sealed: Some(r#"{"type":"compaction","content":"so far"}"#.into()),
@@ -761,6 +778,7 @@ fn a_turn_after_this_providers_compaction_asks_under_the_compaction_beta() {
         model: MODEL.into(),
         max_tokens: 1024,
         messages,
+        target: the_account(),
         ..Request::default()
     };
     let beta = |request: &Request, ask: Action| {
@@ -870,10 +888,6 @@ fn the_unified_windows_read_with_their_share_and_reset() {
         window("7d", "0.27", 1793048400),
     ];
     assert_eq!(anthropic::windows(&headers), expected);
-    assert_eq!(
-        model_wire::windows_of(anthropic::PROVIDER, &headers),
-        expected
-    );
 }
 
 #[test]

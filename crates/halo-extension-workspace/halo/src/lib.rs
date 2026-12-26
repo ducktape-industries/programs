@@ -172,8 +172,7 @@ async fn called(ctx: &Ctx, row: &halo_queue::Call) -> Result<Called, Refused> {
         Refused::new(400, format!("the call did not decode: {}", fault.sentence))
     })?;
     let reach = workspace::placed_reach(ctx, row.id, &row.node, agent).map_err(Refused::of)?;
-    let halo = hosted::halo(ctx).await;
-    let shell = Shell::of(agent, Some(reach), halo)?;
+    let shell = Shell::of(agent, Some(reach));
     let bound = model_wire::unseal::bound(&row.requester, agent, &abi::hex(&row.node));
     Ok(Called {
         agent,

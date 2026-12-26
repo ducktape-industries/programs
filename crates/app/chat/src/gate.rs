@@ -25,22 +25,16 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         | Op::CreateChannelWithMeta { .. }
         | Op::CreateDmChannel { .. }
         | Op::CreateForeignDm { .. }
-        | Op::FromPeer { .. }
         | Op::AdoptOwners { .. }
         | Op::Join { .. }
         | Op::CreateChannelInviting { .. }
-        | Op::JoinEveryone { .. }
-        | Op::UnjoinRevoked { .. }
         | Op::Delivered { .. }
         | Op::SeatsDelivered { .. }
         | Op::Pond { .. }
         | Op::OpenPond { .. }
         | Op::CarryOn
-        | Op::RegisterExisting { .. }
-        | Op::NoteOpened { .. }
         | Op::Told(_)
         | Op::Written(_)
-        | Op::Discuss
         | Op::Handed { .. }
         | Op::Fetched { .. }
         | Op::WriteDelivered { .. }

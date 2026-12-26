@@ -46,15 +46,14 @@ fn chain(proxies: &[&str]) -> MockChain {
     let conversations = chain.seat::<conversations::Conversations>(conversations::PROGRAM);
     listing(&conversations, proxies);
     chain.seat::<access::Access>("access");
+    chain.seat::<scheduler::Scheduler>(scheduler::PROGRAM);
     chain.register("access", 907);
     chain.register(crate::PROGRAM, 906);
     chain.register(conversations::PROGRAM, 905);
     for (key, account) in KEYS {
         chain.hold(key, account);
     }
-    chain
-        .submit(signed(b"ada"), crate::PROGRAM, &Op::Discuss)
-        .unwrap();
+    chain.init(crate::PROGRAM, &()).unwrap();
     chain
 }
 

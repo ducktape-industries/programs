@@ -193,14 +193,6 @@ pub(crate) fn run_out() -> Op {
     }
 }
 
-pub(crate) fn migrate() -> Op {
-    Op::Migrate { limit: 100 }
-}
-
-pub(crate) fn discuss() -> Op {
-    Op::Discuss
-}
-
 pub(crate) fn take_out() -> Op {
     Op::TakeOut {
         call: call(),

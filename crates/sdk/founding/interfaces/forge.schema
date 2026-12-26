@@ -683,105 +683,6 @@
       }
     ],
     [
-      "CollectPhase",
-      {
-        "enum": {
-          "tag_width": 1,
-          "variants": [
-            [
-              0,
-              "Roots",
-              "CollectPhase__Roots"
-            ],
-            [
-              1,
-              "Walking",
-              "CollectPhase__Walking"
-            ],
-            [
-              2,
-              "WalkingStaged",
-              "CollectPhase__WalkingStaged"
-            ],
-            [
-              3,
-              "Marked",
-              "CollectPhase__Marked"
-            ],
-            [
-              4,
-              "Clearing",
-              "CollectPhase__Clearing"
-            ],
-            [
-              5,
-              "Finished",
-              "CollectPhase__Finished"
-            ]
-          ]
-        }
-      }
-    ],
-    [
-      "CollectPhase__Clearing",
-      {
-        "struct": {
-          "fields": "empty"
-        }
-      }
-    ],
-    [
-      "CollectPhase__Finished",
-      {
-        "struct": {
-          "fields": "empty"
-        }
-      }
-    ],
-    [
-      "CollectPhase__Marked",
-      {
-        "struct": {
-          "fields": "empty"
-        }
-      }
-    ],
-    [
-      "CollectPhase__Roots",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "table",
-                "RootTable"
-              ],
-              [
-                "after",
-                "Option<Vec<u8>>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "CollectPhase__Walking",
-      {
-        "struct": {
-          "fields": "empty"
-        }
-      }
-    ],
-    [
-      "CollectPhase__WalkingStaged",
-      {
-        "struct": {
-          "fields": "empty"
-        }
-      }
-    ],
-    [
       "Collecting",
       {
         "struct": {
@@ -793,37 +694,6 @@
               ],
               [
                 "gone",
-                "u64"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Collection",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "generation",
-                "u64"
-              ],
-              [
-                "phase",
-                "CollectPhase"
-              ],
-              [
-                "kept",
-                "u64"
-              ],
-              [
-                "released",
-                "u64"
-              ],
-              [
-                "released_bytes",
                 "u64"
               ]
             ]
@@ -2296,33 +2166,6 @@
       }
     ],
     [
-      "ListPage",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "listed",
-                "u64"
-              ],
-              [
-                "unkept",
-                "u64"
-              ],
-              [
-                "unkept_bytes",
-                "u64"
-              ],
-              [
-                "next",
-                "Option<u64>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Listed",
       {
         "struct": {
@@ -3629,11 +3472,6 @@
               "Op__Protect"
             ],
             [
-              16,
-              "Watch",
-              "Op__Watch"
-            ],
-            [
               19,
               "Status",
               "Op__Status"
@@ -3652,16 +3490,6 @@
               25,
               "Dispatch",
               "Op__Dispatch"
-            ],
-            [
-              27,
-              "Migrate",
-              "Op__Migrate"
-            ],
-            [
-              28,
-              "SetTrain",
-              "Op__SetTrain"
             ],
             [
               29,
@@ -3694,16 +3522,6 @@
               "Op__MergeStage"
             ],
             [
-              46,
-              "Discuss",
-              "Op__Discuss"
-            ],
-            [
-              47,
-              "Unwatch",
-              "Op__Unwatch"
-            ],
-            [
               48,
               "Retarget",
               "Op__Retarget"
@@ -3717,16 +3535,6 @@
               50,
               "Unreached",
               "Op__Unreached"
-            ],
-            [
-              51,
-              "TellReviews",
-              "Op__TellReviews"
-            ],
-            [
-              52,
-              "IndexRepos",
-              "Op__IndexRepos"
             ],
             [
               53,
@@ -4276,14 +4084,6 @@
       }
     ],
     [
-      "Op__Discuss",
-      {
-        "struct": {
-          "fields": "empty"
-        }
-      }
-    ],
-    [
       "Op__Dispatch",
       {
         "struct": {
@@ -4315,21 +4115,6 @@
       {
         "struct": {
           "fields": "empty"
-        }
-      }
-    ],
-    [
-      "Op__IndexRepos",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "limit",
-                "u64"
-              ]
-            ]
-          }
         }
       }
     ],
@@ -4469,29 +4254,6 @@
               [
                 "refused",
                 "RunRefused"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__Migrate",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "height",
-                "u64"
-              ],
-              [
-                "first",
-                "Option<String>"
-              ],
-              [
-                "last",
-                "Option<String>"
               ]
             ]
           }
@@ -4760,29 +4522,6 @@
       }
     ],
     [
-      "Op__SetTrain",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "repo",
-                "String"
-              ],
-              [
-                "branch",
-                "Vec<u8>"
-              ],
-              [
-                "train",
-                "Option<Train>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Op__SettingsEdit",
       {
         "struct": {
@@ -4899,25 +4638,6 @@
       }
     ],
     [
-      "Op__TellReviews",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "after",
-                "Option<Vec<u8>>"
-              ],
-              [
-                "limit",
-                "u64"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Op__Tool",
       {
         "struct": {
@@ -4968,36 +4688,6 @@
               [
                 "repo",
                 "String"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__Unwatch",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "program",
-                "String"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__Watch",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "deliver",
-                "Vec<u8>"
               ]
             ]
           }
@@ -5190,26 +4880,6 @@
       }
     ],
     [
-      "Option<Collection>",
-      {
-        "enum": {
-          "tag_width": 1,
-          "variants": [
-            [
-              0,
-              "None",
-              "()"
-            ],
-            [
-              1,
-              "Some",
-              "Collection"
-            ]
-          ]
-        }
-      }
-    ],
-    [
       "Option<CopyArg>",
       {
         "enum": {
@@ -5324,26 +4994,6 @@
               1,
               "Some",
               "Linked"
-            ]
-          ]
-        }
-      }
-    ],
-    [
-      "Option<ListPage>",
-      {
-        "enum": {
-          "tag_width": 1,
-          "variants": [
-            [
-              0,
-              "None",
-              "()"
-            ],
-            [
-              1,
-              "Some",
-              "ListPage"
             ]
           ]
         }
@@ -5664,26 +5314,6 @@
               1,
               "Some",
               "String"
-            ]
-          ]
-        }
-      }
-    ],
-    [
-      "Option<Train>",
-      {
-        "enum": {
-          "tag_width": 1,
-          "variants": [
-            [
-              0,
-              "None",
-              "()"
-            ],
-            [
-              1,
-              "Some",
-              "Train"
             ]
           ]
         }
@@ -6889,11 +6519,6 @@
               "Query__Entries"
             ],
             [
-              33,
-              "Collection",
-              "Query__Collection"
-            ],
-            [
               34,
               "Lines",
               "Query__Lines"
@@ -7281,29 +6906,6 @@
               [
                 "walk",
                 "Walk"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Query__Collection",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "list",
-                "Option<BlobId>"
-              ],
-              [
-                "from",
-                "u64"
-              ],
-              [
-                "limit",
-                "u64"
               ]
             ]
           }
@@ -8698,11 +8300,6 @@
               "Reply__Entries"
             ],
             [
-              30,
-              "Collection",
-              "Reply__Collection"
-            ],
-            [
               31,
               "Lines",
               "Reply__Lines"
@@ -9082,29 +8679,6 @@
               [
                 "next",
                 "Walk"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Reply__Collection",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "height",
-                "u64"
-              ],
-              [
-                "collection",
-                "Option<Collection>"
-              ],
-              [
-                "page",
-                "Option<ListPage>"
               ]
             ]
           }
@@ -10183,14 +9757,6 @@
                 "Unreached"
               ],
               [
-                "TellReviews",
-                "Option<Vec<u8>>"
-              ],
-              [
-                "IndexRepos",
-                "bool"
-              ],
-              [
                 "Unstage",
                 "bool"
               ],
@@ -10393,81 +9959,6 @@
     ],
     [
       "Right__Settings",
-      {
-        "struct": {
-          "fields": "empty"
-        }
-      }
-    ],
-    [
-      "RootTable",
-      {
-        "enum": {
-          "tag_width": 1,
-          "variants": [
-            [
-              0,
-              "Refs",
-              "RootTable__Refs"
-            ],
-            [
-              1,
-              "Changes",
-              "RootTable__Changes"
-            ],
-            [
-              2,
-              "Reviews",
-              "RootTable__Reviews"
-            ],
-            [
-              3,
-              "Statuses",
-              "RootTable__Statuses"
-            ],
-            [
-              4,
-              "Staged",
-              "RootTable__Staged"
-            ]
-          ]
-        }
-      }
-    ],
-    [
-      "RootTable__Changes",
-      {
-        "struct": {
-          "fields": "empty"
-        }
-      }
-    ],
-    [
-      "RootTable__Refs",
-      {
-        "struct": {
-          "fields": "empty"
-        }
-      }
-    ],
-    [
-      "RootTable__Reviews",
-      {
-        "struct": {
-          "fields": "empty"
-        }
-      }
-    ],
-    [
-      "RootTable__Staged",
-      {
-        "struct": {
-          "fields": "empty"
-        }
-      }
-    ],
-    [
-      "RootTable__Statuses",
       {
         "struct": {
           "fields": "empty"
@@ -11530,25 +11021,6 @@
       }
     ],
     [
-      "Train",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "length",
-                "u64"
-              ],
-              [
-                "tip",
-                "Vec<String>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "TreeArgs",
       {
         "struct": {
@@ -12428,6 +11900,10 @@
               ],
               [
                 "repositories listed",
+                "()"
+              ],
+              [
+                "the collection forge ran in its blocks let go",
                 "()"
               ],
               [

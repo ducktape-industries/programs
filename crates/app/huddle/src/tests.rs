@@ -650,16 +650,6 @@ fn a_call_no_one_answered_stays_open_while_its_caller_is_in_it() {
     assert_eq!(line.row(CALL, Some(BO)), None);
 }
 
-#[test]
-fn migrate_has_no_call_left_to_carry_and_writes_nothing() {
-    let mut line = Line::default();
-    line.start(ADA, &[BO]);
-    let before = line.state();
-    line.ok(DEE, Op::Migrate { limit: 10 });
-    assert_eq!(line.state(), before);
-    assert_eq!(line.store.borrow().output, abi::encode(&true));
-}
-
 /// The caller left alone in the room by a decline asks someone in again,
 /// and it rings; once the call has ended, it does not.
 #[test]

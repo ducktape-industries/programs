@@ -1,8 +1,8 @@
 //! A working value of each attribution op and query, as `#[tool_op]` and `#[tool_query]` name
 //! them: what an agent edits rather than build one from the schema.
 use crate::{
-    Actor, Noted, Object, Op, PageRequest, PanelsAsk, PanelsFor, Query, Reason, Report, Rows,
-    SealedRead, Source, Strength, WordsAsk,
+    Actor, Noted, Object, Op, PageRequest, PanelsAsk, PanelsFor, Query, Reason, Report, SealedRead,
+    Source, Strength, WordsAsk,
 };
 
 fn object() -> Object {
@@ -35,24 +35,6 @@ pub(crate) fn register() -> Op {
     Op::Register { deliver: vec![0] }
 }
 
-pub(crate) fn migrate() -> Op {
-    Op::Migrate {
-        height: 300_000,
-        rows: Rows::Objects {
-            first: Some((
-                "ducktape-industries/chat".into(),
-                "message".into(),
-                "general-176".into(),
-            )),
-            last: None,
-        },
-    }
-}
-
-pub(crate) fn index() -> Op {
-    Op::Index { limit: 500 }
-}
-
 pub(crate) fn report() -> Op {
     Op::Report(reported())
 }
@@ -63,23 +45,12 @@ pub(crate) fn report_batch() -> Op {
     }
 }
 
-pub(crate) fn index_notices() -> Op {
-    Op::IndexNotices { limit: 500 }
-}
-
 pub(crate) fn relations() -> Query {
     Query::Relations { source: source() }
 }
 
 pub(crate) fn changes() -> Query {
     Query::Changes {
-        page: PageRequest::default(),
-    }
-}
-
-pub(crate) fn changes_to() -> Query {
-    Query::ChangesTo {
-        recipient: 17,
         page: PageRequest::default(),
     }
 }
@@ -97,21 +68,6 @@ pub(crate) fn registered() -> Query {
 
 pub(crate) fn change() -> Query {
     Query::Change { seq: 1 }
-}
-
-pub(crate) fn live_to() -> Query {
-    Query::LiveTo {
-        recipient: 17,
-        page: PageRequest::default(),
-    }
-}
-
-pub(crate) fn changes_to_after() -> Query {
-    Query::ChangesToAfter {
-        recipient: 17,
-        after: 1,
-        page: PageRequest::default(),
-    }
 }
 
 pub(crate) fn notices() -> Query {

@@ -5,7 +5,7 @@ use ::program::Program as _;
 use super::search::{ADA_KEY, chain, send};
 use super::{BO, GENERAL, Talk, at, delete, edit, post, room};
 use crate::thread_links::{INDEXING, LinksIndexing, THREAD_LINKS};
-use crate::{Address, Op, PageRequest, Posting, Query, Reply};
+use crate::{Address, PageRequest, Posting, Query, Reply};
 
 const TASK: &str = "duck://net-725bcad1/@ducktape-industries/task/7";
 const PAGE: &str = "duck://net-725bcad1/@ducktape-industries/pages/9";
@@ -59,7 +59,7 @@ fn a_threads_links_are_asked_by_its_first_message() {
 }
 
 #[test]
-fn index_thread_links_notes_the_messages_kept_before_a_page_a_block() {
+fn an_upgrade_notes_the_links_of_the_messages_kept_before_a_page_at_a_time() {
     let chain = chain();
     for n in 1..=3 {
         let op = post(GENERAL, &format!("m{n}"), &format!("{TASK}{n}"), None);
@@ -76,14 +76,13 @@ fn index_thread_links_notes_the_messages_kept_before_a_page_a_block() {
         for row in &whole {
             THREAD_LINKS.remove(&ctx, row);
         }
+        INDEXING.remove(&ctx);
     }
-    send(&chain, ADA_KEY, &Op::IndexThreadLinks { limit: 2 });
-    assert_eq!(noted().len(), 2, "one page of two messages a block");
-    for height in 1..4 {
-        chain.at(height, 0);
-    }
-    assert_eq!(noted(), whole);
     let ctx = chain.host(crate::PROGRAM).exec(chain.env(crate::PROGRAM));
+    assert!(crate::thread_links::index_page(&ctx, 2).unwrap());
+    assert_eq!(noted().len(), 2, "one page of two messages");
+    while crate::thread_links::index_page(&ctx, 2).unwrap() {}
+    assert_eq!(noted(), whole);
     assert_eq!(INDEXING.get(&ctx).unwrap(), Some(LinksIndexing::Done));
 }
 

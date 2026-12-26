@@ -18,14 +18,12 @@ handed to an account, below). Shapes: `../contract`; the placed code: `../halo`.
 | `Request`, `RequestFor` | a program, as a call it awaits |
 | `Hand` | a program, as a call it awaits. `owner` is the word of whoever asks: say it is the account whose task the work is |
 | `Withdraw`, `Rejoin` | the program that asked the call |
-| `Answer`, `Events`, `End`, `Limited`, `Refused`, `Report` | the node the call names |
-| `Account`, `Checked`, `Holds`, `Lapsed` | the node the account is on |
-| `Usage`, `Measured` | a node model is placed on, of its own accounts |
+| `Report` | the node the call names |
+| `Checked`, `Holds`, `Lapsed` | the node the account is on |
+| `Measured` | a node model is placed on, of its own accounts |
 | `Renew` | model's own scheduled run, which `Holds` books |
 | `Lost` | anyone, for a node that holds model's placement no more; refused while it holds it |
-| `Unroutable`, `AskUsage`, `OpenLanes`, `Hear`, `Migrate`, `CarryOn` | anyone |
-| `Expire`, `Renews` | anyone; they change nothing |
-| `Serving`, `SetOwners` | no one: refused |
+| `Unroutable`, `AskUsage`, `OpenLanes`, `Hear`, `CarryOn` | anyone |
 
 Every query is answered for anyone. None answers a credential: `Sealed` answers an account as it was
 sealed.

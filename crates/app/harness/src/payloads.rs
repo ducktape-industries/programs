@@ -186,13 +186,3 @@ pub(crate) fn store_transcripts_page(
     let next = if remaining == 0 { last } else { None };
     Ok(next)
 }
-
-pub(crate) fn store_transcripts(
-    ctx: &ExecCtx,
-    after: Option<Vec<u8>>,
-    limit: u64,
-) -> Result<(), Error> {
-    let answered = store_transcripts_page(ctx, after, limit)?;
-    ctx.set_return_data(abi::encode(&answered));
-    Ok(())
-}

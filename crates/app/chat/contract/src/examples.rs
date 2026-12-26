@@ -1,6 +1,6 @@
 //! A working value of each chat op and query, as `#[tool_op]` and `#[tool_query]` name them: what
 //! an agent edits rather than build one from the schema.
-use crate::{FOREIGN, Op, PageRequest, Peer, PeerMessage, PeerWrite, PostPolicy, Principal, Query};
+use crate::{FOREIGN, Op, PageRequest, Peer, PostPolicy, Principal, Query};
 use std::collections::BTreeMap;
 
 const ROOM: &str = "design";
@@ -104,14 +104,6 @@ pub(crate) fn set_meta_over() -> Op {
     }
 }
 
-pub(crate) fn adopt() -> Op {
-    Op::AdoptOwners {
-        kind: "chat.message".into(),
-        after: None,
-        limit: 100,
-    }
-}
-
 pub(crate) fn join() -> Op {
     Op::Join {
         channel_id: room(),
@@ -126,18 +118,6 @@ pub(crate) fn create_inviting() -> Op {
         post_policy: PostPolicy::Open,
         meta: BTreeMap::new(),
         invited: vec![crate::Principal::Account(18)],
-    }
-}
-
-pub(crate) fn join_everyone() -> Op {
-    Op::JoinEveryone { limit: 10 }
-}
-
-pub(crate) fn unjoin_revoked() -> Op {
-    Op::UnjoinRevoked {
-        since: 1000,
-        until: 2000,
-        limit: 10,
     }
 }
 
@@ -206,17 +186,6 @@ pub(crate) fn link() -> Op {
             link: 1,
             channel_id: room(),
         }),
-    }
-}
-
-pub(crate) fn from_peer() -> Op {
-    Op::FromPeer {
-        channel_id: room(),
-        write: PeerWrite::React {
-            message: PeerMessage::There("hello-1".into()),
-            emoji: "👍".into(),
-            on: true,
-        },
     }
 }
 
@@ -326,15 +295,6 @@ pub(crate) fn open_pond() -> Op {
     Op::OpenPond { link: 3 }
 }
 
-pub(crate) fn register_existing() -> Op {
-    Op::RegisterExisting {
-        list: crate::PageRequest {
-            after: None,
-            limit: Some(50),
-        },
-    }
-}
-
 pub(crate) fn deliveries() -> Query {
     Query::Deliveries {
         channel_id: room(),
@@ -397,10 +357,6 @@ pub(crate) fn told() -> Op {
 
 pub(crate) fn written() -> Op {
     Op::Written(reacted().into())
-}
-
-pub(crate) fn discuss() -> Op {
-    Op::Discuss
 }
 
 pub(crate) fn handed() -> Op {
@@ -491,10 +447,6 @@ pub(crate) fn fetched() -> Op {
     }
 }
 
-pub(crate) fn note_opened() -> Op {
-    Op::NoteOpened { limit: 200 }
-}
-
 pub(crate) fn rooms() -> Query {
     Query::Rooms {
         reader: Some(Principal::Account(15)),
@@ -520,5 +472,13 @@ pub(crate) fn transferred() -> Op {
 pub(crate) fn set_newcomers_room() -> Op {
     Op::SetNewcomersRoom {
         channel_id: Some(room()),
+    }
+}
+
+pub(crate) fn adopt() -> Op {
+    Op::AdoptOwners {
+        kind: "chat.channel".into(),
+        after: None,
+        limit: 100,
     }
 }

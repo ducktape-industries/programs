@@ -13,8 +13,7 @@ use subscriptions_contract::{Announced, Announcement, lineage};
 use crate::discussed::{cover, notify, resource};
 use crate::rules::step;
 use crate::state::{
-    CHANGES_LINKED, COMMITS_LINKED, HEARD, LEAVING, LINKS, LISTENED, PLACES_LINKED, TASKS,
-    THREADS_LINKED,
+    CHANGES_LINKED, COMMITS_LINKED, LINKS, LISTENED, PLACES_LINKED, TASKS, THREADS_LINKED,
 };
 use crate::{Happened, Op, PageRequest, Stamp, Status, TaskId, TaskRow, What, task_talked_in};
 
@@ -267,6 +266,7 @@ pub(crate) fn subscribe(ctx: &ExecCtx) {
     }
 }
 
+#[allow(deprecated)]
 fn unwatch(ctx: &ExecCtx) {
     let changes = forge_contract::Op::DropWatch;
     ctx.emit(forge_contract::PROGRAM, &changes, Wanted::Wanted);
@@ -479,29 +479,6 @@ pub(crate) const OLD_LINKS: &[&str] = &[
     THREADS_LINKED.prefix(),
 ];
 
-fn hear_a_page_of_links(ctx: &ExecCtx, limit: u64) -> Result<(), Error> {
-    let after = HEARD.get(ctx)?.flatten();
-    if after.is_none() {
-        register_again(ctx);
-    }
-    let page = PageRequest {
-        after,
-        limit: Some(limit),
-    };
-    let next = hear_a_page(ctx, &page)?;
-    if next.is_none() {
-        LEAVING.put(ctx, &None);
-    }
-    HEARD.put(ctx, &next);
-    Ok(())
-}
-
-pub(crate) fn register_again(ctx: &ExecCtx) {
-    crate::discussed::register_answers(ctx);
-    subscribe(ctx);
-    crate::kept::keep(ctx);
-}
-
 pub(crate) fn hear_a_page(ctx: &ExecCtx, page: &PageRequest) -> Result<Option<Vec<u8>>, Error> {
     let listed = LINKS.range(ctx, page)?;
     for (id, address) in listed.items {
@@ -531,33 +508,4 @@ pub(crate) fn leave_a_page_no_link_names(
         }
     }
     Ok(listed.next)
-}
-
-pub(crate) fn hear(ctx: &ExecCtx, limit: u32) -> Result<bool, Error> {
-    let limit = u64::from(limit);
-    let old = moves::take(ctx, OLD_LINKS, None, limit).rows;
-    if !old.is_empty() {
-        ctx.set_return_data(abi::encode(&false));
-        return Ok(false);
-    }
-    let ended = match LEAVING.get(ctx)? {
-        Some(after) => {
-            let page = PageRequest {
-                after,
-                limit: Some(limit),
-            };
-            let next = leave_a_page_no_link_names(ctx, &page)?;
-            match next.is_none() {
-                true => LEAVING.remove(ctx),
-                false => LEAVING.put(ctx, &next),
-            }
-            next.is_none()
-        }
-        None => {
-            hear_a_page_of_links(ctx, limit)?;
-            false
-        }
-    };
-    ctx.set_return_data(abi::encode(&ended));
-    Ok(ended)
 }

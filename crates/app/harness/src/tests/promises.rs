@@ -24,12 +24,8 @@ fn seed(chain: &MockChain, id: u64, agent: AccountNumber, asker: AccountNumber, 
 }
 
 fn retire(chain: &MockChain, after: Option<u64>, limit: u64) -> Option<u64> {
-    abi::decode(
-        &chain
-            .submit(signed(ADA), PROGRAM, &Op::RetirePromises { after, limit })
-            .unwrap(),
-    )
-    .unwrap()
+    let ctx = chain.host(PROGRAM).exec(chain.env(PROGRAM));
+    crate::promises::retire_page(&ctx, after, limit).unwrap()
 }
 
 #[test]
@@ -67,17 +63,6 @@ fn retirement_pages_only_legacy_ids_and_never_marks_work_completed() {
     assert_eq!(retire(chain, Some(1), 1), Some(2));
     assert_eq!(retire(chain, Some(2), 1), None);
     assert_eq!(retire(chain, None, 1), None);
-    let error = chain
-        .submit(
-            signed(ADA),
-            PROGRAM,
-            &Op::RetirePromises {
-                after: None,
-                limit: 0,
-            },
-        )
-        .unwrap_err();
-    assert_eq!(error.code, code::INVALID_INPUT);
 }
 
 #[test]
@@ -92,7 +77,6 @@ fn old_promise_ops_and_queries_are_vacant_while_surviving_tags_stay_put() {
         bytes.extend([0; 100]);
         assert!(abi::decode::<Query>(&bytes).is_err());
     }
-    assert_eq!(abi::encode(&Op::Sweep), [38]);
     assert_eq!(abi::encode(&Op::Renew { thread: 0 })[0], 39);
     assert_eq!(abi::encode(&Query::ThreadCard { thread: 0 })[0], 42);
     for tool in ["promise", "promise_keep", "promise_list"] {
@@ -101,7 +85,7 @@ fn old_promise_ops_and_queries_are_vacant_while_surviving_tags_stay_put() {
 }
 
 #[test]
-fn retirement_cancels_indexed_callbacks_but_preserves_bookings() {
+fn retirement_forgets_a_promises_callback_but_preserves_bookings() {
     let world = schemed();
     let chain = &world.chain;
     let thread = world.opened("m1", "ordinary wake", Some(WINDOW));
@@ -143,13 +127,6 @@ fn retirement_cancels_indexed_callbacks_but_preserves_bookings() {
         .state
         .insert(ENTRIES.key(&1u64), abi::encode(&entry));
     assert_eq!(retire(chain, None, 1), None);
-    let scheduler::Reply::Entry(found) = chain
-        .query(scheduler::PROGRAM, &scheduler::Query::Entry { id: entry })
-        .unwrap()
-    else {
-        panic!("scheduler entry reply")
-    };
-    assert!(found.is_none());
     assert!(
         !chain
             .host(PROGRAM)

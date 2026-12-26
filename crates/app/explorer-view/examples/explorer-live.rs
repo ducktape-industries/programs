@@ -17,7 +17,8 @@ fn main() {
         net.seat::<conversations::Conversations>(conversations::PROGRAM);
         let ada = net.person("ada");
         let bob = net.person("bob");
-        net.submit(ada, chat::PROGRAM, &Op::Discuss)?;
+        net.seat::<scheduler::Scheduler>(scheduler::PROGRAM);
+        net.init(chat::PROGRAM, &())?;
         net.submit(
             ada,
             chat::PROGRAM,

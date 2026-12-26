@@ -9,6 +9,7 @@ use crate::paths::{Keeper, Roots, change_path};
 use crate::state::HEAD;
 use crate::{AccountNumber, Op};
 
+#[allow(deprecated)]
 pub(crate) fn needs(op: &Op) -> Vec<Need> {
     match op {
         Op::Commit { changes, .. } | Op::SealedCommit { changes, .. } => commit_needs(changes),
@@ -21,27 +22,22 @@ pub(crate) fn needs(op: &Op) -> Vec<Need> {
             vec![Need::write(path.clone()), Need::write(to.clone())]
         }
         Op::SealPersonalBeside { to, .. } => vec![Need::write(to.clone())],
-        Op::Watch { .. }
-        | Op::DropWatch
+        Op::DropWatch
         | Op::Guard { .. }
         | Op::Unguard { .. }
         | Op::AdoptOwners { .. }
         | Op::Vacate { .. }
-        | Op::HoldHead { .. }
-        | Op::Migrate { .. }
         | Op::SealFolder { .. }
         | Op::RequestFolderKey { .. }
         | Op::DeliverFolderKeys { .. }
         | Op::RotateFolderKey { .. }
         | Op::PublishKeyPackages { .. }
         | Op::CommitFolder { .. }
-        | Op::Sweep { .. }
         | Op::Rejoin { .. }
         | Op::SetFileLimit { .. }
         | Op::OpenLanes
         | Op::SweepRemoved
-        | Op::CarryOn
-        | Op::IndexExtensions { .. } => Vec::new(),
+        | Op::CarryOn => Vec::new(),
     }
 }
 

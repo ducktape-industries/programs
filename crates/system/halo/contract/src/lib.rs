@@ -90,10 +90,7 @@ pub struct Node {
 #[repr(u8)]
 pub enum Op {
     /// Lists `name` at the next free id, enabled and not pinned.
-    Open {
-        name: String,
-        cap: Class,
-    } = 0,
+    Open { name: String, cap: Class } = 0,
     /// Changes the cap and whether the lane is served; the id stays.
     /// A pinned lane refuses `enabled: false` (`invalid_input`).
     Set {
@@ -103,40 +100,25 @@ pub enum Op {
     } = 1,
     /// Unlists `name`; its id is never handed out again. A pinned lane
     /// refuses it (`invalid_input`).
-    Close {
-        name: String,
-    } = 2,
+    Close { name: String } = 2,
     /// Lists the signing key as a node and asks `owner` to claim it; the owner stays
     /// whoever claimed it until a Claim of the account asked.
-    Register {
-        owner: AccountNumber,
-    } = 3,
+    Register { owner: AccountNumber } = 3,
     /// Unlists the signing key with its slots, a page at a time; then the key's account stops acting.
     Leave = 4,
     /// Removes a slot: the node's owner, the node itself, or on a chain-placed node its placers or the vote.
-    Unplace {
-        id: PlacementId,
-    } = 6,
+    Unplace { id: PlacementId } = 6,
     /// The account a node's Register asks binds itself as owner; it or the owner gives the key its account.
-    Claim {
-        node: Vec<u8>,
-    } = 8,
+    Claim { node: Vec<u8> } = 8,
     PlaceOn {
         node: Vec<u8>,
         program: String,
         folder: Option<String>,
     } = 9,
-    /// Retired: placers are named per program by PlacersOf.
-    Placers {
-        policy: Option<u64>,
-    } = 10,
     Terms {
         id: PlacementId,
         terms: Option<Terms>,
     } = 11,
-    Migrate {
-        limit: u32,
-    } = 12,
     Optional {
         program: String,
         grants: Vec<Capability>,
@@ -151,40 +133,27 @@ pub enum Op {
         grants: Vec<Capability>,
     } = 15,
     /// The node's owner turns on or off whether the chain places on the node.
-    Attach {
-        node: Vec<u8>,
-        attached: bool,
-    } = 16,
+    Attach { node: Vec<u8>, attached: bool } = 16,
     /// The vote or the program itself names the policy whose accounts place it, or none.
     PlacersOf {
         program: String,
         policy: Option<u64>,
     } = 17,
     /// Its owner or the vote unlists a node with its slots, a page at a time; its key stops acting.
-    Unlist {
-        node: Vec<u8>,
-    } = 18,
+    Unlist { node: Vec<u8> } = 18,
     /// The validators' vote names the coordinators the network's nodes meet at, the whole list;
     /// the sequence goes up by one.
-    Coordinators {
-        list: Vec<Coordinator>,
-    } = 19,
+    Coordinators { list: Vec<Coordinator> } = 19,
     /// A program names its own op, by its tag, that halo has the scheduler run on it, from halo, in
     /// the next block when a node takes less of its work: it stops running it, loses a grant it ran
     /// with, or its slot's terms change. The op's fields are the node's key and a limit, a u64.
-    Hears {
-        lost: u8,
-    } = 20,
+    Hears { lost: u8 } = 20,
     /// The signing node says why its computer can do none of a grant, the whole list.
-    Lacks {
-        grants: Vec<(Capability, String)>,
-    } = 21,
+    Lacks { grants: Vec<(Capability, String)> } = 21,
     /// The next page of the moves an upgrade starts; halo books each itself. Anyone.
     CarryOn = 22,
     /// Moves the next page of a renamed program's slots to the id it runs under; halo books it.
-    Follow {
-        program: String,
-    } = 23,
+    Follow { program: String } = 23,
     /// The node's owner adds grants to those the node takes and takes some back, the rest as they are.
     ChangeAllowed {
         node: Vec<u8>,
@@ -290,21 +259,6 @@ pub struct Unrunnable {
     pub program: String,
     pub code: BlobId,
     pub why: String,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct Migrated {
-    pub id: PlacementId,
-    pub node: Vec<u8>,
-    pub program: String,
-    pub moved: Moved,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub enum Moved {
-    Same,
-    Recoded { from: BlobId },
-    Unplaced { why: String },
 }
 
 #[derive(
@@ -467,7 +421,6 @@ impl program::Interface for Contract {
     type Reply = Reply;
     const ROLE: Option<&'static str> = Some(::program::abi::role::HALO);
     const RETURNS: &'static [::program::schema::Return] = &[
-        ::program::schema::returns::<Vec<Migrated>>("Migrate"),
         ::program::schema::returns::<Removed>("Leave"),
         ::program::schema::returns::<Removed>("Allow"),
         ::program::schema::returns::<Removed>("Unlist"),
@@ -507,9 +460,9 @@ fn op_variants_only_append() {
             "-",
             "Claim",
             "PlaceOn",
-            "Placers",
+            "-",
             "Terms",
-            "Migrate",
+            "-",
             "Optional",
             "Grants",
             "Allow",

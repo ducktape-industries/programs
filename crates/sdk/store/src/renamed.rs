@@ -3,7 +3,7 @@
 
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use program::schema::Table;
-use program::{Error, ExecCtx, Ownership, Party, ProgramId, QueryCtx, invalid};
+use program::{Error, ExecCtx, Ownership, Party, ProgramId, QueryCtx};
 
 use crate::table::Map;
 
@@ -79,17 +79,6 @@ impl Renamed {
         }
         self.names.put(ctx, &to, &Name::StoredAs(stored.clone()));
         self.names.put(ctx, &stored, &Name::Now(to));
-        Ok(())
-    }
-
-    pub fn migrate() -> Result<(), Error> {
-        Err(invalid(
-            "each rename is followed as it lands: there is nothing to migrate",
-        ))
-    }
-
-    pub fn index(ctx: &ExecCtx) -> Result<(), Error> {
-        ctx.set_return_data(abi::encode(&true));
         Ok(())
     }
 }

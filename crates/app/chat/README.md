@@ -9,7 +9,7 @@ what it does and who may send it.
 ## Conversations
 
 Chat registers its hooks with conversations as it is founded (its init, so a founding founds
-conversations before chat), and again as its code is upgraded (`src/upgrade.rs`; `Discuss`, anyone's, does the same): `Discussable`
+conversations before chat), and again as its code is upgraded (`src/upgrade.rs`): `Discussable`
 answers a room's access (an open room's readers are everyone, a direct room's its two peers;
 a members-only room asks `MayPost` of each sender, and a direct room's answers no for one its peer
 blocks with identity's `Block`, who opens no direct room with them either), `Written` seats a post's author and whom it
@@ -25,7 +25,7 @@ messages chat kept before conversations over to it (`Move`). While chat still ho
 own old rows it answers that room as moving; the room opens as soon as they move, and the search
 index and derived rows chat kept are let go after every room is open, at the stream's end. And `Holds` tells conversations which message ids
 it still holds, so no new post takes one before it moves. While chat holds older history,
-`Discuss` also offers conversations the ownership records of its keys, and conversations takes
+an upgrade also offers conversations the ownership records of its keys, and conversations takes
 each message id's and custom emoji's record as it takes the row, so its owner and policy go
 with it (the emoji in the first pages, since conversations adds none until the stream ends); `Handed` with an empty `through` withdraws the offer.
 
@@ -85,22 +85,11 @@ owner's. Posting there seats the poster (a notice does not). A `Join`, or a `Set
 seats someone new, writes chat's own notice of kind `joined` in the room's timeline, by the one who
 joined and with a paragraph naming who added them when someone else did (`joined_by` reads it
 back). It is placed without the hearing a post takes, so it tells no one and wakes no agent;
-posting, listening, opening a room and the walks below seat without one. `CreateChannel` seats its creator,
+posting, listening and opening a room seat without one. `CreateChannel` seats its creator,
 and `CreateChannelInviting` also each of `invited`. It, `CreateDmChannel` and `CreateForeignDm`
 answer an `OpenedRoom`: the room's id and who sits in it, each by name, so an account number that
 was a guess, or a room opened between the wrong two, shows in the answer. `Query::MemberCounts { channel_ids }` answers
-how many sit in each, in the order asked. `JoinEveryone { limit }` is the one-time move to this
-rule: it seats every user account that holds a key (identity's users; agents join where they
-post or listen, so `@agents` still reaches the agents a room has) in each room open to every poster that
-is neither archived nor direct, each room's owner in its own, and counts every non-direct room's
-seats. In a room whose meta says `listed = involved` (forge's change rooms)
-it seats the owner alone, so it stays listed for whoever takes part in it. Chat keeps where the walk stopped,
-so a run goes on from there, a run a block until the last, then marks itself done.
-`UnjoinRevoked { since, until, limit }` takes back what a JoinEveryone that ran before it held to
-keyed users gave user accounts holding no key (identity's revoked users): each such seat taken in a
-block `since..=until` in an open, unarchived room, the owner's left. Its first run is the validators'
-vote's or chat's name holder's and fixes the blocks; it then walks the rooms from chat's own cursor, a
-run a block, and marks itself done.
+how many sit in each, in the order asked.
 
 ### The room newcomers are seated in
 
@@ -117,7 +106,7 @@ named it is subscribed at identity's address, the subscriptions role hands it ea
 (`Announced`, that role's alone to send), and identity's `user-created` seats that account as its
 own `Join` would, with the same `joined` line and nobody named as having added them. It is a seat
 like any other: whoever leaves is not seated again, nor is anyone whose account was made before
-the room was named (`JoinEveryone` seated those). While the named room is archived or members-only
+the room was named. While the named room is archived or members-only
 nobody is seated, and the name stays.
 
 ## The list a reader's chat shows
@@ -140,8 +129,7 @@ other room.
 `open/<room>` notes each room that is not archived, kept by the one function that writes a room's
 row (`opened.rs`); `RoomsUnder` reads it. The rooms of a network from before either table are noted a
 page of rooms a run, from where the last run stopped, a run a block, and then marked done
-(`open-noted`, `shown-noted`): `NoteOpened { limit }` (anyone) does it for `open/`. An upgrade walks both by
-itself. Until it has, `Rooms`, `Directs` and `RoomsUnder` read every room's row and answer the same.
+(`open-noted`, `shown-noted`): an upgrade walks both by itself. Until it has, `Rooms`, `Directs` and `RoomsUnder` read every room's row and answer the same.
 
 ## Finding a room
 
@@ -218,9 +206,8 @@ is Ungrouped until someone files it, and a direct room (its id `dm-<a>-<b>`, or 
 with a user of another network) for its two seats alone, so it shows in each one's Direct Messages and is never placed in the shared
 tree. A room linked to another network, a pond room among them, is a room for everyone like any
 other. No op removes a room, so chat ends nothing; archiving keeps a room registered.
-`RegisterExisting { list }` (anyone) walks the rooms made before in id order, `list.limit` a
-call, registers each the same way and, on the call that reaches the end, sends `RegistersAll`.
-An upgrade walks it by itself. On a network filling no hierarchy role nothing is sent.
+An upgrade walks the rooms made before in id order, a page a run, registers each the same way and, as it
+reaches the end, sends `RegistersAll`. On a network filling no hierarchy role nothing is sent.
 
 ## Names
 
@@ -391,6 +378,4 @@ the write or refused it. So the sender's network counts the write owed (`Owed` t
 stands here, and hears the refusal when it does not. The line goes on either way.
 
 A write that uses what the version both ends speak lacks, such as a `Mark`, a `Block` or a message
-added since, goes in the version that has it, for the other network to take or refuse. `Op::FromPeer`, by which
-linked rooms wrote to each other before the protocol, keeps tag 34 and its shapes and is always
-refused.
+added since, goes in the version that has it, for the other network to take or refuse.

@@ -51,13 +51,7 @@ pub(super) async fn over(
         },
         body: Vec::new(),
     };
-    let queued = halo_queue::Queue {
-        ask: abi::encode(&ask),
-        delivery,
-        wait: None,
-        unclaimed: None,
-    };
-    let id = halo_queue::queue(ctx, queued, |id| Op::Expire { id }).await?;
+    let id = halo_queue::queue_untimed(ctx, abi::encode(&ask), delivery).await?;
     WORKS.put(ctx, &id, &work);
     assigned(ctx, id, ask, destination).await
 }

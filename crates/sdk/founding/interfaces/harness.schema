@@ -41,17 +41,6 @@
       }
     ],
     [
-      "(Stage, Option<Vec<u8>>)",
-      {
-        "tuple": {
-          "elements": [
-            "Stage",
-            "Option<Vec<u8>>"
-          ]
-        }
-      }
-    ],
-    [
       "(String, BlobId)",
       {
         "tuple": {
@@ -201,18 +190,6 @@
           "elements": [
             "u64",
             "u64"
-          ]
-        }
-      }
-    ],
-    [
-      "(u64, u64, Tally)",
-      {
-        "tuple": {
-          "elements": [
-            "u64",
-            "u64",
-            "Tally"
           ]
         }
       }
@@ -1588,33 +1565,6 @@
       }
     ],
     [
-      "BudgetFacts",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "provider",
-                "Option<String>"
-              ],
-              [
-                "identity",
-                "Option<String>"
-              ],
-              [
-                "previous",
-                "Option<String>"
-              ],
-              [
-                "changed",
-                "Option<u64>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Button",
       {
         "enum": {
@@ -2445,29 +2395,6 @@
     ],
     [
       "Closed",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "thread",
-                "u64"
-              ],
-              [
-                "by",
-                "String"
-              ],
-              [
-                "height",
-                "u64"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Closing",
       {
         "struct": {
           "fields": {
@@ -4948,33 +4875,6 @@
       }
     ],
     [
-      "InChannel",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "channel",
-                "String"
-              ],
-              [
-                "conversation",
-                "u64"
-              ],
-              [
-                "agent",
-                "u64"
-              ],
-              [
-                "tally",
-                "Option<Tally>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "KeptAtWork",
       {
         "struct": {
@@ -4991,29 +4891,6 @@
               [
                 "told",
                 "Option<ToldOfRoom>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "KeptRoute",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "provider",
-                "String"
-              ],
-              [
-                "owner",
-                "u64"
-              ],
-              [
-                "services",
-                "Vec<RouteService>"
               ]
             ]
           }
@@ -6304,34 +6181,9 @@
               "Op__ClaimConversations"
             ],
             [
-              25,
-              "AdoptOwners",
-              "Op__AdoptOwners"
-            ],
-            [
-              31,
-              "AdoptTallies",
-              "Op__AdoptTallies"
-            ],
-            [
-              33,
-              "HoldSealed",
-              "Op__HoldSealed"
-            ],
-            [
-              38,
-              "Sweep",
-              "Op__Sweep"
-            ],
-            [
               39,
               "Renew",
               "Op__Renew"
-            ],
-            [
-              40,
-              "RetirePromises",
-              "Op__RetirePromises"
             ],
             [
               41,
@@ -6344,19 +6196,9 @@
               "Op__ChangeModel"
             ],
             [
-              43,
-              "StoreTranscripts",
-              "Op__StoreTranscripts"
-            ],
-            [
               44,
               "StreamedBatch",
               "Op__StreamedBatch"
-            ],
-            [
-              45,
-              "IndexUsage",
-              "Op__IndexUsage"
             ],
             [
               46,
@@ -6369,11 +6211,6 @@
               "Op__Bind"
             ],
             [
-              49,
-              "FillUsageHours",
-              "Op__FillUsageHours"
-            ],
-            [
               50,
               "OpenExternal",
               "Op__OpenExternal"
@@ -6384,19 +6221,9 @@
               "Op__Record"
             ],
             [
-              52,
-              "FillUsageStats",
-              "Op__FillUsageStats"
-            ],
-            [
               55,
               "ListModels",
               "Op__ListModels"
-            ],
-            [
-              56,
-              "IndexChannels",
-              "Op__IndexChannels"
             ],
             [
               57,
@@ -6414,11 +6241,6 @@
               "Op__Ask"
             ],
             [
-              60,
-              "RetireLight",
-              "Op__RetireLight"
-            ],
-            [
               61,
               "SetExtensions",
               "Op__SetExtensions"
@@ -6427,21 +6249,6 @@
               63,
               "Revise",
               "Op__Revise"
-            ],
-            [
-              64,
-              "Adopt",
-              "Op__Adopt"
-            ],
-            [
-              65,
-              "AdoptContext",
-              "Op__AdoptContext"
-            ],
-            [
-              66,
-              "Restore",
-              "Op__Restore"
             ],
             [
               68,
@@ -6454,34 +6261,9 @@
               "Op__CloseBound"
             ],
             [
-              70,
-              "RetireRoutes",
-              "Op__RetireRoutes"
-            ],
-            [
-              71,
-              "RecodeComputeWatches",
-              "Op__RecodeComputeWatches"
-            ],
-            [
-              72,
-              "MovePictures",
-              "Op__MovePictures"
-            ],
-            [
               74,
               "Covers",
               "Op__Covers"
-            ],
-            [
-              75,
-              "Release",
-              "Op__Release"
-            ],
-            [
-              76,
-              "RetirePromptRevisions",
-              "Op__RetirePromptRevisions"
             ],
             [
               77,
@@ -6489,29 +6271,9 @@
               "Op__BindFor"
             ],
             [
-              78,
-              "SetOwners",
-              "Op__SetOwners"
-            ],
-            [
-              79,
-              "MoveQueued",
-              "Op__MoveQueued"
-            ],
-            [
               81,
               "Hand",
               "Op__Hand"
-            ],
-            [
-              82,
-              "RetireUnanswered",
-              "Op__RetireUnanswered"
-            ],
-            [
-              83,
-              "DrainOwed",
-              "Op__DrainOwed"
             ],
             [
               84,
@@ -6519,39 +6281,14 @@
               "Op__Carried"
             ],
             [
-              85,
-              "Posted",
-              "Op__Posted"
-            ],
-            [
               86,
               "Answered",
               "Op__Answered"
             ],
             [
-              87,
-              "TakeOverTurns",
-              "Op__TakeOverTurns"
-            ],
-            [
-              88,
-              "Register",
-              "Op__Register"
-            ],
-            [
               89,
               "Give",
               "Op__Give"
-            ],
-            [
-              90,
-              "WithdrawResumeNotices",
-              "Op__WithdrawResumeNotices"
-            ],
-            [
-              91,
-              "RespellPlaceKeys",
-              "Op__RespellPlaceKeys"
             ],
             [
               92,
@@ -6562,11 +6299,6 @@
               93,
               "CloseQuiet",
               "Op__CloseQuiet"
-            ],
-            [
-              94,
-              "FillOpenPlaces",
-              "Op__FillOpenPlaces"
             ],
             [
               97,
@@ -6644,82 +6376,6 @@
               "Op__NoteToSelf"
             ]
           ]
-        }
-      }
-    ],
-    [
-      "Op__Adopt",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "agent",
-                "u64"
-              ],
-              [
-                "with",
-                "Vec<String>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__AdoptContext",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "rule",
-                "String"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__AdoptOwners",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "kind",
-                "String"
-              ],
-              [
-                "after",
-                "Option<Vec<u8>>"
-              ],
-              [
-                "limit",
-                "u64"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__AdoptTallies",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "after",
-                "Option<Vec<u8>>"
-              ],
-              [
-                "limit",
-                "u64"
-              ]
-            ]
-          }
         }
       }
     ],
@@ -7077,29 +6733,6 @@
       }
     ],
     [
-      "Op__DrainOwed",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "agent",
-                "u64"
-              ],
-              [
-                "after",
-                "Option<Vec<u8>>"
-              ],
-              [
-                "limit",
-                "u64"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Op__EndReadCustody",
       {
         "struct": {
@@ -7111,51 +6744,6 @@
               ],
               [
                 "to",
-                "u64"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__FillOpenPlaces",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "limit",
-                "u64"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__FillUsageHours",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "limit",
-                "u64"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__FillUsageStats",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "limit",
                 "u64"
               ]
             ]
@@ -7263,44 +6851,6 @@
       }
     ],
     [
-      "Op__HoldSealed",
-      {
-        "struct": {
-          "fields": "empty"
-        }
-      }
-    ],
-    [
-      "Op__IndexChannels",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "limit",
-                "u64"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__IndexUsage",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "limit",
-                "u64"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Op__LetGo",
       {
         "struct": {
@@ -7332,36 +6882,6 @@
               [
                 "provider",
                 "String"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__MovePictures",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "limit",
-                "u64"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__MoveQueued",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "limit",
-                "u64"
               ]
             ]
           }
@@ -7479,37 +6999,6 @@
       }
     ],
     [
-      "Op__Posted",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "Posted"
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__RecodeComputeWatches",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "after",
-                "Option<u64>"
-              ],
-              [
-                "limit",
-                "u64"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Op__Record",
       {
         "struct": {
@@ -7530,41 +7019,6 @@
               [
                 "forming",
                 "Option<Partial>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__Register",
-      {
-        "struct": {
-          "fields": "empty"
-        }
-      }
-    ],
-    [
-      "Op__Release",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "path",
-                "String"
-              ],
-              [
-                "to",
-                "Party"
-              ],
-              [
-                "after",
-                "Option<Vec<u8>>"
-              ],
-              [
-                "limit",
-                "u64"
               ]
             ]
           }
@@ -7602,21 +7056,6 @@
       }
     ],
     [
-      "Op__RespellPlaceKeys",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "limit",
-                "u64"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Op__Rested",
       {
         "struct": {
@@ -7632,25 +7071,6 @@
       }
     ],
     [
-      "Op__Restore",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "path",
-                "String"
-              ],
-              [
-                "snapshot",
-                "BlobId"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Op__Resume",
       {
         "struct": {
@@ -7658,93 +7078,6 @@
             "named_fields": [
               [
                 "thread",
-                "u64"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__RetireLight",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "held",
-                "bool"
-              ],
-              [
-                "after",
-                "Option<Vec<u8>>"
-              ],
-              [
-                "limit",
-                "u64"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__RetirePromises",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "after",
-                "Option<u64>"
-              ],
-              [
-                "limit",
-                "u64"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__RetirePromptRevisions",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "limit",
-                "u64"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__RetireRoutes",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "limit",
-                "u64"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__RetireUnanswered",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "limit",
                 "u64"
               ]
             ]
@@ -7883,21 +7216,6 @@
       }
     ],
     [
-      "Op__SetOwners",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "group",
-                "u64"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Op__SetPrice",
       {
         "struct": {
@@ -7922,25 +7240,6 @@
               [
                 "source",
                 "String"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__StoreTranscripts",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "after",
-                "Option<Vec<u8>>"
-              ],
-              [
-                "limit",
-                "u64"
               ]
             ]
           }
@@ -7986,14 +7285,6 @@
       }
     ],
     [
-      "Op__Sweep",
-      {
-        "struct": {
-          "fields": "empty"
-        }
-      }
-    ],
-    [
       "Op__TakeBack",
       {
         "struct": {
@@ -8009,21 +7300,6 @@
               ],
               [
                 "by",
-                "u64"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__TakeOverTurns",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "limit",
                 "u64"
               ]
             ]
@@ -8100,21 +7376,6 @@
             "named_fields": [
               [
                 "watch",
-                "u64"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__WithdrawResumeNotices",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "limit",
                 "u64"
               ]
             ]
@@ -8293,26 +7554,6 @@
               1,
               "Some",
               "(BlobId, u64)"
-            ]
-          ]
-        }
-      }
-    ],
-    [
-      "Option<(u64, u64, Tally)>",
-      {
-        "enum": {
-          "tag_width": 1,
-          "variants": [
-            [
-              0,
-              "None",
-              "()"
-            ],
-            [
-              1,
-              "Some",
-              "(u64, u64, Tally)"
             ]
           ]
         }
@@ -9743,29 +8984,6 @@
       }
     ],
     [
-      "Pace",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "minute",
-                "u64"
-              ],
-              [
-                "calls",
-                "u64"
-              ],
-              [
-                "before",
-                "u64"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Packed<()>",
       {
         "struct": {
@@ -10178,29 +9396,6 @@
       }
     ],
     [
-      "PageResponse<Activity>",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "height",
-                "u64"
-              ],
-              [
-                "items",
-                "Vec<Activity>"
-              ],
-              [
-                "next",
-                "Option<Vec<u8>>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "PageResponse<ActivityTool>",
       {
         "struct": {
@@ -10523,29 +9718,6 @@
       }
     ],
     [
-      "PageResponse<InChannel>",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "height",
-                "u64"
-              ],
-              [
-                "items",
-                "Vec<InChannel>"
-              ],
-              [
-                "next",
-                "Option<Vec<u8>>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "PageResponse<Mark>",
       {
         "struct": {
@@ -10696,29 +9868,6 @@
               [
                 "items",
                 "Vec<PostDetails>"
-              ],
-              [
-                "next",
-                "Option<Vec<u8>>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "PageResponse<PostFacts>",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "height",
-                "u64"
-              ],
-              [
-                "items",
-                "Vec<PostFacts>"
               ],
               [
                 "next",
@@ -11029,29 +10178,6 @@
       }
     ],
     [
-      "PageResponse<Working>",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "height",
-                "u64"
-              ],
-              [
-                "items",
-                "Vec<Working>"
-              ],
-              [
-                "next",
-                "Option<Vec<u8>>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "PageRows<(u32, Open<Gist>)>",
       {
         "struct": {
@@ -11342,80 +10468,6 @@
               ]
             ]
           }
-        }
-      }
-    ],
-    [
-      "Party",
-      {
-        "enum": {
-          "tag_width": 1,
-          "variants": [
-            [
-              0,
-              "Account",
-              "Party__Account"
-            ],
-            [
-              1,
-              "Program",
-              "Party__Program"
-            ],
-            [
-              3,
-              "Group",
-              "Party__Group"
-            ],
-            [
-              4,
-              "Vote",
-              "Party__Vote"
-            ]
-          ]
-        }
-      }
-    ],
-    [
-      "Party__Account",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "u64"
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Party__Group",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "u64"
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Party__Program",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "String"
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Party__Vote",
-      {
-        "struct": {
-          "fields": "empty"
         }
       }
     ],
@@ -11933,45 +10985,6 @@
       }
     ],
     [
-      "Posted",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "resource",
-                "Resource"
-              ],
-              [
-                "seq",
-                "u64"
-              ],
-              [
-                "message_id",
-                "String"
-              ],
-              [
-                "author",
-                "Principal"
-              ],
-              [
-                "thread",
-                "Option<u64>"
-              ],
-              [
-                "mentions",
-                "Vec<u64>"
-              ],
-              [
-                "notice",
-                "bool"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "PostedWork",
       {
         "struct": {
@@ -12366,29 +11379,9 @@
               "Query__ModelChange"
             ],
             [
-              47,
-              "Activity",
-              "Query__Activity"
-            ],
-            [
-              48,
-              "ActivityTools",
-              "Query__ActivityTools"
-            ],
-            [
-              49,
-              "CurrentWork",
-              "Query__CurrentWork"
-            ],
-            [
               50,
               "PostedWork",
               "Query__PostedWork"
-            ],
-            [
-              51,
-              "PostFacts",
-              "Query__PostFacts"
             ],
             [
               52,
@@ -12446,11 +11439,6 @@
               "Query__ProviderModels"
             ],
             [
-              65,
-              "ChannelTallies",
-              "Query__ChannelTallies"
-            ],
-            [
               66,
               "ThreadPlaces",
               "Query__ThreadPlaces"
@@ -12501,16 +11489,6 @@
               "Query__LinkPreviews"
             ],
             [
-              78,
-              "Working",
-              "Query__Working"
-            ],
-            [
-              79,
-              "WorkingInParts",
-              "Query__WorkingInParts"
-            ],
-            [
               80,
               "Owners",
               "Query__Owners"
@@ -12521,29 +11499,14 @@
               "Query__AgentCard"
             ],
             [
-              82,
-              "WorkingOf",
-              "Query__WorkingOf"
-            ],
-            [
               83,
               "BoundPlaces",
               "Query__BoundPlaces"
             ],
             [
-              84,
-              "WorkingTurns",
-              "Query__WorkingTurns"
-            ],
-            [
               85,
               "Marks",
               "Query__Marks"
-            ],
-            [
-              86,
-              "MarksOf",
-              "Query__MarksOf"
             ],
             [
               87,
@@ -12771,48 +11734,6 @@
               "Query__ToolKinds"
             ]
           ]
-        }
-      }
-    ],
-    [
-      "Query__Activity",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "channel",
-                "String"
-              ],
-              [
-                "page",
-                "PageRequest"
-              ],
-              [
-                "tool_limit",
-                "Option<u64>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Query__ActivityTools",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "conversation",
-                "u64"
-              ],
-              [
-                "page",
-                "PageRequest"
-              ]
-            ]
-          }
         }
       }
     ],
@@ -13218,25 +12139,6 @@
       }
     ],
     [
-      "Query__ChannelTallies",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "channels",
-                "Vec<String>"
-              ],
-              [
-                "page",
-                "PageRequest"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Query__ClaimKey",
       {
         "struct": {
@@ -13347,29 +12249,6 @@
               [
                 "agent",
                 "u64"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Query__CurrentWork",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "channel",
-                "String"
-              ],
-              [
-                "thread",
-                "Option<u64>"
-              ],
-              [
-                "page",
-                "PageRequest"
               ]
             ]
           }
@@ -13735,25 +12614,6 @@
       }
     ],
     [
-      "Query__MarksOf",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "at",
-                "Address"
-              ],
-              [
-                "conversations",
-                "Vec<u64>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Query__MayStart",
       {
         "struct": {
@@ -13919,25 +12779,6 @@
     ],
     [
       "Query__PostDetails",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "messages",
-                "Vec<String>"
-              ],
-              [
-                "page",
-                "PageRequest"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Query__PostFacts",
       {
         "struct": {
           "fields": {
@@ -14760,105 +13601,6 @@
       }
     ],
     [
-      "Query__Working",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "at",
-                "Address"
-              ],
-              [
-                "page",
-                "PageRequest"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Query__WorkingInParts",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "resource",
-                "Resource"
-              ],
-              [
-                "page",
-                "PageRequest"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Query__WorkingOf",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "at",
-                "Address"
-              ],
-              [
-                "conversations",
-                "Vec<u64>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Query__WorkingTurns",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "conversations",
-                "Vec<u64>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Queued",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "channel",
-                "String"
-              ],
-              [
-                "thread",
-                "Option<u64>"
-              ],
-              [
-                "envelope",
-                "Envelope"
-              ],
-              [
-                "held_by",
-                "Option<u64>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Quieting",
       {
         "struct": {
@@ -15296,24 +14038,9 @@
               "Reply__ModelChange"
             ],
             [
-              40,
-              "Activity",
-              "Reply__Activity"
-            ],
-            [
-              41,
-              "ActivityTools",
-              "Reply__ActivityTools"
-            ],
-            [
               42,
               "PostedWork",
               "Reply__PostedWork"
-            ],
-            [
-              43,
-              "PostFacts",
-              "Reply__PostFacts"
             ],
             [
               44,
@@ -15361,11 +14088,6 @@
               "Reply__ProviderModels"
             ],
             [
-              55,
-              "ChannelTallies",
-              "Reply__ChannelTallies"
-            ],
-            [
               56,
               "ThreadPlaces",
               "Reply__ThreadPlaces"
@@ -15406,11 +14128,6 @@
               "Reply__LinkPreviews"
             ],
             [
-              66,
-              "Working",
-              "Reply__Working"
-            ],
-            [
               67,
               "Owners",
               "Reply__Owners"
@@ -15421,29 +14138,14 @@
               "Reply__AgentCard"
             ],
             [
-              69,
-              "WorkingOf",
-              "Reply__WorkingOf"
-            ],
-            [
               70,
               "BoundPlaces",
               "Reply__BoundPlaces"
             ],
             [
-              71,
-              "WorkingTurns",
-              "Reply__WorkingTurns"
-            ],
-            [
               72,
               "Marks",
               "Reply__Marks"
-            ],
-            [
-              73,
-              "MarksOf",
-              "Reply__MarksOf"
             ],
             [
               74,
@@ -15641,30 +14343,6 @@
               "Reply__ToolKinds"
             ]
           ]
-        }
-      }
-    ],
-    [
-      "Reply__Activity",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "PageResponse<Activity>"
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Reply__ActivityTools",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "PageResponse<ActivityTool>"
-            ]
-          }
         }
       }
     ],
@@ -15879,18 +14557,6 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<CarriedOp>"
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Reply__ChannelTallies",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "PageResponse<InChannel>"
             ]
           }
         }
@@ -16185,18 +14851,6 @@
       }
     ],
     [
-      "Reply__MarksOf",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "Vec<Mark>"
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Reply__MayStart",
       {
         "struct": {
@@ -16311,18 +14965,6 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<PostDetails>"
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Reply__PostFacts",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "PageResponse<PostFacts>"
             ]
           }
         }
@@ -16749,42 +15391,6 @@
       }
     ],
     [
-      "Reply__Working",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "PageResponse<Working>"
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Reply__WorkingOf",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "Vec<Working>"
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Reply__WorkingTurns",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "Vec<WorkingTurn>"
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Request",
       {
         "enum": {
@@ -17037,24 +15643,8 @@
                 "u64"
               ],
               [
-                "AdoptOwners",
-                "Option<Vec<u8>>"
-              ],
-              [
-                "AdoptTallies",
-                "Option<Vec<u8>>"
-              ],
-              [
                 "Renew",
                 "u64"
-              ],
-              [
-                "RetirePromises",
-                "Option<u64>"
-              ],
-              [
-                "StoreTranscripts",
-                "Option<Vec<u8>>"
               ],
               [
                 "OpenExternal",
@@ -17073,32 +15663,8 @@
                 "Revised"
               ],
               [
-                "Adopt",
-                "String"
-              ],
-              [
-                "AdoptContext",
-                "String"
-              ],
-              [
-                "Restore",
-                "Revised"
-              ],
-              [
                 "OpenWork",
                 "u64"
-              ],
-              [
-                "RecodeComputeWatches",
-                "Option<u64>"
-              ],
-              [
-                "Release",
-                "Option<Vec<u8>>"
-              ],
-              [
-                "DrainOwed",
-                "Option<Vec<u8>>"
               ],
               [
                 "BookAt",
@@ -17220,25 +15786,6 @@
               [
                 "height",
                 "u64"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "RouteService",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "service",
-                "String"
-              ],
-              [
-                "wire",
-                "Wire"
               ]
             ]
           }
@@ -17975,146 +16522,6 @@
       }
     ],
     [
-      "Stage",
-      {
-        "enum": {
-          "tag_width": 1,
-          "variants": [
-            [
-              0,
-              "Answers",
-              "Stage__Answers"
-            ],
-            [
-              1,
-              "LastAnswered",
-              "Stage__LastAnswered"
-            ],
-            [
-              2,
-              "MessageWaits",
-              "Stage__MessageWaits"
-            ],
-            [
-              3,
-              "Owed",
-              "Stage__Owed"
-            ],
-            [
-              4,
-              "Stalls",
-              "Stage__Stalls"
-            ],
-            [
-              5,
-              "HandedOn",
-              "Stage__HandedOn"
-            ],
-            [
-              6,
-              "Floors",
-              "Stage__Floors"
-            ],
-            [
-              7,
-              "HeldTags",
-              "Stage__HeldTags"
-            ],
-            [
-              8,
-              "Bridged",
-              "Stage__Bridged"
-            ],
-            [
-              9,
-              "Done",
-              "Stage__Done"
-            ]
-          ]
-        }
-      }
-    ],
-    [
-      "Stage__Answers",
-      {
-        "struct": {
-          "fields": "empty"
-        }
-      }
-    ],
-    [
-      "Stage__Bridged",
-      {
-        "struct": {
-          "fields": "empty"
-        }
-      }
-    ],
-    [
-      "Stage__Done",
-      {
-        "struct": {
-          "fields": "empty"
-        }
-      }
-    ],
-    [
-      "Stage__Floors",
-      {
-        "struct": {
-          "fields": "empty"
-        }
-      }
-    ],
-    [
-      "Stage__HandedOn",
-      {
-        "struct": {
-          "fields": "empty"
-        }
-      }
-    ],
-    [
-      "Stage__HeldTags",
-      {
-        "struct": {
-          "fields": "empty"
-        }
-      }
-    ],
-    [
-      "Stage__LastAnswered",
-      {
-        "struct": {
-          "fields": "empty"
-        }
-      }
-    ],
-    [
-      "Stage__MessageWaits",
-      {
-        "struct": {
-          "fields": "empty"
-        }
-      }
-    ],
-    [
-      "Stage__Owed",
-      {
-        "struct": {
-          "fields": "empty"
-        }
-      }
-    ],
-    [
-      "Stage__Stalls",
-      {
-        "struct": {
-          "fields": "empty"
-        }
-      }
-    ],
-    [
       "Standing",
       {
         "enum": {
@@ -18574,14 +16981,6 @@
                 "Conversations"
               ],
               [
-                "provider-route/",
-                "KeptRoute"
-              ],
-              [
-                "preferred-services/",
-                "Vec<RouteService>"
-              ],
-              [
                 "provider-window/",
                 "Window"
               ],
@@ -18727,10 +17126,6 @@
               ],
               [
                 "uploads/",
-                "u64"
-              ],
-              [
-                "relined/next",
                 "u64"
               ],
               [
@@ -18942,14 +17337,6 @@
                 "String"
               ],
               [
-                "budget-facts/",
-                "BudgetFacts"
-              ],
-              [
-                "pace/",
-                "Pace"
-              ],
-              [
                 "count",
                 "u64"
               ],
@@ -19030,10 +17417,6 @@
                 "Pick"
               ],
               [
-                "passed-services/",
-                "Vec<String>"
-              ],
-              [
                 "preferred-account/",
                 "(String, String)"
               ],
@@ -19052,18 +17435,6 @@
               [
                 "final-error/",
                 "FinalError"
-              ],
-              [
-                "unanswered/",
-                "Unanswered"
-              ],
-              [
-                "unanswered-closed/",
-                "Closing"
-              ],
-              [
-                "queued/",
-                "Queued"
               ],
               [
                 "model-kept/",
@@ -19314,24 +17685,12 @@
                 "bool"
               ],
               [
-                "inherited-tally/",
-                "Tally"
-              ],
-              [
-                "inherited-tally-at",
-                "Option<(u64, u64, Tally)>"
-              ],
-              [
                 "open-at-filled",
                 "Vec<u8>"
               ],
               [
                 "open-at-done",
                 "bool"
-              ],
-              [
-                "taken-over",
-                "(Stage, Option<Vec<u8>>)"
               ],
               [
                 "records/",
@@ -19399,22 +17758,6 @@
               ],
               [
                 "asking/",
-                "()"
-              ],
-              [
-                "managed-service/",
-                "()"
-              ],
-              [
-                "shared-service/",
-                "()"
-              ],
-              [
-                "unanswered-held/",
-                "()"
-              ],
-              [
-                "unanswered-unheard/",
                 "()"
               ],
               [
@@ -20886,33 +19229,6 @@
       }
     ],
     [
-      "Unanswered",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "channel",
-                "String"
-              ],
-              [
-                "thread",
-                "Option<u64>"
-              ],
-              [
-                "text",
-                "String"
-              ],
-              [
-                "held_by",
-                "Option<u64>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "UnansweredCall",
       {
         "struct": {
@@ -22140,19 +20456,6 @@
       }
     ],
     [
-      "Vec<Activity>",
-      {
-        "sequence": {
-          "elements": "Activity",
-          "length_range": {
-            "end": 4294967295,
-            "start": 0
-          },
-          "length_width": 4
-        }
-      }
-    ],
-    [
       "Vec<ActivityTool>",
       {
         "sequence": {
@@ -22504,19 +20807,6 @@
       }
     ],
     [
-      "Vec<InChannel>",
-      {
-        "sequence": {
-          "elements": "InChannel",
-          "length_range": {
-            "end": 4294967295,
-            "start": 0
-          },
-          "length_width": 4
-        }
-      }
-    ],
-    [
       "Vec<Mark>",
       {
         "sequence": {
@@ -22803,19 +21093,6 @@
       }
     ],
     [
-      "Vec<PostFacts>",
-      {
-        "sequence": {
-          "elements": "PostFacts",
-          "length_range": {
-            "end": 4294967295,
-            "start": 0
-          },
-          "length_width": 4
-        }
-      }
-    ],
-    [
       "Vec<PostedWork>",
       {
         "sequence": {
@@ -22859,19 +21136,6 @@
       {
         "sequence": {
           "elements": "RefusedCall",
-          "length_range": {
-            "end": 4294967295,
-            "start": 0
-          },
-          "length_width": 4
-        }
-      }
-    ],
-    [
-      "Vec<RouteService>",
-      {
-        "sequence": {
-          "elements": "RouteService",
           "length_range": {
             "end": 4294967295,
             "start": 0
@@ -23249,32 +21513,6 @@
       {
         "sequence": {
           "elements": "WithheldFrame",
-          "length_range": {
-            "end": 4294967295,
-            "start": 0
-          },
-          "length_width": 4
-        }
-      }
-    ],
-    [
-      "Vec<Working>",
-      {
-        "sequence": {
-          "elements": "Working",
-          "length_range": {
-            "end": 4294967295,
-            "start": 0
-          },
-          "length_width": 4
-        }
-      }
-    ],
-    [
-      "Vec<WorkingTurn>",
-      {
-        "sequence": {
-          "elements": "WorkingTurn",
           "length_range": {
             "end": 4294967295,
             "start": 0
@@ -24160,6 +22398,14 @@
               [
                 "accounts of sealed parts let go",
                 "()"
+              ],
+              [
+                "notes of what branches copied let go",
+                "()"
+              ],
+              [
+                "places finished passes stopped at let go",
+                "()"
               ]
             ]
           }
@@ -24541,60 +22787,6 @@
       {
         "struct": {
           "fields": "empty"
-        }
-      }
-    ],
-    [
-      "Working",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "conversation",
-                "u64"
-              ],
-              [
-                "agent",
-                "u64"
-              ],
-              [
-                "place",
-                "Place"
-              ],
-              [
-                "state",
-                "ActivityState"
-              ],
-              [
-                "text",
-                "String"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "WorkingTurn",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "conversation",
-                "u64"
-              ],
-              [
-                "tools",
-                "u64"
-              ],
-              [
-                "latest",
-                "String"
-              ]
-            ]
-          }
         }
       }
     ],

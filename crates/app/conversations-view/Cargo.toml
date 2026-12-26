@@ -75,6 +75,7 @@ ownership = { path = "../../system/ownership" }
 programs = { path = "../../system/programs" }
 store = { path = "../../sdk/store" }
 valset = { path = "../../system/valset" }
+scheduler = { path = "../../system/scheduler" }
 rig = { path = "../../sdk/rig" }
 chat = { path = "../chat" }
 conversations = { path = "../conversations", features = ["document"] }

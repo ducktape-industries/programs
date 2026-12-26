@@ -20,6 +20,15 @@ fn page(after: Option<Vec<u8>>) -> PageRequest {
     PageRequest { after, limit: None }
 }
 
+const BY_HAND: &[&str] = &[
+    "b/",
+    "filing",
+    "heard",
+    "leaving",
+    "reporting",
+    "withdrawing",
+];
+
 pub(crate) const ASKS: &[&str] = &[
     hierarchy_contract::ROLE,
     subscriptions_contract::ROLE,
@@ -42,7 +51,7 @@ pub(crate) const MOVES: &[Move] = &[
     Move::new("in the workspace", |ctx, after| {
         register_a_page(ctx, &page(after))
     }),
-    Move::new("open tasks reported", |ctx, after| {
+    Move::new("open tasks reported, newest first", |ctx, after| {
         let from = moves::cursor(after)?;
         let next = report_a_page(ctx, from, None)?;
         Ok(next.map(|next| abi::encode(&next)))
@@ -64,6 +73,10 @@ pub(crate) const MOVES: &[Move] = &[
         Ok(moves::clear(ctx, &["ks/"], after, 200))
     })
     .out_of(&["ks/"]),
+    Move::new("tasks by number in each status let go", |ctx, after| {
+        Ok(moves::clear(ctx, BY_HAND, after, 200))
+    })
+    .out_of(BY_HAND),
 ];
 
 pub(crate) fn upgraded(ctx: &ExecCtx) -> Result<(), Error> {

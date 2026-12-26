@@ -89,7 +89,7 @@ impl Network {
             (chain.kernel(identity::PROGRAM, abi::kernel::Ask::Identity(register))).unwrap();
         }
         linked(&chain, home, other);
-        (chain.submit(signed(key), chat::PROGRAM, &chat::Op::Discuss)).unwrap();
+        chain.init(chat::PROGRAM, &()).unwrap();
         let network = Network {
             chain: Rc::new(chain),
             carried: Cell::new(0),

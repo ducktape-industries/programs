@@ -7,15 +7,12 @@ use borsh::schema::Definition;
 use super::{ada, head, host, text};
 use crate::*;
 
-const LIVE_OPS: [(&str, i64); 8] = [
+const LIVE_OPS: [(&str, i64); 5] = [
     ("Commit", 1),
-    ("Watch", 4),
     ("Guard", 5),
     ("Unguard", 6),
     ("AdoptOwners", 7),
     ("Vacate", 8),
-    ("HoldHead", 9),
-    ("Migrate", 10),
 ];
 
 const LIVE_CHANGES: [(&str, i64); 6] = [

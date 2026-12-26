@@ -104,12 +104,13 @@ fn a_person_writes_a_task_down_for_an_agent_found_by_name_and_it_opens() {
         has(&cx, &["builder starts on it as soon as it is made."]);
         press(&mut cx, "task-new-create");
         let sent = cx.host().requests::<Sends>();
-        let expected = Op::Create {
+        let expected = Op::Open {
             title: "Book the ferry".into(),
             owner: Some(BUILDER),
             requester: Some(READER),
             now: String::new(),
             links: Vec::new(),
+            brief: String::new(),
         };
         assert_eq!(sent, [expected]);
         assert!(!drafts(&cx));
@@ -165,7 +166,7 @@ fn a_refused_task_comes_back_with_its_title_wherever_the_reader_went() {
     press(&mut cx, "task-new-create");
     let sent = cx.host().requests::<Sends>();
     let titles = sent.iter().map(|op| match op {
-        Op::Create { title, .. } => title.as_str(),
+        Op::Open { title, .. } => title.as_str(),
         other => panic!("a task is made: {other:?}"),
     });
     let titles: Vec<&str> = titles.collect();
@@ -396,7 +397,7 @@ fn an_ask_that_comes_before_the_app_tells_who_reads_is_made_by_them() {
     let theirs = |op: &Op| {
         matches!(
             op,
-            Op::Create {
+            Op::Open {
                 owner: Some(READER),
                 requester: Some(READER),
                 ..

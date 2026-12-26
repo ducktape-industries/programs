@@ -238,17 +238,17 @@ fn a_network_that_seats_no_program_at_the_role_is_told_nothing() {
 }
 
 #[test]
-fn discuss_registers_the_name_hook() {
+fn huddle_registers_the_name_hook_as_its_code_lands() {
     let host = MockHost::default();
-    let signed = MockHost::env(PROGRAM).signed(ADA.to_be_bytes(), Some(ADA));
-    Huddle::execute(&host.exec(signed), Op::Discuss).unwrap();
+    let before = ::program::BlobId::Sha256([0; 32]);
+    Huddle::upgraded(&host.exec(MockHost::env(PROGRAM)), before).unwrap();
     let mut sent = host
         .take_emissions()
         .into_iter()
         .filter(|message| message.target == conversations::PROGRAM);
-    let message = sent.next().expect("Discuss registers with conversations");
+    let message = sent.next().expect("huddle registers with conversations");
     let Ok(conversations::Op::Register { hooks }) = abi::decode(&message.payload) else {
-        panic!("Discuss sends Register");
+        panic!("huddle sends Register");
     };
     assert!(hooks.label.is_some());
     assert!(sent.next().is_none());

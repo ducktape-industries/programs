@@ -4,7 +4,7 @@ use ::program::requires::Requires;
 use std::collections::BTreeMap;
 
 use ::program::crosspond::Entry;
-use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx, code, invalid};
+use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx, invalid};
 
 use crate::delivery::Sent;
 use crate::newcomers::NEWCOMERS_ROOM;
@@ -14,7 +14,7 @@ use crate::ops::{
 };
 use crate::queries::{channel, channels, names};
 use crate::reader::Reader;
-use crate::state::{MEMBERS, SEAT_COUNTS};
+use crate::state::MEMBERS;
 use crate::{Op, Query, Reply};
 
 pub struct Chat;
@@ -40,7 +40,6 @@ impl Program for Chat {
 
     fn init(ctx: &ExecCtx, _params: &[u8]) -> Result<(), Error> {
         crate::discussed::register(ctx)?;
-        crate::opened::noted_from_the_start(ctx);
         crate::whose::has_hand_overs_told(ctx)?;
         moves::land(ctx, crate::upgrade::ASKS, &Op::CarryOn, |ctx| {
             crate::workspace::registers_all(ctx);
@@ -103,10 +102,6 @@ impl Program for Chat {
                 post_policy,
             } => crate::ops::set_post_policy(ctx, &channel_id, post_policy),
             Op::Link { channel_id, peer } => crate::linked::link(ctx, &sender, &channel_id, peer),
-            Op::FromPeer { .. } => Err(Error::new(
-                code::UNSUPPORTED,
-                "FromPeer is taken no more: a linked network writes here in crosspond/messaging",
-            )),
             Op::Delivered {
                 channel_id,
                 message_id,
@@ -145,24 +140,15 @@ impl Program for Chat {
                 meta,
                 invited,
             ),
-            Op::JoinEveryone { limit } => crate::joined::join_everyone(ctx, limit),
-            Op::UnjoinRevoked {
-                since,
-                until,
-                limit,
-            } => crate::unjoined::unjoin_revoked(ctx, since, until, limit),
             Op::CreateForeignDm { counterpart, name } => {
                 open_foreign_dm(ctx, &sender, counterpart, name)
             }
             Op::Told(told) => crate::discussed::written(ctx, told.into()),
             Op::Written(written) => crate::discussed::written(ctx, written),
-            Op::Discuss => crate::discussed::discuss(ctx),
             Op::Handed { through } => crate::held::handed(ctx, through),
             Op::DeleteMessage { channel_id, seq } => crate::ops::moderate(ctx, &channel_id, seq),
             Op::OpenPond { link } => crate::linked::open_pond(ctx, link),
             Op::CarryOn => crate::upgrade::carry_on(ctx),
-            Op::RegisterExisting { list } => crate::workspace::register_existing(ctx, list),
-            Op::NoteOpened { limit } => crate::opened::note_existing(ctx, limit),
             Op::Fetched {
                 link,
                 request: _,
@@ -295,7 +281,7 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
         Query::MemberCounts { channel_ids } => {
             let mut counts = Vec::new();
             for id in &channel_ids {
-                counts.push(SEAT_COUNTS.get(ctx, id)?.unwrap_or(0));
+                counts.push(crate::ops::seat_count(ctx, id)?);
             }
             Reply::MemberCounts(counts)
         }

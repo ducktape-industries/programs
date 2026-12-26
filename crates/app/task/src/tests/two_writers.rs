@@ -264,13 +264,7 @@ fn a_link_unlinked_as_its_kind_is_set_leaves_no_kind_without_a_link() {
         link: PAGE.into(),
         kind: kind.into(),
     };
-    let kinds = |host: &MockHost| {
-        let page = page();
-        match ask(host, Query::LinkKinds { task: 1104, page }) {
-            Reply::LinkKinds(kinds) => kinds.items,
-            other => panic!("{other:?}"),
-        }
-    };
+    let kinds = |host: &MockHost| kinds_of(host, 1104);
     let host = host_numbered_from(1104);
     open(&host, "t").unwrap();
     in_block(&host, 80, ORTHORY, mark("Specification")).unwrap();

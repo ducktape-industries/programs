@@ -1,7 +1,7 @@
 //! The discussion each message is said in and who takes part in it, one fact for every place:
 //! a thread, or the top level of a place that uses no threads. Attribution, `involved` and the
 //! readers of who follows a thread read it from here.
-use ::program::{Error, ExecCtx, QueryCtx, invalid};
+use ::program::{Error, ExecCtx, QueryCtx};
 use store::PageRequest;
 
 use crate::attributed::mentioned;
@@ -111,10 +111,4 @@ pub(crate) fn participants_before(
         .filter(|(_, first)| *first < seq)
         .filter_map(|((_, _, who), _)| who.account())
         .collect())
-}
-
-pub(crate) fn walked() -> Result<(), Error> {
-    Err(invalid(
-        "conversations notes each discussion as its messages land: there is nothing to fill",
-    ))
 }

@@ -158,16 +158,8 @@ pub(crate) fn namespace() -> Query {
     Query::Namespace("ducktape-industries".to_owned())
 }
 
-pub(crate) fn programs_at() -> Query {
-    Query::ProgramsAt { at_height: AT }
-}
-
 pub(crate) fn views_at() -> Query {
     Query::ViewsAt { at_height: AT }
-}
-
-pub(crate) fn hooks_at() -> Query {
-    Query::HooksAt { at_height: AT }
 }
 
 pub(crate) fn renames() -> Query {

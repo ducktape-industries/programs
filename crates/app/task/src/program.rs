@@ -7,18 +7,14 @@ use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
 use abi::BlobId;
 use abi::open::Open;
 
-use crate::attributed::index;
 use crate::brief::{brief, set_brief, write_brief};
-use crate::discussed::{
-    discussable, hearing, label, may_post, register, set_threads, withdraw_post_notices,
-};
-use crate::heard::{announced, hear, subscribe};
+use crate::discussed::{discussable, hearing, label, may_post, register, set_threads};
+use crate::heard::{announced, subscribe};
 use crate::rules::{
-    Opening, assign, await_on, candidates, counts, file_by_status, finished, finished_between,
-    first_number, hand, involved, kinded_links, kinded_links_of, link, link_kinds, link_stamps,
-    links, newest_in_status, newest_steps, note, number_from, numbered, open, participants,
-    participants_of, retitle, river, set_link_kind, set_now, set_status, steps, task, tasks,
-    unlink,
+    Opening, assign, await_on, candidates, counts, finished, finished_between, hand, involved,
+    kinded_links, kinded_links_of, link, link_stamps, newest_in_status, newest_steps, note,
+    numbered, open, participants, participants_of, retitle, river, set_link_kind, set_now,
+    set_status, steps, task, unlink,
 };
 use crate::stages::{reach_named_stage, reach_stage, set_stages, way, write_stages};
 use crate::{Op, PROGRAM, Query, Reply};
@@ -50,8 +46,7 @@ impl Program for Task {
         Tools::of::<Op, Query>()
     }
 
-    fn init(ctx: &ExecCtx, params: &[u8]) -> Result<(), Error> {
-        number_from(ctx, first_number(params)?)?;
+    fn init(ctx: &ExecCtx, _params: &[u8]) -> Result<(), Error> {
         register(ctx);
         crate::state::KEEPERS.founded(ctx);
         moves::land(ctx, crate::upgrade::ASKS, &Op::CarryOn, |ctx| {
@@ -87,8 +82,6 @@ impl Program for Task {
         crate::kept::query_reads(ctx, &query)?;
         let reply = match query {
             Query::Task { task: id } => Reply::Task(task(ctx, id)?),
-            Query::Tasks { status, page } => Reply::Tasks(tasks(ctx, status, &page)?),
-            Query::Links { task, page } => Reply::Links(links(ctx, task, &page)?),
             Query::Steps { task, page } => Reply::Steps(steps(ctx, task, &page)?),
             Query::River { page } => Reply::Tasks(river(ctx, &page)?),
             Query::Candidates { skip, page } => {
@@ -120,7 +113,6 @@ impl Program for Task {
             Query::Brief { task } => Reply::Brief(brief(ctx, task)?),
             Query::LinkStamps { task, page } => Reply::LinkStamps(link_stamps(ctx, task, &page)?),
             Query::Participants { task, page } => Reply::Accounts(participants(ctx, task, &page)?),
-            Query::LinkKinds { task, page } => Reply::LinkKinds(link_kinds(ctx, task, &page)?),
             Query::Hearing { kind, id } => Reply::Hearing(hearing(ctx, &kind, &id)?),
             Query::NewestInStatus { status, page } => {
                 Reply::Tasks(newest_in_status(ctx, status, &page)?)
@@ -174,24 +166,6 @@ impl Program for Task {
 fn run(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
     match op {
         Op::CarryOn => crate::upgrade::carry_on(ctx),
-        Op::Create {
-            title,
-            owner,
-            requester,
-            now,
-            links,
-        } => {
-            let opening = Opening {
-                title,
-                owner,
-                requester,
-                now,
-                links,
-                brief: String::new(),
-                parent: None,
-            };
-            open(ctx, opening).map(|_| ())
-        }
         Op::Open {
             title,
             owner,
@@ -240,21 +214,13 @@ fn run(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
         Op::Note { task, text } => note(ctx, task, text),
         Op::SetBrief { task, brief } => set_brief(ctx, task, brief),
         Op::WriteBrief { task, brief, over } => write_brief(ctx, task, brief, over),
-        Op::Forged(_) | Op::Posted(_) => Err(::program::unauthorized(
-            "task hears linked resources from the subscriptions role (Announced): Forged and Posted are refused",
-        )),
-        Op::Hear { limit } => hear(ctx, limit).map(|_| ()),
-        Op::Index { limit } => index(ctx, limit).map(|_| ()),
-        Op::RegisterExisting { list } => crate::filed::register_existing(ctx, list),
         Op::SetLinkKind { task, link, kind } => set_link_kind(ctx, task, link, kind),
-        Op::FileByStatus { limit } => file_by_status(ctx, limit).map(|_| ()),
         Op::SetThreads { on } => set_threads(ctx, on),
         Op::Hand {
             task,
             owner,
             conversation,
         } => hand(ctx, task, owner, conversation),
-        Op::WithdrawPostNotices { limit } => withdraw_post_notices(ctx, limit).map(|_| ()),
         Op::Kept { rest } => crate::kept::kept(ctx, &rest),
         Op::Await {
             task,

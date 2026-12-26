@@ -259,18 +259,18 @@ watches ownership (`ownership_contract::watch`): each hand-over arrives as `Tran
 reads the record again rather than believe the event, so anyone may send one and none is out of
 date.
 
-A repository made before this index has no row until its next write or the walk `IndexRepos { limit }`
-gives it one. `RepoCards` counts such a repository's refs and changes as it answers; `RepoCount` and
+A repository made before this index has no row until its next write or the walk an
+upgrade starts gives it one. `RepoCards` counts such a repository's refs and changes as it answers; `RepoCount` and
 `OwnedRepos` are refused `wrong_state` until the walk is done, since a part of them would read as
 the whole. forge's `init` does the walk on a new network, and an upgrade does it on one that ran an
 earlier build.
 
 An owner forge keeps is current only if it was read while ownership was telling forge of hand-overs,
-and forge's upgrade or `IndexRepos` is what has it begin. So the one that has it begin starts the walk
-over from the first repository, even one that was done, and the walk reads the owner again of every
-repository that has a row already. That covers a row made by a write between forge's upgrade and its
-first `IndexRepos`, and a network that binds the ownership role after forge ran: there `IndexRepos` is
-sent until it is done, or the next upgrade does it.
+and forge's upgrade is what has it begin. So an upgrade that has it begin starts the walk over from the
+first repository, even one that was done, and the walk reads the owner again of every repository
+that has a row already. That covers a row made by a write between forge's upgrade and its walk's first run,
+and a network that binds the ownership role after forge ran: there the walk starts over as forge's
+next code lands.
 
 ## Blobs, diffs, and mergeability
 
@@ -412,8 +412,6 @@ not independent object-retention roots; a surviving change is what needs its OID
 | `DeleteBranch { repo: r, branch: b"refs/heads/old".to_vec(), expected: a }` | deletes an unprotected branch at `a` that no open change names; one deleted already changes nothing; empty output |
 | `Prune { repo: r, prefix: b"refs/heads/".to_vec(), after: None, limit: 128 }` | deletes a page of branches whose work landed (the head reaches them, or a merged change landed that exact head) that are unprotected and no open change's source or target, and sends the next page; the next page's cursor or null |
 | `Retarget { repo: r, from: b"refs/heads/dev".to_vec(), into: b"refs/heads/main".to_vec(), after: None, limit: 128 }` | a page of open changes into `dev` target `main` and the next page is sent; the next page's cursor or null |
-| `TellReviews { after: None, limit: 128 }` | a page of open changes with reviewers told to the notifications role where it holds other askers than the change, and the next page is sent; the next page's cursor or null |
-| `IndexRepos { limit: 128 }` | the next repositories from before the listings' index get their rows ("What the listings read"), and ownership tells forge of each hand-over from then on; whether the walk is done |
 | `Transferred { event }` | what ownership sends when an item of forge's is handed over: a repository is listed under the owner its record names now; empty output |
 | `SetFileLimit { bytes: Some(10485760) }` | the validators' vote or an account holding forge's name limits each new file in git, in every repository (`None`: lifts the limit); empty output |
 | `Protect { repo: r, branch: b"refs/heads/dev".to_vec(), protected: true }` | adds (`false`: removes) a protected branch; empty output |
@@ -813,8 +811,7 @@ The steps of `Unreached { step }`, each from a node the validators' vote placed 
 
 - `Open` starts a collection at this height (`open.at`) with the gone count it covers
   (`open.gone`); refused `wrong_state` while one is open or when no ref went since the last one
-  closed. It removes what the collection forge once ran in its own blocks left: the items
-  `collection`, `collect-again` and `collect-swept`.
+  closed.
 - `Let { base, read, oids, unstaged }` takes each of `oids` forge holds out of `OBJECTS` and,
   for a loose git object, releases forge's hold with `blob_release`, counted with its bytes;
   each stage of `unstaged` that lapsed is dropped. An object's `LINKS` and `MADE_FROM` rows go with it. At most
@@ -834,8 +831,7 @@ pages every commit forge holds in oid order, the loose ones from `OBJECTS` or, w
 the packed ones from `PLACES`, each with its parents, author, author time and summary line:
 `limit` objects a page, at most `Bounds.push_walk` and fewer where they are past what one question
 reads, skipping what is not a commit, resumed after the raw key `next` names. Its cursor is a key, not a listing, so forge's writes do not restart
-a long paging. `Collection { list, from, limit }` is
-retired with the collection forge ran in its own blocks: it always answers null. A push or merge
+a long paging. A push or merge
 onto an object let go of brings its objects again.
 
 ### Archiving a repository
@@ -872,7 +868,7 @@ kept, and an op sent with it is refused.
 A change's conversation is the resource `<forge>/change/<repo>:<n>` in conversations
 (`change_conversation`, read back by `change_named`); `Conversation { repo, n }` answers it, null
 where there is no such change. forge registers its changes with conversations with `Register`
-(its `init`, and `Discuss`, anyone's, which a network founded before it sends once), naming three
+(in its `init`, and again as its code is upgraded), naming three
 hooks: `Link { tail }` answers the change a change link names (Link previews), `Discussable { kind, id }` answers anyone reading and posting for a change that exists,
 null otherwise, and `Label { kind, id }` its title `<repo> #<n>: <title>` and path
 `[<repo>, change, <n>]`, read live, so a new title needs no step of its own. A change's
@@ -926,9 +922,8 @@ forge's write; the next event compares again with what the role holds, so a refu
 role that moved to another program, is told again by it. A repository in an account's space has
 a `/` in its name, which no object's id may hold, so forge reports no review asked there: the
 notice in the change's conversation tells it. On a network that seats no program at the
-role forge reports nothing. A change opened before forge reported is told by `TellReviews`, which
-walks every open change with reviewers a page a block, and an upgrade walks it by itself
-(`src/upgrade.rs`), once the program at the role has landed where both come together.
+role forge reports nothing. A change opened before forge reported is told by the walk
+an upgrade starts (`src/upgrade.rs`) over every open change with reviewers, a page a block, once the program at the role has landed where both come together.
 
 ### Announced
 
@@ -965,15 +960,11 @@ over; and null at a path forge announces nothing at, such as `<repo>/<n>`:
 | `dispatched` | `Dispatched` | no | no |
 | `checked` | `Status`, once it passed, failed, errored or was superseded | yes | when it failed or errored, unless its commit is a squash behind its merge line's front |
 
-`Watch { deliver }` (a program only: `sending_program`) with a non-empty `deliver` is refused. A
-watch a program kept from before is told each event as it always was (`deliver ++ borsh(Watched)`)
-until that program drops it, as it does with `DropWatch` once it is subscribed: no walk of an
-upgrade drops one, since the program may be updated later than forge. A forge that tells watches alone
-has no `DropWatch`, so a program that sends it is updated after forge and never stops the only telling
-there is; an empty `deliver` drops one too, for programs built before. `Unwatch {
-program }` (anyone's) drops the watch of a program the programs role says no longer runs, and is
-refused while it runs. A program's rename moves the watch it kept to its new id, and `Migrate` is
-refused: a rename leaves nothing to migrate.
+A watch a program kept from before is told each event as it always was (`deliver ++ borsh(Watched)`)
+until that program drops it with `DropWatch`, once it is subscribed: no walk of an upgrade drops one,
+since the program may be updated later than forge. A forge that tells watches alone has no `DropWatch`,
+so a program that sends it is updated after forge and never stops the only telling there is. A program's
+rename moves the watch it kept to its new id.
 
 | `Watched` | when |
 |---|---|
@@ -1217,9 +1208,6 @@ raises it too, so forge neither tells that case apart nor refuses it by name.
   client's to build and publish; a squash is forge's own (`SquashMerge`).
 - Keep pending drafts, viewed-file checks, unread heights/reply sequences and
   last-reviewed filtering in view state. Do not silently retarget draft anchors.
-- Deploy the matching chat adapter: it exposes `MessageById` and `ThreadAttention`
-  and answers attention by account. Screenshots and live app walks are outside
-  this program task.
 
 See [the fixture manifest](fixtures/FIXTURES.md) for the program's real
 response bytes and the regeneration command.
@@ -1260,7 +1248,7 @@ link_standings contract (`store::standings`): merged or closed, or open and wait
 moves next: its checks while it is in its merge line, else the first of its reviewers it still asks for
 a review (the ones `ReviewRequests` lists it for), else its author. `Link { tail }` is the hook by which
 conversations learns the change a change link names, so harness finds the conversations bound to it
-from a link (`StandingAt`). A network running before forge had the hook registers it with `Discuss`.
+from a link (`StandingAt`).
 
 `LinkPreview { path, lines }` returns `LinkPreview(Option<program::preview::Preview>)`: what a
 reader shows of one link to this program when it previews it. A code link

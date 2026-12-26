@@ -474,10 +474,6 @@ pub enum Op {
     Seen { page: PageId, seq: u64 } = 3,
     #[tool_op(ends = at_once, description = "Remove a page, and that page alone (the pages the workspace files under it stay): it leaves placed and behind, page answers null for it, edits and freezes on it are refused, and conversations takes no new comment on it. Nothing is erased: what was written stays readable in the chain's history, and its blocks and comments still read, by whoever could read the page as it was removed: one in a Personal Workspace, its owner alone. A shared page only its maker may remove; a home page only its account. One they removed already stays removed.", example = crate::examples::remove_page)]
     RemovePage { page: PageId } = 7,
-    #[tool_op(ends = at_once, description = "Index the runs kept before each block kept its own history: a walk over every page's runs, list.limit runs a call (20 when null), each run's blocks noted in block_runs and its author in authors, a block an edit has noted since left as that edit wrote it. Answers the cursor to pass as list.after for the next call, null once every run is indexed. Anyone: it writes only what the runs already say.", returns = Option<Vec<u8>>, example = crate::examples::index_history)]
-    IndexHistory { list: PageRequest } = 8,
-    #[tool_op(ends = at_once, description = "Tell conversations, as pages, the hooks it asks pages by about its pages, and the program filling the hierarchy role its keep hooks (alone, kept), and, while pages still holds comment notes from before conversations, offer conversations the records of the keys it takes with them (ownership Offer). Anyone may.", example = crate::examples::discuss)]
-    Discuss = 13,
     #[tool_op(ends = at_once, description = "From conversations: it took over the page of pages' comment notes that through names, so pages lets that page go, has conversations follow each page for whom its discussions told, and retells each page whose notes all moved; an empty through says it took everything, and pages withdraws its offer of records.", example = crate::examples::handed)]
     Handed { through: Vec<u8> } = 14,
     #[tool_op(ends = at_once, description = "Write markdown into a page as new blocks under parent (null: the top level), after its child after (null: first), in one edit that lands whole or not at all: headings, lists (a sub-list one level under the item it is indented under), to-dos (- [x] lands checked), quotes, callouts (> [!NOTE]), <details> toggles, fenced code, tables, images, dividers and raw HTML, with **strong**, *emphasis*, `code`, ~~strikethrough~~, [title](url) links, bare https:// and duck:// links and <@N> mentions (shown by the account's identity name) as marks over their words. A leading # heading is a heading block; the page's title stays its own. pages picks the new blocks' ids above every block id the page holds or has removed, and answers them in document order. tag is given back on the page's feed. Anyone who may edit the page.", returns = Vec<u64>, example = crate::examples::write_markdown)]
@@ -488,16 +484,8 @@ pub enum Op {
         tag: u64,
         text: String,
     } = 15,
-    #[tool_op(ends = at_once, description = "Index the words of the pages made before pages kept a word index: a walk over every page's blocks in page and block order, list.limit blocks a call (20 when null), each block's words written as its text stands now, so an edit landing between calls or a walk run twice leaves the index as the edits would have. Answers the cursor to pass as list.after for the next call, null once every block is indexed. Anyone: it writes only what the blocks already say.", returns = Option<Vec<u8>>, example = crate::examples::index_words)]
-    IndexWords { list: PageRequest } = 16,
-    #[tool_op(ends = at_once, description = "Register with the program filling the hierarchy role the pages made before pages registered each page it makes: a walk over every page in id order, list.limit pages a call (20 when null), each live page registered for everyone, under the parent an earlier build kept for it here where it is filed nowhere, and that parent let go in the same call, so a page taken out since is not put back; the call that reaches the end also says pages registers every page of its own, so the workspace may end the entries of pages removed before. Answers the cursor to pass as list.after for the next call, null once every page is walked. Anyone: it says only what pages already holds.", returns = Option<Vec<u8>>, example = crate::examples::register_existing)]
-    RegisterExisting { list: PageRequest } = 18,
     #[tool_op(ends = at_once, description = "From the program filling the hierarchy role alone: a page, by the rest of its address, went into or came out of a Personal Workspace, so pages tells conversations again who reads it.", example = crate::examples::kept)]
     Kept { rest: String } = 19,
-    #[tool_op(ends = at_once, description = "Index who has written each page, for the edits a build that kept no writers made: every edit before pages kept its writers, and any a network makes while it runs such a build again. A pass goes over every page in id order from where pages' own last call stopped, up to limit rows a call (each page and each run read counts one): a page whose writers are whole through its latest edit is passed over, and any other has the author of every run of it put among its writers (every edit is in a run of its author's and no run is ever removed) and is whole through its latest edit once they are all read with no edit landing between. Returns true once a whole pass has found every page whole already, so the pass that writes is followed by one more; a call after that starts a new pass. Where the pass stands is pages' alone, so no caller can mark a page whole early. Anyone: it writes only what the authors already say.", returns = bool, example = crate::examples::index_writers)]
-    IndexWriters { limit: u32 } = 20,
-    #[tool_op(ends = at_once, description = "Tell conversations again who reads each page a Personal Workspace keeps, for a network that ran a pages build knowing no Personal Workspace after pages were kept: conversations keeps the access it read when a discussion opened, so a kept page's discussion first opened under such a build stays open to anyone until pages retells it. A walk over every page in id order, list.limit pages a call (20 when null), each page the program filling the hierarchy role keeps retold. Answers the cursor to pass as list.after for the next call, null once every page is walked. Anyone: it only has conversations read again what pages answers.", returns = Option<Vec<u8>>, example = crate::examples::retell_kept)]
-    RetellKept { list: PageRequest } = 21,
     #[tool_op(ends = at_once, description = "Open the live room in which the people reading a page now say which block they are on (presence names it), for the accounts that read the page: each of an account's views publishes one stream track, at/<its account's number>/<a name of the view's own>, and hears every other account's. An object there is the whole place: a u32 length and then, in borsh, the block's id (u64) and whether the caret stands in its words (bool), so they are writing there and not reading; the newest one says where that person is, a track that ends that the view is gone, and bytes past those are a later build's to read. A view says its place again whenever it is told that who listens changed. Nothing said there touches the chain. Whoever opens the room first sends this once and the page keeps it, through a removal or a filing in a Personal Workspace, which end it. Refused for a page that is removed or kept in a Personal Workspace, which shows nobody. Anyone who reads the page.", example = crate::examples::prepare_live)]
     PrepareLive { page: PageId } = 22,
     #[tool_op(ends = at_once, description = "Say whether the others on a page may see which block of it you are on, on every page and from each of your devices; they may until you say otherwise. It hides you from them and nothing from you. It speaks for its sender alone, and an agent, which nobody sees on a page, is refused: what a person wants for themselves is an op to ask that person to sign. Any person, for themselves.", example = crate::examples::show_place)]
@@ -658,7 +646,7 @@ pub enum Query {
         list: PageRequest,
     } = 32,
     #[ask(Reply::Alone(bool))]
-    #[tool_query(description = "Whether a page, by the rest of its address, is one account's alone: that account made it and it alone has written it (its Home page, or a shared page no one else has edited; false while it has an edit a build keeping no writers made that IndexWriters has not read). What the program filling the hierarchy role asks before the page goes into that account's Personal Workspace; false for a page kept there already to any reader but its keeper, that program and the chain.", example = crate::examples::alone)]
+    #[tool_query(description = "Whether a page, by the rest of its address, is one account's alone: that account made it and it alone has written it (its Home page, or a shared page no one else has edited; false while it has an edit a build keeping no writers made that the walk an upgrade starts has not read). What the program filling the hierarchy role asks before the page goes into that account's Personal Workspace; false for a page kept there already to any reader but its keeper, that program and the chain.", example = crate::examples::alone)]
     Alone {
         rest: String,
         account: AccountNumber,
@@ -749,20 +737,20 @@ fn op_variants_only_append() {
             "-",
             "-",
             "RemovePage",
-            "IndexHistory",
             "-",
             "-",
             "-",
             "-",
-            "Discuss",
+            "-",
+            "-",
             "Handed",
             "WriteMarkdown",
-            "IndexWords",
             "-",
-            "RegisterExisting",
+            "-",
+            "-",
             "Kept",
-            "IndexWriters",
-            "RetellKept",
+            "-",
+            "-",
             "PrepareLive",
             "ShowPlace",
             "CarryOn",

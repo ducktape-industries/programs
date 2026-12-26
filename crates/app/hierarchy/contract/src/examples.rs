@@ -115,13 +115,6 @@ pub(crate) fn holds() -> Query {
     }
 }
 
-pub(crate) fn arrivals() -> Query {
-    Query::Arrivals {
-        after: 40,
-        limit: Some(20),
-    }
-}
-
 pub(crate) fn trails() -> Query {
     Query::Trails {
         addresses: vec![

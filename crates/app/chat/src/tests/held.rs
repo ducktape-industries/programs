@@ -1,12 +1,13 @@
 //! chat hands the message history it kept before conversations over: conversations takes it a
 //! page at a time, the room takes no posts until its head lands, and nothing old is left.
-use ::program::{MockChain, Origin};
+use ::program::{BlobId, MockChain, Origin};
 use conversations::{Address, Notices, Resource};
 
 use super::BO;
 use crate::held::seed;
 use crate::{Op, PostPolicy, Principal, Query, Reply};
 
+const AN_OLDER_BUILD: BlobId = BlobId::Sha256([1; 32]);
 const KEYS: [(&[u8], u64); 2] = [(b"ada", 1), (b"bo", 2)];
 
 fn signed(key: &[u8]) -> Origin {
@@ -18,6 +19,7 @@ fn chain() -> MockChain {
     identity_contract::mock::answer_identity(&chain);
     chain.seat::<crate::Chat>(crate::PROGRAM);
     chain.seat::<conversations::Conversations>(conversations::PROGRAM);
+    chain.seat::<scheduler::Scheduler>(scheduler::PROGRAM);
     chain.seat::<access::Access>("access");
     chain.seat::<ownership::Ownership>(ownership::PROGRAM);
     chain.register("access", 907);
@@ -26,9 +28,7 @@ fn chain() -> MockChain {
     for (key, account) in KEYS {
         chain.hold(key, account);
     }
-    chain
-        .submit(signed(b"ada"), crate::PROGRAM, &Op::Discuss)
-        .unwrap();
+    chain.init(crate::PROGRAM, &()).unwrap();
     chain
 }
 
@@ -94,7 +94,7 @@ fn record(chain: &MockChain, program: &str, key: &[u8]) -> Option<ownership::Rec
     }
 }
 
-fn picture(chain: &MockChain) -> ::program::BlobId {
+fn picture(chain: &MockChain) -> BlobId {
     chain
         .host(conversations::PROGRAM)
         .exec(chain.env(conversations::PROGRAM))
@@ -230,9 +230,7 @@ fn each_message_id_and_emoji_moves_with_its_owners_record() {
     owned_by(&chain, emoji.clone(), 2, "chat.emoji");
     let kept = [&message, &emoji].map(|key| record(&chain, crate::PROGRAM, key));
     assert!(kept.iter().all(Option::is_some), "bo owns both: {kept:?}");
-    chain
-        .submit(signed(b"ada"), crate::PROGRAM, &Op::Discuss)
-        .unwrap();
+    chain.upgrade(crate::PROGRAM, AN_OLDER_BUILD).unwrap();
     let goose = conversations::Op::AddEmoji {
         name: "goose".into(),
         image: picture(&chain),
@@ -342,12 +340,9 @@ fn a_move_of_one_row_a_page_hands_every_room_whole_and_lets_its_mark_go() {
 
 #[test]
 fn an_upgrade_hands_the_history_over_and_ends_the_stream() {
-    let mut chain = chain();
-    chain.seat::<scheduler::Scheduler>(scheduler::PROGRAM);
+    let chain = chain();
     seeded(&chain);
-    chain
-        .submit(signed(b"ada"), crate::PROGRAM, &Op::Discuss)
-        .unwrap();
+    chain.upgrade(crate::PROGRAM, AN_OLDER_BUILD).unwrap();
     for _ in 0..12 {
         chain
             .submit(signed(b"bo"), crate::PROGRAM, &Op::CarryOn)

@@ -846,8 +846,14 @@ fn move_pictures_moves_a_bounded_page_of_the_rows_kept_before_a_picture_named_it
         CALL_FILE_PICTURES.put(&ctx, &call, &vec![kept("c.png")]);
         CALL_PICTURES.put(&ctx, &call, &vec![named("d.png")]);
     }
-    let moved = Op::MovePictures { limit: 2 };
-    chain.submit(signed(ADA), PROGRAM, &moved).unwrap();
+    let moved = |after| {
+        let ctx = chain.host(&harness()).exec(chain.env(harness()));
+        crate::moved_pictures::moved_page(&ctx, after, 2)
+            .unwrap()
+            .next
+    };
+    let next = moved(None);
+    assert!(next.is_some());
     let ctx = chain.host(&harness()).query(chain.env(harness()));
     assert_eq!(
         PICTURES.get(&ctx, &(1, 4)).unwrap(),
@@ -861,13 +867,11 @@ fn move_pictures_moves_a_bounded_page_of_the_rows_kept_before_a_picture_named_it
         CALL_FILE_PICTURES.get(&ctx, &call).unwrap().is_some(),
         "two rows a call of two"
     );
-    chain.submit(signed(ADA), PROGRAM, &moved).unwrap();
+    assert!(moved(next).is_none());
     let ctx = chain.host(&harness()).query(chain.env(harness()));
     assert_eq!(
         CALL_PICTURES.get(&ctx, &call).unwrap(),
         Some(vec![named("c.png"), named("d.png")]),
         "a row kept before moves ahead of what the call added since"
     );
-    let done = chain.submit(signed(ADA), PROGRAM, &moved).unwrap_err();
-    assert_eq!(done.code, code::NOT_FOUND);
 }

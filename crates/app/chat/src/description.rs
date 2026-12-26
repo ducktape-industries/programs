@@ -5,9 +5,7 @@ use std::collections::BTreeMap;
 
 use describe::{Description, Field, Value, field};
 
-use conversations_contract::{notice_text, plain_text};
-
-use crate::{Op, PeerMessage, PeerWrite, PostPolicy, Principal, dm_peers, is_direct};
+use crate::{Op, PostPolicy, Principal, dm_peers, is_direct};
 
 pub fn describe(op: &Op) -> Description {
     let (title, channel, fields) = match op {
@@ -139,18 +137,6 @@ pub fn describe(op: &Op) -> Description {
                 fields: vec![field("kind", Value::text(kind))],
             };
         }
-        Op::JoinEveryone { .. } => {
-            return Description {
-                title: "Join every account to the rooms open to every poster".to_owned(),
-                fields: vec![],
-            };
-        }
-        Op::UnjoinRevoked { .. } => {
-            return Description {
-                title: "Take back the seats JoinEveryone gave accounts that hold no key".to_owned(),
-                fields: vec![],
-            };
-        }
         Op::SetPostPolicy {
             channel_id,
             post_policy,
@@ -170,10 +156,6 @@ pub fn describe(op: &Op) -> Description {
             ),
             None => ("Unlink channel", channel_id, vec![]),
         },
-        Op::FromPeer { channel_id, write } => {
-            let (title, fields) = from_peer(write);
-            (title, channel_id, fields)
-        }
         Op::Delivered {
             channel_id,
             message_id,
@@ -221,18 +203,6 @@ pub fn describe(op: &Op) -> Description {
         Op::CarryOn => {
             return Description {
                 title: "Move chat's older rows on by a page".into(),
-                fields: Vec::new(),
-            };
-        }
-        Op::RegisterExisting { .. } => {
-            return Description {
-                title: "Register the rooms made before with the workspace".into(),
-                fields: Vec::new(),
-            };
-        }
-        Op::NoteOpened { .. } => {
-            return Description {
-                title: "Note which rooms are not archived".into(),
                 fields: Vec::new(),
             };
         }
@@ -320,12 +290,6 @@ pub fn describe(op: &Op) -> Description {
             channel_id,
             vec![],
         ),
-        Op::Discuss => {
-            return Description {
-                title: "Tell conversations how to ask chat about its rooms".into(),
-                fields: vec![],
-            };
-        }
         Op::Handed { .. } => {
             return Description {
                 title: "Let go of history conversations took over".into(),
@@ -391,60 +355,5 @@ fn principal_description(principal: &Principal) -> Value {
     match principal {
         Principal::Account(number) => Value::Account(*number),
         Principal::Root => Value::text("system"),
-    }
-}
-
-fn named(message: &PeerMessage) -> Field {
-    let named = match message {
-        PeerMessage::Here(id) => format!("{id}, here"),
-        PeerMessage::There(id) => format!("{id}, there"),
-    };
-    field("message", Value::text(named))
-}
-
-fn from_peer(write: &PeerWrite) -> (&'static str, Vec<Field>) {
-    match write {
-        PeerWrite::Post {
-            message_id, blocks, ..
-        } => (
-            "Post from a linked channel",
-            vec![
-                field("text", Value::Text(plain_text(blocks))),
-                field("message", Value::text(message_id)),
-            ],
-        ),
-        PeerWrite::Notify {
-            message_id, notice, ..
-        } => (
-            "Notice from a linked channel",
-            vec![
-                field("text", Value::Text(notice_text(notice))),
-                field("message", Value::text(message_id)),
-            ],
-        ),
-        PeerWrite::Edit {
-            message, blocks, ..
-        } => (
-            "Edit from a linked channel",
-            vec![
-                named(message),
-                field("text", Value::Text(plain_text(blocks))),
-            ],
-        ),
-        PeerWrite::Delete { message } => ("Delete from a linked channel", vec![named(message)]),
-        PeerWrite::React { message, emoji, on } => (
-            match on {
-                true => "Reaction from a linked channel",
-                false => "Reaction taken back from a linked channel",
-            },
-            vec![named(message), field("emoji", Value::text(emoji))],
-        ),
-        PeerWrite::Seats { seated, risen, .. } => (
-            "Seats from a linked channel",
-            vec![
-                field("seated", Value::count(seated.len() as u64)),
-                field("risen", Value::count(risen.len() as u64)),
-            ],
-        ),
     }
 }

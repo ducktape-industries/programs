@@ -47,7 +47,8 @@ fn network() -> Network {
     let net = Network::new();
     net.seat::<chat::Chat>(chat::PROGRAM);
     net.seat::<conversations::Conversations>(conversations::PROGRAM);
-    net.submit(net.me(), chat::PROGRAM, &Op::Discuss).unwrap();
+    net.seat::<scheduler::Scheduler>(scheduler::PROGRAM);
+    net.init(chat::PROGRAM, &()).unwrap();
     net.seat::<files::Files>(files::PROGRAM);
     net.host(files::PROGRAM).borrow_mut().verifier = Some(Box::new(|_, _, _, _, _| true));
     net.seat::<ownership::Ownership>(ownership::PROGRAM);

@@ -82,7 +82,7 @@ fn is_bos_alone<O: BorshSerialize>(chain: &MockChain, program: &str, op: &O) {
 fn a_room_handed_over_is_its_new_owners_to_change() {
     let chain = founded();
     let run = |key, op: &chat::Op| chain.submit(signed(key), chat::PROGRAM, op).unwrap();
-    run(ADA, &chat::Op::Discuss);
+    chain.init(chat::PROGRAM, &()).unwrap();
     let general = || "general".to_owned();
     run(
         ADA,

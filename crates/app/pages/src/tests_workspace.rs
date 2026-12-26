@@ -129,8 +129,7 @@ fn walk(host: &MockHost, after: Option<Vec<u8>>) -> Option<Vec<u8>> {
         after,
         limit: Some(2),
     };
-    send(host, Op::RegisterExisting { list }).unwrap();
-    abi::decode(&host.borrow().output).unwrap()
+    crate::workspace::register_existing_page(&host.exec(env()), list).unwrap()
 }
 
 #[test]

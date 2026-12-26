@@ -70,7 +70,7 @@ pub const REPOS_WITH_MERGED_SOURCES_INDEXED: Set<String> = Set::new("merged-sour
 // Each repository's protected branches besides its head, which always is: no rebase moves
 // one, no `DeleteBranch` deletes one, and where statuses are required no push moves one.
 pub const PROTECTED: Set<(String, Vec<u8>)> = Set::new("b/");
-// The programs that watch forge, each with the prefix it hears events under.
+// Each program whose watch is kept from before subscriptions, and the prefix it hears events under.
 pub const WATCHERS: Map<ProgramId, Vec<u8>> = Map::new("w/");
 // Each commit that headed a change, its squash in a merge line or its merge: by repository, commit
 // and change, so a check on it is announced as related to the change.

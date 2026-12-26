@@ -1,7 +1,6 @@
 //! The `harness` program: agents that consensus runs. An agent is a program account whose script
 //! calls harness and names its configuration in files (`config.rs`); what it hears reaches harness
 //! through `attribution`, its model through the egress role (`wire/`, the account by `routes.rs`).
-mod adopt;
 mod agents;
 mod answering;
 mod askable;
@@ -262,22 +261,6 @@ pub fn describe(op: &Op) -> describe::Description {
             format!("Claim who starts agent {agent}'s conversations"),
             vec![field("agent", Value::count(*agent))],
         ),
-        Op::AdoptOwners { kind, .. } => (
-            format!("Record the owners of {kind} items"),
-            vec![field("kind", Value::text(kind))],
-        ),
-        Op::AdoptTallies { limit, .. } => (
-            "Tally the conversations that have no tally yet, one a block".to_owned(),
-            vec![field("limit", Value::count(*limit))],
-        ),
-        Op::HoldSealed => (
-            "Hold sealed parts on their threads' lines".to_owned(),
-            Vec::new(),
-        ),
-        Op::Sweep => (
-            "Refused: harness books a refused retry itself".to_owned(),
-            Vec::new(),
-        ),
         Op::LetGo { of } => match of {
             Waited::Stream { watch } => (
                 format!("End the stream watched as {watch}"),
@@ -292,10 +275,6 @@ pub fn describe(op: &Op) -> describe::Description {
                 vec![field("entry", Value::count(*entry))],
             ),
         },
-        Op::IndexUsage { limit } => (
-            "Index timestamped usage evidence".to_owned(),
-            vec![field("limit", Value::count(*limit))],
-        ),
         Op::RunCall { thread, call, .. } => (
             format!("Run tool call {call} of thread {thread}"),
             vec![
@@ -303,19 +282,7 @@ pub fn describe(op: &Op) -> describe::Description {
                 field("call", Value::text(call.as_str())),
             ],
         ),
-        Op::StoreTranscripts { limit, .. } => (
-            format!("Store at most {limit} transcript payloads as blobs"),
-            vec![field("limit", Value::count(*limit))],
-        ),
-        Op::RetirePromises { after, limit } => (
-            format!("Retire at most {limit} legacy promise ids after {after:?}"),
-            vec![field("limit", Value::count(*limit))],
-        ),
         #[allow(deprecated)]
-        Op::RetireLight { .. } => (
-            "Retire light inputs, which harness refuses".to_owned(),
-            Vec::new(),
-        ),
         Op::Retry { thread } => (
             format!("Retry conversation {thread} with a fresh allowance"),
             vec![field("thread", Value::count(*thread))],
@@ -327,10 +294,6 @@ pub fn describe(op: &Op) -> describe::Description {
         Op::Bind { thread, place } => (
             format!("Bind conversation {thread} to {} too", place.words()),
             vec![field("thread", Value::count(*thread))],
-        ),
-        Op::FillUsageHours { limit } => (
-            "Fill the hourly usage sums".to_owned(),
-            vec![field("limit", Value::count(*limit))],
         ),
         Op::ListModels { provider } => (
             format!("List provider {provider}'s models"),
@@ -367,33 +330,9 @@ pub fn describe(op: &Op) -> describe::Description {
                 field("frames", Value::count(bodies.len() as u64)),
             ],
         ),
-        Op::FillUsageStats { limit } => (
-            "Fill the usage stats".to_owned(),
-            vec![field("limit", Value::count(*limit))],
-        ),
         Op::Revise { path, source, .. } => (
             format!("Revise {path} on {}/{}", source.channel, source.seq),
             vec![field("path", Value::text(path))],
-        ),
-        Op::Adopt { agent, with } => (
-            format!("Adopt agent {agent}'s prompt beneath harness's root"),
-            vec![field("with", Value::count(with.len() as u64))],
-        ),
-        Op::AdoptContext { rule } => (
-            "Adopt the network's context beneath harness's root".to_owned(),
-            vec![field("rule", Value::text(rule))],
-        ),
-        Op::Restore { path, .. } => (
-            format!("Restore {path}"),
-            vec![field("path", Value::text(path))],
-        ),
-        Op::RetireRoutes { limit } => (
-            "Let go of the routes kept before the one pool".to_owned(),
-            vec![field("limit", Value::count(*limit))],
-        ),
-        Op::RecodeComputeWatches { limit, .. } => (
-            format!("Recode at most {limit} compute watches"),
-            vec![field("limit", Value::count(*limit))],
         ),
         Op::Covers {
             resource,
@@ -405,18 +344,6 @@ pub fn describe(op: &Op) -> describe::Description {
                 false => format!("{} covers {} no more", resource.key(), place.words()),
             },
             vec![field("place", Value::text(place.key()))],
-        ),
-        Op::MovePictures { limit } => (
-            format!("Move at most {limit} pictures kept before they named their source"),
-            vec![field("limit", Value::count(*limit))],
-        ),
-        Op::Release { path, to, .. } => (
-            format!("Hand the guards harness kept at {path} to {to}"),
-            vec![field("path", Value::text(path))],
-        ),
-        Op::RetirePromptRevisions { limit } => (
-            "Let go of the prompt revision counters".to_owned(),
-            vec![field("limit", Value::count(*limit))],
         ),
         Op::BindFor {
             account,
@@ -431,14 +358,6 @@ pub fn describe(op: &Op) -> describe::Description {
                 field("thread", Value::count(*thread)),
                 field("account", Value::count(*account)),
             ],
-        ),
-        Op::SetOwners { group } => (
-            format!("Name ownership group {group} the owners group"),
-            vec![field("group", Value::count(*group))],
-        ),
-        Op::MoveQueued { limit } => (
-            format!("Move at most {limit} notice queue rows kept as text"),
-            vec![field("limit", Value::count(*limit))],
         ),
         Op::OpenWork { thread, place, .. } => (
             format!(
@@ -457,44 +376,12 @@ pub fn describe(op: &Op) -> describe::Description {
                 field("to", Value::count(*to)),
             ],
         ),
-        Op::RetireUnanswered { limit } => (
-            format!("Let go of at most {limit} rows of the retired notice queue"),
-            vec![field("limit", Value::count(*limit))],
-        ),
-        Op::DrainOwed { agent, limit, .. } => (
-            format!("Refused: drain at most {limit} answers agent {agent} owes"),
-            vec![
-                field("agent", Value::count(*agent)),
-                field("limit", Value::count(*limit)),
-            ],
-        ),
-        Op::Posted(posted) => (
-            format!(
-                "Refused: hear post {} at {}",
-                posted.seq,
-                posted.resource.key()
-            ),
-            vec![field("seq", Value::count(posted.seq))],
-        ),
         Op::Answered { at, seq } => (
             format!(
                 "Mark what is owed at {} up to {seq} answered",
                 at.root_key()
             ),
             vec![field("seq", Value::count(*seq))],
-        ),
-        Op::TakeOverTurns { limit } => (
-            format!("Refused: take over the turn's facts, at most {limit} rows a block"),
-            vec![field("limit", Value::count(*limit))],
-        ),
-        Op::Register => ("Make harness's registrations again".to_owned(), Vec::new()),
-        Op::WithdrawResumeNotices { limit } => (
-            "Delete the resumed-turn lines harness wrote in bound places".to_owned(),
-            vec![field("limit", Value::count(*limit))],
-        ),
-        Op::RespellPlaceKeys { limit } => (
-            "Move the rows keyed under a place's old spelling to the key harness reads".to_owned(),
-            vec![field("limit", Value::count(*limit))],
         ),
         Op::Rested { thread } => (
             format!("Say that conversation {thread} came to rest"),
@@ -605,17 +492,9 @@ pub fn describe(op: &Op) -> describe::Description {
             format!("Read the network's context from {root}"),
             vec![field("root", Value::text(root))],
         ),
-        Op::IndexChannels { limit } => (
-            "Index conversations by the channels they are bound to".to_owned(),
-            vec![field("limit", Value::count(*limit))],
-        ),
         Op::CarryOn => (
             "Move harness's older rows on by a page".to_owned(),
             Vec::new(),
-        ),
-        Op::FillOpenPlaces { limit } => (
-            "Fill the open conversations of each place".to_owned(),
-            vec![field("limit", Value::count(*limit))],
         ),
         Op::Announced(activity) => (
             format!("Hear activity {}", activity.n),

@@ -63,44 +63,6 @@
       }
     ],
     [
-      "Arrival",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "number",
-                "u64"
-              ],
-              [
-                "address",
-                "String"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Arrivals",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "arrived",
-                "Vec<Arrival>"
-              ],
-              [
-                "last",
-                "u64"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Child",
       {
         "enum": {
@@ -379,11 +341,6 @@
               "Op__FileByPath"
             ],
             [
-              8,
-              "MigrateOrder",
-              "Op__MigrateOrder"
-            ],
-            [
               9,
               "Register",
               "Op__Register"
@@ -610,14 +567,6 @@
               ]
             ]
           }
-        }
-      }
-    ],
-    [
-      "Op__MigrateOrder",
-      {
-        "struct": {
-          "fields": "empty"
         }
       }
     ],
@@ -1066,11 +1015,6 @@
               "Query__Holds"
             ],
             [
-              4,
-              "Arrivals",
-              "Query__Arrivals"
-            ],
-            [
               5,
               "Trails",
               "Query__Trails"
@@ -1091,25 +1035,6 @@
               "Query__Kept"
             ]
           ]
-        }
-      }
-    ],
-    [
-      "Query__Arrivals",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "after",
-                "u64"
-              ],
-              [
-                "limit",
-                "Option<u64>"
-              ]
-            ]
-          }
         }
       }
     ],
@@ -1314,11 +1239,6 @@
               "Reply__Holds"
             ],
             [
-              4,
-              "Arrivals",
-              "Reply__Arrivals"
-            ],
-            [
               5,
               "Trails",
               "Reply__Trails"
@@ -1339,18 +1259,6 @@
               "Reply__Kept"
             ]
           ]
-        }
-      }
-    ],
-    [
-      "Reply__Arrivals",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "Arrivals"
-            ]
-          }
         }
       }
     ],
@@ -1707,18 +1615,6 @@
                 "()"
               ],
               [
-                "arrived",
-                "u64"
-              ],
-              [
-                "a/",
-                "String"
-              ],
-              [
-                "r/",
-                "u64"
-              ],
-              [
                 "o/",
                 "()"
               ],
@@ -1872,19 +1768,6 @@
       }
     ],
     [
-      "Vec<Arrival>",
-      {
-        "sequence": {
-          "elements": "Arrival",
-          "length_range": {
-            "end": 4294967295,
-            "start": 0
-          },
-          "length_width": 4
-        }
-      }
-    ],
-    [
       "Vec<Child>",
       {
         "sequence": {
@@ -1996,6 +1879,10 @@
             "named_fields": [
               [
                 "folders and entries in one order",
+                "()"
+              ],
+              [
+                "arrivals let go",
                 "()"
               ]
             ]

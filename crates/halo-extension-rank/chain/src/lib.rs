@@ -156,9 +156,6 @@ impl Awaiting for Rank {
             } => add(&ctx, node, name, service),
             Op::Remove { name } => remove(&ctx, name),
             Op::Ranker { name, seal, state } => became(&ctx, name, seal, state),
-            Op::Serving => Err(invalid(
-                "Serving is retired: rank passes over no node, so none says it serves again",
-            )),
             Op::Refused { id, why } => refused(&ctx, id, why).await,
             Op::Lost { node, limit } => lost(&ctx, node, limit).await,
             Op::Hear => hear(&ctx),
@@ -599,7 +596,6 @@ pub fn describe(op: &Op) -> describe::Description {
             State::Failed(_) => format!("Ranker {name} failed"),
         }),
         Op::Withdraw { .. } => named("End the ask asked under a name".to_owned()),
-        Op::Serving => named("A retired word of serving again".to_owned()),
         Op::CarryOn => named("Move the next page of rank's older rows".to_owned()),
         Op::Hear => named("Hear from halo each node that stops running rank".to_owned()),
         Op::Lost { node, limit } => (

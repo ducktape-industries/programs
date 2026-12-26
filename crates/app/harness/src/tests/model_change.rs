@@ -325,7 +325,7 @@ fn portable_answer(chain: &MockChain, thread: u64, model: &str, provider: &str) 
     };
     from_node(
         chain,
-        &model::Op::Events(vec![model::Event {
+        NodeSaid::Events(vec![model::Event {
             id: request.id,
             seq: 0,
             data: model_wire::sse(&model_wire::Event::Reply(reply)).into_bytes(),
@@ -333,7 +333,7 @@ fn portable_answer(chain: &MockChain, thread: u64, model: &str, provider: &str) 
     );
     from_node(
         chain,
-        &model::Op::End {
+        NodeSaid::End {
             id: request.id,
             events: 1,
             end: model::End::Complete(abi::encode(&http::Response {

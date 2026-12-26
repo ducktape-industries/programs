@@ -4,9 +4,8 @@ use ::program::tools::Tools;
 use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
 
 use crate::rules::{
-    change_at, changes, changes_of, changes_to, changes_to_after, head, index, index_notices,
-    live_notices, live_to, notice, notices, read, reads, received, received_by, register,
-    registered, relations, report, standing,
+    change_at, changes, changes_of, head, live_notices, notice, notices, read, reads, received,
+    received_by, register, registered, relations, report, standing,
 };
 use crate::words::{ask_at, told, worded};
 use crate::{Op, PROGRAM, Query, Reply};
@@ -46,12 +45,9 @@ impl Program for Attribution {
     fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
         match op {
             Op::Register { deliver } => register(ctx, deliver),
-            Op::Migrate { .. } => store::Renamed::migrate(),
             Op::CarryOn => crate::upgrade::carry_on(ctx),
-            Op::Index { limit } => index(ctx, limit),
             Op::Report(reported) => report(ctx, vec![reported]),
             Op::ReportBatch { reports } => report(ctx, reports),
-            Op::IndexNotices { limit } => index_notices(ctx, limit),
             Op::Received { through } => received(ctx, through),
             Op::ReportWorded { report: told, ask } => {
                 ask_at(ctx, ask, false)?;
@@ -78,24 +74,11 @@ impl Program for Attribution {
         match query {
             Query::Relations { source } => Ok(Reply::Relations(relations(ctx, &source)?)),
             Query::Changes { page } => Ok(Reply::Changes(changes(ctx, &page)?)),
-            Query::ChangesTo { recipient, page } => {
-                Ok(Reply::Changes(changes_to(ctx, recipient, &page)?))
-            }
             Query::ChangesOf { source, page } => {
                 Ok(Reply::Changes(changes_of(ctx, &source, &page)?))
             }
             Query::Registered => Ok(Reply::Registered(registered(ctx)?)),
             Query::Change { seq } => Ok(Reply::Change(change_at(ctx, seq)?)),
-            Query::LiveTo { recipient, page } => {
-                Ok(Reply::Changes(live_to(ctx, recipient, &page)?))
-            }
-            Query::ChangesToAfter {
-                recipient,
-                after,
-                page,
-            } => Ok(Reply::Changes(changes_to_after(
-                ctx, recipient, after, &page,
-            )?)),
             Query::Notices {
                 recipient,
                 after,

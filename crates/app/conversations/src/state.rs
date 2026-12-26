@@ -8,7 +8,7 @@ pub(crate) use conversations_contract::{Authored, MESSAGE_IDS, RootKey, Seq, new
 
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
-pub use crate::legacy::{ACCOUNT_KEYS, ACCOUNT_UPLOADS, SWEPT};
+pub use crate::legacy::{ACCOUNT_KEYS, ACCOUNT_UPLOADS};
 
 pub use crate::seats::{DOORS, INDEXING, SEATS};
 
@@ -39,7 +39,6 @@ pub const REACTIONS: Set<(RootKey, Seq, String, Principal)> = Set::new("reaction
 
 pub const ROOTS: Set<(RootKey, Seq)> = Set::new("root/");
 pub const REPLIES: Set<(RootKey, Seq, Seq)> = Set::new("reply/");
-pub const ANSWERED: Map<(RootKey, Principal, Seq), Seq> = Map::new("answered/");
 pub const LISTENERS: Map<(RootKey, AccountNumber), u64> = Map::new("listener/");
 pub const LISTENING: Set<(AccountNumber, RootKey)> = Set::new("listening/");
 pub const POSTED_IN: Set<(AccountNumber, RootKey)> = Set::new("posted-in/");
@@ -111,7 +110,6 @@ const OWN: &[Table] = &[
     MESSAGES.table(),
     MESSAGE_IDS.table(),
     CLIENTS.table(),
-    ANSWERED.table(),
     LISTENERS.table(),
     crate::retired::LAST_RESPONDERS.table(),
     crate::retired::TURNS.table(),
@@ -145,7 +143,6 @@ const OWN: &[Table] = &[
     ACCOUNT_KEYS.table(),
     ACCOUNT_UPLOADS.table(),
     ACCOUNT_GENERATIONS.table(),
-    SWEPT.table(),
     EMOJIS.table(),
     ATTACHED.table(),
     crate::attached::HOLDING.table(),

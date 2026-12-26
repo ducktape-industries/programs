@@ -3,7 +3,7 @@
 //! leaves to a new key asks for the ones left, and the key kept before identity goes with its last.
 use std::collections::BTreeSet;
 
-use ::program::{Error, ExecCtx, ProgramId, QueryCtx, Range, invalid};
+use ::program::{Error, ExecCtx, ProgramId, QueryCtx, Range};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use mls_groups::{Asked, GROUPS, Group, Registry};
 use store::{Item, Map, Set};
@@ -99,17 +99,7 @@ fn let_go(ctx: &ExecCtx, program: &ProgramId, account: AccountNumber) -> Result<
     Ok(())
 }
 
-pub(crate) fn index(ctx: &ExecCtx, limit: u64) -> Result<(), Error> {
-    match index_page(ctx, limit)? {
-        true => crate::retired::next_block(ctx, &crate::Op::IndexSeats { limit }),
-        false => Ok(()),
-    }
-}
-
 pub(crate) fn index_page(ctx: &ExecCtx, limit: u64) -> Result<bool, Error> {
-    if limit == 0 {
-        return Err(invalid("indexing the seats needs a nonzero page limit"));
-    }
     let next = match INDEXING.get(ctx)?.unwrap_or(Indexing::Groups(None)) {
         Indexing::Groups(after) => index_groups(ctx, after, limit)?,
         Indexing::Keys(after) => let_go_unneeded(ctx, after, limit)?,

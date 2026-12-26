@@ -87,20 +87,7 @@ fn a_reaction_on_the_agents_message_reaches_no_conversation() {
     );
     assert!(called(chain).is_empty(), "a reaction starts no turn");
     assert!(!thread_row(chain, thread).due());
-    let Reply::Activity(activity) = chain
-        .query(
-            PROGRAM,
-            &Query::Activity {
-                channel: "general".into(),
-                page: PageRequest::first(1),
-                tool_limit: None,
-            },
-        )
-        .unwrap()
-    else {
-        panic!()
-    };
-    assert!(activity.items.is_empty());
+    assert!(super::public_activity::shown(chain).is_empty());
 
     chain.at(7, 0);
     react(&world, ADA, seq, false);

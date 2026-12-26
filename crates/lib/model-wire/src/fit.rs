@@ -34,19 +34,12 @@ impl Reader<'_> {
     }
 
     fn asks_the_account_of(&self, lane: &Lane) -> bool {
-        let (Target::Pinned { service, account } | Target::Preferred { service, account }) =
-            self.target
-        else {
+        let Target::Pinned { service, account } = self.target else {
             return false;
         };
         let asked =
             lane.service.as_ref() == Some(service) && lane.account.as_ref() == Some(account);
         lane.provider == self.provider && asked
-    }
-
-    fn same_account(&self, lane: &Lane) -> bool {
-        let judged = self.target == &Target::Unnamed && lane.provider == self.provider;
-        judged || self.asks_the_account_of(lane)
     }
 
     fn reads_reasoning(&self, lane: &Lane) -> bool {
@@ -101,7 +94,7 @@ fn server_uses(messages: &[Message], reader: &Reader) -> ServerUses {
             continue;
         };
         in_newest_turn.clear();
-        let own = reader.same_account(lane);
+        let own = reader.asks_the_account_of(lane);
         for block in blocks {
             match block {
                 Block::ServerToolUse { id, .. } if own => {
@@ -134,7 +127,7 @@ fn goes_sealed(block: &Block, lane: &Lane, reader: &Reader, uses: &ServerUses) -
         }
         _ => true,
     };
-    paired && reader.same_account(lane)
+    paired && reader.asks_the_account_of(lane)
 }
 
 fn runs_nowhere(block: &Block, lane: &Lane, reader: &Reader, uses: &ServerUses) -> bool {
@@ -147,7 +140,9 @@ fn runs_nowhere(block: &Block, lane: &Lane, reader: &Reader, uses: &ServerUses) 
 
 fn fitted(block: &Block, lane: &Lane, reader: &Reader, uses: &ServerUses) -> Option<Block> {
     match block {
-        Block::Text { citations, .. } if citations.is_empty() || reader.same_account(lane) => {
+        Block::Text { citations, .. }
+            if citations.is_empty() || reader.asks_the_account_of(lane) =>
+        {
             Some(block.clone())
         }
         Block::Text { .. } => words(lane, block),
@@ -174,7 +169,7 @@ fn fitted(block: &Block, lane: &Lane, reader: &Reader, uses: &ServerUses) -> Opt
         Block::ServerToolUse { .. } | Block::ServerToolResult { .. } => words(lane, block),
         Block::Summary {
             sealed: Some(_), ..
-        } if reader.same_model(lane) && reader.same_account(lane) => Some(block.clone()),
+        } if reader.same_model(lane) && reader.asks_the_account_of(lane) => Some(block.clone()),
         Block::Summary { text, .. } => Some(Block::Summary {
             text: text.clone(),
             sealed: None,
@@ -215,7 +210,7 @@ fn ends_in_a_turn_another_account_paused(messages: &[Message], reader: &Reader) 
             Block::ServerToolUse { .. } | Block::ServerToolResult { .. }
         )
     });
-    ran_a_server_tool && !reader.same_account(lane)
+    ran_a_server_tool && !reader.asks_the_account_of(lane)
 }
 
 fn asked_to_go_on(mut messages: Vec<Message>) -> Vec<Message> {

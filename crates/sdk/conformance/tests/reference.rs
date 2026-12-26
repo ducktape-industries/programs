@@ -250,10 +250,10 @@ impl Programs {
     ) -> Result<(), Error> {
         let validators = Origin::Program(MockHost::role(abi::role::VALIDATORS));
         let read = host.query(env("programs", height, validators, None));
-        let asked = programs::Query::ProgramsAt { at_height: at - 1 };
+        let asked = programs::Query::At(at - 1);
         let running = match programs::Programs::query(&read, asked)? {
             programs::Reply::Programs(running) => running,
-            other => panic!("programs: ProgramsAt answers Programs, not {other:?}"),
+            other => panic!("programs: At answers Programs, not {other:?}"),
         };
         let expected = running
             .into_iter()

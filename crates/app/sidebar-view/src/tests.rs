@@ -2129,7 +2129,6 @@ pub(crate) struct Tree {
     asked_where: std::cell::RefCell<std::collections::BTreeSet<String>>,
     asked_holds: std::cell::RefCell<std::collections::BTreeSet<String>>,
     held: std::cell::RefCell<Vec<Shot>>,
-    arrived: std::cell::RefCell<Vec<String>>,
     ungrouped: std::cell::RefCell<Vec<String>>,
     personal: std::cell::RefCell<Vec<String>>,
     kept: std::cell::RefCell<std::collections::BTreeSet<u64>>,
@@ -2137,9 +2136,6 @@ pub(crate) struct Tree {
 
 impl Tree {
     fn put(&self, parent: Parent, placed: Placed) {
-        if let Placed::Entry(entry) = &placed {
-            self.arrived.borrow_mut().push(entry.address.clone());
-        }
         self.rows.borrow_mut().push((parent, placed));
         self.height.set(self.height.get() + 1);
     }
@@ -2149,10 +2145,6 @@ impl Tree {
             Placed::Entry(entry) => entry.address != address,
             Placed::Folder(_) => true,
         };
-        let arrives = !self.arrived.borrow().iter().any(|held| held == address);
-        if arrives {
-            self.arrived.borrow_mut().push(address.to_owned());
-        }
         let mut rows = self.rows.borrow_mut();
         rows.retain(elsewhere);
         rows.push((parent.clone(), filed(address, parent)));
@@ -2196,7 +2188,6 @@ impl Tree {
                 Some(Question::Holds)
             }
             hierarchy::Query::Folder { .. }
-            | hierarchy::Query::Arrivals { .. }
             | hierarchy::Query::Trails { .. }
             | hierarchy::Query::Ungrouped { .. }
             | hierarchy::Query::Personal { .. }
@@ -2261,20 +2252,6 @@ impl Tree {
                     })
                     .collect(),
             ),
-            hierarchy::Query::Arrivals { after, limit } => {
-                let arrived = self.arrived.borrow();
-                hierarchy::Reply::Arrivals(hierarchy::Arrivals {
-                    arrived: (arrived.iter().zip(1u64..))
-                        .skip(after as usize)
-                        .take(limit.map_or(usize::MAX, |limit| limit as usize))
-                        .map(|(address, number)| hierarchy::Arrival {
-                            number,
-                            address: address.clone(),
-                        })
-                        .collect(),
-                    last: arrived.len() as u64,
-                })
-            }
             hierarchy::Query::Ungrouped { program, .. } => {
                 let of_program = (self.ungrouped.borrow().iter())
                     .filter(|address| {

@@ -217,20 +217,6 @@ fn a_conversation_bound_to_a_channel_is_refused_in_a_thread_bound_to_another() {
     assert!(words.contains(&named), "{words}");
 }
 
-#[test]
-fn an_agent_moves_no_forge_watcher() {
-    let mut world = schemed();
-    world.chain.seat_awaiting::<forge::Forge>(forge::PROGRAM);
-    let bounds = super::forge_commit::bounds(10_000);
-    world.chain.init(forge::PROGRAM, &bounds).unwrap();
-    let chain = &world.chain;
-    let thread = world.opened("m1", "move forge's watcher", Some(WINDOW));
-    let watch = json!({ "program": forge::PROGRAM, "op": { "watch": { "deliver": "" } } });
-    turn(&world, 3, &[("f1", "network_call", watch)]);
-    let text = refused(chain, thread, "f1");
-    assert!(text.starts_with(code::UNAUTHORIZED), "{text}");
-}
-
 fn answers_in_thread(world: &World, id: &str, root: u64, text: &str) {
     let reply = ::conversations::Op::Post {
         at: ::conversations::Address::in_thread(chat::room("general"), Some(root)),

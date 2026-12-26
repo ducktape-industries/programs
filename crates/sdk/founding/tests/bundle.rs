@@ -112,6 +112,11 @@ fn the_bundle_holds_founded_programs_and_optional_agent_assets() {
         abi::decode::<forge::Bounds>(&params).unwrap(),
         founding::forge_bounds()
     );
+    for reads_for_a_member in ["chat.params", "conversations.params"] {
+        let params = fs::read(out.path().join(reads_for_a_member)).unwrap();
+        let proxies: Vec<String> = abi::decode(&params).unwrap();
+        assert_eq!(proxies, [harness::PROGRAM], "{reads_for_a_member}");
+    }
     let params = fs::read(out.path().join("programs.params")).unwrap();
     assert_eq!(
         abi::decode::<programs::Founding>(&params)
@@ -182,9 +187,6 @@ fn the_bundle_holds_founded_programs_and_optional_agent_assets() {
         .collect();
     named.push("founding.toml".into());
     named.push(abi::founding::FILE.into());
-    named.push("agent-ready.toml".into());
-    named.push("default-agents".into());
-    named.push(founding::onboarding::FOLDER.into());
     let founded: Vec<&str> = file["programs"]
         .as_array()
         .unwrap()

@@ -753,11 +753,11 @@ fn a_search_answered_in_its_own_turn_goes_back_unchanged_beside_the_call_it_ran_
 
 fn moved_to_another_account(chain: &MockChain, thread: u64, at: u64) -> Called {
     let (call, _) = super::accounts::turn_open(chain, thread);
-    let limited = model::Op::Limited {
+    let limited = NodeSaid::Limited {
         id: call.id,
         until: Some(4_000_000_000),
     };
-    super::accounts::from_node(chain, &limited);
+    super::accounts::from_node(chain, limited);
     chain.at(at, 0);
     let (moved, _) = super::accounts::turn_open(chain, thread);
     assert_ne!(moved.ask.account, call.ask.account);
@@ -866,7 +866,7 @@ fn streamed_whole_after_a_switch(chain: &MockChain, at: u64, content: Value) {
         seq,
         data,
     });
-    by_node(chain, &model::Op::Events(events.collect())).unwrap();
+    by_node(chain, NodeSaid::Events(events.collect())).unwrap();
 }
 
 #[test]

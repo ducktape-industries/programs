@@ -525,14 +525,14 @@ impl<N: Named> Hand<N> {
             .generation
     }
 
-    fn not_handed(&self, device: &[u8]) -> Vec<String> {
-        let asked = identity::ask::GroupsWithout {
-            account: self.account,
+    fn hands_to(&self, device: &[u8]) -> bool {
+        let asked = identity::ask::AccountLeaves {
+            program: chat::PROGRAM.into(),
+            accounts: vec![self.account],
             device: device.to_vec(),
-            after: None,
-            limit: PAGE,
         };
-        block_on(self.machine.query(asked)).unwrap().0
+        let leaves = block_on(self.machine.query(asked)).unwrap();
+        leaves[0].as_ref().unwrap().acts
     }
 }
 
@@ -569,6 +569,7 @@ fn network_where(chat_was_renamed: bool) -> Rc<MockChain> {
     chain.seat::<chat::Chat>(chat::PROGRAM);
     chain.seat::<access::Access>("access");
     chain.seat::<ownership::Ownership>(ownership::PROGRAM);
+    chain.seat::<scheduler::Scheduler>(scheduler::PROGRAM);
     for program in [identity::PROGRAM, conversations::PROGRAM] {
         let host = chain.host(program);
         host.borrow_mut().verifier = Some(Box::new(|_, _, _, _, _| true));
@@ -590,7 +591,7 @@ fn network_where(chat_was_renamed: bool) -> Rc<MockChain> {
         };
         (chain.kernel(identity::PROGRAM, abi::kernel::Ask::Identity(register))).unwrap();
     }
-    (chain.submit(signed(LAPTOP), chat::PROGRAM, &chat::Op::Discuss)).unwrap();
+    chain.init(chat::PROGRAM, &()).unwrap();
     let open = chat::Op::CreateDmChannel {
         counterpart: BO,
         name: "Ada and Bo".into(),
@@ -775,10 +776,10 @@ fn a_device_handed_the_account_as_it_is_approved_reads_and_sends_with_every_othe
     let (chain, laptop, desk) = talking();
     approve(&chain, LAPTOP, PHONE);
     let phone = Hand::new(&chain, ADA, PHONE);
-    assert_eq!(laptop.not_handed(PHONE), [chat::PROGRAM]);
+    assert!(!laptop.hands_to(PHONE));
     assert!(!phone.open_chat(), "it offers itself and holds nothing yet");
     laptop.open_chat();
-    assert_eq!(laptop.not_handed(PHONE), Vec::<String>::new());
+    assert!(laptop.hands_to(PHONE));
 
     assert!(phone.open_chat());
     assert_eq!(phone.reads(), ["hello", "hi"]);
@@ -800,7 +801,7 @@ fn a_device_left_out_of_its_accounts_group_goes_on_in_its_rooms_with_the_founder
         "with a sibling live it starts nothing until its person presses"
     );
     assert!(phone.press());
-    assert_eq!(phone.not_handed(LAPTOP), [chat::PROGRAM], "founded alone");
+    assert!(!phone.hands_to(LAPTOP), "founded alone");
 
     assert!(!laptop.open_chat());
     assert!(laptop.press(), "a press is all it takes");

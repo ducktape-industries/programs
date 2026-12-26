@@ -5,21 +5,23 @@ use moves::Move;
 use notifications_contract::tables::NOTICES;
 
 use crate::Op;
-use crate::rules::{index_notices_page, index_page};
-use crate::state::{LIVE, LIVE_NOTICES, LIVE_WALK, NOTICE_WALK, NOTICES_SINCE};
+use crate::rules::index_notices_page;
+use crate::state::{LIVE_NOTICES, NOTICE_WALK, NOTICES_SINCE, Walk};
+
+// Each account's changes and what it held of them, which its notices answer.
+const CHANGES_BY_ACCOUNT: &[&str] = &["to/", "live/", "live-walk"];
 
 pub(crate) const MOVES: &[Move] = &[
-    Move::new("relations by account", |ctx, _| {
-        Ok(moves::more(!index_page(ctx, 500)?))
-    })
-    .whole_at(LIVE_WALK.table())
-    .refilling(&[LIVE.table()]),
     Move::new("notices", |ctx, _| {
         Ok(moves::more(!index_notices_page(ctx, 500)?))
     })
     .into(&[NOTICES.table(), LIVE_NOTICES.table()])
-    .whole_at(NOTICE_WALK.table())
+    .whole_at(NOTICE_WALK.table(), |ctx| NOTICE_WALK.put(ctx, &Walk::Done))
     .clearing(&[NOTICES_SINCE.table(), LIVE_NOTICES.table()]),
+    Move::new("changes by account let go", |ctx, after| {
+        Ok(moves::clear(ctx, CHANGES_BY_ACCOUNT, after, 500))
+    })
+    .out_of(CHANGES_BY_ACCOUNT),
 ];
 
 pub(crate) fn carry_on(ctx: &ExecCtx) -> Result<(), Error> {

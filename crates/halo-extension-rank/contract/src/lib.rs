@@ -129,8 +129,6 @@ pub enum Op {
         seal: [u8; 32],
         state: State,
     },
-    #[tool_op(ends = at_once, description = "Retired, always refused: rank passes over no node, so none says it serves again.", example = crate::examples::serving)]
-    Serving,
     #[tool_op(ends = at_once, description = "The node an ask names says its ranker's service refused the ranker's key, in the service's words: the ranker fails, and the ask goes to the next ready ranker's node whose terms take the account that asked, or fails when none is ready; one that named its ranker fails, since no other scores it.", example = crate::examples::refused)]
     Refused { id: u64, why: String } = 9,
     #[tool_op(ends = at_once, description = "halo has the scheduler run it on rank when a node stops running it or takes less of its work (rank named it with Hear), and anyone may send it, once a node holds rank's placement no more: up to limit of the asks named to it go to the next ready ranker's node whose terms take the account that asked, or end refused queue_node_lost when none is ready or the ask named its ranker. Answers whether more are left, which a scheduled run books itself again for in the next block; a node that still holds the placement loses nothing.", returns = bool, example = crate::examples::lost)]

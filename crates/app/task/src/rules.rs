@@ -15,13 +15,13 @@ use crate::heard::{
 use crate::said::{Message, message};
 use crate::stages::ended;
 use crate::state::{
-    BRIEFS, BY_STATUS, COUNTS, FILING, FINISHED, FINISHED_BY_TIME, INVOLVED, LINK_KINDS, LINKED_AT,
-    LINKS, NEWEST, NEWEST_BY_STATUS, NEXT, PARTICIPANTS, STEPS, TASKS, WAITS,
+    BRIEFS, COUNTS, FINISHED, FINISHED_BY_TIME, INVOLVED, LINK_KINDS, LINKED_AT, LINKS, NEWEST,
+    NEWEST_BY_STATUS, NEXT, PARTICIPANTS, STEPS, TASKS, WAITS,
 };
 use crate::waits::{unmark, unmark_on, waits_on, waits_so_already};
 use crate::{
-    AccountNumber, BriefRow, Candidate, PageRequest, PageResponse, Params, Stamp, Status, Step,
-    TaskId, TaskRow, Wait, WaitState, What,
+    AccountNumber, BriefRow, Candidate, PageRequest, PageResponse, Stamp, Status, Step, TaskId,
+    TaskRow, Wait, WaitState, What,
 };
 
 const STATUSES: [Status; 5] = [
@@ -202,25 +202,6 @@ fn involve(ctx: &ExecCtx, id: TaskId, account: AccountNumber) {
     follow(ctx, id, account);
 }
 
-pub(crate) fn first_number(params: &[u8]) -> Result<TaskId, Error> {
-    if params.is_empty() {
-        return Ok(1);
-    }
-    let params: Params =
-        abi::decode(params).map_err(|_| invalid("task's params are not its Params"))?;
-    if params.first == 0 {
-        return Err(invalid("task numbers start at 1 or later"));
-    }
-    Ok(params.first)
-}
-
-pub(crate) fn number_from(ctx: &ExecCtx, first: TaskId) -> Result<(), Error> {
-    if NEXT.get(ctx)?.is_none() {
-        NEXT.put(ctx, &first);
-    }
-    Ok(())
-}
-
 pub(crate) struct Opening {
     pub title: String,
     pub owner: Option<AccountNumber>,
@@ -284,7 +265,6 @@ pub(crate) fn open(ctx: &ExecCtx, opening: Opening) -> Result<TaskId, Error> {
         hear_link(ctx, id, &link)?;
         step(ctx, &mut task, at, What::Linked(link));
     }
-    BY_STATUS.insert(ctx, &(task.status.tag(), id));
     file(ctx, task.status, id)?;
     NEWEST.insert(ctx, &newest_first(id));
     for account in opening.owner.into_iter().chain(opening.requester) {
@@ -328,8 +308,6 @@ pub(crate) fn set_status_at(
     }
     let was_finished = task.status.is_finished();
     let finishes = status.is_finished();
-    BY_STATUS.remove(ctx, &(task.status.tag(), id));
-    BY_STATUS.insert(ctx, &(status.tag(), id));
     unfile(ctx, task.status, id)?;
     file(ctx, status, id)?;
     task.status = status;
@@ -635,16 +613,6 @@ pub(crate) fn task(ctx: &QueryCtx, id: TaskId) -> Result<Option<TaskRow>, Error>
     TASKS.get(ctx, &id)
 }
 
-pub(crate) fn tasks(
-    ctx: &QueryCtx,
-    status: Status,
-    page: &PageRequest,
-) -> Result<PageResponse<TaskRow>, Error> {
-    BY_STATUS
-        .range_of(ctx, &status.tag(), page)?
-        .try_map(|(_, id)| listed(ctx, id))
-}
-
 pub(crate) fn newest_in_status(
     ctx: &QueryCtx,
     status: Status,
@@ -680,21 +648,6 @@ pub(crate) fn counts(ctx: &QueryCtx) -> Result<Vec<(Status, u64)>, Error> {
         .collect()
 }
 
-pub(crate) fn file_by_status(ctx: &ExecCtx, limit: u32) -> Result<bool, Error> {
-    if limit == 0 {
-        return Err(invalid("a filing walk reads at least one task"));
-    }
-    let page = PageRequest {
-        after: FILING.get(ctx)?.flatten(),
-        limit: Some(u64::from(limit)),
-    };
-    let next = file_a_page(ctx, &page)?;
-    let ended = next.is_none();
-    FILING.put(ctx, &next);
-    ctx.set_return_data(abi::encode(&ended));
-    Ok(ended)
-}
-
 pub(crate) fn file_a_page(ctx: &ExecCtx, page: &PageRequest) -> Result<Option<Vec<u8>>, Error> {
     let walked = TASKS.range(ctx, page)?;
     for (id, task) in walked.items {
@@ -706,14 +659,6 @@ pub(crate) fn file_a_page(ctx: &ExecCtx, page: &PageRequest) -> Result<Option<Ve
     Ok(walked.next)
 }
 
-pub(crate) fn links(
-    ctx: &QueryCtx,
-    id: TaskId,
-    page: &PageRequest,
-) -> Result<PageResponse<String>, Error> {
-    Ok(LINKS.range_of(ctx, &id, page)?.map(|(_, link)| link))
-}
-
 pub(crate) fn link_stamps(
     ctx: &QueryCtx,
     id: TaskId,
@@ -723,16 +668,6 @@ pub(crate) fn link_stamps(
         let at = LINKED_AT.get(ctx, &key)?;
         Ok((key.1, at))
     })
-}
-
-pub(crate) fn link_kinds(
-    ctx: &QueryCtx,
-    id: TaskId,
-    page: &PageRequest,
-) -> Result<PageResponse<(String, String)>, Error> {
-    Ok(LINK_KINDS
-        .range_of(ctx, &id, page)?
-        .map(|((_, link), kind)| (link, kind)))
 }
 
 pub(crate) fn kinded_links(

@@ -1,10 +1,9 @@
 //! What each thread's turns used and how often it was summarized, kept as each turn and summary
-//! is recorded, as a fork copies its frames, and by `AdoptTallies` for a thread from before tallies.
-use ::program::{Ctx, Error, ExecCtx, QueryCtx};
-use scheduler_contract::Schedule as _;
+//! is recorded, as a fork copies its frames, and by an upgrade for a thread from before tallies.
+use ::program::{Error, ExecCtx, QueryCtx};
 
 use crate::state::{FRAMES, TALLIES, THREADS};
-use crate::{Op, Tally, Usage};
+use crate::{Tally, Usage};
 
 pub(crate) fn tally(ctx: &QueryCtx, thread: u64) -> Result<Tally, Error> {
     if let Some(tally) = TALLIES.get(ctx, &thread)? {
@@ -23,20 +22,6 @@ pub(crate) fn kept(ctx: &ExecCtx, thread: u64) -> Result<(), Error> {
     }
     let tally = tally(ctx, thread)?;
     TALLIES.put(ctx, &thread, &tally);
-    Ok(())
-}
-
-pub(crate) async fn adopt(ctx: &Ctx, after: Option<Vec<u8>>, limit: u64) -> Result<(), Error> {
-    let next = adopt_page(ctx, after, limit)?;
-    if let Some(after) = next.clone() {
-        let again = Op::AdoptTallies {
-            after: Some(after),
-            limit,
-        };
-        let env = ctx.env();
-        ctx.schedule(env.height + 1, &env.program, &again).await?;
-    }
-    ctx.set_return_data(abi::encode(&next));
     Ok(())
 }
 

@@ -36,10 +36,6 @@ pub fn kind_of(name: &str) -> Option<Kind> {
 pub fn describe(op: &Op) -> describe::Description {
     use describe::field;
     let (title, fields) = match op {
-        Op::SetOwners { group } => (
-            "Name the profile's owners group".to_owned(),
-            vec![field("group", describe::Value::count(*group))],
-        ),
         Op::Set { name, value } => (
             format!("Set the network's {name}"),
             vec![field("value", shown(value))],

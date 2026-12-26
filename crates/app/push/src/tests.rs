@@ -276,39 +276,6 @@ fn the_relay_asks_sender_and_reads_its_reply_in_push_contracts_bytes() {
     );
     let unregistered = abi::encode(&Reply::Authority(None));
     assert_eq!(push_contract::sender_reply(&unregistered), Some(None));
-    let another_reply = abi::encode(&Reply::Route(None));
+    let another_reply = abi::encode(&Reply::Routed(None));
     assert_eq!(push_contract::sender_reply(&another_reply), None);
-}
-
-#[test]
-fn an_app_that_reads_no_letter_finds_no_sender_and_cannot_register() {
-    let host = setup();
-    let owner = host.exec(env().signed(vec![2], Some(OWNER)));
-    let route = Routed {
-        link: None,
-        key: KEY,
-        relay: relay(),
-    };
-    ROUTE.put(&owner, &older(None));
-    ROUTED.put(&owner, &route);
-    let ctx = host.query(env());
-    assert_eq!(Push::query(&ctx, Query::Route).unwrap(), Reply::Route(None));
-    assert_eq!(
-        Push::query(&ctx, Query::Routed).unwrap(),
-        Reply::Routed(Some(Open::from(route)))
-    );
-    let mut chain = MockChain::founded(MockHost::roles());
-    chain.seat_awaiting::<Push>(PROGRAM);
-    chain.hold([2; 32], OWNER);
-    let old = [
-        Op::SetSender { route: None },
-        Op::Register {
-            sender: KEY,
-            sealed: vec![1],
-        },
-    ];
-    for op in old {
-        let refused = chain.submit(Origin::Signed(vec![2; 32]), PROGRAM, &op);
-        assert_eq!(refused.unwrap_err().code, program::code::UNSUPPORTED);
-    }
 }

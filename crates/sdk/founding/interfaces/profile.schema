@@ -398,11 +398,6 @@
           "tag_width": 1,
           "variants": [
             [
-              0,
-              "SetOwners",
-              "Op__SetOwners"
-            ],
-            [
               1,
               "Set",
               "Op__Set"
@@ -540,21 +535,6 @@
               [
                 "value",
                 "Value"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__SetOwners",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "group",
-                "u64"
               ]
             ]
           }

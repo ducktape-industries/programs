@@ -66,10 +66,6 @@ pub fn describe(op: &Op) -> describe::Description {
             vec![field("node", Value::text(abi::hex(node)))],
         ),
         Op::Unplace { id } => (format!("Unplace · {id}"), vec![]),
-        Op::Placers { policy } => (
-            "Name the placement ACL (retired)".to_owned(),
-            vec![field("policy", policy_text(policy))],
-        ),
         Op::Terms { id, terms } => (
             format!("Terms · placement {id}"),
             vec![field(
@@ -79,10 +75,6 @@ pub fn describe(op: &Op) -> describe::Description {
                     None => "cleared".to_owned(),
                 }),
             )],
-        ),
-        Op::Migrate { limit } => (
-            "Clear what slots and the roster replaced".to_owned(),
-            vec![field("limit", Value::count(u64::from(*limit)))],
         ),
         Op::Optional { program, grants } if grants.is_empty() => {
             (format!("Take away {program}'s optional grants"), vec![])

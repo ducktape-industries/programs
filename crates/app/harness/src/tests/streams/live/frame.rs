@@ -30,7 +30,7 @@ fn a_delivered_frame_updates_the_live_post_once_and_keeps_completed_dispatch() {
     let stored = host.borrow().state.clone();
     let emitted = chain.host(model::PROGRAM).borrow().work.emissions;
     let started = std::time::Instant::now();
-    node(chain, &model::Op::Events(frame.clone())).unwrap();
+    node(chain, NodeSaid::Events(frame.clone())).unwrap();
     let elapsed = started.elapsed();
     let after = host.borrow().work;
     let callbacks = chain.host(model::PROGRAM).borrow().work.emissions - emitted;
@@ -96,7 +96,7 @@ fn one_frame_dispatches_each_completed_tool_before_the_reply_ends() {
             data,
         })
         .collect();
-    node(chain, &model::Op::Events(frame)).unwrap();
+    node(chain, NodeSaid::Events(frame)).unwrap();
     for call in ["toolu_first", "toolu_second"] {
         assert_eq!(call_state(chain, thread, call), Some(CallState::Relaying));
     }
@@ -156,7 +156,7 @@ fn a_restart_inside_one_frame_voids_the_pending_old_tool_and_starts_the_new_one(
                 })
         })
         .collect();
-    node(chain, &model::Op::Events(frame)).unwrap();
+    node(chain, NodeSaid::Events(frame)).unwrap();
     assert!(matches!(
         call_state(chain, thread, "toolu_old"),
         Some(CallState::Voided { .. })

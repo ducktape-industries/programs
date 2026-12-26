@@ -59,9 +59,7 @@ impl Program for Access {
                 amend(ctx, ctx.runs_as(&program)?, key, &now(add)?, &now(remove)?)
             }
             Op::Move { program, from, to } => moved(ctx, ctx.runs_as(&program)?, &from, &to),
-            Op::Migrate { .. } => store::Renamed::migrate(),
             Op::CarryOn => crate::upgrade::carry_on(ctx),
-            Op::Index { .. } => store::Renamed::index(ctx),
             Op::SetReaders { program, policy } => set_readers(ctx, ctx.runs_as(&program)?, policy),
         }
     }

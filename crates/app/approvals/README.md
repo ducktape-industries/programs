@@ -87,9 +87,9 @@ is found by its target's sha256, never by a walk. A signer whose own vote carrie
 op approvals sent itself did, and approvals no longer sends one.
 
 Each answer is also listed under the account that gave it as it lands, so `History` reads one
-account's answers newest first without walking every request. `IndexHistory` lists the answers
-given before approvals kept that list, and the vote requests open before it listed them by vote; an
-upgrade walks it by itself (`src/upgrade.rs`).
+account's answers newest first without walking every request. An upgrade lists the answers
+given before approvals kept that list, and the vote requests open before it listed them by vote
+(`src/upgrade.rs`).
 
 `Ran` is the signer's own record that their op applied: approvals does not see the op, so the
 asker checks the signer's frame before relying on it. The request's view sends the op and its
@@ -122,13 +122,7 @@ land: the request then stays open though the op ran.
   nothing and Ok.
 - `Withdraw { n }`: `n`'s asker, while `n` is open; answers already given stay. On a request taken
   back already it writes nothing and answers Ok.
-- `Approve { n }`: retired, always refused `invalid_input`.
 - `CarryOn`: anyone: the next page of what an upgrade began (`crates/sdk/moves`); nobody has to send it.
-- `IndexHistory { page }`: anyone. Walks every request in number order, `page.limit` requests a
-  call (20 when null), and lists each answer under the account that gave it and each open vote
-  request under its vote. It returns the cursor to pass as `page.after` for the next call, null once
-  every request is walked. It writes only what the requests already say, so walking again changes
-  nothing.
 
 An answer or a take-back that comes after a request is over is refused `wrong_state` with how it
 ended: who answered it, what and at which block, that its asker took it back, or that the vote

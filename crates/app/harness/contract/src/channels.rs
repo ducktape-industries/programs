@@ -1,14 +1,6 @@
-use crate::{Asking, ModelKept, Tally, WaitFor};
+use crate::{Asking, ModelKept, WaitFor};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use identity_contract::AccountNumber;
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct InChannel {
-    pub channel: String,
-    pub conversation: u64,
-    pub agent: AccountNumber,
-    pub tally: Option<Tally>,
-}
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct ThreadPlace {

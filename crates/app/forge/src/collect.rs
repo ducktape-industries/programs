@@ -19,8 +19,6 @@ use crate::{
 // the default limits gives a run.
 pub(crate) const LET_A_RUN: u64 = 2_000;
 
-const RETIRED_KEYS: [&str; 3] = ["collection", "collect-again", "collect-swept"];
-
 pub(crate) fn change_roots(change: &Change) -> Vec<Oid> {
     let roots: Vec<&str> = match change.state {
         ChangeState::Open => match &change.from {
@@ -173,9 +171,6 @@ fn opened(ctx: &ExecCtx, state: &mut Unreached) -> Result<(), Error> {
     }
     if state.gone == state.done {
         return Err(wrong_state("no root went since the last collection"));
-    }
-    for key in RETIRED_KEYS {
-        ctx.delete(key.as_bytes().to_vec());
     }
     state.open = Some(Collecting {
         at: ctx.env().height,

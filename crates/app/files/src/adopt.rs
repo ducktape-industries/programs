@@ -1,6 +1,7 @@
-//! One-time (J-011 ⑥): `AdoptOwners` records an owner for each path the access program keeps a
+//! One-time: `AdoptOwners` records an owner for each path the access program keeps a
 //! write list for, and each file beneath a chat message, linked to the policy matching
-//! what the access program enforces for it today. Goes once duckpond has run it.
+//! what the access program enforces for it today. Goes once every network that had such rows has
+//! run it.
 use std::collections::BTreeSet;
 
 use ::program::{Error, ExecCtx, QueryCtx, Reply, invalid, unexpected_reply};

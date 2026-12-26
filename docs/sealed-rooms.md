@@ -104,8 +104,7 @@ same over this network's id, since two networks may hold one chain name.
   for it. conversations keeps identity's `Departed` count of every such account at each commit and reads
   the counts again, in one `Departures` read, at each post and each `Group` answer: a count that
   moved holds the room until its next commit, which checks every staying leaf live against
-  identity. Nothing is swept: `Sweep` does nothing and `Swept` answers 0 of 0, both kept for
-  earlier clients.
+  identity.
 - `PostMls { at, message_id, message, in_timeline }` posts a
   PrivateMessage at the current epoch, from a device that holds a leaf of the group. It is
   refused "commit first" while the room is Behind, so nothing is sealed to a group that still
@@ -215,8 +214,7 @@ the current one. conversations asks identity (`AccountLeaves`, `Departures`) and
 The device groups conversations kept before identity owned them (`devices/<program>/<account>/<generation>`)
 stay as frozen rows (`crates/app/conversations/src/legacy.rs`). `DeviceGroup`, `DeviceCommits`,
 `DeviceWelcome`, `ArchiveChain`, `AccountKey` and `AccountUploads` still answer them, for a device
-that moves its account and for archive rows sealed under those generations; `SealDevices`,
-`CommitDevices` and the op `AccountKey` are refused, naming identity's op. A device moves its
+that moves its account and for archive rows sealed under those generations. A device moves its
 account by founding, in identity, the generation after the one kept here, with the kept
 generation's last archive key, if it holds it, sealed under the new first one as `chain`, so every
 archive row's (generation, epoch) stays unambiguous, and by setting a new account key there. The
@@ -345,8 +343,6 @@ reaches a device only from one that has it.
 - A device that held an earlier generation shares that generation's last archive key with the others
   once it is in the new group (`ShareSecret` under `share_name(<device group place>)`, the plaintext
   a founding carries: generation, epoch, key), so they open what was archived before they came.
-- identity's `GroupsWithout { account, device, after, limit }` answers the programs whose device
-  group of `account` holds no leaf of `device`.
 
 ## The recovery words
 
@@ -399,8 +395,7 @@ on another key than the current one. So a device that sets a key also moves ever
   secrets or the row kept before identity, and commits the room, which rotates the leaf in place. A
   seat whose key it cannot open it leaves, for another device of the account or for the peer: every
   member's next commit in the room adds the account's current leaf and removes the old one.
-- `IndexSeats { limit }` fills that record for the groups committed before it was kept, a page a
-  block, and books its own next page.
+- An upgrade fills that record for the groups committed before it was kept, a page a block.
 
 ## A person of another network
 

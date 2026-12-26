@@ -56,6 +56,7 @@ fn said(title: &str, mut fields: Vec<Field>, text: String) -> Description {
     }
 }
 
+#[allow(deprecated)]
 pub fn describe(op: &Op) -> Description {
     let (title, fields): (&str, Vec<Field>) = match op {
         Op::Post { at, blocks, .. } => return said("Post", at_fields(at), plain_text(blocks)),
@@ -211,8 +212,6 @@ pub fn describe(op: &Op) -> Description {
         Op::Take { resource, thread } => ("Hold a place", place(resource, thread)),
         Op::Release { resource, thread } => ("Let go of a place", place(resource, thread)),
         Op::Break { resource, thread } => ("End the holds on a place", place(resource, thread)),
-        Op::WatchPlaces { .. } => ("Drop a kept place watch", vec![]),
-        Op::WatchPosts { .. } => ("Drop a kept post watch", vec![]),
         Op::DropWatches => ("Drop the watches kept from before", vec![]),
         Op::PublishKeyPackages { key_packages, .. } => (
             "Publish key packages",
@@ -233,31 +232,7 @@ pub fn describe(op: &Op) -> Description {
             ],
         ),
         Op::Commit { resource, .. } => ("Commit to a sealed group", vec![resource_field(resource)]),
-        Op::Enter { resource, .. } => (
-            "Enter a sealed group (refused: a device reads by its account's leaf)",
-            vec![resource_field(resource)],
-        ),
-        Op::OpenDoor { resource, .. } => (
-            "Keep a sealed group's door (refused: a group keeps none)",
-            vec![resource_field(resource)],
-        ),
-        Op::IndexSeats { limit } => (
-            "Note which key each account leaf stands on",
-            vec![field("limit", Value::text(limit.to_string()))],
-        ),
         Op::CarryOn => ("Move conversations' older rows on by a page", Vec::new()),
-        Op::IndexThreadLinks { limit } => (
-            "Note the links each thread's older messages write",
-            vec![field("limit", Value::text(limit.to_string()))],
-        ),
-        Op::SealDevices { program, .. } => (
-            "Start your device group",
-            vec![field("program", Value::text(program))],
-        ),
-        Op::CommitDevices { program, .. } => (
-            "Commit to your device group",
-            vec![field("program", Value::text(program))],
-        ),
         Op::Archive {
             resource, epoch, ..
         }
@@ -273,20 +248,12 @@ pub fn describe(op: &Op) -> Description {
                 field("epoch", Value::text(epoch.to_string())),
             ],
         ),
-        Op::AccountKey { program, .. } => (
-            "Set your account leaf key",
-            vec![field("program", Value::text(program))],
-        ),
         Op::PublishAccountKeyPackages { program, .. } => (
             "Publish your account leaf's KeyPackages",
             vec![field("program", Value::text(program))],
         ),
         Op::PostMls { at, .. } | Op::PostAccountMls { at, .. } => ("Sealed post", at_fields(at)),
         Op::Rejoin { resource } => ("Rejoin a sealed group", vec![resource_field(resource)]),
-        Op::Sweep { limit } => (
-            "Sweep sealed bodies",
-            vec![field("limit", Value::text(limit.to_string()))],
-        ),
         Op::PrepareLive { resource } => ("Open typing", vec![resource_field(resource)]),
         Op::Register { .. } => ("Make resources discussable", vec![]),
         Op::RegisterHearing { .. } => ("Say who hears its resources", vec![]),
@@ -387,18 +354,6 @@ pub fn describe(op: &Op) -> Description {
             };
             return said(title, fields, text);
         }
-        Op::Migrate { height, .. } => (
-            "Migrate (refused: renames are followed as they land)",
-            vec![field("height", Value::text(height.to_string()))],
-        ),
-        Op::RetireTurns { limit } => (
-            "Retire the turn's older rows",
-            vec![field("limit", Value::text(limit.to_string()))],
-        ),
-        Op::FillDiscussions { limit, .. } => (
-            "Note discussions (refused: each is noted as it lands)",
-            vec![field("limit", Value::text(limit.to_string()))],
-        ),
     };
     Description {
         title: title.into(),

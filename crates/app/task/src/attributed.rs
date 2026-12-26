@@ -1,11 +1,11 @@
 //! What task tells the notifications role about each task: its owner (an assignment) and its
 //! requester while it is open, both withdrawn once it finishes. Every one is told quietly: kept in
 //! the record and told nowhere, so only an explicit tag notifies the person.
-use ::program::{Error, ExecCtx, ProgramId, QueryCtx, Reply, invalid, unexpected_reply};
+use ::program::{Error, ExecCtx, ProgramId, QueryCtx, Reply, unexpected_reply};
 use notifications_contract::{Actor, Object, Reason, Relation, Report, Source, Strength};
 
-use crate::rules::stored;
-use crate::state::{BY_STATUS, REPORTING};
+use crate::rules::{newest_first, stored};
+use crate::state::NEWEST_BY_STATUS;
 use crate::{PageRequest, Status, TASK, TaskRow};
 
 pub const REQUESTER: &str = "requester";
@@ -65,17 +65,6 @@ fn unreported(ctx: &QueryCtx, seat: &ProgramId, task: &TaskRow) -> Result<bool, 
     }
 }
 
-pub(crate) fn index(ctx: &ExecCtx, limit: u32) -> Result<bool, Error> {
-    if limit == 0 {
-        return Err(invalid("an index walk reads at least one task"));
-    }
-    let walk = report_a_page(ctx, REPORTING.get(ctx)?.flatten(), Some(u64::from(limit)))?;
-    let ended = walk.is_none();
-    REPORTING.put(ctx, &walk);
-    ctx.set_return_data(abi::encode(&ended));
-    Ok(ended)
-}
-
 pub(crate) type Reporting = (u8, Option<Vec<u8>>);
 
 pub(crate) fn report_a_page(
@@ -88,10 +77,10 @@ pub(crate) fn report_a_page(
     };
     let (tag, after) = from.unwrap_or((Status::Todo.tag(), None));
     let page = PageRequest { after, limit };
-    let listed = BY_STATUS.range_of(ctx, &tag, &page)?;
+    let listed = NEWEST_BY_STATUS.range_of(ctx, &tag, &page)?;
     let mut reports = Vec::new();
-    for (_, id) in listed.items {
-        let task = stored(ctx, id)?;
+    for (_, inverted) in listed.items {
+        let task = stored(ctx, newest_first(inverted))?;
         if !relations(&task).is_empty() && unreported(ctx, &seat, &task)? {
             let actor = Actor::Program(ctx.env().program.clone());
             reports.push(report_of(&task, actor)?);

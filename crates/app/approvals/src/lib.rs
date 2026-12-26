@@ -44,7 +44,6 @@ pub fn describe(op: &Op) -> describe::Description {
             fields.push(field("from", Value::text(from)));
             (title, fields)
         }
-        Op::Approve { n } => (format!("Approve request {n} (retired)"), Vec::new()),
         Op::Decline { n } => (format!("Decline request {n}"), Vec::new()),
         Op::Withdraw { n } => (format!("Withdraw request {n}"), Vec::new()),
         Op::Ran { n } => (format!("Record that you ran request {n}"), Vec::new()),
@@ -52,7 +51,6 @@ pub fn describe(op: &Op) -> describe::Description {
             "Move approvals' older rows on by a page".to_owned(),
             Vec::new(),
         ),
-        Op::IndexHistory { .. } => ("Index each account's answers".to_owned(), Vec::new()),
         Op::Settle { key, by, approved } => {
             let answer = match approved {
                 true => "approved",

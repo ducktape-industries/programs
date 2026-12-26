@@ -294,6 +294,14 @@ fn evidence(outcome: Use) -> Evidence {
     }
 }
 
+#[derive(Clone)]
+struct Used {
+    provider: String,
+    name: String,
+    reading: Reading,
+    at: u64,
+}
+
 fn direct(chain: &MockChain, node: [u8; 32], entries: Vec<Used>) {
     node_says(chain, node, &Op::AskUsage).unwrap();
     let ctx = chain.host(PROGRAM).query(chain.env(PROGRAM));
@@ -749,9 +757,6 @@ fn accounts_are_asked_in_the_order_added_and_the_owners_group_alone_moves_them()
     let which_vote = unnamed.message.contains("NameOwners");
     assert!(which_vote, "{}", unnamed.message);
     let vote = Origin::Program("valset".into());
-    let set = Op::SetOwners { group };
-    let retired = chain.submit(vote.clone(), PROGRAM, &set).unwrap_err();
-    assert_eq!(retired.code, code::UNSUPPORTED, "{}", retired.message);
     let named = ownership::Op::NameOwners { group };
     chain.submit(vote, ownership::PROGRAM, &named).unwrap();
     let named: Reply = chain.query(PROGRAM, &Query::Owners).unwrap();
@@ -800,7 +805,8 @@ fn an_account_the_order_does_not_list_is_still_asked_after_those_it_does() {
     let chain = chain();
     say(&chain, OWNER_KEY, OTHER, "b");
     kept_before(&chain, "anthropic.39", "a", BASE, None);
-    migrate(&chain, 1).unwrap();
+    let run = chain.host(PROGRAM).exec(chain.env(PROGRAM));
+    crate::accounts_moved(&run, None, 1).unwrap();
     assert_eq!(
         order(&chain),
         ["b", "a"],
@@ -1088,19 +1094,6 @@ fn a_delivery_its_asker_refuses_leaves_the_nodes_events_heard_and_the_call_ends_
     let [answered] = answers(&chain, HARNESS).try_into().unwrap();
     assert_eq!(answered.unwrap(), answered_with(200));
     assert!(pending(&chain, NODE).is_empty());
-}
-
-#[test]
-fn expire_ends_no_call_and_serving_is_refused() {
-    let chain = chain();
-    say(&chain, OWNER_KEY, NODE, "a");
-    ask(&chain, HARNESS, Some("a"));
-    chain.at(2, 0);
-    node_says(&chain, NODE, &Op::Expire { id: 1 }).unwrap();
-    assert_eq!(pending(&chain, NODE), [(1, "a".to_owned())]);
-    assert!(answers(&chain, HARNESS).is_empty());
-    let serving = node_says(&chain, NODE, &Op::Serving).unwrap_err();
-    assert_eq!(serving.code, code::INVALID_INPUT);
 }
 
 #[test]
@@ -1684,33 +1677,25 @@ fn kept_before(chain: &MockChain, provider: &str, name: &str, base: &str, owner:
     USED.put(&ctx, &key, &1);
 }
 
-fn migrate(chain: &MockChain, limit: u64) -> Result<Vec<u8>, Error> {
-    let op = Op::Migrate { limit };
-    chain.submit(Origin::Signed(OTHER_KEY.to_vec()), PROGRAM, &op)
-}
-
 #[test]
-fn migrate_moves_the_accounts_kept_before_into_the_pool_under_their_bases_provider() {
+fn an_upgrade_moves_the_accounts_kept_before_into_the_pool_under_their_bases_provider() {
     let chain = chain();
     let (owner, other) = (account_of(&chain, OWNER_KEY), account_of(&chain, OTHER_KEY));
     kept_before(&chain, "anthropic", "fabric", BASE, None);
     kept_before(&chain, &format!("anthropic.{other}"), "robin", BASE, None);
     let codex = "https://chatgpt.com/backend-api/codex";
     kept_before(&chain, "openai.18", "chatgpt", codex, Some(other));
-    let ctx = chain.host(PROGRAM).exec(chain.env(PROGRAM));
-    MEMBERS.insert(&ctx, &NODE.to_vec());
-    let last_pick = ("anthropic".to_owned(), "picked".to_owned());
-    USED.put(&ctx, &last_pick, &5);
     assert!(held(&chain).is_empty());
-    migrate(&chain, 1).unwrap();
+    let ctx = chain.host(PROGRAM).exec(chain.env(PROGRAM));
+    let next = accounts_moved(&ctx, None, 1).unwrap();
     let named = |account: Account| (account.provider, account.name, account.owner);
     let moved: Vec<_> = held(&chain).into_iter().map(named).collect();
     assert_eq!(
         moved,
         [("anthropic".to_owned(), "fabric".to_owned(), owner)],
-        "one a call; with no adder or own name, its node's owner added it"
+        "one a page; with no adder or own name, its node's owner added it"
     );
-    migrate(&chain, 2).unwrap();
+    assert_eq!(accounts_moved(&ctx, next, 3).unwrap(), None);
     let moved: Vec<_> = held(&chain).into_iter().map(named).collect();
     assert_eq!(
         moved,
@@ -1726,32 +1711,34 @@ fn migrate_moves_the_accounts_kept_before_into_the_pool_under_their_bases_provid
         limits(&chain),
         [Some(100_000), Some(100_000), Some(100_000)]
     );
-    let ctx = chain.host(PROGRAM).query(chain.env(PROGRAM));
-    assert!(!MEMBERS.has(&ctx, &NODE.to_vec()));
-    assert!(USED.get(&ctx, &last_pick).unwrap().is_none());
-    let done = migrate(&chain, 1).unwrap_err();
-    assert_eq!(done.code, code::NOT_FOUND);
 }
 
 #[test]
-fn migrate_forgets_the_nodes_a_past_model_passed_over() {
-    let chain = chain();
-    let ctx = chain.host(PROGRAM).exec(chain.env(PROGRAM));
-    UNHEARD.insert(&ctx, &NODE.to_vec());
-    migrate(&chain, 1).unwrap();
-    let ctx = chain.host(PROGRAM).query(chain.env(PROGRAM));
-    assert!(!UNHEARD.has(&ctx, &NODE.to_vec()));
-    assert_eq!(migrate(&chain, 1).unwrap_err().code, code::NOT_FOUND);
-}
-
-#[test]
-fn migrate_refuses_to_move_an_account_onto_anothers_name() {
+fn an_upgrade_leaves_an_account_whose_name_in_the_pool_is_anothers() {
     let chain = chain();
     add_as(&chain, OWNER_KEY, NODE, "team", BASE).unwrap();
     kept_before(&chain, "anthropic.39", "team", BASE, None);
-    let clash = migrate(&chain, 10).unwrap_err();
-    assert_eq!(clash.code, code::ALREADY_EXISTS);
-    assert!(clash.message.contains("anthropic.39"), "{}", clash.message);
+    let ctx = chain.host(PROGRAM).exec(chain.env(PROGRAM));
+    assert_eq!(accounts_moved(&ctx, None, 10).unwrap(), None);
+    let left = ("anthropic.39".to_owned(), "team".to_owned());
+    assert!(BEFORE.get(&ctx, &left).unwrap().is_some());
+    assert_eq!(held(&chain).len(), 1);
+}
+
+#[test]
+fn an_upgrade_numbers_the_calls_asked_before_attempts_so_their_node_ends_them() {
+    let chain = chain();
+    say(&chain, OWNER_KEY, NODE, "a");
+    ask(&chain, HARNESS, None);
+    let numbered = assignment(&chain, 1).unwrap();
+    let ctx = chain.host(PROGRAM).exec(chain.env(PROGRAM));
+    ASSIGNMENTS.remove(&ctx, &1);
+    assert_eq!(attempts::numbered(&ctx, None, 10).unwrap(), None);
+    assert_eq!(assignment(&chain, 1).unwrap(), numbered);
+    chain.at(2, 0);
+    let answered = Report::Answer(Answer::Output(answered_with(200)), evidence(Use::Completed));
+    node_says(&chain, NODE, &on_attempt(&chain, 1, answered)).unwrap();
+    assert_eq!(answers(&chain, HARNESS).len(), 1);
 }
 
 #[test]
@@ -1762,23 +1749,23 @@ fn op_variants_only_append() {
             "Add",
             "Remove",
             "-",
-            "Account",
+            "-",
             "Request",
-            "Answer",
-            "Events",
-            "End",
-            "Limited",
-            "Expire",
-            "Refused",
-            "Serving",
-            "Migrate",
+            "-",
+            "-",
+            "-",
+            "-",
+            "-",
+            "-",
+            "-",
+            "-",
             "AskUsage",
-            "Usage",
+            "-",
             "Withdraw",
             "Lost",
             "Opener",
             "Order",
-            "SetOwners",
+            "-",
             "Rejoin",
             "AddMany",
             "Unroutable",
@@ -1790,7 +1777,7 @@ fn op_variants_only_append() {
             "RequestFor",
             "OpenLanes",
             "Hear",
-            "Renews",
+            "-",
             "Renew",
             "Lapsed",
             "Holds",
@@ -1809,10 +1796,10 @@ fn query_and_reply_variants_only_append() {
         "Sealed",
         "-",
         "-",
-        "Pending",
+        "-",
         "Ready",
-        "Delivering",
-        "Call",
+        "-",
+        "-",
         "Usage",
         "Answerers",
         "Calls",

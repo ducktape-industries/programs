@@ -130,7 +130,6 @@ fn a_login_is_opened_before_its_first_usage_read_and_old_reads_do_not_limit_it()
     assert_eq!(status(), Availability::NeedsUsage { after: 2 });
     assert_eq!(ready_count(&chain), Reply::Ready(1));
     report(&chain, NODE, "login", vec![window("five_hour", 10, 50)]);
-    node_says(&chain, NODE, &Op::Usage(vec![used("login", 1_000_000)])).unwrap();
     assert_eq!(status(), Availability::Available(1));
     report(
         &chain,
@@ -686,16 +685,6 @@ fn a_stale_attempt_cannot_finish_on_the_same_node_or_mix_fragments_between_calls
     let second = assignment(&chain, 1).unwrap();
     chain.at(3, 0);
     node_says(&chain, NODE, &old).unwrap();
-    node_says(
-        &chain,
-        NODE,
-        &Op::End {
-            id: 1,
-            events: 0,
-            end: End::Complete(vec![]),
-        },
-    )
-    .unwrap();
     assert_eq!(assignment(&chain, 1).unwrap(), second);
     assert!(answers(&chain, HARNESS).is_empty());
     let events = |id| {

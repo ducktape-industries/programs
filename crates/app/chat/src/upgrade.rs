@@ -4,7 +4,7 @@ use ::program::{Error, ExecCtx};
 use moves::Move;
 
 use crate::finding::{BY_NAME, NOTED};
-use crate::state::{OPENED, OPENED_NOTED};
+use crate::state::{JoinWalk, OPENED, OPENED_NOTED};
 use crate::workspace::register_existing_page;
 use crate::{Op, PageRequest, shown, whose};
 
@@ -17,6 +17,9 @@ fn page(after: Option<Vec<u8>>, limit: u64) -> PageRequest {
 
 pub(crate) const ASKS: &[&str] = &[hierarchy_contract::ROLE];
 
+/// How far the walks that seated everyone in the rooms from before seats, and took some back, got.
+const SEATING: &[&str] = &["joined-everyone", "unjoined-revoked", "unjoined-uninvolved"];
+
 const ROOMS_HANDED_ON: &str = "rooms handed to another owner";
 
 pub(crate) const MOVES: &[Move] = &[
@@ -26,7 +29,9 @@ pub(crate) const MOVES: &[Move] = &[
     Move::new("rooms not archived", |ctx, _| {
         Ok(moves::more(crate::opened::note_page(ctx, 100)?))
     })
-    .whole_at(OPENED_NOTED.table())
+    .whole_at(OPENED_NOTED.table(), |ctx| {
+        OPENED_NOTED.put(ctx, &JoinWalk::Done)
+    })
     .refilling(&[OPENED.table()]),
     Move::new("history handed to conversations", |ctx, after| {
         Ok(moves::more(crate::discussed::hand_over(ctx, after)?))
@@ -34,15 +39,19 @@ pub(crate) const MOVES: &[Move] = &[
     Move::new("rooms by name", |ctx, _| {
         Ok(moves::more(!crate::finding::note_page(ctx, 50)?))
     })
-    .whole_at(NOTED.table())
+    .whole_at(NOTED.table(), |ctx| NOTED.begun(ctx))
     .refilling(&[BY_NAME.table()]),
     Move::new("rooms by whose list shows them", |ctx, _| {
         Ok(moves::more(!shown::note_page(ctx, 50)?))
     })
-    .whole_at(shown::NOTED.table())
+    .whole_at(shown::NOTED.table(), |ctx| shown::NOTED.begun(ctx))
     .refilling(&[shown::SHOWN.table()]),
     Move::new(ROOMS_HANDED_ON, |ctx, after| whose::page(ctx, after, 50))
         .refilling(&[whose::HANDED_TO.table()]),
+    Move::new("seating walks let go", |ctx, after| {
+        Ok(moves::clear(ctx, SEATING, after, 50))
+    })
+    .out_of(SEATING),
 ];
 
 pub(crate) fn upgraded(ctx: &ExecCtx) -> Result<(), Error> {

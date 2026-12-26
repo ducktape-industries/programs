@@ -1,6 +1,6 @@
 //! The create form: the ops a new agent takes, each with how far it got, the configuration
 //! file it writes (where, the model and its provider from the providers model holds accounts for,
-//! thinking, max output, wait, the system prompt) and who it answers. Editing is the same form.
+//! thinking, max output, the system prompt) and who it answers. Editing is the same form.
 use view::design;
 use view::design::Ladder;
 use view::design::{size, space};

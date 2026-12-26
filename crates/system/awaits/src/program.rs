@@ -31,7 +31,6 @@ impl Program for Awaits {
     fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
         match op {
             Op::Resolve { ticket, answer } => resolve(ctx, ticket, answer),
-            Op::Migrate { .. } => store::Renamed::migrate(),
             Op::Stopped { program } => stopped(ctx, program),
             Op::Hold { call, to } => held::hold(ctx, call, to),
             Op::Later {

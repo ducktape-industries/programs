@@ -6,8 +6,8 @@ use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
 
 use crate::queries;
 use crate::rules::{
-    admit, after_leaving, decline, end, invite, join, knock, leave, leave_here, migrate, run_out,
-    start, start_in, start_public, take_out, turn_away, waiting,
+    admit, after_leaving, decline, end, invite, join, knock, leave, leave_here, run_out, start,
+    start_in, start_public, take_out, turn_away, waiting,
 };
 use crate::{Ask, Op, PROGRAM, Query, Reply, seconds};
 
@@ -77,11 +77,6 @@ impl Program for Huddle {
                 asking,
                 height,
             } => run_out(ctx, call, account, Ask { asking, height }),
-            Op::Migrate { .. } => migrate(ctx),
-            Op::Discuss => {
-                crate::told::discuss(ctx);
-                Ok(())
-            }
             Op::TakeOut { call, account } => take_out(ctx, me()?, call, account, now),
             Op::Announced(activity) => crate::heard::announced(ctx, activity, now),
             Op::LeaveHere { call } => leave_here(ctx, me()?, call, now),

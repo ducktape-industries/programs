@@ -2,7 +2,7 @@
 //! which a linked network's profile tells its logo and is answered with this one's.
 use ::program::requires::Requires;
 use ::program::tools::Tools;
-use ::program::{Error, ExecCtx, Program, QueryCtx, code};
+use ::program::{Error, ExecCtx, Program, QueryCtx};
 
 use profile_protocol::Entry;
 use protocol::Peer;
@@ -53,10 +53,6 @@ impl Program for Profile {
 
     fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
         match op {
-            Op::SetOwners { .. } => Err(Error::new(
-                code::UNSUPPORTED,
-                "profile refuses SetOwners: the validators' vote names the group that owns the network with ownership's NameOwners",
-            )),
             Op::Set { name, value } => set(ctx, name, value),
             Op::Clear { name } => clear(ctx, name),
             Op::Exchange { after } => {

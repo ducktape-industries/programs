@@ -20,7 +20,7 @@ pub(crate) const MOVES: &[Move] = &[
     Move::new("open asks apart", |ctx, _| {
         Ok(moves::more(!note_open_page(ctx, 100)?))
     })
-    .whole_at(OPEN_NOTED.table())
+    .whole_at(OPEN_NOTED.table(), |ctx| OPEN_NOTED.begun(ctx))
     .refilling(&[OPEN_ASKS.table()]),
     Move::new("asks as choices", |ctx, after| {
         index_choices_page(ctx, &page(after, 50))
@@ -28,8 +28,12 @@ pub(crate) const MOVES: &[Move] = &[
     .into(&[CHOSEN.table()]),
 ];
 
+pub(crate) fn open_lane(ctx: &ExecCtx) -> Result<(), Error> {
+    halo_contract::open_lane(ctx, crate::lane::LANE, halo_contract::Class::Client)
+}
+
 pub(crate) fn upgraded(ctx: &ExecCtx) -> Result<(), Error> {
-    crate::noticed::register(ctx)?;
+    open_lane(ctx)?;
     moves::land(ctx, ASKS, &Op::CarryOn, work)
 }
 

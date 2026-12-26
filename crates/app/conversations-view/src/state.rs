@@ -111,8 +111,6 @@ pub struct Conversation {
     #[serde(skip)]
     pub(crate) tag: Option<String>,
     #[serde(skip)]
-    pub(crate) noted: crate::notes::Noted,
-    #[serde(skip)]
     pub(crate) offered: crate::accessories::Offered,
     #[serde(skip)]
     pub(crate) named: crate::named::Named,

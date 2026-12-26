@@ -158,23 +158,12 @@ fn nothing_is_announced_where_no_program_fills_the_role() {
 }
 
 #[test]
-fn a_watch_with_a_deliver_is_refused_and_an_empty_one_drops_a_watch_kept_from_before() {
+fn an_upgrade_drops_the_list_of_files_that_lost_a_chunk() {
     let host = host();
-    let kept = refused(&host, harness(), Op::Watch { deliver: vec![26] });
-    assert_eq!(kept.code, code::INVALID_INPUT);
-    let watcher = "harness".to_owned();
-    crate::state::WATCHERS.put(&host.exec(ada()), &watcher, &vec![26]);
-    let stop = Op::Watch {
-        deliver: Vec::new(),
-    };
-    host.attempt(|| Files::execute(&host.exec(harness()), stop))
-        .unwrap();
-    assert!(
-        crate::state::WATCHERS
-            .all(&host.exec(ada()))
-            .unwrap()
-            .is_empty()
-    );
+    let lost = b"lost//shared/a".to_vec();
+    (host.borrow_mut().state).insert(lost.clone(), vec![1]);
+    moves::walked(|| host.exec(ada()), crate::upgrade::MOVES);
+    assert!(!host.borrow().state.contains_key(&lost));
 }
 
 #[test]
@@ -194,6 +183,7 @@ fn a_rename_moves_the_watch_a_program_kept_from_before() {
     assert_eq!(watchers, moved);
 }
 
+#[allow(deprecated)]
 #[test]
 fn a_watch_kept_from_before_is_told_each_commit_after_an_upgrade_until_its_program_drops_it() {
     let host = host();

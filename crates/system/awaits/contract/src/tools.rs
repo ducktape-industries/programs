@@ -4,7 +4,7 @@ use ::program::tools::{Described, Tool, example};
 
 use crate::{AwaitedCall, BringTo, Op, Query, WorkEnd};
 
-pub const ENDS: &str = "Resolve at_once\nMigrate at_once\nStopped at_once\nHold at_once\n\
+pub const ENDS: &str = "Resolve at_once\nStopped at_once\nHold at_once\n\
                         Later at_once\nEnd at_once\nBring at_once\n";
 
 pub struct Ops;
@@ -47,15 +47,6 @@ impl Described for Ops {
                 Op::Resolve {
                     ticket: 7,
                     answer: Ok(Vec::new()),
-                },
-            ),
-            op(
-                "Migrate",
-                "Refused: awaits follows each program rename as the programs role lands it. An open ticket's caller and target are read as the ids they run under now, and a renamed target resolves what it owed, so there is nothing to migrate.",
-                Op::Migrate {
-                    height: 300_000,
-                    first: None,
-                    last: None,
                 },
             ),
             op(

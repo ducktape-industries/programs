@@ -34,10 +34,6 @@ pub fn commit() -> Op {
     }
 }
 
-pub fn watch() -> Op {
-    Op::Watch { deliver: vec![] }
-}
-
 pub fn homes() -> Query {
     Query::Homes { accounts: vec![21] }
 }
@@ -138,10 +134,6 @@ pub fn changes() -> Query {
     }
 }
 
-pub fn lost() -> Query {
-    Query::Lost { page: every() }
-}
-
 pub fn guard() -> Op {
     Op::Guard {
         path: "/home/ada/notes".into(),
@@ -151,14 +143,6 @@ pub fn guard() -> Op {
 pub fn unguard() -> Op {
     Op::Unguard {
         path: "/home/ada/notes".into(),
-    }
-}
-
-pub fn adopt() -> Op {
-    Op::AdoptOwners {
-        kind: "files.path".into(),
-        after: None,
-        limit: 100,
     }
 }
 
@@ -193,26 +177,10 @@ pub fn owner() -> Query {
     }
 }
 
-pub fn hold_head() -> Op {
-    Op::HoldHead { after: None }
-}
-
-pub fn index_extensions() -> Op {
-    Op::IndexExtensions { limit: 200 }
-}
-
 pub(crate) fn find_by_extension() -> Query {
     Query::FindByExtension {
         extension: "grida".into(),
         page: every(),
-    }
-}
-
-pub fn migrate() -> Op {
-    Op::Migrate {
-        height: 300_000,
-        first: Some("ducktape-industries/harness".into()),
-        last: None,
     }
 }
 
@@ -264,10 +232,6 @@ pub fn commit_folder() -> Op {
 
 pub fn sweep_removed() -> Op {
     Op::SweepRemoved
-}
-
-pub fn sweep() -> Op {
-    Op::Sweep { limit: 20 }
 }
 
 pub fn rejoin() -> Op {
@@ -324,10 +288,6 @@ pub fn key_packages() -> Query {
     Query::KeyPackages {
         devices: vec![vec![0; 32]],
     }
-}
-
-pub fn swept() -> Query {
-    Query::Swept
 }
 
 pub fn chain() -> Query {
@@ -607,4 +567,12 @@ pub(crate) fn link_ends() -> Query {
             limit: Some(1),
         },
     })
+}
+
+pub fn adopt() -> Op {
+    Op::AdoptOwners {
+        kind: "files.path".into(),
+        after: None,
+        limit: 100,
+    }
 }

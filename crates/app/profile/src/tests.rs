@@ -61,11 +61,6 @@ fn send(host: &MockHost, account: u64, op: Op) -> Result<(), Error> {
     host.attempt(|| Profile::execute(&host.exec(env), op))
 }
 
-fn vote(host: &MockHost, op: Op) -> Result<(), Error> {
-    let env = env().from_program(MockHost::role(abi::role::VALIDATORS), None);
-    host.attempt(|| Profile::execute(&host.exec(env), op))
-}
-
 fn set(host: &MockHost, account: u64, name: &str, value: Value) -> Result<(), Error> {
     let op = Op::Set {
         name: name.into(),
@@ -123,22 +118,6 @@ fn line_holds(host: &MockHost, name: &str) -> Option<BlobId> {
 fn string(text: &str) -> Vec<u8> {
     let len = u32::try_from(text.len()).unwrap().to_le_bytes();
     [&len[..], text.as_bytes()].concat()
-}
-
-#[test]
-fn the_vote_names_the_profile_no_group_of_its_own() {
-    let host = host();
-    let set = Op::SetOwners {
-        group: OWNERS_GROUP,
-    };
-    let refusal = vote(&host, set).unwrap_err();
-    assert_eq!(refusal.code, code::UNSUPPORTED);
-    assert!(
-        refusal.message.contains("NameOwners"),
-        "{}",
-        refusal.message
-    );
-    assert_eq!(ask(&host, Query::Owners), Reply::Owners(None));
 }
 
 #[test]
@@ -381,9 +360,6 @@ fn each_shape_encodes_to_its_pinned_bytes() {
     let entry_bytes = [&hi[..], &EDDY.to_le_bytes()[..], &9u64.to_le_bytes()[..]].concat();
     assert_eq!(abi::encode(&entry), entry_bytes);
 
-    let set_owners = Op::SetOwners { group: 1 };
-    let set_owners_bytes = [&[0u8][..], &1u64.to_le_bytes()[..]].concat();
-    assert_eq!(abi::encode(&set_owners), set_owners_bytes);
     let set_bio = Op::Set {
         name: "bio".into(),
         value: text("hi"),

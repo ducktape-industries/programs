@@ -148,6 +148,7 @@ fn chain() -> Afar {
     chain.seat::<::identity::Identity>(::identity::PROGRAM);
     chain.seat::<crate::Chat>(crate::PROGRAM);
     chain.seat::<conversations::Conversations>(conversations::PROGRAM);
+    chain.seat::<scheduler::Scheduler>(scheduler::PROGRAM);
     chain.seat::<access::Access>("access");
     chain.seat::<Heard>("crosspond");
     for (key, name, at) in [(ADA, "Ada", 1), (BO, "Bo", 2)] {
@@ -169,9 +170,7 @@ fn chain() -> Afar {
             .kernel(::identity::PROGRAM, abi::kernel::Ask::Identity(register))
             .unwrap();
     }
-    chain
-        .submit(signed(ADA), crate::PROGRAM, &Op::Discuss)
-        .unwrap();
+    chain.init(crate::PROGRAM, &()).unwrap();
     let chief = issue(&chain, 18, "chief");
     let dev = issue(&chain, 19, "dev");
     issue(&chain, 20, "twin");

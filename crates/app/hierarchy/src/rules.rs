@@ -13,12 +13,12 @@ use crate::names::shown;
 use crate::order::between;
 use crate::registered::{moved_rest, unplaceable};
 use crate::state::{
-    ARRIVAL, ARRIVED, ENDED_KEPT, ENTRIES, FOLDERS, Holder, KEPT_FOLDERS, LAST_ARRIVAL, LEVELS,
-    NAMED, NEXT, ORDER, REGISTERED, UNGROUPED, beneath,
+    ENDED_KEPT, ENTRIES, FOLDERS, Holder, KEPT_FOLDERS, LEVELS, NAMED, NEXT, ORDER, REGISTERED,
+    UNGROUPED, beneath,
 };
 use crate::{
-    Arrival, Arrivals, Child, Entry, Filing, Folder, FolderId, PageRequest, PageResponse, Parent,
-    Placed, Shown, Spot, Stamp, Step,
+    Child, Entry, Filing, Folder, FolderId, PageRequest, PageResponse, Parent, Placed, Shown, Spot,
+    Stamp, Step,
 };
 
 fn writer(ctx: &ExecCtx) -> Result<AccountNumber, Error> {
@@ -514,10 +514,7 @@ fn put_in_place(ctx: &ExecCtx, by: AccountNumber, filing: &Filing) -> Result<(),
     if crosses {
         tell(ctx, &filing.address)?;
     }
-    match was {
-        Some(_) => Ok(()),
-        None => arrive(ctx, &key, &filing.address),
-    }
+    Ok(())
 }
 
 pub(crate) fn file(ctx: &ExecCtx, filings: &[Filing]) -> Result<(), Error> {
@@ -599,7 +596,6 @@ pub(crate) fn take_out(ctx: &ExecCtx, filed: &str) -> Result<(), Error> {
     }
     lift(ctx, &was.parent, &was.position, &child)?;
     ENTRIES.remove(ctx, &key);
-    depart(ctx, &key)?;
     let registered_for_everyone =
         (REGISTERED.get(ctx, &key)?).is_some_and(|row| row.members.is_empty());
     if registered_for_everyone {
@@ -630,22 +626,6 @@ fn leave_what_it_holds_in_its_place(ctx: &ExecCtx, going: &Entry) -> Result<(), 
             ..row
         };
         ENTRIES.put(ctx, &key, &row);
-    }
-    Ok(())
-}
-
-fn arrive(ctx: &ExecCtx, key: &(String, String), address: &str) -> Result<(), Error> {
-    let number = LAST_ARRIVAL.get(ctx)?.unwrap_or(0) + 1;
-    LAST_ARRIVAL.put(ctx, &number);
-    ARRIVED.put(ctx, &number, &address.to_owned());
-    ARRIVAL.put(ctx, key, &number);
-    Ok(())
-}
-
-fn depart(ctx: &ExecCtx, key: &(String, String)) -> Result<(), Error> {
-    if let Some(number) = ARRIVAL.get(ctx, key)? {
-        ARRIVAL.remove(ctx, key);
-        ARRIVED.remove(ctx, &number);
     }
     Ok(())
 }
@@ -687,12 +667,6 @@ pub(crate) fn file_by_path(ctx: &ExecCtx, filed: &str, folders: &[String]) -> Re
     file_one(ctx, by, &filing)
 }
 
-pub(crate) fn migrate_order() -> Result<(), Error> {
-    Err(wrong_state(
-        "migrate_order is retired and orders nothing: to put a folder first or elsewhere among its siblings, send move_folder with its spot, and for an entry send file with its spot",
-    ))
-}
-
 pub(crate) fn move_entries(
     ctx: &ExecCtx,
     program: &str,
@@ -726,11 +700,6 @@ pub(crate) fn move_entries(
             Child::Entry(now.clone()),
         );
         levels::insert(ctx, &in_order);
-        if let Some(number) = ARRIVAL.get(ctx, &before)? {
-            ARRIVAL.remove(ctx, &before);
-            ARRIVAL.put(ctx, &after, &number);
-            ARRIVED.put(ctx, &number, &now);
-        }
         ENTRIES.remove(ctx, &before);
         begins_again(ctx, &after, &now)?;
         let row = Entry {
@@ -910,21 +879,4 @@ pub(crate) fn holding(ctx: &QueryCtx, addresses: &[String]) -> Result<Vec<(Strin
         Ok((held.clone(), holds))
     };
     addresses.iter().map(shown).collect()
-}
-
-pub(crate) fn arrivals(ctx: &QueryCtx, after: u64, limit: Option<u64>) -> Result<Arrivals, Error> {
-    let last = LAST_ARRIVAL.get(ctx)?.unwrap_or(0);
-    let limit = limit.unwrap_or(store::LISTED);
-    let reader = Reader::of(ctx);
-    let mut arrived = Vec::new();
-    if limit > 0 {
-        let since = ARRIVED.prefix_of(&after).start;
-        let scan = ARRIVED.prefix_of(&()).after(since).limit(limit);
-        for (number, address) in ARRIVED.scan(ctx, scan)? {
-            if reader.sees_child(&Child::Entry(address.clone()))? {
-                arrived.push(Arrival { number, address });
-            }
-        }
-    }
-    Ok(Arrivals { arrived, last })
 }

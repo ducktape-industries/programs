@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use ::program::{MockHost, Program, code};
+use ::program::{MockHost, code};
 
 use super::{ada, ask, commit, head, host, put};
 use crate::extensions::FILES_A_RUN;
@@ -53,38 +53,8 @@ fn forget_the_index(host: &MockHost) {
     }
 }
 
-fn booked(emitted: &[abi::Message]) -> bool {
-    let [message] = emitted else {
-        assert!(emitted.is_empty(), "{emitted:?}");
-        return false;
-    };
-    assert_eq!(message.target, MockHost::role(abi::role::SCHEDULER));
-    let scheduler_contract::Op::Schedule {
-        height, payload, ..
-    } = abi::decode(&message.payload).unwrap()
-    else {
-        panic!("not a Schedule")
-    };
-    assert_eq!(height, ada().height + 1);
-    assert_eq!(
-        abi::decode::<Op>(&payload).unwrap(),
-        Op::IndexExtensions { limit: 1 }
-    );
-    true
-}
-
 fn step(host: &MockHost) -> bool {
-    host.take_emissions();
-    let op = Op::IndexExtensions { limit: 1 };
-    host.attempt(|| Files::execute(&host.exec(ada()), op))
-        .unwrap();
-    let goes_on: bool = abi::decode(&host.take_output()).unwrap();
-    let booked_the_next = booked(&host.take_emissions());
-    assert_eq!(
-        booked_the_next, goes_on,
-        "a call books the next only while it goes on"
-    );
-    goes_on
+    crate::extensions::index_page(&host.exec(ada()), 1).unwrap()
 }
 
 fn walk(host: &MockHost) {
@@ -252,14 +222,6 @@ fn a_move_behind_the_walk_takes_it_back_so_nothing_moved_there_is_missed() {
 }
 
 #[test]
-fn a_limit_of_zero_is_refused() {
-    let host = host();
-    let op = Op::IndexExtensions { limit: 0 };
-    let refusal = host.refused(|| Files::execute(&host.exec(ada()), op));
-    assert_eq!(refusal.code, code::INVALID_INPUT);
-}
-
-#[test]
 fn writing_over_a_file_the_walk_has_not_reached_keeps_when_it_was_created() {
     let host = host();
     commit(&host, ada(), None, vec![put(&host, "/x/old.grida", "o")]).unwrap();
@@ -303,7 +265,7 @@ fn an_upgrade_indexes_the_files_an_earlier_build_did_not() {
 #[test]
 fn a_network_founded_with_this_build_dates_a_file_a_rename_gives_an_extension() {
     let host = host();
-    crate::extensions::dated_from_the_start(&host.exec(ada()));
+    moves::founded(&host.exec(ada()), crate::upgrade::MOVES);
     let first = vec![put(&host, "/x/a.md", "a"), put(&host, "/x/plain", "p")];
     commit(&host, ada(), None, first).unwrap();
     change(&host, vec![moved("/x/plain", "/x/plain.md")]);

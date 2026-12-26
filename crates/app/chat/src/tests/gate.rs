@@ -18,15 +18,14 @@ fn chain() -> MockChain {
     chain.seat::<crate::Chat>(crate::PROGRAM);
     chain.seat::<access::Access>("access");
     chain.seat::<conversations::Conversations>(conversations::PROGRAM);
+    chain.seat::<scheduler::Scheduler>(scheduler::PROGRAM);
     chain.register(crate::PROGRAM, 900);
     chain.register("access", 901);
     chain.register(conversations::PROGRAM, 902);
     for (key, number) in [(ADA, 1), (BO, 2), (CY, 3)] {
         chain.hold(key.to_vec(), number);
     }
-    chain
-        .submit(signed(ADA), crate::PROGRAM, &Op::Discuss)
-        .unwrap();
+    chain.init(crate::PROGRAM, &()).unwrap();
     let create = Op::CreateChannel {
         channel_id: "general".into(),
         name: "general".into(),

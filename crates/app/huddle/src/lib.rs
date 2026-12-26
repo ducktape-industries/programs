@@ -175,10 +175,6 @@ pub fn describe(op: &Op) -> describe::Description {
                 field("of", Value::Account(*account)),
             ],
         ),
-        Op::Migrate { limit } => (
-            "Carry the calls the clock left".to_owned(),
-            vec![field("at most", Value::count(*limit))],
-        ),
         Op::TakeOut { call, account } => (
             "Take someone out of a call".to_owned(),
             vec![
@@ -189,10 +185,6 @@ pub fn describe(op: &Op) -> describe::Description {
         Op::Announced(activity) => (
             "Hear what happened where a call is held".to_owned(),
             vec![field("what", Value::text(activity.text.clone()))],
-        ),
-        Op::Discuss => (
-            "Register the names huddle answers with conversations".to_owned(),
-            Vec::new(),
         ),
     };
     describe::Description { title, fields }

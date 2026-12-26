@@ -547,7 +547,7 @@ fn reasoning_keeps_its_encrypted_item_and_goes_back_whole_to_the_same_model() {
     let same = codex::body(&request(MODEL, pinned.clone()));
     assert_eq!(same["input"][0], done);
     assert_eq!(same["input"][1]["type"], "function_call");
-    for (model, target) in [("gpt-other", pinned), (MODEL, Target::Unnamed)] {
+    for (model, target) in [("gpt-other", pinned), (MODEL, Target::Unpinned)] {
         let other = codex::body(&request(model, target));
         assert_eq!(other["input"][0]["type"], "function_call");
         assert!(!other.to_string().contains("gAAAA"), "{other}");

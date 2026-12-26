@@ -271,7 +271,6 @@ impl Walk<'_> {
         }
         if stands != Some(Stands::File) {
             crate::extensions::forget(self.ctx, &self.path)?;
-            crate::lost::forget(self.ctx, &self.path);
         }
         Ok(None)
     }

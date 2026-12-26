@@ -5,11 +5,9 @@ use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
 use abi::role::halo::Capability;
 
 use crate::asks::{
-    answer, approve, ask, ask_row, asks, asks_of, close, decline, index_choices, open_asks,
-    unanswerable,
+    answer, approve, ask, ask_row, asks, asks_of, close, decline, open_asks, unanswerable,
 };
 use crate::following::follow;
-use crate::noticed::{label, register};
 use crate::rules::{
     create, offer, offered, offered_to, refs, relabel, remove, secret, set_access, withdraw,
 };
@@ -37,7 +35,7 @@ impl Program for Secrets {
     const ANSWERS: Option<::program::answers::Answers<Query, Reply>> = Some(Query::ANSWERS);
 
     const REQUIRES: Requires = Requires {
-        programs: &[conversations_contract::PROGRAM, ownership_contract::PROGRAM],
+        programs: &[ownership_contract::PROGRAM],
         roles: &[
             notifications_contract::ROLE,
             ::program::abi::role::APPROVALS,
@@ -62,8 +60,7 @@ impl Program for Secrets {
 
     fn init(ctx: &ExecCtx, _params: &[u8]) -> Result<(), Error> {
         moves::founded(ctx, crate::upgrade::MOVES);
-        crate::state::OPEN_NOTED.begun(ctx);
-        register(ctx)
+        crate::upgrade::open_lane(ctx)
     }
 
     fn reply(_ctx: &ExecCtx, _id: &MessageId, _outcome: &Outcome) -> Result<(), Error> {
@@ -107,10 +104,9 @@ impl Program for Secrets {
             Op::Decline { id } => decline(ctx, id),
             Op::Answer { id, sealed } => answer(ctx, id, sealed),
             Op::Close { id } => close(ctx, id),
-            Op::Register => register(ctx),
+            Op::Register => crate::upgrade::open_lane(ctx),
             Op::Unplaced { node, secrets } => unplaced(ctx, node, secrets),
             Op::CarryOn => crate::upgrade::carry_on(ctx),
-            Op::IndexChoices { page } => index_choices(ctx, &page),
             Op::HeldValues { values, from } => held(ctx, values, from),
             Op::LostValues { values } => dropped(ctx, values),
             Op::UntakenValues { values } => untaken(ctx, values),
@@ -136,8 +132,6 @@ impl Program for Secrets {
             Query::Asks { owner, page } => Reply::Asks(asks(ctx, owner, &page)?),
             Query::OpenAsks { owner, page } => Reply::Asks(open_asks(ctx, owner, &page)?),
             Query::AsksOf { key, page } => Reply::Asks(asks_of(ctx, key, &page)?),
-            Query::Discussable { .. } => Reply::Discussable(None),
-            Query::Label { kind, id } => Reply::Label(label(ctx, &kind, &id)?),
             Query::Unplaced { page } => Reply::Unplaced(unplaced_holders(ctx, &page)?),
             Query::Waiting { node, page } => Reply::Waiting(waiting_for(ctx, node, &page)?),
             Query::Values { node, page } => Reply::Values(values_of(ctx, node, &page)?),

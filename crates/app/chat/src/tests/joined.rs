@@ -1,6 +1,5 @@
 //! Joining is taking a seat: anyone joins an open room or is invited into it, posting there joins,
-//! leaving is always one's own and takes off the notify level, and JoinEveryone joins every
-//! user to each open, unarchived room once, walking from where chat's own walk stopped.
+//! and leaving is always one's own and takes off the notify level.
 use super::*;
 
 pub(super) fn join(channel_id: &str, joined: bool) -> Op {
@@ -29,55 +28,6 @@ pub(super) fn counts(chat: &Chat, channel_ids: &[&str]) -> Vec<u64> {
         panic!("MemberCounts answers counts");
     };
     counts
-}
-
-fn keyless(chat: &Chat, revoked: &[u64]) {
-    let identity = ::program::MockHost::role(abi::role::IDENTITY);
-    let before = (chat.store.borrow_mut().siblings)
-        .remove(&identity)
-        .expect("the test's identity");
-    let revoked = revoked.to_vec();
-    let answer: ::program::Sibling = Box::new(move |env, request| {
-        let asked: Result<::identity::Query, _> = abi::decode(request);
-        let Ok(::identity::Query::List { .. }) = asked else {
-            return before(env, request);
-        };
-        let key = |number: u64| ::identity::Key {
-            scheme: ::program::Scheme::Ed25519,
-            key: number.to_be_bytes().to_vec(),
-            label: None,
-            added_at: 0,
-        };
-        let users = (1..=7u64).map(|number| ::identity::Account {
-            number,
-            card: ::identity::Card {
-                name: format!("user{number}"),
-                avatar: None,
-                bio: None,
-                updated_at: 0,
-            },
-            control: ::identity::Control::User {
-                keys: match revoked.contains(&number) {
-                    true => Vec::new(),
-                    false => vec![key(number)],
-                },
-            },
-        });
-        let page = store::PageResponse {
-            height: 0,
-            items: users.collect(),
-            next: None,
-        };
-        Ok(abi::encode(&::identity::Reply::Accounts(page)))
-    });
-    chat.store.borrow_mut().siblings.insert(identity, answer);
-}
-
-fn accounts(numbers: &[u64]) -> Vec<Principal> {
-    numbers
-        .iter()
-        .map(|number| Principal::Account(*number))
-        .collect()
 }
 
 #[test]
@@ -145,88 +95,12 @@ fn a_room_opened_inviting_seats_its_opener_and_each_invited() {
 }
 
 #[test]
-fn join_everyone_seats_each_user_in_each_open_unarchived_room_walking_on_from_where_it_stopped() {
+fn a_room_no_seat_was_given_in_since_counts_are_kept_is_counted_from_its_seats() {
     let mut chat = Chat::with_channel(PostPolicy::Open);
-    chat.ok(&BO, create("team", PostPolicy::MembersOnly));
-    chat.ok(&CY, create("old", PostPolicy::Open));
-    let archive = Op::SetChannelArchived {
-        channel_id: "old".into(),
-        archived: true,
-    };
-    chat.ok(&CY, archive);
-    chat.ok(&CY, create("zoo", PostPolicy::Open));
-    keyless(&chat, &[6]);
-    let everyone = Op::JoinEveryone { limit: 2 };
-    chat.ok(&BO, everyone.clone());
-    let users = accounts(&[1, 2, 3, 4, 5, 7]);
-    assert_eq!(
-        seats(&chat, "general"),
-        users,
-        "each user that holds a key, and no agent or program's own account"
-    );
-    assert_eq!(
-        seats(&chat, "old"),
-        [CY],
-        "an archived room is left as it is"
-    );
-    assert_eq!(seats(&chat, "zoo"), [CY], "past this run's page");
-    chat.ok(&ADA, everyone.clone());
-    assert_eq!(seats(&chat, "team"), [BO], "members-only keeps its seats");
-    assert_eq!(
-        seats(&chat, "zoo"),
-        users,
-        "the next run goes on where chat's walk stopped"
-    );
-    assert_eq!(
-        counts(&chat, &["general", "old", "team", "zoo"]),
-        [6, 1, 1, 6],
-        "an archived room is counted too"
-    );
-    chat.ok(&BO, join("general", false));
-    chat.ok(&ADA, everyone.clone());
-    chat.ok(&ADA, everyone);
-    assert!(
-        !seats(&chat, "general").contains(&BO),
-        "a run after the last does nothing"
-    );
-}
-
-fn held_by(chat: &Chat, holder: &Principal) {
-    let holder = holder.account().expect("an account holds the name");
-    chat.store.borrow_mut().siblings.insert(
-        ::program::MockHost::role(abi::role::PROGRAMS),
-        Box::new(move |_: ::program::Env, _: &[u8]| {
-            let holder = Some(programs::Holder::Accounts(vec![holder]));
-            Ok(abi::encode(&programs::Reply::Owner { height: 0, holder }))
-        }),
-    );
-}
-
-#[test]
-fn unjoin_revoked_takes_back_the_seats_join_everyone_gave_users_that_hold_no_key() {
-    let mut chat = Chat::with_channel(PostPolicy::Open);
-    keyless(&chat, &[]);
-    chat.ok(&ADA, Op::JoinEveryone { limit: 10 });
-    assert_eq!(seats(&chat, "general"), accounts(&[1, 2, 3, 4, 5, 6, 7]));
-    keyless(&chat, &[1, 6]);
-    held_by(&chat, &ADA);
-    let unjoin = Op::UnjoinRevoked {
-        since: 0,
-        until: u64::MAX,
-        limit: 10,
-    };
-    assert_eq!(chat.refused(&BO, unjoin.clone()), code::UNAUTHORIZED);
-    chat.ok(&ADA, unjoin.clone());
-    assert_eq!(
-        seats(&chat, "general"),
-        accounts(&[1, 2, 3, 4, 5, 7]),
-        "the owner keeps its room"
-    );
-    assert_eq!(counts(&chat, &["general"]), [6]);
-    keyless(&chat, &[2]);
-    chat.ok(&ADA, unjoin);
-    assert!(
-        seats(&chat, "general").contains(&BO),
-        "a run after the last does nothing"
-    );
+    chat.ok(&BO, join("general", true));
+    let ctx = chat.next(&ADA);
+    crate::state::SEAT_COUNTS.remove(&ctx, &"general".to_owned());
+    assert_eq!(counts(&chat, &["general"]), [2]);
+    chat.ok(&CY, join("general", true));
+    assert_eq!(counts(&chat, &["general"]), [3]);
 }

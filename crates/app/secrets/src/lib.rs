@@ -17,27 +17,12 @@ mod vault;
 #[cfg(test)]
 mod vault_tests;
 
-use crate::state::{ASKS, DELETING, HELD_BY, SECRETS, STORED_FOR};
+use crate::state::{ASKS, DELETING, HELD_BY, STORED_FOR};
 pub use program::Secrets;
 pub use secrets_contract::*;
 
-pub fn row_key(owner: AccountNumber, name: &str) -> Vec<u8> {
-    SECRETS.key(&(owner, name.to_owned()))
-}
-
-pub fn secret_path(owner: AccountNumber, name: &str) -> Option<String> {
+pub(crate) fn secret_path(owner: AccountNumber, name: &str) -> Option<String> {
     ducklink::path(PROGRAM, &["secret", &owner.to_string(), name])
-}
-
-pub fn secret_of(path: &str) -> Option<(AccountNumber, String)> {
-    let ours = ducklink::path(PROGRAM, &[])?;
-    let rest = path.strip_prefix(&ours)?.strip_prefix('/')?;
-    let tail = ducklink::tail(rest).ok()?;
-    let [kind, owner, name] = tail.as_slice() else {
-        return None;
-    };
-    let owner = ducklink::number(owner).filter(|_| kind == "secret")?;
-    Some((owner, name.clone()))
 }
 
 pub fn asks_of(key: &[u8]) -> Vec<u8> {
@@ -111,17 +96,13 @@ pub fn describe(op: &Op) -> describe::Description {
             format!("Tell the next asks for secret {owner}/{name} what became of it"),
             Vec::new(),
         ),
-        Op::Register => ("Register secrets' notices and lane".to_owned(), Vec::new()),
+        Op::Register => ("Open the vaults' lane".to_owned(), Vec::new()),
         Op::Unplaced { secrets, .. } => (
             "Lose the values of an unplaced node".to_owned(),
             vec![field("secrets", Value::count(secrets.len() as u64))],
         ),
         Op::CarryOn => (
             "Move secrets' older rows on by a page".to_owned(),
-            Vec::new(),
-        ),
-        Op::IndexChoices { .. } => (
-            "Ask the owners of asks that waited before choices".to_owned(),
             Vec::new(),
         ),
         Op::HeldValues { values, .. } => ("Hold values".to_owned(), counted(values.len())),

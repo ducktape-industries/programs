@@ -176,11 +176,11 @@ pub(crate) fn changes_settings(op: &Op) -> bool {
             | Op::Configure { .. }
             | Op::SettingsEdit { .. }
             | Op::Protect { .. }
-            | Op::SetTrain { .. }
             | Op::Archive { .. }
     )
 }
 
+#[allow(deprecated)]
 pub(crate) fn governed<'o>(ctx: &QueryCtx, op: &'o Op) -> Option<&'o str> {
     match op {
         Op::RequireReview { repo, .. }
@@ -189,7 +189,6 @@ pub(crate) fn governed<'o>(ctx: &QueryCtx, op: &'o Op) -> Option<&'o str> {
         | Op::Configure { repo, .. }
         | Op::SettingsEdit { repo, .. }
         | Op::Protect { repo, .. }
-        | Op::SetTrain { repo, .. }
         | Op::Push { repo, .. }
         | Op::Receive { repo, .. }
         | Op::Merge { repo, .. }
@@ -217,16 +216,10 @@ pub(crate) fn governed<'o>(ctx: &QueryCtx, op: &'o Op) -> Option<&'o str> {
         | Op::ChangeRepoint { .. }
         | Op::ChangeRetarget { .. }
         | Op::ReviewSubmit { .. }
-        | Op::Watch { .. }
         | Op::DropWatch
         | Op::Status { .. }
         | Op::AdoptOwners { .. }
-        | Op::Discuss
-        | Op::Unwatch { .. }
-        | Op::Migrate { .. }
         | Op::Unreached { .. }
-        | Op::TellReviews { .. }
-        | Op::IndexRepos { .. }
         | Op::Transferred { .. }
         | Op::Unstage { .. }
         | Op::CarryOn
@@ -238,6 +231,7 @@ pub(crate) fn governed<'o>(ctx: &QueryCtx, op: &'o Op) -> Option<&'o str> {
     }
 }
 
+#[allow(deprecated)]
 pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
     let needs = match op {
         Op::Tool(tool) => return crate::tool::needs(ctx, tool),
@@ -247,7 +241,6 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         | Op::Configure { repo, .. }
         | Op::SettingsEdit { repo, .. }
         | Op::Protect { repo, .. }
-        | Op::SetTrain { repo, .. }
         | Op::Archive { repo, .. } => {
             vec![Need::write(settings_key(repo))]
         }
@@ -296,20 +289,14 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         },
         Op::ChangeOpen { .. }
         | Op::ReviewSubmit { .. }
-        | Op::Watch { .. }
         | Op::DropWatch
         | Op::Status { .. }
         | Op::AdoptOwners { .. }
-        | Op::Discuss
-        | Op::Unwatch { .. }
-        | Op::Migrate { .. }
         | Op::MergeStage { .. }
         | Op::MergeStageRefused { .. }
         | Op::LetChecksGo { .. }
         | Op::Unreached { .. }
         | Op::SetFileLimit { .. }
-        | Op::TellReviews { .. }
-        | Op::IndexRepos { .. }
         | Op::Transferred { .. }
         | Op::Unstage { .. }
         | Op::CarryOn => Vec::new(),

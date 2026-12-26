@@ -364,10 +364,10 @@ fn direct_and_nested_posts_use_normal_unique_call_identities() {
             .count(),
         2
     );
-    let Reply::PostFacts(facts) = chain
+    let Reply::PostDetails(facts) = chain
         .query(
             PROGRAM,
-            &Query::PostFacts {
+            &Query::PostDetails {
                 messages: vec![
                     format!("harness-{thread}-g-gather-0-1"),
                     format!("harness-{thread}-g-gather-1-gather-0"),
@@ -381,8 +381,8 @@ fn direct_and_nested_posts_use_normal_unique_call_identities() {
     };
     assert_eq!(facts.items.len(), 2);
     for fact in facts.items {
-        assert_eq!(fact.conversation, thread);
-        assert_eq!(fact.turn.unwrap().model, "claude-test");
+        assert_eq!(fact.facts.conversation, thread);
+        assert_eq!(fact.facts.turn.unwrap().model, "claude-test");
     }
     assert_eq!(thread_row(chain, thread).open_calls, 0);
 }

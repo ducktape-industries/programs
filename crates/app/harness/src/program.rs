@@ -165,9 +165,6 @@ impl Program for Harness {
             Query::Context { thread, largest } => Ok(Reply::Context(crate::context_shares::read(
                 ctx, thread, largest,
             )?)),
-            Query::ChannelTallies { channels, page } => Ok(Reply::ChannelTallies(
-                crate::channels::tallies(ctx, channels, &page)?,
-            )),
             Query::ThreadPlaces {
                 conversations,
                 page,
@@ -204,30 +201,12 @@ impl Program for Harness {
                     .get(ctx, &thread)?
                     .unwrap_or(0),
             )),
-            Query::PostFacts { messages, page } => Ok(Reply::PostFacts(crate::post_facts::read(
-                ctx,
-                messages,
-                &page,
-                |facts, _| Ok(facts),
-            )?)),
             Query::PostDetails { messages, page } => Ok(Reply::PostDetails(
-                crate::post_facts::read(ctx, messages, &page, |facts, key| {
-                    Ok(crate::PostDetails {
-                        facts,
-                        thinking: crate::state::POST_THINKING.get(ctx, key)?,
-                    })
-                })?,
+                crate::post_facts::read(ctx, messages, &page)?,
             )),
             Query::ModelChange { thread } => {
                 Ok(Reply::ModelChange(crate::model_change::read(ctx, thread)?))
             }
-            Query::Activity {
-                channel,
-                page,
-                tool_limit,
-            } => Ok(Reply::Activity(crate::public_activity::in_channel(
-                ctx, &channel, &page, tool_limit,
-            )?)),
             Query::PostedWork {
                 channel,
                 thread,
@@ -235,25 +214,6 @@ impl Program for Harness {
             } => Ok(Reply::PostedWork(crate::public_activity::posted_work(
                 ctx, &channel, thread, &page,
             )?)),
-            Query::CurrentWork {
-                channel,
-                thread,
-                page,
-            } => Ok(Reply::Activity(crate::public_activity::current_work(
-                ctx, &channel, thread, &page,
-            )?)),
-            Query::Working { at, page } => Ok(Reply::Working(crate::public_activity::working(
-                ctx, &at, &page,
-            )?)),
-            Query::WorkingInParts { resource, page } => Ok(Reply::Working(
-                crate::public_activity::working_in_parts(ctx, &resource, &page)?,
-            )),
-            Query::WorkingOf { at, conversations } => Ok(Reply::WorkingOf(
-                crate::public_activity::working_of(ctx, &at, &conversations)?,
-            )),
-            Query::WorkingTurns { conversations } => Ok(Reply::WorkingTurns(
-                crate::public_activity::working_turns(ctx, &conversations)?,
-            )),
             Query::TurnsNow { conversations } => Ok(Reply::TurnsNow(
                 crate::public_activity::turns_now(ctx, &conversations)?,
             )),
@@ -293,9 +253,6 @@ impl Program for Harness {
             Query::MarksInParts { resource, page } => Ok(Reply::Marks(
                 crate::public_activity::marks_in_parts(ctx, &resource, &page)?,
             )),
-            Query::MarksOf { at, conversations } => Ok(Reply::MarksOf(
-                crate::public_activity::marks_of(ctx, &at, &conversations)?,
-            )),
             Query::PartialSince {
                 thread,
                 after,
@@ -309,9 +266,6 @@ impl Program for Harness {
             Query::Owed { agent, page } => {
                 Ok(Reply::Owed(crate::owed::owed_by(ctx, agent, &page)?))
             }
-            Query::ActivityTools { conversation, page } => Ok(Reply::ActivityTools(
-                crate::public_activity::tools(ctx, conversation, &page)?,
-            )),
             Query::Agent { agent } => Ok(Reply::Agent(setup(ctx, agent)?)),
             Query::Settings { agent } => {
                 Ok(Reply::Settings(crate::agents::settings_of(ctx, agent)?))
@@ -513,18 +467,7 @@ impl Awaiting for Harness {
         crate::unbooked::book(&ctx).await?;
         crate::copies::before(&ctx, &op).await?;
         match op {
-            Op::IndexUsage { limit } => crate::usage::index(&ctx, limit).await,
-            Op::FillUsageHours { limit } => crate::usage::hours::fill(&ctx, limit).await,
-            Op::FillUsageStats { limit } => crate::usage::stats::fill(&ctx, limit).await,
-            Op::IndexChannels { limit } => crate::channels::index(&ctx, limit).await,
-            Op::StoreTranscripts { after, limit } => {
-                crate::payloads::store_transcripts(&ctx, after, limit)
-            }
             #[allow(deprecated)]
-            Op::RetireLight { .. } => Err(Error::new(
-                ::program::code::UNSUPPORTED,
-                "harness refuses RetireLight: a stored light input reads as it was written",
-            )),
             Op::ChangeModel {
                 thread,
                 expected,
@@ -539,7 +482,6 @@ impl Awaiting for Harness {
                 limit,
             } => crate::quiet::close_quiet(&ctx, agent, before, limit).await,
             Op::CarryOn => crate::upgrade::carry_on(&ctx),
-            Op::FillOpenPlaces { limit } => crate::channels::fill_open(&ctx, limit).await,
             Op::EndReadCustody { from, to } => crate::read_custody::end(&ctx, from, to).await,
             Op::Give {
                 resource,
@@ -578,19 +520,6 @@ impl Awaiting for Harness {
                 call,
                 carried,
             } => crate::carried::carried(&ctx, thread, call, carried).await,
-            Op::RetireRoutes { limit } => crate::retired::retire(&ctx, limit),
-            Op::RecodeComputeWatches { after, limit } => crate::recode::recode(&ctx, after, limit),
-            Op::MovePictures { limit } => crate::moved_pictures::moved(&ctx, limit),
-            Op::MoveQueued { .. } => Err(Error::new(
-                ::program::code::UNSUPPORTED,
-                "harness refuses MoveQueued: the notice queue it moved is retired, and RetireUnanswered lets its rows go",
-            )),
-            Op::RetireUnanswered { limit } => crate::retired::retire_unanswered(&ctx, limit),
-            Op::DrainOwed { .. } => Err(Error::new(
-                ::program::code::UNSUPPORTED,
-                "harness refuses DrainOwed: harness keeps the answers each agent owes itself, and TakeOverTurns carried the ones conversations kept",
-            )),
-            Op::Posted(posted) => crate::posted::posted(posted),
             Op::Announced(activity) => crate::posted::announced(ctx, activity).await,
             Op::Tell {
                 resource,
@@ -602,18 +531,6 @@ impl Awaiting for Harness {
                 let agent = ctx.sender_account()?;
                 crate::owed::marked(&ctx, agent, &at, seq)
             }
-            Op::TakeOverTurns { .. } => Err(Error::new(
-                ::program::code::UNSUPPORTED,
-                "harness refuses TakeOverTurns: it took the turn over from conversations once, and harness alone keeps it",
-            )),
-            Op::Register => {
-                registrations(&ctx);
-                Ok(())
-            }
-            Op::WithdrawResumeNotices { limit } => {
-                crate::resumed_lines::withdraw(&ctx, limit).await
-            }
-            Op::RespellPlaceKeys { limit } => crate::respelled::respell(&ctx, limit).await,
             Op::Rested { thread } => crate::resting::rested(&ctx, thread).await,
             Op::Covers {
                 resource,
@@ -641,9 +558,6 @@ impl Awaiting for Harness {
             Op::Watch { watch } => crate::watches::watch(ctx, watch).await,
             Op::Heard { watch, event } => crate::watches::heard(&ctx, watch, event).await,
             Op::ClaimConversations { agent } => crate::conversations::claim(&ctx, agent),
-            Op::AdoptOwners { kind, after, limit } => {
-                crate::adopt::adopt_owners(&ctx, &kind, after, limit)
-            }
             Op::ListModels { provider } => crate::models::list(&ctx, provider).await,
             Op::SetPrice {
                 provider,
@@ -652,17 +566,8 @@ impl Awaiting for Harness {
                 price,
                 source,
             } => crate::prices::set(&ctx, provider, model, from, price, source),
-            Op::AdoptTallies { after, limit } => tallies::adopt(&ctx, after, limit).await,
-            Op::HoldSealed => crate::relined::hold_sealed(&ctx).await,
-            Op::Sweep => Err(Error::new(
-                ::program::code::UNSUPPORTED,
-                "harness refuses Sweep: a retry the scheduler refused is booked by the next op harness runs",
-            )),
             Op::LetGo { of } => crate::let_go::let_go(&ctx, of).await,
             Op::Renew { thread } => crate::agents::renew(&ctx, thread),
-            Op::RetirePromises { after, limit } => {
-                crate::promises::retire(&ctx, after, limit).await
-            }
             Op::PickUp { since } => crate::cut_off::pick_up(&ctx, since).await,
             Op::LetGoClosed => crate::leaving::let_go_closed(&ctx).await,
             Op::HearKept { height, place } => {
@@ -708,24 +613,12 @@ impl Awaiting for Harness {
             } => crate::gateways::ask(&ctx, thread, gateway, sealed).await,
             Op::SetExtensions { extensions } => crate::extensions::set(&ctx, extensions),
             Op::ChangeExtensions { add, remove } => crate::extensions::change(&ctx, add, remove),
-            Op::SetOwners { .. } => Err(Error::new(
-                ::program::code::UNSUPPORTED,
-                "harness refuses SetOwners: the validators' vote names the group that owns the network with ownership's NameOwners",
-            )),
             Op::Revise {
                 path,
                 source,
                 reason,
                 model_of,
             } => crate::prompts::revise(&ctx, path, source, reason, model_of).await,
-            Op::Adopt { .. } | Op::AdoptContext { .. } | Op::Restore { .. } => Err(Error::new(
-                ::program::code::UNSUPPORTED,
-                "harness refuses Adopt, AdoptContext and Restore: an agent is any account whose identity script names harness and a settings file, which is a plain file written with files; the guide's ## Make an agent has each step",
-            )),
-            Op::Release { .. } | Op::RetirePromptRevisions { .. } => Err(Error::new(
-                ::program::code::UNSUPPORTED,
-                "harness refuses Release and RetirePromptRevisions: every guard harness kept beneath /prompts is handed on, and no prompt revision counter is left",
-            )),
         }
     }
 }

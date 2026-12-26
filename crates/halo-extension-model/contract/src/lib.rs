@@ -97,14 +97,6 @@ pub enum Reading {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct Used {
-    pub provider: String,
-    pub name: String,
-    pub reading: Reading,
-    pub at: u64,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Ask {
     pub account: String,
     pub provider: String,
@@ -160,12 +152,6 @@ pub enum Op {
     },
     #[tool_op(ends = at_once, description = "Remove an account: the account that added it alone. The node drops its credential.", example = crate::examples::remove)]
     Remove { provider: String, name: String },
-    #[tool_op(ends = at_once, description = "The node an account is on, with its own key, says what became of it: ready once it took the sealed account, failed when the sealed account did not open, each with its reason; an account its provider refuses lapses by Refused instead.", example = crate::examples::account)]
-    Account {
-        provider: String,
-        name: String,
-        state: State,
-    } = 3,
     #[tool_op(ends = at_once, description = "A calling program asks a provider: an account it prefers, which model ignores and keeps only for the wire, the harness wire's head and body parts, how the answer is delivered, and a wait model no longer reads. The ask goes to the provider as the caller wrote it, with nothing about the pool's accounts added. The call answers with the provider's answer, or with how its node, its requester or halo ended it.", example = crate::examples::request)]
     Request {
         provider: String,
@@ -174,29 +160,11 @@ pub enum Op {
         body: Vec<BlobId>,
         delivery: Delivery,
         wait: Option<u64>,
-    },
-    #[tool_op(ends = at_once, description = "The node a call names answers it whole, or fails it.", example = crate::examples::answer)]
-    Answer { id: u64, answer: Answer },
-    #[tool_op(ends = at_once, description = "The node a call names sends its events, delivered to harness in order.", example = crate::examples::events)]
-    Events(Vec<Event>),
-    #[tool_op(ends = at_once, description = "The node a call names ends its stream after so many events, whole or cut short.", example = crate::examples::end)]
-    End { id: u64, events: u64, end: End },
-    #[tool_op(ends = at_once, description = "The node a call names says the provider limited its account until a time in unix milliseconds, the reset the provider named (with none, until the account is added again): model passes that account over until then, until a usage reading begun later shows room in the window it was limited by, or until its provider answers one of its calls with a 2xx, a call it is given only when no unlimited account is ready and its limit ends soonest, and gives this call to another unlimited ready account, keeps it waiting for one while an account is being checked, or fails it when none is.", example = crate::examples::limited)]
-    Limited { id: u64, until: Option<u64> },
-    #[tool_op(ends = at_once, description = "model's own run that a call asked before calls waited with no expiry booked: the call goes on waiting for its node, now with no expiry. Anyone sending it does the same.", example = crate::examples::expire)]
-    Expire { id: u64 },
-    #[tool_op(ends = at_once, description = "The node a call names says the provider refused the call's account itself (its credential, its sign-in or its organization), in the provider's words: model marks the account lapsed until it is added again and gives the call to another unlimited ready account, keeps it waiting for one while an account is being checked, or fails it when none is.", example = crate::examples::refused)]
-    Refused { id: u64, why: String },
-    #[tool_op(ends = at_once, description = "Retired and refused: model passes no node over, so no node says it serves again.", example = crate::examples::serving)]
-    Serving,
-    #[tool_op(ends = at_once, description = "Anyone moves up to limit accounts kept before the one network pool into it: each goes under the provider its base calls, keeps its node, credential and limit, and names its adder (its node's owner where none was named); the room its page has left lets go of the switches and last picks the pool no longer reads. Run it again until it says none are left.", example = crate::examples::migrate)]
-    Migrate { limit: u64 },
+    } = 4,
     #[tool_op(ends = at_once, description = "Anyone asks the nodes model is placed on to read each held account's usage from its provider, independently of the read-only account status.", example = crate::examples::ask_usage)]
-    AskUsage,
-    #[tool_op(ends = at_once, description = "A node model is placed on gives, with its own key, each of its accounts' usage as the provider answered it (each window's share in millionths and its reset in unix milliseconds, 0 for none) or why it could not read it, with when it read; model keeps the newest for each account on that node. A full account-wide window limits that account through its reset even before a call is refused.", example = crate::examples::usage)]
-    Usage(Vec<Used>),
+    AskUsage = 13,
     #[tool_op(ends = at_once, description = "The program that asked a call ends it, as it no longer wants it, naming it by the delivery it asked for: each of its open calls delivered so answers it withdrawn, and what their nodes send for them later is dropped. A program that may want to end a call it is answered whole asks it with Named; one asked with Whole is named by nothing.", example = crate::examples::withdraw)]
-    Withdraw { delivery: Delivery },
+    Withdraw { delivery: Delivery } = 15,
     #[tool_op(ends = at_once, description = "Anyone, for a node halo says holds model's placement no more: up to limit of the calls still named to it go to another unlimited ready account (or wait for one while an account is being checked), or, once one sent events or with none ready, end lost by their node. Refused while the node holds the placement, whose calls end by what it sends. It also does, for every provider, what Unroutable does once the node left, whether or not a call is still named to it.", example = crate::examples::lost)]
     Lost { node: Vec<u8>, limit: u64 },
     #[tool_op(ends = at_once, description = "Give a node model is placed on the secret of the opener key, sealed to that node's key: another node model is placed on sends it with its own key, or the node's owner does. Refused unless key is the opener key now; the node keeps the secret only if it is that key's. While no node model runs on holds an opener key and the validators' vote names none, a node model is placed on gives itself one it drew, which is the opener key from then on.", example = crate::examples::opener)]
@@ -211,10 +179,8 @@ pub enum Op {
         name: String,
         at: u64,
     },
-    #[tool_op(ends = at_once, description = "Refused: the group that owns the network is ownership's one fact (its NameOwners, the validators' vote), and model asks it.", example = crate::examples::set_owners)]
-    SetOwners { group: u64 },
     #[tool_op(ends = at_once, description = "The program that asked a call waits on it again from this run, naming it by the delivery it asked for: the call answers this op as it would have answered Request, however it ends, and a run that waited on it before is answered that it was rejoined. Refused when no open call, or more than one, is delivered so. A call answered whole is named only when it was asked with Named; one asked with Whole is named by nothing.", example = crate::examples::rejoin)]
-    Rejoin { delivery: Delivery },
+    Rejoin { delivery: Delivery } = 20,
     #[tool_op(ends = later, description = "Add sealed accounts on one node in order. Returns one result per input: added, kept (you already own this provider and name, nothing replaced), or rejected with the reason if that entry allows failure. A rejection without allow_failure refuses the whole request. Use Add to replace an account. It ends once the node said of each account added whether it is ready.", returns = Vec<Registration>, example = crate::examples::add_many)]
     AddMany {
         node: Vec<u8>,
@@ -251,10 +217,8 @@ pub enum Op {
     OpenLanes,
     #[tool_op(ends = at_once, description = "Anyone: model names Lost to halo as the op it hears each node that stops running it by. model's placed code sends it when it loads and halo names no such op for model yet.", example = crate::examples::hear)]
     Hear,
-    #[tool_op(ends = at_once, description = "Retired, and changes nothing: a node says Holds, which names the access it holds as well as when it renews it.", example = crate::examples::renews)]
-    Renews { account: Registered, at: u64 },
     #[tool_op(ends = at_once, description = "This program's own scheduled run alone, which Holds books: ask the login's node to check it, which renews its access and reads its usage.", example = crate::examples::renew)]
-    Renew { account: Registered, at: u64 },
+    Renew { account: Registered, at: u64 } = 32,
     #[tool_op(ends = at_once, description = "The node a login is on, with its own key, says its provider refused to renew it, and why: the account lapses at once, until it is added again, and the calls that wait go to another account. A replaced registration is ignored.", example = crate::examples::lapsed)]
     Lapsed { account: Registered, why: String },
     #[tool_op(ends = at_once, description = "The node a login is on, with its own key, says which access of that login it holds, by when it ends, and when it is to renew it (both ms since the epoch): model asks it to check the login in the first block past that moment, so no node watches blocks for it. A login that lapsed because its provider refused an earlier access is ready again. Said again, the later word stands. A replaced registration, or an account that lapsed until it is added again, is ignored.", example = crate::examples::holds)]
@@ -356,24 +320,12 @@ pub enum Query {
     #[ask(Reply::Sealed(PageResponse<Sealed>))]
     #[tool_query(description = "The accounts added to a node that it has not taken yet, each sealed to its key, a page at a time: what its placement opens.", example = crate::asks::sealed)]
     Sealed { node: Vec<u8>, page: PageRequest },
-    #[ask(Reply::Pending(PageResponse<Row>))]
-    #[tool_query(description = "The calls named to a node and not answered yet that were asked with an expiry, each with its expiry entry, a page at a time; Calls answers every call named to a node.", example = crate::asks::pending)]
-    Pending { node: Vec<u8>, page: PageRequest } = 5,
     #[ask(Reply::Ready(u64))]
     #[tool_query(description = "How many of a provider's accounts a call to it may be named to now, each ready and held by a node model is placed on that has heard its calls: the unlimited ones, or with none, the one whose limit ends soonest; a call is taken from the queue while any is.", example = crate::asks::ready)]
-    Ready { provider: String },
-    #[ask(Reply::Delivering(bool))]
-    #[tool_query(description = "Whether a call a program asked with this streaming delivery is still open: its events still come as they are sent.", example = crate::asks::delivering)]
-    Delivering {
-        requester: ProgramId,
-        delivery: Delivery,
-    },
-    #[ask(Reply::Call(Option<Row>))]
-    #[tool_query(description = "A call asked with an expiry and still open, with its expiry entry; null once it ended or when it was asked without one. Calls answers every call named to a node.", example = crate::asks::call)]
-    Call { id: u64 },
+    Ready { provider: String } = 6,
     #[ask(Reply::Usage(PageResponse<crate::AccountUse>))]
     #[tool_query(description = "Every account's usage as its provider last answered its node, or why the node could not read it, with when it read (0 for never): of each window, used is the share spent in millionths (1000000 is all of it) and reset the unix milliseconds it fills up again at (0 for none). And the original cumulative counters by name (historically 2xx answers, now confirmed successful uses, and provider limits); a page at a time.", example = crate::asks::usage)]
-    Usage { page: PageRequest },
+    Usage { page: PageRequest } = 9,
     #[ask(Reply::Answerers(PageResponse<Vec<u8>>))]
     #[tool_query(description = "The nodes that answer model calls now, each holding at least one account and with model placed on it, by key, a page at a time; a node whose accounts span two pages is answered on both.", example = crate::asks::answerers)]
     Answerers { page: PageRequest },
@@ -454,11 +406,8 @@ pub enum Reply {
     Accounts(PageResponse<Held>),
     Node(PageResponse<Held>),
     Sealed(PageResponse<Sealed>),
-    Pending(PageResponse<Row>) = 5,
-    Ready(u64),
-    Delivering(bool),
-    Call(Option<Row>),
-    Usage(PageResponse<AccountUse>),
+    Ready(u64) = 6,
+    Usage(PageResponse<AccountUse>) = 9,
     Answerers(PageResponse<Vec<u8>>),
     Calls(PageResponse<Call>),
     Opener(Option<[u8; 32]>),

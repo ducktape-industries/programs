@@ -459,7 +459,7 @@ every variant, and an allow on the enum doesn't reach them
 or with an example): `network_schema` shows the note when asked for that
 variant, and leaves it out of the program's index and of the list every
 agent's system prompt carries. What a deprecated op does when one still arrives
-is its program's choice (harness refuses `RetireLight`). A deprecated op or
+is its program's choice. A deprecated op or
 query can later be retired with its tag kept (below); a deprecated variant of a
 row's type stays while rows may hold it.
 
@@ -982,8 +982,9 @@ own key with its owner and policy, and the giver then deletes its keys, which no
 record guards any more (chat's history, through conversations' `Move`).
 
 Rows a program kept before the ownership role was seated have no record, and
-the guard leaves a key with no record alone. Each program that owns kinds has
-a one-time open op, `AdoptOwners { kind, after, limit }`, that records them:
+the guard leaves a key with no record alone. A program written now has none.
+chat, files and forge, which ran before that role, each keep a one-time open op
+until no network needs it, `AdoptOwners { kind, after, limit }`, that records them:
 anyone sends it, it answers where the next batch starts and sends
 the program the same op, and that run sends the ownership role `Adopt` with
 each row's owner (from the row's own stored fields) and the policy matching
@@ -1141,13 +1142,10 @@ script calls a registered program goes to that program alone, as
 `deliver ++ borsh(change)`; a change about a user, a suspended account, or an
 account whose script calls a program that never registered is recorded and
 handed to no one. Whoever acts for such an account off the network follows
-attribution's `to/<recipient>/<seq>` rows (each key is the recipient and the
-seq, both u64 big-endian) and reads each change with `Query::Change { seq }`.
+attribution's `notice/<recipient>/<seq>` rows (each key is the recipient and the
+seq, both u64 big-endian) and reads each with `Query::Notice { seq }`.
 A renamed program's objects, the index of their changes and its
-registration follow it to its new id once attribution's
-`Migrate { height, rows }` (anyone's, one table a call: `Objects`, `Of`,
-`Registered`) has run over them; each change keeps the ids it was recorded
-with, and `ChangesOf` under the new id lists it.
+registration are read, and reported on, under its new id where they stand.
 
 A reply names only the message's id. A program that wants to know *what* it
 was waiting for keeps that itself:

@@ -8,10 +8,6 @@ use store::ends::{LinkEnds, WaitEnd};
 
 const DELIVER: u8 = 9;
 
-fn watch(deliver: Vec<u8>) -> Op {
-    Op::WatchPosts { deliver }
-}
-
 fn told(chat: &Talk) -> Vec<(String, Option<u64>, Option<u64>)> {
     let posted = announced(&chat.store, crate::POSTED_KIND).into_iter();
     posted
@@ -62,16 +58,7 @@ fn a_post_only_its_peers_read_is_announced_to_them_and_one_anyone_reads_to_anyon
     assert_eq!(readers, [None, Some(vec![1, 2])]);
 }
 
-#[test]
-fn watch_posts_with_a_deliver_is_refused_and_an_empty_one_drops_a_watch_kept_from_before() {
-    let mut chat = Talk::with_room(Posting::Anyone);
-    chat.refused(&ADA, watch(Vec::new()));
-    chat.refused(&FORGE, watch(vec![DELIVER]));
-    POST_WATCHERS.put(&chat.next(&ADA), &"forge".into(), &vec![DELIVER]);
-    chat.ok(&FORGE, watch(Vec::new()));
-    assert!(POST_WATCHERS.all(&chat.next(&ADA)).unwrap().is_empty());
-}
-
+#[allow(deprecated)]
 #[test]
 fn a_program_drops_both_watches_it_kept_at_once_and_no_other_programs() {
     let mut chat = Talk::with_room(Posting::Anyone);
@@ -88,6 +75,7 @@ fn a_program_drops_both_watches_it_kept_at_once_and_no_other_programs() {
     }
 }
 
+#[allow(deprecated)]
 #[test]
 fn a_post_watch_kept_from_before_is_told_after_an_upgrade_until_its_program_drops_it() {
     let mut chat = Talk::with_room(Posting::Anyone);

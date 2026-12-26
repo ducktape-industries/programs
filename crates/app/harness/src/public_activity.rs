@@ -6,7 +6,6 @@ use crate::state::{
 };
 pub(crate) use harness_contract::{
     Activity, ActivityState, ActivityTool, Draft, DraftHeld, Mark, PostedWork, ToolKind, TurnNow,
-    Working, WorkingTurn,
 };
 
 use crate::tools::Destination;
@@ -195,24 +194,6 @@ pub(crate) fn called(
     Ok(())
 }
 
-pub(crate) fn working_turns(
-    ctx: &QueryCtx,
-    conversations: &[u64],
-) -> Result<Vec<WorkingTurn>, Error> {
-    let asked: BTreeSet<u64> = conversations.iter().copied().collect();
-    let mut turns = Vec::new();
-    for conversation in asked {
-        if let Some(turn) = ACTIVITY_TURNS.get(ctx, &conversation)? {
-            turns.push(WorkingTurn {
-                conversation,
-                tools: turn.tools,
-                latest: turn.latest,
-            });
-        }
-    }
-    Ok(turns)
-}
-
 pub(crate) fn turns_now(
     ctx: &QueryCtx,
     conversations: &[u64],
@@ -344,7 +325,7 @@ fn held_shown(
     room: &str,
     conversation: u64,
     place: Place,
-) -> Result<Option<Working>, Error> {
+) -> Result<Option<Mark>, Error> {
     let row = THREADS.get(ctx, &conversation)?;
     let Some(row) = row.filter(|row| !row.closed) else {
         return Ok(None);
@@ -354,12 +335,11 @@ fn held_shown(
             .is_some_and(|(work, _)| work.place == place),
         None => false,
     };
-    Ok((!works_there).then(|| Working {
+    Ok((!works_there).then_some(Mark {
         conversation,
         agent: row.agent,
         place,
         state: ActivityState::Held,
-        text: String::new(),
     }))
 }
 
@@ -368,7 +348,7 @@ fn held_rows(
     room: &str,
     cursor: Option<store::Cursor>,
     want: u64,
-) -> Result<Vec<(Vec<u8>, Working)>, Error> {
+) -> Result<Vec<(Vec<u8>, Mark)>, Error> {
     let marks = crate::state::HELD_MARKS;
     let room = room.to_owned();
     let scope = marks.key(&room);
@@ -396,7 +376,7 @@ fn held_part_rows(
     whole: &str,
     cursor: Option<store::Cursor>,
     want: u64,
-) -> Result<Vec<(Vec<u8>, Working)>, Error> {
+) -> Result<Vec<(Vec<u8>, Mark)>, Error> {
     let parts = crate::state::HELD_PARTS;
     let whole = whole.to_owned();
     let scope = parts.key(&whole);
@@ -504,34 +484,6 @@ fn activity_state(ctx: &QueryCtx, row: &ThreadRow) -> Result<ActivityState, Erro
     Ok(ActivityState::Waiting)
 }
 
-pub(crate) fn in_channel(
-    ctx: &QueryCtx,
-    channel: &str,
-    asked: &PageRequest,
-    tool_limit: Option<u64>,
-) -> Result<PageResponse<Activity>, Error> {
-    let result = ACTIVITY_PLACES
-        .range_of(ctx, &channel.to_owned(), &page(asked))?
-        .try_map(|((_, conversation), place)| {
-            let projected = projected(ctx, conversation, place, tool_limit, false, Text::Read)?;
-            Ok(projected.map(|(activity, _)| activity))
-        })?;
-    Ok(PageResponse {
-        height: result.height,
-        items: result.items.into_iter().flatten().collect(),
-        next: result.next,
-    })
-}
-
-pub(crate) fn current_work(
-    ctx: &QueryCtx,
-    channel: &str,
-    thread: Option<u64>,
-    asked: &PageRequest,
-) -> Result<PageResponse<Activity>, Error> {
-    in_place(ctx, channel, thread, asked)?.try_map(|(activity, _)| Ok(activity))
-}
-
 fn in_place(
     ctx: &QueryCtx,
     channel: &str,
@@ -620,27 +572,26 @@ fn working_now(
     at: Place,
     read: Text,
 ) -> Result<Option<(Activity, Option<String>)>, Error> {
-    let Some((activity, posting)) = projected(ctx, conversation, at, Some(1), true, read)? else {
+    let Some((activity, posting)) = projected(ctx, conversation, at, read)? else {
         return Ok(None);
     };
     Ok(at_work(&activity).then_some((activity, posting)))
 }
 
-fn shown(activity: Activity) -> Working {
+fn mark(activity: Activity) -> Mark {
     let Activity {
         conversation,
         agent,
         place,
         state,
-        text,
+        text: _,
         tools: _,
     } = activity;
-    Working {
+    Mark {
         conversation,
         agent,
         place,
         state,
-        text,
     }
 }
 
@@ -650,28 +601,11 @@ fn working_room(at: &::conversations_contract::Address) -> String {
     crate::rooms::of(&timeline)
 }
 
-pub(crate) fn working(
-    ctx: &QueryCtx,
-    at: &::conversations_contract::Address,
-    asked: &PageRequest,
-) -> Result<PageResponse<Working>, Error> {
-    rows(ctx, at, asked, Text::Read)
-}
-
 pub(crate) fn marks(
     ctx: &QueryCtx,
     at: &::conversations_contract::Address,
     asked: &PageRequest,
 ) -> Result<PageResponse<Mark>, Error> {
-    rows(ctx, at, asked, Text::Left)?.try_map(|working| Ok(Mark::from(working)))
-}
-
-fn rows(
-    ctx: &QueryCtx,
-    at: &::conversations_contract::Address,
-    asked: &PageRequest,
-    read: Text,
-) -> Result<PageResponse<Working>, Error> {
     let room = working_room(at);
     let scope = PageRequest::scope_of(&("working", &room));
     let cursor = asked.open(&scope)?;
@@ -680,13 +614,13 @@ fn rows(
     let listing = page(asked).listing(ctx, scope.clone())?;
     let mut rows = Vec::new();
     if !resumes_held {
-        let working = current(ctx, &room, scope, |_| true, asked, read)?;
+        let working = current(ctx, &room, scope, |_| true, asked, Text::Left)?;
         if working.next.is_some() {
-            return working.try_map(|(activity, _)| Ok(shown(activity)));
+            return working.try_map(|(activity, _)| Ok(mark(activity)));
         }
         for (activity, _) in working.items {
             let key = ACTIVITY_PLACES.key(&(room.clone(), activity.conversation));
-            rows.push((key, shown(activity)));
+            rows.push((key, mark(activity)));
         }
     }
     let want = listing.limit().saturating_add(1) - rows.len() as u64;
@@ -695,67 +629,11 @@ fn rows(
     Ok(listing.reply(rows))
 }
 
-pub(crate) fn working_of(
-    ctx: &QueryCtx,
-    at: &::conversations_contract::Address,
-    conversations: &[u64],
-) -> Result<Vec<Working>, Error> {
-    of_rows(ctx, at, conversations, Text::Read)
-}
-
-pub(crate) fn marks_of(
-    ctx: &QueryCtx,
-    at: &::conversations_contract::Address,
-    conversations: &[u64],
-) -> Result<Vec<Mark>, Error> {
-    let rows = of_rows(ctx, at, conversations, Text::Left)?;
-    Ok(rows.into_iter().map(Mark::from).collect())
-}
-
-fn of_rows(
-    ctx: &QueryCtx,
-    at: &::conversations_contract::Address,
-    conversations: &[u64],
-    read: Text,
-) -> Result<Vec<Working>, Error> {
-    let room = working_room(at);
-    let asked: BTreeSet<u64> = conversations.iter().copied().collect();
-    let mut rows = Vec::new();
-    for conversation in asked {
-        if let Some(place) = ACTIVITY_PLACES.get(ctx, &(room.clone(), conversation))?
-            && let Some((activity, _)) = working_now(ctx, conversation, place, read)?
-        {
-            rows.push(shown(activity));
-        }
-        for (_, place) in held_marks(ctx, &room, conversation)? {
-            rows.extend(held_shown(ctx, &room, conversation, place)?);
-        }
-    }
-    Ok(rows)
-}
-
-pub(crate) fn working_in_parts(
-    ctx: &QueryCtx,
-    resource: &::conversations_contract::Resource,
-    asked: &PageRequest,
-) -> Result<PageResponse<Working>, Error> {
-    parts_rows(ctx, resource, asked, Text::Read)
-}
-
 pub(crate) fn marks_in_parts(
     ctx: &QueryCtx,
     resource: &::conversations_contract::Resource,
     asked: &PageRequest,
 ) -> Result<PageResponse<Mark>, Error> {
-    parts_rows(ctx, resource, asked, Text::Left)?.try_map(|working| Ok(Mark::from(working)))
-}
-
-fn parts_rows(
-    ctx: &QueryCtx,
-    resource: &::conversations_contract::Resource,
-    asked: &PageRequest,
-    read: Text,
-) -> Result<PageResponse<Working>, Error> {
     let whole = crate::rooms::of(&::conversations_contract::Address::of(resource.clone()));
     let scope = PageRequest::scope_of(&("working-in-parts", &whole));
     let cursor = asked.open(&scope)?;
@@ -783,14 +661,14 @@ fn parts_rows(
             let Some(at) = ACTIVITY_PLACES.get(ctx, &(part.clone(), conversation))? else {
                 continue;
             };
-            let Some((activity, _)) = projected(ctx, conversation, at, Some(1), true, read)? else {
+            let Some((activity, _)) = projected(ctx, conversation, at, Text::Left)? else {
                 continue;
             };
             if !at_work(&activity) {
                 continue;
             }
             let key = parts.key(&(whole.clone(), part, conversation));
-            rows.push((key, shown(activity)));
+            rows.push((key, mark(activity)));
             if rows.len() as u64 > listing.limit() {
                 return Ok(listing.reply(rows));
             }
@@ -807,8 +685,6 @@ fn projected(
     ctx: &QueryCtx,
     conversation: u64,
     place: Place,
-    tool_limit: Option<u64>,
-    current: bool,
     read: Text,
 ) -> Result<Option<(Activity, Option<String>)>, Error> {
     let row = THREADS.get(ctx, &conversation)?.ok_or_else(|| {
@@ -830,12 +706,7 @@ fn projected(
     }
     let mut state = activity_state(ctx, &row)?;
     let mut text = String::new();
-    let asked = PageRequest::first(tool_limit.unwrap_or(PAGE_SIZE));
-    let tools = if current {
-        running_tools(ctx, conversation, &asked)?
-    } else {
-        tools(ctx, conversation, &asked)?
-    };
+    let tools = running_tools(ctx, conversation, &PageRequest::first(1))?;
     let mut answering = None;
     if let Some((at, call)) = post_place(ctx, &row)?
         && at == place
@@ -899,34 +770,6 @@ fn running_tools(
         }
     }
     Ok(listing.reply(running))
-}
-
-pub(crate) fn tools(
-    ctx: &QueryCtx,
-    conversation: u64,
-    asked: &PageRequest,
-) -> Result<PageResponse<ActivityTool>, Error> {
-    let row = THREADS.get(ctx, &conversation)?;
-    let active = row.is_some_and(|row| !row.closed && !row.rests());
-    if !active {
-        return Ok(PageResponse {
-            height: ctx.env().height,
-            items: Vec::new(),
-            next: None,
-        });
-    }
-    ACTIVITY_CALLS
-        .range_of(ctx, &conversation, &page(asked))?
-        .try_map(|(_, id)| {
-            let row = CALLS
-                .get(ctx, &(conversation, id.clone()))?
-                .ok_or_else(|| corrupt("activity-call", id.as_bytes(), "call is gone"))?;
-            Ok(ActivityTool {
-                id,
-                name: row.tool,
-                state: row.state,
-            })
-        })
 }
 
 fn post_place(ctx: &QueryCtx, row: &ThreadRow) -> Result<Option<(Place, String)>, Error> {

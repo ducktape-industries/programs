@@ -548,11 +548,6 @@
               "Op__Ranker"
             ],
             [
-              7,
-              "Serving",
-              "Op__Serving"
-            ],
-            [
               9,
               "Refused",
               "Op__Refused"
@@ -760,14 +755,6 @@
               ]
             ]
           }
-        }
-      }
-    ],
-    [
-      "Op__Serving",
-      {
-        "struct": {
-          "fields": "empty"
         }
       }
     ],

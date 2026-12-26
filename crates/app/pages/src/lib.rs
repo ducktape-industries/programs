@@ -104,31 +104,16 @@ pub fn describe(op: &Op) -> describe::Description {
         Op::Freeze { page, note, .. } => (format!("Freeze: {note}"), vec![page_field(page)]),
         Op::Seen { page, seq } => (format!("Read through edit {seq}"), vec![page_field(page)]),
         Op::RemovePage { page } => ("Remove a page".to_owned(), vec![page_field(page)]),
-        Op::IndexHistory { .. } => ("Index each block's history".to_owned(), Vec::new()),
-        Op::Discuss => (
-            "Hand pages' discussions to conversations".to_owned(),
-            Vec::new(),
-        ),
         Op::Handed { .. } => (
             "Let go of the notes conversations took".to_owned(),
             Vec::new(),
         ),
         Op::WriteMarkdown { page, .. } => ("Write markdown".to_owned(), vec![page_field(page)]),
-        Op::IndexWords { .. } => ("Index each page's words".to_owned(), Vec::new()),
-        Op::RegisterExisting { .. } => (
-            "Register the pages made before with the workspace".to_owned(),
-            Vec::new(),
-        ),
         Op::Kept { rest } => (
             "Read again who reads a page".to_owned(),
             vec![field("page", Value::text(rest.clone()))],
         ),
-        Op::IndexWriters { .. } => ("Index who has written each page".to_owned(), Vec::new()),
         Op::CarryOn => ("Move pages' older rows on by a page".to_owned(), Vec::new()),
-        Op::RetellKept { .. } => (
-            "Tell conversations again who reads each kept page".to_owned(),
-            Vec::new(),
-        ),
         Op::PrepareLive { page } => ("Open who is on a page".to_owned(), vec![page_field(page)]),
         Op::ShowPlace { shown: true } => (
             "Let others see where you are on a page".to_owned(),

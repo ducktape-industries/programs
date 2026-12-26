@@ -53,7 +53,7 @@ impl Request {
     }
 }
 
-/// The shape the retired `RequestInjecting` and `Injects` keep: no request takes a secret.
+/// The shape the retired `Injects` keeps: no request takes a secret.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Inject {
     pub header: String,
@@ -183,28 +183,17 @@ pub enum Op {
     Unregister {
         service: String,
     },
-    Migrate {
-        height: u64,
-        first: Option<u64>,
-        last: Option<u64>,
-    },
     Endpoint {
         service: String,
         endpoint: Option<Endpoint>,
-    },
+    } = 10,
     Servers {
         service: String,
         servers: Servers,
     },
-    RequestInjecting {
-        request: Request,
-        delivery: Delivery,
-        wait: Option<u64>,
-        inject: Vec<Inject>,
-    },
     Rejoin {
         delivery: Delivery,
-    },
+    } = 13,
     Withdraw {
         delivery: Delivery,
     },
@@ -223,51 +212,58 @@ pub enum Servers {
     Policy(ownership_contract::PolicyId),
 }
 
-#[derive(
-    Clone,
-    Debug,
-    PartialEq,
-    Eq,
-    BorshSerialize,
-    BorshDeserialize,
-    BorshSchema,
-    ::program::Ask,
-    ::program::Described,
-)]
-#[ask(Contract)]
-#[borsh(use_discriminant = true)]
-#[repr(u8)]
-pub enum Query {
-    #[ask(Reply::Assigned(PageResponse<RequestRow>))]
-    #[tool_query(description = "The open requests elected to a node, by its key, a page at a time in the order they were made.", example = crate::tools::assigned)]
-    Assigned { key: Vec<u8>, page: PageRequest },
-    #[ask(Reply::Request(Option<RequestRow>))]
-    #[tool_query(description = "One open request, or null once it is over. expiry names the scheduled run that would end it, or the largest number when its caller named no wait.", example = crate::tools::request)]
-    Request { id: u64 } = 2,
-    #[ask(Reply::Service(Option<RegisteredService>))]
-    #[tool_query(description = "One registered service: its owner (the party ownership records as its row's owner, which a Transfer moves; for a row ownership never recorded, the account that registered it), the nodes assigned to it and the block it was registered, or null.", example = crate::tools::service)]
-    Service { name: String } = 4,
-    #[ask(Reply::Services(PageResponse<RegisteredService>))]
-    #[tool_query(description = "Every registered service, a page at a time.", example = crate::tools::services)]
-    Services { page: PageRequest },
-    #[ask(Reply::Sender(Option<AccountNumber>))]
-    #[tool_query(description = "The account an open request was sent as, or null.", example = crate::tools::sender)]
-    Sender { id: u64 },
-    #[ask(Reply::Endpoint(Option<Endpoint>))]
-    #[tool_query(description = "A service's endpoint: the code id it names, the grants a node's egress placement needs to answer it and the base its requests go under, or null for none, which no node answers. http has none: its requests name their own url.", example = crate::tools::endpoint)]
-    Endpoint { service: String },
-    #[ask(Reply::Coded(PageResponse<String>))]
-    #[tool_query(description = "The services whose endpoint is the code a blob id names, a page at a time.", example = crate::tools::coded)]
-    Coded { code: BlobId, page: PageRequest },
-    #[ask(Reply::ServingPage(PageResponse<Vec<u8>>))]
-    #[tool_query(description = "The nodes that may answer a service now, by key, a page at a time: each runs egress on halo with every grant the service's endpoint needs (for http, the http grant), and is admitted by its Servers or named by its Assign list (the vote's for http, relay and crosspond), and its halo terms take at least one account. A node whose terms name the accounts that may call it answers those alone (halo Terms). Read from halo as it is asked, so it is always where egress runs now. A page may hold fewer keys than its limit and still have next.", example = crate::tools::serving_page)]
-    ServingPage { service: String, page: PageRequest },
-    #[ask(Reply::Servers(Option<Servers>))]
-    #[tool_query(description = "Who may serve a service: nobody, anyone, or the keys whose identity account an ownership policy admits; null for a service still on its Assign key list (Service's nodes), whose nodes may all have left egress: ServingPage names those that answer now. A service with neither answers anyone while it has an endpoint (any node that runs egress with the grants it needs) and nobody while it has none, as relay and crosspond do until the vote sets them. http takes no endpoint, so with neither it is nobody; a new network starts it at anyone. Refused for a name not registered, but for http, relay and crosspond.", example = crate::tools::servers)]
-    Servers { service: String },
-    #[ask(Reply::Injects(Vec<Inject>))]
-    #[tool_query(description = "Retired: always empty, since no request takes a secret.", example = crate::tools::injects)]
-    Injects { id: u64 },
+pub use query::{Query, ask};
+
+#[allow(deprecated)]
+mod query {
+    use super::*;
+
+    #[derive(
+        Clone,
+        Debug,
+        PartialEq,
+        Eq,
+        BorshSerialize,
+        BorshDeserialize,
+        BorshSchema,
+        ::program::Ask,
+        ::program::Described,
+    )]
+    #[ask(Contract)]
+    #[borsh(use_discriminant = true)]
+    #[repr(u8)]
+    pub enum Query {
+        #[ask(Reply::Assigned(PageResponse<RequestRow>))]
+        #[tool_query(description = "The open requests elected to a node, by its key, a page at a time in the order they were made.", example = crate::tools::assigned)]
+        Assigned { key: Vec<u8>, page: PageRequest },
+        #[ask(Reply::Request(Option<RequestRow>))]
+        #[tool_query(description = "One open request, or null once it is over. expiry names the scheduled run that would end it, or the largest number when its caller named no wait.", example = crate::tools::request)]
+        Request { id: u64 } = 2,
+        #[ask(Reply::Service(Option<RegisteredService>))]
+        #[tool_query(description = "One registered service: its owner (the party ownership records as its row's owner, which a Transfer moves; for a row ownership never recorded, the account that registered it), the nodes assigned to it and the block it was registered, or null.", example = crate::tools::service)]
+        Service { name: String } = 4,
+        #[ask(Reply::Services(PageResponse<RegisteredService>))]
+        #[tool_query(description = "Every registered service, a page at a time.", example = crate::tools::services)]
+        Services { page: PageRequest },
+        #[ask(Reply::Sender(Option<AccountNumber>))]
+        #[tool_query(description = "The account an open request was sent as, or null.", example = crate::tools::sender)]
+        Sender { id: u64 },
+        #[ask(Reply::Endpoint(Option<Endpoint>))]
+        #[tool_query(description = "A service's endpoint: the code id it names, the grants a node's egress placement needs to answer it and the base its requests go under, or null for none, which no node answers. http has none: its requests name their own url.", example = crate::tools::endpoint)]
+        Endpoint { service: String },
+        #[ask(Reply::ServingPage(PageResponse<Vec<u8>>))]
+        #[tool_query(description = "The nodes that may answer a service now, by key, a page at a time: each runs egress on halo with every grant the service's endpoint needs (for http, the http grant), and is admitted by its Servers or named by its Assign list (the vote's for http, relay and crosspond), and its halo terms take at least one account. A node whose terms name the accounts that may call it answers those alone (halo Terms). Read from halo as it is asked, so it is always where egress runs now. A page may hold fewer keys than its limit and still have next.", example = crate::tools::serving_page)]
+        ServingPage { service: String, page: PageRequest } = 9,
+        #[ask(Reply::Servers(Option<Servers>))]
+        #[tool_query(description = "Who may serve a service: nobody, anyone, or the keys whose identity account an ownership policy admits; null for a service still on its Assign key list (Service's nodes), whose nodes may all have left egress: ServingPage names those that answer now. A service with neither answers anyone while it has an endpoint (any node that runs egress with the grants it needs) and nobody while it has none, as relay and crosspond do until the vote sets them. http takes no endpoint, so with neither it is nobody; a new network starts it at anyone. Refused for a name not registered, but for http, relay and crosspond.", example = crate::tools::servers)]
+        Servers { service: String },
+        #[ask(Reply::Injects(Vec<Inject>))]
+        #[deprecated(
+            note = "always empty, since no request takes a secret; it stays as the last tag"
+        )]
+        #[tool_query(description = "Always empty, since no request takes a secret.")]
+        Injects { id: u64 },
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -280,8 +276,7 @@ pub enum Reply {
     Services(PageResponse<RegisteredService>),
     Sender(Option<AccountNumber>),
     Endpoint(Option<Endpoint>),
-    Coded(PageResponse<String>),
-    ServingPage(PageResponse<Vec<u8>>),
+    ServingPage(PageResponse<Vec<u8>>) = 9,
     Servers(Option<Servers>),
     Injects(Vec<Inject>),
 }
@@ -313,10 +308,10 @@ fn op_variants_follow_the_roles_order() {
             "EndStream",
             "Expire",
             "Unregister",
-            "Migrate",
+            "-",
             "Endpoint",
             "Servers",
-            "RequestInjecting",
+            "-",
             "Rejoin",
             "Withdraw",
             "Lost",

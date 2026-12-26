@@ -1,6 +1,7 @@
 //! What each op checks and writes: an object's relations replaced at a later revision, the
 //! difference recorded as changes, and each change handed to the program its recipient's
 //! script calls, when that recipient is an active program account and the program registered.
+use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
 
 use ::program::{Error, ExecCtx, QueryCtx, Reply, invalid, stale, unexpected_reply};
@@ -10,8 +11,8 @@ use notifications_contract::tables::{ENDS, NOTICES, RECEIVED, RECEIVED_ON};
 
 use crate::reader::Reader;
 use crate::state::{
-    ADDED, CHANGES, FOLLOWS, LIVE, LIVE_NOTICES, LIVE_WALK, NOTICE_WALK, NOTICES_SINCE, OBJECTS,
-    OF, ObjectKey, READ_AT, READ_LAST, READS, REGISTERED, SEQ, TO, Walk, newest_first,
+    ADDED, CHANGES, FOLLOWS, LIVE_NOTICES, NOTICE_WALK, NOTICES_SINCE, OBJECTS, OF, ObjectKey,
+    READ_AT, READ_LAST, READS, REGISTERED, SEQ, Walk, newest_first,
 };
 use crate::{
     AccountNumber, Actor, Change, KeptRead, Kind, Notice, PageRequest, PageResponse, ProgramId,
@@ -298,7 +299,6 @@ fn report_one(ctx: &ExecCtx, program: &ProgramId, report: Report) -> Result<(), 
             height: ctx.env().height,
         };
         CHANGES.put(ctx, &seq, &change);
-        TO.insert(ctx, &(change.recipient, seq));
         let blocked = begins(&change.kind) && blocking.contains(&change.recipient);
         let strength = match blocked {
             true => None,
@@ -307,7 +307,6 @@ fn report_one(ctx: &ExecCtx, program: &ProgramId, report: Report) -> Result<(), 
         match change.kind {
             Kind::Added | Kind::TransferredIn { .. } => {
                 added.insert((change.recipient, change.reason.clone()), seq);
-                LIVE.insert(ctx, &(change.recipient, newest_first(seq)));
                 if let Some(strength) = strength {
                     NOTICES.put(ctx, &(change.recipient, seq), strength);
                     LIVE_NOTICES.insert(ctx, &(change.recipient, newest_first(seq)));
@@ -316,7 +315,6 @@ fn report_one(ctx: &ExecCtx, program: &ProgramId, report: Report) -> Result<(), 
             Kind::Withdrawn | Kind::TransferredOut { .. } => {
                 let held = added.remove(&(change.recipient, change.reason.clone()));
                 if let Some(since) = held {
-                    LIVE.remove(ctx, &(change.recipient, newest_first(since)));
                     let ended = strength_ended(ctx, change.recipient, since, notices_since)?;
                     if let Some(strength) = ended {
                         NOTICES.put(ctx, &(change.recipient, seq), &strength);
@@ -342,42 +340,6 @@ fn report_one(ctx: &ExecCtx, program: &ProgramId, report: Report) -> Result<(), 
     Ok(())
 }
 
-pub(crate) fn index_page(ctx: &ExecCtx, limit: u64) -> Result<bool, Error> {
-    if limit == 0 {
-        return Err(invalid("an index walk reads at least one object"));
-    }
-    let after = match LIVE_WALK.get(ctx)? {
-        Some(Walk::Done) => {
-            return Ok(true);
-        }
-        Some(Walk::After(after)) => Some(after),
-        None => None,
-    };
-    let batch = OBJECTS.batch(ctx, after.as_deref(), limit)?;
-    for (key, row) in &batch.rows {
-        let added = added_at(ctx, key)?;
-        for relation in &row.relations {
-            let held = added.get(&(relation.recipient, relation.reason.clone()));
-            if let Some(&since) = held {
-                LIVE.insert(ctx, &(relation.recipient, newest_first(since)));
-            }
-        }
-    }
-    let walk = match batch.next {
-        Some(next) => Walk::After(next),
-        None => Walk::Done,
-    };
-    let done = matches!(walk, Walk::Done);
-    LIVE_WALK.put(ctx, &walk);
-    Ok(done)
-}
-
-pub(crate) fn index(ctx: &ExecCtx, limit: u64) -> Result<(), Error> {
-    let answered = index_page(ctx, limit)?;
-    ctx.set_return_data(abi::encode(&answered));
-    Ok(())
-}
-
 pub(crate) fn index_notices_page(ctx: &ExecCtx, limit: u64) -> Result<bool, Error> {
     if limit == 0 {
         return Err(invalid("a notices walk reads at least one change"));
@@ -392,6 +354,7 @@ pub(crate) fn index_notices_page(ctx: &ExecCtx, limit: u64) -> Result<bool, Erro
     let next_seq = SEQ.get(ctx)?.unwrap_or(0) + 1;
     let notices_since = notices_since(ctx, next_seq)?;
     let batch = CHANGES.batch(ctx, after.as_deref(), limit)?;
+    let mut standing: BTreeMap<ObjectKey, BTreeSet<u64>> = BTreeMap::new();
     let mut reached_the_notices = false;
     for (seq, change) in &batch.rows {
         if *seq >= notices_since {
@@ -407,9 +370,16 @@ pub(crate) fn index_notices_page(ctx: &ExecCtx, limit: u64) -> Result<bool, Erro
                     NOTICES.put(ctx, &at, &Strength::Quiet);
                 }
                 if made_by_another || told_already {
-                    let standing = (change.recipient, newest_first(*seq));
-                    if LIVE.has(ctx, &standing) {
-                        LIVE_NOTICES.insert(ctx, &standing);
+                    let object = placed(ctx, &object_key(&change.source))?;
+                    let held = match standing.entry(object) {
+                        Entry::Occupied(held) => held.into_mut(),
+                        Entry::Vacant(unread) => {
+                            let added = added_at(ctx, unread.key())?;
+                            unread.insert(added.into_values().collect())
+                        }
+                    };
+                    if held.contains(seq) {
+                        LIVE_NOTICES.insert(ctx, &(change.recipient, newest_first(*seq)));
                     }
                 }
             }
@@ -427,12 +397,6 @@ pub(crate) fn index_notices_page(ctx: &ExecCtx, limit: u64) -> Result<bool, Erro
     let done = matches!(walk, Walk::Done);
     NOTICE_WALK.put(ctx, &walk);
     Ok(done)
-}
-
-pub(crate) fn index_notices(ctx: &ExecCtx, limit: u64) -> Result<(), Error> {
-    let answered = index_notices_page(ctx, limit)?;
-    ctx.set_return_data(abi::encode(&answered));
-    Ok(())
 }
 
 pub(crate) fn register(ctx: &ExecCtx, deliver: Vec<u8>) -> Result<(), Error> {
@@ -504,26 +468,6 @@ pub(crate) fn change_at(ctx: &QueryCtx, seq: u64) -> Result<Option<Change>, Erro
     Ok(change)
 }
 
-pub(crate) fn live_to(
-    ctx: &QueryCtx,
-    recipient: AccountNumber,
-    page: &PageRequest,
-) -> Result<PageResponse<Change>, Error> {
-    Reader::asking(ctx)?.reads(recipient)?;
-    LIVE.range_of(ctx, &recipient, page)?
-        .try_map(|(_, since)| change(ctx, newest_first(since)))
-}
-
-pub(crate) fn changes_to(
-    ctx: &QueryCtx,
-    recipient: AccountNumber,
-    page: &PageRequest,
-) -> Result<PageResponse<Change>, Error> {
-    Reader::asking(ctx)?.reads(recipient)?;
-    TO.range_of(ctx, &recipient, page)?
-        .try_map(|(_, seq)| change(ctx, seq))
-}
-
 fn from(page: &PageRequest, scope: Vec<u8>, after: Vec<u8>) -> PageRequest {
     match &page.after {
         Some(_) => page.clone(),
@@ -536,16 +480,6 @@ fn from(page: &PageRequest, scope: Vec<u8>, after: Vec<u8>) -> PageRequest {
             limit: page.limit,
         },
     }
-}
-
-pub(crate) fn changes_to_after(
-    ctx: &QueryCtx,
-    recipient: AccountNumber,
-    after: u64,
-    page: &PageRequest,
-) -> Result<PageResponse<Change>, Error> {
-    let resumed = from(page, TO.key(&recipient), TO.key(&(recipient, after)));
-    changes_to(ctx, recipient, &resumed)
 }
 
 pub(crate) fn changes_of(

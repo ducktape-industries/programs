@@ -23,6 +23,7 @@ fn usage(world: &World) -> UsagePage {
 fn history_cursor_resumes_idempotently_and_same_block_fork_is_not_new_usage() {
     let world = world();
     let chain = &world.chain;
+    crate::usage::COMPLETE.remove(&chain.host(PROGRAM).exec(chain.env(PROGRAM)));
     let parent = world.opened("m1", "remember", Some(WINDOW));
     chain.at(3, 0);
     model_says(chain, json!([{"type":"text","text":"noted"}]), "end_turn");
@@ -33,24 +34,14 @@ fn history_cursor_resumes_idempotently_and_same_block_fork_is_not_new_usage() {
     let fork: u64 = abi::decode(&output).unwrap();
     assert_ne!(fork, parent);
     assert!(!before.history_complete);
-    assert!(
-        chain
-            .submit(signed(ADA), PROGRAM, &Op::IndexUsage { limit: 0 })
-            .is_err()
-    );
-    chain
-        .submit(signed(ADA), PROGRAM, &Op::IndexUsage { limit: 1 })
-        .unwrap();
+    let index = |limit| {
+        let ctx = chain.host(PROGRAM).exec(chain.env(PROGRAM));
+        crate::usage::index_page(&ctx, limit)
+    };
+    assert!(index(0).is_err());
+    assert!(index(1).unwrap());
     assert!(!usage(&world).history_complete);
-    chain
-        .submit(
-            signed(ADA),
-            PROGRAM,
-            &Op::IndexUsage {
-                limit: PageRequest::default().limit(),
-            },
-        )
-        .unwrap();
+    while index(PageRequest::default().limit()).unwrap() {}
     let after = usage(&world);
     assert!(after.history_complete);
     assert_eq!(after.records.items.len(), before.records.items.len());
@@ -62,10 +53,27 @@ fn history_cursor_resumes_idempotently_and_same_block_fork_is_not_new_usage() {
         .collect();
     assert_eq!(models.len(), 1);
     assert_eq!(models[0].conversation, parent);
-    chain
-        .submit(signed(ADA), PROGRAM, &Op::IndexUsage { limit: 1 })
-        .unwrap();
+    assert!(!index(1).unwrap());
     assert_eq!(usage(&world), after);
+}
+
+#[test]
+fn a_founded_networks_usage_falls_short_of_nothing() {
+    let world = world();
+    assert!(usage(&world).history_complete);
+    let stats = Query::UsageStats {
+        agent: world.agent,
+        from: 0,
+        to: 3_600_000,
+        facets: UsageFacets::Models,
+        step: None,
+        spreads: None,
+        page: PageRequest::every(),
+    };
+    let Reply::UsageStats(stats) = world.chain.query(PROGRAM, &stats).unwrap() else {
+        panic!()
+    };
+    assert!(stats.complete);
 }
 
 #[test]

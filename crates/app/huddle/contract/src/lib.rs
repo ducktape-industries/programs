@@ -222,6 +222,8 @@ pub type Labels = ::store::labels::Labels;
 #[tool_about(
     "Live voice and video calls. Use it to ring someone, start a call in a room or place, open one anyone may walk into (StartPublic), ask to come into one you were not asked into (Knock), let people in, or see whether a room has a call on now (InPlace) and who is in it (Call). Calls between people over the node's live tracks: who was rung and when, who joined, declined or knocked, and a grant row for each person in it, so only they hear it and publish their camera and microphone in the call's room. Pictures and voices never touch the chain."
 )]
+#[borsh(use_discriminant = true)]
+#[repr(u8)]
 pub enum Op {
     #[tool_op(ends = later, description = "Start call `call` (an id the caller makes up from letters, digits, `-` and `_`, never used before) with the sender in it, ringing each of `invited` for 45 seconds. The sender is in it at once, with their row in the room, and stays in it until they send Leave; each of the others gets theirs when they Join, and hears nothing before. An account that is not there or is a program's own is refused by name, and nobody is rung. With no one invited its caller shares its link; the call stays open while anyone is in it. Its end comes once each one it rang joined, declined, did not answer in time or can no longer, and says so of each.", example = examples::start)]
     Start { call: String, invited: Vec<u64> },
@@ -256,12 +258,8 @@ pub enum Op {
         asking: Asking,
         height: u64,
     },
-    #[tool_op(ends = at_once, description = "Nothing left to do: once it carried the calls an earlier seat clock left open into Join and Leave records, and every call is now judged by Join and Leave alone. Returns true, the walk done, writes nothing and reads no `limit`. Anyone.", returns = bool, example = examples::migrate)]
-    Migrate { limit: u64 },
-    #[tool_op(ends = at_once, description = "Register with conversations the name huddle answers for what it asks of a person (kind ask, id <call>:<account>), which a reader of that person's notices shows, as huddle's init does on a new network. Anyone may; sending it again changes nothing.", example = examples::discuss)]
-    Discuss,
     #[tool_op(ends = at_once, description = "The sender is in the call as Join puts them, and speaks and hears in it through `node` alone: the key of the node their app is connected to. A node they signed in at some other time then does neither for them in this call. Sent again from another node, that one is named too; Leave forgets them all.", example = examples::join_through)]
-    JoinThrough { call: String, node: [u8; 32] },
+    JoinThrough { call: String, node: [u8; 32] } = 14,
     #[tool_op(ends = at_once, description = "The call's caller takes `account` out of it, in it or only asked in: their row and what was asked of them go, and they join again only once someone in the call asks them in or lets their knock in. One who has just left stays out the same way. Refused for the caller themselves, who leaves or ends it.", example = examples::take_out)]
     TakeOut { call: String, account: u64 },
     #[tool_op(ends = at_once, description = "From the subscriptions role alone: an activity announced at the conversation of a room a call is held in, which huddle subscribes to while one is. Where conversations announces that who may post there may have changed (kind access), whoever is in a call held there without having been asked in, and may no longer post there, is taken out of it; any other activity changes nothing.", example = examples::announced)]
@@ -409,8 +407,8 @@ fn op_variants_only_append() {
             "StartPublic",
             "StartIn",
             "RunOut",
-            "Migrate",
-            "Discuss",
+            "-",
+            "-",
             "JoinThrough",
             "TakeOut",
             "Announced",

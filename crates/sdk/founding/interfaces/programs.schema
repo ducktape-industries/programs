@@ -1628,19 +1628,9 @@
               "Query__Owner"
             ],
             [
-              9,
-              "ProgramsAt",
-              "Query__ProgramsAt"
-            ],
-            [
               10,
               "ViewsAt",
               "Query__ViewsAt"
-            ],
-            [
-              11,
-              "HooksAt",
-              "Query__HooksAt"
             ],
             [
               12,
@@ -1814,21 +1804,6 @@
       }
     ],
     [
-      "Query__HooksAt",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "at_height",
-                "u64"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Query__Landed",
       {
         "struct": {
@@ -1969,21 +1944,6 @@
               [
                 "page",
                 "PageRequest"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Query__ProgramsAt",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "at_height",
-                "u64"
               ]
             ]
           }

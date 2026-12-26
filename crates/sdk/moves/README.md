@@ -53,7 +53,8 @@ block. One that isn't there has walked every row, or had a page refused, which t
 with its receipt.
 
 `init` calls `founded` where its work runs at once, since a network founded with this code has no older
-rows. How far each walk has come is kept under its name in `moves/`, so an upgrade runs only the
+rows. It ends every walk unrun and writes each mark a walk's end would (`.whole_at`, below), or what
+reads the index would wait for a walk that never comes. How far each walk has come is kept under its name in `moves/`, so an upgrade runs only the
 walks a network hasn't finished, however many versions it passed over.
 
 **A walk begins again after older code ran.** A network may take new code, go back to the code before
@@ -68,7 +69,8 @@ said so tells it by the tables it keeps, which a walk's own words are held again
 
 What a walk that begins again first takes away:
 
-- `.whole_at(mark)`: the row that says everything is walked, the program's own beside `moves/`. It goes
+- `.whole_at(mark, written)`: the row that says everything is walked, the program's own beside `moves/`,
+  and what writes it as the walk's end does, which a founding does too. It goes
   in the block of the landing, whichever walk's turn it is, so that what reads the index goes back to
   the table itself until the walk ends. Every such mark is named: a walk that finds its own standing
   does nothing.
@@ -79,6 +81,9 @@ What a walk that begins again first takes away:
   meanwhile. One with no mark reads short from then until the walk ends.
 - `.clearing(tables)`: what is cleared where that is not all the walk fills, such as the place a walk
   keeps for itself.
+
+A walk that ended while its mark is missing begins again as well. So it stands on a network founded by
+code of late December 2026, whose `founded` wrote no mark.
 
 `upgraded(ctx, MOVES, from)` does this with the code the kernel names, and `carry_on` with the code each
 landing since it last asked had replaced, as the programs role lists them. So a network that goes back
@@ -102,6 +107,15 @@ program's `MOVES` are not the ones listed, and a line goes only once no network 
 rows, which the change that takes it out has to show. In the same way
 `crates/sdk/founding/retired-tables.txt` says what became of the rows of each table a program stops
 declaring: writing the interfaces again fails until it does.
+
+**`CarryOn` is a program's only op for a walk.** Whoever needs the older rows moved is the network that
+holds them, while every op stands in the interface of every network founded later, offered to its agents
+and never to be taken back. So a walk gets no op of its own that starts or steps it and no query of how
+far it came, which stands in `moves/`, and nothing is left behind that only refuses. All that a retired
+op or query leaves is its tag (`crates/system/programs/README.md`, "Op, Query, Reply"); one that an older
+party still needs is marked `#[deprecated]` and named with that party in `founding`'s `tests/tools.rs`.
+The one exception is blobs: core owns the ops it takes (core `crates/blob/src/contract.rs`), so no
+`CarryOn` can be added to them here, and `Index` is its `CarryOn`.
 
 **A walk is what makes an update one that cannot be taken back.** The Software page offers to undo an update
 only where the newer code names no walk the one before it did not (`program::schema::judge::no_way_back`,
@@ -189,7 +203,8 @@ nobody is refused, and nothing says it was missed.
 - That request has a name of its own, which only a teller that tells at the new place knows. Whether it
   does is the teller's fact, and an old name shows it in no code: a teller that still tells watches alone
   would take it and from then on tell nobody. The new name puts the hearer's update after the teller's, as
-  above. The old name goes on dropping a watch, for hearers built before.
+  above. The old name goes: a hearer that sends it dropped its watch at the teller from before, and is not put
+  on after this one, which no longer answers what it calls.
 - The old events keep their shape while a row can still name one.
 
 conversations (`DropWatches`), files and forge (`DropWatch`) tell their old watches so, and harness and

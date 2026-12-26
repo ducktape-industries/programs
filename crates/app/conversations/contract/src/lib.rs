@@ -1,5 +1,7 @@
 //! conversations' wire as the programs that host conversations speak it: a conversation's
 //! address, a message's blocks and notices, and the access a host answers for its resources.
+#![allow(deprecated)]
+
 pub mod access;
 mod across;
 pub mod address;
@@ -206,8 +208,6 @@ pub enum Op {
         resource: Resource,
         thread: Option<u64>,
     } = 16,
-    #[tool_op(ends = at_once, description = "From a program built before DropWatches: drop the place watch it kept from before, which is told until then. A place whose holds and drafts all end is announced (cleared) at the subscriptions role at its own duck:// path: subscribe there, then send DropWatches. A non-empty deliver is refused.", example = examples::watch_places)]
-    WatchPlaces { deliver: Vec<u8> } = 17,
     #[tool_op(ends = at_once, description = "Publish your device's MLS key packages, and a last-resort one, signed under its identity entry for program, for the sealed conversations of that program's resources to add it.", example = examples::publish_key_packages)]
     PublishKeyPackages {
         program: String,
@@ -231,8 +231,6 @@ pub enum Op {
     } = 21,
     #[tool_op(ends = at_once, description = "Ask to be added again to a sealed conversation's group, from a device holding a leaf of its own there that fell out of it. A leaf an account holds takes none: each of its devices opens the group from the archive rows the others write.", example = examples::rejoin)]
     Rejoin { resource: Resource } = 22,
-    #[tool_op(ends = at_once, description = "Does nothing and returns false. A sealed conversation's group keeps identity's Departed counts of its accounts from its last commit and reads them again at each post, so no removal is swept. Kept for clients that still send it.", example = examples::sweep)]
-    Sweep { limit: u32 } = 23,
     #[tool_op(ends = at_once, description = "Open the live session a conversation's typing rides on.", example = examples::prepare_live)]
     PrepareLive { resource: Resource } = 24,
     #[tool_op(ends = at_once, description = "From a program, as itself: make its resources discussable, naming the variant tags conversations asks it by (discussable, and may_post, posted and link if it answers them; link reads a message link of the program's own as the resource and seq it names).", example = examples::register)]
@@ -245,31 +243,14 @@ pub enum Op {
         author: Principal,
         write: Carried,
     } = 27,
-    #[tool_op(ends = at_once, description = "Refused: conversations follows each program rename as the programs role's renamed hook lands it, keeping a renamed program's conversations under the name they were first written under, so there is nothing to migrate.", example = examples::migrate)]
-    Migrate {
-        height: u64,
-        first: Option<::program::ProgramId>,
-        last: Option<::program::ProgramId>,
-    } = 28,
     #[tool_op(ends = at_once, description = "Take over up to limit rows of the older history a program still holds for its resources, as its hand hook gives them, with the ownership records of their message ids and emoji (ownership Take, from what the program offered), and have it let them go. Returns whether the stream ended: send it again until it answers true. chat and pages send it themselves as their code is upgraded. Its resources take posts and reads once it says they moved. Anyone may.", returns = bool, example = examples::move_history)]
     Move { program: String, limit: u32 } = 29,
     #[tool_op(ends = at_once, description = "From a program, as itself: name the tags of the query its resources' hearing is asked by and of the reply it answers (Hearing: an owner and a default level). The owner of one of its resources then hears it at that level unless it chose otherwise there. A program that registers none states no default: its resources are heard by choice and mentions alone.", example = examples::register_hearing)]
     RegisterHearing { hearing: Tags } = 30,
     #[tool_op(ends = at_once, description = "From a program, as itself: turn a switch of its resources' conversations on or off; sent again, it replaces the value. notify_parent (off unless turned on): a new message at a part of one of its resources also leaves an activity notice, as its author, in the conversation one part above, linking the message. threads (on unless turned off): off, a thread reply in any of its resources' conversations is refused, and the conversation at each place is one discussion, its last responder taking a person's untagged word.", example = examples::switch)]
     Switch { switch: Switch, on: bool } = 31,
-    #[tool_op(ends = at_once, description = "From a program built before DropWatches: drop the post watch it kept from before, which is told until then. Every post is announced (posted) at the subscriptions role at its place's own duck:// path, with the borsh of Posted as its event (not its blocks): subscribe there, then send DropWatches. A non-empty deliver is refused.", example = examples::watch_posts)]
-    WatchPosts { deliver: Vec<u8> } = 32,
     #[tool_op(ends = at_once, description = "From a program, as itself: name the tags of the query a part of one of its resources is labelled by and of the reply it answers (Label: what the part is called and the path of the program's own link to it), asked with the resource's kind and id and the part's anchor. Any program registers it for any kind of part; PlaceLabel brokers it.", example = examples::register_part_label)]
     RegisterPartLabel { part_label: Tags } = 33,
-    #[tool_op(ends = at_once, description = "Refused: an account's device group is identity's, founded with identity's FoundDeviceGroup. Kept so earlier clients read why.", example = examples::seal_devices)]
-    SealDevices { program: String, generation: u64 } = 35,
-    #[tool_op(ends = at_once, description = "Refused: an account's device group is identity's, committed with identity's CommitDeviceGroup. Kept so earlier clients read why.", example = examples::commit_devices)]
-    CommitDevices {
-        program: String,
-        commit: Vec<u8>,
-        welcome: Option<Vec<u8>>,
-        chain: Vec<u8>,
-    } = 36,
     #[tool_op(ends = at_once, description = "Keep a sealed conversation's group state on entering epoch, sealed under the archive key of devices_epoch of your current device group (generation), for your other devices to open that epoch's posts; the first row for the conversation, you and epoch stays.", example = examples::archive)]
     Archive {
         resource: Resource,
@@ -278,14 +259,6 @@ pub enum Op {
         devices_epoch: u64,
         sealed: Vec<u8>,
     } = 37,
-    #[tool_op(ends = at_once, description = "Refused: an account's MLS key is identity's, set with identity's SetAccountMlsKey. Kept so earlier clients read why.", example = examples::account_key)]
-    AccountKey {
-        program: String,
-        generation: u64,
-        epoch: u64,
-        mls_signature_key: [u8; 32],
-        sealed: Vec<u8>,
-    } = 38,
     #[tool_op(ends = at_once, description = "Publish a batch of KeyPackages of your account leaf for program's sealed conversations, signed under the account MLS key identity keeps for it, from a device holding a live leaf of your device group in identity, with upload: the batch's KeyPackageUpload sealed under that group's archive key of its current epoch, for your other devices to open their Welcomes. The batch replaces every package your account leaf offered before, and AccountPool names the device group's generation and epoch it was made under.", example = examples::publish_account_key_packages)]
     PublishAccountKeyPackages {
         program: String,
@@ -303,28 +276,10 @@ pub enum Op {
     } = 40,
     #[tool_op(ends = at_once, description = "From a program, as itself: name the tags of the query that says which conversation place one of its objects sits at and of the reply it answers (an optional Address of one of the program's own resources), asked with the object's kind and id as the program tells attribution about it. Any program registers it; PlaceOf brokers it.", example = examples::register_place_of)]
     RegisterPlaceOf { place_of: Tags } = 42,
-    #[tool_op(ends = at_once, description = "Refused: conversations notes who takes part in each discussion as each message lands, and the messages kept before that were filled in once, so there is nothing to fill.", returns = Option<(String, u64)>, example = examples::fill_discussions)]
-    FillDiscussions {
-        from: Option<(String, u64)>,
-        limit: u32,
-    } = 45,
-    #[tool_op(ends = at_once, description = "Sent by anyone: sets this program's upgrade walks going again where one stopped, as CarryOn does. One of them removes the rows of the turn conversations decided before harness owned it (whom each message passed its turn to, each place's last responder, the owed lines and who said they answer where), a page a block until none is left. limit must be 1 or more, and the walk sizes its own pages.", example = examples::retire_turns)]
-    RetireTurns { limit: u64 } = 48,
     #[tool_op(ends = at_once, description = "From a program, as itself: name the tags of the query that says which accounts take part in one of its resources and of the reply it answers (those of the accounts asked that it counts as the resource's members), asked with the resource's kind and id and the accounts. A person's top-level @agents then calls only the agents among the resource's listeners and followers that it counts. A program that registers none counts every account asked.", example = examples::register_members)]
     RegisterMembers { members: Tags } = 49,
     #[tool_op(ends = at_once, description = "From a program, as itself: name the tags of the query that says which accounts may be named in one of its resources and of the reply it answers (those of the accounts asked that a message there may mention), asked with the resource's kind and id and the accounts. As a message is posted or edited there, a typed name that resolves to an account it does not answer stays text and a marked mention of one becomes plain text, so the message lands. A program that registers none lets every account be named.", example = examples::register_naming)]
     RegisterNaming { naming: Tags } = 50,
-    #[tool_op(ends = at_once, description = "Refused: a device reads and posts in a sealed conversation by its account's leaf, once another device of the account adds it to the account's device group in identity, and enters no group by itself.", example = examples::enter)]
-    Enter { resource: Resource, commit: Vec<u8> } = 51,
-    #[tool_op(ends = at_once, description = "Refused: a sealed conversation's group keeps no door, since no device enters it from outside.", example = examples::open_door)]
-    OpenDoor {
-        resource: Resource,
-        group_info: Vec<u8>,
-    } = 52,
-    #[tool_op(ends = at_once, description = "Sent by anyone: notes, for the sealed conversations kept before they were noted as they change, which MLS key each account leaf stands on (what OldSeats answers), limit groups a block, and lets go of the doors kept for them; then lets go of each account key kept here before identity owned it that no leaf stands on. Books its next page for the next block while a row is left, and does nothing once done.", example = examples::index_seats)]
-    IndexSeats { limit: u64 } = 53,
-    #[tool_op(ends = at_once, description = "Sent by anyone: notes, for the messages kept before they were noted as they are written, the duck:// links each writes in its thread (what ThreadLinks answers), limit messages a block. Books its next page for the next block while a message is left, and does nothing once done.", example = examples::index_thread_links)]
-    IndexThreadLinks { limit: u64 } = 54,
     #[tool_op(ends = at_once, description = "From a program, as itself: the tag of its op that hears each write at its resources as a Written. It hears that in place of the Told it registered with Register, and goes on hearing writes that hold a block or are of a kind it was not built for.", example = examples::register_written)]
     RegisterWritten { written: u8 } = 55,
     #[tool_op(ends = at_once, description = "Start a sealed conversation's group again, as the generation after its current one, from a device of a person who reads it: the group so far ends, its commits and posts stay readable to whoever holds their keys, and your device becomes the first leaf of the new one, to which the next commit adds every other reader. For a group no device can follow any more. generation names the one you start, so of two devices that start it at once one does.", example = examples::restart_group)]
@@ -407,6 +362,9 @@ pub enum Op {
         ends = at_once,
         description = "From a program: drop the place watch and the post watch it kept from before, each told until then. Send it once you are subscribed at the subscriptions role, where this conversations announces each post (posted) and each place left clear (cleared). One that still tells watches alone has no such op, so a program that sends it is updated after conversations."
     )]
+    #[deprecated(
+        note = "only a program whose watch is kept from before the subscriptions role sends it"
+    )]
     DropWatches = 73,
     #[tool_op(ends = at_once, description = "Show, under a message you wrote, what a web page it links says of itself: its title, and where it says them what it is about and its picture, a JPEG blob you put first. The address is one the message writes as a link that reads as itself, https:// alone. A page shown before is replaced, and null takes it off. An edit that takes the link out takes the page off too. The app of whoever posts a link reads the page and sends this as them, so an agent's links show none unless it does. Refused in a sealed conversation. From the message's author, or an account its author lets edit it.", example = examples::show_web_page)]
     ShowWebPage {
@@ -435,12 +393,6 @@ pub enum Query {
     #[ask(Reply::Message(Option<MsgRow>))]
     #[tool_query(description = "The message a message_id names, if you may read its conversation.", example = examples::by_id)]
     MessageById { message_id: String } = 0,
-    #[ask(Reply::Attention(Option<MsgRow>))]
-    #[tool_query(description = "The newest of author's threads in a resource that someone else answered last.", example = examples::attention)]
-    ThreadAttention {
-        resource: Resource,
-        author: Principal,
-    } = 1,
     #[ask(Reply::Roots(PageResponse<MsgRow>), Reply::Thread)]
     #[tool_query(description = "A page of the timeline at an address, newest first: a resource's own (anchor []) or a part's; viewer names who reads, for read marks. An empty page says that nobody has posted there, and an address that names nothing answers the same: its program says whether it stands (chat's Channel).", example = examples::roots)]
     Roots {
@@ -546,9 +498,6 @@ pub enum Query {
     #[ask(Reply::Repliers(Vec<(u64, Vec<MsgRow>)>))]
     #[tool_query(description = "For each of roots in a resource, the first replies of each who replied.", example = examples::repliers)]
     Repliers { resource: Resource, roots: Vec<u64> } = 23,
-    #[ask(Reply::InTimeline(Vec<u64>))]
-    #[tool_query(description = "Which of seqs in a resource show in its own timeline. InTimelineAt asks at a part.", example = examples::in_timeline)]
-    InTimeline { resource: Resource, seqs: Vec<u64> } = 24,
     #[ask(Reply::Quoted(PageResponse<((Resource, u64), Option<MsgRow>)>))]
     #[tool_query(description = "The messages each (resource, seq) of sources names, as a quote reads them.", example = examples::quotes)]
     Quotes {
@@ -624,9 +573,6 @@ pub enum Query {
         after: u64,
         limit: u32,
     } = 41,
-    #[ask(Reply::Swept { swept: u64, head: u64 })]
-    #[tool_query(description = "Answers 0 of 0: nothing is swept (see Sweep). Kept for clients that still ask.", example = examples::swept)]
-    Swept = 42,
     #[ask(Reply::Heads(Vec<(Resource, u64)>))]
     #[tool_query(description = "The newest seq of each of resources' conversations, replies counted; one with no message yet is left out.", example = examples::heads)]
     Heads { resources: Vec<Resource> } = 43,
@@ -796,9 +742,6 @@ pub enum Query {
         resource: Resource,
         accounts: Vec<AccountNumber>,
     } = 78,
-    #[ask(Reply::Welcome(Option<Vec<u8>>))]
-    #[tool_query(description = "Answers none: a sealed conversation's group keeps no door.", example = examples::door)]
-    Door { resource: Resource } = 79,
     #[ask(Reply::OldSeats {
         seats: Vec<AccountSeat>,
         next: Option<AccountSeat>,
@@ -1005,7 +948,6 @@ pub enum Query {
 #[repr(u8)]
 pub enum Reply {
     Message(Option<MsgRow>) = 0,
-    Attention(Option<MsgRow>) = 1,
     Roots(PageResponse<MsgRow>) = 2,
     Messages(Vec<MsgRow>) = 3,
     Thread {
@@ -1046,10 +988,6 @@ pub enum Reply {
     Welcome(Option<Vec<u8>>) = 38,
     KeyPackages(Vec<(Vec<u8>, Option<Vec<u8>>)>) = 39,
     MlsSealed(Vec<MlsRow>) = 40,
-    Swept {
-        swept: u64,
-        head: u64,
-    } = 41,
     Heads(Vec<(Resource, u64)>) = 42,
     Label(Option<Label>) = 43,
     Parts(PageResponse<PartHead>) = 44,
@@ -1512,44 +1450,44 @@ fn op_variants_only_append() {
             "Take",
             "Release",
             "Break",
-            "WatchPlaces",
+            "-",
             "PublishKeyPackages",
             "SealGroup",
             "Commit",
             "PostMls",
             "Rejoin",
-            "Sweep",
+            "-",
             "PrepareLive",
             "Register",
             "Retell",
             "Relay",
-            "Migrate",
+            "-",
             "Move",
             "RegisterHearing",
             "Switch",
-            "WatchPosts",
+            "-",
             "RegisterPartLabel",
             "-",
-            "SealDevices",
-            "CommitDevices",
+            "-",
+            "-",
             "Archive",
-            "AccountKey",
+            "-",
             "PublishAccountKeyPackages",
             "PostAccountMls",
             "-",
             "RegisterPlaceOf",
             "-",
             "-",
-            "FillDiscussions",
             "-",
             "-",
-            "RetireTurns",
+            "-",
+            "-",
             "RegisterMembers",
             "RegisterNaming",
-            "Enter",
-            "OpenDoor",
-            "IndexSeats",
-            "IndexThreadLinks",
+            "-",
+            "-",
+            "-",
+            "-",
             "RegisterWritten",
             "RestartGroup",
             "ArchiveAt",

@@ -44,46 +44,8 @@ pub fn describe(op: &Op) -> describe::Description {
                 .to_owned(),
             Vec::new(),
         ),
-        Op::Migrate { height, rows } => {
-            let (table, first, last) = match rows {
-                Rows::Objects { first, last } => {
-                    let at = |(program, kind, id): &(ProgramId, String, String)| {
-                        format!("{program}/{kind}/{id}")
-                    };
-                    ("objects", first.as_ref().map(at), last.as_ref().map(at))
-                }
-                Rows::Of { first, last } => {
-                    let at = |(program, kind, id, seq): &(ProgramId, String, String, u64)| {
-                        format!("{program}/{kind}/{id} change {seq}")
-                    };
-                    (
-                        "changes by object",
-                        first.as_ref().map(at),
-                        last.as_ref().map(at),
-                    )
-                }
-                Rows::Registered { first, last } => {
-                    ("registered programs", first.clone(), last.clone())
-                }
-            };
-            let bound = |bound: Option<String>, open: &str| {
-                Value::text(bound.unwrap_or_else(|| open.to_owned()))
-            };
-            (
-                format!("Migrate · {table}"),
-                vec![
-                    field("height", Value::text(height.to_string())),
-                    field("first", bound(first, "the first")),
-                    field("last", bound(last, "the last")),
-                ],
-            )
-        }
         Op::CarryOn => (
             "Move attribution's older rows on by a page".to_owned(),
-            Vec::new(),
-        ),
-        Op::Index { limit } => (
-            format!("Index the relations each account holds · {limit} objects"),
             Vec::new(),
         ),
         Op::Report(report) | Op::ReportWorded { report, .. } | Op::ReportDrawn { report, .. } => (
@@ -96,10 +58,6 @@ pub fn describe(op: &Op) -> describe::Description {
                 .iter()
                 .map(|report| object_of(&report.object))
                 .collect(),
-        ),
-        Op::IndexNotices { limit } => (
-            format!("Index the notices each account holds · {limit} changes"),
-            Vec::new(),
         ),
         Op::RegisterPanels { .. } => (
             "Register the panels this program shows at a glance".to_owned(),

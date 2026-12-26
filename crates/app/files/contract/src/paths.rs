@@ -113,14 +113,6 @@ impl Roots {
         })
     }
 
-    pub fn kept_by(&self, program: &str) -> Option<&str> {
-        let keeper = Some(Owner::Program(program.to_owned()));
-        self.0
-            .iter()
-            .find(|root| root.owner == keeper && root.depth > 0)
-            .map(|root| root.name.as_str())
-    }
-
     pub fn beneath(&self, segments: &[String]) -> Result<(), Error> {
         if !self.is_namespace_root(segments) {
             return Ok(());

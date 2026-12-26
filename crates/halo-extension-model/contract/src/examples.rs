@@ -35,14 +35,6 @@ pub(crate) fn remove() -> Op {
     }
 }
 
-pub(crate) fn account() -> Op {
-    Op::Account {
-        provider: "anthropic".into(),
-        name: "team".into(),
-        state: State::Ready,
-    }
-}
-
 pub(crate) fn request() -> Op {
     Op::Request {
         provider: "anthropic".into(),
@@ -56,55 +48,6 @@ pub(crate) fn request() -> Op {
         delivery: Delivery::Events { deliver: vec![4] },
         wait: None,
     }
-}
-
-pub(crate) fn answer() -> Op {
-    Op::Answer {
-        id: 1,
-        answer: Answer::Output(Vec::new()),
-    }
-}
-
-pub(crate) fn events() -> Op {
-    Op::Events(vec![Event {
-        id: 1,
-        seq: 0,
-        data: b"data: {}\n".to_vec(),
-    }])
-}
-
-pub(crate) fn end() -> Op {
-    Op::End {
-        id: 1,
-        events: 1,
-        end: End::Complete(Vec::new()),
-    }
-}
-
-pub(crate) fn limited() -> Op {
-    Op::Limited {
-        id: 1,
-        until: Some(1_200),
-    }
-}
-
-pub(crate) fn expire() -> Op {
-    Op::Expire { id: 1 }
-}
-
-pub(crate) fn refused() -> Op {
-    Op::Refused {
-        id: 1,
-        why: "the model answered 401, authentication_error: invalid x-api-key".to_owned(),
-    }
-}
-
-pub(crate) fn serving() -> Op {
-    Op::Serving
-}
-
-pub(crate) fn migrate() -> Op {
-    Op::Migrate { limit: 64 }
 }
 
 pub(crate) fn withdraw() -> Op {
@@ -136,19 +79,6 @@ pub(crate) fn ask_usage() -> Op {
     Op::AskUsage
 }
 
-pub(crate) fn usage() -> Op {
-    Op::Usage(vec![Used {
-        provider: "anthropic".into(),
-        name: "team".into(),
-        reading: Reading::Windows(vec![UsageWindow {
-            name: "five_hour".into(),
-            used: 70_000,
-            reset: 1_796_300_000_000,
-        }]),
-        at: 1_796_290_000_000,
-    }])
-}
-
 pub(crate) fn order() -> Op {
     Op::Order {
         provider: "anthropic".into(),
@@ -163,10 +93,6 @@ pub(crate) fn ahead() -> Op {
         name: "team".into(),
         of: "personal".into(),
     }
-}
-
-pub(crate) fn set_owners() -> Op {
-    Op::SetOwners { group: 1 }
 }
 
 pub(crate) fn rejoin() -> Op {
@@ -259,13 +185,6 @@ pub(crate) fn request_for() -> Op {
         },
         body: vec![abi::BlobId::Sha256([1; 32])],
         delivery: Delivery::Whole,
-    }
-}
-
-pub(crate) fn renews() -> Op {
-    Op::Renews {
-        account: example_registration(),
-        at: 1_796_290_000_000,
     }
 }
 

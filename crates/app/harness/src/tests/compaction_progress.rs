@@ -45,12 +45,12 @@ pub(super) fn errors(world: &World) -> Vec<FinalError> {
 }
 
 pub(super) fn cut_with_no_event(chain: &MockChain, request: &Called) {
-    let end = model::Op::End {
+    let end = NodeSaid::End {
         id: request.id,
         events: 0,
         end: model::End::Cut("connection error: timed out".into()),
     };
-    by_node(chain, &end).unwrap();
+    by_node(chain, end).unwrap();
 }
 
 pub(super) fn asks_its_summary_again(world: &World, thread: u64, request: &Called) {
@@ -160,7 +160,7 @@ fn a_cut_summary_stream_commits_nothing_and_is_asked_again_ahead_of_the_input_he
     world.mention("held", "held input waits for the summary");
     by_node(
         chain,
-        &model::Op::End {
+        NodeSaid::End {
             id: request.id,
             events: 1,
             end: model::End::Cut("upstream disconnected".into()),
@@ -225,13 +225,13 @@ fn event(chain: &MockChain, request: &Called, seq: u64, data: Vec<u8>) {
         seq,
         data,
     };
-    by_node(chain, &model::Op::Events(vec![event])).unwrap();
+    by_node(chain, NodeSaid::Events(vec![event])).unwrap();
 }
 
 fn finish(chain: &MockChain, request: &Called, events: u64) {
     by_node(
         chain,
-        &model::Op::End {
+        NodeSaid::End {
             id: request.id,
             events,
             end: model::End::Complete(abi::encode(&http::Response {

@@ -18,7 +18,7 @@ fn put_as(host: &MockHost, account: u64, blobs: Vec<Entry>) -> u64 {
 }
 
 fn recorded_before_the_index(host: &MockHost) {
-    let noted: Vec<Vec<u8>> = [PUTTERS, CLAIMS, HELD, b"claims-indexed"]
+    let noted: Vec<Vec<u8>> = [PUTTERS, CLAIMS, HELD, b"claims-indexed", b"moves/"]
         .into_iter()
         .flat_map(|table| host.query(at(6)).scan(Range::prefix(table)))
         .map(|row| row.key)

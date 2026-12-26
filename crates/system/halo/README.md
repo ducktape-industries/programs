@@ -32,6 +32,4 @@ Each list above is set whole by the op that names it, or changed by the op named
 - `grants`, `change_grants`, `optional`, `change_optional`, `coordinators`, `change_coordinators`: the validators' vote.
 - `placers_of`: the validators' vote, or the program it names.
 - `hears`: a program, for itself.
-- `placers`: retired, refused for everyone.
 - `carry_on`: anyone: the next page of what an upgrade began (`crates/sdk/moves`); nobody has to send it.
-- `migrate`: anyone. It takes away each placement still kept in the shape before slots, to be placed again knowingly, then gives each node listed before owners ruled it the grants its computer accepts and lets the chain place on it, so nothing changes for it, then deletes the halo codes the vote approved before node code rode each program's wasm. Until then a node reads as it did.

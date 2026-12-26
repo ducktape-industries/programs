@@ -1,4 +1,4 @@
-//! Route on a MockChain: harness's call for an agent goes to the one placed node whose halo terms take
+//! RouteTo on a MockChain: harness's call for an agent goes to the one placed node whose halo terms take
 //! its want and the agent, on a machine granting its tool, or waits queued for one of several to claim,
 //! and its answer names that node; a claim by a node they do not take, or a call not made by the
 //! program the agent's script calls (a fake harness seated as "harness"), is refused.
@@ -174,11 +174,13 @@ fn wanting(labels: &[&str], tool: Tool) -> Op {
     let want = Want {
         labels: labels.iter().map(|label| label.to_string()).collect(),
     };
-    Op::Route {
+    Op::RouteTo {
+        node: None,
         want,
         call: ToolCall { tool, every: None },
         delivery: Delivery::Whole,
         wait: None,
+        carry: None,
     }
 }
 
@@ -388,7 +390,8 @@ fn harness_waits_on_a_routed_call_again_and_hears_how_it_ends() {
     let delivery = Delivery::Events {
         deliver: b"heard".to_vec(),
     };
-    let routed = Op::Route {
+    let routed = Op::RouteTo {
+        node: None,
         want: Want { labels: Vec::new() },
         call: ToolCall {
             tool: read(),
@@ -396,6 +399,7 @@ fn harness_waits_on_a_routed_call_again_and_hears_how_it_ends() {
         },
         delivery: delivery.clone(),
         wait: None,
+        carry: None,
     };
     through_harness(&chain, scout, routed);
     claimed(&chain, &NODE_B, 1).unwrap();
@@ -432,12 +436,13 @@ fn harness_waits_on_a_routed_call_again_and_hears_how_it_ends() {
 }
 
 fn carrying(tool: Tool, delivery: Delivery) -> Op {
-    Op::RouteCarrying {
+    Op::RouteTo {
+        node: None,
         want: Want { labels: Vec::new() },
         call: ToolCall { tool, every: None },
         delivery,
         wait: None,
-        carry: vec![super::CARRIED],
+        carry: Some(vec![super::CARRIED]),
     }
 }
 
@@ -489,7 +494,7 @@ fn an_act_starts_the_wait_its_call_named_again() {
     let World { chain, .. } = world();
     let scout = agent(&chain, "scout");
     let mut asked = carrying(read(), Delivery::Whole);
-    if let Op::RouteCarrying { wait, .. } = &mut asked {
+    if let Op::RouteTo { wait, .. } = &mut asked {
         *wait = Some(WAIT);
     }
     through_harness(&chain, scout, asked);
@@ -559,11 +564,13 @@ fn the_reads_a_call_is_routed_with_are_kept_for_its_node_until_the_call_ends() {
 }
 
 pub(super) fn streamed(tool: Tool, seq: u8) -> Op {
-    Op::Route {
+    Op::RouteTo {
+        node: None,
         want: Want { labels: Vec::new() },
         call: ToolCall { tool, every: None },
         delivery: delivered(seq),
         wait: None,
+        carry: None,
     }
 }
 
@@ -822,7 +829,8 @@ fn placed_code(chain: &MockChain, op: &Op) -> Vec<u8> {
 }
 
 fn on_a(seq: u8) -> Op {
-    Op::Route {
+    Op::RouteTo {
+        node: None,
         want: Want {
             labels: vec!["host=a".into()],
         },
@@ -832,6 +840,7 @@ fn on_a(seq: u8) -> Op {
         },
         delivery: delivered(seq),
         wait: None,
+        carry: None,
     }
 }
 

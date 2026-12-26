@@ -29,6 +29,7 @@ enum Takes<'a> {
     Never,
 }
 
+#[allow(deprecated)]
 fn in_conversation(op: &Op) -> Option<(&Resource, Takes<'_>)> {
     let (resource, takes) = match op {
         Op::SealGroup { resource }
@@ -37,8 +38,6 @@ fn in_conversation(op: &Op) -> Option<(&Resource, Takes<'_>)> {
         | Op::Archive { resource, .. }
         | Op::ArchiveAt { resource, .. }
         | Op::Commit { resource, .. }
-        | Op::Enter { resource, .. }
-        | Op::OpenDoor { resource, .. }
         | Op::Delete { resource, .. }
         | Op::Report { resource, .. }
         | Op::Take { resource, .. }
@@ -74,13 +73,9 @@ fn in_conversation(op: &Op) -> Option<(&Resource, Takes<'_>)> {
         Op::Edit { resource, .. }
         | Op::EditOver { resource, .. }
         | Op::ShowWebPage { resource, .. } => (resource, Takes::Never),
-        Op::WatchPlaces { .. }
-        | Op::WatchPosts { .. }
-        | Op::DropWatches
+        Op::DropWatches
         | Op::PublishKeyPackages { .. }
-        | Op::AccountKey { .. }
         | Op::PublishAccountKeyPackages { .. }
-        | Op::Sweep { .. }
         | Op::AddEmoji { .. }
         | Op::RemoveEmoji { .. }
         | Op::Register { .. }
@@ -96,18 +91,11 @@ fn in_conversation(op: &Op) -> Option<(&Resource, Takes<'_>)> {
         | Op::AnswerAsks { .. }
         | Op::Switch { .. }
         | Op::Retell { .. }
-        | Op::Migrate { .. }
-        | Op::FillDiscussions { .. }
         | Op::Move { .. }
-        | Op::SealDevices { .. }
-        | Op::CommitDevices { .. }
         | Op::SettleReport { .. }
         | Op::KeepDrafts { .. }
-        | Op::RetireTurns { .. }
-        | Op::IndexSeats { .. }
         | Op::CarryOn
-        | Op::Transcribed { .. }
-        | Op::IndexThreadLinks { .. } => return None,
+        | Op::Transcribed { .. } => return None,
     };
     Some((resource, takes))
 }
@@ -349,19 +337,8 @@ pub(crate) fn commit(
     }
 }
 
-pub(crate) fn no_door() -> Error {
-    wrong_state(
-        "a device reads and posts by its account's leaf, once another device of the account adds it to the account's devices: update the app",
-    )
-}
-
 pub(crate) fn program_of(root_key: &str) -> Option<String> {
     Resource::of_key(root_key).map(|resource| resource.program)
-}
-
-pub(crate) fn sweep(ctx: &ExecCtx) -> Result<(), Error> {
-    ctx.set_return_data(abi::encode(&false));
-    Ok(())
 }
 
 pub(crate) fn group(ctx: &QueryCtx, root_key: &str) -> Result<Option<mls_groups::Group>, Error> {

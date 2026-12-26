@@ -34,7 +34,6 @@ mod markup;
 mod message;
 mod named;
 mod names;
-mod notes;
 mod offers;
 mod origins;
 mod peek;
@@ -192,7 +191,6 @@ impl Conversation {
         self.settle_proof(cx);
         self.settle_filter(cx);
         self.settle_reports(window.touch(), cx);
-        self.settle_notes(cx);
         self.settle_accessories(cx);
         self.settle_named(cx);
         self.settle_files(cx);

@@ -176,8 +176,8 @@ Chat's NOTIFIER (`notifier.rs`) is exported from the same module.
 ## The conversation in chat's frame
 `Chat::frame` (`frame.rs`) embeds conversations-view at
 `conversations_contract::link::path(place::in_thread(room, root), landing)` and hands it
-`conversations_contract::frame::Given`: the read entry, `fold`, the picked filter `tag`, the `notes`
-and `accessories` revision of a linked room, `inline` when chat itself is embedded inline, the room's `intro`,
+`conversations_contract::frame::Given`: the read entry, `fold`, the picked filter `tag`, the
+`accessories` revision of a linked room, `inline` when chat itself is embedded inline, the room's `intro`,
 `posts` when chat sends the room's posts (a DM or a sealed room), `whole` for a direct room,
 whose threads are read with it at its foot, and `rooms`, which moves as the list lands with rooms
 other than the frame was told of (`Chat::settle_rooms_named`). A post in a room or a folder renamed
@@ -195,8 +195,6 @@ frame sends:
   a new address to land on. `Room::landing` stays
   where the route put the reader, for the read line (`read.rs`). An inline chat keeps its landing in
   the address, where it names the one post it shows.
-- `NOTES`: the line under each of the reader's posts in a room linked to another network
-  (`queries::deliveries`), for a conversations-view that asks no accessories.
 - `ACCESSORIES`: what became of each post chat sent on to the linked network (`delivered.rs`),
   read with `queries::deliveries`: a mark beside the time, or in the face column of a row with
   no author, while it is on its way and once the other network took it, and a line under a post

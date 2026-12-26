@@ -65,7 +65,7 @@ fn codex_search_evidence_survives_the_actual_harness_continuation() {
     chain.at(3, 0);
     from_node(
         chain,
-        &model::Op::Events(vec![model::Event {
+        NodeSaid::Events(vec![model::Event {
             id: row.id,
             seq: 0,
             data: model_wire::sse(&Event::Reply(reply)).into_bytes(),
@@ -73,7 +73,7 @@ fn codex_search_evidence_survives_the_actual_harness_continuation() {
     );
     from_node(
         chain,
-        &model::Op::End {
+        NodeSaid::End {
             id: row.id,
             events: 1,
             end: model::End::Complete(abi::encode(&http::Response {

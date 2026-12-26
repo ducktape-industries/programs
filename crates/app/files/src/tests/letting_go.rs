@@ -8,8 +8,7 @@ use crate::lines::{LET_GO_A_CALL, chunks as chunk_lines, first_named, of, own};
 use crate::objects::put_file;
 use crate::paths::{join, segments};
 use crate::state::{
-    BY_EXTENSION, COUNT, EXTENSION_OF, LEAVING, LINED_AGAIN, LOST, Leaving, Place, SWEEPING,
-    Sweeping,
+    BY_EXTENSION, COUNT, EXTENSION_OF, LEAVING, LINED_AGAIN, Leaving, Place, SWEEPING, Sweeping,
 };
 
 fn held_lines(host: &MockHost) -> BTreeMap<Vec<u8>, BlobId> {
@@ -361,32 +360,6 @@ fn a_commit_writing_over_more_files_than_a_page_reads_as_written_and_ends_on_the
         let said = text(&host, &file("/shared/d", n), None).unwrap();
         assert_eq!(said, format!("v2 /shared/d {n}"));
     }
-}
-
-#[test]
-fn a_lost_file_is_answered_no_more_once_removed_though_its_row_waits_to_be_let_go() {
-    let host = host();
-    commit(&host, ada(), None, filled(&host, "/shared/big", 300, "v1")).unwrap();
-    let last = file("/shared/big", 99);
-    let row = LostFile {
-        path: last.clone(),
-        file: BlobId::Sha256([7; 32]),
-        missing: Vec::new(),
-    };
-    LOST.put(&host.exec(ada()), &last, &row);
-    let lost = |host: &MockHost| {
-        let page = PageRequest::default();
-        let Reply::Lost(rows) = ask(host, Query::Lost { page }).unwrap() else {
-            panic!("not lost rows")
-        };
-        rows.items.len()
-    };
-    assert_eq!(lost(&host), 1);
-    change(&host, vec![removed("/shared/big")]);
-    assert_eq!(LOST.all(&host.exec(ada())).unwrap().len(), 1);
-    assert_eq!(lost(&host), 0);
-    swept(&host);
-    assert!(LOST.all(&host.exec(ada())).unwrap().is_empty());
 }
 
 fn call_never_ran(host: &MockHost, seen: u64) {

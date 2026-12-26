@@ -11,7 +11,7 @@ use abi::role::halo::{Capability, MAX_PAGE, Placement};
 use halo_queue::{Terms, node_label};
 use store::{PageRequest, PageResponse};
 
-use crate::state::{Asked, CODED, ELECTED, ENDPOINTS, RESERVED_NODES, RETIRED, SERVERS, SERVICES};
+use crate::state::{Asked, ELECTED, ENDPOINTS, RESERVED_NODES, RETIRED, SERVERS, SERVICES};
 use crate::{
     AccountNumber, Answer, CROSSPOND, Delivery, Endpoint, Event, HTTP, Op, RELAY, RESERVED,
     RegisteredService, Request, RequestRow, Servers, ServiceRow, StreamEnd, WEB_OFF,
@@ -88,7 +88,6 @@ pub(crate) fn unregister(ctx: &ExecCtx, name: String) -> Result<(), Error> {
     RETIRED.put(ctx, &name, &reserved_to);
     SERVICES.remove(ctx, &name);
     SERVERS.remove(ctx, &name);
-    uncoded(ctx, &name)?;
     ENDPOINTS.remove(ctx, &name);
     ELECTED.remove(ctx, &name);
     Ok(())
@@ -114,12 +113,10 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         | Op::Endpoint { service, .. } => vec![Need::write(service_key(service))],
         Op::Register { .. }
         | Op::Request { .. }
-        | Op::RequestInjecting { .. }
         | Op::Answer { .. }
         | Op::Events(_)
         | Op::EndStream { .. }
         | Op::Expire { .. }
-        | Op::Migrate { .. }
         | Op::Rejoin { .. }
         | Op::Withdraw { .. }
         | Op::Lost { .. }
@@ -277,13 +274,6 @@ fn check(ctx: &QueryCtx, request: &Request) -> Result<(), Error> {
     check_parts(ctx, body)
 }
 
-fn uncoded(ctx: &ExecCtx, name: &str) -> Result<(), Error> {
-    if let Some(old) = ENDPOINTS.get(ctx, &name.to_owned())? {
-        CODED.remove(ctx, &(abi::encode(&old.code), name.to_owned()));
-    }
-    Ok(())
-}
-
 pub(crate) fn set_endpoint(
     ctx: &ExecCtx,
     name: String,
@@ -297,7 +287,6 @@ pub(crate) fn set_endpoint(
     if name == HTTP {
         return Err(invalid(WEB_TAKES_NO_ENDPOINT));
     }
-    uncoded(ctx, &name)?;
     let Some(mut endpoint) = endpoint else {
         ENDPOINTS.remove(ctx, &name);
         return Ok(());
@@ -308,7 +297,6 @@ pub(crate) fn set_endpoint(
     }
     endpoint.needs.sort();
     endpoint.needs.dedup();
-    CODED.insert(ctx, &(abi::encode(&endpoint.code), name.clone()));
     ENDPOINTS.put(ctx, &name, &endpoint);
     Ok(())
 }
@@ -334,21 +322,6 @@ fn check_base(service: &str, base: &str) -> Result<(), Error> {
         ));
     }
     Ok(())
-}
-
-pub(crate) fn coded(
-    ctx: &QueryCtx,
-    code: BlobId,
-    page: &PageRequest,
-) -> Result<PageResponse<String>, Error> {
-    let code = abi::encode(&code);
-    let listing = page.listing(ctx, CODED.key(&code))?;
-    let page = CODED.page_of(ctx, &code, &listing)?;
-    Ok(PageResponse {
-        height: page.height,
-        items: page.items.into_iter().map(|(_, name)| name).collect(),
-        next: page.next,
-    })
 }
 
 pub(crate) fn endpoint(ctx: &QueryCtx, name: &str) -> Result<Option<Endpoint>, Error> {

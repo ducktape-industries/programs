@@ -42,10 +42,6 @@ fn clear(channel: &str, thread: Option<u64>) -> Op {
     }
 }
 
-fn watch(deliver: Vec<u8>) -> Op {
-    Op::WatchPlaces { deliver }
-}
-
 fn number(who: &Principal) -> u64 {
     who.account().expect("people hold accounts")
 }
@@ -340,15 +336,9 @@ fn break_ends_a_places_hold_and_tells_watchers_once() {
 }
 
 #[test]
-fn migrate_is_refused_and_a_renamed_place_watcher_stays_under_its_first_name() {
+fn a_renamed_place_watcher_stays_under_its_first_name() {
     let mut chat = Talk::rooted();
     PLACE_WATCHERS.put(&chat.next(&ADA), &"forge".into(), &vec![DELIVER]);
-    let migrate = Op::Migrate {
-        height: 0,
-        first: None,
-        last: None,
-    };
-    chat.refused(&ADA, migrate);
     let ctx = chat.next(&ADA);
     <crate::Conversations as Program>::renamed(&ctx, "forge", "o/forge").unwrap();
     let watchers = PLACE_WATCHERS.all(&chat.next(&ADA)).unwrap();
@@ -356,13 +346,8 @@ fn migrate_is_refused_and_a_renamed_place_watcher_stays_under_its_first_name() {
 }
 
 #[test]
-fn a_place_clears_once_its_last_hold_ends_and_watch_places_only_drops_a_kept_watch() {
+fn a_place_clears_once_its_last_hold_ends() {
     let mut chat = Talk::rooted();
-    chat.refused(&ADA, watch(Vec::new()));
-    chat.refused(&FORGE, watch(vec![DELIVER]));
-    PLACE_WATCHERS.put(&chat.next(&ADA), &"forge".into(), &vec![DELIVER]);
-    chat.ok(&FORGE, watch(Vec::new()));
-    assert!(PLACE_WATCHERS.all(&chat.next(&ADA)).unwrap().is_empty());
     chat.announcing = true;
     chat.ok(&BO, take("general", None));
     assert!(chat.told().is_empty(), "taking a hold ends none");
@@ -648,6 +633,7 @@ fn holds_follow_the_model_in_every_place_and_change_nothing_any_other_op_writes(
     checked.unwrap();
 }
 
+#[allow(deprecated)]
 #[test]
 fn a_place_watch_kept_from_before_is_told_after_an_upgrade_until_its_program_drops_it() {
     let mut chat = Talk::rooted();
@@ -657,7 +643,7 @@ fn a_place_watch_kept_from_before_is_told_after_an_upgrade_until_its_program_dro
         chat.ok(&BO, take("general", None));
         chat.ok(&BO, release("general", None));
         let told = told_program(&chat.store, "forge");
-        chat.ok(&FORGE, watch(Vec::new()));
+        chat.ok(&FORGE, Op::DropWatches);
         told
     };
     let (root_key, thread) = at("general", None);

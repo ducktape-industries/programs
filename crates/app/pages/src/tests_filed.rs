@@ -1,12 +1,13 @@
 //! Pages over a `MockChain` beside the program that keeps where each page sits: a page made under
 //! one in its maker's Personal Workspace is that maker's alone from its first moment, and what no
 //! one may file there is not made.
-use ::program::{Error, MockChain, MockHost, Origin};
+use ::program::{BlobId, Error, MockChain, MockHost, Origin};
 use hierarchy::{Child, Filing, Hierarchy, Parent, Spot};
 
 use crate::state::{PAGES, SPOT, TREE};
 use crate::*;
 
+const AN_OLDER_BUILD: BlobId = BlobId::Sha256([1; 32]);
 const ORTHORY: u64 = 15;
 const TECH: u64 = 21;
 
@@ -29,7 +30,7 @@ fn chain() -> MockChain {
     for account in [ORTHORY, TECH] {
         chain.hold(vec![account as u8; 32], account);
     }
-    chain.submit(signed(TECH), PROGRAM, &Op::Discuss).unwrap();
+    chain.init(PROGRAM, &()).unwrap();
     chain
 }
 
@@ -214,6 +215,7 @@ fn an_upgrade_files_each_page_filed_nowhere_where_an_earlier_build_kept_it() {
         let left = |prefix| !run().scan(::program::Range::prefix(prefix)).is_empty();
         left(TREE.prefix()) || left(SPOT.prefix())
     };
+    chain.upgrade(PROGRAM, AN_OLDER_BUILD).unwrap();
     for sent in 0..100 {
         chain.submit(signed(TECH), PROGRAM, &Op::CarryOn).unwrap();
         if !old_rows_left() {
@@ -273,12 +275,10 @@ fn a_page_taken_out_after_the_workspace_was_told_where_it_sat_stays_out() {
     in_its_row_alone.parent = Some(7);
     PAGES.put(&run(), &9, &in_its_row_alone);
     let tell = || {
-        let list = PageRequest {
-            after: None,
-            limit: None,
-        };
-        let registered = Op::RegisterExisting { list };
-        chain.submit(signed(TECH), PROGRAM, &registered).unwrap();
+        chain.upgrade(PROGRAM, AN_OLDER_BUILD).unwrap();
+        for _ in 0..12 {
+            chain.submit(signed(TECH), PROGRAM, &Op::CarryOn).unwrap();
+        }
     };
     let filed = || {
         let asked = hierarchy::Query::Where {

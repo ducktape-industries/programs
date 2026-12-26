@@ -65,6 +65,21 @@ pub(super) fn assign(ctx: &ExecCtx, call: u64, ask: &Ask) -> Result<(), Error> {
     Ok(())
 }
 
+pub(crate) fn numbered(
+    ctx: &ExecCtx,
+    after: Option<Vec<u8>>,
+    limit: u64,
+) -> Result<Option<Vec<u8>>, Error> {
+    let (calls, next) = halo_queue::open_batch(ctx, after.as_deref(), limit)?;
+    for call in calls {
+        let unnumbered = ASSIGNMENTS.get(ctx, &call.id)?.is_none();
+        if unnumbered && let Ok(ask) = ask_of(&call) {
+            assign(ctx, call.id, &ask)?;
+        }
+    }
+    Ok(next)
+}
+
 pub(super) fn returned(ctx: &ExecCtx, call: u64) -> Result<(), Error> {
     if let Some(AttemptState::Assigned(last)) = ASSIGNMENTS.get(ctx, &call)? {
         ASSIGNMENTS.put(ctx, &call, &AttemptState::Returned(last.attempt.turn));
@@ -85,10 +100,6 @@ pub(super) fn interrupted(ctx: &ExecCtx, call: u64) -> Result<(), Error> {
         readings::heard(ctx, &assignment, evidence, None)?;
     }
     Ok(())
-}
-
-pub(super) fn numbered(ctx: &QueryCtx, id: u64) -> Result<bool, Error> {
-    Ok(ASSIGNMENTS.get(ctx, &id)?.is_some())
 }
 
 pub(super) fn forgotten(ctx: &ExecCtx, call: u64) {
@@ -141,6 +152,7 @@ pub(super) async fn report(ctx: &Ctx, attempt: Attempt, report: Report) -> Resul
     if assignment.ended && !settles_a_waiting_end {
         return Ok(());
     }
+    halo_queue::untimed(ctx, id).await?;
     match report {
         Report::Answer(Answer::Lost(_), evidence)
         | Report::End {
@@ -156,7 +168,7 @@ pub(super) async fn report(ctx: &Ctx, attempt: Attempt, report: Report) -> Resul
             if events.iter().any(|event| event.id != id) {
                 return Err(invalid("a report contains events of one attempt"));
             }
-            halo_queue::events(ctx, events, |id| Op::Expire { id }).await?;
+            halo_queue::events_untimed(ctx, events).await?;
         }
         Report::Answer(answer, evidence) => {
             halo_queue::answer(ctx, id, answer).await?;

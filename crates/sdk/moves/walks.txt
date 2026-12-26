@@ -8,8 +8,8 @@ activity: walk of that index let go
 activity: frames by day
 activity: frames in packs
 approvals: answers by account
-attribution: relations by account
 attribution: notices
+attribution: changes by account let go
 blobs: claims by putter and blob
 blobs: walk of bundles by putter let go
 chat: rooms in the workspace
@@ -18,6 +18,7 @@ chat: history handed to conversations
 chat: rooms by name
 chat: rooms by whose list shows them
 chat: rooms handed to another owner
+chat: seating walks let go
 compute: offers and runs
 compute: cancelled runs that waited for their node
 compute: offers by toolchain
@@ -35,6 +36,7 @@ conversations: newest post of each writer let go
 conversations: who spoke and what started
 conversations: messages that hold a file
 conversations: pictures of the custom emoji held
+conversations: threads by their newest answer let go
 conversations: words in packs
 conversations: words of a room in packs
 crosspond: open links by network
@@ -43,11 +45,14 @@ crosspond: requests served let go
 egress: nodes that said they serve let go
 egress: who serves a service let go
 egress: when a node last served let go
+egress: services by their endpoint's code let go
 files: files by extension
 files: the head on its lines
+files: files that lost a chunk let go
 forge: staged squashes by place
 forge: reviews asked, told
 forge: repositories listed
+forge: the collection forge ran in its blocks let go
 forge: changes by state and author
 forge: commits and tags linked
 halo: placements before slots
@@ -87,11 +92,16 @@ harness: usage by request in packs
 harness: counts of requests in packs
 harness: reads held by their frames
 harness: accounts of sealed parts let go
+harness: notes of what branches copied let go
+harness: places finished passes stopped at let go
 hierarchy: folders and entries in one order
+hierarchy: arrivals let go
 identity: accounts by name, runner and sort
 identity: pictures held
 identity: index of programs named let go
 identity: walk of that index let go
+identity: log of removed keys let go
+model: calls asked before their attempts were numbered
 model: accounts into the pool
 model: switches
 model: last picks
@@ -122,13 +132,14 @@ task: old link rows let go
 task: links heard
 task: places no link names left
 task: in the workspace
-task: open tasks reported
+task: open tasks reported, newest first
 task: notices of posts withdrawn
 task: messages linked under names task keeps
 task: finished tasks listed for everyone
 task: each task's NOW lines listed
 task: tasks found by their words
 task: ends task kept of what it links let go
+task: tasks by number in each status let go
 valset: asks by what they change
 valset: newest ask of a kind let go
 workspace: reaches by who set them

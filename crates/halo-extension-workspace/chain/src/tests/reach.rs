@@ -223,32 +223,12 @@ fn a_reach_kept_before_owners_were_counts_and_becomes_its_nodes_present_owners()
         chain.host(PROGRAM).borrow_mut().state.extend([row]);
     }
     assert_eq!(reach_of(chain), Reach::Unconfined);
-    let step = || {
-        let op = Op::Migrate { limit: 1 };
-        let answer = chain.submit(Origin::Signed(OTHER_KEY.to_vec()), PROGRAM, &op);
-        abi::decode::<bool>(&answer.unwrap()).unwrap()
-    };
-    assert!(step());
-    assert!(!step());
-    assert_eq!(reach_of(chain), Reach::Unconfined);
-    assert_eq!(listed(chain).len(), 1);
-    owned_by(chain, OTHER_KEY);
-    assert_eq!(reach_of(chain), nothing_opened());
-}
-
-#[test]
-fn an_upgrade_walks_every_move_over_what_an_earlier_build_kept() {
-    let world = world();
-    let chain = &world.chain;
-    let row = (
-        crate::reach::BEFORE.key(&(NODE_A.to_vec(), AGENT)),
-        abi::encode(&Reach::Unconfined),
-    );
-    chain.host(PROGRAM).borrow_mut().state.extend([row]);
     moves::walked(
         || chain.host(PROGRAM).exec(chain.env(PROGRAM)),
         crate::upgrade::MOVES,
     );
     assert_eq!(reach_of(chain), Reach::Unconfined);
     assert_eq!(listed(chain).len(), 1);
+    owned_by(chain, OTHER_KEY);
+    assert_eq!(reach_of(chain), nothing_opened());
 }

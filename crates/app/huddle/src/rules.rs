@@ -552,11 +552,6 @@ pub(crate) fn run_out(ctx: &ExecCtx, id: String, account: u64, booked: Ask) -> R
     ask_ends(ctx, &id, account, WorkEnd::failed(nobody))
 }
 
-pub(crate) fn migrate(ctx: &ExecCtx) -> Result<(), Error> {
-    ctx.set_return_data(abi::encode(&true));
-    Ok(())
-}
-
 /// A call id as a room and a link segment take it: 1 to [`MAX_CALL_ID`]
 /// bytes of ASCII letters, digits, `-` and `_` (what the view SDK's `fresh_id` mints).
 fn valid_id(id: &str) -> Result<(), Error> {

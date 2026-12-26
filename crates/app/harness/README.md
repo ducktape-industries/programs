@@ -595,10 +595,9 @@ Every place is keyed under the name conversations keeps its program's conversati
 contract's id (`chat_contract::PROGRAM`): `place_names` turns each place a conversations reply, an op or a
 tool write names into that name where it enters harness, so a binding or an owed answer
 made before a program's rename still matches what is heard after it. A change to how
-`place_names` spells a key moves the rows kept under the old spelling in the same change:
-`RespellPlaceKeys { limit }` (anyone) moves each part's last answerer, the places agents answer
-and the answers agents owe from chat's kept name to its contract's id, at most `limit` rows a
-block, booking itself until none is left. Harness tells one program from another by identity through the programs role's
+`place_names` spells a key moves the rows kept under the old spelling in the same change, as the walk
+`place keys` (`src/upgrade.rs`) moves each part's last answerer, the places agents answer and the
+answers agents owe from chat's kept name to its contract's id. Harness tells one program from another by identity through the programs role's
 renames (`same_program`), never by how its name is spelled.
 
 `post` accepts optional `citations`: entries with `reference` and optional
@@ -625,7 +624,7 @@ components from `CATALOG` and gives in full the props of those that take more th
 (`json_render_spec::EXTENDED`), and says how a screen asks, so an agent learns what a screen may hold
 where it writes one. It names the block `json-render` (`json_render_spec::FENCE`) alone.
 
-`PostFacts { messages, page }` reads public diagnostics for the requested chat message IDs,
+`PostDetails { messages, page }` reads public diagnostics for the requested chat message IDs,
 a bounded page at a time; anyone may query it. Unknown IDs are omitted. A successful chat
 write records its originating conversation and tool call. Once that call's model turn is
 recorded, its actual reply model, usage, measured context and learned model window remain
@@ -647,18 +646,8 @@ of reasoning tokens and is never inferred from the agent's current configuration
 
 ## What an agent does in a place, as readers see it
 
-`ChannelTallies { channels, page }` lists every conversation, of any agent, bound to each
-chat channel named (`OpenThread`, `Bind`, and a `Renew` heir), by channel then conversation,
-each with its agent and what it spent itself (a branch's copied frames left out; null until
-tallied), a bounded page at a time; anyone may
-query it. Each binding adds a `by-channel/` row, and the rows stay after the conversation
-closes, so a finished job's room still lists everything spent in it. `IndexChannels { limit }`
-(anyone) adds the conversations bound before the rows were kept, at most `limit` conversations
-a block, booking itself for the next block until every conversation is read: a conversation
-opened bound (its title ends `, bound to <place>`) and each place it was bound to beside that.
-A branch keeps the tally of the frames it copied (`inherited-tally/`) as it is made; for one made
-before, the index counts its copied frames, at most `limit` a block (`inherited-tally-at`), and
-until then `ChannelTallies` answers its tally null.
+Each binding of a conversation to a chat channel (`OpenThread`, `Bind`, and a `Renew` heir) adds a
+`by-channel/` row, which stays after the conversation closes.
 `ThreadPlaces { conversations, page }` names, for each conversation, its agent and the channel
 it was opened bound to, or none for one opened unbound (an agent's canonical inbox).
 `OpenedAt { conversations, page }` answers the same rows with no height. None of it changes once a
@@ -673,9 +662,8 @@ and a reader of everyone say the same of it: `asking` is `Idle` only where it is
 asked nothing while its calls run or a command of a turn that is over still streams.
 It reads `open-at/`, which a binding adds to beside `by-channel/` and a close takes out of (by
 `open-room/`, the places each open conversation is listed at), so its first page holds open
-conversations however many closed before. `FillOpenPlaces { limit }` (anyone) adds the open
-conversations bound before it was kept, at most `limit` a block, booking itself until done; an upgrade walks it by itself (`src/upgrade.rs`). A reader lists every session working or resting
-at a place from it, and asks `Working` for the live line of the ones at work.
+conversations however many closed before. A reader lists every session working or resting
+at a place from it, and asks `Marks` for the live line of the ones at work.
 `SessionRows { of, page }` answers the same conversations as a list draws them, each `Sessions` row with
 whether the conversation is bound to a place and its `FinalError`, if any: `Listed { agent, status }` pages
 as `Sessions` does, `Named { conversations }` answers the ones named by number, of any agent. A reader that
@@ -743,15 +731,13 @@ then. Transcript holds are independent of model-request holds, so closing or com
 conversation does not release its history. Frames, FramesFrom, thread_search, thread_read and model replay resolve the same complete
 contents. Missing payload blobs are reported as corrupt state, never treated as empty text.
 
-`StoreTranscripts { after, limit }` moves inline payload rows over 1 KiB to held blobs, reading at
-most `limit` rows per call. Anyone may call it. It returns the last raw key read when the page is
-full, or null when the pass is complete. Pass that key as `after` to continue. Readers
-remain available during conversion; each blob is held before its inline row is removed.
-Repeating a page preserves the contents and holds. New writes never need it.
+An upgrade moves inline payload rows over 1 KiB to held blobs a bounded page a run (the walk
+`transcripts in blobs`). Readers remain available meanwhile: each blob is held before its inline row
+is removed. New writes never need it.
 
 Light inputs are retired: an input either wakes the agent or is not delivered. `Body::Light` is
 `#[deprecated]`: harness writes no light frame, and one a network stored before still reads as it
-was written. `RetireLight`, which rewrote them as posts, is deprecated too and refused.
+was written.
 
 ## An agent and its model
 
@@ -901,9 +887,8 @@ A configuration that names no provider
 (`Configured::Unprovided`, its configuration kept so its setup can name one) or a provider no
 ready account serves asks no model. The routes, pool switches, preferred services and
 passed-over services harness kept before the one pool, and the retired budget's per-service paces
-and per-account login facts, are let go by `RetireRoutes { limit }`, at most limit rows a call,
-run again until it is refused as not_found. A route is its owner's in ownership, so the owner sends
-it; an upgrade's walk leaves the routes, which nothing reads, and lets the rest go by itself.
+and per-account login facts, are let go by an upgrade, save a route, which is its owner's in
+ownership: it stays, and nothing reads it.
 
 ## Pictures, and what earlier versions kept
 
@@ -922,14 +907,11 @@ written down, is told as that.
 The pictures harness kept before each named its source (a files path at a snapshot, or a sealed blob
 held for the conversation, as a workspace screenshot is, which harness never reads and the model
 node that answers opens; a screenshot kept unsealed before that reads as words, never shown) move to the rows that name it by
-`MovePictures { limit }`, at most limit rows a call, run again until it is refused as not_found.
-The notice queue harness kept before conversations owned the answers each account owes (each
-mention, direct message or thread reply a conversation held until its agent posted in its place)
-is retired: `RetireUnanswered { limit }` lets at most limit of its rows go a call, run again until
-it is refused as not_found, and `MoveQueued` is refused. `DrainOwed` is refused: harness records
-each answer an agent owes itself. `TakeOverTurns` is refused: it took the turn over from
-conversations once, and harness alone keeps it; `init` subscribes at the subscriptions role to conversations' own
-address for every post (`Announced`), and an upgrade asks again, as `Register` does; where harness comes
+an upgrade, a bounded page a run. The notice queue harness kept before conversations owned the
+answers each account owes (each mention, direct message or thread reply a conversation held until its
+agent posted in its place) is let go by one too. Harness records each answer an agent owes itself,
+and alone keeps it; `init` subscribes at the subscriptions role to conversations' own
+address for every post (`Announced`), and an upgrade asks again; where harness comes
 together with the program that fills that role, both ask once that program has landed.
 The marker it left when it finished (`taken-over`, declared in `retired.rs`) stays
 as it was written, read by nothing.
@@ -1070,10 +1052,9 @@ conversation is being shortened, or no answer is coming)
 and an ended-unanswered notice (no answer is coming), and a `delivery` notice to an author the
 agent never reads. A turn that goes on by itself (a first refusal asked again, a model call a lost node
 cut asked again, tool calls' answers lost to an update failed back to the model) is told to the
-conversation and in its manager's report, never to the place. `WithdrawResumeNotices { limit }`
-(anyone) deletes the resumed-turn lines (`harness-resume-<conversation>-<block>`) harness once
-wrote in bound places, finding them through conversations' `TextSearch` as harness reads it, at
-most `limit` hits a block, booking itself until the search ends; it deletes nothing else, and an upgrade walks it by itself.
+conversation and in its manager's report, never to the place. An upgrade deletes the resumed-turn
+lines (`harness-resume-<conversation>-<block>`) harness once wrote in bound places, finding them
+through conversations' `TextSearch` as harness reads it, and nothing else.
 A call a harness update or a node restart cut off stays where it was.
 A model call has no deadline: it waits until model answers it, which ends it with the
 provider's answer, as failed, cut, withdrawn, or as lost with its node once halo no longer places
@@ -1098,11 +1079,10 @@ its init, so what conversations relates an agent to reaches harness.
 
 conversations announces
 every post at the subscriptions role, which hands it to harness in the post's own block as `Announced`
-(conversations' `Posted` in its event, never its words; `Posted` itself is refused now), and harness alone decides whom a post
+(conversations' `Posted` in its event, never its words), and harness alone decides whom a post
 passes its turn to (`turn.rs`), reading the post as its author wrote it. Both
 registrations are made at init and again as harness's code is upgraded, later where a role
-harness asks is still to be filled by a program coming with it (`crates/sdk/moves`, `land`), and at each `CarryOn`; `Register`, which anyone may
-send, makes them too. A tag hands it to the
+harness asks is still to be filled by a program coming with it (`crates/sdk/moves`, `land`), and at each `CarryOn`, which anyone may send. A tag hands it to the
 first agent tagged, whoever wrote it. A person's top-level `@agents` hands it to every agent of the
 place that hears it at all and that the place's program counts as taking part in it (conversations
 `Query::Members`; chat counts the seated members). An agent's post that tags no agent hands it back to the agent whose tag gave its author that
@@ -1413,7 +1393,7 @@ and so do a member's of the owners group on a program agent's keys other than a 
 (`threads/<n>/kept`), whatever a list says. That group is the network's owners (ownership's `Owners`, which the
 validators' vote names with `NameOwners`): harness keeps none of its own and asks ownership's
 `InGroup` whether the sender (for `BindFor`, its `account`) is in it at each op.
-`SetOwners` is refused. While ownership names none, the group the vote named to harness before
+While ownership names none, the group the vote named to harness before
 ownership kept that fact (`owners`) still passes; where it named none, none does, and the refusal
 says which vote is missing. `Owners` reads the group for anyone. Its manager may also claim its
 conversations (`ClaimConversations { agent }`): the ownership role then records the row
@@ -1456,9 +1436,8 @@ agent put (each counts as 8 rows, and a thread whose call still streams or whose
 come keeps them until that ends), a thread's sealed parts, then its calls, then its frames' pictures, letting go of each one's lines, `leaving/` keeping
 where it stopped. What one request alone holds goes with the last page, so no block's work grows
 with how long a closed thread was. Anyone may send `LetGoClosed`, which does one more page; where a booked run was refused, that
-or the next close books it again. `HoldSealed` puts parts an open thread sealed before lines on that
-thread's line, and sets a closed idle thread's sealed parts leaving, one thread a block from
-harness's own scheduled run) and calls the program bound to the egress role (`env.roles.egress`) with
+or the next close books it again. An upgrade puts parts an open thread sealed before lines on that
+thread's line, and sets a closed idle thread's sealed parts leaving, one thread a run) and calls the program bound to the egress role (`env.roles.egress`) with
 an HTTP request to the model's service. A turn's request asks for a streamed reply
 (`Delivery::Batches`, delivered as harness's `StreamedBatch { thread, events }`):
 egress hands harness the ready events from each delivered frame the elected node relays once and in `seq` order, in the block that
@@ -1515,20 +1494,16 @@ If projection itself fails, the failed aggregate still contains every completed 
 read outcomes identify their held `blob` and `read_at`, alongside the projection `error`,
 rather than rerunning child tools or silently discarding successful siblings.
 
- Chat reads harness's sanitized `Activity` projection for the chat input's place and
+Chat reads harness's sanitized projection (`Marks`, `PostedWork`) for the chat input's place and
 any forming public `post` destination. Rows are identified by conversation, not
-agent, and report preparing, answering, tools, waiting, retrying or stopped from the
-existing loop, call, retry and under-way state. Only a public `post` contributes answer
-text; model text, thinking, tool arguments and results are not included. `Activity`
-and `ActivityTools` are available to anyone, like other harness queries.
+agent, and report preparing, answering or tools from the existing loop and call state. Only a public
+`post` contributes answer text; model text, thinking, tool arguments and results are not included.
 Within a permanent binding, a heard notice supplies its display destination;
-held inputs change that destination only when consumed. The queries accept
-page limits and cursors and default to one row; `tool_limit` controls the nested
-first tool page, whose continuation is available through `ActivityTools`. These are
-page sizes, not total limits. Where a `post` goes is settled by the start of its input: once its
+held inputs change that destination only when consumed. The queries accept page limits and cursors.
+Where a `post` goes is settled by the start of its input: once its
 `at` and `reply_to` are whole, or its text begins, harness files the call's place once in
 `post-place/` (none when text came first), and keeps it until the call ends; the draft's text
-is read only for the answer `Activity` shows, never to find its place. Calls keep a private execution position under their existing identity so a completed or restarted newer call cannot revive an older answer; public CallRow bytes remain unchanged.
+is read only for the answer `PostedWork` and `Drafts` show, never to find its place. Calls keep a private execution position under their existing identity so a completed or restarted newer call cannot revive an older answer; public CallRow bytes remain unchanged.
 A conversation with a permanent binding publishes activity within that binding, and every
 conversation, bound or not, also publishes it at the exact input place that starts its turn,
 where its answer goes: a direct room, a place its bound resource covers or a page's block as
@@ -1939,9 +1914,7 @@ the front matter byte for byte, as the sending agent on the snapshot it read (st
 the file's write list judges it; the commit names the source, the reason and the note, and Revise
 answers the snapshot it read as `replaced`. An agent harness runs sends Revise; a person, whom
 harness can't act as, writes with files. A Revise of a file not there yet writes it new from an
-empty text. `Adopt`, `AdoptContext`, `Restore`, `Release` and `RetirePromptRevisions` are refused:
-every guard harness kept while files' params named it owner of /prompts is handed on to its folder's
-owner, who relinks or transfers it with ownership, and no prompt revision counter is left.
+empty text.
 
 ## Summaries
 
@@ -1966,10 +1939,8 @@ tool an agent gets with its source
 
 Promises are retired: no obligation creation, acknowledgement, repeating reminder, native promise tool,
 or post-compaction obligation list remains. Old promise op/query tags are vacant; surviving tags
-are unchanged, so pre-existing serialized callbacks cannot execute or rebook. `RetirePromises`
-(anyone) removes at most `limit` legacy ids after `after`, cancelling only scheduler entries indexed
-by those ids and deleting their records and debtor/asker indexes. It returns the last removed id
-when more remain, otherwise null; continue from that cursor. Retirement makes no kept/dropped claim
+are unchanged, so pre-existing serialized callbacks cannot execute or rebook. An upgrade deletes their
+records and debtor and asker indexes a bounded page a run. Retirement makes no kept/dropped claim
 about the underlying work. Ordinary booked runs, note delivery and
 per-agent summary directives are unchanged.
 
@@ -2039,44 +2010,35 @@ op: a reply that carries its bytes (`Image`) fails the call naming it.
 
 ## Who works now
 
-CurrentWork selects only running tool calls before applying its single-current-tool slice.
-Activity and ActivityTools remain paged current-turn projections, including completed outcomes.
-
-`CurrentWork { channel, thread, page }` is available to anyone and selects only active
+`PostedWork { channel, thread, page }` is available to anyone and selects only active
 conversations in the exact channel timeline (`thread: None`) or thread before applying
-the page limit. It returns the existing Activity reply, with at most one current running
-tool per conversation and public answer text. Waiting, retrying, stopped, held and off-place
-conversations do not consume its output page. Activity and ActivityTools retain their ABI.
-
-`PostedWork { channel, thread, page }` is available to anyone and uses the same
-active-only projection and pagination as CurrentWork. Each item wraps Activity
-with the latest successfully written post's message id in that exact place, or
+the page limit: waiting, retrying, stopped, held and off-place conversations do not consume its output
+page. Each item is the conversation's public answer text with at most one running tool, and the latest
+successfully written post's message id in that exact place, or
 null before a post succeeds, and `posting`, the id of the `post` call writing
 that place's answer now (its tool use's id while the input streams), or null when
 no answer is forming there. The identity is kept by the writing conversation,
 not inferred from the author or message text. It clears with that turn's activity,
 including a terminal wait, close and new-turn boundary. No tool input or result is
-published. Existing Activity, ActivityTools and CurrentWork replies are unchanged.
+published.
 
-`Working { at, page }` is available to anyone and answers who works now at one conversation,
+`Marks { at, page }` is available to anyone and answers who works now at one conversation,
 named by its conversations address (a message anchor in it is dropped), in it or in any thread
-under it: the same active-only selection as CurrentWork, over every place in that conversation
+under it: the same active-only selection as `PostedWork`, over every place in that conversation
 rather than one. Each item is the conversation, its agent, the place it answers (a thread's
 root is the message answered; none answers the conversation itself), its state (Answering while
 a post is being written, else Preparing or Tools; Held where a conversation busy elsewhere
 holds input said there, which it reads once its turn settles: one item for each place it holds
 input from, kept apart from where it works (`HELD_MARKS`, and `HELD_PARTS` for a part's
 resource), and left out only at the place its turn works; they follow the working items in the
-same page) and the post's text so far. A conversation
+same page), and never the post's text: a draft growing (partial, piece and frame keys) moves no mark,
+so a block that only grows an agent's post asks its readers nothing. chat-view, conversations-view and
+pages-view read only these. A conversation
 bound to a place that is given input with no place of its own (a handoff, a run's result)
 keeps the place it last answered in its bound conversation, or works at its bound place when
 it has answered nothing there.
 
-`WorkingOf { at, conversations }` answers `Working` for the conversations asked alone, in
-conversation order, each placed at `at` as `Working` shows it: a reader holding `Working` puts
-these in place of the rows it holds of them and drops the ones asked that are not answered.
-
-`WorkingTurns { conversations }` answers, for each conversation asked that has called a tool
+`TurnsNow { conversations }` answers, for each conversation asked that has called a tool
 this turn, in conversation order, how many tools it has called and what the last one does: the words the tool gives itself (a built-in
 tool's `DOING`, which every one must say, a tool file's `doing`), or, when a tool file gives none, what
 its workspace or compute step does, else its name as words, so a network's own tools read as well as harness's and no reader holds a table of them; a
@@ -2188,21 +2150,15 @@ keeps nothing from it. A forked conversation is noted whole as it is copied.
 
 A turn woken by an object that is not a chat message (a block's mention, say) works where the
 object's program places it: harness asks conversations `PlaceOf` for the object, read as the
-agent, and with no answer it works as a placeless input does. `WorkingInParts { resource, page }` answers every
-part of one resource at once (a page's blocks), the same rows Working answers at each part, so
+agent, and with no answer it works as a placeless input does. `MarksInParts { resource, page }` answers every
+part of one resource at once (a page's blocks), the same rows `Marks` answers at each part, so
 a view of the resource asks once rather than once a part; `activity-part/` keeps each part's
 working conversations under their resource as `activity-place/` keeps them under a part.
-
-`Marks { at, page }`, `MarksOf { at, conversations }` and `MarksInParts { resource, page }`
-answer the same rows as `Working`, `WorkingOf` and `WorkingInParts` without the post's text, for
-a view that shows only who works where; chat-view, conversations-view and pages-view read only
-these. A draft growing (partial, piece and frame keys) moves no mark, so a block that only grows
-an agent's post asks these readers nothing.
 
 `Drafts { held }` is what the growing of a post does ask: a view that draws the post as it is written
 names, for each conversation its marks say is answering, the message and how many bytes of its text it
 holds, and is answered the text after them, from byte `from`, 0 when the post is another one or nothing
-is held. Each draft carries the place it answers, which is the place `Working` shows it at, and the id
+is held. Each draft carries the place it answers, which is the place `Marks` shows it at, and the id
 its message has once posted (`harness-<thread>-<call>`), so a reader that keys its row by that id keeps
 the row when the message lands. Only a `post` has a draft: no thought, model text or tool input is in it.
 
@@ -2236,9 +2192,8 @@ round trips are not added again to execution durations, and never carry extra mo
 Only requests that pass through harness's egress boundary are measured, not unseen downstream
 requests within a remote service.
 
-`IndexUsage { limit }` is open, nonzero-limit, resumable and idempotent maintenance. It indexes
-one bounded transcript page, schedules the next block when a cursor remains, and eventually
-sets `history_complete`. This flag means traversal completed, not that historical providers
+An upgrade indexes the transcripts kept before usage was, one bounded page a run, and
+then sets `history_complete`. This flag means traversal completed, not that historical providers
 reported every cost. Conversation creation/copy persists its inherited sequence cutoff so
 forked history is not new usage, including same-block forks. Historical conversations without
 that provenance exclude earlier-block history; equal-opening-block records remain inspectable
@@ -2261,9 +2216,7 @@ is learned from a conversation's kept model (`ModelChange` state) whose model it
 `[from, to)` (milliseconds), oldest hour first, each with its provider when known;
 `UsageThreadHours { agent, from, to, page }` answers one agent's conversation sums the same way.
 Both are paged and open to anyone. The sums start at the first record saved by code that keeps
-them; `FillUsageHours { limit }` (open, nonzero limit, resumable) adds the records saved before
-that, at most `limit` a block, scheduling the next block until every record is walked, so each
-record is counted once. The per-conversation sums are the hourly meter's (below) kept agent first,
+them, and an upgrade adds the records saved before that, each counted once. The per-conversation sums are the hourly meter's (below) kept agent first,
 so one agent's hours read as one range, and filled back to the first record.
 
 ## Usage stats
@@ -2300,9 +2253,8 @@ Each timing's spread of slots comes only with `spreads: true` (harness-view asks
 percentiles); left out, every spread is empty and its count and total stand.
 `UsageCalls { agent, from, to, facet, page }` answers the records of the range newest first, those
 of one facet or all; a page walks at most its limit of records, so it may hold fewer and still have
-`next`. The stats start at the first record saved by code that keeps them; `FillUsageStats { limit }`
-(open, nonzero limit, resumable) adds the records saved before that, at most `limit` a block,
-scheduling the next block until every record is walked. All five are open to anyone.
+`next`. The stats start at the first record saved by code that keeps them, and an upgrade adds the
+records saved before that. All five are open to anyone.
 
 ## Hourly meter
 
@@ -2310,7 +2262,7 @@ scheduling the next block until every record is walked. All five are open to any
 (hours since the Unix epoch), as input, output, cache read and cache write, for every agent or
 one. Each row grows as harness saves a usage record: an attributed model answer, or a summary
 whose usage was reported. Records with `attribution_known: false` stay out, as they do of every
-additive total, and `IndexUsage` adds a historical record into its own hour once. One read of an
+additive total, and the upgrade that indexes older transcripts adds a historical record into its own hour once. One read of an
 hour covers every agent, so a monitor needs no `Usage` read per agent. Anyone may read it.
 
 ## What fills a context

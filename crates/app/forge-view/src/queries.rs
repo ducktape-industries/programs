@@ -128,7 +128,6 @@ fn next_cursor(reply: &Reply) -> Option<&Vec<u8>> {
         | Reply::FileLimit { .. }
         | Reply::ReviewRequired { .. }
         | Reply::Entries { .. }
-        | Reply::Collection { .. }
         | Reply::Reaches { .. }
         | Reply::Unreached { .. }
         | Reply::Commits { .. }

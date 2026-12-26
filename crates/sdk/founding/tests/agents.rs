@@ -1,40 +1,26 @@
-//! The optional defaults ship as inert assets and retain network-local model settings.
-
+//! The team a founding seeds: the prompts and workspace tools `onboarding.toml` names, which
+//! `starting-team` bakes in.
 use std::fs;
+use std::path::Path;
 
-#[test]
-fn agent_assets_are_complete_and_do_not_change_the_founding() {
-    let out = tempfile::tempdir().unwrap();
-    founding::agents::bundle(out.path()).unwrap();
-    let dir = out.path().join("default-agents");
-    let manifest: serde_json::Value =
-        serde_json::from_slice(&fs::read(dir.join("manifest.json")).unwrap()).unwrap();
-    assert_eq!(manifest["root"], founding::agents::ROOT);
-    assert_eq!(manifest["chunk_size"], files::CHUNK_SIZE);
-    assert_eq!(
-        manifest["guard_key"],
-        serde_json::json!(files::guard_key(founding::agents::ROOT))
-    );
-    for name in [
-        "chief.md",
-        "tech.md",
-        "reviewer.md",
-        "setup.py",
-        "README.md",
-    ] {
-        let asset = fs::read_to_string(dir.join(name)).unwrap();
-        assert!(!asset.trim().is_empty(), "{name}");
-    }
-    assert!(!out.path().join("founding.toml").exists());
+fn onboarding() -> toml::Value {
+    toml::from_str(include_str!("../onboarding.toml")).unwrap()
 }
 
 #[test]
-fn prompt_bodies_remain_separate_from_model_configuration() {
-    for body in [
-        include_str!("../agents/chief.md"),
-        include_str!("../agents/tech.md"),
-        include_str!("../agents/reviewer.md"),
-    ] {
+fn every_member_has_a_prompt_that_takes_any_model() {
+    let onboarding = onboarding();
+    let members = onboarding["members"].as_array().unwrap();
+    let prompts: Vec<&str> = (members.iter())
+        .map(|member| member["prompt"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        prompts,
+        ["agents/chief.md", "agents/tech.md", "agents/reviewer.md"]
+    );
+    for prompt in prompts {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(prompt);
+        let body = fs::read_to_string(path).unwrap();
         assert!(!body.starts_with("+++"));
         assert_eq!(
             body.lines().next(),
@@ -50,34 +36,21 @@ fn prompt_bodies_remain_separate_from_model_configuration() {
 }
 
 #[test]
-fn agent_ready_selects_only_the_installed_harness_as_chat_proxy() {
-    let out = tempfile::tempdir().unwrap();
-    founding::agents::bundle(out.path()).unwrap();
-    let mut selected: toml::Value =
-        toml::from_str(&fs::read_to_string(out.path().join("agent-ready.toml")).unwrap()).unwrap();
-    let ordinary: toml::Value = toml::from_str(founding::FOUNDING).unwrap();
-    let chat = selected["programs"]
-        .as_array_mut()
-        .unwrap()
-        .iter_mut()
-        .find(|entry| entry["id"].as_str() == Some(chat::PROGRAM))
-        .unwrap()
-        .as_table_mut()
-        .unwrap();
-    let params = chat.remove("params").unwrap();
-    assert_eq!(params.as_str(), Some("default-agents/chat.params"));
-    let proxies: Vec<String> =
-        abi::decode(&fs::read(out.path().join(params.as_str().unwrap())).unwrap()).unwrap();
-    assert_eq!(proxies, [harness::PROGRAM]);
-    assert!(
-        ordinary["programs"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|entry| {
-                entry["id"].as_str() == Some(proxies[0].as_str())
-                    && entry["code"].as_str() == Some("harness.wasm")
-            })
-    );
-    assert_eq!(selected, ordinary);
+fn every_workspace_tool_names_a_workspace_tool_and_leaves_the_node_to_the_founding() {
+    let onboarding = onboarding();
+    let folder = onboarding["workspace"]["tools"].as_str().unwrap();
+    let known = ["bash", "stop", "read", "write", "edit", "grep", "glob"];
+    let tools = Path::new(env!("CARGO_MANIFEST_DIR")).join(folder);
+    let mut steps = 0;
+    for entry in fs::read_dir(tools).unwrap() {
+        let path = entry.unwrap().path();
+        let tool: toml::Value = toml::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+        for step in tool["step"].as_array().unwrap() {
+            let named = step["tool"].as_str().unwrap();
+            assert!(known.contains(&named), "{} names {named}", path.display());
+            assert!(step.get("workspace").is_none() && step.get("service").is_none());
+            steps += 1;
+        }
+    }
+    assert!(steps >= known.len());
 }

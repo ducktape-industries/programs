@@ -145,9 +145,7 @@ impl Program for Programs {
         let height = ctx.env().height;
         let shown = Shown::to(ctx)?;
         let reply = match query {
-            Query::At(height) | Query::ProgramsAt { at_height: height } => {
-                Reply::Programs(at(ctx, height)?)
-            }
+            Query::At(height) => Reply::Programs(at(ctx, height)?),
             Query::ViewsAt { at_height: height } => Reply::Views(views_at(ctx, height)?),
             Query::Scheduled { page } => Reply::Scheduled(scheduled_page(ctx, &page)?),
             Query::Program(asked) => Reply::Program {
@@ -155,9 +153,7 @@ impl Program for Programs {
                 entry: program_at(ctx, height, asked)?,
             },
             Query::Roles => Reply::Roles(roles_at(ctx, height)?),
-            Query::Hooks(height) | Query::HooksAt { at_height: height } => {
-                Reply::Hooks(hooks_at(ctx, height)?)
-            }
+            Query::Hooks(height) => Reply::Hooks(hooks_at(ctx, height)?),
             Query::Roster => {
                 let listed = Listed::at(ctx, height)?;
                 Reply::Roster {

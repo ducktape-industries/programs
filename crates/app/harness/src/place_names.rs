@@ -95,7 +95,6 @@ pub(crate) fn reply(ctx: &QueryCtx, reply: Reply) -> Result<Reply, Error> {
     };
     Ok(match reply {
         Reply::Message(found) => Reply::Message(one(found)?),
-        Reply::Attention(found) => Reply::Attention(one(found)?),
         Reply::Messages(found) => Reply::Messages(rows(found)?),
         Reply::Roots(page) => Reply::Roots(PageResponse {
             items: rows(page.items)?,

@@ -7,7 +7,7 @@ use ::program::tools::{Described, Tool, example};
 use crate::{Op, Query, When};
 
 pub const ENDS: &str = "\
-    Schedule later\nCancel at_once\nMigrate at_once\nIndex at_once\n\
+    Schedule later\nCancel at_once\n\
     ScheduleAt later\nScheduleTold later\nCarryOn at_once\n";
 
 pub struct Ops;
@@ -32,7 +32,6 @@ fn told<T: borsh::BorshSerialize>(
 impl Described for Ops {
     const RETURNS: &'static [Return] = &[
         returns::<EntryId>("Schedule"),
-        returns::<bool>("Index"),
         returns::<EntryId>("ScheduleAt"),
         returns::<EntryId>("ScheduleTold"),
     ];
@@ -54,22 +53,6 @@ impl Described for Ops {
                 "Cancel",
                 "From the program that scheduled the entry, before it runs: take it back.",
                 Op::Cancel { entry: 1 },
-                "",
-            ),
-            told(
-                "Migrate",
-                "Refused: the scheduler follows each program rename as the programs role lands it. An entry not yet run is read, run and cancelled under the ids its scheduler and its target run under now, and one that ran keeps the ids it ran with, so there is nothing to migrate.",
-                Op::Migrate {
-                    height: 300_000,
-                    first: None,
-                    last: None,
-                },
-                "",
-            ),
-            told(
-                "Index",
-                "Does nothing and returns true: a program's rename needs no index of the entries that name it. Anyone.",
-                Op::Index { limit: 500 },
                 "",
             ),
             told(

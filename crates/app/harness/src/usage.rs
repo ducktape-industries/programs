@@ -8,8 +8,6 @@ pub(crate) mod tools;
 use crate::{Body, Frame, PageRequest, Said, ThreadRow, Usage};
 pub(crate) use harness_contract::{UsageKind, UsagePage, UsageRecord, UsageTool};
 
-use scheduler_contract::Schedule as _;
-
 #[cfg(test)]
 mod hours_tests;
 use program::{Error, ExecCtx, QueryCtx, Range};
@@ -207,15 +205,6 @@ pub(crate) fn read(
 }
 
 pub(crate) const CURSOR: Item<Vec<u8>> = Item::new("usage-cursor");
-
-pub(crate) async fn index(ctx: &program::Ctx, limit: u64) -> Result<(), Error> {
-    if index_page(ctx, limit)? {
-        let env = ctx.env();
-        let next = crate::Op::IndexUsage { limit };
-        ctx.schedule(env.height + 1, &env.program, &next).await?;
-    }
-    Ok(())
-}
 
 pub(crate) fn index_page(ctx: &program::ExecCtx, limit: u64) -> Result<bool, Error> {
     if limit == 0 {

@@ -89,7 +89,6 @@ fn after(chat: &Conversation, pane: Pane, message: &ChatMessage) -> Vec<String> 
         is_edited.then(|| words::EDITED.to_owned()),
         how_it_goes(chat, message),
         chat.is_saved(message.seq).then(|| words::SAVED.to_owned()),
-        chat.note_of(&message.id).map(str::to_owned),
         replies(chat, pane, message),
         words::reactions(&message.reactions),
     ]
@@ -280,7 +279,6 @@ pub(crate) fn told_of_the_files(chat: &Conversation, cx: &App) -> Vec<Stateful<D
 
 pub(crate) fn told_of_the_draft(draft: &Draft, key: &str, cx: &App) -> Vec<Stateful<Div>> {
     let refused = Some(&draft.note).filter(|note| !note.is_empty());
-    let held = draft.held_sends.last().map(|held| held.why.clone());
     let unsent = draft.failed_send.as_ref().map(|_| words::UNSENT.to_owned());
     let files = || draft.attachments.iter().filter(|file| !file.sent);
     let not_up = files()
@@ -307,11 +305,7 @@ pub(crate) fn told_of_the_draft(draft: &Draft, key: &str, cx: &App) -> Vec<State
             "refused",
             refused.cloned().map(Said::alert),
         ),
-        tells(
-            &telling.kept_back,
-            "kept-back",
-            unsent.or(held).map(Said::alert),
-        ),
+        tells(&telling.kept_back, "kept-back", unsent.map(Said::alert)),
         tells(&telling.not_up, "not-up", not_up.map(Said::alert)),
         tells(&telling.attached, "attached", attached.map(Said::polite)),
     ]

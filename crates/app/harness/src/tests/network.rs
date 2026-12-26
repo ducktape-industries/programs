@@ -1176,21 +1176,21 @@ fn an_agent_reads_its_own_notices_and_no_one_elses() {
         packed::<files::Files>(),
         vec![(attribution::PROGRAM, notices)],
     );
-    let changes_to = |recipient: u64| {
+    let notices_of = |recipient: u64| {
         json!({
             "program": attribution::PROGRAM,
-            "query": { "changes_to": { "recipient": recipient, "page": { "limit": 5 } } }
+            "query": { "live_notices": { "recipient": recipient, "page": { "limit": 5 } } }
         })
     };
     let thread = called(
         &world,
         &[
-            ("q_mine", "network_query", changes_to(world.agent)),
-            ("q_adas", "network_query", changes_to(world.ada)),
+            ("q_mine", "network_query", notices_of(world.agent)),
+            ("q_adas", "network_query", notices_of(world.ada)),
         ],
     );
     let mine = json_result(&world.chain, thread, "q_mine");
-    assert!(mine["reply"]["changes"]["items"].is_array(), "{mine}");
+    assert!(mine["reply"]["notices"]["items"].is_array(), "{mine}");
     let adas = refusal(&world.chain, thread, "q_adas");
     assert!(adas.contains("unauthorized"), "{adas}");
 }

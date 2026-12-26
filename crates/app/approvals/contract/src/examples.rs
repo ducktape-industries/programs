@@ -35,10 +35,6 @@ pub fn ask_from() -> Op {
     }
 }
 
-pub(crate) fn approve() -> Op {
-    Op::Approve { n: 1 }
-}
-
 pub(crate) fn decline() -> Op {
     Op::Decline { n: 1 }
 }
@@ -49,12 +45,6 @@ pub(crate) fn withdraw() -> Op {
 
 pub(crate) fn ran() -> Op {
     Op::Ran { n: 1 }
-}
-
-pub(crate) fn index_history() -> Op {
-    Op::IndexHistory {
-        page: PageRequest::default(),
-    }
 }
 
 pub(crate) fn settle() -> Op {

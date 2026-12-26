@@ -273,8 +273,3 @@ pub(crate) fn migrate(
     }
     Ok(kept.next)
 }
-
-pub(crate) fn any_kept_before(ctx: &ExecCtx) -> Result<bool, Error> {
-    let first = BEFORE.range(ctx, &PageRequest::first(1))?;
-    Ok(!first.items.is_empty())
-}

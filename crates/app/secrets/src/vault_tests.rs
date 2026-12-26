@@ -585,13 +585,6 @@ fn a_declined_ask_stays_declined_until_its_asker_closes_it() {
 }
 
 #[test]
-fn a_secret_path_reads_back_and_a_foreign_one_reads_as_none() {
-    let path = crate::secret_path(ORTHORY, "github").unwrap();
-    assert_eq!(crate::secret_of(&path), Some((ORTHORY, "github".into())));
-    assert_eq!(crate::secret_of("egress/service/github"), None);
-}
-
-#[test]
 fn a_secret_not_made_is_refused_and_every_ask_of_a_missing_value_waits_for_its_owner_once_held() {
     let host = world();
     let unmade = signed(&host, &PHONE, Some(ORTHORY), delivery("nope")).unwrap_err();
@@ -914,57 +907,39 @@ fn asks_that_waited_before_choices_are_each_asked_once_and_their_old_notice_with
     let (choices, reports) = told(&host);
     assert!(choices.is_empty());
     assert_eq!(cleared(&reports), [(answered.to_string(), 2)]);
-    let index = Op::IndexChoices { page: page() };
-    by(&host, STRANGER, index.clone()).unwrap();
+    let walk = || {
+        let run = &host.exec(env());
+        assert_eq!(crate::asks::index_choices_page(run, &page()).unwrap(), None);
+    };
+    walk();
     let (choices, reports) = told(&host);
     assert_eq!(choices, [asked_of(waited)]);
     let withdrawn = [(waited.to_string(), 2), (unmade.to_string(), 2)];
     assert_eq!(cleared(&reports), withdrawn);
     assert_eq!(asks(&host).len(), 2);
-    by(&host, STRANGER, index).unwrap();
+    walk();
     let (choices, reports) = told(&host);
     assert!(choices.is_empty());
     assert!(reports.is_empty());
 }
 
 #[test]
-fn register_opens_the_vault_lane_and_names_the_label_hook_an_asks_notice_reads() {
+fn new_code_opens_the_vault_lane_and_so_does_a_node_that_finds_none() {
     let host = world();
-    by(&host, STRANGER, Op::Register).unwrap();
-    let emitted = host.take_emissions();
-    let to_halo = (emitted.iter()).find(|sent| sent.target == halo_contract::PROGRAM);
     let open = halo_contract::Op::Open {
         name: lane::LANE.into(),
         cap: halo_contract::Class::Client,
     };
-    assert_eq!(to_halo.unwrap().payload, abi::encode(&open));
-    let registered: Vec<conversations::Hooks> = (emitted.iter())
-        .filter(|sent| sent.target == conversations::PROGRAM)
-        .filter_map(|sent| match abi::decode(&sent.payload) {
-            Ok(conversations::Op::Register { hooks }) => Some(hooks),
-            _ => None,
-        })
-        .collect();
-    assert_eq!(registered, [noticed::hooks()]);
-    assert!(registered[0].label.is_some());
-    assert_eq!(registered[0].discussable.query, 13);
-    assert_eq!(registered[0].discussable.reply, 12);
-    let row = AskRow {
-        owner: ORTHORY,
-        name: "github".into(),
-        to: To::Device { recipient: [8; 32] },
-        why: For::Deliver,
-        key: PHONE.to_vec(),
-        by: Some(CHIEF),
-        state: AskState::WaitingOwner,
-        at: 1,
-        revision: 1,
+    let opened = |host: &MockHost| {
+        let emitted = host.take_emissions();
+        let to_halo = (emitted.iter()).find(|sent| sent.target == halo_contract::PROGRAM);
+        assert_eq!(to_halo.unwrap().payload, abi::encode(&open));
     };
-    assert_eq!(noticed::asker(&row), Some(CHIEF));
-    assert_eq!(
-        noticed::title("chief", &row),
-        "chief asks for github on a device"
-    );
+    let before = ::program::BlobId::Sha256([0; 32]);
+    Secrets::upgraded(&host.exec(MockHost::env(PROGRAM)), before).unwrap();
+    opened(&host);
+    by(&host, STRANGER, Op::Register).unwrap();
+    opened(&host);
 }
 
 #[test]

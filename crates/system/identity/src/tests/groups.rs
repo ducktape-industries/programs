@@ -533,62 +533,6 @@ fn account_leaves_answer_each_account_in_the_order_asked() {
 }
 
 #[test]
-fn a_device_not_yet_in_its_accounts_group_finds_that_program_until_a_sibling_adds_it() {
-    const THIRD: &[u8] = b"third-key";
-    let store = memory();
-    let alice = create(&store, ALICE, "Alice");
-    add_second(&store, alice);
-    let bob = create(&store, THIRD, "Bob");
-    let mut laptop = device(&store, ALICE, alice);
-    let phone = device(&store, SECOND, alice);
-    device(&store, THIRD, bob);
-    let without = |account: u64, device: &[u8], after: Option<&str>| {
-        let asked = Query::GroupsWithout {
-            account,
-            device: device.to_vec(),
-            after: after.map(Into::into),
-            limit: 1,
-        };
-        match query(&store, asked) {
-            Reply::Programs { programs, next } => (programs, next),
-            other => panic!("{other:?}"),
-        }
-    };
-    run(&store, &signed(&store, THIRD), found(0, b"")).unwrap();
-    assert_eq!(
-        without(alice, SECOND, None),
-        (Vec::new(), Some(CHAT.into())),
-        "a program walked past counts against the limit, though the account has no group there"
-    );
-    assert_eq!(without(alice, SECOND, Some(CHAT)), (Vec::new(), None));
-    laptop.found(&device_group_key(CHAT, alice, 0));
-    run(&store, &signed(&store, ALICE), found(0, b"")).unwrap();
-    let waiting = (vec![CHAT.into()], Some(CHAT.into()));
-    assert_eq!(without(alice, SECOND, None), waiting);
-    assert_eq!(without(alice, SECOND, Some(CHAT)), (Vec::new(), None));
-    assert_eq!(without(alice, ALICE, None), (Vec::new(), Some(CHAT.into())));
-    let package = phone.key_package();
-    let offer = Op::PublishDeviceKeyPackages {
-        program: CHAT.into(),
-        key_packages: vec![bytes(&package)],
-        last_resort: None,
-    };
-    run(&store, &signed(&store, SECOND), offer).unwrap();
-    let (commit, welcome) = laptop.add(&[package]);
-    let add = Op::CommitDeviceGroup {
-        program: CHAT.into(),
-        commit,
-        welcome: Some(welcome),
-        chain: b"first link".to_vec(),
-    };
-    run(&store, &signed(&store, ALICE), add).unwrap();
-    assert_eq!(
-        without(alice, SECOND, None),
-        (Vec::new(), Some(CHAT.into()))
-    );
-}
-
-#[test]
 fn a_founding_names_a_generation_with_one_after_it() {
     let store = memory();
     let alice = create(&store, ALICE, "Alice");

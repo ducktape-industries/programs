@@ -7,7 +7,7 @@ use ::program::{Error, ExecCtx, QueryCtx, invalid, unexpected_reply};
 use store::{PageRequest, PageResponse};
 
 use crate::state::{CHANNELS, JoinWalk, MEMBERS, OPENED, OPENED_NOTED};
-use crate::{ChannelRow, Op, Principal, Room, is_direct};
+use crate::{ChannelRow, Principal, Room, is_direct};
 
 pub(crate) fn keep(ctx: &ExecCtx, channel: &ChannelRow) -> Result<(), Error> {
     let was = CHANNELS.get(ctx, &channel.id)?;
@@ -23,21 +23,6 @@ fn note(ctx: &ExecCtx, channel: &ChannelRow) {
     match channel.archived {
         true => OPENED.remove(ctx, &channel.id),
         false => OPENED.insert(ctx, &channel.id),
-    }
-}
-
-pub(crate) fn noted_from_the_start(ctx: &ExecCtx) {
-    crate::finding::NOTED.begun(ctx);
-    crate::shown::NOTED.begun(ctx);
-    OPENED_NOTED.put(ctx, &JoinWalk::Done);
-}
-
-pub(crate) fn note_existing(ctx: &ExecCtx, limit: u64) -> Result<(), Error> {
-    let goes_on = note_page(ctx, limit)?;
-    ctx.set_return_data(abi::encode(&goes_on));
-    match goes_on {
-        true => scheduler_contract::again_next_block(ctx, &Op::NoteOpened { limit }),
-        false => Ok(()),
     }
 }
 

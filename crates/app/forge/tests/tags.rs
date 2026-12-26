@@ -5,7 +5,7 @@ use common::*;
 
 const REPO: &str = "project";
 
-const LIVE_OPS: [(&str, i64); 20] = [
+const LIVE_OPS: [(&str, i64); 18] = [
     ("Create", 0),
     ("Configure", 1),
     ("Push", 4),
@@ -20,12 +20,10 @@ const LIVE_OPS: [(&str, i64); 20] = [
     ("ChangeRepoint", 13),
     ("DeleteBranch", 14),
     ("Protect", 15),
-    ("Watch", 16),
     ("Status", 19),
     ("AdoptOwners", 23),
     ("Archive", 24),
     ("Dispatch", 25),
-    ("Migrate", 27),
 ];
 
 const GRANT_TAG: u8 = 2;
@@ -270,7 +268,7 @@ fn merge_scheduling_tags_are_refused_without_writes() {
             &[repo.clone(), number.clone(), encoded(&"a".repeat(40))],
         ),
         op_bytes(22, &[repo.clone(), number]),
-        op_bytes(28, &[repo, branch, encoded(&None::<forge::Train>)]),
+        op_bytes(28, &[repo, branch, encoded(&None::<(u64, Vec<String>)>)]),
     ];
     for bytes in bytes {
         let refused = sandbox

@@ -12,8 +12,7 @@ use crate::index::{Hits, SearchAt, joined};
 use crate::reader::Reader;
 use crate::searched::{search_terms, tag_label};
 use crate::state::{
-    ANSWERED, MESSAGE_IDS, REACTIONS, REPLIES, ROOTS, Stored, message, messages, newest_first,
-    stored,
+    MESSAGE_IDS, REACTIONS, REPLIES, ROOTS, Stored, message, messages, newest_first, stored,
 };
 use crate::{MsgRow, Principal, ReactedBy, Reply, SomeReactors, tags};
 
@@ -37,23 +36,6 @@ pub(crate) fn by_id(ctx: &QueryCtx, message_id: &String) -> Result<Option<MsgRow
         .get(ctx, message_id)?
         .map(|(root_key, seq)| message(ctx, &root_key, seq))
         .transpose()
-}
-
-pub(crate) fn attention(
-    ctx: &QueryCtx,
-    root_key: &str,
-    author: Principal,
-) -> Result<Option<MsgRow>, Error> {
-    let root_key = crate::state::seq_key(root_key);
-    let mut newest = ANSWERED.prefix_of(&(root_key.clone(), author)).limit(1);
-    while let Some((key, root)) = ANSWERED.scan(ctx, newest.clone())?.into_iter().next() {
-        let row = message(ctx, &root_key, root)?;
-        if !row.deleted {
-            return Ok(Some(row));
-        }
-        newest = newest.after(ANSWERED.key(&key));
-    }
-    Ok(None)
 }
 
 pub(crate) fn roots(
@@ -351,7 +333,7 @@ fn rows_in(reply: &mut Reply) -> Vec<&mut MsgRow> {
         }
         Reply::Messages(rows) => rows.iter_mut().collect(),
         Reply::Thread { root, replies } => root.iter_mut().chain(&mut replies.items).collect(),
-        Reply::Message(row) | Reply::Attention(row) => row.iter_mut().collect(),
+        Reply::Message(row) => row.iter_mut().collect(),
         Reply::Saved(page) => (page.items.iter_mut())
             .map(|saved| &mut saved.message)
             .collect(),
@@ -386,7 +368,6 @@ fn rows_in(reply: &mut Reply) -> Vec<&mut MsgRow> {
         | Reply::Welcome(_)
         | Reply::KeyPackages(_)
         | Reply::MlsSealed(_)
-        | Reply::Swept { .. }
         | Reply::Quoted(_)
         | Reply::LinkPreviews(_)
         | Reply::LinkEnds(_)

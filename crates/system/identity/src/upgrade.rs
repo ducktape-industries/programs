@@ -7,11 +7,13 @@ use crate::Op;
 use crate::finding::{AMONG, BY_NAME, LISTED, RUN_BY, list_page};
 use crate::rules::pictures_held;
 
+const REMOVED: [&str; 2] = ["removed/", "removed-head"];
+
 pub(crate) const MOVES: &[Move] = &[
     Move::new("accounts by name, runner and sort", |ctx, _| {
         Ok(moves::more(!list_page(ctx, 500)?))
     })
-    .whole_at(LISTED.table())
+    .whole_at(LISTED.table(), |ctx| LISTED.begun(ctx))
     .refilling(&[
         BY_NAME.table(),
         RUN_BY.table(),
@@ -27,6 +29,10 @@ pub(crate) const MOVES: &[Move] = &[
         Ok(moves::clear(ctx, &["named-walk"], after, 200))
     })
     .out_of(&["named-walk"]),
+    Move::new("log of removed keys let go", |ctx, after| {
+        Ok(moves::clear(ctx, &REMOVED, after, 200))
+    })
+    .out_of(&REMOVED),
 ];
 
 pub(crate) fn carry_on(ctx: &ExecCtx) -> Result<(), Error> {

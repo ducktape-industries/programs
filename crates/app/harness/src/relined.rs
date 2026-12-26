@@ -1,38 +1,11 @@
-//! `HoldSealed`: each part an open thread sealed before harness held sealed parts on lines is put
-//! again on its thread's `sealed/<n>` line, and a closed idle thread's sealed parts are set leaving;
-//! one thread a block from harness's own scheduled run, resuming at `relined/next` until none is left.
-use ::program::{Cause, Ctx, Error, ExecCtx, Range, wrong_state};
-use scheduler_contract::Schedule as _;
+//! Each part an open thread sealed before harness held sealed parts on lines is put again on its
+//! thread's `sealed/<n>` line, and a closed idle thread's sealed parts are set leaving: an upgrade
+//! walks one thread a run until none is left.
+use ::program::{Error, ExecCtx, Range};
 
-use crate::state::{RELINED, SEALED, THREADS};
+use crate::state::{SEALED, THREADS};
 use crate::turns::{held_on, let_go, sealed_line, sealed_parts};
-use crate::{Asking, Op, ThreadRow};
-
-pub(crate) async fn hold_sealed(ctx: &Ctx) -> Result<(), Error> {
-    let env = ctx.env();
-    let height = env.height;
-    let own = matches!(env.cause, Cause::Scheduled { .. })
-        && env
-            .sending_program()
-            .is_ok_and(|program| program == env.program);
-    let from = match (own, RELINED.get(ctx)?) {
-        (false, Some(_)) => {
-            return Err(wrong_state(
-                "a pass holding sealed parts on lines is running: it ends by itself",
-            ));
-        }
-        (true, None) => return Ok(()),
-        (_, from) => from.unwrap_or(0),
-    };
-    let Some(next) = hold_page(ctx, from)? else {
-        ctx.delete(RELINED.key());
-        return Ok(());
-    };
-    RELINED.put(ctx, &next);
-    ctx.schedule(height.saturating_add(1), &env.program, &Op::HoldSealed)
-        .await?;
-    Ok(())
-}
+use crate::{Asking, ThreadRow};
 
 pub(crate) fn hold_page(ctx: &ExecCtx, from: u64) -> Result<Option<u64>, Error> {
     let mut first = Range::prefix(SEALED.prefix());

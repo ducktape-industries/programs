@@ -11,7 +11,7 @@ pub(crate) const MOVES: &[Move] = &[
     Move::new("open links by network", |ctx, _| {
         Ok(moves::more(!note_open_links(ctx, 100)?))
     })
-    .whole_at(OPEN_NOTED.table())
+    .whole_at(OPEN_NOTED.table(), |ctx| OPEN_NOTED.begun(ctx))
     .refilling(&[OPEN_TO.table()]),
     Move::new("the id its genesis block gives", |ctx, _| {
         take_home(ctx)?;

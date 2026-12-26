@@ -1,6 +1,6 @@
 //! What forge tells the notifications role: the accounts a change still asks to review it, one
 //! object for each change, reported whenever they differ from what the role holds for it, by each
-//! event that touches the change and by a walk over every open change (`TellReviews`); and the
+//! event that touches the change and by a walk over every open change as new code lands; and the
 //! words each is read in.
 use std::collections::BTreeSet;
 
@@ -13,7 +13,7 @@ use notifications_contract::{
 use store::PageRequest;
 
 use crate::state::{CHANGES, load_change};
-use crate::{CHANGE_KIND, Change, ChangeState, Op, REVIEW, Watched};
+use crate::{CHANGE_KIND, Change, ChangeState, REVIEW, Watched};
 
 fn still_asked(ctx: &QueryCtx, repo: &str, change: &Change) -> Result<Vec<AccountNumber>, Error> {
     let mut accounts = BTreeSet::new();
@@ -56,23 +56,6 @@ pub(crate) fn heard(ctx: &ExecCtx, event: &Watched) -> Result<(), Error> {
     };
     let change = load_change(ctx, repo, n)?;
     tell(ctx, &seat, repo, &change, made_by(ctx, by))
-}
-
-pub(crate) fn tell_reviews(
-    ctx: &ExecCtx,
-    after: Option<Vec<u8>>,
-    limit: u64,
-) -> Result<Option<Vec<u8>>, Error> {
-    let limit = crate::collect::bounded(ctx, limit)?;
-    let next = tell_reviews_page(ctx, after, Some(limit))?;
-    if let Some(after) = next.clone() {
-        let again = Op::TellReviews {
-            after: Some(after),
-            limit,
-        };
-        scheduler_contract::again_next_block(ctx, &again)?;
-    }
-    Ok(next)
 }
 
 pub(crate) fn tell_reviews_page(

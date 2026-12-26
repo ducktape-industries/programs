@@ -43,20 +43,7 @@ fn spent_retries_keep_a_durable_failure_and_ask_again_each_minute_with_no_person
     super::public_activity::bind(&world);
     let chain = &world.chain;
     let (thread, height) = exhaust(&world);
-    let Reply::Activity(activity) = chain
-        .query(
-            PROGRAM,
-            &Query::Activity {
-                channel: "general".into(),
-                page: PageRequest::first(1),
-                tool_limit: None,
-            },
-        )
-        .unwrap()
-    else {
-        panic!()
-    };
-    assert_eq!(activity.items[0].state, ActivityState::Retrying);
+    assert!(crate::state::RETRIES.has(&chain.host(PROGRAM).query(chain.env(PROGRAM)), &thread));
     let works = super::sessions::works(chain);
     assert!(works.is_empty(), "one that waits a minute is not at work");
     let row = super::under_way::stands(chain, thread);

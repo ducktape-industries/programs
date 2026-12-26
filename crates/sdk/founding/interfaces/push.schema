@@ -1067,29 +1067,14 @@
           "tag_width": 1,
           "variants": [
             [
-              0,
-              "SetSender",
-              "Op__SetSender"
-            ],
-            [
               1,
               "Delegated",
               "Op__Delegated"
             ],
             [
-              2,
-              "Register",
-              "Op__Register"
-            ],
-            [
               3,
               "Unregister",
               "Op__Unregister"
-            ],
-            [
-              4,
-              "Send",
-              "Op__Send"
             ],
             [
               5,
@@ -1289,25 +1274,6 @@
       }
     ],
     [
-      "Op__Register",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "sender",
-                "[u8; 32]"
-              ],
-              [
-                "sealed",
-                "Vec<u8>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Op__Seen",
       {
         "struct": {
@@ -1320,29 +1286,6 @@
               [
                 "sealed",
                 "Sealed<Open<Saw>>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__Send",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "signed",
-                "Signed"
-              ],
-              [
-                "body",
-                "BlobId"
-              ],
-              [
-                "wakes",
-                "Vec<Retired>"
               ]
             ]
           }
@@ -1381,21 +1324,6 @@
               [
                 "route",
                 "Option<Routed>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__SetSender",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "route",
-                "Option<Route>"
               ]
             ]
           }
@@ -1837,26 +1765,6 @@
       }
     ],
     [
-      "Option<Route>",
-      {
-        "enum": {
-          "tag_width": 1,
-          "variants": [
-            [
-              0,
-              "None",
-              "()"
-            ],
-            [
-              1,
-              "Some",
-              "Route"
-            ]
-          ]
-        }
-      }
-    ],
-    [
       "Option<Routed>",
       {
         "enum": {
@@ -2250,11 +2158,6 @@
           "tag_width": 1,
           "variants": [
             [
-              0,
-              "Route",
-              "Query__Route"
-            ],
-            [
               1,
               "Sender",
               "Query__Sender"
@@ -2412,14 +2315,6 @@
               ]
             ]
           }
-        }
-      }
-    ],
-    [
-      "Query__Route",
-      {
-        "struct": {
-          "fields": "empty"
         }
       }
     ],
@@ -2731,11 +2626,6 @@
           "tag_width": 1,
           "variants": [
             [
-              0,
-              "Route",
-              "Reply__Route"
-            ],
-            [
               1,
               "Authority",
               "Reply__Authority"
@@ -2840,18 +2730,6 @@
       }
     ],
     [
-      "Reply__Route",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "Option<Route>"
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Reply__Routed",
       {
         "struct": {
@@ -2916,10 +2794,6 @@
         "struct": {
           "fields": {
             "named_fields": [
-              [
-                "SetSender",
-                "Update"
-              ],
               [
                 "SetRoute",
                 "Update"

@@ -485,22 +485,6 @@ pub fn view<V: 'static, F: Fn(&mut V, Event, &mut Window, &mut Context<V>) + 'st
         );
     }
 
-    if let Some(held) = draft.held_sends.last() {
-        let (raised, muted) = {
-            let theme = cx.global::<Theme>();
-            (theme.surface_raised, theme.muted)
-        };
-        rows.push(
-            div()
-                .id(ElementId::Name(format!("{key}/held").into()))
-                .p(design::space::SM)
-                .bg(raised)
-                .text_color(muted)
-                .child(held.why.clone())
-                .into_any_element(),
-        );
-    }
-
     let tick = offers_channel.then(|| {
         to_channel(draft, key, editable, &editor_id, &handle, cx, &ladder)
             .self_start()

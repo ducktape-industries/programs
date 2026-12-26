@@ -38,8 +38,8 @@ fn seqs(rows: &[crate::MsgRow]) -> Vec<u64> {
 }
 
 fn in_timeline(chat: &Talk, seqs: Vec<u64>) -> Vec<u64> {
-    let Reply::InTimeline(shown) = chat.ask(Query::InTimeline {
-        resource: room("general"),
+    let Reply::InTimeline(shown) = chat.ask(Query::InTimelineAt {
+        at: Address::of(room("general")),
         seqs,
     }) else {
         panic!("InTimeline answers seqs");

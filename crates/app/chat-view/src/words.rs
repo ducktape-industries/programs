@@ -9,15 +9,6 @@ pub(crate) const CANCEL: &str = "Cancel";
 pub(crate) const DISMISS: &str = "Dismiss";
 pub(crate) const UNNAMED_PLACE: &str = "Comments";
 
-pub(crate) fn delivery(delivery: &chat_contract::PeerDelivery) -> String {
-    match delivery {
-        chat_contract::PeerDelivery::Owed => "on its way to the other network".into(),
-        chat_contract::PeerDelivery::Delivered => "delivered".into(),
-        chat_contract::PeerDelivery::Refused(refusal) => {
-            format!("not delivered: {}", refusal.sentence)
-        }
-    }
-}
 pub(crate) const SENT_ON_MARK: &str = "↗";
 pub(crate) const SENT_ON: &str = "The other network took this message";
 pub(crate) fn sent_on_to(network: &str) -> String {

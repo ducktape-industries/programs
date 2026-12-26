@@ -205,17 +205,13 @@ pub enum Op {
     #[tool_op(ends = at_once, description = "One-time, from a program: record owners for the owned rows it kept before the guard, each linked by its rule (Open: the owner's open policy; OwnerOnly: their built-in Only me; List: one policy per access list it converts, owned by the party it names). A row recorded already is left as it is unless the program itself holds it, so a second run changes nothing.", example = crate::examples::adopt)]
     Adopt { items: Vec<Adopted> },
     #[tool_op(ends = at_once, description = "From a program, in its own message as its own account: move the record of one of its owned keys to a key that has none.", example = crate::examples::moved)]
-    Moved { from_key: Vec<u8>, to_key: Vec<u8> },
-    #[tool_op(ends = at_once, description = "Refused: ownership follows each program rename as the programs role lands it. A renamed program's records, policies, built-ins, defaults, offers and watcher are found under every id it had, and each program a policy or a scope names is read as the id it runs under now, so there is nothing to migrate.", example = crate::examples::migrate)]
-    Migrate { height: u64, rows: Rows },
-    #[tool_op(ends = at_once, description = "Does nothing and returns true: a program's rename needs no index of the policies and defaults that name it. Anyone.", returns = bool, example = crate::examples::index)]
-    Index { limit: u64 },
+    Moved { from_key: Vec<u8>, to_key: Vec<u8> } = 9,
     #[tool_op(ends = at_once, description = "Make a group, which is how a team is made: a name, its manager, who alone changes it and who is in it from then on (an account, a group or the validators' vote), and the accounts it starts with, each one that exists. For a team that a person asks you for, the manager is that person, not you. Any account. Returns its id. A group owns items and policies and stands in a Listed policy: any account it lists acts for it.", returns = GroupId, example = crate::examples::create_group)]
     CreateGroup {
         name: String,
         manager: Party,
         members: Vec<AccountNumber>,
-    },
+    } = 12,
     #[tool_op(ends = at_once, description = "Say a group whole: its name and its manager, one that exists (an account, a group or the validators' vote), in place of whatever either is now. AmendGroup changes one and leaves the other. Its manager, or the vote.", example = crate::examples::edit_group)]
     EditGroup {
         group: GroupId,
@@ -522,8 +518,8 @@ fn op_variants_only_append() {
             "SetDefault",
             "Adopt",
             "Moved",
-            "Migrate",
-            "Index",
+            "-",
+            "-",
             "CreateGroup",
             "EditGroup",
             "SetMembers",

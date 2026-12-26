@@ -7,8 +7,8 @@ use crate::{Capability, Class, Coordinator, Grants, Op, Query, Terms};
 
 pub const ENDS: &str = "\
     Open at_once\nSet at_once\nClose at_once\nRegister at_once\nLeave at_once\n\
-    Unplace at_once\nClaim at_once\nPlaceOn at_once\nPlacers at_once\nTerms at_once\n\
-    Migrate at_once\nOptional at_once\nGrants at_once\nAllow at_once\nAttach at_once\n\
+    Unplace at_once\nClaim at_once\nPlaceOn at_once\nTerms at_once\n\
+    Optional at_once\nGrants at_once\nAllow at_once\nAttach at_once\n\
     PlacersOf at_once\nUnlist at_once\nCoordinators at_once\nHears at_once\n\
     Lacks at_once\nCarryOn at_once\nFollow at_once\nChangeAllowed at_once\n\
     ChangeTerms at_once\nChangeGrants at_once\nChangeOptional at_once\n\
@@ -113,11 +113,6 @@ impl Described for Ops {
                 },
             ),
             op(
-                "Placers",
-                "Retired, always refused: PlacersOf names one program's placers.",
-                Op::Placers { policy: Some(150) },
-            ),
-            op(
                 "Terms",
                 "Rule one slot's terms, or clear them: the labels a want names it by, whether it takes only wants naming one of them (reserved), and the accounts that may call it (anyone when none). On a node its owner attached, the program's placers or the validators' vote rule them whole; the node's owner changes only who may call, to one or more accounts. ChangeTerms changes one label or caller and leaves the rest.",
                 Op::Terms {
@@ -128,11 +123,6 @@ impl Described for Ops {
                         callers: None,
                     }),
                 },
-            ),
-            op(
-                "Migrate",
-                "Clear what slots and the programs roster replaced, at most limit a call: each placement still kept in the shape before slots is taken away with its terms, to be placed again knowingly, since a slot runs its program's live code and no approved code is left to judge it by. Once none remain, it gives each node listed before owners switched it the grants its computer accepts and lets the chain place on it, as before, and deletes the halo codes the vote approved before node code rode each program's own wasm. Answers each placement it took away (Unplaced and why), empty once none remain. Anyone.",
-                Op::Migrate { limit: 100 },
             ),
             op(
                 "Optional",

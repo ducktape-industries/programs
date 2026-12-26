@@ -14,7 +14,6 @@ mod hold;
 mod homes;
 mod kept;
 mod lines;
-mod lost;
 mod objects;
 pub mod paths;
 mod previews;
@@ -33,6 +32,7 @@ mod workspace;
 pub use files_contract::*;
 pub use program::Files;
 
+#[allow(deprecated)]
 pub fn describe(op: &Op) -> describe::Description {
     use describe::{Value, field};
     let hash = |id: &BlobId| Value::Hash(id.digest().to_vec());
@@ -57,9 +57,7 @@ pub fn describe(op: &Op) -> describe::Description {
             }
             (format!("Commit {} changes", changes.len()), fields)
         }
-        Op::Watch { .. } | Op::DropWatch => {
-            ("Drop a watch kept from before".to_owned(), Vec::new())
-        }
+        Op::DropWatch => ("Drop a watch kept from before".to_owned(), Vec::new()),
         Op::SetFileLimit { bytes } => match bytes {
             Some(bytes) => (format!("Limit each new file to {bytes} bytes"), Vec::new()),
             None => ("Lift the limit on a new file's size".to_owned(), Vec::new()),
@@ -67,10 +65,6 @@ pub fn describe(op: &Op) -> describe::Description {
         Op::Guard { path } => (format!("Guard {path}"), Vec::new()),
         Op::Unguard { path } => (format!("Unguard {path}"), Vec::new()),
         Op::AdoptOwners { kind, .. } => (format!("Record owners · {kind}"), Vec::new()),
-        Op::HoldHead { .. } => (
-            "Hold a folder of the head on its lines".to_owned(),
-            Vec::new(),
-        ),
         Op::Vacate { paths } => (
             "Drop moved guards".to_owned(),
             vec![field(
@@ -78,23 +72,6 @@ pub fn describe(op: &Op) -> describe::Description {
                 Value::List(paths.iter().map(Value::text).collect()),
             )],
         ),
-        Op::Migrate {
-            height,
-            first,
-            last,
-        } => {
-            let bound = |bound: &Option<::program::ProgramId>, open: &str| {
-                Value::text(bound.clone().unwrap_or_else(|| open.to_owned()))
-            };
-            (
-                "Migrate".to_owned(),
-                vec![
-                    field("height", Value::text(height.to_string())),
-                    field("first", bound(first, "the first")),
-                    field("last", bound(last, "the last")),
-                ],
-            )
-        }
         Op::SealFolder { path, layout, .. } => (
             format!("Seal {path}"),
             vec![field("layout", Value::text(format!("{layout:?}")))],
@@ -130,7 +107,6 @@ pub fn describe(op: &Op) -> describe::Description {
             Vec::new(),
         ),
         Op::CommitFolder { path, .. } => (format!("Commit the group of {path}"), Vec::new()),
-        Op::Sweep { .. } => ("Sweep (nothing is swept)".to_owned(), Vec::new()),
         Op::SweepRemoved => (
             "Let go of what commits took out of the tree".to_owned(),
             Vec::new(),
@@ -138,7 +114,6 @@ pub fn describe(op: &Op) -> describe::Description {
         Op::OpenLanes => ("Open files' search lane".to_owned(), Vec::new()),
         Op::CarryOn => ("Move files' older rows on by a page".to_owned(), Vec::new()),
         Op::Rejoin { path } => (format!("Rejoin {path}"), Vec::new()),
-        Op::IndexExtensions { .. } => ("Index the head's file extensions".to_owned(), Vec::new()),
         Op::SealedCommit {
             folder,
             epoch,

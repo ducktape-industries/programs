@@ -1,4 +1,6 @@
 //! Borsh is the program contract; the view links these types as they are.
+#![allow(deprecated)]
+
 use ::program::{BlobId, HashKind};
 use abi::open::Open;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
@@ -152,8 +154,6 @@ pub enum Op {
         branch: Vec<u8>,
         protected: bool,
     },
-    #[tool_op(ends = at_once, description = "From a program built before DropWatch: drop the watch it kept from before, which is told until then: subscribe at the subscriptions role to a repository's, a change's, a ref's or a commit's duck:// path, then send DropWatch. A non-empty deliver is refused.", example = crate::examples::watch)]
-    Watch { deliver: Vec<u8> },
     /// The sender's status of a commit in one context (e.g. `ci/test`).
     #[tool_op(ends = at_once, description = "Report your status of a commit in one context (such as ci/test): Pending, Passed, Failed, Errored or Superseded (by the commit whose run took its place), with an optional url. Recorded as yours; anyone may report.", example = crate::examples::status)]
     Status {
@@ -172,7 +172,7 @@ pub enum Op {
     // An archived repository leaves `Repos`, refuses every op but this one and still answers
     // every read and clone; `archived: false` restores it.
     #[tool_op(ends = at_once, description = "Make a repository read only, as for a project that is over: nobody changes it any more, it leaves Repos and refuses every op but this one, while every read and clone still answers. archived false restores it; one that stands so already changes nothing. Whoever its policy admits.", example = crate::examples::archive)]
-    Archive { repo: String, archived: bool },
+    Archive { repo: String, archived: bool } = 24,
     #[tool_op(ends = later, description = "Say that event_type was dispatched at at, with payload as given, to the program in the role ci and to whoever subscribes to the repository: a branch ref resolves to its head, an oid must be a full commit id forge holds, anything else is refused. The program in the role ci starts the workflow files whose dispatch names event_type, once it is turned on for the repository. Whoever may push to the repository, by the very gate a Push answers to. Ends when the last check it started has, or says why none runs.", example = crate::examples::dispatch)]
     Dispatch {
         repo: String,
@@ -180,20 +180,8 @@ pub enum Op {
         payload: Vec<u8>,
         at: Revision,
     },
-    #[tool_op(ends = at_once, description = "Refused: forge follows each program rename as the programs role lands it, so there is nothing to migrate.", example = crate::examples::migrate)]
-    Migrate {
-        height: u64,
-        first: Option<::program::ProgramId>,
-        last: Option<::program::ProgramId>,
-    } = 27,
-    #[tool_op(ends = at_once, description = "Retired merge-train wire tag. Always refuses without writing: MergeAsk puts a change in its target's merge line, and SquashMerge merges at once where the repository requires no status.", example = crate::examples::set_train)]
-    SetTrain {
-        repo: String,
-        branch: Vec<u8>,
-        train: Option<Train>,
-    },
     #[tool_op(ends = at_once, description = "Require, for a change to merge in this repository, that one of its named reviewers other than its author approve it: an Approve of theirs covers the source head, with no RequestChanges after it. A newer Approve of another head takes nothing from it. The target may have moved since. It holds merges alone (Merge, SquashMerge, MergeAsk): whoever may push still moves a branch by a push, with nobody's approval, except its head and the protected ones once the repository requires a status too (RequireStatus). Or stop requiring it. Whoever the repository settings policy admits.", example = crate::examples::require_review)]
-    RequireReview { repo: String, required: bool },
+    RequireReview { repo: String, required: bool } = 29,
     #[tool_op(ends = at_once, description = "Require that the commit a merge line lands in this repository (MergeAsk) carry a Passed status in context reported by reporter (a status is its reporter's, so the requirement names whose; forge's own account stands for whatever program fills the role ci, and forge-ci names a context by the workflow file and its job, like tests.toml#unit), or stop requiring it with required false: changes then merge without it, and the checks themselves go on running until forge-ci's Withdraw turns them off, which the answer's still_runs then says. While one is required, SquashMerge and Merge refuse, and MergeAsk refuses a change whose own head carries it Failed. Refused for a status forge-ci would report while forge-ci is not turned on for the repository. Whoever the repository settings policy admits.", returns = OpReply, example = crate::examples::require_status)]
     RequireStatus {
         repo: String,
@@ -213,10 +201,6 @@ pub enum Op {
     MergeLeave { repo: String, n: u64 },
     #[tool_op(ends = at_once, description = "forge's own step of a merge line: build the squash of the first change within the repository's depth that has none on the commit in front of it (into's head for the front one) and tell the program in the role ci and whoever subscribes Staged, land the front change or take it out saying why, and book itself for the next block while more is left to do, so each step is a run of its own. Only forge sends it.", example = crate::examples::merge_stage)]
     MergeStage { repo: String, into: Vec<u8> },
-    #[tool_op(ends = at_once, description = "Register forge's changes with conversations, each change's conversation at kind change and id <repo>:<n>, as forge's init does on a new network. Anyone may; sending it again changes nothing.", example = crate::examples::discuss)]
-    Discuss = 46,
-    #[tool_op(ends = at_once, description = "Stop telling program forge's events once the programs role says it no longer runs: its watcher row goes. Refused while it runs. Anyone may.", example = crate::examples::unwatch)]
-    Unwatch { program: ::program::ProgramId },
     #[tool_op(ends = at_once, description = "Send every open change of repo that goes into the branch from (a full ref name, like refs/heads/dev) into the branch into instead, which must exist: one op for them all, whoever opened them; ChangeRetarget moves one by its number. It moves limit changes a block, sending itself the next page; after changes nothing, since a change it moved is no longer listed under from. Refused while from's merge line holds a change. Numbers, reviews and conversations stay. Whoever the repository's policy admits. Returns where the next page starts, or null when that was the last.", returns = Option<Vec<u8>>, example = crate::examples::retarget)]
     Retarget {
         repo: String,
@@ -224,7 +208,7 @@ pub enum Op {
         into: Vec<u8>,
         after: Option<Vec<u8>>,
         limit: u64,
-    },
+    } = 48,
     #[tool_op(ends = at_once, description = "Delete every ref of repo whose name starts with prefix (refs/heads/ for branches, refs/tags/ for tags) and whose work landed: the repository's head reaches the commit it names (a tag peeled to its commit), walking at most log_walk commits, or a merged change from that branch recorded that exact commit as its source head. The head, a protected branch and a branch an open change has as its source or target stay. A page reads at most push_walk objects deciding landings: a ref the rest of a page's reads cannot decide starts the next page, and one a whole page's reads cannot decide stays. limit refs a block from after (the cursor this op answers), sending itself the next page. Whoever the repository's policy admits. Returns where the next page starts, or null when that was the last.", returns = Option<Vec<u8>>, example = crate::examples::prune)]
     Prune {
         repo: String,
@@ -234,12 +218,8 @@ pub enum Op {
     },
     #[tool_op(ends = at_once, description = "A step of a collection of the objects no forge root reaches, which a node forge is placed on works out off chain; only a node the validators' vote placed forge on sends one (halo's placement of forge on the signer's node was made by the vote). Open starts a collection once a ref was deleted since the last one closed. Let lets go of forge's hold on each object of oids forge holds and drops the stages of each object of unstaged, which a ref reaches, at most push_walk of them a page. Close clears the objects named while the collection was open, push_walk a step, and closes it once none is left. Let and Close name the collection by base, the height it opened at, and are refused when an object was named after read, the height the node read the names at. Returns the collection's state.", returns = Unreached, example = crate::examples::unreached)]
     Unreached { step: UnreachedStep },
-    #[tool_op(ends = at_once, description = "Tell the program seated at the notifications role, for every open change with reviewers, the accounts it still asks to review it, where they differ from what that program holds: what forge's events tell from then on, for the changes opened before. limit changes a block from after (the cursor this op answers), sending itself the next page. Anyone may; sending it again tells nothing new. Returns where the next page starts, or null when that was the last.", returns = Option<Vec<u8>>, example = crate::examples::tell_reviews)]
-    TellReviews { after: Option<Vec<u8>>, limit: u64 },
-    #[tool_op(ends = at_once, description = "Index the repositories made before forge kept what its listings read of each (its owner by the ownership role's record, its branches, tags and open changes, and how many are not archived), limit of them after the last this walk reached, and have the ownership role tell forge of each repository handed over from then on. RepoCount and OwnedRepos are refused until the walk is done; a new network's is done from forge's init. Where that role begins telling forge only now, the walk starts over from the first repository and reads each one's owner again, whatever an earlier walk reached, so a hand-over forge was not told of is caught: a network that binds that role later sends this again until it is done. Anyone may; sent after the end, it changes nothing. Returns whether the walk is done.", returns = bool, example = crate::examples::index_repos)]
-    IndexRepos { limit: u64 },
     #[tool_op(ends = at_once, description = "What the ownership role tells forge when an item of forge's is handed over: forge reads the repository's owner again from ownership's record and lists the repository under them. An event about any other item changes nothing. Anyone may, since only the record says whose it is.", example = crate::examples::transferred)]
-    Transferred { event: ownership_contract::KeyEvent },
+    Transferred { event: ownership_contract::KeyEvent } = 53,
     #[tool_op(ends = at_once, description = "Set the most bytes a new file in git holds on this network, in every repository, or lift the limit with null; a founding sets none. From then on whatever would store a larger file (a push, a stage, a squash, a rebase) is refused whole, naming the file's path, its size and the limit. A file forge stores already stays: it reads, it clones and a push may bring it again. The validators' vote or an account holding forge's name (programs Owner). FileLimit answers it.", example = crate::examples::set_file_limit)]
     SetFileLimit { bytes: Option<u64> },
     #[tool_op(ends = at_once, description = "Give up what you staged in repo: drop your own stage of each object no ref has reached yet, at most push_walk of them. forge lets go of an object at its next collection once no ref reaches it and nobody else staged it. It drops every upload of yours to repo still under way. Returns whether more of yours are left there: send it again while it answers true.", returns = bool, example = crate::examples::unstage)]
@@ -285,6 +265,9 @@ pub enum Op {
     #[tool_op(
         ends = at_once,
         description = "From a program only: drop the watch it kept from before, which is told until then. Send it once you are subscribed at the subscriptions role, where this forge announces each event. One that still tells watches alone has no such op, so a program that sends it is updated after forge."
+    )]
+    #[deprecated(
+        note = "only a program whose watch is kept from before the subscriptions role sends it"
     )]
     DropWatch,
     #[tool_op(ends = at_once, description = "Send change n into another branch, into (a full ref name, like refs/heads/main), which must exist: where it goes in moves, and what it brings, its number, reviews and conversation stay. Retarget moves every open change of one branch at once; ChangeRepoint gives a change another source. Refused while it waits in its merge line (MergeLeave takes it out). Its author, or whom the change's policy admits. Returns Change.", returns = OpReply, example = crate::examples::change_retarget)]
@@ -351,7 +334,6 @@ impl Op {
             | Op::DeleteBranch { repo, .. }
             | Op::Protect { repo, .. }
             | Op::Status { repo, .. }
-            | Op::SetTrain { repo, .. }
             | Op::Archive { repo, .. }
             | Op::Dispatch { repo, .. }
             | Op::MergeAsk { repo, .. }
@@ -361,16 +343,10 @@ impl Op {
             | Op::Retarget { repo, .. }
             | Op::Prune { repo, .. } => Some(repo),
             Op::Tool(tool) => Some(tool.repo()),
-            Op::Watch { .. }
-            | Op::DropWatch
+            Op::DropWatch
             | Op::AdoptOwners { .. }
-            | Op::Discuss
-            | Op::Unwatch { .. }
-            | Op::Migrate { .. }
             | Op::Unreached { .. }
             | Op::SetFileLimit { .. }
-            | Op::TellReviews { .. }
-            | Op::IndexRepos { .. }
             | Op::Transferred { .. }
             | Op::Unstage { .. }
             | Op::LetChecksGo { .. }
@@ -667,19 +643,12 @@ pub enum Query {
         oids: Vec<String>,
         first_entry_from: u64,
     },
-    #[ask(Reply::Collection { height: u64, collection: Option<Collection>, page: Option<ListPage> })]
-    #[tool_query(description = "Retired with the collection forge ran in its own blocks: collection and page are always null, and list, from and limit are not read. Unreached answers the collection a node forge is placed on runs.", example = crate::examples::collection)]
-    Collection {
-        list: Option<BlobId>,
-        from: u64,
-        limit: u64,
-    },
     #[ask(Reply::Lines { height: u64, page: PageResponse<(LineRead, Option<FileLines>)> })]
     #[tool_query(description = "Lines of files at commits, a batch of reads sorted and deduplicated, a page at a time. Each read names a repository, a commit or tree at, a file path and lines first..=last counted from 1, and answers the file's blob oid, whether it is text, its line count and those lines cut at its end, or null where the repository, commit or file is not there or the range does not count from 1 in order. A file over the founded blob_bytes answers Oversize and a binary one Binary, both with no lines. A page holds limit reads and at most blob_bytes of line bytes; resume the same reads with next.", example = crate::examples::lines)]
     Lines {
         reads: Vec<LineRead>,
         page: PageRequest,
-    },
+    } = 34,
     #[ask(Reply::StatusRequired { height: u64, page: PageResponse<(String, Principal)> })]
     #[tool_query(description = "The statuses this repository's merge lines require on the commit they land: each context and whose status it must be, a page at a time.", example = crate::examples::status_required)]
     StatusRequired { repo: String, page: PageRequest },
@@ -744,10 +713,10 @@ pub enum Query {
     #[tool_query(description = "Why change n last left a merge line without landing, the target it was asked into and the height it left at, kept until it is asked again or its source moves; null otherwise.", example = crate::examples::merge_left)]
     MergeLeft { repo: String, n: u64 },
     #[ask(Reply::RepoCount { height: u64, repos: u64 })]
-    #[tool_query(description = "How many repositories are not archived: how many Repos and RepoCards list over all their pages. Refused where the repositories made before forge counted them are not all indexed yet (IndexRepos).", example = crate::examples::repo_count)]
+    #[tool_query(description = "How many repositories are not archived: how many Repos and RepoCards list over all their pages. Refused where the repositories made before forge counted them are not all indexed yet (the walk an upgrade starts).", example = crate::examples::repo_count)]
     RepoCount,
     #[ask(Reply::OwnedRepos { height: u64, page: PageResponse<RepoCard> })]
-    #[tool_query(description = "One owner's repositories but the archived ones, by latest activity, each as RepoCards shows it. The owner is whom the ownership role records now: an account, a program (read as the account it acts as), a group or the validators' vote; a repository handed over is listed under its new owner, though its record's owner stays the account that created it. Refused where the repositories made before forge kept this list are not all indexed yet (IndexRepos). Limits run 1 to the founded page size.", example = crate::examples::owned_repos)]
+    #[tool_query(description = "One owner's repositories but the archived ones, by latest activity, each as RepoCards shows it. The owner is whom the ownership role records now: an account, a program (read as the account it acts as), a group or the validators' vote; a repository handed over is listed under its new owner, though its record's owner stays the account that created it. Refused where the repositories made before forge kept this list are not all indexed yet (the walk an upgrade starts). Limits run 1 to the founded page size.", example = crate::examples::owned_repos)]
     OwnedRepos {
         owner: ownership_contract::Party,
         page: PageRequest,
@@ -884,7 +853,6 @@ impl Query {
             | Query::Label { .. }
             | Query::Conversation { .. }
             | Query::Admits { .. }
-            | Query::Collection { .. }
             | Query::Reaches { .. }
             | Query::Unreached
             | Query::MergeLeft { .. }
@@ -951,7 +919,6 @@ impl Query {
             | Query::Label { .. }
             | Query::Conversation { .. }
             | Query::Admits { .. }
-            | Query::Collection { .. }
             | Query::Reaches { .. }
             | Query::Unreached
             | Query::MergeLeft { .. }
@@ -1119,15 +1086,10 @@ pub enum Reply {
         height: u64,
         entries: Vec<ObjectEntry>,
     },
-    Collection {
-        height: u64,
-        collection: Option<Collection>,
-        page: Option<ListPage>,
-    },
     Lines {
         height: u64,
         page: PageResponse<(LineRead, Option<FileLines>)>,
-    },
+    } = 31,
     StatusRequired {
         height: u64,
         page: PageResponse<(String, Principal)>,
@@ -1222,14 +1184,6 @@ pub enum Reply {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct ListPage {
-    pub listed: u64,
-    pub unkept: u64,
-    pub unkept_bytes: u64,
-    pub next: Option<u64>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub enum UnreachedStep {
     Open,
     Let {
@@ -1266,37 +1220,6 @@ pub struct HeldCommit {
     pub author: String,
     pub time: i64,
     pub summary: String,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct Collection {
-    pub generation: u64,
-    pub phase: CollectPhase,
-    pub kept: u64,
-    pub released: u64,
-    pub released_bytes: u64,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub enum CollectPhase {
-    Roots {
-        table: RootTable,
-        after: Option<Vec<u8>>,
-    },
-    Walking,
-    WalkingStaged,
-    Marked,
-    Clearing,
-    Finished,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub enum RootTable {
-    Refs,
-    Changes,
-    Reviews,
-    Statuses,
-    Staged,
 }
 
 /// One object a fetch asked for, as Forge stores it.
@@ -1687,12 +1610,6 @@ pub struct CommitStatus {
     pub state: CheckState,
     pub url: Option<String>,
     pub height: u64,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct Train {
-    pub length: u64,
-    pub tip: Vec<String>,
 }
 
 /// A change waiting in a merge line: its number, the source head it was asked at, who asked.

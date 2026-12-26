@@ -1,22 +1,17 @@
-//! Every conversation bound to each place (`IndexChannels` fills older ones) for `ChannelTallies`,
-//! and the open ones apart, left as each closes (`FillOpenPlaces` fills older ones), for `BoundHere`;
-//! `ThreadPlaces` and `OpenedAt` name the channel each was opened bound to. A branch counts only what
-//! it spent.
-use ::program::{Ctx, Error, ExecCtx, QueryCtx, Range, corrupt};
-pub(crate) use harness_contract::{BoundConversation, InChannel, ThreadPlace};
+//! Every conversation bound to each place, and the open ones apart, left as each closes, for
+//! `BoundHere`; `ThreadPlaces` and `OpenedAt` name the channel each was opened bound to.
+use ::program::{Error, ExecCtx, QueryCtx, corrupt};
+pub(crate) use harness_contract::{BoundConversation, ThreadPlace};
 
-use scheduler_contract::Schedule as _;
-use store::{Item, KeyCodec as _, Map, PageRequest, PageResponse, PageRows, Set};
+use store::{Item, KeyCodec as _, PageRequest, PageResponse, PageRows, Set};
 
-use crate::state::{ALSO, FRAMES, INHERITED_THROUGH, MODEL_KEPT, TALLIES, THREADS};
+use crate::state::{ALSO, MODEL_KEPT, THREADS};
 
-use crate::{Asking, Frame, Place, Tally, ThreadRow, Usage};
+use crate::{Asking, Place, ThreadRow};
 
 pub(crate) const BY_CHANNEL: Set<(String, u64)> = Set::new("by-channel/");
 pub(crate) const INDEXED: Item<Vec<u8>> = Item::new("by-channel-indexed");
 pub(crate) const INDEX_DONE: Item<bool> = Item::new("by-channel-done");
-pub(crate) const INHERITED: Map<u64, Tally> = Map::new("inherited-tally/");
-pub(crate) const INHERITING: Item<Option<(u64, u64, Tally)>> = Item::new("inherited-tally-at");
 pub(crate) const OPEN_AT: Set<(String, u64)> = Set::new("open-at/");
 pub(crate) const OPEN_ROOMS: Set<(u64, String)> = Set::new("open-room/");
 pub(crate) const OPEN_FILLED: Item<Vec<u8>> = Item::new("open-at-filled");
@@ -193,15 +188,6 @@ pub(crate) fn reopened(ctx: &ExecCtx, row: &ThreadRow) -> Result<(), Error> {
     Ok(())
 }
 
-pub(crate) async fn fill_open(ctx: &Ctx, limit: u64) -> Result<(), Error> {
-    if fill_open_page(ctx, limit)? {
-        let env = ctx.env();
-        let next = crate::Op::FillOpenPlaces { limit };
-        ctx.schedule(env.height + 1, &env.program, &next).await?;
-    }
-    Ok(())
-}
-
 pub(crate) fn fill_open_page(ctx: &ExecCtx, limit: u64) -> Result<bool, Error> {
     if limit == 0 {
         return Err(::program::invalid(
@@ -236,82 +222,6 @@ pub(crate) fn opened_bound(row: &ThreadRow) -> Option<Place> {
     })
 }
 
-pub(crate) fn inherited(ctx: &ExecCtx, conversation: u64, frames: &[Frame]) {
-    let mut tally = Tally::default();
-    for frame in frames {
-        tally.count(&frame.body);
-    }
-    INHERITED.put(ctx, &conversation, &tally);
-}
-
-pub(crate) fn spent(ctx: &QueryCtx, conversation: u64) -> Result<Option<Tally>, Error> {
-    let Some(tally) = TALLIES.get(ctx, &conversation)? else {
-        return Ok(None);
-    };
-    let cut = INHERITED_THROUGH.get(ctx, &conversation)?.unwrap_or(0);
-    if cut == 0 {
-        return Ok(Some(tally));
-    }
-    let inherited = INHERITED.get(ctx, &conversation)?;
-    Ok(inherited.map(|inherited| own(&tally, &inherited)))
-}
-
-fn own(tally: &Tally, inherited: &Tally) -> Tally {
-    let used = &tally.usage;
-    let copied = &inherited.usage;
-    Tally {
-        usage: Usage {
-            input: used.input.saturating_sub(copied.input),
-            output: used.output.saturating_sub(copied.output),
-            cache_read: used.cache_read.saturating_sub(copied.cache_read),
-            cache_write: used.cache_write.saturating_sub(copied.cache_write),
-        },
-        summaries: tally.summaries.saturating_sub(inherited.summaries),
-    }
-}
-
-pub(crate) fn tallies(
-    ctx: &QueryCtx,
-    channels: Vec<String>,
-    page: &PageRequest,
-) -> Result<PageResponse<InChannel>, Error> {
-    let mut prefixes: Vec<Vec<u8>> = channels
-        .iter()
-        .map(|channel| BY_CHANNEL.key(channel))
-        .collect();
-    prefixes.sort();
-    prefixes.dedup();
-    let listing = page.listing(ctx, PageRequest::scope_of(&prefixes))?;
-    let mut found = Vec::new();
-    for prefix in &prefixes {
-        let enough = found.len() as u64 > listing.limit();
-        if enough {
-            break;
-        }
-        for key in BY_CHANNEL.scan(ctx, listing.scan_ahead(prefix))? {
-            found.push((BY_CHANNEL.key(&key), key));
-        }
-    }
-    let page = listing.reply(found);
-    let mut items = Vec::new();
-    for (channel, conversation) in page.items {
-        let Some(row) = THREADS.get(ctx, &conversation)? else {
-            continue;
-        };
-        items.push(InChannel {
-            channel,
-            conversation,
-            agent: row.agent,
-            tally: spent(ctx, conversation)?,
-        });
-    }
-    Ok(PageResponse {
-        height: page.height,
-        items,
-        next: page.next,
-    })
-}
-
 pub(crate) fn places(
     ctx: &QueryCtx,
     conversations: Vec<u64>,
@@ -336,27 +246,11 @@ pub(crate) fn places(
     })
 }
 
-pub(crate) async fn index(ctx: &Ctx, limit: u64) -> Result<(), Error> {
-    if index_page(ctx, limit)? {
-        let env = ctx.env();
-        ctx.schedule(
-            env.height + 1,
-            &env.program,
-            &crate::Op::IndexChannels { limit },
-        )
-        .await?;
-    }
-    Ok(())
-}
-
 pub(crate) fn index_page(ctx: &ExecCtx, limit: u64) -> Result<bool, Error> {
     if limit == 0 {
         return Err(::program::invalid(
             "indexing conversations by channel needs a nonzero page limit",
         ));
-    }
-    if let Some((conversation, from, tally)) = INHERITING.get(ctx)?.flatten() {
-        return splitting(ctx, conversation, from, tally, limit);
     }
     if INDEX_DONE.get(ctx)?.unwrap_or(false) {
         return Ok(false);
@@ -369,15 +263,6 @@ pub(crate) fn index_page(ctx: &ExecCtx, limit: u64) -> Result<bool, Error> {
         for (_, place) in ALSO.scan(ctx, ALSO.prefix_of(&id))? {
             BY_CHANNEL.insert(ctx, &(place.room(), id));
         }
-        let unsplit = match INHERITED_THROUGH.get(ctx, &id)?.unwrap_or(0) {
-            0 => false,
-            _ => !INHERITED.has(ctx, &id),
-        };
-        if unsplit {
-            INHERITING.put(ctx, &Some((id, 0, Tally::default())));
-            INDEXED.put(ctx, &THREADS.key(&id));
-            return Ok(true);
-        }
     }
     match batch.next {
         Some(next) => {
@@ -389,29 +274,4 @@ pub(crate) fn index_page(ctx: &ExecCtx, limit: u64) -> Result<bool, Error> {
             Ok(false)
         }
     }
-}
-
-fn splitting(
-    ctx: &ExecCtx,
-    conversation: u64,
-    from: u64,
-    mut tally: Tally,
-    limit: u64,
-) -> Result<bool, Error> {
-    let cut = INHERITED_THROUGH.get(ctx, &conversation)?.unwrap_or(0);
-    let upto = from.saturating_add(limit).min(cut.saturating_add(1));
-    let frames = Range::new(
-        FRAMES.key(&(conversation, from)),
-        Some(FRAMES.key(&(conversation, upto))),
-    );
-    for (_, frame) in FRAMES.scan(ctx, frames)? {
-        tally.count(&frame.body);
-    }
-    if upto > cut {
-        INHERITED.put(ctx, &conversation, &tally);
-        INHERITING.put(ctx, &None);
-    } else {
-        INHERITING.put(ctx, &Some((conversation, upto, tally)));
-    }
-    Ok(true)
 }

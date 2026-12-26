@@ -1,6 +1,6 @@
 //! Every table the workspace keeps: folders, entries and each level's order (LEVELS holds what
-//! earlier builds kept of it, read by levels.rs until its walk has moved it), folders by name, each
-//! filed entry's arrival, what programs register (by address, Ungrouped, per member, which register
+//! earlier builds kept of it, read by levels.rs until its walk has moved it), folders by name,
+//! what programs register (by address, Ungrouped, per member, which register
 //! every resource), each kept folder's owner, whom what ended in one is kept for, and keep hooks.
 use ::program::schema::{Table, joined};
 use ::program::{AccountNumber, Range};
@@ -13,9 +13,6 @@ pub const NEXT: Item<FolderId> = Item::new("next");
 pub const FOLDERS: Map<FolderId, Folder> = Map::new("f/");
 pub const ENTRIES: Map<(String, String), Entry> = Map::new("e/");
 pub const NAMED: Set<(Option<FolderId>, String, FolderId)> = Set::new("n/");
-pub const LAST_ARRIVAL: Item<u64> = Item::new("arrived");
-pub const ARRIVED: Map<u64, String> = Map::new("a/");
-pub const ARRIVAL: Map<(String, String), u64> = Map::new("r/");
 pub const ORDER: Set<(Holder, Vec<u8>, Child)> = Set::new("o/");
 pub const LEVELS: Set<(Holder, u8, Vec<u8>, Child)> = Set::new("l/");
 pub const REGISTERED: Map<(String, String), Registered> = Map::new("g/");
@@ -36,9 +33,6 @@ const OWN: &[Table] = &[
     FOLDERS.table(),
     ENTRIES.table(),
     NAMED.table(),
-    LAST_ARRIVAL.table(),
-    ARRIVED.table(),
-    ARRIVAL.table(),
     ORDER.table(),
     LEVELS.table(),
     REGISTERED.table(),

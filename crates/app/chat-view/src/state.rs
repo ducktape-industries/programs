@@ -167,7 +167,7 @@ pub struct Room {
     #[serde(default)]
     pub(crate) thread_landing_untaken: Option<u64>,
     #[serde(skip)]
-    pub(crate) notes: u64,
+    pub(crate) accessories: u64,
     #[serde(skip)]
     pub(crate) linked: bool,
     #[serde(skip)]

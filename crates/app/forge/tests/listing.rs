@@ -90,16 +90,22 @@ fn owned(sandbox: &MemorySandbox, owner: &Party) -> Vec<String> {
 }
 
 fn card(sandbox: &MemorySandbox, repo: &str) -> RepoCard {
-    let asked = Query::RepoCards {
-        page: PageRequest::first(128),
+    let mut page = PageRequest::first(128);
+    let card = loop {
+        let asked = Query::RepoCards { page };
+        let Reply::RepoCards { page: listed, .. } =
+            sandbox.chain.query(forge::PROGRAM, &asked).unwrap()
+        else {
+            panic!("RepoCards answers cards")
+        };
+        if let Some(card) = listed.items.into_iter().find(|card| card.name == repo) {
+            break card;
+        }
+        page = PageRequest {
+            after: Some(listed.next.expect("a listed repository")),
+            limit: Some(128),
+        };
     };
-    let Reply::RepoCards { page, .. } = sandbox.chain.query(forge::PROGRAM, &asked).unwrap() else {
-        panic!("RepoCards answers cards")
-    };
-    let mut cards = page.items.into_iter();
-    let card = cards
-        .find(|card| card.name == repo)
-        .expect("a listed repository");
     let alone = Query::RepoCard { repo: repo.into() };
     let alone: Reply = sandbox.chain.query(forge::PROGRAM, &alone).unwrap();
     assert_eq!(alone, Reply::RepoCard(card.clone()));
@@ -122,9 +128,25 @@ fn before_the_index(sandbox: &MemorySandbox) {
     host.state.retain(|key, _| kept(key));
 }
 
-fn index(sandbox: &MemorySandbox, limit: u64) -> bool {
-    let answer = signed_op(sandbox, STRANGER, 20, &Op::IndexRepos { limit }).unwrap();
-    abi::decode(&answer).unwrap()
+fn upgraded(sandbox: &MemorySandbox) {
+    let is_walk = |key: &[u8]| key.starts_with(b"moves/");
+    let mut host = sandbox.forge.borrow_mut();
+    host.state.retain(|key, _| !is_walk(key));
+}
+
+fn walk(sandbox: &MemorySandbox) {
+    signed_op(sandbox, STRANGER, 20, &Op::CarryOn).unwrap();
+}
+
+fn index(sandbox: &MemorySandbox) {
+    for _ in 0..12 {
+        walk(sandbox);
+    }
+}
+
+fn indexed(sandbox: &MemorySandbox, repo: &str) -> bool {
+    let row = REPO_INDEX.key(&repo.to_owned());
+    sandbox.forge.borrow().state.contains_key(&row)
 }
 
 #[test]
@@ -320,8 +342,12 @@ fn repositories_from_before_the_index_are_each_indexed_once() {
     hand(&sandbox, WRITER, "three", ADA);
     make(&sandbox, OWNER, 5, "old");
     archive(&sandbox, OWNER, 6, "old", true);
+    for n in 0..126 {
+        make(&sandbox, STRANGER, 6, &format!("p-{n}"));
+    }
     let kept = card(&sandbox, "one");
     before_the_index(&sandbox);
+    upgraded(&sandbox);
     let every = Query::OwnedRepos {
         owner: ADA,
         page: PageRequest::first(128),
@@ -331,14 +357,17 @@ fn repositories_from_before_the_index_are_each_indexed_once() {
         assert_eq!(refused.code, code::WRONG_STATE, "{asked:?}");
     }
     assert_eq!(card(&sandbox, "one"), kept);
-    assert!(!index(&sandbox, 1));
-    archive(&sandbox, OWNER, 21, "two", true);
-    archive(&sandbox, OWNER, 22, "two", false);
-    make(&sandbox, OWNER, 23, "new");
+    while !indexed(&sandbox, "one") {
+        walk(&sandbox);
+    }
+    assert!(!indexed(&sandbox, "two"), "a page is 128 of them");
+    let in_the_walks_block = 20;
+    archive(&sandbox, OWNER, in_the_walks_block, "two", true);
+    archive(&sandbox, OWNER, in_the_walks_block, "two", false);
+    make(&sandbox, OWNER, in_the_walks_block, "new");
     assert!(ask(&sandbox, &Query::RepoCount).is_err());
-    while !index(&sandbox, 1) {}
-    assert!(index(&sandbox, 1));
-    assert_eq!(count(&sandbox), 4);
+    index(&sandbox);
+    assert_eq!(count(&sandbox), 126 + 4);
     assert_eq!(owned(&sandbox, &ADA), ["new", "two", "three", "one"]);
     assert_eq!(owned(&sandbox, &BO), [""; 0]);
     assert_eq!(card(&sandbox, "one"), kept);
@@ -359,16 +388,14 @@ fn a_walk_already_done_starts_over_when_ownership_begins_telling_forge() {
     make(&sandbox, OWNER, 1, "one");
     make(&sandbox, OWNER, 2, "two");
     hand(&sandbox, OWNER, "one", BO);
-    assert!(!index(&sandbox, 1));
-    assert!(ask(&sandbox, &Query::RepoCount).is_err());
-    while !index(&sandbox, 1) {}
+    upgraded(&sandbox);
+    index(&sandbox);
     assert_eq!(owned(&sandbox, &BO), ["one"]);
     assert_eq!(owned(&sandbox, &ADA), ["two"]);
     assert_eq!(count(&sandbox), 2);
     hand(&sandbox, WRITER, "one", ADA);
     assert_eq!(owned(&sandbox, &BO), [""; 0]);
     assert_eq!(owned(&sandbox, &ADA), ["two", "one"]);
-    assert!(index(&sandbox, 1));
 }
 
 fn leb(mut left: usize) -> Vec<u8> {
@@ -423,11 +450,11 @@ fn a_repository_handed_over_between_the_upgrade_and_the_walk_is_its_new_owners()
     signed_op(&sandbox, OWNER, 2, &written).unwrap();
     make(&sandbox, OWNER, 3, "made");
     for repo in ["written", "made"] {
-        let row = REPO_INDEX.key(&repo.to_owned());
-        assert!(sandbox.forge.borrow().state.contains_key(&row), "{repo}");
+        assert!(indexed(&sandbox, repo), "{repo}");
         hand(&sandbox, OWNER, repo, BO);
     }
-    while !index(&sandbox, 1) {}
+    upgraded(&sandbox);
+    index(&sandbox);
     assert_eq!(owned(&sandbox, &ADA), [""; 0]);
     assert_eq!(owned(&sandbox, &BO), ["made", "written"]);
     assert_eq!(count(&sandbox), 2);

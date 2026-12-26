@@ -1,7 +1,7 @@
 //! A working value of each ownership op and query, as `#[tool_op]` and `#[tool_query]` name
 //! them: what an agent edits rather than build one from the schema.
 
-use crate::{Adopted, Op, PageRequest, Party, Query, Reach, Rows, Rule, Scope, Writers};
+use crate::{Adopted, Op, PageRequest, Party, Query, Reach, Rule, Scope, Writers};
 
 const GROUP: u64 = 1;
 
@@ -113,16 +113,6 @@ pub(crate) fn moved() -> Op {
     Op::Moved {
         from_key: key(),
         to_key: b"guarded//home/ada/old-notes\0\0".to_vec(),
-    }
-}
-
-pub(crate) fn migrate() -> Op {
-    Op::Migrate {
-        height: 300_000,
-        rows: Rows::Records {
-            first: Some((files(), key())),
-            last: None,
-        },
     }
 }
 
@@ -286,10 +276,6 @@ pub(crate) fn open() -> Query {
 
 pub(crate) fn only_me() -> Query {
     Query::OnlyMe { owner: me() }
-}
-
-pub(crate) fn index() -> Op {
-    Op::Index { limit: 500 }
 }
 
 pub(crate) fn revision() -> Query {

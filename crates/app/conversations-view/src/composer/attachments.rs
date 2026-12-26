@@ -39,7 +39,6 @@ pub struct Waiting {
     pub message_id: Option<String>,
     pub files: Vec<Attaching>,
     pub row: String,
-    #[serde(default)]
     pub stage: crate::delivery::Stage,
     #[serde(default)]
     pub owner: view::methods::Session,

@@ -65,8 +65,8 @@ The files are the agent's to remove, as everything in its folder is.
 5. The agent calls the node: with `RouteTo`, `delivery` whole and the node's key, sent as it sends any
    op, whose answer holds what the command printed; or, for what it does often and for a screenshot,
    with a tool file whose step names workspace, which harness's guide shows under "### Calling a
-   workspace". harness makes either call for it; `Route`, or a stream asked for by an op of the
-   agent's own, is refused.
+   workspace". harness makes either call for it; a stream asked for by an op of the agent's own
+   is refused.
 
 ## How far an agent reaches
 
@@ -100,9 +100,7 @@ node stops it.
 
 | op | who |
 |---|---|
-| `Route { want, call, delivery, wait }` | the program the sending agent's script calls. Makes one call; answered as the call ends |
-| `RouteCarrying { want, call, delivery, wait, carry }` | the same, for a call whose command may send ops and ask queries as the agent while it runs; `carry` is the prefix the caller hears each under |
-| `RouteTo { node, want, call, delivery, wait, carry }` | the same, either way, and for one node where it names one; the one an agent sends itself, answered whole, which harness then makes for it |
+| `RouteTo { node, want, call, delivery, wait, carry }` | the program the sending agent's script calls. Makes one call, for one node where it names one; answered as the call ends. An agent sends it itself, answered whole, and harness then makes it for the agent. `carry`, for a call whose command may send ops and ask queries as the agent while it runs, is the prefix the caller hears each under |
 | `RouteAsking { node, want, call, delivery, wait, carry, reads }` | the same, for a call whose command's queries take no block: `reads` is the query prefix the caller answers each under |
 | `Rejoin { delivery }` | the program that made the open call `delivery` names. It waits on the call from this run on; the run that waited before is answered that it was rejoined |
 | `Withdraw { delivery }` | the program that made the open call `delivery` names. The call ends for it at once, and its node stops the command |
@@ -115,7 +113,6 @@ node stops it.
 | `Lost { node, limit }` | halo's scheduled run, or anyone once the node holds the placement no more. Ends the calls that node had |
 | `Unroutable { after, limit }` | anyone, and as `Lost` goes on to. Refuses the queued calls no slot takes any more |
 | `Reach { node, agent, reach }`, `ChangeReach { node, agent, open, close, connect, disconnect }` | the account that owns the node |
-| `Migrate { limit }` | anyone: gives the reaches kept before workspace kept who set them to the nodes' present owners; an upgrade walks them by itself (`src/upgrade.rs`) |
 | `CarryOn` | anyone: the next page of what an upgrade began (`crates/sdk/moves`); nobody has to send it |
 
 `Pending`, `Request`, `Reach` and `Reaches` are answered for anyone.
@@ -145,7 +142,7 @@ of these:
   asleep or dead;
 - halo says its node stopped running workspace: the call is refused `queue_node_lost`;
 - its node's owner takes back a reach it runs with;
-- it is still queued and no node's slot takes it any more: it is refused as `Route` would refuse it.
+- it is still queued and no node's slot takes it any more: it is refused as `RouteTo` would refuse it.
 
 A caller that wants a deadline names one in `wait`, in blocks; what the node sends starts it again. A
 command whose call ended before it did leaves a row that asks its node to stop it, which the node takes

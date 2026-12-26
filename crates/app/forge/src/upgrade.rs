@@ -8,13 +8,14 @@ use crate::change_lists::note_page;
 use crate::collect::link_page;
 use crate::listing::{has_hand_overs_told, index_repos};
 use crate::state::{
-    CHANGES_BY_AUTHOR, CHANGES_BY_STATE, CHANGES_LISTED, LINKS, MERGE_STAGED, REPO_COUNT,
-    REPO_INDEX, REPOS_BY_OWNER, REPOS_INDEXED, REVIEWS_ASKED,
+    CHANGES_BY_AUTHOR, CHANGES_BY_STATE, CHANGES_LISTED, IndexWalk, LINKS, MERGE_STAGED,
+    REPO_COUNT, REPO_INDEX, REPOS_BY_OWNER, REPOS_INDEXED, REVIEWS_ASKED,
 };
 use crate::told::tell_reviews_page;
 
 pub(crate) const ASKS: &[&str] = &[notifications_contract::ROLE];
 
+const OLD_COLLECTION: [&str; 3] = ["collection", "collect-again", "collect-swept"];
 const REPOSITORIES_LISTED: &str = "repositories listed";
 
 pub(crate) const MOVES: &[Move] = &[
@@ -28,16 +29,23 @@ pub(crate) const MOVES: &[Move] = &[
     Move::new(REPOSITORIES_LISTED, |ctx, _| {
         Ok(moves::more(!index_repos(ctx, 128)?))
     })
-    .whole_at(REPOS_INDEXED.table())
+    .whole_at(REPOS_INDEXED.table(), |ctx| {
+        REPOS_INDEXED.put(ctx, &IndexWalk::Done)
+    })
     .refilling(&[
         REPOS_BY_OWNER.table(),
         REPO_INDEX.table(),
         REPO_COUNT.table(),
     ]),
+    Move::new(
+        "the collection forge ran in its blocks let go",
+        |ctx, after| Ok(moves::clear(ctx, &OLD_COLLECTION, after, 200)),
+    )
+    .out_of(&OLD_COLLECTION),
     Move::new("changes by state and author", |ctx, _| {
         Ok(moves::more(!note_page(ctx, 100)?))
     })
-    .whole_at(CHANGES_LISTED.table())
+    .whole_at(CHANGES_LISTED.table(), |ctx| CHANGES_LISTED.begun(ctx))
     .refilling(&[
         CHANGES_BY_STATE.table(),
         CHANGES_BY_AUTHOR.table(),

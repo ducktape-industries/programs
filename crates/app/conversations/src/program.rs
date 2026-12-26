@@ -9,8 +9,8 @@ use crate::listen::{
 };
 use crate::ops::{delete, edit, edit_over, post, react};
 use crate::queries::{
-    around, attention, by_id, quotes, reactors, replies_between, replies_from, roots,
-    roots_between, seen_by, tagged, text_search, thread,
+    around, by_id, quotes, reactors, replies_between, replies_from, roots, roots_between, seen_by,
+    tagged, text_search, thread,
 };
 use crate::reader::Reader;
 use crate::{Address, Op, Query, Reply, Resource};
@@ -83,8 +83,6 @@ impl Program for Conversations {
 
     fn init(ctx: &ExecCtx, _params: &[u8]) -> Result<(), Error> {
         moves::founded(ctx, crate::upgrade::MOVES);
-        crate::writers::NOTED.begun(ctx);
-        crate::repliers::NOTED.begun(ctx);
         Ok(())
     }
 
@@ -93,6 +91,7 @@ impl Program for Conversations {
         crate::upgrade::carry_on(ctx)
     }
 
+    #[allow(deprecated)]
     fn execute(ctx: &ExecCtx, mut op: Op) -> Result<(), Error> {
         let sender = ctx.sender()?;
         if let ::program::Principal::Account(number) = &sender
@@ -218,12 +217,6 @@ impl Program for Conversations {
             Op::Break { resource, thread } => {
                 crate::leases::break_place(ctx, &sender, &key(&resource)?, thread)
             }
-            Op::WatchPlaces { deliver } => {
-                crate::watchers::watch(ctx, &crate::state::PLACE_WATCHERS, deliver)
-            }
-            Op::WatchPosts { deliver } => {
-                crate::watchers::watch(ctx, &crate::state::POST_WATCHERS, deliver)
-            }
             Op::DropWatches => crate::watchers::drop_kept(ctx),
             Op::PublishKeyPackages {
                 program,
@@ -246,9 +239,6 @@ impl Program for Conversations {
                 commit,
                 welcome,
             } => crate::sealed::commit(ctx, &sender, &key(&resource)?, commit, welcome),
-            Op::Enter { .. } | Op::OpenDoor { .. } => Err(crate::sealed::no_door()),
-            Op::SealDevices { .. } => Err(crate::legacy::moved("FoundDeviceGroup")),
-            Op::CommitDevices { .. } => Err(crate::legacy::moved("CommitDeviceGroup")),
             Op::Archive {
                 resource,
                 epoch,
@@ -325,7 +315,6 @@ impl Program for Conversations {
             Op::AnswerAsks { program, account } => {
                 crate::across::answer_asks(ctx, &program, account)
             }
-            Op::AccountKey { .. } => Err(crate::legacy::moved("SetAccountMlsKey")),
             Op::PublishAccountKeyPackages {
                 program,
                 key_packages,
@@ -368,7 +357,6 @@ impl Program for Conversations {
                 Some(generation_id),
             ),
             Op::Rejoin { resource } => crate::sealed::rejoin(ctx, &key(&resource)?),
-            Op::Sweep { .. } => crate::sealed::sweep(ctx),
             Op::PrepareLive { resource } => crate::live::prepare(ctx, &key(&resource)?),
             Op::Register { hooks } => crate::opened::register(ctx, hooks),
             Op::RegisterHearing { hearing } => crate::hearing::register(ctx, hearing),
@@ -397,12 +385,7 @@ impl Program for Conversations {
                 crate::opened::from_its_program(ctx, &resource)?;
                 crate::ops::relay(ctx, &author, key(&resource)?, write)
             }
-            Op::Migrate { .. } => crate::names::migrate(),
-            Op::FillDiscussions { .. } => crate::discussion::walked(),
-            Op::RetireTurns { limit } => crate::retired::retire_turns(ctx, limit),
-            Op::IndexSeats { limit } => crate::seats::index(ctx, limit),
             Op::CarryOn => crate::upgrade::carry_on(ctx),
-            Op::IndexThreadLinks { limit } => crate::thread_links::index(ctx, limit),
             Op::Transcribed { message_id, .. } => crate::voices::transcribed(ctx, &message_id),
             Op::WriteDown { resource, seq } => {
                 let place = crate::state::place_of(ctx, &key(&resource)?, seq)?;
@@ -483,13 +466,6 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
                 None => Vec::new(),
             };
             (Reply::Refused(refused), vec![])
-        }
-        Query::ThreadAttention { resource, author } => {
-            let root_key = key(&resource)?;
-            reader.room(ctx, &root_key)?;
-            let row =
-                crate::carried::read(ctx, &root_key, |ctx| attention(ctx, &root_key, author))?;
-            (Reply::Attention(row), vec![])
         }
         Query::Roots { at, viewer, page } => {
             let (root_key, anchor) = place(&at)?;
@@ -702,14 +678,6 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
             reader.room(ctx, &root_key)?;
             (
                 Reply::Repliers(crate::repliers::of(ctx, reader, &root_key, roots)?),
-                vec![],
-            )
-        }
-        Query::InTimeline { resource, seqs } => {
-            let (root_key, _) = place(&crate::Address::of(resource))?;
-            reader.room(ctx, &root_key)?;
-            (
-                Reply::InTimeline(crate::queries::in_timeline(ctx, &root_key, &seqs)),
                 vec![],
             )
         }
@@ -1107,7 +1075,6 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
                 vec![],
             )
         }
-        Query::Door { .. } => (Reply::Welcome(None), vec![]),
         Query::OldSeats {
             program,
             after,
@@ -1302,7 +1269,6 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
             Reply::NewReports(crate::reports::new_reports(ctx, reader)?),
             vec![],
         ),
-        Query::Swept => (Reply::Swept { swept: 0, head: 0 }, vec![]),
         Query::Reread { read, held } => {
             let now = answer_named_as_now(ctx, reader, read.into())?;
             return Ok(crate::reread::against(now, &held));

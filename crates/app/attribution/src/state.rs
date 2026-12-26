@@ -22,9 +22,6 @@ pub enum Walk {
 pub const OBJECTS: Map<ObjectKey, Relations> = Map::new("object/");
 pub const ADDED: Map<ObjectKey, Vec<(AccountNumber, Reason, u64)>> = Map::new("added/");
 pub const OF: Set<(ProgramId, String, String, u64)> = Set::new("of/");
-pub const TO: Set<(AccountNumber, u64)> = Set::new("to/");
-pub const LIVE: Set<(AccountNumber, u64)> = Set::new("live/");
-pub const LIVE_WALK: Item<Walk> = Item::new("live-walk");
 pub const REGISTERED: Map<ProgramId, Vec<u8>> = Map::new("registered/");
 pub const WORDS: Map<ProgramId, Worder> = Map::new("words/");
 pub type Worder = (ProgramId, WordsAsk, Later<bool>);
