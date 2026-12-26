@@ -232,6 +232,12 @@ summary = "a board to draw and lay things out on"
 needs = ["ducktape-industries/files"]
 
 [[programs]]
+id = "ducktape-industries/spotlight"
+view = "spotlight_view"
+title = "Spotlight"
+summary = "how the app's search window orders what it finds, for whoever picks it in Settings"
+
+[[programs]]
 id = "ducktape-industries/pages"
 title = "Pages"
 summary = "pages of blocks, edited together"

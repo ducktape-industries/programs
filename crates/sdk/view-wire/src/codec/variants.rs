@@ -124,5 +124,6 @@ by_variant! {
         Video { id, style, file, object_fit, paused, on_state },
         Embed { id, link, style, given: Bytes, on_ask, on_stopped, flows, retired_lend, fits, shares_layer, body },
         Sound { id, file, paused, on_state },
+        SpotlightRow { id, row },
     ],
 }

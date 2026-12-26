@@ -154,6 +154,7 @@ slot.trails None SlotTrails -> ()
 slot.unread None () -> SlotUnread
 slot.windows None () -> SlotWindows
 sound.play None SaveFile -> ()
+spotlight.found None () -> SpotlightFound
 store.changes None () -> String
 store.get None String -> Option<Vec<u8>>
 store.list None String -> Vec<String>
@@ -216,7 +217,7 @@ Bulked__InDoubt = Struct { fields: NamedFields([("frame", "[u8; 32]"), ("until",
 Bulked__Refused = Struct { fields: NamedFields([("frame", "[u8; 32]"), ("until", "u64"), ("step", "u32"), ("refusal", "Error")]) }
 Call = Struct { fields: NamedFields([("target", "String"), ("body", "Vec<u8>")]) }
 CameraDevice = Struct { fields: NamedFields([("id", "String"), ("name", "String"), ("default", "bool"), ("facing", "Facing")]) }
-Capability = Enum { tag_width: 1, variants: [(0, "Chain", "Capability__Chain"), (1, "Program", "Capability__Program"), (2, "Op", "Capability__Op"), (3, "Invite", "Capability__Invite"), (4, "Link", "Capability__Link"), (5, "Blob", "Capability__Blob"), (6, "Host", "Capability__Host"), (7, "Clock", "Capability__Clock"), (8, "Clipboard", "Capability__Clipboard"), (9, "Notify", "Capability__Notify"), (10, "Store", "Capability__Store"), (11, "Web", "Capability__Web"), (12, "Live", "Capability__Live"), (13, "Camera", "Capability__Camera"), (14, "Microphone", "Capability__Microphone"), (15, "File", "Capability__File"), (16, "Artifact", "Capability__Artifact"), (18, "Key", "Capability__Key"), (19, "Voice", "Capability__Voice"), (20, "Sound", "Capability__Sound"), (21, "Perf", "Capability__Perf"), (22, "Screen", "Capability__Screen"), (23, "Browse", "Capability__Browse"), (24, "Recipient", "Capability__Recipient"), (25, "Session", "Capability__Session"), (26, "Lane", "Capability__Lane"), (27, "Code", "Capability__Code"), (28, "Slot", "Capability__Slot"), (29, "Text", "Capability__Text"), (30, "Recording", "Capability__Recording")] }
+Capability = Enum { tag_width: 1, variants: [(0, "Chain", "Capability__Chain"), (1, "Program", "Capability__Program"), (2, "Op", "Capability__Op"), (3, "Invite", "Capability__Invite"), (4, "Link", "Capability__Link"), (5, "Blob", "Capability__Blob"), (6, "Host", "Capability__Host"), (7, "Clock", "Capability__Clock"), (8, "Clipboard", "Capability__Clipboard"), (9, "Notify", "Capability__Notify"), (10, "Store", "Capability__Store"), (11, "Web", "Capability__Web"), (12, "Live", "Capability__Live"), (13, "Camera", "Capability__Camera"), (14, "Microphone", "Capability__Microphone"), (15, "File", "Capability__File"), (16, "Artifact", "Capability__Artifact"), (18, "Key", "Capability__Key"), (19, "Voice", "Capability__Voice"), (20, "Sound", "Capability__Sound"), (21, "Perf", "Capability__Perf"), (22, "Screen", "Capability__Screen"), (23, "Browse", "Capability__Browse"), (24, "Recipient", "Capability__Recipient"), (25, "Session", "Capability__Session"), (26, "Lane", "Capability__Lane"), (27, "Code", "Capability__Code"), (28, "Slot", "Capability__Slot"), (29, "Text", "Capability__Text"), (30, "Recording", "Capability__Recording"), (31, "Spotlight", "Capability__Spotlight")] }
 Capability__Artifact = Struct { fields: Empty }
 Capability__Blob = Struct { fields: Empty }
 Capability__Browse = Struct { fields: Empty }
@@ -243,6 +244,7 @@ Capability__Screen = Struct { fields: Empty }
 Capability__Session = Struct { fields: Empty }
 Capability__Slot = Struct { fields: Empty }
 Capability__Sound = Struct { fields: Empty }
+Capability__Spotlight = Struct { fields: Empty }
 Capability__Store = Struct { fields: Empty }
 Capability__Text = Struct { fields: Empty }
 Capability__Voice = Struct { fields: Empty }
@@ -541,6 +543,10 @@ SlowBlocksAsk = Struct { fields: NamedFields([("since", "u64"), ("before", "Opti
 SlowBlocksPage = Struct { fields: NamedFields([("observed_at_ms", "u64"), ("node_started_at_ms", "u64"), ("node_started_at_height", "u64"), ("tip_height", "u64"), ("block_time_ms", "u64"), ("oldest_remembered", "Option<u64>"), ("blocks", "Vec<SlowBlock>"), ("next_before", "Option<u64>")]) }
 SlowestCommitStep = Struct { fields: NamedFields([("step", "String"), ("program", "Option<String>"), ("ms", "u64")]) }
 SlowestTransaction = Struct { fields: NamedFields([("ms", "u64"), ("program", "String"), ("position", "u32"), ("tx", "String")]) }
+SpotlightFound = Struct { fields: NamedFields([("text", "String"), ("sources", "Vec<SpotlightSource>")]) }
+SpotlightRow = Struct { fields: NamedFields([("row", "u64"), ("title", "String"), ("meta", "String"), ("kind", "String"), ("network", "String"), ("app", "bool"), ("used", "u32"), ("last_used", "Option<u32>")]) }
+SpotlightSection = Struct { fields: NamedFields([("title", "String"), ("rows", "Vec<SpotlightRow>")]) }
+SpotlightSource = Struct { fields: NamedFields([("in_front", "bool"), ("searching", "bool"), ("missed", "bool"), ("sections", "Vec<SpotlightSection>")]) }
 StorageAsk = Struct { fields: NamedFields([("namespace_after", "Option<String>"), ("namespace_limit", "u32")]) }
 StoragePage = Struct { fields: NamedFields([("node_key", "Vec<u8>"), ("observed_at_ms", "u64"), ("tip_height", "u64"), ("disk", "Option<Disk>"), ("workspace", "Vec<WorkspaceEntry>"), ("blobs", "BlobLog"), ("namespaces", "NamespacePage")]) }
 String = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "u8" }
@@ -644,6 +650,9 @@ Vec<SlotRow> = Sequence { length_width: 4, length_range: 0..=4294967295, element
 Vec<SlotUnreadItem> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "SlotUnreadItem" }
 Vec<SlotWindow> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "SlotWindow" }
 Vec<SlowBlock> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "SlowBlock" }
+Vec<SpotlightRow> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "SpotlightRow" }
+Vec<SpotlightSection> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "SpotlightSection" }
+Vec<SpotlightSource> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "SpotlightSource" }
 Vec<String> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "String" }
 Vec<TextRun> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "TextRun" }
 Vec<TextSize> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "TextSize" }
@@ -1734,6 +1743,9 @@ Node enum
     file: TypeName("VideoFile")
     paused: Bool
     on_state: Option(U32)
+  25 SpotlightRow struct
+    id: TypeName("WireRepr")
+    row: U64
 NodeId NewTypeStruct(U64)
 Orientation enum
   0 horizontal: Unit

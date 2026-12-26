@@ -1,0 +1,17 @@
+[package]
+name = "spotlight-view"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+view = { path = "../../sdk/view" }
+words = { path = "../../lib/words" }
+serde.workspace = true
+
+[package.metadata.ducktape]
+ships = true

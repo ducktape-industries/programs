@@ -1,6 +1,8 @@
 //! How search cuts text into words: NFC and case folded, a run of letters and digits one word, and
-//! a letter of a script written without spaces kept a pair of characters at a time.
+//! a letter of a script written without spaces kept a pair of characters at a time. [`Fit`] is the
+//! one judgement of how well a row fits what was typed to find it by name.
 mod budget;
+mod fit;
 mod unspaced;
 
 use std::collections::BTreeSet;
@@ -9,6 +11,7 @@ use std::ops::Range;
 use unicode_normalization::UnicodeNormalization;
 
 pub use crate::budget::Budget;
+pub use crate::fit::Fit;
 use crate::unspaced::{UNSPACED_LETTERS, UNSPACED_MARKS};
 
 pub fn fold(text: &str) -> String {

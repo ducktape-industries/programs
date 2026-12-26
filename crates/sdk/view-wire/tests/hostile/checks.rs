@@ -209,7 +209,7 @@ pub(super) fn check_bounds(node: &Node, styles: &Styles, depth: usize, ctx: &str
                 check_bounds(child, styles, depth + 1, ctx);
             }
         }
-        Node::Space | Node::Unknown { .. } | Node::Sound { .. } => {}
+        Node::Space | Node::Unknown { .. } | Node::Sound { .. } | Node::SpotlightRow { .. } => {}
         Node::Overlay { children, .. } => {
             assert!(children.len() <= 2, "{ctx}: overlay child count");
             for child in children {

@@ -840,6 +840,38 @@ fn a_view_lists_the_resource_types_it_takes_on_their_line() {
     assert!(wire::manifest::Manifest::parse(text).is_some());
 }
 
+const fn laying_out_spotlight(
+    capabilities: &'static [wire::methods::Capability],
+    doorless: bool,
+) -> crate::Manifested {
+    let mut manifested = manifested(design::rem(300.), None);
+    manifested.capabilities = capabilities;
+    manifested.doorless = doorless;
+    manifested
+}
+
+const SEARCH: crate::Manifested =
+    laying_out_spotlight(&[wire::methods::Capability::Spotlight], true);
+
+#[test]
+fn a_view_that_lays_out_spotlight_asks_for_that_alone_and_an_older_app_shows_it_no_door() {
+    use wire::methods::Capability;
+    let bytes = SEARCH.bytes::<{ SEARCH.encoded_len() }>();
+    let text = std::str::from_utf8(&bytes).unwrap();
+    let read = wire::manifest::Manifest::parse(text).unwrap();
+    assert_eq!(read.capabilities, [Capability::Spotlight]);
+    assert!(wire::manifest::doorless(text));
+    let refused = [
+        laying_out_spotlight(&[Capability::Spotlight], false),
+        laying_out_spotlight(&[Capability::Spotlight, Capability::Store], true),
+        laying_out_spotlight(&[Capability::Blob, Capability::Spotlight], true),
+    ];
+    for refused in refused {
+        let built = std::panic::catch_unwind(|| refused.bytes::<512>());
+        assert!(built.is_err(), "{:?}", refused.capabilities);
+    }
+}
+
 const fn placing(places: &'static [crate::Place]) -> crate::Manifested {
     let mut manifested = manifested(design::rem(300.), None);
     manifested.places = places;

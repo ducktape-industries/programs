@@ -515,6 +515,24 @@ rule in the view and in the app, so neither clocks nor which device spoke last d
 person's networks agree through the app they all share. The host leaves a thing it does not know.
 Older hosts omit these methods from `host.methods` and refuse them with `unknown_request`.
 
+### The person's search window
+
+Spotlight, the window a person searches everything in, is one for the whole app, whichever networks
+it knows, so no network can say how it looks: the person picks the view that lays it out. The app
+keeps the field, finds, draws each row and runs it; the view says which row goes where and what
+stands around them.
+
+| Name | What it does |
+|---|---|
+| `spotlight.found` | What the person typed there, and the rows each network and the app itself found for it. |
+
+At wire level 108 a view with the `spotlight` capability is one a person can pick for this. An item
+of `spotlight.found` is all it is told, and it places a row with a `Node::SpotlightRow`, by number:
+it can neither draw another title over a row nor run one. Since it sees what every network found, it
+has no way to pass any of it on. It asks for that capability and no other, and the app stops one that
+draws what could carry a word out (a picture or a page read from a network, a link, a place that
+takes typing) or could stand over a row or hide it (an overlay, a scroller of its own). An app before level 108 leaves the capability out and shows the view no door.
+
 ### Passed on between programs' views
 
 These fail the second question: the app carries what one program's view asks to another program's,

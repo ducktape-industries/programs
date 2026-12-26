@@ -171,7 +171,7 @@ fn a_float_main_wrote_reads_back_as_its_text_does() {
 
 /// Bumped by hand with the enum: `node_variant` and `event_variant` fail to compile until
 /// the fixture names the new one, and this count keeps the fixture honest.
-const NODE_VARIANTS: usize = 25;
+const NODE_VARIANTS: usize = 26;
 const EVENT_VARIANTS: usize = 50;
 
 fn golden(name: &str) -> PathBuf {
@@ -1787,6 +1787,30 @@ fn every_method() -> Vec<Sampled> {
         exchange::<HostNavigate>(Navigation::Back, ()),
         exchange::<HostReturn>((), b"general/9".to_vec()),
         exchange::<HostBefore>((), true),
+        exchange::<methods::WatchSpotlightFound>(
+            (),
+            methods::SpotlightFound {
+                text: "pl".into(),
+                sources: vec![methods::SpotlightSource {
+                    in_front: true,
+                    searching: true,
+                    missed: true,
+                    sections: vec![methods::SpotlightSection {
+                        title: "Pages".into(),
+                        rows: vec![methods::SpotlightRow {
+                            row: 7,
+                            title: "Plan".into(),
+                            meta: "Roadmap".into(),
+                            kind: "Page".into(),
+                            network: "dognet".into(),
+                            app: true,
+                            used: 3,
+                            last_used: Some(1),
+                        }],
+                    }],
+                }],
+            },
+        ),
         exchange::<CloseSlotItem>(
             SlotItem {
                 program: "chat".into(),

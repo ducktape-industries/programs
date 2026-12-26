@@ -589,6 +589,11 @@ pub enum Node {
         paused: bool,
         on_state: Option<u32>,
     },
+    /// Where one row of [`crate::methods::SpotlightFound`] stands: a full-width line the host draws itself, with the words, the picked look and the press of the row that `row` names, above whatever the view draws there. A row the item in hand does not hold draws nothing.
+    SpotlightRow {
+        id: ElementIdWire,
+        row: u64,
+    },
     // A node this build cannot read, in a frame a later build wrote: its
     // kind, or a value in it, is a variant this build does not know
     // (`codec.rs`, "Appends"). A host draws nothing for it and logs `what`;
@@ -627,6 +632,7 @@ impl NodeKind {
             Self::Video => 32,
             Self::Embed => 46,
             Self::Sound => crate::SOUND_LEVEL,
+            Self::SpotlightRow => crate::SPOTLIGHT_LEVEL,
             _ => 0,
         }
     }

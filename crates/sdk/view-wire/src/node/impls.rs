@@ -34,6 +34,7 @@ impl Node {
             | Self::Video { id, .. }
             | Self::Artifact { id, .. }
             | Self::Sound { id, .. }
+            | Self::SpotlightRow { id, .. }
             | Self::Embed { id, .. } => Some(id),
             Self::Space
             | Self::Unknown { .. }
@@ -97,6 +98,7 @@ impl Node {
             Self::Anchored { .. }
             | Self::Deferred { .. }
             | Self::Sound { .. }
+            | Self::SpotlightRow { .. }
             | Self::Space
             | Self::Unknown { .. } => None,
         }
@@ -131,6 +133,7 @@ impl Node {
             Self::Anchored { .. }
             | Self::Deferred { .. }
             | Self::Sound { .. }
+            | Self::SpotlightRow { .. }
             | Self::Space
             | Self::Unknown { .. } => {}
         }
@@ -229,6 +232,7 @@ impl Node {
             } => &[Capability::Screen],
             Self::Screen { .. } => &[Capability::Screen, Capability::Live],
             Self::Video { .. } | Self::Sound { .. } => &[Capability::Sound],
+            Self::SpotlightRow { .. } => &[Capability::Spotlight],
             Self::RichText { .. }
             | Self::Anchored { .. }
             | Self::UniformList { .. }
@@ -274,6 +278,7 @@ impl Node {
             | Self::Text(crate::TextNode { .. })
             | Self::Svg { .. }
             | Self::Sound { .. }
+            | Self::SpotlightRow { .. }
             | Self::Space
             | Self::Unknown { .. }
             | Self::Canvas { .. }
@@ -315,6 +320,7 @@ impl Node {
             Self::RichText { .. }
             | Self::Text(crate::TextNode { .. })
             | Self::Sound { .. }
+            | Self::SpotlightRow { .. }
             | Self::Space
             | Self::Unknown { .. }
             | Self::Svg { .. }
@@ -352,6 +358,7 @@ impl Node {
             | Self::RichText { .. }
             | Self::Text(crate::TextNode { .. })
             | Self::Sound { .. }
+            | Self::SpotlightRow { .. }
             | Self::Space
             | Self::Unknown { .. }
             | Self::Svg { .. }

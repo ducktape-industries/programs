@@ -2761,6 +2761,8 @@ methods! {
     /// (the web) and a host older than this do not list it in `host.methods`, and answer
     /// `unknown_request`.
     LinkPage, "link.page", String, Option<LinkedPage>;
+    /// `spotlight.found`: a subscription for the view the person picked to lay out the app's search window ([`Capability::Spotlight`]): what they typed and what was found for it ([`SpotlightFound`]), an item at subscribe and one per change, each whole. The view orders and groups the rows and places each with a [`crate::Node::SpotlightRow`]. The host draws them and runs one only as the person presses it, or presses Enter, which takes the first the view placed until they move from it. `unknown_request` before.
+    WatchSpotlightFound, "spotlight.found", (), SpotlightFound;
 }
 
 /// One thing of the asking view's program as `host.card` shows it: its link path, decoded, and how
@@ -3092,6 +3094,64 @@ impl Choice {
 #[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
 pub struct Choices {
     pub choices: Vec<Choice>,
+}
+/// What the person typed in the app's search window, and what each finder has for it
+/// (`spotlight.found`).
+#[derive(
+    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
+)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct SpotlightFound {
+    /// Without the spaces at its ends. Empty, nothing is typed and the rows are all there are.
+    pub text: String,
+    pub sources: Vec<SpotlightSource>,
+}
+/// One finder's rows: a network this device knows, or the app itself with its own commands.
+#[derive(
+    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
+)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct SpotlightSource {
+    /// The network in the window the person last used.
+    pub in_front: bool,
+    /// It has more to answer for this text.
+    pub searching: bool,
+    /// It answered for this text, but could not look through all it holds.
+    pub missed: bool,
+    pub sections: Vec<SpotlightSection>,
+}
+/// Rows a finder keeps under one heading, the best fit first. Finders give what is of one kind one
+/// title; without a title are the rows found by their own names.
+#[derive(
+    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
+)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct SpotlightSection {
+    pub title: String,
+    pub rows: Vec<SpotlightRow>,
+}
+/// One row: the words the host draws it with, and what it is to the person. What a press of it does
+/// is the host's alone.
+#[derive(
+    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
+)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct SpotlightRow {
+    /// What a [`crate::Node::SpotlightRow`] names it by; a row found again keeps it.
+    pub row: u64,
+    pub title: String,
+    /// The caption beside the title; empty for none.
+    pub meta: String,
+    /// What it is, in the person's language.
+    pub kind: String,
+    /// The network it is on, as the person knows it; empty for a row of the whole app.
+    pub network: String,
+    /// It opens an app of its network.
+    pub app: bool,
+    /// How many times the person ran it.
+    pub used: u32,
+    /// Its place among the rows they ran, the latest at 0; none for one they never ran.
+    pub last_used: Option<u32>,
 }
 /// The rail as the slot's view sees it.
 #[derive(
@@ -3758,6 +3818,10 @@ pub enum Capability {
     /// The view keeps what its microphone piece records ([`crate::MicCommand::Take`]) and hears
     /// how loud it is meanwhile. No method starts with it, and it goes beside `microphone`.
     Recording,
+    /// The view lays out the app's search window for the person who picked it (`spotlight.*`,
+    /// [`crate::Node::SpotlightRow`]). It sees what every network this device knows found, so it
+    /// is the view's only capability, and such a view opens nowhere else.
+    Spotlight,
 }
 
 /// What a capability lets a view do, as a person reads it before they open one, in each language
@@ -3769,7 +3833,7 @@ pub struct Allows {
 }
 
 impl Capability {
-    pub const ALL: [Self; 30] = [
+    pub const ALL: [Self; 31] = [
         Self::Chain,
         Self::Program,
         Self::Op,
@@ -3800,6 +3864,7 @@ impl Capability {
         Self::Slot,
         Self::Text,
         Self::Recording,
+        Self::Spotlight,
     ];
 
     /// The name a manifest and a kind spell it with.
@@ -3835,6 +3900,7 @@ impl Capability {
             Self::Slot => "slot",
             Self::Text => "text",
             Self::Recording => "recording",
+            Self::Spotlight => "spotlight",
         }
     }
 
@@ -3894,6 +3960,10 @@ impl Capability {
             Self::Recording => (
                 "records your voice when you press to, and keeps the recording to send",
                 "내가 누르면 목소리를 녹음하고, 그 녹음을 보내려고 가집니다",
+            ),
+            Self::Spotlight => (
+                "sees what you type in Spotlight and the rows it finds, and orders them; it can keep or send none of it",
+                "Spotlight에 친 글자와 찾은 줄을 보고 순서를 정합니다. 저장하거나 밖으로 보내지는 못합니다",
             ),
             Self::File => (
                 "reads the files on this device you pick for it, never where they are, and saves one where you choose",
@@ -4358,6 +4428,7 @@ mod tests {
             "slot",
             "text",
             "recording",
+            "spotlight",
         ];
         assert_eq!(Capability::ALL.map(Capability::as_str), places);
         for (place, capability) in (0u32..).zip(Capability::ALL) {

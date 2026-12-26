@@ -1051,6 +1051,13 @@ it is, and `MediaState::at_ms` says where that is as it begins, at each second,
 as it is held and at its end (`Gone`). It goes away with the element, so one in
 a list's row would stop as the row scrolls off.
 
+`spotlight_row(row)` is where the app draws one row of its search window, for a
+view a person can pick to lay that window out. Such a view follows
+`WatchSpotlightFound`, orders and groups the rows as it likes, and draws
+headings and words of its own around them. It declares `Capability::Spotlight`
+alone and `DOORLESS`, or it does not build. `crates/app/spotlight-view` is the
+one the app itself carries.
+
 A voice the view keeps is a take. A `microphone(id).track(&mic)` with
 `Capability::Recording` beside `Capability::Microphone` records from
 `mic.take()`, called in a press, to `mic.keep()`. `on_level` hears how loud it

@@ -250,6 +250,8 @@ opt-level = 3
 opt-level = 3
 [profile.release.package.canvas-view]
 opt-level = 3
+[profile.release.package.spotlight-view]
+opt-level = 3
 [profile.release.package.quickchat-view]
 opt-level = 3
 [profile.release.package.model-view]

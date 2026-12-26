@@ -40,6 +40,7 @@ mod media;
 mod revised;
 mod running;
 pub use running::Running;
+mod spotlight;
 mod web;
 pub use element::{
     AnyElement, Div, Element, Input, IntoElement, Lowering, ParentElement, RenderOnce, Textarea,
@@ -68,6 +69,7 @@ pub use primitives::{
     anchored, blob_img, canvas, deferred, img, svg,
 };
 pub use rich_text::{InteractiveText, StyledText};
+pub use spotlight::{PlacedRow, spotlight_row};
 pub use view_element::{AnyView, ViewElement};
 mod measured;
 mod memo;
@@ -104,7 +106,7 @@ pub mod prelude {
         Window, anchored, artifact, blob_img, camera, canvas, deferred, design, div, embed,
         export_notifier, export_view, fitted, hsla, img, keyed, list, memo, microphone,
         modal_overlay, px, remote_audio, remote_video, rems, resize_handle, rgb, screen, sensor,
-        sheet, svg, uniform_list, video, web,
+        sheet, spotlight_row, svg, uniform_list, video, web,
     };
 }
 mod text;
@@ -253,6 +255,17 @@ impl Manifested {
         }
     }
 
+    const fn declares_spotlight(&self) -> bool {
+        let mut i = 0;
+        while i < self.capabilities.len() {
+            if matches!(self.capabilities[i], crate::methods::Capability::Spotlight) {
+                return true;
+            }
+            i += 1;
+        }
+        false
+    }
+
     /// The length of [`Manifested::bytes`].
     pub const fn encoded_len(&self) -> usize {
         let mut len = MANIFEST_HEADER.len()
@@ -337,6 +350,10 @@ impl Manifested {
         assert!(
             wire::manifest::is_icon(self.icon),
             "ICON is empty or the path of an asset the app bundles (icons/hammer.svg)"
+        );
+        assert!(
+            !self.declares_spotlight() || (self.capabilities.len() == 1 && self.doorless),
+            "a view with Capability::Spotlight declares nothing beside it and is DOORLESS: what it sees there goes nowhere else"
         );
         let mut out = [0u8; N];
         let mut at = put(&mut out, 0, MANIFEST_HEADER.as_bytes());

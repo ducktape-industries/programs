@@ -564,6 +564,10 @@ fn first_nodes() -> Vec<Node> {
             paused: true,
             on_state: Some(27),
         },
+        Node::SpotlightRow {
+            id: id("spotlight-row"),
+            row: 28,
+        },
         Node::Embed {
             id: id("embed"),
             link: "duck://dognet-b5b6ea90/@ducktape-industries/pages/7".into(),
@@ -1233,6 +1237,7 @@ pub fn node_variant(node: &Node) -> &'static str {
         Node::Screen { .. } => "Screen",
         Node::Video { .. } => "Video",
         Node::Sound { .. } => "Sound",
+        Node::SpotlightRow { .. } => "SpotlightRow",
         Node::Embed { .. } => "Embed",
         Node::Unknown { .. } => unreachable!("a node this build cannot read never crosses"),
     }

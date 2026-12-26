@@ -70,7 +70,11 @@ fn sanitize_fields(node: &mut Node, walk: &mut Walk) -> Result<(), Refused> {
         Node::Container(crate::ContainerNode { style, .. })
         | Node::Sensor { style, .. }
         | Node::Text(crate::TextNode { style, .. }) => walk.style(*style)?,
-        Node::Space | Node::Unknown { .. } | Node::Deferred { .. } | Node::Sound { .. } => {}
+        Node::Space
+        | Node::Unknown { .. }
+        | Node::Deferred { .. }
+        | Node::Sound { .. }
+        | Node::SpotlightRow { .. } => {}
         Node::UniformList {
             id,
             path,

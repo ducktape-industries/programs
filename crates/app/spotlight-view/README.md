@@ -1,0 +1,19 @@
+# spotlight-view
+
+How the app's search window (Spotlight, ⌘K) lays out what was found, until a person picks another
+view for it. The app carries this one, built from here, so the window opens with no network; a
+network can list it too (`ducktape-industries/spotlight`), and whoever picks it there takes that
+network's newer versions without a new app.
+
+The app and the networks' own finders decide what is found (`spotlight.found`, view-wire README,
+"The person's search window"). This view decides the order (`src/order.rs`):
+
+- Nothing typed: the ten rows the person ran last, the latest first, under "Recent", and the rest
+  under "All" as their finders listed them. Someone who ran none yet sees them all with no heading.
+- Something typed: an app of the network in front first, then the better fit (`words::Fit`), then
+  what they ran more often, then more lately, then as their finders listed them.
+- What was found under a heading, such as Messages, follows under that heading, every network's
+  together, in the order they were found.
+
+To make another Spotlight, start from this crate: a view that declares `Capability::Spotlight` and
+nothing else, follows `WatchSpotlightFound` and places each row with `spotlight_row`.

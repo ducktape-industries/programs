@@ -46,7 +46,11 @@ const READ_FROM_BEFORE: &[(&str, &[&str])] = &[(
     ],
 )];
 
-const NEVER_IN_BORSH: &[(&str, &str)] = &[("Value", "Op"), ("Capability", "Recording")];
+const NEVER_IN_BORSH: &[(&str, &str)] = &[
+    ("Value", "Op"),
+    ("Capability", "Recording"),
+    ("Capability", "Spotlight"),
+];
 
 fn written_now(mut registry: Registry) -> Registry {
     for (name, before) in READ_FROM_BEFORE {
