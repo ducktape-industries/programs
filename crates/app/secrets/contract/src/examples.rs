@@ -14,11 +14,7 @@ pub(crate) fn create() -> Op {
         name: "deploy-token".into(),
         kind: SecretKind::Value,
         label: "Deploy token".into(),
-        access: Access {
-            read: Some(121),
-            sign: None,
-            inject: None,
-        },
+        access: Access::default(),
     }
 }
 
@@ -289,4 +285,43 @@ pub(crate) fn deleting() -> Query {
 pub(crate) fn value() -> Query {
     let (owner, name) = github();
     Query::Value { owner, name }
+}
+
+/// deploy-token of account 18, let read to account 66: borsh of ((18, "deploy-token"), 66), in hex.
+const SHOWN: &str = "12000000000000000c0000006465706c6f792d746f6b656e4200000000000000";
+
+pub(crate) fn words() -> Query {
+    use notifications_contract::{Actor, Cause, Change, Kind, Object, Reason, Reported, Source};
+    Query::Words {
+        change: Box::new(Reported(Change {
+            seq: 12,
+            source: Source {
+                program: crate::PROGRAM.into(),
+                object: Object::new(crate::READER, SHOWN).expect("an object has a kind and an id"),
+            },
+            revision: 1,
+            recipient: 66,
+            reason: Reason::Defined(crate::LET_IN.into()),
+            kind: Kind::Added,
+            detail: Vec::new(),
+            actor: Actor::Account(18),
+            cause: Cause::Direct,
+            height: 1200,
+        })),
+    }
+}
+
+pub(crate) fn shared() -> Query {
+    Query::Shared {
+        account: 66,
+        page: first_page(),
+    }
+}
+
+pub(crate) fn may_read() -> Query {
+    Query::MayRead {
+        owner: 18,
+        name: "deploy-token".into(),
+        account: 66,
+    }
 }

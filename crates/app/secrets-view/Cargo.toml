@@ -17,6 +17,10 @@ secrets-contract = { path = "../secrets/contract" }
 # where an ask is answered: the link to approvals
 approvals-contract = { path = "../approvals/contract" }
 ducklink = { workspace = true }
+# whom a secret is shared with: an agent, or an account of another network, has no device here
+identity-contract = { path = "../../system/identity/contract" }
+# the name of a read policy a secret kept from before
+ownership-contract = { path = "../../system/ownership/contract" }
 # a value sealed to the vault's node, and one delivered to this device opened
 delivery = { workspace = true }
 abi = { workspace = true }
@@ -29,5 +33,7 @@ rides = "secrets"
 [dev-dependencies]
 secrets = { path = "../secrets" }
 identity = { path = "../../system/identity" }
+# a linked network the tests name an account of
+crosspond-contract = { path = "../../system/crosspond/contract" }
 # the vault node's key, made from a seed the test opens the sealed value with
 ed25519-dalek = { workspace = true }

@@ -5,8 +5,8 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use secrets::{
-    Access, AskEntry, AskRow, AskState, For, PageResponse, Query, RefRow, Reply, SecretKind,
-    SecretRow, To, ValueStanding,
+    Access, AskEntry, AskRow, AskState, For, PageResponse, PageRows, Query, RefRow, Reply,
+    SecretKind, SecretRow, To, ValueStanding,
 };
 use view::methods::{
     ClipboardWrite, HostNavigate, HostRandom, HostRoute, Navigation, Session, StoreSecretGet,
@@ -16,6 +16,8 @@ use view::prelude::{Query as Asked, Submit};
 use view::testing::TestAppContext;
 
 use super::*;
+
+mod sharing;
 
 const ORTHORY: u64 = 15;
 const CHIEF: u64 = 17;
@@ -112,6 +114,12 @@ fn answer(query: Query) -> Result<Reply, view::prelude::Error> {
         }),
         Query::AsksOf { .. } => Reply::Asks(page(Vec::new())),
         Query::OpenAsks { .. } => Reply::Asks(page(vec![device_ask()])),
+        Query::Shared { .. } => Reply::Shared(PageRows {
+            items: Vec::new(),
+            next: None,
+        }),
+        Query::OfferedTo { .. } => Reply::OfferedTo(page(Vec::new())),
+        Query::MayRead { owner, account, .. } => Reply::MayRead(owner == account),
         other => panic!("unexpected secrets query: {other:?}"),
     })
 }
@@ -300,15 +308,20 @@ fn a_typed_value_is_never_put_for_another_secret() {
 }
 
 #[test]
-fn a_secret_is_a_place_of_the_windows_history_and_another_accounts_opens_the_list() {
+fn a_secret_is_a_place_of_the_windows_history_and_no_other_account_opens_it_there() {
     let mut cx = routed("");
     let last = |cx: &TestAppContext| cx.host().requests::<HostNavigate>().pop();
     press(&mut cx, "secret-github");
     let place = b"secret/15/github".to_vec();
     assert_eq!(last(&cx), Some(Navigation::Visit(place)));
     seat(&mut cx, CHIEF);
-    assert_eq!(last(&cx), Some(Navigation::Replace(Vec::new())));
     assert!(cx.find("secret-detail").is_none(), "{:?}", cx.texts());
+    assert!(
+        cx.has_text("github isn't shared with you"),
+        "{:?}",
+        cx.texts()
+    );
+    assert!(cx.find("secret-ask-here").is_none(), "{:?}", cx.texts());
 }
 
 #[test]
@@ -501,6 +514,7 @@ fn an_ask_of_this_device_past_the_first_page_is_not_offered_again() {
             },
             Some(_) => {
                 let mut mine = device_ask();
+                mine.ask.by = Some(ORTHORY);
                 mine.ask.to = To::Device {
                     recipient: sealing::recipient(&device),
                 };
@@ -652,6 +666,7 @@ fn a_value_on_this_device_is_hidden_from_a_reader_until_shown_and_its_copy_is_to
     let here = move |query: Query| match query {
         Query::AsksOf { .. } => {
             let mut mine = device_ask();
+            mine.ask.by = Some(ORTHORY);
             mine.ask.to = To::Device {
                 recipient: sealing::recipient(&device),
             };

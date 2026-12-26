@@ -8,6 +8,7 @@ use halo_contract::Placement;
 use crate::state::{ASK_KEY, ASKS, ASKS_OF_SECRET, HELD_VALUE, NEXT_ASK, OPEN_NOTED, STORED_VALUE};
 use crate::*;
 
+mod readers;
 mod two_writers;
 
 const ORTHORY: u64 = 15;
@@ -130,6 +131,14 @@ impl Program for FakeIdentity {
     ) -> Result<identity_contract::Reply, Error> {
         match query {
             identity_contract::Query::Get { .. } => Ok(identity_contract::Reply::Account(None)),
+            identity_contract::Query::Profile { number } => {
+                let user = identity_contract::Profile {
+                    number,
+                    name: format!("account {number}"),
+                    kind: identity_contract::Kind::User,
+                };
+                Ok(identity_contract::Reply::Profile(Some(user)))
+            }
             other => panic!("{other:?}"),
         }
     }
@@ -148,6 +157,7 @@ fn world() -> MockHost {
     host.sibling::<FakeHalo>(halo_contract::PROGRAM, &MockHost::default());
     host.sibling::<FakeOwnership>(ownership_contract::PROGRAM, &MockHost::default());
     host.sibling::<FakeIdentity>(identity_contract::PROGRAM, &MockHost::default());
+    host.sibling::<attribution::Attribution>(attribution::PROGRAM, &MockHost::default());
     host
 }
 

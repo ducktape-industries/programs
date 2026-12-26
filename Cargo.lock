@@ -9240,6 +9240,7 @@ dependencies = [
  "abi",
  "borsh",
  "describe",
+ "notifications-contract",
  "program",
  "store",
 ]
@@ -9267,10 +9268,13 @@ version = "0.1.0"
 dependencies = [
  "abi",
  "approvals-contract",
+ "crosspond-contract",
  "delivery",
  "ducklink",
  "ed25519-dalek",
  "identity",
+ "identity-contract",
+ "ownership-contract",
  "secrets",
  "secrets-contract",
  "serde",

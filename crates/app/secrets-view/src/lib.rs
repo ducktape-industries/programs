@@ -1,6 +1,7 @@
-//! Secrets: the reader's secrets, each one's value as the vault keeps it and the asks waiting for
-//! its owner, who answers them in approvals; and a secret asked for and opened on this device. A
-//! value typed here leaves it only sealed to the vault's node.
+//! Secrets: the account's secrets, each one's value as the vault keeps it, who else may open it and
+//! the asks waiting for its owner, who answers them in approvals; those others shared with it; and a
+//! secret asked for and opened on this device. A value typed here leaves it only sealed to the
+//! vault's node.
 mod act;
 mod aloud;
 mod mine;
@@ -10,17 +11,19 @@ mod sealing;
 #[cfg(test)]
 mod tests;
 mod ui;
+mod whom;
 mod words;
 
 use std::future::Future;
 
 use serde::{Deserialize, Serialize};
-use view::accounts::{Accounts, Principal};
+use view::accounts::{Accounts, Found, Principal};
 use view::methods::HostRoute;
 use view::prelude::*;
 
 use mine::Mine;
-use open::{Open, OpenAsk, OpenSecret, Put};
+use open::{LET_IN, Open, OpenAsk, OpenSecret, Opener, PUT_NEW, Put};
+use whom::Picking;
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub(crate) enum Route {
@@ -98,15 +101,21 @@ pub struct Secrets {
     #[serde(skip)]
     stand: design::Stand,
     #[serde(skip)]
+    shared_stand: design::Stand,
+    #[serde(skip)]
+    people: Found,
+    #[serde(skip)]
+    picking: Option<Picking>,
+    #[serde(skip)]
     told: aloud::Aloud,
     #[serde(skip)]
-    keys: design::KeysOwed<()>,
+    keys: design::KeysOwed<&'static str>,
 }
 
 impl View for Secrets {
     const NAME: &'static str = words::NAME;
-    const DESCRIPTION: &'static str =
-        "Your secrets: put a value in the vault, get it on a device of yours, and answer who asks.";
+    const DESCRIPTION: &'static str = "Your secrets and those shared with you: put a value in the vault, pick who else can open \
+         it, get it on a device of yours, and answer who asks.";
     const ICON: &'static str = "icons/lock.svg";
     const CAPABILITIES: &'static [Capability] = &[
         Capability::Host,
@@ -122,6 +131,7 @@ impl View for Secrets {
 
     fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
         self.accounts = Accounts::follow(cx, |view| &mut view.accounts);
+        self.people = Found::who_answer();
         cx.follow::<HostRoute>((), |view, route, cx| match route {
             Ok(route) => {
                 view.visits.routed();
@@ -140,7 +150,7 @@ impl View for Secrets {
             Err(refused) => cx.log_refused("the session", &refused),
         })
         .detach();
-        cx.observe_self(Self::settle_keys).detach();
+        cx.observe_self(Self::settle).detach();
         self.read(cx);
     }
 }
@@ -163,66 +173,61 @@ impl Secrets {
                 route: std::mem::take(&mut self.route),
                 visits: std::mem::take(&mut self.visits),
                 accounts: std::mem::take(&mut self.accounts),
+                people: Found::who_answer(),
                 whose: std::mem::take(&mut self.whose),
                 ..Self::default()
             };
         }
         self.reader = Some(reader);
         self.read(cx);
-        let fits = self.fitting(self.route.clone());
-        if fits != self.route {
-            self.route = fits;
-            self.visits.replaces();
-            self.name_place(cx);
-        }
         cx.notify();
     }
 
     fn read(&mut self, cx: &mut Context<Self>) {
         self.mine = self.reader.clone().and_then(|reader| {
-            let owner = reader.account?;
-            Some(cx.new(|cx| Mine::of(owner, reader.signer, cx)))
+            let account = reader.account?;
+            Some(cx.new(|cx| Mine::of(account, reader.signer, cx)))
         });
         if matches!(self.open, Open::Nothing) {
             self.open = self.opened(cx);
         }
     }
 
-    fn owner(&self) -> Option<u64> {
+    fn account(&self) -> Option<u64> {
         self.reader.as_ref()?.account
     }
 
-    fn fitting(&self, route: Route) -> Route {
-        let is_anothers = match &route {
-            Route::Secret { owner, .. } => self.owner().is_some_and(|mine| mine != *owner),
-            Route::List | Route::Ask(_) => false,
-        };
-        if is_anothers { Route::List } else { route }
+    fn is_another(&self, account: u64) -> bool {
+        self.account() != Some(account)
     }
 
     fn opened(&self, cx: &mut Context<Self>) -> Open {
-        let Some(reader) = self.owner() else {
+        let Some(account) = self.account() else {
             return Open::Nothing;
         };
         match self.route.clone() {
-            Route::Secret { owner, name } if owner == reader => {
-                let open = cx.new(|cx| OpenSecret::open(owner, name, cx));
+            Route::Secret { owner, name } => {
+                let open = cx.new(|cx| OpenSecret::open(account, owner, name, cx));
                 cx.observe(&open, |_, _, cx| cx.notify()).detach();
                 Open::Secret(open)
             }
             Route::Ask(id) => Open::Ask(cx.new(|cx| OpenAsk::open(id, cx))),
-            Route::Secret { .. } | Route::List => Open::Nothing,
+            Route::List => Open::Nothing,
         }
     }
 
     fn go(&mut self, route: Route, cx: &mut Context<Self>) {
-        let route = self.fitting(route);
         self.refused = None;
-        if let Route::Secret { name, .. } = &route {
-            self.stand = self.stand.goes_to(name.clone(), self.stand.at());
+        if let Route::Secret { owner, name } = &route {
+            let stand = match self.is_another(*owner) {
+                true => &mut self.shared_stand,
+                false => &mut self.stand,
+            };
+            *stand = stand.goes_to(ui::row_id(*owner, name), stand.at());
         }
         if route != self.route {
             self.route = route;
+            self.picking = None;
             self.open = self.opened(cx);
         }
         self.name_place(cx);
@@ -252,18 +257,9 @@ impl Secrets {
         self.go(Route::List, cx);
     }
 
-    fn select(&mut self, name: String, cx: &mut Context<Self>) {
-        let Some(owner) = self.owner() else {
-            return;
-        };
+    fn select(&mut self, owner: u64, name: String, cx: &mut Context<Self>) {
         self.form = None;
         self.go(Route::Secret { owner, name }, cx);
-    }
-
-    fn more(&mut self, cx: &mut Context<Self>) {
-        if let Some(mine) = &self.mine {
-            mine.update(cx, Mine::more);
-        }
     }
 
     fn act(
@@ -305,15 +301,18 @@ impl Secrets {
         cx.notify();
     }
 
-    fn link_to(&self, name: &str) -> Option<String> {
-        let reader = self.reader.as_ref()?;
-        let secret = Route::Secret {
-            owner: reader.account?,
-            name: name.to_owned(),
-        };
-        let path = secret.path();
+    fn link_to(&self, owner: u64, name: &str) -> Option<String> {
+        let chain = &self.reader.as_ref()?.chain;
+        let name = name.to_owned();
+        let path = Route::Secret { owner, name }.path();
         let tail: Vec<&str> = path.split('/').collect();
-        ducklink::mint(&reader.chain, secrets_contract::PROGRAM, &tail)
+        ducklink::mint(chain, secrets_contract::PROGRAM, &tail)
+    }
+
+    fn policy(&self, id: u64) -> Option<String> {
+        let chain = &self.reader.as_ref()?.chain;
+        let tail = ["policy", &id.to_string()];
+        ducklink::mint(chain, identity_contract::PROGRAM, &tail)
     }
 
     fn approvals(&self) -> Option<String> {
@@ -321,19 +320,27 @@ impl Secrets {
         ducklink::mint(chain, approvals_contract::PROGRAM, &[])
     }
 
-    fn settle_keys(&mut self, window: &mut Window, _: &mut Context<Self>) {
+    fn settle(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.look_for_whom(cx);
+        let Some(to) = self.keys.to() else {
+            return;
+        };
         let has_landed = match &self.open {
-            Open::Secret(open) => self.out.is_none() & open.get().offers_a_new_value(),
+            Open::Secret(open) => self.out.is_none() & open.get().draws(to),
             Open::Ask(_) | Open::Nothing => false,
         };
-        if has_landed & self.keys.to().is_some() {
+        if has_landed {
             self.keys.end();
-            window.focus(open::PUT_NEW);
+            window.focus(to);
         }
     }
 
+    fn is_open(&self, secret: &Entity<OpenSecret>) -> bool {
+        matches!(&self.open, Open::Secret(open) if open == secret)
+    }
+
     fn make(&mut self, by_keys: bool, cx: &mut Context<Self>) {
-        let Some(form) = &self.form else {
+        let (Some(form), Some(owner)) = (&self.form, self.account()) else {
             return;
         };
         let name = form.name.text().trim().to_owned();
@@ -342,7 +349,7 @@ impl Secrets {
             return;
         }
         if by_keys & self.out.is_none() {
-            self.keys.owe(());
+            self.keys.owe(PUT_NEW);
         }
         let work = act::make(cx.host(), name.clone(), label);
         let made = name.clone();
@@ -352,7 +359,7 @@ impl Secrets {
             move |view, cx| {
                 let form = view.form.as_ref();
                 match form.is_some_and(|form| form.name.text().trim() == made) {
-                    true => view.select(made, cx),
+                    true => view.select(owner, made, cx),
                     false => view.keys.end(),
                 }
             },
@@ -371,7 +378,7 @@ impl Secrets {
         };
         let closes_a_form = put.get().is_open & is_of_the_page(self, &put);
         if by_keys & closes_a_form & self.out.is_none() {
-            self.keys.owe(());
+            self.keys.owe(PUT_NEW);
         }
         let work = act::put(cx.host(), name.clone(), value);
         self.act(
@@ -387,10 +394,41 @@ impl Secrets {
         );
     }
 
-    fn ask_here(&mut self, name: String, cx: &mut Context<Self>) {
-        let Some(owner) = self.owner() else {
-            return;
-        };
+    fn let_in(&mut self, open: &Entity<OpenSecret>, account: u64, cx: &mut Context<Self>) {
+        let (name, who) = (open.get().name.clone(), self.named(account));
+        let sent = act::let_in(cx.host(), name.clone(), account);
+        let work = async move { sent.await.map_err(|why| words::not_let_in(&who, &why)) };
+        self.act(name, work, |_, _| {}, cx);
+    }
+
+    fn take_off(
+        &mut self,
+        open: Entity<OpenSecret>,
+        reader: Opener,
+        by_keys: bool,
+        cx: &mut Context<Self>,
+    ) {
+        if by_keys & self.out.is_none() {
+            self.keys.owe(LET_IN);
+        }
+        let name = open.get().name.clone();
+        let who = self.reader_named(&open.get(), reader);
+        let sent = act::take_off(cx.host(), name.clone(), reader);
+        let work = async move { sent.await.map_err(|why| words::not_taken_off(&who, &why)) };
+        self.act(
+            name,
+            work,
+            move |view, cx| {
+                open.update(cx, |open, cx| open.asks_to_take_off(None, cx));
+                if !view.is_open(&open) {
+                    view.keys.end();
+                }
+            },
+            cx,
+        );
+    }
+
+    fn ask_here(&mut self, owner: u64, name: String, cx: &mut Context<Self>) {
         let work = act::ask_here(cx.host(), owner, name.clone());
         self.act(name, work, |_, _| {}, cx);
     }
@@ -409,6 +447,26 @@ impl Secrets {
     fn named(&self, account: u64) -> String {
         let names = self.accounts.names();
         words::account(account, names.name(&Principal::Account(account)))
+    }
+
+    fn reader_named(&self, open: &OpenSecret, reader: Opener) -> String {
+        match reader {
+            Opener::Account(account) => self.named(account),
+            Opener::Policy(id) => {
+                let name = open.policy.ready().and_then(Option::as_deref);
+                words::policy(id, name)
+            }
+        }
+    }
+
+    fn policy_named(&self, open: &OpenSecret) -> Option<String> {
+        let id = open.read_policy_named()?;
+        Some(self.reader_named(open, Opener::Policy(id)))
+    }
+
+    /// Whom the open secret is from, null of one's own.
+    fn owner_named(&self, open: &OpenSecret) -> Option<String> {
+        (!open.is_mine()).then(|| self.named(open.owner))
     }
 }
 

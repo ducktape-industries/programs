@@ -8,6 +8,7 @@ mod following;
 pub mod lane;
 mod noticed;
 mod program;
+mod readers;
 mod rules;
 mod state;
 #[cfg(test)]
@@ -21,8 +22,17 @@ use crate::state::{ASKS, DELETING, HELD_BY, STORED_FOR};
 pub use program::Secrets;
 pub use secrets_contract::*;
 
+/// A secret's address after the program: a name with a `/` in it takes a segment for each part.
+pub(crate) fn secret_tail(owner: AccountNumber, name: &str) -> Vec<String> {
+    let owned = ["secret".to_owned(), owner.to_string()];
+    let parts = name.split('/').map(str::to_owned);
+    owned.into_iter().chain(parts).collect()
+}
+
 pub(crate) fn secret_path(owner: AccountNumber, name: &str) -> Option<String> {
-    ducklink::path(PROGRAM, &["secret", &owner.to_string(), name])
+    let tail = secret_tail(owner, name);
+    let tail: Vec<&str> = tail.iter().map(String::as_str).collect();
+    ducklink::path(PROGRAM, &tail)
 }
 
 pub fn asks_of(key: &[u8]) -> Vec<u8> {
@@ -56,6 +66,10 @@ pub const UNNUMBERED: u64 = 0;
 pub fn describe(op: &Op) -> describe::Description {
     use describe::{Value, field};
     let counted = |values: usize| vec![field("values", Value::count(values as u64))];
+    let named = |accounts: &[AccountNumber]| {
+        let accounts = accounts.iter().copied().map(Value::Account);
+        vec![field("accounts", Value::List(accounts.collect()))]
+    };
     let (title, fields) = match op {
         Op::Create { name, label, .. } => (
             format!("Make secret {name}"),
@@ -67,13 +81,12 @@ pub fn describe(op: &Op) -> describe::Description {
             vec![field("label", Value::text(label.clone()))],
         ),
         Op::Remove { name } => (format!("Remove secret {name}"), Vec::new()),
-        Op::Offer { name, accounts } => (
-            format!("Offer secret {name}"),
-            vec![field("accounts", Value::count(accounts.len() as u64))],
-        ),
+        Op::Offer { name, accounts } => {
+            (format!("Let accounts open secret {name}"), named(accounts))
+        }
         Op::Withdraw { name, accounts } => (
-            format!("Withdraw offers of secret {name}"),
-            vec![field("accounts", Value::count(accounts.len() as u64))],
+            format!("Stop accounts opening secret {name}"),
+            named(accounts),
         ),
         Op::Store { name, .. } => (
             format!("Put the value of secret {name} in the vault"),

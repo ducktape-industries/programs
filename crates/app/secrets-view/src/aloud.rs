@@ -18,6 +18,16 @@ pub(crate) struct Aloud {
     did: Told,
 }
 
+fn shared_said(open: &OpenSecret, owner: &str) -> Option<String> {
+    if open.may.failed().is_some() {
+        return Some(words::MAY_UNREAD.to_owned());
+    }
+    Some(match open.may.ready()? {
+        true => design::heard([open.name.clone(), words::from(owner)]),
+        false => words::not_shared(&open.name),
+    })
+}
+
 fn opened_said(open: &OpenSecret) -> Option<String> {
     if let Some(refusal) = open.row.failed() {
         let why = refusal.message.clone();
@@ -46,10 +56,11 @@ fn asked_said(waiting: &Waiting) -> String {
     design::heard([said, words::ANSWER_IN_APPROVALS.to_owned()])
 }
 
-fn here_said(state: &Here) -> Said {
+fn here_said(state: &Here, owner: Option<&str>) -> Said {
     match state {
-        Here::Asked => Said::polite(words::ASKED_HERE),
-        Here::Approved => Said::polite(words::APPROVED_HERE),
+        Here::WaitsForOwner => Said::polite(words::waits_for(owner)),
+        Here::WaitsForValue => Said::polite(words::no_value_yet(owner)),
+        Here::Approved => Said::polite(words::coming(owner)),
         Here::Answered(_) => Said::polite(words::CAME_HERE),
         Here::Declined => Said::polite(words::DECLINED_HERE),
         Here::Failed(why) => Said::alert(words::failed_here(why)),
@@ -66,6 +77,8 @@ impl Secrets {
         };
         let secret = secret.as_deref();
         let name = secret.map(|open| open.name.as_str()).unwrap_or_default();
+        let owner = secret.and_then(|open| self.owner_named(open));
+        let owner = owner.as_deref();
 
         let untaken = secret.and_then(|open| open.value.ready()?.untaken.as_deref());
         let refused = self.refused.clone();
@@ -73,7 +86,10 @@ impl Secrets {
         let refused = refused.or(untaken.map(words::untaken)).map(Said::alert);
 
         let opened = match &self.open {
-            Open::Secret(_) => secret.and_then(opened_said),
+            Open::Secret(_) => secret.and_then(|open| match owner {
+                Some(owner) => shared_said(open, owner),
+                None => opened_said(open),
+            }),
             Open::Ask(open) => mine.and_then(|mine| ask_said(mine, open.get().id)),
             Open::Nothing => None,
         };
@@ -82,8 +98,8 @@ impl Secrets {
 
         let here = mine.and_then(|mine| mine.here.ready());
         let here = here.zip(secret).map(|(asked, open)| {
-            let asked = asked.iter().find(|asked| asked.name == open.name);
-            let said = asked.map(|asked| here_said(&asked.state));
+            let asked = asked.iter().find(|asked| asked.is_of(open));
+            let said = asked.map(|asked| here_said(&asked.state, owner));
             let place = format!("secret-here-told-{name}");
             self.told.here.tells(place, said, cx)
         });

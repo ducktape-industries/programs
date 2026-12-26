@@ -8,9 +8,9 @@ use crate::asks::{
     answer, approve, ask, ask_row, asks, asks_of, close, decline, open_asks, unanswerable,
 };
 use crate::following::follow;
-use crate::rules::{
-    create, offer, offered, offered_to, refs, relabel, remove, secret, set_access, withdraw,
-};
+use crate::noticed::words;
+use crate::readers::{may_read, offer, offered, offered_to, shared, withdraw};
+use crate::rules::{create, refs, relabel, remove, secret, set_access};
 use crate::vault::{
     deleted, deleting, dropped, held, held_by, holder, store, stored_for, unplaced,
     unplaced_holders, untaken, value, values_of, vault, waiting_for,
@@ -138,6 +138,13 @@ impl Program for Secrets {
             Query::Values { node, page } => Reply::Values(values_of(ctx, node, &page)?),
             Query::Deleting { node, page } => Reply::Values(deleting(ctx, node, &page)?),
             Query::Value { owner, name } => Reply::Value(value(ctx, &(owner, name))?),
+            Query::Words { change } => Reply::Words(words(ctx, &change.0)?.map(Box::new)),
+            Query::Shared { account, page } => Reply::Shared(shared(ctx, account, &page)?),
+            Query::MayRead {
+                owner,
+                name,
+                account,
+            } => Reply::MayRead(may_read(ctx, &(owner, name), account)?),
         })
     }
 }

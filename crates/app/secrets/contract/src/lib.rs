@@ -4,9 +4,12 @@ mod examples;
 
 pub use ::program::AccountNumber;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-pub use store::{PageRequest, PageResponse};
+pub use store::{PageRequest, PageResponse, PageRows};
 
 pub const PROGRAM: &str = "ducktape-industries/secrets";
+/// The object kind a notice to an account that was let read a secret is of, and its reason.
+pub const READER: &str = "reader";
+pub const LET_IN: &str = "let in";
 
 /// A signing key's algorithm, as the vault's transit engine makes it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -133,7 +136,7 @@ pub enum For {
 /// Where an ask stands.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub enum AskState {
-    /// Admitted: the asker takes the value.
+    /// Admitted, by its owner's approval or by their pick of its account: the vault seals the value.
     Admitted,
     /// Waiting for the secret's owner to approve or decline.
     WaitingOwner,
@@ -171,30 +174,30 @@ pub struct AskEntry {
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
 #[tool_about(
-    "Where a person keeps a credential, an API key, a token or a password, and has it delivered to a device of theirs or of someone they let read it. Use it to store one, say who may read it, find one somebody shared with you (it is here, never in a chat) and ask for one on a device. An AI provider's key or login that this network's agents run on is not here: the model program keeps those, and its Status finds one by its name. It holds the refs of secrets (secret/<owner>/<name>), the ownership policy id each names for reading, where each value is held, and the asks a person's device makes for one, which one judge rules. A secret is its maker's, so the person whose it is makes it, puts the value in and gets it back on this program's own screen, duck://<network>/@ducktape-industries/secrets, on a device of theirs. That screen shows a person their own secrets alone so far: who else may read one is set by its maker's signature on a Create or SetAccess naming a policy that lists them, then an Offer, and one that somebody shared does not open there yet, so say so before you send a reader to it. An agent finds a person's secrets under that person's account (Refs with them as the owner), never under its own, sends the maker to that screen to put the value in, asks them through approvals to sign the rest, and never asks for the value: a secret an agent makes is the agent's own. No value comes here in the clear: the vault, this program's halo code, keeps the values and answers each approved delivery sealed to the device that asked. No program is handed a value, and nothing signs with one. An owner's ops act on a secret of the sender's own; the vault's and an asking key's are signed by that key."
+    "Where a person keeps a credential, an API key, a token or a password, and has it delivered to a device of theirs or of someone they let read it. Use it to store one, say who may read it, find one somebody shared with you (it is here, never in a chat) and ask for one on a device. An AI provider's key or login that this network's agents run on is not here: the model program keeps those, and its Status finds one by its name. It holds the refs of secrets (secret/<owner>/<name>), who may read each, where each value is held, and the asks a person's device makes for one, which one judge rules. A secret is its maker's, so the person whose it is makes it, puts the value in and gets it back on this program's own screen, duck://<network>/@ducktape-industries/secrets, on a device of theirs. Its maker picks there who else may read one, or signs an Offer that names them, and takes them off again there or with a Withdraw; whoever was picked is told, finds it on the same screen under Shared with you and opens it there on a device of theirs whenever they like: the pick is the maker's whole consent, and nobody is asked again. Taking an account off ends what it may ask for from then on, and nothing calls back a value it has seen. A read policy lets a whole ownership group ask, which needs no picking, and the maker then approves each ask. An agent finds a person's secrets under that person's account (Refs with them as the owner), never under its own, sends the maker to that screen to put the value in, asks them through approvals to sign the rest, and never asks for the value: a secret an agent makes is the agent's own. No value comes here in the clear: the vault, this program's halo code, keeps the values and answers each admitted delivery sealed to the device that asked. No program is handed a value, and nothing signs with one. An owner's ops act on a secret of the sender's own; the vault's and an asking key's are signed by that key."
 )]
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
 pub enum Op {
-    #[tool_op(ends = at_once, description = "Make a secret of yours, a Value. Access names by its id the ownership policy reading it follows (null: you alone), never an account: to let one person read it, make a policy that lists them (ownership Create) and name the id that returns. Nothing signs with a secret or injects one, so a Key kind and a sign or inject policy are refused. Its row is claimed as yours (kind secrets.secret), and who may write its value in the vault is that row's own ownership policy. A blank name, or one you already hold, is refused.", example = crate::examples::create)]
+    #[tool_op(ends = at_once, description = "Make a secret of yours, a Value. Access names by its id an ownership policy that lets more than you read it (null: none), never an account: to let one person read it, leave it null and Offer them the secret. Nothing signs with a secret or injects one, so a Key kind and a sign or inject policy are refused. Its row is claimed as yours (kind secrets.secret), and who may write its value in the vault is that row's own ownership policy. A blank name, or one you already hold, is refused.", example = crate::examples::create)]
     Create {
         name: String,
         kind: SecretKind,
         label: String,
         access: Access,
     } = 0,
-    #[tool_op(ends = at_once, description = "Set which ownership policy, by its id, reading one of your secrets follows (null: you alone). It is never an account's number: to let one person read it, make a policy that lists them (ownership Create) and name the id that returns. A sign or inject policy is refused, since nothing uses either. Writes nothing when it is unchanged.", example = crate::examples::set_access)]
+    #[tool_op(ends = at_once, description = "Set which ownership policy, by its id, lets others read one of your secrets beside the accounts you offered it to (null: none). It is never an account's number: Offer lets one person read it. An ask of an account that may no longer read it goes, answered or not. A sign or inject policy is refused, since nothing uses either. Writes nothing when it is unchanged.", example = crate::examples::set_access)]
     SetAccess { name: String, access: Access } = 1,
     #[tool_op(ends = at_once, description = "Rename the label people see for one of your secrets.", example = crate::examples::relabel)]
     Relabel { name: String, label: String } = 2,
-    #[tool_op(ends = at_once, description = "Drop one of your secrets: its ref, every offer of it, its asks and the vault's hold of it. The vault then deletes the value it keeps. Its asks and offers go a page a block, and until the last is gone no secret of yours takes the name again.", example = crate::examples::remove)]
+    #[tool_op(ends = at_once, description = "Drop one of your secrets: its ref, who was let read it, its asks and the vault's hold of it. The vault then deletes the value it keeps. Its asks and readers go a page a block, and until the last is gone no secret of yours takes the name again.", example = crate::examples::remove)]
     Remove { name: String } = 3,
-    #[tool_op(ends = at_once, description = "Tell accounts that one of your secrets is shared with them, so it lists in their Offered. It grants nothing: access is the policies alone.", example = crate::examples::offer)]
+    #[tool_op(ends = at_once, description = "Let accounts read one of your secrets, beside whoever its read policy admits. Each is told once, finds it on this program's screen and in Shared, and gets the value on any device of theirs from then on, with no approval of yours, until you Withdraw. An ask of theirs that waited for you is admitted. You are passed over, since you read it anyway, and so is one let in already; a number no account has is refused.", example = crate::examples::offer)]
     Offer {
         name: String,
         accounts: Vec<AccountNumber>,
     } = 4,
-    #[tool_op(ends = at_once, description = "Take back offers of one of your secrets from accounts.", example = crate::examples::withdraw)]
+    #[tool_op(ends = at_once, description = "Stop accounts you offered one of your secrets to from reading it, unless its read policy admits them. Every ask of theirs goes, one that waits and one that was answered, a page a block. A value they have seen stays seen: to end that, change it where it is used and Store the new one.", example = crate::examples::withdraw)]
     Withdraw {
         name: String,
         accounts: Vec<AccountNumber>,
@@ -212,14 +215,14 @@ pub enum Op {
     } = 8,
     #[tool_op(ends = at_once, description = "LostValues for values stored before values had numbers: a numbered value stays as it is.", example = crate::examples::dropped)]
     Dropped { secrets: Vec<SecretRef> } = 9,
-    #[tool_op(ends = later, description = "Ask for a secret's value, signed by a person's device as its own account: to names the X25519 key the answer is sealed to, and why is deliver. The judge refuses it with why (a secret its owner has not made, an account the read policy does not admit, a network whose approvals role no program fills), or sets it waiting for the value or for the owner, whom approvals asks to approve or decline it as a choice. It ends with the value sealed to the device, or with why none comes.", example = crate::examples::ask)]
+    #[tool_op(ends = later, description = "Ask for a secret's value, signed by a person's device as its own account: to names the X25519 key the answer is sealed to, and why is deliver. The judge refuses it with why (a secret its owner has not made, an account that may not read it, a network whose approvals role no program fills), admits it at once for an account the owner offered the secret to, or sets it waiting: for the value where the vault holds none, else for the owner, whom approvals asks to approve or decline it as a choice. It ends with the value sealed to the device, or with why none comes.", example = crate::examples::ask)]
     Ask {
         owner: AccountNumber,
         name: String,
         to: To,
         why: For,
     } = 10,
-    #[tool_op(ends = at_once, description = "The secret's owner admits one ask that waits: the op their approvals choice sends, which settles that choice. One approved already stays as it is; one declined is refused, since its asker reads that it was.", example = crate::examples::approve)]
+    #[tool_op(ends = at_once, description = "The secret's owner admits one ask that waits: the op their approvals choice sends, which settles that choice. One approved already stays as it is; one declined is refused, since its asker reads that it was, and so is one whose asker may no longer read the secret.", example = crate::examples::approve)]
     Approve { id: u64 } = 11,
     #[tool_op(ends = at_once, description = "The secret's owner declines one ask that waits, which settles its approvals choice: its asker then closes it. One declined already stays as it is; one approved is refused, so a late no from another device never undoes a yes. Close takes an approval back.", example = crate::examples::decline)]
     Decline { id: u64 } = 12,
@@ -255,7 +258,7 @@ pub enum Op {
         description = "The next page of what secrets' rows from earlier builds need. An upgrade starts it and secrets books each next page itself, so nobody has to send it; sent while a page is booked, it moves one more. Writes nothing once every move is done. Anyone."
     )]
     CarryOn = 23,
-    #[tool_op(ends = at_once, description = "The next page of a secret's asks and offers follow what became of it: its value was held again or lost, or it was removed. secrets books each page itself, so nobody has to send it; it changes nothing once all have followed. Anyone.", example = crate::examples::follow)]
+    #[tool_op(ends = at_once, description = "The next page of a secret's asks and readers follow what became of it: its value was held again or lost, who may read it changed, or it was removed. secrets books each page itself, so nobody has to send it; it changes nothing once all have followed. Anyone.", example = crate::examples::follow)]
     Follow { owner: AccountNumber, name: String } = 24,
 }
 
@@ -290,7 +293,7 @@ pub enum Query {
         page: PageRequest,
     } = 2,
     #[ask(Reply::OfferedTo(PageResponse<AccountNumber>))]
-    #[tool_query(description = "A page of the accounts one secret was offered to.", example = crate::examples::offered_to)]
+    #[tool_query(description = "A page of the accounts its owner let read one secret with Offer. Whoever its read policy admits reads it too and is not listed: Ref names that policy.", example = crate::examples::offered_to)]
     OfferedTo {
         owner: AccountNumber,
         name: String,
@@ -341,6 +344,24 @@ pub enum Query {
         owner: AccountNumber,
         page: PageRequest,
     } = 20,
+    #[ask(Reply::Words(Option<Box<notifications_contract::Words>>))]
+    #[tool_query(description = "For the notifications role alone, which hands it on to the one a notice concerns: the words of the notice change names, as this program reported it (an account that was let read a secret: whose and which, and the secret it opens, never its value); null where it words none.", example = crate::examples::words)]
+    Words {
+        change: Box<notifications_contract::Reported>,
+    } = 21,
+    #[ask(Reply::Shared(PageRows<RefRow>))]
+    #[tool_query(description = "A page of the secrets other accounts let one account read with Offer, each with its owner, its label and its policies. One it may read by a policy alone is not listed.", example = crate::examples::shared)]
+    Shared {
+        account: AccountNumber,
+        page: PageRequest,
+    } = 22,
+    #[ask(Reply::MayRead(bool))]
+    #[tool_query(description = "Whether an account may read a secret as things stand: its owner, an account its owner let read it, or one its read policy admits. False for a secret that is not there.", example = crate::examples::may_read)]
+    MayRead {
+        owner: AccountNumber,
+        name: String,
+        account: AccountNumber,
+    } = 23,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -361,6 +382,9 @@ pub enum Reply {
     Waiting(PageResponse<WaitingValue>) = 15,
     Values(PageResponse<ValueRef>) = 16,
     Value(ValueStanding) = 17,
+    Words(Option<Box<notifications_contract::Words>>) = 18,
+    Shared(PageRows<RefRow>) = 19,
+    MayRead(bool) = 20,
 }
 
 #[test]
@@ -422,7 +446,10 @@ fn query_and_reply_variants_only_append() {
             "Values",
             "Deleting",
             "Value",
-            "OpenAsks"
+            "OpenAsks",
+            "Words",
+            "Shared",
+            "MayRead"
         ]
     );
     assert_eq!(
@@ -445,7 +472,10 @@ fn query_and_reply_variants_only_append() {
             "Unplaced",
             "Waiting",
             "Values",
-            "Value"
+            "Value",
+            "Words",
+            "Shared",
+            "MayRead"
         ]
     );
 }

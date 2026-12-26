@@ -26,6 +26,10 @@ pub(crate) const MOVES: &[Move] = &[
         index_choices_page(ctx, &page(after, 50))
     })
     .into(&[CHOSEN.table()]),
+    Move::new("offers that let no one read let go", |ctx, after| {
+        Ok(moves::clear(ctx, &["o/", "t/"], after, 200))
+    })
+    .out_of(&["o/", "t/"]),
 ];
 
 pub(crate) fn open_lane(ctx: &ExecCtx) -> Result<(), Error> {

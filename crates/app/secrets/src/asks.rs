@@ -1,5 +1,6 @@
 //! Asks for a secret and the one judgement each takes: a person's device asks for a value as its
-//! own account, and the ask is refused, waits for the value, or waits for its owner's choice.
+//! own account, and the ask is refused, waits for the value, waits for its owner's choice, or is
+//! admitted at once where the owner picked the account.
 use ::program::{AccountNumber, Error, ExecCtx, QueryCtx, invalid, not_found, unauthorized};
 
 use awaits_contract::{Ending, Ends as _};
@@ -7,28 +8,15 @@ use awaits_contract::{Ending, Ends as _};
 use crate::chosen;
 use crate::ends::{Work, ask_ended, ask_taken_away};
 use crate::following::{PAGE, outlived};
+use crate::readers::{
+    asker_is_picked, asker_may_read, is_picked, let_out_page, may_read, refused, still_reads,
+};
 use crate::state::{
-    ASK_KEY, ASKS, ASKS_OF_SECRET, CHOSEN, HELD, Key, NEXT_ASK, Name, OFFERS_OF_SECRET,
-    OFFERS_TO_ACCOUNT, OPEN_ASKS, OPEN_NOTED, SECRETS,
+    ASK_KEY, ASKS, ASKS_OF_SECRET, AsksBySecret, HELD, Key, NEXT_ASK, Name, OPEN_ASKS, OPEN_NOTED,
+    SECRETS,
 };
 use crate::vault::holder;
 use crate::{AskEntry, AskRow, AskState, For, PageRequest, PageResponse, To};
-
-fn admits(
-    ctx: &QueryCtx,
-    policy: Option<u64>,
-    owner: AccountNumber,
-    account: AccountNumber,
-) -> Result<bool, Error> {
-    let Some(policy) = policy else {
-        return Ok(account == owner);
-    };
-    let asked = ownership_contract::Query::Admits { policy, account };
-    match ctx.query(ownership_contract::PROGRAM, &asked)? {
-        ownership_contract::Reply::Admits(admitted) => Ok(admitted),
-        _ => Err(invalid("ownership answered Admits with another reply")),
-    }
-}
 
 fn judged(ctx: &QueryCtx, name: &Name, sender: Option<AccountNumber>) -> Result<AskState, Error> {
     let Some(account) = sender else {
@@ -36,17 +24,22 @@ fn judged(ctx: &QueryCtx, name: &Name, sender: Option<AccountNumber>) -> Result<
             "a device asks for a delivery to itself, as its own account",
         ));
     };
-    let Some(secret) = SECRETS.get(ctx, name)? else {
+    if !SECRETS.has(ctx, name) {
         return Err(not_found(format!(
             "account {} has made no secret {}",
             name.0, name.1
         )));
-    };
-    if !admits(ctx, secret.access.read, name.0, account)? {
-        return Err(invalid(format!(
-            "account {account} may not read this secret"
-        )));
     }
+    if !may_read(ctx, name, account)? {
+        return Err(refused(Some(account)));
+    }
+    if is_picked(ctx, name, account) {
+        return Ok(match HELD.has(ctx, name) {
+            true => AskState::Admitted,
+            false => AskState::WaitingValue,
+        });
+    }
+    chosen::seated(ctx)?;
     match holder(ctx, name)? {
         Some(_) => Ok(AskState::WaitingOwner),
         None => Ok(AskState::WaitingValue),
@@ -107,7 +100,6 @@ pub(crate) fn ask(ctx: &ExecCtx, name: Name, to: To, why: For) -> Result<(), Err
     let key = ctx.env().signer()?;
     let sender = ctx.sender_account().ok();
     let state = judged(ctx, &name, sender)?;
-    chosen::seated(ctx)?;
     let id = NEXT_ASK.get(ctx)?.unwrap_or_default();
     NEXT_ASK.put(ctx, &(id + 1));
     let about = crate::secret_path(name.0, &name.1);
@@ -153,6 +145,7 @@ pub(crate) fn approve(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
     let mut row = owners(ctx, id)?;
     match row.state {
         AskState::WaitingOwner | AskState::WaitingValue => {
+            still_reads(ctx, &row)?;
             let waited = row.clone();
             row.state = AskState::Admitted;
             put_ask(ctx, id, &row)?;
@@ -202,6 +195,7 @@ fn admitted_here(ctx: &ExecCtx, id: u64) -> Result<AskRow, Error> {
 
 pub(crate) fn answer(ctx: &ExecCtx, id: u64, sealed: Vec<u8>) -> Result<(), Error> {
     let mut row = admitted_here(ctx, id)?;
+    still_reads(ctx, &row)?;
     row.state = AskState::Answered { sealed };
     put_ask(ctx, id, &row)
 }
@@ -230,15 +224,10 @@ pub(crate) fn close(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
 }
 
 pub(crate) fn forget_page(ctx: &ExecCtx, name: &Name) -> Result<bool, Error> {
-    let offers = OFFERS_OF_SECRET.prefix_of(name).limit(PAGE);
-    let offers = OFFERS_OF_SECRET.scan(ctx, offers)?;
+    let readers_left = let_out_page(ctx, name)?;
     let asks = ASKS_OF_SECRET.prefix_of(name).limit(PAGE);
     let asks = ASKS_OF_SECRET.scan(ctx, asks)?;
-    let left = [offers.len(), asks.len()].contains(&(PAGE as usize));
-    for (owner, secret, account) in offers {
-        OFFERS_TO_ACCOUNT.remove(ctx, &(account, owner, secret.clone()));
-        OFFERS_OF_SECRET.remove(ctx, &(owner, secret, account));
-    }
+    let left = readers_left | (asks.len() as u64 == PAGE);
     for of_secret in asks {
         match ask_row(ctx, of_secret.2)? {
             Some(row) => forget(ctx, of_secret.2, &row)?,
@@ -248,20 +237,68 @@ pub(crate) fn forget_page(ctx: &ExecCtx, name: &Name) -> Result<bool, Error> {
     Ok(left)
 }
 
-/// How far a secret's open asks have heard what became of its value.
+/// How far a secret's asks have heard what became of it.
 pub(crate) enum Told {
     Through(u64),
     All,
 }
 
-fn moved(state: &AskState, held: bool, lost: bool) -> Option<AskState> {
-    match (state, held) {
-        (AskState::Answered { .. } | AskState::Declined | AskState::Failed { .. }, _) => None,
-        (_, false) => Some(AskState::WaitingValue),
-        (AskState::WaitingValue, true) => Some(AskState::WaitingOwner),
-        (AskState::Admitted, true) if lost => Some(AskState::WaitingOwner),
-        (state, true) => Some(state.clone()),
+fn moved(state: &AskState, picked: bool, held: bool, lost: bool) -> Option<AskState> {
+    match state {
+        AskState::Answered { .. } | AskState::Declined | AskState::Failed { .. } => None,
+        _ if !held => Some(AskState::WaitingValue),
+        _ if picked => Some(AskState::Admitted),
+        AskState::Admitted if !lost => Some(AskState::Admitted),
+        _ => Some(AskState::WaitingOwner),
     }
+}
+
+fn page_after(
+    ctx: &ExecCtx,
+    of: &AsksBySecret,
+    name: &Name,
+    through: Option<u64>,
+) -> Result<(Vec<(u64, AskRow)>, Told), Error> {
+    let mut page = of.prefix_of(name).limit(PAGE);
+    if let Some(told) = through {
+        page = page.after(of.key(&(name.0, name.1.clone(), told)));
+    }
+    let page = of.scan(ctx, page)?;
+    let told = match page.last() {
+        Some((_, _, last)) if page.len() as u64 == PAGE => Told::Through(*last),
+        _ => Told::All,
+    };
+    let mut asks = Vec::new();
+    for (_, _, id) in page {
+        asks.extend(ask_row(ctx, id)?.map(|row| (id, row)));
+    }
+    Ok((asks, told))
+}
+
+/// Brings an open ask to where its value and its readers leave it. `lost` says of a value that moved
+/// whether it was lost, which each open ask hears; where only the readers changed, one that stands as
+/// it did is not written.
+fn hear(
+    ctx: &ExecCtx,
+    id: u64,
+    before: &AskRow,
+    held: bool,
+    lost: Option<bool>,
+) -> Result<(), Error> {
+    let picked = asker_is_picked(ctx, before);
+    let Some(state) = moved(&before.state, picked, held, lost == Some(true)) else {
+        return Ok(());
+    };
+    let row = AskRow {
+        state,
+        ..before.clone()
+    };
+    let stands = (row.state == before.state) & chosen::is_in_step(ctx, id, &row);
+    if lost.is_none() & stands {
+        return Ok(());
+    }
+    put_ask(ctx, id, &row)?;
+    chosen::ask(ctx, id, Some(before), &row)
 }
 
 pub(crate) fn told_page(
@@ -275,28 +312,28 @@ pub(crate) fn told_page(
         true => OPEN_ASKS,
         false => ASKS_OF_SECRET,
     };
-    let mut asks = open.prefix_of(name).limit(PAGE);
-    if let Some(told) = through {
-        asks = asks.after(open.key(&(name.0, name.1.clone(), told)));
+    let (asks, told) = page_after(ctx, &open, name, through)?;
+    for (id, row) in asks {
+        hear(ctx, id, &row, held, Some(lost))?;
     }
-    let asks = open.scan(ctx, asks)?;
-    let told = match asks.last() {
-        Some((_, _, last)) if asks.len() as u64 == PAGE => Told::Through(*last),
-        _ => Told::All,
-    };
-    for (_, _, id) in asks {
-        let Some(before) = ask_row(ctx, id)? else {
-            continue;
-        };
-        let Some(state) = moved(&before.state, held, lost) else {
-            continue;
-        };
-        let row = AskRow {
-            state,
-            ..before.clone()
-        };
-        put_ask(ctx, id, &row)?;
-        chosen::ask(ctx, id, Some(&before), &row)?;
+    Ok(told)
+}
+
+/// Forgets each ask, an ended one too, whose asker may not read the secret any more: an answer that
+/// stayed would open again for an account let in anew. Any other hears whether its owner picked it.
+pub(crate) fn judged_page(
+    ctx: &ExecCtx,
+    name: &Name,
+    lost: Option<bool>,
+    through: Option<u64>,
+) -> Result<Told, Error> {
+    let held = HELD.get(ctx, name)?.is_some();
+    let (asks, told) = page_after(ctx, &ASKS_OF_SECRET, name, through)?;
+    for (id, row) in asks {
+        match asker_may_read(ctx, &row)? {
+            true => hear(ctx, id, &row, held, lost)?,
+            false => forget(ctx, id, &row)?,
+        }
     }
     Ok(told)
 }
@@ -310,8 +347,7 @@ pub(crate) fn index_choices_page(
         let Some(row) = ASKS.get(ctx, &(key.clone(), *id))? else {
             continue;
         };
-        let unasked = chosen::waiting(&row.state) & !CHOSEN.has(ctx, id);
-        if !unasked {
+        if !chosen::unasked(ctx, *id, &row) {
             continue;
         }
         match SECRETS.has(ctx, &(row.owner, row.name.clone())) {

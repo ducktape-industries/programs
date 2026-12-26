@@ -1,13 +1,11 @@
 //! What each op writes and each query answers: a secret's row is its owner's, under the owner's
-//! own name, which a removed one holds till its offers and asks are gone.
+//! own name, which a removed one holds till its readers and asks are gone.
 use ::program::{Error, ExecCtx, QueryCtx, already_exists, invalid, not_found};
 
-use crate::following::{is_removed, removed};
-use crate::state::{Name, OFFERS_OF_SECRET, OFFERS_TO_ACCOUNT, SECRETS};
+use crate::following::{is_removed, readers_changed, removed};
+use crate::state::{Name, SECRETS};
 use crate::vault::release;
-use crate::{
-    Access, AccountNumber, PageRequest, PageResponse, RefRow, SecretKind, SecretRef, SecretRow,
-};
+use crate::{Access, AccountNumber, PageRequest, PageResponse, RefRow, SecretKind, SecretRow};
 
 pub(crate) fn stored(ctx: &QueryCtx, name: &Name) -> Result<SecretRow, Error> {
     SECRETS.get(ctx, name)?.ok_or_else(|| {
@@ -42,7 +40,7 @@ pub(crate) fn create(
     }
     if is_removed(ctx, &name)? {
         return Err(already_exists(format!(
-            "the asks and offers of the secret {:?} that account {} removed are still being taken away",
+            "the asks and readers of the secret {:?} that account {} removed are still being taken away",
             name.1, name.0
         )));
     }
@@ -78,7 +76,7 @@ pub(crate) fn set_access(ctx: &ExecCtx, name: Name, access: Access) -> Result<()
     }
     row.access = access;
     SECRETS.put(ctx, &name, &row);
-    Ok(())
+    readers_changed(ctx, &name)
 }
 
 pub(crate) fn relabel(ctx: &ExecCtx, name: Name, label: String) -> Result<(), Error> {
@@ -98,25 +96,6 @@ pub(crate) fn remove(ctx: &ExecCtx, name: Name) -> Result<(), Error> {
     removed(ctx, &name)
 }
 
-pub(crate) fn offer(ctx: &ExecCtx, name: Name, accounts: &[AccountNumber]) -> Result<(), Error> {
-    stored(ctx, &name)?;
-    let (owner, secret) = name;
-    for &account in accounts {
-        OFFERS_OF_SECRET.insert(ctx, &(owner, secret.clone(), account));
-        OFFERS_TO_ACCOUNT.insert(ctx, &(account, owner, secret.clone()));
-    }
-    Ok(())
-}
-
-pub(crate) fn withdraw(ctx: &ExecCtx, name: Name, accounts: &[AccountNumber]) -> Result<(), Error> {
-    let (owner, secret) = name;
-    for &account in accounts {
-        OFFERS_OF_SECRET.remove(ctx, &(owner, secret.clone(), account));
-        OFFERS_TO_ACCOUNT.remove(ctx, &(account, owner, secret.clone()));
-    }
-    Ok(())
-}
-
 pub(crate) fn secret(ctx: &QueryCtx, name: &Name) -> Result<Option<SecretRow>, Error> {
     SECRETS.get(ctx, name)
 }
@@ -133,24 +112,4 @@ pub(crate) fn refs(
             name,
             secret,
         }))
-}
-
-pub(crate) fn offered(
-    ctx: &QueryCtx,
-    account: AccountNumber,
-    page: &PageRequest,
-) -> Result<PageResponse<SecretRef>, Error> {
-    Ok(OFFERS_TO_ACCOUNT
-        .range_of(ctx, &account, page)?
-        .map(|(_, owner, name)| SecretRef { owner, name }))
-}
-
-pub(crate) fn offered_to(
-    ctx: &QueryCtx,
-    name: &Name,
-    page: &PageRequest,
-) -> Result<PageResponse<AccountNumber>, Error> {
-    Ok(OFFERS_OF_SECRET
-        .range_of(ctx, name, page)?
-        .map(|(_, _, account)| account))
 }

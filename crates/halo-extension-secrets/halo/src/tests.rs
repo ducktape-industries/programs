@@ -20,6 +20,7 @@ use crate::{
 };
 
 const ME: [u8; 32] = [1; 32];
+const LET_OUT: u64 = 99;
 
 fn value(name: &str, value: u64) -> ValueRef {
     ValueRef {
@@ -125,6 +126,7 @@ impl World {
                 Reply::Ask(ask.map(|(_, row)| row.clone()))
             }
             Query::Vault => Reply::Vault(Some(ME.to_vec())),
+            Query::MayRead { account, .. } => Reply::MayRead(account != LET_OUT),
             Query::Value { owner, name } => {
                 let held = (self.held.iter())
                     .find(|held| (held.owner, &held.name) == (owner, &name))
@@ -323,6 +325,24 @@ fn an_ask_that_cannot_be_answered_fails_with_why_and_the_next_one_is_answered() 
             },
         ]
     );
+}
+
+#[test]
+fn a_value_is_never_sealed_to_an_asker_who_may_no_longer_read_it() {
+    let held = value("github", 5);
+    let let_out = AskRow {
+        by: Some(LET_OUT),
+        ..ask("github", [8; 32], AskState::Admitted)
+    };
+    let mut world = World {
+        asks: vec![(1, let_out)],
+        files: BTreeMap::from([(file_of(&held), b"token".to_vec())]),
+        held: vec![held],
+        ..World::default()
+    };
+    world.run(world.asks_written()).unwrap();
+    let why = "its asker may no longer read this secret".into();
+    assert_eq!(world.landed, [Op::Unanswerable { id: 1, why }]);
 }
 
 #[test]

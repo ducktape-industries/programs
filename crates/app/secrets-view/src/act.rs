@@ -4,6 +4,7 @@ use secrets_contract::{Access, For, Op, SecretKind, To};
 use view::methods::{HostRandom, Submit};
 use view::prelude::*;
 
+use crate::open::Opener;
 use crate::read;
 use crate::sealing;
 
@@ -55,6 +56,25 @@ pub(crate) async fn ask_here(host: Host, owner: u64, name: String) -> Done {
             recipient: sealing::recipient(&device),
         },
         why: For::Deliver,
+    };
+    send(&host, op).await
+}
+
+pub(crate) async fn let_in(host: Host, name: String, account: u64) -> Done {
+    let accounts = vec![account];
+    send(&host, Op::Offer { name, accounts }).await
+}
+
+pub(crate) async fn take_off(host: Host, name: String, reader: Opener) -> Done {
+    let op = match reader {
+        Opener::Account(account) => Op::Withdraw {
+            name,
+            accounts: vec![account],
+        },
+        Opener::Policy(_) => Op::SetAccess {
+            name,
+            access: Access::default(),
+        },
     };
     send(&host, op).await
 }

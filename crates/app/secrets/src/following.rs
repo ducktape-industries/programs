@@ -1,21 +1,40 @@
-//! What became of a secret reaches its asks and offers: the first page in the run it happens in,
+//! What became of a secret reaches its asks and readers: the first page in the run it happens in,
 //! each next one as secrets' own run a block later, however many there are.
 use ::program::{Error, ExecCtx, QueryCtx, Reply};
 
 use crate::Op;
-use crate::asks::{Told, forget_page, told_page};
+use crate::asks::{Told, forget_page, judged_page, told_page};
 use crate::state::{BEHIND, Behind, Name};
 
 pub(crate) const PAGE: u64 = 50;
 
 pub(crate) fn value_moved(ctx: &ExecCtx, name: &Name, lost: bool) -> Result<(), Error> {
-    let unfinished = matches!(
-        BEHIND.get(ctx, name)?,
-        Some(Behind::Value { lost: true, .. })
-    );
-    let lost = lost | unfinished;
     let through = None;
-    next_page(ctx, name, Behind::Value { lost, through })
+    let behind = match BEHIND.get(ctx, name)? {
+        Some(Behind::Readers { lost: before, .. }) => Behind::Readers {
+            lost: Some(lost | (before == Some(true))),
+            through,
+        },
+        Some(Behind::Value { lost: true, .. }) => Behind::Value {
+            lost: true,
+            through,
+        },
+        Some(Behind::Value { lost: false, .. } | Behind::Removed) | None => {
+            Behind::Value { lost, through }
+        }
+    };
+    next_page(ctx, name, behind)
+}
+
+pub(crate) fn readers_changed(ctx: &ExecCtx, name: &Name) -> Result<(), Error> {
+    let lost = match BEHIND.get(ctx, name)? {
+        Some(Behind::Removed) => return Ok(()),
+        Some(Behind::Value { lost, .. }) => Some(lost),
+        Some(Behind::Readers { lost, .. }) => lost,
+        None => None,
+    };
+    let through = None;
+    next_page(ctx, name, Behind::Readers { lost, through })
 }
 
 pub(crate) fn removed(ctx: &ExecCtx, name: &Name) -> Result<(), Error> {
@@ -34,8 +53,10 @@ pub(crate) fn is_removed(ctx: &QueryCtx, name: &Name) -> Result<bool, Error> {
 }
 
 pub(crate) fn outlived(ctx: &QueryCtx, name: &Name, ask: u64) -> Result<bool, Error> {
+    let is_yet_to_hear = |through: Option<u64>| through.is_none_or(|told| ask > told);
     Ok(match BEHIND.get(ctx, name)? {
-        Some(Behind::Value { lost, through }) => lost & through.is_none_or(|told| ask > told),
+        Some(Behind::Value { lost, through }) => lost & is_yet_to_hear(through),
+        Some(Behind::Readers { lost, through }) => (lost == Some(true)) & is_yet_to_hear(through),
         Some(Behind::Removed) => true,
         None => false,
     })
@@ -46,6 +67,13 @@ fn next_page(ctx: &ExecCtx, name: &Name, behind: Behind) -> Result<(), Error> {
         Behind::Removed => forget_page(ctx, name)?.then_some(Behind::Removed),
         Behind::Value { lost, through } => match told_page(ctx, name, lost, through)? {
             Told::Through(ask) => Some(Behind::Value {
+                lost,
+                through: Some(ask),
+            }),
+            Told::All => None,
+        },
+        Behind::Readers { lost, through } => match judged_page(ctx, name, lost, through)? {
+            Told::Through(ask) => Some(Behind::Readers {
                 lost,
                 through: Some(ask),
             }),

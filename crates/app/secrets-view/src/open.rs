@@ -1,11 +1,13 @@
-//! What is open: one secret, with its row, where its value stands, the box a new value is typed in and
-//! the value this device opened; or one ask, with a box of its own. Opening another drops it whole.
+//! What is open: one secret, with its row and the value this device opened, and for its owner where
+//! its value stands, the box a new value is typed in and who may open it; or one ask, with a box of
+//! its own. Opening another drops it whole.
 use secrets_contract::{SecretRow, ValueStanding, ask};
 use view::prelude::*;
 
-use crate::{act, words};
+use crate::{act, read, words};
 
 pub(crate) const PUT_NEW: &str = "secret-put-new";
+pub(crate) const LET_IN: &str = "secret-let-in";
 pub(crate) const COPY: &str = "copy";
 
 #[derive(Default)]
@@ -27,11 +29,23 @@ pub(crate) struct OpenAsk {
     pub(crate) put: Entity<Put>,
 }
 
+/// Whom a secret's owner let open it: an account, or whoever a read policy admits.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Opener {
+    Account(u64),
+    Policy(u64),
+}
+
 pub(crate) struct OpenSecret {
-    owner: u64,
+    account: u64,
+    pub(crate) owner: u64,
     pub(crate) name: String,
     pub(crate) row: Reread<Option<SecretRow>>,
     pub(crate) value: Reread<ValueStanding>,
+    pub(crate) readers: Reread<Vec<u64>>,
+    pub(crate) policy: Reread<Option<String>>,
+    pub(crate) may: Reread<bool>,
+    pub(crate) taking_off: Option<Opener>,
     pub(crate) put: Entity<Put>,
     pub(crate) shown: Option<(u64, String)>,
     pub(crate) unopened: Option<String>,
@@ -78,12 +92,17 @@ impl OpenAsk {
 }
 
 impl OpenSecret {
-    pub(crate) fn open(owner: u64, name: String, cx: &mut Context<Self>) -> Self {
+    pub(crate) fn open(account: u64, owner: u64, name: String, cx: &mut Context<Self>) -> Self {
         let mut open = Self {
+            account,
             owner,
             name,
             row: Reread::default(),
             value: Reread::default(),
+            readers: Reread::default(),
+            policy: Reread::default(),
+            may: Reread::default(),
+            taking_off: None,
             put: cx.new(|_| Put::default()),
             shown: None,
             unopened: None,
@@ -91,15 +110,81 @@ impl OpenSecret {
             answers: design::Answers::default(),
         };
         open.read_row(cx);
-        open.read_value(cx);
+        match open.is_mine() {
+            true => {
+                open.read_value(cx);
+                open.read_readers(cx);
+            }
+            false => open.read_may(cx),
+        }
         open
+    }
+
+    pub(crate) fn is_mine(&self) -> bool {
+        self.account == self.owner
     }
 
     pub(crate) fn read_row(&mut self, cx: &mut Context<Self>) {
         self.row = Reread::default();
         let (owner, name) = (self.owner, self.name.clone());
         let asked = ask::Ref { owner, name };
-        cx.stand(self, |open| &mut open.row, asked, |row| row, |_, _| {});
+        cx.stand(
+            self,
+            |open| &mut open.row,
+            asked,
+            |row| row,
+            Self::read_policy,
+        );
+    }
+
+    fn read_policy(&mut self, cx: &mut Context<Self>) {
+        let Some(id) = self.read_policy_named().filter(|_| self.is_mine()) else {
+            return;
+        };
+        let asked = ownership_contract::ask::Policy { id };
+        let named = |policy: Option<ownership_contract::Policy>| policy.map(|policy| policy.name);
+        cx.stand(self, |open| &mut open.policy, asked, named, |_, _| {});
+    }
+
+    pub(crate) fn read_policy_named(&self) -> Option<u64> {
+        self.row.ready()?.as_ref()?.access.read
+    }
+
+    pub(crate) fn read_may(&mut self, cx: &mut Context<Self>) {
+        self.may = Reread::default();
+        let asked = ask::MayRead {
+            owner: self.owner,
+            name: self.name.clone(),
+            account: self.account,
+        };
+        cx.stand(self, |open| &mut open.may, asked, |may| may, |_, _| {});
+    }
+
+    pub(crate) fn read_readers(&mut self, cx: &mut Context<Self>) {
+        cx.reread(
+            self,
+            |open| &mut open.readers,
+            |open, reading| read::readers(reading.host(), open.owner, open.name.clone()),
+            Self::read_readers,
+        );
+    }
+
+    /// Who may open the secret beside its owner, once both the accounts and the row are read.
+    pub(crate) fn who_opens(&self) -> Option<Vec<Opener>> {
+        let accounts = self.readers.ready()?.iter().copied().map(Opener::Account);
+        self.row.ready()?;
+        let policy = self.read_policy_named().map(Opener::Policy);
+        Some(accounts.chain(policy).collect())
+    }
+
+    pub(crate) fn picked(&self, account: u64) -> bool {
+        let is_let_in = |readers: &Vec<u64>| readers.contains(&account);
+        self.readers.ready().is_some_and(is_let_in)
+    }
+
+    pub(crate) fn asks_to_take_off(&mut self, reader: Option<Opener>, cx: &mut Context<Self>) {
+        self.taking_off = reader;
+        cx.notify();
     }
 
     pub(crate) fn read_value(&mut self, cx: &mut Context<Self>) {
@@ -118,9 +203,13 @@ impl OpenSecret {
         })
     }
 
-    pub(crate) fn offers_a_new_value(&self) -> bool {
+    pub(crate) fn draws(&self, button: &str) -> bool {
         let is_drawn = self.row.ready().is_some_and(Option::is_some);
-        is_drawn & !self.put.get().is_open
+        let is_shut = match button {
+            PUT_NEW => !self.put.get().is_open,
+            _ => self.taking_off.is_none(),
+        };
+        is_drawn & is_shut & self.is_mine()
     }
 
     pub(crate) fn show(&mut self, id: u64, sealed: Vec<u8>, copy: bool, cx: &mut Context<Self>) {

@@ -1,12 +1,14 @@
 //! secrets over a MockHost: every op acts on the sender's own secret, a remove drops its offers
 //! on both sides, and the listings page by owner and by account.
 use ::program::{Env, Error, MockHost, Program, code};
+use identity_contract::mock::{HostIdentity as _, Roster};
 
 use crate::*;
 
 const ALICE: u64 = 31;
 const BOB: u64 = 32;
 const CAROL: u64 = 33;
+const STRANGER: u64 = 34;
 
 fn env() -> Env {
     Env {
@@ -40,6 +42,13 @@ fn create(host: &MockHost, account: u64, name: &str) -> Result<(), Error> {
         access: Access::default(),
     };
     send(host, account, op)
+}
+
+fn offer(name: &str, accounts: Vec<u64>) -> Op {
+    Op::Offer {
+        name: name.into(),
+        accounts,
+    }
 }
 
 fn secret(host: &MockHost, owner: u64, name: &str) -> Option<SecretRow> {
@@ -180,19 +189,33 @@ fn access_and_label_change_only_the_senders_own_secret() {
 #[test]
 fn an_offer_lists_on_both_sides_and_a_remove_drops_it_from_both() {
     let host = MockHost::default();
+    host.identity(Roster::users([ALICE, BOB, CAROL]));
     create(&host, ALICE, "deploy").unwrap();
     create(&host, ALICE, "signing").unwrap();
-    let offer = |name: &str, accounts: Vec<u64>| Op::Offer {
-        name: name.into(),
-        accounts,
-    };
     send(&host, ALICE, offer("deploy", vec![BOB, CAROL])).unwrap();
     send(&host, ALICE, offer("signing", vec![BOB])).unwrap();
     let missing = send(&host, BOB, offer("deploy", vec![CAROL])).unwrap_err();
     assert_eq!(missing.code, code::NOT_FOUND);
+    let nobody = send(&host, ALICE, offer("deploy", vec![STRANGER])).unwrap_err();
+    assert_eq!(nobody.code, code::NOT_FOUND);
+    send(&host, ALICE, offer("deploy", vec![ALICE])).unwrap();
     assert_eq!(offered_to(&host, ALICE, "deploy"), [BOB, CAROL]);
     let to_bob: Vec<String> = offered(&host, BOB).into_iter().map(|r| r.name).collect();
     assert_eq!(to_bob, ["deploy", "signing"]);
+    let shared = ask(
+        &host,
+        Query::Shared {
+            account: BOB,
+            page: page(),
+        },
+    );
+    let Reply::Shared(shared) = shared else {
+        panic!("{shared:?}");
+    };
+    let labels: Vec<String> = (shared.items.into_iter())
+        .map(|row| row.secret.label)
+        .collect();
+    assert_eq!(labels, ["label of deploy", "label of signing"]);
     let withdraw = Op::Withdraw {
         name: "signing".into(),
         accounts: vec![BOB],
@@ -211,4 +234,18 @@ fn an_offer_lists_on_both_sides_and_a_remove_drops_it_from_both() {
     assert!(offered_to(&host, ALICE, "deploy").is_empty());
     assert_eq!(secret(&host, ALICE, "deploy"), None);
     assert_eq!(names(&host, ALICE), ["signing"]);
+}
+
+#[test]
+fn whoever_signs_an_offer_or_a_withdrawal_reads_which_accounts_it_names() {
+    let accounts = vec![BOB, CAROL];
+    let withdraw = Op::Withdraw {
+        name: "deploy".into(),
+        accounts: accounts.clone(),
+    };
+    for op in [offer("deploy", accounts), withdraw] {
+        let named = [BOB, CAROL].map(describe::Value::Account).to_vec();
+        let fields = [describe::field("accounts", describe::Value::List(named))];
+        assert_eq!(crate::describe(&op).fields, fields);
+    }
 }

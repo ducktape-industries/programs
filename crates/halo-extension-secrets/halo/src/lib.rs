@@ -370,6 +370,21 @@ async fn asked(ctx: &Ctx, id: u64) -> Result<Option<AskRow>, Error> {
     }
 }
 
+async fn asker_may_read(ctx: &Ctx, ask: &AskRow) -> Result<bool, Error> {
+    let Some(account) = ask.by else {
+        return Ok(false);
+    };
+    let asked = Query::MayRead {
+        owner: ask.owner,
+        name: ask.name.clone(),
+        account,
+    };
+    match ours(ctx, &asked).await? {
+        Reply::MayRead(may) => Ok(may),
+        _ => Err(invalid("secrets answered MayRead with another reply")),
+    }
+}
+
 async fn answered(ctx: &Ctx, me: &[u8], id: u64) -> Result<(), Error> {
     let Some(ask) = asked(ctx, id).await? else {
         return Ok(());
@@ -382,6 +397,10 @@ async fn answered(ctx: &Ctx, me: &[u8], id: u64) -> Result<(), Error> {
     };
     if held.node != me {
         return Ok(());
+    }
+    if !asker_may_read(ctx, &ask).await? {
+        let why = "its asker may no longer read this secret".to_owned();
+        return cannot(ctx, id, why).await;
     }
     let held = ValueRef {
         owner: ask.owner,
@@ -401,7 +420,10 @@ async fn answered(ctx: &Ctx, me: &[u8], id: u64) -> Result<(), Error> {
     if trouble(&refused) {
         return Err(refused);
     }
-    let why = refused.message;
+    cannot(ctx, id, refused.message).await
+}
+
+async fn cannot(ctx: &Ctx, id: u64, why: String) -> Result<(), Error> {
     match land(ctx, &Op::Unanswerable { id, why }).await {
         Err(error) if trouble(&error) => Err(error),
         _ => Ok(()),
