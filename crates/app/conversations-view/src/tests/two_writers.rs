@@ -372,6 +372,7 @@ fn an_edit_cut_off_as_the_app_closed_goes_over_what_it_was_written_over() {
         let call = view.read(|chat| chat.drafts.get(&edit()).unwrap().calls[0].0.clone());
         let theirs_now = BEGAN.replace("salt", "pepper");
         theirs(&talk, &theirs_now);
+        cx.close();
 
         let (mut next, _view, talk) = another_pane(&cx, talk, 1);
         takes_edits(&next, &talk);
@@ -413,6 +414,7 @@ fn an_edit_that_landed_as_the_app_closed_is_not_offered_again() {
             writes(&mut one, &mine);
             saves(&mut one, false);
             theirs(&talk, stands);
+            one.close();
             moved(&mut next);
             left_and_reopened(&mut next);
             if !is_told_first {
@@ -432,6 +434,7 @@ fn an_edit_offered_over_a_message_not_read_yet_goes_as_the_message_shows_it() {
     let mine = BEGAN.replace("milk", "oat milk");
     writes(&mut one, &mine);
     saves(&mut one, false);
+    one.close();
     let (mut next, _view, talk) = another_pane(&one, talk, 1);
     hears_nothing_is_held(&mut next);
     begins(&mut next, false);

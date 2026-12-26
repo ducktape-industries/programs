@@ -38,10 +38,7 @@ impl Shown<'_> {
                 (None, Some(filter)) => Box::new(filter.pages.rows().iter().rev()),
                 (None, None) => Box::new(fetched.chain(&room.pending).filter(move |row| {
                     room.in_timeline(row)
-                        || (row.seq == 0
-                            && chat
-                                .delivery_for(&row.message_id, row.thread)
-                                .is_some_and(|post| post.send.to_channel))
+                        || (row.seq == 0 && chat.goes_to_the_channel_too(&row.message_id))
                 })),
             },
             Pane::Thread(root) => {

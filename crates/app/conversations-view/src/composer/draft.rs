@@ -917,6 +917,15 @@ impl Draft {
         self.in_flight.remove(index);
     }
 
+    /// Posts of another draft of this composer go on here, before its own, their files numbered among this one's.
+    pub(crate) fn takes_on(&mut self, mut posts: Vec<super::Waiting>) {
+        for file in posts.iter_mut().flat_map(|post| &mut post.files) {
+            self.attached += 1;
+            file.id = self.attached;
+        }
+        self.waiting.splice(0..0, posts);
+    }
+
     pub fn becomes(&mut self, said: Draft) {
         let mut field = std::mem::take(&mut self.field);
         field.reset_with(said.field.text(), said.field.tokens(), said.field.marks());

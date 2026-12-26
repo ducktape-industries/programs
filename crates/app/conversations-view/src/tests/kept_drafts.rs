@@ -1,12 +1,16 @@
 //! A draft outlives the pane and the app that held it, wherever it was written, and two panes that
 //! show one place lose neither's words and offer none that was sent.
-use super::seals::{hears, left_and_reopened, reread, restarted};
+use super::seals::{elsewhere, hears, lands, left_and_reopened, reread, restarted};
+use super::staged_pictures::{reads_the_device, stages, under};
 use super::*;
 use crate::composer::Target;
 use crate::delivery::Stage;
 use conversations::frame::{Given, POST, PostAsk, Posted};
+use std::cell::Cell;
+use view::methods::refusal::SESSION_LOCKED;
 use view::methods::{
-    FrameAsk, Framing, FramingGiven, Held, OpHeld, StoreChanges, StoreSecretGet, StoreSet,
+    FrameAsk, Framing, FramingGiven, Held, OpHeld, OpPut, Putting, StoreChanges, StoreGet,
+    StoreSecretGet, StoreSet,
 };
 
 const SAID: &str = "a question";
@@ -160,6 +164,7 @@ fn a_post_taken_up_after_the_host_said_what_it_holds_still_ends() {
     one.host().never::<Submit<conversations::Conversations>>();
     typed(&mut one, SAID);
     sent(&mut one);
+    one.close();
     left_and_reopened(&mut next);
     let stage = view.read(|chat| chat.drafts.get(&draft()).unwrap().waiting[0].stage.clone());
     assert_eq!(stage, Stage::Lost);
@@ -175,6 +180,7 @@ fn a_post_taken_up_whose_message_the_place_has_is_shown_once() {
     landed.message_id = waiting_id(&view);
     landed.root_key = at().root_key();
     talk.rows.borrow_mut().push(landed);
+    one.close();
     let (next, view, _talk) = another_pane(&one, talk, 1);
     let waits = view.read(|chat| {
         let mut drafts = chat.drafts.values();
@@ -182,6 +188,253 @@ fn a_post_taken_up_whose_message_the_place_has_is_shown_once() {
     });
     assert!(!waits);
     assert!(next.has_text(SAID));
+}
+
+fn shows_it_going(cx: &TestAppContext) {
+    let shown = cx.texts().iter().filter(|text| *text == SAID).count();
+    assert_eq!(shown, 1, "{:?}", cx.texts());
+    assert!(!cx.has_text(crate::words::NOT_SENT), "{:?}", cx.texts());
+    assert!(
+        !cx.has_text(crate::words::NOT_CONFIRMED),
+        "{:?}",
+        cx.texts()
+    );
+}
+
+/// How far a second pane had come as the first one sent: each did what the one before it did too.
+#[derive(Clone, Copy, PartialEq, PartialOrd)]
+enum Other {
+    OpensLater,
+    Open,
+    Told,
+    Away,
+}
+
+#[test]
+fn a_post_another_pane_still_sends_is_shown_as_it_goes_and_once_it_went() {
+    for other in [Other::OpensLater, Other::Open, Other::Told, Other::Away] {
+        let (mut one, view, mut talk) = opened();
+        one.host().never::<Submit<conversations::Conversations>>();
+        let mut next = None;
+        if other >= Other::Open {
+            let (cx, there, back) = another_pane(&one, talk, 1);
+            (next, talk) = (Some((cx, there)), back);
+        }
+        typed(&mut one, SAID);
+        let label = record(&view);
+        if let Some((cx, _)) = next.as_mut().filter(|_| other >= Other::Told) {
+            hears_the_change(cx, &label);
+            assert_eq!(said(cx), SAID);
+        }
+        if let Some((cx, _)) = next.as_mut().filter(|_| other == Other::Away) {
+            lands(cx, &elsewhere());
+        }
+        sent(&mut one);
+        let (mut next, there) = match next {
+            Some((mut cx, there)) => {
+                hears_the_change(&mut cx, &label);
+                if other == Other::Away {
+                    lands(&mut cx, &at());
+                }
+                (cx, there)
+            }
+            None => {
+                let (cx, there, back) = another_pane(&one, talk, 1);
+                talk = back;
+                (cx, there)
+            }
+        };
+        shows_it_going(&next);
+        assert_eq!(said(&next), "");
+        assert!(
+            waiting_ids(&there).is_empty(),
+            "it is the other pane's to send"
+        );
+
+        let mut landed = row(4, 7, SAID);
+        landed.message_id = waiting_id(&view);
+        landed.root_key = at().root_key();
+        talk.rows.borrow_mut().push(landed);
+        (one.host()).handle::<Submit<conversations::Conversations>>(|_| {
+            Ok(view::testing::applied(Vec::new()))
+        });
+        (one.host()).answer_held::<Submit<conversations::Conversations>>();
+        reread(&mut one);
+        assert!(one.host().kept::<Vec<u8>>(&label).is_none());
+        hears_the_change(&mut next, &label);
+        reread(&mut next);
+        shows_it_going(&next);
+    }
+}
+
+#[test]
+fn a_post_whose_pane_is_gone_is_taken_up_by_the_pane_that_waited_for_it() {
+    let (mut one, view, talk) = opened();
+    one.host().never::<Submit<conversations::Conversations>>();
+    typed(&mut one, SAID);
+    sent(&mut one);
+    let (mut next, there, _talk) = another_pane(&one, talk, 1);
+    next.host().stream::<OpHeld>().send(Held::Now {
+        holding: Vec::new(),
+        ended: Vec::new(),
+    });
+    next.run_until_parked();
+    assert!(waiting_ids(&there).is_empty());
+    let id = waiting_id(&view);
+    one.close();
+    next.run_until_parked();
+    assert_eq!(waiting_id(&there), id);
+    let stage = there.read(|chat| chat.drafts.get(&draft()).unwrap().waiting[0].stage.clone());
+    assert_eq!(stage, Stage::Lost);
+}
+
+#[test]
+fn a_reply_another_pane_still_sends_to_the_channel_too_is_shown_in_the_channel() {
+    let (mut one, view, talk) = opened();
+    one.host().never::<Submit<conversations::Conversations>>();
+    one.update(&view, |chat, _, cx| {
+        let target = Target::Post {
+            channel: place(),
+            thread: Some(2),
+        };
+        chat.drafts.entry(&target.key(), cx);
+        let send = crate::composer::Send {
+            body: SAID.into(),
+            quote: None,
+            to_channel: true,
+            over: None,
+        };
+        chat.post_now(target, send, cx);
+        cx.notify();
+    });
+    one.run_until_parked();
+    shows_it_going(&one);
+    let (next, _view, _talk) = another_pane(&one, talk, 1);
+    shows_it_going(&next);
+}
+
+#[test]
+fn a_draft_whose_file_goes_up_in_another_pane_is_that_panes_until_it_is_up() {
+    let (mut one, view, talk) = opened_with(reads_the_device);
+    typed(&mut one, SAID);
+    let label = record(&view);
+    let (mut next, there, _talk) = open_on(talk, |cx| {
+        reads_the_device(cx);
+        cx.host().share_store(&one.host());
+        cx.host().mints(1);
+    });
+    assert_eq!(said(&next), SAID);
+    stages(&mut one, &view, &under(&view, None), &["one.png"]);
+    let going_up = one.host().kept::<Vec<u8>>(&label);
+    hears_the_change(&mut next, &label);
+    assert_eq!(said(&next), "");
+    assert_eq!(one.host().kept::<Vec<u8>>(&label), going_up);
+
+    one.host()
+        .stream::<OpPut>()
+        .send(Putting::Held(vec![[9; 32]]));
+    one.run_until_parked();
+    hears_the_change(&mut next, &label);
+    assert_eq!(said(&next), SAID);
+    let is_up = there.read(|chat| {
+        let draft = chat.drafts.get(&draft()).expect("the draft");
+        draft.attachments[0].landed().is_some()
+    });
+    assert!(is_up);
+}
+
+#[test]
+fn a_post_cut_off_beside_a_draft_that_does_not_open_is_offered_again() {
+    let (mut one, view, talk) = opened();
+    one.host().never::<Submit<conversations::Conversations>>();
+    typed(&mut one, SAID);
+    sent(&mut one);
+    let does_not_open = record(&view).replacen("drafts/", "sealed-drafts/", 1);
+    one.host().keep(&does_not_open, &vec![1u8, 2, 3]);
+    let (mut next, there, _talk) = another_pane(&one, talk, 1);
+    shows_it_going(&next);
+    assert!(waiting_ids(&there).is_empty());
+    let id = waiting_id(&view);
+    one.close();
+    next.run_until_parked();
+    assert_eq!(waiting_id(&there), id);
+}
+
+#[test]
+fn a_post_cut_off_whose_record_is_refused_is_offered_once_its_place_opens_again() {
+    let (mut one, view, talk) = opened();
+    one.host().never::<Submit<conversations::Conversations>>();
+    typed(&mut one, SAID);
+    sent(&mut one);
+    let label = record(&view);
+    let (mut next, there, _talk) = another_pane(&one, talk, 1);
+    let store = one.host();
+    let is_refused = Rc::new(Cell::new(true));
+    let refuses = is_refused.clone();
+    next.host().handle::<StoreGet>(move |key| {
+        if key != label {
+            return Ok(None);
+        }
+        if refuses.get() {
+            return Err(view::host::Error::new("off", "the store does not answer"));
+        }
+        let kept = store.kept::<Vec<u8>>(&key);
+        Ok(kept.map(|words| borsh::to_vec(&words).expect("words encode")))
+    });
+    let id = waiting_id(&view);
+    one.close();
+    next.run_until_parked();
+    assert!(!next.has_text(SAID), "nobody sends it any more");
+    is_refused.set(false);
+    left_and_reopened(&mut next);
+    assert_eq!(waiting_id(&there), id);
+}
+
+#[test]
+fn a_post_another_pane_could_not_send_is_offered_beside_what_is_written_here_since() {
+    for is_closed in [true, false] {
+        let (mut one, view, talk) = opened();
+        one.host().never::<Submit<conversations::Conversations>>();
+        typed(&mut one, SAID);
+        sent(&mut one);
+        let label = record(&view);
+        let (mut next, there, _talk) = another_pane(&one, talk, 1);
+        next.host()
+            .refuse::<Submit<conversations::Conversations>>(SESSION_LOCKED, "Unlock the key");
+        typed(&mut next, "one of its own");
+        sent(&mut next);
+        typed(&mut next, "and more");
+        let own = record(&there);
+        let ids = [waiting_id(&view), waiting_id(&there)];
+        if is_closed {
+            one.close();
+        } else {
+            one.host()
+                .refuse::<Submit<conversations::Conversations>>(SESSION_LOCKED, "Unlock the key");
+            one.host()
+                .answer_held::<Submit<conversations::Conversations>>();
+            one.run_until_parked();
+        }
+        next.run_until_parked();
+        assert_eq!(said(&next), "and more");
+        assert_eq!(waiting_ids(&there), ids);
+        let rows = there.read(|chat| {
+            let draft = chat.drafts.get(&draft()).expect("the draft");
+            let rows = draft.waiting.iter().map(|post| post.row.clone());
+            rows.collect::<std::collections::BTreeSet<_>>()
+        });
+        assert_eq!(rows.len(), 2);
+        assert_eq!(record(&there), label);
+        assert!(next.host().kept::<Vec<u8>>(&own).is_none());
+        let kept = next.host().kept::<Vec<u8>>(&label);
+        let kept = String::from_utf8(kept.expect("their record")).expect("as they are");
+        assert!(ids.iter().all(|id| kept.contains(id)));
+        if !is_closed {
+            hears_the_change(&mut one, &label);
+            assert_eq!(said(&one), "and more");
+            assert_eq!(waiting_ids(&view), ids, "offered where it was sent too");
+        }
+    }
 }
 
 fn posts_go_to_the_embedder(cx: &mut TestAppContext) {
@@ -226,7 +479,8 @@ fn takes_posts(cx: &mut TestAppContext) {
 
 #[test]
 fn a_post_its_embedder_held_as_the_app_closed_is_handed_to_it_again_under_its_id() {
-    let (first, talk, held) = held_by_the_embedder();
+    let (mut first, talk, held) = held_by_the_embedder();
+    first.close();
     let (mut next, view, _talk) = another_pane(&first, talk, 1);
     takes_posts(&mut next);
     assert_eq!(handed(&next), [held]);
@@ -266,10 +520,11 @@ fn a_post_held_as_the_reader_changed_is_handed_on_again_once_they_are_back() {
 
 #[test]
 fn a_post_that_went_before_the_app_closed_is_not_handed_to_the_embedder_again() {
-    let (first, talk, held) = held_by_the_embedder();
+    let (mut first, talk, held) = held_by_the_embedder();
     let mut landed = row(4, 7, SAID);
     landed.message_id = held.message_id;
     talk.replies.borrow_mut().push(landed);
+    first.close();
     let (mut next, view, _talk) = another_pane(&first, talk, 1);
     takes_posts(&mut next);
     assert!(handed(&next).is_empty());

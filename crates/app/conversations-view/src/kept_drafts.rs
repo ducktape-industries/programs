@@ -1,11 +1,14 @@
 //! Every draft with something unsent, kept in the device's store for as long as it has: one record a
 //! draft, written as its words change and taken up by the next pane that opens its place. Where the
 //! place is not known to be open to all the record lies sealed, and the view's snapshot has no word.
+//! A pane with a post or an upload under way stands in its place's line (`store.turn`) until the
+//! record says how that ended: another pane shows the post as it goes, and takes the draft up as
+//! one cut off only with the turn it asked for behind, once the pane that had it is gone.
 use std::cell::Ref;
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::Value;
-use view::methods::{self, StoreChanges, StoreSet};
+use view::methods::{self, StoreChanges, StoreSet, StoreTurn};
 use view::prelude::*;
 use view::wire::TextRange;
 
@@ -25,6 +28,15 @@ pub(crate) struct Records {
     by_label: BTreeMap<String, Record>,
     reading: BTreeMap<String, Task<()>>,
     read: BTreeSet<String>,
+    turns: BTreeMap<String, Task<()>>,
+    elsewhere: BTreeMap<String, Elsewhere>,
+}
+
+/// A record another pane has something under way for, and the turn asked for behind it: once that comes, the pane is gone.
+struct Elsewhere {
+    said: BTreeMap<String, Draft>,
+    turn: Task<()>,
+    is_left: bool,
 }
 
 #[derive(Default)]
@@ -68,6 +80,18 @@ impl Records {
     pub(crate) fn reads(&self, label: &str) -> bool {
         self.reading.contains_key(label)
     }
+
+    /// Whether another pane has the draft at `key` in hand, so what it says is that one's to tell.
+    pub(crate) fn is_elsewhere(&self, key: &str) -> bool {
+        let mut records = self.elsewhere.values();
+        records.any(|record| record.said.contains_key(key))
+    }
+
+    pub(crate) fn sent_elsewhere(&self) -> impl Iterator<Item = &Draft> {
+        self.elsewhere
+            .values()
+            .flat_map(|record| record.said.values())
+    }
 }
 
 fn under(kind: &str, place: &str) -> String {
@@ -77,6 +101,12 @@ fn under(kind: &str, place: &str) -> String {
 fn labelled(draft: &Draft, key: &str, id: &str) -> String {
     let kind = if draft.open_to_all { PLAIN } else { SEALED };
     format!("{}/{id}", under(kind, &draft.place_under(key)))
+}
+
+/// The turn whoever has a record of `label`'s place under way stands in line for: one a place, for each is a file.
+fn line_of(label: &str) -> String {
+    let (place, _) = label.rsplit_once('/').unwrap_or((label, ""));
+    place.to_owned()
 }
 
 fn is_of(place: &str, label: &str) -> bool {
@@ -195,6 +225,7 @@ impl Conversation {
         if self.records.open != open {
             self.records.open.clone_from(&open);
             self.records.naming.clear();
+            self.records.elsewhere.clear();
             for record in self.records.by_label.values_mut() {
                 record.refused = None;
             }
@@ -220,6 +251,8 @@ impl Conversation {
         for label in labels {
             self.keep_record(label, cx);
         }
+        let records = &mut self.records;
+        (records.turns).retain(|label, _| records.by_label.contains_key(label));
         self.settle_account_drafts(cx);
     }
 
@@ -288,6 +321,15 @@ impl Conversation {
         let is_refused = record.refused.as_ref() == Some(&words);
         let is_due = !is_asked & !is_refused & (is_plain | record.writing.is_none());
         let is_recorded = is_kept | (is_plain & (is_asked | is_due));
+        let is_under_way = self.carriers(&label).any(|(_, draft)| draft.is_under_way());
+        let is_held = self.records.turns.contains_key(&label);
+        if is_under_way & !is_held {
+            let turn = cx.follow::<StoreTurn>(line_of(&label), |_, _, _| {});
+            self.records.turns.insert(label.clone(), turn);
+        }
+        if !is_under_way & is_kept {
+            self.records.turns.remove(&label);
+        }
         for (_, draft) in self.drafts.entities() {
             let is_carrier = draft.get().record.as_ref() == Some(&label);
             if !is_carrier | (draft.get().is_recorded == is_recorded) {
@@ -364,12 +406,13 @@ impl Conversation {
                     return cx.log_refused("the kept drafts of a conversation", &refusal);
                 }
             };
-            let mut is_taken_up = false;
+            let is_listed = |label: &String| kept.iter().any(|(listed, _)| listed == label);
+            (chat.records.elsewhere).retain(|label, _| is_listed(label));
+            let mut is_changed = false;
             let mut is_read = true;
             for (label, words) in kept {
                 match words {
-                    Ok(Some(words)) => is_taken_up |= chat.take_up(&place, &label, words, cx),
-                    Ok(None) => {}
+                    Ok(words) => is_changed |= chat.hears_of(&place, label, words, cx),
                     Err(refusal) => {
                         is_read = false;
                         cx.log_refused("a kept draft", &refusal);
@@ -379,7 +422,7 @@ impl Conversation {
             if is_read {
                 chat.records.read.insert(place);
             }
-            if is_taken_up {
+            if is_changed {
                 chat.project(cx);
                 chat.check_deliveries(cx);
                 chat.hand_on(cx);
@@ -390,8 +433,9 @@ impl Conversation {
     }
 
     fn read_new_record(&mut self, label: String, cx: &mut Context<Self>) {
+        let is_followed = self.records.elsewhere.contains_key(&label);
         let place = (self.records.open.clone()).filter(|place| is_of(place, &label));
-        let Some(place) = place.filter(|place| self.records.has_read(place)) else {
+        let Some(place) = place.filter(|place| is_followed | self.records.has_read(place)) else {
             return;
         };
         let host = cx.host();
@@ -402,24 +446,90 @@ impl Conversation {
             chat.records.reading.remove(&label);
             let words = match read {
                 Ok(words) => words,
-                Err(refusal) => return cx.log_refused("a kept draft", &refusal),
-            };
-            let said = |words: &Vec<u8>| drafts_in(words).unwrap_or_default();
-            let is_going_out =
-                |words: &Vec<u8>| said(words).values().any(|draft| draft.is_sending());
-            let Some(words) = words.filter(|words| !is_going_out(words)) else {
-                return;
-            };
-            if chat.take_up(&place, &label, words, cx) {
-                let heard = chat.carriers(&label).map(|(key, _)| key.clone());
-                let heard: Vec<String> = heard.collect();
-                for key in heard {
-                    chat.hears_words(&key, cx);
+                Err(refusal) => {
+                    cx.log_refused("a kept draft", &refusal);
+                    return chat.cannot_read_what_was_left(&place, &label, cx);
                 }
-                chat.settle_kept_drafts(cx);
+            };
+            let in_use = chat.drafts.iter().filter(|(key, draft)| !spent(key, draft));
+            let in_use: BTreeSet<String> = in_use.map(|(key, _)| key.clone()).collect();
+            if !chat.hears_of(&place, label.clone(), words, cx) {
+                return;
             }
+            let heard = chat.carriers(&label).map(|(key, _)| key.clone());
+            let heard: Vec<String> = heard.filter(|key| !in_use.contains(key)).collect();
+            for key in heard {
+                chat.hears_words(&key, cx);
+            }
+            chat.project(cx);
+            chat.check_deliveries(cx);
+            chat.hand_on(cx);
+            chat.settle_kept_drafts(cx);
         });
         self.records.reading.insert(of, read);
+    }
+
+    /// What a record of `place` that no draft here carries says, `None` once it is gone: shown as it goes while its pane has
+    /// something under way for it, else taken up. Whether anything changed here.
+    fn hears_of(
+        &mut self,
+        place: &str,
+        label: String,
+        words: Option<Vec<u8>>,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let is_ours = self.records.by_label.contains_key(&label);
+        let is_left = (self.records.elsewhere.get(&label)).is_some_and(|record| record.is_left);
+        let said = words.as_deref().and_then(drafts_in).unwrap_or_default();
+        if !is_ours & !is_left & said.values().any(Draft::is_under_way) {
+            let is_open = self.records.open.as_deref() == Some(place);
+            if is_open {
+                self.waits_behind(label, said, cx);
+            }
+            return is_open;
+        }
+        let elsewhere = self.records.elsewhere.remove(&label);
+        let was_elsewhere = elsewhere.is_some();
+        if let Some(left) = elsewhere.filter(|_| is_left) {
+            self.records.turns.insert(label.clone(), left.turn);
+        }
+        let is_taken = words.is_some_and(|words| self.take_up(place, &label, words, cx));
+        is_taken | was_elsewhere
+    }
+
+    /// Nobody sends for `label` any more and its record was refused: it is asked for again as the place next opens.
+    fn cannot_read_what_was_left(&mut self, place: &str, label: &str, cx: &mut Context<Self>) {
+        let record = self.records.elsewhere.get(label);
+        if record.is_some_and(|record| record.is_left) {
+            self.records.elsewhere.remove(label);
+            self.records.read.remove(place);
+            self.project(cx);
+        }
+    }
+
+    fn waits_behind(
+        &mut self,
+        label: String,
+        said: BTreeMap<String, Draft>,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(record) = self.records.elsewhere.get_mut(&label) {
+            record.said = said;
+            return;
+        }
+        let of = label.clone();
+        let turn = cx.follow::<StoreTurn>(line_of(&label), move |chat, _, cx| {
+            if let Some(record) = chat.records.elsewhere.get_mut(&of) {
+                record.is_left = true;
+                chat.read_new_record(of.clone(), cx);
+            }
+        });
+        let elsewhere = Elsewhere {
+            said,
+            turn,
+            is_left: false,
+        };
+        self.records.elsewhere.insert(label, elsewhere);
     }
 
     fn take_up(
@@ -435,7 +545,15 @@ impl Conversation {
         };
         let is_spent = |key: &String| self.drafts.get(key).is_none_or(|draft| spent(key, &draft));
         let is_free = |key: &String| is_spent(key) & !self.is_editing(key);
-        if !said.keys().all(is_free) {
+        let is_posts_alone = |key: &str, draft: &Draft| {
+            let rest = Draft {
+                waiting: Vec::new(),
+                ..draft.clone()
+            };
+            spent(key, &rest)
+        };
+        let in_use: BTreeSet<String> = said.keys().filter(|key| !is_free(key)).cloned().collect();
+        if !(in_use.iter()).all(|key| is_posts_alone(key, &said[key])) {
             return false;
         }
         for (key, mut draft) in said {
@@ -446,6 +564,10 @@ impl Conversation {
             if spent(&key, &draft) {
                 continue;
             }
+            if in_use.contains(&key) {
+                self.joins(&key, label, draft, cx);
+                continue;
+            }
             draft.place = Some(place.to_owned());
             draft.open_to_all = label.starts_with(PLAIN);
             draft.record = Some(label.to_owned());
@@ -454,6 +576,22 @@ impl Conversation {
         let record = Record::of(Some(words));
         self.records.by_label.insert(label.to_owned(), record);
         true
+    }
+
+    /// What is written at `key` goes on in the record `label`, beside the posts it holds: whoever shows those still may.
+    fn joins(&mut self, key: &str, label: &str, said: Draft, cx: &mut Context<Self>) {
+        let mut left = Draft::default();
+        left.becomes(said);
+        if self.outbox != Outbox::Unknown {
+            left.misses_what_the_host_holds();
+        }
+        for post in &mut left.waiting {
+            self.delivery_number += 1;
+            post.row = crate::delivery::row_of(key, self.delivery_number);
+        }
+        let mut draft = self.drafts.entry(key, cx);
+        draft.takes_on(left.waiting);
+        draft.record = Some(label.to_owned());
     }
 
     fn becomes(&mut self, key: &str, said: Draft, cx: &mut Context<Self>) {
@@ -497,12 +635,21 @@ impl Conversation {
             return;
         };
         let keys: Vec<String> = self.carriers(label).map(|(key, _)| key.clone()).collect();
+        if said.values().any(Draft::is_under_way) {
+            let going = std::mem::take(&mut said);
+            let is_open = (self.records.open.as_ref()).is_some_and(|place| is_of(place, label));
+            if is_open {
+                self.waits_behind(label.to_owned(), going, cx);
+            } else {
+                self.records.read.retain(|place| !is_of(place, label));
+            }
+        }
         for key in keys {
             if self.is_editing(&key) {
                 self.drafts.entry(&key, cx).record = None;
                 continue;
             }
-            let said = said.remove(&key).filter(|draft| !draft.is_sending());
+            let said = said.remove(&key);
             let Some(draft) = self.drafts.get(&key) else {
                 continue;
             };

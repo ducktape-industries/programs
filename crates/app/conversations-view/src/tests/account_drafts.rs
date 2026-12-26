@@ -709,6 +709,25 @@ fn a_draft_taken_in_by_two_panes_and_sent_from_one_comes_back_in_none() {
 }
 
 #[test]
+fn a_draft_another_pane_still_sends_is_told_by_that_one() {
+    let world = World::new();
+    let [mut laptop, _phone] = two_devices(&world);
+    typed(&mut laptop.cx, SAID);
+    laptop.is_put_away();
+    laptop.hears();
+    assert!(!laptop.told().is_empty());
+    laptop.is_in_view_again();
+    (laptop.cx.host()).never::<Submit<conversations::Conversations>>();
+    sent(&mut laptop.cx);
+    let mut other = Device::beside(&world, LAPTOP, &mut laptop);
+    for _ in 0..3 {
+        other.sees_a_block();
+    }
+    assert_eq!(said(&other.cx), "");
+    assert!(other.told().is_empty(), "it told what it does not hold");
+}
+
+#[test]
 fn a_draft_sent_on_the_phone_goes_from_a_pane_that_only_heard_it() {
     let world = World::new();
     let [mut laptop, mut phone] = two_devices(&world);
@@ -737,7 +756,7 @@ fn a_draft_sent_after_another_pane_sent_its_own_is_offered_by_neither_device() {
     sent(&mut other.cx);
     hear_each_other(&mut laptop, &mut other);
     assert_eq!(said(&laptop.cx), "");
-    drop(other);
+    other.cx.close();
     typed(&mut laptop.cx, SAID);
     blocks(3, &mut [&mut laptop, &mut phone]);
     assert_eq!(said(&phone.cx), SAID);

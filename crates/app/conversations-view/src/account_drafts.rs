@@ -322,6 +322,9 @@ impl Conversation {
     }
 
     fn words_in(&self, key: &str) -> Option<Words> {
+        if self.records.is_elsewhere(key) {
+            return None;
+        }
         let Some(draft) = self.drafts.get(key) else {
             let is_read = self.records.has_read(Target::channel_in(key));
             return is_read.then(Words::default);

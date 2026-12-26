@@ -338,6 +338,10 @@ impl Waiting {
     }
 }
 
+pub(crate) fn row_of(key: &str, number: u64) -> String {
+    format!("{key}/waiting/{number}")
+}
+
 impl Draft {
     pub fn files_leave(&self) -> bool {
         let waiting = self.waiting.iter().filter(|post| post.here);
@@ -357,13 +361,18 @@ impl Draft {
             || !self.unsettled.is_empty()
     }
 
-    pub fn is_busy(&self) -> bool {
+    /// Whether the pane that holds it does something for it that ends with that pane: it sends a post, or uploads a file.
+    pub fn is_under_way(&self) -> bool {
         let is_going_up = |file: &Attaching| file.landed().is_none() & file.failed().is_none();
+        let is_uploading = self.minting || self.attachments.iter().any(is_going_up);
+        self.is_sending() || is_uploading
+    }
+
+    pub fn is_busy(&self) -> bool {
         let posted = self.waiting.iter().flat_map(|post| &post.files);
         let mut files = self.attachments.iter().chain(posted);
         let has_its_only_recording = self.is_said_into() || files.any(Attaching::can_go_again);
-        let is_uploading = self.minting || self.attachments.iter().any(is_going_up);
-        self.is_sending() || is_uploading || has_its_only_recording
+        self.is_under_way() || has_its_only_recording
     }
 
     pub fn misses_what_the_host_holds(&mut self) {
@@ -400,7 +409,7 @@ impl Conversation {
             draft.message_id.take()
         };
         let delivery = Waiting {
-            row: format!("{key}/waiting/{}", self.delivery_number),
+            row: row_of(&key, self.delivery_number),
             send,
             target: target.clone(),
             message_id,
@@ -732,13 +741,22 @@ impl Conversation {
     }
 
     pub(crate) fn waiting_rows(&self, channel: &str) -> Vec<MsgRow> {
-        let mut rows = Vec::new();
-        for draft in self.drafts.values() {
+        let rows_of = |draft: &Draft| -> Vec<MsgRow> {
             let here = (draft.waiting.iter())
                 .filter(|post| post.belongs(&self.session) && post.target.channel() == channel);
-            rows.extend(here.filter_map(Waiting::projection));
-        }
-        rows
+            here.filter_map(Waiting::projection).collect()
+        };
+        let ours = self.drafts.values().flat_map(|draft| rows_of(&draft));
+        let elsewhere = self.records.sent_elsewhere().flat_map(rows_of);
+        ours.chain(elsewhere).collect()
+    }
+
+    /// Whether the reply waiting as `id`, this pane's or another's, was said to its channel too.
+    pub(crate) fn goes_to_the_channel_too(&self, id: &str) -> bool {
+        let is_it = |post: &Waiting| post.name() == id && post.send.to_channel;
+        let goes_too = |draft: &Draft| draft.waiting.iter().any(is_it);
+        let is_ours = self.drafts.values().any(|draft| goes_too(&draft));
+        is_ours || self.records.sent_elsewhere().any(goes_too)
     }
 
     pub(crate) fn delivery_for(&self, id: &str, thread: Option<u64>) -> Option<Ref<'_, Waiting>> {
