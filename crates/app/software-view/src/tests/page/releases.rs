@@ -518,7 +518,7 @@ fn a_network_that_follows_none_is_offered_nothing_new_by_its_nodes_pack() {
             "All 8",
             "Running 6",
             "To add 2",
-            "This network takes its updates from networks it follows. It follows none yet, so none come.",
+            "This network takes new versions of its apps from networks it follows, and it follows none yet.",
         ],
     );
     let settings = "duck://duckpond-725bcad1/valset/settings";

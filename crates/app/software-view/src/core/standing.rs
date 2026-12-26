@@ -50,6 +50,10 @@ pub enum Turn {
     Untold,
 }
 
+pub fn short(commit: &abi::BlobId) -> String {
+    design::short_hex(&abi::hex(commit.digest()))
+}
+
 pub fn updated(computers: &[Computer]) -> usize {
     let is_updated = |computer: &&Computer| computer.turn == Turn::Updated;
     computers.iter().filter(is_updated).count()
@@ -279,7 +283,7 @@ async fn computer(
     Ok(Computer {
         who: who::read(host, key).await?,
         validates,
-        runs: commit.map(|commit| design::short_hex(&abi::hex(commit.digest()))),
+        runs: commit.as_ref().map(short),
         turn,
     })
 }

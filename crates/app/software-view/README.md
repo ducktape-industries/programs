@@ -285,7 +285,8 @@ Which core is newest is the connected node's to say (`chain.core`), and it offer
 since a core that cannot execute the network's protocol would stop it. The page sets that beside the core
 the validators voted (valset `Core`). A core a followed network sent stands in place of the node's offer; one
 for an older protocol than the network runs is no update. Where the vote took it up already it still
-stands there, or the node would offer its own older build back.
+stands there, or the node would offer its own older build back. The pane names the node's offer by the commit it was built from,
+as it names what runs, and says only that the node offers it where the node cannot tell the commit.
 
 A vote for a core is a `CoreUpdate`. It names the files, the source they were built from
 (`chain.core_source`) and the decision it was made on (valset `Decisions`), so one left open does nothing

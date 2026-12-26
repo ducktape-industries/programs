@@ -13,8 +13,7 @@ use crate::{Filter, Group, Place, Software};
 
 pub const ID: &str = "apps-list";
 
-const FOLLOWS_NOTHING: &str =
-    "This network takes its updates from networks it follows. It follows none yet, so none come.";
+const FOLLOWS_NOTHING: &str = "This network takes new versions of its apps from networks it follows, and it follows none yet.";
 
 const THE_NODES_OWN: &str = "These updates come with the ducktape this node runs. Nobody can say they are newer than what this network runs: if that ducktape is an old one, so are they.";
 

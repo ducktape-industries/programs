@@ -18,13 +18,15 @@ pub mod turning;
 
 use goes::ByVote;
 use releases::{Arrival, Files};
-use standing::{Computer, Standing, Stands, Turn, updated};
+use standing::{Computer, Standing, Stands, Turn, short, updated};
 use turning::First;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Core {
     pub standing: Standing,
     pub arrival: Option<Arrival>,
+    /// The commit of the newest core the connected node offers, short, where it can tell.
+    pub offers: Option<String>,
     pub voices: Vec<Vec<u8>>,
     pub needed: u64,
     height: u64,
@@ -155,6 +157,8 @@ pub async fn read(host: Host, reader: Reader) -> Result<Core, Error> {
     )?;
     let network_protocol = protocol.latest().map(|latest| latest.version);
     let (newest, arrival) = cores.newest_for(network_protocol);
+    let offers = newest.offer.commit.as_deref();
+    let offers = offers.and_then(schedule_view::code_of);
     let height = clock.height;
     let (mut standing, open) = futures::try_join!(
         standing::read(&host, height, &protocol, &voices, &newest),
@@ -170,6 +174,7 @@ pub async fn read(host: Host, reader: Reader) -> Result<Core, Error> {
     Ok(Core {
         standing,
         arrival,
+        offers: offers.as_ref().map(short),
         voices,
         needed: open.needed,
         height,

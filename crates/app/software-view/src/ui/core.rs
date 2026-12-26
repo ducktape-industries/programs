@@ -71,7 +71,10 @@ fn facts(on: On, core: &Core) -> Vec<Div> {
             let release = design::grouped(arrival.release);
             Some(format!("{} · release {release}", arrival.from))
         }
-        (None, Some(_)) => Some("The one this app's node runs".to_owned()),
+        (None, Some(_)) => {
+            let untold = || "The one this app's node offers".to_owned();
+            Some(core.offers.clone().unwrap_or_else(untold))
+        }
         (None, None) => None,
     };
     let new = new.map(|new| fact("New version", new));

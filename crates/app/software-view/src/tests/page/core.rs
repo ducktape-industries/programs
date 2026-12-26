@@ -59,14 +59,7 @@ fn copied(cx: &mut TestAppContext, id: &str) -> String {
 #[test]
 fn one_press_puts_the_newest_version_to_the_vote_and_the_page_follows_each_computer_into_it() {
     let (mut cx, chain) = on_chain(on(offers_the_newest()));
-    reads(
-        &cx,
-        &[
-            "3 new versions",
-            "New version",
-            "The one this app's node runs",
-        ],
-    );
+    reads(&cx, &["3 new versions", "New version", "8e9ba8b5…7885"]);
     press(&mut cx, ASK);
     assert_eq!(put(&cx), [code(NEW_CORE + 1), code(NEW_CORE)]);
     let motion = core_motion(its_source());
@@ -88,6 +81,19 @@ fn one_press_puts_the_newest_version_to_the_vote_and_the_page_follows_each_compu
     cx.host().stand::<Valset>().moved();
     cx.run_until_parked();
     reads(&cx, &["Up to date", NEWEST]);
+}
+
+#[test]
+fn a_new_version_whose_commit_the_node_cannot_tell_is_still_named() {
+    let offer = CoreOffer {
+        commit: None,
+        ..new_core()
+    };
+    let cx = network(on(Computers {
+        offers: Some(offer),
+        ..Computers::default()
+    }));
+    reads(&cx, &["New version", "The one this app's node offers"]);
 }
 
 #[test]
