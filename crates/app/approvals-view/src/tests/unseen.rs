@@ -21,6 +21,11 @@ fn named(cx: &TestAppContext, key: &str) -> String {
     label.expect("a name").to_owned()
 }
 
+fn described(cx: &TestAppContext, key: &str) -> String {
+    let description = cx.interactivity(key).aria.description.as_deref();
+    description.expect("a description").to_owned()
+}
+
 fn keys(cx: &mut TestAppContext, list: &str, pressed: &[&str]) {
     for key in pressed {
         cx.simulate_key_down(list, key);
@@ -75,19 +80,32 @@ fn the_arrows_tick_and_open_requests_without_a_pointer() {
 }
 
 #[test]
-fn a_row_says_all_that_it_shows() {
+fn a_row_is_named_by_its_headline_and_tells_the_rest_it_shows_after_it() {
     let cx = wide(&three());
+    assert_eq!(named(&cx, "approval-alike-3"), "… 방을 보관합니다");
     assert_eq!(
-        named(&cx, "approval-alike-3"),
-        "… 방을 보관합니다. 3 alike: Archive a room. alpha, beta, gamma. Asked by tech"
+        described(&cx, "approval-alike-3"),
+        "Asked by tech. 3 alike: Archive a room. alpha, beta, gamma"
     );
     assert_eq!(
         named(&cx, "approval-tick-3"),
         "Tick 3 alike: … 방을 보관합니다"
     );
-    let row = named(&cx, "approval-waiting-5");
-    assert!(row.starts_with("Rename the release room. Rename a room, room releases"));
-    assert!(row.ends_with("Asked by tech"), "{row}");
+    assert_eq!(named(&cx, "approval-waiting-5"), "Rename the release room");
+    let rest = described(&cx, "approval-waiting-5");
+    let told = "Asked by tech. Rename a room, room releases";
+    assert!(rest.starts_with(told), "{rest}");
+}
+
+#[test]
+fn a_long_operation_is_no_part_of_its_rows_name_and_is_told_last() {
+    let name = "launch ".repeat(200);
+    let op = one(rename("releases", name.trim()));
+    let cx = alone(&Book::of(vec![asked(5, "Rename the release room", op)]));
+    assert_eq!(named(&cx, "approval-waiting-5"), "Rename the release room");
+    let rest = described(&cx, "approval-waiting-5");
+    assert!(rest.starts_with("Asked by tech. Rename a room"), "{rest}");
+    assert!(rest.ends_with(name.trim()), "{rest}");
 }
 
 #[test]
@@ -97,8 +115,9 @@ fn a_row_that_was_refused_says_why() {
     let mut cx = wide(&book);
     press(&mut cx, "approval-waiting-5");
     press(&mut cx, "approval-verb-0");
-    let row = named(&cx, "approval-waiting-5").to_lowercase();
-    assert!(row.contains("only the room's owner"), "{row}");
+    let rest = described(&cx, "approval-waiting-5").to_lowercase();
+    let why = rest.find("only the room's owner");
+    assert!(why.is_some() && why < rest.find("asked by"), "{rest}");
 }
 
 #[test]
@@ -111,9 +130,11 @@ fn an_answered_row_says_what_the_answer_was_and_back_returns_the_keys_to_it() {
         super::answered(notes, by, 1204, Answered::Declined),
     ]));
     press(&mut cx, "approval-tab-history");
-    let row = named(&cx, "approval-answered-2-at-1204");
-    assert!(row.starts_with("Pin the launch notes. Declined. "), "{row}");
-    assert!(row.contains("Asked by tech. answered "), "{row}");
+    let row = "approval-answered-2-at-1204";
+    assert_eq!(named(&cx, row), "Pin the launch notes. Declined");
+    let rest = described(&cx, row);
+    assert!(rest.starts_with("Asked by tech. answered "), "{rest}");
+    assert!(rest.contains("Rename a room, room notes"), "{rest}");
     cx.simulate_focus("approval-history");
     keys(&mut cx, "approval-history", &["down", "enter"]);
     assert!(shows(&cx, "approval-page-back"), "{:?}", cx.texts());

@@ -23,17 +23,13 @@ fn saved(ago: &str) -> String {
     format!("Saved {ago}")
 }
 
-pub(crate) fn saved_label(
-    author: &str,
-    place: &str,
-    said: &str,
-    file: Option<&str>,
-    ago: &str,
-) -> String {
-    let said = (!said.is_empty()).then(|| said.to_owned());
+pub(crate) fn saved_label(author: &str, place: &str, ago: &str) -> String {
+    format!("{author} in {place}, {}", saved(ago))
+}
+
+pub(crate) fn saved_words(said: &str, file: Option<&str>) -> String {
     let file = file.map(|name| format!("File {name}"));
-    let said = said.into_iter().chain(file).collect::<Vec<_>>().join(", ");
-    format!("{author} in {place}: {said}, {}", saved(ago))
+    view::design::heard([said.to_owned(), file.unwrap_or_default()])
 }
 
 pub(crate) fn open_in(place: &str) -> String {

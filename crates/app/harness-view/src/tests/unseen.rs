@@ -16,6 +16,11 @@ fn named(cx: &TestAppContext, key: &str) -> String {
     label.expect("a name").to_owned()
 }
 
+fn described(cx: &TestAppContext, key: &str) -> String {
+    let words = cx.interactivity(key).aria.description.as_deref();
+    words.unwrap_or_default().to_owned()
+}
+
 fn keys(cx: &mut TestAppContext, list: &str, pressed: &[&str]) {
     for key in pressed {
         cx.simulate_key_down(list, key);
@@ -103,7 +108,7 @@ fn what_opens_from_a_conversation_takes_the_keys_and_gives_them_back_to_what_ope
 }
 
 #[test]
-fn a_moment_and_a_step_say_what_they_show_and_their_words_stand_apart_once_unfolded() {
+fn a_moment_and_a_step_are_described_by_their_words_which_stand_apart_once_unfolded() {
     let (mut cx, _) = listed(under_way(), false);
     presses(&mut cx, &[ITS_ROW]);
     let opens = named(&cx, "conversation-open");
@@ -111,8 +116,10 @@ fn a_moment_and_a_step_say_what_they_show_and_their_words_stand_apart_once_unfol
     const MOMENT: &str = "moment-line-1-press";
     let moment = named(&cx, MOMENT);
     let words = "The runner is written; eddy tries it next";
-    assert!(moment.contains(words), "{moment}");
-    assert!(moment.contains("18 min, 1 step"), "{moment}");
+    assert!(moment.ends_with(". 18 min, 1 step"), "{moment}");
+    assert!(!moment.contains(words), "{moment}");
+    let says = described(&cx, MOMENT);
+    assert!(says.contains(words), "{says}");
     presses(&mut cx, &[MOMENT]);
     let press = written(&cx, MOMENT).join(" ");
     assert_eq!(press, "18 min, 1 step");
@@ -121,8 +128,12 @@ fn a_moment_and_a_step_say_what_they_show_and_their_words_stand_apart_once_unfol
     const STEP: &str = "step-1-0-press";
     let step = named(&cx, STEP);
     assert!(step.starts_with("Ada. "), "{step}");
-    assert!(step.contains("Send the invoices on time"), "{step}");
+    let words = "Send the invoices on time";
+    assert!(!step.contains(words), "{step}");
+    let says = described(&cx, STEP);
+    assert!(says.contains(words), "{says}");
     presses(&mut cx, &[STEP]);
+    assert_eq!(described(&cx, STEP), "", "its words are under it");
     let press = written(&cx, STEP).join(" ");
     assert!(!press.contains("invoices"), "{press}");
     assert!(written(&cx, "step-1-0").join(" ").contains("invoices"));

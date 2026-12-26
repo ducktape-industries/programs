@@ -232,6 +232,11 @@ fn search_asks_on_the_search_key_and_a_hit_opens_its_room_over_the_page() {
     cx.run_until_parked();
     assert!(cx.has_text("Messages") && cx.has_text("2 · newest first"));
     assert!(cx.find("chat-search-hit-general-1").is_some());
+    let aria = &cx.interactivity("chat-search-hit-general-1").aria;
+    let name = aria.label.as_deref().unwrap_or_default();
+    assert!(name.contains(" in "), "{name}");
+    assert!(!name.contains("hello"), "{name}");
+    assert_eq!(aria.description.as_deref(), Some("hello"));
     cx.simulate_click("chat-search-hit-general-1");
     cx.run_until_parked();
     assert!(cx.find("chat-room-page").is_some());

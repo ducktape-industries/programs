@@ -318,13 +318,15 @@ fn a_head_that_moves_no_saved_age_draws_nothing() {
 }
 
 #[test]
-fn a_saved_message_is_read_with_its_words_and_its_menu_opens_from_the_keys() {
+fn a_saved_message_is_described_by_its_words_and_its_menu_opens_from_the_keys() {
     let (mut cx, _view) = desk_with(two_saved());
     let row = cx.interactivity("desk-saved-general-5");
     let label = row.aria.label.as_ref().expect("a name").to_string();
-    let read = "ada in #General: The runbook is ops/disk.md, Saved ";
+    let read = "ada in #General, Saved ";
     assert!(label.starts_with(read), "{label}");
     assert!(label.ends_with(" ago"), "{label}");
+    let words = row.aria.description.as_deref();
+    assert_eq!(words, Some("The runbook is ops/disk.md"));
     cx.simulate_focus(saved::SAVED_LIST);
     cx.simulate_key_down(saved::SAVED_LIST, "shift-f10");
     cx.run_until_parked();

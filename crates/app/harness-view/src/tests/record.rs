@@ -80,6 +80,24 @@ fn a_call_stands_on_one_row_and_unfolds_to_what_was_sent_and_what_came_back() {
 }
 
 #[test]
+fn what_was_sent_and_what_came_back_are_named_by_what_they_open_and_describe_what_they_draw() {
+    let (mut cx, _) = record_of(Net::default(), false);
+    presses(&mut cx, &["step-2-1-press"]);
+    let heard = |key: &str| {
+        let aria = &cx.interactivity(key).aria;
+        let words = [&aria.label, &aria.description];
+        words.map(|words| words.as_deref().unwrap_or_default().to_owned())
+    };
+    assert_eq!(
+        heard("payload-step-2-1-sent"),
+        ["Open what was sent", "limit: 20. repo: payments"]
+    );
+    let [name, came_back] = heard("payload-step-2-1-back");
+    assert_eq!(name, "Open what came back");
+    assert!(came_back.contains(LOG), "{came_back}");
+}
+
+#[test]
 fn what_was_sent_and_what_came_back_open_whole_and_leave_the_call_as_it_was() {
     for phone in [true, false] {
         let (mut cx, _) = record_of(Net::default(), phone);
@@ -149,6 +167,12 @@ fn what_was_refused_stands_alone_with_why_and_unfolds_to_all_of_it() {
             "step-3-0",
             &["forge log", "Refused", "no such repository"],
         );
+        let aria = &cx.interactivity("step-3-0-press").aria;
+        let name = aria.label.as_deref().unwrap_or_default();
+        assert!(name.starts_with("forge log. "), "{name}");
+        assert!(name.ends_with(". Refused"), "{name}");
+        let why = aria.description.as_deref();
+        assert_eq!(why, Some("no such repository"));
         tells_none(&cx, "step-3-0", &["ask forge_repos"]);
         presses(&mut cx, &["step-3-0-press"]);
         let unfolded = ["Sent", "repo", "paymets", "Refused", "ask forge_repos"];

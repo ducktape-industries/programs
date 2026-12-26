@@ -223,7 +223,7 @@ fn hit(
     let room = chat.room_name(&crate::place::of(row));
     let day = design::day(row.time);
     let said = chat.hit_words(row);
-    let heard = format!("{author} in {room}, {day}: {said}");
+    let named = format!("{author} in {room}, {day}");
     let place = format!(" in {room} · {day}");
     let title = div()
         .flex()
@@ -251,7 +251,8 @@ fn hit(
     design::row(key, ladder, theme)
         .min_h(ladder.row_tall)
         .role(Role::Button)
-        .aria_label(heard)
+        .aria_label(named)
+        .aria_description(said)
         .focusable()
         .on_click(open)
         .child(design::lead(face))

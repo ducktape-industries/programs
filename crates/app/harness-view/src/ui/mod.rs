@@ -458,9 +458,11 @@ pub(crate) fn failing_badge(
     ladder: &Ladder,
 ) -> Option<Stateful<Div>> {
     let failing = failing.filter(|_| !closed)?;
-    let badge = design::badge(id, "Failing", ladder, theme.danger, theme.surface_raised)
+    const FAILING: &str = "Failing";
+    let badge = design::badge(id, FAILING, ladder, theme.danger, theme.surface_raised)
         .role(Role::Image)
-        .aria_label(format!("Failing. {}", crate::words::failing_words(failing)));
+        .aria_label(FAILING)
+        .aria_description(crate::words::failing_words(failing));
     Some(badge)
 }
 

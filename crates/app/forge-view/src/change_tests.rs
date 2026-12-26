@@ -894,6 +894,19 @@ fn the_diff_draws_typed_lines_and_believes_the_program_about_a_literal_plus_plus
 }
 
 #[test]
+fn a_line_with_a_comment_is_named_by_the_line_and_describes_the_comment() {
+    let (cx, _view) = change_screen("reviewed", ChangeTab::Files);
+    let aria = &cx.interactivity("forge-gutter-src/lib.rs-new-2").aria;
+    let name = aria.label.as_deref().unwrap_or_default();
+    assert!(name.ends_with("line 2: keep"), "{name}");
+    let says = aria.description.as_deref().unwrap_or_default();
+    let opens = "Comment on this line. Rae. Context is commentable";
+    assert!(says.starts_with(opens), "{says}");
+    let bare = &cx.interactivity("forge-gutter-src/lib.rs-new-5").aria;
+    assert_eq!(bare.description.as_deref(), Some("Comment on this line"));
+}
+
+#[test]
 fn the_diff_gutters_are_a_grid_the_arrows_walk() {
     let (mut cx, view) = change_screen("reviewed", ChangeTab::Files);
     cx.simulate_click("forge-start-review");
@@ -1301,6 +1314,10 @@ fn the_details_sidebar_holds_reviews_merge_status_and_line_comments() {
     assert!(cx.has_text("fast-forward"), "{:?}", cx.texts());
     assert!(cx.has_text("advisory"));
     assert!(cx.has_text("src/lib.rs:2 · Rae"), "{:?}", cx.texts());
+    let row = cx.interactivity("forge-comment-1-src/lib.rs-2");
+    assert_eq!(row.aria.label.as_deref(), Some("src/lib.rs:2, Rae"));
+    let says = row.aria.description.as_deref();
+    assert_eq!(says, Some("Context is commentable"));
     cx.simulate_click("forge-comment-1-src/lib.rs-2");
     cx.run_until_parked();
     view.read(|forge| {

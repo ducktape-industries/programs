@@ -176,7 +176,8 @@ impl Drawn {
                         time: self.row.time,
                         is_refused: made.is_refused(),
                         is_open: made.is_open(),
-                        heard: vec![call.doing.clone(), made.line(call)],
+                        named: call.doing.clone(),
+                        words: made.line(call),
                     };
                     let (says, held) = (made.says(call, look), made.held(&id, call, look, cx));
                     let pressed = call.clone();
@@ -193,7 +194,8 @@ impl Drawn {
                         time: self.row.time,
                         is_refused: false,
                         is_open: spoken.is_open,
-                        heard: spoken.heard(view),
+                        named: spoken.named(),
+                        words: spoken.line(view),
                     };
                     let words = spoken.words(&id, view, look, cx);
                     let (says, whole) = match spoken.is_open {
@@ -228,13 +230,16 @@ fn key(conversation: u64, seq: u64, at: usize) -> String {
 }
 
 impl Spoken {
-    fn heard(&self, view: &Agents) -> Vec<String> {
-        let who = match self.aside.is_empty() {
+    fn named(&self) -> String {
+        match self.aside.is_empty() {
             true => self.name.clone(),
             false => format!("{}, {}", self.name, self.aside),
-        };
+        }
+    }
+
+    fn line(&self, view: &Agents) -> String {
         let line = (!self.is_open).then(|| self.said.line(view.called().names));
-        vec![who, line.unwrap_or_default()]
+        line.unwrap_or_default()
     }
 
     fn words(&self, id: &str, view: &Agents, look: &Look, cx: &mut Context<Agents>) -> Option<Div> {
@@ -267,7 +272,8 @@ impl Spoken {
 
 /// How a row lies: its mark, its title with the time and what it says under that, all one press that
 /// unfolds what is held under it. Words that are read whole are held too, since their links are
-/// presses of their own.
+/// presses of their own. It is named by its title, the time and `Refused`, and `words`, what it says
+/// under them, is its description, since drawing cuts it and a name would be read through.
 struct Line<'a> {
     id: String,
     mark: &'a Mark,
@@ -275,7 +281,8 @@ struct Line<'a> {
     time: u64,
     is_refused: bool,
     is_open: bool,
-    heard: Vec<String>,
+    named: String,
+    words: String,
 }
 
 impl Line<'_> {
@@ -304,9 +311,9 @@ impl Line<'_> {
         const REFUSED: &str = "Refused";
         let refused = self.is_refused.then(|| small().child(REFUSED));
         let time = design::clock(self.time);
-        let mut heard = self.heard;
-        heard.insert(1, time.clone());
-        heard.extend(self.is_refused.then(|| REFUSED.to_owned()));
+        let state = self.is_refused.then(|| REFUSED.to_owned());
+        let named = [self.named, time.clone()].into_iter().chain(state);
+        let (named, words) = (design::heard(named), design::heard([self.words]));
         let head = design::wraps(div().flex(), ladder)
             .items_baseline()
             .gap_x(space::SM)
@@ -323,7 +330,8 @@ impl Line<'_> {
             .child(div().flex_1().min_w_0().child(head).children(says));
         let press = design::pressed_row(press, ladder)
             .role(Role::Button)
-            .aria_label(design::heard(heard))
+            .aria_label(named)
+            .when(!words.is_empty(), |press| press.aria_description(words))
             .aria_expanded(self.is_open)
             .focusable()
             .cursor_pointer()

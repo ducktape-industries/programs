@@ -242,7 +242,7 @@ impl Table<'_> {
             Ok(Value::String(text)) => vec![clipped(&text, PLAIN)],
             _ => vec![clipped(self.text, PLAIN)],
         };
-        design::heard(std::iter::once(self.opens.to_owned()).chain(drawn))
+        design::heard(drawn)
     }
 
     fn fields(fields: &serde_json::Map<String, Value>, look: &Look) -> Div {
@@ -323,7 +323,8 @@ impl Table<'_> {
             .bg(theme.surface);
         design::pressed_row(table, ladder)
             .role(Role::Button)
-            .aria_label(self.heard())
+            .aria_label(self.opens)
+            .aria_description(self.heard())
             .focusable()
             .cursor_pointer()
             .on_click(open)

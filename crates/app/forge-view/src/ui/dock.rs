@@ -286,7 +286,7 @@ fn comment_list(
     let (list, made) = design::partly(list, goes_on);
     let theme = *theme;
     let rows = rows.into_iter().enumerate().map(|(at, comment)| {
-        let said = design::heard([comment.stands.clone(), comment.says]);
+        let named = design::heard([comment.stands.clone()]);
         let row = div()
             .child(comment.stands)
             .id(id(comment.key))
@@ -294,7 +294,9 @@ fn comment_list(
             .text_size(design::text::CAPTION)
             .text_color(theme.muted)
             .hover(move |style| style.text_color(theme.foreground));
-        made.option(at, row, false).aria_label(said)
+        made.option(at, row, false)
+            .aria_label(named)
+            .aria_description(comment.says)
     });
     list.flex().flex_col().children(rows)
 }

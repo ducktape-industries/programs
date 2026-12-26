@@ -41,6 +41,9 @@ fn a_conversation_in_final_errors_says_so_on_its_row_and_on_the_page_of_what_it_
     opens_its_usage(&mut cx);
     let badge = cx.interactivity("thread-failing");
     assert_eq!(badge.role, Some(view::Role::Image));
+    assert_eq!(badge.aria.label.as_deref(), Some("Failing"));
+    let why = badge.aria.description.as_deref().unwrap_or_default();
+    assert!(why.contains("prompt is too long"), "{why}");
 
     cx.simulate_touch(true);
     cx.simulate_resize(390., 844.);

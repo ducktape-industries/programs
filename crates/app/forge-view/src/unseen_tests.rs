@@ -273,8 +273,10 @@ fn the_line_comments_are_one_stop_and_each_says_who_said_what_where() {
     });
     let options = cx.find(list).expect("the list").children();
     let first = options.first().and_then(|row| row.interactivity());
-    let first = first.and_then(|row| row.aria.label.as_deref());
-    assert_eq!(first, Some(format!("{}. {}", said.0, said.1).as_str()));
+    let first = first.expect("a row of the list");
+    let heard = [&first.aria.label, &first.aria.description];
+    let heard = heard.map(|words| words.as_deref().unwrap_or_default());
+    assert_eq!(heard, [said.0.as_str(), said.1.as_str()]);
     cx.simulate_focus(list);
     keys(&mut cx, list, &["enter"]);
     view.read(|forge| assert_eq!(forge.nav().change_tab, ChangeTab::Files));

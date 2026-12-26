@@ -193,14 +193,18 @@ fn named(cx: &TestAppContext, key: &str) -> String {
 }
 
 #[test]
-fn a_row_and_a_card_are_heard_by_the_headline_and_the_row_by_its_origin_too() {
+fn a_row_and_a_card_are_named_by_the_headline_and_the_row_tells_its_origin() {
     let book = from_the_launch();
     book.ask(archiving(4, "releases", "Archive the release room"));
     let mut cx = listed(&book);
-    let row = named(&cx, "approval-waiting-3");
-    assert!(row.starts_with("Archive the old build room. "), "{row}");
-    assert!(row.contains("Asked by tech. #launch 42"), "{row}");
-    assert!(!row.contains("Nobody has written there"), "{row}");
+    assert_eq!(
+        named(&cx, "approval-waiting-3"),
+        "Archive the old build room"
+    );
+    let row = cx.interactivity("approval-waiting-3");
+    let rest = row.aria.description.as_deref().expect("a description");
+    assert!(rest.starts_with("Asked by tech. #launch 42"), "{rest}");
+    assert!(!rest.contains("Nobody has written there"), "{rest}");
     let tick = named(&cx, "approval-tick-3");
     assert!(tick.ends_with("Archive the old build room"), "{tick}");
     press(&mut cx, "approval-tick-3");

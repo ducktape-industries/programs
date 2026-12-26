@@ -40,8 +40,11 @@ The view draws two tabs for the account the host's session names:
   self-sending code kept. A request holding two answers by the reader is two rows.
 
 Each list is one Tab stop (`design::rows`): the arrows walk its rows and, in Waiting, step between a
-row's tick and the row, and Enter or Space does what a click there does. A row's name for a screen
-reader is made of what the row draws (`design::heard`), so whatever a row comes to show is said too.
+row's tick and the row, and Enter or Space does what a click there does. A screen
+reader names a row by its request's headline, in History with the answer, as a person who sees it
+reads that first. All else the row draws is its description (`design::heard`), so whatever a row
+comes to show is said too: why it was refused, who asked, where it came from and when, and the
+operation last, since it can be long.
 Back, Done and Clear give the keys to the list the person came from, on the row they stood on.
 
 A row of either list carries no op, so the view reads what each request suggests and the link it came

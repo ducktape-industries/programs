@@ -22,6 +22,10 @@ fn what_is_stopped_is_listed_where_there_is_no_page_of_work() {
     let (mut cx, shared) = seated(stopped(), EDDY);
     in_order(&cx, &["1 stopped", "Scout · #general", "The one request"]);
     assert!(!cx.has_text("Work says why"), "{:?}", cx.texts());
+    let aria = &cx.interactivity("stats-failing-7").aria;
+    assert_eq!(aria.label.as_deref(), Some("Scout, #general"));
+    let why = aria.description.as_deref().unwrap_or_default();
+    assert!(why.contains("prompt is too long"), "{why}");
     press(&mut cx, "stats-failing-7");
     press(&mut cx, "conversation-usage");
     assert!(cx.find("thread-failing").is_some(), "{:?}", cx.texts());

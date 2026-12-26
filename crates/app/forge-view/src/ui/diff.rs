@@ -755,7 +755,8 @@ fn counts(file: &FileDiff) -> Option<String> {
     (file.content == Content::Text).then(|| format!("+{} −{}", file.additions, file.deletions))
 }
 
-/// What stands about a line that one who walks from line to line is told with it.
+/// What stands about a line that one who walks from line to line is told with it: the file it opens,
+/// in its name, and the comments on it, in its description.
 struct Around {
     opens: Option<String>,
     notes: Vec<String>,
@@ -810,9 +811,9 @@ fn line_row(
             false => row.old,
         };
         let line = number.map(|number| words::line_said(row.line, new_side, number, &row.text));
-        let opens = around.opens.clone().into_iter();
-        design::heard(opens.chain(line).chain(around.notes.clone()))
+        design::heard(around.opens.clone().into_iter().chain(line))
     };
+    let notes = design::heard(around.notes);
     let (background, colour) = match row.line {
         LineKind::Added => (theme.success_soft, theme.foreground),
         LineKind::Deleted => (theme.danger_soft, theme.foreground),
@@ -836,7 +837,10 @@ fn line_row(
         false => {
             let cell = text
                 .id(id(format!("forge-diff-text-{index}")))
-                .aria_label(said(row.new.is_some()));
+                .aria_label(said(row.new.is_some()))
+                .when(!notes.is_empty(), |cell| {
+                    cell.aria_description(notes.clone())
+                });
             design::item(cell, Role::GridCell, active.is_some()).into_any_element()
         }
     };
@@ -861,7 +865,7 @@ fn line_row(
             reviewable,
             (claimed == Some(0), walked),
             made.map(|(items, line)| (items, line, 0)),
-            said(false),
+            (said(false), &notes),
             theme,
         ))
         .child(gutter(
@@ -870,7 +874,7 @@ fn line_row(
             reviewable,
             (claimed == Some(cells), walked),
             made.map(|(items, line)| (items, line, cells)),
-            said(true),
+            (said(true), &notes),
             theme,
         ))
         .child(
@@ -998,7 +1002,7 @@ fn gutter(
     reviewable: bool,
     (active, walked): (bool, bool),
     made: Option<(&design::Items, usize, usize)>,
-    said: String,
+    (said, notes): (String, &str),
     theme: &Theme,
 ) -> AnyElement {
     let number = if new_side { row.new } else { row.old };
@@ -1035,7 +1039,10 @@ fn gutter(
         .hover(|style| style.bg(theme.accent_soft))
         .when(active && walked, |button| button.bg(theme.accent_soft))
         .aria_label(said)
-        .aria_description(words::COMMENT_ON_IT)
+        .aria_description(design::heard([
+            words::COMMENT_ON_IT.to_owned(),
+            notes.to_owned(),
+        ]))
         .child(number.to_string());
     let button = match made {
         Some((items, line, at)) => items.cell(line, at, button, Role::Button),

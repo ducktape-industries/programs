@@ -215,7 +215,8 @@ fn saved_row(
     let file = crate::inbox::saved::attached(&message.blocks);
     let ago = cx.timed(move |now| design::ago_in_words(now, since));
     let ago = ago.unwrap_or_else(|| design::ago_in_words(since, since));
-    let heard = words::saved_label(&author, &place, &said, file.as_deref(), &ago);
+    let named = words::saved_label(&author, &place, &ago);
+    let heard = words::saved_words(&said, file.as_deref());
     let text = div()
         .text_type(ladder.secondary)
         .line_clamp(2)
@@ -255,7 +256,8 @@ fn saved_row(
         })
         .hover(move |style| style.bg(theme_copy.surface_raised))
         .map(|row| design::under_its_menu(row, is_under_its_menu, theme.surface_raised))
-        .aria_label(heard)
+        .aria_label(named)
+        .aria_description(heard)
         .aria_selected(active)
         .on_mouse_down(MouseButton::Right, menu)
         .on_a11y_action(Action::ShowContextMenu, move |_, window, app| {

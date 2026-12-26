@@ -422,12 +422,13 @@ impl State {
                 .flex_col()
                 .child(design::one_line(title, ladder).font_weight(FontWeight::MEDIUM))
                 .child(design::caption_lines(why, ladder));
-            let heard = design::heard([stopped.title.clone(), stopped.why.clone()]);
             let row = row(row_id(stopped))
                 .when(made.is_lit(at), |row| row.bg(raised))
                 .child(said)
                 .child(opens());
-            made.option(at, row, false).aria_label(heard)
+            made.option(at, row, false)
+                .aria_label(design::heard([stopped.title.clone()]))
+                .aria_description(stopped.why.clone())
         });
         let rows: Vec<Stateful<Div>> = rows.collect();
         let count = count

@@ -225,19 +225,23 @@ impl Row {
             .child(self.mark(look))
     }
 
-    fn heard(&self, view: &Agents) -> String {
-        let names = view.called().names;
+    fn named(&self) -> String {
         let led = self.led.as_ref().map(|led| led.said.clone());
         let mut lines = match &self.said {
-            Said::Line(said) => vec![self.time.clone(), said.line(names)],
-            Said::By(voice) => {
-                let who = format!("{}, {}", voice.name, voice.aside);
-                vec![who, voice.said.line(names)]
-            }
+            Said::Line(_) => vec![self.time.clone()],
+            Said::By(voice) => vec![format!("{}, {}", voice.name, voice.aside)],
             Said::Among { said, .. } => vec![self.time.clone(), said.clone()],
         };
         lines.extend(led);
         design::heard(lines)
+    }
+
+    fn line(&self, view: &Agents) -> String {
+        let said = match &self.said {
+            Said::Line(said) | Said::By(Voice { said, .. }) => said,
+            Said::Among { .. } => return String::new(),
+        };
+        design::heard([said.line(view.called().names)])
     }
 
     fn among(&self, wearer: Option<&Wearer>, said: &str, look: &Look) -> Div {
@@ -319,9 +323,10 @@ impl Row {
                 let is_among = matches!(self.said, Said::Among { .. });
                 let foot = led.filter(|_| !is_among);
                 let foot = foot.map(|led| self.foot(led, look).pt(space::XXS));
-                let said = said.children(foot);
+                let (said, words) = (said.children(foot), self.line(view));
                 press(told.child(self.margin(look)).child(said))
-                    .aria_label(self.heard(view))
+                    .aria_label(self.named())
+                    .when(!words.is_empty(), |press| press.aria_description(words))
                     .into_any_element()
             }
         };

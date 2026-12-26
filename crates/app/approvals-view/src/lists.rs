@@ -503,13 +503,14 @@ fn waiting_row(
     let from = from.and_then(|link| view.origins.label(link));
     let since = first.at;
     let since = since.and_then(|at| app.timed(move |now| design::ago_in_words(now, at)));
-    let spoken = design::heard(
-        std::iter::once(said.clone())
-            .chain(does.iter().map(Does::heard))
-            .chain(stopped.iter().map(|(_, why)| why.clone()))
+    let rest = design::heard(
+        stopped
+            .iter()
+            .map(|(_, why)| why.clone())
             .chain([words::asked_by(&wearer.name)])
             .chain(from.map(str::to_owned))
-            .chain(since),
+            .chain(since)
+            .chain(does.iter().map(Does::heard)),
     );
     let stopped = stopped.map(|(n, why)| {
         let id = format!("approval-waiting-refused-{n}");
@@ -533,7 +534,8 @@ fn waiting_row(
         .children(stopped)
         .child(ui::by_in_a_row(wearer, from, ladder, theme));
     let words = design::pressed(words, ladder)
-        .aria_label(spoken)
+        .aria_label(said)
+        .aria_description(rest)
         .when(opened, |words| words.aria_current(AriaCurrent::True));
     let place = usize::from(tick.is_some());
     let row = div()
@@ -779,11 +781,12 @@ fn answered_row(
     let wearer = view.accounts.faces().of(first.asked.asker);
     let day = first.at.map(|at| day_of(at, lists.today));
     let said = headline(&group.why).to_owned();
-    let spoken = design::heard(
-        [said.clone(), word, does.clone()]
+    let named = design::heard([said.clone(), word]);
+    let rest = design::heard(
+        [words::asked_by(&wearer.name), when.clone()]
             .into_iter()
-            .chain([words::asked_by(&wearer.name), when.clone()])
-            .chain(day),
+            .chain(day)
+            .chain([does.clone()]),
     );
     let title = design::wraps(div().flex().items_center().gap(space::MD), ladder)
         .child(design::one_line(design::beside(div()), ladder).child(said))
@@ -809,7 +812,8 @@ fn answered_row(
         )
         .child(ui::by(wearer, &format!(" · {when}"), ladder, theme));
     let row = design::pressed_row(row, ladder)
-        .aria_label(spoken)
+        .aria_label(named)
+        .aria_description(rest)
         .when(opened, |row| row.aria_current(AriaCurrent::True));
     let place = div()
         .id(format!("approval-answered-row-{n}-at-{height}"))

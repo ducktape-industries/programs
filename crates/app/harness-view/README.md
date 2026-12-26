@@ -419,11 +419,14 @@ large letters stands under its face and is read whole, and the cards of what wai
 whole width with "Answer" under them. A press asked for again, such as a revoke, has the keys on its Cancel
 and gives them back to what asked for it (`Agents::arm`).
 
-A row is named by all it draws (`Listed`, `Way::heard`, `Line`), numbers and state with their
-words: a new thing on a row goes into its name too. Each part of a page opens with a head, and so does
-each day of a record, for a person who goes from head to head. Words that hold links lie under no press:
-a moment that is unfolded is folded by the line under it, and a step by its head, so a link in them is a
-press of its own.
+A row is named by all it draws (`Listed`, `Way::heard`), numbers and state with their words: a new thing
+on a row goes into its name too. What was said, sent, came back or went wrong can be long, so it is never
+in a name but in the description, which a person passes over to hear the next row: a step of the record
+and a moment are named by who or what, when, and `Refused` (`Line`, `Row::named`), a stopped conversation
+by its title, and what a call sent and what came back each by what a press on it opens (`Table`). Each
+part of a page opens with a head, and so does each day of a record, for a person who goes from head to
+head. Words that hold links lie under no press: a moment that is unfolded is folded by the line under it,
+and a step by its head, so a link in them is a press of its own.
 
 What happens without a press of theirs is told once, by `src/unseen.rs`: a write on its way, its end
 or its refusal, what a confirming press does, and, of the conversation or the piece of work that is open,
