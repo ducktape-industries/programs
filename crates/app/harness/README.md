@@ -1205,7 +1205,10 @@ answered for before it. Nothing keeps such a query: it is in no block. `Carried`
 still read, for a call routed with no reads. An op to harness or identity, which keep who an agent is, is refused;
 any other is sent as the call's agent the way `network_call` sends one, once per ask: the command's
 ask heard again is answered what it answered the first time (or refused while that is still
-coming), never sent twice. A commit to files that applied, a command's or `network_call`'s, leaves
+coming), never sent twice. Asks a command makes side by side are answered side by side, so an op that
+takes a while to land holds up no other, where its halo hands them over so
+(`ProcessAsk::NextBeside`), and one after another where the halo is older; each `ducktape` waits for
+its own answer, so asks made in turn take effect in turn. A commit to files that applied, a command's or `network_call`'s, leaves
 the chunks it names held by files, so harness then sends blobs `Taken` for them as the agent
 (`src/taken.rs`): the bundle `ducktape blob put` made for them ends there. Any other bundle an op of
 the agent puts in blobs, a command's or `network_call`'s, is kept under the conversation that sent it
@@ -1834,7 +1837,9 @@ there, it closes every record of the agent at that place up to that post; a plac
 is answered in place. A notice whose status is `Running` says that the work goes on, so it answers
 nothing: the records stay open, and the turn an agent handed it stays handed. A post at the top level that links a buried thread answers there too (above).
 `Answered { at, seq }`, sent as the agent, closes them the same way without
-a post. A `post` or `network_call` naming records in `owed` closes those its post answers. A post in another
+a post. One that closes no record and ends no handoff is refused, naming the records that stand in that
+resource (`owed::owes_nothing`): an address one part off would else read as answered while its record stands.
+A `post` or `network_call` naming records in `owed` closes those its post answers. A post in another
 conversation than the message's (another room, page or task) is for whoever reads that one: it is sent and the
 record stands, so the turn's end asks for the answer where it was asked. A post beside the thread in the
 message's own conversation is refused whole, nothing sent, naming the thread to answer in, or where that is

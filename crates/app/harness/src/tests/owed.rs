@@ -1,9 +1,6 @@
-//! A message that gives the agent its turn is owed an answer where it was said: the heard input names
-//! its line, a turn that ends without one is asked again once (though it booked a run for later, when a
-//! person waits) and then ends it unanswered, a post
-//! naming it answers it only where the message was said, as does any post there or a mark, and one in
-//! another room is said there and leaves it owed; work opened there or a closing conversation moves it
-//! (hand.rs a hand naming it), and take-over too.
+//! What an agent owes an answer: who holds the record, what closes it (a post where the message was
+//! said, or a mark, refused where it closes nothing), and how a turn that ends without one is asked
+//! once more and then ended unanswered.
 use super::*;
 
 fn ends(chain: &MockChain, text: &str) {
@@ -252,6 +249,41 @@ fn a_mark_answers_it_without_a_post() {
     chain.at(3, 0);
     ends(chain, "Noted.");
     assert!(asked_again(chain, first).is_empty());
+}
+
+#[test]
+fn a_mark_that_closes_nothing_is_refused_naming_what_stands_in_that_conversation() {
+    let world = world();
+    let chain = &world.chain;
+    world.opened_owing("m1", "fix the build", Some(WINDOW));
+    let lines = owed_lines(chain, world.agent);
+    let marks = |id: &str, anchor: serde_json::Value, seq: u64| {
+        let resource = json!({ "program": chat::PROGRAM, "kind": "room", "id": id });
+        let at = serde_json::from_value(json!({ "resource": resource, "anchor": anchor })).unwrap();
+        let marked = Op::Answered { at, seq };
+        chain.submit(signed(&key_of(world.agent)), harness(), &marked)
+    };
+    let another_thread = json!([{ "kind": "message", "id": "7" }]);
+    let no_such_part = json!([{ "kind": "thread", "id": "1" }]);
+    for (anchor, seq) in [(another_thread, 9), (no_such_part, 9), (json!([]), 0)] {
+        let refused = marks("general", anchor, seq).unwrap_err().message;
+        assert!(refused.contains("nothing was marked"), "{refused}");
+        let stands = "what you owe in that conversation is seq 1 at {\"resource\"";
+        assert!(refused.contains(stands), "{refused}");
+        assert_eq!(owed_lines(chain, world.agent), lines);
+    }
+    let elsewhere = marks("j-a", json!([]), 9).unwrap_err().message;
+    assert!(
+        elsewhere.contains("you owe none in that conversation"),
+        "{elsewhere}"
+    );
+    marks("general", json!([]), 1).unwrap();
+    assert!(owed_lines(chain, world.agent).is_empty());
+    let again = marks("general", json!([]), 1).unwrap_err().message;
+    assert!(
+        again.contains("you owe none in that conversation"),
+        "{again}"
+    );
 }
 
 #[test]

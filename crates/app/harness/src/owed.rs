@@ -2,7 +2,7 @@
 //! held by the conversation that heard it until the agent answers it where it was said, by posting
 //! there or marking it answered. A turn that ends with one open and nothing left to move it is asked
 //! again once and ended unanswered after; a closing conversation hands its records to the live one.
-use ::program::{Ctx, Error, ExecCtx, QueryCtx, code, invalid, unexpected_reply};
+use ::program::{Ctx, Error, ExecCtx, QueryCtx, code, invalid, unexpected_reply, wrong_state};
 pub(crate) use harness_contract::Owed;
 use std::collections::BTreeMap;
 
@@ -287,7 +287,7 @@ pub(crate) fn answered(
     root_key: &str,
     thread: Option<u64>,
     seq: u64,
-) -> Result<(), Error> {
+) -> Result<bool, Error> {
     let mut over = Vec::new();
     for (id, record) in owed_at(ctx, agent, root_key)? {
         if record.answered_at(root_key, thread, seq) {
@@ -295,7 +295,9 @@ pub(crate) fn answered(
             over.push(record.discussion);
         }
     }
-    handoffs_over(ctx, agent, root_key, over)
+    let closed_one = !over.is_empty();
+    handoffs_over(ctx, agent, root_key, over)?;
+    Ok(closed_one)
 }
 
 fn owed_at(
@@ -334,7 +336,8 @@ fn handoffs_over(
     agent: AccountNumber,
     root_key: &str,
     answered: Vec<Option<u64>>,
-) -> Result<(), Error> {
+) -> Result<bool, Error> {
+    let mut ended_one = false;
     let still_owed = owed_at(ctx, agent, root_key)?;
     for discussion in answered {
         let owes_there = still_owed
@@ -342,10 +345,10 @@ fn handoffs_over(
             .any(|(_, record)| record.discussion == discussion);
         if !owes_there {
             let part = (root_key.to_owned(), discussion);
-            crate::posted::over(ctx, &part, agent)?;
+            ended_one |= crate::posted::over(ctx, &part, agent)?;
         }
     }
-    Ok(())
+    Ok(ended_one)
 }
 
 pub(crate) fn marked(
@@ -355,9 +358,44 @@ pub(crate) fn marked(
     seq: u64,
 ) -> Result<(), Error> {
     let (root_key, thread) = (at.root_key(), at.thread());
-    answered(ctx, agent, &root_key, thread, seq)?;
+    let closed_one = answered(ctx, agent, &root_key, thread, seq)?;
     let its_own_discussion = thread.or(Some(seq));
-    handoffs_over(ctx, agent, &root_key, vec![thread, its_own_discussion])
+    let ended_one = handoffs_over(ctx, agent, &root_key, vec![thread, its_own_discussion])?;
+    match closed_one | ended_one {
+        true => Ok(()),
+        false => Err(owes_nothing(ctx, agent, at, seq)?),
+    }
+}
+
+fn owes_nothing(
+    ctx: &QueryCtx,
+    agent: AccountNumber,
+    at: &Address,
+    seq: u64,
+) -> Result<Error, Error> {
+    let mut owed = Vec::new();
+    for (_, _, _, id) in RECORDS_AT.scan(ctx, RECORDS_AT.prefix_of(&agent))? {
+        let Some(record) = RECORDS.get(ctx, &id)? else {
+            continue;
+        };
+        let its_place = Address::of_root_key(&record.root_key);
+        if let Some(place) = its_place.filter(|place| place.resource == at.resource) {
+            let stands_at = crate::rooms::thread_at(place, record.root);
+            owed.push(format!("seq {} at {}", record.seq, spelled(&stands_at)));
+        }
+    }
+    let instead = match owed.is_empty() {
+        true => "you owe none in that conversation at all".to_owned(),
+        false => format!("what you owe in that conversation is {}", owed.join(", ")),
+    };
+    Ok(wrong_state(format!(
+        "nothing was marked: you owe no answer at {} up to seq {seq}, and {instead} (harness Owed lists every answer you owe, each as Answered takes it)",
+        spelled(at)
+    )))
+}
+
+fn spelled(at: &Address) -> String {
+    serde_json::to_string(at).unwrap_or_default()
 }
 
 pub(crate) enum Answering {
@@ -475,7 +513,8 @@ fn its_agent_still_reads_it(ctx: &QueryCtx, record: &Record) -> Result<bool, Err
 
 fn over_unanswered(ctx: &ExecCtx, id: u64, record: &Record) -> Result<(), Error> {
     let_go(ctx, id, record);
-    handoffs_over(ctx, record.agent, &record.root_key, vec![record.discussion])
+    handoffs_over(ctx, record.agent, &record.root_key, vec![record.discussion])?;
+    Ok(())
 }
 
 pub(crate) fn closing(ctx: &ExecCtx, closed: u64) -> Result<(), Error> {

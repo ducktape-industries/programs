@@ -332,7 +332,8 @@ fn answered(ctx: &ExecCtx, agent: AccountNumber, row: &MsgRow, threads: bool) ->
     if row.thread.is_none() && threads {
         hold(ctx, &(row.root_key.clone(), None), row.seq, agent)?;
     }
-    crate::owed::answered(ctx, agent, &row.root_key, row.thread, row.seq)
+    crate::owed::answered(ctx, agent, &row.root_key, row.thread, row.seq)?;
+    Ok(())
 }
 
 fn discussion(row: &MsgRow, threads: bool) -> Option<u64> {
@@ -357,12 +358,12 @@ pub(crate) fn took(
     Ok(handing)
 }
 
-pub(crate) fn over(ctx: &ExecCtx, part: &Part, taker: AccountNumber) -> Result<(), Error> {
+pub(crate) fn over(ctx: &ExecCtx, part: &Part, taker: AccountNumber) -> Result<bool, Error> {
     let Some(hander) = took(ctx, part, taker)? else {
-        return Ok(());
+        return Ok(false);
     };
     let Some(thread) = crate::wakes::hearing(ctx, hander, &part.0, part.1)? else {
-        return Ok(());
+        return Ok(true);
     };
     let waits_on_its_failed_ask =
         RETRIES.has(ctx, &thread.id) || crate::failures::unresolved(ctx, &thread)?;
@@ -370,7 +371,7 @@ pub(crate) fn over(ctx: &ExecCtx, part: &Part, taker: AccountNumber) -> Result<(
         let resume = Op::Resume { thread: thread.id };
         ctx.emit(&ctx.env().program, &resume, ::program::Reply::None);
     }
-    Ok(())
+    Ok(true)
 }
 
 pub(crate) fn handed(

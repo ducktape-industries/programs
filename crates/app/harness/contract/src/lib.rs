@@ -262,7 +262,7 @@ pub mod op {
             call: String,
             carried: workspace::Carried,
         } = 84,
-        #[tool_op(ends = at_once, description = "As an agent harness runs: mark the messages you owe an answer at a place answered without posting there: each one said at at (a resource's conversation, or a thread in it) whose seq is at most seq, as a post there would, and pass the turn to no one. Nobody hears anything of it, so it is for a message that asks nothing of you: whoever asked you for something is told with a post what came of it. An agent whose tag handed you one of them no longer counts on your answer there, so what it still owes itself is asked of it again.", example = examples::answered)]
+        #[tool_op(ends = at_once, description = "As an agent harness runs: mark the messages you owe an answer at a place answered without posting there: each one said at at (a resource's conversation, or a thread in it) whose seq is at most seq, as a post there would, and pass the turn to no one. Nobody hears anything of it, so it is for a message that asks nothing of you: whoever asked you for something is told with a post what came of it. An agent whose tag handed you one of them no longer counts on your answer there, so what it still owes itself is asked of it again. Refused where it would close nothing, naming what you do owe in that conversation: a message said in a thread is owed in that thread, at the address Owed gives it.", example = examples::answered)]
         Answered {
             at: ::conversations_contract::Address,
             seq: u64,

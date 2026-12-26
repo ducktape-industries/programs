@@ -2,14 +2,16 @@
 //! (`workdir`) as far as that env reaches, a lock on one of them (`lock`), screen and input, this
 //! placement (`placement`) and the node's own ops (`submit`), each failure a refusal.
 use abi::role::halo::{
-    Env, Isolation, LAND, LOCK, LockAsk, Opened, PLACEMENT, PROCESS, Placement, ProcessAsk, SUBMIT,
-    Scope, WORKDIR, WorkdirAsk,
+    Env, Isolation, LAND, LOCK, LockAsk, Opened, PLACEMENT, PROCESS, PROCESS_TAKES, Placement,
+    ProcessAsk, SUBMIT, Scope, WORKDIR, WorkdirAsk,
 };
 use borsh::BorshDeserialize;
 use contract::{Op, Reach};
 use program::{Ctx, Error};
 
 use crate::answer::Refused;
+
+const NEXT_BESIDE: u8 = 28;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Shell {
@@ -111,6 +113,15 @@ impl Shell {
         }
     }
 
+    pub(crate) fn next_beside(&self, id: u64, held: Vec<String>) -> ProcessAsk {
+        ProcessAsk::NextBeside {
+            env: self.env.clone(),
+            id,
+            every_ms: None,
+            held,
+        }
+    }
+
     pub(crate) fn stop(&self, id: u64) -> ProcessAsk {
         let env = self.env.clone();
         ProcessAsk::StopIn { env, id }
@@ -190,6 +201,12 @@ pub(crate) async fn workdir<T: BorshDeserialize>(
 
 pub(crate) async fn lock<T: BorshDeserialize>(ctx: &Ctx, ask: &LockAsk) -> Result<T, Refused> {
     awaited(ctx, LOCK, abi::encode(ask), "lock answer").await
+}
+
+pub(crate) async fn hands_asks_beside(ctx: &Ctx) -> bool {
+    let takes: Result<Vec<u8>, Refused> =
+        awaited(ctx, PROCESS_TAKES, Vec::new(), "process takes").await;
+    takes.is_ok_and(|takes| takes.contains(&NEXT_BESIDE))
 }
 
 pub(crate) async fn placement(ctx: &Ctx) -> Result<Placement, Error> {

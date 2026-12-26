@@ -56,9 +56,9 @@ pub(crate) async fn answered(
     ctx: &Ctx,
     asking: &Asking<'_>,
     ask: String,
-    body: &[u8],
+    body: Vec<u8>,
 ) -> Result<(), Refused> {
-    let said = match read(body) {
+    let said = match read(&body) {
         Ok(asked) => said(ctx, asking, &ask, asked).await,
         Err(why) => Err(why),
     };

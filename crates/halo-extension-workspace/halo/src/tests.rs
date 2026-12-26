@@ -335,6 +335,13 @@ fn a_shell_reads_and_stops_only_the_runs_its_own_env_started() {
             every_ms: None,
         };
         assert_eq!(shell.next(4), next);
+        let beside = ProcessAsk::NextBeside {
+            env: env.clone(),
+            id: 4,
+            every_ms: None,
+            held: vec!["aa".into()],
+        };
+        assert_eq!(shell.next_beside(4, vec!["aa".into()]), beside);
         assert_eq!(shell.stop(4), ProcessAsk::StopIn { env, id: 4 });
     }
 }
@@ -550,21 +557,32 @@ struct Computer {
     runs_on: Option<u64>,
     file: Option<String>,
     locks: Vec<Vec<u8>>,
+    takes: Vec<u8>,
+    ends_unanswered: bool,
+    ended: bool,
 }
 
 impl Computer {
     fn waits_for(&self, asked: &Called) -> bool {
-        let command = (asked.target == halo::PROCESS)
-            .then(|| abi::decode(&asked.payload).unwrap())
-            .and_then(|ask: ProcessAsk| match ask {
-                ProcessAsk::NextIn { id, .. } => Some(id),
-                _ => None,
-            });
-        command.is_some_and(|command| self.runs_on == Some(command))
+        match asked.target.as_str() {
+            halo::LAND if self.ends_unanswered => !self.ended,
+            halo::LAND => self.asks.len() > 1,
+            halo::PROCESS => match abi::decode(&asked.payload).unwrap() {
+                ProcessAsk::NextIn { id, .. } => self.runs_on == Some(id),
+                ProcessAsk::NextBeside { held, .. } => {
+                    let all_held = self.asks.iter().all(|(ask, _)| held.contains(ask));
+                    let goes_on = !self.asks.is_empty() && !self.ends_unanswered;
+                    all_held && goes_on
+                }
+                _ => false,
+            },
+            _ => false,
+        }
     }
 
-    fn waited(&mut self) -> Waited {
-        match self.asks.pop() {
+    fn waited(&mut self, asked: Option<(String, serde_json::Value)>) -> Waited {
+        self.ended = asked.is_none();
+        match asked {
             Some((ask, body)) => Waited::Asked {
                 ask,
                 body: body.to_string().into_bytes(),
@@ -590,8 +608,19 @@ impl Computer {
                 pid: 77,
                 log: None,
             })),
-            ProcessAsk::NextIn { .. } => abi::encode(&self.waited()),
-            ProcessAsk::AnswerIn { .. } => Vec::new(),
+            ProcessAsk::NextIn { .. } => {
+                let asked = self.asks.pop();
+                abi::encode(&self.waited(asked))
+            }
+            ProcessAsk::NextBeside { held, .. } => {
+                let mut asks = self.asks.iter();
+                let asked = asks.find(|(ask, _)| !held.contains(ask)).cloned();
+                abi::encode(&self.waited(asked))
+            }
+            ProcessAsk::AnswerIn { ask, .. } => {
+                self.asks.retain(|(asked, _)| asked != ask);
+                Vec::new()
+            }
             ProcessAsk::StopIn { .. } => abi::encode(&Some(halo::Stopped {
                 stopped: true,
                 exit_code: None,
@@ -640,6 +669,7 @@ impl Computer {
         let answer = match asked.target.as_str() {
             halo::WORKDIR => self.filed(abi::decode(&asked.payload).unwrap())?,
             halo::LOCK => self.locked(abi::decode(&asked.payload).unwrap()),
+            halo::PROCESS_TAKES => abi::encode(&self.takes),
             halo::PROCESS => self.processed(abi::decode(&asked.payload).unwrap()),
             halo::SUBMIT => {
                 let (_, op): (String, Vec<u8>) = abi::decode(&asked.payload).unwrap();
@@ -1082,4 +1112,53 @@ fn a_placement_takes_no_heads_and_follows_the_queue_and_its_terms_to_claim() {
     assert!(claims_moved(&changed(queue.id)));
     assert!(claims_moved(&changed(terms.id)));
     assert!(!claims_moved(&changed(halo_queue::FOLLOWED)));
+}
+
+fn asking_beside(asks: &[(&str, serde_json::Value)]) -> Computer {
+    let bash = Tool::Bash {
+        command: "ducktape call files '\"sweep\"' & ducktape query files '\"head\"'".into(),
+        background: false,
+    };
+    let prefix = |prefix: &str| abi::encode(&prefix.as_bytes().to_vec());
+    Computer {
+        calls: vec![call(4, 11, bash, Delivery::Whole)],
+        kept: vec![
+            (workspace::CARRIES.key(&4u64), prefix("carry")),
+            (workspace::READS.key(&4u64), prefix("reads")),
+        ],
+        asks: (asks.iter())
+            .map(|(ask, body)| ((*ask).to_owned(), body.clone()))
+            .collect(),
+        takes: (0..=28).collect(),
+        ..Computer::default()
+    }
+}
+
+#[test]
+fn an_ask_made_while_an_op_lands_is_answered_without_waiting_for_it() {
+    let op = json!({ "call": { "program": "files", "op": "sweep" } });
+    let query = json!({ "query": { "program": "files", "query": "head" } });
+    let mut computer = asking_beside(&[("aa", op), ("ab", query)]);
+    computer.is_handed(4);
+    let answers = computer.asked.iter().filter_map(|asked| match asked {
+        ProcessAsk::AnswerIn { ask, .. } => Some(ask.as_str()),
+        _ => None,
+    });
+    assert_eq!(answers.collect::<Vec<_>>(), ["ab", "aa"]);
+    let said = &computer.said[..];
+    let once = matches!(said, [Op::Act { .. }, Op::Answer { id: 4, .. }]);
+    assert!(once, "{said:?}");
+}
+
+#[test]
+fn a_command_that_ends_before_its_op_lands_is_answered_once_it_has() {
+    let op = json!({ "call": { "program": "files", "op": "sweep" } });
+    let mut computer = Computer {
+        ends_unanswered: true,
+        ..asking_beside(&[("aa", op)])
+    };
+    computer.is_handed(4);
+    let said = &computer.said[..];
+    let in_turn = matches!(said, [Op::Act { .. }, Op::Answer { id: 4, .. }]);
+    assert!(in_turn, "{said:?}");
 }

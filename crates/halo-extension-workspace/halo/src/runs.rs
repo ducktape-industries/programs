@@ -9,6 +9,7 @@ use program::{Ctx, Error, wrong_state};
 use crate::answer::{Refused, Whole};
 use crate::ask::{self, Asking};
 use crate::hosted::{self, Shell};
+use crate::in_answer::InAnswer;
 use crate::long;
 
 fn text(bytes: Vec<u8>) -> (Option<String>, Option<String>) {
@@ -141,7 +142,6 @@ pub(crate) async fn answered(
     command: &Command,
 ) -> Result<Whole, Refused> {
     let id = command.started.id;
-    let next = shell.next(id);
     let reads = workspace::READS.row_of(ctx, &ctx.env().program, &command.call);
     let reads = reads.map_err(Refused::of)?;
     let asking = Asking {
@@ -151,18 +151,30 @@ pub(crate) async fn answered(
         reads: reads.as_deref(),
         command: id,
     };
-    loop {
-        match hosted::process(ctx, &next).await? {
-            Waited::Ended(ended) => {
-                return Ok(Whole::json(&ran(ctx, shell, command, ended).await));
+    let beside = hosted::hands_asks_beside(ctx).await;
+    let mut in_answer = InAnswer::default();
+    let ended = loop {
+        let next = match beside {
+            true => shell.next_beside(id, in_answer.held()),
+            false => shell.next(id),
+        };
+        match in_answer.beside(hosted::process(ctx, &next)).await? {
+            Waited::Ended(ended) => break ended,
+            Waited::Asked { ask, body } => {
+                let answer = ask::answered(ctx, &asking, ask.clone(), body);
+                in_answer.takes(ask, answer);
             }
-            Waited::Asked { ask, body } => ask::answered(ctx, &asking, ask, &body).await?,
             Waited::Beat => return Err(Refused::new(500, format!("command {id} beat unasked"))),
             Waited::Phase(_) | Waited::KeptFiles(_) | Waited::Logged { .. } => {
                 return Err(confined(id));
             }
         }
-    }
+        if !beside {
+            in_answer.over().await?;
+        }
+    };
+    let _heard_by_nobody = in_answer.over().await;
+    Ok(Whole::json(&ran(ctx, shell, command, ended).await))
 }
 
 pub(crate) fn followed(program: &str, node: &[u8]) -> FollowAsk {
