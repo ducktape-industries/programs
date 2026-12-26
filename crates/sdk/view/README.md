@@ -528,11 +528,13 @@ the present shape, so a view runs on an app from before the change with nothing 
   which grows (providers, nodes, accounts), is `design::picker`: a field-like control naming the
   picked one that opens `design::picker_list` over the page at its place (its bounds from a
   `sensor`), a search field above every choice, each word typed narrowing them; ↑ ↓ walk them,
-  Enter picks, Escape or a press outside closes. The view keeps whether it is open, where, the
-  active choice, the search field and the list's scroll handle. Where a network finds the choices
-  by the text typed (accounts, by `Found`), say so with `sought(is_answered, enter)`: the list then
-  narrows none itself, says that nothing matches only once the text is answered, and leaves Enter to
-  the view ("A search asked of a network").
+  Enter picks, Escape or a press outside closes. `design::picker_with(control, list)` draws the two,
+  so that a list that goes leaves the keys to its control, or to what a press outside gave them to:
+  write no focus call for it. The view keeps whether it is open, where, the active choice, the
+  search field and the list's scroll handle. Where a network finds the choices by the text typed
+  (accounts, by `Found`), say so with `sought(is_answered, enter)`: the list then narrows none
+  itself, says that nothing matches only once the text is answered, and leaves Enter to the view
+  ("A search asked of a network").
 - What is said under a field never repeats what is typed in it. The app draws a letter as it is
   typed and the view's words a draw later, so for that draw the two would differ. Say what came of
   the text (`Nothing matches`, `3 matches`): the field over it shows of what. Words name a text only

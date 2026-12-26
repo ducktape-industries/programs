@@ -3,7 +3,7 @@
 //! picked; one with no device here to open a value on says so.
 use identity_contract::{Category, Kind};
 use view::accounts::{Found, Principal};
-use view::design::Ladder;
+use view::design::{Ladder, PickerList};
 use view::prelude::*;
 use view::{Div, FontWeight, Stateful, TextField};
 
@@ -52,9 +52,9 @@ impl NoDevice {
 }
 
 impl Secrets {
-    fn toggle_whom(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    fn toggle_whom(&mut self, cx: &mut Context<Self>) {
         if self.picking.is_some() {
-            return self.close_whom(window, cx);
+            return self.close_whom(cx);
         }
         self.picking = Some(Picking::default());
         cx.notify();
@@ -79,7 +79,7 @@ impl Secrets {
 
     /// Whoever is picked opens the value at once, which nothing calls back, so an Enter picks the first
     /// one found only for a text typed and answered, and never waits to pick somebody not yet shown.
-    fn enter_whom(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    fn enter_whom(&mut self, cx: &mut Context<Self>) {
         let (Some(open), Open::Secret(secret)) = (&self.picking, &self.open) else {
             return;
         };
@@ -89,28 +89,20 @@ impl Secrets {
         }
         let secret = secret.clone();
         if let Some(account) = self.offered(&secret.get()).get(on).copied() {
-            self.pick_whom(&secret, account, window, cx);
+            self.pick_whom(&secret, account, cx);
         }
     }
 
-    fn close_whom(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.picking.take().is_some() {
-            window.focus(LET_IN);
-        }
+    fn close_whom(&mut self, cx: &mut Context<Self>) {
+        self.picking = None;
         cx.notify();
     }
 
-    fn pick_whom(
-        &mut self,
-        open: &Entity<OpenSecret>,
-        account: u64,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    fn pick_whom(&mut self, open: &Entity<OpenSecret>, account: u64, cx: &mut Context<Self>) {
         if self.out.is_some() {
             return;
         }
-        self.close_whom(window, cx);
+        self.close_whom(cx);
         self.let_in(open, account, cx);
     }
 
@@ -168,9 +160,7 @@ fn anchor(view: &Secrets, cx: &mut Context<Secrets>) -> Option<impl IntoElement 
 }
 
 fn control(view: &Secrets, ladder: &Ladder, theme: &Theme, cx: &mut Context<Secrets>) -> Div {
-    let toggled = cx.listener(|view: &mut Secrets, _: &(), window, cx| {
-        view.toggle_whom(window, cx);
-    });
+    let toggled = cx.listener(|view: &mut Secrets, _: &(), _, cx| view.toggle_whom(cx));
     let toggled = move |window: &mut Window, app: &mut App| toggled(&(), window, app);
     let control = design::picker(LET_IN, words::LET_IN, words::LET_IN, ladder, theme, toggled)
         .open(view.picking.is_some());
@@ -178,15 +168,16 @@ fn control(view: &Secrets, ladder: &Ladder, theme: &Theme, cx: &mut Context<Secr
         true => control.note(words::LETTING_IN),
         false => control,
     };
-    div().relative().child(control).children(anchor(view, cx))
+    let list = list(view, ladder, theme, cx);
+    design::picker_with(control, list).children(anchor(view, cx))
 }
 
-pub(crate) fn list(
+fn list(
     view: &Secrets,
     ladder: &Ladder,
     theme: &Theme,
     cx: &mut Context<Secrets>,
-) -> Option<AnyElement> {
+) -> Option<PickerList> {
     let open = view.picking.as_ref()?;
     let Open::Secret(secret) = &view.open else {
         return None;
@@ -194,8 +185,8 @@ pub(crate) fn list(
     let over = open.over?;
     let moved =
         cx.processor(|view: &mut Secrets, index: usize, _, cx| view.move_in_whom(index, cx));
-    let entered = cx.listener(|view: &mut Secrets, _: &(), window, cx| view.enter_whom(window, cx));
-    let closed = cx.listener(|view: &mut Secrets, _: &(), window, cx| view.close_whom(window, cx));
+    let entered = cx.listener(|view: &mut Secrets, _: &(), _, cx| view.enter_whom(cx));
+    let closed = cx.listener(|view: &mut Secrets, _: &(), _, cx| view.close_whom(cx));
     let again = cx.listener(|view: &mut Secrets, _: &ClickEvent, window, cx| {
         view.look_for_whom_again(window, cx);
     });
@@ -218,8 +209,8 @@ pub(crate) fn list(
     .on_dismiss(move |window, app| closed(&(), window, app));
     for account in view.offered(&secret.get()) {
         let secret = secret.clone();
-        let pick = cx.listener(move |view: &mut Secrets, _: &(), window, cx| {
-            view.pick_whom(&secret, account, window, cx);
+        let pick = cx.listener(move |view: &mut Secrets, _: &(), _, cx| {
+            view.pick_whom(&secret, account, cx);
         });
         let id = SharedString::from(format!("{LET_IN}-{account}"));
         let pressed = move |window: &mut Window, app: &mut App| pick(&(), window, app);
@@ -229,7 +220,7 @@ pub(crate) fn list(
             None => choice,
         });
     }
-    Some(list.into_any_element())
+    Some(list)
 }
 
 fn note(view: &Secrets, reader: Opener) -> Option<&'static str> {

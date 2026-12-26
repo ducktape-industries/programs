@@ -279,7 +279,6 @@ fn listed(
             theme,
             cx,
         ))
-        .children(form::picker_list(view, ladder, theme, cx))
 }
 
 fn only_one(view: &Nodes, kept: &Kept) -> Option<String> {

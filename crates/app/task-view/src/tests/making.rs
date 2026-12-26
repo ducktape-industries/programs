@@ -224,6 +224,22 @@ fn a_name_no_one_has_is_said_once_it_is_known_and_stays_said() {
 }
 
 #[test]
+fn a_press_on_the_title_while_the_people_are_open_puts_the_keys_in_it_and_leaves_them() {
+    for is_touch in [false, true] {
+        let mut cx = seated(false);
+        cx.simulate_touch(is_touch);
+        press(&mut cx, "tasks-new");
+        open_the_people(&mut cx, OWNER);
+        type_in(&mut cx, SEARCH, "the harbor is quiet tonight");
+        cx.simulate_press("task-new-title");
+        cx.run_until_parked();
+        assert!(cx.find(SEARCH).is_none(), "{:?}", cx.texts());
+        let keys = cx.focused().and_then(Node::key);
+        assert_eq!(keys, Some("task-new-title"), "under a finger: {is_touch}");
+    }
+}
+
+#[test]
 fn a_task_with_no_title_is_not_sent() {
     let mut cx = seated(false);
     takes_as(&cx, 1111);

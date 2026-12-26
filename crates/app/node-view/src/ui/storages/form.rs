@@ -1,6 +1,6 @@
 //! The form that adds a storage or changes one, whatever fields its kind asks for, and the pickers
 //! of the Storage block.
-use view::design::{Kind, Ladder, PickerChoice};
+use view::design::{Kind, Ladder, PickerChoice, PickerList};
 use view::prelude::*;
 use view::{Div, Stateful};
 
@@ -45,8 +45,8 @@ fn picker(
     cx: &mut Context<Nodes>,
 ) -> Div {
     let id = picked.id();
-    let opening = cx.listener(move |view: &mut Nodes, _: &(), window, cx| {
-        view.toggle_picker(picked, active, window, cx);
+    let opening = cx.listener(move |view: &mut Nodes, _: &(), _, cx| {
+        view.toggle_picker(picked, active, cx);
     });
     let open = move |window: &mut Window, app: &mut App| opening(&(), window, app);
     let picking = view.storages.picking.as_ref();
@@ -63,10 +63,8 @@ fn picker(
     .absolute()
     .inset_0()
     .on_bounds(placed);
-    let held = div()
-        .relative()
-        .child(control)
-        .children(waits.then_some(anchor));
+    let list = picker_list(view, picked, label, ladder, theme, cx);
+    let held = design::picker_with(control, list).children(waits.then_some(anchor));
     labelled(label, held, ladder, theme)
 }
 
@@ -92,13 +90,10 @@ fn choice(
     let pick = cx.listener(move |view: &mut Nodes, _: &(), window, cx| {
         let left = view.storages.page.clone();
         view.pick_choice(picked, index, cx);
-        match (
-            view.storages.page == left,
-            view.voting.confirming.is_empty(),
-        ) {
-            (false, _) => keys_follow(view, &left, window),
-            (true, true) => window.focus(picked.id()),
-            (true, false) => view.keys_to_the_question(picked.id(), window),
+        if view.storages.page != left {
+            keys_follow(view, &left, window);
+        } else if !view.voting.confirming.is_empty() {
+            view.keys_to_the_question(picked.id(), window);
         }
     });
     let id = SharedString::from(format!("{}-{index}", picked.id()));
@@ -149,26 +144,21 @@ fn choices(view: &Nodes, picked: Picked, cx: &mut Context<Nodes>) -> Vec<PickerC
     }
 }
 
-pub(super) fn picker_list(
+fn picker_list(
     view: &Nodes,
+    picked: Picked,
+    label: &'static str,
     ladder: &Ladder,
     theme: &Theme,
     cx: &mut Context<Nodes>,
-) -> Option<AnyElement> {
-    let picking = view.storages.picking.as_ref()?;
+) -> Option<PickerList> {
+    let picking = view.storages.picking.as_ref();
+    let picking = picking.filter(|picking| picking.picked == picked)?;
     let over = picking.over?;
-    let picked = picking.picked;
-    let label = match picked {
-        Picked::Kind => words::KIND,
-        Picked::Node => words::RUNS_ON,
-        Picked::Copies => words::ONCE,
-    };
     let moved = cx.processor(|view: &mut Nodes, index: usize, _, cx| {
         view.move_in_picker(index, cx);
     });
-    let closing = cx.listener(|view: &mut Nodes, _: &(), window, cx| {
-        view.close_picker(window, cx);
-    });
+    let closing = cx.listener(|view: &mut Nodes, _: &(), _, cx| view.close_picker(cx));
     let (search, rows) = (&view.storages.search, &view.storages.choices);
     let list = design::picker_list(picked.id(), label, over, search, rows, ladder, theme)
         .placeholder(words::SEARCH)
@@ -176,8 +166,7 @@ pub(super) fn picker_list(
         .on_move(moved)
         .on_dismiss(move |window, app| closing(&(), window, app));
     let choices = choices(view, picked, cx).into_iter();
-    let list = choices.fold(list, design::PickerList::choice);
-    Some(list.into_any_element())
+    Some(choices.fold(list, PickerList::choice))
 }
 
 pub(super) fn render(
@@ -251,7 +240,6 @@ pub(super) fn render(
         .children(problem)
         .children(trying)
         .child(foot(view, adds, ladder, theme, cx))
-        .children(picker_list(view, ladder, theme, cx))
 }
 
 fn whose(view: &Nodes, ladder: &Ladder, theme: &Theme, cx: &mut Context<Nodes>) -> Vec<AnyElement> {

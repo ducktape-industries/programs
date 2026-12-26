@@ -323,12 +323,7 @@ impl Models {
         })
     }
 
-    pub(crate) fn toggle_picker(
-        &mut self,
-        picked: Picked,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    pub(crate) fn toggle_picker(&mut self, picked: Picked, cx: &mut Context<Self>) {
         let is_open = self.with_adding(cx, |adding, served| {
             let open = adding.picking.as_ref().map(|picking| picking.picked);
             let is_open = open == Some(picked);
@@ -338,7 +333,7 @@ impl Models {
             is_open
         });
         if is_open == Some(true) {
-            self.close_picker(window, cx);
+            self.close_picker(cx);
         }
     }
 
@@ -367,14 +362,8 @@ impl Models {
         });
     }
 
-    pub(crate) fn close_picker(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let closed = self.with_adding(cx, |adding, _| adding.picking.take());
-        if let Some(picking) = closed.flatten() {
-            window.focus(ui::picker_id(picking.picked));
-        }
-    }
-
-    pub(crate) fn dismiss_picker(&mut self, cx: &mut Context<Self>) -> bool {
+    /// Whether one was open.
+    pub(crate) fn close_picker(&mut self, cx: &mut Context<Self>) -> bool {
         let closed = self.with_adding(cx, |adding, _| adding.picking.take());
         closed.flatten().is_some()
     }

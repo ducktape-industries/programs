@@ -83,7 +83,6 @@ pub(crate) fn render(
         .when(pops, |root| root.on_back(back))
         .children(said)
         .child(body)
-        .children(whom::list(view, ladder, &theme, cx))
         .children(view.tells(cx))
 }
 

@@ -539,7 +539,7 @@ fn labelled(
 }
 
 fn trigger(
-    draft: &Adding,
+    (view, draft): (&Models, &Adding),
     picked: Picked,
     label: &'static str,
     (shown, note): (String, Option<String>),
@@ -548,9 +548,8 @@ fn trigger(
     ladder: &Ladder,
 ) -> AnyElement {
     let id = picker_id(picked);
-    let opening = cx.listener(move |view: &mut Models, _: &(), window, cx| {
-        view.toggle_picker(picked, window, cx);
-    });
+    let opening =
+        cx.listener(move |view: &mut Models, _: &(), _, cx| view.toggle_picker(picked, cx));
     let open = move |window: &mut Window, app: &mut App| opening(&(), window, app);
     let picking = draft
         .picking
@@ -572,10 +571,8 @@ fn trigger(
     .absolute()
     .inset_0()
     .on_bounds(placed);
-    let held = div()
-        .relative()
-        .child(control)
-        .children(waits.then_some(anchor));
+    let list = picker_list(view, draft, picked, cx, theme, ladder);
+    let held = design::picker_with(control, list).children(waits.then_some(anchor));
     labelled(label, held.into_any_element(), theme, ladder)
 }
 
@@ -630,7 +627,7 @@ fn node_choice(
     let chosen = draft.chosen_node(&view.served)?;
     let words = node_words(view, placed, &chosen);
     if draft.nodes(&view.served).len() > 1 {
-        let picker = trigger(draft, Picked::Node, label, words, cx, theme, ladder);
+        let picker = trigger((view, draft), Picked::Node, label, words, cx, theme, ladder);
         return Some(picker);
     }
     let (named, note) = words;
@@ -687,8 +684,8 @@ fn provider_choices(
         let provider = offered.provider.as_str();
         let same = served.ways().filter(|way| way.provider == provider);
         let ways: Vec<&str> = same.map(|way| way.name.as_str()).collect();
-        let pick = cx.listener(move |view: &mut Models, _: &(), window, cx| {
-            view.pick(Press::Provider(place), window, cx);
+        let pick = cx.listener(move |view: &mut Models, _: &(), _, cx| {
+            view.pick(Press::Provider(place), cx);
         });
         let id = SharedString::from(format!("account-provider-{provider}"));
         let pressed = move |window: &mut Window, app: &mut App| pick(&(), window, app);
@@ -711,8 +708,8 @@ fn node_choices(
     let nodes = draft.nodes(&view.served).into_iter().enumerate();
     let choices = nodes.map(|(place, node)| {
         let (title, note) = node_words(view, placed, &node);
-        let pick = cx.listener(move |view: &mut Models, _: &(), window, cx| {
-            view.pick(Press::Node(place), window, cx);
+        let pick = cx.listener(move |view: &mut Models, _: &(), _, cx| {
+            view.pick(Press::Node(place), cx);
         });
         let id = SharedString::from(format!("account-node-{place}"));
         let pressed = move |window: &mut Window, app: &mut App| pick(&(), window, app);
@@ -729,13 +726,15 @@ fn node_choices(
 fn picker_list(
     view: &Models,
     draft: &Adding,
+    picked: Picked,
     cx: &mut Context<Models>,
     theme: &Theme,
     ladder: &Ladder,
-) -> Option<AnyElement> {
-    let picking = draft.picking.as_ref()?;
+) -> Option<design::PickerList> {
+    let picking = draft.picking.as_ref();
+    let picking = picking.filter(|picking| picking.picked == picked)?;
     let over = picking.over?;
-    let (label, placeholder, choices) = match picking.picked {
+    let (label, placeholder, choices) = match picked {
         Picked::Provider => (
             "Providers",
             "Search providers",
@@ -746,9 +745,10 @@ fn picker_list(
     let moved = cx.processor(|view: &mut Models, index: usize, _, cx| {
         view.move_in_picker(index, cx);
     });
-    let closing =
-        cx.listener(|view: &mut Models, _: &(), window, cx| view.close_picker(window, cx));
-    let id = picker_id(picking.picked);
+    let closing = cx.listener(|view: &mut Models, _: &(), _, cx| {
+        view.close_picker(cx);
+    });
+    let id = picker_id(picked);
     let list = design::picker_list(
         id,
         label,
@@ -762,8 +762,7 @@ fn picker_list(
     .active(picking.active)
     .on_move(moved)
     .on_dismiss(move |window, app| closing(&(), window, app));
-    let list = choices.into_iter().fold(list, design::PickerList::choice);
-    Some(list.into_any_element())
+    Some(choices.into_iter().fold(list, design::PickerList::choice))
 }
 
 fn adding(
@@ -805,7 +804,7 @@ fn adding(
         let provider = offered.map(|offered| offered.provider_name.clone());
         let words = (provider.unwrap_or_default(), None);
         let picker = trigger(
-            draft,
+            (view, draft),
             Picked::Provider,
             "Provider",
             words,
@@ -888,7 +887,6 @@ fn adding(
             parts.push(design::form_verbs(cancel, add).into_any_element());
         }
     }
-    parts.extend(picker_list(view, draft, cx, theme, ladder));
     framed("account-adding", title, parts, theme, ladder)
 }
 

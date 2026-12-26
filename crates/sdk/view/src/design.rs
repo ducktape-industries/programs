@@ -71,6 +71,8 @@ mod owed;
 mod pages;
 mod parts;
 mod picker;
+#[cfg(test)]
+mod picker_tests;
 pub mod placeholder;
 mod progress;
 #[cfg(test)]
@@ -160,6 +162,7 @@ pub use pages::{
 pub use parts::{Figure, Meter, Tone, bar, dot, figure, meter, status};
 pub use picker::{
     Picker, PickerChoice, PickerList, picker, picker_choice, picker_list, picker_search,
+    picker_with,
 };
 pub use program::preview::byte_size;
 pub use progress::{

@@ -29,16 +29,10 @@ pub(crate) struct Picking {
 }
 
 impl Nodes {
-    pub(crate) fn toggle_picker(
-        &mut self,
-        picked: Picked,
-        active: usize,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    pub(crate) fn toggle_picker(&mut self, picked: Picked, active: usize, cx: &mut Context<Self>) {
         let open = self.storages.picking.as_ref().map(|open| open.picked);
         if open == Some(picked) {
-            return self.close_picker(window, cx);
+            return self.close_picker(cx);
         }
         self.storages.search.reset("");
         self.storages
@@ -75,11 +69,9 @@ impl Nodes {
         }
     }
 
-    pub(crate) fn close_picker(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(picking) = self.storages.picking.take() {
-            window.focus(picking.picked.id());
-            cx.notify();
-        }
+    pub(crate) fn close_picker(&mut self, cx: &mut Context<Self>) {
+        self.storages.picking = None;
+        cx.notify();
     }
 
     pub(crate) fn pick_choice(&mut self, picked: Picked, index: usize, cx: &mut Context<Self>) {

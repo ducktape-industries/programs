@@ -3,7 +3,7 @@
 //! opened leads it and picking them changes nothing, so its rows stay put as the task changes hands.
 use identity_contract::{Category, Kind, Standing, name};
 use view::accounts::{Found, Principal};
-use view::design::Ladder;
+use view::design::{Ladder, PickerList};
 use view::prelude::*;
 use view::{Div, TextField};
 
@@ -50,10 +50,10 @@ impl Picking {
 }
 
 impl Tasks {
-    fn toggle_whom(&mut self, of: Of, window: &mut Window, cx: &mut Context<Self>) {
+    fn toggle_whom(&mut self, of: Of, cx: &mut Context<Self>) {
         let is_open = self.picking.as_ref().is_some_and(|open| open.of == of);
         if is_open {
-            return self.close_whom(window, cx);
+            return self.close_whom(cx);
         }
         self.picking = Some(Picking {
             of,
@@ -84,7 +84,7 @@ impl Tasks {
         cx.notify();
     }
 
-    fn enter_whom(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    fn enter_whom(&mut self, cx: &mut Context<Self>) {
         let Some(open) = &mut self.picking else {
             return;
         };
@@ -97,26 +97,18 @@ impl Tasks {
         let offered = self.offered();
         let picked = offered.get(on.min(offered.len().saturating_sub(1)));
         if let Some(owner) = picked.copied() {
-            self.pick_whom(of, owner, window, cx);
+            self.pick_whom(of, owner, cx);
         }
     }
 
-    fn close_whom(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(open) = self.picking.take() {
-            window.focus(open.of.control());
-        }
+    fn close_whom(&mut self, cx: &mut Context<Self>) {
+        self.picking = None;
         cx.notify();
     }
 
-    fn pick_whom(
-        &mut self,
-        of: Of,
-        owner: Option<u64>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    fn pick_whom(&mut self, of: Of, owner: Option<u64>, cx: &mut Context<Self>) {
         let is_as_it_opened = (self.picking.as_ref()).is_some_and(|open| open.opened_on == owner);
-        self.close_whom(window, cx);
+        self.close_whom(cx);
         if is_as_it_opened {
             return;
         }
@@ -126,7 +118,7 @@ impl Tasks {
         }
     }
 
-    pub(crate) fn look_for_whom(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn look_for_whom(&mut self, cx: &mut Context<Self>) {
         let Some(open) = &self.picking else {
             self.people.close();
             return;
@@ -145,7 +137,7 @@ impl Tasks {
                 .take_if(|entered| !is_out | (*entered != typed))
         });
         if entered == Some(typed) {
-            self.enter_whom(window, cx);
+            self.enter_whom(cx);
         }
     }
 
@@ -250,16 +242,12 @@ pub(crate) fn control(
     cx: &mut Context<Tasks>,
 ) -> Div {
     let is_open = view.picking.as_ref().is_some_and(|open| open.of == Of::New);
-    let toggled = cx.listener(|view: &mut Tasks, _: &(), window, cx| {
-        view.toggle_whom(Of::New, window, cx);
-    });
+    let toggled = cx.listener(|view: &mut Tasks, _: &(), _, cx| view.toggle_whom(Of::New, cx));
     let toggled = move |window: &mut Window, app: &mut App| toggled(&(), window, app);
     let called = view.called(owner);
     let control = design::picker(Of::New.control(), WHO, called, ladder, theme, toggled);
-    let held = div()
-        .relative()
-        .child(control.open(is_open))
-        .children(anchor(view, Of::New, cx));
+    let list = list(view, Of::New, ladder, theme, cx);
+    let held = design::picker_with(control.open(is_open), list).children(anchor(view, Of::New, cx));
     div()
         .flex()
         .flex_col()
@@ -299,31 +287,33 @@ pub(crate) fn row(
         .into_any_element();
     }
     let is_open = (view.picking.as_ref()).is_some_and(|open| open.of == Of::Opened);
-    let toggled = cx.listener(|view: &mut Tasks, _: &ClickEvent, window, cx| {
-        view.toggle_whom(Of::Opened, window, cx);
+    let toggled = cx.listener(|view: &mut Tasks, _: &ClickEvent, _, cx| {
+        view.toggle_whom(Of::Opened, cx);
     });
     let line = line
         .relative()
         .cursor_pointer()
         .child(design::chevron(ladder, theme))
         .children(anchor(view, Of::Opened, cx));
-    design::pressed(line, ladder)
+    let line = design::pressed(line, ladder)
         .aria_expanded(is_open)
-        .on_click(toggled)
-        .into_any_element()
+        .on_click(toggled);
+    let list = list(view, Of::Opened, ladder, theme, cx);
+    design::picker_with(line, list).into_any_element()
 }
 
-pub(crate) fn list(
+fn list(
     view: &Tasks,
+    of: Of,
     ladder: &Ladder,
     theme: &Theme,
     cx: &mut Context<Tasks>,
-) -> Option<AnyElement> {
-    let open = view.picking.as_ref()?;
-    let (of, over) = (open.of, open.over?);
+) -> Option<PickerList> {
+    let open = view.picking.as_ref().filter(|open| open.of == of)?;
+    let over = open.over?;
     let moved = cx.processor(|view: &mut Tasks, index: usize, _, cx| view.move_in_whom(index, cx));
-    let entered = cx.listener(|view: &mut Tasks, _: &(), window, cx| view.enter_whom(window, cx));
-    let closed = cx.listener(|view: &mut Tasks, _: &(), window, cx| view.close_whom(window, cx));
+    let entered = cx.listener(|view: &mut Tasks, _: &(), _, cx| view.enter_whom(cx));
+    let closed = cx.listener(|view: &mut Tasks, _: &(), _, cx| view.close_whom(cx));
     let again = cx.listener(|view: &mut Tasks, _: &ClickEvent, window, cx| {
         view.look_for_whom_again(window, cx);
     });
@@ -346,8 +336,8 @@ pub(crate) fn list(
     .on_dismiss(move |window, app| closed(&(), window, app));
     let picked = view.picked_now(of);
     for owner in view.offered() {
-        let pick = cx.listener(move |view: &mut Tasks, _: &(), window, cx| {
-            view.pick_whom(of, owner, window, cx);
+        let pick = cx.listener(move |view: &mut Tasks, _: &(), _, cx| {
+            view.pick_whom(of, owner, cx);
         });
         let named = owner.map_or_else(|| "no-one".to_owned(), |owner| owner.to_string());
         let id = SharedString::from(format!("{}-{named}", of.control()));
@@ -358,5 +348,5 @@ pub(crate) fn list(
             None => choice,
         });
     }
-    Some(list.into_any_element())
+    Some(list)
 }

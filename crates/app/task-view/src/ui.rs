@@ -15,7 +15,7 @@ use crate::list::{Began, List};
 use crate::panes::{Details, Panes};
 use crate::sections::{Beside, CLOSED, Section};
 use crate::task_row::{self, Drawn};
-use crate::{Tasks, Word, day, detail, find, making, waits, whom};
+use crate::{Tasks, Word, day, detail, find, making, waits};
 
 pub(crate) fn caption(text: impl Into<SharedString>, ladder: &Ladder, theme: &Theme) -> Div {
     div()
@@ -466,7 +466,6 @@ impl Render for Tasks {
         let shows_details = has_details_over && self.open.head().is_some();
         let is_pushed = drafting || (self.opened.is_some() && self.visits.pops(1));
         let pushed = shows_details || (!beside && is_pushed);
-        let whom = whom::list(self, ladder, &theme, cx);
         let (told_at, told) = self.tells();
         div()
             .id("tasks")
@@ -490,7 +489,6 @@ impl Render for Tasks {
             .children(list_pane)
             .children(list_edge)
             .children(task_pane)
-            .children(whom)
             .child(self.told.tells(told_at, told, cx))
     }
 }

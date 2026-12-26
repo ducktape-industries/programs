@@ -327,10 +327,18 @@ fn claimed(key: Named) -> wire::KeyClaim {
     }
 }
 
-impl IntoElement for PickerList {
-    type Element = Deferred;
+/// A picker's `control` and its `list` while that is open, drawn just before it: the app gives the
+/// keys of what goes to the next stop after it, here the control, unless a press outside has put them
+/// elsewhere already. So a view moves none as it closes a list.
+pub fn picker_with(control: impl IntoElement, list: Option<PickerList>) -> Div {
+    div()
+        .relative()
+        .children(list.map(PickerList::drawn))
+        .child(control)
+}
 
-    fn into_element(self) -> Deferred {
+impl PickerList {
+    fn drawn(self) -> Deferred {
         let Self {
             id,
             label,

@@ -340,13 +340,13 @@ impl Models {
         self.open_form(Asks::Rename(account, name, opened), cx);
     }
 
-    pub(crate) fn pick(&mut self, press: Press, window: &mut Window, cx: &mut Context<Self>) {
-        self.close_picker(window, cx);
+    pub(crate) fn pick(&mut self, press: Press, cx: &mut Context<Self>) {
+        self.close_picker(cx);
         self.press(press, cx);
     }
 
     pub(crate) fn dismiss(&mut self, cx: &mut Context<Self>) {
-        if self.dismiss_picker(cx) {
+        if self.close_picker(cx) {
             return;
         }
         if self.form.is_some() {
