@@ -5,7 +5,7 @@
 use harness_contract::{AgentSetup, Op};
 use view::design::{Ladder, space, text};
 use view::prelude::*;
-use view::{FontWeight, Memo};
+use view::{FontWeight, Memo, UntilRead};
 
 use super::create::input;
 use super::list::ROW;
@@ -108,7 +108,6 @@ fn detail(
             ladder,
         )
     });
-    let tab = view.usage().tab;
     div()
         .flex()
         .flex_col()
@@ -126,7 +125,24 @@ fn detail(
             theme,
             ladder,
         ))
-        .child(match tab {
+        .child(tab_that_stands(view, agent, cx, theme, ladder))
+        .into_any_element()
+}
+
+fn tab_that_stands(
+    view: &Agents,
+    agent: u64,
+    cx: &mut Context<Agents>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> UntilRead {
+    let (theme, ladder) = (*theme, *ladder);
+    let (tab, is_read) = (view.usage().tab, view.is_agents_tab_read(agent));
+    let which = view.agents_tab_that_stands();
+    let room = div().id("agent-tab");
+    cx.until_read(room, which, is_read, move |view, _, cx| {
+        let (theme, ladder) = (&theme, &ladder);
+        div().child(match tab {
             Tab::Metrics => crate::usage::metrics(agent, cx, theme, ladder),
             Tab::Conversations => sessions(cx, theme, ladder).into_any_element(),
             Tab::Record => {
@@ -141,7 +157,7 @@ fn detail(
             Tab::Calls => crate::usage::calls(agent, cx, theme, ladder),
             Tab::Setup => setup_tab(cx, theme, ladder).into_any_element(),
         })
-        .into_any_element()
+    })
 }
 
 /// Who it is and how it stands, or a line of its name where its day says the rest. The page reads

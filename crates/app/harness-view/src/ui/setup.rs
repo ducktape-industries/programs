@@ -9,6 +9,7 @@ use view::prelude::*;
 use super::model_pick::{Asked, Ids, Named, Part, Picked, parts};
 use super::{pick, refusal};
 use crate::Agents;
+use crate::problem::{At, Problem};
 use crate::setup::Press;
 
 fn pressing(
@@ -60,7 +61,8 @@ pub(crate) fn editor(
                   field: &TextField,
                   label: &'static str,
                   caption: &'static str,
-                  placeholder: &'static str| {
+                  placeholder: &'static str,
+                  at: At| {
         design::field(
             Input::new(id, field, label).placeholder(placeholder),
             ladder,
@@ -68,6 +70,10 @@ pub(crate) fn editor(
         )
         .label(label)
         .caption(caption)
+        .when_some(
+            at.says(draft.problem.as_ref(), field),
+            design::Field::problem,
+        )
     };
     let save = design::button(
         "setup-save",
@@ -115,6 +121,7 @@ pub(crate) fn editor(
             "Max output tokens",
             "The most one answer writes.",
             "4096",
+            At::MaxTokens,
         ))
         .child(labelled(
             "Server tools",
@@ -129,8 +136,9 @@ pub(crate) fn editor(
             "Compacts at",
             "The tokens of context at which its conversations start compacting; empty: when the window fills.",
             "650000",
+            At::Compaction,
         ))
-        .children(draft.problem.clone().map(|problem| {
+        .children(draft.problem.as_ref().and_then(Problem::told).map(|problem| {
             refusal("setup-problem", problem, theme).text_type(ladder.secondary)
         }))
         .child(design::form_verbs(cancel, save))

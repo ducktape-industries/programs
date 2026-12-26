@@ -28,10 +28,16 @@ const PAGE: &str = "conversation";
 const PROGRESS: &str = "conversation-progress";
 const TOLD: &str = "conversation-told";
 const WRITE: &str = "conversation-write";
-const TABS: [(Tab, &str, &str); 2] = [
-    (Tab::Progress, "Progress", "progress"),
-    (Tab::Record, "Record", "record"),
-];
+const TABS: [(Tab, &str); 2] = [(Tab::Progress, "Progress"), (Tab::Record, "Record")];
+
+impl Tab {
+    fn key(self) -> &'static str {
+        match self {
+            Tab::Progress => "progress",
+            Tab::Record => "record",
+        }
+    }
+}
 
 /// What tells one state from another.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -185,10 +191,21 @@ pub(crate) fn page(cx: &Context<Agents>, theme: &Theme, ladder: &Ladder) -> AnyE
     let (theme, ladder) = (*theme, *ladder);
     let page = cx.part(PAGE, move |view, _, cx| {
         let look = Look::of(view, cx, &theme, &ladder);
-        let shown = match view.on_page.tab {
-            Tab::Progress => progress(cx, look).into_any_element(),
-            Tab::Record => record::page(cx, look).into_any_element(),
-        };
+        let (tab, is_read) = (view.on_page.tab, view.is_conversations_tab_read());
+        let room = div()
+            .id("conversation-tab")
+            .flex_1()
+            .min_h_0()
+            .min_w_0()
+            .flex()
+            .flex_col();
+        let shown = cx.until_read(room, tab.key(), is_read, move |_, _, cx| {
+            let page = div().flex_1().min_h_0().min_w_0().flex().flex_col();
+            match tab {
+                Tab::Progress => page.child(progress(cx, theme, ladder)),
+                Tab::Record => page.child(record::page(cx, theme, ladder)),
+            }
+        });
         let back = (!ladder.touch).then(|| {
             let to = view.parent_name();
             let to = back("conversation-back", to, cx, &theme, &ladder);
@@ -233,7 +250,7 @@ fn told(cx: &Context<Agents>) -> Memo {
 fn tabs(view: &Agents, look: &Look, cx: &mut Context<Agents>) -> Div {
     let Look { ladder, theme, .. } = look;
     let shown = view.on_page.tab;
-    let at = TABS.iter().position(|(tab, ..)| *tab == shown);
+    let at = TABS.iter().position(|(tab, _)| *tab == shown);
     let bar = design::composite("conversation-tabs", Role::TabList, "Conversation")
         .orientation(Orientation::Horizontal)
         .active(at.unwrap_or(0), TABS.len())
@@ -241,19 +258,16 @@ fn tabs(view: &Agents, look: &Look, cx: &mut Context<Agents>) -> Div {
             view.show_tab(TABS[index].0, cx);
         }));
     let items = bar.items();
-    let tabs = TABS
-        .into_iter()
-        .enumerate()
-        .map(|(index, (tab, label, key))| {
-            let click = items.click(index);
-            let picked = tab == shown;
-            let id = SharedString::from(format!("conversation-tab-{key}"));
-            items.placed(
-                index,
-                design::tab(id, label, picked, ladder, theme, click),
-                Role::Tab,
-            )
-        });
+    let tabs = TABS.into_iter().enumerate().map(|(index, (tab, label))| {
+        let click = items.click(index);
+        let picked = tab == shown;
+        let id = SharedString::from(format!("conversation-tab-{}", tab.key()));
+        items.placed(
+            index,
+            design::tab(id, label, picked, ladder, theme, click),
+            Role::Tab,
+        )
+    });
     let tabs: Vec<_> = tabs.collect();
     let strip = design::strip(bar.build().flex().children(tabs), ladder, theme);
     if ladder.touch {
@@ -348,8 +362,9 @@ fn nothing(look: &Look) -> AnyElement {
     .into_any_element()
 }
 
-fn progress(cx: &Context<Agents>, look: Look) -> Memo {
+fn progress(cx: &Context<Agents>, theme: Theme, ladder: Ladder) -> Memo {
     cx.part(PROGRESS, move |view, _, cx| {
+        let look = Look::of(view, cx, &theme, &ladder);
         let page = div()
             .id(PROGRESS)
             .flex_1()

@@ -317,7 +317,7 @@ fn words<V: 'static>(
     design::pressed_row(told, &look.ladder)
         .when_some(ask.opens.clone(), |told, address| told.resource(address))
         .role(Role::Button)
-        .aria_label(ask.title.clone())
+        .aria_label(crate::aloud(&ask.title))
         .aria_description(ask.said.clone())
         .focusable()
         .on_click(open)
@@ -451,7 +451,11 @@ fn cards<V: 'static>(
             .bg(ground)
             .motion(design::ripples(ink, design::changes()))
             .children(icon);
-        strip = strip.place(format!("asks-card-{}", ask.id), ask.title.clone(), card);
+        strip = strip.place(
+            format!("asks-card-{}", ask.id),
+            crate::aloud(&ask.title),
+            card,
+        );
     }
     div().flex_none().w(spread.across()).child(strip)
 }
@@ -529,7 +533,7 @@ fn line<V: 'static>(
     design::pressed_row(line, ladder)
         .when_some(ask.answers.clone(), |line, address| line.resource(address))
         .role(Role::Button)
-        .aria_label(format!("Answer {}", ask.title))
+        .aria_label(format!("Answer {}", crate::aloud(&ask.title)))
         .aria_description(place)
         .focusable()
         .on_click(open)

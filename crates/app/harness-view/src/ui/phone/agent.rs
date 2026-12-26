@@ -4,7 +4,7 @@
 use harness_contract::AgentSetup;
 use view::design::{Ladder, space};
 use view::prelude::*;
-use view::{FontWeight, Memo, Stateful};
+use view::{FontWeight, Memo, Stateful, UntilRead};
 
 use super::parts::{actions, fact, glyph, notice, opening_row, scroller, section};
 use crate::policies::{CLAIM, CLAIM_HINT};
@@ -106,7 +106,6 @@ fn read_through(
     };
     let reached = setup.configured.reached();
     let stopped = reached.filter(|_| serving_of(view, agent) == Some(0));
-    let tab = view.usage().tab;
     div()
         .flex()
         .flex_col()
@@ -141,28 +140,45 @@ fn read_through(
             theme,
             ladder,
         ))
-        .child(match tab {
-            Tab::Metrics => div()
-                .p(space::BLOCK)
-                .child(crate::usage::metrics(agent, cx, theme, ladder))
-                .into_any_element(),
-            Tab::Conversations => div()
-                .flex()
-                .flex_col()
-                .children(crate::policies::conversations_row(view, ladder, theme))
-                .child(sessions(cx, theme, ladder))
-                .into_any_element(),
-            Tab::Record => crate::ui::work::of_agent(cx, theme, ladder),
-            Tab::Calls => div()
-                .p(space::BLOCK)
-                .child(crate::usage::calls(agent, cx, theme, ladder))
-                .into_any_element(),
-            Tab::Setup => {
-                let called = view.called();
-                setup_rows(setup, detail, called, cx, theme, ladder).into_any_element()
-            }
-        })
+        .child(tab_that_stands(view, agent, cx, theme, ladder))
         .into_any_element()
+}
+
+fn tab_that_stands(
+    view: &Agents,
+    agent: u64,
+    cx: &mut Context<Agents>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> UntilRead {
+    let (theme, ladder) = (*theme, *ladder);
+    let (tab, is_read) = (view.usage().tab, view.is_agents_tab_read(agent));
+    let which = view.agents_tab_that_stands();
+    let room = div().id("agent-tab");
+    cx.until_read(room, which, is_read, move |view, _, cx| {
+        let (theme, ladder) = (&theme, &ladder);
+        let page = div().flex().flex_col();
+        match tab {
+            Tab::Metrics => page
+                .p(space::BLOCK)
+                .child(crate::usage::metrics(agent, cx, theme, ladder)),
+            Tab::Conversations => page
+                .children(crate::policies::conversations_row(view, ladder, theme))
+                .child(sessions(cx, theme, ladder)),
+            Tab::Record => page.child(crate::ui::work::of_agent(cx, theme, ladder)),
+            Tab::Calls => page
+                .p(space::BLOCK)
+                .child(crate::usage::calls(agent, cx, theme, ladder)),
+            Tab::Setup => {
+                let (read, called) = (view.detail(), view.called());
+                let detail = read.data.ready();
+                let set_up = detail.and_then(|detail| Some((detail, detail.setup.as_ref()?)));
+                let rows = set_up
+                    .map(|(detail, setup)| setup_rows(setup, detail, called, cx, theme, ladder));
+                page.children(rows)
+            }
+        }
+    })
 }
 
 fn head(agent: u64, cx: &Context<Agents>, theme: &Theme, ladder: &Ladder) -> Memo {

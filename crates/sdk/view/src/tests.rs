@@ -691,6 +691,7 @@ mod scopes;
 mod seen;
 mod style_table;
 mod tick_alloc;
+mod until_read;
 
 #[test]
 fn the_manifest_bytes_are_what_the_view_trait_says() {

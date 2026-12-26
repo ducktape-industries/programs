@@ -5,7 +5,7 @@ const DRAWN: [u8; model::sign_in::DRAWN] = [7; model::sign_in::DRAWN];
 struct Drafting {
     form: Adding,
     served: Served,
-    problem: Option<String>,
+    problem: Option<Problem>,
 }
 
 impl std::ops::Deref for Drafting {
@@ -192,7 +192,7 @@ fn an_account_handed_work_is_begun_on_a_node_that_lets_model_run_a_command() {
     }
     assert_eq!(adding.press(Press::Add, Some(15)), Then::Stay);
     let why = adding.problem.clone().expect("a reason");
-    assert!(why.contains("run a command"), "{why}");
+    assert!(why.words().contains("run a command"), "{why:?}");
 }
 
 #[test]
@@ -263,7 +263,7 @@ fn an_account_is_not_added_without_the_name_its_registrant_gives_it() {
     let mut draft = draft(&[1], Vec::new());
     draft.label = TextField::new("  ".to_owned());
     assert!(matches!(draft.press(Press::Add, Some(31)), Then::Stay));
-    assert_eq!(draft.problem.as_deref(), Some("Give the account a name."));
+    assert_eq!(draft.problem, Some(Problem::Empty(Needed::Name)));
 }
 
 #[test]
@@ -367,7 +367,7 @@ fn a_return_the_host_could_not_catch_says_why_and_keeps_the_sign_in() {
     draft.login = Some(begun);
     let then = draft.press(Press::Returned(Err("the port is taken".into())), Some(31));
     assert_eq!(then, Then::Stay);
-    assert_eq!(draft.problem.as_deref(), Some("the port is taken"));
+    assert_eq!(draft.problem, Some("the port is taken".into()));
     assert!(draft.login.is_some());
 }
 
@@ -433,8 +433,8 @@ fn continue_before_the_nodes_are_read_says_so_and_sends_nothing() {
     draft.served.model_nodes = Reread::default();
     let then = draft.press(Press::Add, Some(15));
     assert!(matches!(then, Then::Stay));
-    let reading = Some("Still reading which nodes run model.");
-    assert_eq!(draft.problem.as_deref(), reading);
+    let reading = "Still reading which nodes run model.";
+    assert_eq!(draft.problem, Some(reading.into()));
 }
 
 #[test]

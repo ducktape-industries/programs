@@ -90,6 +90,7 @@ with these; the rest of this page is reference.
 | `design::empty_state(id, glyph, title, detail, &ladder, &theme)` | 6/6 | What a list says when it has no rows; under a finger the Expo kit's, the Lucide `glyph` over the words. |
 | `design::empty_scene(id, scene, title, detail, &ladder, &theme)` | 3/6 | The same words under a small scene of `scene-view`'s, for a screen a person meets empty: a room nobody spoke in, a list of tasks, a folder. A filter that found nothing, a failure and a small pane keep `empty_state`. |
 | `design::placeholder::region(id, label, shapes)` of `placeholder::line(role, width, fill)`, `placeholder::face(face, fill)`, `placeholder::bar(fill)` | 1/6 | What stands where a read has not landed: shapes in the raised tone of their ground, no words, no pictures, laid out as the rows that replace them, a line's `width` a length or a share (`relative`) of the room it stands in; the shapes pulse while they stand, and the region says it is busy, names what is read and is unseen for the first 200 ms (`design::shows_if_it_lasts`), so a read over by then shows none. |
+| `cx.until_read(frame, which, is_read, \|view, window, cx\| page)` | 1/6 | A place that shows one thing after another: a tab's page, a range's figures, the page of a link. What stands there stays until the one `which` names now is read, then gives way in one swap ("Keeping a subtree"). |
 | `design::badge(..)` | 6/6 | A small labelled state: "agent", "suspended". |
 | `design::Qr::of(text)`, then `.drawn(id, label, within)` | 1/6 | A text as a QR code a phone's camera reads: dark on a white plate in either theme, its modules whole pixels, as large as fits `within`. Make it once, beside the text, and keep it: a render only draws it. Capitals and figures after a link's `#` take a smaller code than small letters do. None where the text is longer than a code holds. |
 | `design::refused(name, message, &ladder, &theme, retry)` | 5/6 | A refused read: the reason beside circle-x and Try again, under the ids `<name>-refused` and `<name>-retry`. |
@@ -1582,6 +1583,23 @@ A kept subtree is neither copied nor diffed: the frame holds its node's
 shell, and the last tree's node takes its place. `src/scopes.rs` says how long
 each one stands and what a frame lowers; `src/tests/memo.rs`, `parts.rs` and `scopes.rs` are
 the whole of it.
+
+### What stands until the next is read
+
+`cx.until_read(frame, which, is_read, |view, window, cx| page)` keeps a subtree past its deps:
+while the page `which` names is not read, the one drawn before it stays in `frame` as it was. So
+a tab, a range or a link changes the page in one swap, and never by way of an empty one. `which`
+is also the id of what is drawn, so how far the last one was scrolled is not the next one's.
+`is_read` says that the page has all it opens with; a refusal is an answer too, which a slot
+tells by `failed()` only where it was set aside (`slot.set_aside()`) as what it is asked for
+changed. One read again under the same `which`, and the first to stand there, are drawn as they
+are. The page that stands is out of a pointer's reach from the press on: the one to come lies
+over it, unseen for the first 600 ms (`design::shows_over_what_stands`), with the signs of its
+reading, and takes no press before it is seen. Since it wears the same id there as it stands
+with later, a field typed in meanwhile keeps the keys. Nothing that moves draws anything in the
+page that stands, for what it shows may be gone, and turned back to, all of it is drawn again. A new
+theme, text size or device and a resync let go of what is kept, and the page to come is then drawn as
+it is. `src/until_read.rs` is the whole of it.
 
 ### Rows that stand
 

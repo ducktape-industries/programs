@@ -156,7 +156,11 @@ impl Way {
             Stands::Held(hold) => (waits(view, lead.agent, hold, ago), None),
             Stands::Stopped => (told("At rest", Ink::Muted, ago), None),
             Stands::Said(word, tone) => (told(word.clone(), Ink::of(*tone), ago), None),
-            Stands::Answered => (told("Answered", Ink::Plain, ago), None),
+            Stands::Answered => {
+                let ended = super::work::ended(view, lead.conversation);
+                let ended = ended.unwrap_or(super::work::NOT_TOLD_YET);
+                (told(ended, Ink::Plain, ago), None)
+            }
         };
         let line = said_of(&record, link).or_else(|| why.map(|why| first_line(why)));
         let answer = || {

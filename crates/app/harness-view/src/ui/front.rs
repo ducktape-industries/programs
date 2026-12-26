@@ -4,6 +4,7 @@
 use view::design::{Ladder, Rim, Type, rem, space};
 use view::prelude::*;
 use view::{Div, FontWeight, Memo, Rems, Stateful};
+use working_view::aloud;
 use working_view::asks::{Asks, asks};
 use working_view::day::{Column, Day, day};
 use working_view::lists::{Look, Sizes, is_wide, section_head, tool_card};
@@ -104,7 +105,7 @@ fn drawn(line: &Line, each: &str, look: &Look, cx: &Context<Front>) -> Memo {
         let row = div()
             .id(id.clone())
             .motion(design::slides())
-            .aria_label(line.title.clone())
+            .aria_label(aloud(&line.title))
             .aria_description(line.heard(cx))
             .when_some(line.link.clone(), |row, link| row.resource(link))
             .on_click(leaves(way, Wants::Open(line.key.clone()), cx));
@@ -195,17 +196,18 @@ impl Front {
             let Stop {
                 line, why, whole, ..
             } = &stop;
+            let called = aloud(&line.title);
             let face = design::face(line.wearer.clone(), sizes.face, theme);
             let face = design::rimmed("face", face, sizes.face, Some(Rim::Stopped), theme);
             let on = match models.clone() {
                 Some(link) => opens("models".to_owned(), "Open Models", link, theme, ladder)
-                    .named(format!("Open Models: {}", line.title))
+                    .named(format!("Open Models: {called}"))
                     .small()
                     .into_any_element(),
                 None => {
                     let again = wants(Wants::Retry(conversation), cx);
                     design::button("again", "Try again", ladder, theme, again)
-                        .named(format!("Try again: {}", line.title))
+                        .named(format!("Try again: {called}"))
                         .busy(is_asked)
                         .enabled(is_open)
                         .small()
@@ -228,13 +230,13 @@ impl Front {
                     .child(design::fold_mark(is_whole, ladder.icon_row));
                 design::pressed(fold, ladder)
                     .role(Role::Button)
-                    .aria_label(format!("The whole error: {}", line.title))
+                    .aria_label(format!("The whole error: {called}"))
                     .aria_expanded(is_whole)
                     .focusable()
                     .on_click(press)
             });
             let whole = whole.clone().filter(|_| is_whole).map(|whole| {
-                let what = format!("the whole error: {}", line.title);
+                let what = format!("the whole error: {called}");
                 let whole = design::value_to_copy(copy.clone(), what, whole, ladder, theme);
                 let whole = whole.copies(&front.answers, |front| &mut front.answers, cx);
                 div()
@@ -254,7 +256,7 @@ impl Front {
                 .children(error);
             let row = div()
                 .id(OPENS)
-                .aria_label(format!("{} stopped", line.title))
+                .aria_label(format!("{called} stopped"))
                 .aria_description(line.heard(cx))
                 .when_some(line.link.clone(), |row, link| row.resource(link))
                 .on_click(leaves(stop.way(), Wants::Open(line.key.clone()), cx));
@@ -331,7 +333,7 @@ impl Front {
             let row = div()
                 .id(id.clone())
                 .motion(design::slides())
-                .aria_label(piece.title.clone())
+                .aria_label(aloud(&piece.title))
                 .aria_description(piece.does.clone())
                 .when_some(piece.link.clone(), |row, link| row.resource(link))
                 .on_click(leaves(way, Wants::At(piece.conversation), cx));

@@ -1,7 +1,7 @@
 use super::*;
 use harness::{ContextKind, ContextReport, ContextShare, FrameShare, ToolShare};
 
-fn report() -> ContextReport {
+pub(super) fn report() -> ContextReport {
     ContextReport {
         from: 1,
         through: 2,
@@ -53,7 +53,7 @@ fn a_conversation_shows_what_fills_its_context_and_opens_its_largest_frame() {
     let (mut cx, _) = seated(net, EDDY);
     opens_the_conversation(&mut cx);
     opens_its_usage(&mut cx);
-    assert!(cx.has_text("Context · 50.0k"));
+    assert!(cx.has_text("Context now · 50.0k"));
     assert!(cx.has_text("System prompt and tools"));
     assert!(cx.has_text("Messages heard"));
     assert!(cx.has_text("Tool results"));
@@ -90,7 +90,7 @@ fn the_context_is_asked_once_a_turn_and_only_while_its_page_is_open() {
     assert_eq!(asked(&cx), 1, "nobody looks at it");
     opens_its_usage(&mut cx);
     assert_eq!(asked(&cx), 2);
-    assert!(cx.has_text("Context · 50.0k"), "{:?}", cx.texts());
+    assert!(cx.has_text("Context now · 50.0k"), "{:?}", cx.texts());
 }
 
 /// What a conversation uses, its context refused until now.
@@ -103,7 +103,7 @@ fn no_longer_refused() -> TestAppContext {
     let (mut cx, shared) = seated(net, EDDY);
     opens_the_conversation(&mut cx);
     opens_its_usage(&mut cx);
-    assert!(!cx.has_text("Context · 50.0k"), "{:?}", cx.texts());
+    assert!(!cx.has_text("Context now · 50.0k"), "{:?}", cx.texts());
     shared.borrow_mut().refuses = None;
     cx
 }
@@ -113,14 +113,14 @@ fn a_context_that_was_refused_is_asked_for_as_its_page_opens_again() {
     let mut cx = no_longer_refused();
     presses(&mut cx, &["used-back"]);
     opens_its_usage(&mut cx);
-    assert!(cx.has_text("Context · 50.0k"), "{:?}", cx.texts());
+    assert!(cx.has_text("Context now · 50.0k"), "{:?}", cx.texts());
 }
 
 #[test]
 fn a_context_that_was_refused_is_asked_for_by_a_press() {
     let mut cx = no_longer_refused();
     presses(&mut cx, &["context-retry"]);
-    assert!(cx.has_text("Context · 50.0k"), "{:?}", cx.texts());
+    assert!(cx.has_text("Context now · 50.0k"), "{:?}", cx.texts());
 }
 
 #[test]

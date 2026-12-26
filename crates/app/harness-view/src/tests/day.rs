@@ -9,7 +9,7 @@ use super::*;
 use crate::tokens::HOUR;
 use view::{Point, ScrollDelta, ScrollSource, TouchPhase};
 
-const PAYMENTS_LINE: &str = "day-line-~7";
+pub(super) const PAYMENTS_LINE: &str = "day-line-~7";
 const INVOICES_LINE: &str = "day-line-ducktape-industries/task task 42";
 const REMINDERS_LINE: &str = "day-line-ducktape-industries/task task 44";
 const LINES: [&str; 3] = [PAYMENTS_LINE, INVOICES_LINE, REMINDERS_LINE];
@@ -181,7 +181,7 @@ fn a_hand_over_an_hour_reads_it_and_draws_nothing_beside_the_day() {
     over(&mut cx, 115.);
     let mut drawn = cx.memos_lowered();
     drawn.extend(drawn_until_parked(&mut cx));
-    let holds_the_day = ["agent-page", "agent-day"];
+    let holds_the_day = ["stands", "agent-page", "agent-day"];
     let is_of_the_day =
         |id: &String| holds_the_day.contains(&id.as_str()) || id.starts_with("day-");
     assert!(drawn.iter().all(is_of_the_day), "{drawn:?}");

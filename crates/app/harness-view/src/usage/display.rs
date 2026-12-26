@@ -10,7 +10,7 @@ use crate::walked::List;
 use crate::words::{Called, conversation_label};
 use crate::{Agents, Screen};
 use harness_contract::{UsageCause, UsageFacet, UsageKind, UsageRecord, UsageStat, UsageStatRow};
-use view::design::{Ladder, Orientation, Presses, Rows, space};
+use view::design::{Ladder, Orientation, Presses, Rows, space, widths};
 use view::prelude::*;
 use view::{Div, FontWeight, Memo, Rems, Sensor, Stateful};
 
@@ -183,28 +183,20 @@ fn range_bar(
         let again = cx.listener(|view: &mut Agents, _: &ClickEvent, _, cx| view.usage_refresh(cx));
         design::refused("usage-kept", design::sentence(why), ladder, theme, again)
     });
+    let date = |id: &'static str, name: &'static str, typed: &TextField, label: &'static str| {
+        let input = Input::new(id, typed, name).placeholder("YYYY-MM-DD");
+        let field = design::field(input, ladder, theme).label(label);
+        let room = div().id(format!("{id}-room")).flex_none();
+        room.w(widths::COLUMN).child(field)
+    };
     let custom = (state.span == Span::Custom).then(|| {
         div()
             .flex()
             .flex_wrap()
             .items_end()
             .gap(space::SM)
-            .child(
-                design::field(
-                    Input::new("usage-from", &state.from, "Start date").placeholder("YYYY-MM-DD"),
-                    ladder,
-                    theme,
-                )
-                .label("Start · UTC"),
-            )
-            .child(
-                design::field(
-                    Input::new("usage-to", &state.to, "End date").placeholder("YYYY-MM-DD"),
-                    ladder,
-                    theme,
-                )
-                .label("End · excluded"),
-            )
+            .child(date("usage-from", "Start date", &state.from, "Start · UTC"))
+            .child(date("usage-to", "End date", &state.to, "End · excluded"))
             .child(design::button(
                 "usage-apply",
                 "Apply",
@@ -1197,14 +1189,30 @@ fn dashboard(
         .flex_col()
         .gap(space::XL)
         .child(range_bar(state, cx, theme, ladder));
+    let room = div().id("usage-figures");
+    let (range, is_read) = (Interval::key(state.interval), view.are_figures_read(agent));
+    let look = (*theme, *ladder);
+    body.child(cx.until_read(room, range, is_read, move |view, _, cx| {
+        let (theme, ladder) = &look;
+        measured(view, agent, cx, theme, ladder)
+    }))
+}
+
+fn measured(
+    view: &Agents,
+    agent: u64,
+    cx: &mut Context<Agents>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Div {
+    let usage = view.usage();
+    let state = &*usage;
+    let body = div().flex().flex_col().gap(space::XL);
     if let Some(status) = waiting("usage", &state.data, cx, theme, ladder) {
         return body.child(status);
     }
     let Some(data) = state.dashboard(agent) else {
-        return body.child(design::reading(
-            caption("Reading the selected range", theme).id("range-reading"),
-            theme,
-        ));
+        return body;
     };
     let mut notes = Vec::new();
     if !data.complete {
@@ -1465,15 +1473,34 @@ fn behind(
             ))
             .children(clear),
     );
+    let room = div().id("usage-calls-listed");
+    let (range, is_read) = (
+        Interval::key(state.listed_over()),
+        view.are_calls_read(agent),
+    );
+    let look = (*theme, *ladder);
+    body.child(cx.until_read(room, range, is_read, move |view, _, cx| {
+        let (theme, ladder) = &look;
+        calls_listed(view, agent, cx, theme, ladder)
+    }))
+}
+
+fn calls_listed(
+    view: &Agents,
+    agent: u64,
+    cx: &mut Context<Agents>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Div {
+    let usage = view.usage();
+    let state = &*usage;
+    let body = div().flex().flex_col().gap(space::XS);
     if let Some(status) = waiting(CALLS, &state.calls, cx, theme, ladder) {
         return body.child(status);
     }
     let filter = state.filter.as_ref();
     let Some(calls) = state.listed(agent) else {
-        return body.child(design::reading(
-            caption("Reading the calls", theme).id("calls-reading"),
-            theme,
-        ));
+        return body;
     };
     let shown: Vec<&UsageRecord> = calls.shown(filter).collect();
     let presses = shown.iter().map(|record| {

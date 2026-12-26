@@ -798,7 +798,7 @@ impl<V: View> Driver<V> {
 
     /// A debug build lowers again each scope the frame kept, the outermost first and none twice in
     /// one render, and fails where it draws something else than stands: something it read moved,
-    /// and nothing said so.
+    /// and nothing said so. What outlasts its deps is drawn from what is gone, and is not lowered.
     fn checks_what_it_kept(&mut self) {
         let inner = self.app.inner.clone();
         let (spent, render) = (self.spent, self.app.renders());
@@ -806,6 +806,9 @@ impl<V: View> Driver<V> {
         inner.scopes.borrow_mut().checks(Some(render));
         let mut next: Vec<ScopeId> = inner.scopes.borrow().root().into_iter().collect();
         while let Some(id) = next.pop() {
+            if inner.scopes.borrow().is_in_what_outlasts(id) {
+                continue;
+            }
             let was_kept = inner.scopes.borrow().get(id).render != render;
             let id = match was_kept {
                 true => self.lowers_again(id),

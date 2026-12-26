@@ -355,7 +355,8 @@ fn differing<'a, K: Ord, V: PartialEq>(
     moved.map(|(key, _)| key).chain(came)
 }
 
-/// What a thing worked on is called, and what the one who leads there says it is about.
+/// What a thing worked on is called, and what the one who leads there says it is about. One that
+/// could not be read has none of it, which is known too.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Named {
     pub title: Option<String>,
@@ -623,11 +624,11 @@ async fn names(
     let each = each.map(|(about, work)| named(&host, &chain, about, work));
     let (called, each) = futures::join!(called, futures::future::join_all(each));
     let called = called.unwrap_or_default();
-    let read = works.iter().zip(each).filter_map(|((about, work), read)| {
-        let named = read.ok().or_else(|| held.remove(about))?;
+    let read = works.iter().zip(each).map(|((about, work), read)| {
+        let named = read.ok().or_else(|| held.remove(about)).unwrap_or_default();
         let room = work.place.clone().and_then(room_of);
         let room = room.and_then(|id| called.get(&id).cloned());
-        Some((about.clone(), Named { room, ..named }))
+        (about.clone(), Named { room, ..named })
     });
     Ok(read.collect())
 }
@@ -794,6 +795,22 @@ impl State {
             About::Conversation(conversation) => self.given.get(conversation),
             About::Resource(_) => None,
         }
+    }
+
+    pub(crate) fn names_told(&self) -> impl Iterator<Item = &About> {
+        self.wanted.keys()
+    }
+
+    pub(crate) fn tells_the_name_of(&self, about: &About) -> bool {
+        self.wanted.contains_key(about)
+    }
+
+    pub(crate) fn is_to_be_titled(&self, about: &About) -> bool {
+        let is_reading = match &*self.names {
+            Loadable::Idle | Loadable::Loading(_) | Loadable::Reloading(..) => true,
+            Loadable::Ready(_) | Loadable::Failed(_) => false,
+        };
+        is_reading && self.named(about).is_none() && self.title(about).is_none()
     }
 
     pub(crate) fn called_by_their_asks(&self) -> BTreeSet<u64> {

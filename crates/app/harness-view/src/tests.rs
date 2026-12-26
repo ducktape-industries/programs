@@ -20,6 +20,7 @@ mod live_calls;
 mod many;
 mod model_list;
 mod narrow;
+mod pages;
 mod parts;
 mod payload;
 mod phone;
@@ -1661,6 +1662,10 @@ fn seated_in(
 }
 
 fn written(cx: &TestAppContext, key: &str) -> Vec<String> {
+    written_in(cx.node(key))
+}
+
+fn written_in(node: &view::wire::Node) -> Vec<String> {
     fn gather(node: &view::wire::Node, said: &mut Vec<String>) {
         match node.text() {
             Some(text) => said.push(text.to_owned()),
@@ -1668,7 +1673,7 @@ fn written(cx: &TestAppContext, key: &str) -> Vec<String> {
         }
     }
     let mut said = Vec::new();
-    gather(cx.node(key), &mut said);
+    gather(node, &mut said);
     said
 }
 

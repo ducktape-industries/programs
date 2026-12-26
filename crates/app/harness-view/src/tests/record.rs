@@ -9,7 +9,7 @@ const RECORD: &str = "conversation-record";
 const LOG: &str = "c41a90e2 payments: timeout 3s -> 0.8s";
 const DAY: u64 = 24 * 60 * 60 * 1000;
 
-fn record_of(net: Net, phone: bool) -> (TestAppContext, Shared) {
+pub(super) fn record_of(net: Net, phone: bool) -> (TestAppContext, Shared) {
     let (mut cx, shared) = seated(net, EDDY);
     if phone {
         cx.simulate_touch(true);
@@ -165,7 +165,7 @@ fn a_record_nothing_failed_in_and_one_nobody_wrote_in_say_so() {
     let net = of(vec![calls(1, "forge_log"), returns(2, 1, "", false)]);
     let (mut cx, _) = record_of(net, true);
     presses(&mut cx, &["record-pick-messages"]);
-    assert!(cx.has_text("No messages"), "{:?}", cx.texts());
+    assert!(cx.has_text("Nothing asked or answered"), "{:?}", cx.texts());
 }
 
 #[test]

@@ -2,7 +2,7 @@
 //! call with what came back folded into it. A row is drawn from what it shows alone, so a step taken
 //! next draws none of those above it.
 use harness_contract::{Partial, Place, Said};
-use view::design::{Face, Orientation, rem, space};
+use view::design::{Face, Ladder, Orientation, rem, space};
 use view::faces::Wearer;
 use view::prelude::*;
 use view::{Div, FontWeight, Memo, Paged, Rems, Stateful, Window};
@@ -29,7 +29,7 @@ const GLYPH: Rems = rem(16.);
 const CHIP: Rems = rem(32.);
 const PICKS: [(Pick, &str, &str); 3] = [
     (Pick::All, "All", "all"),
-    (Pick::Messages, "Messages", "messages"),
+    (Pick::Messages, "Asked and answered", "messages"),
     (Pick::Failed, "Failed", "failed"),
 ];
 
@@ -497,7 +497,9 @@ fn none_of_them(view: &Agents, look: &Look, cx: &mut Context<Agents>) -> Option<
     if is_to_come(moments.rows()) {
         let words = match view.on_page.pick {
             Pick::Failed => "What failed shows here once that is done. All has every step now.",
-            _ => "What was said shows here once that is done. All has every step now.",
+            _ => {
+                "What was asked and answered shows here once that is done. All has every step now."
+            }
         };
         let title = "Still being read through";
         let to_come = design::empty_state("record-to-come", "clock", title, words, ladder, theme);
@@ -520,8 +522,8 @@ fn none_of_them(view: &Agents, look: &Look, cx: &mut Context<Agents>) -> Option<
         Pick::Failed => ("check", "Nothing failed", "Every step came back well."),
         _ => (
             "message-square",
-            "No messages",
-            "Nobody has said anything here yet.",
+            "Nothing asked or answered",
+            "What the agent says to itself as it works is under All.",
         ),
     };
     let nothing = design::empty_state("record-nothing", icon, title, words, ladder, theme);
@@ -636,8 +638,9 @@ fn written(partial: &Partial, wearer: Option<Wearer>, name: &str, look: &Look) -
         )
 }
 
-pub(super) fn page(cx: &Context<Agents>, look: Look) -> Memo {
+pub(super) fn page(cx: &Context<Agents>, theme: Theme, ladder: Ladder) -> Memo {
     cx.part(PAGE, move |view, _, cx| {
+        let look = Look::of(view, cx, &theme, &ladder);
         let Look { ladder, theme, .. } = &look;
         let page = div()
             .id(PAGE)
@@ -665,19 +668,24 @@ pub(super) fn page(cx: &Context<Agents>, look: Look) -> Memo {
             Some(design::refused("record-unread", why, ladder, theme, again))
         });
         let unread = unread.map(|unread| look.inset(div()).flex_none().child(unread));
-        let steps = match none_of_them(view, &look, cx) {
-            Some(none) => Some(stands(none).into_any_element()),
-            None => listed(view, look, cx),
-        };
-        let steps = div()
+        let room = div()
+            .id("record-picked")
             .flex_1()
             .min_w_0()
             .min_h_0()
             .flex()
             .flex_col()
             .border_t_1()
-            .border_color(theme.border)
-            .children(steps);
+            .border_color(theme.border);
+        let picked = format!("{conversation}-{:?}", view.on_page.pick);
+        let steps = cx.until_read(room, picked, view.is_record_read(), move |view, _, cx| {
+            let look = Look::of(view, cx, &look.theme, &look.ladder);
+            let page = div().flex_1().min_w_0().min_h_0().flex().flex_col();
+            match none_of_them(view, &look, cx) {
+                Some(none) => page.child(look.inset(div()).py(space::LG).child(none)),
+                None => page.children(listed(view, look, cx)),
+            }
+        });
         let below = div()
             .flex_1()
             .min_h_0()

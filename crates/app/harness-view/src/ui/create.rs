@@ -3,7 +3,7 @@
 //! thinking, max output, the system prompt) and who it answers. Editing is the same form.
 use view::design;
 use view::design::Ladder;
-use view::design::{size, space};
+use view::design::{size, space, text};
 use view::prelude::*;
 use view::{Div, FontWeight};
 
@@ -11,6 +11,7 @@ use super::model_pick::{Asked, Ids, Named, Part, Picked, parts};
 use super::{back, caption, refusal};
 use crate::Agents;
 use crate::create::{Answers, CREATE_INTRO, Changers, Draft, EDIT_INTRO, proposed_path};
+use crate::problem::{At, Problem};
 
 pub(super) fn render(
     view: &Agents,
@@ -50,7 +51,8 @@ pub(super) fn render(
         .children(
             draft
                 .problem
-                .clone()
+                .as_ref()
+                .and_then(Problem::told)
                 .map(|problem| refusal("create-problem", problem, theme)),
         )
         .child(
@@ -122,13 +124,36 @@ fn labelled(
     field: impl IntoElement,
     theme: &Theme,
 ) -> Div {
+    under(label, field, caption(hint, theme))
+}
+
+fn under(label: &'static str, field: impl IntoElement, words: impl IntoElement) -> Div {
     div()
         .flex()
         .flex_col()
         .gap(space::XXS)
         .child(div().font_weight(FontWeight::MEDIUM).child(label))
         .child(field)
-        .child(caption(hint, theme))
+        .child(words)
+}
+
+fn marked(
+    id: &'static str,
+    label: &'static str,
+    hint: &'static str,
+    field: Input,
+    says: Option<&'static str>,
+    theme: &Theme,
+) -> Div {
+    let Some(wrong) = says else {
+        return labelled(label, hint, field, theme);
+    };
+    let field = field
+        .border_color(theme.danger)
+        .invalid(view::accesskit::Invalid::True)
+        .description(wrong);
+    let said = refusal(format!("{id}-problem"), wrong.to_owned(), theme);
+    under(label, field, said.text_size(text::CAPTION))
 }
 
 pub(super) fn input(field: Input, theme: &Theme) -> Input {
@@ -149,13 +174,16 @@ fn fields(
     ladder: &Ladder,
 ) -> impl IntoElement + use<> {
     let draft = &view.draft;
+    let sent = draft.problem.as_ref();
     let named = draft.created.is_some();
     let mut form = div().flex().flex_col().gap(space::LG);
     if !named {
-        form = form.child(labelled(
+        form = form.child(marked(
+            "create-name",
             "Name",
             "Chat shows it with the agent badge.",
             input(Input::new("create-name", &draft.name, "Name"), theme).placeholder("Scout"),
+            At::Name.says(sent, &draft.name),
             theme,
         ));
     }
@@ -174,13 +202,15 @@ fn fields(
         form.children(answers.map(|part| labelled(part.label, part.hint, part.held, theme)))
             .child(
                 div().flex().flex_wrap().gap(space::LG).child(
-                    labelled(
+                    marked(
+                        "create-max-tokens",
                         "Max output tokens",
                         "The most one answer writes.",
                         input(
                             Input::new("create-max-tokens", &draft.max_tokens, "Max output tokens"),
                             theme,
                         ),
+                        At::MaxTokens.says(sent, &draft.max_tokens),
                         theme,
                     )
                     .w(px(200.)),

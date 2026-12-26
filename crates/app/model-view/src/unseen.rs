@@ -3,6 +3,7 @@
 use view::Entity;
 use view::prelude::*;
 
+use crate::accounts::Problem;
 use crate::form::{Asks, Form};
 use crate::{Models, login, registered, ui, words};
 
@@ -27,7 +28,7 @@ impl Form {
     }
 
     fn tells(&self) -> Option<design::Said> {
-        if let Some(problem) = &self.problem {
+        if let Some(Problem::Told(problem)) = &self.problem {
             return Some(design::Said::alert(problem.clone()));
         }
         let signs_in = matches!(&self.asks, Asks::Add(adding) if adding.login.is_some());

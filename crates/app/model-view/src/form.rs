@@ -6,7 +6,7 @@ use view::methods::{LinkCatch, Submit};
 use view::prelude::*;
 use view::{Ended, Entity, WeakEntity};
 
-use crate::accounts::{Adding, Login, Press, Served, Stepped, Then, said, stepped};
+use crate::accounts::{Adding, Login, Press, Problem, Served, Stepped, Then, said, stepped};
 use crate::unseen::News;
 use crate::{Models, OnRow, Picked, Picking, ui};
 
@@ -14,7 +14,8 @@ use crate::{Models, OnRow, Picked, Picking, ui};
 #[serde(default)]
 pub(crate) struct Form {
     pub asks: Asks,
-    pub problem: Option<String>,
+    #[serde(skip)]
+    pub problem: Option<Problem>,
     #[serde(skip)]
     pub sending: Option<Sending>,
 }
@@ -83,7 +84,7 @@ impl Form {
 
     fn stopped(&mut self, problem: String) {
         self.sending = None;
-        self.problem = Some(problem);
+        self.problem = Some(problem.into());
         if let Asks::Add(adding) = &mut self.asks {
             adding.login.take_if(|login| login.takes_one_code());
         }

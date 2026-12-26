@@ -243,6 +243,8 @@ pub(super) fn heading(
     }
 }
 
+pub(super) const NOT_TOLD_YET: &str = "\u{a0}";
+
 fn known_as(lead: &Lead, called: Called) -> String {
     match &lead.place {
         None => format!("Conversation {}", lead.conversation),
@@ -270,7 +272,10 @@ pub(crate) fn called(view: &Agents, about: &About, lead: &Lead) -> (String, Opti
             work.named(about).and_then(|named| named.topic.clone())
         }
     };
-    let title = title.unwrap_or_else(|| known_as(lead, names));
+    let title = title.unwrap_or_else(|| match view.is_to_be_named(about) {
+        true => NOT_TOLD_YET.to_owned(),
+        false => known_as(lead, names),
+    });
     (title, of_it)
 }
 
@@ -299,10 +304,24 @@ pub(crate) fn says(view: &Agents, shelf: Shelf, row: &work::Row) -> String {
         },
         Stands::Answered => {
             let said = came_of_it.or(of_it);
-            said.unwrap_or_else(|| "Answered".to_owned())
+            let said = said.or_else(|| ended(view, lead.conversation).map(str::to_owned));
+            let Some(said) = said else {
+                return called.name(lead.agent).to_string();
+            };
+            said
         }
     };
     format!("{} · {words}", called.name(lead.agent))
+}
+
+pub(super) fn ended(view: &Agents, conversation: u64) -> Option<&'static str> {
+    let record = view.record();
+    let is_answered = record.answer_since_last_asked(conversation).is_some();
+    let is_known = is_answered || !record.is_answer_to_come(conversation);
+    is_known.then_some(match is_answered {
+        true => "Answered",
+        false => "At rest",
+    })
 }
 
 const TABS: [(Screen, &str, &str); 2] = [

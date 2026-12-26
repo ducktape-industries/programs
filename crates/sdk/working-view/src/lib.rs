@@ -16,6 +16,15 @@ pub use stands::{Hold, Line, Names, Stands, Stood, doing, line, line_at_rest};
 mod waits;
 pub use waits::{SaysWaits, Waits, follow_waits};
 
+/// What a row is called to a screen reader: its title, or, while the row is blank because its title
+/// is still read, that it is.
+pub fn aloud(title: &str) -> String {
+    match title.trim().is_empty() {
+        true => "Still being read".to_owned(),
+        false => title.to_owned(),
+    }
+}
+
 use std::collections::BTreeSet;
 
 use abi::open::Open;

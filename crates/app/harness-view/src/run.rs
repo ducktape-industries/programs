@@ -124,6 +124,15 @@ impl Run {
         self.is_nowhere() || (stands && self.is_told() && !reads_asks)
     }
 
+    pub(crate) fn knows_its_asks(&self) -> bool {
+        let is_answered = self.asks.as_ref().is_some_and(|asks| !asks.is_loading());
+        is_answered || !self.asked.is_empty() || self.is_nowhere()
+    }
+
+    pub(crate) fn knows_its_answer(&self) -> bool {
+        self.is_told() || self.is_nowhere() || self.refusal().is_some()
+    }
+
     pub(crate) fn refusal(&self) -> Option<&Error> {
         let said = self.said.as_ref().and_then(Paged::failed);
         self.bearing.refused.as_ref().or(said)

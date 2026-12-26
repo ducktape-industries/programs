@@ -356,6 +356,14 @@ impl State {
         unread.find_map(|run| run.refusal().filter(|_| !run.is_told()))
     }
 
+    pub(crate) fn is_to_be_named(&self, conversation: u64) -> bool {
+        !(self.runs.get(&conversation)).is_some_and(Run::knows_its_asks)
+    }
+
+    pub(crate) fn is_answer_to_come(&self, conversation: u64) -> bool {
+        !(self.runs.get(&conversation)).is_some_and(Run::knows_its_answer)
+    }
+
     /// What gave each conversation that is called by it its work.
     pub(crate) fn given(&self) -> BTreeMap<u64, Given> {
         let named = self.follows.named.iter();

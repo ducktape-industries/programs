@@ -54,6 +54,7 @@ impl RenderOnce for AnyView {
             recipe: crate::scopes::Recipe {
                 deps: Box::new(()),
                 same: crate::memo::same::<()>,
+                outlasts: crate::memo::never,
                 by_deps: Vec::new(),
                 draws: Some(Rc::downgrade(&held)),
                 build: render,

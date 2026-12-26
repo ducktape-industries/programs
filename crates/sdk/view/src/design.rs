@@ -148,6 +148,7 @@ pub use motion::{
     unfolded,
 };
 use motion::{COMES_OUT, CROSS_OUT, LEADS, TRAILS, TURNS_OVER, faded, gives};
+pub(crate) use motion::{covers_what_is_unseen, shows_over_what_stands};
 pub use moves::{LIT, Moved, Moves, a_step_a_shade, clears_from, lit};
 pub use once::Once;
 pub use opening::Opening;

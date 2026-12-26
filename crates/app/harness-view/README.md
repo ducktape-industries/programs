@@ -122,7 +122,7 @@ takes one from another and never counts, so no two numbers of a page disagree.
 
 A conversation harness has yet to note answers `WhenNoted::NotYet`, for as long as its walk after an
 upgrade takes to reach it. The page then says that its moments are still to come, on Progress and under
-Messages and Failed, draws no hours and no count, and keeps nothing from that answer: it stands as a row
+Asked and answered and Failed, draws no hours and no count, and keeps nothing from that answer: it stands as a row
 of the listing (`src/moments.rs`), so the moments and counts are read by themselves once they are noted.
 How a call ended is then told only where the record holds the frame that says it.
 
@@ -134,13 +134,17 @@ was not read before. What was made is left out then, since what stands is of now
 each call with what came back folded into it, which `CallEnd` finds however long after it stands. A call
 unfolds in its place to what was sent and what came back by their fields, a read's kept result is asked
 for only then, and a press on either opens it whole. A thought its provider gives no words of draws no
-row. The rows can be picked down to the messages, or to what failed (`Moments` again, which names each
+row. The rows can be picked down to what was asked and answered, which leaves out what the agent says to
+itself between its calls, or to what failed (`Moments` again, which names each
 refused call with why), or, where several agents are at the work, to another's record. A stretch of steps
 that Progress leads to is a visit of its own, so Back returns to the moment it came from.
 
 What only whoever runs an agent looks for stands on a page over this one (`src/ui/conversation/used.rs`):
 how the conversation was opened, its agent's note to itself, what waits in it, what fills its context,
-what each turn used, and the ways to open, copy and close it.
+what each turn used, and the ways to open, copy and close it. It has two figures of the context, each
+called by what it is: what the last model call held, as harness measured it (`ThreadRow::context`; of a
+conversation run outside harness, which measures none, as its turns say it), and what it holds now, with
+what has arrived since (`ContextReport`).
 
 The rows that lead there (`src/ui/ways.rs`) are alike on every list of an agent's: what the work is, how
 it stands, in the same words as its page or its shelf, and the last thing said of it. A list asks of
@@ -272,6 +276,29 @@ read again once an hour and never because its agent called its model (`lately.rs
 
 A chart whose hours are still being read stands as a faint frame in its place, so nothing under it
 moves when it comes.
+
+## What stands while the next is read
+
+A press on a tab, a range or a link shows at once on what was pressed. What it leads to changes in one
+swap: what stood there stays until all the next opens with is read (`Context::until_read` of the view
+SDK), and only a read that lasts is shown over it. `src/ui/pages.rs` alone says which page stands and
+whether it is read: a list with the words each piece of work is called by, a range with its hours and what
+the agent opened in it spent them on, a form with the providers it offers. So a conversation is never
+called by its number for the moment until its words come. What is not read of a page that stands
+already, such as one more agent unfolded in it, stands as the shape of what comes.
+
+What is still read is never said to be missing. A row whose title is on its way is blank, and called
+"Still being read" aloud (`working_view::aloud`); one whose title was refused is called by its place, and
+stays so as it is asked for again. A conversation that came to rest is "Answered" only where its answer is
+read, "At rest" where it gave none, and neither until that is known.
+
+A page of the phone is pushed by the app, which waits for none, so the phone's own pages open as they are.
+
+## What is wrong in a form
+
+A field of the forms that make an agent and change its setup says itself what is wrong in it
+(`src/problem.rs`): as it is typed in, or, where it was left empty, once the form was sent so. What no one
+field is at fault for, such as a refusal, stands over the form's buttons.
 
 ## What it follows
 

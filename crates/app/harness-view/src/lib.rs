@@ -18,6 +18,7 @@ mod page;
 mod pieces;
 mod places;
 mod policies;
+mod problem;
 mod prompts;
 mod read;
 mod record;
@@ -713,7 +714,7 @@ impl Agents {
     }
 
     /// The provider picked in the form that stands, where one stands.
-    fn picks(&self) -> Option<Option<String>> {
+    pub(crate) fn picks(&self) -> Option<Option<String>> {
         match self.active_screen() {
             Screen::Create => Some(self.draft.provider.clone()),
             Screen::Team => Some(self.team_provider()),

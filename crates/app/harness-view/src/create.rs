@@ -15,6 +15,7 @@ use ownership_contract::{Party as Changer, Writers};
 use policy_view::link::{self, Act, Change};
 use starting_team::ONBOARDING;
 
+use crate::problem::{self, Problem};
 use crate::read::{self, Changing, Detail, StandingFile};
 use crate::sends::{self, Sent};
 use crate::words::runs_here;
@@ -57,7 +58,8 @@ pub(crate) struct Draft {
     #[serde(default)]
     pub is_open: bool,
     pub script_path: Option<String>,
-    pub problem: Option<String>,
+    #[serde(skip)]
+    pub problem: Option<Problem>,
     #[serde(skip)]
     pub sending: Option<Rc<Sent>>,
 }
@@ -206,10 +208,8 @@ impl Draft {
         }
     }
 
-    pub fn checked(&self) -> Result<Form, String> {
-        if self.name.text().trim().is_empty() {
-            return Err("Name the agent.".into());
-        }
+    pub fn checked(&self) -> Result<Form, Problem> {
+        problem::name(&self.name)?;
         let path = self.path();
         let system = self.system.text().trim().to_owned();
         let writes = match self.again {
@@ -260,15 +260,12 @@ impl Draft {
         })
     }
 
-    fn config(&self, system: String) -> Result<Config, String> {
+    fn config(&self, system: String) -> Result<Config, Problem> {
         let model = self.vendor.text().trim().to_owned();
         if model.is_empty() {
             return Err(crate::setup::NAME_MODEL.into());
         }
-        let max_tokens = match self.max_tokens.text().trim().parse::<u32>() {
-            Ok(max) if max > 0 => max,
-            _ => return Err("Max output tokens is a whole number, at least 1.".into()),
-        };
+        let max_tokens = problem::max_tokens(&self.max_tokens)?;
         Ok(Config {
             model,
             max_tokens,
@@ -796,7 +793,7 @@ impl Agents {
                     self.notice = Some(sent.notice(&problem));
                 }
                 if is_open {
-                    self.draft.problem = Some(problem);
+                    self.draft.problem = Some(problem.into());
                 }
             }
         }

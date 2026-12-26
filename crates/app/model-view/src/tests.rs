@@ -1087,6 +1087,42 @@ fn a_key_being_typed_is_never_in_the_views_saved_state() {
     assert!(!holds(b"sk-live"));
 }
 
+fn field(cx: &TestAppContext, name: &str) -> (bool, String) {
+    let view::wire::Node::Field {
+        options,
+        placeholder,
+        ..
+    } = cx.node(name)
+    else {
+        panic!("{name} is a field");
+    };
+    (options.invalid.is_some(), placeholder.clone())
+}
+
+#[test]
+fn a_field_left_empty_says_so_where_it_is_until_it_is_filled() {
+    let (mut cx, sent) = seated(Vec::new());
+    tap(&mut cx, "accounts-add");
+    open_picker(&mut cx, "account-provider");
+    tap(&mut cx, "account-provider-openai");
+    tap(&mut cx, "account-way-openai-key");
+    assert_eq!(field(&cx, "account-key"), (false, String::new()));
+    assert!(!field(&cx, "account-label").0);
+    tap(&mut cx, "account-add");
+    assert!(field(&cx, "account-label").0);
+    assert!(shows(&cx, "Give the account a name."), "{:?}", cx.texts());
+    let said = cx.interactivity("account-label-problem");
+    assert_eq!(said.role, Some(view::Role::Alert));
+    assert!(cx.find("account-problem").is_none(), "{:?}", cx.texts());
+    cx.simulate_input("account-label", "Work OpenAI");
+    cx.run_until_parked();
+    assert!(!field(&cx, "account-label").0);
+    tap(&mut cx, "account-add");
+    assert!(field(&cx, "account-key").0);
+    assert!(shows(&cx, "Paste the API key."), "{:?}", cx.texts());
+    assert!(sent.borrow().is_empty());
+}
+
 fn continue_with_a_key(cx: &mut TestAppContext) {
     cx.host()
         .handle::<HostRandom>(|count| Ok(vec![4; count as usize]));

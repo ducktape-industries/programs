@@ -62,6 +62,8 @@ button under the row. In large letters, where they have no room beside each othe
   sign-in whose email this device does not hold yet (never on one that is handed work, whose node is
   told no email), and on one out of use **Sign in again**, or
   **Enter a new key** for an API key, which sends `Add`, replacing the login and keeping its name.
+- A field left empty as the form is sent (the name, the key, the code) says so where it is, until something
+  is typed in it (`accounts::Problem`); what else went wrong stands over the form's buttons.
 - One form is open at a time, and it holds what it asks for: closing it (Cancel, Back) ends that,
   whether its node answers or not, and the rest of the page is free. A write already sent is not taken
   back by closing its form. How it ended is said on the form that sent it, or on the page once that

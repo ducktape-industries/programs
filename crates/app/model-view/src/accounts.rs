@@ -237,6 +237,44 @@ pub(crate) enum Stepped {
     Made(model_contract::Op),
 }
 
+/// A field the form needs a person to fill.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Needed {
+    Name,
+    Key,
+    Code,
+}
+
+/// Why the form does not go on. An empty field says so where it is; the rest is said by the verbs.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Problem {
+    Empty(Needed),
+    Told(String),
+}
+
+impl Problem {
+    pub(crate) fn words(&self) -> &str {
+        match self {
+            Problem::Empty(Needed::Name) => "Give the account a name.",
+            Problem::Empty(Needed::Key) => "Paste the API key.",
+            Problem::Empty(Needed::Code) => "Paste the code the sign-in page showed.",
+            Problem::Told(words) => words,
+        }
+    }
+}
+
+impl From<String> for Problem {
+    fn from(words: String) -> Problem {
+        Problem::Told(words)
+    }
+}
+
+impl From<&str> for Problem {
+    fn from(words: &str) -> Problem {
+        Problem::Told(words.to_owned())
+    }
+}
+
 impl Adding {
     pub(crate) fn again(
         account: model_contract::Account,
@@ -336,11 +374,11 @@ impl Adding {
         }
     }
 
-    fn add(&self, served: &Served, me: Option<u64>) -> Result<Then, String> {
+    fn add(&self, served: &Served, me: Option<u64>) -> Result<Then, Problem> {
         let (node, program) = self.chosen_to_add(served)?;
         let label = self.given_label();
         if label.as_ref().is_some_and(String::is_empty) {
-            return Err("Give the account a name.".into());
+            return Err(Problem::Empty(Needed::Name));
         }
         let none = "Model offers no way to add an account.";
         let offered = self.offered(served).ok_or_else(|| none.to_owned())?;
@@ -369,7 +407,7 @@ impl Adding {
         }
         let key = self.key.text().trim().to_owned();
         if key.is_empty() {
-            return Err("Paste the API key.".into());
+            return Err(Problem::Empty(Needed::Key));
         }
         let given = Given::Key {
             provider: chosen.provider,
@@ -391,7 +429,7 @@ impl Adding {
         }
     }
 
-    fn finish(&mut self, returned: &str) -> Result<Then, String> {
+    fn finish(&mut self, returned: &str) -> Result<Then, Problem> {
         let Some(login) = &self.login else {
             return Ok(Then::Stay);
         };
@@ -407,7 +445,7 @@ impl Adding {
         press: Press,
         served: &Served,
         me: Option<u64>,
-    ) -> Result<Then, String> {
+    ) -> Result<Then, Problem> {
         match press {
             Press::Provider(place) => {
                 let providers = served.providers();
@@ -435,14 +473,14 @@ impl Adding {
             Press::Finish => {
                 let pasted = self.pasted.text().trim().to_owned();
                 if pasted.is_empty() {
-                    return Err("Paste the code the sign-in page showed.".into());
+                    return Err(Problem::Empty(Needed::Code));
                 }
                 return self.finish(&pasted);
             }
             Press::Returned(Ok(returned)) => return self.finish(&returned),
             Press::Returned(Err(problem)) => {
                 self.catching = None;
-                return Err(problem);
+                return Err(problem.into());
             }
         }
         Ok(Then::Stay)

@@ -53,6 +53,7 @@ pub fn memo<D: PartialEq + 'static, E: IntoElement>(
         recipe: Recipe {
             deps: Box::new(deps),
             same: same::<D>,
+            outlasts: never,
             by_deps: Vec::new(),
             draws: None,
             build: Box::new(move |window, app| build(window, app).into_any_element()),
@@ -65,6 +66,10 @@ pub(crate) fn same<D: PartialEq + 'static>(kept: &dyn Any, deps: &dyn Any) -> bo
     kept.downcast_ref::<D>()
         .zip(deps.downcast_ref::<D>())
         .is_some_and(|(kept, deps)| kept == deps)
+}
+
+pub(crate) fn never(_: &dyn Any, _: &dyn Any) -> bool {
+    false
 }
 
 impl std::fmt::Display for MemoId {

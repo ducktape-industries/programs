@@ -1,7 +1,7 @@
 //! What a conversation is to whoever runs its agent, over its page: how it was opened and what its
 //! agent notes of it, what waits in it, what fills its context and what each turn used. In a window
 //! it is closed from here, and under a finger from the page's own sheet.
-use harness_contract::Body;
+use harness_contract::{Body, ThreadRow};
 use view::design::{Face, rem, space};
 use view::prelude::*;
 use view::{Div, FontWeight, Memo, Stateful};
@@ -81,16 +81,36 @@ fn fact(id: &'static str, label: &str, value: impl IntoElement, look: &Look) -> 
         .child(div().text_type(look.sizes.words).child(value))
 }
 
+fn measured(view: &Agents, row: &ThreadRow) -> Option<harness_contract::Context> {
+    let kept = match row.context {
+        harness_contract::Context::Measured(0) => {
+            let talk = view.talk()?;
+            let report = talk.context.report.ready()?.as_ref()?;
+            report.measured
+        }
+        measured => return Some(measured),
+    };
+    (kept > 0).then_some(harness_contract::Context::Measured(kept))
+}
+
 fn used(view: &Agents, shown: &Transcript, look: &Look, cx: &mut Context<Agents>) -> Div {
     let Look { ladder, theme, .. } = look;
     let row = &shown.thread;
     let window = shown.reach().and_then(|reached| reached.window.tokens());
+    let measured = measured(view, row);
+    let words = match measured {
+        Some(context) => context_words(context, window),
+        None if view.is_context_told() => "Not measured yet".to_owned(),
+        None => crate::ui::work::NOT_TOLD_YET.to_owned(),
+    };
+    let meter =
+        measured.and_then(|context| meter(context, window, shown.threshold(), METER, theme));
     let context = div()
         .flex()
         .flex_col()
         .gap(space::XS)
-        .child(context_words(row.context, window))
-        .children(meter(row.context, window, shown.threshold(), METER, theme));
+        .child(words)
+        .children(meter);
     let summaries = design::plural(shown.tally.summaries, "summary", "summaries");
     let fills = crate::ui::context::panel(cx, theme, ladder);
     let turns_head = format!("Turns in the last {} frames", crate::turns::FRAMES_READ);
@@ -109,7 +129,12 @@ fn used(view: &Agents, shown: &Transcript, look: &Look, cx: &mut Context<Agents>
         .children(warnings(view, shown, look))
         .child(stands(view, shown, look))
         .children(held(view, shown, look))
-        .child(fact("thread-context", "Context", context, look))
+        .child(fact(
+            "thread-context",
+            "Context at the last model call",
+            context,
+            look,
+        ))
         .child(fact(
             "thread-usage",
             "Tokens",

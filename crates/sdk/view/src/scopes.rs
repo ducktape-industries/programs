@@ -3,7 +3,8 @@
 //! own lowering took and read, and names the scopes inside it, so a frame lowers the outermost scopes
 //! that are due and nothing around or beside them. Lowered again it is another scope at the same
 //! place: the scopes inside that still stand go on in it, and what it alone held is let go of once
-//! the frame is lowered.
+//! the frame is lowered. One that outlasts its deps, since what they name next is not read yet, stands
+//! with all in it as it was drawn, whatever moves, and is lowered anew once it no longer does.
 use std::any::Any;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::rc::{Rc, Weak};
@@ -45,6 +46,8 @@ type Build = dyn Fn(&mut Window, &mut App) -> AnyElement;
 pub(crate) struct Recipe {
     pub deps: Box<dyn Any>,
     pub same: fn(&dyn Any, &dyn Any) -> bool,
+    /// Whether what was drawn with the first deps stands though the second ones are asked for.
+    pub outlasts: fn(&dyn Any, &dyn Any) -> bool,
     pub by_deps: Vec<u64>,
     pub draws: Option<Weak<dyn Any>>,
     pub build: Box<Build>,
@@ -128,6 +131,7 @@ pub(crate) enum Why {
     Time,
     Size,
     Commands,
+    Outlasted,
     Everything,
 }
 
@@ -141,6 +145,7 @@ impl std::fmt::Display for Why {
             Self::Time => f.write_str("the time it tells reads otherwise"),
             Self::Size => f.write_str("the size it follows moved"),
             Self::Commands => f.write_str("the commands it carried were told"),
+            Self::Outlasted => f.write_str("it stood while the next was read"),
             Self::Everything => f.write_str("everything is drawn anew"),
         }
     }
@@ -171,6 +176,8 @@ pub(crate) struct Scopes {
     showing: BTreeSet<ScopeId>,
     telling: BTreeSet<ScopeId>,
     backs: BTreeSet<ScopeId>,
+    // The scopes that stand though their deps moved.
+    outlasting: BTreeSet<ScopeId>,
     // What moved since the last frame: the entities that notified, the scopes something else named,
     // and whether it is what every scope may read.
     moved: BTreeSet<u64>,
@@ -282,7 +289,10 @@ impl Scopes {
             })
             .map(|id| (*id, Why::Rows));
         let marked = marked.into_iter().filter(|(id, _)| self.is_live(*id));
-        let moved: Vec<(ScopeId, Why)> = readers.chain(rows).chain(marked).collect();
+        let moved = readers.chain(rows).chain(marked);
+        let moved: Vec<(ScopeId, Why)> = { moved }
+            .filter(|(id, _)| !self.is_in_what_outlasts(*id))
+            .collect();
         let mut drawn = BTreeSet::new();
         for (mut id, why) in moved {
             self.due.entry(id).or_insert(why);
@@ -324,15 +334,34 @@ impl Scopes {
         (scope.is_gone() | is_one_node).then_some(around)
     }
 
+    /// Whether the scope is one that outlasts its deps or lies in one.
+    pub fn is_in_what_outlasts(&self, id: ScopeId) -> bool {
+        let mut around = std::iter::successors(Some(id), |id| self.live.get(id)?.around);
+        !self.outlasting.is_empty() && around.any(|id| self.outlasting.contains(&id))
+    }
+
+    /// Whether the scope outlasts its deps where `recipe` is asked for in its place.
+    pub fn outlasts(&self, id: ScopeId, recipe: &Recipe) -> bool {
+        let was = self.live[&id].recipe.as_ref();
+        let was = was.filter(|_| !self.draws_everything);
+        was.is_some_and(|was| (recipe.outlasts)(&*was.deps, &*recipe.deps))
+    }
+
     /// Why the scope `last` at a place the frame reached is lowered anew there, None where it stands.
     pub fn why_anew(&self, last: Option<ScopeId>, recipe: &Recipe) -> Option<Why> {
         let Some(last) = last else {
             return Some(Why::New);
         };
+        if self.outlasts(last, recipe) {
+            return None;
+        }
         let scope = &self.live[&last];
         let was = scope.recipe.as_ref().map(|recipe| &*recipe.deps);
         if !was.is_some_and(|was| (recipe.same)(was, &*recipe.deps)) {
             return Some(Why::Deps);
+        }
+        if self.is_in_what_outlasts(last) {
+            return Some(Why::Outlasted);
         }
         match self.checks {
             Some(render) => (scope.render != render).then_some(Why::Everything),
@@ -377,10 +406,16 @@ impl Scopes {
     }
 
     /// The scope goes on in `around`, which is being lowered, where its shell stands for it. Lowered
-    /// again by itself, it is drawn as `around` says now.
+    /// again by itself, it is drawn as `around` says now; one that outlasts its deps is not, and
+    /// keeps those it was drawn with.
     pub fn goes_on_in(&mut self, id: ScopeId, around: ScopeId, recipe: Recipe) -> wire::Node {
+        let outlasts = self.outlasts(id, &recipe);
         let scope = self.live.get_mut(&id).expect("a scope that stands");
-        (scope.around, scope.recipe) = (Some(around), Some(Rc::new(recipe)));
+        scope.around = Some(around);
+        match outlasts {
+            true => drop(self.outlasting.insert(id)),
+            false => scope.recipe = Some(Rc::new(recipe)),
+        }
         let hit = Hit {
             path: scope.place.path_of(&scope.shell),
             id: scope.place.id.clone(),
@@ -454,6 +489,7 @@ impl Scopes {
             self.showing.remove(&id);
             self.telling.remove(&id);
             self.backs.remove(&id);
+            self.outlasting.remove(&id);
             gone.push((id, scope));
         }
         gone

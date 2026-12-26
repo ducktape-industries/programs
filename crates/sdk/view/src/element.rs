@@ -286,6 +286,21 @@ impl<'a> Lowering<'a> {
         }
     }
 
+    /// Whether what stands where `memo` is drawn here outlasts its deps.
+    pub(crate) fn outlasts(&self, memo: &crate::memo::Memo) -> bool {
+        if self.tooltip | self.row_stands {
+            return false;
+        }
+        let place = Place {
+            path: self.authored_path.clone(),
+            row: self.row,
+            id: memo.id.clone(),
+        };
+        let scopes = self.app.inner.scopes.borrow();
+        let last = scopes.at(&place);
+        last.is_some_and(|last| scopes.outlasts(last, &memo.recipe))
+    }
+
     /// Lowers the scope at `place`, which `build` draws, into another that takes its place.
     pub(crate) fn scope(
         &mut self,

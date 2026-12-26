@@ -13,6 +13,7 @@ use harness_contract::config::{PromptConfig, with_front};
 use harness_contract::{AgentSetup, Configured, ServerTool, Thinking};
 
 use crate::create::write_file;
+use crate::problem::{self, Problem};
 use crate::read::StandingFile;
 use crate::sends::{self, Sent};
 use crate::ui::model_pick::Picked;
@@ -37,7 +38,8 @@ pub(crate) struct SetupDraft {
     #[serde(skip)]
     pub found: Option<RoomsFound>,
     pub compact_at: TextField,
-    pub problem: Option<String>,
+    #[serde(skip)]
+    pub problem: Option<Problem>,
     #[serde(skip)]
     pub sending: Option<Rc<Sent>>,
 }
@@ -194,19 +196,13 @@ impl SetupDraft {
         }
     }
 
-    fn fields(&self) -> Result<Fields, String> {
+    fn fields(&self) -> Result<Fields, Problem> {
         let model = self.vendor.text().trim().to_owned();
         if model.is_empty() {
             return Err(NAME_MODEL.into());
         }
-        let max_tokens = match self.max_tokens.text().trim().parse::<u32>() {
-            Ok(max) if max > 0 => max,
-            _ => return Err("Max output tokens is a whole number, at least 1.".into()),
-        };
-        let compact_at = optional_positive_integer(
-            &self.compact_at,
-            "Compacts at is a whole number of tokens, at least 1, or empty.",
-        )?;
+        let max_tokens = problem::max_tokens(&self.max_tokens)?;
+        let compact_at = problem::compact_at(&self.compact_at)?;
         if self.provider.is_none() {
             return Err(PICK_PROVIDER.into());
         }
@@ -241,18 +237,6 @@ fn toggle<T: PartialEq>(list: &mut Vec<T>, item: T) {
             list.remove(at);
         }
         None => list.push(item),
-    }
-}
-
-fn optional_positive_integer(field: &TextField, problem: &str) -> Result<Option<u64>, String> {
-    let text = field.text();
-    let text = text.trim();
-    if text.is_empty() {
-        return Ok(None);
-    }
-    match text.parse::<u64>() {
-        Ok(number) if number > 0 => Ok(Some(number)),
-        _ => Err(problem.to_owned()),
     }
 }
 
@@ -312,7 +296,7 @@ impl Agents {
                     self.notice = Some(sent.notice(&problem));
                 }
                 if is_open {
-                    self.setup_draft.problem = Some(problem);
+                    self.setup_draft.problem = Some(problem.into());
                 }
             }
         }

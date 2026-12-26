@@ -6,7 +6,7 @@ use view::design::{Ladder, Nav, space, width};
 use view::prelude::*;
 use view::{Div, Entity, FontWeight, Stateful};
 
-use crate::accounts::{Adding, ModelNodes, Press, Served};
+use crate::accounts::{Adding, ModelNodes, Needed, Press, Problem, Served};
 use crate::form::{Asks, Form, Sending};
 use crate::login::Shown;
 use crate::words::Told;
@@ -477,12 +477,19 @@ fn menu_sheet(
 }
 
 fn problem(form: &Form, theme: &Theme) -> Option<AnyElement> {
-    let problem = form.problem.clone()?;
+    let problem = form.problem.as_ref()?;
+    let is_said_at_its_field = matches!(problem, Problem::Empty(_));
     let line = div()
         .id("account-problem")
         .text_color(theme.danger)
-        .child(problem);
-    Some(line.into_any_element())
+        .child(problem.words().to_owned());
+    (!is_said_at_its_field).then(|| line.into_any_element())
+}
+
+fn missed(form: &Form, needed: Needed, typed: &TextField) -> Option<String> {
+    let problem = form.problem.as_ref()?;
+    let is_missed = (*problem == Problem::Empty(needed)) & typed.text().trim().is_empty();
+    is_missed.then(|| problem.words().to_owned())
 }
 
 /// What the form waits for while a node works on it, for as long as it takes.
@@ -812,17 +819,24 @@ fn adding(
         let input = Input::new("account-label", &draft.label, "Name");
         let field = design::field(input, ladder, theme)
             .label("Name")
-            .caption(NAMED);
+            .caption(NAMED)
+            .when_some(
+                missed(form, Needed::Name, &draft.label),
+                design::Field::problem,
+            );
         parts.push(field.into_any_element());
     } else {
         parts.extend(terms);
     }
     parts.extend(node_choice(view, draft, cx, theme, ladder));
     if !offered.is_some_and(|offered| offered.plan) {
-        let input = Input::new("account-key", &draft.key, "API key")
-            .secure(true)
-            .placeholder("sk-…");
-        let field = design::field(input, ladder, theme).label("API key");
+        let input = Input::new("account-key", &draft.key, "API key").secure(true);
+        let field = design::field(input, ladder, theme)
+            .label("API key")
+            .when_some(
+                missed(form, Needed::Key, &draft.key),
+                design::Field::problem,
+            );
         parts.push(field.into_any_element());
     }
     let awaited = awaited(form, draft, &view.served);
@@ -847,7 +861,10 @@ fn adding(
                 .copies(&view.answers, |view| &mut view.answers, cx);
             parts.push(address.into_any_element());
             let input = Input::new("account-pasted", &draft.pasted, "Code");
-            let field = design::field(input, ladder, theme).label("Code");
+            let field = design::field(input, ladder, theme).label("Code").when_some(
+                missed(form, Needed::Code, &draft.pasted),
+                design::Field::problem,
+            );
             parts.push(field.into_any_element());
             parts.extend(problem(form, theme));
             parts.extend(awaited);

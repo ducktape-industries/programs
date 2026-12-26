@@ -802,8 +802,12 @@ fn work_harness_has_yet_to_note_says_so_and_is_counted_right_once_it_is_noted() 
         tells(&cx, RECORD, &["Still being read through", "What failed"]);
         tells_none(&cx, RECORD, &["Nothing failed"]);
         presses(&mut cx, &["record-pick-messages"]);
-        tells(&cx, RECORD, &["Still being read through", "What was said"]);
-        tells_none(&cx, RECORD, &["No messages"]);
+        tells(
+            &cx,
+            RECORD,
+            &["Still being read through", "What was asked and answered"],
+        );
+        tells_none(&cx, RECORD, &["Nothing asked or answered"]);
         presses(&mut cx, &["record-pick-all", "step-2-0-press"]);
         tells(&cx, RECORD, &["forge log", "Came back with nothing"]);
 

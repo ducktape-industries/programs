@@ -37,6 +37,8 @@ What an agent is doing in a conversation, and beside which message: what every c
   the ladder's as any other list's are, so a wide window holds more rows and no larger ones; the head of a
   section (`section_head`), and the square that holds the tool in an agent's hand, alone (`tool_card`)
   or over the corner of its face (`at_the_face`).
+- `aloud`: what a row is called to a screen reader: its title, or, while the row is blank because its title is
+  still read, that it is.
 - `asks` (`src/asks.rs`): what waits on the reader, at the head of such a list. One is told whole over a hand
   of cards, or all are laid out a line each. The view says what each `Ask` is, keeps the `AskedHand`, which
   names the one told by its id so a list that moves under it tells the same one, and does what is

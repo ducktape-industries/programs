@@ -184,6 +184,10 @@ pub const TURN: Timing = Timing {
 /// As long as the host holds back its own loading signs (`LOADING_DELAY`).
 pub const READ_UNSEEN_MS: u32 = 200;
 
+/// Longer than a page takes to be read from a network at hand, for a place that is not empty
+/// meanwhile.
+const HELD_UNSEEN_MS: u32 = 600;
+
 pub(super) fn faded(rise: f32) -> Pose {
     Pose {
         style: Some(StyleRefinement {
@@ -248,6 +252,23 @@ pub fn fades_from(opacity: f32, timing: Timing) -> Motion {
 /// plays it in a view's first drawing too on a node that says `aria_busy`.
 pub fn shows_if_it_lasts() -> Motion {
     fades_from(0., at_once(READ_UNSEEN_MS))
+}
+
+/// The same over what stood there before, which nobody misses for a while.
+pub(crate) fn shows_over_what_stands() -> Motion {
+    fades_from(0., at_once(HELD_UNSEEN_MS))
+}
+
+/// The whole of its place for as long as that is unseen, and then its own size.
+pub(crate) fn covers_what_is_unseen() -> Motion {
+    let mut whole = StyleRefinement::default();
+    whole.size.width = Some(relative(1.).into());
+    whole.size.height = Some(relative(1.).into());
+    let whole = Pose {
+        style: Some(whole),
+        ..Default::default()
+    };
+    comes_from(whole, at_once(HELD_UNSEEN_MS))
 }
 
 pub fn appears() -> Motion {

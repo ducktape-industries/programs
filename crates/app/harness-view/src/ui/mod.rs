@@ -9,6 +9,7 @@ mod day;
 mod front;
 mod list;
 pub(crate) mod model_pick;
+mod pages;
 pub(crate) mod payload;
 pub(crate) mod phone;
 mod placeholders;
@@ -25,7 +26,7 @@ use view::design::{Face, Ladder, Rim};
 use view::design::{fonts, space, text};
 use view::faces::Worn;
 use view::prelude::*;
-use view::{Div, FontWeight, Stateful};
+use view::{Div, FontWeight, Stateful, UntilRead};
 
 use crate::lately::Listed;
 use crate::usage::Tab;
@@ -98,13 +99,7 @@ fn fills(screen: Screen) -> bool {
     )
 }
 
-fn split(
-    list: AnyElement,
-    side: AnyElement,
-    is_filled: bool,
-    docked: bool,
-    theme: &Theme,
-) -> AnyElement {
+fn split(list: AnyElement, side: UntilRead, docked: bool, theme: &Theme) -> AnyElement {
     let panes = div().id("agents-panes").flex_1().min_h_0().flex();
     let list = div()
         .id("agents-list-pane")
@@ -113,16 +108,6 @@ fn split(
         .ml(-BESIDE_THE_LIST)
         .pl(BESIDE_THE_LIST)
         .child(list);
-    let side = div()
-        .id("agents-side")
-        .flex_1()
-        .min_w_0()
-        .min_h_0()
-        .map(|pane| match is_filled {
-            true => pane.flex().flex_col(),
-            false => pane.overflow_y_scroll(),
-        })
-        .child(side);
     match docked {
         true => panes
             .child(
@@ -131,7 +116,7 @@ fn split(
                     .pr(space::BLOCK)
                     .border_r_1(),
             )
-            .child(side.pl(space::BLOCK).mr(-space::BLOCK)),
+            .child(side),
         false => panes.flex_col().gap(space::BLOCK).child(side).child(
             list.flex_1()
                 .min_h_0()
@@ -144,62 +129,142 @@ fn split(
     .into_any_element()
 }
 
+fn is_home(screen: Screen) -> bool {
+    matches!(screen, Screen::Stats | Screen::Work)
+}
+
+fn has_panes(view: &Agents, cx: &App) -> bool {
+    docked(view, cx) || is_home(view.active_screen())
+}
+
+fn arranged(view: &Agents, cx: &mut Context<Agents>, theme: &Theme, ladder: &Ladder) -> UntilRead {
+    let (theme, ladder) = (*theme, *ladder);
+    let room = div()
+        .id("agents-screen")
+        .flex_1()
+        .min_h_0()
+        .flex()
+        .flex_col();
+    let which = match has_panes(view, cx) {
+        true => "with the agents",
+        false => "alone",
+    };
+    cx.until_read(room, which, view.is_page_read(), move |view, _, cx| {
+        let docked = docked(view, cx);
+        let page = side(view, docked, cx, &theme, &ladder);
+        let shown = div().flex_1().min_h_0().flex().flex_col();
+        match has_panes(view, cx) {
+            true => {
+                let list = list::render(cx, &theme, &ladder);
+                let shown = shown.p(space::BLOCK);
+                shown.child(split(list, page, docked, &theme))
+            }
+            false => shown.child(page),
+        }
+    })
+}
+
+fn side(
+    view: &Agents,
+    is_docked: bool,
+    cx: &mut Context<Agents>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> UntilRead {
+    let (theme, ladder) = (*theme, *ladder);
+    let room = div()
+        .id("agents-side")
+        .flex_1()
+        .min_w_0()
+        .min_h_0()
+        .flex()
+        .flex_col()
+        .when(is_docked, |room| room.mr(-space::BLOCK));
+    let (page, is_read) = (view.page_that_stands(), view.is_page_read());
+    cx.until_read(room, page, is_read, move |view, _, cx| {
+        let (panes, docked) = (has_panes(view, cx), docked(view, cx));
+        let shown = screen(view, cx, &theme, &ladder);
+        let page = div().flex_1().min_w_0().min_h_0().flex().flex_col();
+        if fills(view.active_screen()) {
+            let page = page.when(docked, |page| page.pl(space::BLOCK));
+            return page.child(shown);
+        }
+        let scrolled = div()
+            .id("agents-page")
+            .flex_1()
+            .min_h_0()
+            .overflow_y_scroll()
+            .when(docked, |page| page.pl(space::BLOCK))
+            .when(!panes, |page| page.p(space::BLOCK))
+            .child(shown);
+        page.child(scrolled)
+    })
+}
+
+fn screen(view: &Agents, cx: &mut Context<Agents>, theme: &Theme, ladder: &Ladder) -> AnyElement {
+    let active = view.active_screen();
+    let is_tabbed = is_home(active) && view.look == Look::Work;
+    if is_tabbed {
+        return tabbed(view, cx, theme, ladder);
+    }
+    match active {
+        Screen::List | Screen::Stats => stats::page(view),
+        Screen::Work => work::page(cx, theme, ladder),
+        Screen::Subject | Screen::Thread(_) => conversation::page(cx, theme, ladder),
+        Screen::Usage(_) => conversation::used::page(cx, theme, ladder).into_any_element(),
+        Screen::Create => create::render(view, cx, theme, ladder),
+        Screen::Team => team::render(view, cx, theme, ladder),
+        Screen::Agent(agent) | Screen::Part(agent, _) => agent::render(agent, cx, theme, ladder),
+    }
+}
+
+fn tabbed(view: &Agents, cx: &mut Context<Agents>, theme: &Theme, ladder: &Ladder) -> AnyElement {
+    let look = (*theme, *ladder);
+    let tab = match view.active_screen() {
+        Screen::Work => "work",
+        _ => "stats",
+    };
+    let shown = div().id("home-tab");
+    let shown = cx.until_read(shown, tab, view.is_tab_read(), move |view, _, cx| {
+        let (theme, ladder) = &look;
+        div().child(match view.active_screen() {
+            Screen::Work => work::page(cx, theme, ladder),
+            _ => stats::page(view),
+        })
+    });
+    div()
+        .flex()
+        .flex_col()
+        .gap(space::BLOCK)
+        .child(work::tabs(view, cx, theme, ladder))
+        .child(shown)
+        .into_any_element()
+}
+
 pub(crate) fn render(view: &Agents, ladder: &Ladder, cx: &mut Context<Agents>) -> AnyElement {
     let theme = *cx.global::<Theme>();
-    let docked = docked(view, cx);
-    let active = view.active_screen();
-    let home = matches!(active, Screen::Stats | Screen::Work);
-    let panes = docked || home;
-    let screen = match active {
-        Screen::List | Screen::Stats => stats::page(view),
-        Screen::Work => work::page(cx, &theme, ladder),
-        Screen::Subject | Screen::Thread(_) => conversation::page(cx, &theme, ladder),
-        Screen::Usage(_) => conversation::used::page(cx, &theme, ladder).into_any_element(),
-        Screen::Create => create::render(view, cx, &theme, ladder),
-        Screen::Team => team::render(view, cx, &theme, ladder),
-        Screen::Agent(agent) | Screen::Part(agent, _) => agent::render(agent, cx, &theme, ladder),
+    let panes = has_panes(view, cx);
+    let strip = |strip: Stateful<Div>| match panes {
+        true => strip.mx(space::BLOCK).mt(space::BLOCK),
+        false => strip.m(space::BLOCK),
     };
-    let tabbed = home && view.look == Look::Work;
-    let screen = match tabbed {
-        true => div()
-            .flex()
-            .flex_col()
-            .gap(space::BLOCK)
-            .child(work::tabs(view, cx, &theme, ladder))
-            .child(screen)
-            .into_any_element(),
-        false => screen,
-    };
-    let screen = match panes {
-        true => {
-            let list = list::render(cx, &theme, ladder);
-            split(list, screen, fills(active), docked, &theme)
-        }
-        false => screen,
-    };
-    let stands_whole = fills(active) && !panes;
-    let scrolls = !panes && !stands_whole;
+    let screen = arranged(view, cx, &theme, ladder);
     let root = div()
         .id("agents")
         .relative()
         .size_full()
-        .when(scrolls, |root| root.overflow_y_scroll())
         .flex()
         .flex_col()
-        .gap(space::BLOCK)
-        .when(!stands_whole, |root| root.p(space::BLOCK))
         .bg(theme.background)
         .text_color(theme.foreground)
         .text_size(text::BODY)
         .children(view.notice.clone().map(|notice| {
-            let strip = panel("agents-notice", theme.warning_soft, &theme);
-            let strip = strip.when(stands_whole, |strip| strip.m(space::BLOCK));
+            let strip = strip(panel("agents-notice", theme.warning_soft, &theme));
             noticed(strip, notice, cx, &theme, ladder)
         }))
         .children(view.acting.as_ref().map(|sent| {
             let doing = sent.doing.clone();
-            panel("agents-doing", theme.surface, &theme)
-                .when(stands_whole, |doing| doing.m(space::BLOCK))
+            strip(panel("agents-doing", theme.surface, &theme))
                 .child(
                     div()
                         .flex()
@@ -713,7 +778,7 @@ fn unnamed(view: &Agents, theme: &Theme) -> Option<Stateful<Div>> {
     is_said.then(|| refusal("agent-rename-problem", "Name the agent.".to_owned(), theme))
 }
 
-fn refusal(id: &'static str, why: String, theme: &Theme) -> Stateful<Div> {
+fn refusal(id: impl Into<ElementId>, why: String, theme: &Theme) -> Stateful<Div> {
     div()
         .id(id)
         .text_color(theme.danger)

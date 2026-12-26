@@ -27,6 +27,10 @@ pub(crate) struct Interval {
 }
 
 impl Interval {
+    pub(crate) fn key(of: Option<Interval>) -> String {
+        of.map_or_else(String::new, |of| format!("{}-{}", of.from, of.to))
+    }
+
     pub fn before(self) -> Interval {
         let length = self.to - self.from;
         Interval {
@@ -300,16 +304,31 @@ pub(crate) fn ending(span: Span, now: u64) -> Option<Interval> {
 }
 
 impl State {
-    fn select(&mut self, interval: Interval) {
-        self.interval = Some(interval);
+    fn turns_to(&mut self, interval: Option<Interval>, filter: Option<Filter>) {
+        let (figures_over, calls_over) = (self.interval, self.listed_over());
+        (self.interval, self.filter) = (interval, filter);
+        if figures_over != self.interval {
+            self.data.set_aside();
+        }
+        if calls_over != self.listed_over() {
+            self.calls.set_aside();
+        }
+    }
+
+    fn select(&mut self, interval: Interval, filter: Option<Filter>) {
+        self.turns_to(Some(interval), filter);
         self.from
             .reset(date(interval.from).format("%Y-%m-%d").to_string());
         self.to
             .reset(date(interval.to).format("%Y-%m-%d").to_string());
         self.problem = None;
-        self.filter = None;
         self.walked.clear();
         self.open.clear();
+    }
+
+    pub(crate) fn listed_over(&self) -> Option<Interval> {
+        let filtered = self.filter.as_ref().map(|filter| filter.interval);
+        filtered.or(self.interval)
     }
 
     /// The figures of the range picked, once they are read.
@@ -319,8 +338,7 @@ impl State {
     }
 
     pub fn listed(&self, agent: u64) -> Option<&Calls> {
-        let filtered = self.filter.as_ref().map(|filter| filter.interval);
-        let range = filtered.or(self.interval);
+        let range = self.listed_over();
         let calls = self.calls.ready()?;
         let is_of_these = (calls.of.agent == agent) & (Some(calls.of.interval) == range);
         is_of_these.then_some(calls)
@@ -641,7 +659,7 @@ impl State {
         if self.interval.is_none()
             && let Some(interval) = ending(self.span, self.tip)
         {
-            self.select(interval);
+            self.select(interval, None);
             cx.notify();
         }
         self.read_count(cx);
@@ -739,7 +757,7 @@ impl State {
     fn over(&mut self, span: Span, cx: &mut Context<Self>) {
         self.span = span;
         if let Some(interval) = ending(span, self.tip) {
-            self.select(interval);
+            self.select(interval, None);
             self.read(cx);
         }
         cx.notify();
@@ -756,7 +774,7 @@ impl State {
             .filter(|(from, to)| from < to);
         match interval {
             Some((from, to)) => {
-                self.select(Interval { from, to });
+                self.select(Interval { from, to }, None);
                 self.read(cx);
             }
             None => {
@@ -769,9 +787,7 @@ impl State {
 
     fn refresh(&mut self, cx: &mut Context<Self>) {
         if let Some(interval) = ending(self.span, self.tip) {
-            let filter = self.filter.take();
-            self.select(interval);
-            self.filter = filter;
+            self.select(interval, self.filter.clone());
         }
         self.refreshes = self.asked().is_some();
         self.read(cx);
@@ -787,7 +803,7 @@ impl State {
     }
 
     fn filter(&mut self, filter: Option<Filter>, cx: &mut Context<Self>) {
-        self.filter = filter;
+        self.turns_to(self.interval, filter);
         self.walked.clear();
         self.open.clear();
         self.show(Tab::Calls, cx);

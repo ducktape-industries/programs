@@ -263,7 +263,7 @@ fn filled(
             return block
                 .child(part_head(
                     "context-head",
-                    design::row_title("Context", ladder, theme),
+                    design::row_title("Context now", ladder, theme),
                 ))
                 .child(design::quiet("Harness holds no such conversation.", theme));
         }
@@ -273,7 +273,7 @@ fn filled(
             return block
                 .child(part_head(
                     "context-head",
-                    design::row_title("Context", ladder, theme),
+                    design::row_title("Context now", ladder, theme),
                 ))
                 .children(said);
         }
@@ -311,7 +311,7 @@ fn filled(
                 .gap(space::XS)
                 .child(head(
                     "context-head",
-                    format!("Context · {}", short(total)),
+                    format!("Context now · {}", short(total)),
                     ladder,
                 ))
                 .child(note(summary, ladder, theme)),

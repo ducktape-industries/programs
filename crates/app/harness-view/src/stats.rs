@@ -308,10 +308,17 @@ impl State {
             return;
         }
         self.asked = asked;
-        match self.asked {
-            Some(_) => self.read_pieces(cx),
-            None => self.pieces.rest(),
+        let Some(asked) = &self.asked else {
+            return self.pieces.rest();
+        };
+        let stood = self.pieces.set_aside().take();
+        if stood
+            .ready()
+            .is_some_and(|pieces| pieces.agent == asked.agent)
+        {
+            *self.pieces = stood;
         }
+        self.read_pieces(cx);
     }
 
     fn asks_of_the_opened(&self, touch: bool) -> Option<pieces::Asked> {
@@ -334,6 +341,25 @@ impl State {
     /// The hours read for the range picked: those of the other are not shown for it.
     pub(crate) fn shown(&self) -> Option<&Used> {
         self.used.ready().filter(|used| used.range == self.range)
+    }
+
+    pub(crate) fn is_counted(&self) -> bool {
+        if self.shown().is_none() {
+            return self.used.failed().is_some();
+        }
+        self.asked.is_none() || self.are_pieces_told() || self.pieces_refused().is_some()
+    }
+
+    fn are_pieces_told(&self) -> bool {
+        let told = self.pieces.ready();
+        let told = told.map(|pieces| (pieces.agent, pieces.span, pieces.unit));
+        let asked = self.asked.as_ref();
+        told.is_some() & (told == asked.map(|asked| (asked.agent, asked.span, asked.unit)))
+    }
+
+    pub(crate) fn pieces_refused(&self) -> Option<&Error> {
+        let refused = self.pieces.failed().or(self.pieces.refused());
+        refused.filter(|_| !self.are_pieces_told())
     }
 
     /// The prices told, or none while the price is off or not read.
@@ -467,6 +493,8 @@ impl State {
         }
         self.range = range;
         self.let_go();
+        self.used.set_aside();
+        self.before.set_aside();
         self.read_used(cx);
         self.read_before(cx);
         self.follow_the_opened(cx);

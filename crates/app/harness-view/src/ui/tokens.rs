@@ -477,7 +477,7 @@ impl State {
             theme,
         } = look;
         let rows = div().flex().flex_col();
-        if let Some(refusal) = self.pieces.failed() {
+        if let Some(refusal) = self.pieces_refused() {
             let again =
                 cx.listener(|stats: &mut State, _: &ClickEvent, _, cx| stats.read_pieces(cx));
             let said = design::sentence(refusal);

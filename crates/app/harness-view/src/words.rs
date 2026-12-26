@@ -698,10 +698,12 @@ pub(crate) fn status(shown: &Transcript, serving: Option<usize>, does: Option<&D
 }
 
 fn idle_words(shown: &Transcript) -> String {
-    shown.thread.last_stop.map_or_else(
-        || "Nothing asked yet".to_owned(),
-        |stop| design::capital(stop_words(stop)),
-    )
+    let was_answered = shown.tally.usage != Usage::default();
+    match (shown.thread.last_stop, was_answered) {
+        (Some(stop), _) => design::capital(stop_words(stop)),
+        (None, true) => "At rest".to_owned(),
+        (None, false) => "Nothing asked yet".to_owned(),
+    }
 }
 
 pub(crate) fn opened_words(shown: &Transcript, called: Called) -> String {

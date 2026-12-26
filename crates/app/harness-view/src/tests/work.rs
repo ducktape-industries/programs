@@ -496,7 +496,7 @@ fn work_no_agent_waits_in_is_named_by_the_newest_at_it() {
     let cx = dressed(net, by_work);
     in_order(
         &cx,
-        &["Move the ledger to the new store", "Scout · Answered"],
+        &["Move the ledger to the new store", "Scout · At rest"],
     );
 }
 

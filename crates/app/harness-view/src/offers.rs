@@ -30,6 +30,10 @@ impl Offers {
         };
         if self.listed.as_ref() != Some(&provider) {
             self.listed = Some(provider.clone());
+            let held = self.models.ready();
+            if held.is_none_or(|offered| offered.provider != provider) {
+                self.models.set_aside();
+            }
             self.list(provider, cx);
             self.read_models(cx);
         }

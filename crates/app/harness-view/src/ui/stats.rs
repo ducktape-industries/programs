@@ -1,7 +1,7 @@
 //! The Stats page as it is drawn (`stats`): how much was used beside what is usual, an hour or a day a
 //! column and a week's hours as a map, whose and which model's it was, and whether anything stopped.
 //! In a wide pane the bars stand beside the map and the agents beside the rest.
-use view::design::{Hand, Presses, Type, rem, space};
+use view::design::{Hand, Ladder, Presses, Type, rem, space};
 use view::prelude::*;
 use view::{Div, FontWeight, Memo, Stateful, relative};
 use working_view::day::{Column, Day, day};
@@ -549,14 +549,18 @@ impl State {
     }
 }
 
+fn look_across(ladder: Ladder, theme: Theme, cx: &App) -> (Look, bool) {
+    let (wide, apart) = super::front_across(ladder.touch, cx, move |across| {
+        (is_wide(across), !ladder.touch && across >= APART_FROM)
+    });
+    (look(wide, ladder, theme), apart)
+}
+
 impl Render for State {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let ladder = window.ladder();
         let theme = *cx.global::<Theme>();
-        let (wide, apart) = super::front_across(ladder.touch, cx, move |across| {
-            (is_wide(across), !ladder.touch && across >= APART_FROM)
-        });
-        let look = look(wide, ladder, theme);
+        let (look, _) = look_across(ladder, theme, cx);
         let is_headed = !ladder.touch && !self.read.beside_work;
         let heading = is_headed.then(|| {
             let heading = design::heading("stats-title", "Stats", 1, &theme);
@@ -567,7 +571,12 @@ impl Render for State {
             false => rem(-BESIDE_THE_WORDS),
         };
         let controls = self.controls(&look, cx);
-        let counted = self.counted(apart, &look, cx);
+        let room = div().id("stats-counted");
+        let (range, is_read) = (self.range.key(), self.is_counted());
+        let counted = cx.until_read(room, range, is_read, move |stats, _, cx| {
+            let (look, apart) = look_across(ladder, theme, cx);
+            stats.counted(apart, &look, cx)
+        });
         div()
             .id("stats")
             .flex()

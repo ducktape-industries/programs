@@ -8,6 +8,7 @@ use view::prelude::*;
 use super::parts::scroller;
 use crate::Agents;
 use crate::create::{Answers, Changers, proposed_path};
+use crate::problem::{At, Problem};
 use crate::ui::create::answers_with;
 use crate::ui::setup::answering;
 
@@ -35,9 +36,15 @@ pub(super) fn page(
         .gap(space::LG)
         .p(space::BLOCK)
         .child(fields(view, cx, theme, ladder))
-        .children(draft.problem.clone().map(|problem| {
-            crate::ui::refusal("create-problem", problem, theme).text_type(ladder.secondary)
-        }))
+        .children(
+            draft
+                .problem
+                .as_ref()
+                .and_then(Problem::told)
+                .map(|problem| {
+                    crate::ui::refusal("create-problem", problem, theme).text_type(ladder.secondary)
+                }),
+        )
         .child(
             div().flex().flex_col().child(
                 design::button("create-next", draft.verb(), ladder, theme, advance)
@@ -72,6 +79,7 @@ fn fields(
     ladder: &Ladder,
 ) -> impl IntoElement + use<> {
     let draft = &view.draft;
+    let sent = draft.problem.as_ref();
     let mut form = div().flex().flex_col().gap(space::LG);
     if draft.created.is_none() {
         form = form.child(
@@ -81,7 +89,8 @@ fn fields(
                 theme,
             )
             .label("Name")
-            .caption("Chat shows it with the agent badge."),
+            .caption("Chat shows it with the agent badge.")
+            .when_some(At::Name.says(sent, &draft.name), design::Field::problem),
         );
     }
     let proposed = proposed_path(&draft.name.text());
@@ -103,7 +112,11 @@ fn fields(
                     ladder,
                     theme,
                 )
-                .label("Max output tokens"),
+                .label("Max output tokens")
+                .when_some(
+                    At::MaxTokens.says(sent, &draft.max_tokens),
+                    design::Field::problem,
+                ),
             )
     })
     .child(
