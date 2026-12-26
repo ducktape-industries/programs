@@ -1703,21 +1703,36 @@ pub const PACK_KIND: &str = "pack";
 
 pub const REPO_NAME_RULE: &str = "A repository name is letters, digits, dots, underscores or hyphens, not starting with a dot or ending in .git, alone or after the space ~<account>/ of an account the identity role holds.";
 
-pub fn valid_repo_name(name: &str) -> bool {
-    match name.split_once('/') {
-        None => plain_repo_name(name),
-        Some((space, name)) => {
-            let in_a_space = space_named(space).is_some();
-            in_a_space && plain_repo_name(name)
-        }
-    }
+/// The first thing that keeps a name from being a repository's.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NameFault {
+    /// what stands before the slash is no account's space
+    Space,
+    Empty,
+    Character(char),
+    LeadingDot,
+    EndsInGit,
 }
 
-fn plain_repo_name(name: &str) -> bool {
-    !name.is_empty()
-        && name
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
-        && !name.starts_with('.')
-        && !name.ends_with(".git")
+pub fn repo_name_fault(name: &str) -> Option<NameFault> {
+    let (space, name) = match name.split_once('/') {
+        Some((space, name)) => (Some(space), name),
+        None => (None, name),
+    };
+    let is_no_space = space.is_some_and(|space| space_named(space).is_none());
+    let stray = name
+        .chars()
+        .find(|c| !c.is_ascii_alphanumeric() & !matches!(c, '-' | '_' | '.'));
+    let faults = [
+        is_no_space.then_some(NameFault::Space),
+        name.is_empty().then_some(NameFault::Empty),
+        stray.map(NameFault::Character),
+        name.starts_with('.').then_some(NameFault::LeadingDot),
+        name.ends_with(".git").then_some(NameFault::EndsInGit),
+    ];
+    faults.into_iter().flatten().next()
+}
+
+pub fn valid_repo_name(name: &str) -> bool {
+    repo_name_fault(name).is_none()
 }

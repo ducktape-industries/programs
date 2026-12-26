@@ -58,7 +58,6 @@ pub(crate) struct Member {
     pub(crate) activity: Reread<Recent>,
     // the keys `activity` was read for: it is read again once the account holds others
     signs: Option<Vec<Vec<u8>>>,
-    is_titled: bool,
     is_shown: bool,
 }
 
@@ -94,7 +93,6 @@ impl Member {
             results: Default::default(),
             activity: Reread::default(),
             signs: None,
-            is_titled: cx.touch(),
             is_shown: true,
         };
         member.read_account(cx);
@@ -132,16 +130,6 @@ impl Member {
         self.row().is_some()
     }
 
-    pub(crate) fn titles(&mut self, is_titled: bool, cx: &mut Context<Self>) {
-        if self.is_titled == is_titled {
-            return;
-        }
-        self.is_titled = is_titled;
-        self.activity = Reread::default();
-        self.read_activity(cx);
-        cx.notify();
-    }
-
     fn keys(&self) -> Option<Vec<Vec<u8>>> {
         let devices = self.row()?.devices.iter();
         Some(devices.map(|device| device.key.clone()).collect())
@@ -173,7 +161,7 @@ impl Member {
             }
             return;
         }
-        let read = activity::recent(cx.host(), self.number, self.is_titled);
+        let read = activity::recent(cx.host(), self.number);
         cx.reread_then(
             self,
             |member| &mut member.activity,

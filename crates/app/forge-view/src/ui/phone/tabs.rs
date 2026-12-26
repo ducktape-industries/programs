@@ -50,6 +50,7 @@ fn body(key: &str, ladder: &Ladder) -> Stateful<Div> {
 
 pub(super) fn unresolved(
     forge: &Forge,
+    (element_id, said): (&str, &str),
     cx: &mut Context<Forge>,
     ladder: &Ladder,
     theme: &Theme,
@@ -57,10 +58,9 @@ pub(super) fn unresolved(
     if forge.head_oid().is_some() {
         return None;
     }
-    let read = forge.head_query().map(|head| {
-        let said = words::RESOLVING_REF;
-        parts::stage(forge, &head, "forge-ref", said, cx, (ladder, theme))
-    });
+    let read = forge
+        .head_query()
+        .map(|head| parts::stage(forge, &head, element_id, said, cx, (ladder, theme)));
     Some(match read {
         Some(Err(state)) => state,
         _ => crate::ui::code::no_commits(forge, cx, theme, ladder),
@@ -68,22 +68,15 @@ pub(super) fn unresolved(
 }
 
 fn readme(forge: &Forge, cx: &mut Context<Forge>, ladder: &Ladder, theme: &Theme) -> AnyElement {
-    let page = body("forge-readme", ladder).overflow_y_scroll();
-    if let Some(state) = unresolved(forge, cx, ladder, theme) {
+    let (element_id, said) = ("forge-readme", words::READING_README);
+    let page = body(element_id, ladder).overflow_y_scroll();
+    if let Some(state) = unresolved(forge, (element_id, said), cx, ladder, theme) {
         return page.child(state).into_any_element();
     }
     let Some(root) = forge.tree_query(Vec::new()) else {
         return page.into_any_element();
     };
-    let tree = parts::stage(
-        forge,
-        &root,
-        "forge-readme-tree",
-        words::READING_TREE,
-        cx,
-        (ladder, theme),
-    );
-    if let Err(state) = tree {
+    if let Err(state) = parts::stage(forge, &root, element_id, said, cx, (ladder, theme)) {
         return page.child(state).into_any_element();
     }
     let Some((name, oid)) = forge.readme() else {
@@ -99,40 +92,37 @@ fn readme(forge: &Forge, cx: &mut Context<Forge>, ladder: &Ladder, theme: &Theme
             ))
             .into_any_element();
     };
-    page.children(readme_document(forge, &name, &oid, cx, ladder, theme))
-        .into_any_element()
+    let query = Query::Blob {
+        repo: forge.repo_name(),
+        oid: oid.clone(),
+        range: None,
+    };
+    let blob = match parts::stage(forge, &query, element_id, said, cx, (ladder, theme)) {
+        Ok(Reply::Blob { blob, .. }) => blob,
+        Ok(_) => return page.into_any_element(),
+        Err(state) => return page.child(state).into_any_element(),
+    };
+    page.children(readme_document(
+        forge,
+        (&name, &oid),
+        blob,
+        cx,
+        ladder,
+        theme,
+    ))
+    .into_any_element()
 }
 
 fn readme_document(
     forge: &Forge,
-    name: &[u8],
-    oid: &str,
+    (name, oid): (&[u8], &str),
+    blob: &BlobView,
     cx: &mut Context<Forge>,
     ladder: &Ladder,
     theme: &Theme,
 ) -> [AnyElement; 2] {
     let ref_ = ref_label(&forge.head_name());
-    let query = Query::Blob {
-        repo: forge.repo_name(),
-        oid: oid.to_owned(),
-        range: None,
-    };
-    let blob = match parts::stage(
-        forge,
-        &query,
-        "forge-readme-blob",
-        words::READING_README,
-        cx,
-        (ladder, theme),
-    ) {
-        Ok(Reply::Blob { blob, .. }) => Ok(blob),
-        Ok(_) => Err(div().into_any_element()),
-        Err(state) => Err(state),
-    };
-    let right = match &blob {
-        Ok(blob) => format!("{ref_} · {}", parts::size_of(blob.size)),
-        Err(_) => ref_,
-    };
+    let right = format!("{ref_} · {}", parts::size_of(blob.size));
     let bar = parts::file_bar(
         "forge-readme-title",
         crate::words::path_text(name),
@@ -140,10 +130,7 @@ fn readme_document(
         ladder,
         theme,
     );
-    let content = match blob {
-        Ok(blob) => readme_body(forge, oid, blob, cx, ladder, theme),
-        Err(state) => state,
-    };
+    let content = readme_body(forge, oid, blob, cx, ladder, theme);
     [
         bar.into_any_element(),
         div()
@@ -223,20 +210,14 @@ pub(super) fn folder_body(
                 .child(design::field(filter, ladder, theme).lead("search")),
         )
         .children(recent);
-    if let Some(state) = unresolved(forge, cx, ladder, theme) {
+    let (element_id, said) = ("forge-tree", words::READING_TREE);
+    if let Some(state) = unresolved(forge, (element_id, said), cx, ladder, theme) {
         return page.child(state).into_any_element();
     }
     let Some(tree) = forge.tree_query(dir.clone()) else {
         return page.into_any_element();
     };
-    if let Err(state) = parts::stage(
-        forge,
-        &tree,
-        "forge-tree",
-        words::READING_TREE,
-        cx,
-        (ladder, theme),
-    ) {
+    if let Err(state) = parts::stage(forge, &tree, element_id, said, cx, (ladder, theme)) {
         return page.child(state).into_any_element();
     }
     let rows = forge.tree_rows_at(dir);
@@ -394,12 +375,13 @@ fn tree_row(
 }
 
 fn commits(forge: &Forge, cx: &mut Context<Forge>, ladder: &Ladder, theme: &Theme) -> AnyElement {
-    if let Some(state) = unresolved(forge, cx, ladder, theme) {
+    let ids = ("forge-log", "forge-log-list");
+    let reading = (ids.0, words::READING_HISTORY);
+    if let Some(state) = unresolved(forge, reading, cx, ladder, theme) {
         return body("forge-commits", ladder)
             .child(state)
             .into_any_element();
     }
-    let ids = ("forge-log", "forge-log-list");
     log(forge, &forge.log_query(), ids, cx, ladder, theme)
 }
 

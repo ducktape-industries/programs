@@ -8,7 +8,7 @@
 //! where the form is checked, and both designs show it as it is.
 use forge_contract::{
     ChangeState, CheckState, CommitStatus, Comparison, Content, DiffHunk, FileDiff, FileStatus,
-    LineKind, MergeLeft, Mergeability, Verdict,
+    LineKind, MergeLeft, Mergeability, NameFault, Verdict,
 };
 use view::design;
 
@@ -68,7 +68,6 @@ pub(crate) const ARCHIVED: &str = "Archived";
 pub(crate) const READING: &str = "Reading";
 pub(crate) const READING_REPOSITORIES: &str = "Reading the repositories";
 pub(crate) const READING_REPOSITORY: &str = "Reading this repository";
-pub(crate) const RESOLVING_REF: &str = "Resolving the ref";
 pub(crate) const ALL_REPOSITORIES: &str = "All repositories";
 pub(crate) const NAMED_ELSEWHERE: &str =
     "This network’s Forge has none by that name. Check the link, or find it in the list.";
@@ -154,6 +153,19 @@ pub(crate) fn failing(names: &[&str]) -> String {
 }
 pub(crate) const REPOSITORY_NAME: &str = "Repository name";
 pub(crate) const NAME_RULE: &str = "letters, digits, dot, dash, underscore";
+const NAME_TAKES: &str = "Use letters, digits, . - _";
+
+pub(crate) fn name_fault(fault: NameFault) -> String {
+    match fault {
+        NameFault::Empty => "Give the repository a name.".to_owned(),
+        NameFault::Space => "Before the / goes an account, as in ~21/app.".to_owned(),
+        NameFault::Character(' ') => format!("No spaces. {NAME_TAKES}"),
+        NameFault::Character(stray) => format!("No “{stray}”. {NAME_TAKES}"),
+        NameFault::LeadingDot => "A name does not start with a dot.".to_owned(),
+        NameFault::EndsInGit => "A name does not end in .git.".to_owned(),
+    }
+}
+
 pub(crate) const OBJECT_FORMAT: &str = "Object format";
 pub(crate) const FORMAT_RULE: &str =
     "Pick SHA-1 to push an existing Git project. The format is fixed once created.";

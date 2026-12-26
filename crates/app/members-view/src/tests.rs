@@ -247,6 +247,14 @@ fn respond(cx: &mut TestAppContext) {
     cx.host()
         .handle::<Query<Valset>>(seats(Some(valset::Role::Validator)));
     owned::owned(cx);
+    cx.host()
+        .handle::<ProgramDescribe>(|(target, payload): (String, Vec<u8>)| {
+            assert_eq!((target.as_str(), payload.as_slice()), ("chat", &b"hi"[..]));
+            Ok(Some(view::methods::Description {
+                title: "Post in #general".into(),
+                fields: Vec::new(),
+            }))
+        });
     chain(
         cx,
         vec![
@@ -343,7 +351,7 @@ fn choosing_a_person_shows_their_devices_the_agents_they_manage_and_their_activi
         "Suspended",
         "Recent activity",
         "newest first",
-        "chat",
+        "Post in #general",
         "block 12 · 0",
         "block 11 · 0",
         "1m",
@@ -753,7 +761,7 @@ fn an_account_chosen_again_shows_its_activity_at_once_and_reads_it_anew() {
 }
 
 #[test]
-fn recent_activity_lists_frames_and_reads_no_transaction() {
+fn recent_activity_says_what_each_transaction_did_and_opens_it() {
     let (mut cx, _) = ready();
     let frame = |height, position, target: &str, applied| ::activity::Frame {
         height,
@@ -777,18 +785,14 @@ fn recent_activity_lists_frames_and_reads_no_transaction() {
     };
     assert_eq!(
         label("members-tx-0").as_deref(),
-        Some("Open chat, Accepted, block 12 · 0 in Explorer")
+        Some("Open Post in #general, Accepted, block 12 · 0 in Explorer")
     );
     assert_eq!(
         label("members-tx-1").as_deref(),
-        Some("Open forge, Rejected, block 11 · 2 in Explorer")
+        Some("Open forge, Rejected, block 11 · 2 in Explorer"),
+        "the chain keeps that transaction no longer"
     );
     assert!(cx.has_text("forge") && cx.has_text("block 11 · 2"));
-    assert!(
-        cx.host().requests::<ChainTx>().is_empty(),
-        "no transaction is read to list them"
-    );
-    assert!(cx.host().requests::<ProgramDescribe>().is_empty());
     assert_eq!(
         cx.host().requests::<ChainBlocks>().len(),
         1,
@@ -802,6 +806,39 @@ fn recent_activity_lists_frames_and_reads_no_transaction() {
             .map(String::as_str),
         Some("duck://explorer/tx/11/2")
     );
+}
+
+#[test]
+fn a_profile_says_what_changes_sent_as_one_did() {
+    for touch in [false, true] {
+        let (mut cx, _) = ready();
+        let post = || abi::bulk::Step {
+            target: "chat".into(),
+            payload: b"hi".to_vec(),
+            fills: Vec::new(),
+        };
+        let payload = abi::encode(&abi::bulk::Bulk {
+            steps: vec![post(), post(), post()],
+        });
+        let bulk = Tx {
+            target: abi::bulk::PROGRAM.into(),
+            size: payload.len() as u32,
+            payload: Some(payload),
+            ..tx(EDDY)
+        };
+        chain(&mut cx, vec![block(12, vec![bulk])]);
+        if touch {
+            phone::on_a_phone(&mut cx);
+        }
+        cx.simulate_click("members-row-7");
+        cx.run_until_parked();
+        let texts = cx.texts();
+        assert!(
+            cx.has_text("Post in #general and 2 more"),
+            "touch {touch}: {texts:?}"
+        );
+        assert!(!texts.iter().any(|text| text.contains("bulk")), "{texts:?}");
+    }
 }
 
 #[test]

@@ -23,6 +23,11 @@ pub(super) const GOES: Timing = Timing {
     ..CHANGE
 };
 
+const RETURNS: Timing = Timing {
+    delay_ms: STANDS_MS + CHANGE.duration_ms,
+    ..CHANGE
+};
+
 #[derive(Clone, Copy)]
 struct Answer {
     times: u64,
@@ -150,7 +155,7 @@ pub fn done_icon(
     };
     let back = div()
         .id(("back", times))
-        .motion(joins(fades_from(0., GOES)))
+        .motion(joins(fades_from(0., RETURNS)))
         .child(resting);
     let done = done_mark(said, times, side, theme).absolute().inset_0();
     mark.child(back).child(done)
@@ -270,6 +275,19 @@ mod tests {
                 [["icons/check.svg"], ["icons/copy.svg"]]
             );
         }
+    }
+
+    #[test]
+    fn a_copy_icon_is_back_only_once_its_check_has_gone() {
+        let theme = Theme::light();
+        let copy = |_: &mut Context<()>| done_icon("copy", "Copied", Some(1), rem(14.), &theme);
+        let (mark, ..) = crate::testing::lower(copy);
+        let timed = |of: usize| {
+            let motion = mark.children()[of].interactivity().unwrap().motion.as_ref();
+            &motion.unwrap().enter.as_ref().unwrap().timing
+        };
+        let (back, check) = (timed(0), timed(1));
+        assert!(back.delay_ms >= check.delay_ms + check.duration_ms);
     }
 
     #[test]

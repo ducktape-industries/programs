@@ -415,7 +415,7 @@ fn signed_row(
     design::row(format!("members-signed-{index}"), ladder, theme)
         .min_h(ladder.row_tall)
         .child(
-            design::row_words(design::one_line(div(), ladder).child(signed.title().to_owned()))
+            design::row_words(design::one_line(div(), ladder).child(signed.title.clone()))
                 .child(when),
         )
         .into_any_element()

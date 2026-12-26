@@ -14,7 +14,8 @@ use crate::state::{ChangeTab, Scope, change_key, is_narrow, verdict_label};
 use crate::turned::Turned;
 use crate::ui::changes::state_chip;
 use crate::ui::components::{
-    badge, button, copied, heading, id, path_text, quiet, short_hex, uncompared, waiting, window,
+    Count, badge, button, copied, heading, id, path_text, quiet, short_hex, uncompared, waiting,
+    window,
 };
 use crate::ui::{PAGE_X, TAB_BAR_H, branch, commits, counts, diff, dock, pending, staged};
 use crate::words;
@@ -324,7 +325,7 @@ fn tabs(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladder) 
             crate::ui::components::tab(
                 id(format!("forge-change-tab-{}", tab.slug())),
                 tab.label(),
-                forge.change_tab_count(tab),
+                forge.change_tab_count(tab).map(Count::Is),
                 forge.nav().change_tab == tab,
                 active == tab,
                 theme,

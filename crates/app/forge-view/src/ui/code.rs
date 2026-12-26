@@ -48,22 +48,15 @@ pub(crate) fn render(
 
 const INDENT_STEP: Rems = design::rem(14.);
 const GLYPH: Rems = design::rem(12.);
+const READING: (&str, &str) = ("forge-tree-list", words::READING_TREE);
 
 fn tree(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladder) -> AnyElement {
     let column = tree_column(forge, theme);
     let Some(query) = forge.tree_query(Vec::new()) else {
-        let state = unresolved(forge, cx, theme, ladder);
+        let state = unresolved(forge, READING, cx, theme, ladder);
         return column.child(state).into_any_element();
     };
-    if let Err(state) = staged(
-        forge,
-        &query,
-        "forge-tree-list",
-        words::READING_TREE,
-        cx,
-        theme,
-        ladder,
-    ) {
+    if let Err(state) = staged(forge, &query, READING.0, READING.1, cx, theme, ladder) {
         return column.child(state).into_any_element();
     }
     let rows = forge.tree_rows();
@@ -323,14 +316,14 @@ pub(crate) fn absent(
 
 pub(crate) fn unresolved(
     forge: &Forge,
+    (element_id, said): (&str, &str),
     cx: &mut Context<Forge>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
-    let read = forge.head_query().map(|head| {
-        let said = words::RESOLVING_REF;
-        staged(forge, &head, "forge-ref", said, cx, theme, ladder)
-    });
+    let read = forge
+        .head_query()
+        .map(|head| staged(forge, &head, element_id, said, cx, theme, ladder));
     match read {
         Some(Err(state)) => state,
         _ => no_commits(forge, cx, theme, ladder),

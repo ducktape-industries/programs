@@ -15,7 +15,7 @@ use super::tabs;
 use crate::id;
 use crate::select::Writer;
 use crate::state::{Menu, RepoTab, Sheet};
-use crate::ui::components::writers_refused;
+use crate::ui::components::{Count, writers_refused};
 use crate::words::{self, ref_label};
 use crate::{Forge, Stage};
 
@@ -158,9 +158,7 @@ fn strip(forge: &Forge, cx: &mut Context<Forge>, ladder: &Ladder, theme: &Theme)
     let items = bar.items();
     let mut bar = design::strip(bar.build(), ladder, theme);
     for (index, tab) in tabs.into_iter().enumerate() {
-        let count = (tab == RepoTab::Changes)
-            .then(|| forge.open_changes())
-            .flatten();
+        let count = (tab == RepoTab::Changes).then(|| Count::from(forge.open_changes()));
         bar = bar.child(items.placed(
             index,
             parts::strip_tab(

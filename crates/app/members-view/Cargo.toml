@@ -30,8 +30,6 @@ conversations-contract = { path = "../conversations/contract" }
 trust-view = { path = "../../sdk/trust-view" }
 # mints the `duck://<chain>/chat/<room>` link Open DM opens
 ducklink = { workspace = true }
-# a card's picture, by its blob id
-abi.workspace = true
 
 # Typed fake-host tests use the program contracts.
 [dev-dependencies]

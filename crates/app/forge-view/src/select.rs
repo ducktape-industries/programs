@@ -615,7 +615,13 @@ impl Forge {
     }
 
     pub(crate) fn open_changes(&self) -> Option<u64> {
-        self.card().map(|card| card.open_changes)
+        let name = self.repo_name();
+        let listed = || {
+            let cards = self.cards.get(&crate::sync::repos_query())?;
+            cards.rows().iter().find(|card| card.name == name)
+        };
+        let card = self.card().or_else(listed)?;
+        Some(card.open_changes)
     }
 
     pub(crate) fn listed_changes(&self, query: &Query) -> &[ChangeSummary] {

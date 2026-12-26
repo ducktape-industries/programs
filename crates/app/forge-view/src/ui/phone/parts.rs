@@ -21,7 +21,7 @@ use crate::list;
 use crate::select::{revision_name, summary_of};
 use crate::state::{Dropdown, Menu, Progress, Scope};
 use crate::ui::branch::{self, Place};
-use crate::ui::components::rest_of;
+use crate::ui::components::{Count, rest_of};
 use crate::words::{self, ref_label};
 use crate::{Forge, Stage};
 use forge_contract::{ChangeState, ChangeSummary, CommitInfo, Query, Reply, Revision};
@@ -923,7 +923,7 @@ fn chip_box(
 pub(crate) fn strip_tab(
     element_id: ElementId,
     label: &str,
-    count: Option<u64>,
+    count: Option<Count>,
     chosen: bool,
     ladder: &Ladder,
     theme: &Theme,
@@ -931,13 +931,12 @@ pub(crate) fn strip_tab(
 ) -> Stateful<Div> {
     design::tab(element_id, label.to_owned(), chosen, ladder, theme, click).children(count.map(
         |count| {
-            div()
+            (count.drawn())
                 .ml(design::space::XXS)
                 .font_family(design::fonts::FAMILY_MONO)
                 .text_size(ladder.tiny.size)
                 .font_weight(FontWeight::NORMAL)
                 .text_color(theme.muted)
-                .child(count.to_string())
         },
     ))
 }

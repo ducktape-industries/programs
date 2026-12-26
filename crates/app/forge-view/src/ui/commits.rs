@@ -39,9 +39,9 @@ pub(crate) fn render(
         return detail(forge, &oid, cx, theme, ladder);
     }
     if forge.tree_query(Vec::new()).is_none() {
-        return crate::ui::code::unresolved(forge, cx, theme, ladder);
+        return crate::ui::code::unresolved(forge, (LOG, READING), cx, theme, ladder);
     }
-    log(forge, &forge.log_query(), "forge-log", cx, theme, ladder)
+    log(forge, &forge.log_query(), LOG, cx, theme, ladder)
 }
 
 pub(crate) fn log(
@@ -140,6 +140,7 @@ pub(crate) fn log(
     list.child(rows).into_any_element()
 }
 
+const LOG: &str = "forge-log";
 const READING: &str = words::READING_HISTORY;
 
 pub(crate) fn reading_on(key: &str, text: &'static str, theme: &Theme) -> AnyElement {

@@ -131,8 +131,12 @@ impl Refusal {
 }
 
 impl Saying {
+    pub(crate) fn is_refused(&self) -> bool {
+        matches!(self.stage, Stage::Refused(_))
+    }
+
     fn holds_the_microphone(&self) -> bool {
-        !matches!(self.stage, Stage::Refused(_))
+        !self.is_refused()
     }
 }
 

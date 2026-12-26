@@ -65,7 +65,7 @@ pub(crate) const SPEAKING: &str = "Speaking";
 pub(crate) const CAMERA_IS_OFF: &str = "Your camera is off";
 
 /// A camera slow to open.
-pub(crate) const OPENING_CAMERA: &str = "Opening the camera";
+pub(crate) const OPENING_CAMERA: &str = "Waiting for the camera";
 
 pub(crate) const MICROPHONE_LEVEL: &str = "Microphone level";
 pub(crate) fn level(speaking: bool) -> &'static str {

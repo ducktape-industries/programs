@@ -5,14 +5,6 @@ use super::*;
 
 fn phone() -> TestAppContext {
     let (mut cx, _) = ready();
-    cx.host()
-        .handle::<ProgramDescribe>(|(target, payload): (String, Vec<u8>)| {
-            assert_eq!((target.as_str(), payload.as_slice()), ("chat", &b"hi"[..]));
-            Ok(Some(view::methods::Description {
-                title: "Post in #general".into(),
-                fields: Vec::new(),
-            }))
-        });
     cx.host().stream::<HostSession>().send(Session {
         account: Some(7),
         chain_id: "testnet#0a1b2c3d".into(),
@@ -452,12 +444,15 @@ fn a_phone_titles_activity_by_what_each_transaction_did() {
 }
 
 #[test]
-fn a_frame_whose_transaction_the_chain_lacks_is_left_out() {
+fn a_frame_whose_transaction_the_chain_lacks_names_its_program() {
     let mut cx = phone();
     cx.host().handle::<ChainTx>(|_| Ok(None));
     cx.simulate_click("members-row-7");
     cx.run_until_parked();
-    assert!(cx.has_text("No activity recorded."), "{:?}", cx.texts());
+    for at in 0..2 {
+        let row = format!("{:?}", cx.node(&format!("members-signed-{at}")));
+        assert!(row.contains("\"chat\""), "{row}");
+    }
 }
 
 #[test]

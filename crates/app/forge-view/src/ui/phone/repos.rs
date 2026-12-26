@@ -321,7 +321,7 @@ fn name_field(
 ) -> impl IntoElement {
     let typed = cx.listener(|forge, _: &wire::TextChange, _, cx| {
         if let Some(form) = forge.repo_form_mut() {
-            form.error.clear();
+            form.is_asked = false;
         }
         cx.notify();
     });
@@ -334,9 +334,7 @@ fn name_field(
     design::field(input, ladder, theme)
         .label("Name")
         .caption(words::NAME_RULE)
-        .when(!form.error.is_empty(), |field| {
-            field.problem(form.error.clone())
-        })
+        .when_some(form.problem(), design::Field::problem)
 }
 
 fn format_choice(form: &NewRepo, cx: &mut Context<Forge>, ladder: &Ladder, theme: &Theme) -> Div {

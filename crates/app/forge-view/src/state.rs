@@ -11,10 +11,11 @@ use view::{Entity, Paged};
 
 use crate::drafts::{DraftKey, Thing};
 use crate::queries::Writing;
+use crate::words;
 use conversations_contract::MsgRow;
 use forge_contract::{
-    ChangeSummary, CommitInfo, LineComment, Query, RefInfo, Reply, RepoCard, ReviewDraft, Revision,
-    Settings, Side, Verdict,
+    ChangeSummary, CommitInfo, LineComment, NameFault, Query, RefInfo, Reply, RepoCard,
+    ReviewDraft, Revision, Settings, Side, Verdict, repo_name_fault,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -741,13 +742,26 @@ pub(crate) struct NewRepo {
     pub name: TextField,
     /// SHA-256 unless SHA-1 is picked (to push an existing git project)
     pub sha1: bool,
-    pub error: String,
+    #[serde(default)]
+    pub is_asked: bool,
     /// the op it went out as, until that is answered
     #[serde(skip)]
     pub sent: Option<u64>,
     /// closed while it was out: opening it again takes it up
     #[serde(default)]
     pub away: bool,
+}
+
+impl NewRepo {
+    pub(crate) fn problem(&self) -> Option<String> {
+        let fault = repo_name_fault(self.name.text().trim())?;
+        let may_be_unfinished = matches!(
+            fault,
+            NameFault::Empty | NameFault::EndsInGit | NameFault::Character('~')
+        );
+        let says = self.is_asked | !may_be_unfinished;
+        says.then(|| words::name_fault(fault))
+    }
 }
 
 /// The desktop's settings of one repository: only what the reader changed and has not saved.

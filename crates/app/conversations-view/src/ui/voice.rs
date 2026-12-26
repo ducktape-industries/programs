@@ -31,7 +31,6 @@ const SECOND_MS: u64 = 1000;
 struct Shape {
     card: Rems,
     strip: Rems,
-    settings: Rems,
     disc: Rems,
     glyph: Rems,
     bars: usize,
@@ -43,7 +42,6 @@ const fn shape(touch: bool) -> Shape {
         true => Shape {
             card: rem(56.),
             strip: rem(52.),
-            settings: rem(44.),
             disc: rem(36.),
             glyph: rem(16.),
             bars: 38,
@@ -52,7 +50,6 @@ const fn shape(touch: bool) -> Shape {
         false => Shape {
             card: rem(46.),
             strip: rem(42.),
-            settings: rem(0.),
             disc: rem(28.),
             glyph: rem(13.),
             bars: 44,
@@ -460,19 +457,12 @@ pub(crate) fn strip(
         return None;
     }
     let key = target.key();
-    let shape = shape(ladder.touch);
-    let sends_to_settings = |saying: &Saying| match &saying.stage {
-        Stage::Refused(refusal) => refusal.opens_settings,
-        _ => false,
-    };
-    let tall = match draft.saying.as_ref().is_some_and(sends_to_settings) {
-        true => shape.strip + shape.settings,
-        false => shape.strip,
-    };
-    let tall = chat.layout.pixels(tall);
+    let tall = chat.layout.pixels(shape(ladder.touch).strip);
     let narrow = chat.layout.narrow();
     let said = (draft.saying.as_ref())
         .map(|saying| said(&key, saying, (tall, narrow), cx, (theme, ladder)));
+    let is_as_tall_as_its_words =
+        (draft.saying.as_ref()).is_some_and(|saying| narrow | saying.is_refused());
     let a_chip_takes_its_place =
         said.is_none() && draft.attachments.iter().any(|file| file.voice.is_some());
     let stands = match said.is_some() {
@@ -482,7 +472,7 @@ pub(crate) fn strip(
     let strip = div()
         .id(ElementId::Name(format!("{key}/saying").into()))
         .w_full()
-        .map(|strip| match narrow && said.is_some() {
+        .map(|strip| match is_as_tall_as_its_words {
             true => strip.pb(design::space::SM),
             false => strip.h(px(stands)),
         })
@@ -550,9 +540,13 @@ fn said(
         .flex()
         .map(|ground| match narrow {
             true => ground.flex_col().py(design::space::XS),
-            false => (ground.h(px(tall)).items_center())
+            false => (ground.items_center())
                 .gap(design::space::XS)
-                .px(design::space::XXS),
+                .px(design::space::XXS)
+                .map(|ground| match saying.is_refused() {
+                    true => ground.min_h(px(tall)).py(design::space::XS),
+                    false => ground.h(px(tall)),
+                }),
         })
         .border_1()
         .border_color(theme.border)
@@ -636,7 +630,6 @@ fn refused(
     let why = div()
         .flex_1()
         .min_w_0()
-        .when(!strip.narrow, |why| why.line_clamp(2))
         .text_type(ladder.caption)
         .text_color(theme.danger)
         .child(refusal.why.clone());

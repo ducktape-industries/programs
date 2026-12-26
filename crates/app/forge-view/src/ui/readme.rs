@@ -12,6 +12,8 @@ use crate::words;
 use forge_contract::{BlobView, Content, Query, Reply};
 use view::design::Ladder;
 
+const READING: (&str, &str) = ("forge-readme", words::READING_README);
+
 pub(crate) fn render(
     forge: &Forge,
     cx: &mut Context<Forge>,
@@ -27,18 +29,10 @@ pub(crate) fn render(
         .flex_col();
     let Some(root) = forge.tree_query(Vec::new()) else {
         return page
-            .child(unresolved(forge, cx, theme, ladder))
+            .child(unresolved(forge, READING, cx, theme, ladder))
             .into_any_element();
     };
-    if let Err(state) = staged(
-        forge,
-        &root,
-        "forge-readme-tree",
-        words::READING_TREE,
-        cx,
-        theme,
-        ladder,
-    ) {
+    if let Err(state) = staged(forge, &root, READING.0, READING.1, cx, theme, ladder) {
         return page.child(state).into_any_element();
     }
     let Some((name, oid)) = forge.readme() else {
@@ -58,15 +52,7 @@ pub(crate) fn render(
         oid: oid.clone(),
         range: None,
     };
-    let reply = match staged(
-        forge,
-        &query,
-        "forge-readme-blob",
-        words::READING_README,
-        cx,
-        theme,
-        ladder,
-    ) {
+    let reply = match staged(forge, &query, READING.0, READING.1, cx, theme, ladder) {
         Ok(reply) => reply,
         Err(state) => return page.child(state).into_any_element(),
     };

@@ -346,6 +346,13 @@ fn a_microphone_that_is_off_says_so_opens_its_settings_and_can_be_dismissed() {
         };
         hears(&mut cx, 1, denied);
         assert!(cx.has_text(words::MICROPHONE_OFF), "{:?}", cx.texts());
+        let strip = format!("{}/saying", draft());
+        let cut = view::testing::cut(cx.node(&strip), cx.styles());
+        assert!(cut.is_empty(), "touch {touch}: {cut:?}");
+        for as_tall_as_its_words in [strip.as_str(), "said"] {
+            let height = cx.style(as_tall_as_its_words).size.height;
+            assert!(height.is_none(), "touch {touch}: {as_tall_as_its_words}");
+        }
         assert!(cx.find("chat-voice-1").is_none());
         cx.simulate_click(&format!("{}/microphone-settings", draft()));
         let shown = cx.host().requests::<HostShow>();

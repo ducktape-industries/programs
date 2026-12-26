@@ -1070,7 +1070,7 @@ fn an_empty_program_explains_how_a_repository_begins() {
 fn an_unborn_repo_says_so_instead_of_resolving_forever() {
     let (cx, _) = opened("unborn");
     assert!(cx.has_text("No commits yet"), "{:?}", cx.texts());
-    assert!(!cx.has_text("Resolving the ref"));
+    assert!(!cx.has_text(words::READING_README));
 }
 
 #[test]
@@ -1122,14 +1122,20 @@ fn creating_a_repository_validates_its_name_then_shows_the_submission() {
     let (mut cx, view) = booted("default");
     cx.simulate_click("forge-new-repo");
     assert!(cx.has_text("New repository"));
-    cx.simulate_input("forge-new-repo-name", "not a name");
+    assert!(cx.has_text(words::NAME_RULE), "{:?}", cx.texts());
     cx.simulate_click("forge-new-repo-submit");
     cx.run_until_parked();
-    assert!(
-        cx.has_text("A repository name is letters, digits, dots, underscores or hyphens, not starting with a dot or ending in .git, alone or after the space ~<account>/ of an account the identity role holds."),
-        "{:?}",
-        cx.texts()
-    );
+    let nameless = "Give the repository a name.";
+    assert!(cx.has_text(nameless), "{:?}", cx.texts());
+    assert!(!cx.has_text(words::NAME_RULE), "in the place of the rule");
+    cx.simulate_input("forge-new-repo-name", "not a name");
+    cx.run_until_parked();
+    assert!(!cx.has_text(nameless), "{:?}", cx.texts());
+    let spaced = "No spaces. Use letters, digits, . - _";
+    assert!(cx.has_text(spaced), "as it is typed: {:?}", cx.texts());
+    cx.simulate_click("forge-new-repo-submit");
+    cx.run_until_parked();
+    assert!(cx.has_text(spaced), "{:?}", cx.texts());
     assert!(cx.host().requests::<SubmitForge>().is_empty());
     cx.simulate_input("forge-new-repo-name", "ledger");
     cx.simulate_click("forge-new-repo-submit");

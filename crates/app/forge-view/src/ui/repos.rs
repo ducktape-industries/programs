@@ -747,7 +747,7 @@ fn dialog(
 ) -> AnyElement {
     let typed = cx.listener(|forge, _: &wire::TextChange, _, cx| {
         if let Some(form) = forge.repo_form_mut() {
-            form.error.clear();
+            form.is_asked = false;
         }
         cx.notify();
     });
@@ -773,13 +773,23 @@ fn dialog(
         forge.cancel_repo(cx);
         window.focus(id("forge-new-repo"));
     });
+    let submit = cx.listener(|forge, _: &(), _, cx| forge.create_repo(cx));
     let caption = |text: &'static str| {
         div()
-            .text_size(design::text::SECONDARY)
+            .text_type(ladder.caption)
             .text_color(theme.muted)
             .child(text)
     };
-    let mut card = div()
+    let name = Input::new(id("forge-new-repo-name"), &form.name, "Name")
+        .placeholder(words::REPOSITORY_NAME)
+        .disabled(sending)
+        .on_change(typed)
+        .on_submit(submit);
+    let name = design::field(name, ladder, theme)
+        .label("Name")
+        .caption(words::NAME_RULE)
+        .when_some(form.problem(), design::Field::problem);
+    div()
         .id(id("forge-new-repo-card"))
         .flex()
         .flex_col()
@@ -803,31 +813,7 @@ fn dialog(
                 .flex_wrap()
                 .items_start()
                 .gap(design::space::XL)
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w(px(200.))
-                        .flex()
-                        .flex_col()
-                        .gap(design::space::XS)
-                        .child(caption("Name"))
-                        .child(
-                            design::field_box(
-                                Input::new(
-                                    id("forge-new-repo-name"),
-                                    &form.name,
-                                    words::REPOSITORY_NAME,
-                                ),
-                                &design::POINTER,
-                                theme,
-                            )
-                            .w_full()
-                            .placeholder(words::NAME_RULE)
-                            .disabled(sending)
-                            .on_change(typed)
-                            .on_submit(cx.listener(|forge, _: &(), _, cx| forge.create_repo(cx))),
-                        ),
-                )
+                .child(div().flex_1().min_w(px(200.)).child(name))
                 .child(
                     div()
                         .flex()
@@ -838,30 +824,21 @@ fn dialog(
                         .child(formats),
                 ),
         )
-        .child(caption(words::FORMAT_RULE));
-    if !form.error.is_empty() {
-        card = card.child(
+        .child(caption(words::FORMAT_RULE))
+        .child(
             div()
-                .id(id("forge-new-repo-error"))
-                .text_size(design::text::SECONDARY)
-                .text_color(theme.danger)
-                .child(form.error.clone()),
-        );
-    }
-    card.child(
-        div()
-            .flex()
-            .justify_end()
-            .gap(design::space::SM)
-            .child(
-                button(id("forge-new-repo-cancel"), "Cancel", ladder, theme, cancel)
-                    .kind(design::Kind::Quiet),
-            )
-            .child(
-                button(id("forge-new-repo-submit"), "Create", ladder, theme, create)
-                    .kind(design::Kind::Primary)
-                    .busy(sending),
-            ),
-    )
-    .into_any_element()
+                .flex()
+                .justify_end()
+                .gap(design::space::SM)
+                .child(
+                    button(id("forge-new-repo-cancel"), "Cancel", ladder, theme, cancel)
+                        .kind(design::Kind::Quiet),
+                )
+                .child(
+                    button(id("forge-new-repo-submit"), "Create", ladder, theme, create)
+                        .kind(design::Kind::Primary)
+                        .busy(sending),
+                ),
+        )
+        .into_any_element()
 }

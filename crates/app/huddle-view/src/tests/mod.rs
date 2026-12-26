@@ -242,7 +242,7 @@ fn it_opens_on_the_defaults_mirrored() {
     let (mut cx, ..) = opened();
     let (key, device, mirror, fit) = camera_piece(&cx).expect("a camera piece");
     assert_eq!((device, mirror, fit), (None, true, ImageObjectFit::Contain));
-    assert!(cx.has_text("Opening the camera"), "{:?}", cx.texts());
+    assert!(cx.has_text("Waiting for the camera"), "{:?}", cx.texts());
     cx.simulate_media_state(key, live("Front Camera"));
     let (_, input, output, monitor, commands) = mic_piece(&cx).expect("a microphone piece");
     assert_eq!((input, output, monitor), (None, None, false));

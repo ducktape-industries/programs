@@ -471,10 +471,6 @@ impl Members {
             self.find_more(cx);
         }
         self.lay();
-        let titled = cx.touch();
-        if let Some(member) = self.member() {
-            member.update(cx, |member, cx| member.titles(titled, cx));
-        }
     }
 
     fn read_lists(&mut self, cx: &mut Context<Self>) {

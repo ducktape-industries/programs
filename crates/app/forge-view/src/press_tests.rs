@@ -3,10 +3,12 @@ use super::phone_tests::{change, phone, refuse_writes, repository};
 use super::{answer, booted, change_screen, configure, opened, opened_as};
 use crate::api::Ask;
 use crate::state::ChangeTab;
+use crate::words;
 use forge::{ChangeState, CheckState, CommitStatus, Principal, Query, Reply};
 use view::host::Error;
 use view::methods::{ClipboardWrite, LinkPlace, Query as Asked};
 use view::testing::TestAppContext;
+use view::wire::Node;
 
 const NETWORK: &str = "duck://testnet-0a1b2c3d";
 const COMMIT: &str = "26607f522099476177a45a8058a93108fba5a84d";
@@ -248,18 +250,69 @@ fn a_branch_that_could_not_be_read_says_why_on_every_tab_and_is_read_again_by_a_
     for (mut cx, row) in to_the_repository() {
         answers_all_but(&cx, |query| matches!(query, Query::RefsNamed { .. }));
         press(&mut cx, row);
+        let says_why = |cx: &TestAppContext| cx.has_text("forge is behind");
         for tab in ["readme", "code", "commits"] {
             press(&mut cx, &format!("forge-tab-{tab}"));
-            assert!(
-                is_drawn(&cx, "forge-ref-refused"),
-                "{tab}: {:?}",
-                cx.texts()
-            );
+            assert!(says_why(&cx), "{tab}: {:?}", cx.texts());
         }
         answers_all_but(&cx, |_| false);
-        press(&mut cx, "forge-ref-retry");
-        assert!(!is_drawn(&cx, "forge-ref-refused"), "{:?}", cx.texts());
+        press(&mut cx, "forge-log-retry");
+        assert!(!says_why(&cx), "{:?}", cx.texts());
         assert!(is_drawn(&cx, "forge-log"), "{:?}", cx.texts());
+    }
+}
+
+fn answers_past(cx: &TestAppContext, held: fn(&Query) -> bool) {
+    cx.host()
+        .handle_or_hold::<Ask>(move |query| (!held(&query)).then(|| Ok(answer(&query, "default"))));
+    cx.host().answer_held::<Ask>();
+}
+
+#[test]
+fn a_repository_opens_under_one_notice_until_its_readme_is_read() {
+    let reads: [fn(&Query) -> bool; 3] = [
+        |query| {
+            matches!(
+                query,
+                Query::RefsNamed { .. } | Query::Tree { .. } | Query::Blob { .. }
+            )
+        },
+        |query| matches!(query, Query::Tree { .. } | Query::Blob { .. }),
+        |query| matches!(query, Query::Blob { .. }),
+    ];
+    for (mut cx, row) in to_the_repository() {
+        answers_past(&cx, reads[0]);
+        press(&mut cx, row);
+        for held in reads {
+            answers_past(&cx, held);
+            cx.run_until_parked();
+            assert!(is_drawn(&cx, "forge-readme-loading"), "{:?}", cx.texts());
+            let notices = cx.texts();
+            let notices = notices.iter().filter(|text| text.starts_with("Reading"));
+            assert_eq!(notices.collect::<Vec<_>>(), [words::READING_README]);
+        }
+        answers_past(&cx, |_| false);
+        cx.run_until_parked();
+        assert!(!is_drawn(&cx, "forge-readme-loading"), "{:?}", cx.texts());
+    }
+}
+
+fn said_in(node: &Node) -> Vec<&str> {
+    let within = node.children().iter().flat_map(said_in);
+    node.text().into_iter().chain(within).collect()
+}
+
+#[test]
+fn the_changes_tab_counts_from_the_list_until_the_repository_is_counted() {
+    for (mut cx, row) in to_the_repository() {
+        let Reply::RepoCards { page, .. } = answer(&crate::sync::repos_query(), "default") else {
+            panic!("a page of cards");
+        };
+        let listed = page.items[0].open_changes.to_string();
+        answers_past(&cx, |query| matches!(query, Query::RepoCard { .. }));
+        press(&mut cx, row);
+        let said = said_in(cx.node("forge-tab-changes"));
+        assert_eq!(said, ["Changes", listed.as_str()]);
     }
 }
 

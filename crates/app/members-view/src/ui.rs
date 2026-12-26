@@ -876,7 +876,7 @@ fn activity(
             .map(|(index, signed)| {
                 let place = design::grouped(signed.height);
                 let label = ::activity_contract::view::label(
-                    &signed.target,
+                    &signed.title,
                     signed.applied,
                     &place,
                     signed.position,
@@ -888,11 +888,11 @@ fn activity(
                     ladder,
                     theme,
                 );
-                let target = design::one_line(design::room(div(), WORDS), ladder)
-                    .child(abi::shown_name(&signed.target).to_owned());
+                let title = design::one_line(design::room(div(), WORDS), ladder)
+                    .child(signed.title.clone());
                 row.flex_wrap()
                     .child(mark)
-                    .child(target)
+                    .child(title)
                     .child(
                         design::link(
                             format!("members-tx-{index}"),

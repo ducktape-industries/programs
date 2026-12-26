@@ -131,7 +131,7 @@ impl Forge {
         };
         let name = form.name.text().trim().to_owned();
         if !valid_repo_name(&name) {
-            form.error = forge_contract::REPO_NAME_RULE.to_owned();
+            form.is_asked = true;
             cx.notify();
             return;
         }

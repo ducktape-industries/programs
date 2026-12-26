@@ -22,7 +22,7 @@ use crate::id;
 use crate::markdown;
 use crate::select::{ChangeEvent, Standings};
 use crate::state::{ChangeTab, Scope, Sheet, change_key, verdict_label};
-use crate::ui::components::{check_mark, line_comment, uncompared};
+use crate::ui::components::{Count, check_mark, line_comment, uncompared};
 use crate::ui::dock::head;
 use crate::ui::{counts, segments};
 use crate::words::{self, path_text};
@@ -224,7 +224,7 @@ fn strip(forge: &Forge, cx: &mut Context<Forge>, ladder: &Ladder, theme: &Theme)
             parts::strip_tab(
                 id(format!("forge-change-tab-{}", tab.slug())),
                 tab.label(),
-                tab.count(forge),
+                tab.count(forge).map(Count::Is),
                 tab == open,
                 ladder,
                 theme,

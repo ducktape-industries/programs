@@ -114,10 +114,6 @@ pub(crate) fn device(index: usize) -> String {
     format!("Device {}", index + 1)
 }
 
-pub(crate) fn sized(program: &str, size: u64) -> String {
-    format!("{program} · {}", design::plural(size, "byte", "bytes"))
-}
-
 pub(crate) fn added(at: u64) -> String {
     format!("added {}", design::day(at))
 }

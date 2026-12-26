@@ -663,6 +663,29 @@ fn menu_item(
     whole_name(item, label, &theme)
 }
 
+/// What a tab holds, beside its label. One not read yet keeps the room of a digit, so the tabs
+/// after it stand where they will.
+#[derive(Clone, Copy)]
+pub(crate) enum Count {
+    Is(u64),
+    Unread,
+}
+
+impl From<Option<u64>> for Count {
+    fn from(read: Option<u64>) -> Self {
+        read.map_or(Self::Unread, Self::Is)
+    }
+}
+
+impl Count {
+    pub(crate) fn drawn(self) -> Div {
+        match self {
+            Self::Is(count) => div().child(count.to_string()),
+            Self::Unread => div().invisible().child("0"),
+        }
+    }
+}
+
 #[allow(
     clippy::too_many_arguments,
     reason = "the ladder rides beside the theme into every sized helper; the phone rework of this view reshapes the row"
@@ -670,7 +693,7 @@ fn menu_item(
 pub(crate) fn tab(
     element_id: ElementId,
     label: &str,
-    count: Option<u64>,
+    count: Option<Count>,
     selected: bool,
     active: bool,
     theme: &Theme,
@@ -685,10 +708,9 @@ pub(crate) fn tab(
         .font_weight(view::FontWeight::NORMAL)
         .when(active && !selected, |tab| tab.bg(theme.surface_raised))
         .children(count.map(|count| {
-            div()
+            (count.drawn())
                 .text_size(design::text::CAPTION)
                 .text_color(theme.muted)
-                .child(count.to_string())
         }))
 }
 

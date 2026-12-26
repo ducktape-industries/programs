@@ -195,6 +195,24 @@ fn a_repository_names_a_space_by_an_account_number() {
 }
 
 #[test]
+fn a_name_that_is_none_says_what_is_wrong_with_it_first() {
+    for (name, fault) in [
+        ("", NameFault::Empty),
+        ("~21/", NameFault::Empty),
+        ("team/app", NameFault::Space),
+        ("my garden", NameFault::Character(' ')),
+        ("my garden.git", NameFault::Character(' ')),
+        ("정원", NameFault::Character('정')),
+        ("~21", NameFault::Character('~')),
+        (".github", NameFault::LeadingDot),
+        ("garden.git", NameFault::EndsInGit),
+    ] {
+        assert_eq!(repo_name_fault(name), Some(fault), "{name}");
+    }
+    assert_eq!(repo_name_fault("garden.github"), None);
+}
+
+#[test]
 fn every_key_forge_names_reads_back_as_what_it_names() {
     for repo in ["app", "~21/app", "~21/settings", "~21/changes"] {
         assert_eq!(key_of(&repo_key(repo)), Some(AccessKey::Repo(repo.into())));

@@ -663,7 +663,7 @@ fn a_camera_opening_says_the_phone_is_asking() {
     has_all(
         &cx,
         &[
-            "Opening the camera",
+            "Waiting for the camera",
             "Allow the camera when your phone asks.",
         ],
     );

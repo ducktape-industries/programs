@@ -178,10 +178,18 @@ fn new_repository_opens_a_sheet_that_refuses_a_bad_name_then_creates() {
         "the sheet's head is drawn over its form"
     );
     assert!(cx.back_handler().is_some(), "Back closes the sheet");
-    cx.simulate_input("forge-new-repo-name", "bad name");
     press(&mut cx, "forge-new-repo-create");
-    let refusal = "A repository name is letters, digits, dots, underscores or hyphens, not starting with a dot or ending in .git, alone or after the space ~<account>/ of an account the identity role holds.";
-    assert!(cx.has_text(refusal));
+    assert!(cx.has_text("Give the repository a name."));
+    cx.simulate_input("forge-new-repo-name", "garden.git");
+    cx.run_until_parked();
+    assert!(
+        cx.has_text(crate::words::NAME_RULE),
+        "it may go on as garden.github"
+    );
+    cx.simulate_input("forge-new-repo-name", "bad name");
+    cx.run_until_parked();
+    let refusal = "No spaces. Use letters, digits, . - _";
+    assert!(cx.has_text(refusal), "{:?}", cx.texts());
     let view::wire::Node::Field { options, .. } = cx.node("forge-new-repo-name") else {
         panic!("the name is a field");
     };

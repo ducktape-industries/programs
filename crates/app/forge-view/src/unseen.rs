@@ -74,9 +74,8 @@ impl Forge {
         }
         let review = self.review().and_then(|review| review.refused);
         let review = review.map(|refused| words::review_refusal(refused).to_owned());
-        let repo = self.repo_form().map(|form| form.error.clone());
         let change = self.change_form().map(|form| form.error.clone());
-        let said = [review, repo, change].into_iter().flatten();
+        let said = [review, change].into_iter().flatten();
         said.into_iter().find(|said| !said.is_empty())
     }
 

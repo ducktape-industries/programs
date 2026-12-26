@@ -30,7 +30,7 @@ use crate::select::Writer;
 use crate::state::{Dock, Menu, Progress, RepoTab, Scope, is_narrow};
 use crate::words;
 use crate::{Forge, Stage};
-use components::{badge, button, copied, heading, id, quiet, waiting, writers_refused};
+use components::{Count, badge, button, copied, heading, id, quiet, waiting, writers_refused};
 use forge_contract::Reply;
 use view::design::Ladder;
 
@@ -231,9 +231,7 @@ fn repo(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladder) 
         .items_center()
         .gap(design::space::XL);
     for (index, tab) in RepoTab::ALL.into_iter().enumerate() {
-        let count = (tab == RepoTab::Changes)
-            .then(|| forge.open_changes())
-            .flatten();
+        let count = (tab == RepoTab::Changes).then(|| Count::from(forge.open_changes()));
         list = list.child(items.placed(
             index,
             components::tab(

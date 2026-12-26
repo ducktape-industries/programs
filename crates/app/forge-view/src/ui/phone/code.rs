@@ -82,6 +82,8 @@ pub(super) fn missing(
     .into_any_element()
 }
 
+const READING: (&str, &str) = ("forge-landing", words::READING_TREE);
+
 pub(super) fn landing(
     forge: &Forge,
     nav: Nav,
@@ -95,16 +97,8 @@ pub(super) fn landing(
     };
     let dir = forge.nav().folder.clone().unwrap_or_default();
     let reading = match forge.tree_query(dir) {
-        Some(tree) => parts::stage(
-            forge,
-            &tree,
-            "forge-landing",
-            words::READING_TREE,
-            cx,
-            (ladder, theme),
-        )
-        .err(),
-        None => super::tabs::unresolved(forge, cx, ladder, theme),
+        Some(tree) => parts::stage(forge, &tree, READING.0, READING.1, cx, (ladder, theme)).err(),
+        None => super::tabs::unresolved(forge, READING, cx, ladder, theme),
     };
     file_page(
         "forge-page-landing",
