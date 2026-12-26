@@ -224,7 +224,7 @@ pub enum Op {
         body: BlobId,
         wakes: Vec<Retired>,
     },
-    #[tool_op(ends = at_once, description = "Give this network its push sender, so notices reach phones and browsers: the validators' vote or the holder of this program's name sets the route. key is the node key of the node this program is placed on, which signs every batch. relay is the app publisher's relay: at where it is reached (its https URL, asked through egress's http, or the name of an egress service on this network whose base is that URL), key the key devices seal their provider tokens to, web the key a browser subscribes with (null where it reaches no browser). link is the crosspond link to the network that keeps the sending keys this relay trusts, or null where this network keeps them itself; a network that already sends through a relay answers its relay in Routed, so read it from the network you link to; an at that is a name there is that network's own, and its URL is the base its egress answers in Endpoint. Null clears the route and stops push here. Returns the status of any revocation and the crosspond sequence of a new grant, not delivery receipts.", returns = Update, example = set_route_example)]
+    #[tool_op(ends = at_once, description = "Give this network its push sender, so notices reach phones and browsers: the validators' vote or the holder of this program's name sets the route. key is the node key of the node this program is placed on, which signs every batch and reads what each notice says to write its letter, all but a message said sealed, so name a node that may read them. relay is the app publisher's relay: at where it is reached (its https URL, asked through egress's http, or the name of an egress service on this network whose base is that URL), key the key devices seal their provider tokens to, web the key a browser subscribes with (null where it reaches no browser). link is the crosspond link to the network that keeps the sending keys this relay trusts, or null where this network keeps them itself; a network that already sends through a relay answers its relay in Routed, so read it from the network you link to; an at that is a name there is that network's own, and its URL is the base its egress answers in Endpoint. Null clears the route and stops push here. Returns the status of any revocation and the crosspond sequence of a new grant, not delivery receipts.", returns = Update, example = set_route_example)]
     SetRoute { route: Option<Routed> },
     #[tool_op(ends = at_once, description = "A device key signs its own fresh enrollment, sealed to this network's sender: how to wake it, and the key its letters are sealed to. The seal replaces its previous one.", example = enroll_example)]
     Enroll {
@@ -312,6 +312,9 @@ pub enum Query {
     #[ask(Reply::SeenTo(Option<Key>))]
     #[tool_query(description = "The key one device of an account seals a Seen to, this network's sending key, while another of the account's devices is registered with it. Null where none is, and then nobody is to be told what was seen on this one.", example = seen_to_example)]
     SeenTo { account: u64, key: Vec<u8> },
+    #[ask(Reply::Says(Option<Open<Says>>))]
+    #[tool_query(description = "What the notice of one change at the notifications role says: the notice, its words and what it is made of as that role's Told answers them, and the name, picture and kind of the account that said it. The sender puts it in the letter that wakes a phone, so the phone shows it with no network asked. Null for a notice taken back and for one its program has nothing left to say of. Answered only to the route's sending key: anyone else reads a notice of theirs with Told.", example = says_example)]
+    Says { change: u64 },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -324,6 +327,7 @@ pub enum Reply {
     Registered(Option<Open<Registration>>),
     Cards(PageResponse<Open<Card>>),
     SeenTo(Option<Key>),
+    Says(Option<Open<Says>>),
 }
 
 fn set_example() -> Op {
@@ -530,6 +534,10 @@ fn seen_to_example() -> Query {
         account: 15,
         key: vec![1; 32],
     }
+}
+
+fn says_example() -> Query {
+    Query::Says { change: 42 }
 }
 
 fn devices_example() -> Query {

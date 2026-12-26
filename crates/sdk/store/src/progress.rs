@@ -126,7 +126,7 @@ pub fn share(at: u32, stages: usize) -> f32 {
     }
 }
 
-fn cut(text: &mut String, excess: usize) {
+pub fn cut(text: &mut String, excess: usize) {
     if excess == 0 {
         return;
     }

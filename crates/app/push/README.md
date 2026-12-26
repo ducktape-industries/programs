@@ -17,7 +17,9 @@ their `T`, so a deploy that would change what an installed phone reads is refuse
 `SetRoute { route }`, by the validators' vote or the holder of this program's name. A network that has
 no route shows its notices only while the app is open, and `Routed` answers null.
 
-- `key`: the node key of the node this program is placed on, whose placement signs every batch.
+- `key`: the node key of the node this program is placed on, whose placement signs every batch. It reads
+  what each notice says to write its letter, all but a message said sealed: on a network that keeps its
+  reads to some readers, name a node that is one of them.
 - `relay`: where the relay is reached (`at`), the key a device seals its provider token to (`key`) and
   the key a browser subscribes with (`web`, null where the relay reaches no browser). The keys are the
   app publisher's, and a network that already sends through that relay answers them in its own `Routed`.
@@ -84,7 +86,8 @@ its enrollment no longer stands. `Registration` answers the same bare, to an app
 every device's of one address; `stands` is false in either once the route's sender or the key's
 membership moved, and the device raises that card again. `SeenTo` is the key one device of an account
 seals a `Seen` to, and null while no other device of the account is registered with the route's sender.
-All are public, and what a device sealed is answered as ciphertext.
+These are public, and what a device sealed is answered as ciphertext. `Says { change }` answers the route's
+sending key alone: what a notice says, for the letter of it.
 
 ## What a device enrolls, and what it is told
 
@@ -95,17 +98,30 @@ another network. A card's `Enrollment` holds the same of the card: the address i
 its words are sealed to, the token that moves that one card, and how many bytes of words its device has
 room for.
 
-Each wake carries one `Letter`, sealed to the device. `Told { holder, change, what }` says of which of
+Each wake carries one `Letter`, sealed to the device. `Told { holder, change, what, says, pad }` says of which of
 the device's networks and accounts it is, the number of the notice's change at the notifications role,
 and what to do:
 
-- `Notice`: show it. The device reads its words from its own network (the notifications role's
-  `Told`), so the words are the programs' and change with them, never with the app. A device that opens a
-  letter asks nothing older, so a network Sets the program in that role before this one.
+- `Notice`: show it, as `says` has it. A phone woken for a notice has seconds to show it and may have no way
+  to its network just then, so what the notice says comes with it.
 - `Ring { by }`: someone is waiting now. `by` names the caller, because a phone must name one before it
   can ask anything.
 - `Over { added }`: the notice or ring that change `added` told is over, or its person saw it on another
   device. Take it down.
+
+`Says` is what the notifications role's `Told` answered push of the notice as the sender wrote the letter: the
+notice, its words and what it is made of, so the words are the programs' and change with them, never with the
+app. Beside them stands who said it: the name, the blob of the face and whether it is an agent. The chain keeps
+the letter as ciphertext. A notice taken back later is told so by its own `Over`. Every letter takes
+`cards::ROOM` bytes, so that a push holds it and its size tells the relay and the provider nothing of what it
+says: `pad` fills up a shorter one, and a longer message is cut, body and text, and ends in `…`. `says` is
+none, and the device reads the notice from its own network (`Told` there), where
+
+- the program at the notifications role answers push nothing, as one built before it let push read, or one
+  that has nothing left to say of the notice;
+- it does not fit once its text is cut, or holds a message said sealed that does not fit whole, since what is
+  sealed cannot be cut;
+- the sender was built before letters said it.
 
 `Letter::open` answers none where the letter is another key's, and `Unread` where it is this device's
 but in a shape it does not know, so a phone says that something came from that network rather than
@@ -120,7 +136,8 @@ letter or of `what` reads as `Unread` on such a phone.
 
 The relay learns the class alone, in the clear: `alert`, `ring`, `ring over`, `withdraw` or `card`. It
 picks the provider request from it. A card's class also says when the move was made, the number of the
-stage under way and whether it is the card's last, because the phone's system reads those itself.
+stage under way and whether it is the card's last, because the phone's system reads those itself. A card's
+words are not filled up as a letter is, so their size tells how long they are.
 
 ## Cards
 

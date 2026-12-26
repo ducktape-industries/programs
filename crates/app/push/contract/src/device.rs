@@ -2,12 +2,14 @@
 //! the device or to move a card it shows, the letter each wake carries it, and the envelope a
 //! provider hands that letter over in. A phone installed today reads and writes these for as long as it is installed, so each is
 //! sealed as an `Open`: what one end adds, the other passes over.
-use abi::AccountNumber;
-use abi::open::Open;
+use abi::open::{Later, Open};
+use abi::{AccountNumber, BlobId, ProgramId};
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD as URL};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use store::progress::Progress;
+use notifications_contract::{Notice, Said, Told as Answered, Words};
+use store::progress::{Progress, cut};
 
+use crate::cards::ROOM;
 use crate::{Key, Token};
 
 /// The field of a provider's payload that carries a letter to the device.
@@ -139,11 +141,32 @@ pub struct Told {
     /// The number of the notice's change in the record of the notifications role.
     pub change: u64,
     pub what: What,
+    /// What a notice says, none where the device is to read that from its network.
+    pub says: Later<Option<Open<Says>>>,
+    /// Zeros, as many as bring every letter to `ROOM` bytes.
+    pad: Later<Vec<u8>>,
+}
+
+/// What a notice says as its network had it when the letter was written: the answer the notifications
+/// role's program gives of it, and whom that names as having said it.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Says {
+    pub notice: Open<Notice>,
+    pub words: Open<Words>,
+    pub said: Option<(ProgramId, Open<Said>)>,
+    pub by: Option<SaidBy>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct SaidBy {
+    pub name: String,
+    pub face: Option<BlobId>,
+    pub agent: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub enum What {
-    /// A notice to show, whose words the device reads from its network.
+    /// A notice to show.
     Notice,
     /// A ring, and who rings where an account does: a phone names its caller before it can ask.
     Ring { by: Option<String> },
@@ -157,15 +180,110 @@ pub enum Opened {
     Told {
         change: u64,
         what: What,
+        says: Option<Open<Says>>,
     },
     /// Sealed to this device, and in a shape it does not know or for what it held before.
     Unread,
 }
 
+impl Says {
+    /// None where the notice stands no more, or its program has nothing left to say of it.
+    pub fn of(told: Answered) -> Option<Self> {
+        let words = told.words.filter(|_| told.stands)?;
+        Some(Self {
+            notice: told.notice,
+            words,
+            said: told.said.0,
+            by: None,
+        })
+    }
+
+    fn size(&self) -> usize {
+        abi::encode(&Open::of(self)).len()
+    }
+
+    /// None where it takes more than `room` with its text cut, or holds what is sealed, which is not cut.
+    fn within(self, room: usize) -> Option<Self> {
+        if self.size() <= room {
+            return Some(self);
+        }
+        let mut words = self.words.read()?;
+        let mut said = match &self.said {
+            Some((program, said)) => Some((program.clone(), said.read()?)),
+            None => None,
+        };
+        let is_sealed = (said.as_ref()).is_some_and(|(_, said)| said.sealed.0.is_some());
+        if is_sealed {
+            return None;
+        }
+        let mut body = std::mem::take(&mut words.body);
+        let mut text = match &mut said {
+            Some((_, said)) => std::mem::take(&mut said.text),
+            None => String::new(),
+        };
+        let holding = |words: &Words, said: &Option<(ProgramId, Said)>| Self {
+            words: Open::of(words),
+            said: (said.as_ref()).map(|(program, said)| (program.clone(), Open::of(said))),
+            ..self.clone()
+        };
+        let left = room.checked_sub(holding(&words, &said).size())?;
+        let excess = body.len().saturating_sub(left / 2);
+        cut(&mut body, excess);
+        let excess = text.len().saturating_sub(left - body.len());
+        cut(&mut text, excess);
+        words.body = body;
+        if let Some((_, said)) = &mut said {
+            said.text = text;
+        }
+        Some(holding(&words, &said))
+    }
+}
+
+impl Told {
+    /// One that leaves what its notice says to the device's network.
+    pub fn new(holder: Holder, change: u64, what: What) -> Self {
+        Self {
+            holder,
+            change,
+            what,
+            says: Later(None),
+            pad: Later(Vec::new()),
+        }
+    }
+
+    fn bare(&self) -> Self {
+        Self {
+            pad: Later(Vec::new()),
+            ..self.clone()
+        }
+    }
+
+    fn room_left(&self) -> usize {
+        let bare = Open::of(&Letter::Told(self.bare()));
+        ROOM.saturating_sub(abi::encode(&bare).len())
+    }
+
+    /// With what its notice says, a long text cut to what one push holds, and without it where that
+    /// is not enough.
+    pub fn saying(self, says: Says) -> Self {
+        let says = says.within(self.room_left()).map(Open::from);
+        Self {
+            says: Later(says),
+            ..self
+        }
+    }
+}
+
 impl Letter {
-    /// What is sealed to the device.
+    /// What is sealed to the device: as long as any other letter, so that whoever carries it learns
+    /// nothing of what it says from its size.
     pub fn written(&self) -> Vec<u8> {
-        abi::encode(&Open::of(self))
+        let Letter::Told(told) = self;
+        let filled = Told {
+            pad: Later(vec![0; told.room_left()]),
+            ..told.bare()
+        };
+        abi::encode(&Open::of(&Letter::Told(filled)))
     }
 
     /// None where the letter is sealed to another key.
@@ -176,6 +294,7 @@ impl Letter {
             Some(Letter::Told(told)) if told.holder == *holder => Opened::Told {
                 change: told.change,
                 what: told.what,
+                says: told.says.0,
             },
             _ => Opened::Unread,
         })

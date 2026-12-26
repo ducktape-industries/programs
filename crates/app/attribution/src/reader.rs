@@ -1,10 +1,10 @@
 //! Whom a query about relations is answered: the chain reads all; any other reader reads what
 //! concerns the account identity says the query is read for, and a program asking for itself also
-//! reads what its own objects tell.
+//! reads what its own objects tell, and at the push role each notice it carries.
 use ::program::{Error, Origin, ProgramId, QueryCtx, unauthorized};
 use identity_contract::{Reading, ReadingAccount as _};
 
-use crate::{AccountNumber, Change};
+use crate::{AccountNumber, CARRIER, Change};
 
 pub(crate) struct Reader {
     reading: Reading,
@@ -48,6 +48,18 @@ impl Reader {
         match self.is(change.recipient) {
             true => Ok(true),
             false => self.holds(ctx, &change.source.program),
+        }
+    }
+
+    pub(crate) fn reads_notice(&self, ctx: &QueryCtx, change: &Change) -> Result<(), Error> {
+        let env = ctx.env();
+        let carries_it = match (&self.program, env.role(CARRIER)) {
+            (Some(asking), Ok(carrier)) => asking == carrier,
+            _ => false,
+        };
+        match carries_it {
+            true => Ok(()),
+            false => self.reads_change(ctx, change),
         }
     }
 

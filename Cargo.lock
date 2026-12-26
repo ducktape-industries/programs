@@ -8270,6 +8270,7 @@ dependencies = [
  "borsh",
  "delivery",
  "ed25519-dalek",
+ "notifications-contract",
  "program",
  "store",
  "subscriptions-contract",

@@ -14,7 +14,7 @@ use abi::role::halo::{
 use abi::{Blob, BlobId};
 use blob::contract::{Op as Blobs, Released};
 use borsh::io::{Read, Write};
-use notifications_contract::{Change, Kind, Object, Reason, Source, Strength};
+use notifications_contract::{Change, Kind, Notice, Object, Reason, Source, Strength, Words};
 use program::{Awaiting, Cause, ExecCtx, MockChain, MockHost, Origin, Program, QueryCtx};
 use push_contract::cards::{Card, Shown};
 use push_contract::{Class, Enrolled, Header, Holder, Path, Reads, RelayAt, Sealed};
@@ -44,6 +44,9 @@ struct Node {
     released: Vec<u64>,
     followed: Vec<(u32, ProgramId)>,
     sent: Vec<(Vec<u8>, u64, What)>,
+    /// What push answers a notice says; none where it refuses. Beside it, what each letter said.
+    says: Option<Option<Says>>,
+    said: Vec<Option<Says>>,
     /// The batches the relay took, by number, and every write and batch as the sender made them.
     numbers: Vec<u64>,
     made: Vec<String>,
@@ -151,6 +154,7 @@ impl Node {
                         height: 1,
                     })
                 }
+                Query::Says { .. } => Reply::Says(self.says.clone().flatten().map(Open::from)),
                 other => panic!("the sender asked push {other:?}"),
             }),
             cards::OF => cards::answered(self.progress.clone().unwrap()),
@@ -216,6 +220,8 @@ impl Node {
             }
             let Letter::Told(letter) = told::<Open<Letter>>(&wake.letter).read().unwrap();
             self.sent.push((retired.key, letter.change, letter.what));
+            self.said
+                .push(letter.says.0.map(|says| says.read().unwrap()));
         }
         Vec::new()
     }
@@ -268,9 +274,14 @@ impl Program for Call {
             },
             _ => call.to_owned(),
         };
-        let asks_a_silent_program = call == QUERY
-            && told::<QueryAsk>(&asked).program == cards::OF
-            && ON.with_borrow(|node| node.progress.is_none());
+        let asks_a_silent_program = call == QUERY && {
+            let QueryAsk { program, query } = told(&asked);
+            ON.with_borrow(|node| match program.as_str() {
+                cards::OF => node.progress.is_none(),
+                crate::PROGRAM => matches!(told(&query), Query::Says { .. }) && node.says.is_none(),
+                _ => false,
+            })
+        };
         if asks_a_silent_program {
             return Err(wrong_state("it answers nobody"));
         }
@@ -526,6 +537,45 @@ fn an_alert_leaves_behind_the_one_write_that_holds_it() {
     made();
     hears(&chain, changed(FOLLOWED, Vec::new())).unwrap();
     assert_eq!(made(), [PLACE, "batch 1", "handed.15", PLACE]);
+}
+
+fn says() -> Says {
+    let change = ON.with_borrow(|node| told(&node.rows[RECORD][&CHANGES.key(&1u64)]));
+    Says {
+        notice: Open::from(Notice {
+            change,
+            strength: Strength::Alert,
+        }),
+        words: Open::from(Words {
+            title: "#design".into(),
+            body: "ada: is this ready?".into(),
+            link: None,
+            filed: None,
+            leave: None,
+            waits: false,
+        }),
+        said: None,
+        by: None,
+    }
+}
+
+#[test]
+fn an_alert_carries_what_its_notice_says_and_goes_without_where_push_is_not_told() {
+    let chain = started();
+    hears(&chain, changed(ENROLLED, enrolls(phone(1, 1)))).unwrap();
+    alerts(RECORD, 1, None);
+    let says = says();
+    ON.with_borrow_mut(|node| node.says = Some(Some(says.clone())));
+    hears(&chain, changed(FOLLOWED, Vec::new())).unwrap();
+    for (seq, answered) in [(2, Some(None)), (3, None)] {
+        ON.with_borrow_mut(|node| node.says = answered);
+        alerts(RECORD, seq, None);
+        hears(&chain, changed(FOLLOWED, Vec::new())).unwrap();
+    }
+    let notice = |change| (1, change, What::Notice);
+    assert_eq!(sent(), [notice(1), notice(2), notice(3)]);
+    let said = ON.with_borrow(|node| node.said.clone());
+    assert_eq!(said, [Some(says), None, None]);
 }
 
 #[test]

@@ -15,8 +15,8 @@ use notifications_contract::{Actor, ROLE, Strength};
 use program::{Ctx, Error, ProgramId, Range, all, wrong_state};
 use programs_contract::tables::ROLES;
 use push_contract::{
-    Authority, Enrolled, Enrollment, Letter, PURPOSE, Routed, Saw, SeenAt, Signed, Told, Waiting,
-    Wake, What,
+    Authority, Enrolled, Enrollment, Letter, PURPOSE, Routed, Saw, Says, SeenAt, Signed, Told,
+    Waiting, Wake, What,
 };
 use store::PageRequest;
 
@@ -322,6 +322,26 @@ async fn what(ctx: &Ctx, due: &Due) -> Result<What, Error> {
     })
 }
 
+/// None too where the program at the notifications role does not answer push: the device asks it then.
+async fn says(ctx: &Ctx, change: u64) -> Option<Says> {
+    match query(ctx, Query::Says { change }).await {
+        Ok(Reply::Says(says)) => says?.read(),
+        _ => None,
+    }
+}
+
+async fn told(ctx: &Ctx, enrolled: &Enrolled, change: u64, due: &Due) -> Result<Told, Error> {
+    let told = Told::new(enrolled.holder.clone(), change, what(ctx, due).await?);
+    let says = match due {
+        Due::Notice => says(ctx, change).await,
+        Due::Ring { .. } | Due::Over { .. } => None,
+    };
+    Ok(match says {
+        Some(says) => told.saying(says),
+        None => told,
+    })
+}
+
 async fn wakes(
     ctx: &Ctx,
     account: u64,
@@ -332,11 +352,7 @@ async fn wakes(
 ) -> Result<Vec<Sent>, Error> {
     let origin = device.retired(ctx, account);
     let sealing = due.iter().map(|(change, due)| async move {
-        let letter = Letter::Told(Told {
-            holder: enrolled.holder.clone(),
-            change: *change,
-            what: what(ctx, due).await?,
-        });
+        let letter = Letter::Told(told(ctx, enrolled, *change, due).await?);
         let ask = SecretAsk::Seal {
             to: enrolled.letters.key.to_vec(),
             plain: letter.written(),

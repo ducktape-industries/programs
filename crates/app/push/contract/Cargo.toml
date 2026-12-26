@@ -9,6 +9,7 @@ abi = { workspace = true }
 base64 = { workspace = true }
 borsh = { workspace = true }
 delivery = { workspace = true }
+notifications-contract = { path = "../../attribution/contract" }
 program = { path = "../../../sdk/program" }
 store = { path = "../../../sdk/store" }
 subscriptions-contract = { path = "../../subscriptions/contract" }

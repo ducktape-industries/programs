@@ -169,7 +169,8 @@ gives two: the work the account asked agents for, and what waits on the account 
   - by recipient, `Notices`, `LiveNotices`, `Standing`, `Received`, `Reads`, `ChangesTo`, `LiveTo`,
     `ChangesToAfter` and `Panels` refuse anyone else;
   - `Notice`, `Told`, `Worded` and `Change` answer the recipient and the program whose object it is about,
-    and refuse anyone else;
+    and refuse anyone else, but that the first three answer the program at the `push` role too: it puts what a
+    notice says in the letter that wakes the recipient's phone;
   - `Changes` and `ChangesOf` leave out every row the reader may not read;
   - `Relations` answers the object's program whole, and anyone else their own relations alone.
 - `Head` and `Registered` are answered to anyone: neither names a recipient.

@@ -616,7 +616,7 @@ pub(crate) fn notice(ctx: &QueryCtx, seq: u64) -> Result<Option<Notice>, Error> 
     let Some(strength) = NOTICES.get(ctx, &(change.recipient, seq))? else {
         return Ok(None);
     };
-    Reader::asking(ctx)?.reads_change(ctx, &change)?;
+    Reader::asking(ctx)?.reads_notice(ctx, &change)?;
     Ok(Some(Notice { change, strength }))
 }
 

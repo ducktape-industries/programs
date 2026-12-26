@@ -237,16 +237,13 @@ fn what_an_older_sender_kept_is_read_once_and_leaves_a_place_it_still_reads() {
 
 /// A place as a sender kept it whose batch's body lay in a bundle of the node's.
 fn stood_with_a_batch<M>(mark: M) -> Stood<M> {
-    let told = Told {
-        holder: Holder {
-            network: b"net".to_vec(),
-            account: ADA,
-            key: vec![PHONE],
-            generation: 0,
-        },
-        change: 1,
-        what: What::Notice,
+    let holder = Holder {
+        network: b"net".to_vec(),
+        account: ADA,
+        key: vec![PHONE],
+        generation: 0,
     };
+    let told = Told::new(holder, 1, What::Notice);
     let wake = Wake {
         token: vec![PHONE],
         class: Class::Alert,

@@ -1,4 +1,10 @@
 //! Each shape read back by the end it is for, and by nobody else.
+use abi::open::Later;
+use notifications_contract::{
+    Actor, Cause, Change, Kind, Notice, Object, Reason, Said, Sealed as Sealing, Source, Strength,
+    Told as Answered, Words,
+};
+
 use super::*;
 
 #[test]
@@ -153,15 +159,15 @@ fn a_letter_reads_only_on_the_device_it_is_sealed_to_and_says_when_it_does_not_r
         by: Some("ada".into()),
     };
     for what in [What::Notice, rung, What::Over { added: 41 }] {
-        let letter = Letter::Told(Told {
-            holder: holder(),
-            change: 43,
-            what: what.clone(),
-        });
+        let letter = Letter::Told(Told::new(holder(), 43, what.clone()));
         let sealed = sealed_to(&phone(19), &letter.written());
         assert_eq!(
             Letter::open(phone(19), &sealed, &holder()),
-            Some(Opened::Told { change: 43, what })
+            Some(Opened::Told {
+                change: 43,
+                what,
+                says: None
+            })
         );
         assert_eq!(Letter::open(phone(29), &sealed, &holder()), None);
         let before = Holder {
@@ -178,6 +184,168 @@ fn a_letter_reads_only_on_the_device_it_is_sealed_to_and_says_when_it_does_not_r
         Letter::open(phone(19), &later, &holder()),
         Some(Opened::Unread)
     );
+}
+
+fn notice() -> Told {
+    Told::new(holder(), 43, What::Notice)
+}
+
+fn says(text: &str, sealed: Option<Sealing>) -> Says {
+    let change = Change {
+        seq: 43,
+        source: Source {
+            program: "org/talk".into(),
+            object: Object::new("message", "design-7").unwrap(),
+        },
+        revision: 1,
+        recipient: 18,
+        reason: Reason::Mention,
+        kind: Kind::Added,
+        detail: Vec::new(),
+        actor: Actor::Account(5),
+        cause: Cause::Direct,
+        height: 6,
+    };
+    let said = Said {
+        by: Some(5),
+        room: Some("#design".into()),
+        text: text.into(),
+        picture: None,
+        answer: Some(vec![7]),
+        sealed: Later(sealed),
+    };
+    let words = Words {
+        title: "#design".into(),
+        body: format!("ada: {text}"),
+        link: Some("@org/talk/design/7".into()),
+        filed: None,
+        leave: None,
+        waits: false,
+    };
+    Says {
+        notice: Open::from(Notice {
+            change,
+            strength: Strength::Alert,
+        }),
+        words: Open::from(words),
+        said: Some(("org/talk".into(), Open::from(said))),
+        by: Some(SaidBy {
+            name: "ada".into(),
+            face: Some(BlobId::Sha256([4; 32])),
+            agent: false,
+        }),
+    }
+}
+
+fn read(letter: &[u8]) -> Option<Says> {
+    let Letter::Told(told) = abi::decode::<Open<Letter>>(letter).unwrap().read().unwrap();
+    told.says.0.map(|says| says.read().unwrap())
+}
+
+#[test]
+fn a_letter_says_a_long_message_as_far_as_a_push_holds_it() {
+    let short = says("is this ready?", None);
+    let written = Letter::Told(notice().saying(short.clone())).written();
+    assert_eq!(read(&written), Some(short));
+
+    let long = "가나다 ".repeat(cards::ROOM);
+    let written = Letter::Told(notice().saying(says(&long, None))).written();
+    let cut = read(&written).unwrap();
+    let body = cut.words.read().unwrap().body;
+    let text = cut.said.unwrap().1.read().unwrap().text;
+    let whole = says(&long, None).words.read().unwrap().body;
+    for (kept, whole) in [(body, whole), (text, long)] {
+        let kept = kept.strip_suffix('…').unwrap();
+        assert!(kept.len() > cards::ROOM / 4, "{}", kept.len());
+        assert!(whole.starts_with(kept));
+    }
+}
+
+#[test]
+fn a_message_said_sealed_goes_whole_or_is_left_to_the_network() {
+    let sealing = |bytes: usize| {
+        let sealed = Sealing {
+            form: "post".into(),
+            message: vec![8; bytes],
+        };
+        says("Sent you a message", Some(sealed))
+    };
+    let written = Letter::Told(notice().saying(sealing(900))).written();
+    assert_eq!(read(&written), Some(sealing(900)));
+    let written = Letter::Told(notice().saying(sealing(cards::ROOM))).written();
+    assert_eq!(read(&written), None);
+}
+
+#[test]
+fn a_letters_size_tells_whoever_carries_it_nothing_of_what_it_says() {
+    let sealing = Sealing {
+        form: "post".into(),
+        message: vec![8; 900],
+    };
+    let rung = What::Ring {
+        by: Some("ada".into()),
+    };
+    let letters = [
+        notice(),
+        notice().saying(says("ok", None)),
+        notice().saying(says(&"가나다 ".repeat(cards::ROOM), None)),
+        notice().saying(says("Sent you a message", Some(sealing))),
+        Told::new(holder(), 43, rung),
+        Told::new(holder(), 43, What::Over { added: 41 }),
+    ];
+    for told in letters {
+        let written = Letter::Told(told).written();
+        assert_eq!(written.len(), cards::ROOM);
+        let again = abi::decode::<Open<Letter>>(&written).unwrap().read();
+        assert_eq!(again.unwrap().written(), written);
+    }
+}
+
+/// A letter as a sender wrote it, and a phone read it, before one said what its notice does.
+#[derive(BorshSerialize, BorshDeserialize)]
+enum Before {
+    Told(Holder, u64, What),
+}
+
+#[test]
+fn a_letter_goes_between_an_end_from_before_it_said_the_notice_and_one_from_after() {
+    let before = Before::Told(holder(), 43, What::Notice);
+    let sealed = sealed_to(&phone(19), &abi::encode(&Open::of(&before)));
+    let read = Opened::Told {
+        change: 43,
+        what: What::Notice,
+        says: None,
+    };
+    assert_eq!(Letter::open(phone(19), &sealed, &holder()), Some(read));
+
+    let written = Letter::Told(notice().saying(says("is this ready?", None))).written();
+    let letter = abi::decode::<Open<Before>>(&written).unwrap();
+    let Some(Before::Told(of, change, what)) = letter.read() else {
+        panic!("a phone from before reads it")
+    };
+    assert_eq!((of, change, what), (holder(), 43, What::Notice));
+}
+
+#[test]
+fn what_the_role_answers_of_a_notice_taken_back_or_with_no_words_says_nothing() {
+    let answered = |stands, words: Option<Open<Words>>| {
+        let Says { notice, said, .. } = says("is this ready?", None);
+        Says::of(Answered {
+            notice,
+            stands,
+            ends: None,
+            words,
+            said: Later(said),
+        })
+    };
+    let words = || Some(says("is this ready?", None).words);
+    let expected = Says {
+        by: None,
+        ..says("is this ready?", None)
+    };
+    assert_eq!(answered(true, words()), Some(expected));
+    assert_eq!(answered(false, words()), None);
+    assert_eq!(answered(true, None), None);
 }
 
 #[test]
@@ -240,15 +408,12 @@ fn grown(sealed: Vec<u8>) -> Vec<u8> {
 
 #[test]
 fn each_end_reads_what_a_later_one_added_to_and_misses_a_kind_it_does_not_know() {
-    let letter = Letter::Told(Told {
-        holder: holder(),
-        change: 43,
-        what: What::Notice,
-    });
+    let letter = Letter::Told(notice().saying(says("is this ready?", None)));
     let sealed = sealed_to(&phone(19), &grown(letter.written()));
     let read = Opened::Told {
         change: 43,
         what: What::Notice,
+        says: Some(Open::from(says("is this ready?", None))),
     };
     assert_eq!(Letter::open(phone(19), &sealed, &holder()), Some(read));
     let unknown = abi::encode(&Open::<()>::carried(vec![250, 1, 2]));

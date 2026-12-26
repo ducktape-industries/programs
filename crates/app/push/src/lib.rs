@@ -4,6 +4,7 @@ pub mod cards;
 mod description;
 pub mod devices;
 mod halo;
+mod says;
 mod seen;
 mod send;
 #[cfg(test)]
@@ -96,6 +97,7 @@ impl Program for Push {
                 Reply::Cards(cards::cards_at(ctx, &address, &page)?)
             }
             Query::SeenTo { account, key } => Reply::SeenTo(devices::seen_to(ctx, account, &key)?),
+            Query::Says { change } => Reply::Says(says::says(ctx, change)?),
         })
     }
 }

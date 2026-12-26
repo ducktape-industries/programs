@@ -1,5 +1,6 @@
 mod batches;
 mod registration;
+mod says;
 
 use super::*;
 use program::{Cause, Env, MockChain, MockHost, Origin};

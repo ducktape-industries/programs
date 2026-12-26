@@ -18,6 +18,8 @@ pub use words::{
 };
 
 pub const ROLE: &str = "notifications";
+/// The role whose program carries each notice to its recipient's devices.
+pub const CARRIER: &str = "push";
 
 pub fn seated(env: impl std::ops::Deref<Target = Env>) -> Option<ProgramId> {
     env.role(ROLE).ok().cloned()
@@ -365,7 +367,7 @@ pub enum Query {
         page: PageRequest,
     },
     #[ask(Reply::Notice(Option<Notice>))]
-    #[tool_query(description = "One notice by its change's number; null for no such change and for a change that is no notice. Answered to its recipient as Notices is, and to the program whose object it is about.", example = crate::examples::notice)]
+    #[tool_query(description = "One notice by its change's number; null for no such change and for a change that is no notice. Answered to its recipient as Notices is, to the program whose object it is about and to the program at the push role, which carries it to its recipient's devices.", example = crate::examples::notice)]
     Notice { seq: u64 },
     #[ask(Reply::Head(u64))]
     #[tool_query(description = "The number of the newest change recorded, 0 for none: a reader that starts following an account's notices reads what stands now (LiveNotices) and goes on with Notices after this number, so it reads none of the account's past.", example = crate::examples::head)]

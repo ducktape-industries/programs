@@ -8,6 +8,91 @@
       }
     ],
     [
+      "(String, Open<NoticeSaid>)",
+      {
+        "tuple": {
+          "elements": [
+            "String",
+            "Open<NoticeSaid>"
+          ]
+        }
+      }
+    ],
+    [
+      "Actor",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Account",
+              "Actor__Account"
+            ],
+            [
+              1,
+              "Key",
+              "Actor__Key"
+            ],
+            [
+              2,
+              "Program",
+              "Actor__Program"
+            ],
+            [
+              3,
+              "System",
+              "Actor__System"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Actor__Account",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "u64"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Actor__Key",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<u8>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Actor__Program",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Actor__System",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
       "Address",
       {
         "enum": {
@@ -271,6 +356,161 @@
       }
     ],
     [
+      "Cause",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Direct",
+              "Cause__Direct"
+            ],
+            [
+              1,
+              "Message",
+              "Cause__Message"
+            ],
+            [
+              2,
+              "Reply",
+              "Cause__Reply"
+            ],
+            [
+              3,
+              "Call",
+              "Cause__Call"
+            ],
+            [
+              4,
+              "Scheduled",
+              "Cause__Scheduled"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Cause__Call",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "ticket",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Cause__Direct",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Cause__Message",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "MessageId"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Cause__Reply",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "id",
+                "MessageId"
+              ],
+              [
+                "outcome",
+                "Outcome"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Cause__Scheduled",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "entry",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Change",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "seq",
+                "u64"
+              ],
+              [
+                "source",
+                "Source"
+              ],
+              [
+                "revision",
+                "u64"
+              ],
+              [
+                "recipient",
+                "u64"
+              ],
+              [
+                "reason",
+                "Reason"
+              ],
+              [
+                "kind",
+                "Kind"
+              ],
+              [
+                "detail",
+                "Vec<u8>"
+              ],
+              [
+                "actor",
+                "Actor"
+              ],
+              [
+                "cause",
+                "Cause"
+              ],
+              [
+                "height",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Device",
       {
         "struct": {
@@ -415,6 +655,25 @@
       }
     ],
     [
+      "Error",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "code",
+                "String"
+              ],
+              [
+                "message",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Header",
       {
         "struct": {
@@ -473,6 +732,112 @@
       }
     ],
     [
+      "Kind",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Added",
+              "Kind__Added"
+            ],
+            [
+              1,
+              "Withdrawn",
+              "Kind__Withdrawn"
+            ],
+            [
+              2,
+              "TransferredIn",
+              "Kind__TransferredIn"
+            ],
+            [
+              3,
+              "TransferredOut",
+              "Kind__TransferredOut"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Kind__Added",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Kind__TransferredIn",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "from",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Kind__TransferredOut",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "to",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Kind__Withdrawn",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Later<Option<NoticeSealed>>",
+      {
+        "tuple": {
+          "elements": [
+            "Option<NoticeSealed>"
+          ]
+        }
+      }
+    ],
+    [
+      "Later<Option<Open<Says>>>",
+      {
+        "tuple": {
+          "elements": [
+            "Option<Open<Says>>"
+          ]
+        }
+      }
+    ],
+    [
+      "Later<Vec<u8>>",
+      {
+        "tuple": {
+          "elements": [
+            "Vec<u8>"
+          ]
+        }
+      }
+    ],
+    [
       "Letter",
       {
         "enum": {
@@ -494,6 +859,202 @@
           "fields": {
             "unnamed_fields": [
               "Told"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "MessageId",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "seq",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Notice",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "change",
+                "Change"
+              ],
+              [
+                "strength",
+                "Strength"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "NoticeFiled",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "item",
+                "String"
+              ],
+              [
+                "title",
+                "String"
+              ],
+              [
+                "conversation",
+                "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "NoticePicture",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "content_type",
+                "String"
+              ],
+              [
+                "size",
+                "u64"
+              ],
+              [
+                "chunks",
+                "Vec<BlobId>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "NoticeSaid",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "by",
+                "Option<u64>"
+              ],
+              [
+                "room",
+                "Option<String>"
+              ],
+              [
+                "text",
+                "String"
+              ],
+              [
+                "picture",
+                "Option<NoticePicture>"
+              ],
+              [
+                "answer",
+                "Option<Vec<u8>>"
+              ],
+              [
+                "sealed",
+                "Later<Option<NoticeSealed>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "NoticeSealed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "form",
+                "String"
+              ],
+              [
+                "message",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "NoticeWords",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "title",
+                "String"
+              ],
+              [
+                "body",
+                "String"
+              ],
+              [
+                "link",
+                "Option<String>"
+              ],
+              [
+                "filed",
+                "Option<NoticeFiled>"
+              ],
+              [
+                "leave",
+                "Option<String>"
+              ],
+              [
+                "waits",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Object",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "kind",
+                "String"
+              ],
+              [
+                "id",
+                "String"
+              ]
             ]
           }
         }
@@ -919,6 +1480,45 @@
       }
     ],
     [
+      "Open<Notice>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<NoticeSaid>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<NoticeWords>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Open<Progress>",
       {
         "sequence": {
@@ -971,6 +1571,19 @@
       }
     ],
     [
+      "Open<Says>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Open<Token>",
       {
         "sequence": {
@@ -980,6 +1593,26 @@
             "start": 0
           },
           "length_width": 4
+        }
+      }
+    ],
+    [
+      "Option<(String, Open<NoticeSaid>)>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "(String, Open<NoticeSaid>)"
+            ]
+          ]
         }
       }
     ],
@@ -998,6 +1631,86 @@
               1,
               "Some",
               "Authority"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<BlobId>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "BlobId"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<NoticeFiled>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "NoticeFiled"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<NoticePicture>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "NoticePicture"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<NoticeSealed>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "NoticeSealed"
             ]
           ]
         }
@@ -1038,6 +1751,26 @@
               1,
               "Some",
               "Open<Routed>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Open<Says>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Open<Says>"
             ]
           ]
         }
@@ -1144,6 +1877,26 @@
       }
     ],
     [
+      "Option<SaidBy>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "SaidBy"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<String>",
       {
         "enum": {
@@ -1240,6 +1993,53 @@
               "u64"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Outcome",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Applied",
+              "Outcome__Applied"
+            ],
+            [
+              1,
+              "Rejected",
+              "Outcome__Rejected"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Outcome__Applied",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "output",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Outcome__Rejected",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Error"
+            ]
+          }
         }
       }
     ],
@@ -1498,6 +2298,11 @@
               9,
               "SeenTo",
               "Query__SeenTo"
+            ],
+            [
+              10,
+              "Says",
+              "Query__Says"
             ]
           ]
         }
@@ -1627,6 +2432,21 @@
       }
     ],
     [
+      "Query__Says",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "change",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__SeenTo",
       {
         "struct": {
@@ -1714,6 +2534,124 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Reason",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Mention",
+              "Reason__Mention"
+            ],
+            [
+              1,
+              "Authorship",
+              "Reason__Authorship"
+            ],
+            [
+              2,
+              "Ownership",
+              "Reason__Ownership"
+            ],
+            [
+              3,
+              "Assignment",
+              "Reason__Assignment"
+            ],
+            [
+              4,
+              "Credit",
+              "Reason__Credit"
+            ],
+            [
+              5,
+              "Result",
+              "Reason__Result"
+            ],
+            [
+              6,
+              "Report",
+              "Reason__Report"
+            ],
+            [
+              7,
+              "Defined",
+              "Reason__Defined"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Reason__Assignment",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Reason__Authorship",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Reason__Credit",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Reason__Defined",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reason__Mention",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Reason__Ownership",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Reason__Report",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Reason__Result",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],
@@ -1831,6 +2769,11 @@
               7,
               "SeenTo",
               "Reply__SeenTo"
+            ],
+            [
+              8,
+              "Says",
+              "Reply__Says"
             ]
           ]
         }
@@ -1915,6 +2858,18 @@
           "fields": {
             "unnamed_fields": [
               "Option<Open<Routed>>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Says",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Open<Says>>"
             ]
           }
         }
@@ -2094,6 +3049,29 @@
       }
     ],
     [
+      "SaidBy",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "name",
+                "String"
+              ],
+              [
+                "face",
+                "Option<BlobId>"
+              ],
+              [
+                "agent",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Saw",
       {
         "struct": {
@@ -2102,6 +3080,33 @@
               [
                 "changes",
                 "Vec<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Says",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "notice",
+                "Open<Notice>"
+              ],
+              [
+                "words",
+                "Open<NoticeWords>"
+              ],
+              [
+                "said",
+                "Option<(String, Open<NoticeSaid>)>"
+              ],
+              [
+                "by",
+                "Option<SaidBy>"
               ]
             ]
           }
@@ -2204,6 +3209,25 @@
       }
     ],
     [
+      "Source",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "object",
+                "Object"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "StageMark",
       {
         "struct": {
@@ -2258,6 +3282,68 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Strength",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Ring",
+              "Strength__Ring"
+            ],
+            [
+              1,
+              "Alert",
+              "Strength__Alert"
+            ],
+            [
+              2,
+              "Present",
+              "Strength__Present"
+            ],
+            [
+              3,
+              "Quiet",
+              "Strength__Quiet"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Strength__Alert",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Strength__Present",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Strength__Quiet",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Strength__Ring",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],
@@ -2361,6 +3447,14 @@
               [
                 "what",
                 "What"
+              ],
+              [
+                "says",
+                "Later<Option<Open<Says>>>"
+              ],
+              [
+                "pad",
+                "Later<Vec<u8>>"
               ]
             ]
           }
@@ -2445,6 +3539,19 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Vec<BlobId>",
+      {
+        "sequence": {
+          "elements": "BlobId",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
         }
       }
     ],

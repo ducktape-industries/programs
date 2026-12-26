@@ -7,8 +7,8 @@ use store::progress::ProgressAsk;
 use crate::Registration;
 use crate::devices::Device;
 
-/// The most bytes a card's words may take before they are sealed, whatever room its device has, so that
-/// the push that carries them stays within the 4 KB Apple takes of one.
+/// The bytes every letter takes before it is sealed, and the most a card's words take whatever room its
+/// device has, so that the push that carries them stays within the 4 KB a phone maker takes of one.
 pub const ROOM: usize = 2600;
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]

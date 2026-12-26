@@ -1,7 +1,7 @@
 //! attribution on a `MockChain`: a program reporting its own objects, and each change handed
 //! only to the registered program its recipient's script calls.
 use ::program::{
-    Error, ExecCtx, MockChain, Origin, Program, QueryCtx, Reply as Wanted, Work, code,
+    Error, ExecCtx, MockChain, MockHost, Origin, Program, QueryCtx, Reply as Wanted, Work, code,
 };
 use borsh::{BorshDeserialize, BorshSerialize};
 use identity_contract::mock::Profiles as _;
@@ -18,6 +18,7 @@ const ADA: &[u8] = b"ada-key";
 const REPORTER: &str = "reporter";
 const LISTENER: &str = "listener";
 const OTHER: &str = "other";
+const PUSH: &str = "push-now";
 
 #[derive(Debug, BorshSerialize, BorshDeserialize)]
 enum Report {
@@ -91,7 +92,7 @@ impl Program for Listener {
 }
 
 fn chain() -> MockChain {
-    let mut chain = MockChain::default();
+    let mut chain = MockChain::founded(MockHost::roles_with(CARRIER, PUSH));
     chain.seat::<Attribution>(PROGRAM);
     chain.seat::<Reporter>(REPORTER);
     chain.seat::<Listener>(LISTENER);
@@ -856,6 +857,17 @@ fn notices_are_answered_to_their_account_its_program_and_the_chain_alone() {
     }
     let none = asked(program(OTHER), Query::Notice { seq: seq + 9 });
     assert_eq!(none.unwrap(), Reply::Notice(None));
+
+    let carried = asked(program(PUSH), Query::Notice { seq });
+    assert_eq!(carried.unwrap(), one, "whoever takes it to a phone");
+    let Reply::Told(told) = asked(program(PUSH), Query::Told { seq }).unwrap() else {
+        panic!("Told answers the notice")
+    };
+    assert!(told.is_some());
+    for query in [after(1), held(1), Query::Change { seq }] {
+        let refused = asked(program(PUSH), query);
+        assert_eq!(refused.unwrap_err().code, code::UNAUTHORIZED);
+    }
 }
 
 #[test]
