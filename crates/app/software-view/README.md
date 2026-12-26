@@ -179,13 +179,18 @@ A press on an app brings its new code onto the network and judges it, which chan
 starts the vote at once where nothing more would change than the person asked for
 (`Pack::is_all_that_was_asked`). Where more apps have to go along, some have to wait or do not fit, or the
 new code does more on a node, the pane shows that and the next press starts it. What was judged holds
-only beside the codes it was judged beside, so the page drops it once any of them changes.
+only beside the codes it was judged beside and for the codes that were offered then, so the page drops it
+once any of either changes (`Pack::still_judged`): no vote starts for code that nobody judged.
 
 The check puts the code of the apps asked for from the node's archive (`op.put`), save what a followed
 network sent, which the network holds already. It then grows the set until nothing joins it: each need the
 catalog names that the network lacks, and each app the new code calls whose live code does not meet what
 that code was built against, where another code is offered for it. Programs call each other both ways, so
 most update only together.
+
+A put ends once enough validators hold the code, and where too few of their computers are on it goes on
+waiting with no refusal. So the pane says what it waits for from the start of a put to its end, whichever press made it
+(`puts.rs`), and says nothing where the network holds the code already.
 
 The set is judged as the network will run it, by the judgment release's own check makes
 (`program::schema::judge`), over sections of the code read through the host (`blob.section`):
@@ -425,8 +430,9 @@ The page is put together from these reads (`lib.rs`, `shelf.rs`):
 - the networks whose updates come here, by name (`senders.rs`), and what is still coming (`Coming`);
 - the core, with its own reading of the open votes, so nothing refused there costs an app its row.
 
-No question about its catalog stands at the node, so what it offers is read as the page opens, for another
-reader and as the link to the node comes back, since a node that was updated has another catalog. The rest
+What the node offers, its apps and its core, follows the release channel the node was built from, and no block
+says that the channel moved. So both are read as the page opens, for another reader, and each time the page
+comes back into sight (`host.visible`): an app keeps an open page for as long as it runs. The rest
 are programs' answers, and those stand: the node says when one moved, and the page also reads them after
 each press and as a block a change waits for passes. What is planned is made of the first three, so it
 starts once none of those is on its way, and the page changes once both are in: an app that has just landed

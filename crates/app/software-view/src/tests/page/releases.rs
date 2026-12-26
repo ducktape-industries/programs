@@ -632,3 +632,16 @@ fn a_programs_too_old_to_say_what_was_renamed_renamed_nothing() {
     });
     reads(&cx, &["2 new versions"]);
 }
+
+#[test]
+fn what_came_here_is_judged_with_no_wait_for_a_put() {
+    let mut cx = network(Network {
+        holds_at_once: false,
+        ..on_release(two_came())
+    });
+    cx.host().never::<BlobSection>();
+    press(&mut cx, "apps-update-all");
+    assert!(cx.find("apps-checking").is_some(), "{:?}", cx.texts());
+    has_none(&cx, &["apps-under-way"]);
+    assert!(put(&cx).is_empty());
+}

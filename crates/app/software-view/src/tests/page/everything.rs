@@ -1,6 +1,7 @@
 //! One vote for everything new: what is ticked goes together, and what stays out of it says why.
 use super::*;
 
+const CHANGED: &str = "What this network runs or is offered changed since the check, so nothing was sent. Press again.";
 const START: &str = "apps-update-checked";
 const TICK_CROSSPOND: &str = "apps-tick-ducktape-industries/crosspond";
 const NOTHING_LEFT: &str = "Nothing new is left to start a vote for.";
@@ -136,14 +137,41 @@ fn what_runs_that_changed_since_it_was_shown_is_judged_again_before_anyone_is_as
     });
     press(&mut cx, START);
     assert!(started(&cx).is_empty());
-    reads(
-        &cx,
-        &["What this network runs changed since the check, so nothing was sent. Press again."],
-    );
+    reads(&cx, &[CHANGED]);
     cx.host().landed();
     cx.run_until_parked();
     press(&mut cx, "apps-check-all");
     assert!(cx.find(START).is_some(), "{:?}", cx.texts());
+}
+
+#[test]
+fn new_code_that_was_replaced_since_the_check_is_judged_before_anyone_is_asked_for_it() {
+    let moves_on = |cx: &mut TestAppContext| {
+        catalog(cx, NEEDS_RANK, NEW_CROSSPOND, Vec::new());
+        looks_away_and_back(cx);
+    };
+    let mut cx = network(Network::default());
+    press(&mut cx, "apps-update-all");
+    looks_away_and_back(&mut cx);
+    assert!(cx.find(START).is_some(), "{:?}", cx.texts());
+    moves_on(&mut cx);
+    has_none(&cx, &[START]);
+    assert!(cx.find("apps-check-all").is_some(), "{:?}", cx.texts());
+
+    let mut cx = network(Network {
+        holds_at_once: false,
+        ..Network::default()
+    });
+    press(&mut cx, "app-identity");
+    press(&mut cx, "apps-update");
+    moves_on(&mut cx);
+    let puts = cx.host().stream::<OpPut>();
+    for _code_of in ["identity", CROSSPOND] {
+        puts.send(Putting::Held(Vec::new()));
+        cx.run_until_parked();
+    }
+    assert!(started(&cx).is_empty());
+    reads(&cx, &[CHANGED]);
 }
 
 #[test]

@@ -6,12 +6,12 @@ use view::methods::{BulkStep, Bulked, OpBulk};
 use super::*;
 
 const START: &str = "apps-update-checked";
-const BOARD: &str = "ducktape-industries/board";
+pub const BOARD: &str = "ducktape-industries/board";
 const AFTER_VALIDATORS: &str = "It goes once Validators has changed.";
 const AFTER_PROGRAMS: &str = "It goes once Programs has changed.";
 const GOES_AFTER: &str = "Chat goes after Validators: the Validators this network runs now does not know the vote for it yet. Start a vote for Chat once Validators has changed.";
-const NEEDS_A_VOICE: &str = "This network cannot ask its validators' people yet, so only one of them can start a vote, on this page.";
-const EACH_VOTES_HERE: &str = "This also casts your vote. This network cannot ask its validators' people yet, so each of them votes on this page, and it happens by itself once enough of them have.";
+const NEEDS_A_VOICE: &str = "This network cannot send its validators' people a request for this yet, so only one of them can start a vote, on this page.";
+const EACH_VOTES_HERE: &str = "This also casts your vote. This network cannot send its validators' people a request for this yet, so each of them votes on this page, and it happens by itself once enough of them have.";
 
 pub(super) fn ballot(waiting: &valset::Waiting) -> valset::Pending {
     valset::Pending {
@@ -421,6 +421,7 @@ fn a_change_to_come_there_is_taken_back_by_the_readers_own_vote() {
 fn what_its_valset_cannot_keep_yet_is_not_offered_and_its_core_says_what_goes_first() {
     let mut cx = network(Network {
         lists: Lists::TheWebApp,
+        offers: vec![offered("valset", "Operations", NEW_VALSET)],
         ..from_before()
     });
     has_none(&cx, &["app-web"]);
@@ -428,7 +429,7 @@ fn what_its_valset_cannot_keep_yet_is_not_offered_and_its_core_says_what_goes_fi
     reads(
         &cx,
         &[
-            "The Validators app that runs here is from before it could say how this network's core stands. Update that first.",
+            "The Operations app that runs here is from before it could say how this network's core stands. Update that first.",
         ],
     );
 }

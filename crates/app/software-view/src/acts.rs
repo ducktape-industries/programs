@@ -17,6 +17,7 @@ use crate::asking::{self, Ask, Prepared};
 use crate::core::{self, Core};
 use crate::pack::{self, Asked, Checked, Pack, TakeBack};
 use crate::place::Place;
+use crate::puts::Puts;
 use crate::shelf::{Roster, Shelf, read_again};
 use crate::{CHANGED, Software, adding, linked, ui, undo, voting};
 
@@ -150,14 +151,17 @@ impl Software {
         self.checked = None;
         self.said = None;
         let host = cx.host();
-        let work = async move { pack::check(&host, &pack, asked).await };
-        let checking = cx.land(work, |view, answer: Result<Checked, Error>, cx| {
-            match answer {
-                Ok(checked) => view.finish_the_check(place, checked, cx),
-                Err(refusal) => view.stops_checking(place, design::sentence(&refusal)),
-            }
-            cx.notify();
-        });
+        let checking = self.land_with_puts(
+            async move |puts| pack::check(&host, &pack, asked, puts).await,
+            |view, answer, cx| {
+                match answer {
+                    Ok(checked) => view.finish_the_check(place, checked, cx),
+                    Err(refusal) => view.stops_checking(place, design::sentence(&refusal)),
+                }
+                cx.notify();
+            },
+            cx,
+        );
         self.acting = Some(checking);
         cx.notify();
     }
@@ -308,8 +312,9 @@ impl Software {
             }) => judged,
             _ => None,
         };
-        let prepares = undo::undo(cx.host(), self.reader.clone(), pack, app, judged);
-        self.ask(Busy::Undoing, prepares, cx);
+        let (host, reader) = (cx.host(), self.reader.clone());
+        let prepares = move |puts| undo::undo(host, reader, pack, app, judged, puts);
+        self.ask_with_puts(Busy::Undoing, prepares, cx);
     }
 
     pub(crate) fn allow(&mut self, cx: &mut Context<Self>) {
@@ -336,8 +341,9 @@ impl Software {
         let Some((shown, pack)) = shown.zip(self.pack().cloned()) else {
             return;
         };
-        let prepares = adding::add(cx.host(), pack, shown);
-        self.ask(Busy::Adding, prepares, cx);
+        let host = cx.host();
+        let prepares = move |puts| adding::add(host, pack, shown, puts);
+        self.ask_with_puts(Busy::Adding, prepares, cx);
     }
 
     pub(crate) fn press(&mut self, press: Press, cx: &mut Context<Self>) {
@@ -427,20 +433,33 @@ impl Software {
         prepares: impl Future<Output = Result<Prepared, Error>> + 'static,
         cx: &mut Context<Self>,
     ) {
+        self.ask_with_puts(busy, |_| prepares, cx);
+    }
+
+    fn ask_with_puts(
+        &mut self,
+        busy: Busy,
+        prepares: impl AsyncFnOnce(Puts) -> Result<Prepared, Error> + 'static,
+        cx: &mut Context<Self>,
+    ) {
         let Some(place) = self.begins(busy) else {
             return;
         };
-        let preparing = cx.land(prepares, move |view, prepared, cx| match prepared {
-            Ok(Prepared::Asks(ask)) => {
-                let of = ask.brings.len();
-                view.bring((busy, place), ask, of, cx);
-            }
-            Ok(Prepared::Ends(went)) => view.ends((busy, place), went, false, cx),
-            Err(refusal) => {
-                let went = Went::Refused(vec![design::sentence(&refusal)]);
-                view.ends((busy, place), went, false, cx);
-            }
-        });
+        let preparing = self.land_with_puts(
+            prepares,
+            move |view, prepared, cx| match prepared {
+                Ok(Prepared::Asks(ask)) => {
+                    let of = ask.brings.len();
+                    view.bring((busy, place), ask, of, cx);
+                }
+                Ok(Prepared::Ends(went)) => view.ends((busy, place), went, false, cx),
+                Err(refusal) => {
+                    let went = Went::Refused(vec![design::sentence(&refusal)]);
+                    view.ends((busy, place), went, false, cx);
+                }
+            },
+            cx,
+        );
         self.acting = Some(preparing);
         cx.notify();
     }

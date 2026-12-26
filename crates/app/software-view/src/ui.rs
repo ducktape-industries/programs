@@ -24,6 +24,7 @@ mod words;
 pub use words::{NONE_MATCH, joined, searched, title};
 
 const TITLE: &str = "Software";
+const TAKEN_FIRST: &str = "The validators' computers take the new code first. Enough of them have to be on for this, and it can take a few minutes.";
 const PRESS_AGAIN: &str = "Everything is ready. Press once more to go on.";
 
 #[derive(Clone, Copy)]
@@ -64,6 +65,12 @@ fn went(on: On, acts: &[Busy]) -> Vec<Div> {
         div().child(design::announced(line))
     });
     problems.chain(again).collect()
+}
+
+/// What the press waits for while code of it is on its way to the network (`puts.rs`).
+fn under_way(on: On, busy: Busy) -> Option<Stateful<Div>> {
+    let waits = on.view.is_putting && on.view.busy == Some(busy);
+    waits.then(|| design::quiet(TAKEN_FIRST, on.theme).id("apps-under-way"))
 }
 
 fn unread(id: &'static str, words: impl Into<SharedString>, on: On) -> Div {

@@ -7,7 +7,7 @@ use hosting_view::{Door, Hosted, Press, Row};
 use schedule_view::Reader;
 use serde::{Deserialize, Serialize};
 use view::Task;
-use view::methods::{ChainHeads, HaloAt, HostSession, Session};
+use view::methods::{ChainHeads, HaloAt, HostSession, HostVisible, Session};
 use view::prelude::*;
 
 mod acts;
@@ -22,6 +22,7 @@ mod old_page;
 pub mod pack;
 mod picked;
 mod place;
+mod puts;
 mod senders;
 mod shelf;
 mod ui;
@@ -44,8 +45,7 @@ use senders::Senders;
 use shelf::{Catalog, Offering, Parts, Plan, Roster, Shelf};
 use ui::NONE_MATCH;
 
-const CHANGED: &str =
-    "What this network runs changed since the check, so nothing was sent. Press again.";
+const CHANGED: &str = "What this network runs or is offered changed since the check, so nothing was sent. Press again.";
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Filter {
@@ -96,7 +96,7 @@ pub struct Software {
     #[serde(skip)]
     here: Reread<Door>,
     #[serde(skip)]
-    is_connected: bool,
+    was_out_of_sight: bool,
     #[serde(skip)]
     whose: view::Whose,
     #[serde(skip)]
@@ -114,6 +114,8 @@ pub struct Software {
     says: TextField,
     #[serde(skip)]
     busy: Option<Busy>,
+    #[serde(skip)]
+    is_putting: bool,
     #[serde(skip)]
     bringing: Option<Bringing>,
     #[serde(skip)]
@@ -157,6 +159,11 @@ impl View for Software {
             Err(refusal) => cx.log_refused("the chain's heads", &refusal),
         })
         .detach();
+        cx.follow::<HostVisible>((), |view, visible, cx| match visible {
+            Ok(is_in_sight) => view.sight_changed(is_in_sight, cx),
+            Err(refusal) => cx.log_refused("whether the page is in sight", &refusal),
+        })
+        .detach();
         self.read_again(cx);
     }
 }
@@ -178,6 +185,16 @@ impl Software {
     fn read_core_anew(&mut self, cx: &mut Context<Self>) {
         self.core = Reread::default();
         self.reread_core(cx);
+    }
+
+    /// What the node offers follows its release channel, and no block says that it moved.
+    fn sight_changed(&mut self, is_in_sight: bool, cx: &mut Context<Self>) {
+        let is_back = is_in_sight && self.was_out_of_sight;
+        self.was_out_of_sight = !is_in_sight;
+        if is_back {
+            self.reread_catalog(cx);
+            self.reread_core(cx);
+        }
     }
 
     fn reread_core(&mut self, cx: &mut Context<Self>) {
@@ -395,22 +412,18 @@ impl Software {
                 catalog: std::mem::take(&mut self.catalog),
                 roster: std::mem::take(&mut self.roster),
                 here: std::mem::take(&mut self.here),
-                is_connected: self.is_connected,
+                was_out_of_sight: self.was_out_of_sight,
                 whose: std::mem::take(&mut self.whose),
                 ..Self::default()
             };
             cx.notify();
         }
-        let is_back = session.connected && !self.is_connected;
-        self.is_connected = session.connected;
         let reader = Reader::of(&session);
         self.chain = session.chain_id;
         if somebody_else || reader != self.reader {
             self.reader = reader;
             self.checked = None;
             self.read_again(cx);
-        } else if is_back {
-            self.reread_catalog(cx);
         }
     }
 

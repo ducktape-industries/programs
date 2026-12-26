@@ -20,6 +20,7 @@ use vote_view::open::{self, Vote};
 use vote_view::who;
 
 use crate::linked::EveryLink;
+use crate::puts::Puts;
 use crate::shelf::Roster;
 use crate::ui::joined;
 use crate::voting::{self, RULES_FIRST, Voting};
@@ -173,6 +174,8 @@ pub struct Checked {
     /// What does not fit, with why. It holds back nothing else.
     pub unfit: Unfit,
     pub over: BTreeMap<String, String>,
+    /// The code offered for each app it says anything of.
+    pub offered: BTreeMap<String, String>,
     pub allows: BTreeMap<String, Row>,
     pub after: BTreeMap<String, Vec<String>>,
     pub for_good: BTreeMap<String, NoWayBack>,
@@ -751,7 +754,9 @@ impl Pack {
     pub fn still_judged(&self, checked: &Checked) -> bool {
         let mut later = checked.later.values();
         let still_wait = later.all(|first| self.runs_another(first));
-        still_wait && self.beside(&checked.apps) == checked.over
+        let mut offered = checked.offered.iter();
+        let is_offered_still = offered.all(|(id, code)| self.offers(id, code));
+        still_wait && is_offered_still && self.beside(&checked.apps) == checked.over
     }
 
     /// What of `checked` is not running yet and in no open vote.
@@ -939,8 +944,8 @@ impl Pack {
 /// Places in `Pack::offered`.
 pub(crate) type Set = BTreeSet<usize>;
 
-pub async fn check(host: &Host, pack: &Pack, asked: Asked) -> Result<Checked, Error> {
-    let mut judge = Judge::of(host, pack);
+pub async fn check(host: &Host, pack: &Pack, asked: Asked, puts: Puts) -> Result<Checked, Error> {
+    let mut judge = Judge::of(host, pack, puts);
     let mut now: Vec<String> = asked.ids().to_vec();
     let mut later = BTreeMap::new();
     let mut goes = judge.fitting(&now).await?;
@@ -1000,9 +1005,14 @@ pub async fn check(host: &Host, pack: &Pack, asked: Asked) -> Result<Checked, Er
         .into_iter()
         .map(|at| pack.offered[at].id.clone())
         .collect();
+    let told = asked.ids().iter().chain(&apps);
+    let told = told.chain(later.keys()).chain(judge.unfit.keys());
+    let offered = told.filter_map(|id| pack.offer(id));
+    let offered = offered.map(|offer| (offer.id.clone(), offer.code.clone()));
     Ok(Checked {
-        asked,
+        offered: offered.collect(),
         over: pack.beside(&apps),
+        asked,
         allows: nodes::lacking(host, pack.new_codes(&apps)).await?,
         apps,
         later,
@@ -1019,8 +1029,9 @@ pub async fn keeps_from_adding(
     host: &Host,
     pack: &Pack,
     adds: &[String],
+    puts: Puts,
 ) -> Result<Vec<String>, Error> {
-    let mut judge = Judge::of(host, pack);
+    let mut judge = Judge::of(host, pack, puts);
     let set = judge.fitting(adds).await?;
     let unfit = adds
         .iter()
@@ -1041,6 +1052,7 @@ pub async fn keeps_from_adding(
 struct Judge<'a> {
     pack: &'a Pack,
     codes: Codes<'a>,
+    puts: Puts,
     unfit: Unfit,
 }
 
@@ -1062,10 +1074,11 @@ struct Found {
 }
 
 impl<'a> Judge<'a> {
-    fn of(host: &'a Host, pack: &'a Pack) -> Self {
+    fn of(host: &'a Host, pack: &'a Pack, puts: Puts) -> Self {
         Self {
             pack,
             codes: Codes::of(host),
+            puts,
             unfit: Unfit::new(),
         }
     }
@@ -1193,7 +1206,7 @@ impl<'a> Judge<'a> {
             .collect();
         let mut found = Vec::new();
         while !joining.is_empty() {
-            self.codes.put(pack, &joining).await?;
+            self.codes.put(pack, &joining, &self.puts).await?;
             set.extend(joining);
             found = judged(&mut self.codes, pack, &set, &self.unfit).await;
             joining = pack.joining(&set, &found, &self.unfit);
@@ -1232,7 +1245,7 @@ impl<'a> Codes<'a> {
         }
     }
 
-    async fn put(&mut self, pack: &Pack, apps: &BTreeSet<usize>) -> Result<(), Error> {
+    async fn put(&mut self, pack: &Pack, apps: &Set, puts: &Puts) -> Result<(), Error> {
         let is_the_packs = |at: &usize| {
             let app = &pack.offered[*at];
             !app.code.is_empty() && !pack.is_brought(&app.id)
@@ -1244,7 +1257,7 @@ impl<'a> Codes<'a> {
         }
         let blobs = unput.iter().map(|at| code_to_put(&pack.offered[*at]));
         let blobs = blobs.collect();
-        self.host.put(PutBlobs { blobs }).await?;
+        puts.put(self.host, PutBlobs { blobs }).await?;
         self.put.extend(unput);
         Ok(())
     }

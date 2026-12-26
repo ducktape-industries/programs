@@ -10,6 +10,7 @@ use view::prelude::*;
 
 use crate::asking::{self, Prepared};
 use crate::pack::{Asked, Checked, Codes, Pack, Set};
+use crate::puts::Puts;
 use crate::shelf::read_again;
 use crate::ui::joined;
 use crate::{CHANGED, Went, pack};
@@ -174,6 +175,7 @@ pub(crate) async fn undo(
     pack: Pack,
     app: String,
     judged: Option<Box<Checked>>,
+    puts: Puts,
 ) -> Result<Prepared, Error> {
     let was_shown = pack.may_go_back(&app).cloned();
     let mut pack = read_again(&host, &reader, pack).await?;
@@ -187,7 +189,7 @@ pub(crate) async fn undo(
     let judged = judged.filter(|judged| judged.asked == asked && pack.still_judged(judged));
     let checked = match judged {
         Some(judged) => judged,
-        None => Box::new(pack::check(&host, &pack, asked).await?),
+        None => Box::new(pack::check(&host, &pack, asked, puts).await?),
     };
     if let Some(why) = checked.unfit.get(&app) {
         let why = why.iter().map(|why| why.says.clone());

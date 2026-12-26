@@ -1,0 +1,44 @@
+//! The puts of a press: code on its way to the network, from its start until enough validators hold it.
+//! The page says so for just as long, since none refuses it where too few of their computers are on.
+use std::rc::Rc;
+
+use view::Task;
+use view::methods::PutBlobs;
+use view::prelude::*;
+
+use crate::Software;
+
+#[derive(Clone)]
+pub struct Puts(Rc<dyn Fn(bool)>);
+
+impl Puts {
+    pub async fn put(&self, host: &Host, code: PutBlobs) -> Result<(), Error> {
+        (self.0)(true);
+        let held = host.put(code).await;
+        (self.0)(false);
+        held.map(drop)
+    }
+}
+
+impl Software {
+    /// `Context::land` for work that may put code.
+    pub(crate) fn land_with_puts<T: 'static>(
+        &mut self,
+        work: impl AsyncFnOnce(Puts) -> Result<T, Error> + 'static,
+        land: impl FnOnce(&mut Self, Result<T, Error>, &mut Context<Self>) + 'static,
+        cx: &mut Context<Self>,
+    ) -> Task<()> {
+        self.is_putting = false;
+        cx.spawn(async move |this, cx| {
+            let (view, app) = (this.clone(), cx.clone());
+            let puts = Puts(Rc::new(move |is_out| {
+                let _ = view.update(&mut app.clone(), |view, cx| {
+                    view.is_putting = is_out;
+                    cx.notify();
+                });
+            }));
+            let answer = work(puts).await;
+            let _ = this.update(cx, |view, cx| land(view, answer, cx));
+        })
+    }
+}

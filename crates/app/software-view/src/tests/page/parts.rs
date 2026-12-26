@@ -3,6 +3,7 @@
 use super::allowed::running_files_waits;
 use super::releases::{arrival, new_code, on_release, told, two_came};
 use super::*;
+use view::methods::ChainCore;
 
 const THEIR_RELEASE: &str = "mallard/release";
 const ROOMS: &str = "x/rooms";
@@ -225,9 +226,13 @@ fn what_runs_that_cannot_be_read_leaves_no_list_until_it_is_tried_again() {
 }
 
 #[test]
-fn what_the_node_offers_is_read_again_as_the_link_comes_back_and_not_as_what_runs_changes() {
+fn what_the_node_offers_is_read_again_as_the_page_comes_back_into_sight_and_not_as_what_runs_changes()
+ {
     let (mut cx, chain) = on_chain(Network::default());
-    let asked = |cx: &TestAppContext| cx.host().requests::<ChainCatalog>().len();
+    let asked = |cx: &TestAppContext| {
+        let apps = cx.host().requests::<ChainCatalog>().len();
+        (apps, cx.host().requests::<ChainCore>().len())
+    };
     let before = asked(&cx);
     let mut held = chain.borrow_mut();
     held.runs.retain(|runs| runs.program != "files");
@@ -236,19 +241,17 @@ fn what_the_node_offers_is_read_again_as_the_link_comes_back_and_not_as_what_run
     assert!(!moved.is_empty());
     cx.run_until_parked();
     reads(&cx, &["2 apps run · 3 to add"]);
-    assert_eq!(asked(&cx), before);
+    assert_eq!(asked(&cx).0, before.0);
+    let before = asked(&cx);
 
     let rooms = offered(ROOMS, "Rooms", LIVE);
     catalog(&cx, IDENTITY, NEW_CROSSPOND, vec![rooms]);
-    let sessions = cx.host().stream::<HostSession>();
-    for connected in [false, true] {
-        sessions.send(Session {
-            connected,
-            ..seated(Some(READER))
-        });
+    let sight = cx.host().stream::<HostVisible>();
+    for (is_in_sight, reads) in [(true, 0), (false, 0), (true, 1), (true, 1)] {
+        sight.send(is_in_sight);
         cx.run_until_parked();
+        assert_eq!(asked(&cx), (before.0 + reads, before.1 + reads));
     }
-    assert_eq!(asked(&cx), before + 1);
     assert!(cx.find("app-x/rooms").is_some(), "{:?}", cx.texts());
 }
 

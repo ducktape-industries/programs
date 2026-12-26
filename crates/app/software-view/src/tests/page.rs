@@ -21,8 +21,9 @@ use valset::{Motion, Part, Valset, WebUpdate};
 use view::methods::catalog::{CatalogPage, Offered, PackPage, Packed};
 use view::methods::{
     BlobBody, BlobSection, ChainCatalog, ChainDoor, ChainHeads, ChainPacked, ClipboardWrite, Head,
-    HostMethods, HostSession, Hosted, LinkPlace, Method, NamedQuery, NamedSubmit, NodeStatus,
-    OpPut, PUTS_OFFERED, ProgramDescribe, PutBlobs, Putting, Sectioned, Session, Submit, refusal,
+    HostMethods, HostSession, HostVisible, Hosted, LinkPlace, Method, NamedQuery, NamedSubmit,
+    NodeStatus, OpPut, PUTS_OFFERED, ProgramDescribe, PutBlobs, Putting, Sectioned, Session,
+    Submit, refusal,
 };
 use view::prelude::Query as Asked;
 use view::prelude::*;
@@ -664,6 +665,15 @@ fn pack(cx: &TestAppContext, lists: Lists) {
             },
         })
     });
+}
+
+/// The page goes out of sight and comes back, as somebody looks at another pane meanwhile.
+fn looks_away_and_back(cx: &mut TestAppContext) {
+    let sight = cx.host().stream::<HostVisible>();
+    for is_in_sight in [false, true] {
+        sight.send(is_in_sight);
+        cx.run_until_parked();
+    }
 }
 
 fn holds(put: PutBlobs) -> Result<Putting, Error> {

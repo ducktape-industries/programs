@@ -2,9 +2,11 @@
 //! its pane says until the change has landed.
 use abi::version::Version;
 
+use super::older::BOARD;
 use super::*;
 
 const LATER: &str = "Chat goes after Programs: the Programs this network runs now may refuse a change made for the new one. Start a vote for Chat once Programs has changed.";
+const WAITS_FOR: &str = "The validators' computers take the new code first. Enough of them have to be on for this, and it can take a few minutes.";
 const DOES_NOT_FIT: &str =
     "The new code does not fit what runs here, so this app stays on the code it runs.";
 
@@ -456,4 +458,33 @@ fn a_change_whose_block_has_come_waits_is_not_offered_again_and_shows_once_it_la
     cx.run_until_parked();
     assert!(!cx.has_text("Updating"), "{:?}", cx.texts());
     has_none(&cx, &["apps-update"]);
+}
+
+#[test]
+fn a_press_says_what_it_waits_for_while_its_code_is_on_its_way_and_no_longer() {
+    let board = format!("app-{BOARD}");
+    let each: [&[&str]; 3] = [
+        &["apps-update-all"],
+        &["app-identity", "apps-update"],
+        &[&board, "apps-add"],
+    ];
+    for presses in each {
+        let mut cx = network(Network {
+            offers: vec![offered(BOARD, "Board", LIVE)],
+            holds_at_once: false,
+            ..Network::default()
+        });
+        for id in presses {
+            has_none(&cx, &["apps-under-way"]);
+            press(&mut cx, id);
+        }
+        reads(&cx, &[WAITS_FOR]);
+
+        cx.host().never::<BlobSection>();
+        let puts = cx.host().stream::<OpPut>();
+        puts.send(Putting::Held(Vec::new()));
+        cx.run_until_parked();
+        assert!(asked(&cx).is_empty(), "it is still judged");
+        has_none(&cx, &["apps-under-way", "apps-problem"]);
+    }
 }

@@ -13,7 +13,7 @@ use vote_view::open::{self, Counted, Vote};
 
 use crate::{Busy, Went};
 
-pub const NEEDS_A_VOICE: &str = "This network cannot ask its validators' people yet, so only one of them can start a vote, on this page.";
+pub const NEEDS_A_VOICE: &str = "This network cannot send its validators' people a request for this yet, so only one of them can start a vote, on this page.";
 pub const RULES_FIRST: &str = "It goes only together with others, and this network's rules are from before one press could send several changes. Its validators begin newer rules under Network settings first.";
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

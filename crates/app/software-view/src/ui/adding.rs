@@ -9,7 +9,7 @@ use view::prelude::*;
 use super::unread::Part;
 use super::update::taking_back;
 use super::words::{joined, many, when};
-use super::{On, group, heading, unread, verb, vote, went};
+use super::{On, group, heading, under_way, unread, verb, vote, went};
 use crate::adding::{is_the_readers, listed_with, needs_by_another_name};
 use crate::linked::every_link_words;
 use crate::picked::Shown;
@@ -135,7 +135,8 @@ fn act(on: On, app: &Offered, shown: &Shown, cx: &mut Context<Software>) -> Div 
         true => {
             let add = cx.listener(|view: &mut Software, _: &ClickEvent, _, cx| view.add(cx));
             let id = ("apps-add", format!("Add {titles}"));
-            verb(on, id, Kind::Primary, Busy::Adding, add)
+            let verb = verb(on, id, Kind::Primary, Busy::Adding, add);
+            group().child(verb).children(under_way(on, Busy::Adding))
         }
         false => {
             let label = format!("Start a vote to add {titles}");

@@ -12,7 +12,7 @@ use super::detail::{self, Named};
 use super::list::counted;
 use super::update::{allows, notes};
 use super::words::{CORE_AND_HALO, joined, many, news};
-use super::{On, group, heading, vote, went};
+use super::{On, group, heading, under_way, vote, went};
 use crate::core::Core;
 use crate::pack::{Checked, Stands};
 use crate::{Busy, Place, Software};
@@ -283,7 +283,9 @@ pub fn pane(on: On, by: Named, cx: &mut Context<Software>) -> Stateful<Div> {
         None => match on.view.busy == Some(Busy::Checking) {
             true => {
                 let checking = design::waiting("apps-checking", "Checking that it fits", on.theme);
-                div().child(checking)
+                group()
+                    .child(checking)
+                    .children(under_way(on, Busy::Checking))
             }
             false => again(on, cx),
         },

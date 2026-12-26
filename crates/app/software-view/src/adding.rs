@@ -18,6 +18,7 @@ use crate::linked::{EveryLink, every_link_words};
 use crate::nodes;
 use crate::pack::{self, Codes, Pack};
 use crate::picked::Shown;
+use crate::puts::Puts;
 use crate::ui::joined;
 
 pub fn with_needs<'a>(pack: &'a Pack, id: &str) -> Vec<&'a Offered> {
@@ -101,7 +102,12 @@ async fn schedules(host: &Host, changes: Vec<Change>) -> Went {
 /// Puts the codes of what the pane showed (`shown`), then adds it or prepares its vote. Code that only
 /// this press brought may take a role from every linked network, which the pane could not say yet: it
 /// says so then, and the next press adds the app.
-pub(crate) async fn add(host: Host, pack: Pack, shown: Shown) -> Result<Prepared, Error> {
+pub(crate) async fn add(
+    host: Host,
+    pack: Pack,
+    shown: Shown,
+    puts: Puts,
+) -> Result<Prepared, Error> {
     let host = host.past(needs_press);
     let adds = shown.adds;
     let apps: Vec<(&Offered, Whose)> = adds
@@ -115,7 +121,7 @@ pub(crate) async fn add(host: Host, pack: Pack, shown: Shown) -> Result<Prepared
         Err(problem) => return Ok(Prepared::refused(&problem)),
     };
     let ids: Vec<String> = apps.iter().map(|(app, _)| app.id.clone()).collect();
-    let keeps = pack::keeps_from_adding(&host, &pack, &ids).await?;
+    let keeps = pack::keeps_from_adding(&host, &pack, &ids, puts).await?;
     if !keeps.is_empty() {
         return Ok(Prepared::Ends(Went::Refused(keeps)));
     }

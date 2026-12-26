@@ -7,12 +7,12 @@ use vote_view::open::Vote;
 use vote_view::ui::Shown;
 
 use super::words::{CORE_AND_HALO, joined};
-use super::{On, at_the_validators, group, verb};
+use super::{On, at_the_validators, group, under_way, verb};
 use crate::core::Core;
 use crate::voting::NEEDS_A_VOICE;
 use crate::{Busy, Place, Software};
 
-const EACH_VOTES_HERE: &str = "This also casts your vote. This network cannot ask its validators' people yet, so each of them votes on this page, and it happens by itself once enough of them have.";
+const EACH_VOTES_HERE: &str = "This also casts your vote. This network cannot send its validators' people a request for this yet, so each of them votes on this page, and it happens by itself once enough of them have.";
 const THE_OTHERS_VOTE_HERE: &str = "Each of the others votes for it on this page.";
 
 fn shown(on: On<'_>) -> Shown<'_> {
@@ -35,15 +35,17 @@ pub fn start(
 ) -> Div {
     let pressed = cx.listener(move |view: &mut Software, _: &ClickEvent, _, cx| pressed(view, cx));
     let verb = verb(on, (id, label.to_owned()), kind, busy, pressed);
+    let waits = under_way(on, busy);
     let here = on.shelf.pack.voting.casts(busy);
     let Some(here) = here.filter(|_| on.view.reader.account.is_some()) else {
-        return vote_view::ui::starts(verb, shown(on));
+        return vote_view::ui::starts(verb, shown(on)).children(waits);
     };
     match here.voices.is_empty() {
         true => div().child(design::quiet(NEEDS_A_VOICE, on.theme)),
         false => group()
             .child(verb)
-            .child(design::quiet(EACH_VOTES_HERE, on.theme)),
+            .child(design::quiet(EACH_VOTES_HERE, on.theme))
+            .children(waits),
     }
 }
 

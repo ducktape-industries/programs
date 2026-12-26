@@ -8,7 +8,7 @@ use view::prelude::*;
 use super::detail::{self, Named};
 use super::unread::Part;
 use super::words::{NOT_YOURS_TO_FETCH, many};
-use super::{On, danger, group, unread, verb, vote, went};
+use super::{On, TAKEN_FIRST, danger, group, unread, verb, vote, went};
 use crate::core::Core;
 use crate::core::goes::ByVote;
 use crate::core::releases::{Arrival, Files};
@@ -114,7 +114,9 @@ pub fn bringing(on: On) -> Option<Div> {
     let (done, of) = (design::grouped(done as u64), many(of, "file", "files"));
     let words = format!("Bringing the new version onto the network: {done} of {of}.");
     let words = design::quiet(words, on.theme).id("apps-bringing");
-    Some(div().child(design::announced(words)))
+    let words = div().child(design::announced(words));
+    let needs = design::quiet(TAKEN_FIRST, on.theme);
+    Some(group().child(words).child(needs))
 }
 
 /// How the vote for it stands, or the press that starts one.
