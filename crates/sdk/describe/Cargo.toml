@@ -22,8 +22,8 @@ abi = { workspace = true }
 borsh = { workspace = true }
 serde = { workspace = true, optional = true }
 # pinned exactly: the host's runtime is the node's and the app's
-wasmtime = { version = "=48.0.7", optional = true }
+wasmtime = { version = "=48.0.12", optional = true }
 
 [dev-dependencies]
-wasmtime = { version = "=48.0.7" }
+wasmtime = { version = "=48.0.12" }
 wat = "1"
