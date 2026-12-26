@@ -267,6 +267,7 @@ holds:
 | `outputs` | where what it leaves in `OUT` goes: files under `keep`'s `out`, named in no report, or a blob each, of this kind, named in its report |
 | `cache` | the line of build state it starts from, and whether a pass writes it |
 | `ahead` | whether someone waits on it: a merge line, whoever is to merge the change it checks, or whoever asked for its run by a dispatch or a trigger. It goes before a push's check, which nothing waits on; a rerun is its run's again |
+| `first` | whether a merge line waits on it, and with it every change behind. It goes before the other checks that are `ahead` |
 
 An offer, like each row forge-ci answers, stands in an `Open`, so it can gain a field at its end and
 a runner built before still takes it. A runner passes such a field over, so what it must not pass

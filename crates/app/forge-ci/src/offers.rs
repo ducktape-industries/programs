@@ -5,7 +5,7 @@ use ::program::{
     Ctx, Error, ExecCtx, MessageId, Outcome, ProgramId, QueryCtx, Reply, decoded, invalid,
     not_found, schema, section, unauthorized, unexpected_reply, wrong_state,
 };
-use abi::open::Open;
+use abi::open::{Later, Open};
 use borsh::BorshDeserialize;
 use borsh::schema::{BorshSchemaContainer, Definition};
 use forge_ci_contract::runner::{
@@ -193,6 +193,7 @@ pub(crate) fn offer_of(
             writes: cache.writes,
         },
         ahead: !matches!(run.event, Event::Push { .. }),
+        first: Later(matches!(run.event, Event::Merge { .. })),
     })
 }
 

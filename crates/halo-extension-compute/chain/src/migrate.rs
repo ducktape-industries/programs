@@ -9,7 +9,7 @@ use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use identity_contract::AccountNumber;
 use store::{Map, PageRequest, Set};
 
-use crate::{Kind, OFFERS, Offer, OwnersOffer, Run, Want, run_of, runs_ahead, waiting_line};
+use crate::{Kind, OFFERS, Offer, OwnersOffer, Run, Want, run_of, turn, waiting_line};
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub(crate) struct LabeledOffer {
@@ -102,7 +102,7 @@ fn waiting(ctx: &ExecCtx, after: Option<u64>, limit: u32) -> Result<Option<Stage
     let queued = halo_queue::queued_after(ctx, after, size)?;
     for waiting in &queued {
         let run = run_of(&waiting.ask)?;
-        waiting_line(runs_ahead(&run)).insert(ctx, &(Kind::of(&run).key(), waiting.id));
+        waiting_line(turn(&run)).insert(ctx, &(Kind::of(&run).key(), waiting.id));
     }
     let last = queued.last().map(|waiting| waiting.id);
     Ok(match ((queued.len() as u64) < size, last) {

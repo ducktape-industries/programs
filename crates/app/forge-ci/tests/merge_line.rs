@@ -10,7 +10,13 @@ fn a_staged_squash_runs_the_required_jobs_alone_and_lands_when_they_pass() {
     let staged = world.staged_with(ON_MERGE_ONLY, &["ci.toml#build"]);
     assert_eq!(world.jobs(&staged), ["build"]);
     let build = world.check(&staged, "build").id;
-    assert!(world.offered(MAC.1)[0].ahead);
+    let offers = world.offered(MAC.1);
+    let first: Vec<bool> = offers.iter().map(|offer| offer.first.0).collect();
+    assert_eq!(
+        first,
+        [true],
+        "every change behind it in the line waits on it"
+    );
 
     world.pass(build);
 

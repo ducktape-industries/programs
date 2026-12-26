@@ -1,5 +1,6 @@
 //! compute as the runner of a CI program's checks, over a stand-in for that program that keeps what
 //! compute tells it and when its call ended.
+use abi::open::Later;
 use forge_ci_contract::Op as Said;
 use forge_ci_contract::runner::{
     Asked, Branch, Cache, CheckOffer, CheckOutput, Ended, From, Input, Keep,
@@ -63,6 +64,8 @@ fn claimed_at(told: &[Said], id: u64) -> Option<String> {
     })
 }
 
+const OF_A_MERGE_LINE: u64 = 7;
+
 fn check_of(check: u64) -> CheckOffer {
     let nowhere = check > 100;
     CheckOffer {
@@ -111,6 +114,7 @@ fn check_of(check: u64) -> CheckOffer {
             writes: true,
         },
         ahead: true,
+        first: Later(check == OF_A_MERGE_LINE),
     }
 }
 
@@ -146,6 +150,24 @@ fn the_bytes_a_ci_program_puts_before_a_check_are_the_check_ops() {
     let withdrawn = Asked::Withdrawn { check: 1, at: None };
     let called = [TAKES_CHECKS.to_vec(), abi::encode(&withdrawn)].concat();
     assert_eq!(called, abi::encode(&Op::Check(withdrawn)));
+}
+
+#[test]
+fn a_merge_lines_check_goes_first_and_another_someone_waits_on_goes_ahead() {
+    let chain = with_checker();
+    let said = [OF_A_MERGE_LINE, 8].map(|check| {
+        checker(&chain, Said::Hand { check });
+        let run = check - OF_A_MERGE_LINE + 1;
+        let Some(State::Handed { call, .. }) = state(&chain, run) else {
+            panic!("run {run} is handed")
+        };
+        let run: Run = abi::decode(&call.ask).unwrap();
+        let body: Value = serde_json::from_slice(&run.body).unwrap();
+        (body["turn"].clone(), body["ahead"].clone())
+    });
+    let first = (Value::from("first"), Value::Null);
+    let ahead = (Value::Null, Value::from(true));
+    assert_eq!(said, [first, ahead]);
 }
 
 #[test]
@@ -186,7 +208,7 @@ fn a_check_is_one_run_claimed_as_it_is_taken_and_reported_as_it_ends() {
         "keep": {"outputs": "blobs", "kind": "program"},
         "label": "check 7 notes/gates/tests",
         "cache": {"line": "notes/gates/tests main", "writes": true},
-        "ahead": true,
+        "turn": "first",
     });
     assert_eq!(body, expected);
 

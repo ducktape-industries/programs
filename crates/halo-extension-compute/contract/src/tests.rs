@@ -4,7 +4,7 @@ use abi::BlobId;
 
 use crate::{
     Alive, Body, Cache, Ended, File, Forge, Id, Input, Keep, Logged, Note, Outcome, Outputs,
-    Source, Target, Told, stream, toolchain_of,
+    Source, Target, Told, Turn, stream, toolchain_of, turn_of,
 };
 
 const COMMIT: &str = "0123456789abcdef0123456789abcdef01234567";
@@ -114,7 +114,8 @@ fn a_body_written_reads_back_whatever_its_inputs_come_from() {
             line: "core".into(),
             writes: false,
         }),
-        ahead: Some(true),
+        ahead: None,
+        turn: Some(Turn::First),
     };
     assert_eq!(Body::read(&body.written()), Ok(body.clone()));
     assert_eq!(
@@ -175,4 +176,21 @@ fn a_later_builds_event_reads_as_what_this_build_knows_of_it() {
     assert_eq!(ended.node, None, "an older build names no node");
     let unread = Told::read(&stream::event(stream::ENDED, "{}")).unwrap_err();
     assert!(unread.contains("`ended`"), "{unread}");
+}
+
+#[test]
+fn a_body_says_its_turn_once_and_ahead_is_the_earlier_word_for_it() {
+    let turns = [
+        (r#"{"command":["make"]}"#, Turn::Usual),
+        (r#"{"command":["make"],"ahead":false}"#, Turn::Usual),
+        (r#"{"command":["make"],"ahead":true}"#, Turn::Ahead),
+        (r#"{"command":["make"],"turn":"last"}"#, Turn::Last),
+    ];
+    for (body, turn) in turns {
+        assert!(Body::read(body.as_bytes()).is_ok(), "{body}");
+        assert_eq!(turn_of(body.as_bytes()), turn, "{body}");
+    }
+    let both = br#"{"command":["make"],"ahead":true,"turn":"first"}"#;
+    let refused = Body::read(both).unwrap_err();
+    assert!(refused.ends_with("say turn alone"), "{refused}");
 }

@@ -81,6 +81,7 @@ fn a_job_that_names_no_account_is_offered_whole_to_the_program_ci_names() {
             writes: true,
         },
         ahead: false,
+        first: Later(false),
     };
     assert_eq!(world.offer("build"), expected);
     assert_eq!(world.offer("lint").outputs, Keep::Files);

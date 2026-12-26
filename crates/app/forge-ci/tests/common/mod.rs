@@ -4,7 +4,7 @@
 #![allow(dead_code, unused_imports)]
 use std::cell::Cell;
 
-pub use abi::open::Open;
+pub use abi::open::{Later, Open};
 pub use forge::{CheckState, PageRequest, Revision};
 pub use forge_ci::runner::{self, Asked, CheckOffer, CheckOutput, Ended, From, Keep, Runner};
 pub use forge_ci::{Check, Event, ForgeCi, Need, Op, Params, Query, Reply, Run, State, Unstarted};

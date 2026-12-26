@@ -2,7 +2,7 @@
 //! an account a job names reads its offers with `Offered`, the program its params name is called
 //! with `deliver ++ borsh(Asked)`, and both answer with the ops `Claim` and `Report`.
 use ::program::{BlobId, ProgramId};
-use abi::open::Open;
+use abi::open::{Later, Open};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
 /// The program that runs a check whose job names no account, and the bytes put before each `Asked`.
@@ -41,6 +41,7 @@ pub struct CheckOffer {
     pub outputs: Keep,
     pub cache: Cache,
     pub ahead: bool,
+    pub first: Later<bool>,
 }
 
 /// What is placed at `path` of the work tree before the steps run.

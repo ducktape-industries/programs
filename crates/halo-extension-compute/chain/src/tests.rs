@@ -1012,16 +1012,7 @@ fn a_freed_place_goes_to_the_account_holding_fewest_so_one_accounts_many_runs_ho
     for _ in 6..=7 {
         run(&chain, few, &[]);
     }
-    for (block, (ended, next)) in (2..).zip([(1, 6), (2, 3), (3, 4), (6, 7), (7, 5)]) {
-        chain.at(block, 0);
-        assert_eq!(handed(&chain, next), None);
-        ends(&chain, ended);
-        assert_eq!(
-            handed(&chain, next),
-            Some(NODE),
-            "the place run {ended} left goes to run {next}"
-        );
-    }
+    goes_in_turn(&chain, &[(1, 6), (2, 3), (3, 4), (6, 7), (7, 5)]);
 }
 
 #[test]
@@ -1041,12 +1032,7 @@ fn a_run_its_body_puts_ahead_goes_before_its_accounts_older_runs_and_leaves_its_
         run_asking(&chain, asker, ahead, &[], None, None);
     }
     ask(&chain, asker, Op::Cancel { id: 3 });
-    for (block, (ended, next)) in (2..).zip([(1, 4), (4, 2)]) {
-        chain.at(block, 0);
-        assert_eq!(handed(&chain, next), None);
-        ends(&chain, ended);
-        assert_eq!(handed(&chain, next), Some(NODE));
-    }
+    goes_in_turn(&chain, &[(1, 4), (4, 2)]);
     assert_eq!(state(&chain, 3), None);
 }
 
@@ -1073,12 +1059,74 @@ fn a_run_ahead_counts_its_accounts_runs_ahead_alone_and_an_ordinary_run_counts_t
     for _ in 8..=9 {
         run(&chain, other, &[]);
     }
-    for (block, (ended, next)) in (2..).zip([(3, 5), (1, 6), (2, 8), (4, 9), (5, 7)]) {
+    goes_in_turn(&chain, &[(3, 5), (1, 6), (2, 8), (4, 9), (5, 7)]);
+}
+
+#[test]
+fn a_run_its_accounts_others_wait_on_goes_before_its_older_runs_ahead_and_counts_none_of_them() {
+    let World {
+        chain,
+        agent: other,
+    } = world();
+    let asker = agent(&chain, OWNER_KEY, "asker");
+    offered(&chain, OWNER_KEY, NODE, Some(offer(&["host=a"], false))).unwrap();
+    at_once(&chain, OWNER_KEY, NODE, Some(3)).unwrap();
+    let ahead = br#"{"command":["true"],"turn":"ahead"}"#;
+    let first = br#"{"command":["true"],"turn":"first"}"#;
+    for _ in 1..=2 {
+        run_asking(&chain, asker, ahead, &[], None, None);
+    }
+    run(&chain, other, &[]);
+    run_asking(&chain, asker, ahead, &[], None, None);
+    run_asking(&chain, asker, first, &[], None, None);
+    run(&chain, other, &[]);
+    goes_in_turn(&chain, &[(3, 5), (1, 6), (2, 4)]);
+}
+
+#[test]
+fn a_run_nobody_waits_on_goes_only_while_no_other_waits_for_the_place() {
+    let World {
+        chain,
+        agent: other,
+    } = world();
+    let asker = agent(&chain, OWNER_KEY, "asker");
+    offered(&chain, OWNER_KEY, NODE, Some(offer(&["host=a"], false))).unwrap();
+    at_once(&chain, OWNER_KEY, NODE, Some(2)).unwrap();
+    for _ in 1..=2 {
+        run(&chain, asker, &[]);
+    }
+    let last = br#"{"command":["true"],"turn":"last"}"#;
+    run_asking(&chain, other, last, &[], None, None);
+    for _ in 4..=5 {
+        run(&chain, asker, &[]);
+    }
+    goes_in_turn(&chain, &[(1, 4), (2, 5), (4, 3)]);
+}
+
+#[test]
+fn a_run_nobody_waits_on_gives_its_accounts_others_no_earlier_turn() {
+    let World {
+        chain,
+        agent: other,
+    } = world();
+    let asker = agent(&chain, OWNER_KEY, "asker");
+    offered(&chain, OWNER_KEY, NODE, Some(offer(&["host=a"], false))).unwrap();
+    at_once(&chain, OWNER_KEY, NODE, Some(1)).unwrap();
+    run(&chain, asker, &[]);
+    let last = br#"{"command":["true"],"turn":"last"}"#;
+    run_asking(&chain, other, last, &[], None, None);
+    run(&chain, asker, &[]);
+    run(&chain, other, &[]);
+    goes_in_turn(&chain, &[(1, 3), (3, 4), (4, 2)]);
+}
+
+fn goes_in_turn(chain: &MockChain, turns: &[(u64, u64)]) {
+    for (block, (ended, next)) in (2..).zip(turns.iter().copied()) {
         chain.at(block, 0);
-        assert_eq!(handed(&chain, next), None);
-        ends(&chain, ended);
+        assert_eq!(handed(chain, next), None);
+        ends(chain, ended);
         assert_eq!(
-            handed(&chain, next),
+            handed(chain, next),
             Some(NODE),
             "the place run {ended} left goes to run {next}"
         );

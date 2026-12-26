@@ -4,6 +4,7 @@
 use std::num::NonZeroU32;
 
 use ::program::{Ctx, Error, ExecCtx, ProgramId, Reply, invalid, not_found};
+use abi::open::Later;
 use forge_ci_contract::Op as Said;
 use forge_ci_contract::runner::{self, Asked, CheckOffer, From};
 use halo_queue::Delivery;
@@ -12,7 +13,7 @@ use store::{Map, Set};
 
 use crate::{
     Body, Cache, Call, Ended, File, Forge, Id, Input, Keep, Outcome, Output, Outputs, PROGRAM, Run,
-    Source, Target, Want, asker,
+    Source, Target, Turn, Want, asker,
 };
 
 pub const CHECK_OF: Map<u64, u64> = Map::new("check_of/");
@@ -138,6 +139,7 @@ pub(crate) fn let_go(
 }
 
 fn body(offer: &CheckOffer) -> Body {
+    let Later(first) = offer.first;
     let workflow = offer.workflow.trim_end_matches(".toml");
     let label = format!(
         "check {} {}/{workflow}/{}",
@@ -164,7 +166,8 @@ fn body(offer: &CheckOffer) -> Body {
             line: offer.cache.line.clone(),
             writes: offer.cache.writes,
         }),
-        ahead: offer.ahead.then_some(true),
+        ahead: (offer.ahead && !first).then_some(true),
+        turn: first.then_some(Turn::First),
     }
 }
 

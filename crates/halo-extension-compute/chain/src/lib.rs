@@ -39,7 +39,9 @@ pub const OFFERING: Set<(String, Vec<u8>)> = Set::new("offering/");
 pub const OFFERING_NOTED: Indexed = Indexed::new("offering-noted");
 pub const AT_ONCE_SAID: Map<Vec<u8>, OwnersAtOnce> = Map::new("at_once/");
 pub const WAITING: Set<(Vec<u8>, u64)> = Set::new("waiting/");
+pub const FIRST: Set<(Vec<u8>, u64)> = Set::new("first/");
 pub const AHEAD: Set<(Vec<u8>, u64)> = Set::new("ahead/");
+pub const LAST: Set<(Vec<u8>, u64)> = Set::new("last/");
 pub const ROOMS: Set<(u64, Vec<u8>)> = Set::new("rooms/");
 pub const ROOM_OF: Map<Vec<u8>, u64> = Map::new("room_of/");
 pub const STOPS: Set<(Vec<u8>, u64, u64)> = Set::new("stops/");
@@ -67,6 +69,8 @@ const OWN: &[Table] = &[
     ROOMS.table(),
     ROOM_OF.table(),
     AHEAD.table(),
+    FIRST.table(),
+    LAST.table(),
     CHECK_OF.table(),
     RUN_OF.table(),
     UNCLAIMED.table(),
@@ -336,7 +340,7 @@ fn expired(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
         return Ok(());
     };
     let run = run_of(&queued.ask)?;
-    waiting_line(runs_ahead(&run)).remove(ctx, &(Kind::of(&run).key(), id));
+    waiting_line(turn(&run)).remove(ctx, &(Kind::of(&run).key(), id));
     halo_queue::expire_saying(ctx, id, last_word)
 }
 
@@ -430,14 +434,16 @@ fn run_of(ask: &[u8]) -> Result<Run, Error> {
     abi::decode(ask).map_err(error_from)
 }
 
-fn runs_ahead(run: &Run) -> bool {
-    goes_ahead(&run.body)
+fn turn(run: &Run) -> Turn {
+    turn_of(&run.body)
 }
 
-fn waiting_line(ahead: bool) -> Set<(Vec<u8>, u64)> {
-    match ahead {
-        true => AHEAD,
-        false => WAITING,
+fn waiting_line(turn: Turn) -> Set<(Vec<u8>, u64)> {
+    match turn {
+        Turn::First => FIRST,
+        Turn::Ahead => AHEAD,
+        Turn::Usual => WAITING,
+        Turn::Last => LAST,
     }
 }
 
@@ -605,7 +611,7 @@ async fn handed_to(ctx: &Ctx, id: u64, run: &Run, node: Option<Vec<u8>>) -> Resu
             seat(ctx, &node)
         }
         None => {
-            waiting_line(runs_ahead(run)).insert(ctx, &(Kind::of(run).key(), id));
+            waiting_line(turn(run)).insert(ctx, &(Kind::of(run).key(), id));
             Ok(())
         }
     }
@@ -623,7 +629,7 @@ async fn hand_again(ctx: &Ctx, id: u64) -> Result<(), Error> {
     hand(ctx, id, &run_of(&queued.ask)?).await
 }
 
-type Holders = BTreeMap<(AccountNumber, bool), u64>;
+type Holders = BTreeMap<(AccountNumber, Turn), u64>;
 
 async fn fill(ctx: &Ctx, node: &[u8]) -> Result<(), Error> {
     if let Some(mut room) = Room::of(ctx, node)? {
@@ -635,10 +641,10 @@ async fn fill(ctx: &Ctx, node: &[u8]) -> Result<(), Error> {
             let Some(next) = next_taken(ctx, &room.taker, &holders)? else {
                 break;
             };
-            waiting_line(next.ahead).remove(ctx, &(next.kind, next.id));
+            waiting_line(next.turn).remove(ctx, &(next.kind, next.id));
             assign(ctx, next.id, node.to_vec()).await?;
             room.held += 1;
-            *holders.entry((next.account, next.ahead)).or_default() += 1;
+            *holders.entry((next.account, next.turn)).or_default() += 1;
         }
     }
     seat(ctx, node)
@@ -652,7 +658,7 @@ fn holders(ctx: &QueryCtx, node: &[u8]) -> Result<Holders, Error> {
         let calls = halo_queue::pending_calls(ctx, node, &page)?;
         for call in &calls.items {
             let run = run_of(&call.ask)?;
-            *holders.entry((run.account, runs_ahead(&run))).or_default() += 1;
+            *holders.entry((run.account, turn(&run))).or_default() += 1;
         }
         after = calls.next;
         if after.is_none() {
@@ -663,38 +669,38 @@ fn holders(ctx: &QueryCtx, node: &[u8]) -> Result<Holders, Error> {
 
 struct Waits {
     account: AccountNumber,
-    ahead: bool,
+    turn: Turn,
     kind: Vec<u8>,
     id: u64,
 }
 
 fn next_taken(ctx: &QueryCtx, taker: &Taker, holders: &Holders) -> Result<Option<Waits>, Error> {
-    let mut firsts = first_taken_of_each_kind(ctx, taker, true)?;
-    firsts.extend(first_taken_of_each_kind(ctx, taker, false)?);
-    let mut waiting_since: BTreeMap<AccountNumber, u64> = BTreeMap::new();
+    let mut firsts = Vec::new();
+    for turn in Turn::ALL {
+        firsts.extend(first_taken_of_each_kind(ctx, taker, turn)?);
+    }
+    let nobody_waits = |first: &Waits| first.turn == Turn::Last;
+    let mut waiting_since: BTreeMap<(bool, AccountNumber), u64> = BTreeMap::new();
     for first in &firsts {
-        let oldest = waiting_since.entry(first.account).or_insert(first.id);
+        let its_accounts = (nobody_waits(first), first.account);
+        let oldest = waiting_since.entry(its_accounts).or_insert(first.id);
         *oldest = first.id.min(*oldest);
     }
     Ok(firsts.into_iter().min_by_key(|first| {
-        let held = |ahead| {
-            let held = holders.get(&(first.account, ahead));
-            held.copied().unwrap_or_default()
-        };
-        let holds = match first.ahead {
-            true => held(true),
-            false => held(true) + held(false),
-        };
-        (holds, waiting_since[&first.account], !first.ahead, first.id)
+        let up_to_its_turn = (first.account, Turn::First)..=(first.account, first.turn);
+        let holds: u64 = holders.range(up_to_its_turn).map(|(_, held)| held).sum();
+        let last = nobody_waits(first);
+        let since = waiting_since[&(last, first.account)];
+        (last, holds, since, first.turn, first.id)
     }))
 }
 
 fn first_taken_of_each_kind(
     ctx: &QueryCtx,
     taker: &Taker,
-    ahead: bool,
+    turn: Turn,
 ) -> Result<Vec<Waits>, Error> {
-    let line = waiting_line(ahead);
+    let line = waiting_line(turn);
     let mut kinds = line.prefix_of(&());
     let mut firsts = Vec::new();
     loop {
@@ -708,7 +714,7 @@ fn first_taken_of_each_kind(
         if taker.takes(&kind) {
             firsts.push(Waits {
                 account: kind.account,
-                ahead,
+                turn,
                 kind: key,
                 id,
             });
@@ -861,7 +867,7 @@ async fn cancel(ctx: &Ctx, id: u64) -> Result<(), Error> {
         Some(State::Queued(queued)) => {
             theirs(ctx, id, &queued.ask, &queued.requester)?;
             let run = run_of(&queued.ask)?;
-            waiting_line(runs_ahead(&run)).remove(ctx, &(Kind::of(&run).key(), id));
+            waiting_line(turn(&run)).remove(ctx, &(Kind::of(&run).key(), id));
             halo_queue::withdraw_saying(ctx, id, was_cancelled(id), cancelled_word).await
         }
         Some(State::Handed { call, .. }) => {
@@ -1212,7 +1218,7 @@ fn glance(id: u64, requester: ProgramId, ask: &[u8], since: u64) -> Result<Glanc
         account: run.account,
         label: label_of(&run.body),
         toolchain: toolchain_of(&run.body),
-        ahead: runs_ahead(&run),
+        ahead: turn(&run) <= Turn::Ahead,
         labels: run.want.labels,
         keep: run.keep,
         since,

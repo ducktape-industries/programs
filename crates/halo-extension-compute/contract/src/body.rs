@@ -27,15 +27,38 @@ pub struct Body {
     pub cache: Option<Cache>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ahead: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub turn: Option<Turn>,
+}
+
+/// When a waiting run goes among its account's others, by who waits on it: `last` is a run nobody
+/// waits on, which goes after every account's others too. `ahead: true` in a body is `Turn::Ahead`.
+#[derive(
+    Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize,
+)]
+#[serde(rename_all = "lowercase")]
+pub enum Turn {
+    First,
+    Ahead,
+    #[default]
+    Usual,
+    Last,
+}
+
+impl Turn {
+    pub const ALL: [Turn; 4] = [Turn::First, Turn::Ahead, Turn::Usual, Turn::Last];
 }
 
 impl Body {
     pub fn read(body: &[u8]) -> Result<Body, String> {
         let read: Body = serde_json::from_slice(body)
             .map_err(|fault| format!("the run's body does not read: {fault}"))?;
-        match read.command.is_empty() {
-            true => Err("the run's body names no command".to_owned()),
-            false => Ok(read),
+        match (read.command.is_empty(), read.ahead, read.turn) {
+            (true, _, _) => Err("the run's body names no command".to_owned()),
+            (_, Some(_), Some(_)) => {
+                Err("the run's body says both ahead and turn: say turn alone".to_owned())
+            }
+            _ => Ok(read),
         }
     }
 
@@ -79,11 +102,17 @@ pub fn label_of(body: &[u8]) -> Option<String> {
 struct Placed {
     #[serde(default)]
     ahead: Option<bool>,
+    #[serde(default)]
+    turn: Option<Turn>,
 }
 
-pub fn goes_ahead(body: &[u8]) -> bool {
+pub fn turn_of(body: &[u8]) -> Turn {
     let placed: Placed = serde_json::from_slice(body).unwrap_or_default();
-    placed.ahead.unwrap_or_default()
+    match (placed.turn, placed.ahead) {
+        (Some(turn), _) => turn,
+        (None, Some(true)) => Turn::Ahead,
+        (None, _) => Turn::Usual,
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

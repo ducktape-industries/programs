@@ -10,11 +10,13 @@ the run waits in one queue, indexed by its kind (account, labels, toolchain), un
 when a node's run ends, its node gives it back or the node's offer, limit or terms move (`fill`),
 compute hands that node queued runs it takes. Each place goes to the account that holds the fewest
 of that node's places, the one waiting longest when several hold as few, so one account's many runs
-hold up no other's; and of that account's runs, those whose body says `ahead` go first, then its
-oldest, since which of its own runs the rest wait on is the asker's to say. A run that says `ahead`
-counts only its account's other runs ahead there, so an account's ordinary runs do not hold up the
-one others wait for. An ordinary run counts them all: an account that mixes both holds at most twice
-its share, and gets no more ordinary places until it is back at it. The node starts every
+hold up no other's. Which of its own runs the others wait on is the asker's to say, as the `turn` of
+a run's body: `first`, `ahead`, none said, then `last`, and of one turn the oldest. A run counts only
+the places its account's runs of its own turn and of those before it hold, so what an account asks
+for later turns holds up none of what is waited on: it gets places for a turn while it holds fewer
+of that turn and those before than the others hold. A run whose turn is `last`, one nobody waits on,
+goes only while no other waits for the place, whoever's it is, and how long it has waited puts no
+other run of its account earlier. The node starts every
 run it is handed at once, the machine's OS shares its cores among them, and the run's log and out are kept in files
 under the folder it names. A stopped node holds at most its slot's runs and is handed nothing
 more; `lost` hands its runs again once it holds compute's placement no more. A run ends once, on the
@@ -168,9 +170,12 @@ optional field, in a Set of compute that ships before any caller writes it.
   make room, gets them from there before the command. A run that writes its build line puts back
   what it fetched later than what is kept there. No command sees that line, and a run with no
   forge input has none.
-- `ahead` (`true`) puts the run before its account's other queued runs, and when a place frees it
-  counts only the places its account's other runs ahead hold, where an ordinary run counts them all.
-  Say it of a run others wait for.
+- `turn` says who waits on the run, and so when it goes among its account's queued runs: `first`
+  where every other of them waits on it, as on a check of a merge line; `ahead` where someone does
+  (`"ahead": true` is the earlier word for it, and a body says one of the two); `last` where nobody
+  does, as on a test somebody runs for themselves. A `last` run waits while any other run, of any
+  account, waits for the place it would take, so while computers are full it does not start. A run
+  that says none goes between those two.
 - `keep.outputs` `files` (the default) commits each file of `out` under the run's keep folder's
   `out/`; `blobs`, or a `keep.kind`, puts each as a blob of that kind (`output` unless
   named), which compute holds under that folder as a file there would stand: the output of the same

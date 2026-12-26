@@ -33,13 +33,19 @@ fn a_new_head_ends_its_older_heads_run_even_once_started() {
 }
 
 #[test]
-fn a_changes_own_checks_go_before_a_pushs() {
+fn a_changes_own_checks_go_before_a_pushs_and_after_a_merge_lines() {
     let mut world = World::new();
     topic_and_main(&mut world, ON_CHANGE, ON_CHANGE, ON_CHANGE);
     world.open("topic");
     let offers = world.offered(MAC.1);
-    let ahead: Vec<bool> = offers.iter().map(|offer| offer.ahead).collect();
-    assert_eq!(ahead, [true], "whoever merges the change waits on it");
+    let turns: Vec<(bool, bool)> = (offers.iter())
+        .map(|offer| (offer.ahead, offer.first.0))
+        .collect();
+    assert_eq!(
+        turns,
+        [(true, false)],
+        "whoever merges the change waits on it, and nobody else"
+    );
 }
 
 #[test]
