@@ -59,7 +59,7 @@ fn open_dm(link: String, k: &Look) -> AnyElement {
     design::icon_button(
         "explorer-open-dm",
         design::icon("message-square", k.ladder.icon),
-        "Open DM",
+        words::OPEN_DM,
         &k.ladder,
         &k.theme,
         move |_: &ClickEvent, _: &mut Window, cx: &mut App| cx.host().open_link(&link),

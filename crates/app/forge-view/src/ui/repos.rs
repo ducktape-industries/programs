@@ -125,7 +125,6 @@ fn repo_row(
     cx: &App,
 ) -> AnyElement {
     let name = info.name.clone();
-    let group = format!("forge-repo-{name}-row");
     let wearer = forge.faces().by(&info.repo.owner);
     let press = div()
         .id(id(format!("forge-repo-{name}-open")))
@@ -141,7 +140,6 @@ fn repo_row(
         .when_some(forge.whole_link(&name), |row, address| {
             row.resource(address)
         })
-        .group(group.clone())
         .relative()
         .mx(design::space::BLOCK)
         .min_h(ladder.row_tall)
@@ -153,15 +151,7 @@ fn repo_row(
         )
         .role(Role::Row)
         .child(press)
-        .child(repo_title(
-            forge,
-            info,
-            &group,
-            (items, index, active == Some(1)),
-            theme,
-            ladder,
-            cx,
-        ))
+        .child(repo_title(forge, info, (items, index), theme, ladder, cx))
         .child(repo_facts(
             info,
             owner,
@@ -204,8 +194,7 @@ pub(crate) fn repo_said(card: &RepoCard, owner: &str) -> String {
 fn repo_title(
     forge: &Forge,
     card: &RepoCard,
-    group: &str,
-    made: (&design::Items, usize, bool),
+    made: (&design::Items, usize),
     theme: &Theme,
     ladder: &Ladder,
     cx: &App,
@@ -272,7 +261,7 @@ fn repo_title(
                     div()
                         .id(id(format!("forge-repo-{name}-copy-cell")))
                         .role(Role::GridCell)
-                        .child(copy_button(forge, name, group, made, theme, cx)),
+                        .child(copy_button(forge, name, made, theme, cx)),
                 ),
         )
         .children(about.map(|about| quiet().child(about)))
@@ -282,8 +271,7 @@ fn repo_title(
 fn copy_button(
     forge: &Forge,
     name: &str,
-    group: &str,
-    (items, index, active): (&design::Items, usize, bool),
+    (items, index): (&design::Items, usize),
     theme: &Theme,
     cx: &App,
 ) -> Stateful<Div> {
@@ -304,13 +292,7 @@ fn copy_button(
         .text_color(theme.muted)
         .hover(|style| style.text_color(theme.foreground))
         .child(design::done_words("Copy", COPIED, answer, theme));
-    let button = items.cell(index, 1, button, Role::Button);
-    match active {
-        true => button,
-        false => button
-            .invisible()
-            .group_hover(group.to_owned(), |style| style.visible()),
-    }
+    items.cell(index, 1, button, Role::Button)
 }
 
 fn repo_facts(

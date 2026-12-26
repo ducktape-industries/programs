@@ -258,12 +258,26 @@ fn title(view: &Explorer, account: &Account, cx: Cx, theme: &Theme) -> impl Into
                 ),
         )
         .child(div().flex_1())
+        .children(view.dm_link(account).map(|link| open_dm(link, theme)))
         .children(copy_button(
             view,
             &Route::Account(account.number),
             cx,
             theme,
         ))
+}
+
+fn open_dm(link: String, theme: &Theme) -> AnyElement {
+    let open = move |_: &ClickEvent, _: &mut Window, cx: &mut App| cx.host().open_link(&link);
+    design::button(
+        "explorer-open-dm",
+        words::OPEN_DM,
+        &design::POINTER,
+        theme,
+        open,
+    )
+    .kind(design::Kind::Outline)
+    .into_any_element()
 }
 
 pub(super) fn key_id(

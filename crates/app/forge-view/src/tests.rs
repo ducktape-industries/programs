@@ -2380,6 +2380,12 @@ fn copy_puts_the_address_on_the_clipboard_without_opening_the_repository() {
 }
 
 #[test]
+fn a_repositorys_copy_is_seen_before_the_mouse_is_over_its_row() {
+    let (cx, _) = booted("default");
+    assert_eq!(cx.style("forge-repo-project-copy").visibility, None);
+}
+
+#[test]
 fn the_small_press_targets_are_at_least_24_px_each_way() {
     let at_least_24 = |cx: &TestAppContext, key: &str| {
         let floor = &cx.style(key).min_size;

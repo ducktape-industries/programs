@@ -508,8 +508,11 @@ fn open_dm_opens_the_readers_room_with_another_account() {
     let mut cx = reader(Some(3), ADA, false, waiting());
     on_named_chain(&cx, 3, ADA);
     running(&mut cx, &[chat::PROGRAM]);
-    phone(&mut cx);
     click(&mut cx, "explorer-tab-accounts");
+    click(&mut cx, "explorer-account-5");
+    click(&mut cx, "explorer-open-dm");
+    phone(&mut cx);
+    back(&mut cx);
     for other in [5, 6] {
         click(&mut cx, &format!("explorer-account-{other}"));
         click(&mut cx, "explorer-open-dm");
@@ -521,7 +524,7 @@ fn open_dm_opens_the_readers_room_with_another_account() {
     };
     assert_eq!(
         cx.host().visited(view::methods::LinkPlace::Here),
-        [room(5), room(6)]
+        [room(5), room(5), room(6)]
     );
     click(&mut cx, "explorer-account-3");
     assert!(cx.find("explorer-open-dm").is_none(), "the reader");

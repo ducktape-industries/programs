@@ -73,6 +73,7 @@ pub(crate) const ANY_ACCOUNT: &str = "any account";
 pub(crate) const BY_VOTE: &str = "by vote";
 pub(crate) const WAITS_TO_LAND: &str = "due, waits to land";
 pub(crate) const ADD: &str = "Add";
+pub(crate) const OPEN_DM: &str = "Open DM";
 pub(crate) const LINK_COPIED: &str = "Link copied";
 
 pub(crate) fn entry_kind(listed: bool) -> &'static str {

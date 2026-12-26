@@ -104,7 +104,8 @@ ended, that closing is final. What stood as the view opened is not told. `unseen
 A value a person takes elsewhere is a `design::value_to_copy`, answered in `OnPage::answers`: a
 repository's address, a change's branch and the commits it stands between, a commit's hash and its
 tree's, a file's path and the command that pushes a first commit. A row that opens a thing keeps its
-name as words, and the copy is on the page it opens. A line comment read under its review, a commit's
+name as words, and the copy is on the page it opens. The desktop's list of repositories alone has a Copy
+in each row, always in sight. A line comment read under its review, a commit's
 parent and a change waiting in the line each open what they name. What could not be read has a Try again
 where it says so, a folder of the tree in its own row, and a write that was refused stays with its
 reason until it is dismissed. A link to a repository the network does not have opens one page that says

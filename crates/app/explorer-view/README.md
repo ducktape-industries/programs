@@ -41,6 +41,9 @@ its devices. What accounts sent is counted by activity's `UsedBy` for the rows o
 screen, or for the one account whose page is open, so a block that moves nobody
 shown draws nothing.
 
+The page of an account other than the reader's own has **Open DM**, on a desktop and a phone, while
+Chat runs and the account is not revoked (`dm_link`).
+
 ## The transactions
 
 The rows of a list are asked for as they come into sight. For one answer a node reads no more blocks
