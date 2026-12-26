@@ -9,6 +9,7 @@ pub(crate) const NAME: &str = "Pages";
 pub(crate) const PAGES: &str = "Pages";
 pub(crate) const NEW_PAGE: &str = "New page";
 pub(crate) const SEARCH: &str = "Search pages";
+pub(crate) const CLEAR_SEARCH: &str = "Clear search";
 pub(crate) const SHARED: &str = "Shared";
 pub(crate) const MINE: &str = "Mine";
 pub(crate) const NONE_YET: &str = "No pages here yet";

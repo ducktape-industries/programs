@@ -466,6 +466,7 @@ pub const SEALED_GONE: &str = "This folder is in no sealed folder any more";
 pub const SEALED_NO_LINKS: &str = "A sealed folder holds no links and no write lists of its own";
 pub const SEALED_NO_BYTES: &str = "A sealed file was sent with no bytes to seal";
 pub const SEARCH_SEALED: &str = "Search this folder";
+pub const CLEAR_SEARCH: &str = "Clear search";
 pub const SEARCH_SEALED_CAPTION: &str =
     "Searched on this device: names and text are opened only here.";
 pub const SEARCH_COMPANY_CAPTION: &str =

@@ -201,16 +201,7 @@ fn nav(view: &Pages, cx: Cx, k: &Kit) -> Stateful<Div> {
             .children(hits)
             .children(unlisted)
     };
-    let changed =
-        cx.listener(|view: &mut Pages, _: &view::wire::TextChange, _, cx| view.search_changed(cx));
-    let search = design::field(
-        view::Input::new("pages-search", &view.search, words::SEARCH)
-            .placeholder(words::SEARCH)
-            .on_change(changed),
-        &k.ladder,
-        &theme,
-    )
-    .lead("search");
+    let search = search_field(view, cx, k);
     let tree = div()
         .id("pages-tree")
         .flex_1()
@@ -232,9 +223,40 @@ fn nav(view: &Pages, cx: Cx, k: &Kit) -> Stateful<Div> {
         .flex()
         .flex_col()
         .children(note(view, cx, k))
-        .child(div().px(space::BLOCK).py(space::MD).child(search))
+        .child(search)
         .child(design::carried_within(view, tree, cx).flex_1())
         .child(design::carried_said(view, cx))
+}
+
+fn search_field(view: &Pages, cx: Cx, k: &Kit) -> Div {
+    let changed =
+        cx.listener(|view: &mut Pages, _: &view::wire::TextChange, _, cx| view.search_changed(cx));
+    let field = design::field(
+        view::Input::new(crate::search::FIELD, &view.search, words::SEARCH)
+            .placeholder(words::SEARCH)
+            .on_change(changed),
+        &k.ladder,
+        &k.theme,
+    )
+    .lead("search");
+    let clear =
+        cx.listener(|view: &mut Pages, _: &ClickEvent, window, cx| view.clear_search(window, cx));
+    let clear = design::icon_button(
+        "pages-search-clear",
+        design::icon("x", k.ladder.icon),
+        words::CLEAR_SEARCH,
+        &k.ladder,
+        &k.theme,
+        clear,
+    );
+    div()
+        .px(space::BLOCK)
+        .py(space::MD)
+        .flex()
+        .items_center()
+        .gap(space::XXS)
+        .child(div().flex_1().min_w_0().child(field))
+        .when(!view.search.text().is_empty(), |line| line.child(clear))
 }
 
 fn header(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {

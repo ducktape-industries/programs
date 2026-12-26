@@ -18,6 +18,8 @@ use crate::sealing::{Device, Stands};
 use crate::state::{Route, name_of};
 use crate::{Cx, Files, words};
 
+const FIELD: &str = "files/sealed/search";
+
 pub(crate) struct Searching {
     device: Device,
     field: TextField,
@@ -172,6 +174,12 @@ impl Searching {
         self.look_for(None, cx);
     }
 
+    fn clear(&mut self, cx: &mut Context<Self>) {
+        self.field.reset("");
+        self.found = None;
+        cx.notify();
+    }
+
     fn more(&mut self, cx: &mut Context<Self>) {
         let Some(found) = &self.found else {
             return;
@@ -235,17 +243,42 @@ pub(crate) fn field(
         pressed.update(cx, |searching, cx| searching.ask(folder.clone(), cx));
     });
     let searching = shown.get();
-    let input = Input::new(
-        "files/sealed/search",
-        &searching.field,
-        words::SEARCH_SEALED,
-    )
-    .w_full()
-    .placeholder(words::SEARCH_SEALED)
-    .on_submit(submit);
-    let found = (searching.found.as_ref())
-        .filter(|found| found.folder == seal.folder)
-        .map(|found| found_rows(view, (shown, found), cx, ladder, theme));
+    let input = Input::new(FIELD, &searching.field, words::SEARCH_SEALED)
+        .w_full()
+        .placeholder(words::SEARCH_SEALED)
+        .on_submit(submit);
+    let found = searching.found.as_ref();
+    let found = found.filter(|found| found.folder == seal.folder);
+    let clear = found.map(|_| {
+        let pressed = shown.clone();
+        let press = cx.listener(move |_: &mut Files, _: &ClickEvent, window, cx| {
+            pressed.update(cx, Searching::clear);
+            if !cx.touch() {
+                window.focus(FIELD);
+            }
+        });
+        let glyph = design::icon("x", ladder.icon);
+        design::icon_button(
+            "files/sealed/search/clear",
+            glyph,
+            words::CLEAR_SEARCH,
+            ladder,
+            theme,
+            press,
+        )
+    });
+    let field = div()
+        .flex()
+        .items_center()
+        .gap(design::space::XXS)
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .child(design::field(input, ladder, theme)),
+        )
+        .children(clear);
+    let found = found.map(|found| found_rows(view, (shown, found), cx, ladder, theme));
     Some(
         div()
             .px(design::space::BLOCK)
@@ -253,7 +286,7 @@ pub(crate) fn field(
             .flex()
             .flex_col()
             .gap(design::space::XXS)
-            .child(design::field(input, ladder, theme))
+            .child(field)
             .child(design::quiet(words::search_caption(seal.company), theme))
             .children(found),
     )

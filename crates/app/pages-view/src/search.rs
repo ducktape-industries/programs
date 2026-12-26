@@ -10,6 +10,8 @@ use view::prelude::*;
 use crate::edit::Target;
 use crate::{Cx, Pages};
 
+pub(crate) const FIELD: &str = "pages-search";
+
 /// One place's hits for the text asked, and the cursor to the rest.
 #[derive(Default)]
 pub(crate) struct Hits {
@@ -139,6 +141,14 @@ impl Pages {
         cx.notify();
     }
 
+    pub(crate) fn clear_search(&mut self, window: &mut Window, cx: Cx) {
+        self.search.reset("");
+        self.search_changed(cx);
+        if !cx.touch() {
+            window.focus(FIELD);
+        }
+    }
+
     pub(crate) fn more_hits(&mut self, mine: bool, cx: Cx) {
         let place = match mine {
             true => self.home(),
@@ -253,8 +263,9 @@ mod tests {
     use pages::{Hit, Kind, Page, PageBlock, PageResponse, PageRows, Place, Query, Reply};
     use view::prelude::*;
     use view::testing::TestAppContext;
+    use view::wire::Node;
 
-    use super::excerpt;
+    use super::{FIELD, excerpt};
     use crate::Pages;
 
     fn hit(page: u64, said: Option<&str>) -> Hit {
@@ -358,6 +369,24 @@ mod tests {
         let searching = cx.update(&pages, |view, _, _| view.searching());
         assert!(!searching);
         assert_eq!(shown(&mut cx, &pages), (Vec::new(), false));
+    }
+
+    #[test]
+    fn a_search_is_let_go_at_one_press_and_the_caret_waits_for_the_next() {
+        let mut cx = TestAppContext::new();
+        answer(&cx, Arc::default());
+        let pages = cx.open::<Pages>();
+        cx.run_until_parked();
+        assert!(cx.find("pages-search-clear").is_none(), "nothing to clear");
+        cx.simulate_input(FIELD, "listening");
+        cx.run_until_parked();
+        assert_eq!(shown(&mut cx, &pages), (vec![2], true));
+        cx.simulate_click("pages-search-clear");
+        cx.run_until_parked();
+        assert_eq!(shown(&mut cx, &pages), (Vec::new(), false));
+        assert!(cx.find("pages-search-clear").is_none());
+        assert_eq!(cx.focused().and_then(Node::key), Some(FIELD));
+        cx.update(&pages, |view, _, _| assert_eq!(view.search.text(), ""));
     }
 
     #[test]
