@@ -493,9 +493,10 @@ impl Quickchats {
 
     fn settle(&mut self, cx: &mut Context<Self>) {
         self.follow_offered(cx);
-        let title = match (self.opened, self.shown()) {
-            (Some(_), Some(shown)) => shown.title().to_owned(),
-            (_, _) => Self::NAME.to_owned(),
+        let read = self.shown().map(|shown| shown.title().to_owned());
+        let title = match self.opened {
+            Some(_) => read.unwrap_or_default(),
+            None => Self::NAME.to_owned(),
         };
         cx.set_title(title);
         let showing = self.opened.map(|id| id.to_string()).unwrap_or_default();

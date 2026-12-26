@@ -68,6 +68,11 @@ fn the_board_in_a_change_link_is_the_same_item() {
     assert_eq!(Route::parse("7").board, Some(7));
 }
 #[test]
+fn a_board_opened_has_no_title_until_its_own_is_read() {
+    let (cx, _) = open(false, true);
+    assert_eq!(cx.host().requests::<HostTitle>(), ["", "Delivery"]);
+}
+#[test]
 fn pen_returns_to_start_but_cancel_publishes_nothing() {
     let a = Point::default();
     let b = Point { x: 1, y: 1 };
@@ -154,7 +159,7 @@ use sketch::{PageResponse, Query as Read, Reply};
 use view::{
     methods::{
         ChainHeads, Framing, FramingGiven, HostMethods, HostRandom, HostRoute, HostSession,
-        Query as Asked, Session as Identity,
+        HostTitle, Query as Asked, Session as Identity,
     },
     testing::TestAppContext,
 };

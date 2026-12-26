@@ -699,6 +699,11 @@ fn a_routed_quickchat_shows_its_title_and_agent_and_names_the_pane() {
     let held: Held = Rc::new(RefCell::new(vec![quickchat(7, None)]));
     let mut cx = routed(&held, "7");
     assert!(cx.has_text("with tech"), "{:?}", cx.texts());
+    assert_eq!(
+        cx.host().requests::<HostTitle>(),
+        [Quickchats::NAME, "", quickchat_contract::UNTITLED],
+        "no title while the quickchat's own is still out"
+    );
     let talk = cx.node("quickchat-talk");
     assert!(
         matches!(talk, view::wire::Node::Embed { body: true, .. }),

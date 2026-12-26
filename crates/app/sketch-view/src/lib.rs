@@ -523,8 +523,12 @@ impl Sketches {
         let depth = usize::from(board.is_some());
         self.visits.settle(depth, id.clone().into_bytes(), cx);
         if self.session.ready {
-            let head = self.editor.head.as_ref();
-            cx.set_title(head.map_or_else(|| Self::NAME.to_owned(), |head| title(&head.board)));
+            let read = self.editor.head.as_ref().map(|head| title(&head.board));
+            let title = match board {
+                Some(_) => read.unwrap_or_default(),
+                None => Self::NAME.to_owned(),
+            };
+            cx.set_title(title);
             cx.set_showing(id);
         }
     }

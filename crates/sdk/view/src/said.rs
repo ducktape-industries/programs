@@ -19,6 +19,9 @@ fn is_news(said: &mut Option<String>, says: &str) -> bool {
 }
 
 impl App {
+    /// What the thing the window shows is called. Empty while its name is still out, and never the
+    /// app's own name then: the app has its own word for a window without a title, and the sidebar
+    /// goes on calling the thing what it was called.
     #[track_caller]
     pub fn set_title(&self, title: impl Into<String>) {
         let title = title.into();
