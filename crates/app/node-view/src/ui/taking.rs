@@ -33,7 +33,7 @@ fn starts(
     let press = design::button("nodes-take-on", words::TAKE_ON, ladder, theme, press)
         .kind(Kind::Primary)
         .busy(makes);
-    div().child(press)
+    div().flex().child(press)
 }
 
 fn steps(
@@ -67,7 +67,7 @@ fn steps(
             .label(words::PRINTED)
             .when_some(taking.misread.clone(), Field::problem)
             .into_any_element(),
-        div().child(press).into_any_element(),
+        div().flex().child(press).into_any_element(),
     ]
 }
 

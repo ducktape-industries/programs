@@ -445,15 +445,18 @@ pub fn groups(on: On, app: &str, cx: &mut Context<Software>) -> Vec<Div> {
     if let Some(why) = checked.and_then(|checked| checked.unfit.get(app)) {
         return vec![stays_behind(on, app, why, cx)];
     }
+    let other = pack.other_vote(app);
+    let other = other.map(|vote| vote::other(on, &[shelf.title(app)], vote, pack.needed));
     match pack.stands(app) {
         Stands::Lands(at) => vec![lands(on, app, at, cx)],
-        Stands::InAVote => in_a_vote(on, app).into_iter().collect(),
+        Stands::InAVote => in_a_vote(on, app).into_iter().chain(other).collect(),
         _ => {
             let together = checked.and_then(|checked| together(on, checked, app));
             let asks = checked.and_then(|checked| pack.asks_with(checked));
             let asks = asks.map(|asks| allows(on, asks));
             let starts = starts(on, app, cx);
-            together.into_iter().chain(asks).chain([starts]).collect()
+            let before = together.into_iter().chain(asks).chain(other);
+            before.chain([starts]).collect()
         }
     }
 }

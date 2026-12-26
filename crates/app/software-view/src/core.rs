@@ -47,6 +47,11 @@ impl Core {
         self.asks()?.leading()
     }
 
+    /// The open votes for another core than the one the network waits for here.
+    pub fn other_votes(&self) -> &[Vote] {
+        self.asks().map_or(&[], |asks| &asks.others)
+    }
+
     /// What each validator votes for from its own computer once the network is at block `now`.
     pub fn by_command(&self, now: u64) -> Option<Command> {
         let each = TO_VOTE_MS.div_ceil(self.clock.block_ms.max(1));

@@ -160,6 +160,8 @@ fn an_app_is_in_a_vote_where_the_vote_brings_the_very_code_offered() {
     pack.votes = vec![vote(&changes(9).motion().unwrap())];
     assert_eq!(pack.stands("identity"), Stands::Differs);
     assert_eq!(pack.vote_for("identity"), None);
+    let older = Some(pack.votes[0].vote.clone());
+    assert_eq!(pack.other_vote("identity"), older.as_ref());
 
     let both = changes(7).motion().unwrap();
     pack.votes.push(vote(&both));
@@ -167,6 +169,11 @@ fn an_app_is_in_a_vote_where_the_vote_brings_the_very_code_offered() {
         assert_eq!(pack.stands(app), Stands::InAVote);
         let vote = pack.vote_for(app).unwrap();
         assert_eq!(vote.read(), Some(both.clone()));
+        assert_eq!(
+            pack.other_vote(app),
+            older.as_ref(),
+            "the older one is open still"
+        );
         let listed = pack.listed_with(app, None).into_iter();
         let listed: Vec<&str> = listed.map(|offer| offer.id.as_str()).collect();
         assert_eq!(listed, ["identity", "x/chat"], "one vote brings both");
@@ -174,6 +181,13 @@ fn an_app_is_in_a_vote_where_the_vote_brings_the_very_code_offered() {
     let left = pack.left(&checked()).into_iter();
     let left: Vec<&str> = left.map(|offer| offer.id.as_str()).collect();
     assert_eq!(left, ["valset"]);
+
+    let newest = Runs {
+        code: code(7),
+        ..Runs::default()
+    };
+    pack.runs.insert("identity".into(), newest);
+    assert_eq!(pack.other_vote("identity"), None, "nothing new is offered");
 }
 
 #[test]

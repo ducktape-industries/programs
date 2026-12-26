@@ -99,9 +99,16 @@ pub fn unasked(vote: &Vote, shown: Shown) -> Option<Div> {
     let opens = link.map(|link| {
         let id = ElementId::Name(format!("vote-unasked-{}", vote.id).into());
         let open = design::open_button(id, "Open Nodes", link, ladder, theme);
-        div().child(open.kind(Kind::Outline))
+        div().flex().child(open.kind(Kind::Outline))
     });
     Some(group().child(design::quiet(words, theme)).children(opens))
+}
+
+/// The way to the `page` that shows `vote` whole.
+pub fn sees(vote: &Vote, page: String, shown: Shown) -> Div {
+    let id = ElementId::Name(format!("vote-see-{}", vote.id).into());
+    let open = design::open_button(id, "See the vote", page, shown.ladder, shown.theme);
+    div().flex().child(open.kind(Kind::Outline))
 }
 
 /// An open vote: how many agreed, whose answer it waits on, and the `page` that shows it whole.
@@ -117,11 +124,7 @@ pub fn open(
         true => YOURS,
         false => OTHERS,
     };
-    let sees = page.map(|page| {
-        let id = ElementId::Name(format!("vote-see-{}", vote.id).into());
-        let open = design::open_button(id, "See the vote", page, ladder, theme);
-        div().child(open.kind(Kind::Outline))
-    });
+    let sees = page.map(|page| sees(vote, page, shown));
     let verbs = div()
         .flex()
         .flex_wrap()

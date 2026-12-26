@@ -207,9 +207,13 @@ impl Voted {
         }
     }
 
+    fn codes_for(&self, id: &str) -> impl Iterator<Item = &str> {
+        let brings = self.brings.iter().filter(move |(app, _)| app == id);
+        brings.map(|(_, code)| code.as_str())
+    }
+
     fn brings(&self, id: &str, code: &str) -> bool {
-        let mut brings = self.brings.iter();
-        brings.any(|(app, brought)| app == id && brought == code)
+        self.codes_for(id).any(|brought| brought == code)
     }
 
     fn cancels(&self, coming: &Coming) -> bool {
@@ -371,6 +375,17 @@ impl Pack {
         let app = self.offer(id)?;
         let mut votes = self.votes.iter();
         let voted = votes.find(|voted| voted.brings(id, &app.code))?;
+        Some(&voted.vote)
+    }
+
+    /// The open vote that brings another version of `id` than the newer one offered, the one furthest
+    /// along.
+    pub fn other_vote(&self, id: &str) -> Option<&Vote> {
+        let app = self.offer(id)?;
+        let is_new = matches!(self.stands(id), Stands::Differs | Stands::InAVote);
+        let is_another = |code: &str| code != app.code && !self.runs_or_will(id, code);
+        let mut votes = self.votes.iter().filter(|_| is_new);
+        let voted = votes.find(|voted| voted.codes_for(id).any(is_another))?;
         Some(&voted.vote)
     }
 

@@ -4,7 +4,7 @@ use view::Div;
 use view::design::Kind;
 use view::prelude::*;
 use vote_view::open::Vote;
-use vote_view::ui::Shown;
+use vote_view::ui::{Shown, agreed};
 
 use super::words::{CORE_AND_HALO, joined};
 use super::{On, at_the_validators, group, under_way, verb};
@@ -74,6 +74,23 @@ fn beside(on: On, vote: &Vote) -> Option<Div> {
         _ => "Together with",
     };
     (!named.is_empty()).then(|| design::fact(label, joined(&named), on.ladder, on.theme))
+}
+
+/// An open vote for another version of what is `named` than the page offers. A network where votes are
+/// cast by a press here has no page that shows one whole.
+pub fn other(on: On, named: &[&str], vote: &Vote, needed: u64) -> Div {
+    let agreed = agreed(vote.voters.len(), needed);
+    let words = format!(
+        "A vote for another version of {} is open already: {agreed}.",
+        joined(named)
+    );
+    let page = match on.shelf.pack.voting.is_cast_here(vote) {
+        true => None,
+        false => at_the_validators(on, &["vote", &vote.id]),
+    };
+    group()
+        .child(design::quiet(words, on.theme))
+        .children(page.map(|page| vote_view::ui::sees(vote, page, shown(on))))
 }
 
 pub fn open(on: On, title: &'static str, vote: &Vote, needed: u64) -> Div {

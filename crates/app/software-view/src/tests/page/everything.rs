@@ -197,6 +197,51 @@ fn updates_that_come_with_the_node_say_nobody_knows_them_to_be_newer() {
     );
 }
 
+const OLDER: u8 = 44;
+
+#[test]
+fn a_vote_for_an_older_version_is_told_of_where_the_newer_one_starts() {
+    let older = vote(vec![to("identity", OLDER, 5), to(CROSSPOND, OLDER, 6)]);
+    let mut cx = network(Network {
+        needed: 2,
+        motions: vec![cast(&older, &[0])],
+        ..Network::default()
+    });
+    let sees = format!("vote-see-{}", id(&older));
+    press(&mut cx, "apps-update-all");
+    assert!(cx.find(START).is_some(), "{:?}", cx.texts());
+    let both =
+        "A vote for another version of Accounts and Crosspond is open already: 1 of 2 agreed.";
+    reads(&cx, &[both]);
+    assert!(cx.find(&sees).is_some(), "{:?}", cx.texts());
+    press(&mut cx, "app-ducktape-industries/crosspond");
+    let one = "A vote for another version of Crosspond is open already: 1 of 2 agreed.";
+    reads(&cx, &[one, "New version", "Start a vote for 2 apps"]);
+}
+
+#[test]
+fn a_vote_that_is_older_for_only_some_of_what_it_brings_stands_there_once() {
+    let motion = vote(vec![
+        to(CROSSPOND, NEW_CROSSPOND, 6),
+        to("valset", OLDER, 4),
+    ]);
+    let rank = offered(RANK, "Rank", NEW_CHAT);
+    let mut cx = network(Network {
+        needed: 2,
+        motions: vec![cast(&motion, &[0])],
+        runs: vec![("valset", 4), (CROSSPOND, 6), (CHAT, 8), (RANK, 9)],
+        offers: [new_valset(), vec![rank]].concat(),
+        ..Network::default()
+    });
+    press(&mut cx, "apps-update-all");
+    let brings = "It brings another version of Validators than the one offered now.";
+    reads(&cx, &["In a vote", "1 of 2 agreed", brings]);
+    assert!(!says(&cx, "is open already"), "{:?}", cx.texts());
+    press(&mut cx, "app-valset");
+    let open = "A vote for another version of Validators is open already: 1 of 2 agreed.";
+    reads(&cx, &[open]);
+}
+
 #[test]
 fn every_vote_that_is_open_already_stands_beside_what_is_left() {
     let crosspond = vote(vec![to(CROSSPOND, NEW_CROSSPOND, 6)]);

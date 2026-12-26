@@ -7,7 +7,7 @@ use view::prelude::*;
 
 use super::detail::{self, Named};
 use super::unread::Part;
-use super::words::{NOT_YOURS_TO_FETCH, many};
+use super::words::{CORE_AND_HALO, NOT_YOURS_TO_FETCH, many};
 use super::{On, TAKEN_FIRST, danger, group, unread, verb, vote, went};
 use crate::core::Core;
 use crate::core::goes::ByVote;
@@ -128,7 +128,9 @@ fn votes(
     cx: &mut Context<Software>,
 ) -> Div {
     let another = source::another(on, core, by_vote, cx);
-    let group = group().children(another);
+    let others = by_vote.others.iter();
+    let others = others.map(|vote| vote::other(on, &[CORE_AND_HALO], vote, core.needed));
+    let group = group().children(another).children(others);
     if let Some(vote) = by_vote.leading() {
         return group.child(vote::open(on, "In a vote", vote, core.needed));
     }

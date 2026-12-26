@@ -151,6 +151,24 @@ fn the_core_goes_in_the_one_vote_for_all_unless_it_is_unticked() {
 }
 
 #[test]
+fn a_vote_for_an_older_core_is_told_of_beside_the_press_for_the_newer_one() {
+    let older = CoreUpdate {
+        platforms: platforms(NEW_CORE + 2),
+        ..core_update(None)
+    };
+    let mut cx = network(Network {
+        needed: 2,
+        motions: vec![cast(&Motion::CoreUpdate(Open::of(&older)), &[0])],
+        ..on(offers_the_newest())
+    });
+    let open = "A vote for another version of Core and Halo is open already: 1 of 2 agreed.";
+    reads(&cx, &[open]);
+    assert!(cx.find(ASK).is_some(), "{:?}", cx.texts());
+    press(&mut cx, "apps-update-all");
+    reads(&cx, &["Everything new", open]);
+}
+
+#[test]
 fn a_vote_that_names_another_source_says_whom_to_ask_before_it_is_approved() {
     let elsewhere = Source {
         repository: "duck://elsewhere/forge/core".into(),

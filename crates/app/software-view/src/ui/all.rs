@@ -1,7 +1,5 @@
 //! One vote for everything new: what goes, each with a tick, what does not and why, who decides, and
 //! what the reader says of it to whoever approves (README).
-use std::collections::BTreeSet;
-
 use view::design::{Kind, Tone};
 use view::prelude::*;
 use view::{Div, Stateful};
@@ -187,21 +185,74 @@ fn not_in_it(on: On, core: Option<&Core>) -> Vec<String> {
     says.into_iter().flatten().collect()
 }
 
-/// The votes already open for something new here, each once. Those a press here cast apart pass only
-/// together, so the one of them with the fewest votes speaks for them.
-fn open<'a>(on: On<'a>, core: Option<&'a Core>) -> Vec<&'a Vote> {
-    let rows = on.shelf.rows().into_iter();
-    let votes = rows.filter(|id| on.shelf.packed(id) == Some(Stands::InAVote));
-    let votes = votes.filter_map(|id| on.shelf.pack.vote_for(id));
-    let voting = &on.shelf.pack.voting;
-    let (cast_here, asked): (Vec<&Vote>, Vec<&Vote>) =
-        votes.partition(|vote| voting.is_cast_here(vote));
-    let least = cast_here.into_iter().min_by_key(|vote| vote.voters.len());
-    let votes = asked.into_iter().chain(least);
-    let core = core.and_then(Core::vote);
-    let mut seen = BTreeSet::new();
-    let each = core.into_iter().chain(votes);
-    each.filter(|vote| seen.insert(vote.id.as_str())).collect()
+/// An open vote for something new here: whether it brings a version offered here, and what it brings
+/// in another.
+struct Told<'a> {
+    vote: &'a Vote,
+    is_offered: bool,
+    others: Vec<&'a str>,
+}
+
+impl<'a> Told<'a> {
+    fn new(vote: &'a Vote, other: Option<&'a str>) -> Self {
+        Self {
+            vote,
+            is_offered: other.is_none(),
+            others: other.into_iter().collect(),
+        }
+    }
+
+    fn adds(&mut self, told: Self) {
+        if told.vote.voters.len() < self.vote.voters.len() {
+            self.vote = told.vote;
+        }
+        self.is_offered |= told.is_offered;
+        self.others.extend(told.others);
+    }
+
+    fn drawn(&self, on: On) -> Div {
+        let needed = on.shelf.pack.needed;
+        if !self.is_offered {
+            return vote::other(on, &self.others, self.vote, needed);
+        }
+        let older = (!self.others.is_empty()).then(|| {
+            let named = joined(&self.others);
+            let words = format!("It brings another version of {named} than the one offered now.");
+            design::quiet(words, on.theme)
+        });
+        vote::open(on, "In a vote", self.vote, needed).children(older)
+    }
+}
+
+/// The votes already open for something new here, each once, however many things it brings. Those a
+/// press here cast apart pass only together, so the one of them with the fewest votes speaks for them.
+fn votes<'a>(on: On<'a>, core: Option<&'a Core>) -> Vec<Told<'a>> {
+    let (shelf, pack) = (on.shelf, &on.shelf.pack);
+    let rows = shelf.rows();
+    let in_a_vote = rows.iter().copied();
+    let in_a_vote = in_a_vote.filter(|id| shelf.packed(id) == Some(Stands::InAVote));
+    let apps = in_a_vote.filter_map(|id| pack.vote_for(id));
+    let offered = core.and_then(Core::vote).into_iter().chain(apps);
+    let offered = offered.map(|vote| Told::new(vote, None));
+    let cores = core.into_iter().flat_map(Core::other_votes);
+    let cores = cores.map(|vote| (vote, CORE_AND_HALO));
+    let others = rows.iter().copied();
+    let others = others.filter_map(|id| Some((pack.other_vote(id)?, shelf.title(id))));
+    let others = cores.chain(others);
+    let others = others.map(|(vote, named)| Told::new(vote, Some(named)));
+    let mut votes: Vec<Told> = Vec::new();
+    for told in offered.chain(others) {
+        let is_cast_here = pack.voting.is_cast_here(told.vote);
+        let is_the_same = |seen: &&mut Told| {
+            let is_one_set = is_cast_here && pack.voting.is_cast_here(seen.vote);
+            seen.vote.id == told.vote.id || (is_one_set && seen.is_offered == told.is_offered)
+        };
+        match votes.iter_mut().find(is_the_same) {
+            Some(seen) => seen.adds(told),
+            None => votes.push(told),
+        }
+    }
+    votes
 }
 
 fn says(on: On, cx: &mut Context<Software>) -> Div {
@@ -255,9 +306,8 @@ pub fn pane(on: On, by: Named, cx: &mut Context<Software>) -> Stateful<Div> {
     let top = design::section(on.theme)
         .child(detail::head(on, by, title, (news, Tone::Quiet), None))
         .child(design::quiet(about, on.theme));
-    let votes = open(on, core).into_iter();
-    let votes = votes.map(|vote| vote::open(on, "In a vote", vote, on.shelf.pack.needed));
-    let votes = votes.map(|vote| design::section(on.theme).child(vote));
+    let votes = votes(on, core).into_iter();
+    let votes = votes.map(|told| design::section(on.theme).child(told.drawn(on)));
     let page = detail::scrolls("apps-everything")
         .child(top)
         .children(listed)

@@ -10,11 +10,13 @@ use vote_view::who::{self, Who};
 
 use super::standing;
 
-/// `votes` are those open for it, alone or among other changes, the one furthest along first.
+/// `votes` are those open for it, alone or among other changes, the one furthest along first, and
+/// `others` those for another core in its place.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ByVote {
     pub goes: Goes,
     pub votes: Vec<Vote>,
+    pub others: Vec<Vote>,
     pub another_voter: Option<Who>,
 }
 
@@ -64,14 +66,17 @@ impl ByVote {
         Self {
             goes,
             votes: Vec::new(),
+            others: Vec::new(),
             another_voter: None,
         }
     }
 
     pub fn takes(&mut self, vote: &Vote) {
-        let is_for_it = self.motion_in(vote).is_some();
-        if is_for_it {
+        let is_for_another = |motion: &Motion| self.goes.is_in_place_of(motion);
+        if self.motion_in(vote).is_some() {
             self.votes.push(vote.clone());
+        } else if vote.motions().iter().any(is_for_another) {
+            self.others.push(vote.clone());
         }
     }
 
@@ -203,6 +208,16 @@ impl Goes {
             }
             _ => false,
         }
+    }
+
+    /// Whether `motion` is for a core beside the same decision, whichever core that is.
+    fn is_in_place_of(&self, motion: &Motion) -> bool {
+        let (Self::Core { previous, .. }, Motion::CoreUpdate(update)) = (self, motion) else {
+            return false;
+        };
+        update
+            .read()
+            .is_some_and(|update| update.previous == *previous)
     }
 
     pub fn opens(&self) -> Option<Motion> {

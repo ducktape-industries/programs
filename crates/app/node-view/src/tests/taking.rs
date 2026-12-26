@@ -115,6 +115,20 @@ fn what_that_computer_did_not_print_stays_on_the_field_and_goes_nowhere() {
 }
 
 #[test]
+fn the_steps_and_why_a_line_is_refused_fit_a_phone_360_390_and_430_wide() {
+    let mut cx = page_of_another(|| Ok(applied(Vec::new())));
+    cx.simulate_touch(true);
+    cx.simulate_resize(390., 844.);
+    cx.run_until_parked();
+    click(&mut cx, "nodes-take-on");
+    pastes(&mut cx, "ducktape: no such account");
+    view::testing::sweep(&mut cx, |cx| {
+        let why = cx.has_text(words::NOT_WHAT_IT_PRINTS);
+        assert!(why & cx.has_text(&command(MADE)), "{:?}", cx.texts());
+    });
+}
+
+#[test]
 fn a_refusal_stands_beside_the_steps_and_they_can_be_sent_again() {
     let taken = "key is on another account";
     let mut cx = page_of_another(move || Ok(refused("already_exists", taken)));

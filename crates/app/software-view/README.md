@@ -31,6 +31,12 @@ Every press that changes what runs goes one way (`acts.rs` `ask`), whichever row
    is held already is answered at once, so a press that stopped half way goes on from where it was.
 4. valset's `Ask` sends the validators' people their request, with the note.
 
+An open vote that brings another version than the one offered (a newer one came out before enough of the
+validators agreed) holds back nothing: the new version is voted on by itself. The pane where that vote
+starts says that the other is open, and leads to it (`Pack::other_vote`, `ByVote::others`), since whoever
+started it would else take it for gone. One vote can bring the very version offered of one app and an older
+one of another, so the pane for everything new tells of each vote once, with both (`ui/all.rs` `Told`).
+
 A press can let one op ask the person, and only for a few seconds. Reading and putting often takes longer, and
 then the host refuses what comes last and says that it is for the press alone (`view::host::needs_press`).
 The pane shows no failure for that: it says that everything is ready, and the next press sends it
