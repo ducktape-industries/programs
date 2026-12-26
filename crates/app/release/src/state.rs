@@ -9,8 +9,8 @@ use store::{Item, Map, Set};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
 use crate::{
-    AccountNumber, Answered, Arrival, BlobId, Coming, Follow, LinkId, Note, Origin, ProgramId,
-    Published,
+    AccountNumber, Answered, Arrival, BlobId, Checksum, Coming, Follow, LinkId, Note, Origin,
+    ProgramId, Published,
 };
 
 /// What a publisher said of all a channel carried up to its n-th release.
@@ -48,6 +48,8 @@ pub const HEARS: Item<[ProgramId; 3]> = Item::new("hears");
 
 pub const NOTES: Map<Vec<u8>, Note> = Map::new("notes/");
 pub const ISSUED: Map<(Vec<u8>, String), u64> = Map::new("issued/");
+pub const ISSUED_CHECKSUMS: Map<(String, u64), Checksum> = Map::new("issued_checksums/");
+pub const CHECKSUMS: Map<Vec<u8>, Checksum> = Map::new("checksums/");
 pub const PENDING: Map<u64, Pending> = Map::new("pending/");
 
 /// The arrival a waiting change brings, and who scheduled that change (null for the vote).

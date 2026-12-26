@@ -149,6 +149,23 @@ impl Shelf {
         self.channels.as_ref()?.update(id)
     }
 
+    pub fn codes(&self, id: &str) -> Vec<(&'static str, &str)> {
+        let pack = &self.pack;
+        let live = pack.runs.get(id).map(|runs| &runs.code);
+        let before = pack.may_go_back(id).map(|before| &before.code);
+        let released = self.released(id).map(|update| &update.code);
+        let offered = pack.offer(id).map(|offer| &offer.code);
+        let codes = [
+            ("live code", live),
+            ("code before", before),
+            ("new code", released),
+            ("new code", offered),
+        ];
+        let codes = codes.into_iter();
+        let codes = codes.filter_map(|(which, code)| Some((which, code?.as_str())));
+        codes.collect()
+    }
+
     pub fn sender(&self, link: LinkId, channel: &str) -> Option<String> {
         self.senders.as_ref()?.title(link, channel)
     }

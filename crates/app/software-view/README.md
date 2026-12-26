@@ -398,6 +398,15 @@ Nobody decides anything by a hash, so the codes, where the new one comes from, t
 what two codes differ in and release's reason for holding one stand behind one closed row, Code, at the
 pane's foot.
 
+Where the program filling release's role answers for checksums (`Checksums`), each code there also says
+the network that released it, what it was built from, how many validated there then, and its checksum,
+which a press copies as the whole text, since that is what anyone needs to compare a file with it. Under
+the codes a reader pastes a checksum they were given, and the pane says whether it is of the live code, of
+the new one, of the one before, of another file, or not as it was issued (release README, "The checksum of
+a release"). That is worked out here from the pasted text alone, with the reading release's own `Compare`
+uses. A release too old to answer leaves the codes as they are, and the host's log says why. Core, Halo and
+the web app have no such row: their checksums are read with `Checksums`.
+
 When a change lands is said as a time of day, which `view::block_clock` counts from the newest block and the
 blocks still to go. It is worked out as the page reads the network and not followed block by block, so the
 page redraws only where something it shows changed. A change's block is the first it can land in: programs

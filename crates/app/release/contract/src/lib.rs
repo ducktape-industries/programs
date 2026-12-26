@@ -8,7 +8,7 @@ pub use ::program::{AccountNumber, ProgramId};
 pub use abi::BlobId;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use crosspond_contract::{Carried, Delivery, LinkId};
-pub use release_protocol::{Code, Issued, Params, Platform, Released, What};
+pub use release_protocol::{Checksum, Code, Issued, Params, Platform, Released, What};
 pub use store::{PageRequest, PageResponse};
 
 pub const PROGRAM: &str = "ducktape-industries/release";
@@ -214,7 +214,7 @@ pub mod op {
     #[borsh(use_discriminant = true)]
     #[repr(u8)]
     pub enum Op {
-        #[tool_op(ends = at_once, description = "Publish a release in channel, which carries every app this network shares and is named after none of them: a network follows a channel and takes what is published there, so a release in one nobody follows reaches nobody. stable is the one everybody is meant to follow (Subscribers says who follows a channel). what is a program's or a view's held code (its sha256 id; its len is written as the length held here, so 0 does; params says whether your own Set of it changed the program's params) or a core build's binaries or the archive of the web app its nodes serve (a blob of kind web), note what it changes in plain words, source the duck:// address of the commit it was built from, tag a forge tag you made. It becomes the channel's newest release of that program, view, core or web app, and is offered and told to each following network that reads its kind a page a block. The vote, or for a program or view the holder of its name, for core and the web app the holder of release's; refused for code not held here, or for the code the channel's newest release already carries with another note, params, source or tag. The same release sent twice is published once. Returns its number in the channel.", returns = u64, example = crate::examples::publish)]
+        #[tool_op(ends = at_once, description = "Publish a release in channel, which carries every app this network shares and is named after none of them: a network follows a channel and takes what is published there, so a release in one nobody follows reaches nobody. stable is the one everybody is meant to follow (Subscribers says who follows a channel). what is a program's or a view's held code (its sha256 id; its len is written as the length held here, so 0 does; params says whether your own Set of it changed the program's params) or a core build's binaries or the archive of the web app its nodes serve (a blob of kind web), note what it changes in plain words, source the duck:// address of the commit it was built from, tag a forge tag you made. A checksum is issued with it, over its files, this network, its validators now and source, and goes with it (Checksums reads it). It becomes the channel's newest release of that program, view, core or web app, and is offered and told to each following network that reads its kind a page a block. The vote, or for a program or view the holder of its name, for core and the web app the holder of release's; refused for code not held here, or for the code the channel's newest release already carries with another note, params, source or tag. The same release sent twice is published once. Returns its number in the channel.", returns = u64, example = crate::examples::publish)]
         Publish {
             channel: String,
             what: What,
@@ -432,6 +432,37 @@ pub enum Query {
     #[ask(Reply::Coming(PageResponse<Coming>))]
     #[tool_query(description = "A page of what each followed channel brings next: the arrivals still on the way, those that wait for the validators' vote, what its publisher said of them all (null while it may still send more), the arrivals the validators were last asked to vote for (what they were asked, and who has yet to answer, is the Asked query of the validators' program), and why they could not be asked.", example = crate::examples::coming)]
     Coming { page: PageRequest } = 13,
+    #[ask(Reply::Checksums(Vec<Option<String>>))]
+    #[tool_query(description = "For each code asked, in order, its checksum as the text to copy and hand on: the one this network issued as it published the code, else the one of the first release that brought it here; null where neither had one. Its first line is `checksum <sha256>`, the sha256 of the lines after it: a `file <id>` for each file of the release, `network <name>-<the first 8 digits of its id>` that issued it, a `validator <key>` for each validator that network had then, and the `source <address>` it was built from. Read it at the network that published the release: a file received any other way is that network's when Compare says its checksum is of it.", example = crate::examples::checksums)]
+    Checksums { codes: Vec<BlobId> } = 14,
+    #[ask(Reply::Compared(Compared))]
+    #[tool_query(description = "Compares a file, by its code id, with a checksum as Checksums answered it, copied from the network that issued it: Same names the network, its validators and the source the file is from, OtherFile says the checksum is of other files, Changed that the text is not what was issued. It proves the file is the one the checksum names, not who wrote the checksum: take that from the network itself, never from whoever gave the file. A file's code id is the sha256 of `<kind> <length>`, a zero byte and its bytes, with kind program for a program or a view.", example = crate::examples::compare)]
+    Compare { code: BlobId, checksum: String } = 15,
+}
+
+/// How a file stands against a checksum copied from the network that issued it.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub enum Compared {
+    /// The checksum is of this file.
+    Same(Checksum),
+    /// The checksum is of other files.
+    OtherFile(Checksum),
+    /// The checksum is not the one its own lines work out to: the text is not as it was issued.
+    Changed { worked_out: [u8; 32] },
+}
+
+impl Compared {
+    pub fn of(code: BlobId, text: &str) -> Result<Self, String> {
+        let checksum = Checksum::read(text)?;
+        let worked_out = checksum.worked_out();
+        if worked_out != checksum.sum {
+            return Ok(Self::Changed { worked_out });
+        }
+        Ok(match checksum.files.contains(&code) {
+            true => Self::Same(checksum),
+            false => Self::OtherFile(checksum),
+        })
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -450,6 +481,8 @@ pub enum Reply {
     Followable(PageResponse<LinkId>),
     Origins(Vec<Option<Origin>>),
     Coming(PageResponse<Coming>),
+    Checksums(Vec<Option<String>>),
+    Compared(Compared),
 }
 
 pub struct Contract;

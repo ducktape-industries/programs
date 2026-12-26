@@ -167,6 +167,32 @@ pub(crate) fn notes() -> Query {
     }
 }
 
+pub(crate) fn checksums() -> Query {
+    Query::Checksums {
+        codes: vec![code().blob],
+    }
+}
+
+pub(crate) fn compare() -> Query {
+    let released = release_protocol::Released {
+        channel: "stable".into(),
+        n: 1,
+        what: What::Program {
+            name: "example/notes".into(),
+            code: code(),
+            params: Params::Kept,
+        },
+        note: String::new(),
+        source: Some("duck://example-0a1b2c3d/@example/forge/notes/commit/4f1c".into()),
+        tag: None,
+    };
+    let issued = crate::Checksum::of(&released, "example-0a1b2c3d", vec![vec![7; 32]]);
+    Query::Compare {
+        code: code().blob,
+        checksum: issued.text(),
+    }
+}
+
 pub(crate) fn judge() -> Op {
     Op::Judge { arrival: 1 }
 }

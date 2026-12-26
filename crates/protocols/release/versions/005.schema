@@ -1,0 +1,749 @@
+{
+  "declaration": "(Op, Answer)",
+  "definitions": [
+    [
+      "()",
+      {
+        "primitive": 0
+      }
+    ],
+    [
+      "(Op, Answer)",
+      {
+        "tuple": {
+          "elements": [
+            "Op",
+            "Answer"
+          ]
+        }
+      }
+    ],
+    [
+      "Answer",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Following",
+              "Answer__Following"
+            ],
+            [
+              1,
+              "Unfollowed",
+              "Answer__Unfollowed"
+            ],
+            [
+              2,
+              "Arrival",
+              "Answer__Arrival"
+            ],
+            [
+              3,
+              "Origins",
+              "Answer__Origins"
+            ],
+            [
+              4,
+              "Bundled",
+              "Answer__Bundled"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Answer__Arrival",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Arrival"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Answer__Bundled",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Answer__Following",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Answer__Origins",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<Vec<Issued>>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Answer__Unfollowed",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Arrival",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Announced",
+              "Arrival__Announced"
+            ],
+            [
+              1,
+              "AlreadyHave",
+              "Arrival__AlreadyHave"
+            ],
+            [
+              2,
+              "NotSource",
+              "Arrival__NotSource"
+            ],
+            [
+              3,
+              "NotRunning",
+              "Arrival__NotRunning"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Arrival__AlreadyHave",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Arrival__Announced",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Arrival__NotRunning",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Arrival__NotSource",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "BlobId",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Sha256",
+              "BlobId__Sha256"
+            ],
+            [
+              1,
+              "Sha1",
+              "BlobId__Sha1"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "BlobId__Sha1",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "[u8; 20]"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "BlobId__Sha256",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "[u8; 32]"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Bundled",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "channel",
+                "String"
+              ],
+              [
+                "note",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Code",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "blob",
+                "BlobId"
+              ],
+              [
+                "len",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Issued",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "channel",
+                "String"
+              ],
+              [
+                "n",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Follow",
+              "Op__Follow"
+            ],
+            [
+              1,
+              "Unfollow",
+              "Op__Unfollow"
+            ],
+            [
+              2,
+              "Released",
+              "Op__Released"
+            ],
+            [
+              3,
+              "Origins",
+              "Op__Origins"
+            ],
+            [
+              4,
+              "Bundled",
+              "Op__Bundled"
+            ],
+            [
+              5,
+              "ReleasedWithChecksum",
+              "Op__ReleasedWithChecksum"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Op__Bundled",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Bundled"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Follow",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "channel",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Origins",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "codes",
+                "Vec<BlobId>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Released",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Released"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__ReleasedWithChecksum",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "released",
+                "Released"
+              ],
+              [
+                "validators",
+                "Vec<Vec<u8>>"
+              ],
+              [
+                "checksum",
+                "[u8; 32]"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Unfollow",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "channel",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Option<String>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "String"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Params",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Kept",
+              "Params__Kept"
+            ],
+            [
+              1,
+              "Changed",
+              "Params__Changed"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Params__Changed",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Params__Kept",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Platform",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "name",
+                "String"
+              ],
+              [
+                "node",
+                "Code"
+              ],
+              [
+                "halo",
+                "Code"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Released",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "channel",
+                "String"
+              ],
+              [
+                "n",
+                "u64"
+              ],
+              [
+                "what",
+                "What"
+              ],
+              [
+                "note",
+                "String"
+              ],
+              [
+                "source",
+                "Option<String>"
+              ],
+              [
+                "tag",
+                "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "String",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<BlobId>",
+      {
+        "sequence": {
+          "elements": "BlobId",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Issued>",
+      {
+        "sequence": {
+          "elements": "Issued",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Platform>",
+      {
+        "sequence": {
+          "elements": "Platform",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Vec<Issued>>",
+      {
+        "sequence": {
+          "elements": "Vec<Issued>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Vec<u8>>",
+      {
+        "sequence": {
+          "elements": "Vec<u8>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<u8>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "What",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Program",
+              "What__Program"
+            ],
+            [
+              1,
+              "View",
+              "What__View"
+            ],
+            [
+              2,
+              "Core",
+              "What__Core"
+            ],
+            [
+              3,
+              "Web",
+              "What__Web"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "What__Core",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "protocol",
+                "u64"
+              ],
+              [
+                "platforms",
+                "Vec<Platform>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "What__Program",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "name",
+                "String"
+              ],
+              [
+                "code",
+                "Code"
+              ],
+              [
+                "params",
+                "Params"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "What__View",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "name",
+                "String"
+              ],
+              [
+                "code",
+                "Code"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "What__Web",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "code",
+                "Code"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "[u8; 20]",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 20,
+            "start": 20
+          },
+          "length_width": 0
+        }
+      }
+    ],
+    [
+      "[u8; 32]",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 32,
+            "start": 32
+          },
+          "length_width": 0
+        }
+      }
+    ],
+    [
+      "u64",
+      {
+        "primitive": 8
+      }
+    ],
+    [
+      "u8",
+      {
+        "primitive": 1
+      }
+    ]
+  ]
+}

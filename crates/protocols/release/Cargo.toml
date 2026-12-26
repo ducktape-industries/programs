@@ -9,6 +9,7 @@ abi = { workspace = true }
 borsh = { workspace = true }
 program = { path = "../../sdk/program" }
 protocol = { path = "../../sdk/protocol" }
+sha2 = { workspace = true }
 
 [build-dependencies]
 protocol = { path = "../../sdk/protocol" }

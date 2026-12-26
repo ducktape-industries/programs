@@ -20,7 +20,7 @@ binaries, and a web release the archive of the web app a network's nodes serve, 
 it, and offers it to each following link for as long as it holds it.
 
 Each release is told to every following link a page (`crosspond_contract::MAX_PAGE` links) a block:
-`Send { channel, n }` offers the bytes and sends `Released` for release's own account, then books
+`Send { channel, n }` offers the bytes and sends the release for release's own account, then books
 the next page through the scheduler. A link that begins to follow gets the channel's newest
 release of each subject the same way (`CatchUp`), and so does one that asks again. A page asks
 crosspond of each link whether it is open: one that closed loses its own subscription there and
@@ -51,10 +51,57 @@ for a kind of release that version has no word for, in the oldest that has. A ne
 version so new refuses it, and `Answers` keeps that reason; it is told the channel's newest of each
 subject again when it follows again.
 
+## The checksum of a release
+
+`Publish` issues a checksum with the release, and it reads like this (`Checksums { codes }`):
+
+```
+checksum 8d1f…
+file 4be0…
+network example-0a1b2c3d
+validator 75bf…
+source duck://example-0a1b2c3d/@example/forge/apps/commit/4f1c…
+```
+
+The checksum is the sha256 of the lines under it, so whoever has the text works it out with
+`tail -n +2 | sha256sum`. They name what the release is: a `file` for each blob it carries, the
+network that issued it by its name and the first eight digits of its id, as its `duck://` links do,
+a `validator` for each key that validated there as it was published, in order, and the `source` the
+publisher named. Name, validators and source are public, so the files are what ties the checksum to
+these bytes. A `file` is the blob's id, which is not the plain sha256 of the file: it is the sha256
+of `<kind> <length>`, a zero byte and the bytes, with kind `program` for a program or a view:
+
+```
+(printf 'program %s\0' "$(stat -c %s app.wasm)"; cat app.wasm) | sha256sum
+```
+
+release tells a release with its checksum and those validators (`ReleasedWithChecksum`). The
+network that follows works the checksum out again from the release that arrived and the name and id
+its own link has for that network, and refuses the packet where the two differ: nothing is
+fetched, the release that waits there stays, and `Answers` at the publisher says why. The
+validators come with the packet because the link knows the set it trusts now and not the one of a
+release published before it changed, and the packet itself is one the link's validators finalized.
+What it fetches later is held under the id the checksum names, so other bytes never pass for them.
+
+`Checksums` answers by code. A code this network published reads as this network issued it, since
+this is where everyone else reads that checksum. Any other keeps the checksum it first came here
+with, so a network that releases the same code again does not take it over.
+
+Some releases have none: one published before this network issued any, one of a network whose
+crosspond knows no name for it (`Genesis`), and one that comes from a release too old to send it.
+Each is taken as before. A network is told a checksum only where its release is known to read one
+(`protocol::can_say`), and `Released` otherwise: an older release would refuse the packet, and
+the release with it.
+
+A checksum is worth what the place it was read is worth. A file that came any other way is
+compared with one copied from the network that published it (`Compare { code, checksum }`): it says
+whose the file is, and never who wrote the checksum, so one that came along with the file proves
+nothing. It carries no signature.
+
 ## Following
 
 A plain `Send` from any account of another network reaches a protocol port too, so release takes
-`Follow`, `Unfollow`, `Released` and `Origins` only through `crosspond/release` on the other end: crosspond
+`Follow`, `Unfollow`, `Origins` and a release only through `crosspond/release` on the other end: crosspond
 answers whether the program filling that role there sent a packet
 (`Peer::speaks_for_its_network`). `Follow { link, channel, auto, ring }` sends `Follow { channel }` from release's
 own account, whatever is known of what that network speaks: one with no program in the role refuses
@@ -364,5 +411,7 @@ of each program, view, core or web app stands, which a page that shows updates r
 it waits for a go and
 whether `asker` gives it: the account its channel rings, or one release's holder lists, `Notes { codes
 }` the note of the release that
-carried each code, published here or arrived and held, and `Origins { link, codes }` what the network
-over a link says each code is. Every list is a page.
+carried each code, published here or arrived and held, `Origins { link, codes }` what the network
+over a link says each code is, `Checksums { codes }` the checksum a code first came
+with or was issued here, as text to copy, and `Compare { code, checksum }` whether such a text is of a
+file, wherever either came from. Every list is a page.

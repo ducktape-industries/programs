@@ -38,6 +38,7 @@ use nodes::Nodes;
 use pack::{Checked, Pack};
 use picked::{Picked, Shown};
 use place::{Group, Place};
+use releaser::Checksums;
 use senders::Senders;
 use shelf::{Catalog, Offering, Parts, Plan, Roster, Shelf};
 use ui::NONE_MATCH;
@@ -83,6 +84,8 @@ pub struct Software {
     opened: bool,
     #[serde(skip)]
     code_is_open: bool,
+    #[serde(skip)]
+    given: TextField,
     #[serde(skip)]
     search: TextField,
     #[serde(skip)]
@@ -339,14 +342,13 @@ impl Software {
     }
 
     fn read_picked(&mut self, cx: &mut Context<Self>) {
-        let pack = self.pack().cloned();
-        let Some((app, pack)) = self.app().zip(pack) else {
+        let Some((app, shelf)) = self.app().zip(self.shelf.clone()) else {
             return;
         };
         cx.reread(
             self,
             |view| &mut view.picked,
-            |view, reading| picked::read(reading.host(), view.reader.clone(), pack, app),
+            |view, reading| picked::read(reading.host(), view.reader.clone(), shelf, app),
             Self::read_picked,
         );
     }
@@ -521,6 +523,10 @@ impl Software {
         self.shown(app)?.as_ref().ok()?.hosted.as_ref()
     }
 
+    fn checksums(&self, app: &str) -> Option<&Checksums> {
+        self.shown(app)?.as_ref().ok()?.checksums.as_ref()
+    }
+
     fn drop_a_stale_check(&mut self) -> bool {
         let Some(checked) = &self.checked else {
             return false;
@@ -543,6 +549,7 @@ impl Software {
     fn select(&mut self, place: Place, cx: &mut Context<Self>) {
         self.opened = true;
         self.code_is_open = false;
+        self.given = TextField::default();
         self.selected = Some(place);
         self.read_picked(cx);
         cx.notify();

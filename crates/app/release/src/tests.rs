@@ -31,6 +31,7 @@ use crate::{
 };
 
 mod chain;
+mod checksums;
 mod linked;
 mod together;
 mod two_writers;
@@ -85,6 +86,7 @@ thread_local! {
     static VOTED_CORE: RefCell<Option<Core>> = const { RefCell::new(None) };
     static RULES: Cell<u64> = const { Cell::new(IN_FORCE) };
     static DECIDED: Cell<u64> = const { Cell::new(DECISIONS) };
+    static IS_NAMED: Cell<bool> = const { Cell::new(true) };
 }
 const LEN: u64 = 5;
 const IN_FORCE: u64 = 4;
@@ -240,6 +242,14 @@ fn crosspond_role(_: Env, request: &[u8]) -> Result<Vec<u8>, Error> {
             };
             Ok(abi::encode(&Reply::Spoken(Some(speaks.to_vec()))))
         }
+        Query::Home => Ok(abi::encode(&Reply::Home([1; 32]))),
+        Query::Genesis => Ok(abi::encode(&Reply::Genesis(IS_NAMED.get().then(|| {
+            crosspond_contract::Genesis {
+                name: "home".to_owned(),
+                time: 0,
+                epoch_length: None,
+            }
+        })))),
         Query::Takes { role, after, .. } => {
             let links = [LINK, OLDER_LINK, RELINKED, UNHEARD_LINK].into_iter();
             let takes = links
@@ -285,6 +295,7 @@ fn validators_answer(query: &valset_contract::Query) -> Result<valset_contract::
         })),
         Query::Core { version: IN_FORCE } => Reply::Core(VOTED_CORE.with_borrow(Clone::clone)),
         Query::Decisions => Reply::Decisions(DECIDED.get()),
+        Query::Validators => Reply::Validators(vec![vec![0xbb; 32], vec![0xaa; 32]]),
         other => return Err(Error::new(code::UNSUPPORTED, format!("{other:?}"))),
     })
 }

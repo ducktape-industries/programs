@@ -7,6 +7,9 @@ use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use program::{AccountNumber, Error, ExecCtx, MessageId};
 use protocol::{Peer, Protocol, Sending, Version};
 
+mod checksum;
+pub use checksum::Checksum;
+
 include!(concat!(env!("OUT_DIR"), "/versions.rs"));
 
 impl Protocol for Op {
@@ -27,13 +30,21 @@ pub enum Op {
     Follow { channel: String } = 0,
     /// Send the asking link no more of the channel's releases.
     Unfollow { channel: String } = 1,
-    /// A release published in a channel the receiving network follows.
+    /// A release published in a channel the receiving network follows, with no checksum.
     Released(Released) = 2,
     /// Which release of the receiving network's own each of these codes is.
     Origins { codes: Vec<BlobId> } = 3,
     /// What the channel carries now goes together, and nothing more of it is on its way. Sent after
     /// the releases it is about.
     Bundled(Bundled) = 4,
+    /// A release published in a channel the receiving network follows, with the checksum its network
+    /// issued for it over the release's files and source, that network's name and the keys of its
+    /// validators as it was published: the receiving network refuses one whose checksum is another.
+    ReleasedWithChecksum {
+        released: Released,
+        validators: Vec<Vec<u8>>,
+        checksum: [u8; 32],
+    } = 5,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -171,6 +182,13 @@ pub trait Release {
     fn released(ctx: &ExecCtx, peer: &Peer, released: Released) -> Result<Arrival, Error>;
     fn origins(ctx: &ExecCtx, peer: &Peer, codes: Vec<BlobId>) -> Result<Vec<Vec<Issued>>, Error>;
     fn bundled(ctx: &ExecCtx, peer: &Peer, bundled: Bundled) -> Result<(), Error>;
+    fn released_with_checksum(
+        ctx: &ExecCtx,
+        peer: &Peer,
+        released: Released,
+        validators: Vec<Vec<u8>>,
+        checksum: [u8; 32],
+    ) -> Result<Arrival, Error>;
 }
 
 pub fn take<M: Release>(ctx: &ExecCtx, peer: &Peer, op: Op) -> Result<Answer, Error> {
@@ -180,6 +198,12 @@ pub fn take<M: Release>(ctx: &ExecCtx, peer: &Peer, op: Op) -> Result<Answer, Er
         Op::Released(released) => M::released(ctx, peer, released).map(Answer::Arrival),
         Op::Origins { codes } => M::origins(ctx, peer, codes).map(Answer::Origins),
         Op::Bundled(bundled) => M::bundled(ctx, peer, bundled).map(|()| Answer::Bundled),
+        Op::ReleasedWithChecksum {
+            released,
+            validators,
+            checksum,
+        } => M::released_with_checksum(ctx, peer, released, validators, checksum)
+            .map(Answer::Arrival),
     }
 }
 

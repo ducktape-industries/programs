@@ -18,6 +18,7 @@ impl Default for Releases {
             arrivals: Vec::new(),
             coming: Vec::new(),
             origins: None,
+            checksums: Some(Vec::new()),
             ring: READER,
         }
     }
@@ -348,6 +349,121 @@ fn an_update_says_who_sent_it_what_it_changes_and_why_it_was_not_installed_by_it
             "! op::Carry: a field moved",
         ],
     );
+}
+
+const COMMIT: &str = "duck://sealpond-0a1b2c3d/@example/forge/programs/commit/4f1c";
+
+fn issued(what: release::What, validators: u8) -> release::Checksum {
+    let released = release::Released {
+        source: Some(COMMIT.into()),
+        ..arrival(1, what, release::State::ReadyToSet).released
+    };
+    let keys = (0..validators).map(|key| vec![key; 32]).collect();
+    release::Checksum::of(&released, "sealpond-0a1b2c3d", keys)
+}
+
+fn with_checksums(checksums: Vec<(u8, release::Checksum)>) -> TestAppContext {
+    let mut cx = network(on_release(Releases {
+        checksums: Some(checksums),
+        ..two_came()
+    }));
+    cx.host().handle::<ClipboardWrite>(|_| Ok(()));
+    press(&mut cx, "app-ducktape-industries/crosspond");
+    press(&mut cx, "apps-code");
+    cx
+}
+
+#[test]
+fn each_code_says_who_released_it_from_what_and_its_checksum_is_copied_whole() {
+    let live = issued(new_code(CROSSPOND, LIVE), 2);
+    let new = issued(new_code(CROSSPOND, NEW_CROSSPOND), 3);
+    let mut cx = with_checksums(vec![(LIVE, live.clone()), (NEW_CROSSPOND, new.clone())]);
+    reads(
+        &cx,
+        &[
+            "sealpond-0a1b2c3d",
+            COMMIT,
+            "2 when it was released",
+            "3 when it was released",
+            &abi::hex(&live.sum),
+            &abi::hex(&new.sum),
+        ],
+    );
+    press(&mut cx, &format!("apps-copy-{}", code(NEW_CROSSPOND)));
+    assert_eq!(cx.host().requests::<ClipboardWrite>(), [new.text()]);
+    assert_eq!(cx.answers(), [(1, "Copied")]);
+}
+
+#[test]
+fn a_checksum_someone_was_given_says_which_code_here_it_is_of() {
+    let mut cx = with_checksums(Vec::new());
+    assert!(!cx.has_text("Released by"), "{:?}", cx.texts());
+    let live = issued(new_code(CROSSPOND, LIVE), 2).text();
+    let new = issued(new_code(CROSSPOND, NEW_CROSSPOND), 2).text();
+    let cases = [
+        (
+            live.clone(),
+            "This is the live code, as sealpond-0a1b2c3d released it.",
+        ),
+        (
+            new,
+            "This is the new code, as sealpond-0a1b2c3d released it.",
+        ),
+        (
+            issued(new_code(CROSSPOND, NEW_CHAT), 2).text(),
+            "This checksum is of another file, not of the code here.",
+        ),
+        (
+            live.replace("sealpond", "seapond"),
+            "This text was changed after it was issued: the checksum is not of the lines under it.",
+        ),
+        (
+            live.lines().next().unwrap().to_owned(),
+            "This is not a whole checksum. Copy all of its lines.",
+        ),
+    ];
+    for (given, says) in &cases {
+        cx.simulate_input("apps-given", given);
+        for (_, line) in &cases {
+            assert_eq!(cx.has_text(line), line == says, "{given}: {:?}", cx.texts());
+        }
+    }
+    press(&mut cx, "app-identity");
+    press(&mut cx, "app-ducktape-industries/crosspond");
+    press(&mut cx, "apps-code");
+    for (_, line) in &cases {
+        assert!(!cx.has_text(line), "{:?}", cx.texts());
+    }
+}
+
+#[test]
+fn the_code_an_update_replaced_says_whose_release_it_was() {
+    let before = issued(new_code("identity", LIVE), 2);
+    let mut cx = network(Network {
+        ran: vec![("identity", RELEASED_THERE, LIVE)],
+        ..on_release(Releases {
+            checksums: Some(vec![(LIVE, before.clone())]),
+            ..two_came()
+        })
+    });
+    press(&mut cx, "app-identity");
+    press(&mut cx, "apps-code");
+    reads(&cx, &["Code before", &abi::hex(&before.sum)]);
+    cx.simulate_input("apps-given", &before.text());
+    let says = "This is the code before, as sealpond-0a1b2c3d released it.";
+    assert!(cx.has_text(says), "{:?}", cx.texts());
+}
+
+#[test]
+fn a_release_older_than_checksums_leaves_the_codes_as_they_were() {
+    let mut cx = network(on_release(Releases {
+        checksums: None,
+        ..two_came()
+    }));
+    press(&mut cx, "app-ducktape-industries/crosspond");
+    press(&mut cx, "apps-code");
+    reads(&cx, &[&code(LIVE), &code(NEW_CROSSPOND)]);
+    assert!(cx.find("apps-given").is_none(), "{:?}", cx.texts());
 }
 
 #[test]

@@ -67,6 +67,8 @@ the op mentions). What crosspond proved of the versions the other end speaks (cr
 speak (`common`), or, where none is known or that one has no word for the op, in the oldest that has.
 Versions only grow, so the oldest that has the op is the one the most networks read. A program that
 holds something back until the other end says a word asks `can_say` first: an end whose version has no
-such word never will. An op over a link
+such word never will. So does one whose newer op says more than an older one: an end that knows only
+the older refuses the newer and hears nothing, so it is told the older, as release tells a release to
+a network that reads no checksum. An op over a link
 that is closed or not confirmed yet is crosspond's to refuse, in the sender's own frame, so a program
 whose state must end whatever became of the link asks crosspond's `Link` first.

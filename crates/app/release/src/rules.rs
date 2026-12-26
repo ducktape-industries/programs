@@ -29,11 +29,12 @@ use subscriptions_contract::Announcement;
 use valset_contract::protocol::{Activation, Core};
 use valset_contract::{Adopted, Motion, web};
 
+use crate::checksum;
 use crate::composing::Met;
 use crate::state::{
     ANSWERS, ARRIVALS, ASKING, AUTO, Brought, CAUGHT_UP_TO, FOLLOWS, GOING, HEARD, HEARS, HELD_FOR,
-    ISSUED, LANDS, LATEST, NEWEST, NEXT_ARRIVAL, NEXT_IN, NOTES, ORIGINS, PENDING, PUBLISHED,
-    Pending, SENT_TO, SOURCES, SUBSCRIBERS, TOLD_GO, Waiting,
+    ISSUED, ISSUED_CHECKSUMS, LANDS, LATEST, NEWEST, NEXT_ARRIVAL, NEXT_IN, NOTES, ORIGINS,
+    PENDING, PUBLISHED, Pending, SENT_TO, SOURCES, SUBSCRIBERS, TOLD_GO, Waiting,
 };
 use crate::{
     Answered, Arrival, Fetch, Follow, Following, Newest, Note, OBJECT, Op, Origin, Published,
@@ -273,6 +274,7 @@ pub(crate) fn publish(ctx: &ExecCtx, publishing: Publishing) -> Result<(), Error
     };
     keep_notes(ctx, &released);
     index_codes(ctx, &released)?;
+    checksum::issue(ctx, &released)?;
     let by = ctx
         .env()
         .sender
@@ -320,6 +322,7 @@ fn supersede_published(ctx: &ExecCtx, channel: &str, n: u64) -> Result<(), Error
     published.superseded = true;
     PUBLISHED.put(ctx, &key, &published);
     SENT_TO.remove(ctx, &key);
+    ISSUED_CHECKSUMS.remove(ctx, &key);
     ctx.blob_release_lines(published_line(channel, n));
     Ok(())
 }
@@ -360,7 +363,7 @@ fn offer_and_tell(
     published: &Published,
     account: AccountNumber,
 ) -> Result<(), Error> {
-    let told = release_protocol::Op::Released(published.released.clone());
+    let told = checksum::told(ctx, link, &published.released)?;
     let crosspond = crosspond(ctx)?;
     let offered = published
         .released

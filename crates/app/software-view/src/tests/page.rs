@@ -305,6 +305,7 @@ struct Releases {
     arrivals: Vec<release::Arrival>,
     coming: Vec<release::Coming>,
     origins: Option<Vec<(abi::BlobId, release::Origin)>>,
+    checksums: Option<Vec<(u8, release::Checksum)>>,
     ring: u64,
 }
 
@@ -766,6 +767,17 @@ fn release_answer(releases: &Releases, query: release::Query) -> Result<release:
             }
             None => return Err(is_older_than_that(release::PROGRAM)),
         },
+        release::Query::Checksums { codes } => {
+            let Some(checksums) = &releases.checksums else {
+                return Err(is_older_than_that(release::PROGRAM));
+            };
+            let of = |code: &abi::BlobId| {
+                let mut checksums = checksums.iter();
+                let found = checksums.find(|(byte, _)| blob(*byte) == *code)?;
+                Some(found.1.text())
+            };
+            release::Reply::Checksums(codes.iter().map(of).collect())
+        }
         other => panic!("unexpected query: {other:?}"),
     })
 }

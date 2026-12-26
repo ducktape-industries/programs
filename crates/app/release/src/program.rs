@@ -2,17 +2,18 @@
 //! which a linked network's release follows a channel and tells its releases.
 use ::program::requires::Requires;
 use ::program::tools::Tools;
-use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
+use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx, invalid};
 use protocol::Peer;
 use release_protocol::{Arrival, Bundled, Released};
 
+use crate::checksum;
 use crate::rules::{self, Publishing, Subscribing};
 use crate::state::{
-    ANSWERS, ARRIVALS, ASKING, AUTO, BUNDLED_TO, BUNDLES, CAUGHT_UP_TO, COMING, FOLLOWS, GOING,
-    HEARD, HEARS, HELD_FOR, ISSUED, LANDS, LATEST, NEWEST, NEXT_ARRIVAL, NEXT_IN, NOTES, ORIGINS,
-    PENDING, PUBLISHED, SENT_TO, SOURCES, SUBSCRIBERS, TOLD_GO,
+    ANSWERS, ARRIVALS, ASKING, AUTO, BUNDLED_TO, BUNDLES, CAUGHT_UP_TO, CHECKSUMS, COMING, FOLLOWS,
+    GOING, HEARD, HEARS, HELD_FOR, ISSUED, ISSUED_CHECKSUMS, LANDS, LATEST, NEWEST, NEXT_ARRIVAL,
+    NEXT_IN, NOTES, ORIGINS, PENDING, PUBLISHED, SENT_TO, SOURCES, SUBSCRIBERS, TOLD_GO,
 };
-use crate::{Op, PROGRAM, Query, Reply, bundles, coming};
+use crate::{Compared, Op, PROGRAM, Query, Reply, bundles, coming};
 
 pub struct Release;
 
@@ -41,6 +42,20 @@ impl release_protocol::Release for Release {
     fn bundled(ctx: &ExecCtx, peer: &Peer, bundled: Bundled) -> Result<(), Error> {
         rules::hear(ctx)?;
         coming::bundled(ctx, peer, bundled)
+    }
+
+    fn released_with_checksum(
+        ctx: &ExecCtx,
+        peer: &Peer,
+        released: Released,
+        validators: Vec<Vec<u8>>,
+        checksum: [u8; 32],
+    ) -> Result<Arrival, Error> {
+        rules::hear(ctx)?;
+        let checksum = checksum::matching(ctx, peer.link, &released, validators, checksum)?;
+        let taken = rules::released(ctx, peer, released)?;
+        checksum::keep_if_taken(ctx, &checksum, taken);
+        Ok(taken)
     }
 }
 
@@ -82,6 +97,8 @@ impl Program for Release {
         ISSUED.table(),
         ASKING.table(),
         ORIGINS.table(),
+        ISSUED_CHECKSUMS.table(),
+        CHECKSUMS.table(),
         PENDING.table(),
         TOLD_GO.table(),
         GOING.left.table(),
@@ -231,6 +248,11 @@ impl Program for Release {
             Query::Arrival { n } => Ok(Reply::Arrival(ARRIVALS.get(ctx, &n)?)),
             Query::Arrivals { page } => Ok(Reply::Arrivals(rules::arrivals(ctx, &page)?)),
             Query::Notes { codes } => Ok(Reply::Notes(rules::notes(ctx, codes)?)),
+            Query::Checksums { codes } => Ok(Reply::Checksums(checksum::texts(ctx, codes)?)),
+            Query::Compare { code, checksum } => {
+                let compared = Compared::of(code, &checksum).map_err(invalid)?;
+                Ok(Reply::Compared(compared))
+            }
             Query::Answers { channel, page } => {
                 Ok(Reply::Answers(rules::answers(ctx, channel, &page)?))
             }

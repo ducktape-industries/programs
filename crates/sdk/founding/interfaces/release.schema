@@ -366,6 +366,37 @@
       }
     ],
     [
+      "Checksum",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "sum",
+                "[u8; 32]"
+              ],
+              [
+                "files",
+                "Vec<BlobId>"
+              ],
+              [
+                "network",
+                "String"
+              ],
+              [
+                "validators",
+                "Vec<Vec<u8>>"
+              ],
+              [
+                "source",
+                "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Code",
       {
         "struct": {
@@ -418,6 +449,70 @@
                 "refused",
                 "Option<String>"
               ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Compared",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Same",
+              "Compared__Same"
+            ],
+            [
+              1,
+              "OtherFile",
+              "Compared__OtherFile"
+            ],
+            [
+              2,
+              "Changed",
+              "Compared__Changed"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Compared__Changed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "worked_out",
+                "[u8; 32]"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Compared__OtherFile",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Checksum"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Compared__Same",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Checksum"
             ]
           }
         }
@@ -2651,6 +2746,16 @@
               13,
               "Coming",
               "Query__Coming"
+            ],
+            [
+              14,
+              "Checksums",
+              "Query__Checksums"
+            ],
+            [
+              15,
+              "Compare",
+              "Query__Compare"
             ]
           ]
         }
@@ -2706,6 +2811,21 @@
       }
     ],
     [
+      "Query__Checksums",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "codes",
+                "Vec<BlobId>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__Coming",
       {
         "struct": {
@@ -2714,6 +2834,25 @@
               [
                 "page",
                 "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Compare",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "code",
+                "BlobId"
+              ],
+              [
+                "checksum",
+                "String"
               ]
             ]
           }
@@ -3019,6 +3158,16 @@
               13,
               "Coming",
               "Reply__Coming"
+            ],
+            [
+              14,
+              "Checksums",
+              "Reply__Checksums"
+            ],
+            [
+              15,
+              "Compared",
+              "Reply__Compared"
             ]
           ]
         }
@@ -3061,12 +3210,36 @@
       }
     ],
     [
+      "Reply__Checksums",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<Option<String>>"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply__Coming",
       {
         "struct": {
           "fields": {
             "unnamed_fields": [
               "PageResponse<Coming>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Compared",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Compared"
             ]
           }
         }
@@ -3640,6 +3813,14 @@
                 "Origin"
               ],
               [
+                "issued_checksums/",
+                "Checksum"
+              ],
+              [
+                "checksums/",
+                "Checksum"
+              ],
+              [
                 "pending/",
                 "Pending"
               ],
@@ -3918,6 +4099,19 @@
       }
     ],
     [
+      "Vec<Option<String>>",
+      {
+        "sequence": {
+          "elements": "Option<String>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<Platform>",
       {
         "sequence": {
@@ -3961,6 +4155,19 @@
       {
         "sequence": {
           "elements": "String",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Vec<u8>>",
+      {
+        "sequence": {
+          "elements": "Vec<u8>",
           "length_range": {
             "end": 4294967295,
             "start": 0

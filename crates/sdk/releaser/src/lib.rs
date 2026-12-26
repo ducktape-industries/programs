@@ -1,7 +1,11 @@
 //! The program that fills release's role on a network, whatever name it runs by: what a page asks and
 //! tells it (README).
+use std::collections::BTreeMap;
+
 use program::Ask;
-use release_contract::{Contract as Release, Op, PageRequest, PageResponse, Query, ROLE, Reply};
+use release_contract::{
+    Checksum, Contract as Release, Op, PageRequest, PageResponse, Query, ROLE, Reply,
+};
 use serde::{Deserialize, Serialize};
 use view::host::{all_pages, malformed};
 use view::methods::{Call, NamedQuery, decode, encode};
@@ -11,6 +15,9 @@ use view::prelude::*;
 pub struct Releaser {
     pub program: String,
 }
+
+/// The checksum each code came with, by code.
+pub type Checksums = BTreeMap<String, Checksum>;
 
 fn every(after: Option<Vec<u8>>) -> PageRequest {
     PageRequest {
@@ -58,6 +65,19 @@ impl Releaser {
             }
         })
         .await
+    }
+
+    pub async fn checksums(&self, host: &Host, codes: Vec<String>) -> Result<Checksums, Error> {
+        let named = codes.into_iter();
+        let named = named.filter_map(|code| schedule_view::code_of(&code).map(|id| (code, id)));
+        let (codes, ids): (Vec<_>, Vec<_>) = named.unzip();
+        let asked = release_contract::ask::Checksums { codes: ids };
+        let texts = self.ask(host, asked).await?;
+        let came_with = codes.into_iter().zip(texts);
+        let came_with = came_with.filter_map(|(code, text)| Some((code, text?)));
+        came_with
+            .map(|(code, text)| Ok((code, Checksum::read(&text).map_err(malformed)?)))
+            .collect()
     }
 
     pub fn call(&self, op: &Op) -> Call {
