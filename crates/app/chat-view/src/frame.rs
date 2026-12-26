@@ -192,6 +192,7 @@ impl Chat {
     pub(crate) fn named_rooms(&self) -> NamedRooms {
         let chain = &self.session.chain_id;
         let channels = self.channels.ready().into_iter().flatten();
+        let spoken = self.channels_spoken.times();
         let mut rooms: Vec<(Option<String>, Option<u64>, NamedRoom)> = channels
             .filter(|info| !chat_contract::is_direct(&info.channel.id))
             .filter_map(|info| {
@@ -207,7 +208,8 @@ impl Chat {
                     group: Some(folder.clone().unwrap_or_else(|| words::CHANNELS.to_owned())),
                     offered: made_by_people && !info.channel.archived,
                 };
-                Some((folder, self.offered.spoken(id), room))
+                let active = spoken.and_then(|spoken| spoken.get(id).copied());
+                Some((folder, active, room))
             })
             .collect();
         rooms.sort_by_cached_key(|(folder, active, room)| {

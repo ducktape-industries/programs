@@ -10,7 +10,7 @@ use view::design::Stood;
 use view::prelude::*;
 
 use crate::room_list::{FolderLine, Line, Spot};
-use crate::rooms_board::Shelves;
+use crate::rooms_board::Board;
 use crate::{ChannelInfo, Chat};
 
 #[derive(Clone, Debug, PartialEq)]
@@ -103,12 +103,13 @@ impl Rows {
 pub(crate) struct Laid {
     pub(crate) lines: ListState,
     rows: Option<Rc<Rows>>,
-    shelves: Option<Rc<Shelves>>,
+    board: Option<Rc<Board>>,
     channels: Rc<Vec<String>>,
     unmet: Vec<String>,
     rooms: u64,
     asked: Option<u64>,
     has_order_moved: bool,
+    has_board_moved: bool,
     /// Whether rows may have moved while no list was drawn: those stand where they are at once.
     is_behind: bool,
     came: RefCell<HashMap<String, usize>>,
@@ -120,12 +121,13 @@ impl Default for Laid {
         Self {
             lines: ListState::new(Rows::default().lines(), ListAlignment::Top, px(0.)),
             rows: None,
-            shelves: None,
+            board: None,
             channels: Rc::default(),
             unmet: Vec::new(),
             rooms: 0,
             asked: None,
             has_order_moved: false,
+            has_board_moved: false,
             is_behind: true,
             came: RefCell::default(),
             stood: RefCell::default(),
@@ -151,8 +153,14 @@ impl Laid {
         self.rows.is_some()
     }
 
-    pub(crate) fn shelves(&self) -> Option<Rc<Shelves>> {
-        self.shelves.clone()
+    pub(crate) fn board(&self) -> Option<Rc<Board>> {
+        self.board.clone()
+    }
+
+    /// What picks the board's first rooms moved, and nothing the list is drawn by. The board stands as
+    /// it is until the next is laid out.
+    pub(crate) fn board_moved(&mut self) {
+        self.has_board_moved = true;
     }
 
     pub(crate) fn channels(&self) -> Rc<Vec<String>> {
@@ -186,7 +194,7 @@ impl Laid {
         self.lines
             .splice(held.min(lines)..held, lines.saturating_sub(held));
         self.rows = Some(Rc::new(now));
-        self.shelves = None;
+        self.has_board_moved = true;
         self.has_order_moved = false;
     }
 }
@@ -227,6 +235,9 @@ impl Chat {
         if !reads {
             return;
         }
+        if drops_rooms & self.channels_spoken.times().is_none() {
+            self.channels_spoken.seek();
+        }
         if self.laid.asked != Some(self.laid.rooms) {
             self.laid.asked = Some(self.laid.rooms);
             self.laid.channels = Rc::new(self.listed_channels());
@@ -241,8 +252,11 @@ impl Chat {
                 let rows = self.rows();
                 self.laid.lay(rows);
             }
-            if drops_rooms & self.laid.shelves.is_none() {
-                self.laid.shelves = Some(Rc::new(self.shelves()));
+            let open = self.room_id();
+            let is_for_it = (self.laid.board.as_ref()).is_some_and(|board| board.is_for(&open));
+            if drops_rooms & (self.laid.has_board_moved | !is_for_it) {
+                self.laid.board = Some(Rc::new(self.board(open)));
+                self.laid.has_board_moved = false;
             }
             self.laid.is_behind = !is_on_screen;
         }
@@ -313,12 +327,14 @@ impl Chat {
         if let Some(laid) = laid {
             assert_eq!(**laid, self.rows(), "what moved the list told it so");
         }
-        let shelves = self.laid.shelves.as_ref().filter(|_| self.is_order_known());
-        if let Some(shelves) = shelves.filter(|_| !self.laid.has_order_moved) {
+        let board = self.laid.board.as_ref().filter(|_| self.is_order_known());
+        let board = board.filter(|board| board.is_for(&self.room_id()));
+        let has_moved = self.laid.has_order_moved | self.laid.has_board_moved;
+        if let Some(board) = board.filter(|_| !has_moved) {
             assert_eq!(
-                **shelves,
-                self.shelves(),
-                "what moved the shelves told it so"
+                **board,
+                self.board(self.room_id()),
+                "what moved the board told it so"
             );
         }
     }

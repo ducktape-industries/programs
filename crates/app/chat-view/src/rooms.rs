@@ -55,12 +55,16 @@ pub(crate) fn held<'a>(
 
 impl RoomList<'_> {
     pub(crate) fn newest_first(&mut self, spoken: Option<&BTreeMap<String, u64>>) {
-        self.dms.sort_by_key(|dm| {
-            let room = &dm.info.channel;
-            let said = spoken.and_then(|spoken| spoken.get(&room.id).copied());
-            Reverse(said.unwrap_or(room.created_at))
-        });
+        self.dms
+            .sort_by_key(|dm| Reverse(last_spoken(dm.info, spoken)));
     }
+}
+
+/// When `info`'s room was last spoken in by `spoken`, as it was made where nobody spoke yet.
+pub(crate) fn last_spoken(info: &ChannelInfo, spoken: Option<&BTreeMap<String, u64>>) -> u64 {
+    let room = &info.channel;
+    let said = spoken.and_then(|spoken| spoken.get(&room.id).copied());
+    said.unwrap_or(room.created_at)
 }
 
 pub(crate) fn spoken_ask<'a>(

@@ -1,14 +1,16 @@
-//! The open room's name drops the reader's rooms in a desktop's full-width window alone: every room by
-//! folder, one press from here, and those with new messages beside the name.
+//! The open room's name drops the reader's rooms in a desktop's full-width window alone: by folder, one
+//! press from here, the ones last spoken in first, and those with new messages beside the name.
 use super::archived::answer;
 use super::folders::folder;
 use super::*;
 use crate::rooms_board::LIST;
 use hierarchy::{Folder, Hierarchy, Step};
+use std::cell::Cell;
 use view::methods::{HostNavigate, Navigation, NoticeCount, NoticeCounts, WatchNoticeCounts};
 
 const NAME: &str = "chat-room-name";
 const BOARD: &str = "chat-rooms-board";
+const EVERY: &str = "chat-rooms-board-every";
 
 fn rooms() -> Vec<ChannelInfo> {
     vec![
@@ -67,6 +69,78 @@ fn in_general() -> (TestAppContext, Entity<Chat>) {
     cx.simulate_click("chat-sidebar-channel-general");
     cx.run_until_parked();
     (cx, view)
+}
+
+// What the network answers: the rooms, and when each was last spoken in, which it refuses to say of
+// channels while `refuses` is set.
+#[derive(Clone, Default)]
+struct Answers {
+    rooms: Rc<RefCell<Vec<ChannelInfo>>>,
+    spoken: Rc<RefCell<BTreeMap<String, u64>>>,
+    refuses: Rc<Cell<bool>>,
+}
+
+fn names_a_channel(resources: &[conversations::Resource]) -> bool {
+    resources.iter().any(|room| !::chat::is_direct(&room.id))
+}
+
+fn numbered(rooms: std::ops::Range<u64>) -> impl Iterator<Item = String> {
+    rooms.map(|n| format!("c{n:03}"))
+}
+
+// Two hundred rooms, general open: c000 was spoken in longest ago and c189 last, and since then the
+// direct rooms with 100, 101 and 102.
+fn among_two_hundred() -> (TestAppContext, Entity<Chat>, Answers) {
+    let direct = |peer: u64| ::chat::dm_channel_id(7, peer);
+    let channels = numbered(0..190).map(|id| channel(&id, &id, 1));
+    let directs = (100..109).map(|peer| channel(&direct(peer), "dm", 1));
+    let general = [channel("general", "general", 1)].into_iter();
+    let answers = Answers::default();
+    let rooms = general.chain(channels).chain(directs);
+    answers.rooms.borrow_mut().extend(rooms);
+    let spoken = numbered(0..190).zip(1000..);
+    let spoken = spoken.chain((100..103).map(|peer| (direct(peer), 2000 + peer)));
+    answers.spoken.borrow_mut().extend(spoken);
+    let mut cx = TestAppContext::new();
+    configure(&mut cx);
+    let told = answers.clone();
+    answer_both(&cx.host(), move |query| {
+        Ok(match query {
+            Asked::Chat(Query::Rooms { .. }) => Answer::Rooms(page(told.rooms.borrow().clone())),
+            Asked::Talk(conversations::Query::SpokenAt { resources })
+                if told.refuses.get() & names_a_channel(&resources) =>
+            {
+                return Err(view::host::Error::new("refused", "the node went away"));
+            }
+            Asked::Talk(conversations::Query::SpokenAt { resources }) => {
+                let times = told.spoken.borrow();
+                let spoken = resources.into_iter().filter_map(|room| {
+                    let time = times.get(&room.id).copied();
+                    time.map(|time| (room, time))
+                });
+                Answer::Talk(conversations::Reply::SpokenAt(spoken.collect()))
+            }
+            query => chat_reply(query),
+        })
+    });
+    workspace(&cx);
+    let view = cx.open::<Chat>();
+    seat(&mut cx);
+    cx.simulate_click("chat-sidebar-channel-general");
+    cx.run_until_parked();
+    cx.simulate_resize(1440., 860.);
+    on_desktops(&mut cx, &view, true);
+    cx.simulate_bounds("chat-room-header-place", (0., 0.), (1440., 56.));
+    (cx, view, answers)
+}
+
+fn times_channels_were_asked_of(cx: &TestAppContext) -> usize {
+    let asked = cx.host().requests::<Ask<::conversations::Conversations>>();
+    let asked = asked.iter().filter(|query| match query {
+        conversations::Query::SpokenAt { resources } => names_a_channel(resources),
+        _ => false,
+    });
+    asked.count()
 }
 
 fn on_desktops(cx: &mut TestAppContext, view: &Entity<Chat>, on: bool) {
@@ -138,6 +212,7 @@ fn the_name_drops_every_room_by_folder_and_an_outside_press_folds_it() {
         on_the_board(&cx),
         ["infra", "lets-go", "huddle", "qa", "general", "dm-7-8"]
     );
+    assert!(cx.find(EVERY).is_none(), "these are all of them");
     for name in [
         "tf",
         "tf / calls",
@@ -154,6 +229,108 @@ fn the_name_drops_every_room_by_folder_and_an_outside_press_folds_it() {
     cx.simulate_key_down(LIST, "escape");
     cx.run_until_parked();
     assert!(cx.find(BOARD).is_none(), "Escape folds it too");
+}
+
+#[test]
+fn of_two_hundred_rooms_the_board_opens_with_the_two_dozen_last_spoken_in() {
+    let (mut cx, _view, _) = among_two_hundred();
+    press(&mut cx, NAME);
+    let directs = ["dm-7-102", "dm-7-101", "dm-7-100"].map(str::to_owned);
+    let first = |channels: Vec<String>| -> Vec<String> {
+        let general = ["general".to_owned()].into_iter();
+        general.chain(channels).chain(directs.clone()).collect()
+    };
+    let last_spoken_in = first(numbered(170..190).collect());
+    assert_eq!(on_the_board(&cx), last_spoken_in);
+    assert!(cx.has_text("All 200 rooms"), "{:?}", cx.texts());
+    press(&mut cx, EVERY);
+    assert_eq!(on_the_board(&cx).len(), 200);
+    assert!(cx.has_text("Fewer rooms"), "{:?}", cx.texts());
+    press(&mut cx, EVERY);
+    assert_eq!(on_the_board(&cx), last_spoken_in);
+    press(&mut cx, EVERY);
+    press(&mut cx, NAME);
+    press(&mut cx, NAME);
+    assert_eq!(on_the_board(&cx), last_spoken_in, "each time it opens");
+    unread(&mut cx, &["c003"]);
+    let with_a_quiet_one = numbered(3..4).chain(numbered(171..190));
+    assert_eq!(
+        on_the_board(&cx),
+        first(with_a_quiet_one.collect()),
+        "one with new messages stands however long nobody spoke in it"
+    );
+}
+
+#[test]
+fn however_many_rooms_the_board_covers_no_more_than_half_of_the_conversation() {
+    let (mut cx, _view, _) = among_two_hundred();
+    press(&mut cx, NAME);
+    let half = Some((860. - 56.) / 2.);
+    let tallest = |cx: &TestAppContext| view::testing::drawn_px(cx.style(BOARD).max_size.height);
+    assert_eq!(tallest(&cx), half);
+    press(&mut cx, EVERY);
+    assert_eq!(tallest(&cx), half);
+}
+
+#[test]
+fn when_channels_were_last_spoken_in_is_read_as_the_board_opens_and_at_no_post() {
+    let (mut cx, _view, answers) = among_two_hundred();
+    assert_eq!(times_channels_were_asked_of(&cx), 1, "for the first press");
+    (answers.spoken.borrow_mut()).insert("c000".to_owned(), 9000);
+    cx.host().stand::<::conversations::Conversations>().moved();
+    cx.run_until_parked();
+    assert_eq!(times_channels_were_asked_of(&cx), 1);
+    press(&mut cx, NAME);
+    assert_eq!(times_channels_were_asked_of(&cx), 2);
+    let stood = on_the_board(&cx);
+    assert!(stood.contains(&"c000".to_owned()), "{stood:?}");
+    press(&mut cx, NAME);
+    assert_eq!(times_channels_were_asked_of(&cx), 2);
+}
+
+#[test]
+fn a_refused_read_of_when_channels_were_spoken_in_leaves_the_rooms_the_last_one_picked() {
+    let (mut cx, _view, answers) = among_two_hundred();
+    press(&mut cx, NAME);
+    let stood = on_the_board(&cx);
+    press(&mut cx, NAME);
+    answers.refuses.set(true);
+    press(&mut cx, NAME);
+    assert_eq!(times_channels_were_asked_of(&cx), 3);
+    assert_eq!(on_the_board(&cx), stood);
+}
+
+#[test]
+fn the_board_stands_while_what_files_its_rooms_is_read_again() {
+    let (mut cx, view, answers) = among_two_hundred();
+    unread(&mut cx, &["c189"]);
+    press(&mut cx, NAME);
+    let stood = on_the_board(&cx);
+    press(&mut cx, NAME);
+    cx.host().never::<Ask<Hierarchy>>();
+    (answers.rooms.borrow_mut()).push(channel("came", "came", 1));
+    cx.host().stand::<::chat::Chat>().moved();
+    cx.run_until_parked();
+    view.read(|chat| assert!(!chat.is_filed(), "the read is out"));
+    (answers.spoken.borrow_mut()).insert("c000".to_owned(), 9000);
+    press(&mut cx, NAME);
+    assert_eq!(on_the_board(&cx), stood, "none is laid out before it lands");
+    assert!(cx.find(EVERY).is_some());
+    assert!(cx.find("chat-room-unread-c189").is_some());
+}
+
+#[test]
+fn a_board_opened_before_the_first_read_landed_draws_placeholders_and_its_foot() {
+    let (mut cx, view) = in_general();
+    cx.host().never::<Ask<::conversations::Conversations>>();
+    on_desktops(&mut cx, &view, true);
+    cx.simulate_bounds("chat-room-header-place", (0., 0.), (1000., 56.));
+    press(&mut cx, NAME);
+    assert_eq!(on_the_board(&cx), Vec::<String>::new());
+    assert!(cx.interactivity("chat-sidebar-loading").aria.busy);
+    for stands in [LIST, "chat-rooms-board-inbox", "chat-rooms-board-browse"] {
+        assert!(cx.find(stands).is_some(), "{stands}");
+    }
 }
 
 #[test]
@@ -180,7 +357,8 @@ fn the_arrows_walk_the_rooms_and_go_to_the_column_beside() {
     press(&mut cx, NAME);
     let at = |view: &Entity<Chat>| {
         view.read(|chat| {
-            let shelves = chat.laid.shelves().expect("the shelves are laid out");
+            let board = chat.laid.board().expect("the board is laid out");
+            let shelves = board.first.clone().expect("every time landed");
             let at = chat.rooms_board_at(&shelves);
             shelves.rooms().nth(at).map(|room| room.id().to_owned())
         })

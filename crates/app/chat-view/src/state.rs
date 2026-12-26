@@ -101,6 +101,8 @@ pub struct Chat {
     #[serde(skip)]
     pub(crate) offered: crate::offered::Offered,
     #[serde(skip)]
+    pub(crate) channels_spoken: crate::channels_spoken::ChannelsSpoken,
+    #[serde(skip)]
     pub(crate) list_sought: view::design::wanted::Wanted<bool>,
     #[serde(skip)]
     pub(crate) is_list_drawn: bool,

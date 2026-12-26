@@ -199,6 +199,13 @@ pub(crate) fn drops_your_rooms(room: &str) -> String {
     format!("{room}, your rooms")
 }
 
+pub(crate) const FEWER_ROOMS: &str = "Fewer rooms";
+
+/// Never of one: the board shows a list that short whole.
+pub(crate) fn all_rooms(count: usize) -> String {
+    format!("All {count} rooms")
+}
+
 pub(crate) fn more_unread_rooms(count: usize) -> String {
     match count {
         1 => "1 more unread room".to_owned(),

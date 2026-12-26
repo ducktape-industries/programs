@@ -1,6 +1,9 @@
 //! The rooms under the open room's name. While Full-width messages is on, a room's header under a
-//! pointer names the rooms with new messages, and its name drops every room of the reader's list over
-//! the conversation, a shelf for each workspace folder (`ui/rooms_board.rs`).
+//! pointer names the rooms with new messages, and its name drops the reader's rooms over the
+//! conversation, a shelf for each workspace folder (`ui/rooms_board.rs`): the ones last spoken in, and
+//! every one of them at a press.
+use std::cmp::Reverse;
+use std::collections::HashSet;
 use std::ops::Range;
 use std::rc::Rc;
 
@@ -11,10 +14,13 @@ use crate::room_list::Group;
 use crate::{ChannelInfo, Chat, words};
 
 pub(crate) const LIST: &str = "chat-rooms-board-list";
+/// How many rooms the board shows before a person asks for all of them.
+const FIRST_ROOMS: usize = 24;
 
 #[derive(Default)]
 pub(crate) struct RoomsBoard {
     pub(crate) is_open: bool,
+    pub(crate) shows_every_room: bool,
     /// the header it drops from, once that is laid out
     pub(crate) under: Option<Bounds<Pixels>>,
     /// the room the arrows went to since it opened
@@ -35,27 +41,57 @@ impl Shelved {
 }
 
 /// The rooms of one workspace folder under its name and those of the folders over it.
-#[derive(Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Shelf {
     pub(crate) name: String,
     pub(crate) rooms: Vec<Shelved>,
 }
 
-/// The reader's list as the board shows it, and which of its rooms hold new messages.
 #[derive(Debug, PartialEq)]
-pub(crate) struct Shelves {
-    pub(crate) shelves: Vec<Shelf>,
-    pub(crate) unread: Vec<Shelved>,
-}
+pub(crate) struct Shelves(pub(crate) Vec<Shelf>);
 
 impl Shelves {
     pub(crate) fn rooms(&self) -> impl Iterator<Item = &Shelved> {
-        self.shelves.iter().flat_map(|shelf| &shelf.rooms)
+        self.0.iter().flat_map(|shelf| &shelf.rooms)
     }
 
     pub(crate) fn columns(&self, most: usize) -> Vec<Column> {
-        let rooms: Vec<usize> = self.shelves.iter().map(|shelf| shelf.rooms.len()).collect();
+        let rooms: Vec<usize> = self.0.iter().map(|shelf| shelf.rooms.len()).collect();
         columns(&rooms, most)
+    }
+
+    /// `rooms` alone, each where it stands among all of them.
+    fn only(&self, rooms: &HashSet<&str>) -> Shelves {
+        let kept = self.0.iter().map(|shelf| {
+            let of_it = shelf.rooms.iter().filter(|room| rooms.contains(room.id()));
+            Shelf {
+                name: shelf.name.clone(),
+                rooms: of_it.cloned().collect(),
+            }
+        });
+        Shelves(kept.filter(|shelf| !shelf.rooms.is_empty()).collect())
+    }
+}
+
+/// The reader's list as the board shows it while `open` is the room it drops from.
+#[derive(Debug, PartialEq)]
+pub(crate) struct Board {
+    open: String,
+    pub(crate) every: Rc<Shelves>,
+    /// The rooms it opens with, `None` before it is known when each was last spoken in.
+    pub(crate) first: Option<Rc<Shelves>>,
+    pub(crate) unread: Vec<Shelved>,
+}
+
+impl Board {
+    pub(crate) fn is_for(&self, open: &str) -> bool {
+        self.open == open
+    }
+
+    /// How many rooms there are, where the board opens with fewer.
+    pub(crate) fn holds_more(&self) -> Option<usize> {
+        let (first, every) = (self.first.as_ref()?.rooms(), self.every.rooms().count());
+        (first.count() < every).then_some(every)
     }
 }
 
@@ -171,10 +207,19 @@ impl Chat {
 
     pub(crate) fn turn_rooms_board(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.rooms_board.is_open = !self.rooms_board.is_open;
+        self.rooms_board.shows_every_room = false;
         self.rooms_board.walked_to = None;
         if self.rooms_board.is_open {
+            self.channels_spoken.seek();
             window.focus(LIST);
         }
+        cx.notify();
+    }
+
+    pub(crate) fn turn_every_room(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.rooms_board.shows_every_room = !self.rooms_board.shows_every_room;
+        self.rooms_board.walked_to = None;
+        window.focus(LIST);
         cx.notify();
     }
 
@@ -204,8 +249,37 @@ impl Chat {
         at.unwrap_or(0)
     }
 
+    pub(crate) fn board(&self, open: String) -> Board {
+        let every = self.shelves();
+        let first = (self.channels_spoken.times()).map(|_| Rc::new(self.first_of(&every, &open)));
+        let unread = every.rooms().filter(|room| self.unread(&room.info));
+        Board {
+            unread: unread.cloned().collect(),
+            first,
+            open,
+            every: Rc::new(every),
+        }
+    }
+
+    /// The rooms last spoken in, the open one and those with new messages before any other.
+    fn first_of(&self, every: &Shelves, open: &str) -> Shelves {
+        let last_spoken = |room: &Shelved| {
+            let spoken = match room.peer {
+                Some(_) => self.spoken.ready(),
+                None => self.channels_spoken.times(),
+            };
+            crate::rooms::last_spoken(&room.info, spoken)
+        };
+        let stands = |room: &Shelved| (room.id() == open) | self.unread(&room.info);
+        let standing = every.rooms().filter(|room| stands(room)).count();
+        let mut rooms: Vec<&Shelved> = every.rooms().collect();
+        rooms.sort_by_cached_key(|room| Reverse((stands(room), last_spoken(room))));
+        let first = rooms.into_iter().take(FIRST_ROOMS.max(standing));
+        every.only(&first.map(Shelved::id).collect())
+    }
+
     /// The reader's list on shelves, each folder's own folders right after it.
-    pub(crate) fn shelves(&self) -> Shelves {
+    fn shelves(&self) -> Shelves {
         let shelved = |info: &ChannelInfo, peer: Option<Principal>| Shelved {
             info: Rc::new(info.clone()),
             peer,
@@ -245,12 +319,7 @@ impl Chat {
             let name = name.to_owned();
             shelves.extend((!rooms.is_empty()).then_some(Shelf { name, rooms }));
         }
-        let rooms = shelves.iter().flat_map(|shelf| &shelf.rooms);
-        let unread = rooms
-            .filter(|room| self.unread(&room.info))
-            .cloned()
-            .collect();
-        Shelves { shelves, unread }
+        Shelves(shelves)
     }
 }
 

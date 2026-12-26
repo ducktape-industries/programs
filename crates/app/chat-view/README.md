@@ -40,9 +40,15 @@ Chat's NOTIFIER (`notifier.rs`) is exported from the same module.
   (`crates/app/sidebar`) holds the rows the reader opened. While Full-width messages is on, a
   desktop's room drops the reader's rooms from its name (`rooms_board.rs`, `ui/rooms_board.rs`,
   `Chat::drops_rooms`). A press on the name opens a board over the conversation: the inbox, a shelf
-  for each folder under its whole path, its own folders right after it, the rooms in none, the direct
-  rooms, and at the foot Browse channels, New channel and New message. A room picked there is one
-  visit more, so Back returns.
+  for each folder under its whole path, its own folders right after it, the rooms in none and the
+  direct rooms. It opens with the two dozen rooms last spoken in, the open one and every one with new
+  messages before any other (`Chat::first_of`), each where it stands among all of them; `All N rooms`
+  at its foot shows them all and `Fewer rooms` the first again. However many it shows, it covers no
+  more than half of the conversation (`COVERED_AT_MOST`) and scrolls past that. When each channel was
+  last spoken in is read as the board opens (`channels_spoken.rs`, which a composer's `#` reads as
+  well) and never stands, since every post in every channel would then wake the window. Browse
+  channels, New channel and New message are at the foot too. A room picked on the board is one visit
+  more, so Back returns.
   The board is folded in every window until its name is pressed, and folds as a room is picked, at
   Escape and at a press outside it. A refused read of the rooms says why over those that stand, and
   its retry keeps them. The other rooms with new messages stand by name beside the open one's, as
@@ -80,8 +86,8 @@ Chat's NOTIFIER (`notifier.rs`) is exported from the same module.
   answered, where Workspace files each and when each direct room was last spoken in, so a row comes in
   where it stays, and again only when a room, its place or its order moved. The screen draws the lines
   in sight (`list`) and keeps a row until what it shows moves (`cx.memo`), so a draw costs the same
-  with ten rooms and with two thousand. The same pass lays out the board's shelves and the rooms with
-  new messages (`Laid::shelves`) while a room's name drops them. While the inbox hides the list, or a
+  with ten rooms and with two thousand. The same pass lays out the board and the rooms with
+  new messages (`Laid::board`) while a room's name drops them. While the inbox hides the list, or a
   room whose name drops nothing, nothing is asked for it. A room that comes while the list is on
   screen comes in and what stands below slides to its new place (`Laid::came`,
   `laid::slides_as`), on the desktop's list and the phone's. A closed folder

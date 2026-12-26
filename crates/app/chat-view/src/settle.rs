@@ -22,6 +22,7 @@ impl Chat {
         self.follow_open(cx);
         self.take_entry(cx);
         self.settle_showing(cx);
+        self.settle_channels_spoken(cx);
         self.settle_offered(cx);
         self.settle_widgets(cx);
         self.settle_rules(cx);

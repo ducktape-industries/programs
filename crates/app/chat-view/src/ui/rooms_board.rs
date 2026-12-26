@@ -1,5 +1,7 @@
 //! The rooms under the open room's name (`rooms_board.rs`): the name that drops them, the rooms with
 //! new messages beside it in the header, and the board over the conversation.
+use std::rc::Rc;
+
 use view::design::Ladder;
 use view::motion::Motion;
 use view::prelude::*;
@@ -7,7 +9,7 @@ use view::{Anchor, AnchoredPositionMode, Div, Stateful};
 
 use super::side::Beside;
 use super::{With, sidebar};
-use crate::rooms_board::{LIST, Shelf, Shelved, Shelves, across};
+use crate::rooms_board::{Board, LIST, Shelf, Shelved, Shelves, across};
 use crate::{Chat, links, words};
 
 /// What the open room's own name and the buttons across from it leave no room beside.
@@ -15,6 +17,8 @@ const HEADER_WITHOUT_ROOMS: f32 = 380.;
 const ROOM_IN_THE_HEADER: f32 = 130.;
 const COLUMN_AT_LEAST: f32 = 190.;
 const COLUMN_AT_MOST: Pixels = px(280.);
+/// How much of the conversation the board covers at most, however many rooms it holds.
+const COVERED_AT_MOST: f32 = 0.5;
 
 /// The open room's name, which drops the board and folds it.
 pub(super) fn name(
@@ -49,8 +53,8 @@ pub(super) fn unread(
     theme: &Theme,
     ladder: &Ladder,
 ) -> Option<Div> {
-    let (shelves, open) = (chat.laid.shelves()?, chat.room_id());
-    let rooms: Vec<&Shelved> = (shelves.unread.iter())
+    let (board, open) = (chat.laid.board()?, chat.room_id());
+    let rooms: Vec<&Shelved> = (board.unread.iter())
         .filter(|room| room.id() != open)
         .collect();
     if rooms.is_empty() {
@@ -185,14 +189,18 @@ fn board(
         let why = design::sentence(refusal);
         design::refused("chat-rooms-board", why, ladder, theme, retry)
     });
-    let rooms = match chat.laid.shelves() {
-        Some(shelves) => {
-            let most = (f32::from(header.size.width) / COLUMN_AT_LEAST) as usize;
-            Some(columns(chat, shelves, most.max(1), cx, theme, ladder).into_any_element())
-        }
-        None if refused.is_some() => None,
-        None => Some(super::placeholders::sidebar_rooms(theme).into_any_element()),
-    };
+    let laid = chat.laid.board();
+    let shown = laid
+        .as_ref()
+        .and_then(|board| match chat.rooms_board.shows_every_room {
+            true => Some(board.every.clone()),
+            false => board.first.clone(),
+        });
+    let comes = shown.is_none() & refused.is_none();
+    let comes = comes.then(|| super::placeholders::sidebar_rooms(theme).into_any_element());
+    let shelves = shown.unwrap_or_else(|| Rc::new(Shelves(Vec::new())));
+    let most = (f32::from(header.size.width) / COLUMN_AT_LEAST) as usize;
+    let rooms = columns(chat, shelves, most.max(1), comes, cx, theme, ladder);
     let body = div()
         .id("chat-rooms-board-body")
         .flex_initial()
@@ -201,7 +209,7 @@ fn board(
         .px(design::space::SM)
         .py(design::space::MD)
         .children(refused)
-        .children(rooms);
+        .child(rooms);
     let motion = Motion {
         exit: design::shuts().exit,
         ..design::arrives_from(-4.)
@@ -219,17 +227,21 @@ fn board(
         .shadow_lg()
         .occlude()
         .child(body)
-        .child(foot(cx, theme, ladder));
+        .child(foot(chat, laid.as_deref(), cx, theme, ladder));
     let top = header.origin.y + header.size.height;
-    fitted(card, move |view, card| card.max_h(view.height - top))
+    fitted(card, move |view, card| {
+        card.max_h((view.height - top) * COVERED_AT_MOST)
+    })
 }
 
 /// One Tab stop, as the home's list is: ↑ ↓ walk every room down one column and on into the next, ← →
-/// go to the column beside.
+/// go to the column beside. It stands before any room does, for the keys the board opened with to be
+/// on it: `comes` is what stands under the inbox until then.
 fn columns(
     chat: &Chat,
-    shelves: std::rc::Rc<Shelves>,
+    shelves: Rc<Shelves>,
     most: usize,
+    mut comes: Option<AnyElement>,
     cx: &mut Context<Chat>,
     theme: &Theme,
     ladder: &Ladder,
@@ -257,9 +269,9 @@ fn columns(
     let mut placed = 0;
     let mut stood = Vec::with_capacity(columns.len());
     for column in &columns {
-        let mut parts: Vec<AnyElement> = inbox.take().into_iter().collect();
+        let mut parts: Vec<AnyElement> = inbox.take().into_iter().chain(comes.take()).collect();
         for stretch in column {
-            let shelf = &shelves.shelves[stretch.shelf];
+            let shelf = &shelves.0[stretch.shelf];
             let rooms = shelf.rooms[stretch.rooms.clone()].iter();
             let rows: Vec<_> = (rooms.zip(placed..))
                 .map(|(room, index)| {
@@ -346,6 +358,9 @@ fn room_row(
         is_locked.then(|| design::icon("lock", ladder.icon_row).text_color(theme.sidebar_muted));
     let count = chat.unread_count(info);
     let is_unread = count.is_some();
+    let is_open = id == chat.room_id();
+    let title = design::sidebar_title(name, is_unread, ladder, theme)
+        .when(is_open, |title| title.text_color(theme.sidebar_foreground));
     let huddle = (chat.huddles.live.contains(id))
         .then(|| design::icon("headphones", ladder.icon_row).text_color(theme.success));
     let address = links::channel_link(&chat.session.chain_id, id, None);
@@ -354,15 +369,21 @@ fn room_row(
         .cursor_pointer()
         .aria_label(crate::heard::row(chat, info, spoken))
         .when(is_agent, |row| row.aria_description(words::AGENT))
-        .aria_selected(id == chat.room_id())
+        .aria_selected(is_open)
         .children(face)
-        .child(design::sidebar_title(name, is_unread, ladder, theme).flex_1())
+        .child(title.flex_1())
         .children(lock)
         .children(is_unread.then(|| design::sidebar_mark(mark, count, theme)))
         .children(huddle)
 }
 
-fn foot(cx: &mut Context<Chat>, theme: &Theme, ladder: &Ladder) -> Div {
+fn foot(
+    chat: &Chat,
+    board: Option<&Board>,
+    cx: &mut Context<Chat>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Div {
     let browse = cx.listener(|chat, _: &ClickEvent, window, cx| {
         chat.fold_rooms_board(cx);
         sidebar::start_browse(chat, window, cx);
@@ -375,7 +396,10 @@ fn foot(cx: &mut Context<Chat>, theme: &Theme, ladder: &Ladder) -> Div {
         chat.fold_rooms_board(cx);
         sidebar::start_direct(chat, window, cx);
     });
-    let button = |id: &'static str, glyph: &str| {
+    let every = cx.listener(|chat, _: &ClickEvent, window, cx| chat.turn_every_room(window, cx));
+    let shows_every_room = chat.rooms_board.shows_every_room;
+    let glyph = |glyph: &str| design::icon(glyph, ladder.icon_row).text_color(theme.sidebar_muted);
+    let button = |id: &'static str| {
         let hovered = theme.sidebar_raised;
         div()
             .id(id)
@@ -389,8 +413,17 @@ fn foot(cx: &mut Context<Chat>, theme: &Theme, ladder: &Ladder) -> Div {
             .hover(move |button| button.bg(hovered))
             .role(Role::Button)
             .focusable()
-            .child(design::icon(glyph, ladder.icon_row).text_color(theme.sidebar_muted))
     };
+    let every = board.and_then(Board::holds_more).map(|rooms| {
+        let (said, turns) = match shows_every_room {
+            true => (words::FEWER_ROOMS.to_owned(), "chevron-up"),
+            false => (words::all_rooms(rooms), "chevron-down"),
+        };
+        button("chat-rooms-board-every")
+            .on_click(every)
+            .child(said)
+            .child(glyph(turns))
+    });
     div()
         .flex_none()
         .flex()
@@ -400,19 +433,24 @@ fn foot(cx: &mut Context<Chat>, theme: &Theme, ladder: &Ladder) -> Div {
         .py(design::space::XS)
         .border_t_1()
         .border_color(theme.sidebar_border)
+        .children(every)
+        .child(div().flex_1())
         .child(
-            button("chat-rooms-board-browse", "compass")
+            button("chat-rooms-board-browse")
                 .on_click(browse)
+                .child(glyph("compass"))
                 .child(words::BROWSE_CHANNELS),
         )
         .child(
-            button("chat-rooms-board-new-channel", "plus")
+            button("chat-rooms-board-new-channel")
                 .on_click(channel)
+                .child(glyph("plus"))
                 .child(words::NEW_CHANNEL),
         )
         .child(
-            button("chat-rooms-board-new-dm", "plus")
+            button("chat-rooms-board-new-dm")
                 .on_click(direct)
+                .child(glyph("plus"))
                 .child(words::NEW_MESSAGE),
         )
 }

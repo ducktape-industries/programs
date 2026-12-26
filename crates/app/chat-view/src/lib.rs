@@ -3,6 +3,7 @@
 //! reads, rules, widgets and notices (`notifier.rs`, run by the host once per network).
 mod actions;
 mod channel_meta;
+mod channels_spoken;
 mod choices;
 mod delivered;
 mod filed;

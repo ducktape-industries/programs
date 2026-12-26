@@ -59,6 +59,7 @@ impl Chat {
         self.spoken = Reread::default();
         self.laid = Default::default();
         self.offered = Default::default();
+        self.channels_spoken = Default::default();
         self.choices = Reread::default();
         self.managed = Reread::default();
         self.managed_choices = Reread::default();
