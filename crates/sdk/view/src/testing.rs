@@ -163,8 +163,10 @@ pub fn lower<V, E: crate::IntoElement>(
         app: &mut app,
         entity,
     });
-    let tree = crate::Lowering::new(&mut window, &mut app).lower(element);
-    let dense = app.inner.dense.take();
+    let mut lowering = crate::Lowering::new(&mut window, &mut app);
+    let tree = lowering.lower(element);
+    let mut dense = lowering.held().dense;
+    dense.extend(app.inner.scopes.borrow().dense());
     let styles = app.styles();
     assert_taken_whole(crate::wire::sanitize_tree(&mut tree.clone(), &styles));
     (tree, styles, dense)

@@ -9,15 +9,15 @@ use view::{Div, Rems, Stateful};
 use crate::account::{OpenAccount, place_of};
 use crate::decode::{grouped, plural};
 use crate::state::landed;
-use crate::ui::accounts::key_id;
+use crate::ui::accounts::{key_id, last_used};
 use crate::ui::days;
 use crate::words;
 use crate::{Cx, Explorer, Route};
 
 use super::Look;
 use super::parts::{
-    Fact, Who, aside, column, copy_link, empty, ends_with, facts, frame_line, list_row, over,
-    quiet, refused, scroller, section, tail, title_and_caption, tx_line,
+    Fact, Who, aside, column, copy_link, empty, ends_with, facts, frame_line, in_the_tail,
+    list_row, over, quiet, refused, scroller, section, title_and_caption, tx_line,
 };
 
 const DAY_SIDE: f32 = 17.;
@@ -131,7 +131,6 @@ fn devices(
     k: &Look,
 ) -> Vec<AnyElement> {
     let keys = account.keys();
-    let now = view.now();
     let head = section(
         "explorer-devices-heading",
         "Devices",
@@ -141,7 +140,7 @@ fn devices(
     let rows = keys.iter().enumerate().map(|(index, key)| {
         let last = page.last_signed(&key.key);
         let label = key.label.clone().unwrap_or_else(|| words::device(index));
-        let used = words::last_used(now, last);
+        let used = in_the_tail(last_used(last), k);
         let row = list_row(
             SharedString::from(format!("explorer-device-{}", abi::hex(&key.key))),
             k,
@@ -155,7 +154,7 @@ fn devices(
                 .text_type(k.ladder.caption)
                 .text_color(k.theme.muted),
         );
-        ends_with(row, words, tail(used, k), k).into_any_element()
+        ends_with(row, words, used, k).into_any_element()
     });
     std::iter::once(head.into_any_element())
         .chain(rows)
@@ -243,7 +242,7 @@ fn activity(view: &Explorer, page: &OpenAccount, cx: Cx, k: &Look) -> Vec<AnyEle
         beside: (space::BLOCK * 2.).to_pixels(k.rem),
     };
     let days = page.days.drawn().and_then(|of| {
-        let days = days::days(of, view.now(), room, &k.ladder, &k.theme, cx)?;
+        let days = days::days(of, room, &k.ladder, &k.theme, cx)?;
         Some(days.flex_none().px(space::BLOCK).py(space::MD))
     });
     let list = match landed {

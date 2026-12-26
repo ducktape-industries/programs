@@ -39,6 +39,17 @@ impl Patch {
         }
     }
 
+    /// The way to the node it edits, or to the list whose child it does.
+    pub fn path_mut(&mut self) -> &mut Vec<u32> {
+        match self {
+            Self::Replace { path, .. }
+            | Self::Props { path, .. }
+            | Self::Insert { path, .. }
+            | Self::Remove { path, .. }
+            | Self::Move { path, .. } => path,
+        }
+    }
+
     pub fn node_mut(&mut self) -> Option<&mut Node> {
         match self {
             Self::Replace { node, .. } | Self::Props { node, .. } | Self::Insert { node, .. } => {

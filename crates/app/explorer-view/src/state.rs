@@ -371,11 +371,6 @@ impl Explorer {
         status.max(self.head.height)
     }
 
-    /// Now, as the chain tells it: the newest head's time.
-    pub(crate) fn now(&self) -> u64 {
-        self.chain.now().max(self.head.time)
-    }
-
     /// Blocks left in the epoch, while the node counts epochs.
     pub(crate) fn epoch_left(&self) -> Option<u64> {
         let status = self

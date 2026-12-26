@@ -15,6 +15,7 @@ use crate::lately::Listed;
 use crate::read::{Card, Groups, Roster};
 use crate::roll::Roll;
 use crate::walked::List;
+use crate::words::age;
 use crate::{Agents, Screen};
 
 pub(super) const ROW: Pixels = px(44.);
@@ -237,20 +238,21 @@ fn row(
     let (theme, ladder, made) = (*theme, *ladder, made.clone());
     let lit = made.is_lit(at);
     let shown = (listed.clone(), chosen, made.kept(at));
-    cx.memo(listed.row_id(), shown, move |_, _, _| {
+    cx.memo(listed.row_id(), shown, move |_, _, cx| {
         let row = walked_row(listed.row_id(), lit, &theme).border_b_0();
         let row = row.when(chosen, |row| row.bg(theme.surface_raised));
         made.option(at, drawn(row, &listed, &theme, &ladder), chosen)
-            .aria_label(heard(&listed))
+            .aria_label(heard(&listed, cx))
             .when_some(listed.link.clone(), |row, link| row.resource(link))
     })
 }
 
-pub(super) fn heard(listed: &Listed) -> String {
+pub(super) fn heard(listed: &Listed, app: &App) -> String {
     let state = state_words(listed.state).to_owned();
     let mut lines = vec![listed.name.clone(), state, listed.said.clone()];
     lines.extend(listed.called_lately());
-    let moved = listed.ago.as_deref().map(design::ago_spoken);
+    let moved = listed.moved;
+    let moved = moved.and_then(|then| app.timed(move |now| design::ago_in_words(now, then)));
     lines.extend(moved.map(|ago| format!("Last moved {ago}")));
     design::heard(lines)
 }
@@ -278,7 +280,12 @@ fn drawn(
         .flex_none()
         .flex_col()
         .items_end()
-        .child(caption(ago(listed), theme))
+        .child(
+            div()
+                .text_size(text::CAPTION)
+                .text_color(theme.muted)
+                .children(listed.moved.map(|then| design::aged("ago", then, age))),
+        )
         .children(listed.lately(theme));
     design::wraps(row, ladder)
         .child(listed_face(listed, FACE, theme))
@@ -294,9 +301,4 @@ fn drawn(
                 .child(does),
         )
         .child(lately)
-}
-
-fn ago(listed: &Listed) -> String {
-    let ago = listed.ago.as_ref();
-    ago.map(|ago| format!("{ago} ago")).unwrap_or_default()
 }

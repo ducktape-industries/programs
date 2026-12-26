@@ -1,4 +1,5 @@
 use crate::kept_rows::{KeptRows, RowsMoved, SentRows, Stood};
+use crate::scopes::{Path, ScopeId};
 use crate::{AnyElement, App, Element, IntoElement, Lowering, Window, slots, wire};
 use gpui::{ElementId, Pixels, Size, StyleRefinement, Styled, px};
 use std::any::Any;
@@ -32,34 +33,97 @@ struct Inner {
     kept: KeptRows,
 }
 
-/// Where the last frame drew a list, and whether the host said since how it stands there.
+/// Where a list is drawn and by which scope, and whether the host said since how it stands there.
 struct Drawn {
-    path: Vec<wire::ElementIdWire>,
+    path: Path,
+    by: ScopeId,
     is_answered: bool,
 }
 
-/// The lists the last frame drew: the host drops the state of one the next frame leaves out. And
-/// what the frame being drawn says of those whose rows stand.
+/// The lists in the last tree: the host drops the state of one that leaves it. And of the frame
+/// being drawn, the lists a scope drew that another had drawn, and what it says of those whose rows
+/// stand.
 #[derive(Default)]
 pub(crate) struct Lists {
     drawn: RefCell<Vec<ListState>>,
+    taken_over: RefCell<Vec<TakenOver>>,
     sent: RefCell<Vec<SentRows>>,
 }
 
+struct TakenOver {
+    by: ScopeId,
+    at: Path,
+    now_at: Path,
+}
+
+fn is_drawn_twice(first: &Path, second: &Path) -> ! {
+    panic!(
+        "one ListState drawn by two lists: {first:?} and {second:?}; each list takes a state \
+         of its own"
+    )
+}
+
 impl Lists {
-    pub(crate) fn drawn(&self, now: Vec<ListState>, slots: &slots::Context) {
-        let before = self.drawn.replace(now);
-        let now = self.drawn.borrow();
-        let left_out = |state: &&ListState| !now.iter().any(|held| held.is(state));
-        (before.iter().filter(left_out)).for_each(|state| state.is_dropped_by_the_host(slots));
+    /// The scope `by` draws `state` at `path`: what the host is told of it there.
+    pub(crate) fn draws(
+        &self,
+        state: &ListState,
+        path: &Path,
+        by: ScopeId,
+    ) -> Vec<wire::ListCommand> {
+        if let Some(drawn) = &state.0.inner.borrow().drawn {
+            if (drawn.by == by) & (by != 0) {
+                is_drawn_twice(&drawn.path, path);
+            }
+            self.taken_over.borrow_mut().push(TakenOver {
+                by: drawn.by,
+                at: drawn.path.clone(),
+                now_at: path.clone(),
+            });
+        }
+        let mut drawn = self.drawn.borrow_mut();
+        if !drawn.iter().any(|held| held.is(state)) {
+            drawn.push(state.clone());
+        }
+        state.commands_drawing_it_at(path, by)
     }
 
-    pub(crate) fn frame_lost(&self, slots: &slots::Context) {
-        (self.drawn.take().iter()).for_each(|state| state.is_dropped_by_the_host(slots));
+    /// The scope `by` is in the tree no more, and with it those of `lists` nothing else drew since.
+    pub(crate) fn let_go(&self, lists: &[ListState], by: ScopeId, slots: &slots::Context) {
+        for state in lists {
+            let is_its_own = |drawn: &Drawn| drawn.by == by;
+            if state
+                .0
+                .inner
+                .borrow()
+                .drawn
+                .as_ref()
+                .is_some_and(is_its_own)
+            {
+                self.drawn.borrow_mut().retain(|held| !held.is(state));
+                state.is_dropped_by_the_host(slots);
+            }
+        }
     }
 
-    pub(crate) fn are_unsent(&self, slots: &slots::Context) {
-        (self.drawn.borrow().iter()).for_each(|state| state.rows_are_unsent(slots));
+    /// Every list of the frame has a state of its own, `stands` telling the scopes in its tree.
+    pub(crate) fn are_each_drawn_once(&self, stands: impl Fn(ScopeId) -> bool) {
+        for TakenOver { by, at, now_at } in self.taken_over.take() {
+            if stands(by) {
+                is_drawn_twice(&at, &now_at);
+            }
+        }
+    }
+
+    pub(crate) fn frame_lost(&self) {
+        for state in self.drawn.borrow().iter() {
+            state.0.inner.borrow_mut().drawn = None;
+            state.rows_are_unsent();
+        }
+    }
+
+    pub(crate) fn are_unsent(&self) {
+        (self.drawn.borrow().iter()).for_each(ListState::rows_are_unsent);
     }
 
     pub(crate) fn all_are_due(&self) {
@@ -73,10 +137,19 @@ impl Lists {
         (drawn.iter()).all(|state| state.0.inner.borrow().kept.stand_at(size))
     }
 
-    pub(crate) fn resized(&self, size: Size<Pixels>) {
-        for state in self.drawn.borrow().iter() {
-            state.0.inner.borrow_mut().kept.resized(size);
-        }
+    /// The scopes that draw a list some of whose rows are due at `size`.
+    pub(crate) fn resized(&self, size: Size<Pixels>) -> Vec<ScopeId> {
+        let lists = self.drawn.borrow();
+        let due = lists.iter().filter_map(|state| {
+            let mut inner = state.0.inner.borrow_mut();
+            let is_due = inner.kept.resized(size);
+            inner
+                .drawn
+                .as_ref()
+                .filter(|_| is_due)
+                .map(|drawn| drawn.by)
+        });
+        due.collect()
     }
 
     pub(crate) fn take_sent(&self) -> Vec<SentRows> {
@@ -293,23 +366,29 @@ impl ListState {
             (inner.revision, inner.requested.clone())
         };
         let kept = drawn(self);
-        move |_| drawn(&state) == kept
+        move |_| (drawn(&state) == kept) & !state.0.inner.borrow().some_rows_wait()
     }
     pub(crate) fn is(&self, other: &Self) -> bool {
         Rc::ptr_eq(&self.0, &other.0)
     }
     fn is_dropped_by_the_host(&self, slots: &slots::Context) {
-        self.0.inner.borrow_mut().drawn = None;
-        self.rows_are_unsent(slots);
-    }
-    fn rows_are_unsent(&self, slots: &slots::Context) {
+        self.rows_are_unsent();
         let mut inner = self.0.inner.borrow_mut();
-        inner.rows_are_unsent();
+        inner.drawn = None;
         inner.kept.lets_go(slots);
     }
-    fn commands_drawing_it_at(&self, path: &[wire::ElementIdWire]) -> Vec<wire::ListCommand> {
+    fn rows_are_unsent(&self) {
+        self.0.inner.borrow_mut().rows_are_unsent();
+    }
+    /// The row it is in stands, in the view as `by` lowered it.
+    pub(crate) fn goes_on_in(&self, by: ScopeId) {
+        if let Some(drawn) = &mut self.0.inner.borrow_mut().drawn {
+            drawn.by = by;
+        }
+    }
+    fn commands_drawing_it_at(&self, path: &Path, by: ScopeId) -> Vec<wire::ListCommand> {
         let mut inner = self.0.inner.borrow_mut();
-        let drawn = inner.drawn.take().filter(|drawn| drawn.path == path);
+        let drawn = inner.drawn.take().filter(|drawn| drawn.path == *path);
         if drawn.is_none() {
             inner.rows_are_unsent();
         }
@@ -321,11 +400,10 @@ impl ListState {
         if is_made_anew_there {
             inner.say_all_of_how_it_stands();
         }
-        inner.drawn = drawn.or_else(|| {
-            Some(Drawn {
-                path: path.to_vec(),
-                is_answered: false,
-            })
+        inner.drawn = Some(Drawn {
+            path: path.clone(),
+            by,
+            is_answered: drawn.is_some_and(|drawn| drawn.is_answered),
         });
         std::mem::take(&mut inner.commands)
     }
@@ -393,14 +471,16 @@ impl ListState {
              tooltip"
         );
         let RowsRead { now, moved } = reads;
-        let was = self.0.inner.borrow().kept.reads.clone();
-        let (window, app) = lowering.parts();
-        let moved = was.map_or(RowsMoved::All, |was| moved(was, window, app));
-        let app = app.inner.clone();
-        let (held, due, waits) = {
-            let mut inner = self.0.inner.borrow_mut();
-            inner.kept.lets_go(&app.slots);
-            inner.rows_due(moved, now, &app)
+        let app = lowering.parts().1.inner.clone();
+        let is_checked = app.scopes.borrow().is_checked();
+        let (held, due, waits) = match is_checked {
+            true => (self.0.inner.borrow().requested.clone(), Vec::new(), false),
+            false => {
+                let was = self.0.inner.borrow().kept.reads.clone();
+                let (window, cx) = lowering.parts();
+                let moved = was.map_or(RowsMoved::All, |was| moved(was, window, cx));
+                self.0.inner.borrow_mut().rows_due(moved, now, &app)
+            }
         };
         let mut row = |index, since, lowering: &mut Lowering<'_>| {
             let build = |window: &mut Window, app: &mut App| render_item(index, window, app);
@@ -410,11 +490,11 @@ impl ListState {
         let mut children = Vec::with_capacity(due.len());
         for index in due.iter().copied() {
             let stood = self.0.inner.borrow_mut().kept.lowers(index);
+            let since = stood.as_ref().map(|stood| stood.render);
+            let (node, stands) = row(index, since, lowering);
             if let Some(stood) = &stood {
                 slots::let_go(&app.slots, &stood.journal);
             }
-            let since = stood.as_ref().map(|stood| stood.render);
-            let (node, stands) = row(index, since, lowering);
             self.0.inner.borrow_mut().kept.stands(index, stands);
             children.push(node);
             rows.carried.push(wire::RowAt {
@@ -430,16 +510,19 @@ impl ListState {
             if self.0.inner.borrow().kept.is_due(index) {
                 continue;
             }
-            let render = {
+            let stood = {
                 let mut inner = self.0.inner.borrow_mut();
-                inner.kept.lowers(index).expect("a row that stands").render
+                inner.kept.lowers(index).expect("a row that stands")
             };
+            let render = stood.render;
             let (node, stands) = row(index, Some(render), lowering);
+            slots::let_go(&app.slots, &stood.journal);
             let stands = Stood { render, ..stands };
             self.0.inner.borrow_mut().kept.stands(index, stands);
             looked_again.push((index - held.start, node));
         }
         let mut inner = self.0.inner.borrow_mut();
+        inner.kept.lets_go(&app.slots);
         rows.gone = inner.kept.take_gone();
         for index in held.clone() {
             lowering.row_stands_with(inner.kept.at(index).expect("a row just lowered or held"));
@@ -478,9 +561,14 @@ impl Inner {
         };
         let on_screen = self.on_screen();
         let (due, waits) = self.kept.due(&on_screen, beside);
-        let holds_all = self.requested.len() == self.item_count;
-        let lacks_some = self.every_row & !holds_all;
-        (self.requested.clone(), due, waits | lacks_some)
+        (self.requested.clone(), due, waits | self.lacks_rows())
+    }
+    fn lacks_rows(&self) -> bool {
+        self.every_row & (self.requested.len() != self.item_count)
+    }
+    /// Rows were left for the next frame.
+    fn some_rows_wait(&self) -> bool {
+        self.kept.some_wait() | self.lacks_rows()
     }
     fn top(&self) -> ListOffset {
         self.anchor.unwrap_or_else(|| ListOffset {
@@ -778,8 +866,7 @@ impl Element for List {
             .inner
             .borrow_mut()
             .holds_the_row_to_reveal(scrolls_itself);
-        let commands = state.commands_drawing_it_at(&path);
-        lowering.draws_list(&state);
+        let commands = lowering.draws_list(&state);
         let request_state = state.clone();
         let request_handler = lowering.route(
             crate::slots::Kind::ListRequest,
@@ -800,6 +887,7 @@ impl Element for List {
             Some(reads) => state.lower_rows_that_stand(&path, reads, &mut render_item, lowering),
             None => state.lower_rows(&mut render_item, lowering),
         };
+        lowering.shows(state.stands_as_drawn());
         let (item_count, alignment, overdraw, following_tail, revision, range_start) = {
             let inner = state.0.inner.borrow();
             (
@@ -1607,7 +1695,7 @@ mod tests {
             let listed = self.under.map(|under| {
                 let state = self.state.clone();
                 crate::memo(under, is_whole, move |_, _| {
-                    let rows = list("rows", state, |index, _, _| {
+                    let rows = list("rows", state.clone(), |index, _, _| {
                         div().child(index.to_string()).into_any_element()
                     });
                     div().id(under).child(rows.with_sizing_behavior(sizing))

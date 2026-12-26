@@ -317,11 +317,10 @@ pub(crate) fn key_line(
     )
 }
 
-pub(crate) fn last_used(now: u64, last: Option<u64>) -> String {
-    match last {
-        Some(time) => format!("last used {} ago", ago(now, time)),
-        None => "not used lately".into(),
-    }
+pub(crate) const NOT_USED_LATELY: &str = "not used lately";
+
+pub(crate) fn last_used(now: u64, last: u64) -> String {
+    format!("last used {} ago", ago(now, last))
 }
 
 pub(crate) fn unindexed(from: u64) -> String {

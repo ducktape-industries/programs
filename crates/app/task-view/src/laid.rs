@@ -7,10 +7,9 @@ use std::rc::Rc;
 use view::design::Further;
 use view::prelude::*;
 
-use crate::age::{self, Age};
 use crate::list::{List, Listing};
 use crate::sections::{CLOSED, OPEN, Section};
-use crate::{Row, Word, words};
+use crate::{Row, Word};
 
 /// One line of the list. A task's `place` is its own among all the tasks the arrows walk.
 #[derive(Clone)]
@@ -23,7 +22,7 @@ pub(crate) enum Line {
         section: Section,
         place: usize,
         row: Rc<Row>,
-        age: Entity<Age>,
+        since: u64,
     },
     More(Section),
     /// Room under the day's tasks, this many of them, that a hand sliding over its hours moves nothing.
@@ -120,13 +119,6 @@ impl Laid {
         self.keys.iter().any(more)
     }
 
-    pub(crate) fn ages(&self) -> impl Iterator<Item = &Entity<Age>> {
-        self.lines.iter().filter_map(|line| match line {
-            Line::Task { age, .. } => Some(age),
-            _ => None,
-        })
-    }
-
     pub(crate) fn stands_at(&self) -> usize {
         self.stand.place
     }
@@ -176,37 +168,22 @@ impl Laid {
         let last = self.tasks.len().saturating_sub(1);
         self.stand.place = stood.unwrap_or(self.stand.place.min(last));
     }
-
-    fn take_ages(&mut self) -> HashMap<Key, Entity<Age>> {
-        let aged = |line: Line| match line {
-            Line::Task {
-                section, row, age, ..
-            } => Some((Key::Task(section, row.id), age)),
-            _ => None,
-        };
-        std::mem::take(&mut self.lines)
-            .into_iter()
-            .filter_map(aged)
-            .collect()
-    }
 }
 
-/// The lines as they are laid one after another, each age kept with the task it was told of.
+/// The lines as they are laid one after another.
+#[derive(Default)]
 struct Laying {
     lines: Vec<Line>,
-    ages: HashMap<Key, Entity<Age>>,
     place: usize,
-    now: u64,
 }
 
 impl Laying {
-    fn task(&mut self, section: Section, row: &Rc<Row>, since: u64, cx: &mut Context<List>) {
-        let held = self.ages.remove(&Key::Task(section, row.id));
+    fn task(&mut self, section: Section, row: &Rc<Row>, since: u64) {
         self.lines.push(Line::Task {
             section,
             place: self.place,
             row: row.clone(),
-            age: age::told(held, since, self.now, words::ago, cx),
+            since,
         });
         self.place += 1;
     }
@@ -216,43 +193,37 @@ impl Laying {
         section: Section,
         listing: &Listing,
         rows: impl Iterator<Item = &'a Rc<Row>>,
-        cx: &mut Context<List>,
     ) {
         let says_how_it_stands = listing.says_how_it_stands();
         self.lines
             .extend(says_how_it_stands.then_some(Line::State(section)));
-        rows.for_each(|row| self.task(section, row, row.updated, cx));
+        rows.for_each(|row| self.task(section, row, row.updated));
         let goes_on = listing.pages.goes_on();
         self.lines.extend(goes_on.then_some(Line::More(section)));
     }
 }
 
 impl List {
-    pub(crate) fn lay(&mut self, cx: &mut Context<Self>) {
-        let mut laying = Laying {
-            lines: Vec::new(),
-            ages: self.laid.take_ages(),
-            place: 0,
-            now: self.now.unwrap_or_else(|| self.newest()),
-        };
+    pub(crate) fn lay(&mut self) {
+        let mut laying = Laying::default();
         match (self.is_listing(), self.finding.as_ref()) {
             (false, _) => {}
             (true, Some(finding)) if finding.found.is_some() => {
-                self.lay_the_found(&mut laying, cx);
+                self.lay_the_found(&mut laying);
             }
-            (true, _) => self.lay_every_section(&mut laying, cx),
+            (true, _) => self.lay_every_section(&mut laying),
         }
         self.laid.lay(laying.lines);
     }
 
-    fn lay_the_found(&self, laying: &mut Laying, cx: &mut Context<Self>) {
+    fn lay_the_found(&self, laying: &mut Laying) {
         let finding = self.finding.as_ref();
         if let Some(found) = finding.and_then(|finding| finding.found.as_ref()) {
-            laying.listing(Section::Found, found, found.pages.rows().iter(), cx);
+            laying.listing(Section::Found, found, found.pages.rows().iter());
         }
     }
 
-    fn lay_every_section(&self, laying: &mut Laying, cx: &mut Context<Self>) {
+    fn lay_every_section(&self, laying: &mut Laying) {
         let asks = self.yours.failed().is_some() || !self.yours.asks.is_empty();
         laying.lines.extend(asks.then_some(Line::Asks));
         for word in OPEN {
@@ -267,20 +238,20 @@ impl List {
             if let Some(listing) = listing {
                 let is_yours = |row: &&Rc<Row>| word == Word::Waiting && self.yours.has(row.id);
                 let rows = listing.pages.rows().iter().filter(|row| !is_yours(row));
-                laying.listing(section, listing, rows, cx);
+                laying.listing(section, listing, rows);
             }
         }
-        self.lay_the_day(laying, cx);
+        self.lay_the_day(laying);
         for word in CLOSED {
             let section = Section::Of(word);
             laying.lines.push(Line::Head(section));
             if let Some(listing) = self.section(word) {
-                laying.listing(section, listing, listing.pages.rows().iter(), cx);
+                laying.listing(section, listing, listing.pages.rows().iter());
             }
         }
     }
 
-    fn lay_the_day(&self, laying: &mut Laying, cx: &mut Context<Self>) {
+    fn lay_the_day(&self, laying: &mut Laying) {
         let day = &self.finished;
         let holds_any = day.count().is_some_and(|count| count > 0);
         let says_how_it_stands = day.failed().is_some() || day.is_being_read();
@@ -297,7 +268,7 @@ impl List {
         }
         let shown = day.shown_rows();
         for (row, time) in &shown {
-            laying.task(section, row, *time, cx);
+            laying.task(section, row, *time);
         }
         let goes_on = !matches!(day.further(), Further::Ended);
         laying.lines.extend(goes_on.then_some(Line::More(section)));

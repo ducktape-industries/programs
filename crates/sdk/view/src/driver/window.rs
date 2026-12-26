@@ -42,7 +42,7 @@ fn learn(app: &mut App, event: wire::Event, others: &mut Vec<wire::Event>) -> bo
             let was_narrow = app.inner.is_narrow();
             app.inner.viewport.set(viewport);
             if app.inner.is_narrow() != was_narrow {
-                app.inner.memos.borrow_mut().forget();
+                app.inner.scopes.borrow_mut().everything_moved();
             }
             if app.inner.rem.replace(rem) == rem {
                 return false;

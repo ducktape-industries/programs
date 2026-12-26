@@ -496,7 +496,7 @@ impl Agents {
         self.walked = Some(walked);
         self.offers = Some(offers);
         self.roll = Some(roll);
-        let detail = cx.new(|_| Detailed::of(rooms, tip));
+        let detail = cx.new(|_| Detailed::of(rooms));
         cx.observe(&detail, |view, _, cx| view.settle_record(cx))
             .detach();
         Self::pays_as_it_lands(&detail, cx);
@@ -644,12 +644,12 @@ impl Agents {
 
     fn ticked(&mut self, height: u64, time: u64, cx: &mut Context<Self>) {
         self.now = time;
+        cx.time_is(time);
         if self.waits.ticked(height, time) {
             cx.notify();
         }
         self.follow_stats(cx);
         tell(&self.roll, cx, |roll, cx| roll.ticked(time, cx));
-        tell(&self.detail, cx, |detail, cx| detail.ticked(time, cx));
         tell(&self.usage, cx, |usage, cx| usage.ticked(time, cx));
         self.work_ticked(cx);
         self.record_ticked(cx);

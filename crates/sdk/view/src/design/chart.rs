@@ -628,7 +628,7 @@ impl IntoElement for Chart {
                         }
                     }
                 };
-                let shown = div().id(id).size_full().child(lines);
+                let shown = div().id(id.clone()).size_full().child(lines);
                 shown.motion(fades_from(0., STROKE))
             })
         });

@@ -380,7 +380,7 @@ fn header(
         .children(unanswered)
         .children(seal_line)
         .children(huddle_line)
-        .children(super::widget::line(chat, theme, ladder));
+        .children(super::widget::line(chat, cx, theme, ladder));
     let buttons = div()
         .flex()
         .items_center()

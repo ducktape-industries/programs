@@ -402,7 +402,7 @@ impl Member {
         let (ladder, theme) = (*ladder, *theme);
         let id = format!("nodes-row-{}", self.index);
         cx.memo(id, self.clone(), move |_, _, cx| {
-            self.drawn(&ladder, &theme, cx)
+            self.clone().drawn(&ladder, &theme, cx)
         })
     }
 

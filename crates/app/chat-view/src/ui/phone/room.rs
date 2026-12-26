@@ -91,7 +91,7 @@ pub(super) fn screen(
             .child(words::huddle_live(placed.joined))
             .into_any_element()
     });
-    let line = crate::ui::widget::line(chat, theme, ladder).map(|line| {
+    let line = crate::ui::widget::line(chat, cx, theme, ladder).map(|line| {
         div()
             .px(design::space::BLOCK)
             .child(line)

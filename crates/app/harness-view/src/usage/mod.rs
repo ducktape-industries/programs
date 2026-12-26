@@ -3,7 +3,6 @@
 //! what is still being spent are asked apart: a call sends the sums it adds to and no other.
 mod display;
 use crate::told::tell;
-use crate::words::read_otherwise;
 use crate::{Agents, Look};
 use chrono::NaiveDate;
 pub(crate) use display::{calls, key, metrics, tabs};
@@ -199,9 +198,6 @@ pub(crate) struct State {
     answers: design::Answers,
     #[serde(skip)]
     reached: Option<(Walk, usize)>,
-    /// The time its tables' "ago" is counted from.
-    #[serde(skip)]
-    pub now: u64,
     #[serde(skip)]
     tip: u64,
     #[serde(skip)]
@@ -632,7 +628,6 @@ impl State {
             *self = State {
                 agent: Some(agent),
                 tab: first,
-                now: self.tip,
                 tip: self.tip,
                 followed: self.followed,
                 ..State::default()
@@ -665,19 +660,6 @@ impl State {
         let waits_for_a_head = self.followed.is_some() && self.interval.is_none();
         if waits_for_a_head {
             self.read(cx);
-        }
-        self.age(cx);
-    }
-
-    fn age(&mut self, cx: &mut Context<Self>) {
-        let (now, tip) = (self.now, self.tip);
-        let drawn = self.data.ready().filter(|_| self.draws_metrics());
-        let mut rows = (drawn.into_iter())
-            .flat_map(|data| &data.tables)
-            .flat_map(|(_, ranked)| &ranked.rows);
-        if rows.any(|row| read_otherwise(now, tip, row.stat.last)) {
-            self.now = tip;
-            cx.notify();
         }
     }
 
@@ -716,7 +698,6 @@ impl State {
     }
 
     fn dashboard_landed(&mut self, cx: &mut Context<Self>) {
-        self.age(cx);
         if !std::mem::take(&mut self.refreshes) {
             return;
         }

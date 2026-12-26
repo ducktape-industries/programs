@@ -5,7 +5,6 @@ use view::prelude::*;
 use view::{Div, FontWeight, Stateful};
 use working_view::lists::Look;
 
-use crate::age::Age;
 use crate::hands;
 use crate::list::{Says, Shown};
 use crate::measures::DOES_ACROSS;
@@ -19,7 +18,7 @@ pub(crate) struct Drawn {
     pub(crate) id: String,
     pub(crate) address: Option<String>,
     pub(crate) shown: Shown,
-    pub(crate) age: Entity<Age>,
+    pub(crate) since: u64,
     pub(crate) is_lit: bool,
     pub(crate) turn: Option<usize>,
     pub(crate) place: usize,
@@ -135,7 +134,7 @@ fn words(drawn: &Drawn, look: &Look) -> Div {
         .text_size(sizes.small.size)
         .line_height(sizes.title.line_h())
         .text_color(theme.muted)
-        .child(drawn.age.clone());
+        .child(design::aged("ago", drawn.since, crate::words::ago));
     let age = design::on_baseline(age, sizes.small.size, sizes.title.size);
     let (said, ink) = match &shown.says {
         Says::Now(said) | Says::Waits(said) => (said, theme.muted),

@@ -1,8 +1,8 @@
-//! What a view's last tree was drawn from beside the state of the entity that drew it: each answer
-//! `App::measure` gave while the tree was built, each part of a node that follows the size by
-//! itself, each entity a render read, and the rows each list showed. A new size is put to the first
-//! two alone: an answer that moved draws, a part that moved goes to the host alone, and one that
-//! moved is found by its path, whatever else the tree holds. A subtree is kept while all it was
+//! What each scope of a view's last tree was drawn from: each answer `App::measure` gave while it was
+//! built, each part of a node that follows the size by itself, each answer `App::timed` gave of the
+//! chain's time, each entity its render read, and the rows each list in it showed. A new size is put
+//! to the first two alone: an answer that moved draws, a part that moved goes to the host alone, and
+//! one that moved is found by its path, whatever else the tree holds. A scope is kept while all it was
 //! drawn from stands.
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeSet;
@@ -12,7 +12,6 @@ use gpui::{Pixels, Size, StyleRefinement};
 
 use crate::context::AppState;
 use crate::element::{Element, IntoElement, Lowering};
-use crate::memo::Why;
 use crate::{ElementId, Styled, wire};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -55,16 +54,8 @@ pub(crate) struct Moved {
 pub(crate) enum Read {
     Answer(Rc<dyn Fn(Size<Pixels>) -> bool>),
     Follower(Rc<Follower>),
-    State {
-        id: u64,
-        of: &'static str,
-        version: u64,
-    },
-    Drawn {
-        id: u64,
-        of: &'static str,
-        version: u64,
-    },
+    State { id: u64, of: &'static str },
+    Time(Rc<dyn Fn(Option<u64>) -> bool>),
     Rows(Rc<dyn Fn(&AppState) -> bool>),
 }
 
@@ -81,24 +72,48 @@ impl Read {
         match self {
             Self::Answer(stands) => stands(size),
             Self::Follower(_) => false,
-            Self::State { .. } | Self::Drawn { .. } | Self::Rows(_) => true,
+            Self::State { .. } | Self::Time(_) | Self::Rows(_) => true,
         }
     }
 
-    pub fn moved_in(&self, app: &AppState) -> Option<Why> {
-        let (stands, why) = match self {
-            Self::State { id, of, version } => {
-                let stands = app.memos.borrow().notifies(*id) == *version;
-                (stands, Why::Moved(of))
-            }
-            Self::Drawn { id, of, version } => {
-                let stands = app.memos.borrow().version(*id) == *version;
-                (stands, Why::Moved(of))
-            }
-            Self::Rows(stand) => (stand(app), Why::Rows),
-            Self::Answer(_) | Self::Follower(_) => return None,
-        };
-        (!stands).then_some(why)
+    pub fn answer_stands_at(&self, size: Size<Pixels>) -> bool {
+        match self {
+            Self::Answer(stands) => stands(size),
+            Self::Follower(_) | Self::State { .. } | Self::Time(_) | Self::Rows(_) => true,
+        }
+    }
+
+    pub fn rows_stand(&self, app: &AppState) -> bool {
+        match self {
+            Self::Rows(stand) => stand(app),
+            Self::Answer(_) | Self::Follower(_) | Self::State { .. } | Self::Time(_) => true,
+        }
+    }
+
+    pub fn stands_at_time(&self, now: Option<u64>) -> bool {
+        match self {
+            Self::Time(stands) => stands(now),
+            Self::Answer(_) | Self::Follower(_) | Self::State { .. } | Self::Rows(_) => true,
+        }
+    }
+
+    pub fn styles_mut(&self, visit: &mut dyn FnMut(&mut wire::StyleId)) {
+        if let Self::Follower(follower) = self
+            && let Part::Style(mut style) = follower.last.get()
+        {
+            visit(&mut style);
+            follower.last.set(Part::Style(style));
+        }
+    }
+
+    /// Whether it moved since the last frame, a size apart.
+    pub fn has_moved_in(&self, app: &AppState) -> bool {
+        match self {
+            Self::State { id, .. } => app.scopes.borrow().has_moved(*id),
+            Self::Rows(stand) => !stand(app),
+            Self::Time(stands) => !stands(app.time.get()),
+            Self::Answer(_) | Self::Follower(_) => false,
+        }
     }
 }
 
@@ -106,15 +121,13 @@ impl Read {
 struct Open {
     reads: Vec<Read>,
     states: BTreeSet<u64>,
-    drawn: BTreeSet<u64>,
 }
 
 impl Open {
     fn note(&mut self, read: Read) {
         let is_known = match &read {
             Read::State { id, .. } => !self.states.insert(*id),
-            Read::Drawn { id, .. } => !self.drawn.insert(*id),
-            Read::Answer(_) | Read::Follower(_) | Read::Rows(_) => false,
+            Read::Answer(_) | Read::Follower(_) | Read::Time(_) | Read::Rows(_) => false,
         };
         if !is_known {
             self.reads.push(read);
@@ -125,7 +138,6 @@ impl Open {
 #[derive(Default)]
 pub(crate) struct Measured {
     asked: Cell<Size<Pixels>>,
-    tree: RefCell<Vec<Read>>,
     open: RefCell<Vec<Open>>,
 }
 
@@ -135,13 +147,6 @@ impl Measured {
     }
 
     pub fn close(&self) -> Vec<Read> {
-        let reads = self.close_apart();
-        self.again(&reads);
-        reads
-    }
-
-    /// [`close`](Self::close) for a row that stands: what is around it is not drawn from its reads.
-    pub fn close_apart(&self) -> Vec<Read> {
         let Open { reads, .. } = self.open.borrow_mut().pop().expect("its own reads");
         reads
     }
@@ -155,6 +160,7 @@ impl Measured {
         seen
     }
 
+    /// The view reads what a row that stands was drawn from.
     pub fn again(&self, reads: &[Read]) {
         if let Some(open) = self.open.borrow_mut().last_mut() {
             for read in reads {
@@ -169,12 +175,8 @@ impl Measured {
         }
     }
 
-    pub fn reads(&self, id: u64, of: &'static str, version: u64) {
-        self.note(|| Read::State { id, of, version });
-    }
-
-    pub fn draws(&self, id: u64, of: &'static str, version: u64) {
-        self.note(|| Read::Drawn { id, of, version });
+    pub fn reads(&self, id: u64, of: &'static str) {
+        self.note(|| Read::State { id, of });
     }
 
     pub fn shows(&self, stand: impl Fn(&AppState) -> bool + 'static) {
@@ -192,53 +194,45 @@ impl Measured {
         answer
     }
 
+    pub fn at_time<T: PartialEq + Clone + 'static>(
+        &self,
+        now: Option<u64>,
+        of: impl Fn(u64) -> T + 'static,
+    ) -> Option<T> {
+        let answer = now.map(&of);
+        let kept = answer.clone();
+        self.note(|| Read::Time(Rc::new(move |now| now.map(&of) == kept)));
+        answer
+    }
+
     pub fn follow(&self, path: &[wire::ElementIdWire], part: Part, at: PartAt) {
         let (path, last) = (path.to_vec(), Cell::new(part));
         self.note(|| Read::Follower(Rc::new(Follower { path, at, last })));
     }
 
-    pub fn built(&self, size: Size<Pixels>, tree: Vec<Read>) {
-        self.asked.set(size);
-        *self.tree.borrow_mut() = tree;
-    }
-
     pub fn moves_to(&self, size: Size<Pixels>) -> bool {
         self.asked.replace(size) != size
     }
+}
 
-    pub fn answers_stand(&self, size: Size<Pixels>) -> bool {
-        self.tree.borrow().iter().all(|read| match read {
-            Read::Answer(stands) => stands(size),
-            Read::Follower(_) | Read::State { .. } | Read::Drawn { .. } | Read::Rows(_) => true,
+/// The parts of `reads` a new size moves, each with what it is there.
+pub(crate) fn moved<'a>(
+    reads: impl Iterator<Item = &'a Read>,
+    size: Size<Pixels>,
+    app: &AppState,
+) -> Vec<Moved> {
+    let followers = reads.filter_map(|read| match read {
+        Read::Follower(follower) => Some(follower),
+        Read::Answer(_) | Read::State { .. } | Read::Time(_) | Read::Rows(_) => None,
+    });
+    followers
+        .filter_map(|follower| {
+            let part = (follower.at)(size, app);
+            let moved = follower.last.replace(part) != part;
+            let follower = follower.clone();
+            moved.then_some(Moved { follower, part })
         })
-    }
-
-    pub fn moved(&self, size: Size<Pixels>, app: &AppState) -> Vec<Moved> {
-        let tree = self.tree.borrow();
-        let followers = tree.iter().filter_map(|read| match read {
-            Read::Follower(follower) => Some(follower),
-            Read::Answer(_) | Read::State { .. } | Read::Drawn { .. } | Read::Rows(_) => None,
-        });
-        followers
-            .filter_map(|follower| {
-                let part = (follower.at)(size, app);
-                let moved = follower.last.replace(part) != part;
-                let follower = follower.clone();
-                moved.then_some(Moved { follower, part })
-            })
-            .collect()
-    }
-
-    pub fn styles_mut(&self, visit: &mut dyn FnMut(&mut wire::StyleId)) {
-        for read in self.tree.borrow().iter() {
-            if let Read::Follower(follower) = read
-                && let Part::Style(mut style) = follower.last.get()
-            {
-                visit(&mut style);
-                follower.last.set(Part::Style(style));
-            }
-        }
-    }
+        .collect()
 }
 
 pub(crate) fn put(moved: &[Moved], root: &mut wire::Node) -> (Vec<wire::Patch>, u64) {

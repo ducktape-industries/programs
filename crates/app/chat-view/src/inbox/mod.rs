@@ -114,19 +114,6 @@ impl Chat {
         self.inbox_open = false;
         self.visits.replaces();
     }
-
-    // The open Inbox is drawn again by a block's time only as a row's age reads otherwise.
-    pub(crate) fn inbox_ticked(&mut self, then: Option<u64>, now: u64, cx: &mut Context<Chat>) {
-        let Some(inbox) = self.inbox.as_ref().filter(|_| self.inbox_open) else {
-            return;
-        };
-        let age = |at: u64, shown: &saved::Shown<'_>| design::ago(at, shown.saved_at());
-        let then = then.unwrap_or_default();
-        let moved = |shown: &saved::Shown<'_>| age(then, shown) != age(now, shown);
-        if inbox.read(|inbox| inbox.saved_shown().iter().any(moved)) {
-            inbox.update(cx, |_, cx| cx.notify());
-        }
-    }
 }
 
 #[cfg(test)]

@@ -13,8 +13,8 @@ use view::schema::{self, Unanswered};
 use view::{Host, Task};
 
 use super::{
-    Scope, Shape, Slot, TextSource, Widget, at, check, fill, next_beside, parse, put, with_me,
-    with_room,
+    Ages, Scope, Shape, Slot, TextSource, Widget, at, check, fill, next_beside, parse, put,
+    with_me, with_room,
 };
 use crate::{Chat, links, words};
 
@@ -30,14 +30,7 @@ pub(crate) struct Widgets {
     // by file and value
     pub(crate) flipped: BTreeSet<(String, String)>,
     read_for: (Option<u64>, Option<String>),
-    // the block time the minute last turned at, which a shown `|ago` was
-    // drawn against
-    ticked: Option<u64>,
 }
-
-// What `|ago` says no finer than once the time is past a minute: a new
-// head redraws a widget only as the minute turns.
-const MINUTE: u64 = 60_000;
 
 impl Widgets {
     // Whether the reader sees section `value` of the file at `path` folded.
@@ -59,21 +52,6 @@ pub(crate) struct Live {
 struct Kept {
     file: Option<File>,
     text: Option<(BlobId, Result<String, String>)>,
-}
-
-impl Live {
-    // Whether what it shows fills a `|ago` otherwise at `now` than at `then`.
-    fn ages(&self, then: u64, now: u64) -> bool {
-        match &self.shown {
-            Shown::Ready {
-                widget,
-                reply,
-                rows,
-                ..
-            } => widget.view.ages(reply, rows, then, now),
-            Shown::Loading | Shown::Failed { .. } => false,
-        }
-    }
 }
 
 #[derive(Default, Clone, PartialEq, Debug)]
@@ -152,20 +130,6 @@ impl Chat {
         let key = (path.to_owned(), value.to_owned());
         if !self.widgets.flipped.remove(&key) {
             self.widgets.flipped.insert(key);
-        }
-    }
-
-    // The chain's newest block time moved: a frame when the minute turns and a
-    // shown `|ago` reads otherwise than it did as the minute last turned.
-    pub(crate) fn widgets_ticked(&mut self, time: u64, cx: &mut Context<Self>) {
-        let ticked = self.widgets.ticked;
-        if ticked.is_some_and(|ticked| ticked / MINUTE == time / MINUTE) {
-            return;
-        }
-        self.widgets.ticked = Some(time);
-        let ages = |live: &Live| ticked.is_none_or(|then| live.ages(then, time));
-        if self.widgets.files.values().any(ages) {
-            cx.notify();
         }
     }
 
@@ -312,7 +276,7 @@ async fn beside(host: &Host, source: &TextSource, rows: &[Value], reader: &Reade
         me: reader.me,
         names: None,
         count: None,
-        now: None,
+        ages: &Ages::new(),
         room: reader.room.as_deref(),
     };
     let path = fill(&source.path, rows.first()?, &scope);

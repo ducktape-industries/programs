@@ -398,7 +398,7 @@ impl<'a, V: Carries> CarriedRows<'a, V> {
                     true => moves_by_action(key.clone(), drawn, cx),
                     false => drawn,
                 };
-                heard(key, place, drawn, cx)
+                heard(key.clone(), place.clone(), drawn, cx)
             },
         );
         self.children.push(kept.into_any_element());

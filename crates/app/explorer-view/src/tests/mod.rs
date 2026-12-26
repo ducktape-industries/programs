@@ -38,6 +38,7 @@ pub(crate) use view::methods::{
 pub(crate) use view::testing::TestAppContext;
 
 pub(crate) const ADA: [u8; 32] = [1; 32];
+pub(crate) const ADAS_PHONE: [u8; 32] = [3; 32];
 pub(crate) const STRANGER: [u8; 32] = [2; 32];
 pub(crate) const VALIDATOR: [u8; 32] = [9; 32];
 pub(crate) const T0: u64 = 1_790_000_000_000;
@@ -245,13 +246,22 @@ pub(crate) fn account(number: u64, name: &str, control: identity::Control) -> id
     }
 }
 
-pub(crate) fn ada() -> identity::Account {
-    let keys = vec![identity::Key {
+fn device(key: [u8; 32], label: &str) -> identity::Key {
+    identity::Key {
         scheme: abi::Scheme::Ed25519,
-        key: ADA.to_vec(),
-        label: Some("laptop".into()),
+        key: key.to_vec(),
+        label: Some(label.into()),
         added_at: 0,
-    }];
+    }
+}
+
+pub(crate) fn ada() -> identity::Account {
+    let keys = vec![device(ADA, "laptop")];
+    account(3, "Ada", identity::Control::User { keys })
+}
+
+pub(crate) fn ada_with_a_phone() -> identity::Account {
+    let keys = vec![device(ADA, "laptop"), device(ADAS_PHONE, "phone")];
     account(3, "Ada", identity::Control::User { keys })
 }
 
@@ -291,7 +301,7 @@ pub(crate) fn gone() -> identity::Account {
 }
 
 pub(crate) fn holder(signer: &[u8]) -> Option<u64> {
-    (signer == ADA).then_some(3)
+    (signer == ADA || signer == ADAS_PHONE).then_some(3)
 }
 
 fn whole<T>(items: Vec<T>) -> activity::PageResponse<T> {

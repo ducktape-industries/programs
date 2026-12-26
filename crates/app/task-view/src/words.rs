@@ -2,6 +2,7 @@
 //! link names.
 use std::convert::Infallible;
 
+use view::App;
 use view::accounts::Principal;
 use view::design;
 use view::faces::Faces;
@@ -33,7 +34,13 @@ pub(crate) fn long_ago(now: u64, then: u64) -> String {
     format!("{said} ago")
 }
 
-pub(crate) fn when(now: u64, time: u64) -> String {
+/// `when` at the chain's time, which the part that asks hears.
+pub(crate) fn when_at(time: u64, app: &App) -> String {
+    let said = app.timed(move |now| when(now, time));
+    said.unwrap_or_else(|| when(time, time))
+}
+
+fn when(now: u64, time: u64) -> String {
     let day = |time| design::local(time) / A_DAY;
     let clock = design::clock(time);
     match day(now).saturating_sub(day(time)) {

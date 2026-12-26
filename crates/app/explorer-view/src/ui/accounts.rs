@@ -150,20 +150,13 @@ fn acted(
         .into_any_element()
 }
 
-fn days(
-    view: &Explorer,
-    page: &OpenAccount,
-    cx: Cx,
-    theme: &Theme,
-    ladder: &Ladder,
-) -> Option<AnyElement> {
+fn days(page: &OpenAccount, cx: Cx, theme: &Theme, ladder: &Ladder) -> Option<AnyElement> {
     let sides = design::widths::SIDE + DAYS_PADDING * 2.;
     let room = days::Room {
         side: DAY_SIDE,
         beside: sides.to_pixels(cx.rem_size()) + design::bar_room(ladder.touch),
     };
-    let (of, now) = (page.days.drawn()?, view.now());
-    let days = days::days(of, now, room, ladder, theme, cx)?;
+    let days = days::days(page.days.drawn()?, room, ladder, theme, cx)?;
     Some(
         days.px(DAYS_PADDING)
             .py(design::space::LG)
@@ -209,7 +202,7 @@ pub(super) fn account(
             recorded,
             theme,
         ))
-        .children(days(view, page, cx, theme, ladder))
+        .children(days(page, cx, theme, ladder))
         .child(acted(view, page, cx, theme, ladder));
     div()
         .id("explorer-account")
@@ -297,6 +290,13 @@ pub(super) fn key_id(
         .child(super::short_hash(view, named, &key.key, cx, look))
 }
 
+pub(super) fn last_used(last: Option<u64>) -> Div {
+    match last {
+        Some(last) => aged(last, words::last_used),
+        None => mono(words::NOT_USED_LATELY),
+    }
+}
+
 fn side(
     view: &Explorer,
     page: &OpenAccount,
@@ -304,12 +304,12 @@ fn side(
     cx: Cx,
     theme: &Theme,
 ) -> impl IntoElement {
-    let now = view.now();
     let look = (&design::POINTER, theme);
     let devices = account.keys().iter().enumerate().map(|(index, key)| {
         let last = page.last_signed(&key.key);
         let label = key.label.clone().unwrap_or_else(|| words::device(index));
         div()
+            .id(format!("explorer-device-{}", abi::hex(&key.key)))
             .flex()
             .items_center()
             .gap(design::space::SM)
@@ -326,13 +326,13 @@ fn side(
                     .text_color(theme.muted),
             )
             .child(
-                mono(words::last_used(now, last))
+                last_used(last)
                     .flex_none()
                     .text_size(design::text::CAPTION)
                     .text_color(theme.muted),
             )
     });
-    let devices: Vec<Div> = devices.collect();
+    let devices: Vec<Stateful<Div>> = devices.collect();
     let used = page.programs_used();
     let used_heading =
         (!used.is_empty()).then(|| heading("explorer-used-heading", "Programs used", None, theme));

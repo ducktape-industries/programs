@@ -3,11 +3,17 @@ mod window;
 
 use crate::context::Callback;
 use crate::host::Press;
+use crate::kept_rows::SentRows;
+use crate::memo::MemoId;
+use crate::scopes::{Due, Hit, Path, Place, ScopeId};
 use crate::web::PageSocket;
+use crate::window::Tree;
 use crate::{
     App, Context, Entity, Host, IntoElement, Lowering, Theme, View, executor, px, slots, wire,
 };
 use older_host::OlderHost;
+use std::collections::HashMap;
+use std::rc::Rc;
 
 pub(crate) struct Driver<V: View> {
     pub(crate) app: App,
@@ -19,6 +25,27 @@ pub(crate) struct Driver<V: View> {
     older_host: OlderHost,
     pane: Pane,
     drew_unseen: bool,
+    // What the view's own root does on Back, where no child entity answers it.
+    own_back: Option<u32>,
+    // Whether the last draw was of a pane nobody saw, which a debug build draws again as it was.
+    drew_still: bool,
+}
+
+/// A scope lowered: where it stands, the path the node there had, the node it has now, and what in
+/// it was kept, each by its path from the scope's place on.
+struct Lowered {
+    place: Rc<Place>,
+    path: Path,
+    node: wire::Node,
+    hits: Vec<Hit>,
+}
+
+/// A part of the tree a frame lowered anew, by the way to it, with what stood there before.
+struct Part {
+    at: Vec<u32>,
+    place: Rc<Place>,
+    was: wire::Node,
+    hits: Vec<Hit>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -122,6 +149,8 @@ impl<V: View> Driver<V> {
             older_host: OlderHost::new(keeps_closed),
             pane: Pane::Drawn,
             drew_unseen: false,
+            own_back: None,
+            drew_still: false,
         }
     }
     pub fn entity(&self) -> Entity<V> {
@@ -138,9 +167,14 @@ impl<V: View> Driver<V> {
         events: Vec<wire::Event>,
         send: impl FnOnce(&wire::Frame) -> R,
     ) -> R {
+        let renders = self.app.renders();
         let frame = self.tick_wire(events);
         let sent = send(&frame);
         self.put_back(frame);
+        let drew = self.app.renders() > renders;
+        if drew & self.app.inner.drawing.checks() & self.last_root.is_some() {
+            self.checks_what_it_kept();
+        }
         sent
     }
 
@@ -330,8 +364,7 @@ impl<V: View> Driver<V> {
             wire::Event::Resync => {
                 self.last_root = None;
                 slots::clear_pictures(&self.app.inner.slots);
-                self.app.inner.memos.borrow_mut().forget();
-                self.app.inner.lists.are_unsent(&self.app.inner.slots);
+                self.app.inner.lists.are_unsent();
                 self.app.notify();
                 None
             }
@@ -400,7 +433,7 @@ impl<V: View> Driver<V> {
 
     fn told_of_its_window(&mut self) {
         let root = self.entity.id;
-        self.app.update(|app| app.notified(root));
+        self.app.update(|app| app.draws_another_size(root));
     }
 
     fn tooltip(&mut self, request: u32, character_index: Option<u32>) {
@@ -438,19 +471,23 @@ impl<V: View> Driver<V> {
         }
         let row = crate::design::size::ROW.to_pixels(inner.rem.get());
         let drawn = self.last_root.is_some();
+        let answers_stand = || {
+            let scopes = inner.scopes.borrow();
+            scopes.reads().all(|read| read.answer_stands_at(size))
+        };
         let stands = drawn
-            && inner.measured.answers_stand(size)
+            && answers_stand()
             && inner.uniform_lists.cover(size.height, row)
             && inner.lists.stand_at(size);
         if !stands {
             self.told_of_its_window();
         }
         if inner.dirty.get() {
-            inner.memos.borrow_mut().resized(size);
-            inner.lists.resized(size);
+            let listed = inner.lists.resized(size);
+            inner.scopes.borrow_mut().resized(size, listed);
             return Vec::new();
         }
-        let moved = inner.measured.moved(size, &inner);
+        let moved = crate::measured::moved(inner.scopes.borrow().reads(), size, &inner);
         match &mut self.last_root {
             Some(root) if !moved.is_empty() => {
                 let (patches, looked) = crate::measured::put(&moved, root);
@@ -462,73 +499,60 @@ impl<V: View> Driver<V> {
     }
 
     fn frame(&mut self) -> wire::Frame {
-        let unseen = self.app.inner.draws_unseen.get();
+        let inner = self.app.inner.clone();
+        let unseen = inner.draws_unseen.get();
         let drew_unseen = std::mem::replace(&mut self.drew_unseen, unseen);
-        let draws = self.pane != Pane::Rests || unseen || drew_unseen || self.last_root.is_none();
+        let is_first = self.last_root.is_none();
+        let draws = self.pane != Pane::Rests || unseen || drew_unseen || is_first;
         let mut patches = match draws {
             true => self.resized(),
             false => Vec::new(),
         };
-        let render = draws && (self.app.inner.dirty.replace(false) || self.last_root.is_none());
-        self.app.inner.still.set(self.pane != Pane::Drawn);
-        let mut root = render.then(|| self.render_root());
-        self.app.inner.still.set(false);
+        inner.still.set(self.pane != Pane::Drawn);
+        let drawn = match draws && (inner.dirty.replace(false) || is_first) {
+            true => self.draw(),
+            false => Some(Vec::new()),
+        };
+        self.drew_still = inner.still.replace(false);
         if self.pane == Pane::Returns {
             self.pane = Pane::Drawn;
         }
-        let hits = std::mem::take(&mut self.app.inner.memos.borrow_mut().hits);
-        let lists = self.app.inner.lists.take_sent();
-        let keeps = !(hits.is_empty() & lists.is_empty());
-        let behind = self.last_root.as_ref().filter(|_| keeps);
-        crate::window::send_widgets(
-            &self.app.inner.slots,
-            root.as_ref().or(self.last_root.as_ref()),
-            behind,
-            draws,
-        );
-        self.busy |= (draws && self.app.inner.dirty.get())
-            || executor::ready(&self.app.inner.tasks.borrow());
-        let checks = self.app.inner.drawing.checks();
-        let mut lost = false;
-        let unchanged = match (&mut root, &mut self.last_root) {
-            (None, _) => patches.is_empty(),
-            (Some(root), Some(last)) => {
-                let started = Clock::now();
-                match keeps {
-                    false => patches = wire::diff_taking(last, root),
-                    true => match crate::memo::keeping(last, root, &hits, &lists, checks) {
-                        Some(kept) => patches = kept,
-                        None => lost = true,
-                    },
-                }
-                self.spent.diff += started.elapsed();
-                patches.is_empty()
+        let lists = inner.lists.take_sent();
+        let mut lost = drawn.is_none();
+        let mut parts = drawn.unwrap_or_default();
+        let is_whole = is_first || parts.iter().any(|part| part.at.is_empty());
+        if self.says_back() & !is_whole {
+            let root = self.last_root.as_mut().expect("a tree with parts");
+            patches.push(wire::Patch::Props {
+                path: Vec::new(),
+                node: crate::memo::shell(root),
+            });
+        }
+        self.tell_widgets(&parts, &lists, draws);
+        self.busy |=
+            (draws && inner.dirty.get()) || executor::ready(&self.app.inner.tasks.borrow());
+        let started = Clock::now();
+        for part in &mut parts {
+            match self.patches_of(part, &lists) {
+                Some(own) => patches.extend(own),
+                None => lost = true,
             }
-            (Some(_), None) => {
-                lost = keeps;
-                assert!(
-                    !checks | !lost,
-                    "subtrees kept with no last tree to keep them from"
-                );
-                false
-            }
-        };
+        }
+        self.spent.diff += started.elapsed();
         if lost {
-            root = None;
             patches.clear();
             self.last_root = None;
-            slots::clear_pictures(&self.app.inner.slots);
-            self.app.inner.memos.borrow_mut().forget();
-            self.app.inner.lists.frame_lost(&self.app.inner.slots);
+            slots::clear_pictures(&inner.slots);
+            inner.lists.frame_lost();
             self.app.notify();
             self.busy = true;
         }
-        let unchanged = unchanged || lost;
-        match root.take() {
-            Some(tree) if !unchanged => root = self.keep(tree, &mut patches),
-            Some(tree) => self.last_root = Some(tree),
-            None => {}
-        }
+        let unchanged = lost || (!is_first && patches.is_empty());
+        let mut root = match (is_first, parts.is_empty() | unchanged) {
+            (true, _) => self.last_root.take(),
+            (false, true) => None,
+            (false, false) => self.keep(&mut patches),
+        };
         let host = self.app.host();
         let requests = host.drain_outbox();
         let cancels = host.drain_cancels();
@@ -559,7 +583,7 @@ impl<V: View> Driver<V> {
     ) -> Vec<wire::Style> {
         let mut styles = self.app.inner.styles.borrow_mut();
         if let Some(root) = whole {
-            let mut memos = self.app.inner.memos.borrow_mut();
+            let mut scopes = self.app.inner.scopes.borrow_mut();
             styles.retain(|visit| {
                 let contents = tooltips
                     .iter_mut()
@@ -567,94 +591,287 @@ impl<V: View> Driver<V> {
                 for tree in std::iter::once(root).chain(contents) {
                     tree.for_each_mut(&mut |node| node.styles_mut(visit));
                 }
-                for entry in memos.entries.values_mut() {
-                    entry.shell.for_each_mut(&mut |node| node.styles_mut(visit));
-                }
-                self.app.inner.measured.styles_mut(visit);
+                scopes.styles_mut(visit);
             });
         }
         styles.unsent()
     }
 
-    fn render_root(&mut self) -> wire::Node {
-        let renders = &self.app.inner.renders;
-        renders.set(renders.get() + 1);
-        slots::begin_frame(&self.app.inner.slots);
-        self.app.inner.memos.borrow_mut().begin_frame();
-        self.app.inner.uniform_lists.begin_frame();
-        self.app.inner.measured.open();
-        let (entity, spent, older_host) = (&self.entity, &mut self.spent, &self.older_host);
-        let draws_older_host = older_host.draws();
-        #[cfg(all(debug_assertions, not(target_arch = "wasm32")))]
-        let undrawn = entity.read(|view| encode_snapshot_for_notify_check::<V>(view));
-        self.app.inner.drawing.begin();
-        let root = self.app.update(|app| {
-            let mut window = app.window();
-            let started = Clock::now();
-            let element = {
-                let mut cx = Context {
-                    app,
-                    entity: entity.clone(),
-                };
-                let mut view = entity.held.value.borrow_mut();
-                view.as_mut()
-                    .expect("entity initialized")
-                    .render(&mut window, &mut cx)
-                    .into_any_element()
-            };
-            let element = match draws_older_host {
-                true => older_host.above(element, app.global::<Theme>(), app.inner.touch.get()),
-                false => element,
-            };
-            spent.render += started.elapsed();
-            let started = Clock::now();
-            let mut lowering = Lowering::new(&mut window, app);
-            let mut root = lowering.entity(entity.id, |lowering| lowering.lower_element(element));
-            if draws_older_host {
-                back_at_the_root(&mut root);
+    /// Puts what is due into the tree: the view whole, or each outermost scope that moved, where it
+    /// stood. None where the last tree has no such place, and the next frame draws it whole.
+    fn draw(&mut self) -> Option<Vec<Part>> {
+        let inner = self.app.inner.clone();
+        if self.last_root.is_none() {
+            inner.scopes.borrow_mut().everything_moved();
+        }
+        let due = inner.scopes.borrow_mut().falls_due(&inner);
+        if due == Due::Scopes(Vec::new()) {
+            inner.settles_what_it_drew();
+            return Some(Vec::new());
+        }
+        inner.renders.set(inner.renders.get() + 1);
+        inner.scopes.borrow_mut().begins();
+        match due {
+            Due::Whole => {
+                let Lowered {
+                    place, node, hits, ..
+                } = self.lower_view();
+                let was = self.last_root.replace(node);
+                let whole = was.map(|was| Part {
+                    at: Vec::new(),
+                    place,
+                    was,
+                    hits,
+                });
+                Some(whole.into_iter().collect())
             }
-            if let Some(back) = lowering.child_back() {
-                back_of_a_child_at_the_root(&mut root, back);
+            Due::Scopes(due) => {
+                let lowered = self.lower_scopes(&due);
+                self.put_in_place(lowered)
             }
-            spent.lowered += lowering.lowered();
-            let lists = lowering.lists();
-            app.inner.lists.drawn(lists, &app.inner.slots);
-            spent.lower += started.elapsed();
-            root
-        });
-        self.app.inner.drawing.end();
-        #[cfg(all(debug_assertions, not(target_arch = "wasm32")))]
-        entity.read(|view| {
-            assert!(
-                undrawn == encode_snapshot_for_notify_check::<V>(view),
-                "drawing the view changed its state: a render only reads it"
-            );
-        });
-        slots::end_frame(&self.app.inner.slots);
-        let (measured, size) = (&self.app.inner.measured, self.app.inner.viewport.get());
-        measured.built(size, measured.close());
-        self.app.inner.memos.borrow_mut().end_frame();
-        self.app.inner.uniform_lists.end_frame();
-        root
+        }
     }
 
-    fn keep(&mut self, mut tree: wire::Node, patches: &mut Vec<wire::Patch>) -> Option<wire::Node> {
+    fn put_in_place(&mut self, lowered: Vec<Lowered>) -> Option<Vec<Part>> {
+        let root = self.last_root.as_mut()?;
+        let mut stood = {
+            let paths: HashMap<&[wire::ElementIdWire], usize> = (lowered.iter().enumerate())
+                .map(|(index, lowered)| (lowered.path.as_slice(), index))
+                .collect();
+            let found = crate::memo::find(root, None, &paths);
+            let mut stood = vec![None; lowered.len()];
+            for (at, index) in found {
+                stood[index] = Some(at);
+            }
+            stood
+        };
+        let parts = (lowered.into_iter().zip(stood.iter_mut())).map(|(lowered, at)| {
+            let Lowered {
+                place,
+                path,
+                node,
+                hits,
+            } = lowered;
+            let stood = at.take().and_then(|at| {
+                let node = std::mem::replace(crate::memo::at_mut(root, &at)?, node);
+                Some((at, node))
+            });
+            debug_assert!(
+                stood.is_some(),
+                "{} at {path:?} moved, but the last tree has no node at its place",
+                place.id
+            );
+            let (at, was) = stood?;
+            Some(Part {
+                at,
+                place,
+                was,
+                hits,
+            })
+        });
+        parts.collect()
+    }
+
+    /// The patches that turn what stood at `part` into what the frame put there.
+    fn patches_of(&mut self, part: &mut Part, lists: &[SentRows]) -> Option<Vec<wire::Patch>> {
+        let checks = self.app.inner.drawing.checks();
+        let root = self.last_root.as_mut()?;
+        let new = crate::memo::at_mut(root, &part.at)?;
+        let is_another = !part.at.is_empty() && part.was.identity() != new.identity();
+        let mut patches = match is_another & part.hits.is_empty() {
+            true => vec![wire::Patch::Replace {
+                path: Vec::new(),
+                node: std::mem::replace(new, wire::Node::empty()),
+            }],
+            false => {
+                let row = part.place.row;
+                crate::memo::keeping(&mut part.was, new, row, &part.hits, lists, checks)?
+            }
+        };
+        for patch in &mut patches {
+            patch.path_mut().splice(0..0, part.at.iter().copied());
+        }
+        Some(patches)
+    }
+
+    fn tell_widgets(&self, parts: &[Part], lists: &[SentRows], draws: bool) {
+        let kept = |part: &&Part| !(part.hits.is_empty() & lists.is_empty());
+        let behind: Vec<Tree<'_>> = (parts.iter().filter(kept))
+            .map(|part| Tree {
+                around: &part.place.path,
+                row: part.place.row,
+                node: &part.was,
+            })
+            .collect();
+        let root = self.last_root.as_ref();
+        crate::window::send_widgets(&self.app.inner.slots, root, &behind, draws);
+    }
+
+    fn lower_view(&mut self) -> Lowered {
+        let id = self.entity.id;
+        let place = Rc::new(Place {
+            path: Vec::new(),
+            row: None,
+            id: MemoId::Entity(id),
+        });
+        let (entity, older_host) = (self.entity.clone(), &self.older_host);
+        let (spent, own_back) = (&mut self.spent, &mut self.own_back);
+        let started = Clock::now();
+        let lowers = |window: &mut crate::Window, app: &mut App| {
+            let mut rendered = std::time::Duration::ZERO;
+            let mut lowering = Lowering::alone(window, app, &place, vec![id]);
+            let mut root = lowering.scope(place.clone(), None, |window, app| {
+                app.inner.reads(id, std::any::type_name::<V>());
+                let element = {
+                    let mut cx = Context {
+                        app,
+                        entity: entity.clone(),
+                    };
+                    let mut view = entity.held.value.borrow_mut();
+                    let view = view.as_mut().expect("entity initialized");
+                    view.render(window, &mut cx).into_any_element()
+                };
+                let element = match older_host.draws() {
+                    true => older_host.above(element, app.global::<Theme>(), app.inner.touch.get()),
+                    false => element,
+                };
+                rendered = started.elapsed();
+                element
+            });
+            if older_host.draws() {
+                back_at_the_root(&mut root);
+            }
+            *own_back = (root.interactivity()).and_then(|interactivity| interactivity.on_back);
+            spent.render += rendered;
+            spent.lower += started.elapsed().saturating_sub(rendered);
+            spent.lowered += lowering.lowered();
+            root
+        };
+        let node = drawing(&mut self.app, &self.entity, lowers);
+        Lowered {
+            place,
+            path: Vec::new(),
+            node,
+            hits: std::mem::take(&mut self.app.inner.scopes.borrow_mut().hits),
+        }
+    }
+
+    fn lower_scopes(&mut self, due: &[ScopeId]) -> Vec<Lowered> {
+        let spent = &mut self.spent;
+        let started = Clock::now();
+        let lowers = |window: &mut crate::Window, app: &mut App| {
+            let inner = app.inner.clone();
+            let mut lower = |id: &ScopeId| {
+                let (place, recipe, entities, path) = inner.scopes.borrow_mut().lowers_alone(*id);
+                let mut lowering = Lowering::alone(window, app, &place, entities);
+                let build = recipe.clone();
+                let node = lowering.scope(place.clone(), Some(recipe), |window, app| {
+                    (build.build)(window, app)
+                });
+                spent.lowered += lowering.lowered();
+                let mut hits = std::mem::take(&mut inner.scopes.borrow_mut().hits);
+                for hit in &mut hits {
+                    hit.path.drain(..place.path.len());
+                }
+                Lowered {
+                    place,
+                    path,
+                    node,
+                    hits,
+                }
+            };
+            due.iter().map(&mut lower).collect()
+        };
+        let lowered = drawing(&mut self.app, &self.entity, lowers);
+        self.spent.lower += started.elapsed();
+        lowered
+    }
+
+    /// The root does on Back what the child entity drawn deepest does, else what it does itself.
+    fn says_back(&mut self) -> bool {
+        let back = self.app.inner.scopes.borrow().back().or(self.own_back);
+        match &mut self.last_root {
+            Some(root) => says_back(root, back),
+            None => false,
+        }
+    }
+
+    /// A debug build lowers again each scope the frame kept, the outermost first and none twice in
+    /// one render, and fails where it draws something else than stands: something it read moved,
+    /// and nothing said so.
+    fn checks_what_it_kept(&mut self) {
+        let inner = self.app.inner.clone();
+        let (spent, render) = (self.spent, self.app.renders());
+        inner.still.set(self.drew_still);
+        inner.scopes.borrow_mut().checks(Some(render));
+        let mut next: Vec<ScopeId> = inner.scopes.borrow().root().into_iter().collect();
+        while let Some(id) = next.pop() {
+            let was_kept = inner.scopes.borrow().get(id).render != render;
+            let id = match was_kept {
+                true => self.lowers_again(id),
+                false => id,
+            };
+            next.extend(inner.scopes.borrow().get(id).inside.iter().rev());
+        }
+        inner.scopes.borrow_mut().checks(None);
+        inner.still.set(false);
+        self.spent = spent;
+    }
+
+    fn lowers_again(&mut self, id: ScopeId) -> ScopeId {
+        let inner = self.app.inner.clone();
+        let is_the_view = inner.scopes.borrow().root() == Some(id);
+        let mut lowered = match is_the_view {
+            true => vec![self.lower_view()],
+            false => self.lower_scopes(&[id]),
+        };
+        let Lowered {
+            place,
+            path,
+            mut node,
+            hits,
+        } = lowered.pop().expect("the scope asked for");
+        if is_the_view {
+            let back = inner.scopes.borrow().back().or(self.own_back);
+            says_back(&mut node, back);
+        }
+        let lists = inner.lists.take_sent();
+        let root = self.last_root.as_ref().expect("a tree just drawn");
+        let name = match is_the_view {
+            true => "what the view itself draws".to_owned(),
+            false => format!("memo {} at {path:?}", place.id),
+        };
+        let mut was = match is_the_view {
+            true => root.clone(),
+            false => {
+                let target = HashMap::from([(path.as_slice(), 0)]);
+                let found = crate::memo::find(root, None, &target).into_keys().next();
+                let at = found.unwrap_or_else(|| panic!("{name} stands nowhere in its tree"));
+                crate::memo::at(root, &at).clone()
+            }
+        };
+        crate::memo::take_what_was_typed(&mut was, &node);
+        let kept = was.clone();
+        let patches = crate::memo::keeping(&mut was, &mut node, place.row, &hits, &lists, true);
+        let why = "its deps leave out something it reads, or what moved said nothing";
+        crate::memo::draws_the_same(&kept, &patches.unwrap_or_default(), &name, why);
+        let again = inner.scopes.borrow().at(&place);
+        again.expect("the scope just lowered")
+    }
+
+    /// The tree whole in place of `patches` where they are no fewer than its nodes, and the last
+    /// tree till it is sent.
+    fn keep(&mut self, patches: &mut Vec<wire::Patch>) -> Option<wire::Node> {
+        let mut tree = self.last_root.take()?;
         let only_props = patches
             .iter()
             .all(|patch| matches!(patch, wire::Patch::Props { .. }));
-        if !only_props && !holds_more_than(&tree, &mut patches.len()) {
-            put_back(&mut tree, std::mem::take(patches));
+        if only_props || holds_more_than(&tree, &mut patches.len()) {
+            self.last_root = Some(tree);
+            return None;
         }
-        match patches.is_empty() {
-            true => {
-                self.last_root = None;
-                Some(tree)
-            }
-            false => {
-                self.last_root = Some(tree);
-                None
-            }
-        }
+        put_back(&mut tree, std::mem::take(patches));
+        Some(tree)
     }
 
     fn route<E: 'static>(&mut self, handler: u32, event: &E) -> Option<Callback<V>> {
@@ -713,10 +930,48 @@ fn back_at_the_root(root: &mut wire::Node) {
     }
 }
 
-fn back_of_a_child_at_the_root(root: &mut wire::Node, back: u32) {
-    if let wire::Node::Container(wire::ContainerNode { interactivity, .. }) = root {
-        interactivity.get_or_insert_default().on_back = Some(back);
+fn says_back(root: &mut wire::Node, back: Option<u32>) -> bool {
+    let wire::Node::Container(wire::ContainerNode { interactivity, .. }) = root else {
+        return false;
+    };
+    if interactivity.as_ref().and_then(|own| own.on_back) == back {
+        return false;
     }
+    interactivity.get_or_insert_default().on_back = back;
+    if interactivity.as_deref() == Some(&wire::Interactivity::default()) {
+        *interactivity = None;
+    }
+    true
+}
+
+/// Runs `lowers` as the view is drawn: it reads the state and changes nothing of it, and what the
+/// frame draws no more is let go of at its end.
+fn drawing<V: View, R>(
+    app: &mut App,
+    entity: &Entity<V>,
+    lowers: impl FnOnce(&mut crate::Window, &mut App) -> R,
+) -> R {
+    #[cfg(all(debug_assertions, not(target_arch = "wasm32")))]
+    let undrawn = entity.read(|view| encode_snapshot_for_notify_check::<V>(view));
+    let inner = app.inner.clone();
+    inner.drawing.begin();
+    let lowered = app.update(|app| {
+        let mut window = app.window();
+        let lowered = lowers(&mut window, app);
+        app.inner.settles_what_it_drew();
+        lowered
+    });
+    inner.drawing.end();
+    #[cfg(all(debug_assertions, not(target_arch = "wasm32")))]
+    entity.read(|view| {
+        assert!(
+            undrawn == encode_snapshot_for_notify_check::<V>(view),
+            "drawing the view changed its state: a render only reads it"
+        );
+    });
+    #[cfg(not(all(debug_assertions, not(target_arch = "wasm32"))))]
+    let _ = entity;
+    lowered
 }
 
 #[cfg(all(debug_assertions, not(target_arch = "wasm32")))]

@@ -581,7 +581,7 @@ fn said(
         .bg(theme.danger)
         .when(goes, |dot| dot.motion(design::pulses()));
     let kept = key.to_owned();
-    let keep = cx.listener(move |chat, _: &ClickEvent, _, _| chat.stop_saying(&kept));
+    let keep = cx.listener(move |chat, _: &ClickEvent, _, cx| chat.stop_saying(&kept, cx));
     let keep = design::icon_button(
         ElementId::Name(format!("{key}/keep").into()),
         design::icon("square", ladder.icon),

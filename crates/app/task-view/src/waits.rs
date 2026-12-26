@@ -1,15 +1,12 @@
 //! What a task waits on, in words a person reads: someone's answer, another task, a place, or nothing,
 //! which reads as stopped. Those waiting on the reader's own answer lead the list.
-use std::collections::HashMap;
-
 use view::labels::Labels;
 use view::prelude::*;
 use working_view::asks::{Ask, Asked, AskedHand, Pressed, icon_of};
 
-use crate::age::{self, Age};
 use crate::list::{List, Says};
 use crate::read::read_yours;
-use crate::words::{change_named, is_within_the_task, long_ago};
+use crate::words::{change_named, is_within_the_task};
 use crate::{Row, Tasks, Wait, Word};
 
 pub(crate) const NOTHING_SAID: &str = "Nothing says what it waits for.";
@@ -111,7 +108,6 @@ pub(crate) struct Yours {
     read: Reread<Vec<Row>>,
     pub(crate) asks: Vec<Ask>,
     pub(crate) hand: AskedHand,
-    pub(crate) ages: Vec<(u32, Entity<Age>)>,
 }
 
 impl Yours {
@@ -175,17 +171,9 @@ impl List {
         }
     }
 
-    pub(crate) fn settle_yours(&mut self, now: u64, cx: &mut Context<Self>) {
+    pub(crate) fn settle_yours(&mut self) {
         let asks = self.yours.rows().iter().map(|row| self.ask_of(row));
         self.yours.asks = asks.collect();
-        let held = std::mem::take(&mut self.yours.ages).into_iter();
-        let mut held: HashMap<u32, Entity<Age>> = held.collect();
-        let ages = self.yours.rows().iter().map(|row| {
-            let since = row.wait.as_ref().map_or(now, |wait| wait.since);
-            let age = age::told(held.remove(&row.id), since, now, long_ago, cx);
-            (row.id, age)
-        });
-        self.yours.ages = ages.collect();
     }
 
     fn pressed_yours(&mut self, pressed: Pressed, cx: &mut Context<Self>) {

@@ -54,22 +54,19 @@ pub(crate) struct AppState {
     pub next_entity_id: Cell<u64>,
     pub events: events::Events,
     pub dirty: Cell<bool>,
+    /// The chain's time, as the view last heard it.
+    pub time: Cell<Option<u64>>,
     pub alive: Cell<bool>,
     pub globals: RefCell<Rc<Globals>>,
     pub uniform_lists: crate::element::UniformLists,
     pub lists: crate::list::Lists,
-    // The subtrees kept from the last frame, and each entity's notifies.
-    pub memos: RefCell<crate::memo::Cache>,
+    // What the last tree was drawn by, and what of it moved since.
+    pub scopes: RefCell<crate::scopes::Scopes>,
     // Whether the view is being drawn, and whether a debug build's checks run: a draw that does
     // more than read fails, and a kept memo is lowered again and held to what it kept.
     pub drawing: Rc<Drawing>,
     pub said: RefCell<crate::said::Said>,
     pub measured: crate::measured::Measured,
-    /// The ids each press [`design::dense`](crate::design::dense) marked is
-    /// filed under, in the tree last lowered: the presses
-    /// [`assert_fits`](crate::testing::assert_fits) lets stay under a
-    /// finger's height. The mark is the view's and is never sent.
-    pub dense: RefCell<Vec<Vec<crate::wire::ElementIdWire>>>,
     #[cfg(all(debug_assertions, not(target_arch = "wasm32")))]
     pub root: Cell<Option<Root>>,
     /// The size the view is laid out in, as the host last said
@@ -100,14 +97,27 @@ impl AppState {
     }
     /// Something every subtree may read changed: each one kept lowers again.
     pub fn forget_kept(&self) {
-        self.memos.borrow_mut().forget();
+        self.scopes.borrow_mut().everything_moved();
         self.lists.all_are_due();
     }
-    fn reads(&self, entity: u64, of: &'static str) {
+    pub fn reads(&self, entity: u64, of: &'static str) {
         if self.drawing.is_on() {
-            let version = self.memos.borrow().notifies(entity);
-            self.measured.reads(entity, of, version);
+            self.measured.reads(entity, of);
         }
+    }
+
+    /// What the frame no longer draws is let go of: its routes, and the lists the host drops.
+    pub fn settles_what_it_drew(&self) {
+        let gone = self.scopes.borrow_mut().settles();
+        for (id, scope) in &gone {
+            slots::let_go(&self.slots, &scope.journal);
+            self.lists.let_go(&scope.held.lists, *id, &self.slots);
+            for path in &scope.held.uniform_lists {
+                self.uniform_lists.let_go(path, *id);
+            }
+        }
+        let scopes = self.scopes.borrow();
+        self.lists.are_each_drawn_once(|id| scopes.is_live(id));
     }
 
     pub fn least_room(&self) -> gpui::Pixels {
@@ -160,15 +170,15 @@ impl App {
                 next_entity_id: Cell::new(0),
                 events: Default::default(),
                 dirty: Cell::new(true),
+                time: Cell::new(None),
                 alive: Cell::new(true),
                 globals: RefCell::new(globals),
                 uniform_lists: Default::default(),
                 lists: Default::default(),
-                memos: RefCell::default(),
+                scopes: RefCell::default(),
                 drawing,
                 said: RefCell::default(),
                 measured: Default::default(),
-                dense: RefCell::default(),
                 #[cfg(all(debug_assertions, not(target_arch = "wasm32")))]
                 root: Cell::new(None),
                 viewport: Cell::default(),
@@ -208,6 +218,23 @@ impl App {
         of: impl Fn(gpui::Size<gpui::Pixels>) -> T + 'static,
     ) -> T {
         self.inner.measured.answer(self.inner.viewport.get(), of)
+    }
+    /// The chain's time is `now`, as the view hears it of `ChainHeads`: what a draw told of it
+    /// ([`timed`](Self::timed)) is drawn again where it reads otherwise now, and nothing else.
+    pub fn time_is(&self, now: u64) {
+        self.inner.time.set(Some(now));
+        if self.inner.scopes.borrow_mut().time_moved(now) {
+            self.inner.dirty.set(true);
+        }
+    }
+    /// What `of` makes of the chain's time, None till the view was told one: an age's words, a
+    /// clock's. A draw asks it as it does [`measure`](Self::measure), and the part that asked is drawn
+    /// again once the answer is another.
+    pub fn timed<T: PartialEq + Clone + 'static>(
+        &self,
+        of: impl Fn(u64) -> T + 'static,
+    ) -> Option<T> {
+        self.inner.measured.at_time(self.inner.time.get(), of)
     }
     #[track_caller]
     pub fn spawn<R: 'static>(&self, f: impl AsyncFnOnce(&mut AsyncApp) -> R + 'static) -> Task<R> {
@@ -272,13 +299,23 @@ impl App {
             .generation
             .set(self.inner.generation.get().wrapping_add(1));
     }
+    /// The view's own drawing is due, whatever moved.
+    pub(crate) fn draws_whole(&self) {
+        self.inner.scopes.borrow_mut().root_moved();
+        self.notify();
+    }
     #[track_caller]
     pub(crate) fn notified(&self, entity: u64) {
         if self.inner.drawing.refuses("cx.notify()") {
             return;
         }
+        self.inner.scopes.borrow_mut().entity_moved(entity);
+        self.draws_another_size(entity);
+    }
+    /// Who observes the entity hears it as it does a notify: something it draws moved, if by its
+    /// size alone.
+    pub(crate) fn draws_another_size(&self, entity: u64) {
         self.notify();
-        self.inner.memos.borrow_mut().notified(entity);
         let press = self.inner.host.press();
         self.inner.events.raise(About::Notified(entity), press);
     }
@@ -624,7 +661,8 @@ impl<T: 'static> Entity<T> {
     }
     /// Runs `f` on the entity's state: from a listener (`cx` is its `App`
     /// or an entity's `Context`) or a task (its `AsyncApp`). What `f`
-    /// changes renders once it calls `cx.notify()`.
+    /// changes renders once it calls `cx.notify()`. In a draw it reads the entity,
+    /// as [`read`](Self::read) does.
     pub fn update<C: AppContext, R>(
         &self,
         cx: &mut C,
@@ -632,6 +670,7 @@ impl<T: 'static> Entity<T> {
     ) -> R {
         cx.with_app(|app| {
             let mut window = app.window();
+            app.inner.reads(self.id, std::any::type_name::<T>());
             self.update_in_window(app, &mut window, |state, _, cx| f(state, cx))
         })
         .expect("the view this entity belongs to is gone")
@@ -700,6 +739,7 @@ impl<T: 'static> WeakEntity<T> {
         let entity = self.upgrade().ok_or(Released)?;
         cx.with_app(|app| {
             let mut window = app.window();
+            app.inner.reads(entity.id, std::any::type_name::<T>());
             entity.update_in_window(app, &mut window, f)
         })
     }
@@ -729,35 +769,43 @@ impl<V> Context<'_, V> {
 }
 impl<V: 'static> Context<'_, V> {
     // [`memo`](crate::memo), built by a method of this entity: `build`
-    // runs on it, as a listener does, only when the memo is lowered anew.
+    // runs on it, as a listener does, each time the memo is lowered anew.
     pub fn memo<D: PartialEq + 'static, E: crate::IntoElement>(
         &self,
         id: impl Into<gpui::ElementId>,
         deps: D,
-        build: impl FnOnce(&mut V, &mut Window, &mut Context<V>) -> E + 'static,
+        build: impl Fn(&mut V, &mut Window, &mut Context<V>) -> E + 'static,
     ) -> crate::Memo {
-        let entity = self.entity();
-        crate::memo(id, deps, move |window, app| {
+        let entity = self.weak_entity();
+        let mut memo = crate::memo(id, deps, move |window, app| {
+            let entity = entity.upgrade().expect("an entity drawn while it is held");
             entity.update_in_window(app, window, |view, window, cx| {
                 crate::IntoElement::into_any_element(build(view, window, cx))
             })
-        })
+        });
+        let held: Rc<dyn Any> = self.entity.held.clone();
+        memo.recipe.draws = Some(Rc::downgrade(&held));
+        memo
     }
     /// A part of what this entity draws, built by one of its methods and
-    /// kept until this entity, or one that `build` read or drew, notifies:
-    /// a composer read from its draft's entity is drawn again at a key
-    /// press, and the timeline beside it is not. `id` is unique among its
-    /// siblings, and the element it builds has an id.
+    /// kept until this entity, or one that `build` read, notifies. It is drawn
+    /// again alone where what moved is read in it and nowhere around it: a
+    /// composer read from its draft's entity is drawn again at a key press, and
+    /// neither the timeline beside it nor the room around them is. `id` is
+    /// unique under the nearest element around it with an id, and the element it builds has an id.
     pub fn part<E: crate::IntoElement>(
         &self,
         id: impl Into<gpui::ElementId>,
-        build: impl FnOnce(&mut V, &mut Window, &mut Context<V>) -> E + 'static,
+        build: impl Fn(&mut V, &mut Window, &mut Context<V>) -> E + 'static,
     ) -> crate::Memo {
-        let version = self.app.inner.memos.borrow().notifies(self.entity.id);
-        self.memo(id, version, build)
+        self.memo(id, (), move |view, window, cx| {
+            let (inner, id) = (&cx.app.inner, cx.entity.id);
+            inner.reads(id, std::any::type_name::<V>());
+            build(view, window, cx)
+        })
     }
-    /// The view renders on the next tick: this entity, the ones it is drawn
-    /// inside and the ones whose render read it, and no other. What
+    /// The view renders on the next tick: this entity, the parts it draws and
+    /// whatever else read it, and nothing around or beside them. What
     /// [`observe`](Self::observe)s this entity hears it once, however often
     /// it notified in one update. A notify while the view is drawn is
     /// dropped, and fails in a debug build: a render only reads.

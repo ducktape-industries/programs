@@ -52,9 +52,6 @@ pub struct Chat {
     #[serde(skip)]
     pub(crate) managed_choices: Reread<Vec<(u64, crate::choices::Choice)>>,
     pub(crate) room: Option<Room>,
-    // the chain's newest block time (ms), which every `ago` on screen counts from
-    #[serde(skip)]
-    pub(crate) block_time: Option<u64>,
     #[serde(skip)]
     pub(crate) inbox: Option<Entity<crate::inbox::Inbox>>,
     #[serde(default)]

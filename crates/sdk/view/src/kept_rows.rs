@@ -9,7 +9,8 @@ use gpui::{Pixels, Size};
 
 use crate::context::AppState;
 use crate::measured::Read;
-use crate::{ListState, slots, wire};
+use crate::scopes::Held;
+use crate::{slots, wire};
 
 /// Which rows of a list draw something else than they were last drawn with, by their numbers now.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -22,11 +23,9 @@ pub enum RowsMoved {
 /// again for once it moves, and the render it was lowered in.
 pub(crate) struct Stood {
     pub journal: slots::Journal,
-    pub dense: Vec<Vec<wire::ElementIdWire>>,
-    pub lists: Vec<(ListState, Vec<wire::ElementIdWire>)>,
+    pub held: Held,
     pub watched: Vec<Read>,
     pub fitted: Vec<Read>,
-    pub back: Option<(usize, u32)>,
     pub render: u64,
 }
 
@@ -60,6 +59,10 @@ pub(crate) struct KeptRows {
 impl KeptRows {
     pub fn is_empty(&self) -> bool {
         self.rows.is_empty()
+    }
+
+    pub fn some_wait(&self) -> bool {
+        self.some_wait
     }
 
     fn range(&self) -> Range<usize> {
@@ -152,7 +155,7 @@ impl KeptRows {
         }
         for row in &mut self.rows {
             let watched = row.stood.iter().flat_map(|stood| &stood.watched);
-            row.is_due |= { watched }.any(|read| read.moved_in(app).is_some());
+            row.is_due |= { watched }.any(|read| read.has_moved_in(app));
         }
     }
 
@@ -160,10 +163,14 @@ impl KeptRows {
         self.rows.iter().all(|row| row.stands_at(size))
     }
 
-    pub fn resized(&mut self, size: Size<Pixels>) {
+    /// Whether any is due at `size`.
+    pub fn resized(&mut self, size: Size<Pixels>) -> bool {
+        let mut some_are = false;
         for row in &mut self.rows {
             row.is_due |= !row.stands_at(size);
+            some_are |= row.is_due;
         }
+        some_are
     }
 
     /// The rows to lower now, in order, and whether others wait: every one the host lacks or shows,
@@ -195,9 +202,11 @@ impl KeptRows {
     }
 
     pub fn stands(&mut self, index: usize, stood: Stood) {
+        let is_due = stood.held.commands;
+        self.some_wait |= is_due;
         self.rows[index - self.first] = Row {
             stood: Some(stood),
-            is_due: false,
+            is_due,
         };
     }
 

@@ -140,10 +140,19 @@ impl Window {
     }
 }
 
+/// A tree, or a part of one with the path around it.
+pub(crate) struct Tree<'a> {
+    pub around: &'a [wire::ElementIdWire],
+    pub row: Option<usize>,
+    pub node: &'a wire::Node,
+}
+
+/// Tells the host each command, its target by the whole path of the one node it names in `root` or,
+/// for one the frame kept, in what stood `behind` it.
 pub(crate) fn send_widgets(
     context: &slots::Context,
     root: Option<&wire::Node>,
-    behind: Option<&wire::Node>,
+    behind: &[Tree<'_>],
     draws: bool,
 ) {
     let host = slots::host(context);
@@ -153,8 +162,12 @@ pub(crate) fn send_widgets(
     slots::keep_widgets(context, with_the_draw);
     for mut command in now {
         if let (Some(root), Some(target)) = (root, target_mut(&mut command)) {
-            let found =
-                resolve(root, target).or_else(|| behind.and_then(|behind| resolve(behind, target)));
+            let root = Tree {
+                around: &[],
+                row: None,
+                node: root,
+            };
+            let found = resolve(&[root], target).or_else(|| resolve(behind, target));
             if let Some(path) = found {
                 *target = path;
             }
@@ -190,7 +203,7 @@ fn target_mut(command: &mut wire::WidgetCommand) -> Option<&mut wire::WidgetTarg
     }
 }
 
-fn resolve(root: &wire::Node, target: &[wire::ElementIdWire]) -> Option<wire::WidgetTarget> {
+fn resolve(trees: &[Tree<'_>], target: &[wire::ElementIdWire]) -> Option<wire::WidgetTarget> {
     fn walk(
         node: &wire::Node,
         row: Option<usize>,
@@ -211,12 +224,19 @@ fn resolve(root: &wire::Node, target: &[wire::ElementIdWire]) -> Option<wire::Wi
         }
     }
     let (mut whole, mut ending) = (false, Vec::new());
-    walk(root, None, &mut Vec::new(), &mut |path| {
-        whole |= path == target;
-        if path.ends_with(target) {
-            ending.push(path.to_vec());
-        }
-    });
+    for tree in trees {
+        walk(
+            tree.node,
+            tree.row,
+            &mut tree.around.to_vec(),
+            &mut |path| {
+                whole |= path == target;
+                if path.ends_with(target) {
+                    ending.push(path.to_vec());
+                }
+            },
+        );
+    }
     match (whole, <[_; 1]>::try_from(ending)) {
         (false, Ok([path])) => Some(path),
         _ => None,
@@ -503,7 +523,7 @@ mod tests {
             host.drain_outbox().is_empty(),
             "nothing goes out before the frame"
         );
-        super::send_widgets(&app.inner.slots, None, None, true);
+        super::send_widgets(&app.inner.slots, None, &[], true);
         let sent: Vec<_> = host
             .drain_outbox()
             .iter()
@@ -529,7 +549,7 @@ mod tests {
         let handle = app.focus_handle();
         let mut window = app.window();
         handle.focus(&mut window, &mut app);
-        super::send_widgets(&app.inner.slots, None, None, true);
+        super::send_widgets(&app.inner.slots, None, &[], true);
         let requests = app.host().drain_outbox();
         let [request] = requests.as_slice() else {
             panic!("one focus command")

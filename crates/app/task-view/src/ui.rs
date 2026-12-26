@@ -131,14 +131,15 @@ fn yours(view: &List, room: Rems, look: &Look, cx: &mut Context<List>) -> Option
         let retry = cx.listener(|view: &mut List, _: &ClickEvent, _, cx| view.read_yours(cx));
         return Some(refused("asks", refusal, look, retry));
     }
-    let ages = view.yours.ages.iter();
+    let ages = view.yours.rows().iter().map(|row| {
+        let since = row.wait.as_ref().map_or(row.updated, |wait| wait.since);
+        design::aged("ago", since, crate::words::long_ago).into_any_element()
+    });
     let shown = Asks {
         asks: &view.yours.asks,
         hand: &view.yours.hand,
         laid: view.yours_laid,
-        ages: ages
-            .map(|(_, age)| age.clone().into_any_element())
-            .collect(),
+        ages: ages.collect(),
         room,
     };
     asks(shown, waits::ASKED, look, cx)
@@ -203,14 +204,14 @@ fn line(view: &List, at: usize, painting: &Painting, cx: &mut Context<List>) -> 
             section,
             place,
             row,
-            age,
+            since,
         } => {
             let chain = view.around.chain.as_deref();
             let drawn = Drawn {
                 id: section.row_id(row.id),
                 address: chain.and_then(|chain| crate::task_link(chain, row.id)),
                 shown: view.shown(*section, row),
-                age: age.clone(),
+                since: *since,
                 is_lit: view.laid.is_lit(*place),
                 turn: painting.came.get(&line.key()).copied(),
                 place: *place,

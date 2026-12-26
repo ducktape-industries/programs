@@ -38,7 +38,6 @@ pub struct Now {
     at_work: AtWork,
     #[serde(skip)]
     lines: Option<Paged<Line, Now>>,
-    now: Option<u64>,
     #[serde(skip)]
     accounts: Accounts,
     #[serde(skip)]
@@ -91,8 +90,8 @@ impl View for Now {
             Err(refused) => cx.log_refused("the session", &refused),
         })
         .detach();
-        cx.follow::<ChainHeads>((), |view, head, cx| match head {
-            Ok(head) => view.ticks(head.time, cx),
+        cx.follow::<ChainHeads>((), |_, head, cx| match head {
+            Ok(head) => cx.time_is(head.time),
             Err(refused) => cx.log_refused("the chain's heads", &refused),
         })
         .detach();
@@ -147,21 +146,6 @@ impl Now {
             cx,
         ));
         cx.notify();
-    }
-
-    fn ticks(&mut self, time: u64, cx: &mut Context<Self>) {
-        let lines = self.lines.as_ref().map_or(&[][..], Paged::rows);
-        let reads_otherwise = self.now.is_none_or(|drawn| {
-            let aged = |at: u64| design::ago(drawn, at) != design::ago(time, at);
-            let mut listed = lines
-                .iter()
-                .filter(|line| !self.at_work.works(line.did.who));
-            listed.any(|line| line.did.at.is_some_and(aged))
-        });
-        if reads_otherwise {
-            self.now = Some(time);
-            cx.notify();
-        }
     }
 
     fn read_on(&mut self, cx: &mut Context<Self>) {

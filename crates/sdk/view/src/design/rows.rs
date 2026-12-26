@@ -530,7 +530,7 @@ mod tests {
                 let is_picked = self.picked.as_deref() == Some(name);
                 let deps = (is_picked, made.kept(at));
                 cx.memo(id.clone(), deps, move |_, _, _| {
-                    made.option(at, div().id(id).child(name), is_picked)
+                    made.option(at, div().id(id.clone()).child(name), is_picked)
                 })
             });
             let drawn: Vec<_> = drawn.collect();

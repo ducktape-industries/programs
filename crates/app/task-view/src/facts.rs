@@ -8,7 +8,7 @@ use view::{Div, FontWeight, Stateful};
 use crate::measures::OpenedLook;
 use crate::read::status_word;
 use crate::waits::{NOTHING_SAID, untold};
-use crate::words::when;
+use crate::words::when_at;
 use crate::{Head, Tasks, Wait, Word, handover, links, record, sessions, steer, whom};
 
 const NAMES_ACROSS: f64 = 118.;
@@ -120,7 +120,7 @@ fn wait_line(
         theme,
     } = look;
     let (said, is_stopped) = waits_for(view, task, wait);
-    let since = format!("Since {}", when(view.now.unwrap_or(wait.since), wait.since));
+    let since = format!("Since {}", when_at(wait.since, cx));
     let heard = design::heard([said.clone(), since.clone()]);
     let ink = match is_stopped {
         true => theme.danger,
@@ -178,7 +178,7 @@ fn facts(view: &Tasks, task: &Head, look: &OpenedLook, cx: &mut Context<Tasks>) 
         Some(requester) => fact("Asked by", look).child(who(view, requester, look)),
         None => fact("Opened by", look).child(who(view, task.opened.by, look)),
     };
-    let opened = when(view.now.unwrap_or(task.opened.time), task.opened.time);
+    let opened = when_at(task.opened.time, cx);
     let handed = view.owners.row(task.id, task.owner, cx);
     let people = view.open.people.as_ref();
     let others = people.map_or(0, |people| people.rows().len());

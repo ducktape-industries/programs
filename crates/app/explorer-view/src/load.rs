@@ -8,7 +8,6 @@ use view::prelude::*;
 
 use crate::account::OpenAccount;
 use crate::chain::TxRow;
-use crate::decode::ago;
 use crate::state::Route;
 use crate::txs::{Lands, Sight, TxList, Txs, reaching};
 use crate::{Explorer, LEAST_LIST, WINDOW, queries};
@@ -43,13 +42,13 @@ impl Explorer {
         }
         match &self.status {
             Loadable::Ready(_) | Loadable::Reloading(_, _) => {
-                let was = self.now();
                 if head.height > self.head.height {
                     self.head = head;
+                    self.tells_the_time(cx);
                 }
                 match self.shows_window() {
                     true => self.pull(cx),
-                    false if self.reads_otherwise(was) => cx.notify(),
+                    false if self.shows_blocks_left() => cx.notify(),
                     false => {}
                 }
             }
@@ -72,25 +71,15 @@ impl Explorer {
         }
     }
 
-    fn reads_otherwise(&self, was: u64) -> bool {
-        let now = self.now();
-        let is_aged = |time: u64| ago(was, time) != ago(now, time);
-        match self.pages.top() {
-            Route::Block(height) => self.block(*height).is_some_and(|block| is_aged(block.time)),
-            Route::Tx { height, position } => {
-                let place = TxPlace {
-                    height: *height,
-                    position: *position,
-                };
-                self.tx_page(place)
-                    .is_some_and(|page| page.get().tx().is_some_and(|tx| is_aged(tx.time)))
-            }
-            Route::Account(number) => self
-                .account_page(*number)
-                .is_some_and(|page| page.get().reads_otherwise(was, now)),
-            Route::Programs | Route::Program(_) => self.counts_blocks(),
-            Route::Overview | Route::Blocks | Route::Transactions(_) | Route::Accounts => false,
-        }
+    /// Now, as the chain tells it: the newest head's time, or a block's read ahead of it.
+    fn tells_the_time(&self, cx: &App) {
+        let newest = self.chain.blocks.first().map_or(0, |block| block.time);
+        cx.time_is(newest.max(self.head.time));
+    }
+
+    fn shows_blocks_left(&self) -> bool {
+        let is_of_programs = matches!(self.pages.top(), Route::Programs | Route::Program(_));
+        is_of_programs && self.counts_blocks()
     }
 
     pub(crate) fn read_head(&mut self, cx: &mut Context<Self>) {
@@ -217,6 +206,7 @@ impl Explorer {
                                 status.tip = top.id;
                             }
                             if view.chain.top() != was.0 {
+                                view.tells_the_time(cx);
                                 view.follow_newest(cx);
                             }
                             if (view.chain.top(), view.chain.blocks.len()) != was {

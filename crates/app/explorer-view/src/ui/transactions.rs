@@ -97,7 +97,6 @@ pub(super) fn tx(
             ) => waiting("explorer-tx-loading", words::READING_TX, theme),
         };
     };
-    let now = view.now();
     let code = view
         .runs(&tx.target)
         .map(|entry| short(entry.code.digest()));
@@ -166,7 +165,7 @@ pub(super) fn tx(
                         .flex()
                         .gap(design::space::SM)
                         .child(date(tx.time))
-                        .child(mono(words::age(now, tx.time)).text_color(theme.muted)),
+                        .child(aged(tx.time, words::age).text_color(theme.muted)),
                     theme,
                 )),
         )

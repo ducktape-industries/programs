@@ -37,8 +37,8 @@ pub(crate) struct Listed {
     pub name: String,
     pub state: Doing,
     pub said: String,
-    /// How long ago it moved, once it has.
-    pub ago: Option<String>,
+    /// When it last moved, once it has.
+    pub moved: Option<u64>,
     pub worn: Worn,
     pub rim: Option<Rim>,
     pub link: Option<String>,
@@ -169,7 +169,7 @@ impl Agents {
             name: card.name.clone(),
             state: agent_state(card),
             said: agent_sentence_topic(card, self.called(), &self.waits),
-            ago: last_moved(card).map(|then| design::ago(roll.now, then)),
+            moved: last_moved(card),
             worn: self.faces().stirring(agent, stirs),
             rim,
             link: page_link(&self.chain, &agent.to_string()),

@@ -85,7 +85,7 @@ fn a_changed_age_draws_its_own_row_alone() {
     let mut cx = written_just_before(false);
     head_at(&mut cx, NOW + MINUTE);
     has(&cx, &["3m"]);
-    assert_eq!(parts_drawn(&mut cx), ["task-1111"]);
+    assert_eq!(parts_drawn(&mut cx), ["ago"]);
 }
 
 #[test]

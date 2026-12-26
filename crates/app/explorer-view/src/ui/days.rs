@@ -126,22 +126,18 @@ fn todays(days: &Days, today: u64, depth: u64, side: f32, theme: &Theme, cx: &Ap
 
 pub(super) fn days(
     days: &Days,
-    now: u64,
     room: Room,
     ladder: &Ladder,
     theme: &Theme,
     cx: &App,
 ) -> Option<Div> {
-    if now == 0 {
-        return None;
-    }
+    let today = cx.timed(|now| design::local(now) / DAY)?;
     let Room { side, beside } = room;
     let step = side + GAP;
     let weeks = cx.measure(move |size| {
         let across = f32::from(size.width - beside) + GAP;
         ((across / step) as u64).clamp(1, WEEKS)
     });
-    let today = design::local(now) / DAY;
     let first = today.saturating_sub(weekday(today) + 7 * (weeks - 1));
     let busiest = (first..=today).map(|day| days.on(day)).max()?.max(1);
     let lately: Vec<u64> = (today.saturating_sub(6)..=today)

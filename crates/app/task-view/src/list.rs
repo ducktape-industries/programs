@@ -164,9 +164,9 @@ impl List {
 
     fn settle(&mut self, _: &mut Window, cx: &mut Context<Self>) {
         self.show_labels(cx);
-        self.settle_yours(self.now.unwrap_or_else(|| self.newest()), cx);
+        self.settle_yours();
         self.settle_the_day(cx);
-        self.lay(cx);
+        self.lay();
     }
 
     pub(crate) fn shown(&self, section: Section, row: &Rc<Row>) -> Shown {
@@ -217,10 +217,6 @@ impl List {
         rows.map(Rc::as_ref)
     }
 
-    pub(crate) fn newest(&self) -> u64 {
-        self.rows().map(|row| row.updated).max().unwrap_or(0)
-    }
-
     pub(crate) fn total(&self) -> Option<u64> {
         let counts = self.counts.ready()?;
         Some(counts.iter().map(|(_, count)| count).sum())
@@ -231,16 +227,7 @@ impl List {
     }
 
     pub(crate) fn ticked(&mut self, time: u64, cx: &mut Context<Self>) {
-        let panes = self.around.panes;
-        let is_drawn = cx.measure(move |size| panes.list_across(size.width).is_some());
         self.now = Some(time);
-        let yours = self.yours.ages.iter().map(|(_, age)| age);
-        for age in self.laid.ages().chain(yours) {
-            age.update(cx, |age, cx| match is_drawn {
-                true => age.reach(time, cx),
-                false => age.pass_unseen(time),
-            });
-        }
         self.reach_the_day(cx);
     }
 

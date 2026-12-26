@@ -13,7 +13,7 @@ use crate::front::{
 };
 use crate::ui::opens;
 use crate::ui::tokens::clock_of;
-use crate::words::models_link;
+use crate::words::{age, models_link};
 use crate::work::Shelf;
 
 const DOES_ACROSS: Rems = rem(240.);
@@ -82,9 +82,12 @@ fn titled(line: &Line, lines: usize, look: &Look) -> Div {
         .gap_x(rem(12.))
         .child(design::beside(title(&line.title, lines, look)))
         .child(
-            worded(sizes.small, theme.muted, line.aside())
+            div()
+                .text_type(sizes.small)
+                .text_color(theme.muted)
                 .flex_none()
-                .pt(rem(2.)),
+                .pt(rem(2.))
+                .children(line.since.map(|since| design::aged("ago", since, age))),
         )
 }
 
@@ -99,10 +102,10 @@ fn drawn(line: &Line, each: &str, look: &Look, cx: &Context<Front>) -> Memo {
         let said = sizes.lines(said, 2);
         let way = vec![id.clone()];
         let row = div()
-            .id(id)
+            .id(id.clone())
             .motion(design::slides())
             .aria_label(line.title.clone())
-            .aria_description(line.heard())
+            .aria_description(line.heard(cx))
             .when_some(line.link.clone(), |row, link| row.resource(link))
             .on_click(leaves(way, Wants::Open(line.key.clone()), cx));
         pressable(row, &look)
@@ -194,7 +197,7 @@ impl Front {
             } = &stop;
             let face = design::face(line.wearer.clone(), sizes.face, theme);
             let face = design::rimmed("face", face, sizes.face, Some(Rim::Stopped), theme);
-            let on = match models {
+            let on = match models.clone() {
                 Some(link) => opens("models".to_owned(), "Open Models", link, theme, ladder)
                     .named(format!("Open Models: {}", line.title))
                     .small()
@@ -232,7 +235,7 @@ impl Front {
             });
             let whole = whole.clone().filter(|_| is_whole).map(|whole| {
                 let what = format!("the whole error: {}", line.title);
-                let whole = design::value_to_copy(copy, what, whole, ladder, theme);
+                let whole = design::value_to_copy(copy.clone(), what, whole, ladder, theme);
                 let whole = whole.copies(&front.answers, |front| &mut front.answers, cx);
                 div()
                     .text_type(sizes.small)
@@ -252,7 +255,7 @@ impl Front {
             let row = div()
                 .id(OPENS)
                 .aria_label(format!("{} stopped", line.title))
-                .aria_description(line.heard())
+                .aria_description(line.heard(cx))
                 .when_some(line.link.clone(), |row, link| row.resource(link))
                 .on_click(leaves(stop.way(), Wants::Open(line.key.clone()), cx));
             let under_the_words = match sizes.narrow {
@@ -265,7 +268,7 @@ impl Front {
                 why.clone(),
             ));
             div()
-                .id(id)
+                .id(id.clone())
                 .motion(design::slides())
                 .flex()
                 .flex_col()
@@ -296,8 +299,10 @@ impl Front {
     }
 
     fn asked(&self, across: Rems, look: &Look, cx: &mut Context<Front>) -> Option<Stateful<Div>> {
-        let ages = self.read.asked_ago.iter();
-        let ages = ages.map(|ago| div().child(ago.clone()).into_any_element());
+        let ages = self.read.asked_since.iter().map(|since| {
+            let ago = since.map(|since| design::aged("ago", since, age));
+            div().children(ago).into_any_element()
+        });
         let shown = Asks {
             asks: &self.read.asks,
             ages: ages.collect(),
@@ -320,11 +325,11 @@ impl Front {
             let does = worded(sizes.now, theme.agent, piece.does.clone());
             let does = match sizes.narrow {
                 true => div().child(does),
-                false => design::rolled_line(does.truncate(), before, 0),
+                false => design::rolled_line(does.truncate(), before.clone(), 0),
             };
             let way = vec![id.clone()];
             let row = div()
-                .id(id)
+                .id(id.clone())
                 .motion(design::slides())
                 .aria_label(piece.title.clone())
                 .aria_description(piece.does.clone())
@@ -401,26 +406,38 @@ impl Front {
     }
 
     fn person(&self, person: &Person, look: &Look, cx: &Context<Front>) -> Div {
-        let Look { sizes, theme, .. } = look;
-        let account = person.account;
-        let said = design::wraps(div(), &look.ladder)
-            .flex_1()
-            .min_w_0()
-            .flex()
-            .items_center()
-            .gap_x(rem(12.))
-            .child(design::face(person.wearer.clone(), sizes.face, theme))
-            .child(words().child(title(&person.name, 1, look)).child(worded(
-                sizes.now,
-                theme.muted,
-                person.said.clone(),
-            )));
-        let press = wants(Wants::Person(account), cx);
-        let id = person.id();
-        let row = folded(id.clone(), said, person.lines.is_some(), press, look)
-            .aria_label(format!("{}, {}", person.name, person.said));
         let shown = person.lines.as_deref().unwrap_or_default();
-        section().child(row).children(lines(shown, &id, look, cx))
+        let lines = lines(shown, &person.id(), look, cx);
+        section()
+            .child(self.person_row(person, look, cx))
+            .children(lines)
+    }
+
+    fn person_row(&self, person: &Person, look: &Look, cx: &Context<Front>) -> Memo {
+        let (person, look) = (person.clone(), *look);
+        cx.memo(
+            person.id(),
+            (person.clone(), look.sizes),
+            move |_, _, cx| {
+                let Look { sizes, theme, .. } = &look;
+                let waits = person.said(cx);
+                let said = design::wraps(div(), &look.ladder)
+                    .flex_1()
+                    .min_w_0()
+                    .flex()
+                    .items_center()
+                    .gap_x(rem(12.))
+                    .child(design::face(person.wearer.clone(), sizes.face, theme))
+                    .child(words().child(title(&person.name, 1, &look)).child(worded(
+                        sizes.now,
+                        theme.muted,
+                        waits.clone(),
+                    )));
+                let press = wants(Wants::Person(person.account), cx);
+                folded(person.id(), said, person.lines.is_some(), press, &look)
+                    .aria_label(format!("{}, {waits}", person.name))
+            },
+        )
     }
 
     fn others(&self, look: &Look, cx: &Context<Front>) -> Option<Div> {

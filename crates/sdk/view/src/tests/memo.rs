@@ -28,15 +28,15 @@ impl Render for Rows {
                 false => label.clone(),
             };
             let label = label.clone();
-            let press = cx.listener(move |rows: &mut Self, _: &ClickEvent, _, cx| {
-                rows.pressed.push(index);
-                cx.notify();
-            });
-            let hover = cx.listener(move |rows: &mut Self, over: &bool, _, cx| {
-                rows.hovered = over.then_some(index);
-                cx.notify();
-            });
-            memo(format!("row-{index}"), (read, hovered), move |_, _| {
+            cx.memo(format!("row-{index}"), (read, hovered), move |_, _, cx| {
+                let press = cx.listener(move |rows: &mut Self, _: &ClickEvent, _, cx| {
+                    rows.pressed.push(index);
+                    cx.notify();
+                });
+                let hover = cx.listener(move |rows: &mut Self, over: &bool, _, cx| {
+                    rows.hovered = over.then_some(index);
+                    cx.notify();
+                });
                 div()
                     .id(format!("row-{index}"))
                     .role(Role::Button)
@@ -44,7 +44,7 @@ impl Render for Rows {
                     .on_click(press)
                     .on_hover(hover)
                     .when(hovered, |row| row.bg(hsla(0., 1., 0.5, 1.)))
-                    .child(label)
+                    .child(label.clone())
             })
         });
         div().id("rows").children(rows)
@@ -173,17 +173,16 @@ fn page(row: bool) -> wire::Node {
     crate::testing::lower::<(), _>(move |_| page).0
 }
 
-fn kept_row() -> (wire::Node, Vec<crate::memo::Hit>) {
+fn kept_row() -> (wire::Node, Vec<crate::scopes::Hit>) {
     let mut new = page(true);
     let shell = crate::memo::shell(&mut new.children_mut()[1]);
     new.children_mut()[1] = shell;
-    let hit = crate::memo::Hit {
+    let hit = crate::scopes::Hit {
         path: vec![
             wire::ElementIdWire::Name("page".into()),
             wire::ElementIdWire::Name("row".into()),
         ],
         id: crate::memo::MemoId::Named(wire::ElementIdWire::Name("row".into())),
-        check: None,
     };
     (new, vec![hit])
 }
@@ -191,7 +190,7 @@ fn kept_row() -> (wire::Node, Vec<crate::memo::Hit>) {
 #[test]
 fn a_kept_row_takes_the_last_trees_node_and_sends_nothing() {
     let (mut new, hits) = kept_row();
-    let patches = crate::memo::keeping(&mut page(true), &mut new, &hits, &[], true);
+    let patches = crate::memo::keeping(&mut page(true), &mut new, None, &hits, &[], true);
     assert_eq!(patches, Some(Vec::new()));
     assert_eq!(new, page(true));
 }
@@ -200,13 +199,13 @@ fn a_kept_row_takes_the_last_trees_node_and_sends_nothing() {
 #[should_panic(expected = "memo row at")]
 fn a_kept_row_the_last_tree_lacks_fails_with_checks() {
     let (mut new, hits) = kept_row();
-    crate::memo::keeping(&mut page(false), &mut new, &hits, &[], true);
+    crate::memo::keeping(&mut page(false), &mut new, None, &hits, &[], true);
 }
 
 #[test]
 fn a_kept_row_the_last_tree_lacks_draws_the_frame_whole() {
     let (mut new, hits) = kept_row();
-    assert!(crate::memo::keeping(&mut page(false), &mut new, &hits, &[], false).is_none());
+    assert!(crate::memo::keeping(&mut page(false), &mut new, None, &hits, &[], false).is_none());
 }
 
 #[test]
@@ -239,7 +238,7 @@ impl Render for Framed {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         let picture = self.picture.clone().expect("built in new");
         let framed = memo("frame", (), move |_, _| {
-            div().id("frame").child(img(picture))
+            div().id("frame").child(img(picture.clone()))
         });
         div()
             .id("framed")
@@ -354,10 +353,10 @@ fn a_child_entity_is_drawn_again_only_when_it_or_one_inside_it_notified() {
     let (left, inner) = (left.unwrap(), inner.unwrap());
     bump(&mut cx, &left);
     assert!(cx.has_text("left 1"));
-    assert_eq!(cx.reports()[0].lowered, 3);
+    assert_eq!(cx.reports()[0].lowered, 2);
     bump(&mut cx, &inner);
     assert!(cx.has_text("inner 1"), "{:?}", cx.texts());
-    assert_eq!(cx.reports()[0].lowered, 4);
+    assert_eq!(cx.reports()[0].lowered, 2);
 }
 
 #[test]
@@ -392,7 +391,7 @@ impl Render for Nested {
                         .child(format!("item {index}"))
                 })
             });
-            div().id("list").child(heading).children(items)
+            div().id("list").child(heading.clone()).children(items)
         });
         div()
             .id("nested")

@@ -1,7 +1,6 @@
 //! Tasks: what waits on the reader, what is under way and who is at it now, what waits, what is not
 //! started and what was finished in the last day; and the task opened or being made. An opened one
 //! says whose turn it is over one flow of all that was told of it, answered in the same place.
-mod age;
 mod day;
 mod detail;
 mod event;
@@ -106,8 +105,6 @@ pub struct Tasks {
     pub(crate) at_work: AtWork,
     #[serde(skip)]
     pub(crate) hands: Hands,
-    #[serde(skip)]
-    pub(crate) now: Option<u64>,
     #[serde(skip)]
     account: Option<u64>,
     #[serde(skip)]
@@ -323,16 +320,12 @@ impl Tasks {
         cx.notify();
     }
 
-    /// A block has come: the ages it moves are told, and nothing else hears of it.
     fn ticked(&mut self, tip: &Tip, cx: &mut Context<Self>) {
-        self.now = Some(tip.time);
+        cx.time_is(tip.time);
         let a_wait_moved = self.open.sessions.a_wait_moved(tip.height, tip.time);
         let is_shown = a_wait_moved && self.details;
         if is_shown {
             cx.notify();
-        }
-        if let Some(age) = &self.open.ages.ended {
-            age.update(cx, |age, cx| age.reach(tip.time, cx));
         }
         self.list().update(cx, |list, cx| list.ticked(tip.time, cx));
     }
@@ -446,7 +439,6 @@ impl Tasks {
         self.count_steps(cx);
         self.lay_the_record();
         self.show_linked(cx);
-        self.age_the_opened(cx);
         sessions::follow(self, cx);
     }
 

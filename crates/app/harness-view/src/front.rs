@@ -37,7 +37,7 @@ pub(crate) struct Line {
     pub agent: u64,
     pub wearer: Wearer,
     pub title: String,
-    pub ago: Option<String>,
+    pub since: Option<u64>,
     pub words: String,
     pub link: Option<String>,
 }
@@ -47,15 +47,12 @@ impl Line {
         format!("{each}-{}", self.key)
     }
 
-    pub(crate) fn aside(&self) -> String {
-        let ago = self.ago.as_ref().map(|ago| format!("{ago} ago"));
-        ago.unwrap_or_default()
-    }
-
-    pub(crate) fn heard(&self) -> String {
-        match &self.ago {
+    pub(crate) fn heard(&self, app: &App) -> String {
+        let since = self.since;
+        let ago = since.and_then(|since| app.timed(move |now| design::ago_in_words(now, since)));
+        match ago {
             None => self.words.clone(),
-            Some(ago) => format!("{}. {}", design::ago_spoken(ago), self.words),
+            Some(ago) => format!("{ago}. {}", self.words),
         }
     }
 }
@@ -82,11 +79,23 @@ pub(crate) struct Person {
     pub account: u64,
     pub name: String,
     pub wearer: Wearer,
-    pub said: String,
+    pub count: usize,
+    /// Since when the first of them waits.
+    pub oldest: Option<u64>,
     pub lines: Option<Vec<Line>>,
 }
 
 impl Person {
+    pub(crate) fn said(&self, app: &App) -> String {
+        let oldest = self.oldest;
+        let oldest = oldest.and_then(|since| app.timed(move |now| design::ago(now, since)));
+        let oldest = oldest.unwrap_or_default();
+        match self.count {
+            1 => format!("1 thing, for {oldest}"),
+            many => format!("{many} things, the oldest for {oldest}"),
+        }
+    }
+
     pub(crate) fn id(&self) -> String {
         format!("work-on-{}", self.account)
     }
@@ -106,7 +115,8 @@ pub(crate) struct Read {
     pub agents: BTreeMap<u64, (String, Wearer)>,
     pub stopped: Vec<Stop>,
     pub asks: Vec<Ask>,
-    pub asked_ago: Vec<String>,
+    /// Since when each of them waits.
+    pub asked_since: Vec<Option<u64>>,
     pub again: Vec<Line>,
     pub others: Vec<Person>,
     pub waits_on_others: usize,
@@ -453,13 +463,6 @@ impl Front {
     }
 }
 
-fn waits_on(count: usize, oldest: &str) -> String {
-    match count {
-        1 => format!("1 thing, for {oldest}"),
-        many => format!("{many} things, the oldest for {oldest}"),
-    }
-}
-
 impl Agents {
     fn front_line(&self, shelf: Shelf, row: &Row) -> Line {
         let lead = &row.lead;
@@ -470,7 +473,7 @@ impl Agents {
             agent: lead.agent,
             wearer: self.faces().of(lead.agent),
             title,
-            ago: row.ago.clone(),
+            since: row.since,
             words: says(self, shelf, row),
             link: self.link_to_work(&row.about),
         }
@@ -494,7 +497,7 @@ impl Agents {
         })
     }
 
-    fn front_ask(&self, row: &Row) -> (Ask, String) {
+    fn front_ask(&self, row: &Row) -> (Ask, Option<u64>) {
         let lead = &row.lead;
         let names = self.called();
         let (title, topic) = called(self, &row.about, lead);
@@ -538,7 +541,6 @@ impl Agents {
             hold => format!("Waiting {}", held_by(hold, lead.agent, names, &self.waits)),
         });
         let said = topic.or(waits);
-        let ago = row.ago.as_ref().map(|ago| format!("{ago} ago"));
         let ask = Ask {
             id: row.about.key(),
             title,
@@ -548,7 +550,7 @@ impl Agents {
             opens: self.link_to_work(&row.about),
             answers: link,
         };
-        (ask, ago.unwrap_or_default())
+        (ask, row.since)
     }
 
     fn front_read(&self) -> Read {
@@ -567,12 +569,13 @@ impl Agents {
             None => Listed::default(),
         };
         let asks = rows(Shelf::Yours).map(|row| self.front_ask(row));
-        let (asks, asked_ago) = asks.unzip();
+        let (asks, asked_since) = asks.unzip();
         let others = shows.others.iter().map(|waited| Person {
             account: waited.account,
             name: self.called().name(waited.account),
             wearer: self.faces().of(waited.account),
-            said: waits_on(waited.count, &waited.oldest),
+            count: waited.count,
+            oldest: waited.oldest,
             lines: waited.rows.as_ref().map(|rows| {
                 let rows = rows.iter();
                 rows.map(|row| self.front_line(Shelf::Held, row)).collect()
@@ -595,7 +598,7 @@ impl Agents {
                 .filter_map(|row| self.front_stop(row))
                 .collect(),
             asks,
-            asked_ago,
+            asked_since,
             again: (rows(Shelf::Again))
                 .map(|row| self.front_line(Shelf::Again, row))
                 .collect(),

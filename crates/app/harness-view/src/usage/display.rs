@@ -869,11 +869,14 @@ fn label_of(facet: &UsageFacet, detail: Option<&Detail>, called: Called) -> Stri
     }
 }
 
-fn row_cells(table: Table, row: &UsageStatRow, most: u64, now: u64, label: String) -> Vec<Cell> {
+fn row_cells(table: Table, row: &UsageStatRow, most: u64, label: String, app: &App) -> Vec<Cell> {
     let stat = &row.stat;
     let last = || {
-        let said = design::ago_in_words(now, stat.last);
-        cell(design::ago(now, stat.last)).said(said).wide()
+        let last = stat.last;
+        let ago = app.timed(move |now| design::ago(now, last));
+        let ago = ago.unwrap_or_else(|| design::ago(last, last));
+        let said = design::ago_spoken(&ago);
+        cell(ago).said(said).wide()
     };
     match table {
         Table::Models => {
@@ -1060,19 +1063,10 @@ fn table(agent: u64, table: Table, cx: &Context<Agents>, theme: &Theme, ladder: 
         let ranked = data.map(|data| {
             let none = Ranked::default();
             let ranked = data.table(table).unwrap_or(&none);
-            rows_ranked(
-                view,
-                table,
-                ranked,
-                data.interval,
-                usage.now,
-                cx,
-                &theme,
-                &ladder,
-            )
+            rows_ranked(view, table, ranked, data.interval, cx, &theme, &ladder)
         });
         div()
-            .id(id)
+            .id(id.clone())
             .flex()
             .flex_col()
             .min_w_0()
@@ -1086,7 +1080,6 @@ fn rows_ranked(
     table: Table,
     ranked: &Ranked,
     interval: Interval,
-    now: u64,
     cx: &mut Context<Agents>,
     theme: &Theme,
     ladder: &Ladder,
@@ -1127,7 +1120,7 @@ fn rows_ranked(
         let rows = ranked.rows.iter().zip(labels).enumerate();
         let rows = rows.map(|(index, (row, label))| {
             let surface = theme.surface;
-            let shown = row_cells(table, row, most, now, label);
+            let shown = row_cells(table, row, most, label, cx);
             let heard = heard(&head, &shown, compact);
             let shown = match ladder.narrow {
                 true => worded(&head, shown, compact),

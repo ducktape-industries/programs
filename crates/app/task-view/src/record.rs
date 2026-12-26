@@ -17,10 +17,9 @@ use crate::read::steps_page;
 use crate::rows::{self, Entry, Tone};
 use crate::told::{Told, read_all};
 use crate::ui::reading_line;
-use crate::words::when;
+use crate::words::when_at;
 
 const RECORD: &str = "record";
-const HOUR: u64 = 3_600_000;
 
 /// One item of the details' list: everything over the record, a line of it, and what stands at its end.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -154,7 +153,6 @@ struct Drawn {
     entry: Rc<Entry>,
     did: String,
     links: Option<String>,
-    now: u64,
 }
 
 pub(crate) fn line(
@@ -169,7 +167,6 @@ pub(crate) fn line(
     let shown = Drawn {
         did: entry.said_by(|account| view.who(Some(account))),
         links: (entry.link.as_deref()).map(|link| view.open.labels.shown(link)),
-        now: view.now.unwrap_or(entry.time) / HOUR * HOUR,
         entry: entry.clone(),
     };
     let look = *look;
@@ -203,12 +200,7 @@ fn step(shown: &Drawn, look: &OpenedLook, cx: &mut Context<Tasks>) -> Stateful<D
         ladder,
         theme,
     } = look;
-    let Drawn {
-        entry,
-        did,
-        links,
-        now,
-    } = shown;
+    let Drawn { entry, did, links } = shown;
     let ink = match entry.tone {
         Tone::Plain => theme.foreground,
         Tone::Good => theme.success,
@@ -222,7 +214,7 @@ fn step(shown: &Drawn, look: &OpenedLook, cx: &mut Context<Tasks>) -> Stateful<D
     let time = div()
         .text_type(sizes.small)
         .text_color(theme.muted)
-        .child(when(*now, entry.time));
+        .child(when_at(entry.time, cx));
     let said = entry.said.clone().map(|said| {
         div()
             .text_type(sizes.said)

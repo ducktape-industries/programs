@@ -71,7 +71,7 @@ impl Render for Document {
                 };
                 let fences = document.fences.clone();
                 let drawn = fences.draw(fence, &design::POINTER, &theme, cx);
-                div().id(id).child(drawn)
+                div().id(id.clone()).child(drawn)
             })
         });
         div().children(drawn.collect::<Vec<_>>())

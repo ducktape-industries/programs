@@ -254,15 +254,18 @@ impl Line {
                 (true, false) => ladder.avatar.side,
                 (false, _) => sizes.face,
             };
-            let face = self.wearer.map(|wearer| design::face(wearer, size, theme));
+            let face = self
+                .wearer
+                .clone()
+                .map(|wearer| design::face(wearer, size, theme));
             let face = div()
                 .w(sizes.face)
                 .flex_none()
                 .flex()
                 .justify_center()
                 .children(face);
-            let name = worded(sizes.title, ink, self.name).font_weight(weight);
-            let amount = worded(sizes.title, ink, self.amount)
+            let name = worded(sizes.title, ink, self.name.clone()).font_weight(weight);
+            let amount = worded(sizes.title, ink, self.amount.clone())
                 .flex_none()
                 .font_weight(weight);
             let titled = design::wraps(div().flex(), ladder)
@@ -275,7 +278,7 @@ impl Line {
                     false => amount.min_w(HOURS_FROM).text_right(),
                 });
             let of_all = (!self.is_little).then(|| {
-                let said = worded(sizes.small, theme.muted, self.share);
+                let said = worded(sizes.small, theme.muted, self.share.clone());
                 div()
                     .flex()
                     .items_center()
@@ -287,7 +290,7 @@ impl Line {
                 .flex_col()
                 .child(titled)
                 .children(of_all);
-            design::wraps(div().id(id).w_full().flex(), ladder)
+            design::wraps(div().id(id.clone()).w_full().flex(), ladder)
                 .items_center()
                 .gap_x(rem(12.))
                 .child(face)

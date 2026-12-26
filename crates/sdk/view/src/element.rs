@@ -9,7 +9,8 @@
 use crate::interactivity::{EventListener, InteractiveElement as _, Interactivity};
 use crate::kept_rows::Stood;
 use crate::measured::Read;
-use crate::memo::Why;
+use crate::memo::MemoId;
+use crate::scopes::{Held, Place, Recipe, Scope, ScopeId};
 use crate::{App, Window, slots, wire};
 use gpui::{
     Display, ElementId, ListHorizontalSizingBehavior, ListSizingBehavior, Overflow, ScrollStrategy,
@@ -125,13 +126,19 @@ pub struct Lowering<'a> {
     authored_path: Vec<wire::ElementIdWire>,
     row: Option<usize>,
     is_a_row: bool,
-    lists: Vec<(crate::ListState, Vec<wire::ElementIdWire>)>,
     lowered: usize,
     entities: Vec<u64>,
-    within: Vec<Vec<crate::memo::Key>>,
+    open: Vec<Open>,
     tooltip: bool,
     row_stands: bool,
-    child_back: Option<(usize, u32)>,
+}
+
+/// A scope being lowered: what was lowered in it so far.
+#[derive(Default)]
+struct Open {
+    id: ScopeId,
+    inside: Vec<ScopeId>,
+    held: Held,
 }
 
 pub(crate) fn wire_id(id: ElementId) -> wire::ElementIdWire {
@@ -145,20 +152,17 @@ impl<'a> Lowering<'a> {
     }
     pub(crate) fn new(window: &'a mut Window, app: &'a mut App) -> Self {
         slots::begin_lowering(&app.inner.slots, None);
-        app.inner.dense.borrow_mut().clear();
         Self {
             window,
             app,
             authored_path: Vec::new(),
             row: None,
             is_a_row: false,
-            lists: Vec::new(),
             lowered: 0,
             entities: Vec::new(),
-            within: Vec::new(),
+            open: vec![Open::default()],
             tooltip: false,
             row_stands: false,
-            child_back: None,
         }
     }
 
@@ -170,13 +174,36 @@ impl<'a> Lowering<'a> {
             authored_path: Vec::new(),
             row: None,
             is_a_row: false,
-            lists: Vec::new(),
             lowered: 0,
             entities: Vec::new(),
-            within: Vec::new(),
+            open: vec![Open::default()],
             tooltip: true,
             row_stands: false,
-            child_back: None,
+        }
+    }
+
+    /// To lower the scope at `place`, drawn inside `entities`, and nothing around it.
+    pub(crate) fn alone(
+        window: &'a mut Window,
+        app: &'a mut App,
+        place: &Place,
+        entities: Vec<u64>,
+    ) -> Self {
+        slots::begin_lowering(&app.inner.slots, None);
+        for segment in &place.path {
+            slots::enter_scope(&app.inner.slots, segment.clone());
+        }
+        Self {
+            window,
+            app,
+            authored_path: place.path.clone(),
+            row: place.row,
+            is_a_row: false,
+            lowered: 0,
+            entities,
+            open: Vec::new(),
+            tooltip: false,
+            row_stands: false,
         }
     }
 
@@ -184,8 +211,13 @@ impl<'a> Lowering<'a> {
         self.lowered
     }
 
-    pub(crate) fn lists(&self) -> Vec<crate::ListState> {
-        self.lists.iter().map(|(state, _)| state.clone()).collect()
+    /// What the content of a tooltip, or an element with no view around it, holds.
+    pub(crate) fn held(self) -> Held {
+        self.open.into_iter().next().unwrap_or_default().held
+    }
+
+    fn innermost(&mut self) -> &mut Open {
+        self.open.last_mut().expect("a scope being lowered")
     }
 
     pub(crate) fn entity(
@@ -193,195 +225,122 @@ impl<'a> Lowering<'a> {
         entity: u64,
         lower: impl FnOnce(&mut Self) -> wire::Node,
     ) -> wire::Node {
-        let parents = self.entities.len();
-        if let Some(&parent) = self.entities.last() {
-            let mut memos = self.app.inner.memos.borrow_mut();
-            memos.parents.insert(entity, parent);
-        }
         self.entities.push(entity);
-        let mut node = lower(self);
+        let node = lower(self);
         self.entities.pop();
-        let is_a_child = parents > 0;
-        if is_a_child {
-            self.take_child_back(parents, entity, &mut node);
-        }
         node
     }
 
-    fn take_child_back(&mut self, depth: usize, entity: u64, node: &mut wire::Node) {
-        let Some(back) = node
-            .interactivity_mut()
-            .and_then(|interactivity| interactivity.on_back.take())
-        else {
-            return;
-        };
-        self.take_child_back_from_its_check(entity);
-        self.offers_back((depth, back));
-    }
-
-    fn offers_back(&mut self, (depth, back): (usize, u32)) {
-        let is_the_deepest = self.child_back.is_none_or(|(deepest, _)| depth >= deepest);
-        if is_the_deepest {
-            self.child_back = Some((depth, back));
-        }
-    }
-
-    fn take_child_back_from_its_check(&mut self, entity: u64) {
-        let mut memos = self.app.inner.memos.borrow_mut();
-        let kept = crate::memo::MemoId::Entity(entity);
-        let check = memos
-            .hits
-            .iter_mut()
-            .rev()
-            .find(|hit| hit.id == kept)
-            .and_then(|hit| hit.check.as_mut())
-            .and_then(wire::Node::interactivity_mut);
-        if let Some(interactivity) = check {
-            interactivity.on_back = None;
-        }
-    }
-
-    pub(crate) fn child_back(&self) -> Option<u32> {
-        self.child_back.map(|(_, back)| back)
+    /// What `node`, a child entity's own, does on Back is the view's to do: a host asks its root.
+    fn take_child_back(&self, node: &mut wire::Node) -> Option<(usize, u32)> {
+        let is_a_child = self.entities.len() > 1;
+        let interactivity = node.interactivity_mut().filter(|_| is_a_child)?;
+        let back = interactivity.on_back.take()?;
+        Some((self.entities.len(), back))
     }
 
     pub(crate) fn memo(&mut self, memo: crate::memo::Memo) -> wire::Node {
-        let crate::memo::Memo {
-            id,
-            deps,
-            same,
-            by_deps,
-            build,
-        } = memo;
+        let crate::memo::Memo { id, recipe, drawn } = memo;
         if self.tooltip | self.row_stands {
-            let element = build(self.window, self.app);
-            return self.lower_element(element);
+            let element = (recipe.build)(self.window, self.app);
+            let mut node = self.lower_element(element);
+            if let MemoId::Entity(_) = id {
+                let back = self.take_child_back(&mut node);
+                self.innermost().held.offers_back(back);
+            }
+            return node;
         }
-        let key = crate::memo::Key {
+        let place = Place {
             path: self.authored_path.clone(),
             row: self.row,
             id,
         };
-        let (kept, frame) = {
-            let mut memos = self.app.inner.memos.borrow_mut();
-            (memos.entries.remove(&key), memos.frame)
-        };
-        let stands = kept.ok_or(Why::New).and_then(|kept| {
-            if !same(&*kept.deps, &*deps) {
-                return Err(Why::Deps);
-            }
-            let app = &self.app.inner;
-            let mut reads = (kept.reads.iter())
-                .filter(|read| !matches!(read, Read::State { id, .. } if by_deps.contains(id)));
-            match reads.find_map(|read| read.moved_in(app)) {
-                Some(why) => Err(why),
-                None => Ok(kept),
-            }
-        });
-        if let Ok(kept) = &stands {
+        let inner = self.app.inner.clone();
+        let (last, anew) = {
+            let mut scopes = inner.scopes.borrow_mut();
+            let last = scopes.at(&place);
             debug_assert!(
-                kept.seen != frame,
-                "two memos at {key:?}: give each its own id"
+                !last.is_some_and(|last| self.innermost().inside.contains(&last)),
+                "two memos at {place:?}: give each its own id"
             );
-        }
-        let checks = self.app.inner.drawing.checks();
-        let stands = stands.and_then(|kept| {
-            let is_routed = checks || slots::replay(self.slots(), &kept.journal);
-            is_routed.then_some(kept).ok_or(Why::Routes)
-        });
-        let entry = match stands {
-            Ok(entry) => entry,
-            Err(why) => {
-                let anew = (key.id.clone(), why);
-                self.app.inner.memos.borrow_mut().anew.push(anew);
-                return self.lower_anew(key, deps, build, frame);
-            }
+            let anew = scopes.why_anew(last, &recipe);
+            anew.iter().for_each(|why| scopes.lowers(&place.id, *why));
+            (last, anew)
         };
-        let mut path = key.path.clone();
-        path.extend(wire::identity::segment(
-            entry.shell.identity().cloned(),
-            key.row,
-        ));
-        let id = key.id.clone();
-        let (shell, check) = match checks {
-            true => {
-                let inside = !self.within.is_empty();
-                let node = self.lower_anew(key, deps, build, frame);
-                match inside {
-                    true => (node.clone(), Some(node)),
-                    false => (entry.shell, Some(node)),
-                }
-            }
-            false => {
+        match last.filter(|_| anew.is_none()) {
+            Some(last) => {
                 self.row.take();
-                let dense = entry.dense.iter().cloned();
-                self.app.inner.dense.borrow_mut().extend(dense);
-                self.lists.extend(entry.lists.iter().cloned());
-                let shell = entry.shell.clone();
-                if let Some(open) = self.within.last_mut() {
-                    open.push(key.clone());
-                    open.extend(entry.within.iter().cloned());
-                }
-                self.app.inner.measured.again(&entry.reads);
-                let mut memos = self.app.inner.memos.borrow_mut();
-                memos.keeps(&key, &entry.within);
-                let entry = crate::memo::Entry {
-                    seen: frame,
-                    ..entry
-                };
-                memos.entries.insert(key, entry);
-                (shell, None)
+                let around = self.innermost();
+                around.inside.push(last);
+                let around = around.id;
+                inner.scopes.borrow_mut().goes_on_in(last, around, recipe)
             }
-        };
-        let mut memos = self.app.inner.memos.borrow_mut();
-        memos.kept.push(id.clone());
-        memos.hits.push(crate::memo::Hit { path, id, check });
-        shell
+            None => {
+                let recipe = Rc::new(recipe);
+                let node = self.scope(Rc::new(place), Some(recipe.clone()), |window, app| {
+                    (recipe.build)(window, app)
+                });
+                drop(drawn);
+                node
+            }
+        }
     }
 
-    fn lower_anew(
+    /// Lowers the scope at `place`, which `build` draws, into another that takes its place.
+    pub(crate) fn scope(
         &mut self,
-        key: crate::memo::Key,
-        deps: Box<dyn std::any::Any>,
-        build: crate::memo::Build,
-        frame: u64,
+        place: Rc<Place>,
+        recipe: Option<Rc<Recipe>>,
+        build: impl FnOnce(&mut Window, &mut App) -> AnyElement,
     ) -> wire::Node {
-        let dense_from = self.app.inner.dense.borrow().len();
-        let lists_from = self.lists.len();
-        self.within.push(Vec::new());
-        slots::begin_journal(self.slots());
-        self.app.inner.measured.open();
-        let render = self.app.renders();
-        let kept_from = (self.app.inner.memos.borrow_mut()).lowers(key.clone(), render);
-        let around = self.app.inner.kept_from.replace(kept_from);
+        let inner = self.app.inner.clone();
+        let since = {
+            let scopes = inner.scopes.borrow();
+            scopes.at(&place).map(|last| scopes.get(last).render)
+        };
+        let id = slots::begin_journal(&inner.slots);
+        inner.measured.open();
+        self.open.push(Open {
+            id,
+            ..Open::default()
+        });
+        let since_around = inner.kept_from.replace(since);
         let element = build(self.window, self.app);
         let mut node = self.lower_element(element);
-        self.app.inner.kept_from.set(around);
-        let journal = slots::end_journal(self.slots());
-        let reads = self.app.inner.measured.close();
-        let within = self.within.pop().expect("its own memos");
-        if let Some(open) = self.within.last_mut() {
-            open.push(key.clone());
-            open.extend(within.iter().cloned());
-        }
-        assert!(
-            node.identity().is_some() || key.row.is_some(),
-            "memo {} lowers to a node with no id: give the element it builds one",
-            key.id
-        );
-        let dense = self.app.inner.dense.borrow()[dense_from..].to_vec();
-        let shell = crate::memo::shell(&mut node);
-        let entry = crate::memo::Entry {
-            deps,
-            shell,
-            journal,
-            dense,
-            lists: self.lists[lists_from..].to_vec(),
-            seen: frame,
-            within,
-            reads,
+        inner.kept_from.set(since_around);
+        let back = match place.id {
+            MemoId::Entity(_) => self.take_child_back(&mut node),
+            MemoId::Named(_) => None,
         };
-        self.app.inner.memos.borrow_mut().entries.insert(key, entry);
+        let Open {
+            inside, mut held, ..
+        } = self.open.pop().expect("its own");
+        held.offers_back(back);
+        assert!(
+            recipe.is_none() || node.identity().is_some() || place.row.is_some(),
+            "memo {} lowers to a node with no id: give the element it builds one",
+            place.id
+        );
+        let around = self.open.last_mut().map(|around| {
+            around.inside.push(id);
+            around.id
+        });
+        let by_deps = recipe.as_ref().map_or(&[][..], |recipe| &recipe.by_deps);
+        let mut reads = inner.measured.close();
+        reads.retain(|read| !matches!(read, Read::State { id, .. } if by_deps.contains(id)));
+        let scope = Scope {
+            place,
+            entities: self.entities.clone(),
+            around,
+            inside,
+            shell: crate::memo::shell(&mut node),
+            journal: slots::end_journal(&inner.slots),
+            reads,
+            held,
+            render: self.app.renders(),
+            recipe,
+        };
+        inner.scopes.borrow_mut().stands(id, scope);
         node
     }
 
@@ -452,7 +411,7 @@ impl<'a> Lowering<'a> {
 
     /// Whether what it lowers is drawn by the view itself, kept by no memo around it.
     pub(crate) fn is_in_no_memo(&self) -> bool {
-        self.within.is_empty() & !self.tooltip & !self.row_stands
+        (self.open.len() == 1) & !self.tooltip & !self.row_stands
     }
 
     /// Row `index` of a list whose rows stand, last lowered in the render `since`: the row, not
@@ -464,10 +423,8 @@ impl<'a> Lowering<'a> {
         build: impl FnOnce(&mut Window, &mut App) -> AnyElement,
     ) -> (wire::Node, Stood) {
         let inner = self.app.inner.clone();
-        let dense_from = inner.dense.borrow().len();
-        let lists_from = self.lists.len();
-        let back_around = self.child_back.take();
-        let kept_from_around = inner.kept_from.replace(since);
+        let held_around = std::mem::take(&mut self.innermost().held);
+        let since_around = inner.kept_from.replace(since);
         slots::begin_journal(&inner.slots);
         inner.measured.open();
         self.row_stands = true;
@@ -480,47 +437,60 @@ impl<'a> Lowering<'a> {
             self.authored_path
         );
         let drawer = self.drawn_by();
-        let reads = inner.measured.close_apart().into_iter();
+        let reads = inner.measured.close().into_iter();
         let (fitted, watched) = reads
             .filter(|read| !read.is_the_state_of(drawer))
             .partition(Read::follows_the_size);
-        let mut journal = slots::end_journal(&inner.slots);
-        slots::stand(&inner.slots, &mut journal);
-        inner.kept_from.set(kept_from_around);
-        let back = std::mem::replace(&mut self.child_back, back_around);
+        inner.kept_from.set(since_around);
         let stood = Stood {
-            journal,
-            dense: inner.dense.borrow_mut().split_off(dense_from),
-            lists: self.lists.split_off(lists_from),
+            journal: slots::end_journal(&inner.slots),
+            held: std::mem::replace(&mut self.innermost().held, held_around),
             watched,
             fitted,
-            back,
             render: self.app.renders(),
         };
         (node, stood)
     }
 
-    /// A row that stands is in this frame too, lowered in it or not.
+    /// A row that stands is in this frame too, lowered in it or not: the view is drawn from what it
+    /// was, and again once that moves.
     pub(crate) fn row_stands_with(&mut self, stood: &Stood) {
-        let mut dense = self.app.inner.dense.borrow_mut();
-        dense.extend(stood.dense.iter().cloned());
-        drop(dense);
-        self.lists.extend(stood.lists.iter().cloned());
-        if let Some(back) = stood.back {
-            self.offers_back(back);
+        let inner = self.app.inner.clone();
+        inner.measured.again(&stood.watched);
+        let Open { id, held, .. } = self.innermost();
+        let Held {
+            dense,
+            lists,
+            uniform_lists,
+            back,
+            commands: _,
+        } = &stood.held;
+        lists.iter().for_each(|list| list.goes_on_in(*id));
+        for path in uniform_lists {
+            inner.uniform_lists.goes_on_in(path, *id);
         }
+        held.dense.extend_from_slice(dense);
+        held.lists.extend_from_slice(lists);
+        held.uniform_lists.extend_from_slice(uniform_lists);
+        held.offers_back(*back);
     }
 
-    pub(crate) fn draws_list(&mut self, state: &crate::ListState) {
-        if let Some((_, first)) = self.lists.iter().find(|(drawn, _)| drawn.is(state)) {
-            panic!(
-                "one ListState drawn by two lists: {first:?} and {:?}; each list takes a state \
-                 of its own",
-                self.authored_path
-            );
-        }
-        self.lists.push((state.clone(), self.authored_path.clone()));
-        self.shows(state.stands_as_drawn());
+    pub(crate) fn carries_commands(&mut self) {
+        self.innermost().held.commands = true;
+    }
+
+    /// The host is told of `state` at this place, drawn by the scope being lowered.
+    pub(crate) fn draws_list(&mut self, state: &crate::ListState) -> Vec<wire::ListCommand> {
+        let by = self.innermost().id;
+        self.innermost().held.lists.push(state.clone());
+        self.app.inner.lists.draws(state, &self.authored_path, by)
+    }
+
+    pub(crate) fn draws_uniform_list(&mut self) -> ScopeId {
+        let path = self.authored_path.clone();
+        let Open { id, held, .. } = self.innermost();
+        held.uniform_lists.push(path);
+        *id
     }
 
     pub(crate) fn shows(&self, stand: impl Fn(&crate::context::AppState) -> bool + 'static) {
@@ -543,12 +513,9 @@ impl<'a> Lowering<'a> {
         (self.app.inner.measured).follow(&self.authored_path, part, at);
     }
 
-    pub(crate) fn mark_dense(&self) {
-        self.app
-            .inner
-            .dense
-            .borrow_mut()
-            .push(self.authored_path.clone());
+    pub(crate) fn mark_dense(&mut self) {
+        let path = self.authored_path.clone();
+        self.innermost().held.dense.push(path);
     }
 
     pub(crate) fn own_id(&self) -> wire::ElementIdWire {
@@ -932,7 +899,7 @@ impl Element for Input {
                 bound.apply(change);
                 match drawn_by {
                     Some(entity) if !quiet => app.notified(entity),
-                    None if !quiet => app.notify(),
+                    None if !quiet => app.draws_whole(),
                     Some(_) | None => {}
                 }
                 if let Some(heard) = &heard {

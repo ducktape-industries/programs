@@ -603,12 +603,24 @@ fn signer(view: &Explorer, key: &[u8], theme: &Theme) -> impl IntoElement {
         }))
 }
 
-fn block_row(block: &BlockRow, now: u64, theme: &Theme) -> Stateful<Div> {
+fn aged(time: u64, words: design::Worded) -> Div {
+    div()
+        .font_family(design::fonts::FAMILY_MONO)
+        .text_size(design::text::MONO)
+        .child(design::aged("ago", time, words))
+}
+
+fn spoken_ago(time: u64, app: &App) -> String {
+    let ago = app.timed(move |now| design::ago_in_words(now, time));
+    ago.unwrap_or_else(|| design::ago_in_words(time, time))
+}
+
+fn block_row(block: &BlockRow, app: &App, theme: &Theme) -> Stateful<Div> {
     let id = SharedString::from(format!("explorer-block-{}", block.height)).into();
     let says = format!(
         "{}, {}",
         words::tx_count(block.txs as u64),
-        design::ago_in_words(now, block.time)
+        spoken_ago(block.time, app)
     );
     row(id, format!("Block {}", block.height), says, theme)
         .when(block.txs == 0, |row| row.text_color(theme.muted))
@@ -626,7 +638,7 @@ fn block_row(block: &BlockRow, now: u64, theme: &Theme) -> Stateful<Div> {
                 .child(words::tx_count(block.txs as u64)),
         )
         .child(
-            mono(ago(now, block.time))
+            aged(block.time, ago)
                 .w(AGE_W)
                 .flex()
                 .justify_end()
@@ -641,9 +653,9 @@ fn line_route(line: &Line) -> Route {
     }
 }
 
-fn line_row(line: &Line, now: u64, theme: &Theme) -> Stateful<Div> {
+fn line_row(line: &Line, app: &App, theme: &Theme) -> Stateful<Div> {
     match line {
-        Line::Block(block) => block_row(block, now, theme),
+        Line::Block(block) => block_row(block, app, theme),
         Line::Empty { newest, oldest } => {
             let text = words::empty_run(*oldest, *newest);
             row(
@@ -663,12 +675,11 @@ fn block_lines(list: Rows, view: &Explorer, rows: usize) -> Rows {
         .iter()
         .map(line_route)
         .collect();
-    list.shown(routes, move |view, range, _, theme| {
-        let now = view.now();
+    list.shown(routes, move |view, range, cx, theme| {
         let lines = lines(&view.chain.blocks, rows);
         range
             .filter_map(|index| lines.get(index))
-            .map(|line| line_row(line, now, theme))
+            .map(|line| line_row(line, cx, theme))
             .collect()
     })
 }
@@ -679,10 +690,10 @@ fn tx_rows(
     select: impl Fn(&Explorer) -> Vec<TxRow> + 'static,
 ) -> Rows {
     let routes = txs_once(select(view)).iter().map(tx_route).collect();
-    list.shown(routes, move |view, range, _, theme| {
+    list.shown(routes, move |view, range, cx, theme| {
         let txs = txs_once(select(view));
         range
-            .map(|index| tx_row(view, &txs[index], theme))
+            .map(|index| tx_row(view, &txs[index], cx, theme))
             .collect()
     })
 }
@@ -703,7 +714,7 @@ fn frames_once(frames: &[activity_contract::Frame]) -> Vec<&activity_contract::F
         .collect()
 }
 
-fn tx_row(view: &Explorer, tx: &TxRow, theme: &Theme) -> Stateful<Div> {
+fn tx_row(view: &Explorer, tx: &TxRow, app: &App, theme: &Theme) -> Stateful<Div> {
     let (height, position) = (tx.height, tx.index);
     let id = tx_id(height, position);
     let place = format!("{} · {position}", grouped(height));
@@ -718,7 +729,7 @@ fn tx_row(view: &Explorer, tx: &TxRow, theme: &Theme) -> Stateful<Div> {
     let says = format!(
         "by {}, {}",
         signer_name(view, &tx.signer),
-        design::ago_in_words(view.now(), tx.time)
+        spoken_ago(tx.time, app)
     );
     let mark = div()
         .size(MARK)
@@ -749,10 +760,10 @@ fn tx_list(list: Rows, of: TxList, count: usize) -> Rows {
         count,
         move |view, index| view.place_at(&at, index).map(place_route),
         move |view, range| view.drew(&wanted, range),
-        move |view, range, _, theme| {
+        move |view, range, cx, theme| {
             range
                 .map(|index| match view.shown_at(&of, index) {
-                    Some(tx) => tx_row(view, &tx, theme),
+                    Some(tx) => tx_row(view, &tx, cx, theme),
                     None => reading_row(index, theme),
                 })
                 .collect()
@@ -807,7 +818,7 @@ fn frame_rows(list: Rows, page: &OpenAccount) -> Rows {
     let number = page.number;
     let picked = frames_once(page.acted.rows());
     let routes = picked.into_iter().map(frame_route).collect();
-    list.shown(routes, move |view, range, _, theme| {
+    list.shown(routes, move |view, range, cx, theme| {
         let Some(page) = view.account_page(number) else {
             return Vec::new();
         };
@@ -815,7 +826,8 @@ fn frame_rows(list: Rows, page: &OpenAccount) -> Rows {
         let picked = frames_once(page.acted.rows());
         let rows = picked.get(range.start..range.end.min(picked.len()));
         let rows = rows.unwrap_or_default().iter();
-        rows.map(|frame| frame_row(view, frame, theme)).collect()
+        rows.map(|frame| frame_row(view, frame, cx, theme))
+            .collect()
     })
 }
 
@@ -860,17 +872,21 @@ fn frame_route(frame: &activity_contract::Frame) -> Route {
     }
 }
 
-fn frame_row(view: &Explorer, frame: &activity_contract::Frame, theme: &Theme) -> Stateful<Div> {
+fn frame_row(
+    view: &Explorer,
+    frame: &activity_contract::Frame,
+    app: &App,
+    theme: &Theme,
+) -> Stateful<Div> {
     let (height, position) = (frame.height, frame.position);
     let id = tx_id(height, position);
-    let now = view.now();
     let (_, color, _) = verdict(frame.applied, theme);
     let label =
         activity_contract::view::label(&frame.target, frame.applied, &grouped(height), position);
     let says = format!(
         "by {}, {}",
         signer_name(view, &frame.signer),
-        design::ago_in_words(now, frame.time)
+        spoken_ago(frame.time, app)
     );
     let mark = div()
         .id(SharedString::from(format!(
@@ -890,7 +906,7 @@ fn frame_row(view: &Explorer, frame: &activity_contract::Frame, theme: &Theme) -
         .child(signer(view, &frame.signer, theme))
         .child(mono(grouped(height)).text_color(theme.muted))
         .child(
-            mono(ago(now, frame.time))
+            aged(frame.time, ago)
                 .w(AGE_W)
                 .flex()
                 .justify_end()

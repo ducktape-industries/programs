@@ -38,6 +38,7 @@
 //! - words: [`sentence`], [`failure`], [`ended`], [`away`], [`fingerprint`], [`short_hex`]
 pub use ::design::*;
 
+mod aged;
 mod answers;
 mod arrivals;
 mod blocks;
@@ -103,6 +104,7 @@ mod wakes;
 mod web_tests;
 mod wipes;
 mod words;
+pub use aged::{Worded, aged};
 use answers::done_ground;
 pub use answers::{Answers, copies, done_icon, done_line, done_mark, done_words};
 pub use arrivals::{Arrivals, Stood};

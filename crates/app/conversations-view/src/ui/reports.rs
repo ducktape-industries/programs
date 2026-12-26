@@ -139,11 +139,11 @@ fn list(chat: &Conversation, cx: Cx, ladder: &Ladder, theme: &Theme) -> AnyEleme
         );
     let items = walked.items().goes_on(pages.goes_on());
     let rows = cx.processor(
-        move |chat: &mut Conversation, range: std::ops::Range<usize>, _, _| {
+        move |chat: &mut Conversation, range: std::ops::Range<usize>, _, cx| {
             chat.show_reports(range.clone());
             let chat = &*chat;
             range
-                .map(|index| line(chat, index, &items, &ladder, &theme))
+                .map(|index| line(chat, index, &items, cx, &ladder, &theme))
                 .collect::<Vec<_>>()
         },
     );
@@ -160,10 +160,29 @@ fn list(chat: &Conversation, cx: Cx, ladder: &Ladder, theme: &Theme) -> AnyEleme
         .into_any_element()
 }
 
+/// A line that says how long ago `time` was, in an element of its own: `said` words it, of
+/// what `of` tells.
+fn aged<D: Clone + PartialEq + 'static>(
+    id: String,
+    time: u64,
+    of: D,
+    said: impl Fn(&D, &str) -> String + 'static,
+    laid: impl Fn(Div) -> Div + 'static,
+) -> Memo {
+    memo(id.clone(), (time, of.clone()), move |_, app| {
+        let ago = app.timed(move |now| design::ago(now, time));
+        let ago = ago.unwrap_or_else(|| design::ago(time, time));
+        laid(div())
+            .id(id.clone())
+            .child(said(&of, &format!("{ago} ago")))
+    })
+}
+
 fn line(
     chat: &Conversation,
     index: usize,
     items: &design::Items,
+    cx: Cx,
     ladder: &Ladder,
     theme: &Theme,
 ) -> Stateful<Div> {
@@ -181,13 +200,26 @@ fn line(
     let new = row.settled.is_none();
     let title = title(chat, row);
     let by = chat.called(row.by);
-    let caption = format!("{by} · {}", chat.reports.ago(row.time));
     let (word, ink, under) = match new {
         true => (words::NEW, theme.warning, theme.warning_soft),
         false => (words::SETTLED, theme.muted, theme.surface_raised),
     };
-    let ago = chat.reports.ago_in_words(row.time);
+    let time = row.time;
+    let ago = cx.timed(move |now| design::ago_in_words(now, time));
+    let ago = ago.unwrap_or_else(|| design::ago_in_words(time, time));
     let heard = words::report_heard(&title, word, &by, &ago);
+    let (narrow, ink_of_caption) = (*ladder, theme.muted);
+    let caption = aged(
+        format!("report-{number}-by"),
+        time,
+        by,
+        |by, ago| format!("{by} · {ago}"),
+        move |line| {
+            design::one_line(line, &narrow)
+                .text_type(narrow.caption)
+                .text_color(ink_of_caption)
+        },
+    );
     let named = design::row_title(title.clone(), ladder, theme)
         .when(new, |title| title.font_weight(FontWeight::MEDIUM));
     let picked = !ladder.touch && chat.reports.shown().is_some_and(|row| row.number == number);
@@ -203,14 +235,7 @@ fn line(
         .when(!ladder.touch, |line| {
             line.hover(move |style| style.bg(hover))
         })
-        .child(
-            design::row_words(named).child(
-                design::one_line(div(), ladder)
-                    .text_type(ladder.caption)
-                    .text_color(theme.muted)
-                    .child(caption),
-            ),
-        )
+        .child(design::row_words(named).child(caption))
         .child(design::badge(
             format!("report-{number}-state"),
             word,
@@ -249,13 +274,16 @@ fn detail(
         true => format!("# {title}"),
         false => title.to_owned(),
     });
-    let reported = words::reported(&by, &chat.reports.ago(row.time), named.as_deref());
-    let caption = |said: String| {
-        div()
-            .text_type(ladder.caption)
-            .text_color(theme.muted)
-            .child(said)
-    };
+    let (size, ink) = (ladder.caption, theme.muted);
+    let small = move |line: Div| line.text_type(size).text_color(ink);
+    let caption = |said: String| small(div()).child(said);
+    let reported = aged(
+        "report-by".to_owned(),
+        row.time,
+        (by.clone(), named),
+        |(by, place), ago| words::reported(by, ago, place.as_deref()),
+        small,
+    );
     let head = div()
         .flex()
         .flex_col()
@@ -267,7 +295,7 @@ fn detail(
                     .font_weight(FontWeight::MEDIUM),
             )
         })
-        .child(caption(reported).id("report-by"));
+        .child(reported);
     let text = (row.text.as_ref())
         .map(|text| trust_view::quoted(&words::as_reported(&by), text, ladder, theme));
     let note = row.note.as_ref().map(|note| {
@@ -394,26 +422,28 @@ fn standing_verb(
 }
 
 fn settling(chat: &Conversation, row: &ReportRow, cx: Cx, ladder: &Ladder, theme: &Theme) -> Div {
-    let said = |line: String| {
-        div()
-            .id("report-settling")
-            .text_type(ladder.small)
-            .text_color(theme.muted)
-            .child(line)
-    };
+    let (size, ink) = (ladder.small, theme.muted);
+    let small = move |line: Div| line.text_type(size).text_color(ink);
     let ruled = div()
         .pt(space::BLOCK)
         .border_t_1()
         .border_color(theme.border);
     if let Some(settled) = &row.settled {
-        let line = words::settled(&chat.called(settled.by), &chat.reports.ago(settled.time));
-        return ruled.child(said(line));
+        return ruled.child(aged(
+            "report-settling".to_owned(),
+            settled.time,
+            chat.called(settled.by),
+            |by, ago| words::settled(by, ago),
+            small,
+        ));
     }
     let settle = cx.listener(|chat, _: &ClickEvent, _, cx| chat.settle_report(cx));
     let settle = design::button("report-settle", words::MARK_SETTLED, ladder, theme, settle)
         .kind(Kind::Primary)
         .busy(chat.reports.sending && !chat.reports.deleting);
-    let line = said(words::WHAT_SETTLING_DOES.to_owned());
+    let line = small(div())
+        .id("report-settling")
+        .child(words::WHAT_SETTLING_DOES);
     match ladder.touch {
         true => ruled
             .flex()

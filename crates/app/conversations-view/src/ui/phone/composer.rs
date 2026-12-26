@@ -73,7 +73,7 @@ pub(super) fn band(
     let (theme, ladder) = (*theme, *ladder);
     let id = ElementId::Name(format!("{key}/drop").into());
     cx.part(id, move |chat, _, cx| {
-        let of = (target, pane, edits);
+        let of = (target.clone(), pane, edits);
         composed(chat, of, &placeholder, cx, &theme, &ladder)
     })
     .into_any_element()

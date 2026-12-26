@@ -261,11 +261,9 @@ fn kept_content(
             true => full::content(chat, (&shown, &worn), pane, cx, &theme, &ladder),
             false => content(chat, &shown, pane, cx, &theme, &ladder),
         };
-        content.id(id)
+        content.id(id.clone())
     });
-    (drawn.by_deps_of(chat.files_held()))
-        .by_deps_of(chat.clock_held())
-        .into_any_element()
+    drawn.by_deps_of(chat.files_held()).into_any_element()
 }
 
 fn in_gutter(

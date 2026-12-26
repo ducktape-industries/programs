@@ -70,7 +70,6 @@ fn missing(view: &Explorer, height: u64, cx: Cx, k: &Look) -> AnyElement {
 }
 
 fn found(view: &Explorer, block: &BlockRow, cx: Cx, k: &Look) -> AnyElement {
-    let now = view.now();
     let count = block.txs;
     let of = TxList::Block {
         height: block.height,
@@ -121,7 +120,7 @@ fn found(view: &Explorer, block: &BlockRow, cx: Cx, k: &Look) -> AnyElement {
         .child(key_value(
             "explorer-field-time",
             "Time",
-            time_and_age(block.time, now, k),
+            time_and_age(block.time, k),
             k,
         ))
         .children(proposer(view, block, cx, k))

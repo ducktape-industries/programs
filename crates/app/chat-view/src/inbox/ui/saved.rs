@@ -160,7 +160,7 @@ fn saved_row(
         (desk.saved_menu.as_ref()).filter(|menu| menu.room == room && menu.seq == seq);
     let waits = menu_over_it.is_some_and(|menu| menu.at.is_none());
     let is_under_its_menu = menu_over_it.is_some();
-    let ago = design::ago(chat.block_time.unwrap_or_default(), saved.saved_at);
+    let since = saved.saved_at;
     let taken = room.clone();
     let unsave = cx.listener(move |desk, _: &ClickEvent, _, cx| {
         desk.unsave(&taken, seq, cx);
@@ -203,7 +203,7 @@ fn saved_row(
                 .flex_none()
                 .text_type(ladder.caption)
                 .text_color(theme.muted)
-                .child(words::saved_ago(&ago)),
+                .child(design::aged("ago", since, words::saved_ago)),
         );
     let said = match message.deleted {
         true => words::DELETED.to_owned(),
@@ -213,7 +213,8 @@ fn saved_row(
         ),
     };
     let file = crate::inbox::saved::attached(&message.blocks);
-    let ago = design::ago_spoken(&ago);
+    let ago = cx.timed(move |now| design::ago_in_words(now, since));
+    let ago = ago.unwrap_or_else(|| design::ago_in_words(since, since));
     let heard = words::saved_label(&author, &place, &said, file.as_deref(), &ago);
     let text = div()
         .text_type(ladder.secondary)

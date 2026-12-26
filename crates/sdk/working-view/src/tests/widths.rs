@@ -124,7 +124,8 @@ impl Sheet<'_> {
 }
 
 fn laid(line: &Line, title: Option<&str>, width: f32) -> Vec<Cell> {
-    let (node, styles, _) = view::testing::lower(|_: &mut Context<()>| {
+    let (node, styles, _) = view::testing::lower(|cx: &mut Context<()>| {
+        cx.time_is(780_000);
         super::line("line", line, title, &Theme::light(), &design::TOUCH)
     });
     let mut sheet = Sheet {
@@ -174,7 +175,7 @@ fn line_of(stands: Stands) -> Line {
         place: &|_| Some("#engineering".into()),
         waits: &Waits::default(),
     };
-    Line::of(&stood, &mut names, |_| Wearer::unknown(), Some(780_000))
+    Line::of(&stood, &mut names, |_| Wearer::unknown(), Some(0))
 }
 
 fn held(hold: Hold) -> Line {

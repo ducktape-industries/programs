@@ -5,7 +5,7 @@ use harness_contract::{FinalError, ThreadRow, moved_at};
 use view::prelude::*;
 
 use crate::read::{self, Detail, Rooms, Shown};
-use crate::words::{Called, conversation_label, read_otherwise};
+use crate::words::{Called, conversation_label};
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Session {
@@ -16,11 +16,11 @@ pub(crate) struct Session {
     pub(crate) closed: bool,
     pub(crate) failing: Option<FinalError>,
     pub(crate) topic: Option<String>,
-    pub(crate) ago: Option<String>,
+    pub(crate) moved: Option<u64>,
 }
 
 impl Session {
-    fn of(detail: &Detail, thread: &ThreadRow, now: u64, called: Called) -> Session {
+    fn of(detail: &Detail, thread: &ThreadRow, called: Called) -> Session {
         let id = thread.id;
         Session {
             id,
@@ -30,27 +30,22 @@ impl Session {
             closed: thread.closed,
             failing: detail.failing.get(&id).cloned(),
             topic: detail.topics.get(&id).cloned(),
-            ago: moved_at(thread.last_time).map(|last| design::ago(now, last)),
+            moved: moved_at(thread.last_time),
         }
     }
 }
 
 pub(crate) struct Detailed {
     pub(crate) data: Reread<Detail>,
-    /// The time its conversations' "ago" is counted from.
-    pub(crate) now: u64,
-    tip: u64,
     shown: Shown,
     followed: Option<(u64, Option<u64>)>,
     rooms: Rooms,
 }
 
 impl Detailed {
-    pub(crate) fn of(rooms: Rooms, tip: u64) -> Self {
+    pub(crate) fn of(rooms: Rooms) -> Self {
         Self {
             data: Reread::default(),
-            now: tip,
-            tip,
             shown: Shown::default(),
             followed: None,
             rooms,
@@ -99,7 +94,7 @@ impl Detailed {
             |detail| &mut detail.data,
             |detail, reading| read::detail(reading.host(), detail.rooms.clone(), detail.shown),
             Self::read,
-            Self::age,
+            |_, _| {},
         );
     }
 
@@ -122,23 +117,7 @@ impl Detailed {
     pub(crate) fn sessions(&self, called: Called) -> Vec<Session> {
         let listed = self.data.ready().into_iter();
         let rows = listed.flat_map(|detail| detail.threads.iter().map(move |row| (detail, row)));
-        rows.map(|(detail, thread)| Session::of(detail, thread, self.now, called))
+        rows.map(|(detail, thread)| Session::of(detail, thread, called))
             .collect()
-    }
-
-    pub(crate) fn ticked(&mut self, tip: u64, cx: &mut Context<Self>) {
-        self.tip = tip;
-        self.age(cx);
-    }
-
-    fn age(&mut self, cx: &mut Context<Self>) {
-        let (now, tip) = (self.now, self.tip);
-        let threads = self.data.ready().map(|detail| &detail.threads);
-        let threads = threads.into_iter().flatten();
-        let mut moved = threads.filter_map(|thread| moved_at(thread.last_time));
-        if moved.any(|last| read_otherwise(now, tip, last)) {
-            self.now = tip;
-            cx.notify();
-        }
     }
 }

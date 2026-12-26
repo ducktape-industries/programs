@@ -274,7 +274,8 @@ fn cell(view: &Tasks, turn: &Turn, look: &OpenedLook, cx: &mut Context<Tasks>) -
     };
     let heard = design::heard([name.clone(), turn.said.clone()]);
     let is_over = matches!(turn.stands, Stands::Done | Stands::Cancelled);
-    let ended = view.open.ages.ended.clone().filter(|_| is_over);
+    let ended = view.open.head().and_then(|task| task.finished);
+    let ended = ended.filter(|_| is_over);
     let said = div()
         .flex()
         .flex_wrap()
@@ -282,7 +283,7 @@ fn cell(view: &Tasks, turn: &Turn, look: &OpenedLook, cx: &mut Context<Tasks>) -
         .text_type(sizes.line)
         .text_color(turn.stands.ink(theme))
         .child(div().min_w_0().line_clamp(3).child(turn.said.clone()))
-        .children(ended);
+        .children(ended.map(|ended| design::aged("ago", ended, words::long_ago)));
     let words = div()
         .flex_1()
         .min_w_0()

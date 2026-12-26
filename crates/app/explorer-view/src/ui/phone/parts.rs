@@ -18,7 +18,7 @@ use crate::account::place_of;
 use crate::actions::COPY_LINK;
 use crate::chain::{Line, lines};
 use crate::decode::{ago, clip, date, grouped, short, sized};
-use crate::ui::heard;
+use crate::ui::{aged, heard, spoken_ago};
 use crate::words;
 use crate::{BlockRow, Cx, Explorer, Note, Route, TxList, TxRow};
 
@@ -364,12 +364,17 @@ pub(super) fn data(text: impl Into<SharedString>) -> Div {
         .child(text.into())
 }
 
-pub(super) fn time_and_age(time: u64, now: u64, k: &Look) -> Div {
+pub(super) fn time_and_age(time: u64, k: &Look) -> Div {
     div()
         .flex()
         .flex_wrap()
-        .child(data(format!("{} ", date(time))))
-        .child(data(words::age(now, time)).text_color(k.theme.muted))
+        .font_family(design::fonts::FAMILY_MONO)
+        .child(format!("{} ", date(time)))
+        .child(
+            div()
+                .text_color(k.theme.muted)
+                .child(design::aged("ago", time, words::age)),
+        )
 }
 
 pub(super) fn linked(
@@ -449,9 +454,11 @@ pub(super) fn chevron(k: &Look) -> impl IntoElement {
 }
 
 pub(super) fn tail(text: impl Into<SharedString>, k: &Look) -> Div {
-    mono(text)
-        .text_type(k.ladder.caption)
-        .text_color(k.theme.muted)
+    in_the_tail(mono(text), k)
+}
+
+pub(super) fn in_the_tail(said: Div, k: &Look) -> Div {
+    said.text_type(k.ladder.caption).text_color(k.theme.muted)
 }
 
 pub(super) fn column(id: &'static str, rows: Vec<Stateful<Div>>) -> Stateful<Div> {
@@ -486,24 +493,23 @@ pub(super) fn module_face(name: &str, size: Face, k: &Look) -> Div {
 }
 
 pub(super) fn block_lines(view: &Explorer, most: usize, cx: Cx, k: &Look) -> Vec<Stateful<Div>> {
-    let now = view.now();
     lines(&view.chain.blocks, most)
         .into_iter()
         .map(|line| match line {
-            Line::Block(block) => block_line(block, now, cx, k),
+            Line::Block(block) => block_line(block, cx, k),
             Line::Empty { newest, oldest } => empty_run(newest, oldest, k),
         })
         .collect()
 }
 
-fn block_line(block: &BlockRow, now: u64, cx: Cx, k: &Look) -> Stateful<Div> {
+fn block_line(block: &BlockRow, cx: Cx, k: &Look) -> Stateful<Div> {
     let height = block.height;
     let carries = block.txs > 0;
     let row = list_row(SharedString::from(format!("explorer-block-{height}")), k);
     let says = format!(
         "{}, {}",
         words::tx_count(block.txs as u64),
-        design::ago_in_words(now, block.time)
+        spoken_ago(block.time, cx)
     );
     let row =
         opens(row, format!("Block {height}"), Route::Block(height), cx, k).aria_description(says);
@@ -518,14 +524,10 @@ fn block_line(block: &BlockRow, now: u64, cx: Cx, k: &Look) -> Stateful<Div> {
             }),
         tail(short(&block.id), k),
     );
-    let count_and_age = tail(
-        format!(
-            "{} · {}",
-            words::tx_count(block.txs as u64),
-            ago(now, block.time)
-        ),
-        k,
-    );
+    let count = format!("{} · ", words::tx_count(block.txs as u64));
+    let count_and_age = tail(count, k)
+        .flex()
+        .child(design::aged("ago", block.time, ago));
     ends_with(row, words, count_and_age, k).child(chevron(k))
 }
 
@@ -708,12 +710,12 @@ fn ran_line(
     let says = format!(
         "{did}, by {}, {}",
         signer_words(view, ran.signer),
-        design::ago_in_words(view.now(), ran.time)
+        spoken_ago(ran.time, cx)
     );
     let row = tx_row(format!("explorer-tx-{height}-{position}"), k);
     let row = opens(row, label, Route::Tx { height, position }, cx, k)
         .aria_description(says)
         .child(mark(ran.applied, k));
-    let age = tail(ago(view.now(), ran.time), k);
+    let age = in_the_tail(aged(ran.time, ago), k);
     ends_with(row, words, age, k).child(chevron(k))
 }

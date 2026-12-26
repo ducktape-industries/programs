@@ -120,7 +120,6 @@ impl View for Conversation {
 
         self.hold_files(cx);
         self.hold_trust(cx);
-        self.hold_clock(cx);
         self.fences = fence_view::Fences::new(cx);
         self.follow_accounts(cx);
         self.follow_records(cx);

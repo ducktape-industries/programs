@@ -6,7 +6,7 @@ use gpui::Role;
 impl Interactivity {
     pub(crate) fn into_wire(
         self: Box<Self>,
-        lowering: &Lowering<'_>,
+        lowering: &mut Lowering<'_>,
     ) -> Option<Box<wire::Interactivity>> {
         let identified = self.id.is_some();
         self.interactions
@@ -18,7 +18,7 @@ impl Interactions {
     fn into_wire(
         self: Box<Self>,
         identified: bool,
-        lowering: &Lowering<'_>,
+        lowering: &mut Lowering<'_>,
     ) -> Box<wire::Interactivity> {
         if let Some(handle) = &self.scroll_handle
             && identified

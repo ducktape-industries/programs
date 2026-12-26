@@ -212,7 +212,7 @@ fn drawn_at_work(one: &Working) -> impl PartialEq + '_ {
     (now.conversation, &now.place, &now.topic, does)
 }
 
-fn drawn(card: &Card, now: u64) -> impl PartialEq + '_ {
+fn drawn(card: &Card) -> impl PartialEq + '_ {
     let Card {
         name,
         setup,
@@ -225,20 +225,19 @@ fn drawn(card: &Card, now: u64) -> impl PartialEq + '_ {
         under_way,
         note,
     } = card;
-    let moved = last_time.map(|then| design::ago(now, then));
     let spoken = (
         newest.as_ref().map(drawn_of),
         asking.iter().map(drawn_of).collect::<Vec<_>>(),
         at_work.iter().map(drawn_at_work).collect::<Vec<_>>(),
     );
     (
-        name, note, setup, serving, moved, spoken, failing, under_way,
+        name, note, setup, serving, last_time, spoken, failing, under_way,
     )
 }
 
 /// Whether every screen draws an agent the same by either card.
-pub(crate) fn draws_alike(held: &Card, card: &Card, now: u64) -> bool {
-    drawn(held, now) == drawn(card, now)
+pub(crate) fn draws_alike(held: &Card, card: &Card) -> bool {
+    drawn(held) == drawn(card)
 }
 
 pub(crate) fn last_moved(card: &Card) -> Option<u64> {
@@ -270,8 +269,8 @@ pub(crate) fn when(now: u64, then: u64, yesterday: &str) -> String {
     }
 }
 
-pub(crate) fn read_otherwise(now: u64, later: u64, then: u64) -> bool {
-    design::ago(now, then) != design::ago(later, then)
+pub(crate) fn age(now: u64, then: u64) -> String {
+    format!("{} ago", design::ago(now, then))
 }
 
 pub(crate) fn mentions(text: &str, called: Called) -> String {

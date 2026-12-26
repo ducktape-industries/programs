@@ -321,7 +321,7 @@ impl State {
             let mut strip = design::under_hand(id.clone(), named, &hand, ladder, theme, heard)
                 .gap(rem(if ladder.narrow { 0. } else { 2. }))
                 .at(told);
-            for (hour, cell) in cells.into_iter().enumerate() {
+            for (hour, cell) in cells.iter().enumerate() {
                 let stands = div().h(tall);
                 let (said, stands) = match cell {
                     None => ("Not yet".to_owned(), stands),
@@ -332,7 +332,7 @@ impl State {
                             true => 1.,
                             false => DIMMED,
                         };
-                        (cell.said, stands.bg(ink).opacity(lit))
+                        (cell.said.clone(), stands.bg(ink).opacity(lit))
                     }
                 };
                 strip = strip.place(format!("{id}-{hour}"), said, stands);
@@ -342,7 +342,7 @@ impl State {
                 false => FontWeight::NORMAL,
             };
             let name = worded(sizes.small, theme.muted, name).font_weight(weight);
-            design::wraps(div().id(row).flex(), ladder)
+            design::wraps(div().id(row.clone()).flex(), ladder)
                 .items_center()
                 .child(name.flex_none().w(rem(DAYS_ACROSS)))
                 .child(design::beside(div()).child(strip))

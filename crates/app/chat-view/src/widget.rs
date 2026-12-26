@@ -250,19 +250,22 @@ pub(crate) fn text(value: Option<&Value>) -> String {
     }
 }
 
+// How long ago each time (ms) a widget tells `|ago` of was.
+pub(crate) type Ages = BTreeMap<u64, String>;
+
 // What a template is filled from besides its value: the reader, the
-// names chat knows, for a stat how many rows there are, the chain's
-// newest block time (ms), which `|ago` counts from, and the open room.
+// names chat knows, for a stat how many rows there are, how long ago the
+// times it tells were, and the open room.
 pub(crate) struct Scope<'a> {
     pub(crate) me: Option<u64>,
     pub(crate) names: Option<&'a Names>,
     pub(crate) count: Option<usize>,
-    pub(crate) now: Option<u64>,
+    pub(crate) ages: &'a Ages,
     pub(crate) room: Option<&'a str>,
 }
 
 // `{path}` the value there, `{path|name}` an account number's name,
-// `{path|ago}` how long before the chain's newest block a time (ms) was,
+// `{path|ago}` how long ago a time (ms) was,
 // `{me}` the reader's number, `{room}` the open room's id, `{count}` a
 // stat's rows; a `{` with no `}` after it is written as it is.
 pub(crate) fn fill(template: &str, value: &Value, scope: &Scope) -> String {
@@ -297,10 +300,7 @@ fn placeholder(inside: &str, value: &Value, scope: &Scope) -> String {
         path => at(value, path),
     };
     match (filter, found.and_then(Value::as_u64), scope.names) {
-        (Some("ago"), Some(then), _) => scope
-            .now
-            .map(|now| view::design::ago(now, then))
-            .unwrap_or_default(),
+        (Some("ago"), Some(then), _) => scope.ages.get(&then).cloned().unwrap_or_default(),
         (Some("name"), Some(number), Some(names)) => names.member(&Principal::Account(number)),
         (Some("name"), Some(number), None) => unnamed(&Principal::Account(number)),
         _ => text(found),
@@ -331,22 +331,12 @@ fn placeholders(template: &str) -> impl Iterator<Item = &str> {
     })
 }
 
-// Whether a `|ago` of the template over `value` reads otherwise at `now`
-// than at `then`.
-fn ages_in(template: &str, value: &Value, then: u64, now: u64) -> bool {
-    let scope = |now| Scope {
-        me: None,
-        names: None,
-        count: None,
-        now: Some(now),
-        room: None,
-    };
-    let ago = |inside: &&str| {
-        let filter = inside.split_once('|').map(|(_, filter)| filter.trim());
-        filter == Some("ago")
-    };
-    placeholders(template).filter(ago).any(|inside| {
-        placeholder(inside, value, &scope(then)) != placeholder(inside, value, &scope(now))
+// The times a template tells `|ago` of over `value`.
+fn times_in(template: &str, value: &Value) -> impl Iterator<Item = u64> {
+    placeholders(template).filter_map(|inside| {
+        let (path, filter) = inside.split_once('|')?;
+        let then = at(value, path.trim())?.as_u64()?;
+        (filter.trim() == "ago").then_some(then)
     })
 }
 
@@ -441,21 +431,16 @@ impl Shape {
             .collect()
     }
 
-    // Whether a `|ago` the view fills reads otherwise at `now` than at
-    // `then`: what a turning minute redraws.
-    pub(crate) fn ages(&self, reply: &Value, rows: &[Value], then: u64, now: u64) -> bool {
-        let rows = self.rows(rows);
-        let mut on_rows = [&self.item, &self.lead, &self.chip, &self.trail, &self.badge]
-            .into_iter()
-            .flatten()
-            .map(String::as_str)
-            .chain(self.columns.iter().map(|column| column.value.as_str()));
-        let mut on_reply = [&self.value, &self.label]
-            .into_iter()
-            .flatten()
-            .map(String::as_str);
-        on_rows.any(|template| rows.iter().any(|row| ages_in(template, row, then, now)))
-            || on_reply.any(|template| ages_in(template, reply, then, now))
+    // The times the view tells `|ago` of, over the rows it draws and the reply.
+    pub(crate) fn times(&self, reply: &Value, rows: &[&Value]) -> Vec<u64> {
+        let on_rows = [&self.item, &self.lead, &self.chip, &self.trail, &self.badge];
+        let on_rows =
+            (on_rows.into_iter().flatten()).chain(self.columns.iter().map(|column| &column.value));
+        let on_the_reply = [&self.value, &self.label].into_iter().flatten();
+        on_rows
+            .flat_map(|template| rows.iter().flat_map(move |row| times_in(template, row)))
+            .chain(on_the_reply.flat_map(|template| times_in(template, reply)))
+            .collect()
     }
 
     // A column per `group_by` value: those `order` names first, in its

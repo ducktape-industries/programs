@@ -223,9 +223,9 @@ fn wrote(key: &[u8]) -> Option<Change> {
 
 fn left_by<V: View>(cx: &TestAppContext, view: &V) -> Vec<u8> {
     let state = cx.snapshot().unwrap();
-    let answers = crate::wire::decode::<crate::snapshot::Remembered>(&state).unwrap();
+    let remembered = crate::wire::decode::<crate::snapshot::Remembered>(&state).unwrap();
     let view = crate::wire::try_encode(view).unwrap();
-    crate::snapshot::with_answers(view, answers.answers).unwrap()
+    crate::snapshot::remembering(view, &remembered).unwrap()
 }
 
 fn unreached<V: View>(state: &[u8]) -> (TestAppContext, crate::Entity<V>) {

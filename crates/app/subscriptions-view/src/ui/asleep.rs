@@ -133,13 +133,15 @@ impl Now {
                     .text_type(words)
                     .child(line.did.words.clone()),
             );
+        let who = Principal::Account(line.did.who);
+        let heard = super::spoken(&self.accounts.names().spoken(&who), line, cx);
         let said = div()
             .id("now-asleep-said")
             .resource(line.did.link.clone())
             .min_w_0()
             .cursor_pointer()
             .role(Role::Button)
-            .aria_label(self.spoken(line))
+            .aria_label(heard)
             .focusable()
             .on_click(opens(&line.did.link, cx))
             .child(said);

@@ -1,7 +1,6 @@
 //! Event routes and sent pictures belong to one running driver.
 use std::any::Any;
 use std::cell::RefCell;
-use std::collections::hash_map::Entry;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::sync::{Arc, Weak};
@@ -106,25 +105,16 @@ enum Open {
     Numbered(u32),
 }
 
+/// A listener's place, and the lowering that took it last: it goes when that lowering is let go of.
 struct Slot {
     id: u32,
-    seen: Seen,
+    taken_by: u64,
 }
 
-/// What took a slot last: a frame, or a row of a list that stands with it, by the row's number,
-/// until that row is let go of or something else drawn in its place takes the slot.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Seen {
-    In(u64),
-    Stands(u64),
-}
-
-const NOTHING: Seen = Seen::In(0);
-
-#[derive(Default)]
-struct Taken {
-    keys: Vec<Key>,
-    scopes: Vec<ScopeKey>,
+/// A scope with a number, and how many routes and scopes lie in it: it goes with the last of them.
+struct Numbered {
+    key: ScopeKey,
+    holds: usize,
 }
 
 #[derive(Default)]
@@ -132,30 +122,25 @@ struct Routes {
     ids: HashMap<Key, Slot>,
     live: HashMap<u32, Rc<dyn Any>>,
     next: u32,
-    frame: u64,
     within: Option<u32>,
-    scopes: HashMap<ScopeKey, Slot>,
+    scopes: HashMap<ScopeKey, u32>,
+    numbered: HashMap<u32, Numbered>,
     last_scope: u32,
     open: Vec<Open>,
     counters: Vec<(Kind, u32)>,
     marks: Vec<usize>,
     journals: Vec<Journal>,
-    last_stood: u64,
-    // what this frame took, and what goes at its end unless it is among that: what the last frame
-    // took and what a row that stood let go of
-    taken: Taken,
-    leaving: Taken,
+    last_journal: u64,
     // what the content of a tooltip took, by the route that opens it, whose end is theirs
-    inside: HashMap<u32, Taken>,
+    inside: HashMap<u32, Vec<Key>>,
 }
 
+/// The routes one lowering took: they answer until it is let go of, and one that a later lowering
+/// took since is that one's.
 #[derive(Default)]
 pub(crate) struct Journal {
+    pub id: u64,
     keys: Vec<Key>,
-    scopes: Vec<ScopeKey>,
-    depth: usize,
-    base: Option<u32>,
-    stood: u64,
 }
 
 impl Routes {
@@ -178,32 +163,40 @@ impl Routes {
                 parent,
                 segment,
             };
-            for journal in &mut self.journals {
-                journal.scopes.push(key.clone());
-            }
-            if self.is_first_take(self.scopes.get(&key), key.within) {
-                self.takes_of(key.within).scopes.push(key.clone());
-            }
-            parent = match self.scopes.entry(key) {
-                Entry::Occupied(mut slot) => {
-                    slot.get_mut().seen = Seen::In(self.frame);
-                    slot.get().id
-                }
-                Entry::Vacant(slot) => {
-                    self.last_scope = self
-                        .last_scope
-                        .checked_add(1)
-                        .expect("scope numbers exhausted");
-                    slot.insert(Slot {
-                        id: self.last_scope,
-                        seen: Seen::In(self.frame),
-                    });
-                    self.last_scope
-                }
+            parent = match self.scopes.get(&key) {
+                Some(number) => *number,
+                None => self.number(key),
             };
             self.open[at] = Open::Numbered(parent);
         }
         parent
+    }
+
+    fn number(&mut self, key: ScopeKey) -> u32 {
+        self.last_scope = (self.last_scope.checked_add(1)).expect("scope numbers exhausted");
+        self.held_by_one_more(key.parent);
+        self.scopes.insert(key.clone(), self.last_scope);
+        let numbered = Numbered { key, holds: 0 };
+        self.numbered.insert(self.last_scope, numbered);
+        self.last_scope
+    }
+
+    fn held_by_one_more(&mut self, scope: u32) {
+        if let Some(numbered) = self.numbered.get_mut(&scope) {
+            numbered.holds += 1;
+        }
+    }
+
+    fn held_by_one_less(&mut self, scope: u32) {
+        let Some(numbered) = self.numbered.get_mut(&scope) else {
+            return;
+        };
+        numbered.holds -= 1;
+        if numbered.holds == 0 {
+            let Numbered { key, .. } = self.numbered.remove(&scope).expect("just looked at");
+            self.scopes.remove(&key);
+            self.held_by_one_less(key.parent);
+        }
     }
 
     fn take(&mut self, kind: Kind, route: Rc<dyn Any>) -> u32 {
@@ -227,24 +220,26 @@ impl Routes {
             kind,
             ordinal,
         };
-        for journal in &mut self.journals {
-            journal.keys.push(key);
-        }
-        if self.is_first_take(self.ids.get(&key), key.within) {
-            self.takes_of(key.within).keys.push(key);
-        }
-        let id = match self.ids.entry(key) {
-            Entry::Occupied(mut slot) => {
-                slot.get_mut().seen = Seen::In(self.frame);
-                slot.get().id
+        let taken_by = match (self.within, self.journals.last_mut()) {
+            (None, Some(journal)) => {
+                journal.keys.push(key);
+                journal.id
             }
-            Entry::Vacant(slot) => {
+            _ => 0,
+        };
+        let id = match self.ids.get_mut(&key) {
+            Some(slot) => {
+                slot.taken_by = taken_by;
+                slot.id
+            }
+            None => {
                 let id = self.next;
                 self.next = id.checked_add(1).expect("route ids exhausted");
-                slot.insert(Slot {
-                    id,
-                    seen: Seen::In(self.frame),
-                });
+                self.ids.insert(key, Slot { id, taken_by });
+                self.held_by_one_more(key.scope);
+                if let Some(opener) = key.within {
+                    self.inside.entry(opener).or_default().push(key);
+                }
                 id
             }
         };
@@ -252,100 +247,37 @@ impl Routes {
         id
     }
 
-    fn is_first_take(&self, slot: Option<&Slot>, within: Option<u32>) -> bool {
-        match (slot, within) {
-            (None, _) => true,
-            (Some(_), Some(_)) => false,
-            (Some(slot), None) => slot.seen != Seen::In(self.frame),
-        }
-    }
-
-    fn takes_of(&mut self, within: Option<u32>) -> &mut Taken {
-        match within {
-            Some(owner) => self.inside.entry(owner).or_default(),
-            None => &mut self.taken,
-        }
-    }
-
-    fn begin_journal(&mut self) {
+    fn begin_journal(&mut self) -> u64 {
+        self.last_journal += 1;
         self.journals.push(Journal {
-            depth: self.open.len(),
-            ..Journal::default()
+            id: self.last_journal,
+            keys: Vec::new(),
         });
+        self.last_journal
     }
 
     fn end_journal(&mut self) -> Journal {
-        let mut journal = self.journals.pop().expect("a journal begun");
-        if !journal.keys.is_empty() {
-            journal.base = Some(match journal.depth.checked_sub(1) {
-                None => ROOT,
-                Some(at) => match self.open.get(at) {
-                    Some(Open::Numbered(number)) => *number,
-                    _ => unreachable!("a route numbers every scope around it"),
-                },
-            });
-        }
-        journal
+        self.journals.pop().expect("a journal begun")
     }
 
-    fn replay(&mut self, journal: &Journal) -> bool {
-        let Some(base) = journal.base else {
-            return true;
-        };
-        if self.open.len() != journal.depth || self.scope() != base {
-            return false;
-        }
-        let held = journal.keys.iter().all(|key| self.ids.contains_key(key))
-            && journal
-                .scopes
-                .iter()
-                .all(|key| self.scopes.contains_key(key));
-        if !held {
-            return false;
-        }
-        let now = Seen::In(self.frame);
-        self.each_of(journal, |slot| slot.seen = now);
-        self.taken.keys.extend_from_slice(&journal.keys);
-        self.taken.scopes.extend(journal.scopes.iter().cloned());
-        for outer in &mut self.journals {
-            outer.keys.extend_from_slice(&journal.keys);
-            outer.scopes.extend(journal.scopes.iter().cloned());
-        }
-        true
-    }
-
-    fn each_of(&mut self, journal: &Journal, change: impl Fn(&mut Slot)) {
-        for key in &journal.keys {
-            if let Some(slot) = self.ids.get_mut(key) {
-                change(slot);
-            }
-        }
-        for key in &journal.scopes {
-            if let Some(slot) = self.scopes.get_mut(key) {
-                change(slot);
-            }
-        }
-    }
-
-    /// The row lowered with `journal` stands: its routes outlive every frame until it is let go of.
-    fn stand(&mut self, journal: &mut Journal) {
-        self.last_stood += 1;
-        journal.stood = self.last_stood;
-        let stands = Seen::Stands(journal.stood);
-        self.each_of(journal, |slot| slot.seen = stands);
-    }
-
-    /// The row lowered with `journal` stands no more: this frame takes its routes again, or its end
-    /// drops them. One that something else took since is no longer the row's.
     fn let_go(&mut self, journal: &Journal) {
-        let its = Seen::Stands(journal.stood);
-        self.each_of(journal, |slot| {
-            if slot.seen == its {
-                slot.seen = NOTHING;
+        for key in &journal.keys {
+            let is_its_own = |slot: &Slot| slot.taken_by == journal.id;
+            if self.ids.get(key).is_some_and(is_its_own) {
+                self.free(key);
             }
-        });
-        self.leaving.keys.extend_from_slice(&journal.keys);
-        self.leaving.scopes.extend(journal.scopes.iter().cloned());
+        }
+    }
+
+    fn free(&mut self, key: &Key) {
+        let Some(slot) = self.ids.remove(key) else {
+            return;
+        };
+        self.live.remove(&slot.id);
+        self.held_by_one_less(key.scope);
+        for key in self.inside.remove(&slot.id).unwrap_or_default() {
+            self.free(&key);
+        }
     }
 
     fn get(&self, id: u32) -> Option<Rc<dyn Any>> {
@@ -368,37 +300,6 @@ impl Routes {
         self.open.pop();
         if let Some(mark) = self.marks.pop() {
             self.counters.truncate(mark);
-        }
-    }
-
-    fn end_frame(&mut self) {
-        let taken = std::mem::take(&mut self.taken);
-        let leaving = std::mem::replace(&mut self.leaving, taken);
-        let now = Seen::In(self.frame);
-        let leaves = |slot: &Slot| match slot.seen {
-            Seen::In(_) => slot.seen != now,
-            Seen::Stands(_) => false,
-        };
-        let mut gone = Vec::new();
-        for key in &leaving.keys {
-            if self.ids.get(key).is_some_and(leaves) {
-                gone.extend(self.ids.remove(key).map(|slot| slot.id));
-            }
-        }
-        for key in &leaving.scopes {
-            if self.scopes.get(key).is_some_and(leaves) {
-                self.scopes.remove(key);
-            }
-        }
-        while let Some(id) = gone.pop() {
-            self.live.remove(&id);
-            let inside = self.inside.remove(&id).unwrap_or_default();
-            for key in &inside.keys {
-                gone.extend(self.ids.remove(key).map(|slot| slot.id));
-            }
-            for key in &inside.scopes {
-                self.scopes.remove(key);
-            }
         }
     }
 }
@@ -467,32 +368,17 @@ pub(crate) fn leave_scope(context: &Context) {
     context.0.borrow_mut().routes.leave_scope();
 }
 
-pub(crate) fn begin_journal(context: &Context) {
-    context.0.borrow_mut().routes.begin_journal();
+pub(crate) fn begin_journal(context: &Context) -> u64 {
+    context.0.borrow_mut().routes.begin_journal()
 }
 
 pub(crate) fn end_journal(context: &Context) -> Journal {
     context.0.borrow_mut().routes.end_journal()
 }
 
-pub(crate) fn replay(context: &Context, journal: &Journal) -> bool {
-    context.0.borrow_mut().routes.replay(journal)
-}
-
-pub(crate) fn stand(context: &Context, journal: &mut Journal) {
-    context.0.borrow_mut().routes.stand(journal);
-}
-
 pub(crate) fn let_go(context: &Context, journal: &Journal) {
-    context.0.borrow_mut().routes.let_go(journal);
-}
-
-pub(crate) fn begin_frame(context: &Context) {
-    context.0.borrow_mut().routes.frame += 1;
-}
-
-pub(crate) fn end_frame(context: &Context) {
-    context.0.borrow_mut().routes.end_frame();
+    let routes = &mut context.0.borrow_mut().routes;
+    routes.let_go(journal);
 }
 
 pub(crate) fn hold(context: &Context, held: Rc<dyn Any>) {
@@ -603,9 +489,9 @@ mod tests {
         );
     }
 
-    fn frame(routes: &mut Routes, paths: &[&[&'static str]]) -> Vec<u32> {
-        routes.frame += 1;
+    fn lowered(routes: &mut Routes, paths: &[&[&'static str]]) -> (Journal, Vec<u32>) {
         routes.begin_lowering(None);
+        routes.begin_journal();
         let scopes = paths
             .iter()
             .map(|path| {
@@ -618,25 +504,37 @@ mod tests {
                 scope
             })
             .collect();
-        routes.end_frame();
+        (routes.end_journal(), scopes)
+    }
+
+    fn frame(
+        routes: &mut Routes,
+        last: &mut Option<Journal>,
+        paths: &[&[&'static str]],
+    ) -> Vec<u32> {
+        let (journal, scopes) = lowered(routes, paths);
+        if let Some(last) = last.replace(journal) {
+            routes.let_go(&last);
+        }
         scopes
     }
 
     #[test]
     fn a_scope_number_names_one_path_and_is_kept_across_frames() {
         let mut routes = Routes::default();
-        let first = frame(&mut routes, &[&["a", "row"], &["b", "row"], &["row"]]);
+        let last = &mut None;
+        let first = frame(&mut routes, last, &[&["a", "row"], &["b", "row"], &["row"]]);
         let [a_row, b_row, row] = first[..] else {
             unreachable!()
         };
         assert!(a_row != b_row && a_row != row && b_row != row, "{first:?}");
         assert!(!first.contains(&ROOT), "the root is no element's scope");
 
-        let second = frame(&mut routes, &[&["row"], &["c", "row"], &["b", "row"]]);
+        let second = frame(&mut routes, last, &[&["row"], &["c", "row"], &["b", "row"]]);
         assert_eq!((second[0], second[2]), (row, b_row));
         assert!(!first.contains(&second[1]), "a new path is a new scope");
 
-        let third = frame(&mut routes, &[&["a", "row"], &["b", "row"]]);
+        let third = frame(&mut routes, last, &[&["a", "row"], &["b", "row"]]);
         assert_eq!(third[1], b_row);
         assert!(!first.contains(&third[0]) && !second.contains(&third[0]));
     }
@@ -644,7 +542,6 @@ mod tests {
     #[test]
     fn a_scope_without_a_listener_is_not_numbered() {
         let mut routes = Routes::default();
-        routes.frame += 1;
         routes.begin_lowering(None);
         routes.enter_scope(ElementIdWire::Name("page".into()));
         routes.enter_scope(ElementIdWire::Name("plain".into()));
@@ -663,38 +560,22 @@ mod tests {
     }
 
     #[test]
-    fn a_journal_keeps_the_routes_a_memo_took() {
+    fn a_route_goes_with_the_lowering_that_took_it_last() {
         let mut routes = Routes::default();
-        let page = || ElementIdWire::Name("page".into());
-        routes.frame += 1;
-        routes.begin_lowering(None);
-        routes.enter_scope(page());
-        routes.begin_journal();
-        routes.enter_scope(ElementIdWire::Name("row".into()));
-        let id = routes.take(Kind::Click, Rc::new(()));
-        routes.leave_scope();
-        let journal = routes.end_journal();
-        routes.leave_scope();
-        routes.end_frame();
-
-        routes.frame += 1;
-        routes.begin_lowering(None);
-        routes.enter_scope(page());
-        assert!(routes.replay(&journal));
-        routes.leave_scope();
-        routes.end_frame();
-        assert!(routes.get(id).is_some(), "the kept route lives on");
-
-        routes.frame += 1;
-        routes.begin_lowering(None);
-        routes.enter_scope(ElementIdWire::Name("elsewhere".into()));
-        assert!(!routes.replay(&journal), "another scope is another place");
-        routes.leave_scope();
-        routes.end_frame();
-        assert!(
-            routes.get(id).is_none(),
-            "a frame without the memo frees it"
-        );
+        let row: &[&'static str] = &["page", "row"];
+        let (page, _) = lowered(&mut routes, &[&["page"]]);
+        let (first, before) = lowered(&mut routes, &[row]);
+        let id = routes.ids[&first.keys[0]].id;
+        let (again, after) = lowered(&mut routes, &[row]);
+        routes.let_go(&first);
+        assert_eq!(before, after);
+        assert_eq!(routes.ids[&again.keys[0]].id, id, "taken again, it stays");
+        assert!(routes.get(id).is_some());
+        routes.let_go(&again);
+        assert!(routes.get(id).is_none());
+        assert_eq!(routes.scopes.len(), 1, "the page is a route's scope still");
+        routes.let_go(&page);
+        assert!(routes.scopes.is_empty() && routes.numbered.is_empty());
     }
 
     #[test]

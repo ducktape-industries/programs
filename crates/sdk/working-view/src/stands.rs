@@ -279,16 +279,17 @@ enum Lead {
 pub struct Line {
     lead: Lead,
     spans: Vec<Span>,
-    ago: Option<String>,
+    since: Option<u64>,
 }
 
 impl Line {
-    /// `face` answers the face of the agent at work, as the view that draws the line knows it.
+    /// `face` answers the face of the agent at work, as the view that draws the line knows it;
+    /// `since` is when it moved, where the line says how long ago that was.
     pub fn of(
         stood: &Stood,
         names: &mut Names,
         face: impl FnOnce(u64) -> Wearer,
-        now: Option<u64>,
+        since: Option<u64>,
     ) -> Line {
         let (lead, spans) = match &stood.stands {
             Stands::Working { agent, doing } => {
@@ -313,19 +314,15 @@ impl Line {
                 (Lead::Dot(dot(*tone)), spans)
             }
         };
-        Line {
-            lead,
-            spans,
-            ago: now.map(|now| design::ago(now, stood.since)),
-        }
+        Line { lead, spans, since }
     }
 
     pub fn words(&self) -> String {
         joined(&self.spans)
     }
 
-    pub fn ago(&self) -> Option<&str> {
-        self.ago.as_deref()
+    pub fn since(&self) -> Option<u64> {
+        self.since
     }
 
     pub fn stands_as(&self, other: &Line) -> bool {
@@ -428,12 +425,11 @@ fn drawn(
     let words = design::beside(row(design::space::XXS))
         .children(state)
         .child(after_the_state);
-    let ago = line.ago.clone().map(|ago| {
+    let ago = line.since.map(|since| {
         div()
             .flex_none()
-            .whitespace_nowrap()
             .text_color(theme.muted)
-            .child(ago)
+            .child(design::aged("ago", since, design::ago))
     });
     row(design::space::SM)
         .id(id)

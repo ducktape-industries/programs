@@ -49,7 +49,7 @@ pub(crate) struct Lists {
     keys: Vec<Key>,
     drawn: ListState,
     names: Names,
-    now: Option<u64>,
+    today: Option<u64>,
     _heads: Task<()>,
 }
 
@@ -85,7 +85,7 @@ impl Lists {
             keys: Vec::new(),
             drawn: ListState::new(0, ListAlignment::Top, px(0.)),
             names,
-            now: None,
+            today: None,
             _heads: heads,
         };
         lists.read_waiting(cx);
@@ -169,27 +169,19 @@ impl Lists {
     }
 
     fn ticks(&mut self, time: u64, cx: &mut Context<Self>) {
-        let drawn = self.now;
-        let is_another_day = drawn.is_none_or(|drawn| design::day(drawn) != design::day(time));
-        let has_aged = drawn.is_some_and(|drawn| {
-            let aged = |at: u64| design::ago(drawn, at) != design::ago(time, at);
-            let mut asked = self.waits().into_iter().flat_map(|waiting| &waiting.asked);
-            asked.any(|asked| asked.at.is_some_and(aged))
-        });
-        let reads_as_drawn = !is_another_day && !has_aged;
-        if reads_as_drawn {
+        cx.time_is(time);
+        let is_the_same_day = |sorted: u64| design::day(sorted) == design::day(time);
+        if self.today.is_some_and(is_the_same_day) {
             return;
         }
-        self.now = Some(time);
-        if is_another_day {
-            self.sort();
-        }
+        self.today = Some(time);
+        self.sort();
         cx.notify();
     }
 
     fn sort(&mut self) {
         let given = self.answers.rows();
-        let day = |given: &Given| given.at.map(|at| day_of(at, self.now));
+        let day = |given: &Given| given.at.map(|at| day_of(at, self.today));
         self.groups = alike::answers(&self.names, given, day);
         let mut lines = Vec::new();
         let mut shown = None;
@@ -443,14 +435,12 @@ fn waiting_list(
     let stand = &view.waiting_stand;
     let (rows, made) = design::rows(name, words::WAITING, stand, held.collect(), moved);
     let (ladder, theme) = (*ladder, *theme);
-    let paint = cx.processor(move |view: &mut Requests, at: usize, _, _| {
+    let paint = cx.processor(move |view: &mut Requests, at: usize, _, cx| {
         let lists = view.lists.as_ref().map(Entity::get);
         let row = lists.as_ref().and_then(|lists| {
             let waiting = lists.waits()?;
             let row = (at, waiting.groups.get(at)?);
-            Some(waiting_row(
-                view, waiting, lists.now, row, &made, &ladder, &theme,
-            ))
+            Some(waiting_row(view, waiting, row, &made, cx, &ladder, &theme))
         });
         row.map_or_else(|| div().into_any_element(), IntoElement::into_any_element)
     });
@@ -474,9 +464,9 @@ fn numbers_of(waiting: &Waiting, group: &Group) -> Vec<u64> {
 fn waiting_row(
     view: &Requests,
     waiting: &Waiting,
-    now: Option<u64>,
     (at, group): (usize, &Group),
     made: &Rows,
+    app: &App,
     ladder: &Ladder,
     theme: &Theme,
 ) -> Stateful<Div> {
@@ -492,13 +482,12 @@ fn waiting_row(
         let tick = design::tick_box(id, label, on, enabled, ladder, theme, made.click(at, 0));
         made.made(at, 0, tick, Role::CheckBox).flex_none()
     });
-    let since = now.zip(first.at);
-    let age = since.map(|(now, at)| {
+    let age = first.at.map(|at| {
         div()
             .flex_none()
             .text_type(ladder.caption)
             .text_color(theme.muted)
-            .child(design::ago(now, at))
+            .child(design::aged("ago", at, design::ago))
     });
     let said = headline(&group.why).to_owned();
     let why = design::wraps(div().flex().items_start().gap(space::SM), ladder)
@@ -512,13 +501,15 @@ fn waiting_row(
     let does = does(names, waiting, group);
     let from = first.from.as_deref();
     let from = from.and_then(|link| view.origins.label(link));
+    let since = first.at;
+    let since = since.and_then(|at| app.timed(move |now| design::ago_in_words(now, at)));
     let spoken = design::heard(
         std::iter::once(said.clone())
             .chain(does.iter().map(Does::heard))
             .chain(stopped.iter().map(|(_, why)| why.clone()))
             .chain([words::asked_by(&wearer.name)])
             .chain(from.map(str::to_owned))
-            .chain(since.map(|(now, at)| design::ago_in_words(now, at))),
+            .chain(since),
     );
     let stopped = stopped.map(|(n, why)| {
         let id = format!("approval-waiting-refused-{n}");
@@ -786,7 +777,7 @@ fn answered_row(
     let mut members = group.members.iter().map(|at| given[*at].asked.n);
     let opened = view.screen == to || members.any(|n| open == Some(n));
     let wearer = view.accounts.faces().of(first.asked.asker);
-    let day = first.at.map(|at| day_of(at, lists.now));
+    let day = first.at.map(|at| day_of(at, lists.today));
     let said = headline(&group.why).to_owned();
     let spoken = design::heard(
         [said.clone(), word, does.clone()]

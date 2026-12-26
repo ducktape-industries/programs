@@ -383,7 +383,7 @@ pub fn composer(
     let hint = hint.to_owned();
     let id = ElementId::Name(format!("{}/box", target.key()).into());
     cx.part(id, move |chat, _, cx| {
-        composed(chat, target, &hint, editable, cx)
+        composed(chat, target.clone(), &hint, editable, cx)
     })
 }
 

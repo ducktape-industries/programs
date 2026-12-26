@@ -852,7 +852,11 @@ mod tests {
 
     fn unreached(answers: crate::asks::Answers) -> (TestAppContext, Entity<History>) {
         let view = crate::wire::try_encode(&History::default()).unwrap();
-        let state = crate::snapshot::with_answers(view, answers).unwrap();
+        let remembered = crate::snapshot::Remembered {
+            answers,
+            time: None,
+        };
+        let state = crate::snapshot::remembering(view, &remembered).unwrap();
         let mut cx = TestAppContext::new();
         cx.host().never::<Query<Numbers>>();
         let view = cx.restore::<History>(&state).unwrap();

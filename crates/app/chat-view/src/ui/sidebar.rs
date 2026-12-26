@@ -408,7 +408,7 @@ fn list_row(
             let id = format!("chat-sidebar-dm-{}", with.key);
             let deps = (info.clone(), with.clone(), at, kept, shown(chat, &info));
             cx.memo(id, deps, move |chat, _, cx| {
-                dm_button(chat, &info, with, at, cx, &look)
+                dm_button(chat, &info, with.clone(), at, cx, &look)
             })
         }
     }

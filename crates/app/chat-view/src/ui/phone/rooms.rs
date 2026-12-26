@@ -237,7 +237,7 @@ fn list_row(
             let id = format!("chat-rooms-dm-{}", with.key);
             let deps = (info.clone(), with.clone(), shown(&info));
             cx.memo(id, deps, move |chat, _, cx| {
-                dm_row(chat, &info, with, cx, &theme, &ladder)
+                dm_row(chat, &info, with.clone(), cx, &theme, &ladder)
             })
         }
     }

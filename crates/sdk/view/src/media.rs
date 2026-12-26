@@ -667,10 +667,8 @@ impl Element for Microphone {
     }
 
     fn lower(self: Box<Self>, lowering: &mut Lowering<'_>) -> wire::Node {
-        let (revision, commands) = self
-            .handle
-            .map(|handle| handle.0.borrow_mut().take())
-            .unwrap_or_default();
+        let handle = self.handle.as_ref().map(|handle| &*handle.0);
+        let (revision, commands) = Revised::told(handle, lowering);
         wire::Node::Microphone {
             id: wire_id(self.id),
             style: lowering.style(&self.style),

@@ -20,8 +20,6 @@ pub(crate) struct Reports {
     #[serde(skip)]
     about: About,
     #[serde(skip)]
-    now: Option<u64>,
-    #[serde(skip)]
     pub(crate) sending: bool,
     #[serde(skip)]
     pub(crate) deleting: bool,
@@ -91,15 +89,6 @@ impl Reports {
 
     pub(crate) fn standing(&self) -> Option<Standing> {
         *self.about.account.ready()?
-    }
-
-    pub(crate) fn ago(&self, time: u64) -> String {
-        let now = self.now.unwrap_or(time);
-        format!("{} ago", design::ago(now, time))
-    }
-
-    pub(crate) fn ago_in_words(&self, time: u64) -> String {
-        design::ago_in_words(self.now.unwrap_or(time), time)
     }
 
     fn pick(&mut self, picked: Option<u64>) {
@@ -242,21 +231,6 @@ impl Conversation {
             pages.reread(cx);
         }
         cx.notify();
-    }
-
-    pub(crate) fn reports_ticked(&mut self, time: u64, cx: &mut Context<Self>) {
-        let Some(pages) = &self.reports.pages else {
-            return;
-        };
-        let told = |row: &ReportRow| [Some(row.time), row.settled.as_ref().map(|by| by.time)];
-        let moved = self.reports.now.is_none_or(|now| {
-            let mut times = pages.rows().iter().flat_map(told).flatten();
-            times.any(|then| design::ago(now, then) != design::ago(time, then))
-        });
-        if moved {
-            self.reports.now = Some(time);
-            cx.notify();
-        }
     }
 
     // Lets go of what is on top: a dialog, then the report over the list.

@@ -8,8 +8,7 @@ use view::prelude::*;
 
 use crate::LEAST_LIST;
 use crate::chain::{self, TxRow};
-use crate::days::{DAY, Days};
-use crate::decode::ago;
+use crate::days::Days;
 use crate::queries;
 use crate::tx::described;
 
@@ -139,13 +138,6 @@ impl OpenAccount {
     pub(crate) fn last_signed(&self, key: &[u8]) -> Option<u64> {
         let frame = self.acted.rows().iter().find(|frame| frame.signer == key);
         frame.map(|frame| frame.time)
-    }
-
-    pub(crate) fn reads_otherwise(&self, was: u64, now: u64) -> bool {
-        let day = |time: u64| design::local(time) / DAY;
-        let is_aged = |frame: &Frame| ago(was, frame.time) != ago(now, frame.time);
-        self.acted.rows().iter().any(is_aged)
-            || (self.days.drawn().is_some() && day(was) != day(now))
     }
 
     pub(crate) fn newest(&self) -> impl Iterator<Item = &Frame> {

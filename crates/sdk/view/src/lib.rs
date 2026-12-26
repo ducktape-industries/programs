@@ -73,6 +73,7 @@ pub use spotlight::{PlacedRow, spotlight_row};
 pub use view_element::{AnyView, ViewElement};
 mod measured;
 mod memo;
+mod scopes;
 pub use measured::{Fitted, fitted};
 pub use memo::{Memo, memo};
 pub use web::{Artifact, PageSocket, SocketEvent, Web, WebHandle, WebState, artifact, web};

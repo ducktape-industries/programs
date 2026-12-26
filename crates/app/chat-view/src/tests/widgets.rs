@@ -573,7 +573,7 @@ fn templates_fill_paths_names_and_the_reader() {
         me: Some(21),
         names: Some(&names),
         count: None,
-        now: None,
+        ages: &widget::Ages::new(),
         room: None,
     };
     let filled = widget::fill(
@@ -838,7 +838,7 @@ fn board(touch: bool, slots: &[&str]) -> (TestAppContext, Entity<Chat>) {
             panic!("the board reads: {:?}", live.shown);
         };
         *rows = jobs();
-        chat.block_time = Some(NOW);
+        cx.time_is(NOW);
         cx.notify();
     });
     cx.run_until_parked();
@@ -915,38 +915,57 @@ fn a_file_names_only_the_themes_tones() {
 }
 
 #[test]
-fn ago_counts_from_the_chains_newest_block() {
-    let row = json!({ "at": NOW - 5 * 60_000 });
+fn ago_is_worded_once_the_chains_time_is_known() {
+    let then = NOW - 5 * 60_000;
+    let row = json!({ "at": then });
+    let ages = widget::Ages::from([(then, "5m".to_owned())]);
     let scope = Scope {
         me: None,
         names: None,
         count: None,
-        now: Some(NOW),
+        ages: &ages,
         room: None,
     };
     assert_eq!(widget::fill("{at|ago} ago", &row, &scope), "5m ago");
-    let before = Scope { now: None, ..scope };
+    let before = Scope {
+        ages: &widget::Ages::new(),
+        ..scope
+    };
     assert_eq!(widget::fill("{at|ago}", &row, &before), "");
 }
 
 #[test]
-fn a_turning_minute_redraws_only_an_ago_it_moves() {
+fn a_widget_tells_ago_of_the_rows_it_draws_alone() {
+    let told = |view: &widget::Shape, jobs: &[Value]| {
+        let drawn = view.rows(jobs);
+        (view.times(&Value::Null, &drawn).len(), drawn.len())
+    };
     let shape = widget::parse(BOARDED).unwrap().view;
-    let later = NOW + 60_000;
-    assert!(shape.ages(&Value::Null, &jobs(), NOW, later));
-    let old: Vec<Value> = jobs().into_iter().filter(|job| job["id"] == 84).collect();
-    assert!(!shape.ages(&Value::Null, &old, NOW, later));
-    let done: Vec<Value> = jobs()
-        .into_iter()
-        .map(|mut job| {
-            job["status"] = "done".into();
-            job
-        })
-        .collect();
-    assert!(!shape.ages(&Value::Null, &done, NOW, later));
+    let (times, drawn) = told(&shape, &jobs());
+    assert!(drawn > 0 && drawn < jobs().len(), "{drawn}");
+    assert_eq!(times, drawn);
     let plain = BOARDED.replace("{updated.time|ago}", "{updated.time}");
     let plain = widget::parse(&plain).unwrap().view;
-    assert!(!plain.ages(&Value::Null, &jobs(), NOW, later));
+    assert_eq!(told(&plain, &jobs()), (0, drawn));
+}
+
+#[test]
+fn an_ago_moves_with_the_chains_time() {
+    let (mut cx, view) = board(false, &["widget.pinned"]);
+    let ago = |cx: &view::testing::TestAppContext| {
+        let row = cx.interactivity("chat-widget-pinned-1-0");
+        let said = row
+            .aria
+            .label
+            .as_ref()
+            .expect("a row says what it is")
+            .to_string();
+        said.split(", ").nth(3).map(str::to_owned)
+    };
+    assert_eq!(ago(&cx).as_deref(), Some("0s"));
+    cx.update(&view, |_, _, cx| cx.time_is(NOW + 60_000));
+    cx.run_until_parked();
+    assert_eq!(ago(&cx).as_deref(), Some("1m"));
 }
 
 // `CHAT_SCREEN_EXPORT=1` writes the board widget's frames for the app's
@@ -1075,7 +1094,7 @@ fn room_fills_queries_and_templates() {
         me: None,
         names: None,
         count: None,
-        now: None,
+        ages: &widget::Ages::new(),
         room: Some("j-088"),
     };
     assert_eq!(widget::fill("#{room}", &json!({}), &scope), "#j-088");

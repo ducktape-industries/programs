@@ -79,3 +79,31 @@ fn a_change_an_account_scheduled_counts_down_while_programs_is_open() {
         cx.texts()
     );
 }
+
+#[test]
+fn a_block_moves_each_devices_age_in_its_own_row() {
+    let mut cx = TestAppContext::new();
+    node(&mut cx, Rc::new(RefCell::new(12)));
+    let signed_from_both = || {
+        let mut blocks = chain(12);
+        let op = renamed("design", "from the phone");
+        blocks[5].txs.push(tx(0xd4, ADAS_PHONE, "chat", op));
+        blocks
+    };
+    index(&cx, signed_from_both);
+    serve(&cx, signed_from_both);
+    accounts(&cx, vec![ada_with_a_phone(), scout(), forge(), gone()]);
+    cx.open::<Explorer>();
+    cx.run_until_parked();
+    cx.simulate_input("explorer-search", "ada");
+    cx.simulate_submit("explorer-search");
+    cx.run_until_parked();
+    let ages = |cx: &TestAppContext| {
+        let mut texts = cx.texts();
+        texts.retain(|text| text.starts_with("last used"));
+        texts
+    };
+    assert_eq!(ages(&cx), ["last used 1s ago", "last used 7s ago"]);
+    draws(&mut cx, 13, T0 + 13_000);
+    assert_eq!(ages(&cx), ["last used 2s ago", "last used 8s ago"]);
+}

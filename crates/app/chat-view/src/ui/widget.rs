@@ -9,15 +9,24 @@ use view::prelude::*;
 use view::{Div, FontWeight, Rems, Stateful};
 
 use crate::ui::side::Beside;
-use crate::widget::{Kind, Scope, Shape, Shown, Slot, Text, fill, holds};
+use crate::widget::{Ages, Kind, Scope, Shape, Shown, Slot, Text, fill, holds};
 use crate::{Chat, words};
 
-fn scope(chat: &Chat, count: Option<usize>) -> Scope<'_> {
+fn ages(shape: &Shape, reply: &Value, rows: &[&Value], app: &App) -> Ages {
+    let times = shape.times(reply, rows);
+    let told = app.timed(move |now| -> Ages {
+        let told = |then: &u64| (*then, design::ago(now, *then));
+        times.iter().map(told).collect()
+    });
+    told.unwrap_or_default()
+}
+
+fn scope<'a>(chat: &'a Chat, count: Option<usize>, ages: &'a Ages) -> Scope<'a> {
     Scope {
         me: chat.my_account(),
         names: Some(chat.names()),
         count,
-        now: chat.block_time,
+        ages,
         room: chat.room.as_ref().map(|room| room.id.as_str()),
     }
 }
@@ -28,31 +37,50 @@ fn key(slot: Slot, part: impl std::fmt::Display) -> String {
     format!("chat-widget-{}-{part}", slot.name())
 }
 
-pub(crate) fn line(chat: &Chat, theme: &Theme, ladder: &Ladder) -> Option<AnyElement> {
+pub(crate) fn line(
+    chat: &Chat,
+    cx: &mut Context<Chat>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Option<AnyElement> {
     let shown = chat.widget(Slot::Header)?;
-    let said = match shown {
-        Shown::Loading => words::WIDGET_LOADING.to_owned(),
-        Shown::Failed { why, .. } => why.clone(),
-        Shown::Ready {
-            widget,
-            reply,
-            rows,
-            text,
-        } => match (&widget.view.kind, text) {
-            (Kind::Text, Some(text)) => first_line(text),
-            _ => summary(chat, &widget.view, reply, rows),
-        },
-    };
-    let line = div()
+    let (theme, ladder) = (*theme, *ladder);
+    Some(match shown {
+        Shown::Loading => {
+            design::spinner_after(drawn_line(chat, cx, &theme, &ladder), &theme).into_any_element()
+        }
+        Shown::Failed { .. } | Shown::Ready { .. } => {
+            let drawn = move |chat: &mut Chat, _: &mut Window, cx: &mut Context<Chat>| {
+                drawn_line(chat, cx, &theme, &ladder)
+            };
+            cx.part(key(Slot::Header, "line"), drawn).into_any_element()
+        }
+    })
+}
+
+fn drawn_line(chat: &Chat, app: &App, theme: &Theme, ladder: &Ladder) -> Stateful<Div> {
+    let said = chat.widget(Slot::Header).map(|shown| {
+        let said = match shown {
+            Shown::Loading => words::WIDGET_LOADING.to_owned(),
+            Shown::Failed { why, .. } => why.clone(),
+            Shown::Ready {
+                widget,
+                reply,
+                rows,
+                text,
+            } => match (&widget.view.kind, text) {
+                (Kind::Text, Some(text)) => first_line(text),
+                _ => summary(chat, &widget.view, reply, rows, app),
+            },
+        };
+        format!("{}: {said}", shown.title())
+    });
+    div()
         .id(key(Slot::Header, "line"))
         .text_type(ladder.secondary)
         .text_color(theme.muted)
         .map(|words| design::one_line(words, ladder))
-        .child(format!("{}: {said}", shown.title()));
-    Some(match shown {
-        Shown::Loading => design::spinner_after(line, theme).into_any_element(),
-        _ => line.into_any_element(),
-    })
+        .children(said)
 }
 
 // A text widget's header line: the words of the file's first paragraph or
@@ -76,10 +104,11 @@ fn first_line(text: &Text) -> String {
     said.unwrap_or_else(|| words::WIDGET_EMPTY.to_owned())
 }
 
-fn summary(chat: &Chat, shape: &Shape, reply: &Value, rows: &[Value]) -> String {
+fn summary(chat: &Chat, shape: &Shape, reply: &Value, rows: &[Value], app: &App) -> String {
     let rows = shape.rows(rows);
+    let ages = ages(shape, reply, &rows, app);
     let said = match shape.kind {
-        Kind::Stat => figure(chat, shape, reply, rows.len()),
+        Kind::Stat => figure(shape, reply, &scope(chat, Some(rows.len()), &ages)),
         Kind::Columns => shape
             .columns(&rows)
             .iter()
@@ -98,7 +127,8 @@ fn summary(chat: &Chat, shape: &Shape, reply: &Value, rows: &[Value]) -> String 
             .join(" · "),
         Kind::Text => String::new(),
         Kind::List | Kind::Checklist => {
-            let (item, scope) = (shape.item.as_deref().unwrap_or_default(), scope(chat, None));
+            let item = shape.item.as_deref().unwrap_or_default();
+            let scope = scope(chat, None, &ages);
             let items: Vec<String> = rows.iter().map(|row| fill(item, row, &scope)).collect();
             items.join(" · ")
         }
@@ -109,11 +139,10 @@ fn summary(chat: &Chat, shape: &Shape, reply: &Value, rows: &[Value]) -> String 
     }
 }
 
-fn figure(chat: &Chat, shape: &Shape, reply: &Value, count: usize) -> String {
-    let scope = scope(chat, Some(count));
-    let value = fill(shape.value.as_deref().unwrap_or_default(), reply, &scope);
+fn figure(shape: &Shape, reply: &Value, scope: &Scope) -> String {
+    let value = fill(shape.value.as_deref().unwrap_or_default(), reply, scope);
     match &shape.label {
-        Some(label) => format!("{value} {}", fill(label, reply, &scope)),
+        Some(label) => format!("{value} {}", fill(label, reply, scope)),
         None => value,
     }
 }
@@ -154,7 +183,7 @@ pub(crate) fn pinned(
         let body = div()
             .id(key(Slot::Pinned, "body"))
             .overflow_y_scroll()
-            .child(body(chat, Slot::Pinned, cx, theme, ladder));
+            .child(body(Slot::Pinned, cx, theme, ladder));
         fitted(body, |size, style| style.max_h(size.height * 0.4))
     });
     Some(
@@ -240,7 +269,7 @@ pub(crate) fn side(
                 .overflow_y_scroll()
                 .px(design::space::BLOCK)
                 .py(design::space::MD)
-                .child(body(chat, Slot::Side, cx, theme, ladder)),
+                .child(body(Slot::Side, cx, theme, ladder)),
         )
 }
 
@@ -267,12 +296,22 @@ pub(crate) fn section(
                     .aria_level(2)
                     .child(shown.title().to_owned()),
             )
-            .child(body(chat, Slot::Side, cx, theme, ladder))
+            .child(body(Slot::Side, cx, theme, ladder))
             .into_any_element(),
     )
 }
 
-pub(crate) fn body(
+fn body(slot: Slot, cx: &mut Context<Chat>, theme: &Theme, ladder: &Ladder) -> Memo {
+    let (theme, ladder) = (*theme, *ladder);
+    let id = key(slot, "drawn");
+    cx.part(id.clone(), move |chat, _, cx| {
+        div()
+            .id(id.clone())
+            .child(drawn(chat, slot, cx, &theme, &ladder))
+    })
+}
+
+fn drawn(
     chat: &Chat,
     slot: Slot,
     cx: &mut Context<Chat>,
@@ -324,6 +363,7 @@ pub(crate) fn body(
         slot,
         path: chat.widget_path(slot).unwrap_or_default(),
         shape,
+        ages: &ages(shape, reply, &rows, cx),
         theme,
         ladder,
     };
@@ -374,14 +414,19 @@ struct Draw<'a> {
     // the file the widget is read from: what the reader's folds are kept by
     path: &'a str,
     shape: &'a Shape,
+    ages: &'a Ages,
     theme: &'a Theme,
     ladder: &'a Ladder,
 }
 
 impl Draw<'_> {
+    fn scope(&self, count: Option<usize>) -> Scope<'_> {
+        scope(self.chat, count, self.ages)
+    }
+
     fn item(&self, row: &Value) -> String {
         let item = self.shape.item.as_deref().unwrap_or_default();
-        fill(item, row, &scope(self.chat, None))
+        fill(item, row, &self.scope(None))
     }
 
     fn entry(
@@ -398,7 +443,7 @@ impl Draw<'_> {
             .px(design::space::XXS)
             .py(design::space::XXS)
             .child(said);
-        let Some(target) = self.shape.target(row, &scope(self.chat, None)) else {
+        let Some(target) = self.shape.target(row, &self.scope(None)) else {
             return entry.into_any_element();
         };
         let address = self.chat.widget_address(&target);
@@ -486,7 +531,7 @@ impl Draw<'_> {
     }
 
     fn table(&self, title: &str, rows: &[&Value], cx: &mut Context<Chat>) -> AnyElement {
-        let scope = scope(self.chat, None);
+        let scope = self.scope(None);
         let columns = &self.shape.columns;
         let cell = |id: String, role: Role, child: AnyElement| {
             div()
@@ -547,7 +592,7 @@ impl Draw<'_> {
     }
 
     fn stat(&self, reply: &Value, count: usize) -> AnyElement {
-        let scope = scope(self.chat, Some(count));
+        let scope = self.scope(Some(count));
         let value = fill(
             self.shape.value.as_deref().unwrap_or_default(),
             reply,

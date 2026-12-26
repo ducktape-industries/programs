@@ -1,30 +1,35 @@
 use crate::element::{AnyElement, Element, IntoElement, Lowering, RenderOnce};
 use crate::wire;
+use std::any::Any;
+use std::rc::Rc;
 
-type ViewRenderer = Box<dyn FnOnce(&mut crate::Window, &mut crate::App) -> AnyElement>;
+type ViewRenderer = Box<dyn Fn(&mut crate::Window, &mut crate::App) -> AnyElement>;
 
 /// Any entity that renders, type-erased, as native GPUI's `AnyView`: a
 /// child entity in its parent's tree, or a tooltip's content. In a tree it
-/// is kept as it was last lowered until it, an entity drawn inside it or one
-/// its render read notifies; its root has an id. A debug build lowers each
-/// reuse again and fails where the two differ.
+/// is kept as it was last lowered until it or an entity its render read
+/// notifies, and is drawn again then with nothing around it; its root has an
+/// id. A debug build lowers each one a frame kept again and fails where the
+/// two differ.
 pub struct AnyView {
     render: ViewRenderer,
     entity: u64,
-    of: &'static str,
+    held: Rc<dyn Any>,
 }
 
 impl<V: crate::Render> From<crate::Entity<V>> for AnyView {
     fn from(entity: crate::Entity<V>) -> Self {
-        let id = entity.id;
+        let (id, held, drawn) = (entity.id, entity.held.clone(), entity.downgrade());
         Self {
             render: Box::new(move |window, app| {
+                let entity = drawn.upgrade().expect("an entity drawn while it is held");
+                app.inner.reads(id, std::any::type_name::<V>());
                 entity.update_in_window(app, window, |view, window, cx| {
                     view.render(window, cx).into_any_element()
                 })
             }),
             entity: id,
-            of: std::any::type_name::<V>(),
+            held,
         }
     }
 }
@@ -38,16 +43,22 @@ impl<V: crate::Render> IntoElement for crate::Entity<V> {
 }
 
 impl RenderOnce for AnyView {
-    fn render(self, _: &mut crate::Window, cx: &mut crate::App) -> impl IntoElement {
-        let Self { render, entity, of } = self;
-        let version = cx.inner.memos.borrow().version(entity);
-        cx.inner.measured.draws(entity, of, version);
+    fn render(self, _: &mut crate::Window, _: &mut crate::App) -> impl IntoElement {
+        let Self {
+            render,
+            entity,
+            held,
+        } = self;
         let kept = crate::memo::Memo {
             id: crate::memo::MemoId::Entity(entity),
-            deps: Box::new(version),
-            same: crate::memo::same::<u64>,
-            by_deps: Vec::new(),
-            build: render,
+            recipe: crate::scopes::Recipe {
+                deps: Box::new(()),
+                same: crate::memo::same::<()>,
+                by_deps: Vec::new(),
+                draws: Some(Rc::downgrade(&held)),
+                build: render,
+            },
+            drawn: Some(held),
         };
         Entered {
             entity,

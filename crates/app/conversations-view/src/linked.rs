@@ -18,14 +18,7 @@ pub(crate) struct Linked {
     asked: Vec<String>,
     turns: Turns,
     waits: Waits,
-    clock: Option<Entity<Clock>>,
     moves: design::Moves<String, Drawn>,
-}
-
-/// The block time the lines of linked things say how long ago at.
-#[derive(Default)]
-pub(crate) struct Clock {
-    now: Option<u64>,
 }
 
 /// A link's line as its card drew it, the same to its moves while the thing stands the same way.
@@ -41,18 +34,6 @@ impl PartialEq for Drawn {
 impl Linked {
     pub(crate) fn asked(&self) -> &[String] {
         &self.asked
-    }
-
-    fn now(&self) -> Option<u64> {
-        self.clock.as_ref()?.get().now
-    }
-
-    fn passed(&self, time: u64, cx: &mut Context<Conversation>) {
-        let Some(clock) = &self.clock else { return };
-        clock.update(cx, |clock, cx| {
-            clock.now = Some(time);
-            cx.notify();
-        });
     }
 }
 
@@ -118,14 +99,6 @@ pub(crate) struct Unfinished {
 }
 
 impl Conversation {
-    pub(crate) fn hold_clock(&mut self, cx: &mut Context<Self>) {
-        self.linked.clock = Some(cx.new(|_| Clock::default()));
-    }
-
-    pub(crate) fn clock_held(&self) -> &Entity<Clock> {
-        (self.linked.clock.as_ref()).expect("held since the view attached")
-    }
-
     pub(crate) fn settle_linked(&mut self, embedded: BTreeSet<String>, cx: &mut Context<Self>) {
         let roots: Vec<u64> = (self.room.iter())
             .flat_map(|room| room.threads.roots())
@@ -293,7 +266,7 @@ impl Conversation {
 
     fn line(&self, stood: &Stood) -> Line {
         let face = |agent| self.faces().of(agent);
-        self.naming(|names| Line::of(stood, names, face, self.linked.now()))
+        self.naming(|names| Line::of(stood, names, face, Some(stood.since)))
     }
 
     pub(crate) fn hold_said(&self, hold: &Hold) -> String {
@@ -386,19 +359,7 @@ impl Conversation {
 
     pub(crate) fn waits_ticked(&mut self, height: u64, time: u64, cx: &mut Context<Self>) {
         if self.linked.waits.ticked(height, time) {
-            self.linked.passed(time, cx);
             cx.notify();
-        }
-    }
-
-    pub(crate) fn linked_ticked(&mut self, time: u64, cx: &mut Context<Self>) {
-        let drawn = self.linked.now();
-        let reads_otherwise = drawn.is_none_or(|drawn| {
-            let mut stood = (self.linked.asked.iter()).filter_map(|link| self.stood(link));
-            stood.any(|stood| design::ago(drawn, stood.since) != design::ago(time, stood.since))
-        });
-        if reads_otherwise {
-            self.linked.passed(time, cx);
         }
     }
 }

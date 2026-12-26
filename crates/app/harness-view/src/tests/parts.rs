@@ -77,7 +77,7 @@ fn an_agent_that_moves_draws_its_own_row_and_no_other() {
     let shown = cx.memos_lowered_for();
     assert_eq!(
         drawn,
-        BTreeSet::from(["agents-listed".to_owned(), row]),
+        BTreeSet::from(["agents-listed".to_owned(), row, "ago".to_owned()]),
         "{shown:?}"
     );
 }

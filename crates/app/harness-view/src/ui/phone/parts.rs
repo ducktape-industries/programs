@@ -98,7 +98,7 @@ pub(super) fn opens(
     id: impl Into<ElementId>,
     lead: impl IntoElement,
     words: Div,
-    tail: Option<String>,
+    tail: Option<impl IntoElement>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> Stateful<Div> {

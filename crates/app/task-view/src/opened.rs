@@ -9,12 +9,11 @@ use view::Paged;
 use view::labels::{Labels, Standings};
 use view::prelude::*;
 
-use crate::age::{self, Age};
 use crate::flow::{Flow, Landing};
 use crate::read::{links_page, people_page, read_brief, read_head, read_speakers};
 use crate::record::Record;
 use crate::sessions::{self, Sessions};
-use crate::{Head, PAGE, Said, Tasks, Word, words};
+use crate::{Head, PAGE, Said, Tasks};
 
 #[derive(Default)]
 pub(crate) struct OpenTask {
@@ -30,13 +29,6 @@ pub(crate) struct OpenTask {
     pub(crate) sessions: Sessions,
     pub(crate) record: Record,
     pub(crate) landing: Option<Landing>,
-    pub(crate) ages: Ages,
-}
-
-/// How long ago it ended.
-#[derive(Default)]
-pub(crate) struct Ages {
-    pub(crate) ended: Option<Entity<Age>>,
 }
 
 impl OpenTask {
@@ -163,18 +155,6 @@ impl Tasks {
         (self.open.standings).show(&chain, linked, PAGE, cx, |view: &mut Tasks| {
             &mut view.open.standings
         });
-    }
-
-    pub(crate) fn age_the_opened(&mut self, cx: &mut Context<Self>) {
-        let Some(task) = self.open.head().cloned() else {
-            self.open.ages = Ages::default();
-            return;
-        };
-        let is_over = matches!(task.status, Word::Done | Word::Cancelled);
-        let ended = task.finished.filter(|_| is_over);
-        let now = self.now.unwrap_or(task.updated);
-        let held = self.open.ages.ended.take();
-        self.open.ages.ended = ended.map(|since| age::told(held, since, now, words::long_ago, cx));
     }
 
     pub(crate) fn toggle_card(&mut self, link: &str, cx: &mut Context<Self>) {

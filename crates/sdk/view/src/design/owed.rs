@@ -35,16 +35,20 @@ impl<To: Clone + 'static> KeysOwed<To> {
         if self.0.is_none() {
             return root;
         }
-        let inside = cx.listener(move |view, _: &MouseDownEvent, _, _| owed(view).end());
-        let outside = cx.listener(move |view, _: &MouseDownEvent, _, _| owed(view).end());
-        let typed = cx.listener(move |view, key: &KeyDownEvent, _, _| {
+        let ends = move |view: &mut V, cx: &mut Context<V>| {
+            owed(view).end();
+            cx.notify();
+        };
+        let inside = cx.listener(move |view, _: &MouseDownEvent, _, cx| ends(view, cx));
+        let outside = cx.listener(move |view, _: &MouseDownEvent, _, cx| ends(view, cx));
+        let typed = cx.listener(move |view, key: &KeyDownEvent, _, cx| {
             if !key.is_held {
-                owed(view).end();
+                ends(view, cx);
             }
         });
-        let tabbed = cx.listener(move |view, key: &KeyUpEvent, _, _| {
+        let tabbed = cx.listener(move |view, key: &KeyUpEvent, _, cx| {
             if key.keystroke.key == "tab" {
-                owed(view).end();
+                ends(view, cx);
             }
         });
         root.capture_any_mouse_down(inside)

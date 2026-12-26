@@ -651,7 +651,7 @@ fn lines(
         let deps = (line.clone(), sizes, made.kept(at));
         row.child(cx.memo(id, deps, move |_, _, _| {
             let (heard, link) = (line.heard(), line.link.clone());
-            let line = line.drawn(lit, &sizes, &theme, &ladder);
+            let line = line.clone().drawn(lit, &sizes, &theme, &ladder);
             let line = made.option(at, line, false).aria_label(heard);
             line.when_some(link, |line, link| line.resource(link))
         }))
@@ -679,13 +679,13 @@ pub(super) fn of_agent(cx: &Context<Agents>, theme: &Theme, ladder: &Ladder) -> 
         let read = state.read();
         let stage = Stage::of(view, day, read, &sizes, cx);
         let stage = cx.memo("day-stage-drawn", (stage.clone(), sizes), move |_, _, _| {
-            stage.drawn(&sizes, &theme, &ladder)
+            stage.clone().drawn(&sizes, &theme, &ladder)
         });
         let (hours, hand) = (Hours::of(day, read, &sizes), state.hand.clone());
         let hours = cx.memo(
             "day-hours-drawn",
             (hours.clone(), sizes),
-            move |_, _, cx| hours.drawn(&hand, &sizes, cx, &theme, &ladder),
+            move |_, _, cx| hours.clone().drawn(&hand, &sizes, cx, &theme, &ladder),
         );
         let lines = day
             .is_of_many()

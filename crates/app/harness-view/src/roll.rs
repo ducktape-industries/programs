@@ -11,7 +11,6 @@ use working_view::Doing;
 use crate::lately;
 use crate::read::{self, Card, Index, Rooms, Roster, Seated, Working};
 use crate::slot::Slot;
-use crate::words::{last_moved, read_otherwise};
 
 /// Every agent, or the one a page is of once that is known.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -306,7 +305,7 @@ impl Roll {
         self.follow_turns_soon(cx);
         let card = self.card_of(agent);
         let moved = match (self.roster.ready_mut(), card) {
-            (Some(roster), Some(card)) => roster.takes(card, self.now),
+            (Some(roster), Some(card)) => roster.takes(card),
             _ => None,
         };
         match moved {
@@ -423,15 +422,7 @@ impl Roll {
     }
 
     pub(crate) fn ticked(&mut self, tip: u64, cx: &mut Context<Self>) {
-        let was = std::mem::replace(&mut self.now, tip);
+        self.now = tip;
         self.lately_due(cx);
-        if self.drawn != Whom::Every {
-            return;
-        }
-        let cards = self.roster.ready().into_iter().flat_map(Roster::cards);
-        let mut moved = cards.filter_map(last_moved);
-        if moved.any(|then| read_otherwise(was, tip, then)) {
-            cx.notify();
-        }
     }
 }

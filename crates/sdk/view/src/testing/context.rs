@@ -318,20 +318,20 @@ impl TestAppContext {
     // the order it reached them: a test pins that an input lowers only
     // the subtrees it changed.
     pub fn memos_lowered(&mut self) -> Vec<String> {
-        let memos = self.app_mut().inner.memos.borrow();
-        memos.anew.iter().map(|(id, _)| id.to_string()).collect()
+        let scopes = self.app_mut().inner.scopes.borrow();
+        scopes.anew.iter().map(|(id, _)| id.to_string()).collect()
     }
     // The same, each with why it was not kept: what a test that counts them says when it fails.
     pub fn memos_lowered_for(&mut self) -> Vec<String> {
-        let memos = self.app_mut().inner.memos.borrow();
-        let said = memos.anew.iter().map(|(id, why)| format!("{id}: {why}"));
+        let scopes = self.app_mut().inner.scopes.borrow();
+        let said = scopes.anew.iter().map(|(id, why)| format!("{id}: {why}"));
         said.collect()
     }
     // The memos the last frame the view rendered kept from the frame before, by id, in the
     // order it reached them: a memo kept inside a kept one stands in it, unnamed here.
     pub fn memos_kept(&mut self) -> Vec<String> {
-        let memos = self.app_mut().inner.memos.borrow();
-        memos.kept.iter().map(ToString::to_string).collect()
+        let scopes = self.app_mut().inner.scopes.borrow();
+        scopes.kept.iter().map(ToString::to_string).collect()
     }
     /// The ticks the last `simulate_*`, `run_until_parked` or `tick` ran,
     /// in order.
@@ -418,7 +418,7 @@ impl TestAppContext {
              does (README, \"When a view renders, and who decides\")"
         );
         let now = driver.spent();
-        self.dense = driver.app_mut().inner.dense.borrow().clone();
+        self.dense = driver.app_mut().inner.scopes.borrow().dense();
         let faint = driver.app_mut().global::<crate::Theme>().faint;
         self.ticks += 1;
         let host = driver.host();

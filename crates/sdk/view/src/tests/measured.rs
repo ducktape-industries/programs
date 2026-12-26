@@ -202,7 +202,7 @@ fn a_memo_stands_while_what_it_measured_stands() {
         "a kept memo's answer is its frame's"
     );
     assert_eq!(cx.memos_lowered(), ["class"]);
-    assert_eq!(cx.memos_kept(), ["rows"]);
+    assert_eq!(cx.memos_kept(), [""; 0], "no other is so much as reached");
     assert!(cx.has_text("wide"));
 }
 
@@ -239,17 +239,17 @@ impl Render for Split {
         if !docks {
             return div().child("the list alone");
         }
-        let line = design::divider(
-            "split",
-            "Resize the list",
-            |view: &Self, size| view.list().held(size),
-            &Theme::light(),
-            cx,
-            |view, width| view.wanted = width,
-        );
-        let folded = self.folded;
-        let held = memo("held", (folded, self.wanted.to_bits()), move |_, _| {
-            div().id("held").when(!folded, |held| held.child(line))
+        let read = (self.folded, self.wanted.to_bits());
+        let held = cx.memo("held", read, |view, _, cx| {
+            let line = design::divider(
+                "split",
+                "Resize the list",
+                |view: &Self, size| view.list().held(size),
+                &Theme::light(),
+                cx,
+                |view, width| view.wanted = width,
+            );
+            div().id("held").when(!view.folded, |held| held.child(line))
         });
         div()
             .child(self.list().pane(div().id("list")))

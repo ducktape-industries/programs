@@ -245,10 +245,10 @@ fn row(
     let (theme, ladder, made) = (*theme, *ladder, made.clone());
     let lit = made.is_lit(at);
     let shown = (listed.clone(), made.kept(at));
-    cx.memo(listed.row_id(), shown, move |_, _, _| {
+    cx.memo(listed.row_id(), shown, move |_, _, cx| {
         let row = agent_row(&listed, &theme, &ladder);
         let row = row.when(lit, |row| row.bg(theme.surface));
-        made.option(at, row, false).aria_label(heard(&listed))
+        made.option(at, row, false).aria_label(heard(&listed, cx))
     })
 }
 
@@ -277,7 +277,7 @@ fn agent_row(listed: &Listed, theme: &Theme, ladder: &Ladder) -> Stateful<Div> {
         listed.row_id(),
         listed_face(listed, ladder.avatar, theme),
         words,
-        listed.ago.clone(),
+        (listed.moved).map(|then| design::aged("ago", then, design::ago)),
         theme,
         ladder,
     )

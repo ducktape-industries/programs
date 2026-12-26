@@ -14,20 +14,22 @@ const LINE: Rems = design::rem(28.);
 const NAME_KEEPS: f32 = 0.5;
 
 /// What a press on one thing opens.
+#[derive(Clone, PartialEq)]
 enum Opens {
     Agent { agent: u64, conversation: u64 },
     Work(String),
 }
 
-/// One thing under way: who and what on the folded line, a title over a caption unfolded, which is
-/// heard with its age in words.
+/// One thing under way: who and what on the folded line, a title over a caption unfolded, which says
+/// how long ago it moved where that is known.
+#[derive(Clone, PartialEq)]
 struct Item {
     id: String,
     who: String,
     what: String,
     title: String,
     caption: String,
-    heard: String,
+    since: Option<u64>,
     moves: bool,
     opens: Opens,
 }
@@ -96,8 +98,8 @@ fn answer(shown: Shown) -> Item {
         who: shown.name.clone(),
         what: doing.clone(),
         title: shown.name,
-        caption: doing.clone(),
-        heard: doing,
+        caption: doing,
+        since: None,
         moves: shown.doing.under_way(),
         opens: Opens::Agent {
             agent: shown.agent,
@@ -115,14 +117,8 @@ fn work_item(chat: &Conversation, pane: Pane, at: usize, work: Unfinished) -> It
         id: format!("chat-under-way-{pane:?}-{at}"),
         what: title.clone(),
         title,
-        caption: match work.line.ago() {
-            Some(ago) => format!("{stands} · {ago}"),
-            None => stands.clone(),
-        },
-        heard: match work.line.ago() {
-            Some(ago) => format!("{stands}, {}", design::ago_spoken(ago)),
-            None => stands.clone(),
-        },
+        caption: stands.clone(),
+        since: work.line.since(),
         moves: agent.is_some(),
         who: agent.unwrap_or(stands),
         opens: Opens::Work(work.link),
@@ -257,8 +253,7 @@ fn unfolded(
     let rows: Vec<_> = (items.into_iter())
         .map(|item| {
             let link = item.opens.link(chat);
-            let row = row(item, edge, cx, theme, ladder);
-            row.when_some(link, |row, link| row.resource(link))
+            row(item, link, edge, cx, theme, ladder)
         })
         .collect();
     let more = (crate::working::more(chat)).then(|| the_rest(chat, pane, cx, (theme, ladder)));
@@ -288,19 +283,35 @@ fn the_rest(
 
 fn row(
     item: Item,
+    link: Option<String>,
+    edge: Rems,
+    cx: &mut Context<Conversation>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Memo {
+    let (theme, ladder) = (*theme, *ladder);
+    let deps = (item.clone(), link.clone(), edge, ladder);
+    cx.memo(item.id.clone(), deps, move |_, _, cx| {
+        let row = drawn_row(&item, edge, cx, &theme, &ladder);
+        row.when_some(link.clone(), |row, link| row.resource(link))
+    })
+}
+
+fn drawn_row(
+    item: &Item,
     edge: Rems,
     cx: &mut Context<Conversation>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> Stateful<Div> {
-    let caption = div()
-        .w_full()
-        .truncate()
-        .text_type(ladder.caption)
-        .text_color(theme.muted)
-        .child(item.caption.clone());
+    let moved = item.since;
+    let moved = moved.and_then(|since| cx.timed(move |now| design::ago_in_words(now, since)));
+    let heard = match moved {
+        Some(ago) => format!("Open {}, {}, {ago}", item.title, item.caption),
+        None => format!("Open {}, {}", item.title, item.caption),
+    };
     let row = div()
-        .id(item.id)
+        .id(item.id.clone())
         .w_full()
         .flex_none()
         .min_h(ladder.hit)
@@ -311,16 +322,37 @@ fn row(
         .flex_col()
         .justify_center()
         .role(Role::Button)
-        .aria_label(format!("Open {}, {}", item.title, item.heard))
+        .aria_label(heard)
         .focusable()
-        .on_click(item.opens.press(cx))
+        .on_click(item.opens.clone().press(cx))
         .child(
             div()
                 .w_full()
                 .truncate()
                 .text_type(ladder.small)
-                .child(item.title),
+                .child(item.title.clone()),
         )
-        .child(caption);
+        .child(caption(item, theme, ladder));
     design::pressed_row(row, ladder)
+}
+
+fn caption(item: &Item, theme: &Theme, ladder: &Ladder) -> Memo {
+    let id = format!("{}-caption", item.id);
+    let (stands, since) = (item.caption.clone(), item.since);
+    let (size, ink) = (ladder.caption, theme.muted);
+    let deps = (stands.clone(), since, size);
+    memo(id.clone(), deps, move |_, app| {
+        let ago = since.and_then(|since| app.timed(move |now| design::ago(now, since)));
+        let said = match ago {
+            Some(ago) => format!("{stands} · {ago}"),
+            None => stands.clone(),
+        };
+        div()
+            .id(id.clone())
+            .w_full()
+            .truncate()
+            .text_type(size)
+            .text_color(ink)
+            .child(said)
+    })
 }

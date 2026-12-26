@@ -4,7 +4,6 @@ use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};
 
 use harness_contract::Place;
-use view::design;
 
 use crate::tokens::HOUR;
 use crate::work::{About, Lead, Row, Shelf, Stands};
@@ -26,22 +25,23 @@ type Turn = Option<(u64, Option<String>)>;
 type At = (Reverse<u64>, About);
 
 impl Work {
-    pub(crate) fn row(&self, about: &About, now: u64) -> Row {
+    pub(crate) fn row(&self, about: &About) -> Row {
         Row {
             about: about.clone(),
             lead: self.lead.clone(),
             stands: self.stands.clone(),
-            ago: self.ago(now),
+            since: self.told_since(),
         }
     }
 
-    pub(crate) fn ago(&self, now: u64) -> Option<String> {
+    /// When what its row tells of came to stand so, where the row says how long ago that was.
+    fn told_since(&self) -> Option<u64> {
         let is_said = self.stands != Stands::Working;
         let since = match self.stands {
             Stands::Held(_) => self.since,
             _ => self.moved,
         };
-        is_said.then(|| design::ago(now, since))
+        is_said.then_some(since)
     }
 
     fn turn(&self, about: &About) -> Turn {

@@ -333,7 +333,7 @@ impl Editor {
             };
             cx.memo(name.clone(), look, move |v, _, cx| {
                 let t = *cx.global::<Theme>();
-                v.editor.run(layer, first, &t).id(name)
+                v.editor.run(layer, first, &t).id(name.clone())
             })
         });
         div()

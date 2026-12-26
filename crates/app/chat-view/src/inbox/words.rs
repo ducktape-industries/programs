@@ -15,7 +15,11 @@ pub(crate) const LINK_COPIED: &str = "Link copied";
 pub(crate) const DELETED: &str = "This message was deleted.";
 pub(crate) const AGENT: &str = "Agent";
 
-pub(crate) fn saved_ago(ago: &str) -> String {
+pub(crate) fn saved_ago(now: u64, then: u64) -> String {
+    saved(&view::design::ago(now, then))
+}
+
+fn saved(ago: &str) -> String {
     format!("Saved {ago}")
 }
 
@@ -29,7 +33,7 @@ pub(crate) fn saved_label(
     let said = (!said.is_empty()).then(|| said.to_owned());
     let file = file.map(|name| format!("File {name}"));
     let said = said.into_iter().chain(file).collect::<Vec<_>>().join(", ");
-    format!("{author} in {place}: {said}, {}", saved_ago(ago))
+    format!("{author} in {place}: {said}, {}", saved(ago))
 }
 
 pub(crate) fn open_in(place: &str) -> String {

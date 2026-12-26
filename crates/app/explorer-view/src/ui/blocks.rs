@@ -69,7 +69,6 @@ pub(super) fn block(
             ) => waiting("explorer-block-loading", words::READING_BLOCK, theme),
         };
     };
-    let now = view.now();
     let look = (&design::POINTER, theme);
     let count = block.txs;
     let empty =
@@ -100,7 +99,7 @@ pub(super) fn block(
                         .flex()
                         .gap(design::space::SM)
                         .child(date(block.time))
-                        .child(mono(words::age(now, block.time)).text_color(theme.muted)),
+                        .child(aged(block.time, words::age).text_color(theme.muted)),
                     theme,
                 ))
                 .children(proposer(view, &block, cx, theme))

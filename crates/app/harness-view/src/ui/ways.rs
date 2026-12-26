@@ -16,7 +16,7 @@ use crate::record::{How, State};
 use crate::spoken::Words;
 use crate::waits::held_by;
 use crate::walked::List;
-use crate::words::{conversation_label, first_line, lasted, when};
+use crate::words::{age, conversation_label, first_line, lasted, when};
 use crate::work::{self, Stands};
 use crate::{Agents, Screen};
 
@@ -30,25 +30,28 @@ enum To {
     Conversation(u64),
 }
 
-/// What a row says beside how it stands: its short age, which is heard in words, or its own words.
+/// What a row says beside how it stands: how long ago that was, or its own words.
 #[derive(Clone, PartialEq)]
 enum Aside {
-    Ago(String),
+    Ago(u64),
     Words(String),
 }
 
 impl Aside {
-    fn drawn(&self) -> String {
+    fn drawn(&self) -> AnyElement {
         match self {
-            Aside::Ago(short) => format!("{short} ago"),
-            Aside::Words(words) => words.clone(),
+            Aside::Ago(then) => design::aged("ago", *then, age).into_any_element(),
+            Aside::Words(words) => words.clone().into_any_element(),
         }
     }
 
-    fn heard(&self) -> String {
-        match self {
-            Aside::Ago(short) => design::ago_spoken(short),
-            Aside::Words(words) => words.clone(),
+    fn heard(&self, app: &App) -> String {
+        match *self {
+            Aside::Ago(then) => {
+                let ago = app.timed(move |now| design::ago_in_words(now, then));
+                ago.unwrap_or_default()
+            }
+            Aside::Words(ref words) => words.clone(),
         }
     }
 }
@@ -59,9 +62,9 @@ impl From<String> for Aside {
     }
 }
 
-impl From<Option<String>> for Aside {
-    fn from(ago: Option<String>) -> Aside {
-        ago.map_or_else(|| "".into(), Aside::Ago)
+impl From<Option<u64>> for Aside {
+    fn from(since: Option<u64>) -> Aside {
+        since.map_or_else(|| "".into(), Aside::Ago)
     }
 }
 
@@ -139,7 +142,7 @@ impl Way {
         let lead = &row.lead;
         let link = work.link(&row.about);
         let (title, _) = super::work::called(view, &row.about, lead);
-        let ago = Aside::from(row.ago.clone());
+        let ago = Aside::from(row.since);
         let (Told { said, ink, aside }, why) = match &row.stands {
             Stands::Working => {
                 let act = record.doing(lead.conversation).act();
@@ -237,7 +240,7 @@ impl Way {
         let standing = link.and_then(|link| record.standings.answer(link));
         let at = |time: u64| when(record.now, time, "yesterday");
         let stage = standing.map(|standing| (&standing.stage, standing.since));
-        let ago = Aside::from(session.ago.clone());
+        let ago = Aside::from(session.moved);
         let failing = session.failing.as_ref();
         let Told { said, ink, aside } = match (failing, stage) {
             _ if session.closed => told("Closed", Ink::Muted, ago),
@@ -282,8 +285,8 @@ impl Way {
         }
     }
 
-    fn heard(&self) -> String {
-        let aside = self.aside.heard();
+    fn heard(&self, app: &App) -> String {
+        let aside = self.aside.heard(app);
         let stands = match aside.is_empty() {
             true => self.said.clone(),
             false => format!("{}, {aside}", self.said),
@@ -302,9 +305,9 @@ impl Way {
         let (theme, ladder, made) = (*theme, *ladder, made.clone());
         let lit = made.is_lit(at);
         let shown = (self.clone(), made.kept(at));
-        cx.memo(self.id(), shown, move |_, _, _| {
+        cx.memo(self.id(), shown, move |_, _, cx| {
             let row = self.drawn(lit, &theme, &ladder);
-            let row = made.option(at, row, false).aria_label(self.heard());
+            let row = made.option(at, row, false).aria_label(self.heard(cx));
             row.when_some(self.link.clone(), |row, link| row.resource(link))
         })
     }

@@ -527,7 +527,7 @@ fn a_card_says_in_place_of_its_link_how_what_it_links_stands() {
 }
 
 #[test]
-fn a_block_that_moves_only_how_long_ago_draws_the_lines_that_say_it_and_no_composer() {
+fn a_block_that_moves_only_how_long_ago_draws_those_words_alone() {
     let works = Works::default();
     works
         .standings
@@ -549,13 +549,10 @@ fn a_block_that_moves_only_how_long_ago_draws_the_lines_that_say_it_and_no_compo
         });
     cx.run_until_parked();
     assert_eq!((ago(&cx, "1m"), ago(&cx, "2m")), (0, 2), "{:?}", cx.texts());
+    let drawn = cx.memos_lowered_for();
+    assert_eq!(drawn.len(), 2, "{drawn:?}");
+    assert!(drawn.iter().all(|age| age.starts_with("ago:")), "{drawn:?}");
     let composer = format!("draft-{}/box", Address::of(a_page()).place_key());
-    assert!(parts::draws(&mut cx, "chat-timeline"));
-    assert!(
-        !parts::draws(&mut cx, &composer),
-        "{:?}",
-        cx.memos_lowered_for()
-    );
 
     cx.update(&view, |_, _, cx| cx.notify());
     cx.run_until_parked();

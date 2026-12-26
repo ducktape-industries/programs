@@ -64,12 +64,8 @@ impl Chat {
             });
         })
         .detach();
-        cx.follow::<ChainHeads>((), |chat, head, cx| match head {
-            Ok(head) => {
-                let then = chat.block_time.replace(head.time);
-                chat.widgets_ticked(head.time, cx);
-                chat.inbox_ticked(then, head.time, cx);
-            }
+        cx.follow::<ChainHeads>((), |_, head, cx| match head {
+            Ok(head) => cx.time_is(head.time),
             Err(refusal) => cx.log_refused("the chain's heads", &refusal),
         })
         .detach();

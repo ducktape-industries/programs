@@ -168,7 +168,6 @@ impl App {
         if gone.is_empty() {
             return;
         }
-        self.inner.memos.borrow_mut().release(&gone);
         let mut hearers = self.inner.events.hearers.borrow_mut();
         let unheard: Vec<Hearer> = hearers
             .extract_if(.., |hearer| hearer.about.is_of(&gone))

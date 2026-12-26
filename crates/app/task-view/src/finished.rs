@@ -148,6 +148,7 @@ impl List {
         if self.finished.from != from {
             self.finished.from = from;
             self.read_the_day(cx);
+            cx.notify();
         }
     }
 

@@ -1107,6 +1107,13 @@ times it called it, and at no other time but its first frame, a host that
 lost its tree and a new size that moved what it measured. The view decides:
 nothing in the SDK notifies on its behalf for something only the view can judge.
 
+What a frame draws is what read the entity that notified, and nothing around or beside it. The view's
+`render` reads the view, so the view's own `cx.notify()` runs all of it but the parts and memos it
+keeps, and one from an entity the view holds runs the parts that read that entity: a letter that
+changes in a room of a thousand costs that letter if it is a part of its own (`## Child entities`). An
+entity nothing drawn read draws nothing. So whoever moves something a render reads notifies the entity
+that holds it, or the one that draws it: another entity's notify brings nothing else along.
+
 A draw reads the state and does nothing else. `render`, a list's rows and a tooltip's build may run
 at any time and any number of times, so what they show must already be in the state: it goes in where
 the input, the answer or the block that moved it is heard. A `cx.notify()` made in a draw is dropped,
@@ -1169,8 +1176,11 @@ with no test sending it one.
 - `ChainHeads` is the view's clock, one item a block. A head notifies only
   when something the view draws from the chain's time reads otherwise at it
   than at the time the view last drew (an age's words, a clock's label, a mark
-  that moves a pixel), so a view keeps the time it drew, compares, and keeps
-  it unseen while it draws nothing from it.
+  that moves a pixel). So the view says the time where it hears it, `cx.time_is(head.time)`, and its
+  draw asks it as it asks the size: `cx.timed(|now| design::ago(now, sent))` answers what the closure
+  makes of the time, and the memo or part that asked is drawn again once that is another answer, at no
+  other block. An age is an element of its own, `design::aged("sent", sent, design::ago)`, so the frame
+  is its words. A view keeps no time it drew, compares none, and walks no rows to find what aged.
 - `cx.follow_then::<D>(request, each, ended)` follows the same way and, once
   the stream ends (the host's last item, or none), runs `ended` with the
   refusal it ended on if its last item was one. A refused item alone is not
@@ -1395,8 +1405,9 @@ derives only borsh goes in the state as its bytes:
 (`src/borsh_bytes.rs`). The snapshot crosses a redeploy in a running app, and
 the app keeps the one of a pane that leaves on its own disk, as plain bytes, to open the pane
 where it was for as long as the app runs, and seals the one of each pane that stands open as the app
-goes, to open the next start with it. The answers that what the view shows was made of go with
-it, and answer its questions in the next instance, in every read begun before a node does ("What changed"). So nothing sealed or
+goes, to open the next start with it. The time the view last said goes with it, and its ages stand in
+the first picture. So do the answers that what it shows was made of, and they answer its questions in
+the next instance, in every read begun before a node does ("What changed"). So nothing sealed or
 private goes in it (a decrypted name, a sealed file's text, the words of a draft in a sealed place):
 keep it `#[serde(skip)]` and read it again, or keep it sealed in the store (files-sealed
 `keep_sealed`). No view is owed it at a launch: an app may keep none (an older one, a device with no
@@ -1490,14 +1501,19 @@ state and the reads that fill it, and each fact has the one owner; another part 
 the owner's `Entity`, reads it, and hears it move. One that implements `Render` is a child element
 (`.child(self.sidebar.clone())`) or a tooltip's content.
 
-- `cx.notify()` in a part draws that part again and nothing beside it. What is drawn is kept until
-  the part, a part drawn inside it, or an entity its render read (`entity.read(..)`) notifies, so a
-  part never goes stale over what another one holds. Data handed to a part is state too: hand it in
-  `part.update(cx, ..)`, where the part notifies if it differs, never from a render.
+- `cx.notify()` in a part draws that part again and nothing around or beside it: neither the view's
+  `render` nor that of a part it stands in runs, and the frame carries what differs in it. What is
+  drawn is kept until the part, or an entity its render read (`entity.read(..)`, `entity.get()`, or
+  `entity.update(cx, ..)` in a draw) notifies, so a part never goes stale over what another one holds.
+  Data handed to a part is state too: hand it in `part.update(cx, ..)`, where the part notifies if it
+  differs, never from a render.
+- A part gives its element an id of its own. One whose element is another part's, with nothing of its
+  own round it, is drawn with that one, since the two are one node.
 - State parted into entities needs no element of its own: `cx.part(id, |view, window, cx| ..)` draws
   a part of the screen from any of the view's methods and keeps it until the view, or an entity the
-  part read (`entity.read(..)`, `entity.get()`) or drew, notifies. A draft in an entity of its own
-  that only the composer's part reads costs the composer alone at each key.
+  part read, notifies. It is built again alone then, from the view as it stands, so the closure takes
+  what it draws from `view` and clones what it captured. A draft in an entity of its own that only the
+  composer's part reads costs the composer alone at each key.
 - `entity.update(cx, |sidebar, cx| ..)` runs on a part from a listener, another part or a task.
   `cx.emit(event)` tells what `cx.subscribe(&part, ..)`s, and `cx.observe(&part, ..)` hears that it
   notified, once per update however many times it did, for as long as the `Subscription` is kept.
@@ -1516,13 +1532,14 @@ the owner's `Entity`, reads it, and hears it move. One that implements `Render` 
 
 ## Keeping a subtree
 
-Every frame a view renders lowers its whole tree, and most of a frame's
+A `render` that runs lowers the whole tree it returns, and most of a frame's
 cost is that lowering. A subtree that reads little can be kept instead.
 `memo(id, deps, |window, cx| element)` (or `cx.memo(id, deps, |view,
 window, cx| ..)`, which builds on the entity) is lowered once and kept while
 `deps` compare equal to the ones it was kept with: a row's
 `memo(format!("row-{seq}"), (row.clone(), hovered), ..)`. `id` is unique
-among its siblings, the element it builds has an id (or is a list row), and
+under the nearest element around it with an id, as every id is, so each row that holds one has an
+id of its own; the element it builds has an id (or is a list row), and
 `deps` hold everything the build reads. A `Stamped<T>` tells whether a large
 value moved without comparing it: `.stamp()` is another number each time it was
 reached mutably, so it goes in `deps`, or beside what was derived from the
@@ -1530,7 +1547,8 @@ value, in place of the value. A field in `deps` goes as
 `field.detached()`: a `TextField` is a handle, so a clone is the same field
 and always equals itself, while a detached copy holds its whole state by
 value, revision included. An entity `build` reads needs no dep: the memo is
-lowered again once that entity notifies, as a child entity is. A row that shows
+lowered again once that entity notifies, alone, as a child entity is. So `build` runs as often as it
+is asked to (`Fn`), with the `deps` it was kept with. A row that shows
 one thing of the many an entity holds (one file of a room's) names it in `deps`
 and says `.by_deps_of(&files)`: that entity moving for another row leaves it, and
 any other it reads still lowers it. Everything else
@@ -1540,15 +1558,17 @@ offset, a resync, and a frame sent whole. What a build measures
 and keeps the rest; an answer measured outside and used in `build` is a dep. A
 memo holding a list is kept while the list shows the rows it was lowered with,
 and lowered again once it is scrolled past them or its state moves. Picture bytes and routes stay the host's and the kept
-subtree's. In a debug build every reuse is lowered again and held to what
-was kept, failing with the memo's id where they differ: a missing dep is a
+subtree's. In a debug build everything a frame kept, the view's own `render` and the parts around
+the one that moved with it, is lowered again and held to what
+was kept, failing with its id where they differ: a missing dep, or a change nobody notified, is a
 failing test, not a stale screen (`TestAppContext::memo_checks(false)` sees
 what a release build does, and a test that counts `TickReport::lowered`
 turns it off; `memos_lowered_for` names each subtree a frame lowered and why).
 What was typed in a `quiet` field is no such difference: the host holds those
 words already.
 A kept subtree is neither copied nor diffed: the frame holds its node's
-shell, and the last tree's node takes its place. `src/tests/memo.rs` is
+shell, and the last tree's node takes its place. `src/scopes.rs` says how long
+each one stands and what a frame lowers; `src/tests/memo.rs`, `parts.rs` and `scopes.rs` are
 the whole of it.
 
 ### Rows that stand

@@ -131,11 +131,11 @@ impl Roster {
 
     /// Holds `card` in the place of the one it lists of that agent, and says whether that agent is
     /// drawn otherwise by it: `None` where it lists none.
-    pub fn takes(&mut self, card: Rc<Card>, now: u64) -> Option<bool> {
+    pub fn takes(&mut self, card: Rc<Card>) -> Option<bool> {
         let agent = card.setup.agent;
         let mut agents = self.agents.iter_mut();
         let held = agents.find(|held| held.setup.agent == agent)?;
-        let is_drawn_otherwise = !draws_alike(held, &card, now);
+        let is_drawn_otherwise = !draws_alike(held, &card);
         *held = card;
         self.groups = Groups::of(&self.agents, self.reader);
         Some(is_drawn_otherwise)

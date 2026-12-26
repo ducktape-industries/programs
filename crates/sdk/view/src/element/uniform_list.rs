@@ -1,5 +1,6 @@
 use super::*;
 use crate::list::MARGIN_ROWS;
+use crate::scopes::ScopeId;
 use gpui::Pixels;
 use std::cell::Cell;
 use std::collections::HashMap;
@@ -219,8 +220,9 @@ impl Element for UniformList {
         let scroll = self.scroll.as_ref().map(|handle| &handle.0);
         let viewport = lowering.viewport().height;
         let row = crate::design::size::ROW.to_pixels(lowering.window.rem_size());
+        let drawn_by = lowering.draws_uniform_list();
         let (route, ranges, drawn) = lowering.app.inner.uniform_lists.route(
-            &path,
+            (&path, drawn_by),
             count,
             measure_index,
             scroll,
@@ -290,7 +292,7 @@ struct UniformListRoute {
     shown: Option<Range<usize>>,
     item_height: Option<f32>,
     scroll: Option<Weak<RefCell<UniformListScrollState>>>,
-    seen: u64,
+    drawn_by: ScopeId,
 }
 
 impl UniformListRoute {
@@ -306,7 +308,6 @@ impl UniformListRoute {
 pub(crate) struct UniformLists {
     lists: RefCell<HashMap<Vec<wire::ElementIdWire>, UniformListRoute>>,
     next_route: Cell<u32>,
-    frame: Cell<u64>,
 }
 
 impl Default for UniformLists {
@@ -314,24 +315,29 @@ impl Default for UniformLists {
         Self {
             lists: RefCell::default(),
             next_route: Cell::new(1),
-            frame: Cell::new(0),
         }
     }
 }
 
 impl UniformLists {
-    pub(crate) fn begin_frame(&self) {
-        self.frame.set(self.frame.get() + 1);
+    /// The host drops the list at `path`, unless another scope than `by` drew it since.
+    pub(crate) fn let_go(&self, path: &[wire::ElementIdWire], by: ScopeId) {
+        let mut lists = self.lists.borrow_mut();
+        if lists.get(path).is_some_and(|list| list.drawn_by == by) {
+            lists.remove(path);
+        }
     }
 
-    pub(crate) fn end_frame(&self) {
-        let frame = self.frame.get();
-        self.lists.borrow_mut().retain(|_, list| list.seen == frame);
+    /// The row the list at `path` is in stands, in the view as `by` lowered it.
+    pub(crate) fn goes_on_in(&self, path: &[wire::ElementIdWire], by: ScopeId) {
+        if let Some(list) = self.lists.borrow_mut().get_mut(path) {
+            list.drawn_by = by;
+        }
     }
 
     fn route(
         &self,
-        path: &[wire::ElementIdWire],
+        (path, drawn_by): (&[wire::ElementIdWire], ScopeId),
         count: usize,
         measure_index: usize,
         scroll: Option<&Rc<RefCell<UniformListScrollState>>>,
@@ -350,10 +356,10 @@ impl UniformLists {
                 shown: None,
                 item_height: None,
                 scroll: None,
-                seen: 0,
+                drawn_by,
             }
         });
-        state.seen = self.frame.get();
+        state.drawn_by = drawn_by;
         state.count = count;
         state.measure_index = measure_index;
         state.scroll = scroll.map(Rc::downgrade);
@@ -378,24 +384,20 @@ impl UniformLists {
         (state.route, ranges, state.window.clone())
     }
 
-    /// Whether the list at `path` would lower the rows it did, which holds it for this frame.
+    /// Whether the list at `path` would lower the rows it did.
     fn stands(
         &self,
         path: &[wire::ElementIdWire],
         (viewport, row): (Pixels, Pixels),
         drawn: &Range<usize>,
     ) -> bool {
-        let mut lists = self.lists.borrow_mut();
-        let Some(list) = lists.get_mut(path) else {
+        let lists = self.lists.borrow();
+        let Some(list) = lists.get(path) else {
             return false;
         };
         let (_, shown) = list.shows(viewport, row);
         let held = clamped(list.window.clone(), list.count);
-        let stands = list.window == *drawn && window(&held, shown, list.count) == *drawn;
-        if stands {
-            list.seen = self.frame.get();
-        }
-        stands
+        list.window == *drawn && window(&held, shown, list.count) == *drawn
     }
 
     pub(crate) fn cover(&self, viewport: Pixels, row: Pixels) -> bool {

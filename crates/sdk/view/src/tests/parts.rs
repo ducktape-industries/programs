@@ -486,7 +486,9 @@ impl Render for Library {
                 move |library: &mut Self, _, _| {
                     library.books_drawn[at] += 1;
                     let lent = library.lent();
-                    div().id(id).child(format!("{} {lent}", library.book(at)))
+                    div()
+                        .id(id.clone())
+                        .child(format!("{} {lent}", library.book(at)))
                 },
             );
             kept.by_deps_of(self.shelf.as_ref().expect("attached"))

@@ -687,6 +687,7 @@ mod presses;
 mod primitive_tests;
 mod resting;
 mod row_width;
+mod scopes;
 mod seen;
 mod style_table;
 mod tick_alloc;

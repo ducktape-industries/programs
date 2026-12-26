@@ -5,7 +5,7 @@ use serde_json::Value;
 use view::prelude::*;
 use view::{Div, FontWeight, Stateful};
 
-use super::{Draw, key, scope};
+use super::{Draw, key};
 use crate::Chat;
 use crate::widget::{Badge, fill, named, tone};
 
@@ -86,7 +86,7 @@ impl Draw<'_> {
         cx: &mut Context<Chat>,
     ) -> AnyElement {
         let (theme, ladder) = (self.theme, self.ladder);
-        let scope = scope(self.chat, None);
+        let scope = self.scope(None);
         let marked: Vec<(&Badge, usize)> = self
             .shape
             .badges
@@ -153,7 +153,7 @@ impl Draw<'_> {
     }
 
     fn parts(&self, row: &Value) -> Parts<'_> {
-        let scope = scope(self.chat, None);
+        let scope = self.scope(None);
         let filled = |template: &Option<String>| {
             let said = fill(template.as_deref()?, row, &scope);
             (!said.trim().is_empty()).then_some(said)
@@ -294,7 +294,7 @@ impl Draw<'_> {
         row: &Value,
         cx: &mut Context<Chat>,
     ) -> AnyElement {
-        let Some(target) = self.shape.target(row, &scope(self.chat, None)) else {
+        let Some(target) = self.shape.target(row, &self.scope(None)) else {
             return element.into_any_element();
         };
         let theme = self.theme;

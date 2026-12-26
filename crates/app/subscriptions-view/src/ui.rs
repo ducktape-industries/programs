@@ -37,8 +37,7 @@ struct AtRest {
     is_met: bool,
     is_narrow: bool,
     ladder: Ladder,
-    ago: String,
-    spoken: String,
+    spoken_of: String,
     worn: Worn,
 }
 
@@ -232,8 +231,7 @@ impl Now {
             is_met: self.walk.is_met(who),
             is_narrow: look.measures.is_narrow,
             ladder: look.ladder,
-            ago: self.ago(line),
-            spoken: self.spoken(line),
+            spoken_of: self.accounts.names().spoken(&Principal::Account(who)),
             worn: self.accounts.faces().stirring(who, stirs),
         });
         let look = *look;
@@ -244,17 +242,12 @@ impl Now {
         })
     }
 
-    fn ago(&self, line: &Line) -> String {
-        let ago = (line.did.at.zip(self.now)).map(|(at, now)| design::ago(now, at));
-        ago.unwrap_or_default()
-    }
-
     fn at_rest_row(&self, shown: &AtRest, look: &Look, cx: &mut Context<Self>) -> Stateful<Div> {
         let AtRest {
             line,
             came,
             is_told,
-            spoken,
+            spoken_of,
             ..
         } = shown;
         let Look {
@@ -281,21 +274,12 @@ impl Now {
             .motion(design::ripples(theme.accent, came.motion()))
             .hover(move |style| style.bg(hovered))
             .role(Role::Button)
-            .aria_label(spoken.clone())
+            .aria_label(spoken(spoken_of, line, cx))
             .resource(did.link.clone())
             .on_click(opens(&did.link, cx))
             .child(face)
             .child(told);
         design::pressed_row(row, ladder)
-    }
-
-    fn spoken(&self, line: &Line) -> String {
-        let names = self.accounts.names();
-        let who = names.spoken(&Principal::Account(line.did.who));
-        let ago = (line.did.at.zip(self.now)).map(|(at, now)| design::ago_in_words(now, at));
-        let head = [Some(who), Some(line.place.clone()), ago];
-        let head: Vec<String> = head.into_iter().flatten().collect();
-        format!("{}: {}", head.join(", "), line.did.words)
     }
 
     fn who_and_where(&self, line: &Line, name: design::Type, look: &Look) -> Div {
@@ -304,6 +288,7 @@ impl Now {
         } = look;
         let who = Principal::Account(line.did.who);
         let small = |tone: Hsla| div().text_type(measures.small).text_color(tone);
+        let ago = (line.did.at).map(|at| design::aged("ago", at, design::ago));
         let place = match look.ladder.narrow {
             true => small(theme.muted).max_w_full(),
             false => small(theme.muted).flex_1().min_w_0().truncate(),
@@ -320,8 +305,16 @@ impl Now {
                     .child(self.accounts.names().member(&who)),
             )
             .child(place.child(line.place.clone()))
-            .child(small(theme.muted).flex_none().child(self.ago(line)))
+            .child(small(theme.muted).flex_none().children(ago))
     }
+}
+
+fn spoken(who: &str, line: &Line, app: &App) -> String {
+    let at = line.did.at;
+    let ago = at.and_then(|at| app.timed(move |now| design::ago_in_words(now, at)));
+    let head = [Some(who.to_owned()), Some(line.place.clone()), ago];
+    let head: Vec<String> = head.into_iter().flatten().collect();
+    format!("{}: {}", head.join(", "), line.did.words)
 }
 
 fn opens(

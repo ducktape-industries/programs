@@ -198,14 +198,16 @@ impl Draft {
         }
     }
 
-    fn end_the_take(&mut self, mic: &MicHandle) {
-        let Some(saying) = &mut self.saying else {
-            return;
+    fn end_the_take(&mut self, mic: &MicHandle) -> bool {
+        let Some(Saying { stage, .. }) = &mut self.saying else {
+            return false;
         };
-        if let Stage::Recording(levels) = &mut saying.stage {
-            saying.stage = Stage::Ending(std::mem::take(levels));
-            mic.keep();
-        }
+        let Stage::Recording(levels) = stage else {
+            return false;
+        };
+        *stage = Stage::Ending(std::mem::take(levels));
+        mic.keep();
+        true
     }
 }
 
@@ -256,9 +258,11 @@ impl Conversation {
         cx.notify();
     }
 
-    pub(crate) fn stop_saying(&self, key: &str) {
-        if let Some(mut draft) = self.drafts.get_mut(key) {
-            draft.end_the_take(&self.voices.mic);
+    pub(crate) fn stop_saying(&mut self, key: &str, cx: &mut Context<Self>) {
+        if let Some(mut draft) = self.drafts.get_mut(key)
+            && draft.end_the_take(&self.voices.mic)
+        {
+            cx.notify();
         }
     }
 
@@ -273,13 +277,17 @@ impl Conversation {
         let mic = &self.voices.mic;
         let left = (self.drafts.entities()).filter(|(key, _)| !shown.contains(key));
         for (_, draft) in left {
-            draft.update(cx, |draft, _| {
+            let was_taking = draft.update(cx, |draft, _| {
                 draft.picked = None;
-                draft.end_the_take(mic);
+                let was_taking = draft.end_the_take(mic);
                 draft.saying = (draft.saying.take()).filter(|saying| {
                     matches!(saying.stage, Stage::Recording(_) | Stage::Ending(_))
                 });
+                was_taking
             });
+            if was_taking {
+                cx.notify();
+            }
         }
     }
 
@@ -290,6 +298,7 @@ impl Conversation {
         if draft.sends_a_voice() {
             draft.queued = Some((send, target));
             draft.end_the_take(&self.voices.mic);
+            cx.notify();
             return;
         }
         if draft.queued.is_none() {

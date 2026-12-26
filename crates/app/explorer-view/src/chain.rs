@@ -146,10 +146,6 @@ impl Chain {
         self.blocks.last().map(|block| block.height)
     }
 
-    pub(crate) fn now(&self) -> u64 {
-        self.blocks.first().map_or(0, |block| block.time)
-    }
-
     pub fn block(&self, height: u64) -> Option<&BlockRow> {
         let index = self.top()?.checked_sub(height)? as usize;
         self.blocks

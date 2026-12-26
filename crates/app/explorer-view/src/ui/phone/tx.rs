@@ -131,7 +131,7 @@ fn found(view: &Explorer, page: &OpenTx, tx: &TxRow, cx: Cx, k: &Look) -> AnyEle
         .child(key_value(
             "explorer-field-time",
             "Time",
-            time_and_age(tx.time, view.now(), k),
+            time_and_age(tx.time, k),
             k,
         ))
         .child(section("explorer-operation-heading", "Operation", None, k))

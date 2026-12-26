@@ -181,7 +181,6 @@ pub(crate) struct State {
     /// Whether an answer landed or the reader asked for more since the shelves were laid.
     is_stale: bool,
     pub shows: Shows,
-    now: u64,
     asked: Option<Day>,
     pub names: Reread<BTreeMap<About, Named>>,
     opened_as: Option<(About, String)>,
@@ -454,7 +453,7 @@ pub(crate) struct Shelved {
 pub(crate) struct Waited {
     pub account: u64,
     pub count: usize,
-    pub oldest: String,
+    pub oldest: Option<u64>,
     pub rows: Option<Vec<Row>>,
 }
 
@@ -464,7 +463,7 @@ pub(crate) struct Row {
     pub about: About,
     pub lead: Lead,
     pub stands: Stands,
-    pub ago: Option<String>,
+    pub since: Option<u64>,
 }
 
 /// The conversation a row is drawn by, and whose and where it is.
@@ -1129,18 +1128,15 @@ impl State {
         waited
     }
 
-    fn others_at(&self, now: u64) -> Vec<Waited> {
+    fn others(&self) -> Vec<Waited> {
         let waited = self.waited().into_iter();
         let waited = waited.map(|(account, works)| Waited {
             account,
             count: works.len(),
-            oldest: works
-                .first()
-                .map(|(_, work)| design::ago(now, work.since))
-                .unwrap_or_default(),
+            oldest: works.first().map(|(_, work)| work.since),
             rows: self.told_of.contains(&account).then(|| {
                 let rows = works.iter();
-                rows.map(|(about, work)| work.row(about, now)).collect()
+                rows.map(|(about, work)| work.row(about)).collect()
             }),
         });
         waited.collect()
@@ -1156,11 +1152,11 @@ impl State {
             .collect()
     }
 
-    fn shows_at(&self, now: u64) -> Shows {
+    fn shown_now(&self) -> Shows {
         let shelves = self.drawn().map(|top| Shelved {
             shelf: top.shelf,
             rows: (top.works.iter())
-                .map(|(about, work)| work.row(about, now))
+                .map(|(about, work)| work.row(about))
                 .collect(),
             count: top.count,
             more: top.more,
@@ -1169,17 +1165,16 @@ impl State {
             landed: self.opened.ready().is_some(),
             refused: self.opened.failed().cloned(),
             shelves: shelves.collect(),
-            others: self.others_at(now),
+            others: self.others(),
             hours: self.hours_at(),
             hour: self.hour_told().map(|told| told.began),
         }
     }
 
-    fn show(&mut self, now: u64, cx: &mut Context<Self>) {
-        let shows = self.shows_at(now);
+    fn show(&mut self, cx: &mut Context<Self>) {
+        let shows = self.shown_now();
         if self.shows != shows {
             self.shows = shows;
-            self.now = now;
             cx.notify();
         }
     }
@@ -1314,7 +1309,7 @@ impl State {
         self.read_the_day(around, cx);
         let is_awaited = self.opened.ready().is_none() && !self.is_whole();
         if is_awaited {
-            return self.await_the_day(page, around.tip, cx);
+            return self.await_the_day(page, cx);
         }
         self.hear_the_owners();
         let is_stale = std::mem::take(&mut self.is_stale) || !self.pieces.moved.is_empty();
@@ -1327,15 +1322,15 @@ impl State {
             return;
         }
         self.lay(basis, around.names, around.tip);
-        self.show(around.tip, cx);
+        self.show(cx);
         self.count_the_day(cx);
         self.follow_names(cx);
     }
 
-    fn await_the_day(&mut self, page: Page, now: u64, cx: &mut Context<Self>) {
+    fn await_the_day(&mut self, page: Page, cx: &mut Context<Self>) {
         self.page = Some(page);
         self.open();
-        self.show(now, cx);
+        self.show(cx);
         self.count_the_day(cx);
     }
 
@@ -1360,14 +1355,6 @@ impl State {
         }
         if self.read_the_day(around, cx) {
             cx.emit(Landed);
-        }
-        let is_due = self.drawn_rows().any(|row| {
-            let work = self.shelves.get(&row.about);
-            work.is_some_and(|(_, work)| row.ago != work.ago(around.tip))
-        });
-        let is_due = is_due || self.shows.others != self.others_at(around.tip);
-        if is_due {
-            self.show(around.tip, cx);
         }
     }
 
@@ -1580,7 +1567,7 @@ impl State {
 
     fn asked_for(&mut self, cx: &mut Context<Self>) {
         self.is_stale = true;
-        self.shows = self.shows_at(self.now);
+        self.shows = self.shown_now();
         cx.notify();
     }
 

@@ -2,6 +2,9 @@
 //! and a revision that moves with each, for the web page's navigations
 //! ([`crate::WebHandle`]) and the microphone's recordings
 //! ([`crate::MicHandle`]).
+use std::cell::RefCell;
+
+use crate::element::Lowering;
 
 /// The commands since the frame that last carried the piece. The host
 /// applies the commands of a revision it has not seen, once.
@@ -25,7 +28,19 @@ impl<C> Revised<C> {
         self.commands.push(command);
     }
 
-    pub(crate) fn take(&mut self) -> (u64, Vec<C>) {
-        (self.revision, std::mem::take(&mut self.commands))
+    /// What the piece being lowered carries of its handle. The commands are told in this frame: what
+    /// draws the piece is drawn again in the next, without them.
+    pub(crate) fn told(
+        handle: Option<&RefCell<Self>>,
+        lowering: &mut Lowering<'_>,
+    ) -> (u64, Vec<C>) {
+        let Some(handle) = handle else {
+            return (0, Vec::new());
+        };
+        let mut handle = handle.borrow_mut();
+        if !handle.commands.is_empty() {
+            lowering.carries_commands();
+        }
+        (handle.revision, std::mem::take(&mut handle.commands))
     }
 }
