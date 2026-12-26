@@ -132,6 +132,18 @@ fn a_link_to_a_file_that_is_gone_leads_on_to_the_folder_it_was_in() {
 }
 
 #[test]
+fn a_file_the_phone_cannot_show_is_downloaded_from_under_the_words_that_say_so() {
+    let net = seeded();
+    let mut cx = phone(&net);
+    cx.host().never::<view::methods::FileSave>();
+    tap(&mut cx, "files/place/shared");
+    tap(&mut cx, "files/entry/blob.bin");
+    assert!(cx.has_text(words::not_shown(true)), "{:?}", cx.texts());
+    tap(&mut cx, "files-not-shown-save");
+    assert_eq!(cx.host().requests::<view::methods::FileSave>().len(), 1);
+}
+
+#[test]
 fn an_empty_folder_says_what_would_fill_it() {
     let net = seeded();
     net.at(T0 + 240_000);

@@ -402,7 +402,8 @@ Each path is the decoded tail of a link addressed to this program. Paths are sor
 deduplicated; an omitted limit returns one reference, and `next` resumes the same batch.
 A missing or unsupported target returns no label. Labels are plain text for the current
 reader, not content to copy into a post. Queries are available to anyone.
-Files resolves the current path and labels its name and size or directory entry count, without reading its contents.
+Files resolves the current path and labels its name and size (`program::preview::byte_size`, the
+words every view says a size in) or how many items a directory holds, without reading its contents.
 
 `LinkPreview { path, lines }` returns `LinkPreview(Option<program::preview::Preview>)`: what a
 reader shows of one link to this program when it previews it. An `.html` or `.htm` file is a

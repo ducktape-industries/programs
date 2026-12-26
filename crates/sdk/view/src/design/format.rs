@@ -124,16 +124,6 @@ pub fn plural(count: u64, one: &str, many: &str) -> String {
     format!("{} {}", grouped(count), if count == 1 { one } else { many })
 }
 
-pub fn byte_size(bytes: u64) -> String {
-    const KB: u64 = 1024;
-    const MB: u64 = KB * 1024;
-    match bytes {
-        bytes if bytes < KB => plural(bytes, "byte", "bytes"),
-        bytes if bytes < MB => format!("{:.1} KB", bytes as f64 / KB as f64),
-        bytes => format!("{:.1} MB", bytes as f64 / MB as f64),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -146,9 +136,6 @@ mod tests {
         assert_eq!(grouped(1_048_576), "1,048,576");
         assert_eq!(plural(1, "block", "blocks"), "1 block");
         assert_eq!(plural(1200, "block", "blocks"), "1,200 blocks");
-        assert_eq!(byte_size(512), "512 bytes");
-        assert_eq!(byte_size(1536), "1.5 KB");
-        assert_eq!(byte_size(5_557_452), "5.3 MB");
     }
 
     #[test]

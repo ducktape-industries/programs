@@ -89,8 +89,14 @@ fn opened(view: &Files, file: &Opened, cx: Cx, k: &Kit) -> AnyElement {
             .into_any_element(),
         (_, _, Some(text), ..) => text_block(view, text, file, cx, k),
         (_, _, None, ..) => {
-            let can_be_kept = view.file_to_save().is_some();
-            quiet("files-not-shown", words::not_shown(can_be_kept), k)
+            let download = crate::ui::download("files-not-shown-save", view, cx, k);
+            let said = words::not_shown(download.is_some());
+            div()
+                .flex()
+                .flex_col()
+                .child(quiet("files-not-shown", said, k))
+                .children(download.map(|button| div().flex().px(space::BLOCK).child(button)))
+                .into_any_element()
         }
     };
     div()

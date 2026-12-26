@@ -126,8 +126,8 @@ pub use disc::disc_button;
 pub use faces::{NAME_TAG_H, face, initialed, name_tag};
 pub(crate) use format::set_utc_offset;
 pub use format::{
-    ago, ago_in_words, ago_spoken, byte_size, clock, date, day, first_day_of_its_year, grouped,
-    initial, local, plural,
+    ago, ago_in_words, ago_spoken, clock, date, day, first_day_of_its_year, grouped, initial,
+    local, plural,
 };
 pub use further::{Further, show_earlier, show_more};
 pub use grows::{Corner, comes_after, drawn_out, drawn_out_ground, grown_ground, shuts};
@@ -156,6 +156,7 @@ pub use parts::{Figure, Meter, Tone, bar, dot, figure, meter, status};
 pub use picker::{
     Picker, PickerChoice, PickerList, picker, picker_choice, picker_list, picker_search,
 };
+pub use program::preview::byte_size;
 pub use progress::{
     DONE, DOT_STEP_MS, FAILED, LOADING_CIRCLE, dots, dots_after, dots_toned, gleams, spinner,
     spinner_after, spinner_sized, spinner_toned, top_bar, unconfirmed, waiting,

@@ -92,6 +92,21 @@ pub fn first_lines(text: &str, lines: u64) -> Vec<String> {
     text.lines().take(wanted).map(str::to_owned).collect()
 }
 
+pub fn byte_size(bytes: u64) -> String {
+    const KB: u64 = 1024;
+    const MB: u64 = KB * 1024;
+    let in_tenths = |unit: u64| {
+        let tenths = bytes.saturating_mul(10).saturating_add(unit / 2) / unit;
+        format!("{}.{}", tenths / 10, tenths % 10)
+    };
+    match bytes {
+        1 => "1 byte".to_owned(),
+        bytes if bytes < KB => format!("{bytes} bytes"),
+        bytes if bytes < MB => format!("{} KB", in_tenths(KB)),
+        _ => format!("{} MB", in_tenths(MB)),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -101,6 +116,16 @@ mod tests {
         assert_eq!(first_lines("a\nb\nc", 2), vec!["a", "b"]);
         assert_eq!(first_lines("a", 5), vec!["a"]);
         assert!(first_lines("a", 0).is_empty());
+    }
+
+    #[test]
+    fn a_size_is_said_in_the_unit_a_person_reads() {
+        assert_eq!(byte_size(0), "0 bytes");
+        assert_eq!(byte_size(1), "1 byte");
+        assert_eq!(byte_size(1023), "1023 bytes");
+        assert_eq!(byte_size(1536), "1.5 KB");
+        assert_eq!(byte_size(35_104), "34.3 KB");
+        assert_eq!(byte_size(5_557_452), "5.3 MB");
     }
 
     #[test]

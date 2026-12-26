@@ -25,6 +25,31 @@ fn link_previews_page_metadata_without_reading_file_contents() {
     }
 }
 
+#[test]
+fn a_label_says_a_size_and_a_count_as_files_own_screen_does() {
+    let host = host();
+    let recording = "a".repeat(35_104);
+    let changes = vec![
+        put(&host, "/shared/demos/copy.gif", &recording),
+        put(&host, "/shared/plan.md", "one"),
+    ];
+    commit(&host, ada(), None, changes).unwrap();
+    let said = |path: &[&str]| {
+        let path: Vec<String> = path.iter().map(|segment| segment.to_string()).collect();
+        let paths = [path];
+        let mut labels =
+            conformance::labels::read::<Files>(&host, MockHost::env(PROGRAM), &paths, 1);
+        labels.remove(0).1.unwrap()
+    };
+    assert_eq!(said(&["shared", "demos", "copy.gif"]), "copy.gif · 34.3 KB");
+    assert_eq!(said(&["shared", "demos"]), "shared/demos · 1 item");
+    assert_eq!(said(&["shared"]), "shared · 2 items");
+    let captioned = |path: &[&str]| previewed(&host, path, 1).unwrap().caption;
+    let recorded = captioned(&["shared", "demos", "copy.gif"]);
+    assert_eq!(recorded, "/shared/demos/copy.gif · 34.3 KB");
+    assert_eq!(captioned(&["shared", "demos"]), "Folder · 1 item");
+}
+
 fn previewed(host: &MockHost, path: &[&str], lines: u64) -> Option<::program::preview::Preview> {
     let path = path.iter().map(|segment| segment.to_string()).collect();
     let Reply::LinkPreview(preview) = ask(host, Query::LinkPreview { path, lines }).unwrap() else {

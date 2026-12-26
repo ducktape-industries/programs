@@ -437,12 +437,7 @@ fn page_actions(view: &Files, cx: Cx, k: &Kit) -> Option<Div> {
     if view.page_offers_nothing() & in_pages.is_none() {
         return None;
     }
-    let save = view.file_to_save().map(|_| {
-        let save = cx.listener(|view: &mut Files, _: &ClickEvent, _, cx| view.save(cx));
-        design::button("files/save", words::DOWNLOAD, &k.ladder, &k.theme, save)
-            .kind(design::Kind::Outline)
-            .busy(view.is_saving())
-    });
+    let save = download("files/save", view, cx, k);
     let buttons = view.offered().into_iter().map(|write| {
         let id = format!("files/begin/{}", write.slug());
         let label = words::verb(&write);
@@ -460,6 +455,21 @@ fn page_actions(view: &Files, cx: Cx, k: &Kit) -> Option<Div> {
             .children(save)
             .children(in_pages)
             .children(buttons),
+    )
+}
+
+pub(crate) fn download(
+    id: &'static str,
+    view: &Files,
+    cx: Cx,
+    k: &Kit,
+) -> Option<impl IntoElement + use<>> {
+    view.file_to_save()?;
+    let save = cx.listener(|view: &mut Files, _: &ClickEvent, _, cx| view.save(cx));
+    Some(
+        design::button(id, words::DOWNLOAD, &k.ladder, &k.theme, save)
+            .kind(design::Kind::Outline)
+            .busy(view.is_saving()),
     )
 }
 
