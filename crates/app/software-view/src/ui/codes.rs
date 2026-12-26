@@ -5,7 +5,6 @@ use release_contract::Checksum;
 use view::prelude::*;
 use view::{Div, Stateful, Textarea, design::fonts};
 
-use super::detail::checked;
 use super::{On, danger, group, strong};
 use crate::adding::with_needs;
 use crate::channel::{Stands, Update};
@@ -124,7 +123,7 @@ fn rows(on: On, app: &str, cx: &Context<Software>) -> Vec<Div> {
             .and_then(why_held)
             .map(|why| said("Why held", why)),
     );
-    let unfit = checked(on, app).and_then(|checked| checked.unfit.get(app));
+    let unfit = on.view.unfit(app);
     let shown = unfit.into_iter().flatten().filter_map(|why| {
         let shows = why.shows.clone()?;
         Some(said("Why not", format!("{} {shows}", why.says)))

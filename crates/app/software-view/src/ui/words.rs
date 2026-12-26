@@ -86,10 +86,8 @@ fn packed(stands: Stands, app: &str, goes_back: bool) -> &'static str {
 
 pub fn state(on: On, app: &str) -> (&'static str, Tone) {
     let (view, shelf) = (on.view, on.shelf);
-    let checked = view.checked.as_ref();
-    let stays_behind = checked.is_some_and(|checked| checked.unfit.contains_key(app));
     let goes_back = shelf.pack.goes_back(app);
-    if stays_behind {
+    if view.unfit(app).is_some() {
         return ("Does not fit", Tone::Danger);
     }
     if shelf.changes_otherwise(app) {

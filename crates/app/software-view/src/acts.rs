@@ -203,7 +203,7 @@ impl Software {
     fn says(&self, checked: &Checked) -> String {
         let typed = self.says.text();
         let typed = typed.trim();
-        let is_about_all = self.place() == Place::All;
+        let is_about_all = checked.asked.place() == Place::All;
         if is_about_all && !typed.is_empty() {
             return typed.to_owned();
         }
@@ -226,7 +226,8 @@ impl Software {
         let (Some(pack), Some(checked)) = (self.pack().cloned(), self.checked.clone()) else {
             return;
         };
-        let is_about_all = self.place() == Place::All;
+        let place = checked.asked.place();
+        let is_about_all = place == Place::All;
         let core = self.core_goes().filter(|_| is_about_all).cloned();
         let gives = checked.apps.iter();
         let gives = gives.flat_map(|app| linked::words(&pack, &checked.every_link, app));
@@ -252,7 +253,7 @@ impl Software {
                 ends => ends,
             })
         };
-        self.ask(Busy::Updating, prepares, cx);
+        self.ask_with_puts((Busy::Updating, place), |_| prepares, cx);
     }
 
     pub(crate) fn ask_for_the_core(&mut self, cx: &mut Context<Self>) {
@@ -314,7 +315,8 @@ impl Software {
         };
         let (host, reader) = (cx.host(), self.reader.clone());
         let prepares = move |puts| undo::undo(host, reader, pack, app, judged, puts);
-        self.ask_with_puts(Busy::Undoing, prepares, cx);
+        let act = (Busy::Undoing, self.keep_place());
+        self.ask_with_puts(act, prepares, cx);
     }
 
     pub(crate) fn allow(&mut self, cx: &mut Context<Self>) {
@@ -343,7 +345,8 @@ impl Software {
         };
         let host = cx.host();
         let prepares = move |puts| adding::add(host, pack, shown, puts);
-        self.ask_with_puts(Busy::Adding, prepares, cx);
+        let act = (Busy::Adding, self.keep_place());
+        self.ask_with_puts(act, prepares, cx);
     }
 
     pub(crate) fn press(&mut self, press: Press, cx: &mut Context<Self>) {
@@ -383,13 +386,13 @@ impl Software {
         }
     }
 
-    fn begins(&mut self, busy: Busy) -> Option<Place> {
+    fn begins(&mut self, busy: Busy) -> bool {
         if self.busy.is_some() {
-            return None;
+            return false;
         }
         self.busy = Some(busy);
         self.said = None;
-        Some(self.keep_place())
+        true
     }
 
     fn ends(
@@ -417,9 +420,10 @@ impl Software {
         work: impl Future<Output = Result<W, Error>> + 'static,
         cx: &mut Context<Self>,
     ) {
-        let Some(place) = self.begins(busy) else {
+        if !self.begins(busy) {
             return;
-        };
+        }
+        let place = self.keep_place();
         let acting = cx.land(work, move |view, answer: Result<W, Error>, cx| {
             view.ends((busy, place), went(answer), false, cx);
         });
@@ -433,29 +437,30 @@ impl Software {
         prepares: impl Future<Output = Result<Prepared, Error>> + 'static,
         cx: &mut Context<Self>,
     ) {
-        self.ask_with_puts(busy, |_| prepares, cx);
+        let act = (busy, self.keep_place());
+        self.ask_with_puts(act, |_| prepares, cx);
     }
 
     fn ask_with_puts(
         &mut self,
-        busy: Busy,
+        act: (Busy, Place),
         prepares: impl AsyncFnOnce(Puts) -> Result<Prepared, Error> + 'static,
         cx: &mut Context<Self>,
     ) {
-        let Some(place) = self.begins(busy) else {
+        if !self.begins(act.0) {
             return;
-        };
+        }
         let preparing = self.land_with_puts(
             prepares,
             move |view, prepared, cx| match prepared {
                 Ok(Prepared::Asks(ask)) => {
                     let of = ask.brings.len();
-                    view.bring((busy, place), ask, of, cx);
+                    view.bring(act, ask, of, cx);
                 }
-                Ok(Prepared::Ends(went)) => view.ends((busy, place), went, false, cx),
+                Ok(Prepared::Ends(went)) => view.ends(act, went, false, cx),
                 Err(refusal) => {
                     let went = Went::Refused(vec![design::sentence(&refusal)]);
-                    view.ends((busy, place), went, false, cx);
+                    view.ends(act, went, false, cx);
                 }
             },
             cx,

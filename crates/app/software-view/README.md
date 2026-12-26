@@ -188,6 +188,12 @@ new code does more on a node, the pane shows that and the next press starts it. 
 only beside the codes it was judged beside and for the codes that were offered then, so the page drops it
 once any of either changes (`Pack::still_judged`): no vote starts for code that nobody judged.
 
+A check belongs to the pane its press was made in (`Asked::place`). An app's pane shows and starts only what
+was asked for that app, also right after "Vote on all", and the pane for everything new only what was asked
+for all of it (`Software::checked_for`). A vote whose check outlasts the reader's stay on its pane is said by
+the name it was pressed for. Only why an app does not fit stands on its pane whichever press found it
+(`Software::unfit`), since the pane for everything new sends the reader there for it.
+
 The check puts the code of the apps asked for from the node's archive (`op.put`), save what a followed
 network sent, which the network holds already. It then grows the set until nothing joins it: each need the
 catalog names that the network lacks, and each app the new code calls whose live code does not meet what

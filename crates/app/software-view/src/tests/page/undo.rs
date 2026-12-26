@@ -223,13 +223,12 @@ fn the_vote_for_all_names_every_update_that_cannot_be_undone() {
         &cx,
         &[
             "This update cannot be undone: it changes how Rooms keeps its records, and the version before it cannot read them.",
-            "Start a vote for 3 apps",
+            "Start a vote",
         ],
     );
-    press(&mut cx, "apps-update-checked");
-    let all = [("identity", 5), (CROSSPOND, 6), ("x/rooms", 7)];
-    let all = all.map(|(app, params)| to(app, MOVES_RECORDS, params));
-    assert_eq!(asked(&cx), [vote(all.to_vec())]);
+    press(&mut cx, "apps-update");
+    let rooms = to("x/rooms", MOVES_RECORDS, 7);
+    assert_eq!(asked(&cx), [vote(vec![rooms])]);
 }
 
 #[test]

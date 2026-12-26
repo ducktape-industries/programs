@@ -5,10 +5,6 @@ use super::*;
 
 const LIST: &str = "apps-list";
 
-fn hears(cx: &TestAppContext, words: &str) -> bool {
-    cx.heard().iter().any(|heard| heard.contains(words))
-}
-
 fn moves(cx: &mut TestAppContext, key: &str) {
     cx.simulate_focus(LIST);
     cx.simulate_key_down(LIST, key);

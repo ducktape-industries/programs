@@ -174,7 +174,7 @@ fn an_app_is_in_a_vote_where_the_vote_brings_the_very_code_offered() {
             older.as_ref(),
             "the older one is open still"
         );
-        let listed = pack.listed_with(app, None).into_iter();
+        let listed = pack.listed_with(app).into_iter();
         let listed: Vec<&str> = listed.map(|offer| offer.id.as_str()).collect();
         assert_eq!(listed, ["identity", "x/chat"], "one vote brings both");
     }

@@ -138,7 +138,7 @@ fn lands(on: On, app: &str, at: u64, cx: &mut Context<Software>) -> Div {
         (_, Some(to)) => format!("Goes back to {to}"),
         (_, None) => "Updates".to_owned(),
     };
-    let listed = pack.listed_with(app, None);
+    let listed = pack.listed_with(app);
     let is_alone = listed.len() < 2;
     let says = match is_alone {
         true => UNTIL_THEN.to_owned(),
@@ -441,10 +441,10 @@ pub fn groups(on: On, app: &str, cx: &mut Context<Software>) -> Vec<Div> {
     if shelf.packed(app).is_none() {
         return Vec::new();
     }
-    let checked = checked(on, app);
-    if let Some(why) = checked.and_then(|checked| checked.unfit.get(app)) {
+    if let Some(why) = on.view.unfit(app) {
         return vec![stays_behind(on, app, why, cx)];
     }
+    let checked = checked(on, app);
     let other = pack.other_vote(app);
     let other = other.map(|vote| vote::other(on, &[shelf.title(app)], vote, pack.needed));
     match pack.stands(app) {

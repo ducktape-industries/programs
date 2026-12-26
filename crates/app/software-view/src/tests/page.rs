@@ -1134,6 +1134,10 @@ fn notes(cx: &TestAppContext) -> Vec<String> {
     started(cx).into_iter().map(|(_, note)| note).collect()
 }
 
+fn hears(cx: &TestAppContext, words: &str) -> bool {
+    cx.heard().iter().any(|heard| heard.contains(words))
+}
+
 /// Enough validators approve everything they were asked for.
 fn agreed(cx: &mut TestAppContext, chain: &Held) {
     let mut held = chain.borrow_mut();

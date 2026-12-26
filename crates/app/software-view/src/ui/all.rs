@@ -289,7 +289,7 @@ fn starts(on: On, checked: &Checked, cx: &mut Context<Software>) -> Div {
 
 pub fn pane(on: On, by: Named, cx: &mut Context<Software>) -> Stateful<Div> {
     let core = on.view.core.ready();
-    let checked = on.view.checked.as_ref();
+    let checked = on.view.checked_for(&Place::All);
     let title = super::title(Some(on.shelf), &Place::All);
     let news = match news(on) {
         0 => "Nothing new".to_owned(),

@@ -4,6 +4,7 @@
 use std::collections::BTreeSet;
 
 use hosting_view::{Door, Hosted, Press, Row};
+use program::schema::judge::Reason;
 use schedule_view::Reader;
 use serde::{Deserialize, Serialize};
 use view::Task;
@@ -454,6 +455,17 @@ impl Software {
 
     fn lacks(&self, app: &str) -> Option<&Row> {
         self.nodes.ready()?.lacks.get(app)
+    }
+
+    fn checked_for(&self, place: &Place) -> Option<&Checked> {
+        let checked = self.checked.as_ref();
+        checked.filter(|checked| checked.asked.place() == *place)
+    }
+
+    /// Why the app's new code does not fit, whichever press had it judged.
+    fn unfit(&self, app: &str) -> Option<&[Reason]> {
+        let unfit = self.checked.as_ref()?.unfit.get(app)?;
+        Some(unfit)
     }
 
     fn needs_a_node(&self, app: &str) -> bool {

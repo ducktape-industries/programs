@@ -50,6 +50,38 @@ fn what_is_unticked_stays_out_unless_something_ticked_needs_it() {
 }
 
 #[test]
+fn an_app_s_own_pane_starts_its_own_vote_whatever_was_checked_before() {
+    let mut cx = network(Network {
+        runs: vec![("programs", 4), ("identity", 5), (CROSSPOND, 6), (CHAT, 8)],
+        ..Network::default()
+    });
+    press(&mut cx, "apps-update-all");
+    press(&mut cx, "app-ducktape-industries/crosspond");
+    has_none(&cx, &[START]);
+    for of_the_rest in ["Updates together", "Updates first", "goes after Programs"] {
+        assert!(!says(&cx, of_the_rest), "{of_the_rest}: {:?}", cx.texts());
+    }
+    press(&mut cx, "apps-update");
+    assert_eq!(asked(&cx), [vote(vec![to(CROSSPOND, NEW_CROSSPOND, 6)])]);
+}
+
+#[test]
+fn a_vote_is_named_by_the_app_it_was_pressed_for_wherever_the_reader_went() {
+    let mut cx = network(Network {
+        holds_at_once: false,
+        ..Network::default()
+    });
+    press(&mut cx, "app-ducktape-industries/crosspond");
+    press(&mut cx, "apps-update");
+    press(&mut cx, "app-identity");
+    cx.host().stream::<OpPut>().send(Putting::Held(Vec::new()));
+    cx.run_until_parked();
+    assert_eq!(asked(&cx), [vote(vec![to(CROSSPOND, NEW_CROSSPOND, 6)])]);
+    let started = "Vote started: update Crosspond";
+    assert!(hears(&cx, started), "{:?}", cx.heard());
+}
+
+#[test]
 fn an_app_that_does_not_fit_stays_behind_and_the_rest_go() {
     let mut cx = network(Network {
         crosspond_offered: LIVE,
@@ -62,6 +94,15 @@ fn an_app_that_does_not_fit_stays_behind_and_the_rest_go() {
         &cx,
         &["Crosspond has to be updated first. No update of it has come yet."],
     );
+    press(&mut cx, "app-identity");
+    reads(
+        &cx,
+        &[
+            "Does not fit",
+            "Crosspond has to be updated first. No update of it has come yet.",
+        ],
+    );
+    press(&mut cx, "apps-update-all");
     press(&mut cx, START);
     assert_eq!(asked(&cx), [vote(vec![to("valset", NEW_VALSET, 4)])]);
 }
@@ -216,7 +257,7 @@ fn a_vote_for_an_older_version_is_told_of_where_the_newer_one_starts() {
     assert!(cx.find(&sees).is_some(), "{:?}", cx.texts());
     press(&mut cx, "app-ducktape-industries/crosspond");
     let one = "A vote for another version of Crosspond is open already: 1 of 2 agreed.";
-    reads(&cx, &[one, "New version", "Start a vote for 2 apps"]);
+    reads(&cx, &[one, "New version", "Start a vote"]);
 }
 
 #[test]

@@ -20,6 +20,7 @@ use vote_view::open::{self, Vote};
 use vote_view::who;
 
 use crate::linked::EveryLink;
+use crate::place::Place;
 use crate::puts::Puts;
 use crate::shelf::Roster;
 use crate::tried::{self, Tried};
@@ -157,6 +158,14 @@ impl Asked {
             Self::All(ids) => ids,
         }
     }
+
+    /// The pane the press was made in: what was judged is shown and started nowhere else.
+    pub fn place(&self) -> Place {
+        match self {
+            Self::App(id) => Place::App(id.clone()),
+            Self::All(_) => Place::All,
+        }
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -174,21 +183,6 @@ pub struct Checked {
     pub after: BTreeMap<String, Vec<String>>,
     pub for_good: BTreeMap<String, NoWayBack>,
     pub every_link: EveryLink,
-}
-
-impl Checked {
-    pub fn covers(&self, id: &str) -> bool {
-        self.takes(id) || self.unfit.contains_key(id)
-    }
-
-    /// Whether it goes, now or once what it waits for has landed.
-    pub fn takes(&self, id: &str) -> bool {
-        self.apps.iter().any(|app| app == id) || self.later.contains_key(id)
-    }
-
-    fn rests_on(&self, id: &str) -> bool {
-        self.takes(id) || self.later.values().any(|first| first == id)
-    }
 }
 
 impl Voted {
@@ -559,12 +553,11 @@ impl Pack {
         set
     }
 
-    pub fn listed_with(&self, id: &str, checked: Option<&Checked>) -> Vec<&Offered> {
+    pub fn listed_with(&self, id: &str) -> Vec<&Offered> {
         let moves = self.moves_with(id);
-        let is_checked = |app: &Offered| checked.is_some_and(|checked| checked.rests_on(&app.id));
         let offered = self.offered.iter();
         offered
-            .filter(|app| moves.contains(app.id.as_str()) || is_checked(app))
+            .filter(|app| moves.contains(app.id.as_str()))
             .collect()
     }
 

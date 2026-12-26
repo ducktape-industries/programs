@@ -10,15 +10,14 @@ use super::unread::Part;
 use super::words::state;
 use super::{On, adding, codes, group, heading, released, undo, unread, update, vote, went};
 use crate::pack::{Checked, Stands};
-use crate::{Busy, Software, has_nothing_yet, old_page};
+use crate::{Busy, Place, Software, has_nothing_yet, old_page};
 
 pub const NOT_ON_A_NODE: &str = "Not allowed on a node yet";
 const UP_TO_DATE: &str = "Up to date with what this node offers.";
 const UNTIL_ALLOWED: &str = "This does not work until the validators allow it. Their vote is refused while the owner of a node it runs on does not allow it there.";
 
 pub fn checked<'a>(on: On<'a>, app: &str) -> Option<&'a Checked> {
-    let checked = on.view.checked.as_ref();
-    checked.filter(|checked| checked.covers(app))
+    on.view.checked_for(&Place::App(app.to_owned()))
 }
 
 fn waits(on: On, app: &str, cx: &mut Context<Software>) -> Option<Div> {
