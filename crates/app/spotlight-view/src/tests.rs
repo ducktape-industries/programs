@@ -41,17 +41,29 @@ fn source(sections: Vec<SpotlightSection>) -> SpotlightSource {
     }
 }
 
-fn shown(text: &str, sources: Vec<SpotlightSource>) -> TestAppContext {
+/// The view, and what tells it what the app found for a text.
+fn opened() -> (
+    TestAppContext,
+    impl Fn(&mut TestAppContext, &str, Vec<SpotlightSource>),
+) {
     let mut cx = TestAppContext::new();
     let found = cx.host().stream::<WatchSpotlightFound>();
     cx.open::<Spotlight>();
     cx.run_until_parked();
     assert!(lines(&cx).is_empty(), "nothing is said before the app says");
-    found.send(SpotlightFound {
-        text: text.into(),
-        sources,
-    });
-    cx.run_until_parked();
+    let tell = move |cx: &mut TestAppContext, text: &str, sources| {
+        found.send(SpotlightFound {
+            text: text.into(),
+            sources,
+        });
+        cx.run_until_parked();
+    };
+    (cx, tell)
+}
+
+fn shown(text: &str, sources: Vec<SpotlightSource>) -> TestAppContext {
+    let (mut cx, tell) = opened();
+    tell(&mut cx, text, sources);
     cx
 }
 
@@ -179,6 +191,33 @@ fn a_text_nothing_fits_says_so_and_whether_all_was_searched() {
             "Some messages or pages could not be searched."
         ]
     );
+}
+
+#[test]
+fn that_nothing_matched_stands_with_its_text_until_the_next_one_is_answered() {
+    let messages = |rows, earlier| SpotlightSource {
+        earlier,
+        missed: true,
+        ..source(vec![under("Messages", rows)])
+    };
+    let nothing = |text: &str| {
+        [
+            format!("Nothing matches \u{201c}{text}\u{201d}"),
+            "Some messages or pages could not be searched.".to_owned(),
+        ]
+    };
+    let (mut cx, tell) = opened();
+    tell(&mut cx, "launchx", vec![messages(Vec::new(), false)]);
+    assert_eq!(lines(&cx), nothing("launchx"));
+    tell(&mut cx, "launch", vec![messages(Vec::new(), true)]);
+    assert_eq!(lines(&cx), nothing("launchx"), "\"launch\" is not answered");
+    let found = vec![row(1, "Launch", Ran::default())];
+    tell(&mut cx, "launch", vec![messages(found, false)]);
+    assert_eq!(lines(&cx), ["Messages", "1"]);
+    tell(&mut cx, "launchy", vec![messages(Vec::new(), true)]);
+    assert_eq!(lines(&cx), ["Searching messages and pages"]);
+    tell(&mut cx, "launchy", vec![messages(Vec::new(), false)]);
+    assert_eq!(lines(&cx), nothing("launchy"));
 }
 
 #[test]

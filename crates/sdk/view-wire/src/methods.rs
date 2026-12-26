@@ -3114,12 +3114,15 @@ pub struct SpotlightFound {
 pub struct SpotlightSource {
     /// The network in the window the person last used.
     pub in_front: bool,
-    /// It is asked and has answered nothing yet that could stand here. Until it answers this text, its
-    /// messages and pages are those the text before found.
+    /// It is asked and has answered nothing yet that could stand here.
     pub searching: bool,
-    /// It answered for this text, but could not look through all it holds.
+    /// It could not look through all it holds for the messages and pages here.
     pub missed: bool,
     pub sections: Vec<SpotlightSection>,
+    /// Its messages and pages, none too, are what an earlier text found: it has yet to answer this one.
+    #[serde(default)]
+    #[borsh(skip)]
+    pub earlier: bool,
 }
 /// Rows a finder keeps under one heading, the best fit first. Finders give what is of one kind one
 /// title; without a title are the rows found by their own names.

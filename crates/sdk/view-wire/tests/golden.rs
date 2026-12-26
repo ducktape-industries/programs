@@ -1808,6 +1808,7 @@ fn every_method() -> Vec<Sampled> {
                             last_used: Some(1),
                         }],
                     }],
+                    earlier: true,
                 }],
             },
         ),

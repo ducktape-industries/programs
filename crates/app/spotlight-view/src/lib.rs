@@ -6,7 +6,7 @@ mod words;
 use serde::{Deserialize, Serialize};
 use view::FontWeight;
 use view::design::{self, announced, space};
-use view::methods::SpotlightFound;
+use view::methods::{SpotlightFound, SpotlightSource};
 use view::prelude::*;
 
 use crate::words::Tongue;
@@ -15,6 +15,9 @@ use crate::words::Tongue;
 pub struct Spotlight {
     #[serde(skip)]
     found: Option<SpotlightFound>,
+    /// The last text every network answered with nothing, until a row shows again.
+    #[serde(skip)]
+    nothing_for: Option<String>,
 }
 
 impl View for Spotlight {
@@ -27,12 +30,25 @@ impl View for Spotlight {
     fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
         cx.follow::<WatchSpotlightFound>((), |view, found, cx| match found {
             Ok(found) => {
-                view.found = Some(found);
+                view.hear(found);
                 cx.notify();
             }
             Err(refusal) => cx.log_refused("what was found", &refusal),
         })
         .detach();
+    }
+}
+
+impl Spotlight {
+    fn hear(&mut self, found: SpotlightFound) {
+        let is_out = |source: &SpotlightSource| source.searching | source.earlier;
+        let mut sections = found.sources.iter().flat_map(|source| &source.sections);
+        if sections.any(|section| !section.rows.is_empty()) {
+            self.nothing_for = None;
+        } else if !found.sources.iter().any(is_out) {
+            self.nothing_for = Some(found.text.clone());
+        }
+        self.found = Some(found);
     }
 }
 
@@ -45,7 +61,8 @@ impl Render for Spotlight {
         };
         let groups = order::groups(found);
         if groups.is_empty() {
-            return none_found(found, tongue, &ladder, &theme);
+            let nothing_for = self.nothing_for.as_deref();
+            return none_found(&found.sources, nothing_for, tongue, &ladder, &theme);
         }
         let groups = groups.into_iter().enumerate().map(|(nth, group)| {
             let heading = tongue.heading(&group.heading).map(|heading| {
@@ -70,17 +87,19 @@ impl Render for Spotlight {
 }
 
 fn none_found(
-    found: &SpotlightFound,
+    sources: &[SpotlightSource],
+    nothing_for: Option<&str>,
     tongue: Tongue,
     ladder: &design::Ladder,
     theme: &Theme,
 ) -> view::Div {
-    let searching = found.sources.iter().any(|source| source.searching);
-    let missed = !searching & found.sources.iter().any(|source| source.missed);
-    let said = match searching {
-        true => tongue.searching().to_owned(),
-        false => tongue.nothing(&found.text),
-    };
+    let nothing = nothing_for.filter(|_| !sources.iter().any(|source| source.searching));
+    let searching = nothing.is_none();
+    let missed = !searching & sources.iter().any(|source| source.missed);
+    let said = nothing.map_or_else(
+        || tongue.searching().to_owned(),
+        |text| tongue.nothing(text),
+    );
     let line = div()
         .flex()
         .items_center()

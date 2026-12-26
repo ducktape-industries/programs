@@ -14,6 +14,8 @@ The app and the networks' own finders decide what is found (`spotlight.found`, v
   what they ran more often, then more lately, then as their finders listed them.
 - What was found under a heading, such as Messages, follows under that heading, every network's
   together, in the order they were found.
+- Nothing found: that nothing matches is said of a text once every network answered it, and stands
+  with that text while the next one is searched for, so it does not come and go with each letter.
 
 To make another Spotlight, start from this crate: a view that declares `Capability::Spotlight` and
 nothing else, follows `WatchSpotlightFound` and places each row with `spotlight_row`.

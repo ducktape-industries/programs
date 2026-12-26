@@ -524,7 +524,7 @@ stands around them.
 
 | Name | What it does |
 |---|---|
-| `spotlight.found` | What the person typed there, and the rows each network and the app itself found for it. |
+| `spotlight.found` | What the person typed there, and the rows each network and the app itself found for it. Until a network answers that text, its messages and pages are those it found for an earlier one (`SpotlightSource::earlier`). |
 
 At wire level 108 a view with the `spotlight` capability is one a person can pick for this. An item
 of `spotlight.found` is all it is told, and it places a row with a `Node::SpotlightRow`, by number:
