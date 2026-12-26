@@ -53,6 +53,7 @@ forge: commits and tags linked
 halo: placements before slots
 halo: nodes their owners switch
 halo: codes the vote approved
+harness: waits cleared
 harness: transcripts in blobs
 harness: watches of compute runs
 harness: pictures by source
@@ -68,7 +69,6 @@ harness: usage stats
 harness: promises retired
 harness: routes retired
 harness: notice queue retired
-harness: waits cleared
 harness: resumed lines withdrawn
 harness: when each agent last moved
 harness: moments and steps noted

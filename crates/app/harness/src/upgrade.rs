@@ -23,6 +23,10 @@ const IN_RUNS: &[Table] = &[FRAMES.tables()[2]];
 const NOTED_AS_KEPT: &[Table] = &[MOMENTS.packs_table(), STEPS.packs_table(), NOTED.table()];
 
 pub(crate) const MOVES: &[Move] = &[
+    Move::new("waits cleared", |ctx, after| {
+        crate::waits::cleared_page(ctx, moves::row(after), 64)
+    })
+    .out_of(crate::waits::TABLES),
     Move::new("transcripts in blobs", |ctx, after| {
         crate::payloads::store_transcripts_page(ctx, after, 64)
     })
@@ -105,10 +109,6 @@ pub(crate) const MOVES: &[Move] = &[
         let tables = crate::retired::OF_THE_NOTICE_QUEUE;
         Ok(moves::clear(ctx, tables, after, 64))
     }),
-    Move::new("waits cleared", |ctx, after| {
-        crate::waits::cleared_page(ctx, moves::row(after), 64)
-    })
-    .out_of(crate::waits::TABLES),
     Move::new("resumed lines withdrawn", |ctx, _| {
         Ok(moves::more(crate::resumed_lines::withdraw_page(ctx, 64)?))
     })

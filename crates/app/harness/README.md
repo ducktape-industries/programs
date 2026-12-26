@@ -1819,8 +1819,11 @@ moment `BookedFor` says until it ran). `NoteToSelf` answers its own text, so boo
 agent wakes itself with words of its own. Until this, agents armed waits, each kept here and most
 backed by an alarm in wake. The upgrade walk `waits cleared` (`src/waits.rs`) tells each open
 conversation that had some once, in one `WaitsGone` notice, how each thing it waited for stands now
-or that it is no longer watched, and removes every row of them. For an agent that is suspended or
-revoked it sends nothing as that agent, since such an op is refused and a refusal ends the walk.
+or that it is no longer watched, and removes every row of them. It runs before every other walk,
+since until it has told them a wait never fires and its agent goes on waiting. Its first run is part
+of the landing, where one refused op keeps the new code out, so it sends nothing another program would
+refuse: nothing as an agent that is suspended or revoked, and no end of a watch on a room that
+conversations doesn't know. Such a watch wakes no one.
 wake went with them: what a network that still runs it tells of an alarm wakes no conversation.
 
 ## What reaches a closed conversation

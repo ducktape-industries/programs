@@ -80,7 +80,7 @@ fn over_in(ctx: &ExecCtx, thread: u64, armed: &[(u64, u64)]) -> Result<(), Error
             && WATCHED.has(ctx, wait)
             && acts(ctx, row.agent)?
         {
-            crate::listening::watch(ctx, row.agent, channel, false)?;
+            crate::listening::unwatch(ctx, row.agent, channel)?;
         }
         left.push(stands(ctx, &row.event));
     }

@@ -101,15 +101,19 @@ pub(crate) fn tell(
     Ok(())
 }
 
-pub(crate) fn watch(
-    ctx: &ExecCtx,
-    agent: AccountNumber,
-    channel: &str,
-    watching: bool,
-) -> Result<(), Error> {
+pub(crate) fn unwatch(ctx: &ExecCtx, agent: AccountNumber, channel: &str) -> Result<(), Error> {
+    let resource = crate::rooms::address_of(channel)?.resource;
+    let asked = conversations_contract::Query::Access {
+        resource: resource.clone(),
+    };
+    let access = crate::place_names::ask(ctx, &asked);
+    let is_known_there = matches!(access, Ok(conversations_contract::Reply::Access(Some(_))));
+    if !is_known_there {
+        return Ok(());
+    }
     let op = conversations_contract::Op::Watch {
-        resource: crate::rooms::address_of(channel)?.resource,
-        watching,
+        resource,
+        watching: false,
     };
     ctx.emit_as(
         agent,

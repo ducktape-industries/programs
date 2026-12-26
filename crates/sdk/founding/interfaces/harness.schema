@@ -24026,6 +24026,10 @@
           "fields": {
             "named_fields": [
               [
+                "waits cleared",
+                "()"
+              ],
+              [
                 "transcripts in blobs",
                 "()"
               ],
@@ -24083,10 +24087,6 @@
               ],
               [
                 "notice queue retired",
-                "()"
-              ],
-              [
-                "waits cleared",
                 "()"
               ],
               [
