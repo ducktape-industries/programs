@@ -15,6 +15,7 @@ use crate::accounts::AccountList;
 use crate::acting::{Changing, Form, Reader};
 use crate::block::OpenBlock;
 use crate::chain::Chain;
+use crate::decode::short;
 use crate::program::OpenProgram;
 use crate::tx::OpenTx;
 use crate::txs::{Sight, Txs};
@@ -342,8 +343,11 @@ impl Explorer {
     }
 
     pub(crate) fn signer(&self, key: &[u8]) -> Wearer {
-        let holder = self.holder(key);
-        holder.map_or_else(Wearer::unknown, |number| self.accounts.faces().of(number))
+        match self.accounts.names().holder(key) {
+            Holder::Account(number) => self.accounts.faces().of(number),
+            Holder::Coming => Wearer::unknown(),
+            Holder::Nobody => Wearer::nobody(short(key)),
+        }
     }
 
     pub(crate) fn spoken(&self, number: u64) -> String {

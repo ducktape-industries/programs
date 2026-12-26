@@ -889,7 +889,10 @@ impl Forge {
         match writer {
             Writer::Party(Party::Account(number)) => self.faces().of(*number),
             Writer::Party(Party::Program(program)) => Wearer::program(program.clone()),
-            Writer::Party(Party::Group(_) | Party::Vote) | Writer::Everyone => Wearer::unknown(),
+            Writer::Party(Party::Vote) => Wearer::chain(),
+            Writer::Party(Party::Group(_)) | Writer::Everyone => {
+                Wearer::nobody(self.writer_name(writer))
+            }
         }
     }
 

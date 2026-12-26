@@ -577,19 +577,30 @@ fn first_words(node: &view::wire::Node) -> Option<&str> {
 }
 
 #[test]
-fn a_program_that_may_write_wears_its_letter_and_everyone_wears_no_ones_face() {
+fn a_writer_that_is_no_account_wears_its_letter_and_never_a_face_still_to_come() {
     let chat = ownership::Party::Program("chat".into());
-    let program = a_policy(6, 1, "Chat", Writers::Listed(vec![chat]));
-    let (mut cx, _) = opened_open(1, vec![(custody(), 1, program.clone())], vec![program]);
-    settings(&mut cx);
-    let row = cx.node("forge-writer-program-chat");
-    assert_eq!(first_words(row), Some("C"), "{:?}", cx.texts());
-
-    let open = a_policy(3, 1, "Open", Writers::Anyone);
-    let (mut cx, _) = opened_open(1, vec![(custody(), 1, open.clone())], vec![open]);
-    settings(&mut cx);
-    let row = cx.node("forge-writer-everyone");
-    assert_eq!(first_words(row), Some("Everyone"), "{:?}", cx.texts());
+    let team = ownership::Party::Group(TEAM);
+    let listed = Writers::Listed(vec![chat, team, ownership::Party::Vote]);
+    let group = format!("forge-writer-group-{TEAM}");
+    for (write, rows) in [
+        (
+            listed,
+            vec![
+                ("forge-writer-program-chat", "C"),
+                (&*group, "K"),
+                ("forge-writer-vote", "S"),
+            ],
+        ),
+        (Writers::Anyone, vec![("forge-writer-everyone", "E")]),
+    ] {
+        let policy = a_policy(6, 1, "Writers", write);
+        let (mut cx, _) = opened_open(1, vec![(custody(), 1, policy.clone())], vec![policy]);
+        settings(&mut cx);
+        for (row, letter) in rows {
+            let first = first_words(cx.node(row));
+            assert_eq!(first, Some(letter), "{row}: {:?}", cx.texts());
+        }
+    }
 }
 
 #[test]

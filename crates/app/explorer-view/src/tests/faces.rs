@@ -1,6 +1,7 @@
 //! Each account's picture is its face wherever the explorer draws one: the
 //! Accounts list and an account's page, on both designs, and the phone's root
-//! avatar; each picture read once however often it is drawn.
+//! avatar; each picture read once however often it is drawn. A key no account
+//! holds has none to wait for.
 use super::*;
 use view::methods::BlobGet;
 
@@ -58,6 +59,22 @@ fn an_accounts_picture_is_its_face_on_both_designs() {
         let reads = cx.host().requests::<BlobGet>();
         assert_eq!(reads, [blob(7), blob(8)], "each read once, touch {touch}");
     }
+}
+
+#[test]
+fn a_key_no_account_holds_wears_its_first_letter_not_a_face_still_to_come() {
+    let mut cx = TestAppContext::new();
+    node(&mut cx, Rc::new(RefCell::new(12)));
+    accounts(&cx, vec![ada()]);
+    cx.open::<Explorer>();
+    cx.run_until_parked();
+    cx.simulate_click("explorer-tab-transactions");
+    cx.run_until_parked();
+    let texts = cx.texts();
+    let key = crate::decode::short(&STRANGER);
+    let at = texts.iter().position(|text| *text == key);
+    let before = at.and_then(|at| texts.get(at.checked_sub(1)?));
+    assert_eq!(before.map(String::as_str), Some("0"), "{texts:?}");
 }
 
 #[test]

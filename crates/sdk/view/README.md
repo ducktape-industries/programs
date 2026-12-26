@@ -770,8 +770,10 @@ a program its letter on a square. An agent that no longer acts, suspended or rev
 faded, on every screen. While the picture is on its way, and while the name or
 the being is not read, the face is the plain ground: nothing stands in for a
 face that is about to come. An account identity cannot say the being of wears
-its first letter in grey, neither a person's face nor an agent's. Words that
-name no account are no one's face: `design::initialed` draws the same letter.
+its first letter in grey, neither a person's face nor an agent's. What is no
+account at all, such as a group, everyone or a key none holds, wears that letter
+too (`Wearer::nobody(words)`), since a plain ground there would say a face is
+still coming; words alone are drawn so by `design::initialed`.
 Whose something is, where a face is too small to tell, `design::name_tag` says
 in words on the colour that account's own pattern is drawn in.
 

@@ -76,12 +76,21 @@ impl Wearer {
         }
     }
 
-    /// No one known: an account not read yet, or a key none holds.
+    /// No one known yet: an account still being read, or a reader who has none.
     pub fn unknown() -> Self {
         Self {
             being: Known::Coming,
             name: SharedString::default(),
             picture: Picture::Coming,
+        }
+    }
+
+    /// No account at all, so no face will ever come: a group, everyone, a key none holds.
+    pub fn nobody(words: impl Into<SharedString>) -> Self {
+        Self {
+            being: Known::Unsaid,
+            name: words.into(),
+            picture: Picture::Unset,
         }
     }
 
