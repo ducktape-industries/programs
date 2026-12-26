@@ -702,8 +702,11 @@ fn ambient(query: Asked) -> Answer {
         Asked::Talk(conversations::Query::Sealing { .. }) => {
             Answer::Talk(conversations::Reply::Sealing(Vec::new()))
         }
-        Asked::Talk(conversations::Query::Group { .. }) => {
-            Answer::Talk(conversations::Reply::Group(None))
+        Asked::Talk(
+            conversations::Query::Group { .. } | conversations::Query::GroupThere { .. },
+        ) => Answer::Talk(conversations::Reply::Group(None)),
+        Asked::Talk(conversations::Query::Across { .. }) => {
+            Answer::Talk(conversations::Reply::Across(None))
         }
         Asked::Talk(conversations::Query::KeyPackages { devices, .. }) => {
             Answer::Talk(conversations::Reply::KeyPackages(

@@ -34,7 +34,6 @@ mod workspace;
 pub use chat_contract::*;
 use conversations_contract::Block;
 pub use description::describe;
-pub use linked::{copied, copy_id};
 pub use program::Chat;
 
 pub const OWNED: [&str; 1] = [<ChannelRow as store::Kind>::KIND];

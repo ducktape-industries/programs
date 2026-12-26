@@ -269,7 +269,7 @@ async fn newest_row<C: Client>(
 
 #[derive(Default)]
 pub struct History {
-    pasts: BTreeMap<(u64, u64), Option<Past>>,
+    pasts: BTreeMap<(String, u64), Option<Past>>,
 }
 
 impl History {
@@ -280,20 +280,17 @@ impl History {
         place: &str,
         row: &MlsRow,
     ) -> Result<Option<(Vec<u8>, Vec<u8>)>, Error> {
-        let room = named_generation(row);
-        let past = match self.pasts.entry((room, row.epoch)) {
+        let named = place_at(place, named_generation(row));
+        let past = match self.pasts.entry((named.clone(), row.epoch)) {
             Entry::Occupied(found) => found.into_mut(),
-            Entry::Vacant(slot) => {
-                let named = place_at(place, room);
-                slot.insert(past::<C>(host, held, &named, row.epoch).await?)
-            }
+            Entry::Vacant(slot) => slot.insert(past::<C>(host, held, &named, row.epoch).await?),
         };
         let Some(past) = past else {
             return Ok(None);
         };
-        match past.hear(&row.message) {
-            Ok(Heard::Said(plain, sender)) => Ok(Some((plain, sender))),
-            _ => Ok(None),
+        match past.hear(&row.message).map_err(refused)? {
+            Heard::Said(plain, sender) => Ok(Some((plain, sender))),
+            Heard::Moved | Heard::Removed => Ok(None),
         }
     }
 }

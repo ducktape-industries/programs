@@ -675,6 +675,18 @@ pub fn pond_link(channel_id: &str) -> Option<LinkId> {
     canonical.then_some(link)
 }
 
+pub fn copy_id(chat: &str, link: LinkId, message_id: &str) -> String {
+    namespace::id(chat, &format!("{link}:{message_id}"))
+}
+
+pub fn copied_from(message_id: &str) -> Option<(LinkId, &str)> {
+    let (_, copy) = message_id.split_once(':')?;
+    let (link, there) = copy.split_once(':')?;
+    let number: LinkId = link.parse().ok()?;
+    let canonical = number.to_string() == link;
+    canonical.then_some((number, there))
+}
+
 pub fn is_direct(channel_id: &str) -> bool {
     dm_peers(channel_id).is_some() || foreign_dm_peers(channel_id).is_some()
 }

@@ -292,9 +292,12 @@ fn a_retired_call_keeps_its_number_and_is_unknown_with_or_without_what_it_once_c
 }
 
 #[test]
-fn a_call_made_after_the_retired_ones_is_numbered_past_them() {
-    let retired = borsh::to_vec(&Call::Door).unwrap()[0];
+fn the_calls_made_after_lend_are_numbered_past_it() {
     let place = room();
+    let lend = Call::Lend {
+        place: place.clone(),
+    };
+    let lend = borsh::to_vec(&lend).unwrap()[0];
     let made = [
         Call::NameGroup {
             place: place.clone(),
@@ -312,7 +315,7 @@ fn a_call_made_after_the_retired_ones_is_numbered_past_them() {
         },
         Call::HoldPackage { opened_by: vec![7] },
     ];
-    for (call, number) in made.into_iter().zip(retired + 1..) {
+    for (call, number) in made.into_iter().zip(lend + 1..) {
         let sent = borsh::to_vec(&call).unwrap();
         assert_eq!(sent[0], number);
         assert!(call.changes());

@@ -306,20 +306,23 @@ async fn hear_post<C: Client>(
         .await;
     let author = across::credential::<C>(host, held, place, &row.author).await?;
     let blocks = match heard {
-        Ok(Heard::Said { plain, sender }) => said_blocks(author.as_deref(), row, &plain, &sender),
+        Ok(Heard::Said { plain, sender }) => {
+            said_blocks::<C>(author.as_deref(), row, &plain, &sender)
+        }
         _ => None,
     };
     let blocks = blocks.unwrap_or_else(|| vec![Block::paragraph(C::WORDS.unopened)]);
     keep_blocks::<C>(host, held, &label, &blocks).await
 }
 
-fn said_blocks(
+fn said_blocks<C: Client>(
     author: Option<&[u8]>,
     row: &MlsRow,
     plain: &[u8],
     sender: &[u8],
 ) -> Option<Vec<Block>> {
-    SealedPost::opened(plain, sender, author?, &row.message_id)
+    let written_as = across::written_as::<C>(row)?;
+    SealedPost::opened(plain, sender, author?, written_as)
 }
 
 pub async fn kept_posts<C: Client>(
@@ -474,7 +477,7 @@ async fn recover_one<C: Client>(
         return Ok(None);
     };
     let author = across::credential::<C>(host, held, place, &row.author).await?;
-    let Some(blocks) = said_blocks(author.as_deref(), row, &plain, &sender) else {
+    let Some(blocks) = said_blocks::<C>(author.as_deref(), row, &plain, &sender) else {
         return Ok(None);
     };
     keep_blocks::<C>(host, held, &post_key(place, row.seq), &blocks).await?;

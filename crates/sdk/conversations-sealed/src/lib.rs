@@ -73,6 +73,7 @@ pub trait Client: 'static {
     fn room_group_id(chain: &[u8], place: &str) -> Vec<u8>;
     fn readers(host: &Self::Host, place: &str) -> impl Future<Output = Result<Readers, Error>>;
     fn between_networks(place: &str) -> bool;
+    fn id_there(message_id: &str) -> Option<&str>;
     fn crossing(host: &Self::Host, place: &str) -> impl Future<Output = Result<Crossing, Error>>;
     fn submit(host: &Self::Host, op: Op) -> impl Future<Output = Sent>;
     fn landed<T>(

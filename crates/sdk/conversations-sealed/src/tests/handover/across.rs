@@ -8,6 +8,7 @@ use program::{AccountNumber, NetworkId, code};
 use protocol::Protocol as _;
 
 use super::*;
+use crate::across::written_as;
 
 const HERE: NetworkId = [0x11; 32];
 const THERE: NetworkId = [0x22; 32];
@@ -177,9 +178,9 @@ impl Network {
             .unwrap();
     }
 
-    fn next_block(&self) {
+    fn ends_the_next_block(&self) {
         let height = self.chain.env(chat::PROGRAM).height;
-        self.chain.at(height + 1, NOW);
+        self.chain.at(height + 2, NOW);
     }
 
     fn hand(&self, key: &'static [u8]) -> Hand {
@@ -310,6 +311,24 @@ fn a_first_message_goes_with_every_device_of_the_other_person_off_and_only_their
 }
 
 #[test]
+fn a_post_from_the_other_network_opens_as_the_id_it_was_written_by_and_as_no_other() {
+    let (_world, _ada, bo) = World::talking();
+    let asked = conversations::ask::MlsSealed {
+        resource: Rooms::resource(&bo.room),
+        after: 0,
+        limit: PAGE,
+    };
+    let rows = block_on(bo.machine.query(asked)).unwrap();
+    let written: Vec<_> = (rows.iter()).map(written_as::<Rooms>).collect();
+    assert_eq!(written, [Some("hello"), Some("hi")]);
+    let hers = MlsRow {
+        message_id: "hello".into(),
+        ..rows[0].clone()
+    };
+    assert_eq!(written_as::<Rooms>(&hers), None, "no copy is kept as that");
+}
+
+#[test]
 fn two_people_who_open_the_room_at_once_each_start_a_group_and_read_both() {
     let (world, ada, bo) = World::new();
     assert!(ada.open_chat() && bo.open_chat());
@@ -373,7 +392,7 @@ fn a_person_whose_key_left_with_a_device_is_waited_for_until_the_one_left_sets_a
     assert_eq!(bo.tries(), Some(PeerKeys::Asked), "none of hers to lend");
 
     assert!(phone.open_chat(), "the device left sets a new key");
-    world.here.next_block();
+    world.here.ends_the_next_block();
     world.carry_all();
     assert_eq!(bo.sends(without), None);
     world.carry_all();

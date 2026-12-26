@@ -20,21 +20,13 @@ pub use conversations_contract::{foreign_of, is_foreign};
 
 use crate::delivery::{self, Sent};
 use crate::state::{CHANNELS, MEMBERS, OFFERED, OFFERING, PEERS, channel};
-use crate::{AccountNumber, BlobId, ChannelRow, LinkId, Op, Peer, Principal, SentWrite, rules};
+use crate::{
+    AccountNumber, BlobId, ChannelRow, LinkId, Op, Peer, Principal, SentWrite, copied_from,
+    copy_id, rules,
+};
 
-pub fn copy_id(namespace: &str, link: LinkId, message_id: &str) -> String {
-    let id = format!("{link}:{message_id}");
-    crate::namespace::id(namespace, &id)
-}
-
-pub fn copied<'a>(namespace: &str, message_id: &'a str) -> Option<(LinkId, &'a str)> {
-    let (program, rest) = message_id.split_once(':')?;
-    if program != ::program::slug(namespace) {
-        return None;
-    }
-    let (link, id) = rest.split_once(':')?;
-    let parsed: LinkId = link.parse().ok()?;
-    (parsed.to_string() == link).then_some((parsed, id))
+fn copied<'a>(namespace: &str, message_id: &'a str) -> Option<(LinkId, &'a str)> {
+    copied_from(message_id).filter(|_| crate::namespace::is_of(message_id, namespace))
 }
 
 fn foreign_principal(principal: &Principal) -> bool {

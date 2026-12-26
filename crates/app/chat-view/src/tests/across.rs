@@ -143,7 +143,15 @@ impl Network {
     fn tells(&self, cx: &mut TestAppContext, crossing: SealsAcross) {
         self.crossing.set(crossing);
         cx.host().stand::<::chat::Chat>().moved();
+        cx.host().stand::<::conversations::Conversations>().moved();
         cx.run_until_parked();
+    }
+
+    fn seats(&self, cx: &mut TestAppContext, session: Session) {
+        self.enters.set(false);
+        cx.host().stream::<HostSession>().send(session);
+        cx.run_until_parked();
+        self.enters.set(true);
     }
 }
 
@@ -257,8 +265,10 @@ fn the_room_says_over_it_what_sealing_waits_for_on_the_other_network() {
 fn a_message_that_waits_asks_for_their_keys_once_and_says_under_it_what_it_waits_for() {
     let network = Network::new();
     let (mut cx, view) = network.opened();
-    waits(&mut cx, &view, 40);
-    network.tells(&mut cx, SealsAcross::Untold);
+    cx.update(&view, |chat, _, cx| {
+        chat.send_post(vec![40], hello(), false, cx);
+    });
+    cx.run_until_parked();
     let untaken = words::waits_for(&afar(PeerKeys::Untaken));
     assert_eq!(said_under_it(&mut cx, 41), [waiting_line(&untaken)]);
     assert_eq!(sent(&cx, asks_for_keys), 0, "that network refused it once");
@@ -358,11 +368,6 @@ fn a_message_left_waiting_as_the_app_closed_goes_on_whichever_room_is_open() {
     assert_eq!(sent(&cx, is_plain), 0);
 }
 
-fn seats(cx: &mut TestAppContext, session: Session) {
-    cx.host().stream::<HostSession>().send(session);
-    cx.run_until_parked();
-}
-
 #[test]
 fn a_message_that_waits_goes_as_its_writer_alone() {
     let network = Network::new();
@@ -375,7 +380,7 @@ fn a_message_that_waits_goes_as_its_writer_alone() {
         account: Some(10),
         ..session()
     };
-    seats(&mut cx, somebody_else);
+    network.seats(&mut cx, somebody_else);
     view.read(|chat| assert!(chat.frames.posts.is_empty()));
     network.tells(&mut cx, SealsAcross::Ready);
     cx.update(&view, |chat, _, cx| chat.device_kept(10, Ok(true), cx));
@@ -383,7 +388,7 @@ fn a_message_that_waits_goes_as_its_writer_alone() {
     assert_eq!(sent(&cx, asks_for_keys), 0);
     assert!(cx.host().kept::<Vec<u8>>(KEPT).is_some(), "it is kept");
 
-    seats(&mut cx, session());
+    network.seats(&mut cx, session());
     cx.update(&view, |chat, _, cx| chat.device_kept(7, Ok(true), cx));
     cx.run_until_parked();
     assert_eq!(sent(&cx, asks_for_keys), 1, "its writer is back");

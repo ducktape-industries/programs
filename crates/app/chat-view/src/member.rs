@@ -90,6 +90,10 @@ impl conversations_sealed::Client for Rooms {
         chat_contract::foreign_dm_peers(channel).is_some()
     }
 
+    fn id_there(message_id: &str) -> Option<&str> {
+        chat_contract::copied_from(message_id).map(|(_, there)| there)
+    }
+
     async fn crossing(host: &Host, channel: &str) -> Result<Crossing, Error> {
         let asked = chat_contract::ask::SealsAcross {
             channel_id: channel.to_owned(),
@@ -216,6 +220,19 @@ mod tests {
         cx.host().stream::<ChainHeads>().send(head);
         cx.run_until_parked();
         told.take().expect("how it ended is told")
+    }
+
+    #[test]
+    fn a_message_of_another_network_goes_there_by_the_id_chat_copied_it_from() {
+        for chat in ["chat", chat_contract::PROGRAM] {
+            for there in ["m1", "answer-7", "chat:joined:7"] {
+                let copy = chat_contract::copy_id(chat, 5, there);
+                assert_eq!(Rooms::id_there(&copy), Some(there), "{copy}");
+            }
+        }
+        for written_here in ["m1", "chat:joined-7", "chat:05:m1"] {
+            assert_eq!(Rooms::id_there(written_here), None, "{written_here}");
+        }
     }
 
     #[test]

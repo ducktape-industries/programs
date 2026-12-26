@@ -227,6 +227,13 @@ pub(crate) fn side_of(place: &str, row: &MlsRow) -> String {
     }
 }
 
+pub(crate) fn written_as<C: Client>(row: &MlsRow) -> Option<&str> {
+    match is_afar(&row.author) {
+        true => C::id_there(&row.message_id),
+        false => Some(&row.message_id),
+    }
+}
+
 pub async fn group_there<C: Client>(host: &C::Host, place: &str) -> Result<Option<Group>, Error> {
     if !C::between_networks(place) {
         return Ok(None);

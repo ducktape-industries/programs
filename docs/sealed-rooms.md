@@ -173,7 +173,9 @@ rooms out, and a sealed post's notice says who wrote it and why it reached its r
 of it.
 
 The plaintext of a post is `SealedPost { message_id, blocks }` (conversations' contract), so a post's
-text is bound to its id. A device keeps what it opened, sealed under its own store key, since
+text is bound to its id: the one its author's network keeps it under. A post of another network is a copy
+here, under chat's id for it (`chat_contract::copy_id`), and is opened as the id it was copied from
+(`written_as`). A device keeps what it opened, sealed under its own store key, since
 MLS lets each message key be used once. Each post opens by itself (`open_posts`): one that does not
 open closes no other, and with the node out of reach what the device kept opens still.
 
@@ -275,7 +277,8 @@ same readers in `MlsSealed`. The device opens it:
 - `crates/sdk/sealed-notice` answers the words of a sealed notice from a lent reader. It takes them only
   if the message opens to a post by the notice's author with the notice's message id, as a row is opened.
 - What cannot be opened reads in the network's words: a room not opened since the device kept readers, one
-  whose group moved on while the app was closed, or a form the build does not know.
+  whose group moved on while the app was closed, a form the build does not know, or a post of another
+  network, whose notice gives its author and its id only as they are here.
 
 Where a device keeps its readers, and when the system lets them be read, is the app's. One that words a
 notice on a locked phone keeps them readable while it is locked, so whoever takes them from such a phone

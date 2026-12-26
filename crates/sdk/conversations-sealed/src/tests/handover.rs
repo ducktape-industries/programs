@@ -282,6 +282,10 @@ impl<N: Named> Client for RoomsOf<N> {
         chat::foreign_dm_peers(place).is_some()
     }
 
+    fn id_there(message_id: &str) -> Option<&str> {
+        chat::copied_from(message_id).map(|(_, there)| there)
+    }
+
     async fn crossing(host: &Machine, place: &str) -> Result<Crossing, Error> {
         across::crossing(host, place).await
     }
