@@ -22,10 +22,7 @@ pub(crate) fn body(
     if chat.inline_post().is_some() {
         return vec![timeline::list(pane, cx, theme, ladder)];
     }
-    let target = Target::Post {
-        channel: room.id.clone(),
-        thread: Some(root),
-    };
+    let target = Target::to(room, Some(root));
     let band = composer::band(
         chat,
         pane,

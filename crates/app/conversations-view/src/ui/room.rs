@@ -2,6 +2,7 @@
 
 use view::prelude::*;
 
+use super::dropped::{keeps_the_pointer, lit, takes_files};
 use super::timeline;
 use crate::actions::COPIED;
 use crate::composer::Target;
@@ -27,6 +28,7 @@ pub fn render(
             true => chat.frame_box(pane),
             false => pane.flex_1().h_full(),
         })
+        .relative()
         .min_w(px(0.))
         .flex()
         .flex_col()
@@ -38,9 +40,11 @@ pub fn render(
     }
     if let Some(root) = chat.alone() {
         let alone = super::below::alone(chat, room, root, false, cx, theme, ladder);
-        return pane
+        let thread = Pane::Thread(root);
+        return takes_files(chat, pane, thread, cx)
             .children(above(chat, cx, theme, ladder))
-            .children(alone);
+            .children(alone)
+            .children(lit(chat, thread, theme));
     }
     let fits = chat.list_fit(Pane::Timeline).fits();
     let over_the_timeline = !fits && !chat.linear() && chat.write_gate().is_none();
@@ -56,12 +60,12 @@ pub fn render(
         .flex_col()
         .children(super::find::bar(chat, cx, theme, ladder))
         .children(above(chat, cx, theme, ladder));
-    let pane = pane
+    let pane = takes_files(chat, pane, Pane::Timeline, cx)
         .when(!chat.framed, |pane| {
             pane.child(place_header(chat, room, theme, ladder))
         })
         .child(above);
-    match over_the_timeline {
+    let pane = match over_the_timeline {
         true => pane.child(
             div()
                 .id("chat-room-under-composer")
@@ -74,7 +78,8 @@ pub fn render(
                 .child(floating(foot, cx, ladder)),
         ),
         false => pane.child(body).child(foot),
-    }
+    };
+    pane.children(lit(chat, Pane::Timeline, theme))
 }
 
 fn floating(
@@ -206,13 +211,13 @@ fn foot(
     let under_way = super::strip::strip(chat, Pane::Timeline, cx, theme, ladder);
     let compose = compose(chat, room, under_way.is_some(), cx, theme, ladder);
     let foot = match under_way {
-        Some(under_way) => div()
-            .id("chat-room-foot")
-            .bg(theme.background)
-            .block_mouse_except_scroll()
-            .child(under_way)
-            .child(compose)
-            .into_any_element(),
+        Some(under_way) => {
+            let foot = div().id("chat-room-foot").bg(theme.background);
+            keeps_the_pointer(chat, foot, Pane::Timeline, cx)
+                .child(under_way)
+                .child(compose)
+                .into_any_element()
+        }
         None => compose,
     };
     super::full::in_column(chat, foot)
@@ -226,10 +231,7 @@ fn compose(
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
-    let target = Target::Post {
-        channel: room.id.clone(),
-        thread: None,
-    };
+    let target = Target::to(room, None);
     if let Some(gate) = chat.write_gate() {
         let notice = write_gate(&gate, Pane::Timeline, cx, theme, ladder);
         let notice = over_what_is_written(chat, &target, notice, cx, theme, ladder);
@@ -239,7 +241,7 @@ fn compose(
     let field = div()
         .shadow_md()
         .child(composer(target, &chat.composer_hint(room), editable, cx));
-    div()
+    let compose = div()
         .id("chat-room-compose")
         .when(chat.fits_frame(), |compose| compose.flex_none())
         .p(design::space::MD)
@@ -248,8 +250,8 @@ fn compose(
             Pane::Timeline,
             design::space::MD,
         ))
-        .when(is_under_a_line, |compose| compose.pt(design::space::HAIR))
-        .block_mouse_except_scroll()
+        .when(is_under_a_line, |compose| compose.pt(design::space::HAIR));
+    keeps_the_pointer(chat, compose, Pane::Timeline, cx)
         .child(chat.with_close(field, cx, ladder))
         .into_any_element()
 }
@@ -461,14 +463,14 @@ pub fn selection_bar(
         cx.notify();
         chat.copy_range(cx)
     });
-    div()
+    let bar = div()
         .id("chat-selection-bar")
         .flex()
         .items_center()
         .gap(design::space::SM)
         .p(design::space::SM)
-        .bg(theme.accent_soft)
-        .block_mouse_except_scroll()
+        .bg(theme.accent_soft);
+    keeps_the_pointer(chat, bar, Pane::Timeline, cx)
         .child(div().flex_1().child(format!(
             "{} selected",
             design::plural(count as u64, "message", "messages")

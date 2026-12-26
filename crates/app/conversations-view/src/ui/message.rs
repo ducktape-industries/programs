@@ -681,8 +681,8 @@ fn action_strip(
         .bg(theme.background)
         .border_1()
         .border_color(theme.border)
-        .block_mouse_except_scroll()
         .on_hover(strip_hover);
+    let actions = super::dropped::keeps_the_pointer(chat, actions, pane, cx);
     let actions = match shows {
         StripShows::Always => actions.flex(),
         StripShows::UnderPointer => actions

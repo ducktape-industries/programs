@@ -24,6 +24,7 @@ mod below;
 mod cards;
 mod debug;
 mod deleted;
+mod dropped;
 mod emoji;
 mod faces;
 mod fences;

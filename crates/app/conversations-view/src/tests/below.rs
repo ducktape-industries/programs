@@ -32,7 +32,7 @@ fn opened_below(root: u64, touch: bool, dark: bool) -> Below {
     Below { cx, view, theme }
 }
 
-fn framed(cx: &mut TestAppContext, touch: bool) {
+pub(super) fn framed(cx: &mut TestAppContext, touch: bool) {
     cx.simulate_touch(touch);
     match touch {
         true => cx.simulate_resize(390., 640.),

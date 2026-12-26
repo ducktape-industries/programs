@@ -71,7 +71,7 @@ fn work(conversation: u64, state: ActivityState) -> harness::Mark {
     }
 }
 
-fn at_work() -> Works {
+pub(super) fn at_work() -> Works {
     let works = Works::default();
     works.marks.replace(vec![work(52, ActivityState::Tools)]);
     works.turns.replace(vec![TurnNow {
@@ -652,7 +652,11 @@ fn a_links_card_is_as_wide_as_a_links_preview_and_as_a_reading_column_once_open(
 type Desk = (TestAppContext, Entity<Conversation>);
 type Opened = fn(Talk, Works) -> Desk;
 
-fn at_a_desk(full_width: bool, talk: Talk, serve: impl FnOnce(&mut TestAppContext)) -> Desk {
+pub(super) fn at_a_desk(
+    full_width: bool,
+    talk: Talk,
+    serve: impl FnOnce(&mut TestAppContext),
+) -> Desk {
     let (mut cx, view) = drawn(full_width, page_wide(), talk, serve);
     cx.simulate_touch(false);
     cx.simulate_resize(1100., 780.);

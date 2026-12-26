@@ -22,7 +22,7 @@ pub enum Event {
     Changed(wire::TextChange),
     Key(wire::keyboard::KeyState, bool),
     Action(String),
-    // files dropped on the composer, which the host holds
+    // files let go for this draft, which the host holds
     Dropped(Vec<Picked>),
     // what attaches was pressed, here in the window
     Attach((f32, f32)),
@@ -706,7 +706,7 @@ pub(crate) fn text_and_files(
         .child(text)
 }
 
-// Files the host holds, dropped on the composer, to `handle`.
+// Files the host holds, let go over what takes them, to `handle`.
 pub(crate) fn dropped<V: 'static>(
     handle: &Handle<V>,
     cx: &Context<V>,
@@ -777,6 +777,7 @@ pub(crate) fn chips<V: 'static>(
             id: format!("{key}/file/{}", file.id),
             file,
             remove: presses.as_ref().map(|presses| picks(presses, tag)),
+            takes: (!super::Target::edits(key)).then(|| Box::new(dropped(handle, cx)) as Takes),
             ladder,
             theme: &theme,
         };
@@ -812,10 +813,13 @@ fn sees<V: 'static>(id: u64, handle: &Handle<V>, cx: &Context<V>) -> Click {
     }))
 }
 
+type Takes = Box<dyn Fn(&Vec<Picked>, &mut Window, &mut App)>;
+
 struct Chip<'a> {
     id: String,
     file: &'a super::Attaching,
     remove: Option<Click>,
+    takes: Option<Takes>,
     ladder: &'a Ladder,
     theme: &'a Theme,
 }
@@ -849,8 +853,11 @@ impl Chip<'_> {
             Some(_) => Vec::new(),
             None => design::covered(self.file.went(), was, self.theme),
         };
-        let keeps_its_press_from_the_field =
-            |picture: Stateful<Div>| picture.block_mouse_except_scroll();
+        let takes = self.takes.take();
+        let keeps_its_press_from_the_field = |picture: Stateful<Div>| {
+            let picture = picture.block_mouse_except_scroll();
+            picture.when_some(takes, |picture, takes| picture.on_file_drop(takes))
+        };
         let picture = div().id(self.part("picture"));
         let picture = match sees {
             Some(sees) => picture

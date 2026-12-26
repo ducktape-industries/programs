@@ -7,6 +7,8 @@ use view::prelude::*;
 use view::{Div, Stateful};
 
 use super::columns::Columns;
+use super::dropped::{keeps_the_pointer, lit};
+use crate::composer::Target;
 use crate::{Conversation, words};
 
 const LINE: Pixels = px(2.);
@@ -43,17 +45,19 @@ pub(crate) fn thread(
     let replies = sensor(id, replies).on_bounds(drawn);
     let boxed = div()
         .id(format!("chat-thread-below-{root}"))
+        .relative()
         .w_full()
         .flex()
         .flex_col()
         .border_t_1()
         .border_color(theme.border)
         .bg(crate::threads_open::shade(true, theme).rest)
-        .block_mouse_except_scroll()
         .role(Role::Group)
-        .aria_label(words::THREAD)
+        .aria_label(words::THREAD);
+    let boxed = keeps_the_pointer(chat, boxed, pane, cx)
         .child(replies)
-        .children(body);
+        .children(body)
+        .children(lit(chat, pane, theme));
     let Columns {
         edge: inset,
         face,
@@ -194,10 +198,7 @@ fn body(
     if chat.inline_post().is_some() {
         return body;
     }
-    let target = crate::composer::Target::Post {
-        channel: room.id.clone(),
-        thread: Some(thread_state.root),
-    };
+    let target = Target::to(room, Some(thread_state.root));
     let field = match chat.write_gate() {
         Some(gate) => {
             let notice = super::room::write_gate(&gate, pane, cx, theme, ladder);

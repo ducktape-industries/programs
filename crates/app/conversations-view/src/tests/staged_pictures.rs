@@ -16,7 +16,7 @@ use view::{Role, ScrollDelta, ScrollEvent, TouchPhase};
 const CHUNK: [u8; 32] = [9; 32];
 const SAVE: &str = "chat-gallery/save";
 
-fn reads_the_device(cx: &mut TestAppContext) {
+pub(super) fn reads_the_device(cx: &mut TestAppContext) {
     Kept::default().serve(cx);
     cx.host().handle::<FileRead>(|_| Ok(png(96, 48)));
     cx.host().handle::<BlobGet>(|_| Ok(Some(png(96, 96))));
@@ -47,7 +47,7 @@ pub(super) fn under(view: &Entity<Conversation>, thread: Option<u64>) -> Target 
     }
 }
 
-fn stages(
+pub(super) fn stages(
     cx: &mut TestAppContext,
     view: &Entity<Conversation>,
     target: &Target,

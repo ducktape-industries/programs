@@ -7,6 +7,7 @@ pub(crate) mod attachment;
 pub(crate) mod below;
 pub(crate) mod bursts;
 pub(crate) mod columns;
+pub(crate) mod dropped;
 pub(crate) mod dust;
 pub(crate) mod embedded;
 pub(crate) mod emoji_add;

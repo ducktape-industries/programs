@@ -5,6 +5,7 @@ use view::prelude::*;
 
 use super::{composer, parts, timeline};
 use crate::composer::Target;
+use crate::ui::dropped::{lit, takes_files};
 use crate::{Conversation, Pane, Room};
 use view::design::Ladder;
 
@@ -26,31 +27,35 @@ pub(super) fn screen(
     }
     if let Some(root) = chat.alone() {
         let alone = crate::ui::below::alone(chat, room, root, true, cx, theme, ladder);
-        return div()
+        let pane = Pane::Thread(root);
+        let thread = div()
             .id("chat-thread-alone")
+            .relative()
             .map(|thread| chat.frame_box(thread))
             .flex()
-            .flex_col()
+            .flex_col();
+        return takes_files(chat, thread, pane, cx)
             .children(parts::above(chat, cx, theme, ladder))
             .children(alone)
+            .children(lit(chat, pane, theme))
             .into_any_element();
     }
-    let post = Target::Post {
-        channel: room.id.clone(),
-        thread: None,
-    };
+    let post = Target::to(room, None);
     let hint = chat.composer_hint(room);
     let band = composer::band(chat, Pane::Timeline, post, &hint, cx, theme, ladder);
     let under_way = crate::ui::strip::strip(chat, Pane::Timeline, cx, theme, ladder);
     let place = div()
         .id("chat-room-place")
+        .relative()
         .map(|room| chat.frame_box(room))
         .flex()
-        .flex_col()
+        .flex_col();
+    let place = takes_files(chat, place, Pane::Timeline, cx)
         .children(parts::above(chat, cx, theme, ladder))
         .child(timeline::list(Pane::Timeline, cx, theme, ladder))
         .children(under_way)
         .child(band)
+        .children(lit(chat, Pane::Timeline, theme))
         .into_any_element();
     if chat.framed {
         return place;

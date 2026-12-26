@@ -19,6 +19,7 @@ pub(super) struct Parts {
     pub(super) attach: Option<AnyElement>,
     pub(super) send: AnyElement,
     pub(super) stacked: bool,
+    pub(super) corners: [Stateful<Div>; 2],
 }
 
 pub(super) fn soft(
@@ -92,13 +93,13 @@ pub(super) fn soft(
         .px(ladder.hit - space::LG)
         .text_type(ladder.small)
         .text_color(theme.muted);
-    let corner = || div().absolute().bottom_0().occlude();
+    let [left, right] = (parts.corners).map(|corner| corner.absolute().bottom_0().occlude());
     let card = card
         .relative()
         .child(text.flex_none())
         .child(share)
-        .children(parts.attach.map(|attach| corner().left_0().child(attach)))
-        .child(corner().right_0().child(parts.send));
+        .children(parts.attach.map(|attach| left.left_0().child(attach)))
+        .child(right.right_0().child(parts.send));
     let card = match is_open {
         true => card.px(space::LG),
         false => {

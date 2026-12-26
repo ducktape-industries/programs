@@ -808,6 +808,15 @@ whose chunks open only by the key in its own meta (`Files::kept`), and a sealed 
 none. A picture copied and pasted goes up again as any pasted file does; its bytes are cut into the
 same chunks, so it too is kept once.
 
+**Files dragged in are taken by the whole pane.** Let go anywhere over a room they go to its new
+message, and over a thread, open below its message or alone, to the reply written there
+(`ui/dropped.rs`). What lights a pane while they are over it is a layer over all it holds (`lit`),
+since a message paints its own ground. A part of a pane that keeps the pointer, as a message's
+strip and the message box over the messages do, hides the pane from what is dragged over it. So it
+is drawn through `keeps_the_pointer`, which hands the files to its pane, and
+`tests/dropped.rs` drops one on every such part. A place the reader may not write in takes none,
+and neither does a phone's pane while an edit stands where the new message was.
+
 The composer stands in the share of the pane a thread's replies leave: the replies open at most
 seven tenths of the viewport height the host tells the view, and the composer
 (`threads_open::composer_tallest`) at most the three tenths left. The files staged stand over the

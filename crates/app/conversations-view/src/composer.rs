@@ -37,6 +37,14 @@ pub enum Target {
 }
 
 impl Target {
+    /// A new message of `room`, or a reply under `thread`.
+    pub(crate) fn to(room: &crate::Room, thread: Option<u64>) -> Self {
+        Target::Post {
+            channel: room.id.clone(),
+            thread,
+        }
+    }
+
     pub fn channel(&self) -> &str {
         match self {
             Target::Post { channel, .. } | Target::Edit { channel, .. } => channel,

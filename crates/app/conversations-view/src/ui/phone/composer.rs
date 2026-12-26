@@ -32,6 +32,14 @@ enum Last {
     Voice(Option<Click>),
 }
 
+/// What the band of `pane` writes: the message edited there, else `post`.
+pub(crate) fn written(chat: &Conversation, pane: Pane, post: Target) -> Target {
+    let editing = chat
+        .editing()
+        .filter(|_| chat.menu.as_ref().is_some_and(|menu| menu.pane == pane));
+    editing.unwrap_or(post)
+}
+
 pub(super) fn band(
     chat: &Conversation,
     pane: Pane,
@@ -45,11 +53,8 @@ pub(super) fn band(
         Pane::Timeline => chat.with_close(field, cx, ladder),
         Pane::Thread(_) => field,
     };
-    let editing = chat
-        .editing()
-        .filter(|_| chat.menu.as_ref().is_some_and(|menu| menu.pane == pane));
-    let edits = editing.is_some();
-    let target = editing.unwrap_or(post);
+    let target = written(chat, pane, post);
+    let edits = matches!(target, Target::Edit { .. });
     if let Some(gate) = chat.write_gate() {
         let notice = parts::gate_strip(&gate, cx, theme, ladder);
         let notice =
@@ -186,6 +191,14 @@ fn composed(
         .children(mentions(
             chat, draft, &choices, &key, presses, theme, ladder,
         ));
+    let full_width = chat.full_width.then(|| {
+        let corners = ["left", "right"].map(|end| {
+            let corner = div().id(ElementId::Name(format!("{key}/{end}").into()));
+            crate::ui::dropped::takes_files(chat, corner, pane, cx)
+        });
+        let edge = super::full::edge(chat, pane);
+        (edge, chat.layout.narrow(), corners)
+    });
     let held = div()
         .id(ElementId::Name(format!("{key}/band").into()))
         .flex()
@@ -207,8 +220,7 @@ fn composed(
                 attach,
                 last,
                 edits,
-                chat.full_width
-                    .then(|| (super::full::edge(chat, pane), chat.layout.narrow())),
+                full_width,
                 theme,
                 ladder,
             )
@@ -431,7 +443,7 @@ fn field_row(
     attach: Option<AnyElement>,
     last: Last,
     editing: bool,
-    full_width: Option<(Rems, bool)>,
+    full_width: Option<(Rems, bool, [Stateful<Div>; 2])>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> Div {
@@ -462,7 +474,7 @@ fn field_row(
     let send = design::icon_button("send", glyph, name, ladder, theme, click)
         .filled(live && sends)
         .enabled(live);
-    if let Some((edge, stacked)) = full_width {
+    if let Some((edge, stacked, corners)) = full_width {
         let parts = Parts {
             field,
             strip,
@@ -471,6 +483,7 @@ fn field_row(
             attach,
             send: send.into_any_element(),
             stacked,
+            corners,
         };
         return field::soft(draft, key, label, parts, edge, theme, ladder);
     }

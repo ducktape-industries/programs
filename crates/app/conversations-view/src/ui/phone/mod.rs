@@ -19,6 +19,7 @@ mod picker;
 pub(crate) mod rich;
 mod room;
 mod thread;
+pub(crate) use composer::written;
 pub(crate) use thread::{body as thread_body, replies as thread_replies};
 mod timeline;
 
