@@ -1,25 +1,22 @@
 //! The desktop's runs of a message's styled lines, over the machinery both
 //! designs share ([`crate::message::drawn_line`]).
 use super::*;
-use crate::custom::Custom;
 use crate::find::Found;
 use crate::message::{ChatSpan, Line, Run, drawn_line, rising_line};
+use crate::ui::pill::Posted;
 
-// The desktop's runs: bold is bold, a link and a mention in the link
-// tone, inline code marked for the host to draw.
 pub(crate) fn rich_line(
+    chat: &Conversation,
     id: ElementId,
     spans: &[Span],
-    names: &Names,
-    custom: &Custom,
     found: &Found,
     cx: &mut Context<Conversation>,
     theme: &Theme,
 ) -> Line {
-    let theme = *theme;
+    let posted = Posted::of(chat, theme);
     let height = crate::custom::height(design::POINTER.body);
-    drawn_line(id, spans, names, custom, found, height, cx, move |span| {
-        run(span, &theme)
+    drawn_line(id, spans, chat, found, height, cx, |span| {
+        run(span, posted.as_ref(), theme)
     })
 }
 
@@ -32,25 +29,17 @@ pub(super) fn said_line(
     cx: &mut Context<Conversation>,
     theme: &Theme,
 ) -> Line {
-    let names = chat.names();
     let Some(stood) = whose.rising else {
-        return rich_line(id, spans, names, &chat.custom, found, cx, theme);
+        return rich_line(chat, id, spans, found, cx, theme);
     };
-    let theme = *theme;
+    let posted = Posted::of(chat, theme);
     let height = crate::custom::height(design::POINTER.body);
-    rising_line(
-        id,
-        spans,
-        names,
-        &chat.custom,
-        height,
-        stood,
-        cx,
-        move |span| run(span, &theme),
-    )
+    rising_line(id, spans, chat, height, stood, cx, |span| {
+        run(span, posted.as_ref(), theme)
+    })
 }
 
-fn run(span: &ChatSpan, theme: &Theme) -> Run {
+fn run(span: &ChatSpan, posted: Option<&Posted>, theme: &Theme) -> Run {
     let mut style = HighlightStyle::default();
     match &span.style {
         SpanStyle::Plain => {}
@@ -71,7 +60,7 @@ fn run(span: &ChatSpan, theme: &Theme) -> Run {
             return Run::of(span, style, Some(target));
         }
         SpanStyle::Mention(account) => {
-            return Run::of(span, mention_view::mention_style(theme), Some(account));
+            return Run::mention(span, account, posted, mention_view::mention_style(theme));
         }
         SpanStyle::Code => {
             return Run {

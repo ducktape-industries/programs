@@ -141,6 +141,7 @@ struct Talk {
     attached: Rc<RefCell<Vec<conversations::AttachedIn>>>,
     voices: Rc<RefCell<Vec<conversations::Voice>>>,
     web_pages: Rc<RefCell<Vec<conversations::LinkedPage>>>,
+    emojis: Rc<RefCell<Vec<conversations::Emoji>>>,
 }
 
 fn whole_rows(answered: &conversations::Reply) -> Vec<u64> {
@@ -177,6 +178,7 @@ impl Talk {
             attached: Rc::default(),
             voices: Rc::default(),
             web_pages: Rc::default(),
+            emojis: Rc::default(),
         }
     }
 
@@ -463,7 +465,7 @@ impl Talk {
             }
             Query::Switches { .. } => Reply::Switches(self.switches.borrow().clone()),
             Query::Speakers { .. } => Reply::Speakers(Open::of(&self.speakers())),
-            Query::Emojis { .. } => Reply::Emojis(page(Vec::new())),
+            Query::Emojis { .. } => Reply::Emojis(page(self.emojis.borrow().clone())),
             Query::Renamed { .. } => Reply::Renamed(page(Vec::new())),
             Query::Refused { .. } => Reply::Refused(self.refused.borrow().clone()),
             Query::Nameable { accounts, .. } => Reply::Nameable(accounts),

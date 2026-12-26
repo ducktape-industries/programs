@@ -1556,6 +1556,8 @@ Node enum
     marks: Seq(TypeName("TextMark"))
     language: Option(Str)
     code_line: Option(TypeName("CodeLine"))
+    drawn_ranges: Seq(TypeName("Range"))
+    children: Seq(TypeName("Node"))
   1 Anchored struct
     anchor: TypeName("Anchor")
     fit: TypeName("AnchoredFitMode")

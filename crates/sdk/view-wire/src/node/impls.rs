@@ -266,6 +266,7 @@ impl Node {
             | Self::UniformList { children, .. }
             | Self::Anchored { children, .. }
             | Self::Field { children, .. }
+            | Self::RichText { children, .. }
             | Self::Image {
                 state_children: children,
                 ..
@@ -274,8 +275,7 @@ impl Node {
             | Self::Sensor { child: content, .. }
             | Self::Sheet { child: content, .. }
             | Self::ResizeHandle { content, .. } => std::slice::from_ref(content),
-            Self::RichText { .. }
-            | Self::Text(crate::TextNode { .. })
+            Self::Text(crate::TextNode { .. })
             | Self::Svg { .. }
             | Self::Sound { .. }
             | Self::SpotlightRow { .. }
@@ -309,6 +309,7 @@ impl Node {
             | Self::UniformList { children, .. }
             | Self::Anchored { children, .. }
             | Self::Field { children, .. }
+            | Self::RichText { children, .. }
             | Self::Image {
                 state_children: children,
                 ..
@@ -317,8 +318,7 @@ impl Node {
             | Self::Sensor { child: content, .. }
             | Self::Sheet { child: content, .. }
             | Self::ResizeHandle { content, .. } => std::slice::from_mut(content),
-            Self::RichText { .. }
-            | Self::Text(crate::TextNode { .. })
+            Self::Text(crate::TextNode { .. })
             | Self::Sound { .. }
             | Self::SpotlightRow { .. }
             | Self::Space
@@ -346,6 +346,7 @@ impl Node {
             | Self::UniformList { children, .. }
             | Self::Anchored { children, .. }
             | Self::Field { children, .. }
+            | Self::RichText { children, .. }
             | Self::Image {
                 state_children: children,
                 ..
@@ -355,7 +356,6 @@ impl Node {
             | Self::Sensor { .. }
             | Self::Sheet { .. }
             | Self::ResizeHandle { .. }
-            | Self::RichText { .. }
             | Self::Text(crate::TextNode { .. })
             | Self::Sound { .. }
             | Self::SpotlightRow { .. }

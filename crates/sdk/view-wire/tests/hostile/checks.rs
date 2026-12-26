@@ -111,6 +111,8 @@ pub(super) fn check_bounds(node: &Node, styles: &Styles, depth: usize, ctx: &str
             runs,
             font_family_overrides,
             clickable_ranges,
+            drawn_ranges,
+            children,
             ..
         } => {
             let valid = |range: &std::ops::Range<usize>| {
@@ -129,6 +131,20 @@ pub(super) fn check_bounds(node: &Node, styles: &Styles, depth: usize, ctx: &str
             }
             assert!(font_family_overrides.iter().all(|(range, _)| valid(range)));
             assert!(clickable_ranges.iter().all(valid));
+            assert!(drawn_ranges.iter().all(valid));
+            assert!(
+                drawn_ranges
+                    .windows(2)
+                    .all(|two| two[0].end <= two[1].start)
+            );
+            assert_eq!(
+                drawn_ranges.len(),
+                children.len(),
+                "{ctx}: sanitize kept a drawn range with no child"
+            );
+            for child in children {
+                check_bounds(child, styles, depth + 1, ctx);
+            }
         }
         Node::Text(view_wire::TextNode { style, .. }) => check_native_style(&styles[*style]),
         Node::Image {

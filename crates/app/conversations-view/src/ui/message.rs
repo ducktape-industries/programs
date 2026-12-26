@@ -63,6 +63,7 @@ pub(crate) struct Seen {
     diagnostics: Option<String>,
     focused: bool,
     quotes: Vec<Option<conversations_contract::MsgRow>>,
+    tagged: Vec<view::faces::Wearer>,
     links: Vec<Option<u64>>,
     web_pages: Vec<Option<conversations_contract::WebPage>>,
     embeds: bool,
@@ -114,6 +115,11 @@ impl Seen {
         let written = crate::markup::embedded_in(chat, &message.blocks, Some(&message.from));
         let made = crate::ui::story::made(chat, message);
         let linking = chat.linking_under(seq);
+        let quotes = chat.quotes_seen(&message.blocks);
+        let remarks = written.iter().filter_map(|link| chat.remark(link)?.said);
+        let others = quotes.iter().flatten().chain(remarks);
+        let drawn = std::iter::once(&message.blocks[..]);
+        let tagged = chat.tagged_in(drawn.chain(others.map(|row| &row.blocks[..])));
         let carded = || {
             let links = written.iter().chain(made).chain(linking);
             links.map(String::as_str)
@@ -173,7 +179,8 @@ impl Seen {
             diagnostics: chat.post_debug_line(message),
             current_find: chat.find_current() == Some(seq),
             focused: chat.message_focused(pane, seq),
-            quotes: chat.quotes_seen(&message.blocks),
+            quotes,
+            tagged,
             links: chat
                 .bare_links(&message.blocks)
                 .into_iter()
@@ -230,6 +237,7 @@ pub(crate) struct Shared {
     room: String,
     find_terms: Vec<String>,
     custom: crate::custom::Custom,
+    draws_ranges: bool,
 }
 
 impl Shared {
@@ -248,6 +256,7 @@ impl Shared {
             room: chat.room_id(),
             find_terms: chat.find_terms().to_vec(),
             custom: chat.custom.clone(),
+            draws_ranges: chat.host_draws_ranges,
         })
     }
 }
@@ -1160,7 +1169,7 @@ fn piece_view(
             chat.fences.draw(fence, &chat.layout.ladder, theme, cx)
         }
         Piece::Markdown(block) => {
-            let opens = opens(cx);
+            let opens = opens(chat, cx, theme);
             let drawn = match (&block, chat.full_width) {
                 (markdown::Block::Table(rows), true) => {
                     markdown::desktop::ruled_table(&id, rows, theme, &opens)
@@ -1556,7 +1565,6 @@ fn block_view(
     cx: &mut Context<Conversation>,
     theme: &Theme,
 ) -> AnyElement {
-    let names = chat.names();
     let id = ElementId::from(key.clone());
     match block {
         Block::Citations(citations) => {
@@ -1566,10 +1574,9 @@ fn block_view(
                 .map(|(number, citation)| {
                     let spans = crate::message::citation_spans(citation, number);
                     rich_line(
+                        chat,
                         ElementId::from(format!("{key}-source-{}", citation.reference)),
                         &spans,
-                        names,
-                        &chat.custom,
                         found,
                         cx,
                         theme,
@@ -1597,7 +1604,7 @@ fn block_view(
             };
             let label: String = said.iter().map(|span| span.text.as_str()).collect();
             let said_id = ElementId::from(format!("{key}-said"));
-            let summary = rich_line(said_id, &said, names, &chat.custom, found, cx, theme);
+            let summary = rich_line(chat, said_id, &said, found, cx, theme);
             let folded = chat.opened(&key).then(|| {
                 let folded_key = folded_key(&key);
                 let drawn = found_drawn(chat, &folded_key, blocks, whose, found, cx, theme);
@@ -1650,7 +1657,7 @@ fn block_view(
                 .pl(design::space::SM)
                 .cursor_text()
                 .text_color(theme.muted)
-                .child(rich_line(id, spans, names, &chat.custom, found, cx, theme))
+                .child(rich_line(chat, id, spans, found, cx, theme))
                 .into_any_element(),
         },
         Block::Attachment(file) => crate::ui::attachment::view(
@@ -1678,10 +1685,9 @@ fn block_view(
             )
             .child(
                 rich_line(
+                    chat,
                     id,
                     &crate::message::notice_spans(notice, &chat.session.chain_id),
-                    names,
-                    &chat.custom,
                     found,
                     cx,
                     theme,

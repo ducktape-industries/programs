@@ -344,10 +344,15 @@ fn runs(element_id: &str, text: &Text, on_link: &OnLink, theme: &Theme) -> AnyEl
     let mut links = Vec::new();
     let mut targets = Vec::new();
     let mut said = Vec::new();
+    let mut drawn = Vec::new();
     let highlights: Vec<(Range<usize>, HighlightStyle)> = text
         .runs
         .iter()
         .map(|(range, marks)| {
+            let over = (marks.link.as_deref())
+                .and_then(|target| (on_link.draws)(target, &text.text[range.clone()]));
+            let is_underlined = marks.link.is_some() && over.is_none();
+            drawn.extend(over.map(|over| (range.clone(), over)));
             let style = HighlightStyle {
                 font_weight: marks.bold.then_some(FontWeight::MEDIUM),
                 font_style: marks.italic.then_some(FontStyle::Italic),
@@ -356,7 +361,7 @@ fn runs(element_id: &str, text: &Text, on_link: &OnLink, theme: &Theme) -> AnyEl
                     color: None,
                 }),
                 color: marks.quiet.then_some(theme.muted),
-                underline: marks.link.as_ref().map(|_| UnderlineStyle {
+                underline: is_underlined.then_some(UnderlineStyle {
                     thickness: px(1.),
                     color: None,
                     wavy: false,
@@ -384,7 +389,9 @@ fn runs(element_id: &str, text: &Text, on_link: &OnLink, theme: &Theme) -> AnyEl
         .with_highlights(highlights)
         .with_marks(said);
     let on_link = on_link.clone();
-    InteractiveText::new(id(element_id.to_owned()), styled)
+    let words = InteractiveText::new(id(element_id.to_owned()), styled);
+    (drawn.into_iter())
+        .fold(words, |words, (range, over)| words.draw_over(range, over))
         .on_click(links, move |index, window, cx| {
             if let Some(target) = targets.get(index) {
                 (on_link.press)(target, window, cx);

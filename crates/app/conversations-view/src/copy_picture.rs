@@ -33,6 +33,7 @@ impl Conversation {
                 let can = |able: fn(&Hosted) -> bool| hosted.as_ref().is_some_and(able);
                 chat.host_keeps_voices = can(Hosted::records_takes);
                 chat.host_draws_tokens = can(Hosted::draws_field_tokens);
+                chat.host_draws_ranges = can(Hosted::draws_text_ranges);
                 chat.drafts.box_code(can(Hosted::draws_code_blocks));
                 let mut files = chat.files_mut();
                 files.host_plays_videos = draws(NodeKind::Video);

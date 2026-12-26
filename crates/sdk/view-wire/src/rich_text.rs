@@ -119,6 +119,27 @@ fn valid_range(text: &str, range: &Range<usize>) -> bool {
         && text.is_char_boundary(range.end)
 }
 
+pub(super) fn validate_drawn(
+    text: &str,
+    ranges: &[Range<usize>],
+    children: usize,
+) -> Result<(), &'static str> {
+    if ranges.len() != children {
+        return Err("a text draws one child for each range it names");
+    }
+    let mut end = 0;
+    for range in ranges {
+        let words = text.get(range.clone()).unwrap_or_default();
+        let is_one_lines_words = !words.is_empty() && !words.contains('\n');
+        let is_drawn_over = is_one_lines_words && range.start >= end;
+        if !is_drawn_over {
+            return Err("a text draws a child over words of one line, each past the one before");
+        }
+        end = range.end;
+    }
+    Ok(())
+}
+
 fn sanitize_highlight(value: &mut HighlightStyle) {
     let mut style = gpui::TextStyleRefinement {
         color: value.color,
@@ -259,6 +280,8 @@ mod tests {
             marks: Default::default(),
             language: None,
             code_line: None,
+            drawn_ranges: Default::default(),
+            children: Vec::new(),
         };
         let mut duplicate = Frame {
             root: Some(Node::Container(crate::ContainerNode {

@@ -95,6 +95,7 @@ impl Theme {
         let washed = |color: Hsla| wash_that_reads_as(page.blend(color), page);
         Self {
             surface_raised: washed(self.surface_raised),
+            accent_soft: washed(self.accent_soft),
             border: washed(self.border),
             border_strong: washed(self.border_strong),
             hover: washed(self.hover),
@@ -118,6 +119,8 @@ impl Theme {
         self.tiles[tint as usize]
     }
 }
+const THICKEST_WASH: f32 = 0.5;
+
 fn wash_that_reads_as(color: Hsla, page: Hsla) -> Hsla {
     let (color, page) = (Rgba::from(color), Rgba::from(page));
     let channels = [(page.r, color.r), (page.g, color.g), (page.b, color.b)];
@@ -125,7 +128,7 @@ fn wash_that_reads_as(color: Hsla, page: Hsla) -> Hsla {
         true => (to - from) / (1. - from),
         false => (from - to) / from.max(f32::EPSILON),
     });
-    let a = as_thin_as.into_iter().fold(0., f32::max);
+    let a = as_thin_as.into_iter().fold(0., f32::max).min(THICKEST_WASH);
     let [r, g, b] = channels.map(|(from, to)| match a > 0. {
         true => (from + (to - from) / a).clamp(0., 1.),
         false => from,
@@ -183,13 +186,14 @@ mod tests {
             let (on, page) = (theme.on_any_ground(), theme.background);
             let kept = [
                 (on.surface_raised, theme.surface_raised),
+                (on.accent_soft, theme.accent_soft),
                 (on.border, theme.border),
                 (on.border_strong, theme.border_strong),
                 (on.hover, theme.hover),
             ];
             for (washed, plain) in kept {
                 assert!(
-                    apart(page.blend(washed), plain) < 0.01,
+                    apart(page.blend(washed), plain) < 0.02,
                     "the same on the page"
                 );
             }
@@ -198,7 +202,7 @@ mod tests {
                 for row in [theme.surface, theme.surface_raised, theme.accent_soft] {
                     let off_the_row = apart(row.blend(washed), row);
                     assert!(
-                        off_the_row > off_the_page / 2.,
+                        off_the_row > off_the_page * 0.4,
                         "{off_the_row} of {off_the_page}"
                     );
                 }

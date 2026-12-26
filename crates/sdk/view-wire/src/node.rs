@@ -164,7 +164,8 @@ pub struct SvgTransformation {
     doc = "A [`Node`]'s variant, as [`Hosted::draws`](crate::methods::Hosted::draws) asks of one."
 )]
 pub enum Node {
-    /// One native GPUI paragraph with optional interactive byte ranges.
+    /// One native GPUI paragraph with optional interactive byte ranges. The child at the place of a
+    /// range in `drawn_ranges` is drawn there, in place of the words the range covers.
     RichText {
         id: Option<ElementIdWire>,
         style: StyleId,
@@ -183,6 +184,10 @@ pub enum Node {
         language: Option<String>,
         #[serde(default)]
         code_line: Option<crate::CodeLine>,
+        #[serde(default)]
+        drawn_ranges: Box<[std::ops::Range<usize>]>,
+        #[serde(default)]
+        children: Vec<Node>,
     },
     /// A native GPUI anchored element. The host owns fitting and clipping.
     Anchored {

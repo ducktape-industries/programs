@@ -15,6 +15,7 @@ use view::prelude::*;
 
 use crate::Conversation;
 use crate::ui::message::Whose;
+use crate::ui::pill::Posted;
 
 // What a message's blocks draw as, from the block each opens at: one of
 // chat's own, or a markdown block read out of one or more paragraphs.
@@ -316,12 +317,15 @@ pub(crate) fn standing<'p, 'a>(
         .collect()
 }
 
-// A press on a link or a mention in a markdown block, opened as one in a
-// paragraph is (`message::drawn_line`).
-pub(crate) fn opens(cx: &mut Context<Conversation>) -> OnLink {
-    OnLink::new(cx.listener(|chat, target: &String, _, cx| {
+pub(crate) fn opens(chat: &Conversation, cx: &mut Context<Conversation>, theme: &Theme) -> OnLink {
+    let posted = Posted::of(chat, theme);
+    let press = cx.listener(|chat, target: &String, _, cx| {
         chat.open_link(target.clone(), cx);
-    }))
+    });
+    OnLink::new(press).drawing(move |target, words| {
+        let tag = posted.as_ref()?.tag(target, words)?;
+        Some(tag.pill(None))
+    })
 }
 
 fn attached_page(block: &Block, chain: &str) -> Option<String> {

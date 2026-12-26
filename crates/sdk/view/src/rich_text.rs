@@ -1,6 +1,9 @@
 //! GPUI-shaped rich text recipes lowered into one native host paragraph.
 use crate::methods::Haptic;
-use crate::{App, Element, ElementId, IntoElement, Lowering, Window, wire};
+use crate::{
+    AnyElement, App, Div, Element, ElementId, InteractiveElement, IntoElement, Lowering, Window,
+    wire,
+};
 use gpui::{
     HighlightStyle, MouseMoveEvent, SharedString, StyleRefinement, Styled, TextRun, TextStyle,
 };
@@ -23,6 +26,7 @@ struct Extras {
     marks: Vec<wire::TextMark>,
     language: Option<String>,
     code_line: Option<wire::CodeLine>,
+    drawn: Vec<(Range<usize>, AnyElement)>,
 }
 
 impl StyledText {
@@ -111,7 +115,7 @@ impl StyledText {
 
     fn lower(
         self,
-        lowering: &Lowering<'_>,
+        lowering: &mut Lowering<'_>,
         id: Option<wire::ElementIdWire>,
         clickable_ranges: Vec<Range<usize>>,
         on_click: Option<u32>,
@@ -129,6 +133,9 @@ impl StyledText {
             ),
         };
         let extras = self.extras.map(|extras| *extras).unwrap_or_default();
+        let (drawn_ranges, children): (Vec<_>, Vec<_>) = (extras.drawn.into_iter())
+            .map(|(range, element)| (range, lowering.lower_element(element)))
+            .unzip();
         wire::Node::RichText {
             id,
             style: lowering.style(&self.style),
@@ -142,6 +149,8 @@ impl StyledText {
             marks: extras.marks.into(),
             language: extras.language,
             code_line: extras.code_line,
+            drawn_ranges: drawn_ranges.into(),
+            children,
         }
     }
 }
@@ -193,6 +202,17 @@ impl InteractiveText {
     ) -> Self {
         self.clickable_ranges = ranges;
         self.on_click = Some(Box::new(listener));
+        self
+    }
+
+    /// Draws `drawn` in place of the words at `range`, one line's and past the range before it. The
+    /// words stay the text's: a press, a selection, a copy and a screen reader meet them as ever, and
+    /// `drawn` takes no press. Only for a host whose
+    /// [`Hosted::draws_text_ranges`](crate::methods::Hosted::draws_text_ranges).
+    pub fn draw_over(mut self, range: Range<usize>, drawn: Div) -> Self {
+        let filed_under_its_place = drawn.id(ElementId::Integer(range.start as u64));
+        let extras = self.text.extras.get_or_insert_default();
+        (extras.drawn).push((range, filed_under_its_place.into_any_element()));
         self
     }
 
@@ -278,6 +298,7 @@ impl gpui::prelude::FluentBuilder for InteractiveText {}
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ParentElement;
     use std::{cell::RefCell, rc::Rc};
 
     #[test]
@@ -325,6 +346,35 @@ mod tests {
             &mut app,
         ));
         assert_eq!(&*hits.borrow(), &[2]);
+    }
+
+    #[test]
+    fn what_is_drawn_over_words_leaves_the_text_and_is_filed_under_its_place() {
+        let pill = |name: &str| crate::div().child(crate::div().id("face").child(name.to_owned()));
+        let mut app = App::for_driver();
+        let mut window = app.window();
+        let node = Lowering::new(&mut window, &mut app).lower(
+            InteractiveText::new("rich", StyledText::new("@ada, @eddy"))
+                .draw_over(0..4, pill("ada"))
+                .draw_over(6..11, pill("eddy")),
+        );
+        let wire::Node::RichText {
+            text,
+            drawn_ranges,
+            children,
+            ..
+        } = &node
+        else {
+            panic!("rich text")
+        };
+        assert_eq!(text, "@ada, @eddy");
+        assert_eq!(drawn_ranges[..], [0..4, 6..11]);
+        let filed: Vec<_> = (children.iter())
+            .map(|drawn| drawn.identity().cloned())
+            .collect();
+        let places = [0, 6].map(|place| Some(wire::ElementIdWire::Integer(place)));
+        assert_eq!(filed, places);
+        assert_eq!(node.children(), &children[..]);
     }
 
     #[test]

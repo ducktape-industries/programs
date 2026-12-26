@@ -46,6 +46,7 @@ use view_wire::methods::{self, Method, Program};
 use view_wire::{Event, Frame, Node, Patch, WidgetCommand};
 
 use super::golden;
+use super::shallow::Shallow;
 
 fn tracer() -> Tracer {
     Tracer::new(
@@ -59,7 +60,7 @@ fn trace<T: DeserializeOwned>(tracer: &mut Tracer) -> Format {
     let samples = Samples::new();
     let mut refusal = None;
     for _ in 0..1000 {
-        match tracer.trace_type::<T>(&samples) {
+        match tracer.trace_type::<Shallow<T>>(&samples) {
             Ok((format, _)) => return format,
             Err(error) => refusal = Some(error),
         }

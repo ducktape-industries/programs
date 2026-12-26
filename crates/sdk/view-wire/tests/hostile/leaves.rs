@@ -144,6 +144,38 @@ pub(super) fn gen_text(rng: &mut Rng) -> Node {
     })
 }
 
+pub(super) fn gen_rich_text(rng: &mut Rng) -> Node {
+    let text = gen_string(rng);
+    let mut drawn_ranges: Vec<_> = (text.char_indices())
+        .filter(|(_, letter)| *letter != '\n')
+        .map(|(at, letter)| at..at + letter.len_utf8())
+        .take(rng.next_range(3))
+        .collect();
+    let mut children: Vec<Node> = drawn_ranges.iter().map(|_| gen_text(rng)).collect();
+    match rng.next_range(16) {
+        0 => drawn_ranges.reverse(),
+        1 => drawn_ranges.push(text.len()..text.len() + 1),
+        2 => children.push(gen_text(rng)),
+        _ => {}
+    }
+    Node::RichText {
+        id: Some(gen_id(rng)),
+        style: PLAIN,
+        text,
+        runs: Default::default(),
+        font_family_overrides: Vec::new(),
+        clickable_ranges: Vec::new(),
+        on_click: None,
+        on_hover: None,
+        tooltip: None,
+        marks: Default::default(),
+        language: None,
+        code_line: None,
+        drawn_ranges: drawn_ranges.into(),
+        children,
+    }
+}
+
 pub(super) fn gen_svg(rng: &mut Rng) -> Node {
     let bytes = rng.next_bool().then(|| {
         let len = match rng.next_range(16) {
@@ -201,7 +233,7 @@ pub(super) fn gen_svg(rng: &mut Rng) -> Node {
 }
 
 pub(super) fn gen_leaf(rng: &mut Rng) -> Node {
-    match rng.next_range(5) {
+    match rng.next_range(6) {
         0 => gen_text(rng),
         1 => {
             gen_native_style(rng);
@@ -212,6 +244,7 @@ pub(super) fn gen_leaf(rng: &mut Rng) -> Node {
             0 => gen_web(rng),
             _ => gen_media(rng),
         },
+        4 => gen_rich_text(rng),
         _ => gen_field(rng),
     }
 }

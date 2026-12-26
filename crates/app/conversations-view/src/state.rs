@@ -202,6 +202,8 @@ pub struct Conversation {
     #[serde(skip)]
     pub(crate) host_draws_tokens: bool,
     #[serde(skip)]
+    pub(crate) host_draws_ranges: bool,
+    #[serde(skip)]
     pub(crate) voices: crate::voice::Voices,
     #[serde(skip)]
     pub(crate) picture_pressed_for_menu: Option<crate::attach::FileKey>,

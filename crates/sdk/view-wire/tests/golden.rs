@@ -235,6 +235,8 @@ mod grown;
 mod nodes;
 #[path = "golden/schema.rs"]
 mod schema;
+#[path = "golden/shallow.rs"]
+mod shallow;
 #[path = "golden/units.rs"]
 mod units_fixture;
 #[path = "golden/widget.rs"]

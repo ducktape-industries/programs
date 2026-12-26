@@ -3,6 +3,7 @@
 //! a picked picture (an animated GIF staying one) shrunk to fit a small square, put, then added.
 use std::collections::BTreeMap;
 use std::io::Cursor;
+use std::ops::Range;
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -170,6 +171,28 @@ impl Custom {
         }
         flush(&mut pieces, &mut word);
         pieces
+    }
+
+    pub(crate) fn drawn_in(
+        &self,
+        text: &str,
+        height: view::Rems,
+    ) -> Vec<(Range<usize>, view::Div)> {
+        let mut at = 0;
+        let mut drawn = Vec::new();
+        for piece in self.pieces(text) {
+            let from = at;
+            match piece {
+                Piece::Text(words) => at += words.len(),
+                Piece::Break => at += '\n'.len_utf8(),
+                Piece::Emoji { shown, picture } => {
+                    at += shown.len();
+                    let picture = self::picture(&shown, &picture, height);
+                    drawn.push((from..at, div().flex().child(picture)));
+                }
+            }
+        }
+        drawn
     }
 
     fn leading<'t>(&self, text: &'t str) -> Option<(&'t str, &str)> {
@@ -487,6 +510,12 @@ mod tests {
                 "bye"
             ]
         );
+        let said = "hi :partyduck: at 12:30\n:partyduck:";
+        let drawn = custom.drawn_in(said, view::Rems(1.));
+        let over: Vec<_> = (drawn.into_iter())
+            .map(|(range, _)| (range.start, &said[range]))
+            .collect();
+        assert_eq!(over, [(3, ":partyduck:"), (24, ":partyduck:")]);
         assert!(custom.shows("x:partyduck:y"));
         assert!(!custom.shows("a :nope: b"));
         assert!(!Custom::default().shows(":partyduck:"));

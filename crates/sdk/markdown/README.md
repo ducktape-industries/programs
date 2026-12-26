@@ -39,7 +39,8 @@ its `parse` feature, pulldown-cmark. It reads nothing from a network and writes 
   link, for the host) or `Path` (a file of the document's own tree, resolved against `dir`, its
   folder, each segment's `%XX` read by ducklink; never above the root). forge-view opens a path
   in the repository, files-view in the network's files; chat-view opens a link or a mention as it
-  opens one in a paragraph.
+  opens one in a paragraph. `OnLink::drawing` draws a div of the caller's over a link's words, as
+  conversations-view does over a mention's.
 - Labels: `labels::bare_links(blocks)` lists the links drawn as their own address, and
   `labels::labelled(blocks, label)` draws each of them as the label `label` gives it (a view's
   `view::labels::Labels::label`), pressed to its address as before; a `[text](url)` link keeps

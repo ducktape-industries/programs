@@ -167,11 +167,14 @@ fn sanitize_fields(node: &mut Node, walk: &mut Walk) -> Result<(), Refused> {
             font_family_overrides,
             clickable_ranges,
             marks,
+            drawn_ranges,
+            children,
             ..
         } => {
             walk.style(*style)?;
             rich_text::sanitize(text, runs, font_family_overrides, clickable_ranges);
             crate::validate_marks(text, marks)?;
+            rich_text::validate_drawn(text, drawn_ranges, children.len())?;
         }
         Node::Image {
             data,

@@ -376,3 +376,43 @@ fn a_field_draws_one_child_for_each_token_id_it_names() {
     assert!(sanitize_plain(&mut drawing(&["<@1>"], Vec::new())).is_err());
     assert!(sanitize_plain(&mut drawing(&[], vec![text("al")])).is_err());
 }
+
+#[test]
+fn a_text_draws_one_child_over_the_words_of_each_range_it_names() {
+    let drawing = |ranges: Vec<(usize, usize)>, children: Vec<Node>| Frame {
+        root: Some(Node::RichText {
+            id: Some(ElementIdWire::Name("said".into())),
+            style: StyleId(0),
+            text: "hi @al\nand @é".into(),
+            runs: Default::default(),
+            font_family_overrides: Vec::new(),
+            clickable_ranges: Vec::new(),
+            on_click: None,
+            on_hover: None,
+            tooltip: None,
+            marks: Default::default(),
+            language: None,
+            code_line: None,
+            drawn_ranges: ranges.into_iter().map(|(start, end)| start..end).collect(),
+            children,
+        }),
+        ..Frame::default()
+    };
+    let two = || vec![text("al"), text("é")];
+    let mut whole = drawing(vec![(3, 6), (11, 14)], two());
+    assert!(sanitize_plain(&mut whole).is_ok());
+    assert_eq!(whole.root.unwrap().children(), two());
+    for (ranges, children) in [
+        (vec![(3, 6)], two()),
+        (vec![(3, 6), (11, 14)], vec![text("al")]),
+        (vec![(11, 14), (3, 6)], two()),
+        (vec![(3, 6), (5, 6)], two()),
+        (vec![(3, 6), (11, 13)], two()),
+        (vec![(3, 6), (11, 99)], two()),
+        (vec![(3, 6), (11, 11)], two()),
+        (vec![(3, 6), (6, 8)], two()),
+    ] {
+        let mut frame = drawing(ranges.clone(), children);
+        assert!(sanitize_plain(&mut frame).is_err(), "{ranges:?}");
+    }
+}

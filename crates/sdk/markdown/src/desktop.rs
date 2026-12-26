@@ -20,6 +20,7 @@ fn rich(element_id: String, text: &Text, theme: &Theme, on_link: &OnLink) -> Any
     let mut links = Vec::new();
     let mut targets = Vec::new();
     let mut said = Vec::new();
+    let mut drawn = Vec::new();
     let highlights: Vec<(Range<usize>, HighlightStyle)> = text
         .runs
         .iter()
@@ -47,12 +48,17 @@ fn rich(element_id: String, text: &Text, theme: &Theme, on_link: &OnLink) -> Any
                 });
             }
             if let Some(target) = &marks.link {
-                style.color = Some(theme.link);
-                style.underline = Some(UnderlineStyle {
-                    thickness: px(1.),
-                    color: Some(theme.link),
-                    wavy: false,
-                });
+                match (on_link.draws)(target, &text.text[range.clone()]) {
+                    Some(over) => drawn.push((range.clone(), over)),
+                    None => {
+                        style.color = Some(theme.link);
+                        style.underline = Some(UnderlineStyle {
+                            thickness: px(1.),
+                            color: Some(theme.link),
+                            wavy: false,
+                        });
+                    }
+                }
                 links.push(range.clone());
                 targets.push(target.clone());
                 said.extend((on_link.leads)(target).map(|address| TextMark {
@@ -67,7 +73,9 @@ fn rich(element_id: String, text: &Text, theme: &Theme, on_link: &OnLink) -> Any
         .with_highlights(highlights)
         .with_marks(said);
     let on_link = on_link.clone();
-    InteractiveText::new(id(element_id), styled)
+    let words = InteractiveText::new(id(element_id), styled);
+    (drawn.into_iter())
+        .fold(words, |words, (range, over)| words.draw_over(range, over))
         .on_click(links, move |index, window, cx| {
             if let Some(target) = targets.get(index) {
                 (on_link.press)(target, window, cx);

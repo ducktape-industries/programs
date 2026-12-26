@@ -9,6 +9,7 @@ use view::HighlightStyle;
 use view::prelude::*;
 
 use crate::Conversation;
+use crate::ui::pill::{Posted, Tag};
 use crate::words;
 use view::accounts::Names;
 
@@ -305,6 +306,17 @@ pub(crate) fn notice_spans(notice: &Notice, chain: &str) -> Vec<Span> {
     spans
 }
 
+pub(crate) fn accounts_tagged(blocks: &[Block]) -> impl Iterator<Item = AccountNumber> + '_ {
+    let told_of = conversations_contract::every_block(blocks)
+        .filter_map(|block| match block {
+            Block::Notice(notice) => Some(&notice.concerns),
+            _ => None,
+        })
+        .flatten()
+        .copied();
+    conversations_contract::attributed::mentioned(blocks).chain(told_of)
+}
+
 pub(crate) fn notice_tone(
     status: conversations_contract::message::Status,
     theme: &view::Theme,
@@ -586,11 +598,13 @@ fn body_text(blocks: &[Block], names: &Names, to: For) -> String {
         .join("\n")
 }
 
-/// A paragraph's or quote's spans as the runs the frame styles; empty when
-/// no span carries a mark, so the block draws as one plain text.
-pub fn styled_spans(spans: &[Span], names: &Names) -> Vec<ChatSpan> {
-    if spans.iter().all(|span| span.marks.is_empty()) {
-        return Vec::new();
+fn said_spans(spans: &[Span], names: &Names) -> Vec<ChatSpan> {
+    let has_no_mark = spans.iter().all(|span| span.marks.is_empty());
+    if has_no_mark {
+        return vec![ChatSpan {
+            text: span_text(spans, names),
+            style: SpanStyle::Plain,
+        }];
     }
     let mut styled: Vec<ChatSpan> = Vec::new();
     for span in spans {
@@ -686,16 +700,12 @@ fn span_display(span: &Span, names: &Names) -> String {
         .unwrap_or_else(|| span.text.clone())
 }
 
-// A line of `text` with no runs.
-pub(crate) fn plain_line(id: ElementId, text: &str) -> InteractiveText {
-    InteractiveText::new(id, StyledText::new(text.to_owned())).w_full()
-}
-
 pub(crate) struct Run {
     pub text: String,
     pub style: HighlightStyle,
     pub target: Option<String>,
     pub code: bool,
+    pub tag: Option<Tag>,
 }
 
 impl Run {
@@ -716,12 +726,31 @@ impl Run {
             style,
             target: target.filter(|target| !target.is_empty()).cloned(),
             code: false,
+            tag: None,
+        }
+    }
+
+    pub(crate) fn mention(
+        span: &ChatSpan,
+        account: &String,
+        posted: Option<&Posted>,
+        style: HighlightStyle,
+    ) -> Run {
+        let tag = posted.and_then(|posted| posted.tag(account, &span.text));
+        let style = match tag {
+            Some(_) => HighlightStyle::default(),
+            None => style,
+        };
+        Run {
+            tag,
+            ..Run::of(span, style, Some(account))
         }
     }
 }
 
-/// A line of a message's text as a frame draws it: its runs in one text, or, where it names a
-/// custom emoji, its words and pictures flowing in a wrapping row.
+/// A line of a message's text as a frame draws it: its runs in one text, with its pills and pictures
+/// over the words they stand for, or, in an app that draws none over a text, the words and pictures of
+/// a line that names a custom emoji flowing in a wrapping row.
 pub(crate) enum Line {
     Text(InteractiveText),
     Flow(view::Stateful<view::Div>),
@@ -747,34 +776,25 @@ impl IntoElement for Line {
     }
 }
 
-fn said_spans(spans: &[Span], names: &Names) -> Vec<ChatSpan> {
-    let styled = styled_spans(spans, names);
-    match styled.is_empty() {
-        true => vec![ChatSpan {
-            text: span_text(spans, names),
-            style: SpanStyle::Plain,
-        }],
-        false => styled,
-    }
-}
-
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn drawn_line(
     id: ElementId,
     spans: &[Span],
-    names: &Names,
-    custom: &crate::custom::Custom,
+    chat: &Conversation,
     found: &crate::find::Found,
     height: view::Rems,
     cx: &mut Context<Conversation>,
     run: impl Fn(&ChatSpan) -> Run,
 ) -> Line {
-    let styled = said_spans(spans, names);
+    let custom = &chat.custom;
+    let styled = said_spans(spans, chat.names());
     let shows = styled
         .iter()
         .any(|span| span.style != SpanStyle::Code && custom.shows(&span.text));
-    if !shows {
-        return Line::Text(marked_line(id, spans, names, found, cx, run));
+    let one_text_holds_it = !shows || chat.host_draws_ranges;
+    if one_text_holds_it {
+        let pictures = shows.then_some((custom, height));
+        return Line::Text(one_text(id, &styled, pictures, found, cx, run));
     }
     let flow = flow(id, &styled, custom, found, height, None, cx, run);
     Line::Flow(flow.w_full())
@@ -784,16 +804,24 @@ pub(crate) fn drawn_line(
 pub(crate) fn rising_line(
     id: ElementId,
     spans: &[Span],
-    names: &Names,
-    custom: &crate::custom::Custom,
+    chat: &Conversation,
     height: view::Rems,
     stood: usize,
     cx: &mut Context<Conversation>,
     run: impl Fn(&ChatSpan) -> Run,
 ) -> Line {
-    let styled = said_spans(spans, names);
+    let styled = said_spans(spans, chat.names());
     let found = crate::find::Found::default();
-    let flow = flow(id, &styled, custom, &found, height, Some(stood), cx, run);
+    let flow = flow(
+        id,
+        &styled,
+        &chat.custom,
+        &found,
+        height,
+        Some(stood),
+        cx,
+        run,
+    );
     Line::Flow(flow.mr(-THE_SPACE_A_LINE_ENDS_ON))
 }
 
@@ -811,8 +839,9 @@ fn flow(
     let mut flow = div().id(id.clone()).flex().flex_wrap().items_center();
     let (mut at, mut words) = (0, 0);
     for span in styled {
-        let drawn = run(span);
-        let pieces = match span.style == SpanStyle::Code {
+        let mut drawn = run(span);
+        let stays_whole = span.style == SpanStyle::Code || drawn.tag.is_some();
+        let pieces = match stays_whole {
             true => vec![crate::custom::Piece::Text(drawn.text.clone())],
             false => custom.pieces(&drawn.text),
         };
@@ -825,7 +854,7 @@ fn flow(
                 }
                 crate::custom::Piece::Text(text) => {
                     let piece = ElementId::Name(format!("{id}-{at}").into());
-                    let drawn = word(piece, text, &drawn, found, cx);
+                    let drawn = word(piece, text, &mut drawn, found, cx);
                     let turn = stood.and_then(|stood| usize::checked_sub(words, stood));
                     words += 1;
                     match turn {
@@ -848,16 +877,24 @@ fn rises(id: &ElementId, word: usize, turn: usize) -> view::Stateful<view::Div> 
 fn word(
     id: ElementId,
     text: String,
-    drawn: &Run,
+    drawn: &mut Run,
     found: &crate::find::Found,
     cx: &mut Context<Conversation>,
 ) -> InteractiveText {
     let range = 0..text.len();
-    let highlights = found.marks(&text, vec![(range.clone(), drawn.style)]);
+    let pill = (drawn.tag.take()).map(|tag| tag.pill(found.mark_over(&text, &range)));
+    let highlights = match pill {
+        Some(_) => Vec::new(),
+        None => found.marks(&text, vec![(range.clone(), drawn.style)]),
+    };
     let styled = StyledText::new(text)
         .with_highlights(highlights)
         .with_marks(drawn.marks(&range));
     let word = InteractiveText::new(id, styled);
+    let word = match pill {
+        Some(pill) => word.draw_over(range.clone(), pill),
+        None => word,
+    };
     let Some(target) = drawn.target.clone() else {
         return word;
     };
@@ -867,53 +904,64 @@ fn word(
     word.on_click(vec![range], open)
 }
 
-pub(crate) fn marked_line(
+fn one_text(
     id: ElementId,
-    spans: &[Span],
-    names: &Names,
+    styled: &[ChatSpan],
+    pictures: Option<(&crate::custom::Custom, view::Rems)>,
     found: &crate::find::Found,
     cx: &mut Context<Conversation>,
     run: impl Fn(&ChatSpan) -> Run,
 ) -> InteractiveText {
-    let styled = styled_spans(spans, names);
-    if styled.is_empty() {
-        let text = span_text(spans, names);
-        let marks = found.marks(&text, Vec::new());
-        if marks.is_empty() {
-            return plain_line(id, &text);
-        }
-        let marked = StyledText::new(text).with_highlights(marks);
-        return InteractiveText::new(id, marked).w_full();
-    }
-    let mut text = String::new();
+    let runs: Vec<Run> = styled.iter().map(run).collect();
+    let text: String = runs.iter().map(|run| run.text.as_str()).collect();
+    let mut start = 0;
     let mut highlights = Vec::new();
     let mut clickable = Vec::new();
     let mut targets = Vec::new();
     let mut marks = Vec::new();
-    for span in &styled {
-        let start = text.len();
-        let drawn = run(span);
-        text.push_str(&drawn.text);
-        let range = start..text.len();
+    let mut over = Vec::new();
+    let mut pills = Vec::new();
+    for (span, drawn) in styled.iter().zip(runs) {
+        let range = start..start + drawn.text.len();
         marks.extend(drawn.marks(&range));
+        let holds_pictures = span.style != SpanStyle::Code && drawn.tag.is_none();
+        let pictures = pictures.filter(|_| holds_pictures);
+        over.extend(pictures.into_iter().flat_map(|(custom, height)| {
+            (custom.drawn_in(&drawn.text, height).into_iter())
+                .map(move |(at, picture)| (start + at.start..start + at.end, picture))
+        }));
+        if let Some(tag) = drawn.tag {
+            over.push((range.clone(), tag.pill(found.mark_over(&text, &range))));
+            pills.push(range.clone());
+        }
         if let Some(target) = drawn.target {
             clickable.push(range.clone());
             targets.push(target);
         }
+        start = range.end;
         highlights.push((range, drawn.style));
     }
-    let highlights = found.marks(&text, highlights);
+    let mut highlights = found.marks(&text, highlights);
+    highlights.retain(|(range, style)| {
+        let is_under_a_pill = pills.iter().any(|pill| pill.contains(&range.start));
+        *style != HighlightStyle::default() && !is_under_a_pill
+    });
     let styled = StyledText::new(text)
         .with_highlights(highlights)
         .with_marks(marks);
-    let open = cx.processor(move |chat, index: usize, _window, cx| {
-        if let Some(target) = targets.get(index) {
-            chat.open_link(target.clone(), cx);
+    let line = InteractiveText::new(id, styled).w_full();
+    let line = match targets.is_empty() {
+        true => line,
+        false => {
+            let open = cx.processor(move |chat, index: usize, _window, cx| {
+                if let Some(target) = targets.get(index) {
+                    chat.open_link(target.clone(), cx);
+                }
+            });
+            line.on_click(clickable, open)
         }
-    });
-    InteractiveText::new(id, styled)
-        .w_full()
-        .on_click(clickable, open)
+    };
+    (over.into_iter()).fold(line, |line, (range, over)| line.draw_over(range, over))
 }
 
 pub(crate) fn citation_spans(

@@ -100,6 +100,8 @@ fn rich(text: &str, clickable: std::ops::Range<usize>) -> Node {
         marks: Default::default(),
         language: None,
         code_line: None,
+        drawn_ranges: Default::default(),
+        children: Vec::new(),
     }
 }
 

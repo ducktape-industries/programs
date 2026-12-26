@@ -85,7 +85,7 @@ with these; the rest of this page is reference.
 | `cx.notify()` | 6/6 | The view decides when it renders ("When a view renders"). |
 | `cx.listener(\|view, event, window, cx\| ..)` | 6/6 | A method of the view as a handler: a press (`&ClickEvent`), Enter in a field (`&()`), a key. gpui's. |
 | `let theme = *cx.global::<Theme>();` | 6/6 | The host's colors, light or dark: gpui's `cx.theme()`. The first line of a render; `design`'s functions take `&theme`. |
-| `theme.on_any_ground()` | 1/6 | The same colours for what stands on something other than the page. A line or a raised fill is a wash: the same as ever on the page, and as far off a row that lights under the pointer, where the plain ones are lost. `blend` keeps the alpha of the colour under it, so mix on `theme.background.blend(wash)`, never on the wash. |
+| `theme.on_any_ground()` | 1/6 | The same colours for what stands on something other than the page. A line, a raised fill or `accent_soft` is a wash: the same as ever on the page, and as far off a row that lights under the pointer, where the plain ones are lost. `blend` keeps the alpha of the colour under it, so mix on `theme.background.blend(wash)`, never on the wash. |
 | `design::space`, `design::size`, `design::text` | 6/6 | The spacing, control and type tokens every screen is laid out in. A gap or an inset names its step (`.gap(design::space::SM)`): `gap_2`, `px_5` and the rest of gpui's steps in rems are not in a view's `Styled`, so there is one scale. |
 | `design::empty_state(id, glyph, title, detail, &ladder, &theme)` | 6/6 | What a list says when it has no rows; under a finger the Expo kit's, the Lucide `glyph` over the words. |
 | `design::empty_scene(id, scene, title, detail, &ladder, &theme)` | 3/6 | The same words under a small scene of `scene-view`'s, for a screen a person meets empty: a room nobody spoke in, a list of tasks, a folder. A filter that found nothing, a failure and a small pane keep `empty_state`. |
@@ -1106,6 +1106,11 @@ or a frame without the piece, throws it away. Both ask the host first:
 token of that id in the text, a mention as its person's face and name;
 `Hosted::draws_field_tokens` says whether the host does. The `div` takes the
 token's id as its own, so ids inside it meet none of another token's.
+
+`InteractiveText::draw_over(range, div)` does the same in a text that is read:
+`div` stands on the line in place of the words at `range`, and a press, a
+selection, a copy and a screen reader still meet the words
+(`Hosted::draws_text_ranges`).
 
 ## When a view renders, and who decides
 

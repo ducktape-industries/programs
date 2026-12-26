@@ -24,10 +24,16 @@ const TRACK_REFUSALS: [&str; 2] = [
     "a live track's name is `/`-separated segments, none empty or `..`",
 ];
 
+const TEXT_REFUSALS: [&str; 2] = [
+    "a text draws one child for each range it names",
+    "a text draws a child over words of one line, each past the one before",
+];
+
 fn field_refusal(refused: &Refused) -> bool {
     matches!(refused.reason(), Refused::Invalid(reason)
         if FIELD_REFUSALS.contains(reason)
             || SHAPE_REFUSALS.contains(reason)
+            || TEXT_REFUSALS.contains(reason)
             || TRACK_REFUSALS.contains(reason))
 }
 

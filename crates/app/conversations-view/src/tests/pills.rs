@@ -1,13 +1,13 @@
-//! A mention picked into a draft turns into a pill the view draws, with the face of whom it names; one
-//! read back with its draft stands still, a draft may name several people wherever it is written, and
-//! an app that draws no token keeps the name as text. `@everyone` is offered as it is typed.
+//! A mention is one pill with the face of whom it names, in a draft and in what was posted, wherever
+//! either names an account; an app that cannot draw it keeps the name as text. One read back with its
+//! draft stands still, and `@everyone` is offered as it is typed.
 use super::kept_drafts::another_pane;
 use super::seals::{elsewhere, lands};
 use super::threads::room_of;
 use super::*;
 use crate::composer::Target;
-use conversations_contract::parse_message;
-use view::methods::{HostMethods, Hosted};
+use conversations_contract::{Block, Mark, Span, parse_message};
+use view::methods::{BlobGet, HostMethods, Hosted, LinkPlace, LinkVisit};
 use view::wire::Node;
 
 const ADA: &str = "<@8>";
@@ -89,6 +89,59 @@ fn pills_in(cx: &TestAppContext, draft: &str) -> Vec<(String, Node)> {
 fn says(node: &Node, name: &str) -> bool {
     let own = matches!(node, Node::Text(text) if text.content == name);
     own || node.children().iter().any(|child| says(child, name))
+}
+
+fn hosted_below(cx: &mut TestAppContext, level: u32) {
+    cx.host().handle::<HostMethods>(move |()| {
+        let kinds = view::methods::ALL.iter().map(|kind| (*kind).to_owned());
+        Ok(Hosted {
+            level: level - 1,
+            kinds: kinds.collect(),
+        })
+    });
+}
+
+fn said(body: &str) -> Talk {
+    of_blocks(parse_message(body))
+}
+
+fn of_blocks(blocks: Vec<Block>) -> Talk {
+    let talk = Talk::new();
+    talk.rows.borrow_mut()[0].blocks = blocks;
+    talk
+}
+
+fn told_of_ada() -> Vec<Block> {
+    vec![Block::Notice(conversations::Notice {
+        kind: "page".into(),
+        group: "pages".into(),
+        subject: "Edited".into(),
+        link: None,
+        status: conversations::message::Status::Note,
+        detail: String::new(),
+        concerns: vec![8],
+    })]
+}
+
+fn drawn_over(node: &Node) -> Vec<(String, Node)> {
+    let own = match node {
+        Node::RichText {
+            text,
+            drawn_ranges,
+            children,
+            ..
+        } => {
+            let words = drawn_ranges.iter().map(|range| text[range.clone()].into());
+            words.zip(children.iter().cloned()).collect()
+        }
+        _ => Vec::new(),
+    };
+    let below = node.children().iter().flat_map(drawn_over);
+    own.into_iter().chain(below).collect()
+}
+
+fn posted(cx: &TestAppContext) -> Vec<(String, Node)> {
+    drawn_over(cx.node("chat-message-m1-place"))
 }
 
 fn moves(node: &Node) -> bool {
@@ -200,17 +253,135 @@ fn a_message_that_names_two_people_is_edited_with_both_drawn() {
 
 #[test]
 fn an_app_that_draws_no_token_keeps_the_name_as_text() {
-    let (mut cx, _view, _) = opened_with(|cx| {
-        cx.host().handle::<HostMethods>(|()| {
-            let kinds = view::methods::ALL.iter().map(|kind| (*kind).to_owned());
-            Ok(Hosted {
-                level: view::wire::DRAWN_TOKEN_LEVEL - 1,
-                kinds: kinds.collect(),
-            })
-        });
-    });
+    let (mut cx, _view, _) = opened_with(|cx| hosted_below(cx, view::wire::DRAWN_TOKEN_LEVEL));
     picks_ada(&mut cx);
     assert!(pills(&cx).is_empty());
     let text = cx.field_text(&format!("{}/editor", draft()));
     assert_eq!(text.as_deref(), Some("@ada "));
+}
+
+#[test]
+fn a_posted_mention_is_a_pill_that_stands_over_its_words_and_still_presses_through() {
+    for touch in [false, true] {
+        let (mut cx, _view, _) = open_on(said("hi <@8>, look"), |_| {});
+        cx.simulate_touch(touch);
+        cx.run_until_parked();
+        let drawn = posted(&cx);
+        let [(over, pill)] = drawn.as_slice() else {
+            panic!("one pill: {drawn:?}")
+        };
+        assert_eq!(over, "@ada");
+        assert!(says(pill, "ada") && !moves(pill));
+        assert!(cx.has_text("hi @ada, look"), "{:?}", cx.texts());
+        cx.host().handle::<LinkVisit>(|_| Ok(()));
+        cx.simulate_rich_click("chat-message-m1-block-0", 0);
+        cx.run_until_parked();
+        let hers = crate::links::pressed_link("8".into(), &session().chain_id);
+        let opened = cx.host().visited(LinkPlace::Here);
+        assert_eq!(opened, hers.into_iter().collect::<Vec<_>>());
+    }
+}
+
+#[test]
+fn a_posted_pill_stands_wherever_an_account_is_named_and_nowhere_else() {
+    let body = "# <@8> says\n\n| who |\n|---|\n| <@7> |\n\n- <@8>\n\n> <@7>\n\n@everyone `<@8>`";
+    for touch in [false, true] {
+        let (mut cx, _view, _) = open_on(said(body), |_| {});
+        cx.simulate_touch(touch);
+        cx.run_until_parked();
+        let over: Vec<_> = posted(&cx).into_iter().map(|(over, _)| over).collect();
+        assert_eq!(over, ["@ada", "@eddy", "@ada", "@eddy"]);
+    }
+}
+
+#[test]
+fn a_posted_pill_is_drawn_again_once_its_face_comes() {
+    fn is_pictured(node: &Node) -> bool {
+        matches!(node, Node::Image { .. }) || node.children().iter().any(is_pictured)
+    }
+    for blocks in [parse_message("hi <@8>"), told_of_ada()] {
+        let (mut cx, _view, _) = open_on(of_blocks(blocks), |cx| {
+            let ada = identity::Face {
+                avatar: Some(program::abi::BlobId::Sha256([8; 32])),
+                ..super::person(8, "ada").face()
+            };
+            let held = [ada, super::person(7, "eddy").face()];
+            cx.host().handle::<Ask<Identity>>(move |query| {
+                match identity::mock::found(&held, &query) {
+                    Some(reply) => Ok(reply),
+                    None => in_the_roster(&[], query),
+                }
+            });
+            cx.host().never::<BlobGet>();
+        });
+        assert!(!is_pictured(&posted(&cx)[0].1));
+        cx.host()
+            .handle::<BlobGet>(|_| Ok(Some(super::attachments::png(96, 96))));
+        cx.host().answer_held::<BlobGet>();
+        cx.run_until_parked();
+        assert!(is_pictured(&posted(&cx)[0].1));
+    }
+}
+
+#[test]
+fn a_custom_emoji_stands_over_its_name_whatever_else_the_line_holds() {
+    for (body, over) in [
+        ("hi :partyduck: there", vec![":partyduck:"]),
+        ("hi :partyduck: <@8>", vec![":partyduck:", "@ada"]),
+        ("`:partyduck:` it is", vec![]),
+    ] {
+        for touch in [false, true] {
+            let talk = said(body);
+            talk.emojis.borrow_mut().push(conversations::Emoji {
+                name: "partyduck".into(),
+                image: program::abi::BlobId::Sha256([1; 32]),
+                added_by: Principal::Account(7),
+                added_at: 0,
+            });
+            let (mut cx, _view, _) = open_on(talk, |_| {});
+            cx.simulate_touch(touch);
+            cx.run_until_parked();
+            let drawn: Vec<_> = posted(&cx).into_iter().map(|(words, _)| words).collect();
+            assert_eq!(drawn, over, "{body}");
+        }
+    }
+}
+
+#[test]
+fn find_shows_on_the_pill_whose_name_it_found() {
+    let at_ada = Span {
+        text: "@ada".into(),
+        marks: vec![Mark::Mention(Principal::Account(8))],
+    };
+    let blocks = vec![Block::Paragraph(vec![
+        Span::plain("hi "),
+        at_ada,
+        Span::plain(", look"),
+    ])];
+    for (typed, is_the_name) in [("ada", true), ("look", false)] {
+        let (mut cx, view, _) = open_on(of_blocks(blocks.clone()), |_| {});
+        let theme = cx.update(&view, |_, _, cx| *cx.global::<Theme>());
+        let ground = |cx: &TestAppContext| {
+            let fill = cx.style("ground").background.as_ref()?;
+            fill.color()?.as_solid()
+        };
+        assert_ne!(ground(&cx), Some(theme.warning_soft));
+        let editor = format!("{}/editor", draft());
+        cx.simulate_focus(&editor);
+        cx.simulate_key_down(&editor, "ctrl-f");
+        cx.run_until_parked();
+        cx.simulate_input(crate::find::FIELD, typed);
+        cx.run_until_parked();
+        view.read(|chat| assert_eq!(chat.find_current(), Some(1)));
+        assert_eq!(ground(&cx) == Some(theme.warning_soft), is_the_name);
+    }
+}
+
+#[test]
+fn an_app_that_draws_nothing_over_a_text_keeps_a_posted_name_as_text() {
+    let (cx, _view, _) = open_on(said("hi <@8>"), |cx| {
+        hosted_below(cx, view::wire::DRAWN_RANGE_LEVEL)
+    });
+    assert!(posted(&cx).is_empty());
+    assert!(cx.has_text("hi @ada"));
 }

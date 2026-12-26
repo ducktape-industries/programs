@@ -1923,6 +1923,10 @@ impl Hosted {
     pub fn draws_field_tokens(&self) -> bool {
         self.level >= crate::DRAWN_TOKEN_LEVEL
     }
+
+    pub fn draws_text_ranges(&self) -> bool {
+        self.level >= crate::DRAWN_RANGE_LEVEL
+    }
 }
 
 /// `host.methods`: what this host answers ([`Hosted`]), so a view asks before it offers what needs

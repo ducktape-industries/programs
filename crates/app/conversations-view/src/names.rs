@@ -1,10 +1,11 @@
 //! Who the reader is shown: the names and faces of the accounts drawn, whom an agent answers, and
 //! whom the name being typed finds.
 use chat_contract::Principal;
+use conversations_contract::Block;
 use identity_contract::{Ownership, Party};
 use view::Context;
 use view::accounts::{Found, Names};
-use view::faces::Faces;
+use view::faces::{Faces, Wearer};
 
 use crate::Conversation;
 
@@ -36,6 +37,16 @@ impl Conversation {
 
     pub(crate) fn faces(&self) -> &Faces {
         self.accounts.faces()
+    }
+
+    pub(crate) fn tagged_in<'a>(&self, drawn: impl Iterator<Item = &'a [Block]>) -> Vec<Wearer> {
+        if !self.host_draws_ranges {
+            return Vec::new();
+        }
+        drawn
+            .flat_map(crate::message::accounts_tagged)
+            .map(|account| self.faces().of(account))
+            .collect()
     }
 
     pub(crate) fn room_name(&self, id: &str) -> String {

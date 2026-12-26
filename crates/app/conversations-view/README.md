@@ -474,7 +474,9 @@ fill the screen is stood at again as they land, until the reader moves. A thread
 the first reply under its root as older ones land between the two, a program's run that goes on into
 the page above is still the row read, and a tag's posts, let go, give back the row read before them.
 
-The network's custom emoji are one followed answer, for the session.
+The network's custom emoji are one followed answer, for the session. In a line of words the picture stands
+over its `:name:` as a mention's pill does, so the line stays one text to select and copy; an app that
+draws no range of a text gets the line in pieces, word by word (`custom.rs`).
 
 Who somebody is (their name, picture and whom an agent answers) is asked for the accounts drawn and
 no others (`view::accounts`), and a name stays empty until it is read. The menu after `@` offers
@@ -940,6 +942,13 @@ does at its edges:
 **A mention in the draft is a pill** with the face of whom it names (`ui/pill.rs`), where the app
 draws a field's tokens (`Hosted::draws_field_tokens`); elsewhere it stays the text it is. The one just
 picked turns into it from the name as it was typed, and one read back with its draft stands.
+What was posted wears the same pill (`Posted`) over each mention, wherever a message's words are drawn,
+its tables, headings and quotes among them, where the app draws a text's ranges
+(`Hosted::draws_text_ranges`). It stands over the words and takes no place from them: the line keeps
+its height, a press opens whom it names and what is copied is `@name`, as where the app draws none and
+the mention is text. So the pill is no taller than a line of the body, and its ground is a wash, which
+shows on a lit row too. Find marks the pill itself where it finds the name, as it marks words.
+`@everyone` and its like name nobody and stay text in both.
 
 A press of Send taps (`Haptic::Tap`), or, where a post waits for its voice, its leaving does. A post or
 an edit that did not go says so to the hand as it says Not sent (`Haptic::Failed`), once, and a file

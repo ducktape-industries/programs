@@ -12,6 +12,7 @@ pub mod ruled;
 use std::ops::Range;
 use std::rc::Rc;
 
+use view::Div;
 use view::prelude::*;
 
 #[cfg(feature = "parse")]
@@ -102,13 +103,16 @@ pub const NESTED_LIST_STEP: view::Rems = design::space::LG;
 
 type PressLink = Rc<dyn Fn(&String, &mut Window, &mut App)>;
 type LeadsTo = Rc<dyn Fn(&str) -> Option<String>>;
+type DrawnOver = Rc<dyn Fn(&str, &str) -> Option<Div>>;
 
-/// What a document's links do, each given its raw destination: a press on one, and the `duck://`
-/// address of what it leads to, which is the destination itself unless the caller reads it otherwise.
+/// What a document's links do, each given its raw destination: a press on one, the `duck://` address
+/// of what it leads to, which is the destination itself unless the caller reads it otherwise, and what
+/// the caller draws over its words, for a host that draws a text's ranges.
 #[derive(Clone)]
 pub struct OnLink {
     press: PressLink,
     leads: LeadsTo,
+    draws: DrawnOver,
 }
 
 impl OnLink {
@@ -116,12 +120,20 @@ impl OnLink {
         Self {
             press: Rc::new(press),
             leads: Rc::new(|destination| Some(destination.to_owned())),
+            draws: Rc::new(|_, _| None),
         }
     }
 
     pub fn leading(self, leads: impl Fn(&str) -> Option<String> + 'static) -> Self {
         Self {
             leads: Rc::new(leads),
+            ..self
+        }
+    }
+
+    pub fn drawing(self, draws: impl Fn(&str, &str) -> Option<Div> + 'static) -> Self {
+        Self {
+            draws: Rc::new(draws),
             ..self
         }
     }

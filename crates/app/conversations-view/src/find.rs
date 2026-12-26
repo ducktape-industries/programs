@@ -104,6 +104,12 @@ impl Found {
         }
         marked
     }
+
+    pub(crate) fn mark_over(&self, text: &str, range: &Range<usize>) -> Option<HighlightStyle> {
+        let found = ::words::found_ranges(text, &self.terms);
+        let is_hit = (found.iter()).any(|hit| hit.start < range.end && hit.end > range.start);
+        is_hit.then_some(self.mark)
+    }
 }
 
 /// A voice reads as its words in the text conversations answers a message with.

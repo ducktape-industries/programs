@@ -1,8 +1,8 @@
 //! A message's blocks as the row draws them (Expo `src/chat/Rich.tsx`):
 //! a line of runs per paragraph or quote, list lines with their marker,
 //! code blocks that scroll sideways, dividers. Bold is medium, a link
-//! underlined in the line's own tone, a mention medium on the accent's
-//! soft ground, inline code a Code mark the host draws. Reads
+//! underlined in the line's own tone, a mention its pill, or medium on the
+//! accent's soft ground in an app that draws none, inline code a Code mark the host draws. Reads
 //! the message and the roster; a press on a link or a mention opens it
 //! (the shared runs machinery, `ui::message::rich`).
 use view::Rems;
@@ -12,15 +12,14 @@ use view::{FontStyle, FontWeight, HighlightStyle, UnderlineStyle};
 use super::parts::HAIRLINE;
 use crate::Conversation;
 use crate::Pane;
-use crate::custom::Custom;
 use crate::fences::message_key;
 use crate::markup::{Drawn, Piece, Standing, folded_key, nested, opens, pieces, standing};
 use crate::message::{ChatMessage, ChatSpan, Line, Run, SpanStyle, drawn_line, rising_line};
 use crate::ui::full;
 use crate::ui::message::Whose;
+use crate::ui::pill::Posted;
 use conversations_contract::{Block, MsgRow, Span};
 use fence_view::{Fence, Key, Source};
-use view::accounts::Names;
 use view::design::Ladder;
 
 const QUOTE_INSET: Pixels = px(10.);
@@ -156,7 +155,7 @@ fn piece_view(
             chat.fences.draw(fence, ladder, theme, cx)
         }
         Piece::Markdown(block) => {
-            let opens = opens(cx);
+            let opens = opens(chat, cx, theme);
             if let (markdown::Block::Table(rows), true) = (&block, chat.full_width) {
                 return markdown::phone::ruled_table(&id, rows, &opens, ladder, theme);
             }
@@ -174,7 +173,6 @@ fn block_view(
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
-    let names = chat.names();
     match block {
         Block::Citations(citations) => {
             let rows = citations
@@ -183,10 +181,9 @@ fn block_view(
                 .map(|(number, citation)| {
                     let spans = crate::message::citation_spans(citation, number);
                     runs(
+                        chat,
                         ElementId::from(format!("{id}-source-{}", citation.reference)),
                         &spans,
-                        names,
-                        &chat.custom,
                         cx,
                         theme,
                     )
@@ -213,7 +210,7 @@ fn block_view(
             };
             let label: String = said.iter().map(|span| span.text.as_str()).collect();
             let said_id = ElementId::from(format!("{id}-said"));
-            let summary = runs(said_id, &said, names, &chat.custom, cx, theme);
+            let summary = runs(chat, said_id, &said, cx, theme);
             let folded = chat.opened(&id).then(|| {
                 let folded_id = folded_key(&id);
                 let drawn = whose_drawn(chat, &folded_id, blocks, whose, cx, theme, ladder);
@@ -251,7 +248,7 @@ fn block_view(
                 .border_color(theme.border_strong)
                 .pl(QUOTE_INSET)
                 .text_color(theme.muted)
-                .child(runs(id.into(), spans, names, &chat.custom, cx, theme))
+                .child(runs(chat, id.into(), spans, cx, theme))
                 .into_any_element(),
         },
         Block::Attachment(file) => crate::ui::attachment::view(
@@ -277,10 +274,9 @@ fn block_view(
                     .child(crate::words::NOTICE_MARK),
             )
             .child(div().flex_1().min_w(px(0.)).child(runs(
+                chat,
                 id.into(),
                 &crate::message::notice_spans(notice, &chat.session.chain_id),
-                names,
-                &chat.custom,
                 cx,
                 theme,
             )))
@@ -361,18 +357,17 @@ fn code_panel(
 }
 
 fn runs(
+    chat: &Conversation,
     id: ElementId,
     spans: &[Span],
-    names: &Names,
-    custom: &Custom,
     cx: &mut Context<Conversation>,
     theme: &Theme,
 ) -> Line {
-    let theme = *theme;
+    let posted = Posted::of(chat, theme);
     let found = crate::find::Found::default();
     let height = crate::custom::height(design::TOUCH.body);
-    drawn_line(id, spans, names, custom, &found, height, cx, move |span| {
-        run(span, &theme)
+    drawn_line(id, spans, chat, &found, height, cx, |span| {
+        run(span, posted.as_ref(), theme)
     })
 }
 
@@ -384,25 +379,17 @@ fn said_runs(
     cx: &mut Context<Conversation>,
     theme: &Theme,
 ) -> Line {
-    let names = chat.names();
     let Some(stood) = whose.rising else {
-        return runs(id, spans, names, &chat.custom, cx, theme);
+        return runs(chat, id, spans, cx, theme);
     };
-    let theme = *theme;
+    let posted = Posted::of(chat, theme);
     let height = crate::custom::height(design::TOUCH.body);
-    rising_line(
-        id,
-        spans,
-        names,
-        &chat.custom,
-        height,
-        stood,
-        cx,
-        move |span| run(span, &theme),
-    )
+    rising_line(id, spans, chat, height, stood, cx, |span| {
+        run(span, posted.as_ref(), theme)
+    })
 }
 
-fn run(span: &ChatSpan, theme: &Theme) -> Run {
+fn run(span: &ChatSpan, posted: Option<&Posted>, theme: &Theme) -> Run {
     let medium = Some(FontWeight::MEDIUM);
     let style = |style: HighlightStyle| Run::of(span, style, None);
     match &span.style {
@@ -432,14 +419,15 @@ fn run(span: &ChatSpan, theme: &Theme) -> Run {
             },
             Some(target),
         ),
-        SpanStyle::Mention(account) => Run::of(
+        SpanStyle::Mention(account) => Run::mention(
             span,
+            account,
+            posted,
             HighlightStyle {
                 font_weight: medium,
                 background_color: Some(theme.accent_soft),
                 ..Default::default()
             },
-            Some(account),
         ),
         SpanStyle::Code => Run {
             code: true,

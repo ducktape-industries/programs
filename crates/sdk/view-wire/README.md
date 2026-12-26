@@ -820,6 +820,16 @@ host's; what is drawn gives the line its width and takes no press. A field with 
 children, or fewer, is refused. A host below it holds no children of a field, and a patch to one
 would be lost, so a view gives them only to a host at that level (`Hosted::draws_field_tokens`).
 
+At wire level 110 (`DRAWN_RANGE_LEVEL`) a `Node::RichText` can have children: the child at the place
+of a range in `drawn_ranges` is drawn over the words that range covers. The paragraph stays one text:
+the child takes its own width on the line and wraps whole, and what is pressed, selected, copied and
+read aloud is still the words, so the child itself takes no press and is not named again. It stands in
+the middle of its line and does not make it taller; one wider than the line is laid out at the line's
+width. The ranges cover words of one line each, in order and none over another; any other, or a text
+with more ranges than children, or fewer, is refused. A text whose style cuts it short with an
+ellipsis draws its words. A host below it holds no children of a text, so a view gives them only to a
+host at that level (`Hosted::draws_text_ranges`).
+
 A `Node::Field` carries `marks` (styles, comments and a find's matches over
 byte ranges of its text) and `edge_claims` (keys the view takes only with the caret on the field's
 first or last row), and a `TextChange` carries the marks where the host's edits
