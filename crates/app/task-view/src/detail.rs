@@ -111,7 +111,7 @@ fn head(
         .border_b_1()
         .border_color(look.theme.border)
         .child(row)
-        .child(turns::section(view, task, look, cx))
+        .child(turns::section(look, cx))
 }
 
 fn column(

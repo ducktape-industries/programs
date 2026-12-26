@@ -13,7 +13,7 @@ use view::host::Page;
 use view::methods::{BlobManifest, ChainHeads, HostSession, HostShowing, HostTitle, Session};
 use view::pictures::blob_get_id;
 use view::prelude::*;
-use working_view::{AtWork, SaysWork, follow_work};
+use working_view::AtWork;
 
 mod hands;
 #[cfg(test)]
@@ -35,7 +35,7 @@ struct Line {
 pub struct Now {
     reader: Option<(String, Option<u64>)>,
     #[serde(skip)]
-    at_work: AtWork,
+    at_work: Option<Entity<AtWork>>,
     #[serde(skip)]
     lines: Option<Paged<Line, Now>>,
     #[serde(skip)]
@@ -43,7 +43,7 @@ pub struct Now {
     #[serde(skip)]
     accounts: Accounts,
     #[serde(skip)]
-    hands: BTreeMap<u64, Hands>,
+    hands: BTreeMap<u64, Entity<Hands>>,
     #[serde(skip)]
     asleep: Hands,
     #[serde(skip)]
@@ -84,6 +84,10 @@ impl View for Now {
 
     fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
         self.accounts = Accounts::follow(cx, |view| &mut view.accounts);
+        let at_work = cx.new(|_| AtWork::default());
+        cx.observe(&at_work, |view, _, cx| view.work_moved(cx))
+            .detach();
+        self.at_work = Some(at_work);
         cx.host().notify::<HostTitle>(Self::NAME.to_owned());
         cx.host().notify::<HostShowing>(NOW.to_owned());
         self.reads(cx);
@@ -102,30 +106,25 @@ impl View for Now {
 
 export_view!(Now);
 
-impl SaysWork for Now {
-    fn work(&self) -> &AtWork {
-        &self.at_work
+impl Now {
+    fn work(&self) -> &Entity<AtWork> {
+        self.at_work.as_ref().expect("held since the view attached")
     }
 
-    fn work_mut(&mut self) -> &mut AtWork {
-        &mut self.at_work
-    }
-
-    fn work_moved(&mut self, _: &mut Context<Self>) {
-        let busy = self.at_work.busy().into_iter().flatten();
-        let busy: BTreeMap<u64, usize> = busy.map(|busy| (busy.agent, busy.works.len())).collect();
+    /// Each agent at work has a hand of its own, which its row alone is drawn by.
+    fn work_moved(&mut self, cx: &mut Context<Self>) {
+        let who = self.work().get().who().unwrap_or_default();
+        let busy: BTreeMap<u64, usize> = who.into_iter().collect();
         self.hands.retain(|agent, _| busy.contains_key(agent));
         for (agent, count) in busy {
-            let hands = self.hands.entry(agent).or_default();
+            let hands = self.hands.entry(agent);
+            let hands = hands.or_insert_with(|| cx.new(|_| Hands::default()));
             if count == 1 {
-                hands.is_laid = false;
-                hands.let_go();
+                hands.update(cx, Hands::holds_one);
             }
         }
     }
-}
 
-impl Now {
     fn seated(&mut self, session: Session, cx: &mut Context<Self>) {
         let reader = Some((session.chain_id.clone(), session.account));
         let the_same = session.chain_id.is_empty() | (self.reader == reader);
@@ -142,7 +141,7 @@ impl Now {
         };
         self.lines = None;
         self.has_said_who = false;
-        follow_work(self, &chain, cx);
+        self.work().update(cx, |work, cx| work.follow(&chain, cx));
         self.lines = Some(Paged::new(
             move |reading, after| lines(reading.host(), chain.clone(), after),
             |view: &mut Now| view.lines.as_mut(),

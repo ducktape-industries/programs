@@ -1,24 +1,30 @@
 //! How what the shown links name stands (`working_view::Stood`): each linked program's own word
 //! (`link_standings`), the agents bound there (harness's `StandingAt`) and what their turns do; and
 //! the links of each open thread, written there or linking it (`linking`), whose unfinished ones its foot lists.
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
-use harness_contract::BoundConversation;
+use harness_contract::{Asking, BoundConversation};
+use view::accounts::Names;
+use view::faces::Faces;
 use view::labels::Standings;
 use view::prelude::*;
-use working_view::{Hold, Line, Names, SaysWaits, Stands, Stood, Turns, Waits};
+use working_view::{Hold, Line, SaysWaits, Stands, Stood, Turns, Waits};
 
 use crate::{Conversation, Thread, links, place};
 
+/// How what the conversation's shown links name stands: each linked program's own word, the agents
+/// bound there and what their turns do, with what their lines are said by. It moves as any of them
+/// does, so a card asks it for its own line (`Entity::tells`) and is drawn again when that moved.
 #[derive(Default)]
 pub(crate) struct Linked {
+    chain: String,
+    asked: Vec<String>,
     owners: Standings,
     there: Reread<There>,
     there_limit: Option<u64>,
-    asked: Vec<String>,
     turns: Turns,
     waits: Waits,
-    moves: design::Moves<String, Drawn>,
+    places: BTreeMap<String, String>,
 }
 
 /// A link's line as its card drew it, the same to its moves while the thing stands the same way.
@@ -31,15 +37,9 @@ impl PartialEq for Drawn {
     }
 }
 
-impl Linked {
-    pub(crate) fn asked(&self) -> &[String] {
-        &self.asked
-    }
-}
-
-impl SaysWaits for Conversation {
+impl SaysWaits for Linked {
     fn waits(&mut self) -> &mut Waits {
-        &mut self.linked.waits
+        &mut self.waits
     }
 }
 
@@ -62,15 +62,26 @@ impl<T> Walked<T> {
 /// Who harness said is at each of the links it was asked about.
 #[derive(Clone, Debug, PartialEq)]
 struct There {
-    links: Vec<String>,
-    said: Walked<(String, BoundConversation)>,
+    by_link: BTreeMap<String, Vec<BoundConversation>>,
+    more: bool,
 }
 
 impl There {
+    fn said(links: &[String], said: Walked<(String, BoundConversation)>) -> Self {
+        let asked = links.iter().map(|link| (link.clone(), Vec::new()));
+        let mut by_link: BTreeMap<String, Vec<BoundConversation>> = asked.collect();
+        for (link, row) in said.items {
+            by_link.entry(link).or_default().push(row);
+        }
+        There {
+            by_link,
+            more: said.more,
+        }
+    }
+
     fn at(&self, link: &str) -> Option<Vec<&BoundConversation>> {
-        let all_said = !self.said.more && self.links.iter().any(|asked| asked == link);
-        let rows = self.said.items.iter().filter(|(at, _)| at == link);
-        all_said.then(|| rows.map(|(_, row)| row).collect())
+        let said = self.by_link.get(link).filter(|_| !self.more);
+        said.map(|rows| rows.iter().collect())
     }
 }
 
@@ -92,13 +103,190 @@ impl ThreadLinks {
 }
 
 /// One linked thing not finished yet, as a thread's foot lists it.
+#[derive(Clone, PartialEq)]
 pub(crate) struct Unfinished {
     pub(crate) link: String,
     pub(crate) line: Line,
     pub(crate) agent: Option<u64>,
 }
 
+impl Linked {
+    pub(crate) fn asked(&self) -> &[String] {
+        &self.asked
+    }
+
+    fn show(&mut self, chain: &str, asked: Vec<String>, cx: &mut Context<Self>) {
+        let is_as_shown = (self.chain == chain) & (self.asked == asked);
+        if !is_as_shown {
+            self.chain = chain.to_owned();
+            self.asked = asked;
+            cx.notify();
+        }
+        let one_read_for_every_link = self.asked.len() as u64;
+        self.owners.show(
+            chain,
+            self.asked.iter().cloned(),
+            one_read_for_every_link,
+            cx,
+            |linked| &mut linked.owners,
+        );
+        self.follow_there(cx);
+    }
+
+    fn there_ask(&mut self, cx: &App) -> Option<harness_contract::ask::StandingAt> {
+        if self.asked.is_empty() {
+            return None;
+        }
+        let limit = &mut self.there_limit;
+        let limit = *limit.get_or_insert_with(|| crate::room::screenful(cx) as u64);
+        Some(harness_contract::ask::StandingAt {
+            links: self.asked.clone(),
+            page: harness_contract::PageRequest::first(limit),
+        })
+    }
+
+    fn follow_there(&mut self, cx: &mut Context<Self>) {
+        let Some(asked) = self.there_ask(cx) else {
+            self.there = Reread::default();
+            self.there_limit = None;
+            return self.follow_turns(cx);
+        };
+        let links = asked.links.clone();
+        cx.stand(
+            self,
+            |linked| &mut linked.there,
+            asked,
+            move |page| There::said(&links, Walked::of(page)),
+            Self::there_landed,
+        );
+    }
+
+    fn there_landed(&mut self, cx: &mut Context<Self>) {
+        let more = self.there.ready().is_some_and(|there| there.more);
+        if more {
+            self.there_limit = self.there_limit.map(|limit| limit.saturating_mul(2));
+            self.follow_there(cx);
+        }
+        self.follow_turns(cx);
+    }
+
+    fn follow_turns(&mut self, cx: &mut Context<Self>) {
+        let working: Vec<u64> = self.at_work().map(|row| row.conversation).collect();
+        let of: fn(&mut Self) -> &mut Turns = |linked| &mut linked.turns;
+        working_view::follow(self, of, Self::doings, working, cx);
+    }
+
+    fn doings(&self) -> Vec<String> {
+        let at_work = self.at_work();
+        at_work
+            .map(|row| working_view::doing(row, &self.turns))
+            .collect()
+    }
+
+    fn at_work(&self) -> impl Iterator<Item = &BoundConversation> {
+        let there = self.there.ready().into_iter();
+        let rows = there.flat_map(|there| there.by_link.values().flatten());
+        rows.filter(|row| row.asking != Asking::Idle)
+    }
+
+    fn stood(&self, link: &str) -> Option<Stood> {
+        let there = self.there.ready().and_then(|there| there.at(link));
+        let owner = self.owners.answer(link);
+        Stood::of(owner, there.as_deref(), &self.turns, &self.chain)
+    }
+
+    fn waits_on(&self, link: &str, account: u64) -> bool {
+        self.stood(link)
+            .is_some_and(|stood| stood.waits_on(account))
+    }
+
+    fn is_coming(&self, link: &str) -> bool {
+        self.owners.is_coming(link) || self.there.is_loading()
+    }
+
+    fn holds(&self) -> impl Iterator<Item = Hold> {
+        let asked = self.asked.iter();
+        asked.filter_map(|link| self.stood(link)?.hold().cloned())
+    }
+
+    // `places` are what the channels waited at are called.
+    fn follow_holds(
+        &mut self,
+        holds: Vec<Hold>,
+        places: BTreeMap<String, String>,
+        cx: &mut Context<Self>,
+    ) {
+        if self.places != places {
+            self.places = places;
+            cx.notify();
+        }
+        let chain = self.chain.clone();
+        working_view::follow_waits(self, &chain, holds, cx);
+    }
+
+    fn naming<T>(&self, names: &Names, says: impl FnOnce(&mut working_view::Names) -> T) -> T {
+        says(&mut working_view::Names {
+            account: &mut |account| names.member(&chat_contract::Principal::Account(account)),
+            place: &|channel| self.places.get(channel).cloned(),
+            waits: &self.waits,
+        })
+    }
+
+    fn said(&self, stood: &Stood, faces: &Faces) -> Line {
+        let face = |agent| faces.of(agent);
+        self.naming(faces.names(), |names| {
+            Line::of(stood, names, face, Some(stood.since))
+        })
+    }
+
+    fn line(&self, link: &str, faces: &Faces) -> Option<Line> {
+        self.stood(link).map(|stood| self.said(&stood, faces))
+    }
+
+    fn stands_unfinished(&self, link: &str) -> Option<Stood> {
+        let owner = self.owners.answer(link)?;
+        (!owner.stage.is_over()).then(|| self.stood(link)).flatten()
+    }
+
+    fn unfinished(
+        &self,
+        links: &BTreeSet<String>,
+        reader: Option<u64>,
+        faces: &Faces,
+    ) -> Vec<Unfinished> {
+        let mut works: Vec<(bool, Stood, &String)> = (links.iter())
+            .filter_map(|link| {
+                let stood = self.stands_unfinished(link)?;
+                let waits_on_me = reader.is_some_and(|me| stood.waits_on(me));
+                Some((waits_on_me, stood, link))
+            })
+            .collect();
+        works.sort_by_key(|(waits_on_me, stood, _)| (!waits_on_me, std::cmp::Reverse(stood.since)));
+        (works.into_iter())
+            .map(|(_, stood, link)| Unfinished {
+                line: self.said(&stood, faces),
+                link: link.clone(),
+                agent: match stood.stands {
+                    Stands::Working { agent, .. } => Some(agent),
+                    Stands::Held(_) | Stands::Stopped | Stands::Said { .. } => None,
+                },
+            })
+            .collect()
+    }
+}
+
 impl Conversation {
+    pub(crate) fn hold_linked(&mut self, cx: &mut Context<Self>) {
+        let linked = cx.new(|_| Linked::default());
+        cx.observe(&linked, |chat, _, cx| chat.linked_moved(cx))
+            .detach();
+        self.linked = Some(linked);
+    }
+
+    pub(crate) fn linked(&self) -> &Entity<Linked> {
+        self.linked.as_ref().expect("held since the view attached")
+    }
+
     pub(crate) fn settle_linked(&mut self, embedded: BTreeSet<String>, cx: &mut Context<Self>) {
         let roots: Vec<u64> = (self.room.iter())
             .flat_map(|room| room.threads.roots())
@@ -111,18 +299,30 @@ impl Conversation {
             .chain(self.linking_shown())
             .filter(|link| self.names_a_thing_here(link))
             .collect();
-        let chain = self.session.chain_id.clone();
-        let one_read_for_every_link = asked.len() as u64;
-        self.linked.owners.show(
-            &chain,
-            asked.iter().cloned(),
-            one_read_for_every_link,
-            cx,
-            |chat| &mut chat.linked.owners,
-        );
-        self.linked.asked = asked.into_iter().collect();
-        self.follow_there(cx);
-        self.follow_holds(cx);
+        let (linked, chain) = (self.linked().clone(), self.session.chain_id.clone());
+        linked.update(cx, |linked, cx| {
+            linked.show(&chain, asked.into_iter().collect(), cx);
+        });
+        self.linked_moved(cx);
+    }
+
+    // What the lines wait for is followed, and which of the things want the reader's answer.
+    fn linked_moved(&mut self, cx: &mut Context<Self>) {
+        let linked = self.linked().clone();
+        let here = self.holds_here().map(|(_, hold)| hold);
+        let holds: Vec<Hold> = linked.get().holds().chain(here).collect();
+        let channels: BTreeSet<String> = (holds.iter())
+            .filter_map(|hold| match hold {
+                Hold::Message { channel, .. } => Some(channel.clone()),
+                _ => None,
+            })
+            .collect();
+        for at in channels.iter().filter_map(|channel| waited_at(channel)) {
+            self.follow_place_name(&at, cx);
+        }
+        let called = |channel: String| Some((channel.clone(), self.waited_place(&channel)?));
+        let places = channels.into_iter().filter_map(called).collect();
+        linked.update(cx, |linked, cx| linked.follow_holds(holds, places, cx));
         self.settle_offers(cx);
     }
 
@@ -150,7 +350,7 @@ impl Conversation {
         let held = (self.room.as_ref()).is_some_and(|room| room.threads.hold(thread));
         if held {
             let root = thread.get().root;
-            self.settle_previews(cx);
+            self.settle_shown_links(cx);
             self.lay(crate::Pane::Thread(root), cx);
         }
     }
@@ -179,120 +379,33 @@ impl Conversation {
         });
     }
 
-    fn there_ask(&mut self, cx: &App) -> Option<harness_contract::ask::StandingAt> {
-        if self.linked.asked.is_empty() {
-            return None;
-        }
-        let asked = &mut self.linked.there_limit;
-        let limit = *asked.get_or_insert_with(|| crate::room::screenful(cx) as u64);
-        Some(harness_contract::ask::StandingAt {
-            links: self.linked.asked.clone(),
-            page: harness_contract::PageRequest::first(limit),
-        })
-    }
-
-    fn follow_there(&mut self, cx: &mut Context<Self>) {
-        let Some(asked) = self.there_ask(cx) else {
-            self.linked.there = Reread::default();
-            self.linked.there_limit = None;
-            return self.follow_linked_turns(cx);
-        };
-        let links = asked.links.clone();
-        cx.stand(
-            self,
-            |chat| &mut chat.linked.there,
-            asked,
-            move |page| There {
-                links: links.clone(),
-                said: Walked::of(page),
-            },
-            Self::there_landed,
-        );
-    }
-
-    fn there_landed(&mut self, cx: &mut Context<Self>) {
-        let more = (self.linked.there.ready()).is_some_and(|there| there.said.more);
-        if more {
-            let limit = self.linked.there_limit;
-            self.linked.there_limit = limit.map(|limit| limit.saturating_mul(2));
-            self.follow_there(cx);
-        }
-        self.follow_linked_turns(cx);
-    }
-
-    fn follow_linked_turns(&mut self, cx: &mut Context<Self>) {
-        let working: Vec<u64> = (self.there())
-            .filter(|(_, row)| row.asking != harness_contract::Asking::Idle)
-            .map(|(_, row)| row.conversation)
-            .collect();
-        working_view::follow(
-            self,
-            |chat| &mut chat.linked.turns,
-            Self::linked_doings,
-            working,
-            cx,
-        );
-    }
-
-    fn linked_doings(&self) -> Vec<String> {
-        (self.there())
-            .filter(|(_, row)| row.asking != harness_contract::Asking::Idle)
-            .map(|(_, row)| working_view::doing(row, &self.linked.turns))
-            .collect()
-    }
-
-    fn there(&self) -> impl Iterator<Item = &(String, BoundConversation)> {
-        let there = self.linked.there.ready().into_iter();
-        there.flat_map(|there| &there.said.items)
-    }
-
-    fn stood(&self, link: &str) -> Option<Stood> {
-        let there = (self.linked.there.ready()).and_then(|there| there.at(link));
-        let owner = self.linked.owners.answer(link);
-        let chain = &self.session.chain_id;
-        Stood::of(owner, there.as_deref(), &self.linked.turns, chain)
-    }
-
-    fn naming<T>(&self, says: impl FnOnce(&mut Names) -> T) -> T {
-        let mut names = Names {
-            account: &mut |account| {
-                crate::ui::answering::name(self, &chat_contract::Principal::Account(account))
-            },
-            place: &|channel| self.waited_place(channel),
-            waits: &self.linked.waits,
-        };
-        says(&mut names)
-    }
-
-    fn line(&self, stood: &Stood) -> Line {
-        let face = |agent| self.faces().of(agent);
-        self.naming(|names| Line::of(stood, names, face, Some(stood.since)))
-    }
-
     pub(crate) fn hold_said(&self, hold: &Hold) -> String {
-        self.naming(|names| hold.said(names))
+        self.linked()
+            .read(|linked| linked.naming(self.names(), |names| hold.said(names)))
     }
 
     pub(crate) fn waits_on(&self, link: &str, account: u64) -> bool {
-        self.stood(link)
-            .is_some_and(|stood| stood.waits_on(account))
+        self.linked().get().waits_on(link, account)
     }
 
     pub(crate) fn standing_is_coming(&self, link: &str) -> bool {
-        self.linked.owners.is_coming(link) || self.linked.there.is_loading()
+        let link = link.to_owned();
+        self.linked().tells(move |linked| linked.is_coming(&link))
     }
 
     pub(crate) fn linked_line(&self, link: &str) -> Option<Line> {
-        self.stood(link).map(|stood| self.line(&stood))
+        let (link, faces) = (link.to_owned(), self.faces().clone());
+        self.linked()
+            .tells(move |linked| linked.line(&link, &faces))
     }
 
     pub(crate) fn linked_move(
         &self,
         link: &str,
-        cx: &mut Context<Self>,
+        line: &Line,
+        cx: &App,
     ) -> Option<design::Moved<Drawn>> {
-        let line = self.linked_line(link)?;
-        self.linked.moves.row(link.to_owned(), Drawn(line), cx)
+        self.stood.row(link.to_owned(), Drawn(line.clone()), cx)
     }
 
     fn waited_place(&self, channel: &str) -> Option<String> {
@@ -304,63 +417,40 @@ impl Conversation {
         })
     }
 
-    fn follow_holds(&mut self, cx: &mut Context<Self>) {
-        let holds: Vec<Hold> = (self.linked.asked.iter())
-            .filter_map(|link| self.stood(link)?.hold().cloned())
-            .chain(self.holds_here().map(|(_, hold)| hold))
-            .collect();
-        let places: Vec<String> = (holds.iter())
-            .filter_map(|hold| match hold {
-                Hold::Message { channel, .. } => waited_at(channel),
-                _ => None,
-            })
-            .collect();
-        for at in places {
-            self.follow_place_name(&at, cx);
-        }
-        let chain = self.session.chain_id.clone();
-        working_view::follow_waits(self, &chain, holds, cx);
-    }
-
-    pub(crate) fn unfinished(&self, root: u64) -> Vec<Unfinished> {
+    fn links_of(&self, root: u64) -> BTreeSet<String> {
         let thread = self.thread(root);
         let written = thread
             .as_ref()
             .and_then(|thread| thread.links.written.ready());
-        let links: BTreeSet<&String> = (written.into_iter())
+        (written.into_iter())
             .flat_map(|written| &written.items)
             .map(|(_, link)| link)
             .chain(self.linking_thread(root))
-            .collect();
-        let me = self.my_account();
-        let mut works: Vec<(bool, Stood, String)> = (links.into_iter())
-            .filter(|link| {
-                let owner = self.linked.owners.answer(link);
-                owner.is_some_and(|owner| !owner.stage.is_over())
-            })
-            .filter_map(|link| {
-                let stood = self.stood(link)?;
-                let waits_on_me = me.is_some_and(|me| stood.waits_on(me));
-                Some((waits_on_me, stood, link.clone()))
-            })
-            .collect();
-        works.sort_by_key(|(waits_on_me, stood, _)| (!waits_on_me, std::cmp::Reverse(stood.since)));
-        (works.into_iter())
-            .map(|(_, stood, link)| Unfinished {
-                line: self.line(&stood),
-                link,
-                agent: match stood.stands {
-                    Stands::Working { agent, .. } => Some(agent),
-                    Stands::Held(_) | Stands::Stopped | Stands::Said { .. } => None,
-                },
-            })
+            .cloned()
             .collect()
     }
 
+    pub(crate) fn has_unfinished(&self, root: u64) -> bool {
+        let links = self.links_of(root);
+        self.linked().tells(move |linked| {
+            let mut links = links.iter();
+            links.any(|link| linked.stands_unfinished(link).is_some())
+        })
+    }
+
+    pub(crate) fn unfinished(&self, root: u64) -> Vec<Unfinished> {
+        let (links, reader) = (self.links_of(root), self.my_account());
+        let faces = self.faces().clone();
+        self.linked()
+            .tells(move |linked| linked.unfinished(&links, reader, &faces))
+    }
+
     pub(crate) fn waits_ticked(&mut self, height: u64, time: u64, cx: &mut Context<Self>) {
-        if self.linked.waits.ticked(height, time) {
-            cx.notify();
-        }
+        self.linked().clone().update(cx, |linked, cx| {
+            if linked.waits.ticked(height, time) {
+                cx.notify();
+            }
+        });
     }
 }
 

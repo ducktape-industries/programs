@@ -22,13 +22,19 @@ pub struct Conversation {
     #[serde(skip)]
     pub(crate) origins: crate::origins::Origins,
     #[serde(skip)]
+    pub(crate) working: Option<Entity<crate::working::Working>>,
+    #[serde(skip)]
+    pub(crate) work_said: design::Moves<String, String>,
+    #[serde(skip)]
     pub(crate) murmurs: crate::working::Murmurs,
     #[serde(skip)]
     pub(crate) swipe: crate::swipe::Swipe,
     #[serde(skip)]
     pub(crate) previews: crate::previews::Previews,
     #[serde(skip)]
-    pub(crate) linked: crate::linked::Linked,
+    pub(crate) linked: Option<Entity<crate::linked::Linked>>,
+    #[serde(skip)]
+    pub(crate) stood: design::Moves<String, crate::linked::Drawn>,
     #[serde(skip)]
     pub(crate) linkings: crate::linking::Linkings,
     #[serde(skip)]
@@ -488,17 +494,11 @@ pub struct Room {
     #[serde(skip)]
     pub(crate) filter: Option<crate::tagged::Filter>,
     #[serde(skip)]
-    pub(crate) working: Reread<crate::working::Work>,
-    #[serde(skip)]
-    pub(crate) turns: working_view::Turns,
-    #[serde(skip)]
     pub(crate) writers: BTreeMap<u64, u64>,
     #[serde(skip)]
     pub(crate) forming: Reread<Stamped<Vec<crate::forming::Forming>>>,
     #[serde(skip)]
     pub(crate) telling: crate::story::Telling,
-    #[serde(skip)]
-    pub(crate) working_limit: Option<u64>,
     #[serde(skip)]
     pub(crate) under_way: Option<Pane>,
     #[serde(skip)]

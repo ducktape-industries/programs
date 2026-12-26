@@ -1,6 +1,5 @@
 //! An agent's last day on its page: what it says of the whole of it, of the hour under a hand and of
 //! the one that is kept, what each piece of work is called there, and what a hand and a call draw.
-use super::parts::drawn_until_parked;
 use super::work::{
     ASKED_OF_PAYMENTS, INVOICES, REMINDERS, at_a_task, by_asks, by_work, in_order, spent_in,
     working,
@@ -177,10 +176,10 @@ fn a_line_opens_its_work() {
 fn a_hand_over_an_hour_reads_it_and_draws_nothing_beside_the_day() {
     let (mut cx, _) = day_on(false);
     cx.memo_checks(false);
-    drawn_until_parked(&mut cx);
+    cx.drawn_until_parked();
     over(&mut cx, 115.);
     let mut drawn = cx.memos_lowered();
-    drawn.extend(drawn_until_parked(&mut cx));
+    drawn.extend(cx.drawn_until_parked());
     let holds_the_day = ["stands", "agent-page", "agent-day"];
     let is_of_the_day =
         |id: &String| holds_the_day.contains(&id.as_str()) || id.starts_with("day-");
@@ -248,10 +247,10 @@ fn a_model_call_more_draws_the_day_and_nothing_beside_it() {
     let (mut cx, net) = day_on(false);
     let changes = cx.host().stand::<harness::Harness>();
     cx.memo_checks(false);
-    drawn_until_parked(&mut cx);
+    cx.drawn_until_parked();
     net.borrow_mut().usage.push(spent_in(SCOUT, 7));
     changes.moved();
-    let drawn = drawn_until_parked(&mut cx);
+    let drawn = cx.drawn_until_parked();
     in_order(&cx, &["3 things", "4 model calls"]);
     assert!(drawn.contains("agent-day"), "{drawn:?}");
     let shown = cx.memos_lowered_for();

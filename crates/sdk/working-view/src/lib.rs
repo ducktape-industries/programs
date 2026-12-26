@@ -5,7 +5,7 @@ mod tests;
 
 pub mod asks;
 mod at_work;
-pub use at_work::{AtWork, Busy, On, SaysWork, Work, follow_work};
+pub use at_work::{AtWork, Busy, On, Work};
 pub mod day;
 pub mod lists;
 mod picture;
@@ -253,9 +253,20 @@ pub struct Shown {
 
 impl Shown {
     pub fn of(work: &Mark, turns: &Turns, name: String, cx: &App) -> Shown {
-        let key = mark_key(work);
         let doing = Doing::of(&work.state, turns.of(work.conversation));
-        let before = turns.said.row(key.clone(), doing.words(), cx);
+        Self::saying(work, doing, name, &turns.said, cx)
+    }
+
+    /// One whose turn was asked for beside it, `said` what every mark of the pane said last.
+    pub fn saying(
+        work: &Mark,
+        doing: Doing,
+        name: String,
+        said: &Moves<String, String>,
+        cx: &App,
+    ) -> Shown {
+        let key = mark_key(work);
+        let before = said.row(key.clone(), doing.words(), cx);
         Shown {
             key,
             conversation: work.conversation,

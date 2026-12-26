@@ -189,7 +189,7 @@ impl Card {
             being: self.being.map_or(Known::Unsaid, Known::Is),
             name: self.name.clone(),
             picture: match portraits {
-                Some(portraits) => portraits.read(|held| held.picture(avatar)),
+                Some(portraits) => portraits.tells(move |held| held.picture(avatar)),
                 None => Picture::Coming,
             },
         }
@@ -197,7 +197,7 @@ impl Card {
 }
 
 /// An entity (`cx.new(Portraits::new)`): the pictures faces are drawn from. A draw notes each one it
-/// lacks, which is read once the draw is done, and what drew it is drawn again when it lands.
+/// lacks, which is read once the draw is done, and what drew that one is drawn again when it lands.
 #[derive(Default)]
 pub struct Portraits {
     held: BTreeMap<BlobId, Option<Arc<Image>>>,
@@ -351,7 +351,8 @@ impl Faces {
         let wearer = self.of(account);
         let looks = match (self.names.read(account), &self.portraits) {
             (Read::Is(face), Some(portraits)) if stirs.is_some() => {
-                portraits.read(|portraits| portraits.looks(&face.looks.0))
+                let shown = face.looks.0.clone();
+                portraits.tells(move |portraits| portraits.looks(&shown))
             }
             _ => Looks::default(),
         };

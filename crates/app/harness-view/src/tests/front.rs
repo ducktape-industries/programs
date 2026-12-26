@@ -1,6 +1,5 @@
 //! Everyone's work under a hand: what stopped and what goes on by itself, what waits on whom, who is
 //! at what, and the day by the hour.
-use super::parts::drawn_until_parked;
 use super::work::{
     INVOICES, LEDGER, RECEIPTS, REMINDERS, at_a_task, by_work, goes_on, in_order, spent_in, working,
 };
@@ -328,7 +327,7 @@ fn a_step_an_agent_takes_draws_its_line_again_and_no_other() {
     let (mut cx, shared) = seated_wearing(working(), EDDY, by_work);
     let node = cx.host().stand::<harness::Harness>();
     cx.memo_checks(false);
-    drawn_until_parked(&mut cx);
+    cx.drawn_until_parked();
     shared.borrow_mut().turns = vec![harness::TurnNow {
         conversation: 7,
         tools: 2,
@@ -337,11 +336,12 @@ fn a_step_an_agent_takes_draws_its_line_again_and_no_other() {
         icon: Default::default(),
     }];
     node.moved();
-    let drawn = drawn_until_parked(&mut cx);
+    let drawn = cx.drawn_until_parked();
     assert!(cx.has_text("Reading the deploy log"), "{:?}", cx.texts());
-    assert!(drawn.contains("work-now-7"), "{drawn:?}");
-    let rows = drawn.iter().filter(|id| id.starts_with("work-duck"));
-    assert_eq!(rows.count(), 0, "{drawn:?}");
+    let in_the_list = ["agents-listed".to_owned(), format!("agent-{SCOUT}")];
+    let on_the_page = drawn.iter().filter(|id| !in_the_list.contains(id));
+    let on_the_page: Vec<&String> = on_the_page.collect();
+    assert_eq!(on_the_page, ["work-now-7"], "{drawn:?}");
 }
 
 fn pressed(cx: &mut TestAppContext, key: &str) -> Option<String> {

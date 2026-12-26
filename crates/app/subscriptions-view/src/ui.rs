@@ -8,14 +8,14 @@ mod stage;
 use std::collections::BTreeSet;
 use std::rc::Rc;
 
-use view::accounts::Principal;
+use view::accounts::{Names, Principal};
 use view::design::{Ladder, Moved, Nav, space};
 use view::faces::{Known, Worn};
 use view::motion::Motion;
 use view::prelude::*;
 use view::{Bounds, Div, FontWeight, Memo, Paged, Pixels, Rems, Stateful, sensor};
+use working_view::AtWork;
 
-use crate::hands::Hands;
 use crate::walk::{Walk, row_id, walks};
 use crate::{Line, Now};
 use measures::Measures;
@@ -39,6 +39,19 @@ struct AtRest {
     is_narrow: bool,
     ladder: Ladder,
     spoken_of: String,
+    worn: Worn,
+}
+
+/// All a row at work draws but what its agent is at and the hand on it, which the row asks for.
+#[derive(PartialEq)]
+struct Works {
+    agent: u64,
+    came: Came,
+    is_narrow: bool,
+    ladder: Ladder,
+    cards_room: Rems,
+    chain: Option<String>,
+    names: Names,
     worn: Worn,
 }
 
@@ -79,11 +92,14 @@ impl Render for Now {
         let measures = Measures::of(ladder.touch, is_narrow);
         let was_narrow = std::mem::replace(&mut self.is_narrow, measures.is_narrow);
         if was_narrow != measures.is_narrow {
-            self.hands.values_mut().for_each(Hands::let_go);
+            for hands in self.hands.values() {
+                hands.update(cx, |hands, _| hands.let_go());
+            }
         }
         let sleepers = cx.measure(move |size| measures.sleepers(size.width, rem));
-        let busy = self.at_work.busy().into_iter().flatten();
-        let most = busy.map(|busy| busy.works.len()).max().unwrap_or(0);
+        let busy = self.work().tells(AtWork::who);
+        let counts = busy.iter().flatten().map(|(_, count)| *count);
+        let most = counts.max().unwrap_or(0);
         let cards_room = cx.measure(move |size| measures.cards_room(size.width, rem, most));
         let look = Look {
             theme,
@@ -91,7 +107,7 @@ impl Render for Now {
             measures,
             cards_room,
         };
-        let body = self.body(sleepers, &look, cx);
+        let body = self.body(busy, sleepers, &look, cx);
         let screen = div()
             .size_full()
             .bg(theme.background)
@@ -107,7 +123,13 @@ impl Render for Now {
 }
 
 impl Now {
-    fn body(&mut self, sleepers: usize, look: &Look, cx: &mut Context<Self>) -> AnyElement {
+    fn body(
+        &mut self,
+        busy: Option<Vec<(u64, usize)>>,
+        sleepers: usize,
+        look: &Look,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let Look { theme, ladder, .. } = look;
         let Some(lines) = &self.lines else {
             return reading("now-reading", theme).into_any_element();
@@ -117,14 +139,12 @@ impl Now {
             let why = design::sentence(refusal);
             return design::refused("now", why, ladder, theme, again).into_any_element();
         }
-        if lines.is_loading() | !self.at_work.is_read() {
+        if lines.is_loading() | !self.work().tells(AtWork::is_read) {
             return reading("now-reading", theme).into_any_element();
         }
-        let busy = self.at_work.busy();
         let is_told = busy.is_some();
-        let busy = busy.unwrap_or_default();
-        let who = (busy.iter().map(|busy| busy.agent))
-            .chain(lines.rows().iter().map(|line| line.did.who));
+        let busy: Vec<u64> = busy.iter().flatten().map(|(agent, _)| *agent).collect();
+        let who = (busy.iter().copied()).chain(lines.rows().iter().map(|line| line.did.who));
         let first_waits = !self.has_said_who && self.reads_who(who);
         if first_waits {
             return reading("now-reading", theme).into_any_element();
@@ -141,7 +161,7 @@ impl Now {
             )
             .into_any_element();
         }
-        let mut drawn: BTreeSet<u64> = busy.iter().map(|busy| busy.agent).collect();
+        let mut drawn: BTreeSet<u64> = busy.iter().copied().collect();
         let mut rest: Vec<&Line> = (lines.rows().iter())
             .filter(|line| drawn.insert(line.did.who))
             .collect();
@@ -157,7 +177,7 @@ impl Now {
         let newest = lines.rows().first().map(|line| line.did.n);
         let before = newest.and_then(|newest| self.newest.row((), newest, cx));
         let before = before.map(|moved| moved.from);
-        let at_work = busy.iter().map(|busy| busy.agent);
+        let at_work = busy.iter().copied();
         let at_rest = rest.iter().chain(&asleep).map(|line| line.did.who);
         let turned = (at_work.clone().map(|agent| (agent, true)))
             .chain(at_rest.map(|account| (account, false)));
@@ -170,7 +190,7 @@ impl Now {
         };
 
         let at_work: Vec<_> = (busy.iter())
-            .map(|busy| self.at_work_row(busy, came(busy.agent, true), look, cx))
+            .map(|agent| self.at_work(*agent, came(*agent, true), look, cx))
             .collect();
         let is_split = !at_work.is_empty() | !asleep.is_empty();
         let rule = (is_split & !rest.is_empty()).then(|| rule(look));
@@ -229,6 +249,27 @@ impl Now {
             .px(design::rem(measures.side))
             .gap(design::rem(measures.beside))
             .motion(came.motion())
+    }
+
+    fn at_work(&self, agent: u64, came: Came, look: &Look, cx: &mut Context<Self>) -> Memo {
+        let stirs = design::Stirs::AtWork {
+            called: came.turned_before_the_reader.is_some(),
+        };
+        let shown = Rc::new(Works {
+            agent,
+            came,
+            is_narrow: look.measures.is_narrow,
+            ladder: look.ladder,
+            cards_room: look.cards_room,
+            chain: self.reader.as_ref().map(|(chain, _)| chain.clone()),
+            names: self.accounts.names().clone(),
+            worn: self.accounts.faces().stirring(agent, Some(stirs)),
+        });
+        let look = *look;
+        let id = ElementId::Name(row_id(agent).into());
+        cx.memo(id, shown.clone(), move |view, _, cx| {
+            view.at_work_row(&shown, &look, cx)
+        })
     }
 
     fn at_rest(

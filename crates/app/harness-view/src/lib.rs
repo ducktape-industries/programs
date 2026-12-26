@@ -540,10 +540,11 @@ impl Agents {
         .detach();
         Self::pays_as_it_lands(&record, cx);
         self.record = Some(record);
-        let front = cx.new(|_| front::Front::default());
+        let front = cx.new(front::Front::new);
         cx.subscribe(&front, |view, _, wants, cx| view.front_wants(wants, cx))
             .detach();
         Self::pays_as_it_lands(&front, cx);
+        Self::pays_as_it_lands(front.get().at_work(), cx);
         self.front = Some(front);
     }
 

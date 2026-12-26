@@ -8,8 +8,8 @@ use view::faces::Known;
 use view::motion::Pose;
 use view::prelude::*;
 
-use super::Look;
 use super::measures::{Measures, SLEEPER};
+use super::{Look, Works};
 use crate::Now;
 
 const UNDER_THE_ROWS_EDGE: f64 = 1.;
@@ -60,14 +60,11 @@ impl Now {
         matches!(being, Known::Is(Being::Agent { .. }))
     }
 
-    pub(super) fn face_at_work(&self, agent: u64, called: Option<u64>, look: &Look) -> AnyElement {
+    pub(super) fn face_at_work(&self, shown: &Works, look: &Look) -> AnyElement {
         let (theme, measures) = (&look.theme, &look.measures);
+        let (agent, called) = (shown.agent, shown.came.turned_before_the_reader);
         let size = rem(measures.face);
-        let stirs = Stirs::AtWork {
-            called: called.is_some(),
-        };
-        let worn = self.accounts.faces().stirring(agent, Some(stirs));
-        let face = design::stirring(worn, size, theme);
+        let face = design::stirring(shown.worn.clone(), size, theme);
         let face = design::rimmed(
             format!("now-{agent}-face"),
             face,

@@ -41,7 +41,7 @@ impl Conversation {
     pub(crate) fn hold_files(&mut self, cx: &mut Context<Self>) {
         let files = cx.new(|_| Files::default());
         cx.subscribe(&files, |chat, _, _: &Landed, cx| {
-            chat.settle_previews(cx);
+            chat.settle_shown_links(cx);
             chat.settle_proposals(cx);
             if chat.settle_picture_up() {
                 cx.notify();

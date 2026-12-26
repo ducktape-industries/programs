@@ -256,7 +256,7 @@ impl Conversation {
     pub(crate) fn settle_drafts(&mut self, cx: &mut Context<Self>) {
         self.settle_microphone(cx);
         self.settle_kept_drafts(cx);
-        self.settle_quotes(cx);
+        self.settle_quoted(cx);
         self.settle_quote_previews();
         self.settle_files(cx);
         self.settle_deliveries(cx);

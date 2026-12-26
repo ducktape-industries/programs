@@ -1,0 +1,106 @@
+//! The links the shown rows name, read off them once a settle: what follows from them, the names and
+//! cards of things, the messages quoted, the pages read, is told by this and walks no row again.
+use std::collections::BTreeSet;
+
+use conversations_contract::{Block, Mark, MsgRow};
+use ducklink::{ChainId, Link};
+
+use crate::linking::Drawing;
+use crate::{Conversation, Pane, links, markup, web_pages};
+
+#[derive(Default)]
+pub(crate) struct LinksShown {
+    /// Each link that reads as what it names, in the order they stand.
+    pub(crate) labelled: Vec<String>,
+    /// The bare links whose content shows under their message.
+    pub(crate) read: BTreeSet<String>,
+    /// The links drawn as cards.
+    pub(crate) embedded: BTreeSet<String>,
+    /// The messages the cards are of, and those that rows quote.
+    pub(crate) messages: BTreeSet<(String, u64)>,
+    pub(crate) quoted: BTreeSet<(String, u64)>,
+    /// The messages that link a page of the web.
+    pub(crate) linking_pages: BTreeSet<u64>,
+    pub(crate) drawing: Drawing,
+}
+
+impl LinksShown {
+    fn embeds(&mut self, link: String) {
+        self.labels(&link);
+        self.embedded.insert(link);
+    }
+
+    fn labels(&mut self, link: &str) {
+        if !self.labelled.iter().any(|labelled| labelled == link) {
+            self.labelled.push(link.to_owned());
+        }
+    }
+}
+
+/// The addresses of this network that a message says as they stand, outside code.
+fn bare_links_here(row: &MsgRow, here: Option<ChainId>) -> impl Iterator<Item = &String> {
+    let spans = row.blocks.iter().filter_map(|block| match block {
+        Block::Paragraph(spans) => Some(spans),
+        _ => None,
+    });
+    let said = spans
+        .flatten()
+        .filter(|span| !span.marks.contains(&Mark::Code));
+    let links = said.flat_map(|span| {
+        span.marks.iter().filter_map(move |mark| match mark {
+            Mark::Link(url) if span.text == *url => Some(url),
+            _ => None,
+        })
+    });
+    links.filter(move |url| Link::parse(url).is_ok_and(|link| Some(link.chain) == here))
+}
+
+impl Conversation {
+    pub(crate) fn links_shown(&self) -> LinksShown {
+        let mut found = LinksShown::default();
+        let unsealed = self.room_unsealed();
+        let shown = self.on_screen();
+        for row in shown.iter().flat_map(|shown| shown.rows()) {
+            let embeds = markup::embedded_in(self, &row.blocks, Some(&row.author));
+            let named_now = embeds.iter().map(|link| self.as_named_now(link));
+            found.drawing.of(row, named_now);
+            if unsealed {
+                self.links_of_a_row(row, embeds, &mut found);
+            }
+        }
+        for message in self.fold(Pane::Timeline).iter() {
+            for link in crate::ui::story::made(self, message) {
+                found.drawing.tells(self.as_named_now(link));
+                if unsealed {
+                    found.embeds(link.clone());
+                }
+            }
+        }
+        let chain = &self.session.chain_id;
+        let embedded = found.embedded.iter();
+        let messages = embedded.filter_map(|link| links::link_target(chain, &self.stored, link));
+        found.messages = messages.filter(|(_, seq)| *seq != 0).collect();
+        found
+    }
+
+    fn links_of_a_row(&self, row: &MsgRow, embeds: Vec<String>, found: &mut LinksShown) {
+        let chain = &self.session.chain_id;
+        let quoted = row.blocks.iter();
+        let quoted = quoted.filter_map(|block| links::quoted_reference(chain, &self.stored, block));
+        found.quoted.extend(quoted.map(|(_, source)| source));
+        if web_pages::links_a_page(row) {
+            found.linking_pages.insert(row.seq);
+        }
+        let is_read = !markup::embeds_links(Some(&row.author), self.host_draws_embeds);
+        let here = chain.parse().ok();
+        for link in bare_links_here(row, here) {
+            found.labels(link);
+            if is_read {
+                found.read.insert(link.clone());
+            }
+        }
+        for link in embeds {
+            found.embeds(link);
+        }
+    }
+}

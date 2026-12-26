@@ -13,7 +13,7 @@ use working_view::lists::{Look, Sizes, is_wide, section_head};
 use crate::laid::{Key, Line};
 use crate::list::{Began, List};
 use crate::panes::{Details, Panes};
-use crate::sections::{CLOSED, Section};
+use crate::sections::{Beside, CLOSED, Section};
 use crate::task_row::{self, Drawn};
 use crate::{Tasks, Word, day, detail, find, making, waits, whom};
 
@@ -44,18 +44,32 @@ pub(crate) fn count(read: usize, goes_on: bool) -> String {
     }
 }
 
-fn open_head(view: &List, word: Word, look: &Look) -> Stateful<Div> {
+fn open_head(
+    view: &List,
+    word: Word,
+    is_the_first: bool,
+    look: &Look,
+    cx: &mut Context<List>,
+) -> Memo {
     let section = Section::Of(word);
     let (id, words) = (section.named(), section.said());
-    let said = match view.count_in(word) {
+    let (said, beside) = match view.count_in(word) {
         Some(0) => {
             let nothing = section.says_nothing().trim_end_matches('.').to_owned();
-            return section_head(id, nothing, None, look);
+            (nothing, Beside::Nothing)
         }
-        Some(count) => format!("{} {words}", design::grouped(count)),
-        None => design::capital(words),
+        Some(count) => {
+            let said = format!("{} {words}", design::grouped(count));
+            (said, view.beside_the_count(word))
+        }
+        None => (design::capital(words), view.beside_the_count(word)),
     };
-    section_head(id, said, view.beside_the_count(word, look), look)
+    let look = *look;
+    let deps = (said.clone(), beside.clone(), is_the_first, look.sizes);
+    cx.memo(format!("section-{id}"), deps, move |view, _, _| {
+        let beside = view.says_beside(&beside, &look);
+        section_head(id, said.clone(), beside, &look).when(is_the_first, Styled::border_t_0)
+    })
 }
 
 fn closed_head(view: &List, word: Word, look: &Look, cx: &mut Context<List>) -> Stateful<Div> {
@@ -193,11 +207,7 @@ fn line(view: &List, at: usize, painting: &Painting, cx: &mut Context<List>) -> 
     };
     let drawn = match line {
         Line::Asks => yours(view, painting.room, look, cx).map(Stateful::into_any_element),
-        Line::Head(section) => head(view, *section, look, cx).map(|head| {
-            let is_the_first = at == 0;
-            head.when(is_the_first, Styled::border_t_0)
-                .into_any_element()
-        }),
+        Line::Head(section) => head(view, *section, at == 0, look, cx),
         Line::Day => Some(day::columns(view, look, cx).into_any_element()),
         Line::State(section) => state(view, *section, look, cx),
         Line::Task {
@@ -236,23 +246,30 @@ fn line(view: &List, at: usize, painting: &Painting, cx: &mut Context<List>) -> 
 fn task(drawn: Drawn, painting: &Painting, cx: &mut Context<List>) -> Memo {
     let (items, look) = (painting.items.clone(), painting.look);
     let deps = (drawn.clone(), look.sizes);
-    cx.memo(drawn.id.clone(), deps, move |_, _, _| {
-        task_row::row(&drawn, &items, &look)
+    cx.memo(drawn.id.clone(), deps, move |view, _, _| {
+        let hands = view.at_it(drawn.shown.row.id);
+        task_row::row(&drawn, &hands, &items, &look)
     })
 }
 
 fn head(
     view: &List,
     section: Section,
+    is_the_first: bool,
     look: &Look,
     cx: &mut Context<List>,
-) -> Option<Stateful<Div>> {
-    match section {
-        Section::Of(word) if CLOSED.contains(&word) => Some(closed_head(view, word, look, cx)),
-        Section::Of(word) => Some(open_head(view, word, look)),
-        Section::Finished => Some(day::head(view, look)),
-        Section::Found => None,
-    }
+) -> Option<AnyElement> {
+    let head = match section {
+        Section::Of(word) if CLOSED.contains(&word) => closed_head(view, word, look, cx),
+        Section::Of(word) => {
+            let head = open_head(view, word, is_the_first, look, cx);
+            return Some(head.into_any_element());
+        }
+        Section::Finished => day::head(view, look),
+        Section::Found => return None,
+    };
+    let head = head.when(is_the_first, Styled::border_t_0);
+    Some(head.into_any_element())
 }
 
 fn refused(

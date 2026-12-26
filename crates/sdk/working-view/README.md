@@ -15,7 +15,7 @@ What an agent is doing in a conversation, and beside which message: what every c
   the view: a tool that began and ended inside one block moves the count of a
   mark that still says `thinking…`, which is kept for when it shows. A refused
   question leaves the words that stand.
-- `AtWork`, `SaysWork` and `follow_work` (`src/at_work.rs`): who works now and on what, network-wide, from
+- `AtWork` (`src/at_work.rs`): an entity that knows who works now and on what, network-wide, from
   harness's `AtWork` as one question that stands. `busy` is each agent once with all it works on, none where
   harness says nothing, as on a network that runs no harness. Agents and their works stand in the order they
   began, by conversation where they were there from the first read, and one that joins stands last, so nothing
@@ -28,9 +28,12 @@ What an agent is doing in a conversation, and beside which message: what every c
   none of these can be read, as in a sealed room (`Topic`), and the room's name where there is no topic. Its link opens
   what it is called by, else the agent's conversation. `doing` is what each is at, from `Turns`, with the icon its
   tool says for itself (`Doing::icon`). A view keeps an
-  `AtWork`, says where it is (`SaysWork`) and calls `follow_work` with its chain: only work that begins, ends,
-  is asked for or is named anew, or a turn whose words move, draws it again; `work_moved` tells the view when what is
-  worked on was read again. Such a view declares `Program`, `Blob` and `Store`: a message is read by its program's
+  `Entity<AtWork>` and has it `follow` its chain, or `rest` where no screen says who works. It notifies as work
+  begins, ends, is asked for or is named anew, and as a turn's words move, which is many times a second on a busy
+  network. So each mark asks it, with `Entity::tells`, for what that mark alone draws, `who` for the agents there
+  are, `of` for one agent's work, `doing` for one conversation's words, and no other part is drawn again. A plain
+  read of it, or a copy kept in the entity that draws, draws the whole screen at each step any agent takes. Such a
+  view declares `Program`, `Blob` and `Store`: a message is read by its program's
   own interface, which the SDK keeps on the device (`crates/sdk/view/README.md`).
 - `lists` (`src/lists.rs`): what a list of what agents do is drawn with, whichever view keeps it: its
   `Sizes` under a finger, in a pane beside another and across a window (`is_wide`), which under a pointer are

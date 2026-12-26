@@ -131,6 +131,7 @@ struct Routes {
     marks: Vec<usize>,
     journals: Vec<Journal>,
     last_journal: u64,
+    standing: HashSet<u64>,
     // what the content of a tooltip took, by the route that opens it, whose end is theirs
     inside: HashMap<u32, Vec<Key>>,
 }
@@ -249,6 +250,7 @@ impl Routes {
 
     fn begin_journal(&mut self) -> u64 {
         self.last_journal += 1;
+        self.standing.insert(self.last_journal);
         self.journals.push(Journal {
             id: self.last_journal,
             keys: Vec::new(),
@@ -261,6 +263,7 @@ impl Routes {
     }
 
     fn let_go(&mut self, journal: &Journal) {
+        self.standing.remove(&journal.id);
         for key in &journal.keys {
             let is_its_own = |slot: &Slot| slot.taken_by == journal.id;
             if self.ids.get(key).is_some_and(is_its_own) {
@@ -370,6 +373,17 @@ pub(crate) fn leave_scope(context: &Context) {
 
 pub(crate) fn begin_journal(context: &Context) -> u64 {
     context.0.borrow_mut().routes.begin_journal()
+}
+
+/// The lowering that runs now, 0 outside one: a number no lowering has.
+pub(crate) fn journal(context: &Context) -> u64 {
+    let routes = &context.0.borrow().routes;
+    routes.journals.last().map_or(0, |journal| journal.id)
+}
+
+/// Whether what the lowering `journal` drew is on screen, or was until the frame drawn now.
+pub(crate) fn stands(context: &Context, journal: u64) -> bool {
+    context.0.borrow().routes.standing.contains(&journal)
 }
 
 pub(crate) fn end_journal(context: &Context) -> Journal {

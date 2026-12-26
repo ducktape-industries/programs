@@ -316,15 +316,16 @@ impl Front {
     }
 
     fn piece(&self, piece: &Piece, look: &Look, cx: &Context<Front>) -> Memo {
-        let before = self.said.row(piece.conversation, piece.does.clone(), cx);
-        let before = before.map(|moved| (SharedString::from(moved.from), moved.times));
         let id = piece.id();
         let (piece, look) = (piece.clone(), *look);
-        let deps = (piece.clone(), before.clone(), look.sizes);
-        cx.memo(id.clone(), deps, move |_, _, cx| {
+        let deps = (piece.clone(), look.sizes);
+        cx.memo(id.clone(), deps, move |front, _, cx| {
             let Look { sizes, theme, .. } = &look;
-            let card = tool_card(&piece.icon, sizes.tool, rem(14.), false, theme);
-            let does = worded(sizes.now, theme.agent, piece.does.clone());
+            let doing = front.does(&piece);
+            let before = (front.said).row(piece.conversation, doing.words.clone(), cx);
+            let before = before.map(|moved| (SharedString::from(moved.from), moved.times));
+            let card = tool_card(&doing.icon, sizes.tool, rem(14.), false, theme);
+            let does = worded(sizes.now, theme.agent, doing.words.clone());
             let does = match sizes.narrow {
                 true => div().child(does),
                 false => design::rolled_line(does.truncate(), before.clone(), 0),
@@ -334,7 +335,7 @@ impl Front {
                 .id(id.clone())
                 .motion(design::slides())
                 .aria_label(aloud(&piece.title))
-                .aria_description(piece.does.clone())
+                .aria_description(doing.words)
                 .when_some(piece.link.clone(), |row, link| row.resource(link))
                 .on_click(leaves(way, Wants::At(piece.conversation), cx));
             let row = pressable(row, &look).child(card);
@@ -396,7 +397,7 @@ impl Front {
     }
 
     fn working(&self, look: &Look, cx: &Context<Front>) -> Option<Div> {
-        let groups = self.groups();
+        let groups = self.groups(&self.busy());
         let count: usize = groups.iter().map(|group| group.count).sum();
         if count == 0 {
             return None;

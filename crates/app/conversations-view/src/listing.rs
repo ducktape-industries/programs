@@ -211,8 +211,7 @@ fn listing(chat: &Conversation, pane: Pane, cx: &mut Context<Conversation>) -> L
     let root_rows = usize::from(chat.has_root_row(pane));
     let bare = messages.len() <= root_rows && has_no_replies;
     let answering = chat.answering(pane);
-    let is_over_the_field = crate::ui::strip::stands(chat);
-    let activity = !is_over_the_field && crate::working::ends(chat, pane);
+    let activity = crate::working::ends_the_rows(chat, pane);
     let (held_draft, busy) = match chat.busy(pane) {
         Some(holder) if drawn_in(&answering, &holder) => (Some(holder), None),
         busy => (None, busy),

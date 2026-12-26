@@ -350,7 +350,8 @@ impl Conversation {
 
     fn begins(&self) -> Begins {
         let names = self.names();
-        let works = crate::working::works(self);
+        let working = self.work().get();
+        let works = working.marks();
         let is_agent = |row: &MsgRow, account: &u64| {
             let at_work = works.iter().any(|work| work.agent == *account);
             at_work || crate::message::agent(names, &row.author)
@@ -363,13 +364,15 @@ impl Conversation {
         }))
     }
 
-    fn told_here(&self) -> impl Iterator<Item = &Work> {
-        let works = crate::working::works(self).iter();
-        works.filter(|work| self.tells && is_told(work))
+    fn told_here(&self) -> Vec<Work> {
+        let working = self.work().get();
+        let told = working.marks().iter();
+        let told = told.filter(|work| self.tells && is_told(work));
+        told.cloned().collect()
     }
 
     fn follow_work(&mut self, cx: &mut Context<Self>) {
-        let working: BTreeMap<u64, u64> = (self.told_here())
+        let working: BTreeMap<u64, u64> = (self.told_here().iter())
             .map(|work| (work.conversation, work.agent))
             .collect();
         let writing: BTreeMap<u64, String> = (self.room.iter())
@@ -495,7 +498,7 @@ impl Conversation {
     }
 
     fn follow_holding(&mut self, cx: &mut Context<Self>) {
-        let waiting: Vec<u64> = (self.told_here())
+        let waiting: Vec<u64> = (self.told_here().iter())
             .filter(|work| work.state == ActivityState::Waiting)
             .map(|work| work.conversation)
             .collect();

@@ -74,9 +74,7 @@ fn drawn(
             true => None,
             false => {
                 let frame = |row: Stateful<Div>| row.px(design::space::LG);
-                Some(crate::working::draw_end(
-                    chat, pane, theme, ladder, cx, frame,
-                ))
+                Some(crate::working::draw_end(pane, theme, ladder, cx, frame))
             }
         };
         return content.pb(beneath).child(nothing).children(end);
@@ -260,9 +258,7 @@ pub(super) fn grid(
         };
         let last = message
             .filter(|message| !folded(message))
-            .map_or(0, |message| {
-                message::controls(chat, message, pane, cx).len()
-            });
+            .map_or(0, |message| message::controls(chat, message, pane).len());
         let cell = step.land(cursor.cell, last);
         chat.set_cursor(pane, Cursor { cell, ..cursor });
         cx.notify();
@@ -288,7 +284,7 @@ pub(super) fn grid(
         let control = match press.cell.unwrap_or(chat.cursor(pane).cell) {
             0 => None,
             cell if pressed_row.as_ref() == Some(&id) => {
-                let controls = message::controls(chat, message, pane, cx);
+                let controls = message::controls(chat, message, pane);
                 Some(controls.get(cell - 1).cloned())
             }
             _ => Some(None),
@@ -445,7 +441,7 @@ fn rows(
                     super::answering::row(seen, draft, look, frame, face, held)
                 }
                 None if activity_at == Some(after - usize::from(bare)) => {
-                    crate::working::draw_end(chat, pane, &theme, &ladder, cx, |row| {
+                    crate::working::draw_end(pane, &theme, &ladder, cx, |row| {
                         row.px(design::space::LG)
                     })
                 }
@@ -496,7 +492,6 @@ fn rows(
             let look = (&theme, &ladder);
             return crate::listing::edged(chat, pane, stands, &id, row, cx, look);
         }
-        let worn = crate::worn::worn(chat, pane, &message, cx);
         let heard = heard::line(chat, pane, &message, said_first);
         let deps = message::RowDeps {
             seen: message::Seen::of(chat, pane, &message, cx),
@@ -505,14 +500,15 @@ fn rows(
             active,
             shared: shared.clone(),
             ladder,
-            face: worn.clone(),
+            works_elsewhere: crate::worn::works_elsewhere(chat, pane, &message),
             heard: Some(heard.clone()),
         };
         let id = message.id.clone();
         let shown = message.clone();
         let row = format!("chat-message-{id}-drawn");
         let body = cx.memo(row, deps, move |chat, _, cx| {
-            let of = (active, worn.clone(), heard.clone());
+            let worn = crate::worn::worn(chat, pane, &message, cx);
+            let of = (active, worn, heard.clone());
             message::card(chat, message.clone(), pane, of, cx, &theme, &ladder)
         });
         let body = body.by_deps_of(chat.files_held()).into_any_element();

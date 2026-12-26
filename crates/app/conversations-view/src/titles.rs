@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use conversations_contract::{Address, Resource};
 use view::prelude::*;
 
-use crate::{Conversation, words};
+use crate::{Conversation, links_shown::LinksShown, words};
 
 #[derive(Default)]
 pub(crate) struct Titles {
@@ -83,9 +83,9 @@ impl Conversation {
         name.is_some_and(|name| name.is_idle() || name.is_loading())
     }
 
-    pub(crate) fn settle_place_names(&mut self, cx: &mut Context<Self>) {
-        for (place, _) in self.embedded_messages() {
-            self.follow_place_name(&place, cx);
+    pub(crate) fn settle_place_names(&mut self, links: &LinksShown, cx: &mut Context<Self>) {
+        for (place, _) in &links.messages {
+            self.follow_place_name(place, cx);
         }
     }
 

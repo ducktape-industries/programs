@@ -1,3 +1,5 @@
+use conversations_contract::Mark;
+
 use super::*;
 
 const SHOWS: Shows = Shows { svg: true };

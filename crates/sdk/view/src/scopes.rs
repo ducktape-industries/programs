@@ -101,11 +101,13 @@ impl Scope {
     }
 
     fn name_of(&self, entity: u64) -> &'static str {
-        let names = self.reads.iter().filter_map(|read| match read {
-            Read::State { id, of } if *id == entity => Some(*of),
-            _ => None,
-        });
-        { names }.next().unwrap_or("what it read")
+        let mut read = self.reads.iter().filter_map(Read::entity);
+        let read = read.find(|(id, _)| *id == entity);
+        read.map_or("what it read", |(_, name)| name)
+    }
+
+    fn stands_as_it_moves(&self, entity: u64) -> bool {
+        (self.reads.iter()).all(|read| read.stands_as_it_moves(entity))
     }
 
     fn shows_rows(&self) -> bool {
@@ -170,8 +172,8 @@ pub(crate) struct Scopes {
     live: HashMap<ScopeId, Scope>,
     at: HashMap<Rc<Place>, ScopeId>,
     root: Option<ScopeId>,
-    // The scopes that read each entity, those that show a list's rows, those that tell something of
-    // the time, and those that do something on Back.
+    // The scopes that read each entity or asked something of it, those that show a list's rows, those
+    // that tell something of the time, and those that do something on Back.
     readers: BTreeSet<(u64, ScopeId)>,
     showing: BTreeSet<ScopeId>,
     telling: BTreeSet<ScopeId>,
@@ -190,7 +192,9 @@ pub(crate) struct Scopes {
     leaving: Vec<ScopeId>,
     // A debug build lowers again what the frame of this render did not lower.
     checks: Option<u64>,
-    // What the last frame lowered anew, and what it kept, in the order it reached them.
+    // Whether the last frame lowered the view whole, what it lowered anew, and what it kept, in the
+    // order it reached them.
+    pub whole: bool,
     pub anew: Vec<(MemoId, Why)>,
     pub kept: Vec<MemoId>,
     pub hits: Vec<Hit>,
@@ -280,7 +284,8 @@ impl Scopes {
         };
         let readers = self.moved.iter().flat_map(|entity| {
             let readers = self.readers.range((*entity, 0)..=(*entity, ScopeId::MAX));
-            readers.map(|(entity, id)| (*id, Why::Moved(self.live[id].name_of(*entity))))
+            let due = readers.filter(|(entity, id)| !self.live[id].stands_as_it_moves(*entity));
+            due.map(|(entity, id)| (*id, Why::Moved(self.live[id].name_of(*entity))))
         });
         let rows = (self.showing.iter())
             .filter(|id| {
@@ -371,7 +376,8 @@ impl Scopes {
     }
 
     /// The frame begins to be lowered.
-    pub fn begins(&mut self) {
+    pub fn begins(&mut self, due: &Due) {
+        self.whole = *due == Due::Whole;
         self.anew.clear();
         self.kept.clear();
         self.hits.clear();
@@ -444,11 +450,9 @@ impl Scopes {
         if scope.recipe.is_none() {
             self.root = Some(id);
         }
-        for read in &scope.reads {
-            if let Read::State { id: entity, .. } = read {
-                self.readers.insert((*entity, id));
-            }
-        }
+        let entities = scope.reads.iter().filter_map(Read::entity);
+        self.readers
+            .extend(entities.map(|(entity, _)| (entity, id)));
         if scope.shows_rows() {
             self.showing.insert(id);
         }
@@ -481,10 +485,8 @@ impl Scopes {
             if self.at.get(&scope.place) == Some(&id) {
                 self.at.remove(&scope.place);
             }
-            for read in &scope.reads {
-                if let Read::State { id: entity, .. } = read {
-                    self.readers.remove(&(*entity, id));
-                }
+            for (entity, _) in scope.reads.iter().filter_map(Read::entity) {
+                self.readers.remove(&(entity, id));
             }
             self.showing.remove(&id);
             self.telling.remove(&id);

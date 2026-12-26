@@ -1520,6 +1520,12 @@ the owner's `Entity`, reads it, and hears it move. One that implements `Render` 
   `entity.update(cx, ..)` in a draw) notifies, so a part never goes stale over what another one holds.
   Data handed to a part is state too: hand it in `part.update(cx, ..)`, where the part notifies if it
   differs, never from a render.
+- Many that each show a little of one entity (the marks under each row of a list, where one entity holds
+  all of them) ask it for their own: `entity.tells(move |marks| marks.under(seq))` answers what the
+  closure makes of its state, and the part or memo that asked is drawn again once that answer is
+  another, as `cx.measure` and `cx.timed` do of the size and the time. Read whole, the entity would
+  bring every one of them along each time it notifies. What the closure takes beside the entity is
+  a clone, and a dep where a memo asks.
 - A part gives its element an id of its own. One whose element is another part's, with nothing of its
   own round it, is drawn with that one, since the two are one node.
 - State parted into entities needs no element of its own: `cx.part(id, |view, window, cx| ..)` draws
@@ -1560,7 +1566,8 @@ value, in place of the value. A field in `deps` goes as
 `field.detached()`: a `TextField` is a handle, so a clone is the same field
 and always equals itself, while a detached copy holds its whole state by
 value, revision included. An entity `build` reads needs no dep: the memo is
-lowered again once that entity notifies, alone, as a child entity is. So `build` runs as often as it
+lowered again once that entity notifies, alone, as a child entity is, and where `build` asked it one
+thing (`entity.tells(..)`), once the answer is another. So `build` runs as often as it
 is asked to (`Fn`), with the `deps` it was kept with. A row that shows
 one thing of the many an entity holds (one file of a room's) names it in `deps`
 and says `.by_deps_of(&files)`: that entity moving for another row leaves it, and
@@ -1686,10 +1693,12 @@ what an agent reads in pages-view, and the band over a check that goes on in for
 | A picture goes up | `design::covered(sent, was, &theme)` over the picture, with `was` from a `design::Moves` of how much of it was up: a ring fills as its bytes go, and once it is kept the cover leaves and a check pops. A picture that was up when it was first shown has nothing over it. |
 | A part has to know whether it stood on screen | `design::Stood`: `stood.until(cx)` says whether the last render drew it too. The first draw of a pane the host drew again says no. |
 
-Each of these that remembers what was drawn (`Answers`, `Arrivals`, `Opening`, `Moves`, `Once`, `Stood`) belongs
+Each of these that remembers what was drawn (`Answers`, `Arrivals`, `Opening`, `Once`, `Stood`) belongs
 to the one part of the screen that asks it. A part kept between two of its draws was on screen in
-every render between them, so what it asks has stood (`src/tests/parts.rs`); one state asked by two parts
-kept apart would forget the other's rows.
+every render between them, so what it asks has stood (`src/tests/parts.rs`). `Moves` is asked by as many
+parts as have rows, each a memo if it likes: a row is seen while the lowering that asked for it last
+stands, so a part drawn again forgets none of another's, and a mark that goes from one part to another
+moves as it goes.
 
 An answer to a press is played and never kept as what a control shows. A view that holds that something
 was copied has to know when to forget it, and what it copied does not change under it, so its check

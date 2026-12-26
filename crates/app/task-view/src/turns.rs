@@ -3,7 +3,8 @@
 //! it, the agents who helped before and how far along it is.
 use view::design::{Kind, Rim, Stirs, rem, space};
 use view::prelude::*;
-use view::{Div, FontWeight, Rems, Stateful};
+use view::{Div, FontWeight, Memo, Rems, Stateful};
+use working_view::AtWork;
 
 use crate::hands::{self, AtIt};
 use crate::measures::OpenedLook;
@@ -71,7 +72,9 @@ struct Turn {
 }
 
 fn at_work(view: &Tasks, task: &Head) -> Vec<(u64, String)> {
-    let here = view.hands.at(task.id).iter().cloned();
+    let id = task.id;
+    let here = view.hands().tells(move |hands| hands.at(id).to_vec());
+    let here = here.into_iter();
     let there = task
         .waits
         .iter()
@@ -90,13 +93,13 @@ fn at_work(view: &Tasks, task: &Head) -> Vec<(u64, String)> {
 }
 
 fn at_a_wait(view: &Tasks, task: &Head, wait: &Wait) -> Vec<AtIt> {
-    match (&view.chain, wait.unwoken) {
-        (Some(chain), false) => {
-            let place = view.place_of(task.id, wait);
-            hands::at_a_wait(&view.at_work, chain, task.owner, wait, &place)
-        }
-        _ => Vec::new(),
+    if wait.unwoken {
+        return Vec::new();
     }
+    let place = view.place_of(task.id, wait);
+    let (owner, wait) = (task.owner, wait.clone());
+    let there = move |work: &AtWork| hands::at_a_wait(work, owner, &wait, &place);
+    view.at_work().tells(there)
 }
 
 fn waited_for(view: &Tasks, task: &Head) -> String {
@@ -201,12 +204,17 @@ impl Turns {
     }
 }
 
-pub(crate) fn section(
-    view: &Tasks,
-    task: &Head,
-    look: &OpenedLook,
-    cx: &mut Context<Tasks>,
-) -> Div {
+/// Whose turn it is, drawn again without the rest of the task as who is at it moves.
+pub(crate) fn section(look: &OpenedLook, cx: &mut Context<Tasks>) -> Memo {
+    let look = *look;
+    cx.part("task-turns", move |view, _, cx| {
+        let task = view.open.head().cloned();
+        let turns = task.map(|task| turns(view, &task, &look, cx));
+        div().id("task-turns").children(turns)
+    })
+}
+
+fn turns(view: &Tasks, task: &Head, look: &OpenedLook, cx: &mut Context<Tasks>) -> Div {
     let turns = Turns::of(view, task);
     let stages = (!task.stages.is_empty()).then(|| stages::way(task, look));
     let shown = cells(view, &turns.shown, look, cx);
@@ -251,7 +259,7 @@ fn face(view: &Tasks, turn: &Turn, look: &OpenedLook) -> Stateful<Div> {
     };
     let worn = match turn.stands {
         Stands::Done => {
-            let glad = hands::worn(view.faces(), account, hands::look(Word::Done, &[]));
+            let glad = hands::wears(&hands::worn(view.faces(), account), Word::Done, &[]);
             div().child(design::face(glad, sizes.face, theme))
         }
         stands => {

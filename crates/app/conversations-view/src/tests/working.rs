@@ -263,12 +263,12 @@ fn a_turn_moving_lowers_only_its_mark_and_the_new_line_pushes_the_last_one_out()
     for tools in 2..5 {
         turns.borrow_mut()[0].tools = tools;
         node.moved();
-        cx.run_until_parked();
+        let drawn: Vec<String> = cx.drawn_until_parked().into_iter().collect();
         let shown = format!("reading code · tool {tools}");
         assert!(cx.has_text(&shown), "texts={:?}", cx.texts());
         let last = format!("reading code · tool {}", tools - 1);
         assert!(cx.has_text(&last), "texts={:?}", cx.texts());
-        assert_eq!(rows_lowered(&mut cx), ["chat-message-m2-drawn"]);
+        assert_eq!(drawn, ["chat-message-m2-marks"]);
     }
 }
 

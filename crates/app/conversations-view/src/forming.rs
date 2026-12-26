@@ -112,7 +112,7 @@ impl Room {
 impl Conversation {
     pub(crate) fn follow_forming(&mut self, cx: &mut Context<Self>) {
         let writers = writers(self);
-        let room = room_of(self);
+        let Some(room) = &mut self.room else { return };
         if room.writers == writers {
             return;
         }
@@ -167,7 +167,7 @@ impl Conversation {
 }
 
 fn writers(chat: &Conversation) -> BTreeMap<u64, u64> {
-    (crate::working::works(chat).iter())
+    (chat.work().get().marks().iter())
         .filter(|work| work.state == ActivityState::Answering)
         .map(|work| (work.conversation, work.agent))
         .collect()

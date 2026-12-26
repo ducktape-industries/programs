@@ -126,7 +126,11 @@ fn replies(chat: &Conversation, pane: Pane, message: &ChatMessage) -> Option<Str
     })
 }
 
-pub(crate) fn told(chat: &Conversation, pane: Pane, cx: &App) -> Vec<Stateful<Div>> {
+pub(crate) fn told(
+    chat: &Conversation,
+    pane: Pane,
+    cx: &mut Context<Conversation>,
+) -> Vec<AnyElement> {
     let Some(place) = place(chat, pane) else {
         return Vec::new();
     };
@@ -143,19 +147,29 @@ pub(crate) fn told(chat: &Conversation, pane: Pane, cx: &App) -> Vec<Stateful<Di
     let came = newest(false).map(|message| Said::polite(news(chat, message)).numbered(message.seq));
     let sent = newest(true).map(|message| Said::polite(words::SENT).numbered(message.seq));
     let unsent = unsent(chat, &messages);
-    let answering = crate::working::answering_the_reader(chat, pane);
+    let begun = begun(pane, format!("chat-told-begun-{place}"), cx);
     let held = chat.drawn(pane);
-    let drawn = held.borrow();
-    let telling = &drawn.telling;
-    let begun = telling.answering.borrow_mut().told(answering);
+    let telling = &held.borrow().telling;
     let tells =
         |told: &Told, what: &str, said| told.tells(format!("chat-told-{what}-{place}"), said, cx);
-    vec![
+    let told = [
         tells(&telling.came, "came", came),
         tells(&telling.sent, "sent", sent),
         tells(&telling.unsent, "unsent", unsent),
-        tells(&telling.begun, "begun", begun),
-    ]
+    ];
+    (told.into_iter().map(IntoElement::into_any_element))
+        .chain([begun.into_any_element()])
+        .collect()
+}
+
+fn begun(pane: Pane, place: String, cx: &mut Context<Conversation>) -> Memo {
+    cx.part(place.clone(), move |chat, _, cx| {
+        let answering = crate::working::answering_the_reader(chat, pane);
+        let held = chat.drawn(pane);
+        let telling = &held.borrow().telling;
+        let begun = telling.answering.borrow_mut().told(answering);
+        telling.begun.tells(place.clone(), begun, cx)
+    })
 }
 
 fn place(chat: &Conversation, pane: Pane) -> Option<String> {

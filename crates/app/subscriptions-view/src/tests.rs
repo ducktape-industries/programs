@@ -205,6 +205,22 @@ fn at(cx: &mut TestAppContext, seconds: u64) {
     cx.run_until_parked();
 }
 
+#[test]
+fn a_step_of_one_agents_work_and_a_hand_on_its_cards_draw_its_row_alone() {
+    let net = ada_at_three_things();
+    net.begins(work(20, DOV, "A quieter night"));
+    let mut cx = opened(&net);
+    cx.drawn_until_parked();
+    let of_ada = [format!("now-{ADA}")];
+    net.uses(10, "reading code", ToolKind::Looks, None);
+    cx.host().stand::<Harness>().moved();
+    let drawn: Vec<String> = cx.drawn_until_parked().into_iter().collect();
+    assert_eq!(drawn, of_ada, "{:?}", cx.memos_lowered_for());
+    cx.simulate_click("now-hand-11");
+    assert_eq!(cx.memos_lowered(), of_ada, "{:?}", cx.memos_lowered_for());
+    assert!(cx.drawn_until_parked().is_empty());
+}
+
 fn work_moves(cx: &mut TestAppContext) {
     cx.host().stand::<Harness>().moved();
     cx.run_until_parked();

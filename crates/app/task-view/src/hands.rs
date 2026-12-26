@@ -1,11 +1,11 @@
 //! Who is at each task now: every conversation of an agent at work whose thing is a task, as Now counts
-//! them, and the card that holds the tool in its hand.
+//! them, and the card that holds the tool in its hand. A step an agent takes moves it, so a row asks for
+//! the hands at its own task and is drawn again alone.
 use std::collections::BTreeMap;
-use std::rc::Rc;
 
 use identity_contract::Look;
 use view::Div;
-use view::faces::{Faces, Picture, Wearer};
+use view::faces::{Faces, Picture, Wearer, Worn};
 use view::prelude::*;
 use working_view::{AtWork, lists};
 
@@ -22,27 +22,23 @@ pub(crate) struct AtIt {
     pub(crate) does: String,
 }
 
-#[derive(Clone, Debug, Default, PartialEq)]
-pub(crate) struct Hands(Rc<BTreeMap<u32, Vec<AtIt>>>);
+#[derive(Default)]
+pub(crate) struct Hands(BTreeMap<u32, Vec<AtIt>>);
 
 impl Hands {
-    pub(crate) fn of(at_work: &AtWork, chain: &str) -> Self {
-        let mut hands: BTreeMap<u32, Vec<AtIt>> = BTreeMap::new();
-        for busy in at_work.busy().into_iter().flatten() {
-            for work in &busy.works {
-                let link = work.link.as_deref();
-                let Some(task) = link.and_then(|link| task_linked(link, chain)) else {
-                    continue;
-                };
-                let doing = at_work.doing(work.conversation);
-                hands.entry(task).or_default().push(AtIt {
-                    agent: busy.agent,
-                    icon: doing.drawn_as().to_owned(),
-                    does: doing.act(),
-                });
-            }
+    pub(crate) fn of(at_work: &Entity<AtWork>, cx: &mut Context<Self>) -> Self {
+        let moved = |hands: &mut Self, at_work: Entity<AtWork>, cx: &mut Context<Self>| {
+            hands.stand(at_each_task(&at_work.get()), cx);
+        };
+        cx.observe(at_work, moved).detach();
+        Self::default()
+    }
+
+    fn stand(&mut self, hands: BTreeMap<u32, Vec<AtIt>>, cx: &mut Context<Self>) {
+        if self.0 != hands {
+            self.0 = hands;
+            cx.notify();
         }
-        Self(Rc::new(hands))
     }
 
     pub(crate) fn at(&self, task: u32) -> &[AtIt] {
@@ -50,13 +46,33 @@ impl Hands {
     }
 }
 
+fn at_each_task(at_work: &AtWork) -> BTreeMap<u32, Vec<AtIt>> {
+    let chain = at_work.chain();
+    let mut hands: BTreeMap<u32, Vec<AtIt>> = BTreeMap::new();
+    for busy in at_work.busy().into_iter().flatten() {
+        for work in &busy.works {
+            let link = work.link.as_deref();
+            let Some(task) = link.and_then(|link| task_linked(link, chain)) else {
+                continue;
+            };
+            let doing = at_work.doing(work.conversation);
+            hands.entry(task).or_default().push(AtIt {
+                agent: busy.agent,
+                icon: doing.drawn_as().to_owned(),
+                does: doing.act(),
+            });
+        }
+    }
+    hands
+}
+
 pub(crate) fn at_a_wait(
     at_work: &AtWork,
-    chain: &str,
     owner: Option<u64>,
     wait: &Wait,
     place: &Place,
 ) -> Vec<AtIt> {
+    let chain = at_work.chain();
     let change = change_of(&wait.link, chain);
     let is_there = |link: &str| {
         let is_the_change = change.is_some() && change_of(link, chain) == change;
@@ -97,21 +113,19 @@ pub(crate) fn at_the_face(hands: &[AtIt], theme: &Theme) -> Div {
     lists::at_the_face(&icons, theme)
 }
 
-pub(crate) fn look(status: Word, hands: &[AtIt]) -> Option<Look> {
-    match (status, hands.is_empty()) {
+/// An account's face with the pictures of it at work and glad, of which `wears` takes one.
+pub(crate) fn worn(faces: &Faces, account: u64) -> Worn {
+    faces.stirring(account, Some(design::Stirs::AtWork { called: false }))
+}
+
+pub(crate) fn wears(worn: &Worn, status: Word, hands: &[AtIt]) -> Wearer {
+    let look = match (status, hands.is_empty()) {
         (Word::Done, _) => Some(Look::Glad),
         (_, false) => Some(Look::Working),
         (_, true) => None,
-    }
-}
-
-pub(crate) fn worn(faces: &Faces, account: u64, look: Option<Look>) -> Wearer {
-    let wearer = faces.of(account);
-    let kept = look.and_then(|look| {
-        let stirs = design::Stirs::AtWork { called: false };
-        faces.stirring(account, Some(stirs)).looks.of(look)
-    });
-    match kept {
+    };
+    let wearer = worn.wearer.clone();
+    match look.and_then(|look| worn.looks.of(look)) {
         Some(kept) => Wearer {
             picture: Picture::Drawn(kept),
             ..wearer

@@ -12,7 +12,7 @@ use view::prelude::*;
 use crate::flow::{Flow, Landing};
 use crate::read::{links_page, people_page, read_brief, read_head, read_speakers};
 use crate::record::Record;
-use crate::sessions::{self, Sessions};
+use crate::sessions::Sessions;
 use crate::typed::Field;
 use crate::{Head, PAGE, Said, Tasks};
 
@@ -27,7 +27,7 @@ pub(crate) struct OpenTask {
     pub(crate) standings: Standings,
     pub(crate) speakers: Reread<Vec<u64>>,
     pub(crate) flow: Flow,
-    pub(crate) sessions: Sessions,
+    pub(crate) sessions: Option<Entity<Sessions>>,
     pub(crate) record: Record,
     pub(crate) landing: Option<Landing>,
 }
@@ -95,7 +95,7 @@ impl Tasks {
             |view: &mut Tasks| view.open.people.as_mut(),
             cx,
         ));
-        sessions::read(self, cx);
+        self.read_sessions(cx);
     }
 
     fn read_head(&mut self, cx: &mut Context<Self>) {

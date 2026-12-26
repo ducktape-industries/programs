@@ -8,12 +8,12 @@ use view::design::{Hand, rem, space};
 use view::motion::{Motion, Moves};
 use view::prelude::*;
 use view::{Div, FontWeight, Stateful, relative};
-use working_view::{Busy, Doing, On, Work};
+use working_view::{AtWork, On, Work};
 
 use super::measures::{
     CARD_LAID, CARD_RISES, CARD_TALL, LAID_APART, UNDER_THE_CARDS, cards_and_their_words_across,
 };
-use super::{Came, Look, opens};
+use super::{Look, Works, opens};
 use crate::Now;
 
 const ICON: view::Rems = rem(14.);
@@ -30,8 +30,8 @@ fn title(work: &Work) -> String {
     }
 }
 
-fn card_name(work: &Work, doing: &Doing) -> String {
-    format!("{}: {}", title(work), doing.act())
+fn card_name(work: &Work, tool: &Tool) -> String {
+    format!("{}: {}", title(work), tool.does)
 }
 
 fn things_name(work: &Work, count: usize) -> String {
@@ -44,7 +44,7 @@ fn along(share: f64) -> Div {
     along
 }
 
-fn places_of_each_thing(works: &[(&Work, Doing)]) -> Vec<Vec<usize>> {
+fn places_of_each_thing(works: &[(Work, Tool)]) -> Vec<Vec<usize>> {
     let mut lines: Vec<Vec<usize>> = Vec::new();
     let mut line_of: HashMap<&String, usize> = HashMap::new();
     for (place, (work, _)) in works.iter().enumerate() {
@@ -76,31 +76,55 @@ fn by_its_name(work: &Work) -> Option<Moves> {
     })
 }
 
-struct Hands<'a> {
+/// The tool in a hand: its icon, and what it does.
+#[derive(Clone, PartialEq)]
+struct Tool {
+    icon: String,
+    does: String,
+}
+
+struct Hands {
     agent: u64,
-    works: Vec<(&'a Work, Doing)>,
+    works: Vec<(Work, Tool)>,
     place: usize,
+}
+
+fn at_hand(at_work: &AtWork, agent: u64) -> Vec<(Work, Tool)> {
+    let works = at_work.of(agent).map(|busy| &busy.works);
+    let works = works.into_iter().flatten().map(|work| {
+        let doing = at_work.doing(work.conversation);
+        let tool = Tool {
+            icon: doing.drawn_as().to_owned(),
+            does: doing.act(),
+        };
+        (work.clone(), tool)
+    });
+    works.collect()
 }
 
 impl Now {
     pub(super) fn at_work_row(
         &self,
-        busy: &Busy,
-        came: Came,
+        shown: &Works,
         look: &Look,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let Look {
             theme, measures, ..
         } = look;
-        let agent = busy.agent;
-        let doing = |work: &Work| self.at_work.doing(work.conversation);
-        let held = self.hands.get(&agent);
-        let conversations = busy.works.iter().map(|work| work.conversation);
+        let agent = shown.agent;
+        let row = self.row(agent, &shown.came, look);
+        let works = self.work().tells(move |work| at_hand(work, agent));
+        if works.is_empty() {
+            return row;
+        }
+        let held = self.hands.get(&agent).map(Entity::get);
+        let conversations = works.iter().map(|(work, _)| work.conversation);
+        let place = held.as_ref().map_or(0, |held| held.place(conversations));
         let hands = Hands {
             agent,
-            works: busy.works.iter().map(|work| (work, doing(work))).collect(),
-            place: held.map_or(0, |held| held.place(conversations)),
+            works,
+            place,
         };
         let is_alone = hands.works.len() == 1;
         let is_laid = !is_alone & held.is_some_and(|held| held.is_laid);
@@ -124,8 +148,7 @@ impl Now {
             .child(cards.flex_none().self_center().mt(rem(-CARD_RISES)));
         let lines = is_laid.then(|| self.laid_out(&hands, look, cx));
         let lines = design::unfolded("lines", lines).w_auto().mx(-space::SM);
-        self.row(agent, &came, look)
-            .py(rem(measures.above))
+        row.py(rem(measures.above))
             .role(Role::Group)
             .aria_label(format!("{who}, at work"))
             .text_color(theme.foreground)
@@ -133,7 +156,7 @@ impl Now {
                 self.opens_the_agent(
                     format!("now-face-{agent}"),
                     agent,
-                    self.face_at_work(agent, came.turned_before_the_reader, look),
+                    self.face_at_work(shown, look),
                     look,
                     cx,
                 )
@@ -142,12 +165,7 @@ impl Now {
             .child(design::beside(div()).child(picked).child(lines))
     }
 
-    fn gathered(
-        &self,
-        hands: &Hands<'_>,
-        look: &Look,
-        cx: &mut Context<Self>,
-    ) -> (Div, Option<Div>) {
+    fn gathered(&self, hands: &Hands, look: &Look, cx: &mut Context<Self>) -> (Div, Option<Div>) {
         let title = div().id("picked").flex().flex_col().motion(design::folds());
         let title = title.child(self.picked_title(hands, look, cx));
         let cards = match hands.works.len() {
@@ -191,13 +209,7 @@ impl Now {
         design::pressed(part, &look.ladder)
     }
 
-    fn who_works(
-        &self,
-        hands: &Hands<'_>,
-        is_laid: bool,
-        look: &Look,
-        cx: &mut Context<Self>,
-    ) -> Div {
+    fn who_works(&self, hands: &Hands, is_laid: bool, look: &Look, cx: &mut Context<Self>) -> Div {
         let Look {
             theme, measures, ..
         } = look;
@@ -268,17 +280,12 @@ impl Now {
         }
     }
 
-    fn picked_title(
-        &self,
-        hands: &Hands<'_>,
-        look: &Look,
-        cx: &mut Context<Self>,
-    ) -> Stateful<Div> {
+    fn picked_title(&self, hands: &Hands, look: &Look, cx: &mut Context<Self>) -> Stateful<Div> {
         let agent = hands.agent;
         let measures = &look.measures;
         let is_over_the_cards = measures.is_narrow & (hands.works.len() > 1);
         let held = self.hands.get(&agent).filter(|_| is_over_the_cards);
-        let keeps = held.and_then(|held| held.title_keeps());
+        let keeps = held.and_then(|held| held.get().title_keeps());
         let words = |said: String| {
             let words = match keeps {
                 Some(room) => div().line_clamp(room.lines),
@@ -313,7 +320,7 @@ impl Now {
                 let line = measures.title.line_h();
                 let stands = cx.listener(move |view, room: &Bounds<Pixels>, _, cx| {
                     let line = line.to_pixels(cx.rem_size());
-                    view.title_stands(agent, room.size.height, line);
+                    view.title_stands(agent, (room.size.height, line), cx);
                 });
                 let id = format!("now-title-{agent}-room");
                 let rolled = sensor(id, rolled).on_bounds(stands).w_full();
@@ -338,22 +345,22 @@ impl Now {
         }
     }
 
-    fn one_hand(&self, hands: &Hands<'_>, look: &Look, cx: &mut Context<Self>) -> Div {
+    fn one_hand(&self, hands: &Hands, look: &Look, cx: &mut Context<Self>) -> Div {
         let measures = &look.measures;
-        let (work, doing) = &hands.works[0];
+        let (work, tool) = &hands.works[0];
         let card = self.card(&hands.works[0], true, true, by_its_name(work), look, cx);
         let card = card.w_full().h(rem(CARD_TALL));
         let card = match &work.link {
             Some(link) => card
                 .cursor_pointer()
                 .role(Role::Button)
-                .aria_label(card_name(work, doing))
+                .aria_label(card_name(work, tool))
                 .focusable()
                 .on_click(opens(link, cx)),
             None => card,
         };
         let card = div().flex_none().w(measures.card().wide).child(card);
-        let said = self.does(hands.agent, doing, look).min_w_0();
+        let said = self.does(hands.agent, tool, look).min_w_0();
         let hand = div()
             .flex()
             .items_center()
@@ -366,7 +373,7 @@ impl Now {
         }
     }
 
-    fn many_hands(&self, hands: &Hands<'_>, look: &Look, cx: &mut Context<Self>) -> Div {
+    fn many_hands(&self, hands: &Hands, look: &Look, cx: &mut Context<Self>) -> Div {
         let Look {
             theme,
             ladder,
@@ -375,7 +382,7 @@ impl Now {
         } = look;
         let agent = hands.agent;
         let count = hands.works.len();
-        let over = self.hands.get(&agent).map(|held| held.over.clone());
+        let over = self.hands.get(&agent).map(|held| held.get().over.clone());
         let over = over.unwrap_or_default();
         let who = self.accounts.names().spoken(&Principal::Account(agent));
         let on_hand = cx.listener(move |view, hand: &Hand, _, cx| {
@@ -388,7 +395,7 @@ impl Now {
             .spread(spread.clone())
             .at(Some(hands.place));
         for (place, hand) in hands.works.iter().enumerate() {
-            let (work, doing) = hand;
+            let (work, tool) = hand;
             let is_picked = place == hands.place;
             let rises = f64::from(design::rises(place, Some(hands.place))) * CARD_RISES;
             let card = self
@@ -405,7 +412,7 @@ impl Now {
                 .w_full()
                 .h(rem(CARD_TALL));
             let id = format!("now-hand-{}", work.conversation);
-            strip = strip.place(id, card_name(work, doing), card);
+            strip = strip.place(id, card_name(work, tool), card);
         }
         let wide = cards_and_their_words_across(spread.across());
         let before_the_cards = match measures.is_narrow {
@@ -414,7 +421,7 @@ impl Now {
         };
         let middle = before_the_cards + spread.middle(hands.place);
         let middle = f64::from(middle.0 / wide.0);
-        let (work, doing) = &hands.works[hands.place];
+        let (work, tool) = &hands.works[hands.place];
         let eased = || design::eases(design::CHANGE);
         let said = div()
             .id(format!("now-under-{agent}"))
@@ -423,12 +430,12 @@ impl Now {
             .flex()
             .items_center()
             .child(along(middle).id("before").motion(eased()))
-            .child(self.does(agent, doing, look).flex_none().max_w_full())
+            .child(self.does(agent, tool, look).flex_none().max_w_full())
             .child(along(1. - middle).id("after").motion(eased()));
         let said = match &work.link {
             Some(link) => {
                 let said = said.cursor_pointer().role(Role::Button).focusable();
-                let said = said.aria_label(card_name(work, doing));
+                let said = said.aria_label(card_name(work, tool));
                 design::pressed(said.on_click(opens(link, cx)), ladder)
             }
             None => said,
@@ -441,7 +448,7 @@ impl Now {
         hands.child(strip).child(said)
     }
 
-    fn laid_out(&self, hands: &Hands<'_>, look: &Look, cx: &mut Context<Self>) -> Div {
+    fn laid_out(&self, hands: &Hands, look: &Look, cx: &mut Context<Self>) -> Div {
         let lines = places_of_each_thing(&hands.works);
         let lines: Vec<_> = (lines.iter())
             .map(|places| self.laid_line(hands, places, look, cx))
@@ -451,7 +458,7 @@ impl Now {
 
     fn laid_line(
         &self,
-        hands: &Hands<'_>,
+        hands: &Hands,
         places: &[usize],
         look: &Look,
         cx: &mut Context<Self>,
@@ -463,7 +470,7 @@ impl Now {
             ..
         } = look;
         let hovered = theme.surface;
-        let (work, doing) = &hands.works[places[0]];
+        let (work, tool) = &hands.works[places[0]];
         let cards = places.iter().map(|&place| {
             self.card(
                 &hands.works[place],
@@ -483,13 +490,13 @@ impl Now {
             .child(title(work));
         let (name, head, words) = match cards.len() {
             1 => {
-                let does = small_words(doing, look).flex_none();
+                let does = small_words(tool, look).flex_none();
                 let words = match measures.is_narrow {
                     true => div().flex_col().child(title).child(does),
                     false => div().items_end().gap(space::BLOCK).child(title).child(does),
                 };
                 let card = cards.remove(0).mt(rem(-1.));
-                (card_name(work, doing), card.into_any_element(), words)
+                (card_name(work, tool), card.into_any_element(), words)
             }
             count => {
                 let head = div()
@@ -551,7 +558,7 @@ impl Now {
 
     fn card(
         &self,
-        (work, doing): &(&Work, Doing),
+        (work, tool): &(Work, Tool),
         is_picked: bool,
         has_room: bool,
         moves: Option<Moves>,
@@ -563,7 +570,7 @@ impl Now {
             true => (theme.agent, theme.background),
             false => (theme.agent_soft, theme.agent),
         };
-        let name = doing.drawn_as().to_owned();
+        let name = tool.icon.clone();
         let was = self.tools.row(work.conversation, name.clone(), cx);
         let held = |name: &str, id: &'static str| {
             div().id(id).child(design::icon(name, ICON).text_color(ink))
@@ -594,15 +601,15 @@ impl Now {
             .children(has_room.then_some(held))
     }
 
-    fn does(&self, agent: u64, doing: &Doing, look: &Look) -> Stateful<Div> {
-        small_words(doing, look).id(format!("now-doing-{agent}"))
+    fn does(&self, agent: u64, tool: &Tool, look: &Look) -> Stateful<Div> {
+        small_words(tool, look).id(format!("now-doing-{agent}"))
     }
 }
 
-fn small_words(doing: &Doing, look: &Look) -> Div {
+fn small_words(tool: &Tool, look: &Look) -> Div {
     design::one_line(div(), &look.ladder)
         .text_type(look.measures.small)
         .font_weight(FontWeight::MEDIUM)
         .text_color(look.theme.agent)
-        .child(doing.act())
+        .child(tool.does.clone())
 }

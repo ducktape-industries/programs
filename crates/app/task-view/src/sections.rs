@@ -1,6 +1,8 @@
 //! The list's sections: what is under way, waiting and not started, what was finished in the last day,
 //! and at its end the older ones, folded until a person asks for them; or, while a search is open, what
 //! it found. What each is called, how many it holds, and the reads that fill it.
+use std::rc::Rc;
+
 use view::Paged;
 use view::prelude::*;
 use working_view::lists::Look;
@@ -18,6 +20,18 @@ pub(crate) enum Section {
     Of(Word),
     Finished,
     Found,
+}
+
+/// What stands beside the count of a section.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum Beside {
+    /// How many of those listed someone is at.
+    AtWork {
+        listed: Rc<[u32]>,
+        goes_on: bool,
+    },
+    SomeAreYours,
+    Nothing,
 }
 
 impl Section {
@@ -174,25 +188,34 @@ impl List {
         Some(count.saturating_sub(apart))
     }
 
-    pub(crate) fn beside_the_count(&self, word: Word, look: &Look) -> Option<String> {
+    /// What stands beside the count of a section, but for how many someone is at.
+    pub(crate) fn beside_the_count(&self, word: Word) -> Beside {
         match word {
-            Word::Active => {
-                let pages = &self.section(word)?.pages;
-                let rows = pages.rows().iter();
-                let at_work = rows.filter(|row| !self.around.hands.at(row.id).is_empty());
-                let at_work = at_work.count();
+            Word::Active => match self.section(word).map(|listing| &listing.pages) {
+                Some(pages) => Beside::AtWork {
+                    listed: pages.rows().iter().map(|row| row.id).collect(),
+                    goes_on: pages.goes_on(),
+                },
+                None => Beside::Nothing,
+            },
+            Word::Waiting if !self.yours.rows().is_empty() => Beside::SomeAreYours,
+            _ => Beside::Nothing,
+        }
+    }
+
+    pub(crate) fn says_beside(&self, beside: &Beside, look: &Look) -> Option<String> {
+        match beside {
+            Beside::AtWork { listed, goes_on } => {
+                let at_work = self.count_at_work(listed.clone());
                 let says = match look.sizes.touch || look.sizes.wide {
                     true => "being worked on now",
                     false => "now",
                 };
-                let said = count(at_work, pages.goes_on());
+                let said = count(at_work, *goes_on);
                 (at_work > 0).then(|| format!("{said} {says}"))
             }
-            Word::Waiting => {
-                let some_are_yours = !self.yours.rows().is_empty();
-                some_are_yours.then(|| "for something else".to_owned())
-            }
-            _ => None,
+            Beside::SomeAreYours => Some("for something else".to_owned()),
+            Beside::Nothing => None,
         }
     }
 }

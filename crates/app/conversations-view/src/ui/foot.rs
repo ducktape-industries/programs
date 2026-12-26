@@ -15,12 +15,31 @@ pub(crate) fn foot(
     theme: &Theme,
     ladder: &Ladder,
 ) -> Option<AnyElement> {
-    let works = chat.unfinished(root);
-    let count = works.len();
-    if count == 0 {
+    if !chat.has_unfinished(root) {
         return None;
     }
-    let unfolded = chat.thread(root)?.links.unfolded && count > 1;
+    let (theme, ladder) = (*theme, *ladder);
+    let foot = cx.part(id(root), move |chat, _, cx| {
+        drawn(chat, root, cx, &theme, &ladder)
+    });
+    Some(foot.into_any_element())
+}
+
+fn id(root: u64) -> String {
+    format!("chat-thread-{root}-foot")
+}
+
+fn drawn(
+    chat: &Conversation,
+    root: u64,
+    cx: &mut Context<Conversation>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Stateful<Div> {
+    let works = chat.unfinished(root);
+    let count = works.len();
+    let is_unfolded = (chat.thread(root)).is_some_and(|thread| thread.links.unfolded);
+    let unfolded = is_unfolded && count > 1;
     let shown = if unfolded { count } else { 1 };
     let mut fold = (count > 1).then(|| fold(root, count, unfolded, cx, theme, ladder));
     let rows: Vec<Div> = (works.iter().take(shown).enumerate())
@@ -34,8 +53,8 @@ pub(crate) fn foot(
                 .children(fold.take())
         })
         .collect();
-    let foot = div()
-        .id(format!("chat-thread-{root}-foot"))
+    div()
+        .id(id(root))
         .w_full()
         .flex_none()
         .flex()
@@ -45,8 +64,7 @@ pub(crate) fn foot(
         .bg(crate::threads_open::shade(true, theme).hover)
         .role(Role::Group)
         .aria_label(words::UNFINISHED)
-        .children(rows);
-    Some(foot.into_any_element())
+        .children(rows)
 }
 
 fn opens(

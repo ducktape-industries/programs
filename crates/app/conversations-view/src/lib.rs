@@ -29,6 +29,7 @@ mod kept_drafts;
 mod linked;
 mod linking;
 mod links;
+mod links_shown;
 mod listing;
 mod markup;
 mod message;
@@ -120,6 +121,8 @@ impl View for Conversation {
 
         self.hold_files(cx);
         self.hold_trust(cx);
+        self.hold_working(cx);
+        self.hold_linked(cx);
         self.fences = fence_view::Fences::new(cx);
         self.follow_accounts(cx);
         self.follow_records(cx);
@@ -175,10 +178,12 @@ impl Conversation {
         self.settle_keyboard(window, cx);
         self.settle_gates(cx);
         self.settle_away(cx);
-        self.settle_quotes(cx);
+        let links = self.links_shown();
+        self.settle_quotes(&links, cx);
+        self.follow_working(cx);
         self.settle_story(cx);
-        self.settle_previews(cx);
-        self.settle_place_names(cx);
+        self.settle_place_names(&links, cx);
+        self.settle_previews(links, cx);
         self.follow_post_facts(cx);
         self.settle_title(cx);
         self.settle_words(cx);

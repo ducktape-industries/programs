@@ -6,7 +6,6 @@ use view::prelude::*;
 use view::{Div, Stateful};
 
 use crate::message::ChatMessage;
-use crate::working::at_work;
 use crate::{Conversation, Pane};
 
 /// A row's face, with the ring round it where it has one.
@@ -46,14 +45,20 @@ pub(crate) fn worn(
     Beside { worn, rim }
 }
 
+/// Whether the message's agent stands at the pane's end with a face of its own, which tells of its work
+/// in place of the one beside this message.
+pub(crate) fn works_elsewhere(chat: &Conversation, pane: Pane, message: &ChatMessage) -> bool {
+    let agent = message.from.account().filter(|_| message.newest_face);
+    agent.is_some_and(|agent| crate::working::stands_at_the_end(chat, pane, agent))
+}
+
 fn stirs(chat: &Conversation, pane: Pane, message: &ChatMessage, cx: &App) -> Option<Stirs> {
     let speaks_for_its_agent = message.newest_face && message.network.is_none();
     let agent = message.from.account().filter(|_| speaks_for_its_agent)?;
-    let another_face_works = crate::working::stands_at_the_end(chat, pane, agent);
-    if another_face_works {
+    if crate::working::stands_at_the_end(chat, pane, agent) {
         return None;
     }
-    let at_work = at_work(chat, agent)?;
+    let at_work = (chat.work()).tells(move |work| work.at_work(agent))?;
     let shown = (at_work, message.id.clone());
     let moved = chat.drawn(pane).borrow().stirred.row(agent, shown, cx);
     let worked_on = moved.as_ref().map(|moved| {

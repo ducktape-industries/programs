@@ -279,20 +279,6 @@ fn point_at(cx: &mut TestAppContext, nodes: &Entity<Nodes>, height: Option<u64>)
     cx.run_until_parked();
 }
 
-fn drawn_until_parked(cx: &mut TestAppContext) -> BTreeSet<String> {
-    cx.memo_checks(false);
-    let mut drawn = BTreeSet::new();
-    loop {
-        let tick = cx.tick(Vec::new());
-        if tick.rendered {
-            drawn.extend(cx.memos_lowered());
-        }
-        if !tick.busy && tick.requests == 0 {
-            return drawn;
-        }
-    }
-}
-
 #[test]
 fn the_root_tracks_the_shared_theme() {
     let (mut cx, _) = ready();

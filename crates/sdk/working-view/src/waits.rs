@@ -18,8 +18,8 @@ pub struct Waits {
     asked: Option<Task<()>>,
 }
 
-/// A view that says waits, and where it keeps what their words need.
-pub trait SaysWaits: View {
+/// What says waits, a view or an entity it draws, and where it keeps what their words need.
+pub trait SaysWaits: 'static {
     fn waits(&mut self) -> &mut Waits;
 }
 
@@ -64,7 +64,8 @@ pub fn follow_waits<V: SaysWaits>(
         }
         Err(refusal) => {
             view.waits().blocks.clear();
-            cx.log_refused("the time of a block waited for", &refusal);
+            let why = format!("the time of a block waited for refused: {refusal}");
+            cx.host().log(why);
         }
     });
     view.waits().asked = Some(landed);

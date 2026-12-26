@@ -1,15 +1,17 @@
 //! Message references retain no source text; previews are reader-scoped query results.
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use conversations_contract::{Block, Mark, MsgRow, Span};
 use view::FontWeight;
 use view::prelude::*;
 
 use crate::links::{self, Rooms};
-use crate::{Conversation, Pane, composer::Target, words};
+use crate::{Conversation, Pane, composer::Target, links_shown::LinksShown, words};
 
 #[derive(Default)]
 pub(crate) struct Quotes {
+    /// The messages the shown rows quote or draw a card of, as the conversation last settled.
+    shown: BTreeSet<(String, u64)>,
     wanted: Vec<(String, u64)>,
     rows: BTreeMap<(String, u64), Option<MsgRow>>,
     /// The newest read of these was refused: what is not among the rows is not on its way.
@@ -216,28 +218,22 @@ impl Conversation {
         (self.on_screen().iter()).find_map(|shown| shown.row(*seq).map(|row| self.opened_row(row)))
     }
 
-    pub(crate) fn settle_quotes(&mut self, cx: &mut Context<Self>) {
-        let embedded = self.embedded_messages();
+    pub(crate) fn settle_quotes(&mut self, links: &LinksShown, cx: &mut Context<Self>) {
+        self.quotes.shown = links.messages.union(&links.quoted).cloned().collect();
+        self.settle_quoted(cx);
+    }
+
+    /// Reads the messages quoted: those the rows quote, and those a draft does.
+    pub(crate) fn settle_quoted(&mut self, cx: &mut Context<Self>) {
         let chain = &self.session.chain_id;
         let stored = &self.stored;
         let unsealed = self.room_unsealed();
         let composing = self.composing();
-        let shown = self.on_screen();
-        let mut wanted: Vec<_> = (shown.iter())
+        let composed = (composing.iter())
             .filter(|_| unsealed)
-            .flat_map(|shown| shown.rows())
-            .flat_map(|row| &row.blocks)
-            .filter_map(|block| links::quoted_reference(chain, stored, block))
-            .map(|(_, source)| source)
-            .chain(embedded)
-            .chain(
-                (composing.iter())
-                    .filter(|_| unsealed)
-                    .filter_map(|target| self.drafts.get(&target.key())?.quote.clone())
-                    .filter_map(|link| links::link_target(chain, stored, &link)),
-            )
-            .collect();
-        drop(shown);
+            .filter_map(|target| self.drafts.get(&target.key())?.quote.clone())
+            .filter_map(|link| links::link_target(chain, stored, &link));
+        let mut wanted: Vec<_> = self.quotes.shown.iter().cloned().chain(composed).collect();
         wanted.sort();
         wanted.dedup();
         if wanted != self.quotes.wanted {

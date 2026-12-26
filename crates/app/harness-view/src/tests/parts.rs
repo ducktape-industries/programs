@@ -13,19 +13,6 @@ fn scout_works(net: &Shared, time: u64) {
         .push((7, post(seq, "The invoice was read twice.")));
 }
 
-pub(super) fn drawn_until_parked(cx: &mut TestAppContext) -> BTreeSet<String> {
-    let mut drawn = BTreeSet::new();
-    loop {
-        let tick = cx.tick(Vec::new());
-        if tick.rendered {
-            drawn.extend(cx.memos_lowered());
-        }
-        if !tick.busy && tick.requests == 0 {
-            return drawn;
-        }
-    }
-}
-
 #[test]
 fn a_page_that_shows_none_of_what_moved_rests_while_another_agent_works() {
     let (mut cx, net) = seated(Net::default(), EDDY);
@@ -69,10 +56,10 @@ fn an_agent_that_moves_draws_its_own_row_and_no_other() {
     let (mut cx, net) = seated(Net::default(), EDDY);
     let changes = cx.host().stand::<harness::Harness>();
     cx.memo_checks(false);
-    drawn_until_parked(&mut cx);
+    cx.drawn_until_parked();
     scout_works(&net, NOW);
     changes.moved();
-    let drawn = drawn_until_parked(&mut cx);
+    let drawn = cx.drawn_until_parked();
     let row = format!("agent-{SCOUT}");
     let shown = cx.memos_lowered_for();
     assert_eq!(

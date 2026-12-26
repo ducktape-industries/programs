@@ -679,6 +679,7 @@ mod lifecycle;
 mod looks;
 mod measured;
 mod memo;
+mod moves;
 mod narrow;
 mod parts;
 mod phone;
@@ -690,6 +691,7 @@ mod row_width;
 mod scopes;
 mod seen;
 mod style_table;
+mod tells;
 mod tick_alloc;
 mod until_read;
 

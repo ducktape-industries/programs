@@ -44,7 +44,7 @@ pub(crate) struct RowDeps {
     pub seen: Seen,
     pub shared: std::rc::Rc<Shared>,
     pub ladder: Ladder,
-    pub face: Beside,
+    pub works_elsewhere: bool,
     pub heard: Option<SharedString>,
 }
 
@@ -58,7 +58,6 @@ pub(crate) struct Seen {
     files: Vec<FileSeen>,
     answering: Vec<String>,
     proposal: Option<crate::proposals::Card>,
-    marks: Vec<working_view::Shown>,
     current_find: bool,
     diagnostics: Option<String>,
     focused: bool,
@@ -69,8 +68,6 @@ pub(crate) struct Seen {
     embeds: bool,
     labels: Vec<Option<String>>,
     cards: Vec<Option<crate::cards::MessageCard>>,
-    linked: Vec<Option<working_view::Line>>,
-    moved: Vec<Option<design::Moved<crate::linked::Drawn>>>,
     offers: Vec<crate::offers::Stands>,
     linking: Vec<String>,
     fold: crate::folds::Fold,
@@ -175,7 +172,6 @@ impl Seen {
                 .collect(),
             answering: answering_under(chat, pane, seq),
             proposal: chat.proposal(message),
-            marks: crate::working::beside(chat, pane, message.seq, cx),
             diagnostics: chat.post_debug_line(message),
             current_find: chat.find_current() == Some(seq),
             focused: chat.message_focused(pane, seq),
@@ -196,8 +192,6 @@ impl Seen {
                 .chain(carded().map(|link| chat.card_title(link).map(Cow::into_owned)))
                 .collect(),
             cards: carded().map(|link| chat.message_card(link)).collect(),
-            linked: carded().map(|link| chat.linked_line(link)).collect(),
-            moved: carded().map(|link| chat.linked_move(link, cx)).collect(),
             offers: carded().map(|link| chat.offer_stands(link)).collect(),
             linking: linking.to_vec(),
             fold: chat.fold_of(pane, message),
@@ -283,7 +277,7 @@ pub fn card(
     let id = message.id.clone();
     let seq = message.seq;
     let press = press(pane, seq, cx);
-    let cells = Cells::of(chat, &message, pane, active, cx);
+    let cells = Cells::of(chat, &message, pane, active);
     let has_the_menu = chat.has_the_menu((pane, seq)) && !message.deleted && seq > 0;
     let ranged = !message.deleted && chat.copy.is_some_and(|range| range.holds(pane, seq));
     let focused = chat.message_focused(pane, seq);
@@ -558,32 +552,37 @@ fn marks(
     theme: &Theme,
     ladder: &Ladder,
 ) -> Option<AnyElement> {
-    let marks = crate::working::beside(chat, pane, message.seq, cx);
-    if marks.is_empty() {
-        return None;
-    }
-    let mut faces = Vec::new();
-    for shown in &marks {
-        let id = format!("chat-message-{}-mark-{}", message.id, shown.key);
-        let control = Control::Work {
-            agent: shown.agent,
-            conversation: shown.conversation,
-        };
-        let active = cells.on(&control);
-        let open = acts(pane, message.seq, control, cx);
-        let link = chat.work_link(shown.agent, shown.conversation);
-        let face = working_view::mark(id.clone(), shown, theme, ladder)
-            .when_some(link, |face, link| face.resource(link))
-            .on_click(open)
-            .consumes_click();
-        faces.push(cell(
-            &id,
-            true,
-            design::item(face, view::Role::Button, active),
-        ));
-    }
-    let id = format!("chat-message-{}-marks", message.id);
-    Some(working_view::under(id, faces).into_any_element())
+    let look = (theme, ladder);
+    let marks = crate::working::marks(
+        chat,
+        (pane, message),
+        cells.active().cloned(),
+        cx,
+        look,
+        mark,
+    );
+    marks.map(IntoElement::into_any_element)
+}
+
+fn mark(
+    chat: &Conversation,
+    under: crate::working::Under<'_>,
+    cx: &mut Context<Conversation>,
+    (theme, ladder): (&Theme, &Ladder),
+) -> AnyElement {
+    let crate::working::Under { id, shown, .. } = &under;
+    let control = Control::Work {
+        agent: shown.agent,
+        conversation: shown.conversation,
+    };
+    let active = under.on == Some(&control);
+    let open = acts(under.pane, under.seq, control, cx);
+    let link = chat.work_link(shown.agent, shown.conversation);
+    let face = working_view::mark(id.clone(), shown, theme, ladder)
+        .when_some(link, |face, link| face.resource(link))
+        .on_click(open)
+        .consumes_click();
+    cell(id, true, design::item(face, view::Role::Button, active))
 }
 
 fn accessory(

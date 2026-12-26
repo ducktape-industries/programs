@@ -88,6 +88,43 @@ fn a_changed_age_draws_its_own_row_alone() {
     assert_eq!(parts_drawn(&mut cx), ["ago"]);
 }
 
+fn at_1111_with_a_tool_in_hand(cx: &TestAppContext, does: Rc<Cell<&'static str>>) {
+    cx.host()
+        .handle::<Asked<harness::Harness>>(move |query| match query {
+            harness::Query::AtWork { .. } => Ok(harness::Reply::AtWork(harness::PageRows {
+                items: vec![Open::of(&at_1111())],
+                next: None,
+            })),
+            harness::Query::TurnsNow { .. } => {
+                let turn = harness::TurnNow {
+                    conversation: 41,
+                    tools: 3,
+                    latest: does.get().into(),
+                    kind: None,
+                    icon: Default::default(),
+                };
+                Ok(harness::Reply::TurnsNow(vec![turn.into()]))
+            }
+            other => panic!("unexpected harness query: {other:?}"),
+        });
+}
+
+#[test]
+fn a_step_of_an_agents_work_draws_the_one_row_it_is_at() {
+    let mut cx = hosted(false);
+    let does = Rc::new(Cell::new("committing code"));
+    at_1111_with_a_tool_in_hand(&cx, does.clone());
+    cx.open::<Tasks>();
+    in_session(&mut cx, false);
+    has(&cx, &["committing code"]);
+    cx.drawn_until_parked();
+    does.set("reading code");
+    cx.host().stand::<harness::Harness>().moved();
+    let drawn: Vec<String> = cx.drawn_until_parked().into_iter().collect();
+    has(&cx, &["reading code"]);
+    assert_eq!(drawn, ["task-1111"], "{:?}", cx.memos_lowered_for());
+}
+
 #[test]
 fn a_list_behind_its_task_on_a_phone_draws_nothing_and_comes_back_at_the_present() {
     let mut cx = written_just_before(true);

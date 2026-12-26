@@ -1,9 +1,9 @@
 //! What each scope of a view's last tree was drawn from: each answer `App::measure` gave while it was
 //! built, each part of a node that follows the size by itself, each answer `App::timed` gave of the
-//! chain's time, each entity its render read, and the rows each list in it showed. A new size is put
-//! to the first two alone: an answer that moved draws, a part that moved goes to the host alone, and
-//! one that moved is found by its path, whatever else the tree holds. A scope is kept while all it was
-//! drawn from stands.
+//! chain's time, each entity its render read, each thing it asked of one (`Entity::tells`), and the
+//! rows each list in it showed. A new size is put to the first two alone: an answer that moved draws,
+//! a part that moved goes to the host alone, and one that moved is found by its path, whatever else
+//! the tree holds. A scope is kept while all it was drawn from stands.
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeSet;
 use std::rc::Rc;
@@ -54,7 +54,15 @@ pub(crate) struct Moved {
 pub(crate) enum Read {
     Answer(Rc<dyn Fn(Size<Pixels>) -> bool>),
     Follower(Rc<Follower>),
-    State { id: u64, of: &'static str },
+    State {
+        id: u64,
+        of: &'static str,
+    },
+    Told {
+        id: u64,
+        of: &'static str,
+        stands: Rc<dyn Fn() -> bool>,
+    },
     Time(Rc<dyn Fn(Option<u64>) -> bool>),
     Rows(Rc<dyn Fn(&AppState) -> bool>),
 }
@@ -68,32 +76,62 @@ impl Read {
         matches!(self, Self::State { id, .. } if Some(*id) == entity)
     }
 
+    /// The entity it was read from, and what that one is.
+    pub fn entity(&self) -> Option<(u64, &'static str)> {
+        match self {
+            Self::State { id, of } | Self::Told { id, of, .. } => Some((*id, of)),
+            Self::Answer(_) | Self::Follower(_) | Self::Time(_) | Self::Rows(_) => None,
+        }
+    }
+
+    /// Whether it stands though `entity` notified: it is of another, or was one thing asked of it that
+    /// it answers as it did.
+    pub fn stands_as_it_moves(&self, entity: u64) -> bool {
+        match self {
+            Self::State { id, .. } => *id != entity,
+            Self::Told { id, stands, .. } => *id != entity || stands(),
+            Self::Answer(_) | Self::Follower(_) | Self::Time(_) | Self::Rows(_) => true,
+        }
+    }
+
     pub fn stands_at(&self, size: Size<Pixels>) -> bool {
         match self {
             Self::Answer(stands) => stands(size),
             Self::Follower(_) => false,
-            Self::State { .. } | Self::Time(_) | Self::Rows(_) => true,
+            Self::State { .. } | Self::Told { .. } | Self::Time(_) | Self::Rows(_) => true,
         }
     }
 
     pub fn answer_stands_at(&self, size: Size<Pixels>) -> bool {
         match self {
             Self::Answer(stands) => stands(size),
-            Self::Follower(_) | Self::State { .. } | Self::Time(_) | Self::Rows(_) => true,
+            Self::Follower(_)
+            | Self::State { .. }
+            | Self::Told { .. }
+            | Self::Time(_)
+            | Self::Rows(_) => true,
         }
     }
 
     pub fn rows_stand(&self, app: &AppState) -> bool {
         match self {
             Self::Rows(stand) => stand(app),
-            Self::Answer(_) | Self::Follower(_) | Self::State { .. } | Self::Time(_) => true,
+            Self::Answer(_)
+            | Self::Follower(_)
+            | Self::State { .. }
+            | Self::Told { .. }
+            | Self::Time(_) => true,
         }
     }
 
     pub fn stands_at_time(&self, now: Option<u64>) -> bool {
         match self {
             Self::Time(stands) => stands(now),
-            Self::Answer(_) | Self::Follower(_) | Self::State { .. } | Self::Rows(_) => true,
+            Self::Answer(_)
+            | Self::Follower(_)
+            | Self::State { .. }
+            | Self::Told { .. }
+            | Self::Rows(_) => true,
         }
     }
 
@@ -110,6 +148,7 @@ impl Read {
     pub fn has_moved_in(&self, app: &AppState) -> bool {
         match self {
             Self::State { id, .. } => app.scopes.borrow().has_moved(*id),
+            Self::Told { id, stands, .. } => app.scopes.borrow().has_moved(*id) && !stands(),
             Self::Rows(stand) => !stand(app),
             Self::Time(stands) => !stands(app.time.get()),
             Self::Answer(_) | Self::Follower(_) => false,
@@ -127,7 +166,11 @@ impl Open {
     fn note(&mut self, read: Read) {
         let is_known = match &read {
             Read::State { id, .. } => !self.states.insert(*id),
-            Read::Answer(_) | Read::Follower(_) | Read::Time(_) | Read::Rows(_) => false,
+            Read::Answer(_)
+            | Read::Follower(_)
+            | Read::Told { .. }
+            | Read::Time(_)
+            | Read::Rows(_) => false,
         };
         if !is_known {
             self.reads.push(read);
@@ -179,6 +222,11 @@ impl Measured {
         self.note(|| Read::State { id, of });
     }
 
+    pub fn told(&self, id: u64, of: &'static str, stands: impl Fn() -> bool + 'static) {
+        let stands = Rc::new(stands);
+        self.note(|| Read::Told { id, of, stands });
+    }
+
     pub fn shows(&self, stand: impl Fn(&AppState) -> bool + 'static) {
         self.note(|| Read::Rows(Rc::new(stand)));
     }
@@ -223,7 +271,11 @@ pub(crate) fn moved<'a>(
 ) -> Vec<Moved> {
     let followers = reads.filter_map(|read| match read {
         Read::Follower(follower) => Some(follower),
-        Read::Answer(_) | Read::State { .. } | Read::Time(_) | Read::Rows(_) => None,
+        Read::Answer(_)
+        | Read::State { .. }
+        | Read::Told { .. }
+        | Read::Time(_)
+        | Read::Rows(_) => None,
     });
     followers
         .filter_map(|follower| {

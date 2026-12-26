@@ -6,11 +6,10 @@ use std::collections::HashMap;
 use std::hash::Hash;
 
 use super::motion::comes_from;
-use crate::context::Render;
 use crate::motion::{Motion, Pose};
 use crate::prelude::*;
 use crate::wire::{Curve, Timing};
-use crate::{Div, Stateful};
+use crate::{Div, Stateful, slots};
 use gpui::StyleRefinement;
 
 const LIT_GROUND: f32 = 0.2;
@@ -36,8 +35,21 @@ pub struct Moved<Shown> {
     pub times: u64,
 }
 
+/// The render a row was last asked for in, and the lowering in it that asked.
+#[derive(Clone, Copy)]
+struct Drawn {
+    render: u64,
+    by: u64,
+}
+
+impl Drawn {
+    fn is_just_before(self, now: Drawn) -> bool {
+        now.render - self.render <= 1
+    }
+}
+
 struct Row<Shown> {
-    drawn: u64,
+    drawn: Drawn,
     shown: Shown,
     moved: Option<Moved<Shown>>,
 }
@@ -47,7 +59,8 @@ struct Seen<Id, Shown> {
     rows: HashMap<Id, Row<Shown>>,
 }
 
-/// What each row showed last, asked for its move in every render that draws it.
+/// What each row showed last, asked for its move in every render that draws it. A row is seen while
+/// the lowering that asked for it last stands, whichever part asks for it next.
 pub struct Moves<Id, Shown>(RefCell<Seen<Id, Shown>>);
 
 impl<Id, Shown> Default for Moves<Id, Shown> {
@@ -61,7 +74,17 @@ impl<Id, Shown> Default for Moves<Id, Shown> {
 
 impl<Id: Clone + Eq + Hash, Shown: Clone + PartialEq> Moves<Id, Shown> {
     pub fn row(&self, id: Id, shown: Shown, cx: &App) -> Option<Moved<Shown>> {
-        self.row_in(cx.render_now(), id, shown)
+        let slots = &cx.inner.slots;
+        let still = cx.render_now().still;
+        let drawn = Drawn {
+            render: cx.renders(),
+            by: slots::journal(slots),
+        };
+        let is_seen = |last: Drawn| {
+            let stood = last.is_just_before(drawn) || slots::stands(slots, last.by);
+            stood & !still
+        };
+        self.row_in(drawn, is_seen, id, shown)
     }
 
     pub fn of(
@@ -73,12 +96,17 @@ impl<Id: Clone + Eq + Hash, Shown: Clone + PartialEq> Moves<Id, Shown> {
         rows.into_iter().filter_map(moved).collect()
     }
 
-    fn row_in(&self, render: impl Into<Render>, id: Id, shown: Shown) -> Option<Moved<Shown>> {
-        let render = render.into();
+    fn row_in(
+        &self,
+        drawn: Drawn,
+        is_seen: impl Fn(Drawn) -> bool,
+        id: Id,
+        shown: Shown,
+    ) -> Option<Moved<Shown>> {
         let mut seen = self.0.borrow_mut();
-        if seen.render != render.at {
-            seen.render = render.at;
-            seen.rows.retain(|_, row| render.follows(row.drawn));
+        if seen.render != drawn.render {
+            seen.render = drawn.render;
+            seen.rows.retain(|_, row| is_seen(row.drawn));
         }
         let moved = match seen.rows.remove(&id) {
             Some(row) if row.shown != shown => Some(Moved {
@@ -89,7 +117,7 @@ impl<Id: Clone + Eq + Hash, Shown: Clone + PartialEq> Moves<Id, Shown> {
             None => None,
         };
         let row = Row {
-            drawn: render.at,
+            drawn,
             shown,
             moved: moved.clone(),
         };
@@ -195,7 +223,9 @@ mod tests {
 
     fn moved(moves: &Moves<u8, u32>, render: u64, rows: &[(u8, u32)]) -> Vec<(u8, u32, u64)> {
         let moved = |(id, shown): &(u8, u32)| {
-            let moved = moves.row_in(render, *id, *shown)?;
+            let drawn = Drawn { render, by: 0 };
+            let is_seen = |last: Drawn| last.is_just_before(drawn);
+            let moved = moves.row_in(drawn, is_seen, *id, *shown)?;
             Some((*id, moved.from, moved.times))
         };
         rows.iter().filter_map(moved).collect()

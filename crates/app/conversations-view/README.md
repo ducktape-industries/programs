@@ -425,8 +425,13 @@ Each part keeps its own state and its own reads, and moves alone (view SDK READM
   brought up to it by `settle` (`src/lib.rs`) after it moved and before it is drawn. A draw only reads:
   `fold` makes a pane's messages of its rows as the conversation settles, `messages` hands a draw or a
   press the ones made last, and what the shown links read as is minted once a pass (`settle_rooms`).
-- `Clock` (`src/linked.rs`): the block time the lines of linked things say how long ago at. A block that
-  moves only what such a line says moves the clock, so the lines are drawn and nothing is settled.
+- `Working` (`src/working.rs`): the marks of who is at work here and what each one's turn does, and
+  `Linked` (`src/linked.rs`): how each thing the shown links name stands. Both move many times a second
+  where agents work, so each mark, card and foot asks for its own line of them (`Entity::tells`) and is
+  drawn alone. The conversation hears `Working` too, for what follows from it (the answers being
+  written, the stories), and is drawn again only where the row of marks that ends a pane comes or goes.
+- The links the shown rows name (`src/links_shown.rs`) are read off the rows once a settle, and what
+  follows from them, names, quotes and cards, is told by that and walks no row again.
 - `Telling`, the room's own (`src/story.rs`), only where the frame says `story`: the steps that led to
   each agent post shown, read once and kept by message since a frame never changes, and one standing
   read for each conversation at work here, which asks on from the last frame it folded. What it told

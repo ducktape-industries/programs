@@ -1,6 +1,7 @@
 //! Everyone's work as its page tells it: what stopped until someone moves it, what waits on the
 //! reader, who is at what now, what waits on others by the person, and what finished, an hour a
-//! column. The view says what is read (`Read`); who is at work it follows itself.
+//! column. The view says what is read (`Read`); who is at work it follows itself, and a piece asks for
+//! what it does now by itself.
 use std::collections::{BTreeMap, BTreeSet};
 use std::iter;
 
@@ -9,7 +10,7 @@ use view::design::{Hand, HandOver, Moves, Stand};
 use view::faces::Wearer;
 use view::prelude::*;
 use working_view::asks::{self, Ask, Asked, AskedHand, Pressed, icon_of};
-use working_view::{AtWork, Busy, Hold, On, SaysWork, follow_work, work_link};
+use working_view::{AtWork, Busy, Hold, On, work_link};
 
 use crate::Agents;
 use crate::places::Opening;
@@ -142,9 +143,18 @@ pub(crate) struct Group {
 pub(crate) struct Piece {
     pub conversation: u64,
     pub title: String,
-    pub icon: String,
-    pub does: String,
+    /// How many conversations are at it.
+    pub at_once: usize,
+    /// Harness asks again for it by itself.
+    pub again: bool,
     pub link: Option<String>,
+}
+
+/// What is done at a piece now: its mark and its words.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Does {
+    pub icon: String,
+    pub words: String,
 }
 
 impl Piece {
@@ -168,10 +178,9 @@ pub(crate) enum Wants {
     Answers,
 }
 
-#[derive(Default)]
 pub(crate) struct Front {
     pub read: Read,
-    at_work: AtWork,
+    at_work: Entity<AtWork>,
     pub said: Moves<u64, String>,
     pub hand: AskedHand,
     pub laid: bool,
@@ -184,16 +193,6 @@ pub(crate) struct Front {
 }
 
 impl EventEmitter<Wants> for Front {}
-
-impl SaysWork for Front {
-    fn work(&self) -> &AtWork {
-        &self.at_work
-    }
-
-    fn work_mut(&mut self) -> &mut AtWork {
-        &mut self.at_work
-    }
-}
 
 pub(crate) const ASKED: Asked<Front> = Asked {
     hand: |front| &mut front.hand,
@@ -214,18 +213,39 @@ fn first_words(reason: &str) -> (String, Option<String>) {
 }
 
 impl Front {
+    pub(crate) fn new(cx: &mut Context<Self>) -> Self {
+        Self {
+            read: Read::default(),
+            at_work: cx.new(|_| AtWork::default()),
+            said: Moves::default(),
+            hand: AskedHand::default(),
+            laid: false,
+            hours: HandOver::default(),
+            over: None,
+            every: BTreeSet::new(),
+            whole: BTreeSet::new(),
+            answers: design::Answers::default(),
+            left: None,
+        }
+    }
+
+    /// Who works now, which moves by itself: whoever waits for it to be read observes it too.
+    pub(crate) fn at_work(&self) -> &Entity<AtWork> {
+        &self.at_work
+    }
+
     pub(crate) fn told(&mut self, read: Read, cx: &mut Context<Self>) {
         if self.read == read {
             return;
         }
         self.read = read;
         let chain = self.read.chain.clone();
-        follow_work(self, &chain, cx);
+        self.at_work.update(cx, |work, cx| work.follow(&chain, cx));
         cx.notify();
     }
 
-    pub(crate) fn rest(&mut self, _: &mut Context<Self>) {
-        self.at_work = AtWork::default();
+    pub(crate) fn rest(&mut self, cx: &mut Context<Self>) {
+        self.at_work.update(cx, AtWork::rest);
         self.read = Read::default();
         self.over = None;
     }
@@ -240,7 +260,7 @@ impl Front {
         let ways = self.ways();
         match ways.contains(left) {
             true => Some(left.clone()),
-            false if self.at_work.is_read() => ways.into_iter().next(),
+            false if self.at_work.get().is_read() => ways.into_iter().next(),
             false => None,
         }
     }
@@ -253,7 +273,8 @@ impl Front {
             (false, true) => Vec::new(),
             (false, false) => vec![asks::TOLD.to_owned()],
         };
-        let groups = self.groups();
+        let at_work = self.at_work.get();
+        let groups = self.groups(at_work.busy().unwrap_or_default());
         let pieces = groups.iter();
         let pieces = pieces.flat_map(|group| &group.pieces[..self.first(group)]);
         let others = read.others.iter().flat_map(|person| {
@@ -273,52 +294,55 @@ impl Front {
         read.stopped.iter().map(Stop::way).chain(alone).collect()
     }
 
-    fn does(&self, conversation: u64) -> (String, String) {
+    fn asks_again(&self, conversation: u64) -> bool {
         let mut again = self.read.again.iter();
-        if again.any(|line| line.conversation == conversation) {
-            return ("refresh-cw".to_owned(), "asking again by itself".to_owned());
-        }
-        let doing = self.at_work.doing(conversation);
-        (doing.drawn_as().to_owned(), doing.act())
+        again.any(|line| line.conversation == conversation)
+    }
+
+    /// What is done at the piece now, asked by what draws it.
+    pub(crate) fn does(&self, piece: &Piece) -> Does {
+        let conversation = piece.conversation;
+        let (icon, words) = match piece.again {
+            true => ("refresh-cw".to_owned(), "asking again by itself".to_owned()),
+            false => self.at_work.tells(move |work| {
+                let doing = work.doing(conversation);
+                (doing.drawn_as().to_owned(), doing.act())
+            }),
+        };
+        let words = match piece.at_once {
+            1 => words,
+            many => format!("{words}, {many} at once"),
+        };
+        Does { icon, words }
     }
 
     fn pieces(&self, busy: &Busy) -> Vec<Piece> {
-        let mut pieces: Vec<(Option<&str>, usize, Piece)> = Vec::new();
+        let mut pieces: Vec<(Option<&str>, Piece)> = Vec::new();
         for work in &busy.works {
             let link = work.link.as_deref();
             let mut before = pieces.iter_mut();
-            let same = before.find(|(at, ..)| link.is_some() && *at == link);
-            if let Some((_, many, _)) = same {
-                *many += 1;
+            let same = before.find(|(at, _)| link.is_some() && *at == link);
+            if let Some((_, piece)) = same {
+                piece.at_once += 1;
                 continue;
             }
             let title = work.on.as_ref().map(|on| on.words().to_owned());
             let title = title.unwrap_or_else(|| format!("Conversation {}", work.conversation));
-            let (icon, does) = self.does(work.conversation);
-            let leads = work_link(&self.read.chain, busy.agent, work.conversation);
             let piece = Piece {
                 conversation: work.conversation,
                 title,
-                icon,
-                does,
-                link: leads,
+                at_once: 1,
+                again: self.asks_again(work.conversation),
+                link: work_link(&self.read.chain, busy.agent, work.conversation),
             };
-            pieces.push((link, 1, piece));
+            pieces.push((link, piece));
         }
-        let pieces = pieces.into_iter();
-        pieces
-            .map(|(_, many, piece)| match many {
-                1 => piece,
-                many => Piece {
-                    does: format!("{}, {many} at once", piece.does),
-                    ..piece
-                },
-            })
-            .collect()
+        pieces.into_iter().map(|(_, piece)| piece).collect()
     }
 
     fn thing(&self, conversation: u64) -> Option<String> {
-        let busy = self.at_work.busy().unwrap_or_default();
+        let at_work = self.at_work.get();
+        let busy = at_work.busy().unwrap_or_default();
         let mut works = busy.iter().flat_map(|busy| &busy.works);
         let work = works.find(|work| work.conversation == conversation)?;
         match work.on.as_ref()? {
@@ -327,8 +351,12 @@ impl Front {
         }
     }
 
-    pub(crate) fn groups(&self) -> Vec<Group> {
-        let busy = self.at_work.busy().unwrap_or_default();
+    /// Who works on what, asked by what draws it.
+    pub(crate) fn busy(&self) -> Vec<Busy> {
+        (self.at_work).tells(|work| work.busy().unwrap_or_default().to_vec())
+    }
+
+    pub(crate) fn groups(&self, busy: &[Busy]) -> Vec<Group> {
         let mut groups: Vec<Group> = (busy.iter())
             .map(|busy| {
                 let pieces = self.pieces(busy);
@@ -344,12 +372,11 @@ impl Front {
             works.any(|work| work.conversation == line.conversation)
         };
         for line in self.read.again.iter().filter(|line| !is_busy(line)) {
-            let (icon, does) = self.does(line.conversation);
             let piece = Piece {
                 conversation: line.conversation,
                 title: line.title.clone(),
-                icon,
-                does,
+                at_once: 1,
+                again: true,
                 link: work_link(&self.read.chain, line.agent, line.conversation),
             };
             match groups.iter_mut().find(|group| group.agent == line.agent) {

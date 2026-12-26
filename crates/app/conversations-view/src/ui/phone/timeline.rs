@@ -253,7 +253,7 @@ fn rows(
                         crate::ui::answering::row(seen, draft, look, frame, face, held)
                     }
                     None if activity_at == Some(after - usize::from(bare)) => {
-                        crate::working::draw_end(chat, pane, &theme, &ladder, cx, |row| {
+                        crate::working::draw_end(pane, &theme, &ladder, cx, |row| {
                             row.px(design::space::BLOCK)
                         })
                     }

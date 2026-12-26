@@ -203,6 +203,9 @@ fn tokens_beside(edit: wire::Edit, tokens: &[wire::TextToken]) -> Vec<wire::Text
 pub const VIEWPORT: (f32, f32) = (766., 501.);
 
 impl TestAppContext {
+    /// What `drawn_until_parked` calls the view's own drawing, which no memo is.
+    pub const THE_VIEW: &'static str = "the view itself";
+
     pub fn new() -> Self {
         Self::default()
     }
@@ -320,6 +323,25 @@ impl TestAppContext {
     pub fn memos_lowered(&mut self) -> Vec<String> {
         let scopes = self.app_mut().inner.scopes.borrow();
         scopes.anew.iter().map(|(id, _)| id.to_string()).collect()
+    }
+    // Runs until nothing is on its way, and says every memo that was lowered anew meanwhile, by id,
+    // and `THE_VIEW` where the view itself was: what one piece of news draws, whichever of its
+    // answers' ticks drew it. From here on a kept memo is held to nothing, as `memo_checks` off
+    // leaves it.
+    pub fn drawn_until_parked(&mut self) -> std::collections::BTreeSet<String> {
+        self.memo_checks(false);
+        let mut drawn = std::collections::BTreeSet::new();
+        loop {
+            let tick = self.tick(Vec::new());
+            if tick.rendered {
+                drawn.extend(self.memos_lowered());
+                let whole = self.app_mut().inner.scopes.borrow().whole;
+                drawn.extend(whole.then(|| Self::THE_VIEW.to_owned()));
+            }
+            if !tick.busy && tick.requests == 0 {
+                return drawn;
+            }
+        }
     }
     // The same, each with why it was not kept: what a test that counts them says when it fails.
     pub fn memos_lowered_for(&mut self) -> Vec<String> {

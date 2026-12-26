@@ -22,17 +22,7 @@ const CHIIKAWA: u64 = 39;
 #[derive(Default, Serialize, Deserialize)]
 struct Reader {
     #[serde(skip)]
-    at_work: AtWork,
-}
-
-impl SaysWork for Reader {
-    fn work(&self) -> &AtWork {
-        &self.at_work
-    }
-
-    fn work_mut(&mut self) -> &mut AtWork {
-        &mut self.at_work
-    }
+    at_work: Option<Entity<AtWork>>,
 }
 
 impl View for Reader {
@@ -41,13 +31,17 @@ impl View for Reader {
         &[Capability::Program, Capability::Blob, Capability::Store];
 
     fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
-        follow_work(self, CHAIN, cx);
+        let at_work = cx.new(|_| AtWork::default());
+        at_work.update(cx, |work, cx| work.follow(CHAIN, cx));
+        self.at_work = Some(at_work);
     }
 }
 
 impl Render for Reader {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        let busy = self.at_work.busy().into_iter().flatten();
+        let at_work = self.at_work.as_ref().expect("held since the view attached");
+        let at_work = at_work.get();
+        let busy = at_work.busy().into_iter().flatten();
         let lines = busy.flat_map(|busy| {
             busy.works.iter().map(|work| {
                 let on = match &work.on {
@@ -59,14 +53,14 @@ impl Render for Reader {
                     }
                     None => "untitled".to_owned(),
                 };
-                let doing = self.at_work.doing(work.conversation).act();
+                let doing = at_work.doing(work.conversation).act();
                 let link = work.link.as_deref().unwrap_or_default();
                 let path = link.rsplit_once("ducktape-industries/");
                 let path = path.map_or(link, |(_, path)| path);
                 div().child(format!("{}: {on} | {doing} | {path}", busy.agent))
             })
         });
-        let nobody = (self.at_work.is_read() & self.at_work.busy().is_none()).then_some("unsaid");
+        let nobody = (at_work.is_read() & at_work.busy().is_none()).then_some("unsaid");
         div().children(lines).children(nobody)
     }
 }
@@ -321,7 +315,8 @@ fn work_that_joins_stands_last_whatever_its_number_and_nothing_changes_places() 
     ];
     cx.host().stand::<Contract>().moved();
     cx.run_until_parked();
-    let order = cx.update(&reader, |reader, _, _| reader.at_work.order());
+    let at_work = reader.read(|reader| reader.at_work.clone().expect("attached"));
+    let order = at_work.read(|work| work.order());
     assert_eq!(order, [(TECH, vec![5, 9, 3]), (GRACE, vec![1])]);
 }
 

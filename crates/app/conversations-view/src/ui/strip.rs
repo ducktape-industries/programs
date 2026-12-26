@@ -4,10 +4,10 @@
 use view::design::{Ladder, space};
 use view::prelude::*;
 use view::{Div, Rems, Stateful, relative};
-use working_view::Shown;
 
 use super::full;
 use crate::linked::Unfinished;
+use crate::working::AtWork;
 use crate::{Conversation, Pane, words};
 
 const LINE: Rems = design::rem(28.);
@@ -45,22 +45,44 @@ pub(super) fn strip(
     theme: &Theme,
     ladder: &Ladder,
 ) -> Option<AnyElement> {
-    if !stands(chat) {
+    let has_unfinished = |root| chat.has_unfinished(root);
+    let says_something = stands(chat)
+        && (crate::working::is_under_way_in(chat, pane) || pane.root().is_some_and(has_unfinished));
+    if !says_something {
         return None;
     }
-    let items = items(chat, pane, cx);
-    let more = crate::working::more(chat);
-    let look = (theme, ladder);
+    let (theme, ladder) = (*theme, *ladder);
+    let strip = cx.part(id(pane), move |chat, _, cx| {
+        drawn(chat, pane, cx, (&theme, &ladder))
+    });
+    Some(strip.into_any_element())
+}
+
+fn id(pane: Pane) -> String {
+    format!("chat-under-way-{pane:?}")
+}
+
+fn drawn(
+    chat: &Conversation,
+    pane: Pane,
+    cx: &mut Context<Conversation>,
+    look: (&Theme, &Ladder),
+) -> Stateful<Div> {
+    let (answers, more) = crate::working::under_way(chat, pane);
+    let linked = pane.root().map(|root| chat.unfinished(root));
+    let linked = linked.into_iter().flatten().enumerate();
+    let items: Vec<Item> = (answers.into_iter().map(answer))
+        .chain(linked.map(|(at, work)| work_item(chat, pane, at, work)))
+        .collect();
     let unfolded_in = chat.room.as_ref().and_then(|room| room.under_way);
     let (line, rows) = match (items.len(), more) {
-        (0, false) => return None,
-        (0, true) => (
+        (0, _) => (
             Some(the_rest(chat, pane, cx, look).into_any_element()),
             None,
         ),
         (1, false) => (folded(chat, items, pane, None, cx, look), None),
         _ if unfolded_in == Some(pane) => {
-            let (head, rows) = unfolded(chat, items, pane, cx, look);
+            let (head, rows) = unfolded(chat, (items, more), pane, cx, look);
             (Some(head), Some(rows))
         }
         (said, more) => {
@@ -68,8 +90,8 @@ pub(super) fn strip(
             (folded(chat, items, pane, Some(others), cx, look), None)
         }
     };
-    let strip = div()
-        .id(format!("chat-under-way-{pane:?}"))
+    div()
+        .id(id(pane))
         .w_full()
         .flex_none()
         .role(Role::Group)
@@ -78,32 +100,22 @@ pub(super) fn strip(
         .child(design::unfolded(
             format!("chat-under-way-{pane:?}-room"),
             rows,
-        ));
-    Some(strip.into_any_element())
+        ))
 }
 
-fn items(chat: &Conversation, pane: Pane, cx: &mut Context<Conversation>) -> Vec<Item> {
-    let answers = crate::working::under_way(chat, pane, cx);
-    let linked = pane.root().map(|root| chat.unfinished(root));
-    let linked = linked.into_iter().flatten().enumerate();
-    (answers.into_iter().map(answer))
-        .chain(linked.map(|(at, work)| work_item(chat, pane, at, work)))
-        .collect()
-}
-
-fn answer(shown: Shown) -> Item {
-    let doing = shown.doing.act();
+fn answer((name, one): (String, AtWork)) -> Item {
+    let doing = one.doing.act();
     Item {
-        id: format!("chat-working-{}", shown.key),
-        who: shown.name.clone(),
+        id: format!("chat-working-{}", working_view::mark_key(&one.mark)),
+        who: name.clone(),
         what: doing.clone(),
-        title: shown.name,
+        title: name,
         caption: doing,
         since: None,
-        moves: shown.doing.under_way(),
+        moves: one.doing.under_way(),
         opens: Opens::Agent {
-            agent: shown.agent,
-            conversation: shown.conversation,
+            agent: one.mark.agent,
+            conversation: one.mark.conversation,
         },
     }
 }
@@ -236,7 +248,7 @@ fn folded(
 
 fn unfolded(
     chat: &Conversation,
-    items: Vec<Item>,
+    (items, more): (Vec<Item>, bool),
     pane: Pane,
     cx: &mut Context<Conversation>,
     (theme, ladder): (&Theme, &Ladder),
@@ -256,7 +268,7 @@ fn unfolded(
             row(item, link, edge, cx, theme, ladder)
         })
         .collect();
-    let more = (crate::working::more(chat)).then(|| the_rest(chat, pane, cx, (theme, ladder)));
+    let more = more.then(|| the_rest(chat, pane, cx, (theme, ladder)));
     let rows = div()
         .id(format!("chat-under-way-{pane:?}-rows"))
         .flex()

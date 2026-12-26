@@ -53,13 +53,16 @@ impl Conversation {
         let Some(reader) = reader else {
             return;
         };
-        let shown = self.linked.asked();
+        let linked = self.linked().clone();
+        let linked = linked.get();
+        let shown = linked.asked();
         (self.offers.known).retain(|link, _| shown.binary_search(link).is_ok());
         if self.offers.reading.is_some() {
             return;
         }
-        let shown = self.linked.asked().iter();
-        let unread = shown.filter(|link| !self.offers.known.contains_key(*link));
+        let unread = shown
+            .iter()
+            .filter(|link| !self.offers.known.contains_key(*link));
         let waiting: Vec<String> = unread
             .filter(|link| self.waits_on(link, reader))
             .cloned()

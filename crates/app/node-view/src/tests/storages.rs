@@ -879,11 +879,11 @@ fn a_block_draws_the_storages_again_only_where_it_moved_an_amount() {
     let (mut cx, world) = shown(listing(1, 4, 4));
     let heads = cx.host().stream::<ChainHeads>();
     heads.send(head());
-    let rested = drawn_until_parked(&mut cx);
+    let rested = cx.drawn_until_parked();
     assert!(!rested.contains("nodes-storages"), "{rested:?}");
     world.borrow_mut().stowage.gone = amount(5);
     heads.send(head());
-    let moved = drawn_until_parked(&mut cx);
+    let moved = cx.drawn_until_parked();
     assert!(moved.contains("nodes-storages"), "{moved:?}");
 }
 

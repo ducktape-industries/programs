@@ -8,10 +8,10 @@ pub(super) fn debug(cx: &mut TestAppContext, on: bool) {
 }
 
 fn controls_of_the_newest(cx: &mut TestAppContext, view: &Entity<Conversation>) -> Vec<Control> {
-    cx.update(view, |chat, _, cx| {
+    cx.update(view, |chat, _, _| {
         let messages = chat.messages(Pane::Timeline);
         let newest = messages.last().expect("a message is held");
-        crate::ui::message::controls(chat, newest, Pane::Timeline, cx)
+        crate::ui::message::controls(chat, newest, Pane::Timeline)
     })
 }
 

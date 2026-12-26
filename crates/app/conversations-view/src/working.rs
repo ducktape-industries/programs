@@ -1,18 +1,38 @@
 //! Where agents are working in the open conversation: harness's Marks, one standing question for
 //! the whole conversation, each mark beside the message it answers or at the end of its pane,
-//! saying what its turn is doing, and felt as it writes by a reader who asked to feel it.
-use crate::{Conversation, Pane};
+//! saying what its turn is doing, and felt as it writes by a reader who asked to feel it. A step an
+//! agent takes draws the marks that say it, and nothing around them.
+use crate::message::ChatMessage;
+use crate::{Control, Conversation, Pane};
 use harness_contract::{ActivityState, Mark, PageRequest, PageResponse, PartialDelta};
 use std::collections::{BTreeMap, BTreeSet};
 use view::design::Ladder;
 use view::prelude::*;
-use working_view::{Doing, Shown, Spot};
+use working_view::{Doing, Shown, Spot, Turns};
 
 /// The first marks of the conversation, and whether more follow them.
 #[derive(Clone, Debug, PartialEq)]
-pub(crate) struct Work {
+struct Work {
     marks: Vec<Mark>,
     more: bool,
+}
+
+/// Who is at work in the open conversation: its first marks, as many as the reader asked to see, and
+/// what each one's turn does. It moves at every step an agent takes, so a part that draws some of it
+/// asks for just that (`Entity::tells`) and is drawn again when that alone moved.
+#[derive(Default)]
+pub(crate) struct Working {
+    room: String,
+    limit: u64,
+    marks: Reread<Work>,
+    turns: Turns,
+}
+
+/// One mark, and what its turn is doing.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct AtWork {
+    pub(crate) mark: Mark,
+    pub(crate) doing: Doing,
 }
 
 /// The answers being written here, each followed only while its reader feels it grow.
@@ -36,7 +56,100 @@ impl From<PageResponse<Mark>> for Work {
     }
 }
 
+impl Working {
+    fn follow(&mut self, room: &str, rows: u64, cx: &mut Context<Self>) {
+        if self.room != room {
+            *self = Working {
+                room: room.to_owned(),
+                limit: rows,
+                ..Working::default()
+            };
+            cx.notify();
+        }
+        self.ask(cx);
+    }
+
+    fn ask(&mut self, cx: &mut Context<Self>) {
+        let asked = harness_contract::ask::Marks {
+            at: crate::place::address(&self.room),
+            page: PageRequest::first(self.limit),
+        };
+        cx.stand(
+            self,
+            |work| &mut work.marks,
+            asked,
+            Work::from,
+            Self::follow_turns,
+        );
+    }
+
+    fn follow_turns(&mut self, cx: &mut Context<Self>) {
+        let working: Vec<u64> = (self.marks().iter())
+            .map(|mark| mark.conversation)
+            .collect();
+        let of: fn(&mut Self) -> &mut Turns = |work| &mut work.turns;
+        working_view::follow(self, of, Self::doings, working, cx);
+    }
+
+    fn rest(&mut self, cx: &mut Context<Self>) {
+        if !self.room.is_empty() {
+            *self = Working::default();
+            cx.notify();
+        }
+    }
+
+    pub(crate) fn marks(&self) -> &[Mark] {
+        self.marks.ready().map_or(&[], |work| &work.marks)
+    }
+
+    fn more(&self) -> bool {
+        self.marks.ready().is_some_and(|work| work.more)
+    }
+
+    fn doing(&self, mark: &Mark) -> Doing {
+        Doing::of(&mark.state, self.turns.of(mark.conversation))
+    }
+
+    fn doings(&self) -> Vec<Doing> {
+        self.marks().iter().map(|mark| self.doing(mark)).collect()
+    }
+
+    fn those(&self, which: impl Fn(&Mark) -> bool) -> Vec<AtWork> {
+        let those = self.marks().iter().filter(|mark| which(mark));
+        let at_work = those.map(|mark| AtWork {
+            mark: mark.clone(),
+            doing: self.doing(mark),
+        });
+        at_work.collect()
+    }
+
+    pub(crate) fn at_work(&self, agent: u64) -> Option<bool> {
+        let work = self.marks.ready()?;
+        let own = work.marks.iter().filter(|mark| mark.agent == agent);
+        let under_way: Vec<bool> = own.map(is_under_way).collect();
+        match under_way.is_empty() {
+            true => (!work.more).then_some(false),
+            false => under_way.contains(&true).then_some(true),
+        }
+    }
+}
+
+fn is_under_way(mark: &Mark) -> bool {
+    Doing::of(&mark.state, None).under_way()
+}
+
 impl Conversation {
+    pub(crate) fn hold_working(&mut self, cx: &mut Context<Self>) {
+        let working = cx.new(|_| Working::default());
+        cx.observe(&working, |chat, _, cx| chat.work_moved(cx))
+            .detach();
+        self.working = Some(working);
+    }
+
+    pub(crate) fn work(&self) -> &Entity<Working> {
+        self.working.as_ref().expect("held since the view attached")
+    }
+
     fn working_rows(&self, cx: &App) -> u64 {
         let line = self.layout.pixels(
             design::POINTER
@@ -47,44 +160,32 @@ impl Conversation {
         cx.measure(move |size| (f32::from(size.height) / line).ceil().max(1.) as u64)
     }
 
-    fn working_ask(&mut self, cx: &App) -> Option<harness_contract::ask::Marks> {
-        let held = self.room.as_ref()?.working_limit;
-        let limit = held.unwrap_or_else(|| self.working_rows(cx));
-        let room = self.room.as_mut()?;
-        room.working_limit = Some(limit);
-        Some(harness_contract::ask::Marks {
-            at: crate::place::address(&room.id),
-            page: PageRequest::first(limit),
-        })
-    }
-
     pub(crate) fn follow_working(&mut self, cx: &mut Context<Self>) {
-        let Some(question) = self.working_ask(cx) else {
+        let rows = self.working_rows(cx);
+        let work = self.work().clone();
+        match &self.room {
+            Some(room) => work.update(cx, |work, cx| work.follow(&room.id, rows, cx)),
+            None => work.update(cx, Working::rest),
+        }
+    }
+
+    // The parts that draw a mark ask for it themselves, so the conversation is drawn again only
+    // where the row its marks end a pane with comes or goes.
+    fn work_moved(&mut self, cx: &mut Context<Self>) {
+        if self.room.is_none() {
             return;
-        };
-        cx.stand(
-            self,
-            |chat| &mut crate::room::room_of(chat).working,
-            question,
-            Work::from,
-            Self::follow_marks,
-        );
-    }
-
-    fn follow_marks(&mut self, cx: &mut Context<Self>) {
-        self.follow_turns(cx);
+        }
         self.follow_forming(cx);
-    }
-
-    fn follow_turns(&mut self, cx: &mut Context<Self>) {
-        let working: Vec<u64> = (works(self).iter()).map(|work| work.conversation).collect();
-        working_view::follow(
-            self,
-            |chat| &mut crate::room::room_of(chat).turns,
-            doings,
-            working,
-            cx,
-        );
+        self.follow_writing(cx);
+        self.settle_story(cx);
+        let is_laid = |pane: Pane| {
+            let listing = self.listing(pane);
+            listing.is_none_or(|listing| listing.activity == ends_the_rows(self, pane))
+        };
+        let are_laid = self.panes().into_iter().all(is_laid);
+        if !are_laid {
+            cx.notify();
+        }
     }
 
     pub(crate) fn follow_murmurs(&mut self, cx: &mut Context<Self>) {
@@ -97,7 +198,7 @@ impl Conversation {
 
     pub(crate) fn follow_writing(&mut self, cx: &mut Context<Self>) {
         let writing: BTreeSet<u64> = match self.murmurs.is_felt && self.reads.visible {
-            true => (works(self).iter())
+            true => (self.work().get().marks().iter())
                 .filter(|work| work.state == ActivityState::Answering)
                 .map(|work| work.conversation)
                 .collect(),
@@ -156,49 +257,92 @@ impl Conversation {
     }
 }
 
-pub(crate) fn works(chat: &Conversation) -> &[Mark] {
-    let page = chat.room.as_ref().and_then(|room| room.working.ready());
-    page.map_or(&[], |work| &work.marks)
+fn more(chat: &Conversation) -> bool {
+    chat.work().tells(Working::more)
 }
 
-pub(crate) fn at_work(chat: &Conversation, agent: u64) -> Option<bool> {
-    let work = chat.room.as_ref()?.working.ready()?;
-    let own = work.marks.iter().filter(|mark| mark.agent == agent);
-    let under_way: Vec<bool> = own
-        .map(|mark| Doing::of(&mark.state, None).under_way())
-        .collect();
-    match under_way.is_empty() {
-        true => (!work.more).then_some(false),
-        false => under_way.contains(&true).then_some(true),
+fn shown(chat: &Conversation, at_work: &AtWork, cx: &App) -> Shown {
+    let AtWork { mark, doing } = at_work;
+    Shown::saying(mark, doing.clone(), name(chat, mark), &chat.work_said, cx)
+}
+
+fn name(chat: &Conversation, mark: &Mark) -> String {
+    let agent = chat_contract::Principal::Account(mark.agent);
+    crate::ui::answering::name(chat, &agent)
+}
+
+fn stands_beside(mark: &Mark, seq: u64) -> bool {
+    working_view::spot(mark, None, |root| root == seq) == Some(Spot::Beside(seq))
+}
+
+/// The agent and the conversation of each mark under a message's words.
+pub(crate) fn who_is_beside(
+    chat: &Conversation,
+    pane: Pane,
+    message: &ChatMessage,
+) -> Vec<(u64, u64)> {
+    let takes_marks = pane == Pane::Timeline && !message.deleted;
+    if !takes_marks {
+        return Vec::new();
     }
+    let seq = message.seq;
+    chat.work().tells(move |work| {
+        let beside = work.marks().iter().filter(|mark| stands_beside(mark, seq));
+        beside.map(|mark| (mark.agent, mark.conversation)).collect()
+    })
 }
 
-fn doings(chat: &Conversation) -> Vec<Doing> {
-    let turn = |work: &Mark| (chat.room.as_ref())?.turns.of(work.conversation);
-    (works(chat).iter())
-        .map(|work| Doing::of(&work.state, turn(work)))
-        .collect()
+/// One mark as a message's row draws it: the message it is under and the control the arrows are on.
+pub(crate) struct Under<'a> {
+    pub(crate) id: String,
+    pub(crate) shown: &'a Shown,
+    pub(crate) pane: Pane,
+    pub(crate) seq: u64,
+    pub(crate) on: Option<&'a Control>,
 }
 
-pub(crate) fn more(chat: &Conversation) -> bool {
-    let page = chat.room.as_ref().and_then(|room| room.working.ready());
-    page.is_some_and(|work| work.more)
+/// The marks under a message's words, drawn again without them at each step of theirs.
+pub(crate) fn marks(
+    chat: &Conversation,
+    (pane, message): (Pane, &ChatMessage),
+    on: Option<Control>,
+    cx: &mut Context<Conversation>,
+    (theme, ladder): (&Theme, &Ladder),
+    draws: fn(
+        &Conversation,
+        Under<'_>,
+        &mut Context<Conversation>,
+        (&Theme, &Ladder),
+    ) -> AnyElement,
+) -> Option<Memo> {
+    if who_is_beside(chat, pane, message).is_empty() {
+        return None;
+    }
+    let (seq, theme, ladder) = (message.seq, *theme, *ladder);
+    let id = format!("chat-message-{}", message.id);
+    let (names, chain) = (chat.names().clone(), chat.session.chain_id.clone());
+    let deps = (id.clone(), pane, on.clone(), names, chain, ladder);
+    Some(cx.memo(format!("{id}-marks"), deps, move |chat, _, cx| {
+        let chat: &Conversation = chat;
+        let beside = move |work: &Working| work.those(|mark| stands_beside(mark, seq));
+        let faces: Vec<_> = (chat.work().tells(beside).iter())
+            .map(|at_work| {
+                let shown = shown(chat, at_work, cx);
+                let under = Under {
+                    id: format!("{id}-mark-{}", shown.key),
+                    shown: &shown,
+                    pane,
+                    seq,
+                    on: on.as_ref(),
+                };
+                draws(chat, under, cx, (&theme, &ladder))
+            })
+            .collect();
+        working_view::under(format!("{id}-marks"), faces)
+    }))
 }
 
-fn shown(chat: &Conversation, work: &Mark, cx: &App) -> Shown {
-    let name = crate::ui::answering::name(chat, &chat_contract::Principal::Account(work.agent));
-    let none = working_view::Turns::default();
-    let turns = chat.room.as_ref().map_or(&none, |room| &room.turns);
-    Shown::of(work, turns, name, cx)
-}
-
-pub(crate) fn beside(chat: &Conversation, pane: Pane, seq: u64, cx: &App) -> Vec<Shown> {
-    (standing_at(chat, pane, Spot::Beside(seq)))
-        .map(|work| shown(chat, work, cx))
-        .collect()
-}
-
-fn drawn(chat: &Conversation, pane: Pane) -> impl Fn(u64) -> bool {
+fn drawn(chat: &Conversation, pane: Pane) -> impl Fn(u64) -> bool + use<> {
     let messages = chat.messages(pane);
     move |seq| (messages.iter()).any(|message| message.seq == seq && !message.deleted)
 }
@@ -210,28 +354,34 @@ pub(crate) fn answering_the_reader(chat: &Conversation, pane: Pane) -> BTreeMap<
         let mut messages = messages.iter();
         messages.any(|message| message.seq == seq && Some(&message.from) == me.as_ref())
     };
-    let drawn = drawn(chat, pane);
-    let answers_the_reader = |work: &&Mark| match working_view::spot(work, pane.root(), &drawn) {
-        Some(Spot::Beside(seq)) => is_mine(seq),
-        Some(Spot::End) => true,
-        None => false,
+    let (root, drawn) = (pane.root(), drawn(chat, pane));
+    let under_way = chat.work().tells(move |work| {
+        let under_way = work.marks().iter().filter(|mark| is_under_way(mark));
+        let spotted = under_way.filter_map(|mark| {
+            let spot = working_view::spot(mark, root, &drawn)?;
+            Some((working_view::mark_key(mark), mark.agent, spot))
+        });
+        spotted.collect::<Vec<_>>()
+    });
+    let answers_the_reader = |spot: Spot| match spot {
+        Spot::Beside(seq) => is_mine(seq),
+        Spot::End => true,
     };
-    (works(chat).iter())
-        .filter(|work| Doing::of(&work.state, None).under_way())
-        .filter(answers_the_reader)
-        .map(|work| {
-            let agent = chat_contract::Principal::Account(work.agent);
-            let name = crate::ui::answering::name(chat, &agent);
-            (working_view::mark_key(work), name)
+    (under_way.into_iter())
+        .filter(|(_, _, spot)| answers_the_reader(*spot))
+        .map(|(mark, agent, _)| {
+            let agent = chat_contract::Principal::Account(agent);
+            (mark, crate::ui::answering::name(chat, &agent))
         })
         .collect()
 }
 
-fn standing_at(chat: &Conversation, pane: Pane, at: Spot) -> impl Iterator<Item = &Mark> {
-    let drawn = drawn(chat, pane);
-    (works(chat).iter())
-        .filter(move |work| working_view::spot(work, pane.root(), &drawn) == Some(at))
-        .filter(move |work| !chat.told_by_its_answer(pane, work))
+fn at_the_end(chat: &Conversation, pane: Pane) -> Vec<AtWork> {
+    let (root, drawn) = (pane.root(), drawn(chat, pane));
+    let ends = move |mark: &Mark| working_view::spot(mark, root, &drawn) == Some(Spot::End);
+    let mut at_work = chat.work().tells(move |work| work.those(&ends));
+    at_work.retain(|one| !chat.told_by_its_answer(pane, &one.mark));
+    at_work
 }
 
 pub(crate) fn is_told_above(chat: &Conversation, pane: Pane) -> bool {
@@ -240,26 +390,44 @@ pub(crate) fn is_told_above(chat: &Conversation, pane: Pane) -> bool {
 
 /// Whether the agent stands at the pane's end as a face of its own, told as a story.
 pub(crate) fn stands_at_the_end(chat: &Conversation, pane: Pane, agent: u64) -> bool {
-    let mut at_the_end = standing_at(chat, pane, Spot::End);
-    let has_a_face = at_the_end.any(|work| work.agent == agent && chat.now(pane, work).is_some());
-    has_a_face && !is_told_above(chat, pane)
+    let tells_stories = chat.tells && !is_told_above(chat, pane);
+    if !tells_stories {
+        return false;
+    }
+    let mut at_the_end = at_the_end(chat, pane).into_iter();
+    at_the_end.any(|one| one.mark.agent == agent && chat.now(pane, &one.mark).is_some())
 }
 
 pub(crate) fn ends(chat: &Conversation, pane: Pane) -> bool {
-    let stand = more(chat) || standing_at(chat, pane, Spot::End).next().is_some();
+    let stand = more(chat) || !at_the_end(chat, pane).is_empty();
     stand && !is_told_above(chat, pane)
 }
 
-pub(crate) fn under_way(chat: &Conversation, pane: Pane, cx: &App) -> Vec<Shown> {
-    let in_the_pane = |work: &&Mark| working_view::spot(work, pane.root(), |_| true).is_some();
+/// Whether a row of marks ends the pane's list: over the field they are said there instead.
+pub(crate) fn ends_the_rows(chat: &Conversation, pane: Pane) -> bool {
+    !crate::ui::strip::stands(chat) && ends(chat, pane)
+}
+
+/// Whether anything is under way in the pane, or may be past what was read.
+pub(crate) fn is_under_way_in(chat: &Conversation, pane: Pane) -> bool {
+    let root = pane.root();
+    let is_here = move |mark: &Mark| working_view::spot(mark, root, |_| true).is_some();
+    let any = move |work: &Working| work.more() || work.marks().iter().any(&is_here);
+    chat.work().tells(any)
+}
+
+/// What is under way in the pane, each with who does it, and whether there is more.
+pub(crate) fn under_way(chat: &Conversation, pane: Pane) -> (Vec<(String, AtWork)>, bool) {
+    let root = pane.root();
+    let is_here = move |mark: &Mark| working_view::spot(mark, root, |_| true).is_some();
     let stands_still =
-        |shown: &Shown| matches!(shown.doing, Doing::Waiting | Doing::Held | Doing::Stopped);
-    let mut under_way: Vec<Shown> = (works(chat).iter())
-        .filter(in_the_pane)
-        .map(|work| shown(chat, work, cx))
-        .collect();
+        |one: &AtWork| matches!(one.doing, Doing::Waiting | Doing::Held | Doing::Stopped);
+    let mut under_way = chat.work().tells(move |work| work.those(is_here));
     under_way.sort_by_key(stands_still);
-    under_way
+    let named = under_way
+        .into_iter()
+        .map(|one| (name(chat, &one.mark), one));
+    (named.collect(), more(chat))
 }
 
 pub(crate) fn pressable(
@@ -283,19 +451,35 @@ pub(crate) fn pressable(
         .consumes_click()
 }
 
+/// What stands at a pane's end: the marks that are beside no message in it.
 pub(crate) fn draw_end(
-    chat: &Conversation,
     pane: Pane,
     theme: &Theme,
     ladder: &Ladder,
     cx: &mut Context<Conversation>,
-    frame: impl Fn(view::Stateful<view::Div>) -> view::Stateful<view::Div>,
+    frame: impl Fn(view::Stateful<view::Div>) -> view::Stateful<view::Div> + 'static,
 ) -> AnyElement {
+    let (theme, ladder) = (*theme, *ladder);
+    let id = format!("chat-working-end-{pane:?}");
+    let end = cx.part(id.clone(), move |chat, _, cx| {
+        let end = div().id(id.clone());
+        frame(end_of(chat, pane, end, cx, (&theme, &ladder)))
+    });
+    end.into_any_element()
+}
+
+fn end_of(
+    chat: &Conversation,
+    pane: Pane,
+    end: view::Stateful<view::Div>,
+    cx: &mut Context<Conversation>,
+    (theme, ladder): (&Theme, &Ladder),
+) -> view::Stateful<view::Div> {
     let (mut stories, mut marks) = (Vec::new(), Vec::new());
-    for work in standing_at(chat, pane, Spot::End) {
-        let shown = shown(chat, work, cx);
+    for one in at_the_end(chat, pane) {
+        let shown = shown(chat, &one, cx);
         let look = (theme, ladder);
-        match crate::ui::story::at_work(chat, pane, (work, &shown), cx, look) {
+        match crate::ui::story::at_work(chat, pane, (&one.mark, &shown), cx, look) {
             Some(story) => stories.push(story),
             None => marks.push(shown),
         }
@@ -307,28 +491,23 @@ pub(crate) fn draw_end(
             pressable(chat, id, shown, cx, theme, ladder)
         })
         .collect();
-    frame(
-        div()
-            .id(format!("chat-working-end-{pane:?}"))
-            .w_full()
-            .flex()
-            .flex_col()
-            .items_end()
-            .gap(design::space::XXS)
-            .when(!marks.is_empty(), |end| end.py(design::space::SM)),
-    )
-    .children(stories)
-    .child(
-        div()
-            .w_full()
-            .flex()
-            .flex_wrap()
-            .justify_end()
-            .gap(design::space::XS)
-            .children(faces),
-    )
-    .children(more.then(|| show_more(pane, cx, theme, ladder)))
-    .into_any_element()
+    end.w_full()
+        .flex()
+        .flex_col()
+        .items_end()
+        .gap(design::space::XXS)
+        .when(!marks.is_empty(), |end| end.py(design::space::SM))
+        .children(stories)
+        .child(
+            div()
+                .w_full()
+                .flex()
+                .flex_wrap()
+                .justify_end()
+                .gap(design::space::XS)
+                .children(faces),
+        )
+        .children(more.then(|| show_more(pane, cx, theme, ladder)))
 }
 
 pub(crate) fn show_more(
@@ -338,11 +517,11 @@ pub(crate) fn show_more(
     ladder: &Ladder,
 ) -> impl IntoElement + use<> {
     let expand = cx.listener(move |chat, _: &ClickEvent, _, cx| {
-        let rows_per_page = chat.working_rows(cx);
-        let Some(room) = &mut chat.room else { return };
-        let limit = room.working_limit.unwrap_or(rows_per_page);
-        room.working_limit = Some(limit.saturating_add(rows_per_page));
-        cx.notify();
+        let rows = chat.working_rows(cx);
+        chat.work().clone().update(cx, |work, cx| {
+            work.limit = work.limit.saturating_add(rows);
+            work.ask(cx);
+        });
     });
     let id = format!("working-more-{pane:?}");
     crate::ui::button(id, "Show more", ladder, theme, expand)

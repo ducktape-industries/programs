@@ -1,5 +1,7 @@
 //! How linked work stands against the fake host: on a link's card, and at a thread's foot over its
 //! reply field, read from the programs' own answers and harness's, on a wide pane and a phone.
+use std::collections::BTreeSet;
+
 use super::*;
 use ::store::standings::{LinkStandings, On, Stage, Standing, Standings, Tone};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
@@ -621,12 +623,16 @@ fn stands_whole(cx: &TestAppContext, index: u64) -> Option<bool> {
     Some(whole)
 }
 
-pub(super) fn tasks_wrote(cx: &mut TestAppContext) {
+fn tasks_write(cx: &TestAppContext) {
     let change = Change {
         height: 9,
         keys: Vec::new(),
     };
     cx.host().stream::<Changes<Tasks>>().send(Some(change));
+}
+
+pub(super) fn tasks_wrote(cx: &mut TestAppContext) {
+    tasks_write(cx);
     cx.run_until_parked();
 }
 
@@ -685,6 +691,26 @@ fn an_answer_moves_no_card_and_a_later_one_comes_folded() {
     cx.simulate_click(&format!("{}-unfold", card(1)));
     cx.run_until_parked();
     assert_eq!(stands_whole(&cx, 1), Some(true), "one press opens it whole");
+}
+
+#[test]
+fn how_a_linked_thing_stands_draws_the_card_and_the_foot_that_say_it() {
+    let works = Works::default();
+    let under_way = |minutes| standing(Stage::UnderWay, minutes);
+    works
+        .standings
+        .replace(vec![(7, under_way(5)), (8, under_way(5))]);
+    let (mut cx, _view, _talk) = a_thread_linking(&[7, 8], &works);
+    cx.drawn_until_parked();
+    works
+        .standings
+        .replace(vec![(7, standing(done(), 0)), (8, under_way(5))]);
+    tasks_write(&cx);
+    let drawn = cx.drawn_until_parked();
+    assert!(cx.has_text("Done"), "{:?}", cx.texts());
+    let its_age = "ago".to_owned();
+    let its_own = BTreeSet::from([format!("{}-link", card(0)), FOOT.to_owned(), its_age]);
+    assert_eq!(drawn, its_own, "{:?}", cx.memos_lowered_for());
 }
 
 #[test]
@@ -792,7 +818,7 @@ fn a_link_reads_as_where_it_leads_until_its_program_names_it_and_its_card_as_not
     });
     cx.update(&view, |chat, _, cx| {
         chat.host_draws_embeds = true;
-        chat.settle_previews(cx);
+        chat.settle_shown_links(cx);
         cx.notify();
     });
     cx.run_until_parked();

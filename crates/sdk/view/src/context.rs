@@ -105,6 +105,18 @@ impl AppState {
             self.measured.reads(entity, of);
         }
     }
+    fn told<T: PartialEq + Clone + 'static>(
+        &self,
+        entity: u64,
+        of: &'static str,
+        answer: &T,
+        now: impl Fn() -> Option<T> + 'static,
+    ) {
+        if self.drawing.is_on() {
+            let kept = Some(answer.clone());
+            self.measured.told(entity, of, move || now() == kept);
+        }
+    }
 
     /// What the frame no longer draws is let go of: its routes, and the lists the host drops.
     pub fn settles_what_it_drew(&self) {
@@ -647,6 +659,19 @@ impl<T> Drop for EntityMut<'_, T> {
     }
 }
 impl<T: 'static> Entity<T> {
+    /// What `of` makes of the entity's state: the marks of one row, whether there are any. A draw asks
+    /// it as it does [`App::measure`], and the part that asked is drawn again once the answer is
+    /// another, however often the entity notifies for something else.
+    pub fn tells<R: PartialEq + Clone + 'static>(&self, of: impl Fn(&T) -> R + 'static) -> R {
+        let of = move |held: &Held<T>| held.value.borrow().as_ref().map(&of);
+        let answer = of(&self.held).expect("entity initialized");
+        if let Some(app) = self.held.app.upgrade() {
+            let held = Rc::downgrade(&self.held);
+            let now = move || of(&*held.upgrade()?);
+            app.told(self.id, std::any::type_name::<T>(), &answer, now);
+        }
+        answer
+    }
     /// The entity's state, to change where it is held, as gpui's `as_mut`
     /// hands it: it notifies once it is let go, if anything was written.
     pub fn as_mut(&self) -> EntityMut<'_, T> {

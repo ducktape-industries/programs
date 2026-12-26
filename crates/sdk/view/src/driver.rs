@@ -610,7 +610,7 @@ impl<V: View> Driver<V> {
             return Some(Vec::new());
         }
         inner.renders.set(inner.renders.get() + 1);
-        inner.scopes.borrow_mut().begins();
+        inner.scopes.borrow_mut().begins(&due);
         match due {
             Due::Whole => {
                 let Lowered {

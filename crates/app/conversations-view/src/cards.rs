@@ -8,7 +8,7 @@ use conversations_contract::MsgRow;
 use crate::{Conversation, links};
 
 /// What a message link's card shows and where it opens.
-#[derive(PartialEq)]
+#[derive(Clone, PartialEq)]
 pub(crate) struct MessageCard {
     /// The place's name, else what the link itself is called where the place has none; none while
     /// the name or the message is on its way, so that the card's two lines come at once.
@@ -26,28 +26,6 @@ pub(crate) struct Remark<'a> {
 }
 
 impl Conversation {
-    pub(crate) fn embedded_messages(&self) -> Vec<(String, u64)> {
-        let chain = &self.session.chain_id;
-        if !self.room_unsealed() {
-            return Vec::new();
-        }
-        let told = self.fold(crate::Pane::Timeline);
-        let made = told
-            .iter()
-            .flat_map(|message| crate::ui::story::made(self, message))
-            .cloned();
-        let mut found: Vec<(String, u64)> = (self.on_screen().iter())
-            .flat_map(|shown| shown.rows())
-            .flat_map(|row| crate::markup::embedded_in(self, &row.blocks, Some(&row.author)))
-            .chain(made)
-            .filter_map(|link| links::link_target(chain, &self.stored, &link))
-            .filter(|(_, seq)| *seq != 0)
-            .collect();
-        found.sort();
-        found.dedup();
-        found
-    }
-
     pub(crate) fn message_card(&self, link: &str) -> Option<MessageCard> {
         let chain = &self.session.chain_id;
         let source = links::link_target(chain, &self.stored, link).filter(|(_, seq)| *seq != 0)?;

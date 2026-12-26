@@ -37,6 +37,22 @@ impl Hands {
         self.title_keeps = None;
     }
 
+    /// What one hand holds alone is neither laid out nor gone over.
+    pub(crate) fn holds_one(&mut self, cx: &mut Context<Self>) {
+        let was_laid = std::mem::replace(&mut self.is_laid, false);
+        let kept_a_title = self.title_keeps.is_some();
+        self.let_go();
+        if was_laid | kept_a_title {
+            cx.notify();
+        }
+    }
+
+    fn lay_out_or_gather(&mut self, cx: &mut Context<Self>) {
+        self.is_laid = !self.is_laid;
+        self.let_go();
+        cx.notify();
+    }
+
     fn takes(&mut self, held: &[u64], hand: Hand) -> Took {
         let stood = self.place(held.iter().copied());
         let (place, is_pressed) = match hand {
@@ -75,19 +91,24 @@ enum Took {
 
 impl Now {
     pub(crate) fn hand_on_work(&mut self, agent: u64, hand: Hand, cx: &mut Context<Self>) {
-        let busy = self.at_work.busy().into_iter().flatten();
-        let Some(busy) = busy.into_iter().find(|busy| busy.agent == agent) else {
+        let busy = self.work().get().of(agent).cloned();
+        let Some((busy, hands)) = busy.zip(self.hands.get(&agent)) else {
             return;
         };
         let held: Vec<u64> = busy.works.iter().map(|work| work.conversation).collect();
-        let took = self.hands.entry(agent).or_default().takes(&held, hand);
+        let took = hands.update(cx, |hands, cx| {
+            let took = hands.takes(&held, hand);
+            if matches!(took, Took::Draws) {
+                cx.notify();
+            }
+            took
+        });
         let link = match took {
-            Took::Nothing => return,
-            Took::Draws => return cx.notify(),
-            Took::Opens(place) => busy.works[place].link.clone(),
+            Took::Nothing | Took::Draws => None,
+            Took::Opens(place) => busy.works[place].link.as_deref(),
         };
         if let Some(link) = link {
-            cx.host().open_link(&link);
+            cx.host().open_link(link);
         }
     }
 
@@ -106,16 +127,22 @@ impl Now {
     }
 
     pub(crate) fn lay_out_or_gather(&mut self, agent: u64, cx: &mut Context<Self>) {
-        let hands = self.hands.entry(agent).or_default();
-        hands.is_laid = !hands.is_laid;
-        hands.let_go();
-        cx.notify();
+        if let Some(hands) = self.hands.get(&agent) {
+            hands.update(cx, Hands::lay_out_or_gather);
+        }
     }
 
-    pub(crate) fn title_stands(&mut self, agent: u64, tall: Pixels, line: Pixels) {
-        if let Some(hands) = self.hands.get_mut(&agent) {
+    pub(crate) fn title_stands(
+        &mut self,
+        agent: u64,
+        (tall, line): (Pixels, Pixels),
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(hands) = self.hands.get(&agent) {
             let lines = (tall / line).round() as usize;
-            hands.title_stands = Some(TitleRoom { tall, lines });
+            hands.update(cx, |hands, _| {
+                hands.title_stands = Some(TitleRoom { tall, lines });
+            });
         }
     }
 }

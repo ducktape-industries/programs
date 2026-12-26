@@ -30,7 +30,7 @@ fn a_block_draws_the_rows_whose_words_it_moved_and_no_other() {
         "nodes-strip",
         "nodes-health",
     ];
-    let drawn = drawn_until_parked(&mut cx);
+    let drawn = cx.drawn_until_parked();
     assert_drawn(&drawn, &moved, &["nodes-row-2", "nodes-row-3"]);
 }
 
@@ -40,7 +40,7 @@ fn an_older_window_rests_while_blocks_land() {
     click(&mut cx, "nodes-history-older");
     the_node_is_at(&cx, 4201);
     heads.send(head());
-    let drawn = drawn_until_parked(&mut cx);
+    let drawn = cx.drawn_until_parked();
     assert_drawn(&drawn, &["nodes-status"], &["nodes-health"]);
 }
 
@@ -58,6 +58,6 @@ fn a_block_that_moves_only_the_traffic_draws_only_the_traffic() {
     });
     heads.send(head());
     let rested = ["nodes-list", "nodes-this", "nodes-storage"];
-    let drawn = drawn_until_parked(&mut cx);
+    let drawn = cx.drawn_until_parked();
     assert_drawn(&drawn, &["nodes-traffic"], &rested);
 }

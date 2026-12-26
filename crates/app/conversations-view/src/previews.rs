@@ -1,8 +1,8 @@
 //! A bare link, or one in a row the embedder supplies, reads as the label its program gives it
 //! (`view::labels`), and what a bare link holds is read once (`link.read`) while it is shown.
 use crate::Conversation;
-use crate::linking::Drawing;
-use conversations_contract::{Block, Mark, bare_links};
+use crate::links_shown::LinksShown;
+use conversations_contract::{Block, bare_links};
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -64,74 +64,15 @@ impl Conversation {
         self.previews.labels.by_link()
     }
 
-    pub(crate) fn settle_previews(&mut self, cx: &mut Context<Self>) {
-        let chain = self.session.chain_id.parse::<ducklink::ChainId>().ok();
-        let mut labelled = Vec::new();
-        let mut shown_links = BTreeSet::new();
-        let mut embedded = BTreeSet::new();
-        let mut linking_pages = BTreeSet::new();
-        let mut drawing = Drawing::default();
-        let unsealed = self.room_unsealed();
-        let shown = self.on_screen();
-        for row in shown.iter().flat_map(|shown| shown.rows()) {
-            let embeds = crate::markup::embedded_in(self, &row.blocks, Some(&row.author));
-            drawing.of(row, embeds.iter().map(|link| self.as_named_now(link)));
-            if !unsealed {
-                continue;
-            }
-            if crate::web_pages::links_a_page(row) {
-                linking_pages.insert(row.seq);
-            }
-            let carded = !crate::markup::embeds_links(Some(&row.author), self.host_draws_embeds);
-            for block in &row.blocks {
-                let Block::Paragraph(spans) = block else {
-                    continue;
-                };
-                for span in spans {
-                    if span.marks.contains(&Mark::Code) {
-                        continue;
-                    }
-                    for mark in &span.marks {
-                        let Mark::Link(url) = mark else { continue };
-                        if span.text != *url {
-                            continue;
-                        }
-                        let Ok(link) = ducklink::Link::parse(url) else {
-                            continue;
-                        };
-                        if Some(link.chain) != chain {
-                            continue;
-                        }
-                        if carded {
-                            shown_links.insert(url.clone());
-                        }
-                        labelled.push(url.clone());
-                    }
-                }
-            }
-            for link in embeds {
-                embedded.insert(link.clone());
-                if !labelled.contains(&link) {
-                    labelled.push(link);
-                }
-            }
-        }
-        let messages = self.fold(crate::Pane::Timeline);
-        let made = messages
-            .iter()
-            .flat_map(|message| crate::ui::story::made(self, message));
-        for link in made {
-            drawing.tells(self.as_named_now(link));
-            if !unsealed {
-                continue;
-            }
-            embedded.insert(link.clone());
-            if !labelled.contains(link) {
-                labelled.push(link.clone());
-            }
-        }
-        drop(shown);
-        self.settle_linking(&drawing, cx);
+    /// What the shown rows link moved by itself, with no pass over the conversation.
+    pub(crate) fn settle_shown_links(&mut self, cx: &mut Context<Self>) {
+        let links = self.links_shown();
+        self.settle_previews(links, cx);
+    }
+
+    pub(crate) fn settle_previews(&mut self, links: LinksShown, cx: &mut Context<Self>) {
+        self.settle_linking(&links.drawing, cx);
+        let mut labelled = links.labelled;
         let mut named: BTreeSet<String> = labelled.iter().cloned().collect();
         let elsewhere = (self.thread_links().into_iter())
             .chain(self.linking_shown())
@@ -146,9 +87,9 @@ impl Conversation {
             cx,
             |chat: &mut Conversation| &mut chat.previews.labels,
         );
-        self.settle_link_reads(shown_links, cx);
-        self.settle_web_pages(linking_pages, cx);
-        self.settle_linked(embedded, cx);
+        self.settle_link_reads(links.read, cx);
+        self.settle_web_pages(links.linking_pages, cx);
+        self.settle_linked(links.embedded, cx);
         self.settle_rooms();
         self.settle_quote_previews();
     }
@@ -164,11 +105,11 @@ impl Conversation {
         self.previews.labels.label(link)
     }
 
-    /// What the card of `link` is titled: none while its name or how it stands is on its way, so
-    /// that the card's two lines come at once.
+    /// What the card of `link` is titled once how it stands is known too: none while its name is on
+    /// its way.
     pub(crate) fn card_title<'a>(&'a self, link: &'a str) -> Option<Cow<'a, str>> {
-        let is_coming = self.room_seal_is_coming() || self.standing_is_coming(link);
-        self.link_title(link).filter(|_| !is_coming)
+        let title = self.link_title(link);
+        title.filter(|_| !self.room_seal_is_coming())
     }
 
     pub(crate) fn link_title<'a>(&'a self, link: &'a str) -> Option<Cow<'a, str>> {

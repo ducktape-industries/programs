@@ -51,7 +51,7 @@ use view::methods::{
 };
 use view::prelude::*;
 use view::{Cards, VisitNumber, Visits, Whose};
-use working_view::{AtWork, SaysWork, follow_work};
+use working_view::AtWork;
 
 use crate::hands::Hands;
 use crate::list::{Around, Began, List, Picked};
@@ -66,6 +66,7 @@ use crate::words::tab_title;
 view::export_notifier!(TaskTitles);
 
 pub const PAGE: u64 = 20;
+const ATTACHED: &str = "held since the view attached";
 /// What the app's own New menu asks this view to make.
 pub(crate) const TASK: &str = "Task";
 
@@ -103,9 +104,9 @@ pub struct Tasks {
     #[serde(skip)]
     pub(crate) told: design::Told,
     #[serde(skip)]
-    pub(crate) at_work: AtWork,
+    at_work: Option<Entity<AtWork>>,
     #[serde(skip)]
-    pub(crate) hands: Hands,
+    hands: Option<Entity<Hands>>,
     #[serde(skip)]
     account: Option<u64>,
     #[serde(skip)]
@@ -194,16 +195,6 @@ pub struct Said {
     pub height: u64,
 }
 
-impl SaysWork for Tasks {
-    fn work(&self) -> &AtWork {
-        &self.at_work
-    }
-
-    fn work_mut(&mut self) -> &mut AtWork {
-        &mut self.at_work
-    }
-}
-
 impl View for Tasks {
     const NAME: &'static str = "Tasks";
     const DESCRIPTION: &'static str =
@@ -270,8 +261,10 @@ impl View for Tasks {
             Err(refused) => cx.log_refused("the chain's heads", &refused),
         })
         .detach();
+        let at_work = cx.new(|_| AtWork::default());
+        let hands = cx.new(|cx| Hands::of(&at_work, cx));
         let list = self.list.get_or_insert_with(|| cx.new(|_| List::default()));
-        list.update(cx, List::start);
+        list.update(cx, |list, cx| list.start(hands.clone(), cx));
         cx.subscribe(&*list, |view: &mut Tasks, _, picked: &Picked, cx| {
             view.pick(picked, cx)
         })
@@ -280,6 +273,8 @@ impl View for Tasks {
             view.begin_task(None, cx);
         })
         .detach();
+        self.at_work = Some(at_work);
+        self.hands = Some(hands);
         self.show(cx);
         cx.observe_self(Self::settle).detach();
     }
@@ -298,7 +293,15 @@ impl Tasks {
     }
 
     pub(crate) fn list(&self) -> &Entity<List> {
-        self.list.as_ref().expect("held since the view attached")
+        self.list.as_ref().expect(ATTACHED)
+    }
+
+    pub(crate) fn at_work(&self) -> &Entity<AtWork> {
+        self.at_work.as_ref().expect(ATTACHED)
+    }
+
+    pub(crate) fn hands(&self) -> &Entity<Hands> {
+        self.hands.as_ref().expect(ATTACHED)
     }
 
     fn seated(&mut self, session: Session, cx: &mut Context<Self>) {
@@ -316,17 +319,15 @@ impl Tasks {
             self.list().update(cx, List::read_for_another);
         }
         if !was_told_one {
-            sessions::read(self, cx);
+            self.read_sessions(cx);
         }
         cx.notify();
     }
 
     fn ticked(&mut self, tip: &Tip, cx: &mut Context<Self>) {
         cx.time_is(tip.time);
-        let a_wait_moved = self.open.sessions.a_wait_moved(tip.height, tip.time);
-        let is_shown = a_wait_moved && self.details;
-        if is_shown {
-            cx.notify();
+        if let Some(sessions) = &self.open.sessions {
+            sessions.update(cx, |sessions, cx| sessions.ticked(tip, cx));
         }
         self.list().update(cx, |list, cx| list.ticked(tip.time, cx));
     }
@@ -440,7 +441,6 @@ impl Tasks {
         self.count_steps(cx);
         self.lay_the_record();
         self.show_linked(cx);
-        sessions::follow(self, cx);
     }
 
     fn say_where(&mut self, cx: &mut Context<Self>) {
@@ -461,11 +461,9 @@ impl Tasks {
     }
 
     fn see_who_works(&mut self, cx: &mut Context<Self>) {
-        let Some(chain) = self.chain.clone() else {
-            return;
-        };
-        follow_work(self, &chain, cx);
-        self.hands = Hands::of(&self.at_work, &chain);
+        if let Some(chain) = &self.chain {
+            self.at_work().update(cx, |work, cx| work.follow(chain, cx));
+        }
     }
 
     fn tell_the_list(&mut self, cx: &mut Context<Self>) {
@@ -474,7 +472,6 @@ impl Tasks {
             account: self.account,
             panes: Panes::of(self),
             opened: self.shown(),
-            hands: self.hands.clone(),
         };
         let faces = self.accounts.faces();
         self.list()

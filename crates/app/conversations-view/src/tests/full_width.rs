@@ -704,9 +704,9 @@ fn on_a_desktop_the_readers_own_words_stand_in_a_box_and_only_they_have_no_name_
         assert!(!stands(&cx, "m1", "own"));
         assert!(stands(&cx, "m1", "avatar"), "a name keeps its face");
         assert_eq!(cx.find(IN_THE_ROOM).is_some(), full_width);
-        let names = cx.update(&view, |chat, _, cx| {
+        let names = cx.update(&view, |chat, _, _| {
             let pressed = |message: &crate::message::ChatMessage| {
-                let controls = crate::ui::message::controls(chat, message, Pane::Timeline, cx);
+                let controls = crate::ui::message::controls(chat, message, Pane::Timeline);
                 (controls.iter()).any(|control| matches!(control, crate::Control::Profile(_)))
             };
             (chat.messages(Pane::Timeline).iter())

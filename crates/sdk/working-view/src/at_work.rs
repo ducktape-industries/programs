@@ -1,5 +1,6 @@
 //! Who works now and on what: harness's `AtWork`, each piece of work named by the program whose thing
-//! it is, and what each is doing, kept current for one view.
+//! it is, and what each is doing, kept current for one view. A step of one turn moves it, so a part
+//! asks for what it draws of it (`Entity::tells`) and is drawn again when that alone moved.
 use abi::open::Open;
 use conversations_contract::{Address, PageRequest};
 use futures::future::join_all;
@@ -52,6 +53,52 @@ pub struct AtWork {
 }
 
 impl AtWork {
+    /// Reads who works on the network `chain` names, and keeps it current.
+    pub fn follow(&mut self, chain: &str, cx: &mut Context<Self>) {
+        if self.chain == chain {
+            return;
+        }
+        *self = AtWork {
+            chain: chain.to_owned(),
+            ..AtWork::default()
+        };
+        cx.notify();
+        self.read(cx);
+    }
+
+    /// Lets go of what it read, and asks for no more.
+    pub fn rest(&mut self, cx: &mut Context<Self>) {
+        if !self.chain.is_empty() {
+            *self = AtWork::default();
+            cx.notify();
+        }
+    }
+
+    fn read(&mut self, cx: &mut Context<Self>) {
+        cx.reread_then(
+            self,
+            |work| &mut work.busy,
+            |work, reading| busy(reading.host(), work.chain.clone(), work.order()),
+            Self::read,
+            Self::follow_turns,
+        );
+    }
+
+    fn follow_turns(&mut self, cx: &mut Context<Self>) {
+        let works = self
+            .busy()
+            .into_iter()
+            .flatten()
+            .flat_map(|busy| &busy.works);
+        let conversations: Vec<u64> = works.map(|work| work.conversation).collect();
+        let of: fn(&mut Self) -> &mut Turns = |work| &mut work.turns;
+        crate::follow(self, of, Self::shows, conversations, cx);
+    }
+
+    pub fn chain(&self) -> &str {
+        &self.chain
+    }
+
     pub fn is_read(&self) -> bool {
         !matches!(&*self.busy, Loadable::Idle | Loadable::Loading(_))
     }
@@ -61,8 +108,19 @@ impl AtWork {
     }
 
     pub fn works(&self, agent: u64) -> bool {
+        self.of(agent).is_some()
+    }
+
+    /// What one agent has at work, once it is read.
+    pub fn of(&self, agent: u64) -> Option<&Busy> {
         let mut busy = self.busy().into_iter().flatten();
-        busy.any(|busy| busy.agent == agent)
+        busy.find(|busy| busy.agent == agent)
+    }
+
+    /// Who works, in the order they began, and how many things each is at; nothing until it is read.
+    pub fn who(&self) -> Option<Vec<(u64, usize)>> {
+        let busy = self.busy()?.iter();
+        Some(busy.map(|busy| (busy.agent, busy.works.len())).collect())
     }
 
     pub fn doing(&self, conversation: u64) -> Doing {
@@ -90,49 +148,6 @@ impl AtWork {
             .map(|work| (work.conversation, self.doing(work.conversation)))
             .collect()
     }
-}
-
-pub trait SaysWork: Sized + 'static {
-    fn work(&self) -> &AtWork;
-    fn work_mut(&mut self) -> &mut AtWork;
-    fn work_moved(&mut self, _: &mut Context<Self>) {}
-}
-
-pub fn follow_work<V: SaysWork>(view: &mut V, chain: &str, cx: &mut Context<V>) {
-    let at_work = view.work_mut();
-    if at_work.chain == chain {
-        return;
-    }
-    *at_work = AtWork {
-        chain: chain.to_owned(),
-        ..AtWork::default()
-    };
-    read(view, cx);
-}
-
-fn read<V: SaysWork>(view: &mut V, cx: &mut Context<V>) {
-    cx.reread_then(
-        view,
-        |view| &mut view.work_mut().busy,
-        |view, reading| {
-            let at_work = view.work_mut();
-            busy(reading.host(), at_work.chain.clone(), at_work.order())
-        },
-        read,
-        |view, cx| {
-            view.work_moved(cx);
-            let busy = view.work().busy().into_iter().flatten();
-            let works = busy.flat_map(|busy| &busy.works);
-            let conversations: Vec<u64> = works.map(|work| work.conversation).collect();
-            crate::follow(
-                view,
-                |view| &mut view.work_mut().turns,
-                |view| view.work().shows(),
-                conversations,
-                cx,
-            );
-        },
-    );
 }
 
 type Order = Vec<(u64, Vec<u64>)>;

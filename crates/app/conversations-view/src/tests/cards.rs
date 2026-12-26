@@ -140,7 +140,7 @@ fn an_activity_notice_with_no_subject_quotes_its_block_over_the_comment() {
     assert!(cx.has_text("looks right"));
     let the_block = ducklink::mint(&chain, "ducktape-industries/pages", &["7", "9"]);
     view.read(|chat| {
-        assert_eq!(chat.embedded_messages().len(), 1);
+        assert_eq!(chat.links_shown().messages.len(), 1);
         let remark = chat.remark(&link).expect("a remark");
         assert_eq!(remark.place, Some("Ship the comment row"));
         assert!(

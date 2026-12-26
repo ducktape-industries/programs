@@ -294,14 +294,14 @@ fn a_record_that_could_not_be_read_says_why_and_is_read_when_asked_again() {
 fn a_step_taken_draws_no_row_that_stood_before_it() {
     let (mut cx, shared) = record_of(Net::default(), true);
     cx.memo_checks(false);
-    parts::drawn_until_parked(&mut cx);
+    cx.drawn_until_parked();
     {
         let mut net = shared.borrow_mut();
         net.frames.push((7, calls(4, "forge_read")));
         net.threads[0].frames = 4;
     }
     cx.host().stand::<harness::Harness>().moved();
-    let drawn = parts::drawn_until_parked(&mut cx);
+    let drawn = cx.drawn_until_parked();
     assert!(cx.has_text("forge read"), "{:?}", cx.texts());
     let steps = drawn.iter().filter(|part| part.starts_with("step-"));
     let steps: std::collections::BTreeSet<&str> = steps.map(String::as_str).collect();

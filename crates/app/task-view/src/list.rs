@@ -7,7 +7,7 @@ use std::rc::Rc;
 use serde::{Deserialize, Serialize};
 use view::Paged;
 use view::design::{Arrivals, Press};
-use view::faces::{Faces, Wearer};
+use view::faces::{Faces, Worn};
 use view::labels::Labels;
 use view::prelude::*;
 
@@ -21,14 +21,13 @@ use crate::waits::{self, Yours};
 use crate::{PAGE, Row, Word, words};
 
 /// What the view around the list tells it: whose network and account it reads as, how the panes
-/// stand, the task opened beside it and who is at which task.
+/// stand and the task opened beside it.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Around {
     pub(crate) chain: Option<String>,
     pub(crate) account: Option<u64>,
     pub(crate) panes: Panes,
     pub(crate) opened: Option<u32>,
-    pub(crate) hands: Hands,
 }
 
 /// A row pressed: its task opens beside the list, or in a window of its own.
@@ -44,14 +43,14 @@ pub(crate) struct Began;
 
 impl EventEmitter<Began> for List {}
 
-/// What a row says that no block's time moves: a row that would say the same is kept.
+/// What a row says that neither a block's time nor who is at its task moves: a row that would say the
+/// same is kept.
 #[derive(Clone, PartialEq)]
 pub(crate) struct Shown {
     pub(crate) row: Rc<Row>,
     pub(crate) says: Says,
     pub(crate) who: Option<String>,
-    pub(crate) wears: Option<Wearer>,
-    pub(crate) hands: Vec<AtIt>,
+    pub(crate) worn: Option<Worn>,
     pub(crate) picked: bool,
 }
 
@@ -116,11 +115,12 @@ pub(crate) struct List {
     #[serde(skip)]
     pub(crate) now: Option<u64>,
     #[serde(skip)]
-    pictures: Option<Subscription>,
+    hands: Option<Entity<Hands>>,
 }
 
 impl List {
-    pub(crate) fn start(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn start(&mut self, hands: Entity<Hands>, cx: &mut Context<Self>) {
+        self.hands = Some(hands);
         cx.observe_self(Self::settle).detach();
         self.count(cx);
         self.list_sections(cx);
@@ -131,11 +131,6 @@ impl List {
             return;
         }
         self.faces = faces.clone();
-        if self.pictures.is_none() {
-            let portraits = self.faces.portraits().cloned();
-            self.pictures =
-                portraits.map(|portraits| cx.observe(&portraits, |_, _, cx| cx.notify()));
-        }
         let before = std::mem::replace(&mut self.around, around);
         if before.account != self.around.account {
             self.list_yours(cx);
@@ -170,7 +165,6 @@ impl List {
     }
 
     pub(crate) fn shown(&self, section: Section, row: &Rc<Row>) -> Shown {
-        let hands = self.around.hands.at(row.id).to_vec();
         let what_came_of_it = section == Section::Finished;
         Shown {
             says: match what_came_of_it {
@@ -178,14 +172,27 @@ impl List {
                 false => waits::says(self, row),
             },
             who: row.owner.map(|owner| self.who(Some(owner))),
-            wears: row.owner.map(|owner| {
-                let look = hands::look(row.status, &hands);
-                hands::worn(&self.faces, owner, look)
-            }),
+            worn: row.owner.map(|owner| hands::worn(&self.faces, owner)),
             picked: self.around.opened == Some(row.id),
             row: row.clone(),
-            hands,
         }
+    }
+
+    fn hands(&self) -> &Entity<Hands> {
+        self.hands.as_ref().expect("held since the list started")
+    }
+
+    /// Who is at a task, and what each does there.
+    pub(crate) fn at_it(&self, task: u32) -> Vec<AtIt> {
+        self.hands().tells(move |hands| hands.at(task).to_vec())
+    }
+
+    /// How many of these tasks someone is at.
+    pub(crate) fn count_at_work(&self, tasks: Rc<[u32]>) -> usize {
+        self.hands().tells(move |hands| {
+            let at_work = tasks.iter().filter(|task| !hands.at(**task).is_empty());
+            at_work.count()
+        })
     }
 
     fn show_labels(&mut self, cx: &mut Context<Self>) {

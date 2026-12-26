@@ -2,7 +2,6 @@
 //! after its words. A drawn control asks here whether the arrows are on it, a key which control a
 //! cell is.
 use conversations_contract::frame::Slot;
-use view::prelude::*;
 
 use crate::message::ChatMessage;
 use crate::threads_open::StripShows;
@@ -19,9 +18,8 @@ impl Cells {
         message: &ChatMessage,
         pane: Pane,
         active: Option<usize>,
-        cx: &App,
     ) -> Self {
-        let controls = active.map(|_| controls(chat, message, pane, cx));
+        let controls = active.map(|_| controls(chat, message, pane));
         Self {
             active,
             controls: controls.unwrap_or_default(),
@@ -33,17 +31,15 @@ impl Cells {
     }
 
     pub(super) fn on(&self, control: &Control) -> bool {
-        let at = self.active.and_then(|cell| cell.checked_sub(1));
-        at.and_then(|at| self.controls.get(at)) == Some(control)
+        self.active() == Some(control)
+    }
+
+    pub(super) fn active(&self) -> Option<&Control> {
+        self.controls.get(self.active?.checked_sub(1)?)
     }
 }
 
-pub(crate) fn controls(
-    chat: &Conversation,
-    message: &ChatMessage,
-    pane: Pane,
-    cx: &App,
-) -> Vec<Control> {
+pub(crate) fn controls(chat: &Conversation, message: &ChatMessage, pane: Pane) -> Vec<Control> {
     let accessory = |slot| {
         let pressed = crate::ui::accessory::pressable(chat, message, slot);
         pressed.then(|| crate::ui::accessory::control(message, slot))
@@ -78,12 +74,13 @@ pub(crate) fn controls(
     controls.extend(accessory(Slot::Under));
     let marks = match crate::ui::strip::stands(chat) {
         true => Vec::new(),
-        false => crate::working::beside(chat, pane, message.seq, cx),
+        false => crate::working::who_is_beside(chat, pane, message),
     };
-    controls.extend(marks.iter().map(|shown| Control::Work {
-        agent: shown.agent,
-        conversation: shown.conversation,
-    }));
+    let work = |(agent, conversation)| Control::Work {
+        agent,
+        conversation,
+    };
+    controls.extend(marks.into_iter().map(work));
     let offered = chat.offered(pane, message.seq);
     if offered.react && !message.reactions.is_empty() {
         controls.extend(message.reactions.iter().map(super::reacts_with));

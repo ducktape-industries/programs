@@ -1,11 +1,15 @@
 //! A thing a link names, as the SDK's link card: under the block that writes the link, or under the message the
 //! thing itself links (`linking`), as wide as `widths::DETAIL`, wider and at most a third of the pane tall
-//! once open, or whole where its reader answers (`offers`). It says how its thing stands (`linked`, `cards`).
+//! once open, or whole where its reader answers (`offers`). It says how its thing stands (`linked`, `cards`)
+//! and is drawn by itself as that moves.
 use std::borrow::Cow;
 
+use view::accounts::Names;
 use view::design::{Face, Ladder, LinkCard, LinkMoved, LinkShows, LinkStanding};
 use view::prelude::*;
+use view::{Div, Stateful};
 
+use crate::cards::MessageCard;
 use crate::message::ChatMessage;
 use crate::{Conversation, Pane};
 
@@ -16,7 +20,7 @@ fn a_third_of_the_pane(size: Size<Pixels>) -> Pixels {
 }
 
 /// The message a card stands under.
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Copy, Default, PartialEq)]
 pub(crate) struct Under {
     pub(crate) arrives: bool,
     pub(crate) is_own: bool,
@@ -42,6 +46,22 @@ pub(crate) fn linking(
         .collect()
 }
 
+/// What a card says that the conversation knows of its link, all but how its thing stands.
+#[derive(Clone, PartialEq)]
+struct Card {
+    id: String,
+    link: String,
+    message: Option<MessageCard>,
+    title: Option<String>,
+    place: String,
+    unfolded: bool,
+    whole: bool,
+    slim: bool,
+    under: Under,
+    names: Names,
+    ladder: Ladder,
+}
+
 pub(crate) fn view(
     chat: &Conversation,
     id: String,
@@ -51,35 +71,41 @@ pub(crate) fn view(
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
-    let (toggled, its_link) = (id.clone(), link.clone());
-    let toggle = cx.listener(move |chat: &mut Conversation, _: &ClickEvent, _, cx| {
-        chat.toggle_card(&toggled, &its_link, cx)
-    });
-    let message = chat.message_card(&link);
-    let opens = (message.as_ref())
-        .and_then(|card| card.opens.clone())
-        .unwrap_or_else(|| link.clone());
-    let open = cx.listener(move |chat: &mut Conversation, _: &ClickEvent, _, cx| {
-        chat.open_in_pane(opens.clone(), cx)
-    });
-    let its_line = match chat.full_width {
+    let card = Card {
+        message: chat.message_card(&link),
+        title: chat.card_title(&link).map(Cow::into_owned),
+        place: chat.link_place(&link),
+        unfolded: chat.card_open(&id, &link),
+        whole: chat.offer_stands(&link).whole,
+        slim: chat.full_width,
+        under,
+        names: chat.names().clone(),
+        ladder: *ladder,
+        id,
+        link,
+    };
+    let theme = *theme;
+    let drawn = cx.memo(
+        format!("{}-link", card.id),
+        card.clone(),
+        move |chat, _, cx| drawn(chat, &card, cx, &theme),
+    );
+    drawn.into_any_element()
+}
+
+fn standing(chat: &Conversation, card: &Card, cx: &App, theme: &Theme) -> Option<LinkStanding> {
+    let Card { id, link, .. } = card;
+    let its_line = match card.slim {
         true => Ladder {
-            secondary: ladder.caption,
+            secondary: card.ladder.caption,
             avatar_inline: STANDS_BY,
-            ..*ladder
+            ..card.ladder
         },
-        false => *ladder,
+        false => card.ladder,
     };
-    let label = match &message {
-        Some(card) => card.title.as_deref().map(Cow::Borrowed),
-        None => chat.card_title(&link),
-    };
-    let standing = match &message {
-        Some(_) => None,
-        None => chat.linked_line(&link),
-    };
-    let moved = standing.as_ref().and_then(|_| chat.linked_move(&link, cx));
-    let standing = standing.map(|line| LinkStanding {
+    let line = chat.linked_line(link)?;
+    let moved = chat.linked_move(link, &line, cx);
+    Some(LinkStanding {
         words: line.words(),
         moved: moved.map(|moved| LinkMoved {
             from: working_view::line_at_rest(
@@ -94,30 +120,57 @@ pub(crate) fn view(
         }),
         line: working_view::line(format!("{id}-stands"), &line, None, theme, &its_line)
             .into_any_element(),
+    })
+}
+
+fn drawn(
+    chat: &Conversation,
+    card: &Card,
+    cx: &mut Context<Conversation>,
+    theme: &Theme,
+) -> Stateful<Div> {
+    let Card {
+        id, link, message, ..
+    } = card;
+    let (toggled, its_link) = (id.clone(), link.clone());
+    let toggle = cx.listener(move |chat: &mut Conversation, _: &ClickEvent, _, cx| {
+        chat.toggle_card(&toggled, &its_link, cx)
     });
-    let unfolded = chat.card_open(&id, &link);
-    let said = message.as_ref().and_then(|card| card.caption.clone());
-    let caption = said.unwrap_or_else(|| chat.link_place(&link));
-    let card = LinkCard {
-        link: &link,
-        label: label.as_deref(),
-        caption: &caption,
+    let opens = (message.as_ref())
+        .and_then(|message| message.opens.clone())
+        .unwrap_or_else(|| link.clone());
+    let open = cx.listener(move |chat: &mut Conversation, _: &ClickEvent, _, cx| {
+        chat.open_in_pane(opens.clone(), cx)
+    });
+    // one that is no message's says its two lines at once, its name and how it stands
+    let (label, standing) = match message {
+        Some(message) => (message.title.as_deref(), None),
+        None => {
+            let is_known = !chat.standing_is_coming(link);
+            let title = card.title.as_deref().filter(|_| is_known);
+            (title, standing(chat, card, cx, theme))
+        }
+    };
+    let said = message.as_ref().and_then(|said| said.caption.as_deref());
+    let linked = LinkCard {
+        link,
+        label,
+        caption: said.unwrap_or(&card.place),
         standing,
-        unfolded,
-        shows: match chat.offer_stands(&link).whole {
+        unfolded: card.unfolded,
+        shows: match card.whole {
             true => LinkShows::Whole,
             false => LinkShows::Framed(a_third_of_the_pane),
         },
-        arriving: under.arrives,
-        slim: chat.full_width,
+        arriving: card.under.arrives,
+        slim: card.slim,
     };
-    let widest = match unfolded {
+    let widest = match card.unfolded {
         true => super::full::COLUMN,
         false => design::widths::DETAIL,
     };
-    design::link_card(&id, card, ladder, theme, toggle, open)
+    design::link_card(id, linked, &card.ladder, theme, toggle, open)
         .max_w(widest)
-        .when(under.is_own, Styled::ml_auto)
+        .when(card.under.is_own, Styled::ml_auto)
         .bg(theme.background)
-        .into_any_element()
 }

@@ -1,10 +1,12 @@
 //! The sessions of the opened task: each agent conversation bound to its seat (harness BoundHere)
 //! or linked to it by its harness link (StandingOf), a page at a time, how it stands, and what a
-//! working one's turn is doing (TurnsNow).
+//! working one's turn is doing (TurnsNow). They move at every step of a turn, so they are drawn apart
+//! from the rest of the task.
 use harness_contract::{ActivityState, Asking, BoundConversation, TurnNow, moved_at};
 use view::design::{Further, rem, space};
+use view::methods::Head as Tip;
 use view::prelude::*;
-use view::{Div, FontWeight, Paged, Stateful};
+use view::{Div, FontWeight, Memo, Paged, Stateful};
 use working_view::{Doing, Hold, Names, SaysWaits, Turns, Waits};
 
 use crate::Tasks;
@@ -14,26 +16,78 @@ use crate::read::{here_page, linked_page};
 
 const FACE: f64 = 28.;
 
-#[derive(Default)]
 pub(crate) struct Sessions {
-    here: Option<Paged<BoundConversation, Tasks>>,
-    linked: Option<Paged<BoundConversation, Tasks>>,
+    chain: String,
+    here: Option<Paged<BoundConversation, Sessions>>,
+    linked: Option<Paged<BoundConversation, Sessions>>,
     turns: Turns,
     waits: Waits,
 }
 
-impl SaysWaits for Tasks {
+impl SaysWaits for Sessions {
     fn waits(&mut self) -> &mut Waits {
-        &mut self.open.sessions.waits
+        &mut self.waits
     }
 }
 
 impl Sessions {
-    pub(crate) fn a_wait_moved(&mut self, height: u64, time: u64) -> bool {
-        self.waits.ticked(height, time)
+    fn of(chain: String, task: u32, cx: &mut Context<Self>) -> Self {
+        cx.observe_self(|sessions, _, cx| sessions.follow(cx))
+            .detach();
+        let bound = Paged::new(
+            move |reading, after| here_page(reading.host(), task, after),
+            |sessions: &mut Self| sessions.here.as_mut(),
+            cx,
+        );
+        let on = chain.clone();
+        let linked = Paged::new(
+            move |reading, after| linked_page(reading.host(), on.clone(), task, after),
+            |sessions: &mut Self| sessions.linked.as_mut(),
+            cx,
+        );
+        Self {
+            chain,
+            here: Some(bound),
+            linked: Some(linked),
+            turns: Turns::default(),
+            waits: Waits::default(),
+        }
     }
 
-    fn pages(&self) -> impl Iterator<Item = &Paged<BoundConversation, Tasks>> {
+    fn follow(&mut self, cx: &mut Context<Self>) {
+        let working: Vec<u64> = self.working().collect();
+        let resting = self.rows().into_iter().filter(|row| !is_working(row));
+        let holds = resting
+            .filter_map(|row| Some(Hold::of(row.waiting.as_ref()?, &self.chain)))
+            .collect();
+        let turns: fn(&mut Self) -> &mut Turns = |sessions| &mut sessions.turns;
+        working_view::follow(self, turns, Self::doings, working, cx);
+        let chain = self.chain.clone();
+        working_view::follow_waits(self, &chain, holds, cx);
+    }
+
+    pub(crate) fn ticked(&mut self, tip: &Tip, cx: &mut Context<Self>) {
+        if self.waits.ticked(tip.height, tip.time) {
+            cx.notify();
+        }
+    }
+
+    fn read_more(&mut self, cx: &mut Context<Self>) {
+        for pages in self.here.iter_mut().chain(&mut self.linked) {
+            if pages.goes_on() {
+                pages.more(cx);
+            }
+        }
+    }
+
+    fn doings(&self) -> Vec<Doing> {
+        let working = self.working();
+        working
+            .map(|conversation| doing(self.turns.of(conversation)))
+            .collect()
+    }
+
+    fn pages(&self) -> impl Iterator<Item = &Paged<BoundConversation, Sessions>> {
         self.here.iter().chain(&self.linked)
     }
 
@@ -120,55 +174,12 @@ impl Standing {
     }
 }
 
-pub(crate) fn read(view: &mut Tasks, cx: &mut Context<Tasks>) {
-    let (Some(task), Some(chain)) = (view.opened, view.chain.clone()) else {
-        return;
-    };
-    view.open.sessions.here = Some(Paged::new(
-        move |reading, after| here_page(reading.host(), task, after),
-        |view: &mut Tasks| view.open.sessions.here.as_mut(),
-        cx,
-    ));
-    view.open.sessions.linked = Some(Paged::new(
-        move |reading, after| linked_page(reading.host(), chain.clone(), task, after),
-        |view: &mut Tasks| view.open.sessions.linked.as_mut(),
-        cx,
-    ));
-}
-
-fn read_more(view: &mut Tasks, cx: &mut Context<Tasks>) {
-    let Sessions { here, linked, .. } = &mut view.open.sessions;
-    for pages in here.iter_mut().chain(linked) {
-        if pages.goes_on() {
-            pages.more(cx);
-        }
+impl Tasks {
+    pub(crate) fn read_sessions(&mut self, cx: &mut Context<Self>) {
+        let read = self.opened.zip(self.chain.clone());
+        let read = read.map(|(task, chain)| cx.new(|cx| Sessions::of(chain, task, cx)));
+        self.open.sessions = read;
     }
-}
-
-fn turns(view: &mut Tasks) -> &mut Turns {
-    &mut view.open.sessions.turns
-}
-
-fn doings(view: &Tasks) -> Vec<Doing> {
-    let sessions = &view.open.sessions;
-    let working = sessions.working();
-    working
-        .map(|conversation| doing(sessions.turns.of(conversation)))
-        .collect()
-}
-
-pub(crate) fn follow(view: &mut Tasks, cx: &mut Context<Tasks>) {
-    let Some(chain) = view.chain.clone() else {
-        return;
-    };
-    let working: Vec<u64> = view.open.sessions.working().collect();
-    let rows = view.open.sessions.rows().into_iter();
-    let holds = rows
-        .filter(|row| !is_working(row))
-        .filter_map(|row| Some(Hold::of(row.waiting.as_ref()?, &chain)))
-        .collect();
-    working_view::follow(view, turns, doings, working, cx);
-    working_view::follow_waits(view, &chain, holds, cx);
 }
 
 const SESSIONS: &str = "sessions";
@@ -187,11 +198,20 @@ fn counted(sessions: &Sessions) -> String {
     }
 }
 
-pub(crate) fn section(view: &Tasks, look: &OpenedLook, cx: &mut Context<Tasks>) -> Option<Div> {
-    let sessions = &view.open.sessions;
-    if sessions.rows().is_empty() {
-        return None;
-    }
+pub(crate) fn section(view: &Tasks, look: &OpenedLook, cx: &mut Context<Tasks>) -> Option<Memo> {
+    let sessions = view.open.sessions.as_ref()?;
+    let look = *look;
+    let has_any = sessions.tells(|sessions| !sessions.rows().is_empty());
+    has_any.then(|| {
+        cx.part("task-sessions-of", move |view, _, cx| {
+            let sessions = view.open.sessions.clone();
+            let drawn = sessions.map(|sessions| drawn(view, &sessions.get(), &look, cx));
+            div().id("task-sessions-of").children(drawn)
+        })
+    })
+}
+
+fn drawn(view: &Tasks, sessions: &Sessions, look: &OpenedLook, cx: &mut Context<Tasks>) -> Div {
     let is_open = view.open.unfolded.contains(SESSIONS);
     let toggle =
         cx.listener(|view: &mut Tasks, _: &ClickEvent, _, cx| view.toggle_card(SESSIONS, cx));
@@ -201,22 +221,23 @@ pub(crate) fn section(view: &Tasks, look: &OpenedLook, cx: &mut Context<Tasks>) 
         said: counted(sessions),
         is_open,
     };
-    let held = is_open.then(|| lines(view, look, cx));
-    Some(
-        div()
-            .flex()
-            .flex_col()
-            .child(fold_line(line, look, toggle))
-            .child(design::unfolded("task-sessions-held", held)),
-    )
+    let held = is_open.then(|| lines(view, sessions, look, cx));
+    div()
+        .flex()
+        .flex_col()
+        .child(fold_line(line, look, toggle))
+        .child(design::unfolded("task-sessions-held", held))
 }
 
-fn lines(view: &Tasks, look: &OpenedLook, cx: &mut Context<Tasks>) -> Div {
-    let sessions = &view.open.sessions;
+fn lines(view: &Tasks, sessions: &Sessions, look: &OpenedLook, cx: &mut Context<Tasks>) -> Div {
     let lines: Vec<_> = (sessions.rows().into_iter())
-        .map(|row| line(view, row, look, cx))
+        .map(|row| line(view, sessions, row, look, cx))
         .collect();
-    let more = cx.listener(|view: &mut Tasks, _: &ClickEvent, _, cx| read_more(view, cx));
+    let more = cx.listener(|view: &mut Tasks, _: &ClickEvent, _, cx| {
+        if let Some(sessions) = &view.open.sessions {
+            sessions.update(cx, Sessions::read_more);
+        }
+    });
     let more = facts::more(
         sessions.further(),
         ("more-sessions", "sessions"),
@@ -228,6 +249,7 @@ fn lines(view: &Tasks, look: &OpenedLook, cx: &mut Context<Tasks>) -> Div {
 
 fn line(
     view: &Tasks,
+    sessions: &Sessions,
     row: &BoundConversation,
     look: &OpenedLook,
     cx: &mut Context<Tasks>,
@@ -237,7 +259,6 @@ fn line(
         ladder,
         theme,
     } = look;
-    let sessions = &view.open.sessions;
     let turn = sessions.turns.of(row.conversation);
     let mut account = |account| view.who(Some(account));
     let standing = Standing::of(row, turn, &mut account, &sessions.waits);
@@ -254,8 +275,7 @@ fn line(
         Standing::Working(_) => theme.agent,
         Standing::Waiting(_) | Standing::Resting => theme.muted,
     };
-    let link = (view.chain.as_deref())
-        .and_then(|chain| working_view::work_link(chain, row.agent, row.conversation));
+    let link = working_view::work_link(&sessions.chain, row.agent, row.conversation);
     let address = link.clone();
     let open = cx.listener(move |_: &mut Tasks, _: &ClickEvent, _, cx| {
         if let Some(link) = &link {

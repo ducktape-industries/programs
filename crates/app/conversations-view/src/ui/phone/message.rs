@@ -15,7 +15,6 @@ use crate::ui::message::{RowDeps, Seen, Shared, taken};
 use crate::ui::proof;
 use crate::ui::reply_mark::Replies;
 use crate::words;
-use crate::worn::Beside;
 use crate::{Conversation, Mode, Pane};
 use conversations_contract::Reaction;
 use conversations_contract::frame::Slot;
@@ -65,7 +64,6 @@ pub(super) fn row(
         cx.notify();
         super::actions::open(chat, pane, seq, mode, window, cx);
     });
-    let worn = crate::worn::worn(chat, pane, message, cx);
     let is_lifted = chat.is_lifted((pane, seq));
     let is_chosen = chat.has_the_menu((pane, seq)) || chat.message_focused(pane, seq);
     let is_lit = is_chosen && !is_lifted;
@@ -101,14 +99,14 @@ pub(super) fn row(
     let look = (&on_the_row, ladder);
     let row = match chat.full_width {
         true => full::edges(row, chat, message, pane),
-        false => beside_the_face(row, chat, (message, &worn), pane, cx, look),
+        false => beside_the_face(row, chat, message, pane, cx, look),
     };
     let in_the_margin = (chat.full_width)
         .then(|| full::in_the_margin(chat, message, pane, cx, &on_the_row, ladder))
         .flatten();
     let row = row
         .children(chat.appearance(pane, message, cx))
-        .child(kept_content(chat, (message, worn), pane, shared, cx, look))
+        .child(kept_content(chat, message, pane, shared, cx, look))
         .children(in_the_margin);
     let row = crate::swipe::shifted(chat, message, pane, row, ladder);
     let row = design::dense(row);
@@ -135,7 +133,7 @@ pub(super) fn row(
 fn beside_the_face(
     row: Stateful<Div>,
     chat: &Conversation,
-    (message, worn): (&ChatMessage, &Beside),
+    message: &ChatMessage,
     pane: Pane,
     cx: &mut Context<Conversation>,
     (theme, ladder): (&Theme, &Ladder),
@@ -149,21 +147,7 @@ fn beside_the_face(
     let gutter = in_gutter(chat, message, pane, cx, theme, ladder).or(gutter);
     let gutter = gutter.map(centred);
     let face = message.show_author.then(|| {
-        let id = format!("chat-message-{}-face", message.id);
-        let face = worn.clone().drawn(id, ladder.avatar, theme);
-        let avatar = div()
-            .id(format!("chat-message-{}-avatar", message.id))
-            .h(ladder.hit)
-            .w(ladder.avatar.side)
-            .flex()
-            .items_center()
-            .child(design::network_badge(
-                face,
-                message.home(),
-                ladder.avatar.side,
-                theme,
-            ));
-        let avatar = profile(avatar, message, pane, cx, theme, ladder);
+        let avatar = avatar(chat, message, pane, cx, (theme, ladder));
         let key = (message.id.as_str(), "face");
         taken(message.took.head, key, (HEAD_TAKES, Rems(0.)), avatar)
     });
@@ -180,6 +164,35 @@ fn beside_the_face(
                 .child(crate::ui::below::down_the_row(&message.id, theme))
         });
     spaced(row, message).child(column)
+}
+
+// kept by itself: an agent called to work, or done with it, moves its face alone
+fn avatar(
+    chat: &Conversation,
+    message: &ChatMessage,
+    pane: Pane,
+    cx: &mut Context<Conversation>,
+    (theme, ladder): (&Theme, &Ladder),
+) -> Memo {
+    let id = format!("chat-message-{}-avatar", message.id);
+    let works_elsewhere = crate::worn::works_elsewhere(chat, pane, message);
+    let names = chat.names().clone();
+    let deps = (message.clone(), pane, works_elsewhere, names, *ladder);
+    let (message, theme, ladder) = (message.clone(), *theme, *ladder);
+    cx.memo(id.clone(), deps, move |chat, _, cx| {
+        let worn = crate::worn::worn(chat, pane, &message, cx);
+        let face = format!("chat-message-{}-face", message.id);
+        let face = worn.drawn(face, ladder.avatar, &theme);
+        let side = ladder.avatar.side;
+        let avatar = div()
+            .id(id.clone())
+            .h(ladder.hit)
+            .w(side)
+            .flex()
+            .items_center()
+            .child(design::network_badge(face, message.home(), side, &theme));
+        profile(avatar, &message, pane, cx, &theme, &ladder)
+    })
 }
 
 fn top(message: &ChatMessage) -> Rems {
@@ -202,19 +215,20 @@ fn marks(
     cx: &mut Context<Conversation>,
     theme: &Theme,
     ladder: &Ladder,
-) -> Option<view::Stateful<view::Div>> {
-    let marks = crate::working::beside(chat, pane, message.seq, cx);
-    if marks.is_empty() {
-        return None;
-    }
-    let faces: Vec<_> = (marks.iter())
-        .map(|shown| {
-            let id = format!("chat-message-{}-mark-{}", message.id, shown.key);
-            crate::working::pressable(chat, id, shown, cx, theme, ladder)
-        })
-        .collect();
-    let id = format!("chat-message-{}-marks", message.id);
-    Some(working_view::under(id, faces))
+) -> Option<Memo> {
+    let look = (theme, ladder);
+    crate::working::marks(
+        chat,
+        (pane, message),
+        None,
+        cx,
+        look,
+        |chat, under, cx, look| {
+            let (theme, ladder) = look;
+            let mark = crate::working::pressable(chat, under.id, under.shown, cx, theme, ladder);
+            mark.into_any_element()
+        },
+    )
 }
 
 // the face over a draft, in the column a post's face takes
@@ -238,7 +252,7 @@ pub(super) fn still_face(
 
 fn kept_content(
     chat: &Conversation,
-    (message, worn): (&ChatMessage, Beside),
+    message: &ChatMessage,
     pane: Pane,
     shared: &std::rc::Rc<Shared>,
     cx: &mut Context<Conversation>,
@@ -251,14 +265,17 @@ fn kept_content(
         active: None,
         shared: shared.clone(),
         ladder: *ladder,
-        face: worn.clone(),
+        works_elsewhere: crate::worn::works_elsewhere(chat, pane, message),
         heard: None,
     };
     let id = format!("chat-message-{}-drawn", message.id);
     let (shown, theme, ladder) = (message.clone(), *theme, *ladder);
     let drawn = cx.memo(id.clone(), deps, move |chat, _, cx| {
         let content = match chat.full_width {
-            true => full::content(chat, (&shown, &worn), pane, cx, &theme, &ladder),
+            true => {
+                let worn = crate::worn::worn(chat, pane, &shown, cx);
+                full::content(chat, (&shown, &worn), pane, cx, &theme, &ladder)
+            }
             false => content(chat, &shown, pane, cx, &theme, &ladder),
         };
         content.id(id.clone())
