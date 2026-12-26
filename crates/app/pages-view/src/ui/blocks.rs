@@ -1293,7 +1293,8 @@ fn words_box(block: u64) -> ElementId {
 
 fn field(view: &Pages, row: &Row, cx: Cx, k: &Kit) -> Textarea {
     let id = row.id;
-    let (anywhere, edges) = crate::keys::claims(&row.block.kind, view.menu_keys(id));
+    let (kind, menu) = (&row.block.kind, view.menu_keys(id));
+    let (anywhere, edges) = crate::keys::claims(kind, menu, view.host_gives_up_tab);
     let label = words::kind(&row.block.kind);
     let placeholder = match (&row.block.kind, view.open_page.focus.row() == Some(id)) {
         (Kind::Title, _) => words::UNTITLED,

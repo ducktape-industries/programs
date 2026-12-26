@@ -84,6 +84,7 @@ impl World {
             let name = |number| match number {
                 7 => "eddy".to_owned(),
                 8 => "reviewer".to_owned(),
+                12 => "Mina Park".to_owned(),
                 other => format!("account {other}"),
             };
             identity::mock::people(name, &query)
@@ -347,6 +348,48 @@ fn a_title_ask_is_told_each_room_as_its_window_titles_it_and_again_once_it_is_re
             rows: vec![row("general", "#Lobby"), row("general/5", "#Lobby")],
         })
     );
+}
+
+#[test]
+fn a_direct_room_nobody_wrote_in_yet_is_titled_by_its_person_once_they_are_named() {
+    use methods::{ListRow, TitleAnswer, TitleAsked};
+    let world = World::default();
+    *world.rooms.borrow_mut() = vec![room("dm-7-8", "dm")];
+    let mut notifier = world.notifier();
+    world.start(&mut notifier);
+    let asks = notifier.host().stream::<methods::WatchTitleAsks>();
+    let opens = |ask: u64, room: &str| {
+        asks.send(TitleAsked::Open {
+            ask,
+            items: vec![room.into()],
+        })
+    };
+    let titled = |ask: u64, room: &str, title: &str| TitleAnswer {
+        ask,
+        rows: vec![ListRow {
+            item: room.into(),
+            title: title.into(),
+        }],
+    };
+    opens(1, "dm-7-12");
+    notifier.run_until_parked();
+    let mut so_far = vec![titled(1, "dm-7-12", "Mina Park")];
+    assert_eq!(titles_told(&notifier), so_far);
+
+    world.refuse_accounts.set(true);
+    opens(2, "dm-7-13");
+    notifier.run_until_parked();
+    assert_eq!(titles_told(&notifier), so_far, "nobody said who 13 is");
+    opens(3, "dm-7-8");
+    notifier.run_until_parked();
+    so_far.push(titled(3, "dm-7-8", "reviewer"));
+    assert_eq!(titles_told(&notifier), so_far, "who 8 is was said before");
+
+    world.refuse_accounts.set(false);
+    notifier.host().stand::<Identity>().moved();
+    notifier.run_until_parked();
+    so_far.push(titled(2, "dm-7-13", "account 13"));
+    assert_eq!(titles_told(&notifier), so_far, "13 was said at last");
 }
 
 fn endings_told(notifier: &TestNotifier<ChatNotices>) -> Vec<methods::EndedAnswer> {

@@ -337,7 +337,7 @@ const NO_TASKS_YET: &str =
 fn listing(view: &List, window: &mut Window, look: &Look, cx: &mut Context<List>) -> Page {
     let Look { ladder, theme, .. } = look;
     let page = design::page("tasks-page", "Tasks", Nav::Child, ladder, theme);
-    let makes = view.around.account.is_some();
+    let makes = !view.around.has_no_reader;
     let search = view.is_listing().then(|| {
         let pressed = cx.listener(|view: &mut List, _: &ClickEvent, window, cx| {
             view.find(window, cx);

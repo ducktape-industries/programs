@@ -2643,6 +2643,27 @@ fn a_status_change_is_announced_at_the_task_ending_when_finished_asking_when_can
     assert_eq!((active[0].settles, active[0].asks), (false, false));
 }
 
+#[test]
+fn a_task_put_under_way_is_announced_as_what_was_done_and_any_other_move_as_its_status() {
+    let host = host_numbered_from(1104);
+    let id = open_linking(&host, PAGE);
+    for (status, kind) in [
+        (Status::Active, "started"),
+        (Status::Waiting, "status"),
+        (Status::Active, "resumed"),
+        (Status::Done, "status"),
+        (Status::Active, "reopened"),
+        (Status::Cancelled, "status"),
+        (Status::Active, "reopened"),
+        (Status::Todo, "status"),
+    ] {
+        send(&host, TECH, Op::SetStatus { task: id, status }).unwrap();
+        let told = announced_at(&host);
+        let kinds: Vec<&str> = told.iter().map(|told| told.kind.as_str()).collect();
+        assert_eq!(kinds, [kind], "{status:?}");
+    }
+}
+
 fn attributed(host: &MockHost) -> Vec<notifications_contract::Report> {
     sent_to(host, attribution::PROGRAM)
         .iter()

@@ -4672,6 +4672,34 @@ fn the_plus_menu_names_a_new_personal_workspace_at_the_top() {
 }
 
 #[test]
+fn the_plus_menu_grows_from_its_plus_in_a_slot_narrower_than_the_menu() {
+    let grows_from_the_left = |here: u32| {
+        let mut cx = TestAppContext::new();
+        let slot = cx.host().stream::<view::methods::WatchSlotWindows>();
+        shared(&cx, &Rc::new(Tree::default()));
+        cx.host().never::<Asked<Programs>>();
+        cx.open::<Sidebar>();
+        cx.simulate_resize(270., 800.);
+        slot.send(windows(here, 1, &[]));
+        cx.run_until_parked();
+        cx.simulate_click("sidebar-new");
+        cx.run_until_parked();
+        cx.simulate_bounds("sidebar-menu-anchor", (230., 100.), (24., 24.));
+        cx.run_until_parked();
+        let motion = cx.interactivity("ground").motion.as_ref();
+        let shut = motion.and_then(|motion| motion.enter.as_ref()?.pose.style);
+        let inset = &cx.styles()[shut.expect("the ground grows")].inset;
+        (inset.left.is_none(), inset.right.is_none())
+    };
+    assert_eq!(grows_from_the_left(1), (true, false), "past the slot");
+    assert_eq!(
+        grows_from_the_left(0),
+        (false, true),
+        "in a pane, to the left"
+    );
+}
+
+#[test]
 fn a_line_let_go_out_of_a_personal_workspace_leaves_only_once_its_owner_says_so() {
     use view::methods::Submit;
     let mut cx = TestAppContext::new();

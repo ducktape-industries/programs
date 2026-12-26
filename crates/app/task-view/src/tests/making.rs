@@ -542,3 +542,14 @@ fn an_ask_that_comes_before_the_app_tells_who_reads_is_made_by_them() {
     };
     assert!(matches!(sent.as_slice(), [op] if theirs(op)), "{sent:?}");
 }
+
+#[test]
+fn the_list_offers_a_new_task_from_its_first_picture_so_the_search_stands_still() {
+    let mut cx = hosted(false);
+    cx.open::<Tasks>();
+    cx.run_until_parked();
+    let offered = |cx: &TestAppContext| ["tasks-find", "tasks-new"].map(|id| cx.find(id).is_some());
+    assert_eq!(offered(&cx), [true; 2], "before the app told who reads");
+    seat_as(&mut cx, READER);
+    assert_eq!(offered(&cx), [true; 2]);
+}

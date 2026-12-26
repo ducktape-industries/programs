@@ -82,10 +82,12 @@ impl ChatNotices {
         let Some(rooms) = self.rooms.ready() else {
             return false;
         };
-        let rooms = rooms.iter().chain(self.lists.unlisted());
+        let titled = self.lists.rooms_titled();
+        let held = rooms.iter().map(|info| info.channel.id.as_str());
+        let rooms = held.chain(titled.iter().map(String::as_str));
         let peers = self.session.account.map(|me| Peers::of(me, rooms));
         let peers = peers.unwrap_or_default();
-        let named = !self.names.rests() && self.peers == peers;
+        let named = !self.names.rests() && self.peers.covers(&peers);
         if !named {
             self.peers = peers;
             self.read_names(cx);

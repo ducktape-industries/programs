@@ -688,6 +688,7 @@ impl Sidebar {
         let moved = cx.processor(|view, index: usize, _, cx| view.move_in_menu(index, cx));
         let popup = design::menu(MENU, menu.target.label(), at, theme)
             .active(menu.active)
+            .goes_past_its_pane(self.slot.holds_this() & !ladder.touch)
             .on_move(moved);
         let offers = self.offers(menu).into_iter();
         Some(offers.fold(popup, |popup, offer| {

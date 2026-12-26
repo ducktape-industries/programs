@@ -306,9 +306,10 @@ pub(crate) fn set_status_at(
     if task.status == status {
         return Ok(());
     }
-    let was_finished = task.status.is_finished();
+    let was = task.status;
+    let was_finished = was.is_finished();
     let finishes = status.is_finished();
-    unfile(ctx, task.status, id)?;
+    unfile(ctx, was, id)?;
     file(ctx, status, id)?;
     task.status = status;
     let finished_before = task.finished;
@@ -345,7 +346,7 @@ pub(crate) fn set_status_at(
         }
         (true, true) => {}
     }
-    announce_status(ctx, &task, at)
+    announce_status(ctx, &task, was, at)
 }
 
 fn turn_posting(ctx: &ExecCtx, task: &TaskRow, opens: bool) -> Result<(), Error> {

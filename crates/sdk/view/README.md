@@ -105,7 +105,7 @@ with these; the rest of this page is reference.
 | `.resource(address)` on what a press opens, `design::button(..).leads_to(address)`, `design::open_button(id, label, link, &ladder, &theme)` | 6 | What the element stands for, by its `duck://` address. The desktop app lets a person drag it to a side of the desk, where it opens beside what is there; the view hears nothing of it. `design::link` and `design::link_card` say theirs, and a `sidebar_row`, a row of a list or a tab says it by `.resource(..)`: the same address its Copy link copies. Never on what holds words to read, which the same drag chooses. |
 | `design::button(id, label, &ladder, &theme, click).enabled(..)` | 3/6 | A button with its role, Tab stop and disabled state done, whose press is its own: a pressable row around it does not hear it. Its ground gives under the press ("What moves, and when it rests"). `.busy(..)` while its write is in flight, which an `icon_button` takes too, the mark over its glyph (`.told_on_hover()` tells its name beside a pointer that rests on it), `.small()` for the Expo kit's small one. `.folds(open)` where the press shows and puts away what stands under it, `.drops(open)` where it drops a panel over the page: each draws its chevron after the label and says `aria_expanded`. |
 | `cx.new(..)`, child entities | 1/6 | State and a render of its own inside a view ("Child entities"). |
-| `design::menu(id, label, at, &theme)` of `design::menu_item(..)`s, the modal of a `modal_overlay(..).on_dismiss(..)` | 1/6 | A menu at the pointer: a right press's (`on_mouse_down(MouseButton::Right, ..)`, its `position`), or the Menu key's or Shift+F10's on a focused row (`design::asks_for_menu`). An item that is one choice of several takes `.picked(on)`: a check leads the one that stands, and each is heard as picked or not. The row it was opened on is drawn through `design::under_its_menu(row, is_open, ground)`, `ground` being what it has under a pointer: the menu takes the pointer from it, and nothing else then says which row Delete is about. |
+| `design::menu(id, label, at, &theme)` of `design::menu_item(..)`s, the modal of a `modal_overlay(..).on_dismiss(..)` | 1/6 | A menu at the pointer: a right press's (`on_mouse_down(MouseButton::Right, ..)`, its `position`), or the Menu key's or Shift+F10's on a focused row (`design::asks_for_menu`). An item that is one choice of several takes `.picked(on)`: a check leads the one that stands, and each is heard as picked or not. A view whose popups go on past its own pane, as the app's sidebar has them, says `.goes_past_its_pane(true)`, so the menu grows out of its corner at the pointer. The row it was opened on is drawn through `design::under_its_menu(row, is_open, ground)`, `ground` being what it has under a pointer: the menu takes the pointer from it, and nothing else then says which row Delete is about. |
 
 A phone page is built from the `design` kit: each piece draws as the Expo
 app's kit does under a finger and as the desktop always has under a
@@ -2108,8 +2108,8 @@ built before and after it. The wire only grows: a field at its struct's end,
 with `#[serde(default)]`; a variant at its enum's end; a method; a manifest
 line. Nothing that crosses is moved or retyped, and the merge line holds every
 change to it against main's build (above). An append sets `WIRE_LEVEL` one past
-the level of the programs commit app's main pins, so two changes appending at
-once write the same level.
+the level main has as it lands, and no two share one: an app may pin the commit
+between them, and says that level without knowing the later append.
 
 Each side reads what the other appended. The reader (`view-wire`
 `codec/read.rs`) steps over a struct's fields and a sparse struct's keys it

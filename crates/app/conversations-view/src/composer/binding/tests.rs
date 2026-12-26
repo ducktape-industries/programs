@@ -404,7 +404,7 @@ fn the_arrows_are_claimed_only_while_the_menu_is_open() {
 }
 
 /// Editing and history are the engine's: no state of the draft claims
-/// Backspace, Delete, Tab, undo or redo, and a read-only composer claims
+/// Backspace, Delete, undo or redo, and a read-only composer claims
 /// nothing.
 #[test]
 fn no_claim_is_on_a_key_the_engine_owns() {

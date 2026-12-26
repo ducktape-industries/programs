@@ -371,20 +371,24 @@ fn ask_afar<V: View>(
     (shown.of)(view).afar.insert(afar, standing);
 }
 
+/// Who `accounts` are, as identity answers now. Only of these is it known that identity has no such
+/// account: any other is still coming.
 pub async fn named(
     host: &Host,
     accounts: impl IntoIterator<Item = AccountNumber>,
 ) -> Result<Names, Error> {
     let accounts: std::collections::BTreeSet<_> = accounts.into_iter().collect();
+    let mut names = Names::empty();
     if accounts.is_empty() {
-        return Ok(Names::of([]));
+        return Ok(names);
     }
+    names.learn(accounts.iter().map(|account| (*account, None)));
     let accounts = accounts.into_iter().collect();
     let faces = host
         .query(identity_contract::ask::Faces { accounts })
         .await?;
     let faces = faces.into_iter().flatten().filter_map(|face| face.read());
-    let mut names = Names::of(faces);
+    names.learn(faces.map(|face| (face.number, Some(face))));
     for link in names.links() {
         let row = host.query(crosspond_contract::ask::Link { link }).await?;
         names.learn_link(link, row.map(|row| row.name));

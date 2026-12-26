@@ -17,7 +17,7 @@ use crate::state::{
 };
 use crate::{Happened, Op, PageRequest, Stamp, Status, TaskId, TaskRow, What, task_talked_in};
 
-pub const STATUS: &str = "status";
+const STATUS: &str = "status";
 const PROGRESS: &str = "progress";
 
 const BRIDGED: [&str; 4] = [
@@ -493,7 +493,23 @@ pub(crate) fn announce_moved(ctx: &ExecCtx, task: &TaskRow) {
     announce(ctx, moved);
 }
 
-pub(crate) fn announce_status(ctx: &ExecCtx, task: &TaskRow, at: Stamp) -> Result<(), Error> {
+/// What a change of status is announced as: what was done where work begins, since a task under way is
+/// told as waiting on the person who does it, and else that its status moved.
+fn done_to_it(was: Status, now: Status) -> &'static str {
+    match (was, now) {
+        (Status::Todo, Status::Active) => "started",
+        (Status::Waiting, Status::Active) => "resumed",
+        (Status::Done | Status::Cancelled, Status::Active) => "reopened",
+        _ => STATUS,
+    }
+}
+
+pub(crate) fn announce_status(
+    ctx: &ExecCtx,
+    task: &TaskRow,
+    was: Status,
+    at: Stamp,
+) -> Result<(), Error> {
     if is_kept(ctx, task.id)? {
         return Ok(());
     }
@@ -502,7 +518,7 @@ pub(crate) fn announce_status(ctx: &ExecCtx, task: &TaskRow, at: Stamp) -> Resul
     };
     let announced = Announced {
         addresses: vec![address],
-        kind: STATUS.to_owned(),
+        kind: done_to_it(was, task.status).to_owned(),
         by: Some(at.by),
         text: status_text(task),
         settles: task.status.is_finished(),

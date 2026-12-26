@@ -30,6 +30,20 @@ pub fn direct_peer_of(names: &Names, mine: u64, channel_id: &str) -> Option<Prin
     afar.flatten().map(Principal::Account)
 }
 
+/// Whether `names` were asked who the direct room `channel_id` of `mine` is with: until they were,
+/// nothing is said of whom it is with.
+pub(crate) fn peer_is_read(names: &Names, mine: u64, channel_id: &str) -> bool {
+    if let Some(peer) = dm_peer_of(mine, channel_id) {
+        return names.holds(peer);
+    }
+    let afar = chat_contract::foreign_dm_peers(channel_id);
+    let Some((_, link, theirs)) = afar.filter(|(account, _, _)| *account == mine) else {
+        return true;
+    };
+    let here = names.issued(link, theirs);
+    names.holds_issued(link, theirs) && here.is_none_or(|here| names.holds(here))
+}
+
 pub(crate) fn room_title(
     names: &Names,
     mine: Option<u64>,
@@ -93,24 +107,28 @@ impl crate::Chat {
         Some(pair)
     }
 
+    /// What a room is called where it is shown: a direct room by whom it is with, another by its
+    /// name. Nothing while that is still out, and its id only where it is not being read.
     pub(crate) fn room_name(&self, id: &str) -> String {
         if !crate::place::is_room(id) {
             return self.place_title(id);
         }
         let names = self.names();
-        let peer = self
-            .my_account()
-            .and_then(|me| direct_peer_of(names, me, id))
-            .map(|peer| names.member(&peer))
-            .filter(|name| !name.is_empty());
+        let mine = self.my_account().filter(|me| direct_of_mine(*me, id));
+        if let Some(peer) = mine.and_then(|me| direct_peer_of(names, me, id)) {
+            return names.member(&peer);
+        }
+        let is_peer_out = mine.is_some_and(|me| !peer_is_read(names, me, id));
         let name = |name: &str| match chat_contract::is_direct(id) {
             true => name.to_owned(),
             false => format!("#{name}"),
         };
-        peer.unwrap_or_else(|| match self.info(id) {
+        match self.info(id) {
+            _ if is_peer_out => String::new(),
             Some(info) => name(&info.channel.name),
+            None if self.named.is_out(id) => String::new(),
             None => name(&view::design::short_hex(id)),
-        })
+        }
     }
 
     pub(crate) fn intro(&self) -> Option<String> {
@@ -125,10 +143,9 @@ impl crate::Chat {
             None if self.is_unheld(&room.id) => {
                 crate::words::unheld(chat_contract::is_direct(&room.id)).to_owned()
             }
+            None if chat_contract::is_direct(&room.id) => return None,
             None => {
-                let name = self
-                    .info(&room.id)
-                    .map_or(room.id.as_str(), |info| info.channel.name.as_str());
+                let name = &self.info(&room.id)?.channel.name;
                 format!(
                     "This is the very beginning of #{name}. Say hello, or pin what the room is for."
                 )

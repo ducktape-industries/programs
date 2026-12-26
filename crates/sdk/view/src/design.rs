@@ -3134,6 +3134,7 @@ pub fn menu(
         theme: *theme,
         items: Vec::new(),
         active: 0,
+        goes_past_its_pane: false,
     }
 }
 
@@ -3149,9 +3150,17 @@ pub struct Menu {
     theme: Theme,
     items: Vec<MenuItem>,
     active: usize,
+    goes_past_its_pane: bool,
 }
 
 impl Menu {
+    /// Whether popups go on past the pane's right edge where the view stands, as in the app's sidebar:
+    /// the menu then opens to the right of `at` though the pane is narrower.
+    pub fn goes_past_its_pane(mut self, goes_past: bool) -> Self {
+        self.goes_past_its_pane = goes_past;
+        self
+    }
+
     /// The item the arrows are on, among those given; past the last, the
     /// last.
     pub fn active(mut self, index: usize) -> Self {
@@ -3180,6 +3189,7 @@ impl RenderOnce for Menu {
             theme,
             items,
             active,
+            goes_past_its_pane,
         } = self;
         let count = items.len();
         let active = active.min(count.saturating_sub(1));
@@ -3194,10 +3204,14 @@ impl RenderOnce for Menu {
         let scrolls = items
             .first()
             .is_some_and(|MenuItem { ladder, .. }| ladder.narrow || (ladder.touch && tall > room));
+        let across = match goes_past_its_pane {
+            true => Pixels::MAX,
+            false => window.viewport_size().width,
+        };
         let corner = Corner::of(
             at,
             gpui::size(MENU_W.to_pixels(root), tall),
-            window.viewport_size(),
+            gpui::size(across, window.viewport_size().height),
         );
         let composite = composite.active(active, count).on_press(press);
         let made = composite.items();

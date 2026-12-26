@@ -840,6 +840,12 @@ byte ranges of its text) and `edge_claims` (keys the view takes only with the ca
 first or last row), and a `TextChange` carries the marks where the host's edits
 left them (wire level 21). A host below 21 sends no marks: `TextChange.marks` is
 `None`, and the view carries its own across the change's edit.
+Its `claims` are the keys the view takes wherever the caret is, but for those the text engine owns
+(`KeyClaim::engine_owned`). From wire level 111 (`TAB_CLAIM_LEVEL`) they may name Tab and Shift+Tab,
+as a list does that moves a line in and out. Where nothing claims it, Tab writes an indent in a field
+that grows and leaves a field of one line. A host below that level refuses the frame that claims it, so
+a view asks first (`Hosted::gives_up_tab`). Tab right after Escape leaves the field though it is claimed,
+so nobody is kept in one.
 A find's match is `Mark::Found { current }` (wire level 62): the host draws it
 over the words, the current one stronger, and never reports it back in a
 `TextChange`, since it is the view's find and not the text's own. A view sends

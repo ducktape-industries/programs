@@ -383,6 +383,23 @@ fn the_first_message_makes_it(cx: &mut TestAppContext) {
 }
 
 #[test]
+fn a_direct_room_is_headed_by_its_person_and_never_by_its_id() {
+    let (mut cx, view) = desk(held(), Vec::new());
+    cx.host().never::<Ask<Identity>>();
+    cx.update(&view, |chat, _, cx| chat.open_at(dm_id(10), 0, cx));
+    cx.run_until_parked();
+    let shows_the_id = |cx: &TestAppContext| cx.texts().iter().any(|text| text.contains("dm-"));
+    assert!(cx.find("chat-room-title").is_some());
+    assert!(!cx.has_text("ada"), "{:?}", cx.texts());
+    assert!(!shows_the_id(&cx), "{:?}", cx.texts());
+    knowing(&cx, roster());
+    cx.host().answer_held::<Ask<Identity>>();
+    cx.run_until_parked();
+    assert!(cx.has_text("ada"), "{:?}", cx.texts());
+    assert!(!shows_the_id(&cx), "{:?}", cx.texts());
+}
+
+#[test]
 fn a_direct_rooms_details_before_its_first_message_name_its_two_people_on_a_desktop() {
     let (mut cx, view) = desk(held(), Vec::new());
     cx.simulate_click("chat-sidebar-new-dm");

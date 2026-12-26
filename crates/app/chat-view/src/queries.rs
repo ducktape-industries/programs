@@ -48,10 +48,9 @@ pub(crate) struct Peers {
 }
 
 impl Peers {
-    pub(crate) fn of<'a>(mine: u64, rooms: impl IntoIterator<Item = &'a ChannelInfo>) -> Peers {
+    pub(crate) fn of<'a>(mine: u64, rooms: impl IntoIterator<Item = &'a str>) -> Peers {
         let mut peers = Peers::default();
-        for info in rooms {
-            let room = info.channel.id.as_str();
+        for room in rooms {
             peers.here.extend(crate::names::dm_peer_of(mine, room));
             let afar = chat_contract::foreign_dm_peers(room);
             let afar = afar.filter(|(account, _, _)| *account == mine);
@@ -62,13 +61,24 @@ impl Peers {
         peers
     }
 
+    pub(crate) fn covers(&self, others: &Peers) -> bool {
+        self.here.is_superset(&others.here) && self.afar.is_superset(&others.afar)
+    }
+
     pub(crate) async fn names(self, host: Host) -> Result<Names, Error> {
         let mut peers = self.here;
+        let mut issued = Vec::new();
         for (link, account) in self.afar {
             let asked = identity_contract::ask::OfForeign { link, account };
-            peers.extend(host.query(asked).await?);
+            let here = host.query(asked).await?;
+            peers.extend(here);
+            issued.push(((link, account), here));
         }
-        view::accounts::named(&host, peers).await
+        let mut names = view::accounts::named(&host, peers).await?;
+        for (afar, here) in issued {
+            names.learn_issued(afar, here);
+        }
+        Ok(names)
     }
 }
 

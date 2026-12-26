@@ -1197,6 +1197,49 @@ impl Doc {
         Some((caret, commands))
     }
 
+    /// Moves a list's line one level in, with the deeper lines under it. It goes one level past the
+    /// line above it at most.
+    pub(crate) fn indent(&mut self, id: u64, at: usize) -> Option<(Caret, Vec<WidgetCommand>)> {
+        self.move_level(id, at, |above, indent| {
+            above.filter(|above| *above >= indent)?;
+            indent.checked_add(1)
+        })
+    }
+
+    /// Moves a list's line one level out, with the deeper lines under it.
+    pub(crate) fn outdent(&mut self, id: u64, at: usize) -> Option<(Caret, Vec<WidgetCommand>)> {
+        self.move_level(id, at, |_, indent| indent.checked_sub(1))
+    }
+
+    /// `level` answers where the line goes, of how deep the list's line above it stands and how deep
+    /// it does.
+    fn move_level(
+        &mut self,
+        id: u64,
+        at: usize,
+        level: impl Fn(Option<u8>, u8) -> Option<u8>,
+    ) -> Option<(Caret, Vec<WidgetCommand>)> {
+        let place = self.locate(id)?;
+        let (line, around) = place.split_last()?;
+        let rows = (around.iter()).fold(&self.rows, |rows, index| &rows[*index].children);
+        let above = line.checked_sub(1).map(|above| &rows[above].block.kind);
+        let above = above.filter(|kind| kind.is_list()).map(Kind::indent);
+        let was = rows[*line].block.kind.indent();
+        let now = level(above, was)?;
+        let held = &rows[todos::held(rows, *line)];
+        let moved = held.iter().map(|row| {
+            let deeper = row.block.kind.indent() - was;
+            (
+                row.id,
+                with_indent(&row.block.kind, now.saturating_add(deeper)),
+            )
+        });
+        for (row, kind) in moved.collect::<Vec<_>>() {
+            self.turn_into(row, kind);
+        }
+        Some((Caret { row: id, at }, Vec::new()))
+    }
+
     pub(crate) fn join_back(&mut self, id: u64) -> Option<(Caret, Vec<WidgetCommand>)> {
         self.reshaped();
         let row = self.row(id)?;

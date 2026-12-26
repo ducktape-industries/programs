@@ -275,10 +275,6 @@ fn header(
     ladder: &Ladder,
 ) -> impl IntoElement {
     let info = chat.info(&room.id);
-    let name = info.map_or_else(
-        || view::design::short_hex(&room.id),
-        |info| info.channel.name.clone(),
-    );
     let details = cx.listener(|chat, _: &ClickEvent, window, cx| {
         chat.toggle_details(cx);
         if chat.details.is_some() {
@@ -287,12 +283,7 @@ fn header(
         cx.notify();
     });
     let direct = chat_contract::is_direct(&room.id);
-    let peer = chat.dm_peer();
-    let shown = match (direct, peer) {
-        (true, Some((peer, _))) => peer,
-        (true, None) => name,
-        (false, _) => format!("#{name}"),
-    };
+    let shown = chat.room_name(&room.id);
     let drops_rooms = chat.drops_rooms(cx);
     let shown = match drops_rooms {
         true => rooms_board::name(chat, shown, cx, theme, ladder).into_any_element(),

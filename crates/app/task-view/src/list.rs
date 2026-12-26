@@ -20,12 +20,13 @@ use crate::sections::Section;
 use crate::waits::{self, Yours};
 use crate::{PAGE, Row, Word, words};
 
-/// What the view around the list tells it: whose network and account it reads as, how the panes
-/// stand and the task opened beside it.
+/// What the view around the list tells it: whose network and account it reads as, or that no account
+/// does, how the panes stand and the task opened beside it.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Around {
     pub(crate) chain: Option<String>,
     pub(crate) account: Option<u64>,
+    pub(crate) has_no_reader: bool,
     pub(crate) panes: Panes,
     pub(crate) opened: Option<u32>,
 }

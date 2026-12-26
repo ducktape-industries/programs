@@ -12,7 +12,7 @@ use view::prelude::*;
 
 use super::{ChatNotices, log_refused};
 use crate::ChannelInfo;
-use crate::names::{direct_peer_of, room_title};
+use crate::names::{direct_of_mine, direct_peer_of, peer_is_read, room_title};
 use crate::rooms::held;
 use view::accounts::Names;
 
@@ -30,11 +30,6 @@ pub(super) struct Lists {
 }
 
 impl Lists {
-    pub(super) fn unlisted(&self) -> impl Iterator<Item = &ChannelInfo> {
-        let answered = self.unlisted.ready().into_iter();
-        answered.flat_map(BTreeMap::values).flatten()
-    }
-
     // The open asks alone, for a reader or a network the rest was read for no longer.
     pub(super) fn kept(self) -> Self {
         Self {
@@ -50,10 +45,16 @@ impl Lists {
         !self.asks.is_empty() || !self.folder_asks.is_empty()
     }
 
-    fn rooms_named(&self) -> BTreeSet<String> {
-        let mut items = self.title_asks.items();
-        items.extend(self.ending_asks.items());
+    pub(super) fn rooms_titled(&self) -> BTreeSet<String> {
+        let items = self.title_asks.items();
         items.iter().map(|item| room_of(item).to_owned()).collect()
+    }
+
+    fn rooms_named(&self) -> BTreeSet<String> {
+        let items = self.ending_asks.items();
+        let mut rooms = self.rooms_titled();
+        rooms.extend(items.iter().map(|item| room_of(item).to_owned()));
+        rooms
     }
 }
 
@@ -102,6 +103,7 @@ impl ChatNotices {
             Ok(asked) => {
                 notices.lists.title_asks.heard(asked);
                 notices.follow_unlisted(cx);
+                notices.name_peers(cx);
                 notices.answer_titles(cx);
             }
             Err(refused) if refused.code == refusal::UNKNOWN_REQUEST => {}
@@ -176,15 +178,12 @@ impl ChatNotices {
         };
         let me = self.session.account;
         let answered = self.rooms_asked(|info| info.channel.name.clone());
-        let names_stand =
-            matches!(*self.names, Loadable::Ready(_)) & self.names.refused().is_none();
         let title = |item: &str| {
             let room = room_of(item);
             let info = answered.get(room);
-            let is_read = match chat_contract::is_direct(room) {
-                true if me.is_some_and(|me| holds_the_peer(names, me, room)) => true,
-                true => names_stand & info.is_some(),
-                false => info.is_some(),
+            let is_read = match me.filter(|me| direct_of_mine(*me, room)) {
+                Some(me) => peer_is_read(names, me, room),
+                None => info.is_some(),
             };
             let name = info.and_then(Option::as_deref);
             match room_title(names, me, room, name) {
@@ -222,7 +221,8 @@ impl ChatNotices {
             return self.unread().map(Err);
         };
         let order_unread = lists.spoken.is_loading();
-        if order_unread {
+        let peers_unread = !(rooms.iter()).all(|info| peer_is_read(names, me, &info.channel.id));
+        if order_unread | peers_unread {
             return None;
         }
         let mut list = held(rooms.iter(), |info| info.seated, Some(me), names);
@@ -288,7 +288,6 @@ impl ChatNotices {
                 if let Some(refusal) = unlisted.failed().or(unlisted.refused()) {
                     log_refused(cx, "the rooms the asks name", refusal);
                 }
-                notices.name_peers(cx);
                 notices.answer_titles(cx);
                 notices.answer_endings(cx);
             },
@@ -317,11 +316,6 @@ impl ChatNotices {
             },
         );
     }
-}
-
-fn holds_the_peer(names: &Names, me: u64, room: &str) -> bool {
-    let peer = direct_peer_of(names, me, room).and_then(|peer| peer.account());
-    peer.is_some_and(|peer| names.holds(peer))
 }
 
 fn tag(me: u64, room: &str, name: &str, names: &Names) -> String {

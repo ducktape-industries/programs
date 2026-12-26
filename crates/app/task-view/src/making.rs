@@ -263,11 +263,9 @@ fn starts(view: &Tasks, owner: Option<u64>, ladder: &Ladder, theme: &Theme) -> O
     Some(crate::ui::caption(said, ladder, theme))
 }
 
-/// Said once the app has told who reads: a view just opened hears it after the ask it was opened for.
 fn stops(view: &Tasks, ladder: &Ladder, theme: &Theme) -> Option<Div> {
-    let told = view.chain.is_some();
-    let nobody = told && view.account.is_none();
-    nobody.then(|| crate::ui::caption(NO_ACCOUNT, ladder, theme))
+    let stops = view.has_no_reader();
+    stops.then(|| crate::ui::caption(NO_ACCOUNT, ladder, theme))
 }
 
 fn buttons(

@@ -75,6 +75,39 @@ fn enter_at_the_start_of_a_heading_opens_a_line_above_and_leaves_the_heading() {
     }
 }
 
+fn dots(net: &Net) -> Vec<u8> {
+    let level = |(kind, _): (Kind, String)| match kind {
+        Kind::Bullet { indent } => indent,
+        other => panic!("{other:?} stands in the list"),
+    };
+    held(net).into_iter().map(level).collect()
+}
+
+#[test]
+fn tab_moves_a_line_of_a_list_with_its_dot_and_the_deeper_lines_under_it() {
+    let line = |indent, text| (Kind::Bullet { indent }, text);
+    let (net, mut ada) = on(&[
+        line(0, "pack the ropes"),
+        line(0, "check the tape"),
+        line(1, "two rolls"),
+        line(0, "call the van"),
+    ]);
+    ada.chooses(6, 5..5);
+    for (key, stand) in [
+        ("tab", [0, 1, 2, 0]),
+        ("tab", [0, 1, 2, 0]),
+        ("shift-tab", [0, 0, 1, 0]),
+        ("shift-tab", [0, 0, 1, 0]),
+    ] {
+        ada.presses(6, key);
+        assert_eq!(dots(&net), stand, "{key}");
+        assert_eq!(ada.writes_between(), between("check", " the tape"));
+    }
+    ada.chooses(5, 0..0);
+    ada.presses(5, "tab");
+    assert_eq!(dots(&net), [0, 0, 1, 0], "nothing stands above it");
+}
+
 #[test]
 fn backspace_under_code_goes_on_behind_the_code_wherever_it_was_written_in_last() {
     let code = Kind::Code { lang: "sh".into() };

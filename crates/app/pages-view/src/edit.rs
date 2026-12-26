@@ -178,6 +178,8 @@ impl Pages {
             Act::Split => doc.split(id, selection),
             Act::JoinBack => doc.join_back(id),
             Act::JoinForward => doc.join_forward(id),
+            Act::Indent => doc.indent(id, selection.start),
+            Act::Outdent => doc.outdent(id, selection.start),
             Act::Up | Act::Down => {
                 self.open_page.menu = None;
                 return self.step_words(Place::Block(id), act == Act::Down, window, cx);

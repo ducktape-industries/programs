@@ -66,6 +66,10 @@ impl Named {
     pub(crate) fn get(&self, id: &str) -> Option<&ChannelInfo> {
         self.rooms.get(id)?.as_ref()
     }
+
+    pub(crate) fn is_out(&self, id: &str) -> bool {
+        self.ids.contains(id) & !self.rooms.contains_key(id)
+    }
 }
 
 impl Chat {

@@ -546,13 +546,16 @@ impl KeyClaim {
         self.key == key.key && modifiers == key.modifiers
     }
 
-    /// The engine's own keys, which no view claims: Backspace, Delete, Tab
-    /// and the undo and redo chords, under the command key or either
-    /// modifier it stands for. Editing and history are the engine's.
+    /// The engine's own keys, which no view claims: Backspace, Delete and
+    /// the undo and redo chords, under the command key or either modifier it
+    /// stands for. Editing and history are the engine's. Tab writes an
+    /// indent unless a field claims it, which a host reads from
+    /// [`crate::TAB_CLAIM_LEVEL`]; after Escape it leaves the field all the
+    /// same.
     pub fn engine_owned(&self) -> bool {
         use crate::keyboard::{Key, Named};
         match &self.key {
-            Key::Named(Named::Backspace | Named::Delete | Named::Tab) => true,
+            Key::Named(Named::Backspace | Named::Delete) => true,
             Key::Character(character) => {
                 (self.command || self.modifiers.control || self.modifiers.platform)
                     && matches!(character.to_ascii_lowercase().as_str(), "z" | "y")
@@ -877,7 +880,7 @@ mod tests {
             ),
             Err("field token is off its text")
         );
-        for owned in [Named::Backspace, Named::Delete, Named::Tab] {
+        for owned in [Named::Backspace, Named::Delete] {
             assert_eq!(
                 validate_field("", TextRange::default(), &[], &[claim(Key::Named(owned))]),
                 Err("field claims a key the engine owns"),
@@ -907,7 +910,11 @@ mod tests {
             assert!(chord.engine_owned(), "{modifiers:?}");
         }
         assert!(!claim(Key::Character("z".into())).engine_owned());
-        assert!(!claim(Key::Named(Named::Enter)).engine_owned());
+        for given_up in [Named::Enter, Named::Tab] {
+            let claims = [claim(Key::Named(given_up))];
+            let taken = validate_field("", TextRange::default(), &[], &claims);
+            assert_eq!(taken, Ok(()), "{given_up:?}");
+        }
     }
 
     fn mark(start: u32, end: u32, mark: Mark) -> TextMark {
@@ -982,7 +989,6 @@ mod tests {
         for refused in [
             at(Named::Backspace, Edge::End),
             at(Named::Delete, Edge::Start),
-            at(Named::Tab, Edge::Start),
         ] {
             assert_eq!(
                 validate_edge_claims(std::slice::from_ref(&refused)),

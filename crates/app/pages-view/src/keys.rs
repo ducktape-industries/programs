@@ -1,11 +1,12 @@
 //! The keys a block's field or a table's cell hears instead of the engine, and what each asks of the
-//! page: Enter splits or goes a row down, Backspace at the start and Delete at the end join, ↑ ↓ at
-//! the first and last row go on, the chords mark, link, save, paste and copy, and the menu's own keys.
+//! page: Enter splits or goes a row down, Backspace at the start and Delete at the end join, Tab and
+//! Shift+Tab move a list's line in and out, ↑ ↓ at the first and last row go on, the chords mark,
+//! link, save, paste and copy, and the menu's own keys.
 use view::Modifiers;
 use view::wire::keyboard::{Key, KeyState, Named};
 use view::wire::{Edge, KeyClaim, Mark};
 
-use crate::block::Kind;
+use crate::block::{Kind, Shape};
 
 /// What a block's open menu takes of its keys.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -23,6 +24,8 @@ pub(crate) enum Act {
     Split,
     JoinBack,
     JoinForward,
+    Indent,
+    Outdent,
     Up,
     Down,
     Mark(Mark),
@@ -43,6 +46,16 @@ pub(crate) fn bare(key: Named) -> KeyClaim {
         key: Key::Named(key),
         modifiers: Modifiers::default(),
         command: false,
+    }
+}
+
+fn shifted(key: Named) -> KeyClaim {
+    KeyClaim {
+        modifiers: Modifiers {
+            shift: true,
+            ..Modifiers::default()
+        },
+        ..bare(key)
     }
 }
 
@@ -83,12 +96,19 @@ pub(crate) fn cell_claims() -> ([KeyClaim; 3], [(Edge, KeyClaim); 3]) {
 
 const CHORDS: [&str; 7] = ["b", "i", "e", "k", "s", "v", "c"];
 
-pub(crate) fn claims(kind: &Kind, menu: MenuKeys) -> (Vec<KeyClaim>, Vec<(Edge, KeyClaim)>) {
+pub(crate) fn claims(
+    kind: &Kind,
+    menu: MenuKeys,
+    host_gives_up_tab: bool,
+) -> (Vec<KeyClaim>, Vec<(Edge, KeyClaim)>) {
     let mut anywhere: Vec<KeyClaim> = CHORDS.iter().map(|key| chord(key)).collect();
     anywhere.extend(OF_THE_BLOCK.map(|claim| claim()));
     let code = matches!(kind, Kind::Code { .. } | Kind::Raw);
     if !code {
         anywhere.push(bare(Named::Enter));
+    }
+    if kind.is_list() & host_gives_up_tab {
+        anywhere.extend([bare(Named::Tab), shifted(Named::Tab)]);
     }
     let mut edges = vec![
         (Edge::Start, bare(Named::Backspace)),
@@ -111,6 +131,7 @@ pub(crate) fn claims(kind: &Kind, menu: MenuKeys) -> (Vec<KeyClaim>, Vec<(Edge, 
 pub(crate) fn act(key: &KeyState, menu: MenuKeys) -> Option<Act> {
     let command = key.modifiers.control | key.modifiers.platform;
     let plain = !command & !key.modifiers.shift & !key.modifiers.alt;
+    let with_shift = !command & key.modifiers.shift & !key.modifiers.alt;
     if command {
         let Key::Character(character) = &key.key else {
             return None;
@@ -130,6 +151,9 @@ pub(crate) fn act(key: &KeyState, menu: MenuKeys) -> Option<Act> {
     let Key::Named(named) = &key.key else {
         return None;
     };
+    if let (Named::Tab, true) = (named, with_shift) {
+        return Some(Act::Outdent);
+    }
     match (named, menu, plain) {
         (Named::ArrowUp, MenuKeys::Choosing, true) => Some(Act::MenuUp),
         (Named::ArrowDown, MenuKeys::Choosing, true) => Some(Act::MenuDown),
@@ -139,6 +163,7 @@ pub(crate) fn act(key: &KeyState, menu: MenuKeys) -> Option<Act> {
         (Named::Enter, _, true) => Some(Act::Split),
         (Named::Backspace, _, true) => Some(Act::JoinBack),
         (Named::Delete, _, true) => Some(Act::JoinForward),
+        (Named::Tab, _, true) => Some(Act::Indent),
         (Named::ArrowUp, _, true) => Some(Act::Up),
         (Named::ArrowDown, _, true) => Some(Act::Down),
         _ => None,
@@ -191,6 +216,8 @@ mod tests {
         assert_eq!(act(&state("escape"), Shut), Some(Act::Escape));
         assert_eq!(act(&state("cmd-b"), Shut), Some(Act::Mark(Mark::Strong)));
         assert_eq!(act(&state("shift-enter"), Shut), None);
+        assert_eq!(act(&state("tab"), Shut), Some(Act::Indent));
+        assert_eq!(act(&state("shift-tab"), Shut), Some(Act::Outdent));
     }
 
     #[test]
@@ -200,10 +227,10 @@ mod tests {
         assert_eq!(act(&state("up"), Empty), Some(Act::Up));
         assert_eq!(act(&state("down"), Empty), Some(Act::Down));
         assert_eq!(act(&state("escape"), Empty), Some(Act::MenuClose));
-        let (anywhere, edges) = claims(&Kind::Paragraph, Empty);
+        let (anywhere, edges) = claims(&Kind::Paragraph, Empty, true);
         assert!(!anywhere.contains(&bare(Named::ArrowDown)));
         assert!(edges.contains(&(Edge::LastRow, bare(Named::ArrowDown))));
-        let (anywhere, edges) = claims(&Kind::Paragraph, Choosing);
+        let (anywhere, edges) = claims(&Kind::Paragraph, Choosing, true);
         let enters = anywhere
             .iter()
             .filter(|claim| **claim == bare(Named::Enter));
@@ -218,7 +245,7 @@ mod tests {
 
     #[test]
     fn the_engine_keeps_its_keys_but_at_the_edges() {
-        let (anywhere, edges) = claims(&Kind::Paragraph, MenuKeys::Shut);
+        let (anywhere, edges) = claims(&Kind::Bullet { indent: 0 }, MenuKeys::Shut, true);
         assert!(anywhere.iter().all(|claim| !claim.engine_owned()));
         let edge_claims: Vec<_> = edges
             .into_iter()
@@ -230,7 +257,23 @@ mod tests {
                 lang: String::new(),
             },
             MenuKeys::Shut,
+            true,
         );
         assert!(!code.contains(&bare(Named::Enter)));
+        assert!(!code.contains(&bare(Named::Tab)));
+    }
+
+    #[test]
+    fn a_line_of_a_list_takes_tab_from_a_host_that_gives_it_up() {
+        for indent in [0, 1] {
+            for kind in [Kind::Bullet { indent }, Kind::Todo { indent }] {
+                for gives_up in [true, false] {
+                    let (anywhere, _) = claims(&kind, MenuKeys::Shut, gives_up);
+                    for tab in [bare(Named::Tab), shifted(Named::Tab)] {
+                        assert_eq!(anywhere.contains(&tab), gives_up, "{kind:?}");
+                    }
+                }
+            }
+        }
     }
 }

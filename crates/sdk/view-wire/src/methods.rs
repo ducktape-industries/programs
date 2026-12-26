@@ -1924,6 +1924,11 @@ impl Hosted {
         self.level >= crate::DRAWN_TOKEN_LEVEL
     }
 
+    /// Whether a field may claim Tab here: a host from before refuses the frame that holds one.
+    pub fn gives_up_tab(&self) -> bool {
+        self.level >= crate::TAB_CLAIM_LEVEL
+    }
+
     pub fn draws_text_ranges(&self) -> bool {
         self.level >= crate::DRAWN_RANGE_LEVEL
     }

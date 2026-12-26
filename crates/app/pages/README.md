@@ -85,6 +85,11 @@ The view (`crates/app/pages-view`) is written, read and arranged without a point
   went below, after Backspace or Delete behind what stands above. Enter takes chosen words out as a
   letter does. At the start of a block it opens an empty line above and leaves the block as it is, so
   a heading stays one and a ticked to-do stays ticked.
+- **Tab moves a line of a list in, and Shift+Tab out** (`Doc::indent`), its dot, number or tick box and
+  the deeper lines under it with it, the caret where it was in the words. A line goes one level past
+  the line above it at most. The view claims both keys where the host gives them up
+  (`Hosted::gives_up_tab`): an app from before writes an indent among the words, as every app does in
+  a paragraph and in code.
 - **A numbered list goes on counting** (`doc/numbers.rs`): what is written, moved or taken out in a
   list that counts up one by one is numbered as it stands, and saved so, since every reader of the
   page reads the number an item holds. A list goes on past a block that parts it, an item that comes

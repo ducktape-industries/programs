@@ -224,6 +224,8 @@ fn a_press_records_a_second_keeps_and_a_send_posts_the_voice_with_its_shape() {
         cx.simulate_click(&mic(touch));
         assert_eq!(asked_of_the_microphone(&cx, 1), [MicCommand::Take]);
         assert!(cx.has_text(words::AWAITING_MICROPHONE));
+        let wraps = cx.style("opening").min_size.width.is_some();
+        assert!(wraps, "a narrow strip breaks the line and cuts none of it");
         records(&mut cx, 1, 24);
         assert!(cx.has_text("0:02"), "{:?}", cx.texts());
         cx.simulate_click(&format!("{}/keep", draft()));

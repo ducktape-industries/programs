@@ -931,7 +931,7 @@ impl Element for Input {
         let claims = this.claims;
         debug_assert!(
             !claims.iter().any(wire::KeyClaim::engine_owned),
-            "Backspace, Delete, Tab and the undo chords are the engine's: the host refuses a claim on them"
+            "Backspace, Delete and the undo chords are the engine's: the host refuses a claim on them"
         );
         let edge_claims = this.edge_claims;
         debug_assert!(

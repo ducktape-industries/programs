@@ -278,6 +278,10 @@ impl Names {
         Holder::Coming
     }
 
+    pub fn holds_issued(&self, link: LinkId, account: AccountNumber) -> bool {
+        self.issued.contains_key(&(link, account))
+    }
+
     pub fn issued(&self, link: LinkId, account: AccountNumber) -> Option<AccountNumber> {
         if let Some(here) = self.issued.get(&(link, account)) {
             return *here;

@@ -64,6 +64,11 @@ impl Slot {
         }
     }
 
+    /// The view stands in the app's slot, and in no pane of its own.
+    pub(crate) fn holds_this(&self) -> bool {
+        self.windows.here != 0
+    }
+
     pub(crate) fn panes(&self) -> impl Iterator<Item = &SlotPane> {
         (self.windows.windows.iter()).flat_map(|window| &window.panes)
     }

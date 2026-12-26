@@ -212,6 +212,8 @@ pub struct Pages {
     pub(crate) host_frames_hear: bool,
     #[serde(skip)]
     pub(crate) host_takes_in: bool,
+    #[serde(skip)]
+    pub(crate) host_gives_up_tab: bool,
 }
 
 impl Default for Pages {
@@ -266,6 +268,7 @@ impl Default for Pages {
             host_draws_found: false,
             host_frames_hear: false,
             host_takes_in: false,
+            host_gives_up_tab: false,
         }
     }
 }
@@ -305,6 +308,7 @@ impl View for Pages {
                 view.host_draws_found = hosted.draws_found_marks();
                 view.host_frames_hear = hosted.frames_hear();
                 view.host_takes_in = hosted.takes_in();
+                view.host_gives_up_tab = hosted.gives_up_tab();
                 cx.notify();
             });
         })

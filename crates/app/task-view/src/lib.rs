@@ -470,6 +470,7 @@ impl Tasks {
         let around = Around {
             chain: self.chain.clone(),
             account: self.account,
+            has_no_reader: self.has_no_reader(),
             panes: Panes::of(self),
             opened: self.shown(),
         };
@@ -484,6 +485,12 @@ impl Tasks {
 
     pub(crate) fn faces(&self) -> &Faces {
         self.accounts.faces()
+    }
+
+    /// No account of this network reads here. A view just opened is drawn before the app has told who
+    /// does, and that is no answer yet.
+    pub(crate) fn has_no_reader(&self) -> bool {
+        self.chain.is_some() & self.account.is_none()
     }
 
     pub(crate) fn account(&self) -> Option<u64> {
