@@ -1,13 +1,14 @@
 //! A card shows one message of a room, beside something else: what it opens on, what the room does
 //! after, and what can be done on it. The host lays the card out whole, as tall as its rows, and
 //! tells it as each comes into view.
+use super::linked::{Works, linking, task, waits_on};
 use super::older::{a_reader_of, answers, room, routes, sensed_in, talk_of};
 use super::*;
-use conversations::Query;
 use conversations::frame::{Given, SHOWN};
+use conversations::{Block, LinkedPage, Linking, Mark, Query, Span, WebPage};
 use view::methods::{
-    FrameAsk, FrameLayout, FrameTell, Framing, FramingGiven, LinkPlace, LinkVisit, StoreSet,
-    TellShown,
+    BlobGet, FrameAsk, FrameLayout, FrameTell, Framing, FramingGiven, LinkPlace, LinkVisit,
+    StoreSet, TellShown,
 };
 use view::wire::Node;
 
@@ -42,16 +43,43 @@ fn unfolds_on(
     seq: u64,
     prepare: impl FnOnce(&mut TestAppContext),
 ) -> (TestAppContext, Entity<Conversation>) {
+    let (mut cx, view) = unfolding_on(talk, seq, prepare);
+    cx.run_until_parked();
+    (cx, view)
+}
+
+/// The card as its frame is told what it shows, before it reads any of it.
+fn unfolding_on(
+    talk: &Talk,
+    seq: u64,
+    prepare: impl FnOnce(&mut TestAppContext),
+) -> (TestAppContext, Entity<Conversation>) {
     let given = Given {
         inline: true,
         entry: Some(1),
         intro: Some(INTRO.to_owned()),
         ..Given::default()
     };
-    framed_on(talk, seq, given, prepare)
+    framing_on(talk, seq, given, prepare)
 }
 
-fn framed_on(
+/// The whole conversation, embedded by what a card shows where `in_a_card`.
+fn embedded_on(
+    talk: &Talk,
+    seq: u64,
+    in_a_card: bool,
+    prepare: impl FnOnce(&mut TestAppContext),
+) -> (TestAppContext, Entity<Conversation>) {
+    let given = Given {
+        in_a_card,
+        ..Given::default()
+    };
+    let (mut cx, view) = framing_on(talk, seq, given, prepare);
+    cx.run_until_parked();
+    (cx, view)
+}
+
+fn framing_on(
     talk: &Talk,
     seq: u64,
     given: Given,
@@ -70,7 +98,6 @@ fn framed_on(
         layout: FrameLayout::Flow,
     });
     routes(&mut cx, &room(), Some(seq));
-    cx.run_until_parked();
     (cx, view)
 }
 
@@ -193,6 +220,176 @@ fn a_card_takes_no_room_until_all_it_opens_with_is_read() {
     }
 }
 
+fn shows_a_picture(talk: &Talk, seq: u64) {
+    let picture = super::attachments::picture_at("/shared/harbor.png".to_owned());
+    let mut rows = talk.rows.borrow_mut();
+    let mut replies = talk.replies.borrow_mut();
+    let said = (rows.iter_mut().chain(replies.iter_mut())).find(|row| row.seq == seq);
+    said.expect("the message is there").blocks = vec![conversations::Block::Attachment(picture)];
+}
+
+/// A picture is as tall as its file says, and one that can't be read is a line that says why.
+#[test]
+fn a_card_takes_no_room_until_the_pictures_it_opens_with_are_read() {
+    let (root, reply) = (17, 19);
+    for (touch, holds) in [(false, root), (true, root), (false, reply), (true, reply)] {
+        for is_read in [true, false] {
+            let talk = talk_of(20, 3);
+            says(&talk, if holds == root { reply } else { root });
+            shows_a_picture(&talk, holds);
+            let (mut cx, _view) = unfolds_on(&talk, root, |cx| {
+                cx.simulate_touch(touch);
+                super::attachments::files_host(cx);
+                cx.host().never::<BlobGet>();
+            });
+            let reading = cx.node("chat-messages-loading");
+            assert_eq!(shapes(reading), 2, "its region, and nothing in it");
+            assert!(!cx.has_text(SAID), "its picture is still to come");
+            match is_read {
+                true => super::attachments::files_host(&mut cx),
+                false => cx
+                    .host()
+                    .refuse::<BlobGet>("unavailable", "nobody holds it"),
+            }
+            cx.host().answer_held::<BlobGet>();
+            cx.run_until_parked();
+            is_laid_out(&mut cx);
+            assert!(cx.has_text(SAID), "{:?}", cx.texts());
+            let picture = cx.find(&format!("chat-message-m{holds}-block-0/picture"));
+            assert_eq!(picture.is_some(), is_read, "{:?}", cx.texts());
+            assert_eq!(cx.has_text(crate::words::FILE_FAILED), !is_read);
+            assert!(!cx.has_text(crate::words::FILE_READING));
+        }
+    }
+}
+
+const PAGE: &str = "https://example.com/harbor";
+const PAGE_TITLE: &str = "The harbor plan";
+
+/// What a message can bring with it, each read once the message is: a thing it links that waits for
+/// the reader, a thing that links it, a message it quotes, a page of the web and a picture.
+fn brings_everything(talk: &Talk, seq: u64) -> Works {
+    let links = |text: &str, link: &str| {
+        vec![Span {
+            text: text.to_owned(),
+            marks: vec![Mark::Link(link.to_owned())],
+        }]
+    };
+    let quoted = conversations::link::path(&room(), Some(5));
+    let quoted: Vec<&str> = quoted.iter().map(String::as_str).collect();
+    let quoted = ducklink::mint(&session().chain_id, conversations::PROGRAM, &quoted);
+    let quoted = quoted.expect("a message's link");
+    let picture = super::attachments::picture_at("/shared/harbor.png".to_owned());
+    let mut rows = talk.rows.borrow_mut();
+    let said = rows.iter_mut().find(|row| row.seq == seq);
+    said.expect("the message is there").blocks = vec![
+        Block::Quote(links("Quoted message", &quoted)),
+        Block::Paragraph(vec![Span {
+            text: SAID.to_owned(),
+            marks: Vec::new(),
+        }]),
+        Block::Paragraph(links(&task(7), &task(7))),
+        Block::Paragraph(links(PAGE, PAGE)),
+        Block::Attachment(picture),
+    ];
+    talk.linking.replace(vec![Linking {
+        root: seq,
+        seq,
+        link: task(8),
+    }]);
+    talk.web_pages.replace(vec![LinkedPage {
+        seq,
+        address: PAGE.to_owned(),
+        page: WebPage {
+            title: PAGE_TITLE.to_owned(),
+            description: None,
+            picture: None,
+        },
+    }]);
+    let works = Works::default();
+    works.offers.replace(vec![7]);
+    let standings = vec![(7, waits_on(7)), (8, waits_on(8))];
+    works.standings.replace(standings);
+    works
+}
+
+/// Every drawing until nothing is on its way, where each answer lands by itself: the first asked
+/// first, or the last.
+fn each_drawing(cx: &mut TestAppContext, is_last_first: bool) -> Vec<(usize, Vec<String>)> {
+    let told = cx.host().take_events();
+    let mut is_busy = cx.tick(told).busy;
+    let mut answers = std::collections::VecDeque::new();
+    let mut drawings = Vec::new();
+    loop {
+        drawings.push((shapes(cx.root()), cx.texts()));
+        answers.extend(cx.host().take_events());
+        if answers.is_empty() && !is_busy {
+            return drawings;
+        }
+        let lands = match is_last_first {
+            true => answers.pop_back(),
+            false => answers.pop_front(),
+        };
+        is_busy = cx.tick(lands.into_iter().collect()).busy;
+    }
+}
+
+fn opens_once(cx: &mut TestAppContext, is_last_first: bool) {
+    let drawings = each_drawing(cx, is_last_first);
+    let opens = drawings.iter().position(|(_, texts)| !texts.is_empty());
+    let opened = &drawings[opens.expect("it opens")..];
+    for drawing in opened {
+        assert_eq!(drawing, &opened[0], "what stands below it moved again");
+    }
+}
+
+fn frames_a_thing(node: &Node) -> bool {
+    matches!(node, Node::Embed { .. }) || node.children().iter().any(frames_a_thing)
+}
+
+#[test]
+fn a_card_opens_once_whatever_its_message_brings_and_in_whatever_order_that_lands() {
+    let root = 17;
+    for (touch, is_last_first) in [(false, false), (false, true), (true, false), (true, true)] {
+        let talk = talk_of(20, 3);
+        let works = brings_everything(&talk, root);
+        let (mut cx, _view) = unfolding_on(&talk, root, |cx| {
+            cx.simulate_touch(touch);
+            works.serve(cx);
+            super::attachments::files_host(cx);
+        });
+        opens_once(&mut cx, is_last_first);
+        let texts = cx.texts();
+        for brought in [SAID, "a root", "Task 7", "Task 8", PAGE_TITLE, "a reply"] {
+            assert!(cx.has_text(brought), "{brought}: {texts:?}");
+        }
+        assert!(!frames_a_thing(cx.root()), "{texts:?}");
+    }
+}
+
+#[test]
+fn a_card_of_a_sealed_message_opens_once_with_all_its_words() {
+    let root = 17;
+    for is_last_first in [false, true] {
+        let talk = talk_of(20, 3);
+        talk.sealing.borrow_mut().push(room().resource);
+        let (mut rows, mut replies) = (talk.rows.borrow_mut(), talk.replies.borrow_mut());
+        for held in rows.iter_mut().chain(replies.iter_mut()) {
+            *held = MsgRow {
+                thread: held.thread,
+                ..row(held.seq, 8, conversations::SEALED)
+            };
+        }
+        drop((rows, replies));
+        let (mut cx, _view) = unfolding_on(&talk, root, super::sealed::opens);
+        opens_once(&mut cx, is_last_first);
+        for seq in root..root + 4 {
+            let words = format!("words {seq}");
+            assert!(cx.has_text(&words), "{words}: {:?}", cx.texts());
+        }
+    }
+}
+
 #[test]
 fn a_card_of_a_reply_shows_it_under_the_message_it_answers() {
     let talk = talk_of(20, 3);
@@ -293,11 +490,7 @@ fn a_conversation_embedded_by_what_a_card_shows_is_whole_and_opens_nothing_over_
     for touch in [false, true] {
         let talk = a_room_of(20);
         is_liked(&talk, IN_THE_CARD);
-        let given = Given {
-            in_a_card: true,
-            ..Given::default()
-        };
-        let (mut cx, view) = framed_on(&talk, IN_THE_CARD, given, |cx| cx.simulate_touch(touch));
+        let (mut cx, view) = embedded_on(&talk, IN_THE_CARD, true, |cx| cx.simulate_touch(touch));
         cx.host().handle::<LinkVisit>(|_| Ok(()));
         is_laid_out(&mut cx);
         assert_eq!(listed(&view).len(), 20, "touch {touch}");
@@ -312,23 +505,32 @@ fn a_conversation_embedded_by_what_a_card_shows_is_whole_and_opens_nothing_over_
     }
 }
 
+/// The task a request came from holds the request's own link: opened by itself there, it would offer
+/// the same answer beside the first.
+#[test]
+fn a_linked_thing_that_waits_for_the_reader_stays_folded_in_what_a_card_shows() {
+    for in_a_card in [false, true] {
+        let talk = a_room_of(20);
+        let works = Works::default();
+        works.offers.replace(vec![7]);
+        works.standings.replace(vec![(7, waits_on(7))]);
+        let mut rows = talk.rows.borrow_mut();
+        let said = rows.iter_mut().find(|row| row.seq == IN_THE_CARD);
+        *said.expect("the message is there") = linking(row(IN_THE_CARD, 8, ""), &task(7));
+        drop(rows);
+        let (mut cx, _view) = embedded_on(&talk, IN_THE_CARD, in_a_card, |cx| works.serve(cx));
+        is_laid_out(&mut cx);
+        assert!(cx.has_text("Task 7"), "{:?}", cx.texts());
+        assert_eq!(frames_a_thing(cx.root()), !in_a_card, "{:?}", cx.texts());
+    }
+}
+
 #[test]
 fn a_cards_picture_is_seen_whole_at_the_message_that_holds_it() {
     let (root, reply) = (17, 19);
     for holds in [root, reply] {
         let talk = talk_of(20, 3);
-        let picture = super::attachments::picture_at("/shared/harbor.png".to_owned());
-        says(&talk, holds);
-        for row in talk
-            .rows
-            .borrow_mut()
-            .iter_mut()
-            .chain(talk.replies.borrow_mut().iter_mut())
-        {
-            if row.seq == holds {
-                row.blocks = vec![conversations::Block::Attachment(picture.clone())];
-            }
-        }
+        shows_a_picture(&talk, holds);
         let (mut cx, view) = unfolds_on(&talk, root, super::attachments::files_host);
         cx.host().handle::<LinkVisit>(|_| Ok(()));
         is_laid_out(&mut cx);

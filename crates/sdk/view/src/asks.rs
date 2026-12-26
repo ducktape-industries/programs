@@ -25,7 +25,7 @@ type Answer = Result<Vec<u8>, Error>;
 type Said = Rc<Vec<u8>>;
 
 pub(crate) const QUERY: &str = "program.query";
-const WATCH: &str = "program.watch";
+pub(crate) const WATCH: &str = "program.watch";
 
 /// Whether two answers to one question say the same. The node says one again when its bytes differ,
 /// and an answer may name the block it was read at ([`crate::standing::says_the_same`]).

@@ -336,7 +336,10 @@ runs the view that opens `link` in a seat of its own, as a pane would, and draws
 piece's box. Use `.body()` when composing the screen itself, for example its own
 conversation, never for a link placed in the content. This lets an unfolded preview show
 its body without opening another preview or returning to a program in the same body chain.
-The hint is independent of layout and of `.shares_layer()`; hosts before level 83 ignore it.
+The hint is independent of `.flows()`, `.fits()` and `.shares_layer()`; hosts before level 83 ignore
+it. While the framed view loads, the host says so on a line, where that frame and every frame around
+it is a `.body()`. Any other is content, or stands in content, and takes no height until its view
+draws, so what stands under it moves once.
 The piece's style sets the width and the most height; the inner view's root
 decides the rest (a root that fills its body takes that most, one sized to its content takes
 its content's height and scrolls past it). `.flows()` says the frame flows in the embedder's
@@ -1241,6 +1244,11 @@ with no test sending it one.
   what is worked out from several of them: each answer is handed over and drawn from by itself, so a
   hundred that land together would else have it worked out a hundred times. The view keeps whether it
   asked already, as the harness view's `settle_soon` does.
+- `cx.once_all_answered(|view, cx| ..)` runs once no answer is to come to anything the view asked, what
+  an earlier answer made it ask included. It is for what must be shown whole or not yet, such as a card
+  in someone else's page, whose buttons would move with each answer that made it taller. It names none
+  of the reads, so one added later is waited for too. It waits for no stream but a question that stands,
+  since any other may have nothing to say. Ask it after the first read is out, or nothing is.
 - The theme, the text size, a touch screen, the reader's offset, the languages they read and a window
   that moves what a draw measured (`cx.measure`, a list's rows), or that is told before there was a
   draw, notify the view, so what follows from them follows in `cx.observe_self` too. All that a tick

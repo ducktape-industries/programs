@@ -311,8 +311,10 @@ What the two say to each other is `conversations_contract::frame`, each in borsh
   it, and no room. It reads that one row (`Rows::Around` with a limit of 1) and holds it: it pages, follows
   and goes to no other, has no Latest, no unread line and nothing to write in. Where the reader stands
   in the room and how far they read are neither changed nor told by it. The message's replies open
-  below it without asking `THREAD_OPEN`. It takes no height until its message, and the thread open
-  below it, are read, so what stands around it moves once; a message that is gone says so.
+  below it without asking `THREAD_OPEN`. It takes no height until its message is read and no answer
+  is to come to anything the view asked for it (`Conversation::settle_card`): the thread, a picture, the
+  cards of what it links or what links it, a web page. So what stands around it moves once, whichever
+  read comes last; what can't be read holds nothing back, and a message that is gone says so.
 - The host cuts an `inline` frame off at the card's edge, and one whose embedder is itself shown in a card
   is cut off there with it: such an embedder says so (`Given { in_a_card: true, .. }`, as a task, a page and a
   quickchat a link's card unfolds do) and its conversation stays whole. Nothing opens over the messages of
@@ -875,7 +877,9 @@ A read of `link_actions` that failed is not an answer of nothing: the card stays
 asked again once it changes.
 
 A card that opens by itself changes no row's key, so the list keeps what a scrolled reader has at the top, and a
-reader at the end stays there. A card inside a quoted message never opens by itself.
+reader at the end stays there. A card inside a quoted message never opens by itself, and where the
+conversation is itself shown in a card none does (`Conversation::is_in_a_card`): it would take the room of
+what the outer card is part of, and could offer the same answer a second time.
 
 What the reader opens in place, a card, a long message, Details or a run of agents' talk, is judged by where they
 pressed it (`in_place.rs`), in a list that rests at its end. In the upper half of its pane it opens down from the

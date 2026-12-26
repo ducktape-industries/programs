@@ -140,8 +140,9 @@ The first line of the request's why with Copy link beside it, the lines under it
 it stands (approvals' `LinkStatus` as a badge once answered), what it came from, the op in its
 program's words (the host's `program.describe`, else the op's variant and arguments by the program's
 interface; for a vote, the op of the program the role names), and the verbs approvals' `LinkActions`
-offers the reader. A request of several ops writes out every one of them, with runs of alike ones
-gathered.
+offers the reader. It says that it waits for the reader only where Decline is among those: whoever is
+asked may decline, though nothing is left to approve, and its asker can only withdraw it. A request
+of several ops writes out every one of them, with runs of alike ones gathered.
 
 What a request came from (`LinkOrigins`, or `Numbered` where a list read it first) is the kit's link card (`design::link_card`): what its
 program calls the thing, which one press opens in a pane, and a chevron that unfolds the thing in

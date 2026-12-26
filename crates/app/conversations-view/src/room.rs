@@ -57,7 +57,13 @@ impl Conversation {
     /// is cut off at its own edge, so none does there, and a press on what opens one goes to the
     /// room.
     pub(crate) fn opens_over(&self) -> bool {
-        !(self.inline | self.in_a_card)
+        !self.is_in_a_card()
+    }
+
+    /// Whether a link's card shows this conversation: one message of it, or the whole of it within
+    /// what embeds it.
+    pub(crate) fn is_in_a_card(&self) -> bool {
+        self.inline | self.in_a_card
     }
 
     fn is_a_card_in(&self, id: &str) -> bool {
@@ -65,18 +71,29 @@ impl Conversation {
         named.is_some_and(|(place, seq)| place == id && *seq != 0)
     }
 
-    /// Whether a card that shows nothing yet still reads what it opens with: its message, and the
-    /// thread open below it.
+    /// Whether this is a card that shows nothing yet.
     pub(crate) fn is_a_card_on_its_way(&self) -> bool {
-        let (Some(root), Some(room)) = (self.inline_post(), &self.room) else {
-            return false;
+        let card = self.room.as_ref().filter(|_| self.inline_post().is_some());
+        card.is_some_and(|room| room.card_opens.ready().is_none())
+    }
+
+    /// A card opens as tall as it stays, so what stands below it moves once: when its message is read
+    /// and no answer is to come to anything the view asked for it, since any of them may be a line more.
+    pub(crate) fn settle_card(&mut self, cx: &mut Context<Self>) {
+        let is_a_card = self.inline_post().is_some();
+        let Some(room) = self.room.as_mut().filter(|_| is_a_card) else {
+            return;
         };
-        let has_opened = self.timeline_drawn.borrow().listing.is_some();
-        let reads_replies = || {
-            let thread = room.threads.get(root);
-            thread.is_some_and(|thread| thread.replies.is_loading())
-        };
-        !has_opened && (room.messages.is_loading() || reads_replies())
+        let is_read = room.messages.ready().is_some() || room.messages.failed().is_some();
+        if !is_read || !room.card_opens.is_idle() {
+            return;
+        }
+        room.card_opens = Loadable::Loading(cx.once_all_answered(|chat, cx| {
+            if let Some(room) = &mut chat.room {
+                room.card_opens = Loadable::Ready(());
+            }
+            cx.notify();
+        }));
     }
 
     pub(crate) fn linear(&self) -> bool {
@@ -482,6 +499,7 @@ impl Conversation {
         // the room is entered, or entered again at another row: the rows
         // and the roster shown go, and both read as loading
         room.messages = Loadable::Idle;
+        room.card_opens = Loadable::Idle;
         cx.notify();
         *self.timeline_drawn.borrow_mut() = Drawn::default();
         if land > 0 {

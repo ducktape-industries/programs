@@ -44,6 +44,7 @@ pub(crate) struct AppState {
     pub styles: RefCell<crate::wire::Interner>,
     pub tasks: RefCell<Vec<executor::Running>>,
     pub readers_of_moved_answers: RefCell<Vec<std::task::Waker>>,
+    pub readers_of_every_answer: RefCell<Vec<std::task::Waker>>,
     pub memory: crate::asks::Memory,
     pub generation: Cell<u64>,
     pub renders: Cell<u64>,
@@ -172,6 +173,7 @@ impl App {
                 styles: RefCell::default(),
                 tasks: RefCell::default(),
                 readers_of_moved_answers: RefCell::default(),
+                readers_of_every_answer: RefCell::default(),
                 memory: Default::default(),
                 generation: Cell::new(0),
                 renders: Cell::new(0),
@@ -282,7 +284,11 @@ impl App {
     pub(crate) fn settle_once_every_answer_is_heard(&mut self) -> bool {
         loop {
             let still_woken = self.settle();
-            let readers = std::mem::take(&mut *self.inner.readers_of_moved_answers.borrow_mut());
+            let mut readers =
+                std::mem::take(&mut *self.inner.readers_of_moved_answers.borrow_mut());
+            if readers.is_empty() && !still_woken {
+                readers = self.readers_of_every_answer();
+            }
             if readers.is_empty() {
                 return still_woken;
             }
@@ -291,7 +297,21 @@ impl App {
             }
         }
     }
+    /// Who waits for every answer, once none is to come.
+    fn readers_of_every_answer(&self) -> Vec<std::task::Waker> {
+        let mut readers = self.inner.readers_of_every_answer.borrow_mut();
+        match readers.is_empty() || self.inner.host.waits_for_an_answer() {
+            true => Vec::new(),
+            false => std::mem::take(&mut *readers),
+        }
+    }
     fn all_heard(&self) -> impl Future<Output = ()> + 'static + use<> {
+        self.woken_among(|app| &app.readers_of_moved_answers)
+    }
+    fn woken_among(
+        &self,
+        readers: fn(&AppState) -> &RefCell<Vec<std::task::Waker>>,
+    ) -> impl Future<Output = ()> + 'static + use<> {
         let app = Rc::downgrade(&self.inner);
         let mut is_told = false;
         std::future::poll_fn(move |cx| {
@@ -300,7 +320,7 @@ impl App {
             }
             if let Some(app) = app.upgrade() {
                 let reader = cx.waker().clone();
-                app.readers_of_moved_answers.borrow_mut().push(reader);
+                readers(&app).borrow_mut().push(reader);
             }
             Poll::Pending
         })
@@ -991,6 +1011,19 @@ impl<V: 'static> Context<'_, V> {
         each: impl FnOnce(&mut V, &mut Context<V>) + 'static,
     ) -> Task<()> {
         self.land_after_events(async {}, |view, (), cx| each(view, cx))
+    }
+
+    /// Runs `each` once no answer is to come to anything the view asked, what earlier answers made it
+    /// ask included: until something happens, what it shows is what it will show.
+    pub fn once_all_answered(
+        &mut self,
+        each: impl FnOnce(&mut V, &mut Context<V>) + 'static,
+    ) -> Task<()> {
+        let answered = self.app.woken_among(|app| &app.readers_of_every_answer);
+        self.spawn(async move |this, cx| {
+            answered.await;
+            let _ = this.update(cx, |view, cx| each(view, cx));
+        })
     }
 
     /// Hands what `work` read to `each`, as [`land`](Self::land) does, once all the tick brought is

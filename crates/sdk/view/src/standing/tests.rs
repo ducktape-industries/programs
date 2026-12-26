@@ -1335,3 +1335,52 @@ fn an_answer_that_says_only_another_block_is_read_again_by_nothing() {
     assert!(cx.has_text("milk, tea"), "{:?}", cx.texts());
     view.read(|view| assert_eq!((view.reads, view.told.len()), (reads + 2, 4)));
 }
+
+/// A read an answer started is waited for as the first ones are, one let go of is not, and neither
+/// is a stream that says what happens.
+#[test]
+fn all_is_answered_once_nothing_the_view_asked_is_out() {
+    for is_let_go in [false, true] {
+        let counts = counts(&[("tea", 3), ("rice", 5)]);
+        let mut cx = counted(&counts);
+        cx.host().never::<Query<Tally>>();
+        let view = cx.open::<Counted>();
+        let told = Rc::new(Cell::new(0));
+        let tells = told.clone();
+        cx.update(&view, |_, _, cx| {
+            cx.follow::<Changes<Tally>>((), |_, _, _| {}).detach();
+            let first = cx.host().query(ask::Count { of: "tea".into() });
+            cx.land(first, |view, _, cx| view.ask_of("rice", cx))
+                .detach();
+            cx.once_all_answered(move |_, _| tells.set(tells.get() + 1))
+                .detach();
+        });
+        cx.run_until_parked();
+        assert_eq!(told.get(), 0, "both questions are out");
+
+        let answering = counts.clone();
+        cx.host()
+            .handle_or_hold::<Query<Tally>>(move |asked| match asked {
+                Asked::Count { of } if of == "rice" => None,
+                asked => Some(answering.answer(asked)),
+            });
+        cx.host().answer_held::<Query<Tally>>();
+        cx.run_until_parked();
+        view.read(|view| assert_eq!(view.of, "rice"));
+        assert_eq!(told.get(), 0, "what an answer made it ask is out");
+
+        match is_let_go {
+            true => cx.update(&view, |view, _, cx| {
+                view.count = Reread::default();
+                cx.notify();
+            }),
+            false => {
+                answers(&cx, &counts);
+                cx.host().answer_held::<Query<Tally>>();
+            }
+        }
+        cx.run_until_parked();
+        assert_eq!(told.get(), 1, "nothing is out, let go of: {is_let_go}");
+        view.read(|view| assert_eq!(view.count.ready(), (!is_let_go).then_some(&5)));
+    }
+}

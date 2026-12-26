@@ -1,6 +1,7 @@
 //! Which linked things ask the reader for an answer they can give on the link's card: one that waits
 //! on the reader (`link_standings`) and whose program offers the reader something to do on it
-//! (`link_actions`). Its card opens by itself, once, unless another such card still wants its answer.
+//! (`link_actions`). Its card opens by itself, once, unless another such card still wants its answer or
+//! the conversation is itself shown in a card, where it would take the room of what is asked around it.
 use std::collections::{BTreeMap, BTreeSet};
 
 use futures::future::join_all;
@@ -88,13 +89,14 @@ impl Conversation {
 
     fn offers_landed(&mut self, read: Vec<(String, Result<bool, Failed>)>, cx: &mut Context<Self>) {
         self.offers.reading = None;
+        let is_in_a_card = self.is_in_a_card();
         let one_still_wants_its_answer = self.offers.reader.is_some_and(|reader| {
             let mut known = self.offers.known.keys();
             known.any(|link| self.offer_stands(link).open && self.waits_on(link, reader))
         });
         let offer = |offered: Result<bool, Failed>| match offered {
             Ok(true) => Offer::Answer {
-                came_open: !one_still_wants_its_answer,
+                came_open: !is_in_a_card && !one_still_wants_its_answer,
             },
             Ok(false) => Offer::Nothing,
             Err(Failed) => Offer::Unread,

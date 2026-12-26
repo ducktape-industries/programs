@@ -214,11 +214,11 @@ fn itself(
     let refused = (files.sound_refused(file).map(str::to_owned))
         .or_else(|| files.watch_refused.get(&key).cloned());
     let (said, tone, waits) = match (shown, unread, refused) {
+        (_, Some(Unread::Failed), _) => (words::FILE_FAILED.to_owned(), theme.danger, false),
         (Some(_), _, _) if playing => (words::PLAYING.to_owned(), theme.muted, true),
         (Some(_), _, Some(sentence)) => (sentence, theme.danger, false),
         (Some(_), _, None) => (words::size(file.size), theme.muted, false),
         (None, Some(Unread::Absent), _) => (words::FILE_MISSING.to_owned(), theme.danger, false),
-        (None, Some(Unread::Failed), _) => (words::FILE_FAILED.to_owned(), theme.danger, false),
         (None, None | Some(Unread::Reading), _) => {
             (words::FILE_READING.to_owned(), theme.muted, true)
         }

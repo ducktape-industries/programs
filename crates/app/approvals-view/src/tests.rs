@@ -1,7 +1,7 @@
 //! The view against a fake host that keeps a book of requests: one request's card, what each verb
 //! sends and what a refusal says. The lists are in `tests/lists.rs`, a request beside them in
 //! `tests/linked.rs`, many answered at once in `tests/many.rs`, hundreds listed in `tests/grown.rs`.
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::cmp::Reverse;
 use std::collections::BTreeMap;
 use std::rc::Rc;
@@ -53,6 +53,8 @@ struct Book {
     requests: Rc<RefCell<Vec<Approval>>>,
     origins: Rc<RefCell<BTreeMap<u64, String>>>,
     refuses: Refusals,
+    // the program whose choices are asked runs no more, and only declining one is left
+    is_stopped: Rc<Cell<bool>>,
 }
 
 fn archive(room: &str, archived: bool) -> ProgramOp {
@@ -268,10 +270,15 @@ impl Book {
             }
             Query::LinkActions { path, reader } => {
                 let request = held(numbered(&path)).expect("a request the book holds");
-                Reply::LinkActions(match waits_for(&request, reader) {
-                    true => actions(&request),
-                    false => Vec::new(),
-                })
+                let as_a_signer = waits_for(&request, reader).then(|| actions(&request));
+                let takes_back = request.state == State::Open && request.asker == reader;
+                let as_the_asker = takes_back.then(|| LinkAction {
+                    label: "Withdraw".into(),
+                    sends: vec![here(approvals::Op::Withdraw { n: request.n })],
+                });
+                let as_a_signer = (as_a_signer.into_iter().flatten())
+                    .filter(|it| !(self.is_stopped.get() && it.label == approvals::APPROVE));
+                Reply::LinkActions(as_a_signer.chain(as_the_asker).collect())
             }
             Query::WaitingFor { signer, page } => {
                 let waits = requests.iter().filter(|it| waits_for(it, signer));
@@ -555,6 +562,38 @@ fn a_signer_sees_the_op_in_its_programs_words_and_the_verbs_approvals_offers() {
     assert!(shows(&cx, "approval-verb-0"));
     assert!(shows(&cx, "approval-verb-1"));
     assert!(!shows(&cx, "approval-badge"));
+}
+
+#[test]
+fn a_request_waits_for_whom_it_asks_and_not_for_its_asker() {
+    let mut cx = hosting(&builds());
+    cx.open::<Requests>();
+    sign_in(&cx, TECH);
+    cx.host().stream::<HostRoute>().send("3".to_owned());
+    cx.run_until_parked();
+    let texts = cx.texts();
+    assert!(cx.has_text("Asked by tech"), "{texts:?}");
+    assert!(cx.has_text("Withdraw"), "{texts:?}");
+    assert!(!shows(&cx, "approval-verb-1"), "{texts:?}");
+}
+
+#[test]
+fn a_choice_whose_program_runs_no_more_waits_for_whom_it_asks() {
+    let op = archive("builds", true);
+    let choice = Target::Choice {
+        program: op.program,
+        key: "7".into(),
+        approve: op.payload,
+        decline: vec![0],
+    };
+    let book = Book::of(vec![asked(3, "Use a secret once", choice)]);
+    book.is_stopped.set(true);
+    let cx = opened(&book, 3);
+    let texts = cx.texts();
+    assert!(cx.has_text(approvals::DECLINE), "{texts:?}");
+    assert!(!cx.has_text(approvals::APPROVE), "{texts:?}");
+    let waits = |text: &String| text.ends_with(words::WAITS_FOR_YOU);
+    assert!(texts.iter().any(waits), "{texts:?}");
 }
 
 #[test]

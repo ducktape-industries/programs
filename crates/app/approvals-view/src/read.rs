@@ -72,8 +72,11 @@ pub(crate) struct Reply {
 }
 
 impl Shown {
+    /// Whether it is the reader's to answer: whoever is asked may decline it, even where nothing is
+    /// left to approve, and its asker can only take it back.
     pub(crate) fn waits(&self) -> bool {
-        self.open && !self.actions.is_empty()
+        let answers = |action: &LinkAction| action.label == approvals_contract::DECLINE;
+        self.open && self.actions.iter().any(answers)
     }
 
     pub(crate) fn signed(&self, reader: Option<u64>) -> Option<&Reply> {

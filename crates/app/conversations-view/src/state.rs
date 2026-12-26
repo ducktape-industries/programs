@@ -560,6 +560,9 @@ pub struct Room {
     pub(crate) target: u64,
     #[serde(skip)]
     pub(crate) focused: Option<(Pane, u64)>,
+    /// A card of one of its messages: `Loading` while answers are to come, `Ready` once it shows.
+    #[serde(skip)]
+    pub(crate) card_opens: Loadable<()>,
     pub(crate) at_tail: bool,
     #[serde(skip)]
     pub(crate) followed: Option<crate::questions::Followed<crate::questions::Covers>>,

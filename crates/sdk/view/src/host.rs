@@ -196,8 +196,18 @@ struct Slot {
     stream: bool,
     kind: String,
     answers: VecDeque<Answer>,
+    is_answered: bool,
     closed: bool,
     waker: Option<Waker>,
+}
+
+impl Slot {
+    /// Whether an answer is still to come to what it asked. Of the streams only a question that stands
+    /// has one: any other tells what happens, which may be nothing.
+    fn waits_for_an_answer(&self) -> bool {
+        let has_one = !self.stream || self.kind == crate::asks::WATCH;
+        has_one && !self.is_answered
+    }
 }
 
 /// What a request asks a host that knows it by its former name ([`methods::former`]) alone.
@@ -895,6 +905,13 @@ impl Host {
         registry.cancels.drain(..).collect()
     }
 
+    /// Whether an answer is still to come to anything the view asked and has not let go of.
+    pub(crate) fn waits_for_an_answer(&self) -> bool {
+        let registry = self.registry.borrow();
+        let mut slots = registry.pending.values();
+        slots.any(|slot| slot.borrow().waits_for_an_answer())
+    }
+
     pub(crate) fn close_stream(&self, id: u64) {
         let slot = {
             let mut registry = self.registry.borrow_mut();
@@ -936,6 +953,7 @@ impl Host {
                 _ => {}
             }
             slot.answers.push_back(answer);
+            slot.is_answered = true;
             slot.closed |= done;
             if let Some(waker) = slot.waker.take() {
                 waker.wake();

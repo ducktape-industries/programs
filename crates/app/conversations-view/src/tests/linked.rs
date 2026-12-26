@@ -53,7 +53,7 @@ impl program::Program for Tasks {
 #[derive(Clone, Default)]
 pub(super) struct Works {
     pub(super) standings: Rc<RefCell<Vec<(u64, Standing)>>>,
-    offers: Rc<RefCell<Vec<u64>>>,
+    pub(super) offers: Rc<RefCell<Vec<u64>>>,
     offers_refused: Rc<std::cell::Cell<bool>>,
     pub(super) there: Rc<RefCell<Vec<(u64, BoundConversation)>>>,
     pub(super) turns: Rc<RefCell<Vec<harness::TurnNow>>>,
@@ -603,7 +603,7 @@ fn pressing_a_line_of_the_foot_opens_its_work() {
     assert_eq!(opened.len(), 1, "{opened:?}");
 }
 
-fn waits_on(account: u64) -> Standing {
+pub(super) fn waits_on(account: u64) -> Standing {
     standing(
         Stage::Waiting {
             on: On::Account(account),
