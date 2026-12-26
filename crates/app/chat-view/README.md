@@ -30,6 +30,10 @@ Chat's NOTIFIER (`notifier.rs`) is exported from the same module.
   has opened on this device: `reads/<signer>/opened` in the device's store (`kept.rs`).
 
 ## Panes and screens
+- Chat draws nothing until the host has said what frames it (`Chat::framing_heard`), an item after
+  its first drawing. Its screen fills what it stands in, which in a link's card is all the height the
+  card may have: drawn before that, it pushed down what stands under the card, gave the room back and
+  took it again with the message.
 - A newcomer starts in a room (`newcomer.rs`): a reader who has opened no room on this device, and
   whom no link brought to one, is shown the room the network seats each new person in, on the
   desktop and the phone alike, as soon as they sit there, which may be a block or two after chat

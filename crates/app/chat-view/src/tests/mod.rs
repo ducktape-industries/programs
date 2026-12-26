@@ -29,6 +29,7 @@ mod filters;
 mod folders;
 mod folds;
 mod frame;
+mod framed;
 mod full_width;
 mod heard;
 mod held;
@@ -343,6 +344,9 @@ pub(crate) fn configure(cx: &mut TestAppContext) {
         .stream::<view::methods::WatchReadPlaces>()
         .hold(view::methods::ReadPlaces::default());
     let _ = cx.host().stream::<view::methods::WatchReadParts>();
+    cx.host()
+        .stream::<view::methods::FramingGiven>()
+        .hold(view::methods::Framing::default());
     cx.host().handle::<view::methods::TellShown>(|_| Ok(()));
     cx.host().handle::<Ask<ownership::Ownership>>(|query| {
         Ok(match query {

@@ -367,7 +367,10 @@ runs under its own manifest, so the piece needs no capability. A host before lev
 nothing for it: `Hosted::draws(NodeKind::Embed)` says which. The embedder may hand the framed view bytes
 (`.given(bytes)`), which that view reads with `cx.follow_framing` (`Framing`: the bytes,
 whether its embedder hears it, and how the embed lays the frame out, `FrameLayout` `Fill`,
-`Flow` or `Fit`, an item at once and one per change), and may hear what it
+`Flow` or `Fit`, an item at once and one per change). The first item comes after the view's first
+drawing, so a view that fills a pane and not a card draws an empty root at its content's height
+until it has heard it: a root that filled its body meanwhile would take the most and give it back.
+The embedder may hear what the framed view
 asks (`.on_ask(listener)`): the framed view's `host.frame_ask` reaches the listener as a
 `FrameAsked`, which the embedder answers with `host.frame_answer` naming its `ask`, at once or
 later. Each ask ends once: answered, or refused `unheard` when nothing hears it as it is asked

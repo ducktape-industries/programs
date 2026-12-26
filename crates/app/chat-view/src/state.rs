@@ -139,6 +139,10 @@ pub struct Chat {
     pub(crate) framed: bool,
     #[serde(default)]
     pub(crate) inline: bool,
+    /// Whether the host has said what frames the view. Until it has, chat draws nothing: its screen
+    /// fills what it stands in, and in a link's card that is all the height the card may have.
+    #[serde(default)]
+    pub(crate) framing_heard: bool,
     #[serde(default)]
     pub(crate) routed: Option<(String, u64)>,
     #[serde(skip)]

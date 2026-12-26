@@ -116,7 +116,9 @@ impl View for Chat {
 
 impl Render for Chat {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        if window.touch() {
+        if !self.framing_heard {
+            div().id("chat-unframed").w_full().into_any_element()
+        } else if window.touch() {
             ui::phone::render(self, &window.ladder(), cx)
         } else {
             ui::render(self, &window.ladder(), cx).into_any_element()

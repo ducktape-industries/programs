@@ -40,12 +40,17 @@ impl Chat {
         cx.follow_framing(|chat, framing, cx| match framing {
             Ok(framing) => {
                 let inline = view::Given::of(&framing.given).inline;
-                if chat.inline != inline {
+                if chat.inline != inline || !chat.framing_heard {
                     chat.inline = inline;
+                    chat.framing_heard = true;
                     cx.notify();
                 }
             }
-            Err(refusal) => cx.log_refused("what the embed hands", &refusal),
+            Err(refusal) => {
+                cx.log_refused("what the embed hands", &refusal);
+                chat.framing_heard = true;
+                cx.notify();
+            }
         })
         .detach();
         let hosted = cx.host().hosted();
