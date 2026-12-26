@@ -10,7 +10,7 @@ use crate::Sidebar;
 use crate::menu::Target;
 use crate::model::Writes;
 use crate::resources::{self, Line};
-use crate::workspace::{self, Holder, Landing};
+use crate::workspace::{Holder, Landing};
 
 /// What is held: one of the user's rows, a group of them by its head, a resource to file
 /// in the workspace, or a workspace folder to move.
@@ -79,7 +79,7 @@ impl design::Carries for Sidebar {
             Holding::Group(group) => return self.desk.rows.group_lands(&group, over),
             Holding::Row(key) => match resources::desk_group(over) {
                 Some(_) => {
-                    let lands = workspace::lands_on_a_folder(share_down);
+                    let lands = design::Lands::on_a_holder(share_down);
                     (!self.desk.rows.open[&key].favourite).then_some(lands)
                 }
                 None => self.desk.rows.lands(&key, over),

@@ -19,21 +19,23 @@ fn under_a_finger(mut held: Workspace) -> Workspace {
     held
 }
 
-pub(super) fn finger(cx: &mut TestAppContext, key: &str, long_press: bool) {
+pub(super) fn tap(cx: &mut TestAppContext, key: &str) {
     let handler = (cx.interactivity(key).on_click).unwrap_or_else(|| panic!("{key} takes no tap"));
     cx.tick(vec![wire::Event::Click {
         handler,
         event: wire::click::Click::Touch {
             position: Default::default(),
             tap_count: 1,
-            long_press,
+            long_press: false,
         },
     }]);
     cx.run_until_parked();
 }
 
-pub(super) fn tap(cx: &mut TestAppContext, key: &str) {
-    finger(cx, key, false);
+/// A finger held on `key`, which the app tells as its aux click and never as a click.
+pub(super) fn hold(cx: &mut TestAppContext, key: &str) {
+    cx.simulate_aux_click(key);
+    cx.run_until_parked();
 }
 
 pub(super) fn turned_to(cx: &mut TestAppContext, route: &str) {
@@ -192,7 +194,7 @@ fn clear_on_a_phone_leaves_the_starred_and_is_offered_only_over_the_whole_desk()
     let mut phone = phone();
     on_desk(&mut phone, &["notes", "general"]);
     let Workspace { mut cx, view, .. } = phone;
-    finger(&mut cx, &row("notes"), true);
+    hold(&mut cx, &row("notes"));
     tap(&mut cx, "sidebar-menu/star");
     tap(&mut cx, "desk-tabs-1");
     assert!(cx.find("desk-clear").is_none(), "{:?}", cx.texts());
@@ -379,7 +381,7 @@ fn a_desk_group_is_a_folder_a_tap_folds_and_what_was_opened_after_it_stands_at_t
 fn a_long_press_on_a_workspace_line_offers_desk_and_star_on_a_sheet() {
     let Workspace { mut cx, view, .. } = phone();
     turned_to(&mut cx, "workspace");
-    finger(&mut cx, "filed-chat/notes", true);
+    hold(&mut cx, "filed-chat/notes");
     assert!(cx.find("sidebar-menu/desk").is_some(), "{:?}", cx.texts());
     assert!(
         cx.host().visited(LinkPlace::Here).is_empty(),
@@ -388,7 +390,7 @@ fn a_long_press_on_a_workspace_line_offers_desk_and_star_on_a_sheet() {
     cx.simulate_back();
     cx.run_until_parked();
     assert!(cx.find("sidebar-menu/desk").is_none(), "Back closes it");
-    finger(&mut cx, "filed-chat/notes", true);
+    hold(&mut cx, "filed-chat/notes");
     tap(&mut cx, "sidebar-menu/star");
     assert!(view.read(|sidebar| sidebar.desk.rows.is_starred("chat", "notes")));
     turned_to(&mut cx, "desk");
@@ -522,7 +524,7 @@ fn the_dock_ends_putting_apps_on_desk() {
 fn a_long_press_on_an_app_offers_desk_on_a_sheet_and_its_row_there_opens_the_app() {
     let Workspace { mut cx, view, .. } = phone();
     turned_to(&mut cx, "resources");
-    finger(&mut cx, "app-chat", true);
+    hold(&mut cx, "app-chat");
     for slug in ["open", "desk", "star"] {
         let id = format!("sidebar-menu/{slug}");
         assert!(cx.find(&id).is_some(), "{id}: {:?}", cx.texts());
@@ -592,7 +594,7 @@ fn every_places_title_leads_what_scrolls_and_what_acts_on_the_rows_stays_under_i
         })
     });
     tap(&mut cx, "ungrouped-chat");
-    finger(&mut cx, "filed-chat/general", true);
+    hold(&mut cx, "filed-chat/general");
     tap(&mut cx, "sidebar-menu/file");
     assert!(cx.find("workspace-refused").is_some(), "{:?}", cx.texts());
     assert_eq!(stays_under_the_title(&cx, false), none);
@@ -619,11 +621,11 @@ fn a_long_press_in_a_programs_ungrouped_adds_it_to_workspace() {
     let (mut cx, view) = in_chats_list();
     cx.host().never::<Submit<Hierarchy>>();
     tap(&mut cx, "ungrouped-chat");
-    finger(&mut cx, "filed-chat/general", true);
+    hold(&mut cx, "filed-chat/general");
     cx.simulate_back();
     cx.run_until_parked();
     assert!(cx.find("app-open").is_some(), "Back closes the sheet first");
-    finger(&mut cx, "filed-chat/general", true);
+    hold(&mut cx, "filed-chat/general");
     tap(&mut cx, "sidebar-menu/file");
     assert_eq!(cx.host().requests::<Submit<Hierarchy>>().len(), 1);
     assert_eq!(
@@ -690,7 +692,7 @@ fn a_group_is_handled_from_the_gear_on_its_head_and_from_a_long_press() {
     on_desk(&mut phone, &["later"]);
     let Workspace { mut cx, view, .. } = phone;
 
-    finger(&mut cx, HEAD, true);
+    hold(&mut cx, HEAD);
     assert!(cx.find("sidebar-menu/rename").is_some(), "{:?}", cx.texts());
     cx.simulate_back();
     cx.run_until_parked();
@@ -711,7 +713,7 @@ fn a_group_is_handled_from_the_gear_on_its_head_and_from_a_long_press() {
     cx.run_until_parked();
     assert!(cx.find("desk-group-Launch").is_some(), "{:?}", cx.texts());
 
-    finger(&mut cx, &row("later"), true);
+    hold(&mut cx, &row("later"));
     tap(&mut cx, "sidebar-menu/groups");
     tap(&mut cx, "sidebar-menu/group-0");
     assert_eq!(

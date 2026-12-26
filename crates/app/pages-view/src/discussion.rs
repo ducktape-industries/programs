@@ -191,11 +191,12 @@ impl Pages {
     }
 
     fn read_stored(&mut self, cx: &mut Context<Self>) {
-        cx.reread(
+        cx.reread_then(
             self,
             |view| &mut view.stored,
             |_, reading| stored(reading.host()),
             Self::read_stored,
+            Self::settle_pictures,
         );
     }
 

@@ -331,6 +331,22 @@ fn filing_by_path_makes_the_missing_folders_once_and_reuses_them() {
 }
 
 #[test]
+fn nothing_is_filed_at_or_under_an_address_of_the_workspaces_own() {
+    let host = host();
+    let folder = ducklink::path(PROGRAM, &["kept", "112"]).unwrap();
+    let under_it = Parent::Entry(folder.clone());
+    let refused = file(&host, PAGE, under_it, Spot::Last).unwrap_err();
+    assert_eq!(refused.code, ::program::code::INVALID_INPUT);
+    assert!(
+        refused.message.contains("{\"folder\": <n>}"),
+        "{}",
+        refused.message
+    );
+    assert_eq!(filed(&host, PAGE), None);
+    assert!(file(&host, &folder, Parent::Top, Spot::Last).is_err());
+}
+
+#[test]
 fn an_address_is_taken_in_its_one_spelling_only() {
     let host = host();
     let spellings = [
@@ -347,6 +363,10 @@ fn an_address_is_taken_in_its_one_spelling_only() {
         );
     }
     assert_eq!(filed(&host, "chat//general"), None);
+    let pond = file(&host, "chat/pond@5", Parent::Top, Spot::Last).unwrap_err();
+    let rule = "every other byte as `%XX`, and `pond@5` does not.";
+    assert!(pond.message.ends_with(rule), "{}", pond.message);
+    file(&host, "chat/pond%405", Parent::Top, Spot::Last).unwrap();
     file(&host, OTHER_ROOM, Parent::Top, Spot::Last).unwrap();
     file(&host, "@ducktape-industries/pages", Parent::Top, Spot::Last).unwrap();
 }

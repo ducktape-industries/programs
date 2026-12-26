@@ -37,17 +37,7 @@ impl Sidebar {
         cx.notify();
     }
 
-    fn press_app(
-        &mut self,
-        program: &str,
-        press: &ClickEvent,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let is_held = matches!(press, ClickEvent::Touch(touch) if touch.long_press);
-        if is_held {
-            return self.open_menu(Target::Program(program.to_owned()), None, window, cx);
-        }
+    fn press_app(&mut self, program: &str, cx: &mut Context<Self>) {
         if self.phone.puts_on_desk {
             return self.turn_on_desk(program, cx);
         }
@@ -395,9 +385,7 @@ impl Sidebar {
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let program = row.program.clone();
-        let presses = cx.listener(move |view, press: &ClickEvent, window, cx| {
-            view.press_app(&program, press, window, cx);
-        });
+        let presses = cx.listener(move |view, _: &ClickEvent, _, cx| view.press_app(&program, cx));
         let puts = self.phone.puts_on_desk;
         let new = (row.badge > 0).then(|| format!("{} new", row.badge));
         let said = std::iter::once(row.label.clone())

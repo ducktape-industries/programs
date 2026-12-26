@@ -411,9 +411,11 @@ A missing or unsupported target returns no label. Labels are plain text for the 
 reader, not content to copy into a post. Queries are available to anyone.
 Files resolves the current path and labels its name and size (`program::preview::byte_size`, the
 words Files' own screen says a size in) or how many items a directory holds, without reading its contents.
+A path one step past a file names something inside it, as a canvas's frame
+(`/shared/design/x.grida/frame-1`), and is labelled and previewed as that file.
 
 `LinkPreview { path, lines }` returns `LinkPreview(Option<program::preview::Preview>)`: what a
 reader shows of one link to this program when it previews it. An `.html` or `.htm` file is a
 page (the reader draws the link itself), another file whose first chunk is text gives at most
-`lines` of its first lines, a folder its entry count, a symlink its target; null where nothing
-is at the path.
+`lines` of its first lines, each cut at 512 characters, a folder its entry count, a symlink its
+target; null where nothing is at the path.

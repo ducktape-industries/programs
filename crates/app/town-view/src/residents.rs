@@ -151,5 +151,5 @@ async fn guarded(host: &Host, account: u64, paths: &Paths) -> Result<(), String>
 }
 
 fn said(refusal: Error) -> String {
-    refusal.to_string()
+    view::design::sentence(&refusal)
 }

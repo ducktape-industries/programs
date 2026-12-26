@@ -515,7 +515,7 @@ pub enum Query {
         page: PageRequest,
     },
     #[ask(Reply::LinkPreview(Option<::program::preview::Preview>))]
-    #[tool_query(description = "A preview of the link to path (its decoded components) at the head: an .html or .htm file as a page, another text file as its first lines (at most lines of them, read from its first chunk), a folder as its entry count; null where nothing is.", example = examples::link_preview)]
+    #[tool_query(description = "A preview of the link to path (its decoded components) at the head: an .html or .htm file as a page, another text file as its first lines (at most lines of them, each cut at 512 characters with …, read from its first chunk), a folder as its entry count; null where nothing is.", example = examples::link_preview)]
     LinkPreview { path: Vec<String>, lines: u64 },
     #[ask(Reply::Sealed(Option<SealedState>))]
     #[tool_query(description = "The sealed folder at or above path: its path, its read, recover and audit policies, layout and the policies' revision it last committed at, its MLS group (group id, epoch, leaves, Behind, accounts seated since its last commit), and why it is Behind now, or null when it takes writes; null where no folder is sealed.", example = examples::sealed)]

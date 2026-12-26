@@ -100,6 +100,20 @@ fn a_name_or_description_left_as_it_opened_never_puts_back_what_another_changed(
 }
 
 #[test]
+fn a_new_folder_in_a_folded_one_shows_its_field_before_what_the_folder_holds_is_read() {
+    let (mut cx, _tree) = two_folders();
+    cx.host().never::<Asked<Hierarchy>>();
+    begins(&mut cx, "folder-1", "folder");
+    assert!(cx.find(NAMING).is_some(), "{:?}", cx.texts());
+
+    let (mut cx, _tree) = two_folders();
+    cx.host().refuse::<Asked<Hierarchy>>("internal", "no node");
+    begins(&mut cx, "folder-1", "folder");
+    assert!(cx.find(NAMING).is_some(), "{:?}", cx.texts());
+    assert!(says(&cx, "no node"), "{:?}", cx.texts());
+}
+
+#[test]
 fn a_refused_name_is_in_its_field_again_and_one_more_press_sends_it() {
     for (line, offer) in [("folder-1", "describe"), ("folder-1", "folder")] {
         let (mut cx, _tree) = two_folders();

@@ -51,21 +51,14 @@ fn open(state: &str) -> TestAppContext {
     }
     let ids: &[&str] = match state {
         "open" | "phone-open" => &[],
-        "folder" => &["files/side/home"],
-        "file" => &["files/side/home", "files/entry/notes.txt"],
-        "markdown" => &[
-            "files/side/home",
-            "files/entry/docs",
-            "files/entry/guide.md",
-        ],
-        "history" => &["files/side/history"],
-        "phone-folder" => &["files/place/home"],
-        "phone-file" => &["files/place/home", "files/entry/notes.txt"],
-        "phone-markdown" => &[
+        "folder" | "phone-folder" => &["files/place/home"],
+        "file" | "phone-file" => &["files/place/home", "files/entry/notes.txt"],
+        "markdown" | "phone-markdown" => &[
             "files/place/home",
             "files/entry/docs",
             "files/entry/guide.md",
         ],
+        "history" => &["files/tab/history"],
         "phone-history" => &["files/place/history"],
         other => panic!("no screen named {other}"),
     };

@@ -122,10 +122,16 @@ fn delete(at: u32, len: u32) -> Vec<Step> {
     }
 }
 
+/// Where `len` bytes from `at` end. An edit names any bytes, and one that ends past every text there
+/// is stays so wherever it is carried, for [`fits`] to refuse.
+pub fn end_of(at: u32, len: u32) -> u32 {
+    at.saturating_add(len)
+}
+
 fn through_delete(offset: u32, at: u32, len: u32) -> u32 {
     if offset <= at {
         offset
-    } else if offset >= at + len {
+    } else if offset >= end_of(at, len) {
         offset - len
     } else {
         at
@@ -140,13 +146,13 @@ fn over(stale: Step, landed: Step) -> (Vec<Step>, Vec<Step>) {
                 true => (
                     vec![Step::Insert { at: a, text: x }],
                     vec![Step::Insert {
-                        at: b + x_len,
+                        at: end_of(b, x_len),
                         text: y,
                     }],
                 ),
                 false => (
                     vec![Step::Insert {
-                        at: a + y_len,
+                        at: end_of(a, y_len),
                         text: x,
                     }],
                     vec![Step::Insert { at: b, text: y }],
@@ -156,29 +162,36 @@ fn over(stale: Step, landed: Step) -> (Vec<Step>, Vec<Step>) {
         (Step::Insert { at: a, text: x }, Step::Delete { at: b, len: n }) => {
             let x_len = x.len() as u32;
             if a <= b {
-                (vec![Step::Insert { at: a, text: x }], delete(b + x_len, n))
-            } else if a >= b + n {
+                (
+                    vec![Step::Insert { at: a, text: x }],
+                    delete(end_of(b, x_len), n),
+                )
+            } else if a >= end_of(b, n) {
                 (vec![Step::Insert { at: a - n, text: x }], delete(b, n))
             } else {
                 let mut kept = delete(b, a - b);
-                kept.extend(delete(b + x_len, b + n - a));
+                kept.extend(delete(end_of(b, x_len), end_of(b, n) - a));
                 (vec![Step::Insert { at: b, text: x }], kept)
             }
         }
         (Step::Delete { at: a, len: m }, Step::Insert { at: b, text: y }) => {
             let y_len = y.len() as u32;
             if b <= a {
-                (delete(a + y_len, m), vec![Step::Insert { at: b, text: y }])
-            } else if b >= a + m {
+                (
+                    delete(end_of(a, y_len), m),
+                    vec![Step::Insert { at: b, text: y }],
+                )
+            } else if b >= end_of(a, m) {
                 (delete(a, m), vec![Step::Insert { at: b - m, text: y }])
             } else {
                 let mut kept = delete(a, b - a);
-                kept.extend(delete(a + y_len, a + m - b));
+                kept.extend(delete(end_of(a, y_len), end_of(a, m) - b));
                 (kept, vec![Step::Insert { at: a, text: y }])
             }
         }
         (Step::Delete { at: a, len: m }, Step::Delete { at: b, len: n }) => {
-            let overlap = (a + m).min(b + n).saturating_sub(a.max(b));
+            let ends_first = end_of(a, m).min(end_of(b, n));
+            let overlap = ends_first.saturating_sub(a.max(b));
             (
                 delete(through_delete(a, b, n), m - overlap),
                 delete(through_delete(b, a, m), n - overlap),
@@ -227,8 +240,9 @@ pub fn fits(text: &str, at: u32) -> Result<(), Misfit> {
 pub fn apply(text: &mut String, edits: &[Splice]) -> Result<(), Misfit> {
     for edit in edits {
         fits(text, edit.at)?;
-        fits(text, edit.at + edit.delete)?;
-        let range = edit.at as usize..(edit.at + edit.delete) as usize;
+        let end = end_of(edit.at, edit.delete);
+        fits(text, end)?;
+        let range = edit.at as usize..end as usize;
         text.replace_range(range, &edit.insert);
     }
     Ok(())
@@ -240,14 +254,14 @@ fn carry_range_once(start: u32, end: u32, step: &Step, grows: bool) -> (u32, u32
             let len = text.len() as u32;
             let start = match start < *at {
                 true => start,
-                false => start + len,
+                false => end_of(start, len),
             };
             let end_moves = match grows {
                 true => end >= *at,
                 false => end > *at,
             };
             let end = match end_moves {
-                true => end + len,
+                true => end_of(end, len),
                 false => end,
             };
             (start, end)
@@ -270,7 +284,7 @@ pub fn carry_range(start: u32, end: u32, edits: &[Splice]) -> (u32, u32) {
 fn cuts_into(mark: &Marked, step: &Step) -> bool {
     match step {
         Step::Insert { at, .. } => (mark.start < *at) & (*at < mark.end),
-        Step::Delete { at, len } => (*at < mark.end) & (at + len > mark.start),
+        Step::Delete { at, len } => (*at < mark.end) & (end_of(*at, *len) > mark.start),
     }
 }
 

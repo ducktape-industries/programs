@@ -6,7 +6,7 @@ use store::glance::{Glance, GlanceMark, Glances, LinkGlances};
 use view::methods::{BlobSection, Call, NamedQuery, Sectioned};
 use view::wire::Node;
 
-use super::phone::{finger, phone, tap, turned_to};
+use super::phone::{hold, phone, tap, turned_to};
 use super::*;
 
 #[derive(Debug, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -204,7 +204,7 @@ fn an_app_put_on_desk_or_opened_elsewhere_is_not_one_last_opened() {
     tap(&mut cx, &format!("row-{}", open_key("forge", "")));
     turned_to(&mut cx, "resources");
     assert!(cx.find("apps-recent").is_none(), "{:?}", cx.texts());
-    finger(&mut cx, "app-forge", true);
+    hold(&mut cx, "app-forge");
     tap(&mut cx, "sidebar-menu/open");
     assert_eq!(apps_in(&cx, "apps-recent"), ["forge"]);
 }

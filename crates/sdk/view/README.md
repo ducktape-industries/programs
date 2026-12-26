@@ -321,7 +321,9 @@ A node using `on_aux_click` to start a long press can listen for `on_press_cance
 `on_mouse_move` and `on_mouse_up`. Drop the gesture on cancellation and commit only on release.
 When committing a cancelled gesture would be incorrect, offer the long press only on hosts
 whose `Hosted.level` reaches `wire::PRESS_CANCEL_LEVEL`; an earlier host reports a release
-for both outcomes. A fake host cancels with `simulate_press_cancel`.
+for both outcomes. A fake host cancels with `simulate_press_cancel`. The app tells a finger's hold
+as the aux click of the nearest node that hears one and never as a click, so a test holds with
+`simulate_aux_click`.
 
 `preview::words(host, link, lines)` says what a link's program says of it as one run of words: no
 marks, no table, each line after the one before. A line that tells of a message in a row takes it.
@@ -2253,7 +2255,8 @@ else the test does nothing. The app draws a frame with `dev/screens/png.sh`
 `testing::export_screens(var, folder, &[Screen], open, json)` is the whole
 export for a view whose screens are states: each `Screen` names a state,
 its size and its ladder, `open` makes the state, and every screen is written
-light and dark with the manifest.
+light and dark with the manifest. Asked to write nowhere it still opens each
+screen, so a state that no longer opens fails its test.
 Scenario replay (feature `scenario`): `testing::Replay::new(&cx, &scenario,
 seat)` plays one of view-wire's scenarios (`view_wire::scenario`, the files
 under `crates/sdk/view-wire/scenarios/`) for one of its seats. The fake host

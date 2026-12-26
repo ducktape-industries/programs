@@ -73,7 +73,7 @@ pub enum Kind {
     Row,
     /// A table's cell.
     Cell,
-    /// An image.
+    /// An image: `url` is its path in files, or a files link to it on this network.
     Image { url: String },
     /// Markdown kept as it is: HTML, front matter, definitions.
     Raw,

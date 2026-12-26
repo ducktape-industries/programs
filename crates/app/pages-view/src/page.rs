@@ -58,6 +58,7 @@ impl Pages {
         let is_another = left != self.chain;
         if is_another {
             self.settle_labels(cx);
+            self.settle_pictures(cx);
         }
         let leaves_one = is_another & !left.is_empty();
         if leaves_one {

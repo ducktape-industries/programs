@@ -176,7 +176,7 @@ async fn send(host: &Host, action: &LinkAction, held: Option<&Stop>) -> Result<(
                 });
                 told(host, bulk::send(host, steps.collect()).await).await
             }
-            Err(unread) => Err(Stop::at(Stands::Refused, unread.to_string())),
+            Err(unread) => Err(Stop::at(Stands::Refused, unread.sentence)),
         },
         [_] => in_turn(host, &action.sends).await,
         several if held.is_some_and(|held| held.in_turn) => in_turn(host, several).await,

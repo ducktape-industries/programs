@@ -50,7 +50,7 @@ impl TaskTitles {
         let OpenTasks { asks, rows } = &mut self.open;
         let answers = match (rows.ready(), rows.failed()) {
             (Some(rows), _) => asks.answers(Ok(rows.as_slice())),
-            (None, Some(refused)) => asks.answers(Err(&refused.to_string())),
+            (None, Some(refused)) => asks.answers(Err(&view::design::sentence(refused))),
             (None, None) => return,
         };
         let host = cx.host();

@@ -131,7 +131,8 @@ told of it read.
 
 ## Text
 
-Offsets are UTF-8 bytes; one inside a character is refused. `text::transform` carries one splice
+Offsets are UTF-8 bytes; one inside a character or past the end is refused, whatever the bytes an
+edit names add up to (`text::end_of`). `text::transform` carries one splice
 list over another read at the same text: text both sides insert at one offset keeps the landed
 text first, and a stale delete keeps what was typed inside its span since. Either side carried
 over the other ends on one text, so a client that carries its pending edits over what it hears

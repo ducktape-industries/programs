@@ -48,6 +48,7 @@ impl Notifier for PagesLists {
                 lists.answer_lists(cx);
                 lists.read_rows(cx);
             }
+            Err(refused) if refused.code == refusal::UNKNOWN_REQUEST => {}
             Err(refusal) => cx
                 .host()
                 .log(format!("Pages: the list asks refused: {refusal}")),
@@ -117,7 +118,7 @@ impl PagesLists {
     fn answer_lists(&mut self, cx: &mut Context<Self>) {
         let answers = match (self.rows.ready(), self.rows.failed()) {
             (Some(rows), _) => self.asks.answers(Ok(rows.as_slice())),
-            (None, Some(refusal)) => self.asks.answers(Err(refusal.to_string().as_str())),
+            (None, Some(refusal)) => self.asks.answers(Err(&view::design::sentence(refusal))),
             (None, None) => return,
         };
         let host = cx.host();
@@ -200,7 +201,7 @@ mod tests {
     use pages::{PageRows, Place, Query, Reply, Titled};
     use view::methods::{
         AnswerList, AnswerTitles, HostSession, ListAsked, ListRow, Listing, Session, TitleAnswer,
-        TitleAsked, WatchListAsks, WatchTitleAsks,
+        TitleAsked, WatchListAsks, WatchTitleAsks, refusal,
     };
     use view::testing::TestNotifier;
 
@@ -334,6 +335,35 @@ mod tests {
                 rows: vec![row("7", "Spec, shipped")],
             })
         );
+    }
+
+    #[test]
+    fn an_app_that_asks_for_no_list_is_no_refusal_to_log() {
+        let mut notifier = TestNotifier::<PagesLists>::new();
+        let host = notifier.host();
+        host.refuse::<WatchListAsks>(refusal::UNKNOWN_REQUEST, "unknown request `notify.lists`");
+        notifier.start();
+        notifier.run_until_parked();
+        let logged = host.requests::<view::methods::HostLog>();
+        assert!(logged.is_empty(), "{logged:?}");
+    }
+
+    #[test]
+    fn a_list_that_does_not_read_says_why_in_the_words_of_the_refusal_alone() {
+        let mut notifier = TestNotifier::<PagesLists>::new();
+        let host = notifier.host();
+        host.refuse::<view::methods::Query<pages::Pages>>("wrong_state", "Pages is starting.");
+        let asks = host.stream::<WatchListAsks>();
+        notifier.start();
+        host.stream::<HostSession>().send(Session {
+            account: Some(15),
+            ..Session::default()
+        });
+        asks.send(ListAsked::Open { ask: 2, limit: 3 });
+        notifier.run_until_parked();
+        let told = host.requests::<AnswerList>().pop();
+        let told = told.map(|answer| answer.listing);
+        assert_eq!(told, Some(Listing::Failed("Pages is starting.".to_owned())));
     }
 
     #[test]

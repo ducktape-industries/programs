@@ -191,11 +191,11 @@ impl Sidebar {
                     view.walk_to(spot, cx);
                 }
             }))
-            .on_press(cx.listener(move |view, press: &design::Press, window, cx| {
+            .on_press(cx.listener(move |view, press: &design::Press, _, cx| {
                 if let Some(spot) = pressed.get(press.index) {
                     let target = (named.get(press.index)).and_then(Option::as_ref);
                     let target = target.map(|(_, target)| target);
-                    view.pressed(spot, target, &press.click, window, cx);
+                    view.pressed(spot, target, &press.click, cx);
                 }
             }));
         list.build().flex().flex_col()

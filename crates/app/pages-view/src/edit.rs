@@ -1,7 +1,7 @@
 //! What a page's blocks do as they are edited: each change the host tells, the keys and menus a
 //! block runs, the block in hand, the blocks selected and moved, and the page's pictures
 //! and links.
-use std::collections::BTreeSet;
+use std::collections::BTreeMap;
 
 use pages_contract::{TITLE, text};
 use view::accounts::{Found, Names, Principal};
@@ -946,19 +946,24 @@ impl Pages {
 
     pub(crate) fn settle_pictures(&mut self, cx: &mut Context<Self>) {
         let Some(doc) = &self.doc else { return };
-        let wanted: BTreeSet<String> = (doc.drawn().into_iter())
+        let wanted: BTreeMap<String, String> = (doc.drawn().into_iter())
             .filter_map(|row| match &row.block.kind {
-                Kind::Image { url } => picture_path(url),
+                Kind::Image { url } => Some((url.clone(), self.picture_path(url)?)),
                 _ => None,
             })
             .collect();
         let pictures = &mut self.open_page.pictures;
-        pictures.retain(|path, _| wanted.contains(path));
-        for path in wanted {
-            pictures
-                .entry(path)
-                .or_insert_with_key(|path| Picture::read(path.clone(), cx));
+        pictures.retain(|url, _| wanted.contains_key(url));
+        for (url, path) in wanted {
+            let of = url.clone();
+            let read = || Picture::read(of, path, cx);
+            pictures.entry(url).or_insert_with(read);
         }
+    }
+
+    /// Where in files the picture written at `url` stands.
+    pub(crate) fn picture_path(&self, url: &str) -> Option<String> {
+        picture_path(&self.chain, url, &self.stored())
     }
 
     pub(crate) fn follow(&mut self, url: String, cx: &mut Context<Self>) {
@@ -1130,8 +1135,19 @@ fn file_link(chain: &str, url: &str) -> Option<String> {
     ducklink::mint(chain, files_contract::PROGRAM, &tail)
 }
 
-pub(crate) fn picture_path(url: &str) -> Option<String> {
-    url.starts_with('/').then(|| url.to_owned())
+fn picture_path(
+    chain: &str,
+    url: &str,
+    stored: &conversations_contract::view::Stored,
+) -> Option<String> {
+    if url.starts_with('/') {
+        return Some(url.to_owned());
+    }
+    let link = ducklink::Link::parse(url).ok()?;
+    let here = chain.parse::<ducklink::ChainId>();
+    let is_here = here.is_ok_and(|here| here == link.chain);
+    let is_a_file = stored.current_program(&link.program) == files_contract::PROGRAM;
+    (is_here & is_a_file).then(|| format!("/{}", link.tail.join("/")))
 }
 
 #[cfg(test)]
@@ -1170,8 +1186,19 @@ mod tests {
             Some(Target::Comments(42, 7))
         );
         assert_eq!(link_target("https://x.y", &stored), None);
-        let picture = picture_path("/shared/pages/a.png");
-        assert_eq!(picture.as_deref(), Some("/shared/pages/a.png"));
-        assert_eq!(picture_path("a.png"), None);
+    }
+
+    #[test]
+    fn a_picture_is_named_by_its_path_or_by_its_files_link_on_this_network() {
+        let stored = conversations::view::Stored::default();
+        let named = |url: &str| picture_path("duckpond-725bcad1", url, &stored);
+        let tail = ["shared", "pages", "a b.png"];
+        let link = |chain, program| ducklink::mint(chain, program, &tail).expect("a link");
+        let path = Some("/shared/pages/a b.png".to_owned());
+        assert_eq!(named("/shared/pages/a b.png"), path);
+        assert_eq!(named(&link("duckpond-725bcad1", files::PROGRAM)), path);
+        assert_eq!(named(&link("dognet-b5b6ea90", files::PROGRAM)), None);
+        assert_eq!(named(&link("duckpond-725bcad1", pages::PROGRAM)), None);
+        assert_eq!(named("a.png"), None);
     }
 }

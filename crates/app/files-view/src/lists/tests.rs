@@ -1,8 +1,8 @@
 use std::collections::BTreeSet;
 
 use view::methods::{
-    AnswerTitles, BlobGet, HostSession, ListAsked, ListRow, TitleAnswer, TitleAsked, WatchListAsks,
-    WatchTitleAsks,
+    AnswerList, AnswerTitles, BlobGet, HostLog, HostSession, ListAsked, ListRow, Listing, Query,
+    TitleAnswer, TitleAsked, WatchListAsks, WatchTitleAsks, refusal,
 };
 use view::testing::{FakeHost, TestNotifier};
 
@@ -161,6 +161,32 @@ fn a_place_files_lists_is_titled_as_its_list_row_names_it() {
         told(&host),
         BTreeSet::from([row("home/dev", words::HOME), row("shared", shared)])
     );
+}
+
+#[test]
+fn an_app_that_asks_for_no_list_is_no_refusal_to_log_and_a_list_unread_says_why() {
+    let net = seeded();
+    let mut notifier = TestNotifier::<FilesLists>::new();
+    let host = notifier.host();
+    host.refuse::<WatchListAsks>(refusal::UNKNOWN_REQUEST, "unknown request `notify.lists`");
+    notifier.start();
+    notifier.run_until_parked();
+    let logged = host.requests::<HostLog>();
+    assert!(logged.is_empty(), "{logged:?}");
+
+    let mut notifier = TestNotifier::<FilesLists>::new();
+    let host = notifier.host();
+    host.refuse::<Query<files::Contract>>("wrong_state", "Files is starting.");
+    let sessions = host.stream::<HostSession>();
+    let list_asks = host.stream::<WatchListAsks>();
+    notifier.start();
+    sessions.send(net.session());
+    list_asks.send(ListAsked::Open { ask: 2, limit: 10 });
+    notifier.run_until_parked();
+    let told = host.requests::<AnswerList>().pop();
+    let told = told.map(|answer| answer.listing);
+    let words = "Files is starting.".to_owned();
+    assert_eq!(told, Some(Listing::Failed(words)));
 }
 
 #[test]

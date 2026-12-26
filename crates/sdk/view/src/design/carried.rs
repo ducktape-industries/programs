@@ -46,6 +46,18 @@ pub enum Lands {
     Below,
 }
 
+impl Lands {
+    /// On a row that takes others in: its top quarter is above it, its bottom quarter below, and what
+    /// is between them inside.
+    pub fn on_a_holder(share_down: f32) -> Lands {
+        match share_down {
+            down if down < 0.25 => Lands::Above,
+            down if down <= 0.75 => Lands::Inside,
+            _ => Lands::Below,
+        }
+    }
+}
+
 pub fn lands_by(over: &str, lands: Lands) -> String {
     match lands {
         Lands::Above => format!("Above {over}"),

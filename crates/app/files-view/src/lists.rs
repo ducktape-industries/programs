@@ -64,6 +64,7 @@ impl Notifier for FilesLists {
                     false => lists.answer(cx),
                 }
             }
+            Err(refused) if refused.code == refusal::UNKNOWN_REQUEST => {}
             Err(refusal) => cx
                 .host()
                 .log(format!("Files: the list asks refused: {refusal}")),
@@ -137,7 +138,7 @@ impl FilesLists {
                         .collect(),
                 ),
                 (None, Some(refused)) => (
-                    self.asks.answers(Err(&refused.to_string())),
+                    self.asks.answers(Err(&view::design::sentence(refused))),
                     BTreeMap::new(),
                 ),
                 (None, None) => return,

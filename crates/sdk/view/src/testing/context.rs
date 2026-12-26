@@ -398,6 +398,11 @@ impl TestAppContext {
         }
     }
     fn step(&mut self, events: Vec<Event>) -> TickReport {
+        assert!(
+            !events.iter().any(is_a_click_by_a_hold),
+            "the app tells a finger's hold as an aux click and never as a click: hold with \
+             `simulate_aux_click`"
+        );
         let mut owed = self.host.take_events();
         owed.extend(events);
         let driver = self.driver.as_mut().expect("open a view first");
@@ -1701,6 +1706,16 @@ fn ups(root: &Node, chain: &[&Node], event: &gpui::MouseUpEvent) -> Vec<Event> {
     let outside = outside(root, chain, |i| i.on_mouse_up_out);
     events.extend(outside.map(|handler| Event::MouseUpOut { handler, event }));
     events
+}
+
+fn is_a_click_by_a_hold(event: &Event) -> bool {
+    let Event::Click { event, .. } = event else {
+        return false;
+    };
+    let wire::click::Click::Touch { long_press, .. } = event else {
+        return false;
+    };
+    *long_press
 }
 
 fn clicked_by_hand(click_count: usize, modifiers: gpui::Modifiers) -> gpui::ClickEvent {

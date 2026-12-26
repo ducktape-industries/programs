@@ -44,6 +44,7 @@ fn a_label_says_a_size_and_a_count_as_files_own_screen_does() {
     assert_eq!(said(&["shared", "demos", "copy.gif"]), "copy.gif · 34.3 KB");
     assert_eq!(said(&["shared", "demos"]), "shared/demos · 1 item");
     assert_eq!(said(&["shared"]), "shared · 2 items");
+    assert_eq!(said(&["shared", "plan.md", "frame-1"]), "plan.md · 3 bytes");
     let captioned = |path: &[&str]| previewed(&host, path, 1).unwrap().caption;
     let recorded = captioned(&["shared", "demos", "copy.gif"]);
     assert_eq!(recorded, "/shared/demos/copy.gif · 34.3 KB");
@@ -78,5 +79,8 @@ fn a_link_preview_is_a_page_for_html_the_first_lines_of_text_and_null_where_noth
     assert_eq!(binary.body, PreviewBody::Nothing);
     let folder = previewed(&host, &["shared"], 2).unwrap();
     assert_eq!(folder.body, PreviewBody::Nothing);
+    let inside = previewed(&host, &["shared", "notes.md", "frame-1"], 2).unwrap();
+    assert_eq!(inside, text);
     assert!(previewed(&host, &["shared", "missing"], 2).is_none());
+    assert!(previewed(&host, &["shared", "missing", "frame-1"], 2).is_none());
 }

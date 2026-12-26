@@ -578,7 +578,7 @@ pub enum Query {
     #[tool_query(description = "A label for each message link path you may read.", example = examples::link_previews)]
     LinkPreviews(::store::labels::LinkPreviews) = 30,
     #[ask(Reply::LinkPreview(Option<::program::preview::Preview>))]
-    #[tool_query(description = "A message link's preview, lines of its text.", example = examples::link_preview)]
+    #[tool_query(description = "A message link's preview: at most lines of its first lines, each cut at 512 characters with …; a paragraph is one line. Thread reads the message whole.", example = examples::link_preview)]
     LinkPreview { path: Vec<String>, lines: u64 } = 31,
     #[ask(Reply::Access(Option<Access>))]
     #[tool_query(description = "What a resource's program said of it when its conversation was made, or last retold.", example = examples::access)]

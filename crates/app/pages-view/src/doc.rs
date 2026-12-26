@@ -1585,29 +1585,39 @@ impl Doc {
         let tail = inline.slice(end..inline.text.len());
         let mut head = inline.slice(0..start);
         let mut blocks = pasted.into_iter();
-        let first = blocks.next()?;
-        let goes_on =
-            first.kind.has_inline() & (head.text.is_empty() | (first.kind == Kind::Paragraph));
+        let mut first = blocks.next()?;
+        let takes_its_place = inline.text.is_empty();
+        let goes_on = first.kind.has_inline()
+            & (head.text.is_empty() | (first.kind == Kind::Paragraph))
+            & (takes_its_place | first.children.is_empty());
         let mut rest: Vec<Block> = Vec::new();
-        let turns = goes_on & inline.text.is_empty();
-        let kind = first.kind.clone();
+        let turns = goes_on & takes_its_place;
+        let (kind, checked) = (first.kind.clone(), first.checked);
+        let mut inside: Vec<Block> = Vec::new();
         match goes_on {
-            true => head.append(&first.inline),
+            true => {
+                head.append(&first.inline);
+                inside.append(&mut first.children);
+            }
             false => rest.push(first),
         }
         rest.extend(blocks);
-        let hides_words = rest.last().is_some_and(|last| !last.kind.has_words());
-        if hides_words & !tail.text.is_empty() {
+        let ends_past_its_words = |last: &Block| !last.kind.has_words() | !last.children.is_empty();
+        let tail_goes_below = rest.last().is_some_and(ends_past_its_words);
+        if tail_goes_below & !tail.text.is_empty() {
             rest.push(Block::new(Kind::Paragraph, Inline::default()));
         }
         let rest: Vec<Row> = rest.into_iter().map(|block| self.fresh(block)).collect();
+        let inside: Vec<Row> = inside.into_iter().map(|block| self.fresh(block)).collect();
         if let Some(last) = rest.last().filter(|_| !tail.text.is_empty()) {
             self.cut(id, end, last);
         }
         let row = self.row_mut(id)?;
         if turns {
             row.block.kind = kind;
+            row.block.checked = checked;
         }
+        row.children.splice(0..0, inside);
         row.reseed(head);
         let mut last_id = id;
         for row in rest {
@@ -2270,6 +2280,32 @@ mod tests {
         assert_eq!(page.rows[3].block.inline.text, "bend");
         let copied = page.copy(&[page.rows[1].id, page.rows[2].id]);
         assert_eq!(copied, "# Head\n\n- a");
+    }
+
+    #[test]
+    fn a_pasted_toggle_keeps_what_is_inside_it_wherever_the_caret_is() {
+        let toggle = "<details>\n<summary>Plan</summary>\n\nfirst\n\nsecond\n\n</details>\n";
+        let inside = |row: &Row| -> Vec<String> {
+            let words = row.children.iter().map(|row| &row.block.inline.text);
+            words.cloned().collect()
+        };
+        let pasted_at = |words: &str, at: usize| {
+            let mut page = doc("start\n");
+            let id = page.rows[0].id;
+            let row = page.row_mut(id).expect("the first line");
+            row.reseed(Inline::plain(words.to_owned()));
+            page.paste(id, at..at, toggle, &Names::new())
+                .expect("pasted");
+            page
+        };
+        let empty = pasted_at("", 0);
+        assert_eq!(empty.rows[0].block.inline.text, "Plan");
+        assert_eq!(inside(&empty.rows[0]), ["first", "second"]);
+        for at in [0, 5] {
+            let page = pasted_at("start", at);
+            assert_eq!(page.rows[1].block.inline.text, "Plan", "at {at}");
+            assert_eq!(inside(&page.rows[1]), ["first", "second"], "at {at}");
+        }
     }
 
     /// A title over so many lines, each with its number for words.

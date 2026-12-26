@@ -333,6 +333,20 @@ fn a_picture_that_could_not_be_read_is_drawn_as_its_file_lands_and_again_as_it_i
 }
 
 #[test]
+fn a_picture_named_by_its_files_link_is_drawn() {
+    let (mut cx, _, chain) = at_plans();
+    let page = cx.host().stand::<pages::Pages>();
+    holds_the_picture(&cx, [6; 32]);
+    let tail = ["shared", "design", "a.png"];
+    let link = ducklink::mint(CHAIN, files::PROGRAM, &tail).unwrap();
+    pictured(&chain, &link);
+    page.moved();
+    cx.run_until_parked();
+    let named = format!("sha256:{}", abi::hex(&[6; 32]));
+    assert_eq!(drawn_from(&cx), Some(vec![named]));
+}
+
+#[test]
 fn another_account_on_the_page_begins_with_none_of_what_the_last_one_had_open() {
     let (mut cx, pages, _) = at_plans();
     let session = cx.host().stream::<HostSession>();

@@ -265,6 +265,15 @@ fn touch_lifting_at_start_and_cancelling_at_start_are_different() {
     }
 }
 #[test]
+fn a_press_on_the_paper_is_its_own_so_a_drag_marks_no_words() {
+    for touch in [false, true] {
+        let (mut cx, _) = open(false, true);
+        cx.simulate_touch(touch);
+        cx.run_until_parked();
+        assert!(cx.interactivity("paper").consumes_click, "touch: {touch}");
+    }
+}
+#[test]
 fn a_board_filling_a_phone_has_its_name_and_back_in_a_title_row_and_a_framed_one_has_none() {
     let (mut cx, _) = open(false, true);
     assert!(

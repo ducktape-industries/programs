@@ -1307,6 +1307,9 @@ fn a_new_accounts_list_is_read_though_a_read_for_the_last_account_is_still_out()
     sessions.send(session(ORTHORY));
     asks.send(ListAsked::Open { ask: 1, limit: 2 });
     notifier.run_until_parked();
+    let told = host.requests::<AnswerList>().pop();
+    let told = told.map(|answer| answer.listing);
+    assert_eq!(told, Some(Listing::Failed("not now".to_owned())));
     host.never::<Asked<quickchat::Quickchat>>();
     asks.send(ListAsked::Open { ask: 2, limit: 4 });
     notifier.run_until_parked();

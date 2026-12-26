@@ -245,6 +245,12 @@ pub(crate) fn unplaceable(ctx: &QueryCtx, address: &str) -> Result<Option<Error>
         NAMES.now(ctx, &at.program)?,
         shown(ctx, address.to_owned())?,
     );
+    let is_the_workspaces_own = (*program == *ctx.env().program) & !at.rest.is_empty();
+    if is_the_workspaces_own {
+        return Ok(Some(invalid(format!(
+            "{address} is no resource, so nothing goes under it: a folder is named by its number, {{\"folder\": <n>}}"
+        ))));
+    }
     Ok(match (registration_over(ctx, &at)?, registers_all) {
         (Some(row), _) if !row.members.is_empty() => Some(invalid(format!(
             "{address} is for its members alone, so it is not placed in the shared hierarchy"

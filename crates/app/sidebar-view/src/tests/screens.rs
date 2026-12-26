@@ -5,10 +5,10 @@
 use store::glance::{Glance, GlanceMark};
 
 use super::glances::{answers_glances, runs, says};
+use super::phone::hold;
 use super::*;
 use view::methods::{HostRoute, HostSession, Session, WatchSlotFolderListed, WatchSlotListed};
 use view::testing::{Screen, export_screens};
-use view::wire;
 
 /// Each app: its program, its name, its icon and tint, and the group it is in, if any.
 const APPS: [(&str, &str, &str, view::Tint, &str); 24] = [
@@ -274,24 +274,11 @@ fn team() -> TestAppContext {
     heard.send(unread(&[("chat", "QA", 4), ("task", "1595", 5)]));
     cx.run_until_parked();
     for (program, item) in [("chat", "QA"), ("pages", "1")] {
-        long_press(&mut cx, &format!("row-{}", open_key(program, item)));
+        hold(&mut cx, &format!("row-{}", open_key(program, item)));
         cx.simulate_click("sidebar-menu/star");
         cx.run_until_parked();
     }
     cx
-}
-
-fn long_press(cx: &mut TestAppContext, key: &str) {
-    let handler = (cx.interactivity(key).on_click).expect("a line takes a press");
-    cx.tick(vec![wire::Event::Click {
-        handler,
-        event: wire::click::Click::Touch {
-            position: Default::default(),
-            tap_count: 1,
-            long_press: true,
-        },
-    }]);
-    cx.run_until_parked();
 }
 
 fn open(state: &str) -> TestAppContext {
@@ -344,7 +331,7 @@ fn open(state: &str) -> TestAppContext {
         cx.run_until_parked();
     }
     if state == "sheet" {
-        long_press(&mut cx, "filed-chat/engineering");
+        hold(&mut cx, "filed-chat/engineering");
     }
     cx
 }

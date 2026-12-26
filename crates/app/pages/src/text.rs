@@ -20,7 +20,7 @@ pub fn apply_keeping_tokens_whole(
     while !rest.is_empty() {
         let asked = rest.remove(0);
         fits(text, asked.at)?;
-        fits(text, asked.at + asked.delete)?;
+        fits(text, end_of(asked.at, asked.delete))?;
         let kept = outside_tokens(marks, &asked);
         let moved = moved_by(text, &asked, &kept);
         apply(text, std::slice::from_ref(&kept))?;

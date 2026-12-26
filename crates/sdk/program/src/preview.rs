@@ -87,9 +87,18 @@ pub enum Tone {
     Danger,
 }
 
+const LONGEST_LINE: usize = 512;
+
 pub fn first_lines(text: &str, lines: u64) -> Vec<String> {
     let wanted = usize::try_from(lines).unwrap_or(usize::MAX);
-    text.lines().take(wanted).map(str::to_owned).collect()
+    text.lines().take(wanted).map(cut_short).collect()
+}
+
+fn cut_short(line: &str) -> String {
+    match line.char_indices().nth(LONGEST_LINE) {
+        Some((end, _)) => format!("{}…", &line[..end]),
+        None => line.to_owned(),
+    }
 }
 
 pub fn byte_size(bytes: u64) -> String {
@@ -116,6 +125,15 @@ mod tests {
         assert_eq!(first_lines("a\nb\nc", 2), vec!["a", "b"]);
         assert_eq!(first_lines("a", 5), vec!["a"]);
         assert!(first_lines("a", 0).is_empty());
+    }
+
+    #[test]
+    fn a_line_past_what_a_reader_has_room_for_is_cut_between_two_characters() {
+        let whole = "가".repeat(512);
+        let one_more = format!("{whole}나");
+        let cut = format!("{whole}…");
+        assert_eq!(first_lines(&whole, 1), vec![whole]);
+        assert_eq!(first_lines(&one_more, 1), vec![cut]);
     }
 
     #[test]

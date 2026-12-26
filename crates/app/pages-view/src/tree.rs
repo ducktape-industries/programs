@@ -91,16 +91,6 @@ impl Place {
     }
 }
 
-fn lands_at(share_down: f32) -> Lands {
-    if share_down < 0.25 {
-        return Lands::Above;
-    }
-    if share_down > 0.75 {
-        return Lands::Below;
-    }
-    Lands::Inside
-}
-
 fn pages(lines: &[Line]) -> impl Iterator<Item = &Found> {
     lines.iter().filter_map(|line| match line {
         Line::Page(found) => Some(found),
@@ -372,7 +362,7 @@ impl Carries for Pages {
     }
 
     fn lands(&self, page: &PageId, over: &PageId, share_down: f32) -> Option<(PageId, Lands)> {
-        let lands = lands_at(share_down);
+        let lands = Lands::on_a_holder(share_down);
         let (_, lines) = self.lines_with(*page)?;
         destination(&lines, *page, *over, lands).map(|_| (*over, lands))
     }
@@ -419,7 +409,7 @@ impl Carries for Pages {
 
 #[cfg(test)]
 mod tests {
-    use super::{Beside, Destination, Found, Lands, Line, destination, lands_at};
+    use super::{Beside, Destination, Found, Lands, Line, destination};
 
     fn found(page: u64, parent: Option<u64>, depth: usize) -> Line {
         Line::Page(Found {
@@ -449,13 +439,6 @@ mod tests {
             more(1, 1),
             found(4, None, 0),
         ]
-    }
-
-    #[test]
-    fn a_row_takes_a_page_above_it_inside_it_or_below_it() {
-        assert_eq!(lands_at(0.1), Lands::Above);
-        assert_eq!(lands_at(0.5), Lands::Inside);
-        assert_eq!(lands_at(0.9), Lands::Below);
     }
 
     #[test]

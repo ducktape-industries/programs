@@ -2,9 +2,27 @@
 use ::program::preview::{Preview, PreviewBody, byte_size, first_lines};
 use ::program::{Error, QueryCtx};
 
+/// What a link stands at: its path's entry, or the file whose own inside its last step names, as a
+/// canvas's frame.
+type Stands<'a> = Option<(&'a [String], crate::EntryInfo)>;
+
+fn stands<'a>(ctx: &QueryCtx, path: &'a [String]) -> Result<Stands<'a>, Error> {
+    let entry_at = |path: &[String]| {
+        let (_, entry) = crate::queries::stat(ctx, &format!("/{}", path.join("/")), None)?;
+        Ok::<_, Error>(entry)
+    };
+    if let Some(entry) = entry_at(path)? {
+        return Ok(Some((path, entry)));
+    }
+    let Some((_, above)) = path.split_last() else {
+        return Ok(None);
+    };
+    let file = entry_at(above)?.filter(|entry| matches!(entry.node, crate::Node::File { .. }));
+    Ok(file.map(|file| (above, file)))
+}
+
 pub(crate) fn label(ctx: &QueryCtx, path: &[String]) -> Result<Option<String>, Error> {
-    let (_, entry) = crate::queries::stat(ctx, &format!("/{}", path.join("/")), None)?;
-    Ok(entry.map(|entry| match entry.node {
+    Ok(stands(ctx, path)?.map(|(path, entry)| match entry.node {
         crate::Node::File { size, .. } => format!(
             "{} · {}",
             path.last().map(String::as_str).unwrap_or("/"),
@@ -20,11 +38,10 @@ pub(crate) fn preview(
     path: &[String],
     lines: u64,
 ) -> Result<Option<Preview>, Error> {
-    let joined = format!("/{}", path.join("/"));
-    let (_, entry) = crate::queries::stat(ctx, &joined, None)?;
-    let Some(entry) = entry else {
+    let Some((path, entry)) = stands(ctx, path)? else {
         return Ok(None);
     };
+    let joined = format!("/{}", path.join("/"));
     let name = path.last().cloned().unwrap_or_else(|| "/".into());
     let preview = match entry.node {
         crate::Node::File { size, .. } if names_a_page(&name) => Preview {

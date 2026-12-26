@@ -1111,8 +1111,7 @@ fn embedded(view: &Pages, row: u64, link: &str, cx: Cx, k: &Kit) -> AnyElement {
 }
 
 fn loaded(view: &Pages, url: &str) -> Option<crate::store::Picture> {
-    let path = crate::edit::picture_path(url)?;
-    view.open_page.pictures.get(&path)?.shown.clone()
+    view.open_page.pictures.get(url)?.shown.clone()
 }
 
 fn body(view: &Pages, row: &Row, stood: Stood, cx: Cx, k: &Kit) -> AnyElement {
@@ -1682,9 +1681,9 @@ fn table_line_row(
 }
 
 fn is_being_read(view: &Pages, url: &str) -> bool {
-    let pictures = &view.open_page.pictures;
-    crate::edit::picture_path(url)
-        .is_some_and(|path| pictures.get(&path).is_none_or(|picture| !picture.is_read))
+    let picture = view.open_page.pictures.get(url);
+    let is_read = picture.is_some_and(|picture| picture.is_read);
+    !is_read & view.picture_path(url).is_some()
 }
 
 fn picture(view: &Pages, row: &Row, url: &str, cx: Cx, k: &Kit) -> AnyElement {

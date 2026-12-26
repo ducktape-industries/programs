@@ -376,6 +376,23 @@ fn an_edit_older_than_the_anchor_window_is_refused_stale_and_a_fresh_one_lands()
 }
 
 #[test]
+fn an_edit_past_the_end_is_refused_whatever_its_bytes_add_up_to() {
+    let host = MockHost::default();
+    shared_page(&host);
+    run(&host, ADA, 2, edit(vec![paragraph(1, None, "ab")])).unwrap();
+    let landed = edit(vec![typed(1, 0, vec![splice(0, 0, "c")])]);
+    run(&host, BO, 3, landed).unwrap();
+    for (at, delete) in [(3, 1), (3, u32::MAX), (u32::MAX, 0), (u32::MAX, u32::MAX)] {
+        for rev in [0, 1] {
+            let past = edit(vec![typed(1, rev, vec![splice(at, delete, "x")])]);
+            let refusal = host.refused(|| run(&host, ADA, 4, past));
+            assert_eq!(refusal.code, code::INVALID_INPUT, "{at}+{delete} at {rev}");
+        }
+    }
+    assert_eq!(block(&host, 1).text, "cab");
+}
+
+#[test]
 fn a_follower_behind_the_feed_is_told_to_read_the_page_again() {
     let host = MockHost::default();
     shared_page(&host);

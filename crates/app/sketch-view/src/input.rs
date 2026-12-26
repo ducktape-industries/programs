@@ -360,6 +360,7 @@ impl Sketches {
             return paper;
         }
         let mut paper = paper
+            .consumes_click()
             .focusable()
             .tab_index(0)
             .on_key_down(cx.listener(move |v, event: &KeyDownEvent, w, cx| {

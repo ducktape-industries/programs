@@ -1,6 +1,7 @@
 //! Where a screen export writes its frames: `$SHOTS/<folder>` in a shot run, else the view's own
 //! `*_SCREEN_EXPORT` (an absolute path, or `target/<folder>` of the workspace), else nowhere; and
-//! the export itself, each screen light and dark with the manifest `dev/screens/png.sh` reads.
+//! the export itself, each screen light and dark with the manifest `dev/screens/png.sh` reads. With
+//! nowhere to write every screen is still opened, so one that no longer opens fails its test.
 use std::path::{Path, PathBuf};
 
 use super::TestAppContext;
@@ -35,16 +36,20 @@ pub fn export_screens(
     open: impl Fn(&str) -> TestAppContext,
     json: impl Fn(&crate::wire::Frame) -> Vec<u8>,
 ) {
+    let opened = |screen: &Screen| {
+        let mut cx = open(screen.state);
+        cx.simulate_touch(screen.touch);
+        cx.simulate_resize(screen.width as f32, screen.height as f32);
+        cx.run_until_parked();
+        cx
+    };
     let Some(out) = screens(var, folder) else {
-        return;
+        return shown.iter().for_each(|screen| drop(opened(screen)));
     };
     let mut manifest = Vec::new();
     for screen in shown {
         for dark in [false, true] {
-            let mut cx = open(screen.state);
-            cx.simulate_touch(screen.touch);
-            cx.simulate_resize(screen.width as f32, screen.height as f32);
-            cx.run_until_parked();
+            let mut cx = opened(screen);
             if dark {
                 cx.set_global(crate::Theme::dark());
             }

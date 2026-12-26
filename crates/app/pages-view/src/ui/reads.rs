@@ -17,7 +17,6 @@ use crate::block::{Kind, Shape};
 use crate::byline::Byline;
 use crate::columns::Sizing;
 use crate::doc::{Doc, Row};
-use crate::edit::picture_path;
 use crate::find::Place;
 use crate::fresh::{Done, Edited, Said};
 use crate::history::Changed;
@@ -316,7 +315,7 @@ impl Reads {
         if !is_as_wide {
             lines.at(self.said.keys().copied());
         }
-        let is_read = |url: &str| picture_path(url).is_some_and(|path| read.contains(&path));
+        let is_read = |url: &String| read.contains(url);
         for row in doc.drawn() {
             match &row.block.kind {
                 Kind::Embed { .. } if !are_links_said_alike => lines.at([row.id]),

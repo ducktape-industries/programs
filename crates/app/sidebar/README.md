@@ -486,8 +486,8 @@ shows as one line at the top:
   where the pointer is, or goes back when that is off the part of the list that is seen: on a folder's head, its top quarter right before that folder, its bottom
   quarter right after it (first inside it when it is unfolded, as the line under it is its first),
   and in between last inside it; on an entry, its top half right before it and its bottom half right
-  after it, in the level it sits in; the quarters are the Pages tree's
-  (`crates/app/pages-view/src/tree.rs`). An entry is filed there (`File`) and a folder moved there
+  after it, in the level it sits in; the quarters are every tree's
+  (`Lands::on_a_holder` in `crates/sdk/view/src/design/carried.rs`). An entry is filed there (`File`) and a folder moved there
   (`MoveFolder`); while a filed line is carried a Move to Ungrouped line shows last, and the line
   let go on it is taken out (`Unfile`). Nothing lands in itself or in what it holds, a folder never
   lands under an entry, and a direct room is not carried. A line let go is drawn there at once,
@@ -675,7 +675,8 @@ app's dock.
   name alone in Resources and App under it on Desk. They are asked only while a finger holds the
   sidebar: a computer's row is one line and shows none.
 - An op the network refused is said on every place, and a tap takes it away.
-- A long press on a row, a line or an app opens on a sheet what a right click opens in a menu.
+- A long press on a row, a line or an app opens on a sheet what a right click opens in a menu
+  (`shows_its_menu` in `rows.rs`): the app tells it as an aux click and never as a click.
 - Clear and Tidy stand at the end of the line of All and Unread, and do
   what a computer's do: one tap on Clear takes every unstarred row off Desk with nothing to undo it, and a
   tap on Tidy while it is tidying stops it. They stand over All alone, since they act on the whole Desk and

@@ -64,8 +64,9 @@ pub(crate) struct Opening {
     pub(crate) _read: Task<()>,
 }
 
-/// A picture of the page, shown once its file is read and is one: it stands on the file, so one
-/// replaced is read again, and one that could not be read is asked for again as the file moves.
+/// A picture of the page, by the address written for it, shown once its file is read and is one: it
+/// stands on the file, so one replaced is read again, and one that could not be read is asked for
+/// again as the file moves.
 pub(crate) struct Picture {
     pub(crate) shown: Option<store::Picture>,
     pub(crate) is_read: bool,
@@ -73,12 +74,11 @@ pub(crate) struct Picture {
 }
 
 impl Picture {
-    pub(crate) fn read(path: String, cx: &mut Context<Pages>) -> Self {
-        let of = path.clone();
+    pub(crate) fn read(url: String, path: String, cx: &mut Context<Pages>) -> Self {
         let kept = cx.keep(
             move |_, reading| store::picture(reading.host(), path.clone()),
             move |view, read, cx| {
-                let Some(picture) = view.open_page.pictures.get_mut(&of) else {
+                let Some(picture) = view.open_page.pictures.get_mut(&url) else {
                     return;
                 };
                 picture.is_read = true;

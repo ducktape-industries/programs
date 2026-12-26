@@ -45,8 +45,7 @@ pub(crate) fn list(
         }))
         .on_press(
             cx.listener(move |view: &mut Pages, press: &design::Press, _, cx| {
-                let lifts = matches!(&press.click, ClickEvent::Touch(touch) if touch.long_press);
-                if let Some(pick) = pressed.get(press.index).filter(|_| !lifts) {
+                if let Some(pick) = pressed.get(press.index) {
                     view.press_in_tree(*pick, cx);
                 }
             }),
@@ -308,11 +307,8 @@ fn tree_row(shown: &Shown, cx: Cx, k: &Kit) -> Stateful<Div> {
         }
         false => slot.into_any_element(),
     };
-    let opens = cx.listener(move |view: &mut Pages, press: &ClickEvent, _, cx| {
-        let lifts = matches!(press, ClickEvent::Touch(touch) if touch.long_press);
-        if !lifts {
-            view.press_in_tree(Pick::Page(page), cx);
-        }
+    let opens = cx.listener(move |view: &mut Pages, _: &ClickEvent, _, cx| {
+        view.press_in_tree(Pick::Page(page), cx)
     });
     let row = div()
         .id(ElementId::Name(format!("pages-tree-{page}").into()))

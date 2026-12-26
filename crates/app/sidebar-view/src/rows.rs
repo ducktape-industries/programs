@@ -196,15 +196,10 @@ impl Sidebar {
         spot: &Spot,
         target: Option<&Target>,
         click: &ClickEvent,
-        window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if let ClickEvent::Touch(touch) = click {
-            match (touch.long_press, target) {
-                (true, Some(target)) => self.open_menu(target.clone(), None, window, cx),
-                (true, None) => {}
-                (false, _) => self.press(spot, cx),
-            }
+        if matches!(click, ClickEvent::Touch(_)) {
+            self.press(spot, cx);
             self.picked = None;
             return;
         }
@@ -221,21 +216,27 @@ fn presses(
     target: Option<Target>,
     cx: &mut Context<Sidebar>,
 ) -> impl Fn(&ClickEvent, &mut Window, &mut App) + 'static + use<> {
-    cx.listener(move |view, click: &ClickEvent, window, cx| {
-        view.pressed(&spot, target.as_ref(), click, window, cx)
+    cx.listener(move |view, click: &ClickEvent, _, cx| {
+        view.pressed(&spot, target.as_ref(), click, cx)
     })
 }
 
+/// A line that opens its menu to a finger held on it and to a screen reader. A right click opens it
+/// where the pointer is, which is the line's own to hear.
 pub(crate) fn shows_its_menu(
     row: Stateful<Div>,
     line: String,
     target: Target,
     cx: &mut Context<Sidebar>,
 ) -> Stateful<Div> {
-    let shows = cx.listener(move |view, _: &(), window, cx| {
+    let shows = Rc::new(cx.listener(move |view, _: &(), window, cx| {
         view.open_line_menu(&line, target.clone(), window, cx)
-    });
-    row.on_a11y_action(Action::ShowContextMenu, move |_, window, app| {
+    }));
+    let held = shows.clone();
+    row.when(cx.touch(), |row| {
+        row.on_aux_click(move |_, window, app| held(&(), window, app))
+    })
+    .on_a11y_action(Action::ShowContextMenu, move |_, window, app| {
         shows(&(), window, app)
     })
 }

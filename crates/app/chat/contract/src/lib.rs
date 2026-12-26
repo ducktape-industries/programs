@@ -293,7 +293,7 @@ pub enum Query {
     #[tool_query(description = "How many have joined (sit in) each of channel_ids, in the order asked: what a list of rooms shows beside each. A room chat does not hold counts 0.", example = examples::member_counts)]
     MemberCounts { channel_ids: Vec<String> } = 50,
     #[ask(Reply::LinkPreview(Option<::program::preview::Preview>))]
-    #[tool_query(description = "A preview of the link to path (its decoded components), read as the current reader: a [channel] room's name, or a [channel, seq] message's room, author and first lines, read from conversations; null for a missing, deleted or unreadable room or message.", example = examples::link_preview)]
+    #[tool_query(description = "A preview of the link to path (its decoded components), read as the current reader: a [channel] room's name, or a [channel, seq] message's room, author and first lines, each cut at 512 characters with …, read from conversations; null for a missing, deleted or unreadable room or message.", example = examples::link_preview)]
     LinkPreview { path: Vec<String>, lines: u64 } = 51,
     #[ask(Reply::Deliveries(Vec<(String, PeerDelivery)>))]
     #[tool_query(description = "What became of each of message_ids this network's accounts posted in a linked channel, in the order asked: Owed while crosspond waits for the peer's ack, Delivered once the peer took it, Refused with the peer's reason, which is also how a message the peer took reads while it has not taken an edit, a delete or a reaction made to it since (Untaken lists those). A closed link refuses every write. An id never sent to a peer is left out.", example = examples::deliveries)]

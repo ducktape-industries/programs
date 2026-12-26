@@ -14,29 +14,34 @@ impl Address {
     }
 }
 
+fn split(address: &str) -> Option<(String, &str)> {
+    let program = ducklink::program_of(address)?;
+    let written_program = ducklink::path(&program, &[])?;
+    match address.strip_prefix(&written_program)? {
+        "" => Some((program, "")),
+        slashed => Some((program, slashed.strip_prefix('/')?)),
+    }
+}
+
 pub(crate) fn refused(address: &str) -> Error {
+    let rest = split(address).map(|(_, rest)| rest);
+    let broken = rest.filter(|rest| !rest.is_empty()).map(ducklink::tail);
+    let rule = match broken {
+        Some(Err(broken)) => format!(". {}", broken.sentence),
+        _ => String::new(),
+    };
     invalid(format!(
-        "{address:?} is not a resource's duck:// path on this network in its one spelling, written without duck:// and the network, such as @ducktape-industries/chat/general or @ducktape-industries/pages/7"
+        "{address:?} is not a resource's duck:// path on this network in its one spelling, written without duck:// and the network, such as @ducktape-industries/chat/general or @ducktape-industries/pages/7{rule}"
     ))
 }
 
 pub(crate) fn read(address: &str) -> Result<Address, Error> {
-    let program = ducklink::program_of(address).ok_or_else(|| refused(address))?;
-    let written_program = ducklink::path(&program, &[]).ok_or_else(|| refused(address))?;
-    let after_program = address
-        .strip_prefix(&written_program)
-        .ok_or_else(|| refused(address))?;
-    let rest = match after_program {
-        "" => String::new(),
-        slashed => slashed
-            .strip_prefix('/')
-            .ok_or_else(|| refused(address))?
-            .to_owned(),
-    };
-    let respelled = spelled(&program, &rest).ok_or_else(|| refused(address))?;
+    let (program, rest) = split(address).ok_or_else(|| refused(address))?;
+    let respelled = spelled(&program, rest).ok_or_else(|| refused(address))?;
     if respelled != address {
         return Err(refused(address));
     }
+    let rest = rest.to_owned();
     Ok(Address { program, rest })
 }
 

@@ -10,6 +10,13 @@ use crate::wire::ElementIdWire;
 
 const TALL: f32 = 30.;
 
+#[test]
+fn a_row_that_takes_others_in_takes_them_between_its_quarters() {
+    let lands = [0., 0.24, 0.25, 0.75, 0.76, 1.].map(Lands::on_a_holder);
+    let [above, inside, below] = [Lands::Above, Lands::Inside, Lands::Below];
+    assert_eq!(lands, [above, above, inside, inside, below, below]);
+}
+
 #[derive(Default, Serialize, Deserialize)]
 struct Shelf {
     rows: Vec<u64>,

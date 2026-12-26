@@ -43,6 +43,7 @@ impl Notifier for QuickchatLists {
                 lists.asks.heard(asked);
                 lists.list(cx);
             }
+            Err(refused) if refused.code == refusal::UNKNOWN_REQUEST => {}
             Err(refusal) => cx
                 .host()
                 .log(format!("Quickchat: the list asks refused: {refusal}")),
@@ -114,7 +115,7 @@ impl QuickchatLists {
     fn answer(&mut self, cx: &mut Context<Self>) {
         let lists = match (self.rows.ready(), self.rows.failed()) {
             (Some(rows), _) => self.asks.answers(Ok(rows.as_slice())),
-            (None, Some(refused)) => self.asks.answers(Err(&refused.to_string())),
+            (None, Some(refused)) => self.asks.answers(Err(&view::design::sentence(refused))),
             (None, None) => Vec::new(),
         };
         let titles = self.titles.ready();

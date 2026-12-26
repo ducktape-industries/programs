@@ -28,8 +28,9 @@ An entry's address is the resource's duck:// path on this network without `duck:
 network, as `ducklink::path` writes it: `@ducktape-industries/chat/general`, `@ducktape-industries/pages/7`. A program
 cannot name its chain, so the address carries none, and a view turns it into a link with
 `ducklink::on_chain`. Only the one spelling is taken: an address that ducklink reads back into
-another spelling (a full `duck://` link, an empty segment, a needless escape) is refused, so one
-resource is never filed twice under two spellings. What the rest of the path means is the named
+another spelling (a full `duck://` link, an empty segment, a needless escape) is refused with
+the rule it breaks, so one resource is never filed twice under two spellings: a room named `pond@5` is
+`@ducktape-industries/chat/pond%405`. What the rest of the path means is the named
 program's; the workspace keeps it as written and reads nothing from that program. An entry is keyed
 by its program and the rest of its path. The program in that key, and in every address a row keeps,
 is the id the program had when it was first named here, so a program's rename moves no row (A
@@ -57,7 +58,8 @@ Every op but `keep` is for any account of this network, and within a kept folder
   exist, an entry put under itself or an entry it holds, a resource registered for its members
   alone, or, of a program that registers every resource, an address or an entry parent that no
   registration for everyone covers (its own or one of an address above it, as a page covers its
-  blocks' addresses) refuses the whole op.
+  blocks' addresses) refuses the whole op. So does an address of the workspace itself past its
+  program: its folders are no resources, and one is named by its number, `{"folder": <n>}`.
 - `file_kept {filings}`: moves what is private already without showing it to others, and makes
   nothing private by itself. It files as `file` does, and refuses the whole as stale where it would take
   something out of the sender's kept folder. A person who moves a private page under another means

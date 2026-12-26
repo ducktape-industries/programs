@@ -942,5 +942,6 @@ chat labels its own older `[room, seq]` paths itself (its README, Conversations)
 `LinkPreview { path, lines }` returns `LinkPreview(Option<program::preview::Preview>)`: what a
 reader shows of one link to this program when it previews it, under the same reader checks. A
 message gives its place (named as its label names it) and author as the title and at most
-`lines` of its first lines as words, whom they mention named as in its notice; a conversation its
-place's name; null for a missing, deleted or unreadable target.
+`lines` of its first lines as words, each cut at 512 characters with `…`, whom they mention named
+as in its notice; a conversation its place's name; null for a missing, deleted or unreadable
+target.
