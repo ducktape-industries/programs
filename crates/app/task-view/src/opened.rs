@@ -14,6 +14,7 @@ use crate::read::{links_page, people_page, read_brief, read_head, read_speakers}
 use crate::record::Record;
 use crate::sessions::Sessions;
 use crate::typed::Field;
+use crate::words::whole;
 use crate::{Head, PAGE, Said, Tasks};
 
 #[derive(Default)]
@@ -184,8 +185,12 @@ impl Tasks {
         let waited = self.open.head().into_iter().flat_map(|task| &task.waits);
         let waited = waited.map(|wait| wait.link.clone());
         let happened = self.open.record.links();
+        let brief = self.open.told_brief();
+        let brief = brief.map(|brief| whole(self.faces(), &brief.what));
+        let briefed = brief.map(|brief| markdown::labels::bare_links(&brief));
         let shown: Vec<String> = (linked.iter().cloned())
             .chain(waited)
+            .chain(briefed.unwrap_or_default())
             .chain(happened)
             .collect();
         (self.open.labels).show(&chain, shown, PAGE, cx, |view: &mut Tasks| {

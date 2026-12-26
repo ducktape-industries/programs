@@ -1,14 +1,15 @@
 //! The details of the opened task, a list drawn only where it is on screen: who asked for it and who does
 //! it, how it stands and what it waits for, what a person changes of it, its brief and its links; and
 //! under them the record kept of it, folded until it is asked for.
-use view::design::{Further, rem, space};
+use markdown::OnLink;
+use view::design::{Further, Ladder, rem, space};
 use view::prelude::*;
 use view::{Div, FontWeight, Stateful};
 
 use crate::measures::OpenedLook;
 use crate::read::status_word;
 use crate::waits::{NOTHING_SAID, untold};
-use crate::words::when_at;
+use crate::words::{when_at, whole};
 use crate::{Head, Tasks, Wait, Word, handover, links, record, sessions, steer, whom};
 
 const NAMES_ACROSS: f64 = 118.;
@@ -223,6 +224,35 @@ pub(crate) fn more(
     })
 }
 
+fn brief_said(view: &Tasks, written: &str, look: &OpenedLook) -> AnyElement {
+    let OpenedLook {
+        sizes,
+        ladder,
+        theme,
+    } = look;
+    let id = "task-brief-words";
+    let named = |link: &str| Some(view.open.labels.shown(link));
+    let said = markdown::labels::labelled(&whole(view.faces(), written), &named);
+    let opens = OnLink::new(|link: &String, _: &mut Window, app: &mut App| {
+        app.host().open_link(link);
+    });
+    if ladder.touch {
+        let ladder = Ladder {
+            body: sizes.said,
+            ..*ladder
+        };
+        let fence = &mut markdown::as_code;
+        return markdown::phone::markdown(id, &said, &opens, fence, &ladder, theme);
+    }
+    let said = (said.iter().enumerate()).map(|(at, block)| {
+        let id = format!("{id}-{at}");
+        markdown::desktop::block(&id, block, theme, &opens, &mut markdown::as_code)
+    });
+    let said: Vec<AnyElement> = said.collect();
+    let column = div().flex().flex_col().gap(space::SM);
+    column.children(said).into_any_element()
+}
+
 fn brief(view: &Tasks, look: &OpenedLook, cx: &mut Context<Tasks>) -> Option<Div> {
     let OpenedLook {
         sizes,
@@ -248,7 +278,7 @@ fn brief(view: &Tasks, look: &OpenedLook, cx: &mut Context<Tasks>) -> Option<Div
                 div()
                     .id("task-brief-said")
                     .text_type(sizes.said)
-                    .child(brief.what.clone()),
+                    .child(brief_said(view, &brief.what, look)),
             )
             .child(
                 div()

@@ -10604,6 +10604,7 @@ dependencies = [
  "harness-contract",
  "identity",
  "identity-contract",
+ "markdown",
  "programs-contract",
  "scene-view",
  "serde",

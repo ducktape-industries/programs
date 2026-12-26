@@ -291,7 +291,13 @@ What the two say to each other is `conversations_contract::frame`, each in borsh
   read, and replaces each row in place. An ask left without an answer is not repeated in that room before a new
   revision, and says nothing of the next room the frame shows. Each row is a row of the message list of its own: one that says
   words (`Piece::Said`) is drawn as its first actor's message, the newest of them in full ink and those before it
-  muted, and any other is one small line in the words' column. A message right under a row says its author, and a day
+  muted, and any other is one small line in the words' column. The embedder hands the message those words are as
+  `Row::blocks`, since it alone knows how they were written, and they are drawn, pressed and heard as a posted
+  message's are: a link by its words or by what it names, a mention, the marks, a picture. No card stands under
+  them, since a row says how a thing stands and hundreds of them would each unfold one. With no blocks the words
+  are letters alone, their mentions named. What such a row itself opens (`Row::link`) lies under its name and
+  time, never under its words: the host hands a press on a link in a text to what lies under the text too. A
+  message right under a row says its author, and a day
   is said once, over whichever row opens it. Until the first page of rows is answered, a room with nothing else to show
   holds its placeholders. Only
   accepted messages divide the rows by block time. Rows after the last accepted message (all rows

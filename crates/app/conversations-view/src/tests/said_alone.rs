@@ -5,8 +5,8 @@ use super::cards::activity;
 use super::*;
 use conversations::Block;
 use conversations::frame::{Given, Piece, Row, Rows, encode};
-use conversations::message::{Mark, Span};
-use view::methods::{Framing, FramingGiven, TellShown};
+use conversations::message::{Mark, Span, parse_message};
+use view::methods::{Framing, FramingGiven, LinkPlace, TellShown};
 
 fn notice(seq: u64) -> MsgRow {
     let link = cards::comment_link("9");
@@ -366,7 +366,7 @@ fn with_rows(cx: &mut TestAppContext, rows: Vec<(&str, u64)>) {
     supplied(cx, rows);
 }
 
-fn supplied(cx: &mut TestAppContext, rows: Rows) {
+pub(super) fn supplied(cx: &mut TestAppContext, rows: Rows) {
     super::frame::rows_answered(cx, rows);
     let given = encode(&Given {
         said_alone: true,
@@ -424,6 +424,120 @@ fn words_the_embedder_supplies_stand_between_messages_and_part_what_stood_togeth
         rows.map(|row| chat.hosted.is_newest_said(row)).collect()
     });
     assert_eq!(newest, [true, false]);
+}
+
+fn supplied_as(key: &str, minutes: u64, written: &str) -> Row {
+    let blocks = parse_message(written);
+    Row {
+        key: key.to_owned(),
+        time: NOON_OF_A_DAY + minutes * MINUTE,
+        actors: vec![TECH],
+        pieces: vec![Piece::Said(conversations::plain_text(&blocks))],
+        blocks,
+        ..Row::default()
+    }
+}
+
+fn pressed(cx: &mut TestAppContext, words: &str, at: usize) -> Option<String> {
+    cx.simulate_rich_click(words, at);
+    cx.run_until_parked();
+    cx.host().visited(LinkPlace::Here).pop()
+}
+
+#[test]
+fn words_the_embedder_supplies_are_drawn_and_pressed_as_a_messages_in_the_newest_and_older_ones() {
+    const QUESTION: &str = "duck://testnet-0a1b2c3d/@ducktape-industries/task/7/147";
+    const BARE: &str = "duck://testnet-0a1b2c3d/@ducktape-industries/pages/12";
+    for touch in [false, true] {
+        let (mut cx, view, _) = open_on(holding(vec![row(1, 7, "one")]), with_agents);
+        cx.simulate_touch(touch);
+        cx.update(&view, |chat, _, _| chat.host_draws_embeds = true);
+        let items = vec![
+            supplied_as(
+                "now-9",
+                9,
+                &format!("**Asked** <@7> [this]({QUESTION}), `x`"),
+            ),
+            supplied_as("now-5", 5, &format!("- [this]({QUESTION})\n- {BARE}")),
+        ];
+        let rows = Rows {
+            items,
+            ..Rows::default()
+        };
+        supplied(&mut cx, rows);
+        assert!(cx.has_text("Asked @eddy this, x"), "{:?}", cx.texts());
+        let raw = |text: &String| text.contains("](") || text.contains("duck://");
+        assert!(!cx.texts().iter().any(raw), "{:?}", cx.texts());
+        let newest = "hosted-now-9-block-0";
+        assert_eq!(pressed(&mut cx, newest, 1).as_deref(), Some(QUESTION));
+        let person = pressed(&mut cx, newest, 0).expect("a mention opens its account");
+        assert!(person.ends_with("identity/7"), "{person}");
+        let older = "hosted-now-5-block-0";
+        assert_eq!(pressed(&mut cx, older, 0).as_deref(), Some(QUESTION));
+        let bare = "hosted-now-5-block-1";
+        assert_eq!(pressed(&mut cx, bare, 0).as_deref(), Some(BARE));
+        let labelled = view.read(|chat| chat.links_shown().labelled);
+        assert_eq!(labelled, [BARE], "a link with words of its own keeps them");
+        assert!(cx.find("hosted-now-9-block-0-embed-0").is_none());
+        assert!(cx.find("hosted-now-5-block-0-embed-0").is_none());
+    }
+}
+
+#[test]
+fn a_link_in_a_supplied_messages_words_opens_alone_and_its_name_opens_where_it_was_said() {
+    const SAID_AT: &str = "duck://testnet-0a1b2c3d/chat/lab/4";
+    const NAMED: &str = "https://example.com/post";
+    for touch in [false, true] {
+        let (mut cx, _view, _) = open_on(holding(vec![row(1, 7, "one")]), with_agents);
+        cx.simulate_touch(touch);
+        let asked = Row {
+            link: Some(SAID_AT.to_owned()),
+            ..supplied_as("asked", 0, &format!("Read [the post]({NAMED})"))
+        };
+        let rows = Rows {
+            items: vec![asked],
+            ..Rows::default()
+        };
+        supplied(&mut cx, rows);
+        let words = "hosted-asked-block-0";
+        assert_eq!(pressed(&mut cx, words, 0).as_deref(), Some(NAMED));
+        let opener = cx.node("hosted-asked-open");
+        assert!(opener.children().is_empty(), "no words stand in it");
+        let label = cx.interactivity("hosted-asked-open").aria.label.clone();
+        let label = label.map_or_else(String::new, |label| label.to_string());
+        assert!(label.starts_with("tech. Read the post"), "{label}");
+        cx.simulate_click("hosted-asked-open");
+        cx.run_until_parked();
+        assert_eq!(
+            cx.host().visited(LinkPlace::Here),
+            [NAMED.to_owned(), SAID_AT.to_owned()]
+        );
+    }
+}
+
+#[test]
+fn a_message_that_supplied_words_quote_is_read_and_drawn_in_its_own_words() {
+    let quoted = conversations::link::path(&Address::of(a_page()), Some(2));
+    let quoted: Vec<&str> = quoted.iter().map(String::as_str).collect();
+    let quoted = ducklink::mint(&session().chain_id, conversations::PROGRAM, &quoted);
+    let quoted = Span {
+        text: "Quoted message".to_owned(),
+        marks: vec![Mark::Link(quoted.expect("a message's link"))],
+    };
+    for touch in [false, true] {
+        let (mut cx, _view, _) = open_on(holding(vec![row(1, 7, "one")]), with_agents);
+        cx.simulate_touch(touch);
+        let mut asked = supplied_as("asked", 0, "Please fix this");
+        asked.blocks.insert(0, Block::Quote(vec![quoted.clone()]));
+        let rows = Rows {
+            items: vec![asked],
+            ..Rows::default()
+        };
+        supplied(&mut cx, rows);
+        let says = |words: &str| cx.texts().iter().any(|text| text.contains(words));
+        assert!(says("looks right"), "{:?}", cx.texts());
+        assert!(!says("Quoted message"), "{:?}", cx.texts());
+    }
 }
 
 #[test]

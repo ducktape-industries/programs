@@ -992,6 +992,8 @@ pub(crate) struct Whose<'a> {
     pub(crate) rising: Option<usize>,
     pub(crate) written: Option<u64>,
     pub(crate) is_own: bool,
+    /// The cards of what its words link stand under them.
+    pub(crate) unfolds_links: bool,
 }
 
 impl<'a> Whose<'a> {
@@ -1012,6 +1014,23 @@ impl<'a> Whose<'a> {
             rising: message.rising(),
             written: message.edited_at.or(message.time),
             is_own: full::is_own(chat, message),
+            unfolds_links: chat.host_draws_embeds,
+        }
+    }
+
+    pub(crate) fn supplied(key: &'a str, author: Option<&'a Principal>, time: u64) -> Self {
+        Self {
+            message_id: key,
+            drawn_as: key,
+            author,
+            holder: None,
+            carded: None,
+            arrives: false,
+            in_thread: false,
+            rising: None,
+            written: Some(time),
+            is_own: false,
+            unfolds_links: false,
         }
     }
 
@@ -1042,6 +1061,7 @@ impl<'a> Whose<'a> {
             rising: None,
             written: row.edited_at.or(Some(row.time)),
             is_own: self.is_own,
+            unfolds_links: self.unfolds_links,
         }
     }
 
@@ -1074,7 +1094,7 @@ fn quoted(
         .collect()
 }
 
-fn found_drawn(
+pub(super) fn found_drawn(
     chat: &Conversation,
     key: &str,
     blocks: &[Block],
@@ -1095,7 +1115,7 @@ fn found_drawn(
         &chat.stored,
         whose.author,
         &sites,
-        chat.host_draws_embeds,
+        whose.unfolds_links,
         files.shows.unwrap_or_default(),
         files.host_plays_videos,
     );

@@ -2,7 +2,8 @@
 //! link names.
 use std::convert::Infallible;
 
-use conversations_contract::{document, parse_message};
+use conversations_contract::document::{self, Mentions};
+use conversations_contract::parse_message;
 use view::App;
 use view::accounts::Principal;
 use view::design;
@@ -19,6 +20,10 @@ pub(crate) fn who(faces: &Faces, account: Option<u64>) -> String {
 
 pub(crate) fn on_one_line(faces: &Faces, written: &str) -> String {
     document::one_line(&parse_message(written), faces.names())
+}
+
+pub(crate) fn whole(faces: &Faces, written: &str) -> Vec<markdown::Block> {
+    document::read(&parse_message(written), faces.names(), Mentions::NameOnly)
 }
 
 pub(crate) fn ago(now: u64, then: u64) -> String {

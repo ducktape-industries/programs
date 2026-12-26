@@ -3871,6 +3871,16 @@ fn a_task_links_progress_is_its_words_and_stages_and_its_end_once_finished() {
     assert_eq!((shown.line.as_str(), shown.at), ("reading", 1));
     assert_eq!(shown.stages, [stage("read"), stage("write")]);
     assert_eq!((shown.running, shown.over), (None, None));
+    let now = Op::SetNow {
+        task: 1104,
+        now: "**Asked** <@18> [when it ships](duck://example-0a1b2c3d/chat/lab/7).".into(),
+    };
+    send(&host, TECH, now).unwrap();
+    assert_eq!(
+        progress(&host).unwrap().line,
+        "Asked @person 18 when it ships.",
+        "a card outside the app shows the words alone"
+    );
     let ends = |status| {
         let op = Op::SetStatus { task: 1104, status };
         send(&host, TECH, op).unwrap();

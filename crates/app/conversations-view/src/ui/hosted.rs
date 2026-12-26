@@ -1,17 +1,24 @@
 //! One of the embedder's rows, as both designs draw it in a row of the message list: words its actor says
-//! (`Piece::Said`) as a message, the newest in full ink and those before it muted, and any other row as one small
-//! line in the words' column, its actors' faces before it. When it was is heard, and stands only on a message.
+//! (`Piece::Said`) as a message's words are, with what they link and mention pressed there (`Row::blocks`) and no
+//! card under them, the newest in full ink and those before it muted, and any other row as one small line in the
+//! words' column, its actors' faces before it. When it was is heard, and stands only on a message. A press on a
+//! link in words is heard by what lies under them too, so what a message's row opens lies under its name alone.
 use chat_contract::Principal;
+use conversations_contract::Block;
 use conversations_contract::frame::{Piece, Row, Tone};
 use conversations_contract::message::mention_at;
 use view::design::{Ladder, space};
 use view::prelude::*;
-use view::{Div, FontWeight};
+use view::{Div, FontWeight, Stateful};
 
 use super::bursts::small_faces;
 use super::columns::Columns;
+use super::message::Whose;
+use super::{full, phone};
+use crate::find::Found;
 use crate::hosted::{key, said};
 use crate::in_place::toggles;
+use crate::message::blocks_heard;
 use crate::{Conversation, words};
 
 fn ink(tone: Tone, theme: &Theme) -> Hsla {
@@ -144,12 +151,12 @@ pub(crate) fn line(
     ladder: &Ladder,
 ) -> AnyElement {
     match said(row) {
-        Some(words) => message(chat, row, &with_names(chat, words), theme, ladder),
+        Some(words) => message(chat, row, words, cx, theme, ladder),
         None => small_line(chat, row, cx, theme, ladder),
     }
 }
 
-fn opens(row: &Row, heard: &str, theme: &Theme) -> Option<AnyElement> {
+fn opens(row: &Row, heard: &str, theme: &Theme) -> Option<Stateful<Div>> {
     let link = row.link.clone()?;
     let when = design::date(row.time);
     let opens = div()
@@ -162,19 +169,31 @@ fn opens(row: &Row, heard: &str, theme: &Theme) -> Option<AnyElement> {
         .aria_label(words::with_state(heard, Some(&when)))
         .focusable()
         .on_click(move |_: &ClickEvent, _: &mut Window, app: &mut App| app.host().open_link(&link));
-    Some(design::focus_shown(opens, theme, |row| row).into_any_element())
+    Some(design::focus_shown(opens, theme, |row| row))
+}
+
+fn blocks_said(chat: &Conversation, row: &Row, words: &str) -> Vec<Block> {
+    if row.blocks.is_empty() {
+        return vec![Block::paragraph(with_names(chat, words))];
+    }
+    let said = conversations_contract::citations::normalize(&row.blocks, &[]);
+    chat.rooms_shown.blocks(said)
 }
 
 fn message(
     chat: &Conversation,
     row: &Row,
-    text: &str,
+    words: &str,
+    cx: &mut Context<Conversation>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
     let columns = Columns::of(chat, ladder);
+    let id = key(row);
+    let blocks = blocks_said(chat, row, words);
     let author = row.actors.first().copied();
     let named = author.map(|author| name(chat, author)).unwrap_or_default();
+    let heard = format!("{named}. {}", blocks_heard(&blocks, chat.names()));
     let ink = match chat.hosted.is_newest_said(row) {
         true => theme.foreground,
         false => theme.muted,
@@ -184,10 +203,12 @@ fn message(
         .text_color(theme.muted)
         .child(design::clock(row.time));
     let head = div()
+        .relative()
         .flex()
         .flex_wrap()
         .items_center()
         .gap(space::SM)
+        .children(opens(row, &heard, theme).map(design::dense))
         .child(div().font_weight(FontWeight::MEDIUM).child(named.clone()))
         .child(design::on_baseline(
             when,
@@ -202,17 +223,28 @@ fn message(
         };
         design::face(chat.faces().by(&Principal::Account(author)), face, theme)
     });
+    let by = author.map(Principal::Account);
+    let whose = Whose::supplied(&id, by.as_ref(), row.time);
+    let drawn = match ladder.touch {
+        true => phone::rich::whose_drawn(chat, &id, &blocks, whose, cx, theme, ladder),
+        false => {
+            let found = Found::default();
+            super::message::found_drawn(chat, &id, &blocks, whose, &found, cx, theme)
+        }
+    };
+    let said = (drawn.into_iter())
+        .map(|drawn| (drawn.part, drawn.piece))
+        .collect();
+    let said = full::parts(said, full::between_parts(chat, whose.is_own));
     let told = div()
         .flex_1()
         .min_w_0()
         .flex()
         .flex_col()
         .child(head)
-        .child(div().min_w_0().text_color(ink).child(text.to_owned()));
-    let heard = format!("{named}. {text}");
+        .child(said.min_w_0().text_color(ink));
     div()
-        .id(key(row))
-        .relative()
+        .id(id.clone())
         .w_full()
         .px(columns.edge)
         .pt(space::SM)
@@ -222,7 +254,6 @@ fn message(
         .gap(columns.gap)
         .text_type(ladder.body)
         .text_color(theme.foreground)
-        .children(opens(row, &heard, theme))
         .child(div().w(columns.face).flex_none().children(face))
         .child(told)
         .into_any_element()

@@ -923,7 +923,8 @@ question until it is shown again; `Given { full_width }` gives words the whole w
 `Given { story }` says the conversation is one agent's own work told to one reader, so the view draws
 that work as a story; `Given { said_alone }` leaves out the notices nobody replied to and folds what agents say
 to one another to a line, so what was said to people stands alone; a row's `Piece::Said` is words of the row's
-first actor, drawn as a message. The two views ship on separate Sets, so
+first actor, drawn as a message, whose links, mentions and marks the row's `blocks` hold: the view never reads
+markdown out of the words, since only the embedder knows how they were written. The two views ship on separate Sets, so
 a field or variant is only ever appended, never moved or removed, and each side reads a body with
 `frame::decode`, which takes the prefix it knows and leaves what a newer side added.
 

@@ -521,8 +521,8 @@ fn hosted_row(key: &str, time: u64) -> Row {
         time,
         actors: vec![21],
         pieces: vec![Piece::Text("merged".into())],
-        link: None,
         details: vec![vec![Piece::Text("crates: passed".into())]],
+        ..Row::default()
     }
 }
 

@@ -61,7 +61,7 @@ fn quoted(
         .collect()
 }
 
-fn whose_drawn(
+pub(crate) fn whose_drawn(
     chat: &Conversation,
     key: &str,
     blocks: &[Block],
@@ -82,7 +82,7 @@ fn whose_drawn(
         &chat.stored,
         whose.author,
         &sites,
-        chat.host_draws_embeds,
+        whose.unfolds_links,
         files.shows.unwrap_or_default(),
         files.host_plays_videos,
     );

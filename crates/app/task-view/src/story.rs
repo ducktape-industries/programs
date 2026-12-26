@@ -1,9 +1,10 @@
-//! What the task itself puts in its flow: each NOW it had as the words of whoever set it, each review by
-//! someone other than its owner in a line, and at the very end the words it was asked for in; and which
-//! messages there wait for whose answer. The rest of its steps are its record's to show.
+//! What the task itself puts in its flow: each NOW it had as the words of whoever set it, read as the message
+//! markdown a NOW is written in, each review by someone other than its owner in a line, and at the very end the
+//! message it was asked for in; and which messages there wait for whose answer. The rest of its steps are its
+//! record's to show.
 use ::task_contract::{Happened, Step, TaskRow, What};
 use conversations_contract::frame::{Piece, Row, Rows, RowsAsk};
-use conversations_contract::{MsgRow, Principal};
+use conversations_contract::{Block, MsgRow, Principal, parse_message, plain_text};
 use view::prelude::*;
 use view::renamed::Names;
 
@@ -34,24 +35,37 @@ fn review(step: &Step, owner: Option<u64>) -> Option<(&str, &str)> {
     (owner != Some(step.at.by)).then_some((link, verdict))
 }
 
+fn said(words: String, blocks: Vec<Block>) -> Row {
+    Row {
+        pieces: vec![Piece::Said(words)],
+        blocks,
+        ..Row::default()
+    }
+}
+
 fn row(step: &Step, owner: Option<u64>) -> Option<Row> {
-    let by = |key: &str, piece: Piece, link: Option<&str>| Row {
+    let by = |key: &str, row: Row| Row {
         key: format!("{key}-{}", step.seq),
         time: step.at.time,
         actors: vec![step.at.by],
-        pieces: vec![piece],
-        link: link.map(str::to_owned),
-        details: Vec::new(),
+        ..row
     };
     if let What::Now(now) = &step.what {
-        let says_something = !now.trim().is_empty();
-        return says_something.then(|| by("now", Piece::Said(now.clone()), None));
+        if now.trim().is_empty() {
+            return None;
+        }
+        let blocks = parse_message(now);
+        return Some(by("now", said(plain_text(&blocks), blocks)));
     }
     let (link, verdict) = review(step, owner)?;
     let (did, _) = reviewed(verdict);
     let change = change_named(link).unwrap_or_else(|| "a code change".to_owned());
-    let said = Piece::Text(format!("{did} {change}"));
-    Some(by("review", said, Some(link)))
+    let line = Row {
+        pieces: vec![Piece::Text(format!("{did} {change}"))],
+        link: Some(link.to_owned()),
+        ..Row::default()
+    };
+    Some(by("review", line))
 }
 
 fn asked_in((link, message): (String, MsgRow)) -> Option<Row> {
@@ -62,9 +76,8 @@ fn asked_in((link, message): (String, MsgRow)) -> Option<Row> {
         key: ASKED.to_owned(),
         time: message.time,
         actors: vec![author],
-        pieces: vec![Piece::Said(message.text)],
         link: Some(link),
-        details: Vec::new(),
+        ..said(message.text, message.blocks)
     })
 }
 
@@ -74,8 +87,7 @@ fn opened(task: &TaskRow) -> Row {
         time: task.created.time,
         actors: vec![task.created.by],
         pieces: vec![Piece::Text("opened this task".to_owned())],
-        link: None,
-        details: Vec::new(),
+        ..Row::default()
     }
 }
 
@@ -183,6 +195,16 @@ mod tests {
             ("now-4", &[21][..])
         );
         assert_eq!(now.pieces, [Piece::Said("화면을 만들고 있습니다.".into())]);
+
+        let now = format!("**물었습니다**: [바꿀 것]({CHANGE}) <@18>");
+        let linking = row(&step(7, 21, What::Now(now.clone())), Some(21));
+        let linking = linking.expect("a NOW is a row");
+        assert_eq!(linking.blocks, parse_message(&now), "read as a message is");
+        assert_eq!(
+            linking.pieces,
+            [Piece::Said("물었습니다: 바꿀 것 <@18>".into())],
+            "a frame that draws no blocks says no address"
+        );
 
         let review = row(&step(5, 56, reviewing("approve")), Some(21));
         let review = review.expect("a review is a row");

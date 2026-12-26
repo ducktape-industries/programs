@@ -394,6 +394,9 @@ pub struct Row {
     pub pieces: Vec<Piece>,
     pub link: Option<String>,
     pub details: Vec<Vec<Piece>>,
+    /// The message its [`Piece::Said`] words are, whose links, mentions and marks a reader draws and presses as a
+    /// message's; empty where they are words alone.
+    pub blocks: Vec<Block>,
 }
 
 impl BorshSerialize for Row {
@@ -404,7 +407,8 @@ impl BorshSerialize for Row {
         each(&self.pieces).serialize(writer)?;
         self.link.serialize(writer)?;
         let details: Vec<Vec<Vec<u8>>> = self.details.iter().map(Vec::as_slice).map(each).collect();
-        details.serialize(writer)
+        details.serialize(writer)?;
+        self.blocks.serialize(writer)
     }
 }
 
@@ -417,6 +421,9 @@ impl BorshDeserialize for Row {
         let link = Option::<String>::deserialize_reader(reader)?;
         let details = Vec::<Vec<Vec<u8>>>::deserialize_reader(reader)?;
         let details = details.into_iter().map(known).collect();
+        let mut rest = Vec::new();
+        reader.read_to_end(&mut rest)?;
+        let blocks = Vec::<Block>::deserialize(&mut rest.as_slice()).unwrap_or_default();
         Ok(Row {
             key,
             time,
@@ -424,6 +431,7 @@ impl BorshDeserialize for Row {
             pieces,
             link,
             details,
+            blocks,
         })
     }
 }
@@ -447,7 +455,8 @@ pub enum Piece {
         href: String,
     },
     Account(u64),
-    /// The row says these words as its first actor's own, drawn as a message is; the newest such row stands out.
+    /// The row says these words as its first actor's own, drawn as a message is; the newest such row stands out. They
+    /// are the words a reader sees, as plain text; what they link and mention is the row's `blocks`.
     Said(String),
 }
 
@@ -689,6 +698,9 @@ mod tests {
                 ],
                 link: Some("duck://duckpond-725bcad1/forge/programs/change/1606".into()),
                 details: vec![vec![Piece::Text("crates: failed".into())]],
+                blocks: crate::parse_message(
+                    "**Read** [this](duck://example-0a1b2c3d/forge) <@18>",
+                ),
             }],
             next: Some(vec![1]),
             reached: Some(4),
@@ -696,6 +708,28 @@ mod tests {
             said_to: vec![(41, 18)],
         };
         assert_eq!(decode::<Rows>(&encode(&rows)), Some(rows));
+    }
+
+    #[test]
+    fn a_row_from_before_its_blocks_or_with_later_ones_still_says_its_words() {
+        let said = vec![encode(&Piece::Said("Read this".into()))];
+        let details: Vec<Vec<Vec<u8>>> = Vec::new();
+        let before = encode(&("now-4", 5u64, vec![21u64], said, None::<String>, details));
+        let row = Row {
+            key: "now-4".into(),
+            time: 5,
+            actors: vec![21],
+            pieces: vec![Piece::Said("Read this".into())],
+            ..Row::default()
+        };
+        assert_eq!(decode::<Row>(&before), Some(row.clone()));
+        let of_a_later_kind = [before.as_slice(), &[1, 0, 0, 0, 200]].concat();
+        assert_eq!(decode::<Row>(&of_a_later_kind), Some(row.clone()));
+        let with_blocks = encode(&Row {
+            blocks: vec![Block::paragraph("Read this")],
+            ..row
+        });
+        assert!(with_blocks.starts_with(&before), "an older reader reads it");
     }
 
     #[test]

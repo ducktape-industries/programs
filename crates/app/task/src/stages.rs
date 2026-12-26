@@ -2,6 +2,7 @@
 //! outside the app shows of the whole task. Stages written, or one reached, over others than their
 //! writer read are refused with the ones that stand.
 use ::program::{Error, ExecCtx, QueryCtx, invalid, stale, wrong_state};
+use conversations_contract::{naming_mentions, parse_message, plain_text};
 use store::progress::{Over, Progress, StageMark, Tone};
 
 use crate::rules::stored;
@@ -156,10 +157,11 @@ pub(crate) fn progress(ctx: &QueryCtx, task: TaskRow) -> Result<Progress, Error>
         tone,
         stays: END_STAYS_MS,
     });
+    let now = naming_mentions(ctx, &parse_message(&task.now))?;
     Ok(Progress {
         title: task.title,
         who: task.owner,
-        line: task.now,
+        line: plain_text(&now),
         stages: stages.all,
         at: stages.at,
         running: None,

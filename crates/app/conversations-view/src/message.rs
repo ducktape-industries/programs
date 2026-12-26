@@ -577,6 +577,10 @@ pub(crate) fn heard(message: &ChatMessage, names: &Names) -> String {
     words_of(message, names, For::Hearing)
 }
 
+pub(crate) fn blocks_heard(blocks: &[Block], names: &Names) -> String {
+    body_text(blocks, names, For::Hearing)
+}
+
 pub(crate) fn quoted(message: &ChatMessage, names: &Names) -> String {
     words_of(message, names, For::Quoting)
 }

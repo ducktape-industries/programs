@@ -128,6 +128,26 @@ fn opened_with_a_picture() -> (TestAppContext, Entity<Conversation>, Talk) {
 }
 
 #[test]
+fn a_picture_in_words_the_embedder_supplies_is_read_as_one_posted_here_is() {
+    use conversations::frame::{Piece, Row, Rows};
+    let (mut cx, view, _talk) = open_on(Talk::new(), files_host);
+    assert!(!drawn(&view));
+    let asked = Row {
+        key: "asked".into(),
+        actors: vec![7],
+        pieces: vec![Piece::Said("tape.png".into())],
+        blocks: vec![conversations::Block::Attachment(tape())],
+        ..Row::default()
+    };
+    let rows = Rows {
+        items: vec![asked],
+        ..Rows::default()
+    };
+    super::said_alone::supplied(&mut cx, rows);
+    assert!(drawn(&view));
+}
+
+#[test]
 fn a_file_said_to_be_a_picture_that_holds_none_ends_its_read_as_no_picture() {
     let talk = Talk::new();
     *talk.rows.borrow_mut() = with_a_picture();

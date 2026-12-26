@@ -36,7 +36,8 @@ pub struct Progress {
     pub title: String,
     /// The account that does it.
     pub who: Option<u64>,
-    /// What is said of it now, blank where nothing is.
+    /// What is said of it now, blank where nothing is: the plain words a person reads, since where it
+    /// is shown nothing styles or presses them.
     pub line: String,
     pub stages: Vec<StageMark>,
     /// The stage under way, counted from 0: as many as there are stages once all are behind it.

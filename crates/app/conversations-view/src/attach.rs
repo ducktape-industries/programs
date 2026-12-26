@@ -794,7 +794,9 @@ impl Conversation {
         let posted = (rows.iter())
             .flat_map(|rows| rows.rows())
             .filter(|row| !row.deleted)
-            .flat_map(|row| conversations_contract::every_block(&row.blocks))
+            .map(|row| &row.blocks)
+            .chain(self.hosted.rows.iter().map(|row| &row.blocks))
+            .flat_map(|blocks| conversations_contract::every_block(blocks))
             .filter_map(|block| match block {
                 Block::Attachment(file) => Some(file),
                 _ => None,

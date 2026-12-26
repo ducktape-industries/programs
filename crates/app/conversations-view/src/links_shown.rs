@@ -38,8 +38,11 @@ impl LinksShown {
 }
 
 /// The addresses of this network that a message says as they stand, outside code.
-fn bare_links_here(row: &MsgRow, here: Option<ChainId>) -> impl Iterator<Item = &String> {
-    let spans = row.blocks.iter().filter_map(|block| match block {
+fn bare_links_here<'a>(
+    blocks: &'a [Block],
+    here: Option<&'a ChainId>,
+) -> impl Iterator<Item = &'a String> {
+    let spans = blocks.iter().filter_map(|block| match block {
         Block::Paragraph(spans) => Some(spans),
         _ => None,
     });
@@ -52,7 +55,7 @@ fn bare_links_here(row: &MsgRow, here: Option<ChainId>) -> impl Iterator<Item = 
             _ => None,
         })
     });
-    links.filter(move |url| Link::parse(url).is_ok_and(|link| Some(link.chain) == here))
+    links.filter(move |url| Link::parse(url).is_ok_and(|link| Some(&link.chain) == here))
 }
 
 impl Conversation {
@@ -77,23 +80,35 @@ impl Conversation {
             }
         }
         let chain = &self.session.chain_id;
+        let here: Option<ChainId> = chain.parse().ok();
+        for row in &self.hosted.rows {
+            self.quotes_in(&row.blocks, &mut found);
+            for link in bare_links_here(&row.blocks, here.as_ref()) {
+                found.labels(link);
+            }
+        }
         let embedded = found.embedded.iter();
         let messages = embedded.filter_map(|link| links::link_target(chain, &self.stored, link));
         found.messages = messages.filter(|(_, seq)| *seq != 0).collect();
         found
     }
 
-    fn links_of_a_row(&self, row: &MsgRow, embeds: Vec<String>, found: &mut LinksShown) {
+    fn quotes_in(&self, blocks: &[Block], found: &mut LinksShown) {
         let chain = &self.session.chain_id;
-        let quoted = row.blocks.iter();
-        let quoted = quoted.filter_map(|block| links::quoted_reference(chain, &self.stored, block));
-        found.quoted.extend(quoted.map(|(_, source)| source));
+        let quoted = (blocks.iter())
+            .filter_map(|block| links::quoted_reference(chain, &self.stored, block))
+            .map(|(_, source)| source);
+        found.quoted.extend(quoted);
+    }
+
+    fn links_of_a_row(&self, row: &MsgRow, embeds: Vec<String>, found: &mut LinksShown) {
+        self.quotes_in(&row.blocks, found);
         if web_pages::links_a_page(row) {
             found.linking_pages.insert(row.seq);
         }
         let is_read = !markup::embeds_links(Some(&row.author), self.host_draws_embeds);
-        let here = chain.parse().ok();
-        for link in bare_links_here(row, here) {
+        let here: Option<ChainId> = self.session.chain_id.parse().ok();
+        for link in bare_links_here(&row.blocks, here.as_ref()) {
             found.labels(link);
             if is_read {
                 found.read.insert(link.clone());

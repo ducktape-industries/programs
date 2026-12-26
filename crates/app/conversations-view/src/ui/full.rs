@@ -132,7 +132,11 @@ pub(super) fn unsent(
 }
 
 pub(super) fn between(chat: &Conversation, message: &ChatMessage) -> Rems {
-    match chat.full_width && !is_own(chat, message) {
+    between_parts(chat, is_own(chat, message))
+}
+
+pub(super) fn between_parts(chat: &Conversation, is_own: bool) -> Rems {
+    match chat.full_width && !is_own {
         true => space::SM,
         false => space::XXS,
     }

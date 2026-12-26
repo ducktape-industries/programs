@@ -25,6 +25,8 @@ chat-contract = { path = "../chat/contract" }
 forge-contract = { path = "../forge/contract" }
 harness-contract = { path = "../harness/contract" }
 working-view = { path = "../../sdk/working-view" }
+# draws the brief, which is written in message markdown
+markdown = { path = "../../sdk/markdown" }
 futures.workspace = true
 # a row opens its task by the task's duck:// link
 ducklink = { workspace = true }

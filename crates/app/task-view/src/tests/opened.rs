@@ -75,9 +75,37 @@ fn the_flow_holds_each_now_and_review_and_begins_with_the_words_it_was_asked_in(
     };
     assert_eq!(now.pieces, [Piece::Said("reading the schema".into())]);
     assert_eq!(asked.pieces, [Piece::Said(ASKED_FOR.into())]);
+    let asking = conversations::Block::paragraph(ASKED_FOR);
+    assert_eq!(asked.blocks, [asking], "the message's own");
     assert_eq!((now.actors[0], asked.actors[0]), (21, 15));
     assert_eq!(oldest.time, Some(asked.time), "whole down to the asking");
     assert_eq!(oldest.next, None);
+}
+
+#[test]
+fn the_brief_is_drawn_and_pressed_as_the_markdown_it_is_written_in() {
+    for size in [PHONE, WINDOW] {
+        let mut cx = shown("1188", size);
+        cx.host()
+            .handle::<Asked<::task::Task>>(|query| match query {
+                Query::Brief { task: 1111 } => Ok(Reply::Brief(Some(BriefRow {
+                    text: format!("**Every op** reads as [a card]({PAGE_LINK}), see {CHANGE}"),
+                    at: at(15, 90 * DAY),
+                }))),
+                query => answer(query, false),
+            });
+        route(&mut cx, "1111");
+        details(&mut cx);
+        lacks(&cx, &["**Every op**", PAGE_LINK, CHANGE]);
+        for (at, link) in [PAGE_LINK, CHANGE].into_iter().enumerate() {
+            cx.simulate_rich_click("task-brief-words-0", at);
+            cx.run_until_parked();
+            assert_eq!(
+                cx.host().visited(LinkPlace::Here).pop().as_deref(),
+                Some(link)
+            );
+        }
+    }
 }
 
 #[test]
