@@ -589,7 +589,10 @@ folded one, a link, a comment or a word that find steps to, unfolds it (`Doc::un
 
 **Where a page stands when a link leads to a block of it.** One opened by that link opens with the
 block's line at its top: nothing of the page was in sight before, so there is no place to keep
-(`Listed::lay`). In a page shown already the list moves no further than it must to show the block.
+(`Listed::lay`). In a page shown already the list moves no further than it must to show the block,
+and the caret goes to it. Under a finger the keyboard stays down, since the link was followed to read
+and the keyboard would cover half of the page; no caret then tells which block was meant, so its line
+stands at the top there too (`Pages::reveal_block`).
 
 New blocks take numbers far apart (`blocks.rs`, `mint`), as `WriteMarkdown` and an agent count up from
 the page's highest one and would otherwise take the next of this view's.
@@ -690,7 +693,9 @@ as the block nears the screen, and again when that block's comments move.
 The History side reads the page's runs by their heads (`RunHeads`), the blocks of the run opened as
 far as it is scrolled (`RunBlocks`) and, while a version is compared with, who changed each block
 since (`ChangedSince`). A block of a run is one text, so it wraps in a narrow side: what was cut and
-what was written in it, or what kind of block it is where it never held a word. A version opened is
+what was written in it, or what kind of block it is where it never held a word. A line whose block is
+still in the page leads to it, as a link to the block does; on a phone the sheet goes first, since it
+lies over the page. A version opened is
 the document it was (`crates/app/pages-view/src/frozen.rs`): its blocks become the `markdown`
 crate's, a toggle standing unfolded as a list item with what it holds under it, an embed as a link
 that says where it leads.

@@ -283,6 +283,10 @@ pub(crate) fn open_run(who: &str, blocks: &str) -> String {
     format!("{who}, {blocks}: show what changed")
 }
 
+pub(crate) fn go_to_change(said: &str) -> String {
+    format!("{said}: go to it in the page")
+}
+
 pub(crate) fn freeze(n: u64) -> String {
     format!("Freeze as v{n}")
 }

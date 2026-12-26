@@ -82,7 +82,7 @@ fn drawn(view: &Pages, row: Row, next: Option<Row>, cx: Cx, k: &Kit) -> AnyEleme
         Row::Line(at) => {
             let row = history.opened.as_ref().map(|opened| {
                 let line = match opened.lines.rows().get(at) {
-                    Some(line) => line_of(view, line, k),
+                    Some(line) => line_of(view, line, cx, k),
                     None => line_to_come(&opened.lines, k),
                 };
                 opened_row(line, goes_on, k)
@@ -360,14 +360,14 @@ fn run_row(view: &Pages, run: &RunHead, goes_on: bool, cx: Cx, k: &Kit) -> AnyEl
         cx.listener(move |view: &mut Pages, _: &ClickEvent, _, cx| view.expand(number, cx));
     let who = view.name_of(run.by);
     let wearer = view.faces().of(run.by);
+    let opener = div().id(ElementId::Name(format!("pages-run-{number}-open").into()));
     div()
         .id(ElementId::Name(format!("pages-run-{number}").into()))
         .p(space::SM)
         .when(goes_on, |row| row.pb(space::XS))
         .when(open, |row| row.bg(theme.surface))
         .child(
-            div()
-                .id(ElementId::Name(format!("pages-run-{number}-open").into()))
+            design::pressed_row(opener, &k.ladder)
                 .flex()
                 .when(k.ladder.narrow, |row| row.flex_wrap())
                 .items_center()
@@ -399,12 +399,13 @@ fn run_row(view: &Pages, run: &RunHead, goes_on: bool, cx: Cx, k: &Kit) -> AnyEl
                         theme.accent,
                         theme.accent_soft,
                     ))
-                }),
+                })
+                .child(design::fold_mark(open, k.ladder.icon_row).text_color(theme.faint)),
         )
         .into_any_element()
 }
 
-fn line_of(view: &Pages, line: &Line, k: &Kit) -> AnyElement {
+fn line_of(view: &Pages, line: &Line, cx: Cx, k: &Kit) -> AnyElement {
     let theme = k.theme;
     let stands = view.doc.as_ref().map(|doc| &doc.sync.heard);
     let after = stands.and_then(|now| line.after(now));
@@ -437,12 +438,28 @@ fn line_of(view: &Pages, line: &Line, k: &Kit) -> AnyElement {
     let between = from + cut.len();
     let looks = [(from..between, gone), (between..between + added.len(), new)];
     let said = [happened, gap, kept, cut, added, rest].concat();
+    let block = line.block;
+    let opens = view.is_in_page(block).then(|| {
+        let go = cx
+            .listener(move |view: &mut Pages, _: &ClickEvent, _, cx| view.go_to_change(block, cx));
+        (go, words::go_to_change(&said))
+    });
     let said = StyledText::new(said)
         .with_highlights(looks.into_iter().filter(|(part, _)| !part.is_empty()));
     div()
-        .id(ElementId::Name(
-            format!("pages-run-line-{}", line.block).into(),
-        ))
+        .id(ElementId::Name(format!("pages-run-line-{block}").into()))
+        .when_some(opens, |row, (go, label)| {
+            design::pressed_row(row, &k.ladder)
+                .when(k.ladder.touch, |row| {
+                    row.min_h(k.ladder.hit).flex().flex_col().justify_center()
+                })
+                .hover(move |row| row.text_color(theme.foreground))
+                .cursor_pointer()
+                .on_click(go)
+                .role(Role::Button)
+                .focusable()
+                .aria_label(label)
+        })
         .pl(space::SM)
         .border_l_2()
         .border_color(theme.border)

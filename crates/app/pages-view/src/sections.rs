@@ -6,6 +6,7 @@ use std::ops::Range;
 use std::rc::Rc;
 
 use pages_contract::{BlockId, Editor, PageId};
+use view::Context;
 
 use crate::Pages;
 use crate::block::Kind;
@@ -237,10 +238,10 @@ impl Pages {
         }
     }
 
-    pub(crate) fn go_to_heading(&mut self, block: BlockId) {
+    pub(crate) fn go_to_heading(&mut self, block: BlockId, cx: &Context<Self>) {
         self.open_page.contents.chosen = Some(block);
         self.open_page.contents.went_to_heading();
-        self.reveal_block(block);
+        self.reveal_block(block, cx);
     }
 }
 

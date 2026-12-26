@@ -543,6 +543,20 @@ impl Pages {
         cx.notify();
     }
 
+    pub(crate) fn is_in_page(&self, block: BlockId) -> bool {
+        let doc = self.doc.as_ref();
+        doc.is_some_and(|doc| doc.sync.heard.nodes().contains_key(&block))
+    }
+
+    pub(crate) fn go_to_change(&mut self, block: BlockId, cx: &mut Context<Self>) {
+        let lies_over_the_page = cx.touch();
+        if lies_over_the_page {
+            self.show_side(Side::None, cx);
+        }
+        self.reveal_block(block, cx);
+        cx.notify();
+    }
+
     pub(crate) fn open_run(&mut self, run: u64, cx: &mut Context<Self>) {
         let Some(page) = self.shown_page() else {
             return;

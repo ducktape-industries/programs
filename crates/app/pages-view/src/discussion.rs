@@ -15,6 +15,7 @@ use crate::Pages;
 use crate::block::Shape;
 use crate::doc::Row;
 use crate::focus::Focus;
+use crate::page_lines::{self, Line};
 
 /// Who commented on one block, newest head of its conversation asked, oldest commenter first.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -383,7 +384,7 @@ impl Pages {
 
     pub(crate) fn close_comments(&mut self, cx: &mut Context<Self>) {
         if let Some(block) = self.open_page.talk.open.take() {
-            self.keyboard_goes_to(block);
+            self.keyboard_goes_to(block, cx);
         }
         self.open_page.sight.rests();
         cx.notify();
@@ -402,9 +403,12 @@ impl Pages {
         self.open_comments(block, cx);
     }
 
-    pub(crate) fn reveal_block(&mut self, block: BlockId) {
+    pub(crate) fn reveal_block(&mut self, block: BlockId, cx: &Context<Self>) {
         self.scroll_to_block(block);
-        self.keyboard_goes_to(block);
+        self.keyboard_goes_to(block, cx);
+        if cx.touch() {
+            self.tops_the_page(block);
+        }
     }
 
     pub(crate) fn scroll_to_block(&mut self, block: BlockId) {
@@ -416,18 +420,31 @@ impl Pages {
         self.turn_to(block);
     }
 
-    fn keyboard_goes_to(&mut self, block: BlockId) {
-        let row = self.doc.as_ref().and_then(|doc| doc.row(block));
-        let is_a_table = row.is_some_and(|row| row.block.kind.is_table());
-        self.open_page.focus = Focus::on(Some(block));
-        self.open_page.pending_focus = (!is_a_table).then_some(block);
+    fn keyboard_goes_to(&mut self, block: BlockId, cx: &Context<Self>) {
+        let doc = self.doc.as_ref();
+        let held = doc.and_then(|doc| page_lines::beside(&doc.rows, block));
+        let row = held.map_or(block, |(row, _)| row);
+        let held = doc.and_then(|doc| doc.row(row));
+        let is_a_table = held.is_some_and(|row| row.block.kind.is_table());
+        let stays_down = is_a_table | cx.touch();
+        self.open_page.focus = Focus::on(Some(row));
+        self.open_page.pending_focus = (!stays_down).then_some(row);
     }
 
     fn turn_to(&mut self, block: BlockId) {
-        let line = (self.doc.as_ref()).and_then(|doc| doc.line_of(block));
-        if let Some(line) = line {
+        if let Some(line) = self.line_of(block) {
             self.open_page.listed.aim(line);
         }
+    }
+
+    fn tops_the_page(&mut self, block: BlockId) {
+        if let Some(line) = self.line_of(block) {
+            self.open_page.listed.aim_at_the_top(line);
+        }
+    }
+
+    fn line_of(&self, block: BlockId) -> Option<Line> {
+        self.doc.as_ref()?.line_of(block)
     }
 
     pub(crate) fn people(&self) -> Vec<MentionChoice> {

@@ -133,6 +133,32 @@ fn a_link_to_a_block_opens_its_page_with_that_block_at_the_top() {
 }
 
 #[test]
+fn a_link_to_a_block_brings_up_no_keyboard_under_a_finger() {
+    let line_14 = crate::hand::field_id(14);
+    for touch in [false, true] {
+        let mut cx = TestAppContext::new();
+        long_pages(&cx);
+        let pages = cx.open::<Pages>();
+        cx.simulate_touch(touch);
+        cx.host().stream::<HostRoute>().send("1/14".to_owned());
+        cx.run_until_parked();
+        let holds = cx.focused().and_then(Node::key) == Some(line_14.as_str());
+        assert_eq!(holds, !touch, "touch {touch}");
+        let in_hand = pages.read(|view| view.open_page.focus.row());
+        assert_eq!(in_hand, Some(14), "what the bar's Comment is about");
+    }
+}
+
+#[test]
+fn under_a_finger_a_link_to_a_block_in_sight_stands_it_at_the_top_since_no_caret_tells_it() {
+    let (mut cx, pages) = reading_page_one();
+    cx.simulate_touch(true);
+    cx.host().stream::<HostRoute>().send("1/21".to_owned());
+    cx.run_until_parked();
+    assert_eq!(stands_at(&pages), (12, 0.));
+}
+
+#[test]
 fn a_link_to_a_block_of_the_page_shown_is_one_visit_and_back_stands_where_it_was_pressed() {
     let (mut cx, pages) = reading_page_one();
     press_a_link_to(&mut cx, &pages, &["1", "40"]);

@@ -991,9 +991,9 @@ impl Pages {
         self.open_page.talk.cancel_jump();
         match target {
             Target::Page(_) => {}
-            Target::Block(_, block) => self.reveal_block(block),
+            Target::Block(_, block) => self.reveal_block(block, cx),
             Target::Comments(_, block) => {
-                self.reveal_block(block);
+                self.reveal_block(block, cx);
                 self.show_comments(block);
             }
             Target::Message(page, block, seq) => self.open_message(page, block, seq, cx),

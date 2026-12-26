@@ -96,7 +96,7 @@ fn headings(entries: &[Entry], read: Option<BlockId>, cx: Cx, k: &Kit) -> Statef
             false => entry.words.clone(),
         };
         let go = cx.listener(move |view: &mut Pages, _: &ClickEvent, _, cx| {
-            view.go_to_heading(block);
+            view.go_to_heading(block, cx);
             cx.notify();
         });
         div()

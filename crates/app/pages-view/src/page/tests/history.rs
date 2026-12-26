@@ -191,6 +191,24 @@ fn a_page_compared_with_a_version_draws_the_lines_that_changed_since() {
 }
 
 #[test]
+fn a_line_of_a_run_leads_to_its_block_and_the_sheet_over_the_page_goes() {
+    for (touch, wide) in [(false, 1800.), (true, 390.)] {
+        let mut cx = beside_its_history(SHORT);
+        cx.simulate_touch(touch);
+        cx.simulate_resize(wide, 844.);
+        cx.simulate_click("pages-run-9-open");
+        cx.run_until_parked();
+        cx.simulate_click("pages-run-line-1003");
+        cx.run_until_parked();
+        let field = crate::hand::field_id(1003);
+        let types = cx.focused().and_then(view::wire::Node::key) == Some(field.as_str());
+        assert_eq!(types, !touch, "touch {touch}");
+        let still_there = cx.find("pages-history-list").is_some();
+        assert_eq!(still_there, !touch, "touch {touch}");
+    }
+}
+
+#[test]
 fn a_line_of_a_run_is_one_text_and_a_block_without_words_says_what_it_is() {
     use pages::{After, Before, Kind};
     let (mut cx, pages, chain) = at_plans_of(SHORT);
@@ -265,8 +283,11 @@ fn a_line_of_a_run_is_one_text_and_a_block_without_words_says_what_it_is() {
     cx.run_until_parked();
     cx.simulate_click("pages-run-9-open");
     cx.run_until_parked();
-    for (.., said) in blocks {
+    for (at, (.., said)) in blocks.iter().enumerate() {
         assert!(cx.has_text(said), "{said}");
+        let line = format!("pages-run-line-{}", 1 + at);
+        let leads = cx.interactivity(&line).on_click.is_some();
+        assert!(!leads, "{said}: the page has no such block");
     }
 }
 

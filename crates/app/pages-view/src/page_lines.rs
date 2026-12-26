@@ -185,7 +185,7 @@ enum Aim {
 }
 
 impl Aim {
-    fn as_its_page_opens(self) -> Self {
+    fn at_the_top(self) -> Self {
         let above = px(0.);
         match self {
             Aim::Into(line) => Aim::AtTop(Top { line, above }),
@@ -252,7 +252,7 @@ impl Listed {
         let to_be_heard = is_new.then(|| state.clone());
         let drawn = Drawn { state, laid };
         let aim = self.aim.take().map(|aim| match is_new {
-            true => aim.as_its_page_opens(),
+            true => aim.at_the_top(),
             false => aim,
         });
         let is_behind = !Rc::ptr_eq(&drawn.laid, &newest);
@@ -269,6 +269,10 @@ impl Listed {
     /// Turns the list to `line`; a line the list doesn't hold yet waits until it is laid.
     pub(crate) fn aim(&mut self, line: Line) {
         self.aims(Aim::Into(line));
+    }
+
+    pub(crate) fn aim_at_the_top(&mut self, line: Line) {
+        self.aims(Aim::Into(line).at_the_top());
     }
 
     fn aims(&mut self, aim: Aim) {
