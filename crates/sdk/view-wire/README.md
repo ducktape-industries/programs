@@ -709,10 +709,15 @@ once in the first drawing. A node that repeats plays no `enter`: what waits hold
 as it changes stands still when a screen first shows it or a list scrolls to it.
 
 `exit` draws the node as a ghost that takes no input and that the view never hears of, unless it stood
-hidden or out of sight: what nobody saw leaves nothing. With `dust` the node is wiped away from its
-left edge in the timing, and what it was drawn with rises off it as dots, which fade about as long
-again after the wipe. Dust rises only where what held the node stays, so a row scrolled out of a list
-and a screen that is left go without it.
+hidden or out of sight: what nobody saw leaves nothing. Of the containers with an id that held it, the
+nearest that the frame leaves standing draws it, over all it holds, so the ghost goes where that
+container goes, is cut as it cuts, and is gone once it is. Only the frame of the container's own
+`height` on its way does not cut the ghost, so dust rises past a place that closes behind it. Where
+none stands, the ghost goes out where it stood in the window, and so does one that was laid over that
+container, as a menu is, or that a name took out of sight. An app from before this draws each where it
+stood in the window. With `dust` the node is wiped away from its left edge in the timing, and what it
+was drawn with rises off it as dots, which fade about as long again after the wipe. Dust rises only
+where what held the node stays, so a row scrolled out of a list and a screen that is left go without it.
 
 `height` eases how tall a container stands when what it holds changes. The host draws it in a frame of
 the height reached so far and cuts what is past the frame, so nothing in it is squeezed and what
