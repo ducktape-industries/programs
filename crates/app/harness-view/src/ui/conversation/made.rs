@@ -4,7 +4,7 @@ use view::prelude::*;
 use view::{Div, Memo, Stateful, Window};
 use working_view::Line;
 
-use super::{Look, program_called};
+use super::Look;
 use crate::Agents;
 use crate::record::Says;
 use crate::ui::{opened, toggler};
@@ -51,7 +51,7 @@ impl Made {
             link: link.clone(),
             label: record.labels.label(link).map(str::to_owned),
             program: ducklink::Link::parse(link)
-                .map(|link| program_called(&link.program))
+                .map(|link| design::program_called(&link.program))
                 .unwrap_or_default(),
             stands: (record.standings.answer(link))
                 .and_then(|standing| made_stands(standing, lead.row.agent, view)),
@@ -82,7 +82,7 @@ impl Made {
             let card = LinkCard {
                 link: &thing.link,
                 label: thing.label.as_deref(),
-                caption: Some(&thing.program),
+                caption: &thing.program,
                 standing,
                 unfolded: thing.is_unfolded,
                 whole: false,

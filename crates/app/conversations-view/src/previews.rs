@@ -157,6 +157,23 @@ impl Conversation {
         self.previews.labels.label(link)
     }
 
+    pub(crate) fn link_place(&self, link: &str) -> String {
+        self.previews.labels.place(link)
+    }
+
+    pub(crate) fn link_reads(&self, link: &str) -> String {
+        self.previews.labels.shown(link)
+    }
+
+    pub(crate) fn says_only_its_link(&self, said: &str, link: &str) -> bool {
+        let is_its_address = said == link;
+        is_its_address || said == self.link_reads(link)
+    }
+
+    pub(crate) fn bare_links<'a>(&self, blocks: &'a [Block]) -> Vec<&'a str> {
+        bare_links(blocks, &|said, link| self.says_only_its_link(said, link))
+    }
+
     pub(crate) fn link_seen(&self, link: &str) -> Option<u64> {
         match self.previews.reads.get(link)? {
             LinkReading::Shown(landed, _) => Some(*landed),
@@ -203,7 +220,10 @@ impl Conversation {
     }
 }
 
-pub(crate) fn bare_links(blocks: &[Block]) -> Vec<&str> {
+pub(crate) fn bare_links<'a>(
+    blocks: &'a [Block],
+    says_only_its_link: &dyn Fn(&str, &str) -> bool,
+) -> Vec<&'a str> {
     let mut links: Vec<&str> = Vec::new();
     for block in blocks {
         let Block::Paragraph(spans) = block else {
@@ -215,7 +235,7 @@ pub(crate) fn bare_links(blocks: &[Block]) -> Vec<&str> {
         {
             for mark in &span.marks {
                 let Mark::Link(url) = mark else { continue };
-                let bare = span.text == *url;
+                let bare = says_only_its_link(&span.text, url);
                 let first = !links.contains(&url.as_str());
                 if bare && first {
                     links.push(url);

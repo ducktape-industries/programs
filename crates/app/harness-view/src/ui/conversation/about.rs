@@ -44,7 +44,7 @@ fn kind(place: Option<&Place>, program: &str, is_told: bool) -> Option<String> {
     let resource = place.map(Place::resource);
     let resource = resource.filter(|resource| resource.program == program);
     let Some(resource) = resource else {
-        return (!is_told).then(|| super::program_called(program));
+        return (!is_told).then(|| design::program_called(program));
     };
     let called = conversations_contract::view::called(&resource);
     let last = called.rsplit(' ').next();

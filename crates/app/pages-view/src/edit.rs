@@ -669,7 +669,7 @@ impl Pages {
         };
         let kind = &row.block.kind;
         let text = match kind {
-            Kind::Embed { link, .. } => self.labels.label(link).unwrap_or_default().to_owned(),
+            Kind::Embed { link, .. } => self.labels.shown(link),
             Kind::Image { .. } => row.block.inline.text.clone(),
             _ => row.field.text(),
         };

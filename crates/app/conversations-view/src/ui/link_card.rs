@@ -5,7 +5,7 @@ use view::prelude::*;
 
 use super::attachment::{FILE_W, PICTURE_H};
 use crate::message::ChatMessage;
-use crate::previews::{LinkShown, bare_links};
+use crate::previews::LinkShown;
 use crate::{Conversation, words};
 
 pub(crate) fn cards(
@@ -17,7 +17,7 @@ pub(crate) fn cards(
     if crate::markup::embeds_links(Some(&message.from), chat.host_draws_embeds) {
         return Vec::new();
     }
-    bare_links(&message.blocks)
+    chat.bare_links(&message.blocks)
         .into_iter()
         .enumerate()
         .filter_map(|(at, link)| {

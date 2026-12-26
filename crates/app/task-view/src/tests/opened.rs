@@ -287,7 +287,7 @@ fn the_record_of_the_agents_stays_folded_until_it_is_opened_and_a_session_opens_
         &cx,
         &[
             "Committing code · tool 3",
-            "Waiting on ducktape-industries/forge · programs/change/1902",
+            "Waiting on Forge · programs/change/1902",
             &until,
         ],
     );

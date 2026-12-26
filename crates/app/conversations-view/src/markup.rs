@@ -250,8 +250,7 @@ fn said_by_their_cards(chat: &Conversation, pieces: &[(usize, Piece<'_>)]) -> BT
         let [Mark::Link(url)] = &span.marks[..] else {
             return span.text.trim().is_empty();
         };
-        let is_its_title = chat.preview_label(url) == Some(span.text.as_str());
-        (is_its_title | (span.text == *url)) & carded(block, url)
+        chat.says_only_its_link(&span.text, url) & carded(block, url)
     };
     (pieces.iter())
         .filter_map(|(at, piece)| match piece {

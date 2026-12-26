@@ -133,5 +133,6 @@ fn bare_links_are_each_linked_text_that_is_its_own_target_once() {
         span(&link, vec![Mark::Link(link.clone())]),
         span(&link, vec![Mark::Code, Mark::Link(link.clone())]),
     ])];
-    assert_eq!(bare_links(&blocks), vec![link.as_str()]);
+    let is_its_address = |said: &str, link: &str| said == link;
+    assert_eq!(bare_links(&blocks, &is_its_address), vec![link.as_str()]);
 }

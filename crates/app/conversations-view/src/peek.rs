@@ -126,7 +126,7 @@ impl Conversation {
     }
 
     fn known_preview(&self, link: &str) -> Preview {
-        let label = self.preview_labels().remove(link);
+        let label = self.preview_label(link).map(str::to_owned);
         match ducklink::Link::parse(link) {
             Ok(parsed) => Preview {
                 title: label.unwrap_or_else(|| parsed.tail.join("/")),

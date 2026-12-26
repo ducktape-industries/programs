@@ -405,7 +405,7 @@ fn origin(
     let drawn = LinkCard {
         link,
         label: Some(origin_said(view, link)),
-        caption: Some(words::CAME_FROM),
+        caption: words::CAME_FROM,
         standing: None,
         unfolded: card.unfolds_origin,
         whole: false,

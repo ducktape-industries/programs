@@ -182,7 +182,7 @@ pub use told::{Said, Told};
 pub use under_hand::{Hand, HandOver, UnderHand, rises, under_hand};
 pub use wakes::wakes;
 pub use wipes::{STRIKE, wipes_in, wipes_off};
-pub use words::{away, capital, ended, failure, heard, listed, sentence, unread};
+pub use words::{away, capital, ended, failure, heard, listed, program_called, sentence, unread};
 
 use crate::element::Capitals;
 use crate::prelude::*;
@@ -3920,7 +3920,7 @@ pub fn link(
 }
 
 /// A link as a card: what it links, its label if known, the line under it (how what it links stands,
-/// else a caption, else the link itself), whether its frame is unfolded in place and the most it
+/// else its caption), whether its frame is unfolded in place and the most it
 /// grows to in a view of a size. Its chevron unfolds the frame; pressing its words opens the link
 /// in a pane. A `whole` card stands as tall as what it holds once unfolded, its label written out
 /// and its frame told so (`Given::titled`). A folded one under a message that is `arriving` unfolds
@@ -3930,7 +3930,7 @@ pub fn link(
 pub struct LinkCard<'a> {
     pub link: &'a str,
     pub label: Option<&'a str>,
-    pub caption: Option<&'a str>,
+    pub caption: &'a str,
     pub standing: Option<LinkStanding>,
     pub unfolded: bool,
     pub whole: bool,
@@ -3988,11 +3988,10 @@ pub fn link_card(
             (line, format!("{opens_it}, {}", standing.words))
         }
         None => {
-            let caption = card.caption.unwrap_or(card.link).to_owned();
             let caption = one_line(div(), ladder)
                 .text_type(ladder.caption)
                 .text_color(theme.muted)
-                .child(caption)
+                .child(card.caption.to_owned())
                 .into_any_element();
             (caption, opens_it)
         }

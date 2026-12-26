@@ -1,5 +1,5 @@
 //! Labels against a fake host whose programs answer by their own schemas: a program's own labels,
-//! a program with no link_previews read as its program and path, a read that fails, and many links
+//! a program with no link_previews that names nothing, a read that fails, and many links
 //! asked a page to a question.
 use std::cell::Cell;
 use std::rc::Rc;
@@ -230,14 +230,22 @@ fn labelled_unlabelled_and_failed_reads() {
         let labels = &linked.labels;
         assert_eq!(labels.label(&link("titled", &["7"])), Some("Roadmap"));
         assert_eq!(labels.label(&link("titled", &["8"])), None);
-        assert_eq!(
-            labels.label(&link("plain", &["a", "b"])),
-            Some("plain · a/b")
-        );
+        let plain = link("plain", &["a", "b"]);
+        assert_eq!(labels.label(&plain), None, "where it leads is no name");
+        assert_eq!(labels.shown(&plain), "Plain · a/b");
         assert_eq!(labels.label(&link("gone", &["1"])), None);
         let elsewhere = ducklink::mint("elsewhere#0a1b2c3e", "titled", &["7"]).unwrap();
         assert_eq!(labels.label(&elsewhere), None);
-        assert_eq!(labels.by_link().len(), 2);
+        assert_eq!(labels.shown(&link("titled", &["7"])), "Roadmap");
+        assert_eq!(labels.shown(&link("titled", &["8"])), "Titled · 8");
+        assert_eq!(labels.shown(&elsewhere), "elsewhere · Titled · 7");
+        let named_by_its_owner = link("ducktape-industries/titled", &[]);
+        assert_eq!(labels.place(&named_by_its_owner), "Titled");
+        assert_eq!(labels.place("https://a.example"), "https://a.example");
+        let reads = labels.by_link();
+        assert_eq!(reads.len(), shown().len());
+        assert_eq!(reads[&plain], "Plain · a/b");
+        assert_eq!(reads[&link("titled", &["7"])], "Roadmap");
         let standings = &linked.standings;
         let standing = |tail: &str| standings.answer(&link("titled", &[tail])).cloned();
         assert_eq!(standing("7"), Some(held_by_a_person()));
@@ -258,10 +266,7 @@ fn labelled_unlabelled_and_failed_reads() {
     cx.run_until_parked();
     view.read(|linked| {
         assert_eq!(linked.labels.label(&link("titled", &["7"])), None);
-        assert_eq!(
-            linked.labels.label(&link("plain", &["a", "b"])),
-            Some("plain · a/b")
-        );
+        assert_eq!(linked.labels.shown(&link("titled", &["7"])), "Titled · 7");
     });
 }
 
@@ -283,8 +288,6 @@ fn a_view_started_from_its_state_reads_its_links_before_the_host_says_anything()
         assert_eq!(linked.labels.label(&titled), Some("Roadmap"));
         let standing = linked.standings.answer(&titled).cloned();
         assert_eq!(standing, Some(held_by_a_person()));
-        let plain = link("plain", &["a", "b"]);
-        assert_eq!(linked.labels.label(&plain), Some("plain · a/b"));
     });
 }
 

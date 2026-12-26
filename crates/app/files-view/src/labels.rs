@@ -25,6 +25,6 @@ impl Files {
     }
 
     pub(crate) fn labelled(&self, doc: &[markdown::Block]) -> Vec<markdown::Block> {
-        markdown::labels::labelled(doc, &|link| self.labels.label(link).map(str::to_owned))
+        markdown::labels::labelled(doc, &|link| Some(self.labels.shown(link)))
     }
 }

@@ -675,8 +675,12 @@ The labels of the duck:// links a view draws come from `labels::Labels`: `show(c
 limit, cx, of)` asks each linked program's `link_previews` (`store::labels`) by that program's own
 schema (`schema::read_for`: the code's schema section, read with `blob.section` once per code for
 the whole view however many readers in it ask at once, so the code itself stays on the host), its links asked `limit` to a question and those questions all at once, and
-reads again when the program writes or its code changes; `label(link)` is what to draw. A
-program with no `link_previews` labels its links `program · path`; a failed read labels nothing.
+reads again when the program writes or its code changes; `label(link)` is what the program calls
+the thing, none where it names nothing, has no `link_previews`, or its read failed.
+`place(link)` is where a link leads as a person reads it, `Task · 1175`, with the network's name before
+it on another: `shown(link)` says it where there is no label, and a `design::LinkCard` takes it as its
+caption, the line under the title where nothing says how the thing stands. No line shows an address
+that a person is not there to copy.
 `labels::Standings` is the same reader of `link_standings` (`store::standings`): `answer(link)` is how
 what a link names stands, none for a program with no such query. `labels::Glances` is the same reader of
 `link_glances` (`store::glance`): what stands there now, for whoever reads it, in a few words beside its

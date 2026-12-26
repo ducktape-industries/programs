@@ -107,14 +107,14 @@ fn answer(shown: Shown) -> Item {
 }
 
 fn work_item(chat: &Conversation, pane: Pane, at: usize, work: Unfinished) -> Item {
-    let title = chat.preview_label(&work.link).unwrap_or(&work.link);
+    let title = chat.link_reads(&work.link);
     let stands = work.line.words();
     let agent = work.agent.map(chat_contract::Principal::Account);
     let agent = agent.map(|agent| crate::ui::answering::name(chat, &agent));
     Item {
         id: format!("chat-under-way-{pane:?}-{at}"),
-        what: title.to_owned(),
-        title: title.to_owned(),
+        what: title.clone(),
+        title,
         caption: match work.line.ago() {
             Some(ago) => format!("{stands} · {ago}"),
             None => stands.clone(),

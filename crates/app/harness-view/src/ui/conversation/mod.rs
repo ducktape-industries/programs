@@ -168,7 +168,7 @@ impl Look {
 fn said_in(view: &Agents, record: &State, at: &Resource) -> String {
     let is_a_room = at.program == chat_contract::PROGRAM;
     if !is_a_room {
-        return format!("in {}", program_called(&at.program));
+        return format!("in {}", design::program_called(&at.program));
     }
     if chat_contract::is_direct(&at.id) {
         return "in a direct message".to_owned();
@@ -179,10 +179,6 @@ fn said_in(view: &Agents, record: &State, at: &Resource) -> String {
         Some(name) => format!("in #{}", name.trim_start_matches('#')),
         None => "in a room".to_owned(),
     }
-}
-
-fn program_called(program: &str) -> String {
-    design::capital(program.rsplit('/').next().unwrap_or_default())
 }
 
 pub(crate) fn page(cx: &Context<Agents>, theme: &Theme, ladder: &Ladder) -> AnyElement {

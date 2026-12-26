@@ -152,7 +152,7 @@ A change of a task's status or owner says it is on its way in its own line, and 
 
 A task that names its stages shows a bar cut in as many parts, each named under it: those behind it full, the one under way in its own colour, those ahead quieter; Done fills it. A task with none has no bar. Where the device keeps cards on its lock screen (`host.cards` answers) an unfinished task has `Show on the lock screen` among its acts, and `Take off the lock screen` while its card is up; a refusal is said under it. Elsewhere there is no button. The card is the device's, so a reader with no account is offered it too.
 
-A code change is called by its repository and number (`programs #2783`), and any other place what its own program labels it; until that is read, and where there is no label, by its kind (`a conversation`, `a page`), never by its address.
+A code change is called by its repository and number (`programs #2783`), and any other place what its own program labels it; until that is read, and where there is no label, by its kind (`a conversation`, `a page`), or by where it leads where its kind has no word here (`Compute · run/12`), never by its address.
 
 ## What its view reads again
 

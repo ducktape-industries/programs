@@ -59,12 +59,12 @@ fn opens(
     ladder: &Ladder,
 ) -> Stateful<Div> {
     let id = format!("chat-thread-{root}-foot-{index}");
-    let title = chat.preview_label(&work.link).unwrap_or(&work.link);
+    let title = chat.link_reads(&work.link);
     let link = work.link.clone();
     let open = cx.listener(move |chat: &mut Conversation, _: &ClickEvent, _, cx| {
         chat.open_in_pane(link.clone(), cx)
     });
-    let line = working_view::line(id, &work.line, Some(title), theme, ladder)
+    let line = working_view::line(id, &work.line, Some(&title), theme, ladder)
         .flex_1()
         .min_h(ladder.hit)
         .cursor_pointer();

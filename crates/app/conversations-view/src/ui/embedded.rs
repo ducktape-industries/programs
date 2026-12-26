@@ -89,10 +89,12 @@ pub(crate) fn view(
             .into_any_element(),
     });
     let unfolded = chat.card_open(&id, &link);
+    let said = message.as_ref().and_then(|card| card.caption.clone());
+    let caption = said.unwrap_or_else(|| chat.link_place(&link));
     let card = LinkCard {
         link: &link,
         label,
-        caption: message.as_ref().and_then(|card| card.caption.as_deref()),
+        caption: &caption,
         standing,
         unfolded,
         whole: chat.offer_stands(&link).whole,

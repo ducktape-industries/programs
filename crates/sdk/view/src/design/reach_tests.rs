@@ -204,7 +204,7 @@ fn a_link_cards_fold_says_whether_it_is_open() {
             let card = LinkCard {
                 link: "duck://net/@a/pages/1",
                 label: Some("Plan"),
-                caption: None,
+                caption: "Pages · 1",
                 standing: None,
                 unfolded,
                 whole: false,
@@ -237,7 +237,7 @@ fn what_opens_a_link_is_carried_by_that_link_and_a_cards_fold_by_none() {
     let card = LinkCard {
         link: PLAN,
         label: Some("Plan"),
-        caption: None,
+        caption: "Pages · 1",
         standing: None,
         unfolded: true,
         whole: false,

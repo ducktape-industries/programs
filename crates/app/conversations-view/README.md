@@ -589,7 +589,7 @@ the hover's actions, the arrows' cells and an author's status stay as they were:
   (`json_render::Stance::Ruled`). A thing to open stands in one line round it, in
   the page's own colour, so it stands off a row that lights: a link's card (`LinkCard::slim`), its chevron
   after its words, a file, a snippet and a recording.
-- A line that is nothing but links, by their addresses or their things' titles, whose cards stand under
+- A line that is nothing but links, by their addresses or what they read as, whose cards stand under
   it is not drawn, since it says the same twice. A link in words of the author's own stays, and so does
   one still being written, whose card waits.
 - What is under way stands once, over the field (`ui/strip.rs`), in place of the marks under
@@ -708,7 +708,7 @@ view keeps none of it and nobody writes it: whether a thing is over is its progr
 `view::labels::Standings`), who is there is harness's (`StandingAt` over every link shown, one standing
 question, with `TurnsNow` for the ones at work), and which links a thread's messages write, loaded
 here or not, is conversations' (`ThreadLinks`). How they compose is `working-view`'s `Stood`. Until harness has
-answered for a link, one its program says is under way shows its address and is left out of the foot. A link to a
+answered for a link, one its program says is under way shows where it leads and is left out of the foot. A link to a
 message keeps the message under its title. In a sealed conversation the network reads no links, so a thread's
 foot there lists only the work that links its messages. A listing longer than a screen is asked again twice as
 long until it is whole.

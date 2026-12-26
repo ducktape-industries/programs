@@ -1079,10 +1079,11 @@ fn embedded(view: &Pages, row: u64, link: &str, cx: Cx, k: &Kit) -> AnyElement {
     let opened = link.to_owned();
     let open =
         cx.listener(move |view: &mut Pages, _: &ClickEvent, _, cx| view.follow(opened.clone(), cx));
+    let place = view.labels.place(link);
     let card = design::LinkCard {
         link,
         label: view.labels.label(link),
-        caption: None,
+        caption: &place,
         standing: None,
         unfolded: view.embed_open(row, link),
         whole: false,
@@ -2963,6 +2964,11 @@ mod row_tests {
             show: pages::Show::Card,
         };
         let (mut cx, _) = with_blocks(vec![(7, embed, "")]);
+        assert!(
+            cx.has_text("Task · 1175"),
+            "it says where it leads and no address: {:?}",
+            cx.texts()
+        );
         assert!(
             cx.find("pages-embed-7").is_none(),
             "a folded card runs no view"

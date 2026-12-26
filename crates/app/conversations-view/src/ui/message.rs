@@ -172,12 +172,14 @@ impl Seen {
             current_find: chat.find_current() == Some(seq),
             focused: chat.message_focused(pane, seq),
             quotes: chat.quotes_seen(&message.blocks),
-            links: crate::previews::bare_links(&message.blocks)
+            links: chat
+                .bare_links(&message.blocks)
                 .into_iter()
                 .map(|link| chat.link_seen(link))
                 .collect(),
             embeds: chat.host_draws_embeds,
-            labels: crate::previews::bare_links(&message.blocks)
+            labels: chat
+                .bare_links(&message.blocks)
                 .into_iter()
                 .chain(carded())
                 .map(|link| chat.preview_label(link).map(str::to_owned))

@@ -1,7 +1,7 @@
-//! What each program says of its own duck:// links a view shows: their labels (`store::labels`), a
-//! link to a program without that query reading as its program and path, how the things they name
-//! stand (`store::standings`), how far along they are (`store::progress`) and what they say at a
-//! glance (`store::glance`), where a program without that query says nothing.
+//! What each program says of its own duck:// links a view shows: their labels (`store::labels`), how
+//! the things they name stand (`store::standings`), how far along they are (`store::progress`) and
+//! what they say at a glance (`store::glance`). A program without that query says nothing: what a
+//! link reads as then, where it leads, is this file's own and never a label.
 use std::collections::{BTreeMap, BTreeSet};
 
 use borsh_json::Interface;
@@ -29,8 +29,6 @@ pub trait Question: 'static {
     type Answer: Clone + PartialEq + DeserializeOwned + 'static;
 
     const QUERY: &'static str;
-
-    fn unasked(program: &str, path: &[String]) -> Option<Self::Answer>;
 }
 
 /// What a link reads as: `link_previews`.
@@ -40,10 +38,6 @@ impl Question for Named {
     type Answer = String;
 
     const QUERY: &'static str = ::store::labels::QUERY;
-
-    fn unasked(program: &str, path: &[String]) -> Option<String> {
-        Some(program_path(program, path))
-    }
 }
 
 /// How what a link names stands now: `link_standings`.
@@ -53,10 +47,6 @@ impl Question for Stands {
     type Answer = ::store::standings::Standing;
 
     const QUERY: &'static str = ::store::standings::QUERY;
-
-    fn unasked(_: &str, _: &[String]) -> Option<Self::Answer> {
-        None
-    }
 }
 
 /// How far along what a link names is, and what is said of it now: `link_progress`.
@@ -66,10 +56,6 @@ impl Question for Goes {
     type Answer = ::store::progress::Progress;
 
     const QUERY: &'static str = ::store::progress::QUERY;
-
-    fn unasked(_: &str, _: &[String]) -> Option<Self::Answer> {
-        None
-    }
 }
 
 /// What stands now at what a link names, in a few words: `link_glances`.
@@ -79,10 +65,6 @@ impl Question for Says {
     type Answer = ::store::glance::Glance;
 
     const QUERY: &'static str = ::store::glance::QUERY;
-
-    fn unasked(_: &str, _: &[String]) -> Option<Self::Answer> {
-        None
-    }
 }
 
 /// What one program's links read as.
@@ -132,25 +114,26 @@ impl Links<Named> {
     }
 
     pub fn by_link(&self) -> BTreeMap<String, String> {
-        self.sources
-            .iter()
-            .flat_map(|(program, source)| {
-                source.answers.iter().filter_map(move |(path, label)| {
-                    let tail: Vec<_> = path.iter().map(String::as_str).collect();
-                    let link = ducklink::mint(&self.chain, program, &tail)?;
-                    Some((link, label.clone()))
-                })
-            })
-            .collect()
+        let links = self.shown.iter();
+        links.map(|link| (link.clone(), self.shown(link))).collect()
     }
 
     pub fn shown(&self, link: &str) -> String {
-        if let Some(label) = self.label(link) {
-            return label.to_owned();
+        match self.label(link) {
+            Some(label) => label.to_owned(),
+            None => self.place(link),
         }
-        match ducklink::Link::parse(link) {
-            Ok(link) => program_path(&link.program, &link.tail),
-            Err(_) => link.to_owned(),
+    }
+
+    pub fn place(&self, link: &str) -> String {
+        let Ok(led) = ducklink::Link::parse(link) else {
+            return link.to_owned();
+        };
+        let place = program_path(&led.program, &led.tail);
+        let here = self.chain.parse::<ducklink::ChainId>();
+        match here.is_ok_and(|here| here != led.chain) {
+            true => format!("{} · {place}", led.chain.label),
+            false => place,
         }
     }
 }
@@ -239,7 +222,7 @@ impl<Q: Question> Links<Q> {
         };
         let answers = match read {
             Read::Answered(answers) => Some(answers),
-            Read::Unasked => Some(unasked::<Q>(program, &source.paths)),
+            Read::Unasked => Some(BTreeMap::new()),
             Read::Refused | Read::Unstood => None,
         };
         let mut paths = source.paths.iter();
@@ -373,15 +356,12 @@ pub async fn of_link<Q: Question>(host: &Host, link: &ducklink::Link) -> Option<
     }
 }
 
-fn unasked<Q: Question>(program: &str, paths: &[Path]) -> BTreeMap<Path, Q::Answer> {
-    paths
-        .iter()
-        .filter_map(|path| Some((path.clone(), Q::unasked(program, path)?)))
-        .collect()
-}
-
 fn program_path(program: &str, path: &[String]) -> String {
-    format!("{program} · {}", path.join("/"))
+    let program = crate::design::program_called(program);
+    match path {
+        [] => program,
+        path => format!("{program} · {}", path.join("/")),
+    }
 }
 
 #[cfg(test)]

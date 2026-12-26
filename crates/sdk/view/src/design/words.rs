@@ -39,6 +39,10 @@ pub fn capital(words: &str) -> String {
     first.into_iter().flatten().chain(letters).collect()
 }
 
+pub fn program_called(id: &str) -> String {
+    capital(super::program_name(id))
+}
+
 /// A refusal as a person reads it: the program's or the node's own
 /// sentence, but a program off the roster comes back as its bare id, so it
 /// is said in full (`crates/mobile-core/src/lib.rs:104-118`): "This network

@@ -1,7 +1,7 @@
 //! Where a request came from: its card on the request, in a chat's card and in the lists, what a
 //! press on it opens, and the lines of a why under its headline.
 use approvals::Approval;
-use view::methods::{LinkPlace, LinkVisit};
+use view::methods::{BlobSection, HostRoute, LinkPlace, LinkVisit, Sectioned};
 use view::prelude::Role;
 use view::testing::TestAppContext;
 
@@ -12,6 +12,7 @@ use crate::{Requests, words};
 const LAUNCH: &str = "duck://example-0a1b2c3d/@ducktape-industries/chat/launch/42";
 const TIDY: &str = "duck://example-0a1b2c3d/@ducktape-industries/chat/tidy/7";
 const ELSEWHERE: &str = "duck://other-99aabbcc/@ducktape-industries/pages/12";
+const OF_ANOTHER_OWNER: &str = "duck://example-0a1b2c3d/@mallory/task/5";
 const WHY: &str = "Archive the old build room\nNobody has written there since the launch.\nYou can open it again at any time.";
 
 fn archiving(n: u64, room: &str, why: &str) -> Approval {
@@ -72,6 +73,38 @@ fn an_origin_no_program_here_can_name_is_said_by_its_whole_link() {
     assert!(cx.has_text(ELSEWHERE), "gathered: {:?}", cx.texts());
     press(&mut cx, "approval-from-3");
     assert_eq!(cx.host().visited(LinkPlace::Beside), [ELSEWHERE]);
+}
+
+/// A program that runs here and names none of its links.
+struct NamesNothing;
+
+impl ::program::Program for NamesNothing {
+    const NAME: &'static str = "names-nothing";
+    type Op = u8;
+    type Query = u8;
+    type Reply = u8;
+    const TABLES: &'static [::program::schema::Table] = &[];
+
+    fn query(_: &::program::QueryCtx, asked: u8) -> Result<u8, ::program::Error> {
+        Ok(asked)
+    }
+}
+
+#[test]
+fn an_origin_its_own_program_names_nothing_of_keeps_its_owner_before_a_signer() {
+    let book = Book::of(vec![archiving(3, "builds", WHY)]).came_from(3, OF_ANOTHER_OWNER);
+    let mut cx = hosting(&book);
+    cx.host().handle::<BlobSection>(|_| {
+        let schema = ::program::schema::interface::<NamesNothing>();
+        Ok(Some(Sectioned {
+            section: Some(abi::encode(&schema)),
+        }))
+    });
+    cx.open::<Requests>();
+    sign_in(&cx, ORTHORY);
+    cx.host().stream::<HostRoute>().send("3".into());
+    cx.run_until_parked();
+    assert!(cx.has_text(OF_ANOTHER_OWNER), "{:?}", cx.texts());
 }
 
 #[test]

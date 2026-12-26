@@ -29,7 +29,7 @@ impl Forge {
             missing.extend(links.filter(|link| !asked.contains(link)));
             missing.len() > noted
         });
-        markdown::labels::labelled(blocks, &|link| labels.label(link).map(str::to_owned))
+        markdown::labels::labelled(blocks, &|link| Some(labels.shown(link)))
     }
 
     pub(crate) fn follow_links(&mut self, cx: &mut Context<Self>) {

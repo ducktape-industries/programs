@@ -99,7 +99,7 @@ fn unlink(id: &'static str, row: BlockId, cx: Cx, k: &Kit) -> AnyElement {
 
 pub(super) fn chip(view: &Pages, row: BlockId, leads: &str, cx: Cx, k: &Kit) -> Stateful<Div> {
     let (theme, ladder) = (k.theme, &k.ladder);
-    let shown = (view.labels.label(leads).map(str::to_owned)).unwrap_or_else(|| leads.to_owned());
+    let shown = view.labels.shown(leads);
     let (to, copied) = (leads.to_owned(), leads.to_owned());
     let follow =
         cx.listener(move |view: &mut Pages, _: &ClickEvent, _, cx| view.follow(to.clone(), cx));

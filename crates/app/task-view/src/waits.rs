@@ -36,16 +36,17 @@ impl Place {
         let kind = program.as_deref().and_then(|id| id.rsplit('/').next());
         let icon = icon_of(program.as_deref().unwrap_or_default());
         let (unnamed, is_a_room) = match kind {
-            Some("chat" | "conversations") => ("a conversation", true),
-            Some("pages") => ("a page", false),
-            Some("forge") => ("a code change", false),
-            Some("task") => ("another task", false),
-            _ => ("something it links", false),
+            Some("chat" | "conversations") => ("a conversation".to_owned(), true),
+            Some("pages") => ("a page".to_owned(), false),
+            Some("forge") => ("a code change".to_owned(), false),
+            Some("task") => ("another task".to_owned(), false),
+            Some(_) => (labels.place(link), false),
+            None => ("something it links".to_owned(), false),
         };
         let Some(label) = labels.label(link) else {
             return Self {
                 icon,
-                called: unnamed.to_owned(),
+                called: unnamed,
                 is_a_room,
             };
         };

@@ -227,10 +227,7 @@ fn a_link_a_program_waits_on_reads_as_its_own_program_labels_it() {
     let on_nobody = ducklink::mint(CHAIN, "ducktape-industries/gone", &["7"]).unwrap();
     let holds = [On::Link(link), On::Link(on_nobody)];
     let _reader = reading(&mut cx, holds.iter().map(Hold::by).collect());
-    let read = [
-        "on core #1198 · Say waits in words · open",
-        "on ducktape-industries/gone · 7",
-    ];
+    let read = ["on core #1198 · Say waits in words · open", "on Gone · 7"];
     assert_eq!(cx.texts(), read);
 }
 
