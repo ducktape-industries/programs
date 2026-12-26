@@ -182,9 +182,9 @@ fn places(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
             &theme,
         ))
         .child(mine);
-    page.child(design::carried_within(view, list, cx).flex_1())
+    page.children(super::note(view, cx, k))
+        .child(design::carried_within(view, list, cx).flex_1())
         .child(design::carried_said(view, cx))
-        .children(super::note(view, cx, k))
         .into_any_element()
 }
 
@@ -218,8 +218,8 @@ fn page(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
         discussion,
     ))
     .children(super::removing(view, cx, k))
-    .children(super::note(view, cx, k))
     .children(super::find::bar(view, cx, k))
+    .children(super::note(view, cx, k))
     .child(
         div()
             .id("pages-scroll")

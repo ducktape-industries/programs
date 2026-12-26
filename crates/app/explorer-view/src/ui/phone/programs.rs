@@ -14,12 +14,12 @@ use crate::acting::{Edit, Offer, Path};
 use crate::decode::{minutes, plural};
 use crate::state::Sheet;
 use crate::words;
-use crate::{Cx, Explorer, Network, Note, Route};
+use crate::{Cx, Explorer, Network, Route};
 
 use super::Look;
 use super::parts::{
-    aside, caption, chevron, column, list_row, module_face, note, quiet, refused, scroller,
-    section, title_and_caption,
+    aside, caption, chevron, column, list_row, module_face, quiet, refused, scroller, section,
+    title_and_caption,
 };
 
 const UNREAD_BLOCK_MS: u64 = 1000;
@@ -44,9 +44,7 @@ pub(super) fn programs(view: &Explorer, cx: Cx, k: &Look) -> AnyElement {
         .flatten()
         .collect()
     };
-    let outcome = view.here.note.as_ref().is_some_and(Note::of_a_write);
     scroller("explorer-page")
-        .children(note(view, cx, k).filter(|_| outcome))
         .children(listed)
         .children(access(view, k))
         .child(div().flex_none().h(space::BLOCK))

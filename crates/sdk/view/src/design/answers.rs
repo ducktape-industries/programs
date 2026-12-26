@@ -5,23 +5,37 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 
 use super::morphs::said_and_back;
+use super::over::lies_over;
 use super::{CHANGE, DONE, comes_from, fades_from, icon, joins, rem, space};
 use crate::context::Render;
 use crate::methods::ClipboardWrite;
 use crate::motion::{Motion, Pose};
 use crate::prelude::*;
 use crate::wire::Timing;
-use crate::{Div, Rems, Stateful, Svg, deferred};
+use crate::{Div, Rems, Stateful, Svg};
 use gpui::StyleRefinement;
 
 pub(super) const STANDS_MS: u32 = 1500;
 const COMES_AT: f32 = 0.6;
 const LINE_ROOM: Rems = rem(64.);
+const IS_SEEN_MS: u32 = 1000;
+const A_LETTER_IS_READ_MS: u32 = 60;
+const LONGEST_READ_MS: u32 = 8000;
 
 pub(super) const GOES: Timing = Timing {
     delay_ms: STANDS_MS,
     ..CHANGE
 };
+
+fn once_read(said: &str) -> Timing {
+    let letters = u32::try_from(said.chars().count()).unwrap_or(u32::MAX);
+    let reads = letters.saturating_mul(A_LETTER_IS_READ_MS);
+    let stands = IS_SEEN_MS.saturating_add(reads);
+    Timing {
+        delay_ms: stands.clamp(STANDS_MS, LONGEST_READ_MS),
+        ..CHANGE
+    }
+}
 
 const RETURNS: Timing = Timing {
     delay_ms: STANDS_MS + CHANGE.duration_ms,
@@ -204,6 +218,7 @@ pub fn done_line(
     line: impl IntoElement,
     theme: &Theme,
 ) -> Div {
+    let said = said.into();
     let mut stands = StyleRefinement {
         opacity: Some(1.),
         ..Default::default()
@@ -213,17 +228,12 @@ pub fn done_line(
         style: Some(stands),
         ..Default::default()
     };
-    let shown = passes(("line", times), said.into(), comes_from(stands, GOES))
-        .absolute()
-        .top_0()
-        .left_0()
-        .right_0()
+    let goes = once_read(&said);
+    let shown = passes(("line", times), said, comes_from(stands, goes))
         .max_h(px(0.))
         .overflow_hidden()
-        .bg(theme.background)
         .child(line);
-    let no_room = div().relative().flex_none().w_full().h_0();
-    no_room.child(deferred(shown))
+    lies_over(shown, theme)
 }
 
 pub(super) fn done_check(theme: &Theme) -> Svg {
@@ -335,7 +345,26 @@ mod tests {
     }
 
     #[test]
-    fn an_answering_line_lies_over_what_is_under_it_and_takes_no_room() {
+    fn an_answering_line_stands_as_long_as_it_takes_to_read() {
+        let theme = Theme::light();
+        let stands = |said: String| {
+            let line = |_: &mut Context<()>| done_line(said.clone(), 1, said.clone(), &theme);
+            let (node, ..) = crate::testing::lower(line);
+            let [wire::Node::Deferred { content, .. }] = node.children() else {
+                panic!("the line is drawn over what comes after it: {node:?}")
+            };
+            let motion = content.interactivity().unwrap().motion.as_ref();
+            motion.unwrap().enter.as_ref().unwrap().timing.delay_ms
+        };
+        let copied = stands("Link copied".into());
+        let sentence = stands("Done: Move the launch plan into the archive".into());
+        assert!(copied >= STANDS_MS);
+        assert!(sentence >= 2 * STANDS_MS, "{sentence} ms for a sentence");
+        assert_eq!(stands("word ".repeat(400)), LONGEST_READ_MS);
+    }
+
+    #[test]
+    fn an_answering_line_comes_and_is_gone() {
         let theme = Theme::light();
         let line = |answer: Option<u64>| {
             let times = answer.unwrap_or_default();
@@ -345,15 +374,6 @@ mod tests {
             played(Some(1), line),
             [vec!["Link copied".to_owned()], vec![]]
         );
-        let (node, styles, _) = crate::testing::lower(|_: &mut Context<()>| line(Some(1)));
-        let room = &styles[node.style().unwrap()];
-        assert_eq!(room.size.height, Some(px(0.).into()));
-        let [wire::Node::Deferred { content, .. }] = node.children() else {
-            panic!("the line is drawn over what comes after it: {node:?}")
-        };
-        let lies = &styles[content.style().unwrap()];
-        assert_eq!(lies.position, Some(gpui::Position::Absolute));
-        assert!(lies.background.is_some(), "what it lies over shows through");
     }
 
     #[test]

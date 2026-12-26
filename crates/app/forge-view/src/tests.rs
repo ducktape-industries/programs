@@ -1473,6 +1473,10 @@ fn a_relative_link_opens_its_file_in_the_code_tab() {
     view.read(|forge| assert_eq!(forge.nav().tab, RepoTab::Readme));
     follow(&mut cx, b"", "missing.md");
     view.read(|forge| assert!(forge.notice.contains("missing.md"), "{}", forge.notice));
+    assert!(cx.lies_over_content("forge-notice"));
+    cx.simulate_click("forge-notice-dismiss");
+    cx.run_until_parked();
+    assert!(cx.find("forge-notice").is_none(), "{:?}", cx.texts());
     follow(&mut cx, b"", "https://x.example");
     assert_eq!(
         cx.host().visited(view::methods::LinkPlace::Here),

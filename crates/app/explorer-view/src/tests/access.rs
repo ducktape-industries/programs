@@ -410,8 +410,11 @@ fn a_cancel_on_its_way_is_busy_until_it_is_answered_and_the_next_one_waits() {
         .refuse::<Submit<Programs>>(locked, "Unlock a key first.");
     cx.host().answer_held::<Submit<Programs>>();
     cx.run_until_parked();
-    assert!(cx.find("explorer-note").is_some(), "{:?}", cx.texts());
+    assert!(cx.lies_over_content("explorer-note"));
     assert!(!is_busy(&cx, "explorer-cancel-1"));
+    cx.simulate_click("explorer-note-dismiss");
+    cx.run_until_parked();
+    assert!(cx.find("explorer-note").is_none(), "{:?}", cx.texts());
 }
 
 #[test]

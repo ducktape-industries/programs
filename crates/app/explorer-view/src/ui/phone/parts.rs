@@ -16,7 +16,7 @@ use view::prelude::*;
 use view::{Div, FontWeight, Stateful};
 
 use crate::account::place_of;
-use crate::actions::COPY_LINK;
+use crate::actions::{COPY_LINK, DONE};
 use crate::chain::{Line, lines};
 use crate::decode::{ago, clip, date, grouped, short};
 use crate::ui::{aged, heard, spoken_ago};
@@ -63,10 +63,7 @@ pub(super) fn over(
         false => design::Nav::back(k.depth, back(cx)),
     };
     let page = design::page(id, title, nav, &k.ladder, &k.theme);
-    match note(view, cx, k) {
-        Some(note) => page.child(note),
-        None => page,
-    }
+    page.children(note(view, cx, k))
 }
 
 pub(super) fn gone(
@@ -157,20 +154,30 @@ impl Tone {
     }
 }
 
-pub(super) fn note(view: &Explorer, cx: Cx, k: &Look) -> Option<Stateful<Div>> {
+pub(super) fn note(view: &Explorer, cx: Cx, k: &Look) -> Option<Div> {
     let note = view.here.note.as_ref()?;
+    let said = words::note(note);
+    let words = div().id("explorer-note-words");
     let tone = match note {
-        Note::Sent(_) => Tone::Success,
+        Note::Sent(_) => {
+            let times = view.here.answers.of(DONE, cx)?;
+            let words = words.child(said.clone());
+            let line = notice("explorer-note", words, Tone::Success, None, k);
+            return Some(design::done_line(said, times, line, &k.theme));
+        }
         Note::Refused(_) => Tone::Danger,
         Note::NotFound(_) | Note::NoSuchHash { .. } | Note::Unlinked(_) => Tone::Quiet,
     };
+    let words = heard(words, note).child(said);
     let dismiss = cx.listener(|view: &mut Explorer, _: &ClickEvent, _, cx| view.dismiss_note(cx));
     let dismiss = Act {
         id: "explorer-note-dismiss",
         label: "Dismiss",
         press: Box::new(dismiss),
     };
-    Some(notice("explorer-note", note, tone, Some(dismiss), k).motion(design::arrives()))
+    let line = notice("explorer-note", words, tone, Some(dismiss), k);
+    let over = design::stays_over_content("explorer-note-over", line, &k.theme);
+    Some(over)
 }
 
 pub(super) struct Act {
@@ -181,7 +188,7 @@ pub(super) struct Act {
 
 pub(super) fn notice(
     id: &'static str,
-    note: &Note,
+    words: Stateful<Div>,
     tone: Tone,
     action: Option<Act>,
     k: &Look,
@@ -221,12 +228,11 @@ pub(super) fn notice(
             strip.border_b_1().border_color(theme.border)
         })
         .child(
-            heard(div().id("explorer-note-words"), note)
+            words
                 .flex_1()
                 .min_w_0()
                 .text_type(ladder.secondary)
-                .text_color(ink)
-                .child(words::note(note)),
+                .text_color(ink),
         )
         .children(action)
 }

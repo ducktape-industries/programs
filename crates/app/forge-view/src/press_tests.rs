@@ -371,6 +371,7 @@ fn a_write_that_was_refused_is_put_away_by_its_own_press() {
     press(&mut cx, "forge-settings-force");
     press(&mut cx, "forge-settings-save");
     assert!(is_drawn(&cx, "forge-pending-1"), "{:?}", cx.texts());
+    assert!(cx.lies_over_content("forge-pending-1"));
     press(&mut cx, "forge-pending-1-dismiss");
     assert!(!is_drawn(&cx, "forge-pending-1"), "{:?}", cx.texts());
 }

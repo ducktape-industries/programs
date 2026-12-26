@@ -295,7 +295,7 @@ impl Explorer {
                 if open.is_some() {
                     self.close_send(cx);
                 }
-                self.here.note = Some(Note::Sent(words::sent(title)));
+                self.did(words::sent(title), cx);
             }
             (None, Some(form)) => form.update(cx, |form, cx| form.ended(None, cx)),
             (None, None) => {}

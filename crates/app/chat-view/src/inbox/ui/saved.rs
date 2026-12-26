@@ -16,6 +16,28 @@ pub(crate) fn told(desk: &Inbox, cx: &App) -> Stateful<Div> {
     desk.refusals.tells("desk-told-refused", refused, cx)
 }
 
+pub(crate) fn answered(
+    desk: &Inbox,
+    cx: &mut Context<Inbox>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Option<Div> {
+    let line = div()
+        .px(design::space::BLOCK)
+        .py(design::space::SM)
+        .text_size(design::text::SECONDARY)
+        .text_color(theme.muted);
+    if let Some(said) = desk.saved_refused.as_deref() {
+        let said = words::not_saved(said);
+        let dismiss = cx.listener(|desk, _: &ClickEvent, _, cx| desk.dismiss_refused(cx));
+        let id = "desk-saved-refused";
+        return Some(design::stays_line(id, said, line, ladder, theme, dismiss));
+    }
+    let times = desk.answers.of(words::LINK_COPIED, cx)?;
+    let line = line.child(words::LINK_COPIED);
+    Some(design::done_line(words::LINK_COPIED, times, line, theme))
+}
+
 pub(crate) fn list(
     desk: &Inbox,
     cx: &mut Context<Inbox>,
@@ -48,19 +70,6 @@ pub(crate) fn list(
         let what = words::WHAT_YOU_SAVED;
         return scroll.child(nobody.screen("desk-nobody", "bookmark", what, ladder, theme));
     }
-    let refused = (desk.saved_refused.clone()).map(|said| {
-        design::quiet(words::not_saved(&said), theme)
-            .px(design::space::BLOCK)
-            .py(design::space::SM)
-    });
-    let copied = desk.answers.of(words::LINK_COPIED, cx).map(|times| {
-        let line = design::quiet(words::LINK_COPIED, theme)
-            .px(design::space::BLOCK)
-            .py(design::space::SM);
-        design::done_line(words::LINK_COPIED, times, line, theme)
-    });
-    let refused = refused.map(IntoElement::into_any_element);
-    let refused = refused.or(copied.map(IntoElement::into_any_element));
     let shown = desk.saved_shown();
     if shown.is_empty() {
         let loading = desk.saved.ready().is_none();
@@ -78,7 +87,7 @@ pub(crate) fn list(
             )
             .into_any_element(),
         };
-        return scroll.children(refused).child(empty);
+        return scroll.child(empty);
     }
     let count = shown.len();
     let list = design::composite(SAVED_LIST, Role::ListBox, words::SAVED_MESSAGES)
@@ -124,7 +133,7 @@ pub(crate) fn list(
         .on_key_down(keys)
         .mr(-design::bar_room(ladder.touch))
         .children(rows);
-    scroll.children(refused).child(list)
+    scroll.child(list)
 }
 
 fn saved_row(

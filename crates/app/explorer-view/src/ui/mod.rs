@@ -10,7 +10,7 @@ use view::wire::TextChange;
 use view::{Div, FontWeight, Stateful};
 
 use crate::account::OpenAccount;
-use crate::actions::{COPY_CODE, COPY_LINK, COPY_SENT};
+use crate::actions::{COPY_CODE, COPY_LINK, COPY_SENT, DONE};
 use crate::chain::{Line, lines};
 use crate::decode::{ago, date, grouped, plural, short};
 use crate::state::{blob_ref, landed};
@@ -58,7 +58,7 @@ use view::design::Ladder;
 pub fn render(view: &Explorer, cx: Cx) -> AnyElement {
     let theme = *cx.global::<Theme>();
     let ladder = &design::POINTER;
-    let mut root = div()
+    let root = div()
         .id("explorer")
         .flex()
         .flex_col()
@@ -68,21 +68,8 @@ pub fn render(view: &Explorer, cx: Cx) -> AnyElement {
         .text_size(design::text::BODY)
         .relative()
         .child(bar(view, cx, &theme, ladder))
-        .child(view.arrived.tells("explorer-arrived", arrived(view), cx));
-    if let Some(note) = &view.here.note {
-        root = root.child(
-            heard(div().id("explorer-note"), note)
-                .motion(design::arrives())
-                .px(design::space::BLOCK)
-                .py(design::space::SM)
-                .border_b_1()
-                .border_color(theme.border)
-                .bg(theme.surface)
-                .text_size(design::text::SECONDARY)
-                .text_color(theme.muted)
-                .child(words::note(note)),
-        );
-    }
+        .child(view.arrived.tells("explorer-arrived", arrived(view), cx))
+        .children(note(view, cx, &theme, ladder));
     let scroller = div().id("explorer-page").flex_1().flex().flex_col();
     let scroller = match view.pages.top() {
         Route::Transactions(_) | Route::Blocks | Route::Accounts | Route::Block(_) => {
@@ -93,6 +80,28 @@ pub fn render(view: &Explorer, cx: Cx) -> AnyElement {
     root.child(scroller.child(page(view, cx, &theme, ladder)))
         .children(form::sheet(view, cx, (ladder, &theme)))
         .into_any_element()
+}
+
+fn note(view: &Explorer, cx: Cx, theme: &Theme, ladder: &Ladder) -> Option<Div> {
+    let note = view.here.note.as_ref()?;
+    let said = words::note(note);
+    let line = div()
+        .px(design::space::BLOCK)
+        .py(design::space::SM)
+        .border_b_1()
+        .border_color(theme.border)
+        .bg(theme.surface)
+        .text_size(design::text::SECONDARY)
+        .text_color(theme.muted);
+    if let Note::Sent(_) = note {
+        let times = view.here.answers.of(DONE, cx)?;
+        let line = line.child(said.clone());
+        return Some(design::done_line(said, times, line, theme));
+    }
+    let said = heard(div().id("explorer-note-words"), note).child(said);
+    let dismiss = cx.listener(|view: &mut Explorer, _: &ClickEvent, _, cx| view.dismiss_note(cx));
+    let id = "explorer-note";
+    Some(design::stays_line(id, said, line, ladder, theme, dismiss))
 }
 
 fn heard(line: Stateful<Div>, note: &Note) -> Stateful<Div> {

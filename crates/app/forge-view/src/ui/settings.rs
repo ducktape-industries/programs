@@ -28,7 +28,7 @@ pub(crate) fn render(
         .px(PAGE_X + design::space::SM)
         .py(design::space::LG)
         .gap_0()
-        .child(pending(forge, &forge.settings_scope(), cx, theme, ladder));
+        .children(pending(forge, &forge.settings_scope(), cx, theme, ladder));
     let reply = match staged(
         forge,
         &forge.repo_query(),

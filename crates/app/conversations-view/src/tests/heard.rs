@@ -183,6 +183,28 @@ fn a_message_that_does_not_go_is_told_with_why() {
 }
 
 #[test]
+fn a_refused_copy_says_why_over_the_messages_until_it_is_put_away() {
+    for is_a_phone in [false, true] {
+        let (mut cx, _view, _talk) = opened_at(&general());
+        cx.simulate_focus(LIST);
+        cx.simulate_key_down(LIST, "shift-up");
+        cx.run_until_parked();
+        let why = "the clipboard is locked";
+        cx.host().refuse::<ClipboardWrite>("host_fault", why);
+        cx.simulate_click("chat-selection-copy");
+        cx.run_until_parked();
+        if is_a_phone {
+            super::attachments::on_a_phone(&mut cx);
+        }
+        assert!(cx.lies_over_content("chat-room-notice"));
+        cx.simulate_click("chat-room-notice-dismiss");
+        cx.run_until_parked();
+        let stands = cx.find("chat-room-notice").is_some();
+        assert!(!stands, "{:?}", cx.texts());
+    }
+}
+
+#[test]
 fn shift_with_the_arrows_takes_messages_and_copy_copies_them() {
     let (mut cx, view, _talk) = opened_at(&general());
     cx.simulate_focus(LIST);

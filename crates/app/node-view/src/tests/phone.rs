@@ -96,6 +96,7 @@ fn a_landed_vote_says_so_on_the_page_it_was_pressed_on_only() {
     click(&mut cx, "nodes-row-1");
     click(&mut cx, "nodes-demote");
     assert!(cx.has_text("Enacted"));
+    assert!(cx.lies_over_content("nodes-outcome"));
     cx.simulate_back();
     cx.run_until_parked();
     assert!(cx.find("nodes-outcome").is_none(), "gone with its page");

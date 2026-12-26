@@ -1,6 +1,6 @@
 //! What the phone's chat screens share (Expo `src/chat/parts.tsx`, and the
 //! kit pieces the SDK does not draw yet: `Notice`, `Quiet`, a small
-//! `Button` with an icon): the room's notice
+//! `Button` with an icon): the room's notice, which lies over the messages,
 //! and the write-gate strip. Reads the open room's notice and gate; writes
 //! only what their actions do (dismiss the notice, unarchive).
 use view::Rems;
@@ -153,8 +153,6 @@ pub(super) fn small_button(
         )
 }
 
-/// What stands over the messages: names that were not read, what was refused, and for a moment what
-/// was copied.
 pub(super) fn above(
     chat: &Conversation,
     cx: &mut Context<Conversation>,
@@ -204,19 +202,17 @@ fn room_notice(
         cx.notify();
     });
     let dismiss = notice_action("chat-room-notice-dismiss", words::DISMISS, ladder, dismiss);
-    let words = chat.notice.clone();
-    Some(
-        notice(
-            "chat-room-notice",
-            NoticeKind::Danger,
-            None,
-            words,
-            Some(dismiss),
-            theme,
-            ladder,
-        )
-        .into_any_element(),
-    )
+    let line = notice(
+        "chat-room-notice",
+        NoticeKind::Danger,
+        None,
+        chat.notice.clone(),
+        Some(dismiss),
+        theme,
+        ladder,
+    );
+    let over = design::stays_over_content("chat-room-notice-over", line, theme);
+    Some(over.into_any_element())
 }
 
 fn copied(chat: &Conversation, cx: &App, theme: &Theme, ladder: &Ladder) -> Option<AnyElement> {

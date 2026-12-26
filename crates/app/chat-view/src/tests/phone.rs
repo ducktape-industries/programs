@@ -830,19 +830,18 @@ fn scrolls(cx: &TestAppContext, key: &str) -> bool {
 }
 
 #[test]
-fn what_stands_over_a_room_leaves_the_messages_their_place_in_a_narrow_pane() {
+fn what_was_refused_lies_over_the_messages_and_leaves_most_of_a_narrow_pane_in_sight() {
     let (mut cx, view) = in_general();
     cx.update(&view, |chat, _, cx| {
         chat.notice = "Nothing was sent".to_owned();
         cx.notify();
     });
     cx.run_until_parked();
-    assert!(cx.find("chat-room-notice").is_some());
-    assert!(cx.find("chat-room-over").is_none(), "a phone has the room");
+    assert!(cx.lies_over_content("chat-room-notice"));
     cx.simulate_resize(125., 271.);
     cx.run_until_parked();
-    assert!(scrolls(&cx, "chat-room-over"));
-    assert!(cx.find("chat-room-notice").is_some());
+    assert!(cx.lies_over_content("chat-room-notice"));
+    assert!(scrolls(&cx, "chat-room-notice-over"));
 }
 
 #[test]

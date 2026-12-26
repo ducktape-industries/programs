@@ -23,36 +23,36 @@ pub(super) fn places(view: &Files, cx: Cx, k: &Kit) -> AnyElement {
         )
     });
     let (page, room) = bare("files-places", words::TITLE, view, cx, k).shrinks("files-page");
-    page.child(
-        scroller("files-page")
-            .children(room)
-            .child(design::section_head(
-                "files/places-head",
-                words::PLACES,
-                &k.ladder,
-                &k.theme,
-            ))
-            .child(home(view, cx, k))
-            .children(places)
-            .child(design::section_head(
-                "files/history-head",
-                words::HISTORY,
-                &k.ladder,
-                &k.theme,
-            ))
-            .child(opening_row(
-                "files/place/history",
-                HISTORY_GLYPH,
-                words::HISTORY,
-                history,
-                k,
-                cx.listener(|view: &mut Files, _: &ClickEvent, _, cx| {
-                    view.open(Route::History, cx)
-                }),
-            )),
-    )
-    .children(note(view, cx, k))
-    .into_any_element()
+    page.children(note(view, cx, k))
+        .child(
+            scroller("files-page")
+                .children(room)
+                .child(design::section_head(
+                    "files/places-head",
+                    words::PLACES,
+                    &k.ladder,
+                    &k.theme,
+                ))
+                .child(home(view, cx, k))
+                .children(places)
+                .child(design::section_head(
+                    "files/history-head",
+                    words::HISTORY,
+                    &k.ladder,
+                    &k.theme,
+                ))
+                .child(opening_row(
+                    "files/place/history",
+                    HISTORY_GLYPH,
+                    words::HISTORY,
+                    history,
+                    k,
+                    cx.listener(|view: &mut Files, _: &ClickEvent, _, cx| {
+                        view.open(Route::History, cx)
+                    }),
+                )),
+        )
+        .into_any_element()
 }
 
 fn home(view: &Files, cx: Cx, k: &Kit) -> Stateful<Div> {

@@ -72,7 +72,7 @@ pub(super) fn render(
                 ))
         }
     };
-    let mut under = parts::notices(forge, ladder, theme);
+    let mut under = parts::notices(forge, cx, ladder, theme);
     let scope = Scope::Change(key.clone());
     under.extend(parts::pending(forge, &scope, cx, ladder, theme));
     under.push(body(forge, (&key, path.as_deref()), cx, ladder, theme));

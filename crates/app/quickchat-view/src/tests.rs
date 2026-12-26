@@ -443,6 +443,9 @@ fn a_question_refused_while_another_quickchat_is_open_says_so_there() {
     let said = words::not_asked("why is it slow?", "tech takes no questions");
     assert!(cx.has_text(&said), "{:?}", cx.texts());
     assert!(cx.has_text("Slow release build"), "{:?}", cx.texts());
+    cx.simulate_click("quickchat-refused-dismiss");
+    cx.run_until_parked();
+    assert!(!cx.has_text(&said), "{:?}", cx.texts());
 }
 
 #[test]
@@ -912,11 +915,16 @@ fn a_refused_rename_says_why_where_it_was_typed() {
     cx.simulate_input("quickchat-name", "Something else");
     cx.simulate_submit("quickchat-name");
     cx.run_until_parked();
-    let texts = cx.texts();
-    let says_why = texts
-        .iter()
-        .any(|text| text.ends_with("only they rename it now"));
-    assert!(says_why, "{texts:?}");
+    let says_why = |cx: &TestAppContext| {
+        let texts = cx.texts();
+        (texts.iter()).any(|text| text.ends_with("only they rename it now"))
+    };
+    assert!(says_why(&cx), "{:?}", cx.texts());
+    assert!(cx.lies_over_content("quickchat-refused"));
+    cx.simulate_click("quickchat-refused-dismiss");
+    cx.run_until_parked();
+    assert!(!says_why(&cx), "{:?}", cx.texts());
+    assert!(cx.find("quickchat-name").is_some(), "it is typed on");
 }
 
 fn two_named() -> Held {

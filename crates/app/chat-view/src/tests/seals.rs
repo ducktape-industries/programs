@@ -135,6 +135,7 @@ fn chat_settings_that_started_again_say_so_until_put_away_on_a_desktop_and_a_pho
         cx.run_until_parked();
         let said = words::SETTINGS_STARTED_AGAIN;
         assert!(cx.has_text(said), "{:?}", cx.texts());
+        assert!(cx.lies_over_content("chat-settings-started-again"));
         cx.simulate_click("chat-settings-started-again-dismiss");
         cx.run_until_parked();
         assert!(!cx.has_text(said), "{:?}", cx.texts());

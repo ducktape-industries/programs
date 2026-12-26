@@ -239,6 +239,9 @@ fn a_pick_or_a_taking_off_that_is_refused_leaves_the_list_and_says_why() {
     assert!(said(&cx, "Kevin was not taken off: "), "{:?}", cx.texts());
     assert!(cx.find("reader-66").is_some());
     assert!(cx.find("reader-off").is_some(), "the question stands");
+    assert!(cx.lies_over_content("secrets-refused"));
+    press(&mut cx, "secrets-refused-dismiss");
+    assert!(!said(&cx, "Kevin was not taken off: "), "{:?}", cx.texts());
 }
 
 #[test]

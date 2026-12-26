@@ -422,7 +422,7 @@ fn a_write_refused_once_its_form_is_closed_says_so_on_the_page_and_on_no_other_f
     });
     cx.host().answer_held::<Submit<model::Model>>();
     cx.run_until_parked();
-    assert!(cx.find("accounts-problem").is_some(), "{:?}", cx.texts());
+    assert!(cx.lies_over_content("accounts-problem"));
     assert!(cx.find("account-adding").is_some());
     assert!(cx.find("account-problem").is_none(), "{:?}", cx.texts());
 }
@@ -742,6 +742,10 @@ fn a_refusal_still_to_come_is_said_whatever_is_pressed_meanwhile() {
         gone.texts()
     );
     assert!(is_refused(&gone), "{:?}", gone.texts());
+    assert!(gone.lies_over_content("accounts-problem"));
+    tap(&mut gone, "accounts-problem-dismiss");
+    assert!(gone.find("accounts-problem").is_none());
+    assert!(!is_refused(&gone), "{:?}", gone.texts());
 }
 
 #[test]

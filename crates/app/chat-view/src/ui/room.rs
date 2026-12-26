@@ -50,12 +50,12 @@ pub fn render(
         pane.child(place_header(chat, room, theme, ladder))
     })
     .children(names_unread(chat, cx, theme, ladder))
-    .children(notice(chat, cx, theme, ladder))
-    .children(settings_started_again(chat, cx, theme, ladder))
     .children(super::widget::pinned(chat, cx, theme, ladder))
     .children(
         super::filters::chips(chat, cx, theme, ladder).filter(|_| chat.search.query.is_empty()),
     )
+    .children(settings_started_again(chat, cx, theme, ladder))
+    .children(notice(chat, cx, theme, ladder))
     .children(body)
     .children(strip(chat, cx, theme, ladder))
 }
@@ -195,26 +195,24 @@ fn notice(
         chat.notice.clear();
         cx.notify();
     });
-    Some(
-        div()
-            .id("chat-room-notice")
-            .mx(design::space::MD)
-            .my(design::space::SM)
-            .p(design::space::SM)
-            .bg(theme.danger_soft)
-            .text_color(theme.danger)
-            .flex()
-            .items_center()
-            .gap(design::space::SM)
-            .child(div().flex_1().min_w_0().child(said))
-            .child(button(
-                "chat-room-notice-dismiss",
-                words::DISMISS,
-                ladder,
-                theme,
-                dismiss,
-            )),
-    )
+    let line = div()
+        .mx(design::space::MD)
+        .my(design::space::SM)
+        .p(design::space::SM)
+        .bg(theme.danger_soft)
+        .text_color(theme.danger)
+        .flex()
+        .items_center()
+        .gap(design::space::SM)
+        .child(div().flex_1().min_w_0().child(said))
+        .child(button(
+            "chat-room-notice-dismiss",
+            words::DISMISS,
+            ladder,
+            theme,
+            dismiss,
+        ));
+    Some(design::stays_over_content("chat-room-notice", line, theme))
 }
 
 fn settings_started_again(
@@ -222,34 +220,14 @@ fn settings_started_again(
     cx: &mut Context<Chat>,
     theme: &Theme,
     ladder: &Ladder,
-) -> Option<AnyElement> {
+) -> Option<Div> {
     if !chat.shared.started_again() {
         return None;
     }
     let dismiss = cx.listener(|chat, _: &ClickEvent, _window, cx| {
         Shared::heard_started_again(chat, cx);
     });
-    let dismiss = design::icon_button(
-        "chat-settings-started-again-dismiss",
-        design::icon("x", ladder.icon),
-        words::DISMISS,
-        ladder,
-        theme,
-        dismiss,
-    );
-    let said = words::SETTINGS_STARTED_AGAIN;
-    Some(quiet("chat-settings-started-again", said, dismiss, theme))
-}
-
-fn quiet(
-    id: &'static str,
-    said: impl Into<SharedString>,
-    dismiss: impl IntoElement,
-    theme: &Theme,
-) -> AnyElement {
-    div()
-        .id(id)
-        .motion(view::design::arrives())
+    let line = div()
         .mx(design::space::MD)
         .my(design::space::SM)
         .px(design::space::SM)
@@ -258,13 +236,10 @@ fn quiet(
         .border_color(theme.border)
         .bg(theme.surface)
         .text_size(design::text::SECONDARY)
-        .text_color(theme.muted)
-        .flex()
-        .items_center()
-        .gap(design::space::SM)
-        .child(div().flex_1().min_w_0().child(said.into()))
-        .child(dismiss)
-        .into_any_element()
+        .text_color(theme.muted);
+    let said = words::SETTINGS_STARTED_AGAIN;
+    let id = "chat-settings-started-again";
+    Some(design::stays_line(id, said, line, ladder, theme, dismiss))
 }
 
 fn header(

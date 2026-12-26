@@ -245,6 +245,14 @@ impl Secrets {
         self.visits.settle(self.route.depth(), place, cx);
     }
 
+    fn dismiss_refused(&mut self, cx: &mut Context<Self>) {
+        self.refused = None;
+        if let Open::Secret(open) = &self.open {
+            open.update(cx, |open, _| open.unopened = None);
+        }
+        cx.notify();
+    }
+
     fn step_back(&mut self, cx: &mut Context<Self>) {
         match self.visits.pops(self.route.depth()) {
             true => self.go(Route::List, cx),

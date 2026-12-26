@@ -11,6 +11,7 @@ use crate::{BlockRow, Explorer, LEAST_LIST};
 pub(crate) const COPY_LINK: &str = "explorer-copy-link";
 pub(crate) const COPY_CODE: &str = "explorer-copy-code";
 pub(crate) const COPY_SENT: &str = "explorer-send-link";
+pub(crate) const DONE: &str = "explorer-done";
 
 pub(crate) fn address(chain: &str, route: &Route) -> Option<String> {
     let path = route.path();
@@ -43,6 +44,11 @@ impl Explorer {
         self.visits.replaces();
         self.pages.replace(Route::Block(height));
         self.arrive(cx);
+    }
+
+    pub(crate) fn did(&mut self, said: String, cx: &App) {
+        self.here.answers.give(DONE, cx);
+        self.here.note = Some(Note::Sent(said));
     }
 
     pub(crate) fn dismiss_note(&mut self, cx: &mut Context<Self>) {

@@ -13,7 +13,7 @@ pub(super) fn note(
     cx: &mut Context<Agents>,
     theme: &Theme,
     ladder: &Ladder,
-) -> Option<AnyElement> {
+) -> Option<Div> {
     let strip = |id: &'static str, background: Hsla| {
         div()
             .id(id)
@@ -26,32 +26,33 @@ pub(super) fn note(
     };
     if let Some(notice) = &view.notice {
         let strip = strip("agents-notice", theme.warning_soft);
-        let strip = noticed(strip, notice.clone(), cx, theme, ladder);
-        return Some(strip.into_any_element());
+        return Some(noticed(strip, notice.clone(), cx, theme, ladder));
     }
     let doing = &view.acting.as_ref()?.doing;
-    Some(
-        strip("agents-doing", theme.surface)
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(view::design::space::XS)
-                    .child(doing.clone())
-                    .child(view::design::spinner(
-                        "agents-doing-spinner",
-                        doing.clone(),
-                        theme,
-                    )),
-            )
-            .child(
-                div()
-                    .text_type(ladder.caption)
-                    .text_color(theme.muted)
-                    .child("sent · waiting for the block"),
-            )
-            .into_any_element(),
-    )
+    let strip = strip("agents-doing", theme.surface)
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .gap(view::design::space::XS)
+                .child(doing.clone())
+                .child(view::design::spinner(
+                    "agents-doing-spinner",
+                    doing.clone(),
+                    theme,
+                )),
+        )
+        .child(
+            div()
+                .text_type(ladder.caption)
+                .text_color(theme.muted)
+                .child("sent · waiting for the block"),
+        );
+    Some(design::passes_over_content(
+        "agents-doing-over",
+        strip,
+        theme,
+    ))
 }
 
 pub(super) fn scroller(id: &'static str) -> Stateful<Div> {

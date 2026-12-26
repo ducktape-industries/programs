@@ -187,6 +187,7 @@ fn a_huddle_in_a_new_direct_room_opens_the_room_first() {
         "no window over a room that is not there"
     );
     view.read(|chat| assert!(chat.notice.contains("ada takes no messages from you")));
+    assert!(cx.lies_over_content("chat-room-notice"));
 
     cx.host()
         .handle::<Submit<::chat::Chat>>(|_| Ok(view::testing::applied(Vec::new())));

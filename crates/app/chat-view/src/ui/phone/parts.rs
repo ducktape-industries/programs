@@ -157,7 +157,7 @@ pub(super) fn room_notice(
     cx: &mut Context<Chat>,
     theme: &Theme,
     ladder: &Ladder,
-) -> Option<AnyElement> {
+) -> Option<Div> {
     if chat.notice.is_empty() {
         return None;
     }
@@ -166,19 +166,20 @@ pub(super) fn room_notice(
         cx.notify();
     });
     let dismiss = notice_action("chat-room-notice-dismiss", words::DISMISS, ladder, dismiss);
-    let words = chat.notice.clone();
-    Some(
-        notice(
-            "chat-room-notice",
-            NoticeKind::Danger,
-            None,
-            words,
-            Some(dismiss),
-            theme,
-            ladder,
-        )
-        .into_any_element(),
-    )
+    let line = notice(
+        "chat-room-notice",
+        NoticeKind::Danger,
+        None,
+        chat.notice.clone(),
+        Some(dismiss),
+        theme,
+        ladder,
+    );
+    Some(design::stays_over_content(
+        "chat-room-notice-over",
+        line,
+        theme,
+    ))
 }
 
 pub(super) fn settings_started_again(
@@ -186,7 +187,7 @@ pub(super) fn settings_started_again(
     cx: &mut Context<Chat>,
     theme: &Theme,
     ladder: &Ladder,
-) -> Option<AnyElement> {
+) -> Option<Div> {
     if !chat.shared.started_again() {
         return None;
     }
@@ -199,31 +200,18 @@ pub(super) fn settings_started_again(
         ladder,
         dismiss,
     );
-    Some(dismissed(
+    let line = notice(
         "chat-settings-started-again",
-        words::SETTINGS_STARTED_AGAIN,
-        dismiss,
-        theme,
-        ladder,
-    ))
-}
-
-fn dismissed(
-    id: &'static str,
-    said: impl Into<SharedString>,
-    dismiss: AnyElement,
-    theme: &Theme,
-    ladder: &Ladder,
-) -> AnyElement {
-    notice(
-        id,
         NoticeKind::Quiet,
         None,
-        said,
+        words::SETTINGS_STARTED_AGAIN,
         Some(dismiss),
         theme,
         ladder,
-    )
-    .motion(view::design::arrives())
-    .into_any_element()
+    );
+    Some(design::stays_over_content(
+        "chat-settings-started-again-over",
+        line,
+        theme,
+    ))
 }

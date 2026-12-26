@@ -3,7 +3,7 @@
 //! `here.rs`, `contents.rs`, `history.rs`, `discussion.rs`, `phone.rs`, `tree.rs`).
 use view::design::{self, SidePane, space};
 use view::prelude::*;
-use view::{Anchor, Div, Edges, Point, Stateful, relative};
+use view::{Anchor, Div, Edges, Point, Stateful};
 
 use crate::unsent::Saving;
 use crate::{Cx, Kit, Pages, Side, more, words};
@@ -25,7 +25,6 @@ mod tables;
 pub(crate) mod tree;
 
 const SIDE_W: f32 = 340.;
-const NOTE_SHARE: f32 = 0.4;
 
 fn title_key(page: pages_contract::PageId) -> String {
     format!("pages-{page}-title")
@@ -123,8 +122,8 @@ pub(crate) fn render(view: &Pages, ladder: design::Ladder, cx: Cx) -> AnyElement
         .flex_col()
         .child(header(view, cx, k))
         .children(removing(view, cx, k))
-        .children(note(view, cx, k))
         .children(find::bar(view, cx, k))
+        .children(note(view, cx, k))
         .child(match side(view, cx, k) {
             Some((divider, aside)) => split(view, page, divider, aside, cx),
             None => div()
@@ -492,36 +491,20 @@ fn my_place(shown: bool) -> (&'static str, &'static str) {
     }
 }
 
-fn note(view: &Pages, cx: Cx, k: &Kit) -> Option<AnyElement> {
+fn note(view: &Pages, cx: Cx, k: &Kit) -> Option<Div> {
     let note = view.note.clone()?;
-    let close = cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| {
+    let dismiss = cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| {
         view.note = None;
         cx.notify();
     });
-    Some(
-        div()
-            .id("pages-note")
-            .flex_none()
-            .max_h(relative(NOTE_SHARE))
-            .overflow_y_scroll()
-            .px(space::BLOCK)
-            .py(space::SM)
-            .flex()
-            .items_center()
-            .gap(space::MD)
-            .bg(k.theme.danger_soft)
-            .text_color(k.theme.danger)
-            .child(div().flex_1().min_w_0().child(note))
-            .child(design::icon_button(
-                "pages-note-close",
-                design::icon("x", k.ladder.icon_row),
-                words::CLOSE,
-                &k.ladder,
-                &k.theme,
-                close,
-            ))
-            .into_any_element(),
-    )
+    let line = div()
+        .px(space::BLOCK)
+        .py(space::SM)
+        .bg(k.theme.danger_soft)
+        .text_color(k.theme.danger);
+    let (ladder, theme) = (&k.ladder, &k.theme);
+    let id = "pages-note";
+    Some(design::stays_line(id, note, line, ladder, theme, dismiss))
 }
 
 fn close_button(

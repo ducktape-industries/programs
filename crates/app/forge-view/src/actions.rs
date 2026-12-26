@@ -123,6 +123,11 @@ impl Forge {
         cx.notify();
     }
 
+    pub(crate) fn dismiss_notice(&mut self, cx: &mut Context<Self>) {
+        self.notice.clear();
+        cx.notify();
+    }
+
     pub(crate) fn create_repo(&mut self, cx: &mut Context<Self>) {
         let sending = (self.repo_form()).is_some_and(|form| self.sending(form.sent));
         let by = self.my_account();

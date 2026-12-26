@@ -14,10 +14,7 @@ pub(super) fn page(
     cx: Cx,
     k: &Kit,
 ) -> design::Page {
-    match note(view, cx, k) {
-        Some(note) => bare(id, title, view, cx, k).child(note),
-        None => bare(id, title, view, cx, k),
-    }
+    bare(id, title, view, cx, k).children(note(view, cx, k))
 }
 
 pub(super) fn bare(
@@ -34,16 +31,13 @@ pub(super) fn bare(
     }
 }
 
-pub(super) fn note(view: &Files, cx: &App, k: &Kit) -> Option<AnyElement> {
-    let line = |said: String| {
-        div()
-            .px(space::BLOCK)
-            .py(space::MD)
-            .bg(k.theme.surface)
-            .text_type(k.ladder.secondary)
-            .text_color(k.theme.muted)
-            .child(said)
-    };
+pub(super) fn note(view: &Files, cx: Cx, k: &Kit) -> Option<Div> {
+    let line = div()
+        .px(space::BLOCK)
+        .py(space::MD)
+        .bg(k.theme.surface)
+        .text_type(k.ladder.secondary)
+        .text_color(k.theme.muted);
     super::super::noted(view, cx, k, line)
 }
 

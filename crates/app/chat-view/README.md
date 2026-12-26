@@ -184,8 +184,9 @@ Chat's NOTIFIER (`notifier.rs`) is exported from the same module.
   something in it takes that key first: a menu, a find bar, picked messages. A draft stays.
 - Both designs draw at the pane's own ladder (`window.ladder()`). Where it is `narrow` a name takes the
   lines it needs, a row's parts go under each other, and on a phone what stands over the messages and
-  under them scrolls in its own share of the page (`ui/phone/parts.rs`, `band`), so a notice, Join or
-  Unarchive never pushes the conversation off it, nor is pushed off itself.
+  under them scrolls in its own share of the page (`ui/phone/parts.rs`, `band`), so names that were not
+  read, Join or Unarchive never push the conversation off it, nor are pushed off themselves. What was
+  refused lies over the messages on both designs and takes no room (`design::stays_over_content`).
 
 ## The conversation in chat's frame
 `Chat::frame` (`frame.rs`) embeds conversations-view at

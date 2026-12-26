@@ -787,6 +787,7 @@ fn a_paste_that_brings_no_words_says_why() {
     ada.cx.run_until_parked();
     assert_eq!(said(ada).as_deref(), Some(words::NO_TEXT_TO_PASTE));
     assert!(ada.cx.has_text(words::NO_TEXT_TO_PASTE));
+    assert!(ada.cx.lies_over_content("pages-note"));
     holds(ada, "two");
     ada.presses_at(5, 4, "ctrl-v");
     ada.cx.run_until_parked();
@@ -799,6 +800,9 @@ fn a_paste_that_brings_no_words_says_why() {
     ada.presses_at(5, 7, "ctrl-v");
     ada.cx.run_until_parked();
     assert!(said(ada).is_some_and(|said| said.contains("did not let this page")));
+    ada.cx.simulate_click("pages-note-dismiss");
+    ada.cx.run_until_parked();
+    assert_eq!(said(ada), None);
 }
 
 #[test]

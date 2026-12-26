@@ -60,6 +60,12 @@ pub(crate) enum Naming {
 }
 
 impl Rename {
+    fn type_again(&mut self) {
+        if let Naming::Refused(_) = self.stands {
+            self.stands = Naming::Typed;
+        }
+    }
+
     pub(crate) fn is_sent(&self) -> bool {
         matches!(self.stands, Naming::Sent(_))
     }
@@ -403,6 +409,14 @@ impl Quickchats {
         self.rename = Some(rename);
         self.told = None;
         window.focus(render::NAME);
+        cx.notify();
+    }
+
+    fn dismiss_refused(&mut self, cx: &mut Context<Self>) {
+        self.told = None;
+        if let Some(rename) = &mut self.rename {
+            rename.type_again();
+        }
         cx.notify();
     }
 

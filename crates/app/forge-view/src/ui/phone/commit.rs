@@ -38,7 +38,7 @@ pub(super) fn render(
         .filter(|summary| !summary.is_empty())
         .unwrap_or_else(|| short_hex(&oid));
     let caption = format!("{} · {}", forge.repo_name(), ref_label(&forge.head_name()));
-    let mut under = parts::notices(forge, ladder, theme);
+    let mut under = parts::notices(forge, cx, ladder, theme);
     under.push(body(forge, &oid, cx, ladder, theme));
     design::page("forge-page-commit", title, nav, ladder, theme)
         .caption(caption)

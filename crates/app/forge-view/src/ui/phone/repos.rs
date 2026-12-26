@@ -46,11 +46,11 @@ pub(super) fn render(
         .flex_col()
         .children(room)
         .child(filter(forge, ladder, theme))
-        .children(parts::pending(forge, &Scope::Repos, cx, ladder, theme))
         .children(judgment(forge, cx, ladder, theme))
         .children(repositories(forge, cx, ladder, theme));
-    page.child(body)
-        .children(parts::notices(forge, ladder, theme))
+    page.children(parts::notices(forge, cx, ladder, theme))
+        .children(parts::pending(forge, &Scope::Repos, cx, ladder, theme))
+        .child(body)
         .into_any_element()
 }
 
@@ -287,7 +287,13 @@ pub(super) fn new_repository(
         .child(name_field(form, sending, cx, ladder, theme))
         .child(format_choice(form, cx, ladder, theme))
         .child(new_repository_actions(sending, cx, ladder, theme))
-        .children(parts::pending(forge, &Scope::Repos, cx, ladder, theme));
+        .children(parts::pending_lines(
+            forge,
+            &Scope::Repos,
+            cx,
+            ladder,
+            theme,
+        ));
     let form = div()
         .id(id("forge-new-repo-form"))
         .size_full()

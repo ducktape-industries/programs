@@ -392,7 +392,7 @@ pub(crate) fn overview(
     if let Some(form) = forge.repo_form() {
         column = column.child(dialog(form, forge.sending(form.sent), cx, theme, ladder));
     }
-    column = column.child(pending(forge, &Scope::Repos, cx, theme, ladder));
+    column = column.children(pending(forge, &Scope::Repos, cx, theme, ladder));
     let cards = match body {
         Ok(cards) => cards,
         Err(state) => return column.child(state).into_any_element(),

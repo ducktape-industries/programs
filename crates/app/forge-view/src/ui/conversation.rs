@@ -72,7 +72,7 @@ pub(crate) fn render(
     // a reply on its way, or one that did not land, over the box
     let reply = forge.reply_scope();
     if let Some(scope) = reply.filter(|scope| !forge.pending_in(scope).is_empty()) {
-        column = column.child(crate::ui::pending(forge, &scope, cx, theme, ladder));
+        column = column.child(crate::ui::pending_lines(forge, &scope, cx, theme, ladder));
     }
     column
         .child(composer(forge, cx, theme, ladder))

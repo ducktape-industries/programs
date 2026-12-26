@@ -436,7 +436,7 @@ fn one_press_runs_it_tries_the_place_and_votes_it_onto_the_list() {
     };
     assert_eq!(voted(&cx), [listed, BlobsOp::Copies { copies: 1 }]);
     assert!(cx.find("nodes-storages").is_some(), "back on the network");
-    assert!(cx.find("nodes-outcome").is_some());
+    assert!(cx.lies_over_content("nodes-outcome"));
 }
 
 #[test]

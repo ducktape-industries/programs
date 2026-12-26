@@ -15,7 +15,7 @@ use view::{Div, Stateful};
 use crate::state::Here;
 use crate::suggest::{Kind, Suggestion};
 use crate::words;
-use crate::{Cx, Explorer, Note, Route};
+use crate::{Cx, Explorer, Route};
 
 use super::parts::{chevron, list_row, module_face, note, opens};
 use super::{Look, pages};
@@ -29,8 +29,7 @@ const PAGES: [(&str, &str, Route); 5] = [
 ];
 
 pub(super) fn root(view: &Explorer, cx: Cx, k: &Look) -> AnyElement {
-    let outcome = view.here.note.as_ref().is_some_and(Note::of_a_write);
-    let note = note(view, cx, k).filter(|_| !(outcome && view.pages.first() == &Route::Programs));
+    let note = note(view, cx, k);
     if !view.here.searching {
         return titled(view, cx, k)
             .child(strip(view, cx, k))

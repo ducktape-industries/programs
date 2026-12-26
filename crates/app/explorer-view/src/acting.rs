@@ -508,7 +508,7 @@ impl Explorer {
                 if open.is_some() {
                     self.form = None;
                 }
-                self.here.note = Some(Note::Sent(message));
+                self.did(message, cx);
             }
             (Err(problem), Some(form)) => {
                 form.update(cx, |form, cx| form.says(Some(Problem::whole(problem)), cx));

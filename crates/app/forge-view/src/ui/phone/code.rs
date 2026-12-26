@@ -148,7 +148,7 @@ fn file_page(
             cx,
             (ladder, theme),
         ))
-        .children(parts::notices(forge, ladder, theme))
+        .children(parts::notices(forge, cx, ladder, theme))
 }
 
 pub(super) fn folder(
@@ -176,7 +176,7 @@ pub(super) fn folder(
         true => bar,
         false => bar.py(px(0.)).h(ladder.control),
     };
-    let mut under = parts::notices(forge, ladder, theme);
+    let mut under = parts::notices(forge, cx, ladder, theme);
     under.push(tabs::folder_body(forge, path, bar, cx, ladder, theme));
     design::page("forge-page-folder", format!("{name}/"), nav, ladder, theme)
         .caption(caption)

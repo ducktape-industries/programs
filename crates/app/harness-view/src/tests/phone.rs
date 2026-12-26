@@ -245,6 +245,7 @@ fn an_act_from_the_sheet_is_seen_on_its_way() {
     let is_seen = |cx: &TestAppContext| {
         assert!(cx.find("agent-sheet").is_none(), "{:?}", cx.texts());
         assert!(cx.has_text("Suspending Scout"), "{:?}", cx.texts());
+        assert!(cx.lies_over_content("agents-doing"));
     };
     is_seen(&cx);
     tap(&mut cx, &["agent-actions", "agent-sheet-new"]);

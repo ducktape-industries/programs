@@ -71,13 +71,13 @@ pub(crate) fn confirm(
     )
 }
 
-pub(crate) fn sending(view: &Nodes, theme: &Theme) -> Option<Stateful<Div>> {
+pub(crate) fn sending(view: &Nodes, theme: &Theme) -> Option<Div> {
     view.voting.sends().then(|| {
-        design::waiting("nodes-voting", words::VOTING, theme)
-            .flex_none()
+        let line = design::waiting("nodes-voting", words::VOTING, theme)
             .px(design::space::BLOCK)
             .min_h(design::size::CONTROL)
-            .bg(theme.surface)
+            .bg(theme.surface);
+        design::passes_over_content("nodes-voting-over", line, theme)
     })
 }
 
@@ -86,7 +86,7 @@ pub(crate) fn outcome(
     cx: &mut Context<Nodes>,
     theme: &Theme,
     ladder: &Ladder,
-) -> Option<Stateful<Div>> {
+) -> Option<Div> {
     let outcome = view.voting.outcome.as_ref()?;
     let line = div().id("nodes-outcome-words").flex_1().min_w_0();
     let (line, color, background) = match outcome {
@@ -102,26 +102,25 @@ pub(crate) fn outcome(
         ),
     };
     let dismiss = cx.listener(|view: &mut Nodes, _: &ClickEvent, _, cx| view.dismiss_outcome(cx));
-    Some(
-        div()
-            .id("nodes-outcome")
-            .flex()
-            .flex_none()
-            .items_center()
-            .gap(design::space::SM)
-            .px(design::space::BLOCK)
-            .min_h(design::size::CONTROL)
-            .bg(background)
-            .text_color(color)
-            .text_size(design::text::SECONDARY)
-            .child(line)
-            .child(design::icon_button(
-                "nodes-outcome-dismiss",
-                design::icon("x", ladder.icon),
-                words::DISMISS,
-                ladder,
-                theme,
-                dismiss,
-            )),
-    )
+    let outcome = div()
+        .id("nodes-outcome")
+        .flex()
+        .items_center()
+        .gap(design::space::SM)
+        .px(design::space::BLOCK)
+        .min_h(design::size::CONTROL)
+        .bg(background)
+        .text_color(color)
+        .text_size(design::text::SECONDARY)
+        .child(line)
+        .child(design::icon_button(
+            "nodes-outcome-dismiss",
+            design::icon("x", ladder.icon),
+            words::DISMISS,
+            ladder,
+            theme,
+            dismiss,
+        ));
+    let over = design::stays_over_content("nodes-outcome-over", outcome, theme);
+    Some(over)
 }

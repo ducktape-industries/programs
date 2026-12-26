@@ -983,11 +983,13 @@ pub(crate) fn render(view: &Models, window: &mut Window, cx: &mut Context<Models
     let problem = view.problem.as_ref();
     let problem = problem.or_else(|| view.refused_on_a_row_gone()).cloned();
     let problem = problem.map(|problem| {
-        div()
-            .id("accounts-problem")
-            .text_color(theme.danger)
-            .when(ladder.touch, |line| line.px(space::BLOCK))
-            .child(problem)
+        let line = div()
+            .px(space::BLOCK)
+            .py(space::SM)
+            .text_color(theme.danger);
+        let dismiss =
+            cx.listener(|view: &mut Models, _: &ClickEvent, _, cx| view.dismiss_problem(cx));
+        design::stays_line("accounts-problem", problem, line, ladder, &theme, dismiss)
     });
     let about = caption(ABOUT, &theme, ladder);
     let list = list(view, cx, &theme, ladder);
@@ -1010,9 +1012,9 @@ pub(crate) fn render(view: &Models, window: &mut Window, cx: &mut Context<Models
                 .flex_col()
                 .pb(space::BLOCK)
                 .child(intro)
-                .children(problem)
                 .child(list);
             design::page("models-page", "Models", Nav::Child, ladder, &theme)
+                .children(problem)
                 .child(scroller)
                 .into_any_element()
         }
@@ -1033,7 +1035,7 @@ pub(crate) fn render(view: &Models, window: &mut Window, cx: &mut Context<Models
                 .gap(space::LG)
                 .child(words)
                 .children(add);
-            div()
+            let scroller = div()
                 .id("models-scroll")
                 .size_full()
                 .overflow_y_scroll()
@@ -1042,9 +1044,9 @@ pub(crate) fn render(view: &Models, window: &mut Window, cx: &mut Context<Models
                 .gap(space::SM)
                 .p(space::BLOCK)
                 .child(head)
-                .children(problem)
-                .child(list)
-                .into_any_element()
+                .child(list);
+            let page = div().size_full().flex().flex_col();
+            page.children(problem).child(scroller).into_any_element()
         }
     };
     let sheet = sheet(view, cx, &theme, ladder);

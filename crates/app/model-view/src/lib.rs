@@ -191,6 +191,18 @@ impl Models {
         gone.find_map(|row| row.refused.as_ref())
     }
 
+    pub(crate) fn dismiss_problem(&mut self, cx: &mut Context<Self>) {
+        self.problem = None;
+        let held = self.served.accounts();
+        for row in &mut self.on_rows {
+            let stands = held.iter().any(|held| registered(held) == row.account);
+            if !stands {
+                row.refused = None;
+            }
+        }
+        cx.notify();
+    }
+
     pub(crate) fn registration_of(
         &self,
         account: &model_contract::Account,

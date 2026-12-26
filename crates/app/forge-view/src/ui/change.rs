@@ -61,7 +61,7 @@ pub(crate) fn render(
             forge, change, cx, ladder, theme,
         ))
         .child(tabs(forge, cx, theme, ladder))
-        .child(pending(forge, &scope, cx, theme, ladder));
+        .children(pending(forge, &scope, cx, theme, ladder));
     if let Some(form) = forge.change_form() {
         column = column.child(crate::ui::changes::form(form, forge, cx, theme, ladder));
     }

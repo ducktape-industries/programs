@@ -924,6 +924,7 @@ fn a_refused_setting_leaves_the_switches_on_and_the_next_flip_sends_what_shows()
             .count()
     };
     assert_eq!(rows(&cx), 2);
+    assert!(cx.lies_over_content("forge-pending-1"));
     press(&mut cx, "forge-pending-1-dismiss");
     assert_eq!(rows(&cx), 1, "Dismiss takes its row away");
 }

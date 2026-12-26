@@ -148,6 +148,11 @@ impl Inbox {
         self.save(room, seq, true, cx);
     }
 
+    pub(crate) fn dismiss_refused(&mut self, cx: &mut Context<Self>) {
+        self.saved_refused = None;
+        cx.notify();
+    }
+
     fn save(&mut self, room: &str, seq: u64, saved: bool, cx: &mut Context<Self>) {
         self.saved_refused = None;
         let op = conversations_contract::Op::Save {

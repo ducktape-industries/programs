@@ -85,6 +85,24 @@ fn collect_heard(node: &Node, styles: &crate::wire::Styles, out: &mut Vec<String
     });
 }
 
+pub fn lies_over_content(root: &Node, styles: &crate::wire::Styles, key: &str) -> bool {
+    let chain = chain_to(root, key).unwrap_or_else(|| panic!("no node {key:?}"));
+    let over = chain
+        .iter()
+        .rposition(|node| matches!(node, Node::Deferred { .. }));
+    let style = |above: usize| {
+        let node = over
+            .and_then(|at| at.checked_sub(above))
+            .map(|at| chain[at]);
+        node.and_then(Node::style).map(|style| &styles[style])
+    };
+    let nothing = Some(gpui::px(0.).into());
+    let takes_no_height =
+        style(1).is_some_and(|room| room.size.height == Some(gpui::px(0.).into()));
+    let gap = style(2).and_then(|content| content.gap.height);
+    takes_no_height && (gap.is_none() || gap == nothing)
+}
+
 pub fn cut(root: &Node, styles: &crate::wire::Styles) -> Vec<String> {
     let mut out = Vec::new();
     collect_cut(root, styles, &mut out);

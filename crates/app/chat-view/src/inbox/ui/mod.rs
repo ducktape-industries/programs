@@ -35,6 +35,7 @@ pub(crate) fn list_page(
     ladder: &Ladder,
 ) -> AnyElement {
     let page = design::page("desk-saved", words::DESK, nav, ladder, theme);
-    page.child(saved::list(desk, cx, theme, ladder))
+    page.children(saved::answered(desk, cx, theme, ladder))
+        .child(saved::list(desk, cx, theme, ladder))
         .into_any_element()
 }

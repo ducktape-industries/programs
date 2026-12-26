@@ -26,6 +26,9 @@ pub(crate) fn render(
     let theme = *cx.global::<Theme>();
     let one_page = design::one_page(list::WIDTH, cx);
     let pages = view.pages();
+    let outcome = outcome_here(view).then(|| motions::outcome(view, cx, &theme, ladder));
+    let said = [motions::sending(view, &theme), outcome.flatten()];
+    let said = said.into_iter().flatten();
     let page = match (one_page, pages.top().clone()) {
         (true, Screen::Picked(pick)) => {
             let row = list::row_key(view, &pick);
@@ -44,6 +47,7 @@ pub(crate) fn render(
                 &theme,
             )
             .caption(subtitle(view, &pick))
+            .children(said)
             .child(scroller("nodes-pane").child(pane(view, &pick, ladder, &theme, cx)))
             .into_any_element()
         }
@@ -62,13 +66,16 @@ pub(crate) fn render(
                 ladder,
                 &theme,
             )
+            .children(said)
             .child(scroller("nodes-pane").child(pane))
             .into_any_element()
         }
         (true, Screen::Nodes) => root(view, ladder, &theme)
+            .children(said)
             .child(list::render(ladder, &theme, cx))
             .into_any_element(),
         (false, _) => root(view, ladder, &theme)
+            .children(said)
             .child(desktop(view, ladder, &theme, cx))
             .into_any_element(),
     };
@@ -86,12 +93,6 @@ pub(crate) fn render(
         .relative()
         .child(view.storages.results.told(cx))
         .children(motions::confirm(view, cx, &theme, ladder))
-        .children(motions::sending(view, &theme))
-        .children(
-            outcome_here(view)
-                .then(|| motions::outcome(view, cx, &theme, ladder))
-                .flatten(),
-        )
         .child(page)
 }
 

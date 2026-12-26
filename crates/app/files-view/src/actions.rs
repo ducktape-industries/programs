@@ -222,6 +222,11 @@ impl Files {
         self.note = Some(done);
     }
 
+    pub(crate) fn dismiss_note(&mut self, cx: &mut Context<Self>) {
+        self.note = None;
+        cx.notify();
+    }
+
     pub(crate) fn close_sheet(&mut self, cx: &mut Context<Self>) {
         self.show_sheet(None, cx);
         cx.notify();

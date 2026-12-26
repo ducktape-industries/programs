@@ -60,7 +60,7 @@ pub(super) fn render(
     )
     .caption(form.repo.clone())
     .trailing(send(verb, ready(forge, form, &scope), cx, ladder, theme))
-    .children(parts::notices(forge, ladder, theme))
+    .children(parts::notices(forge, cx, ladder, theme))
     .children(parts::pending(forge, &scope, cx, ladder, theme))
     .child(body)
     .into_any_element()

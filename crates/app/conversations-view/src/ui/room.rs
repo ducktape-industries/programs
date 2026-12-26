@@ -1,4 +1,5 @@
-//! The open conversation, its notices, and its composer.
+//! The open conversation, its notices (names that were not read; over the messages, what was refused
+//! and for a moment what was copied), and its composer.
 
 use view::prelude::*;
 
@@ -79,8 +80,6 @@ pub fn render(
     pane.children(lit(chat, Pane::Timeline, theme))
 }
 
-/// What stands over the messages: names that were not read, what was refused, and for a moment what
-/// was copied.
 fn above(
     chat: &Conversation,
     cx: &mut Context<Conversation>,
@@ -137,26 +136,24 @@ fn notice(
         }
         cx.notify();
     });
-    Some(
-        div()
-            .id("chat-room-notice")
-            .mx(design::space::MD)
-            .my(design::space::SM)
-            .p(design::space::SM)
-            .bg(theme.danger_soft)
-            .text_color(theme.danger)
-            .flex()
-            .items_center()
-            .gap(design::space::SM)
-            .child(div().flex_1().min_w_0().child(said))
-            .child(button(
-                "chat-room-notice-dismiss",
-                words::DISMISS,
-                ladder,
-                theme,
-                dismiss,
-            )),
-    )
+    let line = div()
+        .mx(design::space::MD)
+        .my(design::space::SM)
+        .p(design::space::SM)
+        .bg(theme.danger_soft)
+        .text_color(theme.danger)
+        .flex()
+        .items_center()
+        .gap(design::space::SM)
+        .child(div().flex_1().min_w_0().child(said))
+        .child(button(
+            "chat-room-notice-dismiss",
+            words::DISMISS,
+            ladder,
+            theme,
+            dismiss,
+        ));
+    Some(design::stays_over_content("chat-room-notice", line, theme))
 }
 
 fn copied(chat: &Conversation, cx: &App, theme: &Theme) -> Option<impl IntoElement> {

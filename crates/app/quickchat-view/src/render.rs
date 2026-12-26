@@ -442,23 +442,32 @@ impl Quickchats {
         .caption(agent)
         .trailing(rename)
         .children(naming)
-        .children(self.refused_line(theme))
+        .children(self.refused_line(ladder, theme, cx))
         .children(self.talk())
     }
 
-    fn refused_line(&self, theme: &Theme) -> Option<Stateful<Div>> {
+    fn refused_line(
+        &self,
+        ladder: &design::Ladder,
+        theme: &Theme,
+        cx: &mut Context<Self>,
+    ) -> Option<Div> {
         let name_refused = match self.rename.as_ref().map(|rename| &rename.stands) {
             Some(Naming::Refused(why)) => Some(why),
             Some(Naming::Typed | Naming::Sent(_)) | None => None,
         };
-        name_refused.or(self.told.as_ref()).cloned().map(|why| {
-            design::alerted(div().id("quickchat-refused"))
-                .px(design::space::BLOCK)
-                .py(design::space::XS)
-                .text_size(design::text::SECONDARY)
-                .text_color(theme.danger)
-                .child(why)
-        })
+        let why = name_refused.or(self.told.as_ref())?.clone();
+        let why = design::alerted(div().id("quickchat-refused-words")).child(why);
+        let line = div()
+            .px(design::space::BLOCK)
+            .py(design::space::XS)
+            .text_size(design::text::SECONDARY)
+            .text_color(theme.danger);
+        let dismiss = cx.listener(|view: &mut Quickchats, _: &ClickEvent, _, cx| {
+            view.dismiss_refused(cx);
+        });
+        let id = "quickchat-refused";
+        Some(design::stays_line(id, why, line, ladder, theme, dismiss))
     }
 
     fn talk(&self) -> Option<impl IntoElement + use<>> {
@@ -567,7 +576,7 @@ impl Quickchats {
             .flex()
             .flex_col()
             .child(head)
-            .children(self.refused_line(theme))
+            .children(self.refused_line(ladder, theme, cx))
             .children(self.talk())
     }
 }

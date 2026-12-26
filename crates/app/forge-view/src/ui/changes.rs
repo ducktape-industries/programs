@@ -30,7 +30,7 @@ pub(crate) fn render(
         .flex_1()
         .min_h(px(0.))
         .child(filters(forge, cx, theme, &ladder))
-        .child(pending(forge, &forge.changes_scope(), cx, theme, &ladder));
+        .children(pending(forge, &forge.changes_scope(), cx, theme, &ladder));
     if let Some(form) = forge.change_form() {
         column = column.child(self::form(form, forge, cx, theme, &ladder));
     }

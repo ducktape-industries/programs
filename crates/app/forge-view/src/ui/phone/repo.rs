@@ -42,7 +42,7 @@ pub(super) fn render(
         .into_iter()
         .map(IntoElement::into_any_element)
         .collect();
-    under.extend(parts::notices(forge, ladder, theme));
+    under.extend(parts::notices(forge, cx, ladder, theme));
     under.push(ref_row(forge, &name, cx, ladder, theme).into_any_element());
     under.push(strip(forge, cx, ladder, theme).into_any_element());
     under.push(tabs::render(forge, cx, ladder, theme));

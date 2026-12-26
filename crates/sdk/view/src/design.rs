@@ -67,6 +67,7 @@ mod motion_tests;
 mod moves;
 mod once;
 mod opening;
+mod over;
 mod owed;
 mod pages;
 mod parts;
@@ -154,6 +155,7 @@ pub(crate) use motion::{covers_what_is_unseen, shows_over_what_stands};
 pub use moves::{LIT, Moved, Moves, a_step_a_shade, clears_from, lit};
 pub use once::Once;
 pub use opening::Opening;
+pub use over::{DISMISS, passes_over_content, stays_line, stays_over_content};
 pub use owed::KeysOwed;
 pub(crate) use pages::FLOATED_CONTROLS;
 pub use pages::{

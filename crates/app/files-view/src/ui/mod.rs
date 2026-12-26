@@ -2,7 +2,7 @@
 //! ([`Layout`]): a bar with the Places and History tabs over the page,
 //! and once the pane is wide enough a file or a snapshot opens beside the
 //! list it is in. A folder's or a file's path
-//! runs as crumbs over it, the line the last write left over the page,
+//! runs as crumbs over it, the line the last write left lies over the page,
 //! and a write's form opens as a sheet over it all. Square corners, rows
 //! split by one-pixel rules, paths and sizes in the data face, as the
 //! Explorer draws. The phone's screens are `phone/`: both trees read the
@@ -247,31 +247,29 @@ fn bar(view: &Files, cx: Cx, k: &Kit) -> impl IntoElement {
         )
 }
 
-fn note(view: &Files, cx: &App, k: &Kit) -> Option<AnyElement> {
-    let line = |said: String| {
-        div()
-            .px(space::BLOCK)
-            .py(space::SM)
-            .border_b_1()
-            .border_color(k.theme.border)
-            .bg(k.theme.surface)
-            .text_size(design::text::SECONDARY)
-            .text_color(k.theme.muted)
-            .child(said)
-    };
+fn note(view: &Files, cx: Cx, k: &Kit) -> Option<Div> {
+    let line = div()
+        .px(space::BLOCK)
+        .py(space::SM)
+        .border_b_1()
+        .border_color(k.theme.border)
+        .bg(k.theme.surface)
+        .text_size(design::text::SECONDARY)
+        .text_color(k.theme.muted);
     noted(view, cx, k, line)
 }
 
-fn noted(view: &Files, cx: &App, k: &Kit, line: impl FnOnce(String) -> Div) -> Option<AnyElement> {
+fn noted(view: &Files, cx: Cx, k: &Kit, line: Div) -> Option<Div> {
     let note = view.note.as_ref()?;
     let said = words::note(note);
-    let line = line(said.clone());
     if let Note::Refused(_) = note {
-        let refused = line.id("files-note").motion(design::arrives());
-        return Some(refused.into_any_element());
+        let dismiss = cx.listener(|view: &mut Files, _: &ClickEvent, _, cx| view.dismiss_note(cx));
+        let refused = design::stays_line(DONE, said, line, &k.ladder, &k.theme, dismiss);
+        return Some(refused);
     }
     let times = view.answers.of(DONE, cx)?;
-    Some(design::done_line(said, times, line, &k.theme).into_any_element())
+    let line = line.child(said.clone());
+    Some(design::done_line(said, times, line, &k.theme))
 }
 
 const CRUMB_REACHES: view::Rems = design::rem(3.);

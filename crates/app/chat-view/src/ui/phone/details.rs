@@ -70,9 +70,8 @@ pub(super) fn screen(
         true => chat.room_name(&room.id),
         false => format!("#{}", info.channel.name),
     };
-    let over = parts::room_notice(chat, cx, theme, ladder);
     page.caption(caption)
-        .children(parts::band("chat-details-over", over, ladder))
+        .children(parts::room_notice(chat, cx, theme, ladder))
         .children(body)
         .into_any_element()
 }

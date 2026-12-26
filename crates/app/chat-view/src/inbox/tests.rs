@@ -288,6 +288,23 @@ fn a_save_refused_after_the_reader_changed_says_nothing_to_the_next_one() {
 }
 
 #[test]
+fn a_refused_unsave_says_why_over_the_list_until_it_is_put_away() {
+    for touch in [false, true] {
+        let (mut cx, _view) = desk_with(two_saved());
+        cx.simulate_touch(touch);
+        cx.host()
+            .refuse::<Submit<conversations::Conversations>>("refused", "Saved is closed");
+        cx.simulate_click("desk-saved-general-5-unsave");
+        cx.run_until_parked();
+        assert!(cx.lies_over_content("desk-saved-refused"));
+        cx.simulate_click("desk-saved-refused-dismiss");
+        cx.run_until_parked();
+        let is_said = cx.find("desk-saved-refused").is_some();
+        assert!(!is_said, "{:?}", cx.texts());
+    }
+}
+
+#[test]
 fn a_head_that_moves_no_saved_age_draws_nothing() {
     let (mut cx, _) = desk_with(two_saved());
     let head = |cx: &mut TestAppContext, time: u64| {

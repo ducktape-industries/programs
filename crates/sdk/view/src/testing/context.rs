@@ -656,6 +656,9 @@ impl TestAppContext {
     pub fn cut(&self) -> Vec<String> {
         super::cut(self.root(), &self.styles)
     }
+    pub fn lies_over_content(&self, key: &str) -> bool {
+        super::lies_over_content(self.root(), &self.styles, key)
+    }
     /// What presses were answered with in place ([`design::Answers`](crate::design::Answers)): the
     /// words of each mark the host plays once over its control, and which of the view's answers it
     /// is. A mark is in the tree unseen once it has played, so [`has_text`](Self::has_text) cannot

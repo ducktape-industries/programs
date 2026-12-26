@@ -94,7 +94,7 @@ fn first(
     let (page, room) = design::page(id, title, nav(view, cx), ladder, theme)
         .caption(network(&view.chain).to_owned())
         .shrinks(scroller);
-    page.child(parts::scroller(scroller).children(room).children(body))
-        .children(parts::note(view, cx, theme, ladder))
+    page.children(parts::note(view, cx, theme, ladder))
+        .child(parts::scroller(scroller).children(room).children(body))
         .into_any_element()
 }

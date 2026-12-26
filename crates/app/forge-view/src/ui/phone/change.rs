@@ -67,7 +67,7 @@ pub(super) fn render(
             theme,
             actions,
         ))
-        .children(parts::notices(forge, ladder, theme));
+        .children(parts::notices(forge, cx, ladder, theme));
     let Some((change, _, _, _)) = forge.change() else {
         let Some(query) = forge.change_query() else {
             return page.into_any_element();
@@ -696,7 +696,7 @@ fn composer(forge: &Forge, cx: &mut Context<Forge>, ladder: &Ladder, theme: &The
         .flex()
         .flex_col()
         .flex_none()
-        .children(parts::pending(forge, &scope, cx, ladder, theme))
+        .children(parts::pending_lines(forge, &scope, cx, ladder, theme))
         .child(row)
 }
 

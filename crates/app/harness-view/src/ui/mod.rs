@@ -264,7 +264,7 @@ pub(crate) fn render(view: &Agents, ladder: &Ladder, cx: &mut Context<Agents>) -
         }))
         .children(view.acting.as_ref().map(|sent| {
             let doing = sent.doing.clone();
-            strip(panel("agents-doing", theme.surface, &theme))
+            let strip = strip(panel("agents-doing", theme.surface, &theme))
                 .child(
                     div()
                         .flex()
@@ -273,7 +273,8 @@ pub(crate) fn render(view: &Agents, ladder: &Ladder, cx: &mut Context<Agents>) -
                         .child(doing.clone())
                         .child(design::spinner("agents-doing-spinner", doing, &theme)),
                 )
-                .child(caption("sent · waiting for the block", &theme))
+                .child(caption("sent · waiting for the block", &theme));
+            design::passes_over_content("agents-doing-over", strip, &theme)
         }))
         .child(screen)
         .children(crate::policies::sheet(view, ladder, &theme))
@@ -656,7 +657,7 @@ fn noticed(
     cx: &mut Context<Agents>,
     theme: &Theme,
     ladder: &Ladder,
-) -> Stateful<Div> {
+) -> Div {
     let dismiss = cx.listener(|view: &mut Agents, _: &ClickEvent, _, cx| {
         view.notice = None;
         cx.notify();
@@ -670,12 +671,13 @@ fn noticed(
         theme,
         dismiss,
     );
-    strip
+    let strip = strip
         .flex_row()
         .items_center()
         .gap(space::SM)
         .child(div().flex_1().min_w_0().child(notice))
-        .child(dismiss)
+        .child(dismiss);
+    design::stays_over_content("agents-notice-over", strip, theme)
 }
 
 pub(crate) const REVOKED: &str = "agents-revoked";

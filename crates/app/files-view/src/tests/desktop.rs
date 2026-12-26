@@ -1860,7 +1860,7 @@ fn copy_link_puts_the_rows_link_on_the_clipboard_and_says_so() {
 }
 
 #[test]
-fn a_refused_copy_says_why() {
+fn a_refused_copy_says_why_over_the_list_until_it_is_put_away() {
     let net = seeded();
     let mut cx = linked(&net);
     cx.host()
@@ -1871,6 +1871,10 @@ fn a_refused_copy_says_why() {
     cx.run_until_parked();
     assert!(shows(&cx, "the clipboard is locked"), "{:?}", cx.texts());
     assert!(!cx.has_text(words::LINK_COPIED));
+    assert!(cx.lies_over_content("files-note"));
+    cx.simulate_click("files-note-dismiss");
+    cx.run_until_parked();
+    assert!(cx.find("files-note").is_none(), "{:?}", cx.texts());
 }
 
 #[test]

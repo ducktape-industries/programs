@@ -477,6 +477,21 @@ fn a_files_actions_sheet_saves_it_and_closes() {
 }
 
 #[test]
+fn a_refused_download_says_why_over_the_page_and_over_the_places() {
+    let net = seeded();
+    let mut cx = phone(&net);
+    cx.host()
+        .refuse::<view::methods::FileSave>("host_fault", "no room on this phone");
+    tap(&mut cx, "files/place/shared");
+    tap(&mut cx, "files/entry/dot.png");
+    tap(&mut cx, "files/actions");
+    tap(&mut cx, "files/save");
+    assert!(cx.lies_over_content("files-note"), "{:?}", cx.texts());
+    tap(&mut cx, "files-note-dismiss");
+    assert!(cx.find("files-note").is_none(), "{:?}", cx.texts());
+}
+
+#[test]
 fn a_markdown_files_fences_draw_as_their_pictures() {
     let net = with_pictures();
     let mut cx = phone(&net);

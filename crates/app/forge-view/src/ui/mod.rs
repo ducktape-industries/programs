@@ -27,7 +27,7 @@ use view::{Div, FontWeight, Paged, Rems, Stateful};
 
 use crate::editor::Editor;
 use crate::select::Writer;
-use crate::state::{Dock, Menu, Progress, RepoTab, Scope, is_narrow};
+use crate::state::{Dock, Menu, Pending, Progress, RepoTab, Scope, is_narrow};
 use crate::words;
 use crate::{Forge, Stage};
 use components::{Count, badge, button, copied, heading, id, quiet, waiting, writers_refused};
@@ -134,21 +134,14 @@ fn main(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladder) 
     if is_narrow(cx) && forge.nav().repo.is_some() {
         column = column.child(narrow_bar(forge, cx, theme, ladder));
     }
-    if !forge.notice.is_empty() {
-        column = column.child(
-            div()
-                .id(id("forge-notice"))
-                .px(design::space::BLOCK)
-                .py(design::space::SM)
-                .bg(theme.danger_soft)
-                .text_color(theme.danger)
-                .text_size(design::text::SECONDARY)
-                .child(forge.notice.clone()),
-        );
-    }
     if forge.session.connected && forge.me_principal().is_none() {
         column = column.child(no_account(theme));
     }
+    let line = div()
+        .px(design::space::BLOCK)
+        .py(design::space::SM)
+        .text_size(design::text::SECONDARY);
+    column = column.children(notice(forge, line, cx, theme, ladder));
     let nav = forge.nav();
     let (is_open, change) = (nav.repo.is_some(), nav.change);
     let body: AnyElement = match (code::absent(forge, cx, theme, ladder), change) {
@@ -169,6 +162,23 @@ fn main(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladder) 
         false => body,
     };
     column.child(page).into_any_element()
+}
+
+pub(crate) fn notice(
+    forge: &Forge,
+    line: Div,
+    cx: &mut Context<Forge>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Option<Div> {
+    if forge.notice.is_empty() {
+        return None;
+    }
+    let said = forge.notice.clone();
+    let line = line.bg(theme.danger_soft).text_color(theme.danger);
+    let dismiss = cx.listener(|forge, _: &ClickEvent, _, cx| forge.dismiss_notice(cx));
+    let id = "forge-notice";
+    Some(design::stays_line(id, said, line, ladder, theme, dismiss))
 }
 
 fn no_account(theme: &Theme) -> AnyElement {
@@ -525,11 +535,34 @@ pub(crate) fn pending(
     cx: &mut Context<Forge>,
     theme: &Theme,
     ladder: &Ladder,
-) -> AnyElement {
+) -> Option<Div> {
+    let lines = pending_lines(forge, scope, cx, theme, ladder);
+    pending_over(forge, scope, lines, theme)
+}
+
+pub(crate) fn pending_over(
+    forge: &Forge,
+    scope: &Scope,
+    lines: impl IntoElement,
+    theme: &Theme,
+) -> Option<Div> {
+    let over = id(format!("forge-pending-{scope}-over"));
     let ops = forge.pending_in(scope);
-    if ops.is_empty() {
-        return div().into_any_element();
+    let is_ended = |op: &&Pending| op.progress != Progress::Submitting;
+    match (ops.is_empty(), ops.iter().any(is_ended)) {
+        (true, _) => None,
+        (false, true) => Some(design::stays_over_content(over, lines, theme)),
+        (false, false) => Some(design::passes_over_content(over, lines, theme)),
     }
+}
+
+pub(crate) fn pending_lines(
+    forge: &Forge,
+    scope: &Scope,
+    cx: &mut Context<Forge>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Stateful<Div> {
     let mut column = div()
         .id(id(format!("forge-pending-{scope}")))
         .flex()
@@ -537,7 +570,7 @@ pub(crate) fn pending(
         .gap(design::space::XXS)
         .px(design::space::BLOCK)
         .py(design::space::XXS);
-    for op in ops {
+    for op in forge.pending_in(scope) {
         let (tone, status, ink, waits) = match &op.progress {
             Progress::Submitting => {
                 let said = words::SUBMITTING.to_owned();
@@ -576,7 +609,7 @@ pub(crate) fn pending(
                 .when(!waits, |line| line.child(dismiss)),
         );
     }
-    column.into_any_element()
+    column
 }
 
 pub(crate) fn staged<'a>(

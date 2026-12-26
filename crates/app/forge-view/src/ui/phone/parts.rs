@@ -616,10 +616,23 @@ pub(crate) fn notice_action(
         .child(label)
 }
 
+pub(crate) fn pending(
+    forge: &Forge,
+    scope: &Scope,
+    cx: &mut Context<Forge>,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> Option<AnyElement> {
+    let lines = pending_lines(forge, scope, cx, ladder, theme);
+    let lines = div().flex().flex_col().children(lines);
+    let over = crate::ui::pending_over(forge, scope, lines, theme)?;
+    Some(over.into_any_element())
+}
+
 /// The writes of `scope` (`parts.tsx` `PendingRows`): each a quiet strip
 /// saying where it is, or, once it did not land, a danger strip saying
 /// why in every view's words (`design::ended`), with Dismiss.
-pub(crate) fn pending(
+pub(crate) fn pending_lines(
     forge: &Forge,
     scope: &Scope,
     cx: &mut Context<Forge>,
@@ -672,18 +685,21 @@ pub(crate) fn sending(forge: &Forge) -> bool {
 
 /// What every screen says over its body: the last refusal of a read the
 /// view made on its own (the session, a followed link).
-pub(crate) fn notices(forge: &Forge, ladder: &Ladder, theme: &Theme) -> Vec<AnyElement> {
-    let refusal = (!forge.notice.is_empty()).then(|| {
-        notice(
-            id("forge-notice"),
-            forge.notice.clone(),
-            Tone::Danger,
-            ladder,
-            theme,
-        )
-        .into_any_element()
-    });
-    refusal.into_iter().collect()
+pub(crate) fn notices(
+    forge: &Forge,
+    cx: &mut Context<Forge>,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> Vec<AnyElement> {
+    let line = div()
+        .py(design::space::MD)
+        .px(design::space::BLOCK)
+        .text_type(ladder.secondary);
+    let refusal = crate::ui::notice(forge, line, cx, theme, ladder);
+    refusal
+        .into_iter()
+        .map(IntoElement::into_any_element)
+        .collect()
 }
 
 // ------------------------------------------------------------------ controls

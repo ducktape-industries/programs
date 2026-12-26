@@ -44,11 +44,13 @@ pub(crate) fn render(
         Open::Ask(_) | Open::Nothing => None,
     };
     let mut said = view.refused.clone().or(unopened).map(|said| {
-        div()
+        let line = div()
             .px(design::space::BLOCK)
             .py(design::space::XS)
-            .text_color(theme.danger)
-            .child(said)
+            .text_color(theme.danger);
+        let dismiss =
+            cx.listener(|view: &mut Secrets, _: &ClickEvent, _, cx| view.dismiss_refused(cx));
+        design::stays_line("secrets-refused", said, line, ladder, &theme, dismiss)
     });
     let is_over = page_of.is_some() || matches!(view.route, Route::Ask(_));
     let body = match alone {
