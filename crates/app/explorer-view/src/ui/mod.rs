@@ -4,7 +4,7 @@
 use std::ops::Range;
 use std::rc::Rc;
 
-use view::accounts::Principal;
+use view::accounts::Holder;
 use view::prelude::*;
 use view::wire::TextChange;
 use view::{Div, FontWeight, Stateful};
@@ -39,6 +39,7 @@ const PAGE_AVATAR: Pixels = px(40.);
 mod accounts;
 mod blocks;
 mod days;
+mod form;
 mod overview;
 pub(crate) mod phone;
 mod programs;
@@ -90,6 +91,7 @@ pub fn render(view: &Explorer, cx: Cx) -> AnyElement {
         _ => scroller.overflow_y_scroll(),
     };
     root.child(scroller.child(page(view, cx, &theme, ladder)))
+        .children(form::sheet(view, cx, (ladder, &theme)))
         .into_any_element()
 }
 
@@ -579,15 +581,12 @@ impl Rows {
     }
 }
 
-fn signer_name(view: &Explorer, key: &[u8]) -> String {
-    let account = view.holder(key).map(Principal::Account);
-    let name = account.and_then(|account| view.accounts.names().name(&account));
-    name.map_or_else(|| short(key), str::to_owned)
-}
-
 fn signer(view: &Explorer, key: &[u8], theme: &Theme) -> impl IntoElement {
-    let number = view.holder(key);
-    let name = signer_name(view, key);
+    let name = view.signer_name(key);
+    let number = match view.holder(key) {
+        Holder::Account(number) if !name.is_empty() => Some(number),
+        _ => None,
+    };
     div()
         .flex()
         .items_center()
@@ -726,11 +725,7 @@ fn tx_row(view: &Explorer, tx: &TxRow, app: &App, theme: &Theme) -> Stateful<Div
         None => format!("{}, block {place}", abi::shown_name(&tx.target)),
     };
     let color = applied.map(|applied| verdict(applied, theme).1);
-    let says = format!(
-        "by {}, {}",
-        signer_name(view, &tx.signer),
-        spoken_ago(tx.time, app)
-    );
+    let says = words::signed_by(&view.signer_name(&tx.signer), spoken_ago(tx.time, app));
     let mark = div()
         .size(MARK)
         .flex_shrink_0()
@@ -791,9 +786,7 @@ fn reading_row(index: usize, theme: &Theme) -> Stateful<Div> {
         .text_color(theme.muted)
         .aria_label(words::READING_TX.to_owned())
         .aria_selected(false)
-        .gap(design::space::SM)
-        .child(words::READING_TX)
-        .child(design::spinner("spinner", words::READING_TX, theme))
+        .child(design::waiting("reading", words::READING_TX, theme))
 }
 
 fn shown_refused(
@@ -883,10 +876,9 @@ fn frame_row(
     let (_, color, _) = verdict(frame.applied, theme);
     let label =
         activity_contract::view::label(&frame.target, frame.applied, &grouped(height), position);
-    let says = format!(
-        "by {}, {}",
-        signer_name(view, &frame.signer),
-        spoken_ago(frame.time, app)
+    let says = words::signed_by(
+        &view.signer_name(&frame.signer),
+        spoken_ago(frame.time, app),
     );
     let mark = div()
         .id(SharedString::from(format!(

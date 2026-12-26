@@ -1,12 +1,11 @@
 //! The Programs tab: what the programs role runs, lists and will change, who
 //! changes each name, and the presses the reader's account or voices
-//! allow (`acting.rs`). A form opens under the list it changes, outside
-//! it: a list takes the arrows and Enter, a form's fields need them. One
-//! program, or one view-only entry, opens as a page ([`program`]): what its
-//! code declares first, then the code, who changes it and what is coming.
+//! allow (`acting.rs`). One program, or one view-only entry, opens as a page
+//! ([`program`]): what the role says of it first, and what its code declares
+//! last, since that is read once the page is open.
 use super::*;
 use crate::Network;
-use crate::acting::{Asked, Edit, FormField, Path, Problem};
+use crate::acting::{Edit, Path};
 use crate::decode::{self, bytes_preview};
 use crate::program::{Declared, OpenProgram, Unlisted};
 use ::programs_contract::{NOTICE, Pending};
@@ -33,9 +32,8 @@ pub(super) fn programs(view: &Explorer, cx: Cx, theme: &Theme, ladder: &Ladder) 
     }
     let add = view.adds().then(|| {
         let named = ("Add", "Add a program or a view");
-        press_named("explorer-add", named, cx, theme, |view, window, cx| {
-            view.open_form(Edit::Add, Path::Account, cx);
-            view.keys_to_the_form(window);
+        press_named("explorer-add", named, cx, theme, |view, _, cx| {
+            view.open_form(Edit::Add, Path::Account, cx)
         })
     });
     let count = caption(
@@ -53,8 +51,6 @@ pub(super) fn programs(view: &Explorer, cx: Cx, theme: &Theme, ladder: &Ladder) 
     let nothing_scheduled = scheduled
         .is_empty()
         .then(|| quiet("explorer-no-changes", words::NOTHING_SCHEDULED, theme));
-    let running_form = form(view, |edit| !edits_a_view(edit), cx, theme, ladder);
-    let views_form = form(view, edits_a_view, cx, theme, ladder);
     div()
         .id("explorer-list")
         .child(heading(
@@ -64,7 +60,6 @@ pub(super) fn programs(view: &Explorer, cx: Cx, theme: &Theme, ladder: &Ladder) 
             theme,
         ))
         .child(running)
-        .children(running_form)
         .when_some(views, |list, views| {
             list.child(heading(
                 "explorer-views-header",
@@ -76,7 +71,6 @@ pub(super) fn programs(view: &Explorer, cx: Cx, theme: &Theme, ladder: &Ladder) 
                 theme,
             ))
             .child(views)
-            .children(views_form)
         })
         .child(heading(
             "explorer-scheduled-header",
@@ -88,13 +82,6 @@ pub(super) fn programs(view: &Explorer, cx: Cx, theme: &Theme, ladder: &Ladder) 
         .children(nothing_scheduled)
         .child(access(view, theme))
         .into_any_element()
-}
-
-fn edits_a_view(edit: &Edit) -> bool {
-    matches!(
-        edit,
-        Edit::Upgrade { view: true, .. } | Edit::Remove { view: true, .. }
-    )
 }
 
 fn beside(parts: impl IntoIterator<Item = Option<AnyElement>>) -> AnyElement {
@@ -264,18 +251,6 @@ pub(super) fn program(
         ))
         .children((!listed).then(|| send::opener(cx, theme)))
         .children(presses(view, network, name, listed, cx, theme));
-    let page_form = form(
-        view,
-        |edit| match edit {
-            Edit::Upgrade { name: edited, .. } | Edit::Remove { name: edited, .. } => {
-                edited == name
-            }
-            Edit::Add => false,
-        },
-        cx,
-        theme,
-        ladder,
-    );
     let count = manifest.map(|manifest| {
         caption(
             plural(
@@ -288,9 +263,10 @@ pub(super) fn program(
     });
     let look = (&design::POINTER, theme);
     let code_field = code_id(view, &code, cx, look);
-    let sizes = blob.map(|blob| words::code_size(blob, listed));
-    let built = view.source_of(name);
-    let built = built.map(|source| built_from(view, source, cx, look));
+    let built = match view.source_of(name) {
+        Some(source) => Some(built_from(view, source, cx, look)),
+        None => view.reads_source(name).then(|| mono("\u{a0}")),
+    };
     let params = entry.map(|entry| {
         if entry.params.is_empty() {
             muted(words::NO_PARAMS, theme)
@@ -304,13 +280,6 @@ pub(super) fn program(
         .items_center()
         .gap(design::space::SM)
         .child(changers(network, name, theme));
-    let declares = manifest.map(|manifest| {
-        let mut words = manifest.name.clone();
-        if !manifest.description.is_empty() {
-            words = format!("{words} · {}", manifest.description);
-        }
-        words
-    });
     let transactions = (!listed).then(|| {
         line("explorer-program-transactions".into(), theme).child(link(
             view,
@@ -340,39 +309,15 @@ pub(super) fn program(
         .flex()
         .flex_col()
         .child(title)
-        .children(page_form)
         .children(send::form(view, cx, theme, ladder))
-        .child(heading(
-            "explorer-capabilities-header",
-            "Capabilities",
-            count,
-            theme,
-        ))
-        .children(capabilities(page, listed, cx, theme, ladder))
         .child(heading("explorer-about-header", "About", None, theme))
         .child(
             design::section(theme)
                 .gap(design::space::XXS)
                 .child(field("Code", code_field, theme))
                 .children(built.map(|built| field("Built from", built, theme)))
-                .children(sizes.map(|sizes| field("Size", muted(&sizes, theme), theme)))
                 .children(params.map(|params| field("Params", params, theme)))
-                .child(field("Changed by", about, theme))
-                .children(declares.map(|words| field("Declares", muted(&words, theme), theme)))
-                .children(manifest.map(|manifest| {
-                    field(
-                        "Min width",
-                        muted(&words::min_width(manifest.min_width), theme),
-                        theme,
-                    )
-                }))
-                .children(manifest.map(|manifest| {
-                    field(
-                        "Wire",
-                        mono(manifest.wire_id.clone()).text_color(theme.muted),
-                        theme,
-                    )
-                })),
+                .child(field("Changed by", about, theme)),
         )
         .child(heading(
             "explorer-program-scheduled-header",
@@ -383,7 +328,38 @@ pub(super) fn program(
         .children(scheduled)
         .children(nothing_scheduled)
         .children(transactions)
+        .child(heading(
+            "explorer-capabilities-header",
+            "Capabilities",
+            count,
+            theme,
+        ))
+        .children(capabilities(page, listed, cx, theme, ladder))
+        .children(blob.map(|blob| its_code(blob, listed, theme)))
         .into_any_element()
+}
+
+fn its_code(blob: &Manifested, listed: bool, theme: &Theme) -> Div {
+    let manifest = blob.view.as_ref().and_then(|view| view.manifest.as_ref());
+    let declares = manifest.map(|manifest| {
+        let says = muted(&words::declares(manifest), theme);
+        let width = muted(&words::min_width(manifest.min_width), theme);
+        let wire = mono(manifest.wire_id.clone()).text_color(theme.muted);
+        [
+            field("Declares", says, theme).into_any_element(),
+            field("Min width", width, theme).into_any_element(),
+            field("Wire", wire, theme).into_any_element(),
+        ]
+    });
+    let size = muted(&words::code_size(blob, listed), theme);
+    div()
+        .child(heading("explorer-code-header", "Its code", None, theme))
+        .child(
+            design::section(theme)
+                .gap(design::space::XXS)
+                .child(field("Size", size, theme))
+                .children(declares.into_iter().flatten()),
+        )
 }
 
 fn capabilities(
@@ -424,12 +400,13 @@ fn capabilities(
                 SharedString::from(format!("explorer-capability-{}", capability.as_str())).into(),
                 theme,
             )
+            .py(design::space::SM)
             .child(
                 mono(capability.as_str().to_owned())
                     .w(design::widths::LABEL)
                     .flex_shrink_0(),
             )
-            .child(div().child(capability.allows().english))
+            .child(div().flex_1().min_w_0().child(capability.allows().english))
             .into_any_element()
         })
         .collect()
@@ -468,16 +445,9 @@ fn presses(
             let (edit, path) = (offer.edit, offer.path);
             let named = format!("{} {}", offer.word, abi::shown_name(name));
             let named = (offer.word, named.as_str());
-            press_named(
-                edit.press_id(),
-                named,
-                cx,
-                theme,
-                move |view, window, cx| {
-                    view.open_form(edit.clone(), path, cx);
-                    view.keys_to_the_form(window);
-                },
-            )
+            press_named(edit.press_id(), named, cx, theme, move |view, _, cx| {
+                view.open_form(edit.clone(), path, cx)
+            })
         })
         .collect()
 }
@@ -577,131 +547,13 @@ fn access(view: &Explorer, theme: &Theme) -> Div {
         ))
 }
 
-fn form(
-    view: &Explorer,
-    here: impl Fn(&Edit) -> bool,
-    cx: Cx,
-    theme: &Theme,
-    ladder: &Ladder,
-) -> Option<AnyElement> {
-    let form = view.form.as_ref()?.get();
-    if !here(&form.edit) {
-        return None;
-    }
-    let network = view.network.ready()?;
-    let tip = view.tip();
-    let title = form.title();
-    let field = |field: FormField| {
-        let input = Input::new(field.id(), form.text(field), field.label());
-        let input = match Problem::of(form.problem.as_ref(), field) {
-            Some(sentence) => input
-                .invalid(view::accesskit::Invalid::True)
-                .description(sentence.to_owned()),
-            None => input,
-        };
-        design::field_box(input, &design::POINTER, theme)
-            .w(px(field_width(field)))
-            .max_w_full()
-            .required(field.is_required())
-            .placeholder(field.hint())
-            .into_any_element()
-    };
-    let kind = |view_kind: bool, label: &str| {
-        let pick = cx.listener(move |view: &mut Explorer, _: &ClickEvent, _, cx| {
-            view.add_view(view_kind, cx)
-        });
-        design::button(
-            SharedString::from(format!("explorer-form-{label}")),
-            label.to_owned(),
-            ladder,
-            theme,
-            pick,
-        )
-        .selected(form.view == view_kind)
-        .into_any_element()
-    };
-    let fields: Vec<AnyElement> = form
-        .asks()
-        .into_iter()
-        .flat_map(|asked| match asked {
-            Asked::Field(asked) => vec![field(asked)],
-            Asked::Kind => vec![kind(false, "Program"), kind(true, "View")],
-        })
-        .collect();
-    let notes = form.notes(network, tip);
-    let submit = form.verb();
-    let send = cx.listener(|view: &mut Explorer, _: &ClickEvent, _, cx| view.submit_form(cx));
-    let opened_by = form.edit.press_id();
-    let close = cx.listener(move |view: &mut Explorer, _: &ClickEvent, window, cx| {
-        view.close_form(cx);
-        window.focus(opened_by.clone());
-    });
-    Some(
-        div()
-            .id("explorer-form")
-            .flex()
-            .flex_col()
-            .gap(design::space::SM)
-            .px(design::space::BLOCK)
-            .py(design::space::MD)
-            .border_b_1()
-            .border_color(theme.border)
-            .bg(theme.surface)
-            .child(design::heading("explorer-form-title", title, 3, theme))
-            .child(
-                div()
-                    .flex()
-                    .flex_wrap()
-                    .items_center()
-                    .gap(design::space::SM)
-                    .children(fields),
-            )
-            .children(notes.into_iter().map(|note| {
-                div()
-                    .text_size(design::text::SECONDARY)
-                    .text_color(theme.muted)
-                    .child(note)
-            }))
-            .children(form.problem.as_ref().map(|problem| {
-                design::alerted(div().id("explorer-form-problem"))
-                    .text_size(design::text::SECONDARY)
-                    .text_color(theme.danger)
-                    .child(problem.sentence.clone())
-            }))
-            .child(
-                div()
-                    .flex()
-                    .gap(design::space::SM)
-                    .child(
-                        design::button("explorer-form-submit", submit, ladder, theme, send)
-                            .kind(design::Kind::Primary)
-                            .enabled(!view.is_changing())
-                            .busy(view.is_submitting()),
-                    )
-                    .child(
-                        design::button("explorer-form-close", "Close", ladder, theme, close)
-                            .kind(design::Kind::Outline),
-                    ),
-            )
-            .into_any_element(),
-    )
-}
-
-fn field_width(field: FormField) -> f32 {
-    match field {
-        FormField::Height => 140.,
-        FormField::Name | FormField::Params => 160.,
-        FormField::Code => 280.,
-    }
-}
-
 fn line(id: ElementId, theme: &Theme) -> Stateful<Div> {
     div()
         .id(id)
         .flex()
         .items_center()
         .gap(design::space::LG)
-        .h(ROW_H)
+        .min_h(ROW_H)
         .px(design::space::BLOCK)
         .border_b_1()
         .border_color(theme.border)

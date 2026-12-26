@@ -259,17 +259,11 @@ impl Explorer {
         self.txs_of(list).is_some_and(|txs| txs.has_ended())
     }
 
-    pub(crate) fn shown_count(&self, list: &TxList, cx: &App) -> usize {
+    pub(crate) fn shown_count(&self, list: &TxList) -> usize {
         match list {
             TxList::Block { count, .. } => *count,
             TxList::Window => self.chain.transactions(),
-            TxList::To(_) => {
-                let more = match self.shown_ended(list) {
-                    true => 0,
-                    false => rows_fit(cx),
-                };
-                self.shown_read(list) + more
-            }
+            TxList::To(_) => self.shown_read(list) + usize::from(!self.shown_ended(list)),
         }
     }
 

@@ -1,10 +1,5 @@
-//! Expo `app/(tabs)/explorer/program/[name].tsx` (mobile dev 266633c):
-//! one program, or one view-only entry, over the root. Its hook and role,
-//! what its code's view asks of the host, the code and its size, the
-//! params, who changes it, what the view declares, what is scheduled for
-//! it, the way to its transactions. The reader's presses stay on the
-//! Programs page's sheet. Reads the programs role, the code's manifest
-//! (`manifest`), the window; writes the route and the clipboard (Copy).
+//! One program, or one view-only entry, over the root: what the list already read of it first, then
+//! what is read once the page is open, its code's view and what that declares.
 use view::design::space;
 use view::prelude::*;
 use view::{Div, Stateful};
@@ -71,12 +66,16 @@ fn detail(
     let page = page.as_deref();
     scroller("explorer-page")
         .children(standing(network, name, k))
-        .children(capabilities(page, listed, cx, k))
         .child(section("explorer-about-header", "About", None, k))
-        .children(about(view, page, network, name, code, cx, k))
+        .children(about(view, network, name, code, cx, k))
         .children(scheduled(view, network, name, k))
         .children((!listed).then(|| super::send::row(cx, k)))
         .children((!listed).then(|| transactions(name, cx, k)))
+        .children(capabilities(page, listed, cx, k))
+        .children(
+            page.and_then(OpenProgram::blob)
+                .map(|blob| its_code(blob, listed, k)),
+        )
         .into_any_element()
 }
 
@@ -141,77 +140,73 @@ fn capabilities(page: Option<&OpenProgram>, listed: bool, cx: Cx, k: &Look) -> V
         .collect()
 }
 
+fn its_code(blob: &Manifested, listed: bool, k: &Look) -> Div {
+    let fact = |id: &'static str, label: &'static str, says: String| {
+        key_value(id, label, div().child(says), k)
+    };
+    let manifest = blob.view.as_ref().and_then(|view| view.manifest.as_ref());
+    let declares = manifest.map(|manifest| {
+        [
+            fact(
+                "explorer-field-declares",
+                "Declares",
+                words::declares(manifest),
+            ),
+            fact(
+                "explorer-field-min-width",
+                "Min width",
+                words::min_width(manifest.min_width),
+            ),
+            key_value(
+                "explorer-field-wire",
+                "Wire",
+                data(manifest.wire_id.clone()),
+                k,
+            ),
+        ]
+    });
+    div()
+        .flex_none()
+        .child(section("explorer-code-header", "Its code", None, k))
+        .child(fact(
+            "explorer-field-size",
+            "Size",
+            words::code_size(blob, listed),
+        ))
+        .children(declares.into_iter().flatten())
+}
+
 fn about(
     view: &Explorer,
-    page: Option<&OpenProgram>,
     network: &Network,
     name: &str,
     code: &abi::BlobId,
     cx: Cx,
     k: &Look,
 ) -> Vec<AnyElement> {
-    let blob = page.and_then(OpenProgram::blob);
-    let declared = page.and_then(OpenProgram::manifest);
-    let entry = view.runs(name);
-    let mut rows = vec![key_value(
-        "explorer-field-code",
-        "Code",
-        code_id(view, code, cx, (&k.ladder, &k.theme)),
-        k,
-    )];
-    rows.extend(view.source_of(name).map(|source| {
-        let built = built_from(view, source, cx, (&k.ladder, &k.theme));
-        key_value("explorer-field-built", "Built from", built, k)
-    }));
-    rows.extend(blob.map(|blob| {
-        key_value(
-            "explorer-field-size",
-            "Size",
-            div().child(words::code_size(blob, entry.is_none())),
+    let look = (&k.ladder, &k.theme);
+    let code = code_id(view, code, cx, look);
+    let built = match view.source_of(name) {
+        Some(source) => Some(built_from(view, source, cx, look)),
+        None => view.reads_source(name).then(|| div().min_h(k.ladder.hit)),
+    };
+    let params = view.runs(name).map(|entry| params(&entry.params));
+    let changed_by = words::changed_by(network.fills_a_role(name));
+    [
+        Some(key_value("explorer-field-code", "Code", code, k)),
+        built.map(|built| key_value("explorer-field-built", "Built from", built, k)),
+        params.map(|params| key_value("explorer-field-params", "Params", params, k)),
+        Some(key_value(
+            "explorer-field-changed-by",
+            "Changed by",
+            div().child(changed_by),
             k,
-        )
-    }));
-    rows.extend(
-        entry.map(|entry| key_value("explorer-field-params", "Params", params(&entry.params), k)),
-    );
-    rows.push(key_value(
-        "explorer-field-changed-by",
-        "Changed by",
-        div().child(words::changed_by(network.fills_a_role(name))),
-        k,
-    ));
-    rows.extend(declared.into_iter().flat_map(|manifest| {
-        let says = if manifest.description.is_empty() {
-            manifest.name.clone()
-        } else {
-            format!("{} · {}", manifest.name, manifest.description)
-        };
-        [
-            Some(key_value(
-                "explorer-field-declares",
-                "Declares",
-                div().child(says),
-                k,
-            )),
-            Some(key_value(
-                "explorer-field-min-width",
-                "Min width",
-                div().child(words::min_width(manifest.min_width)),
-                k,
-            )),
-            Some(key_value(
-                "explorer-field-wire",
-                "Wire",
-                data(manifest.wire_id.clone()),
-                k,
-            )),
-        ]
-        .into_iter()
-        .flatten()
-    }));
-    rows.into_iter()
-        .map(IntoElement::into_any_element)
-        .collect()
+        )),
+    ]
+    .into_iter()
+    .flatten()
+    .map(IntoElement::into_any_element)
+    .collect()
 }
 
 fn params(params: &[u8]) -> Div {

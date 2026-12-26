@@ -12,17 +12,12 @@ const MAX_VALUE: usize = 160;
 /// An op no describe module read: its program, its size, its first bytes.
 pub fn bytes(program: &str, payload: &[u8]) -> Description {
     Description {
-        title: sized(program, payload.len() as u64),
+        title: view::described::sized(program, payload.len() as u64),
         fields: vec![Field {
             label: "bytes".into(),
             value: Value::bytes(payload),
         }],
     }
-}
-
-pub fn sized(program: &str, size: u64) -> String {
-    let program = abi::shown_name(program);
-    format!("{program} · {}", plural(size, "byte", "bytes"))
 }
 
 /// Bytes as a person reads a size: `12 bytes`, `450 KB`, `1.8 MB`.

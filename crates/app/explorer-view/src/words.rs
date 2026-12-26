@@ -4,6 +4,7 @@
 use ::programs_contract::{Change, NOTICE, Pending};
 use view::design;
 use view::methods::Manifested;
+use view::wire::manifest::Manifest;
 
 use crate::decode::{ago, grouped, plural, scheme, short, size};
 use crate::state::blob_kind;
@@ -14,9 +15,10 @@ pub(crate) const READING_CHAIN: &str = "Reading the chain";
 pub(crate) const READING_BLOCK: &str = "Reading the block";
 pub(crate) const READING_TXS: &str = "Reading transactions";
 pub(crate) const READING_TX: &str = "Reading the transaction";
+pub(crate) const READING_OPERATION: &str = "Reading the operation";
 pub(crate) const READING_ACCOUNTS: &str = "Reading accounts";
 pub(crate) const READING_ACCOUNT: &str = "Reading the account";
-pub(crate) const READING_ACTIVITY: &str = "Reading its activity";
+pub(crate) const READING_ACTIVITY: &str = "Reading the activity";
 pub(crate) const READING_ROLE: &str = "Reading the programs role";
 pub(crate) const READING_CODE: &str = "Reading the code";
 
@@ -78,6 +80,20 @@ pub(crate) const LINK_COPIED: &str = "Link copied";
 
 pub(crate) fn entry_kind(listed: bool) -> &'static str {
     if listed { "View only" } else { "Program" }
+}
+
+pub(crate) fn declares(manifest: &Manifest) -> String {
+    match manifest.description.as_str() {
+        "" => manifest.name.clone(),
+        description => format!("{} · {description}", manifest.name),
+    }
+}
+
+pub(crate) fn signed_by(name: &str, age: String) -> String {
+    match name {
+        "" => age,
+        name => format!("by {name}, {age}"),
+    }
 }
 
 pub(crate) fn code_size(blob: &Manifested, listed: bool) -> String {

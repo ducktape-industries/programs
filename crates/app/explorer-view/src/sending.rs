@@ -193,7 +193,7 @@ async fn op_bytes(
                 .map_err(|fault| fault.to_string())?
         }
     };
-    let said = described(host, program, bytes.clone()).await;
+    let said = described(host, program, bytes.clone(), None).await;
     Ok((bytes, said))
 }
 

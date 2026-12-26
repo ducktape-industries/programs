@@ -19,7 +19,7 @@ pub(super) fn transactions(
         Some(program) => (TxList::To(program.clone()), words::transactions_to(program)),
         None => (TxList::Window, "Transactions".into()),
     };
-    let matching = view.shown_count(&of, cx);
+    let matching = view.shown_count(&of);
     let reading = matches!(&of, TxList::To(_)) && !view.shown_ended(&of);
     let counted = match &of {
         TxList::To(_) => {
@@ -37,7 +37,7 @@ pub(super) fn transactions(
             let line = div()
                 .id("explorer-transactions-reading")
                 .child(caption(counted.clone(), theme));
-            design::spinner_after(line, theme).into_any_element()
+            design::reading(line, theme).into_any_element()
         }
         false => caption(counted, theme),
     };
@@ -170,18 +170,7 @@ pub(super) fn tx(
                 )),
         )
         .child(div().h(design::space::LG))
-        .child(
-            div()
-                .id("explorer-operation-heading")
-                .px(design::space::BLOCK)
-                .py(design::space::SM)
-                .text_size(design::text::SECTION)
-                .font_weight(FontWeight::SEMIBOLD)
-                .role(Role::Heading)
-                .aria_level(2)
-                .child("Operation"),
-        )
-        .child(operation(view, tx, cx, theme))
+        .children(operation(view, tx, cx, theme))
         .children(
             tx.receipt
                 .as_ref()
@@ -293,9 +282,13 @@ fn nested(
 }
 
 fn from(view: &Explorer, page: &OpenTx, tx: &TxRow, cx: Cx, theme: &Theme) -> Div {
-    let Some(number) = view.holder(&tx.signer) else {
-        let look = (&design::POINTER, theme);
-        return hash(view, ("explorer-from-key", "key"), &tx.signer, cx, look);
+    let look = (&design::POINTER, theme);
+    let number = match view.holder(&tx.signer) {
+        Holder::Account(number) => number,
+        Holder::Coming => return div(),
+        Holder::Nobody => {
+            return hash(view, ("explorer-from-key", "key"), &tx.signer, cx, look);
+        }
     };
     let face = design::face(view.signer(&tx.signer), design::size::AVATAR, theme);
     let key = words::key_line(number, page.signer(), &tx.signer);
@@ -318,11 +311,29 @@ fn from(view: &Explorer, page: &OpenTx, tx: &TxRow, cx: Cx, theme: &Theme) -> Di
         .child(mono(key).text_color(theme.muted))
 }
 
-fn operation(view: &Explorer, tx: &TxRow, cx: Cx, theme: &Theme) -> impl IntoElement {
-    let fields: Vec<AnyElement> = tx
-        .op()
-        .map(|op| op.fields.as_slice())
-        .unwrap_or_default()
+fn operation(view: &Explorer, tx: &TxRow, cx: Cx, theme: &Theme) -> Option<Div> {
+    let heading = div()
+        .id("explorer-operation-heading")
+        .px(design::space::BLOCK)
+        .py(design::space::SM)
+        .text_size(design::text::SECTION)
+        .font_weight(FontWeight::SEMIBOLD)
+        .role(Role::Heading)
+        .aria_level(2)
+        .child("Operation");
+    let Some(op) = tx.op() else {
+        let reading = waiting(
+            "explorer-operation-loading",
+            words::READING_OPERATION,
+            theme,
+        );
+        return Some(div().child(heading).child(reading));
+    };
+    if op.fields.is_empty() {
+        return None;
+    }
+    let fields: Vec<AnyElement> = op
+        .fields
         .iter()
         .enumerate()
         .map(|(index, field)| {
@@ -346,7 +357,7 @@ fn operation(view: &Explorer, tx: &TxRow, cx: Cx, theme: &Theme) -> impl IntoEle
                 .into_any_element()
         })
         .collect();
-    div()
+    let fields = div()
         .id("explorer-operation")
         .mx(design::space::BLOCK)
         .mb(design::space::LG)
@@ -357,7 +368,8 @@ fn operation(view: &Explorer, tx: &TxRow, cx: Cx, theme: &Theme) -> impl IntoEle
         .bg(theme.surface)
         .border_1()
         .border_color(theme.border)
-        .children(fields)
+        .children(fields);
+    Some(div().child(heading).child(fields))
 }
 
 pub(super) fn value(view: &Explorer, shown: &Value, at: &str, cx: Cx, theme: &Theme) -> AnyElement {
@@ -367,8 +379,9 @@ pub(super) fn value(view: &Explorer, shown: &Value, at: &str, cx: Cx, theme: &Th
         Value::Text(text) => div().child(clip(text)).into_any_element(),
         Value::Account(number) => account(view, *number, at, cx, theme),
         Value::Key(key) => match view.holder(key) {
-            Some(holder) => account(view, holder, at, cx, theme),
-            None => short_hash(view, named("key"), key, cx, look).into_any_element(),
+            Holder::Account(holder) => account(view, holder, at, cx, theme),
+            Holder::Coming => div().into_any_element(),
+            Holder::Nobody => short_hash(view, named("key"), key, cx, look).into_any_element(),
         },
         Value::Program(name) => match view.runs(name) {
             Some(_) => link(

@@ -1,6 +1,7 @@
 //! The page on show: asked for what it lacks as the reader arrives, at rest once they leave, and
 //! brought up to what the explorer reads of the chain and the network while it is open. The last
 //! page of each kind is kept, so going back draws it at once.
+use view::accounts::Holder;
 use view::prelude::*;
 
 use crate::account::OpenAccount;
@@ -198,7 +199,7 @@ impl Explorer {
             return;
         };
         let signer = page.get().tx().map(|tx| tx.signer.clone());
-        if let Some(number) = signer.and_then(|key| self.holder(&key)) {
+        if let Some(Holder::Account(number)) = signer.map(|key| self.holder(&key)) {
             page.update(cx, |page, cx| page.signed_by(number, cx));
         }
     }

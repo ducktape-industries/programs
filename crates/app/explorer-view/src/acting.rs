@@ -165,15 +165,6 @@ impl FormField {
         }
     }
 
-    pub(crate) fn hint(self) -> &'static str {
-        match self {
-            FormField::Name => "program id",
-            FormField::Code => "sha256:… of the published code",
-            FormField::Params => "params hex, or empty",
-            FormField::Height => "block height",
-        }
-    }
-
     pub(crate) fn takes(self) -> Takes {
         match self {
             FormField::Height => Takes::Number,
@@ -242,19 +233,34 @@ impl Form {
         }
     }
 
-    pub(crate) fn notes(&self, network: &Network, tip: u64) -> Vec<String> {
+    pub(crate) fn caption(&self, field: FormField, tip: u64) -> String {
+        match field {
+            FormField::Name => "The name the network runs it by.".into(),
+            FormField::Code => "sha256: and 64 hex digits, of code the network holds.".into(),
+            FormField::Params => "Hex digits, or nothing.".into(),
+            FormField::Height => {
+                let soonest = match self.path {
+                    Path::Account => earliest(tip),
+                    Path::Vote => tip + 1,
+                };
+                format!("Block {} or later.", design::grouped(soonest))
+            }
+        }
+    }
+
+    pub(crate) fn notes(&self, network: &Network) -> Vec<String> {
         let lands = match self.path {
             Path::Account => format!(
-                "Block {} or later: the validators get {NOTICE} blocks to look, and can cancel it by vote until it lands.",
-                design::grouped(earliest(tip))
+                "The validators get {NOTICE} blocks to look, and can cancel it by vote until it lands."
             ),
-            Path::Vote => "Lands at this block once the validators carry the vote.".into(),
+            Path::Vote => "It lands at this block once the validators carry the vote.".into(),
         };
         let kept = match &self.edit {
             Edit::Upgrade { name, view: false } => network
                 .programs
                 .iter()
                 .find(|entry| &entry.program == name)
+                .filter(|entry| !entry.params.is_empty())
                 .map(|entry| {
                     format!(
                         "Params kept: {}, as {name} runs now.",
@@ -377,19 +383,6 @@ impl Explorer {
         };
         self.form = Some(cx.new(|_| Form::open(edit, path, height)));
         cx.notify();
-    }
-
-    pub(crate) fn keys_to_the_form(&self, window: &mut Window) {
-        let Some(form) = &self.form else {
-            return;
-        };
-        let field = form.get().asks().into_iter().find_map(|asked| match asked {
-            Asked::Field(field) => Some(field),
-            Asked::Kind => None,
-        });
-        if let Some(field) = field {
-            window.focus(field.id());
-        }
     }
 
     pub(crate) fn close_form(&mut self, cx: &mut Context<Self>) {

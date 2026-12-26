@@ -341,7 +341,7 @@ impl Explorer {
     }
 
     pub(crate) fn signer(&self, key: &[u8]) -> Wearer {
-        match self.accounts.names().holder(key) {
+        match self.holder(key) {
             Holder::Account(number) => self.accounts.faces().of(number),
             Holder::Coming => Wearer::unknown(),
             Holder::Nobody => Wearer::nobody(short(key)),
@@ -386,10 +386,22 @@ impl Explorer {
         view::design::kind(&account.kind(), |manager| names.called_or_number(manager))
     }
 
-    pub(crate) fn holder(&self, key: &[u8]) -> Option<u64> {
+    pub(crate) fn holder(&self, key: &[u8]) -> Holder {
         match self.accounts.names().holder(key) {
-            Holder::Account(number) => Some(number),
-            Holder::Coming | Holder::Nobody => None,
+            Holder::Coming if self.accounts.refused().is_some() => Holder::Nobody,
+            holder => holder,
+        }
+    }
+
+    pub(crate) fn signer_name(&self, key: &[u8]) -> String {
+        let name = match self.holder(key) {
+            Holder::Account(number) => self.name_of(number),
+            Holder::Coming => String::new(),
+            Holder::Nobody => short(key),
+        };
+        match name.is_empty() & self.accounts.refused().is_some() {
+            true => short(key),
+            false => name,
         }
     }
 
@@ -406,6 +418,11 @@ impl Explorer {
         let mut built = self.built.ready()?.iter();
         let built = built.find(|built| built.program == name)?;
         Some(&built.source)
+    }
+
+    pub(crate) fn reads_source(&self, name: &str) -> bool {
+        let is_settled = self.built.ready().is_some() | self.built.failed().is_some();
+        self.runs(name).is_some() & !is_settled
     }
 
     /// Whether the programs role lists `name` as a view with no program.

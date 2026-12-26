@@ -9,6 +9,7 @@
 use std::ops::Range;
 
 use activity_contract::Frame;
+use view::accounts::Holder;
 use view::design::{Face, mono, space};
 use view::faces::Wearer;
 use view::prelude::*;
@@ -17,7 +18,7 @@ use view::{Div, FontWeight, Stateful};
 use crate::account::place_of;
 use crate::actions::COPY_LINK;
 use crate::chain::{Line, lines};
-use crate::decode::{ago, clip, date, grouped, short, sized};
+use crate::decode::{ago, clip, date, grouped, short};
 use crate::ui::{aged, heard, spoken_ago};
 use crate::words;
 use crate::{BlockRow, Cx, Explorer, Note, Route, TxList, TxRow};
@@ -557,16 +558,17 @@ fn mark(applied: Option<bool>, k: &Look) -> Div {
 }
 
 fn signer_words(view: &Explorer, key: &[u8]) -> String {
+    let name = view.signer_name(key);
     match view.holder(key) {
-        Some(number) => format!("{} #{number}", view.name_of(number)),
-        None => short(key),
+        Holder::Account(number) if !name.is_empty() => format!("{name} #{number}"),
+        _ => name,
     }
 }
 
 pub(super) fn title_of(tx: &TxRow) -> String {
     match tx.op() {
         Some(op) => op.title.clone(),
-        None => sized(&tx.target, u64::from(tx.size)),
+        None => view::described::sized(&tx.target, u64::from(tx.size)),
     }
 }
 
@@ -617,11 +619,8 @@ fn tx_row(id: String, k: &Look) -> Stateful<Div> {
 }
 
 fn reading_line(index: usize, k: &Look) -> Stateful<Div> {
-    tx_row(format!("explorer-tx-reading-{index}"), k)
-        .text_color(k.theme.muted)
-        .gap(space::XS)
-        .child(words::READING_TX)
-        .child(design::spinner("spinner", words::READING_TX, &k.theme))
+    let reading = design::waiting("reading", words::READING_TX, &k.theme);
+    tx_row(format!("explorer-tx-reading-{index}"), k).child(reading.text_type(k.ladder.body))
 }
 
 fn line_name(program: &str) -> &str {
@@ -641,7 +640,6 @@ pub(super) fn tx_line(view: &Explorer, tx: &TxRow, who: Who, cx: Cx, k: &Look) -
         true => div().flex().flex_col().min_w_0(),
         false => div().flex().items_baseline().min_w_0(),
     };
-    let joined = if k.ladder.narrow { "" } else { " · " };
     let did = clip(&title_of(tx));
     let title = line()
         .text_type(k.ladder.body)
@@ -652,14 +650,19 @@ pub(super) fn tx_line(view: &Explorer, tx: &TxRow, who: Who, cx: Cx, k: &Look) -
                 .text_color(k.theme.muted),
         )
         .child(div().min_w_0().truncate().child(did.clone()));
+    let beside = match who {
+        Who::Signer => signer_words(view, &tx.signer),
+        Who::Block => format!("block {}", grouped(tx.height)),
+    };
+    let beside = match k.ladder.narrow | beside.is_empty() {
+        true => beside,
+        false => format!(" · {beside}"),
+    };
     let place = line()
         .text_type(k.ladder.caption)
         .text_color(k.theme.muted)
         .child(mono(short(&tx.hash)).flex_none())
-        .child(div().min_w_0().truncate().child(match who {
-            Who::Signer => format!("{joined}{}", signer_words(view, &tx.signer)),
-            Who::Block => format!("{joined}block {}", grouped(tx.height)),
-        }));
+        .child(div().min_w_0().truncate().child(beside));
     let ran = Ran {
         place: tx.place(),
         target: &tx.target,
@@ -707,11 +710,8 @@ fn ran_line(
             grouped(height)
         ),
     };
-    let says = format!(
-        "{did}, by {}, {}",
-        signer_words(view, ran.signer),
-        spoken_ago(ran.time, cx)
-    );
+    let signed = words::signed_by(&signer_words(view, ran.signer), spoken_ago(ran.time, cx));
+    let says = format!("{did}, {signed}");
     let row = tx_row(format!("explorer-tx-{height}-{position}"), k);
     let row = opens(row, label, Route::Tx { height, position }, cx, k)
         .aria_description(says)

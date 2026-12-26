@@ -3,9 +3,10 @@
 //! sent it to what, its anchor and time; its op in its program's words;
 //! the runs its messages caused. Reads the transaction's page (`OpenTx`), the
 //! accounts and the programs role; writes the route (a link).
+use view::Div;
+use view::accounts::Holder;
 use view::design::space;
 use view::prelude::*;
-use view::{Div, Stateful};
 
 use crate::decode::{amount, bytes_preview, clip, date, preview, short};
 use crate::tx::OpenTx;
@@ -134,8 +135,7 @@ fn found(view: &Explorer, page: &OpenTx, tx: &TxRow, cx: Cx, k: &Look) -> AnyEle
             time_and_age(tx.time, k),
             k,
         ))
-        .child(section("explorer-operation-heading", "Operation", None, k))
-        .child(operation(view, tx, cx, k))
+        .children(operation(view, tx, cx, k))
         .children(messages(tx, k))
         .into_any_element()
 }
@@ -230,8 +230,10 @@ fn nested(runs: &[Receipt], depth: usize, at: &str, k: &Look, lines: &mut Vec<An
 }
 
 fn from(view: &Explorer, page: &OpenTx, tx: &TxRow, cx: Cx, k: &Look) -> Div {
-    let Some(number) = view.holder(&tx.signer) else {
-        return data(abi::hex(&tx.signer));
+    let number = match view.holder(&tx.signer) {
+        Holder::Account(number) => number,
+        Holder::Coming => return div(),
+        Holder::Nobody => return data(abi::hex(&tx.signer)),
     };
     let which = words::key_line(number, page.signer(), &tx.signer);
     let face = design::face(view.signer(&tx.signer), k.ladder.avatar_inline, &k.theme);
@@ -263,33 +265,37 @@ fn from(view: &Explorer, page: &OpenTx, tx: &TxRow, cx: Cx, k: &Look) -> Div {
         )
 }
 
-fn operation(view: &Explorer, tx: &TxRow, cx: Cx, k: &Look) -> Stateful<Div> {
-    let fields = tx
-        .op()
-        .map(|op| op.fields.as_slice())
-        .unwrap_or_default()
-        .iter()
-        .enumerate()
-        .map(|(index, field)| {
-            div()
-                .flex()
-                .flex_wrap()
-                .gap_x(space::LG)
-                .child(
-                    data(field.label.clone())
-                        .w(design::widths::LABEL)
-                        .flex_none()
-                        .text_color(k.theme.muted),
-                )
-                .child(design::room(div(), design::widths::LABEL).child(value(
-                    view,
-                    &field.value,
-                    &index.to_string(),
-                    cx,
-                    k,
-                )))
-        });
-    div()
+fn operation(view: &Explorer, tx: &TxRow, cx: Cx, k: &Look) -> Option<Div> {
+    let part = div()
+        .flex_none()
+        .child(section("explorer-operation-heading", "Operation", None, k));
+    let Some(op) = tx.op() else {
+        let id = "explorer-operation-loading";
+        return Some(part.child(super::parts::waiting(id, words::READING_OPERATION, k)));
+    };
+    if op.fields.is_empty() {
+        return None;
+    }
+    let fields = op.fields.iter().enumerate().map(|(index, field)| {
+        div()
+            .flex()
+            .flex_wrap()
+            .gap_x(space::LG)
+            .child(
+                data(field.label.clone())
+                    .w(design::widths::LABEL)
+                    .flex_none()
+                    .text_color(k.theme.muted),
+            )
+            .child(design::room(div(), design::widths::LABEL).child(value(
+                view,
+                &field.value,
+                &index.to_string(),
+                cx,
+                k,
+            )))
+    });
+    let fields = div()
         .id("explorer-operation")
         .flex_none()
         .mx(space::BLOCK)
@@ -300,7 +306,8 @@ fn operation(view: &Explorer, tx: &TxRow, cx: Cx, k: &Look) -> Stateful<Div> {
         .gap(space::SM)
         .bg(k.theme.surface)
         .text_type(k.ladder.small)
-        .children(fields)
+        .children(fields);
+    Some(part.child(fields))
 }
 
 pub(super) fn value(view: &Explorer, shown: &Value, at: &str, cx: Cx, k: &Look) -> AnyElement {
@@ -310,8 +317,9 @@ pub(super) fn value(view: &Explorer, shown: &Value, at: &str, cx: Cx, k: &Look) 
         Value::Text(text) => div().child(clip(text)).into_any_element(),
         Value::Account(number) => account_value(view, *number, at, cx, k),
         Value::Key(key) => match view.holder(key) {
-            Some(holder) => account_value(view, holder, at, cx, k),
-            None => short_hash(view, named("key"), key, cx, look).into_any_element(),
+            Holder::Account(holder) => account_value(view, holder, at, cx, k),
+            Holder::Coming => div().into_any_element(),
+            Holder::Nobody => short_hash(view, named("key"), key, cx, look).into_any_element(),
         },
         Value::Program(name) => match view.runs(name) {
             Some(_) => linked(

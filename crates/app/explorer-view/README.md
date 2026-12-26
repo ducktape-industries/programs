@@ -90,9 +90,8 @@ names it suggests (`told_of_suggestions`) and names their list (`walks`), so the
 is heard while the field keeps the keys. A row is named by what it
 opens and describes itself by what its cells hold, its age by the minute, so that a row that stands
 says the same from block to block. On the phone's pages the keys go to the page's Back
-instead, and Back gives them to what stands under it. The form that changes a program opens away from the
-button pressed: the keys go to its first field, and Close gives them back. The days' picture says the last
-seven of them.
+instead, and Back gives them to what stands under it. The form that changes a program is a dialog over
+the page its button stands on. The days' picture says the last seven of them.
 
 A hash, a key, a code and the commit a program was built from are each copied by a press on them
 (`design::value_to_copy`), whole where the page draws them short, and read in letters.

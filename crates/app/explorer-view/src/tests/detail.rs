@@ -4,7 +4,12 @@
 use super::*;
 
 fn opened(row: &str) -> TestAppContext {
+    opened_over(row, |_| ())
+}
+
+fn opened_over(row: &str, prepare: impl FnOnce(&TestAppContext)) -> TestAppContext {
     let (mut cx, _) = ready();
+    prepare(&cx);
     cx.simulate_click("explorer-tab-programs");
     cx.run_until_parked();
     cx.simulate_click(row);
@@ -13,7 +18,7 @@ fn opened(row: &str) -> TestAppContext {
 }
 
 #[test]
-fn a_program_row_opens_its_page_with_its_capabilities_first() {
+fn a_program_row_opens_its_page() {
     let cx = opened("explorer-program-chat");
     let texts = cx.texts();
     assert!(cx.find("explorer-program").is_some(), "{texts:?}");
@@ -40,7 +45,15 @@ fn a_program_row_opens_its_page_with_its_capabilities_first() {
         "only what it declares"
     );
     let at = |text: &str| texts.iter().position(|t| t == text).expect(text);
-    assert!(at("Capabilities") < at("About") && at("About") < at("Scheduled"));
+    assert!(at("About") < at("Scheduled") && at("Scheduled") < at("Capabilities"));
+    let allows = cx.node("explorer-capability-clipboard").children().last();
+    let allows = allows.and_then(view::wire::Node::style);
+    let allows = &cx.styles()[allows.expect("what it allows has a style")];
+    assert_eq!(
+        (allows.flex_grow, allows.min_size.width),
+        (Some(1.), Some(view::px(0.).into())),
+        "it wraps where the page ends"
+    );
     assert!(cx.has_text(CHAT_CODE), "the code id in full: {texts:?}");
     assert!(
         cx.has_text("2.3 MB of code, 1.8 MB of it the view"),
@@ -57,6 +70,29 @@ fn a_program_row_opens_its_page_with_its_capabilities_first() {
         "forge's removal is another program's: {texts:?}"
     );
     assert!(cx.has_text("Transactions"), "{texts:?}");
+}
+
+#[test]
+fn what_is_read_out_of_its_code_moves_nothing_that_stood() {
+    fn above(cx: &TestAppContext) -> Vec<String> {
+        let texts = cx.texts();
+        let at = texts.iter().position(|text| text == "Capabilities");
+        texts[..at.expect("Capabilities")].to_vec()
+    }
+    let reads = |cx: &TestAppContext| cx.host().never::<BlobManifest>();
+    let pages = [
+        opened_over("explorer-program-chat", reads),
+        super::phone::opened_over("program/chat", reads),
+    ];
+    for mut cx in pages {
+        let stood = above(&cx);
+        assert!(stood.iter().any(|text| text == "Scheduled"), "{stood:?}");
+        manifests(&cx);
+        cx.host().answer_held::<BlobManifest>();
+        cx.run_until_parked();
+        assert!(cx.find("explorer-capability-chain").is_some());
+        assert_eq!(above(&cx), stood);
+    }
 }
 
 #[test]

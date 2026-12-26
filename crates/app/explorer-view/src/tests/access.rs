@@ -160,9 +160,18 @@ fn an_accounts_upgrade_goes_to_the_programs_as_it_was_typed() {
     assert!(cx.has_text("Close"), "the form closes; Cancel is a row's");
     assert!(cx.has_text("Params kept: 3 bytes, as chat runs now."));
     let earliest = 12 + 1 + programs::NOTICE;
-    assert!(cx.has_text(&format!(
-        "Block {earliest} or later: the validators get 60 blocks to look, and can cancel it by vote until it lands."
-    )));
+    for said in [
+        "Code id",
+        "At block",
+        &format!("Block {earliest} or later."),
+        "The validators get 60 blocks to look, and can cancel it by vote until it lands.",
+    ] {
+        assert!(cx.has_text(said), "{said}: {:?}", cx.texts());
+    }
+    assert!(
+        cx.find("explorer-form-sheet").is_some(),
+        "over the page it was pressed on"
+    );
     cx.simulate_input("explorer-form-code", &format!("sha256:{}", abi::hex(&CODE)));
     cx.simulate_click("explorer-form-submit");
     cx.run_until_parked();

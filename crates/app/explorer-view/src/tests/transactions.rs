@@ -37,6 +37,37 @@ fn the_transactions_page_lists_the_windows_transactions_and_reads_none_of_them_w
 }
 
 #[test]
+fn a_signer_is_not_called_by_its_key_while_its_account_is_read() {
+    let key = crate::decode::short(&ADA);
+    for touch in [false, true] {
+        let mut cx = TestAppContext::new();
+        node(&mut cx, Rc::new(RefCell::new(12)));
+        cx.host()
+            .handle_or_hold::<Query<Identity>>(|query| match query {
+                identity::Query::Resolve { .. } => None,
+                query => identity_contract::mock::held(&[ada()], &query).map(Ok),
+            });
+        cx.open::<Explorer>();
+        cx.run_until_parked();
+        if touch {
+            super::phone::phone(&mut cx);
+        }
+        cx.simulate_click("explorer-tab-transactions");
+        cx.run_until_parked();
+        let shows = |cx: &TestAppContext, words: &str| {
+            let texts = cx.texts();
+            texts.iter().any(|text| text.contains(words))
+        };
+        assert!(cx.find("explorer-tx-11-0").is_some(), "touch {touch}");
+        assert!(!shows(&cx, &key), "touch {touch}: {:?}", cx.texts());
+        accounts(&cx, vec![ada()]);
+        cx.host().answer_held::<Query<Identity>>();
+        cx.run_until_parked();
+        assert!(shows(&cx, "Ada"), "touch {touch}: {:?}", cx.texts());
+    }
+}
+
+#[test]
 fn a_transaction_older_than_the_window_is_not_listed_and_the_page_says_where_it_is() {
     let cx = far_past_the_window();
     assert!(
@@ -289,4 +320,61 @@ fn an_account_page_asks_for_its_newest_page() {
     cx.simulate_click("explorer-show-newest");
     cx.run_until_parked();
     assert!(cx.find(&frame(5_001)).is_some() && !cx.has_text("Newer transactions"));
+}
+
+fn transaction_pages(prepare: fn(&TestAppContext)) -> [TestAppContext; 2] {
+    let (mut cx, _) = ready();
+    prepare(&cx);
+    cx.simulate_click("explorer-tx-12-0");
+    cx.run_until_parked();
+    [cx, super::phone::opened_over("tx/12/0", prepare)]
+}
+
+#[test]
+fn an_operation_that_carries_nothing_has_no_part_of_its_own() {
+    let pages = transaction_pages(|cx| {
+        cx.host().handle::<ProgramDescribe>(|_| {
+            Ok(Some(Description {
+                title: "Ring the bell".into(),
+                fields: Vec::new(),
+            }))
+        });
+    });
+    for cx in pages {
+        let texts = cx.texts();
+        let titled = texts.iter().any(|text| text.ends_with("Ring the bell"));
+        assert!(titled, "{texts:?}");
+        assert!(cx.find("explorer-operation-heading").is_none(), "{texts:?}");
+        assert!(cx.find("explorer-operation").is_none(), "{texts:?}");
+    }
+}
+
+#[test]
+fn an_operation_not_described_yet_says_it_is_being_read() {
+    for cx in transaction_pages(|cx| cx.host().never::<ProgramDescribe>()) {
+        let texts = cx.texts();
+        assert!(cx.has_text("Reading the operation"), "{texts:?}");
+        assert!(cx.find("explorer-operation").is_none(), "{texts:?}");
+    }
+}
+
+#[test]
+fn a_programs_list_still_read_shows_one_row_being_read_and_not_a_screenful() {
+    let never = |cx: &TestAppContext| cx.host().never::<ChainTxs>();
+    let mut cx = TestAppContext::new();
+    node(&mut cx, Rc::new(RefCell::new(12)));
+    never(&cx);
+    let routes = cx.host().stream::<HostRoute>();
+    cx.open::<Explorer>();
+    cx.run_until_parked();
+    routes.send("txs/chat".into());
+    cx.run_until_parked();
+    for cx in [cx, super::phone::opened_over("txs/chat", never)] {
+        let is_reading = |index: &usize| {
+            let row = format!("explorer-tx-reading-{index}");
+            cx.find(&row).is_some()
+        };
+        let reading: Vec<usize> = (0..100).filter(is_reading).collect();
+        assert_eq!(reading, [0], "{:?}", cx.texts());
+    }
 }

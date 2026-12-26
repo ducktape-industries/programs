@@ -194,14 +194,18 @@ impl OpenAccount {
 
     fn describe_rows(&mut self, cx: &mut Context<Self>) {
         let rows = self.rows.ready().map_or(&[][..], Vec::as_slice);
-        let to_say = rows.iter().filter(|row| row.op().is_none());
-        let to_say: Vec<_> = to_say
-            .filter_map(|row| Some((row.place(), row.target.clone(), row.payload.clone()?)))
-            .collect();
-        let mut describing = Vec::with_capacity(to_say.len());
-        for (place, target, payload) in to_say {
-            let host = cx.host();
-            let says = async move { Ok::<_, Error>(described(&host, &target, payload).await) };
+        let unsaid = rows.iter().filter(|row| row.op().is_none());
+        let unsaid: Vec<TxRow> = unsaid.cloned().collect();
+        let mut describing = Vec::with_capacity(unsaid.len());
+        for mut row in unsaid {
+            let Some(payload) = row.payload.take() else {
+                continue;
+            };
+            let (host, place) = (cx.host(), row.place());
+            let says = async move {
+                let ran = row.receipt.as_ref();
+                Ok::<_, Error>(described(&host, &row.target, payload, ran).await)
+            };
             describing.push(cx.land(says, move |page, said, cx| {
                 let mut rows = page.rows.ready_mut().into_iter().flatten();
                 let row = rows.find(|row| row.place() == place);

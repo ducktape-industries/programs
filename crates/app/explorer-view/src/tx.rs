@@ -93,6 +93,7 @@ impl OpenTx {
             return;
         }
         let (target, held, size) = (tx.target.clone(), tx.payload.clone(), tx.size);
+        let ran = tx.receipt.clone();
         let (host, whole) = (cx.host(), self.whole());
         let says = async move {
             let payload = match held {
@@ -103,7 +104,7 @@ impl OpenTx {
                 }
             };
             Ok::<_, Error>(match payload {
-                Ok(Some(payload)) => described(&host, &target, payload).await,
+                Ok(Some(payload)) => described(&host, &target, payload, ran.as_ref()).await,
                 Ok(None) => unread(&target, size),
                 Err(refusal) => {
                     log_refused(&host, "a transaction's payload", &refusal);
@@ -122,9 +123,13 @@ impl OpenTx {
     }
 }
 
-pub(crate) async fn described(host: &Host, target: &str, payload: Vec<u8>) -> Description {
-    let asked = (target.to_owned(), payload.clone());
-    match host.ask::<ProgramDescribe>(asked).await {
+pub(crate) async fn described(
+    host: &Host,
+    target: &str,
+    payload: Vec<u8>,
+    ran: Option<&Receipt>,
+) -> Description {
+    match view::described::op(host, target, payload.clone(), ran).await {
         Ok(Some(op)) => op,
         Ok(None) => decode::bytes(target, &payload),
         Err(refusal) => {
@@ -136,7 +141,7 @@ pub(crate) async fn described(host: &Host, target: &str, payload: Vec<u8>) -> De
 
 fn unread(target: &str, size: u32) -> Description {
     Description {
-        title: decode::sized(target, u64::from(size)),
+        title: view::described::sized(target, u64::from(size)),
         fields: Vec::new(),
     }
 }

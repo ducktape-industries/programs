@@ -8,7 +8,6 @@ use view::design::{Further, Ladder};
 
 const DAY_SIDE: f32 = 21.;
 const DAYS_PADDING: Rems = design::space::BLOCK;
-const SCHEME_AND_COPY: Rems = design::rem(72.);
 
 pub(super) fn accounts(
     view: &Explorer,
@@ -311,23 +310,27 @@ fn side(
         div()
             .id(format!("explorer-device-{}", abi::hex(&key.key)))
             .flex()
-            .items_center()
-            .gap(design::space::SM)
+            .flex_col()
+            .justify_center()
             .h(ROW_H)
             .px(design::space::BLOCK)
             .border_b_1()
             .border_color(theme.border)
-            .child(div().min_w_0().truncate().child(label))
             .child(
-                key_id(view, index, key, cx, look)
-                    .flex_1()
-                    .min_w(SCHEME_AND_COPY)
-                    .text_size(design::text::CAPTION)
-                    .text_color(theme.muted),
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(design::space::SM)
+                    .child(div().flex_1().min_w_0().truncate().child(label))
+                    .child(
+                        last_used(last)
+                            .flex_none()
+                            .text_size(design::text::CAPTION)
+                            .text_color(theme.muted),
+                    ),
             )
             .child(
-                last_used(last)
-                    .flex_none()
+                key_id(view, index, key, cx, look)
                     .text_size(design::text::CAPTION)
                     .text_color(theme.muted),
             )

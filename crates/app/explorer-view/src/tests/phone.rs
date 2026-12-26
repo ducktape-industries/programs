@@ -9,7 +9,7 @@ use view::testing::{self, StreamSender};
 
 const CHAIN: &str = "testkit#0a1b2c3d";
 
-fn phone(cx: &mut TestAppContext) {
+pub(super) fn phone(cx: &mut TestAppContext) {
     cx.simulate_touch(true);
     cx.simulate_resize(390., 844.);
     cx.run_until_parked();
@@ -35,7 +35,7 @@ fn opened(path: &str) -> TestAppContext {
     opened_over(path, |_| ())
 }
 
-fn opened_over(path: &str, prepare: impl FnOnce(&TestAppContext)) -> TestAppContext {
+pub(super) fn opened_over(path: &str, prepare: impl FnOnce(&TestAppContext)) -> TestAppContext {
     let mut cx = TestAppContext::new();
     node(&mut cx, Rc::new(RefCell::new(12)));
     prepare(&cx);
@@ -571,7 +571,7 @@ fn an_account_page_says_reading_then_why_identity_refused() {
 #[test]
 fn an_accounts_activity_says_reading_then_why_it_was_refused() {
     let cx = opened_over("account/3", |cx| cx.host().never::<Query<Activity>>());
-    shows(&cx, "Reading its activity");
+    shows(&cx, "Reading the activity");
     let cx = opened_over("account/3", |cx| {
         cx.host()
             .refuse::<Query<Activity>>("unknown_program", "activity")

@@ -58,14 +58,12 @@ impl Explorer {
     }
 
     pub(crate) fn leave_page(&mut self, cx: &mut Context<Self>) {
-        self.form = None;
         self.visits.replaces();
         self.pages.pop();
         self.arrive(cx);
     }
 
     pub(crate) fn show_list(&mut self, cx: &mut Context<Self>) {
-        self.form = None;
         self.visits.steps_under();
         self.pages = Pages::root(self.pages.top().list());
         self.arrive(cx);
@@ -107,6 +105,7 @@ impl Explorer {
         self.rest_pages(cx);
         self.ask_page(cx);
         self.here = Here::default();
+        self.form = None;
         self.scroll.scroll_to_item(0, ScrollStrategy::Top);
         self.search.reset("");
         self.name_place(cx);

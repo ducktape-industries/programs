@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 use view::prelude::*;
 
-use crate::{WINDOW, decode};
+use crate::WINDOW;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BlockRow {
@@ -51,7 +51,7 @@ impl TxRow {
         match (&self.op, &self.payload) {
             (Some(op), _) => op.title.clone(),
             (None, Some(_)) => String::new(),
-            (None, None) => decode::sized(&self.target, u64::from(self.size)),
+            (None, None) => view::described::sized(&self.target, u64::from(self.size)),
         }
     }
 

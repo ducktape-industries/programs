@@ -19,7 +19,6 @@ use crate::{Cx, Explorer, Note, Route};
 mod account;
 mod block;
 mod explorer;
-mod form;
 mod pages;
 mod parts;
 mod program;
@@ -74,7 +73,7 @@ pub(crate) fn render(view: &Explorer, ladder: Ladder, cx: Cx) -> AnyElement {
         Some(Sheet::Program(name)) => programs::program_sheet(view, name, cx, k),
         None => match view.sending() {
             Some(sending) => Some(send::sheet(view, &sending.get(), cx, k)),
-            None => form::sheet(view, cx, k),
+            None => super::form::sheet(view, cx, (&k.ladder, &k.theme)),
         },
     };
     let drawn = sheet.is_some();
