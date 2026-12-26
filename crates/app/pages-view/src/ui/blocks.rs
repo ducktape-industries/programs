@@ -814,12 +814,14 @@ fn lane(view: &Pages, id: u64, marks: &Marks, cx: Cx, k: &Kit) -> Option<Statefu
     )
 }
 
-fn held_under_a_finger(view: &Pages, id: u64, k: &Kit) -> bool {
-    k.ladder.touch & (view.open_page.in_hand == Some(id))
-}
-
 fn offers_comment(view: &Pages, id: u64, k: &Kit) -> bool {
-    !k.ladder.touch | held_under_a_finger(view, id, k)
+    if !k.ladder.touch {
+        return true;
+    }
+    let row = view.doc.as_ref().and_then(|doc| doc.row(id));
+    let takes_the_caret = row.is_some_and(|row| row.block.kind.takes_the_caret());
+    let would_wrap_them_anew = takes_the_caret & !k.lane;
+    (view.open_page.in_hand == Some(id)) & !would_wrap_them_anew
 }
 
 fn band(
@@ -3557,29 +3559,44 @@ mod row_tests {
     }
 
     #[test]
-    fn under_a_finger_the_pressed_block_offers_its_comment_at_its_lines_end() {
+    fn under_a_finger_a_pressed_embed_offers_its_comment_at_its_lines_end() {
         let mut cx = embed_and_table(390., true);
-        assert!(cx.find("pages-row-6-comment").is_none());
-        cx.simulate_mouse_down("pages-row-6", MouseDownEvent::default());
+        assert!(cx.find("pages-row-5-comment").is_none());
+        cx.simulate_mouse_down("pages-grip-5", MouseDownEvent::default());
         cx.run_until_parked();
-        assert!(cx.find("pages-row-6-lane").is_none(), "no lane on a phone");
-        assert!(cx.find("pages-row-6-comment").is_some());
+        assert!(cx.find("pages-row-5-lane").is_none(), "no lane on a phone");
+        assert!(cx.find("pages-row-5-comment").is_some());
         assert_eq!(
-            cx.style("pages-row-6-comment").opacity,
+            cx.style("pages-row-5-comment").opacity,
             None,
             "seen once pressed"
         );
-        assert!(
-            cx.find("pages-row-5-comment").is_none(),
-            "on the block in hand alone"
-        );
         cx.simulate_mouse_down("pages-end", MouseDownEvent::default());
         assert!(
-            cx.find("pages-row-6-comment").is_some(),
+            cx.find("pages-row-5-comment").is_some(),
             "a press is off every block once it comes up"
         );
         cx.simulate_mouse_up("pages-end", view::MouseUpEvent::default());
-        assert!(cx.find("pages-row-6-comment").is_none());
+        assert!(cx.find("pages-row-5-comment").is_none());
+    }
+
+    #[test]
+    fn under_a_finger_words_with_no_lane_stay_as_they_wrap_and_the_bar_comments_on_them() {
+        let mut cx = discussed_on(390., true, |view| {
+            *view.open_page.talk.parts = Loadable::Ready(Vec::new());
+        });
+        cx.simulate_mouse_down("pages-row-5", MouseDownEvent::default());
+        cx.simulate_focus(&crate::hand::field_id(5));
+        cx.run_until_parked();
+        assert!(cx.find("pages-row-5-comment").is_none(), "the words stay");
+        cx.simulate_press("pages-bar-comment");
+        assert_eq!(framed(&mut cx, "pages-bubble-5-frame"), conversation(5));
+        for width in [390., 800.] {
+            let mut cx = embed_and_table(width, true);
+            cx.simulate_mouse_down("pages-row-6", MouseDownEvent::default());
+            cx.run_until_parked();
+            assert!(cx.find("pages-row-6-comment").is_none(), "nor a table");
+        }
     }
 
     #[test]
@@ -3610,10 +3627,6 @@ mod row_tests {
         let mut cx = phone(vec![heard(5, 2)]);
         cx.simulate_press("pages-row-5-comments");
         assert_eq!(framed(&mut cx, "pages-bubble-5-frame"), conversation(5));
-        let mut cx = phone(Vec::new());
-        cx.simulate_mouse_down("pages-row-6", MouseDownEvent::default());
-        cx.simulate_press("pages-row-6-comment");
-        assert_eq!(framed(&mut cx, "pages-bubble-6-frame"), conversation(6));
         let mut cx = phone(Vec::new());
         cx.simulate_press("pages-bar-comment");
         assert_eq!(framed(&mut cx, "pages-bubble-5-frame"), conversation(5));

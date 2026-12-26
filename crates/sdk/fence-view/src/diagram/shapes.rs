@@ -138,6 +138,16 @@ pub struct Boxed {
 }
 
 impl Boxed {
+    pub fn outline_past(&self, scene: [f32; 2]) -> f32 {
+        let outlines = self.marks.iter().filter(|mark| mark.goes_round());
+        let half_outline = half_stroke(outlines) as f32;
+        let [across, down] = [0, 1].map(|axis| {
+            let end = self.origin[axis] + self.size[axis];
+            (-self.origin[axis]).max(end - scene[axis])
+        });
+        across.max(down).clamp(0., half_outline)
+    }
+
     pub fn commands(&self, scale: f32) -> Vec<CanvasCommand> {
         let origin = Point::new(f64::from(self.origin[0]), f64::from(self.origin[1]));
         let scale = f64::from(scale);
@@ -290,10 +300,7 @@ impl Shape {
 
     pub fn boxed(self) -> Option<Boxed> {
         let points: Vec<Point> = self.marks.iter().flat_map(Mark::reach).collect();
-        let half_stroke = (self.marks.iter())
-            .filter_map(|mark| mark.stroke.as_ref())
-            .map(|stroke| stroke.width / 2.)
-            .fold(0., f64::max);
+        let half_stroke = half_stroke(self.marks.iter());
         let first = points.first()?;
         let (mut low, mut high) = (*first, *first);
         for point in &points {
@@ -317,7 +324,21 @@ impl Shape {
     }
 }
 
+fn half_stroke<'a>(marks: impl Iterator<Item = &'a Mark>) -> f64 {
+    marks
+        .filter_map(|mark| mark.stroke.as_ref())
+        .map(|stroke| stroke.width / 2.)
+        .fold(0., f64::max)
+}
+
 impl Mark {
+    fn goes_round(&self) -> bool {
+        match &self.geometry {
+            Geometry::Rect { .. } | Geometry::Circle { .. } => true,
+            Geometry::Path(segments) => segments.last() == Some(&Seg::Close),
+        }
+    }
+
     fn reach(&self) -> Vec<Point> {
         match &self.geometry {
             Geometry::Rect { at, size, .. } => {

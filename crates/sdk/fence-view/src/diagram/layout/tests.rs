@@ -176,6 +176,57 @@ fn every_kinds_boxes_are_painted_where_its_scene_centers_them() {
     }
 }
 
+fn framed(source: &str) -> (mermaid::Scene, Drawing) {
+    let theme = mermaid::Theme::light();
+    let mut sizes = Sizes::new();
+    if let Laid::Missing(runs) = lay_out(source, &theme, &sizes) {
+        told_sizes(&runs, &mut sizes);
+    }
+    let measuring = Measuring {
+        sizes: &sizes,
+        missing: RefCell::default(),
+    };
+    let scene = rusty_mermaid_diagrams::render_to_scene_with(source, &theme, &measuring)
+        .unwrap_or_else(|error| panic!("{source}: {error}"));
+    let drawing = Drawing::of(&scene, &theme);
+    (scene, drawing)
+}
+
+#[test]
+fn a_drawings_frame_holds_the_whole_outline_of_the_box_that_ends_its_scene() {
+    let (scene, drawing) = framed("flowchart LR\n  A[Start] --> B[End]");
+    let ends = drawing.pieces.iter().filter_map(|piece| match piece {
+        Piece::Shape(Boxed { origin, size, .. }) => Some(origin[0] + size[0]),
+        Piece::Label(_) => None,
+    });
+    let last = ends.fold(0., f32::max);
+    assert!(
+        last > scene.width as f32,
+        "its outline ends past the scene: {last} of {}",
+        scene.width
+    );
+    let end = drawing.from[0] + drawing.width;
+    assert!(last <= end + 1e-3, "{last} of {end}");
+}
+
+#[test]
+fn a_wide_line_inside_a_drawing_leaves_its_frame_as_the_scene_is() {
+    for source in [
+        "sankey-beta\nA,B,10\nA,C,5",
+        "sankey-beta\nA,B,10",
+        "flowchart LR\n  A --> B\n  linkStyle 0 stroke-width:60px",
+    ] {
+        let (scene, drawing) = framed(source);
+        let outline = 2.;
+        let (wider, taller) = (
+            drawing.width - scene.width as f32,
+            drawing.height - scene.height as f32,
+        );
+        assert!((0. ..=outline).contains(&wider), "{source}: {wider}");
+        assert!((0. ..=outline).contains(&taller), "{source}: {taller}");
+    }
+}
+
 #[test]
 fn only_labels_never_measured_are_asked() {
     let theme = mermaid::Theme::light();

@@ -510,7 +510,10 @@ rose is opened to be read and asks for nothing.
 
 Under a finger a block with no comments shows the control to start one while it is the block in
 hand: the one the last press landed on, its own control being part of the block wherever it is
-drawn. The page hears each press before the block under it does, so it lets the block in hand go
+drawn. Where the page has no lane beside it, as on a phone, only a block that takes no caret does (an
+embed, a picture, a divider, a drawn code block): a control that came beside pressed words would wrap
+them anew under the finger, and the bar under the page has Comment for the block that holds the
+caret. The page hears each press before the block under it does, so it lets the block in hand go
 only as a press that no block heard comes up, never as it goes down: the control being pressed
 would be taken away under the finger, and its click lost.
 

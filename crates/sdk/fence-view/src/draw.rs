@@ -330,7 +330,7 @@ fn scaled(
             .flex_none()
             .w(px(drawing.width * scale))
             .h(px(drawing.height * scale))
-            .children(drawing.pieces.iter().map(|drawn| piece(drawn, scale)))
+            .children((drawing.pieces.iter()).map(|drawn| piece(drawn, drawing.from, scale)))
     });
     let room = div()
         .id(place.to_owned())
@@ -344,21 +344,25 @@ fn scaled(
         .on_bounds(heard)
 }
 
-fn piece(piece: &Piece, scale: f32) -> AnyElement {
+fn piece(piece: &Piece, from: [f32; 2], scale: f32) -> AnyElement {
+    let stands = |at: [f32; 2]| [0, 1].map(|axis| px((at[axis] - from[axis]) * scale));
     match piece {
-        Piece::Shape(boxed) => canvas()
-            .draw(boxed.commands(scale))
-            .absolute()
-            .left(px(boxed.origin[0] * scale))
-            .top(px(boxed.origin[1] * scale))
-            .w(px(boxed.size[0] * scale))
-            .h(px(boxed.size[1] * scale))
-            .into_any_element(),
-        Piece::Label(label) => label_at(label, scale),
+        Piece::Shape(boxed) => {
+            let [left, top] = stands(boxed.origin);
+            canvas()
+                .draw(boxed.commands(scale))
+                .absolute()
+                .left(left)
+                .top(top)
+                .w(px(boxed.size[0] * scale))
+                .h(px(boxed.size[1] * scale))
+                .into_any_element()
+        }
+        Piece::Label(label) => label_at(label, stands(label.at), scale),
     }
 }
 
-fn label_at(label: &Label, scale: f32) -> AnyElement {
+fn label_at(label: &Label, [left, top]: [Pixels; 2], scale: f32) -> AnyElement {
     let lines = div()
         .flex_none()
         .flex()
@@ -370,8 +374,8 @@ fn label_at(label: &Label, scale: f32) -> AnyElement {
         .children(label.lines.iter().map(|line| div().child(line.clone())));
     let anchored = div()
         .absolute()
-        .left(px(label.at[0] * scale))
-        .top(px(label.at[1] * scale))
+        .left(left)
+        .top(top)
         .w(px(0.))
         .h(px(0.))
         .flex()

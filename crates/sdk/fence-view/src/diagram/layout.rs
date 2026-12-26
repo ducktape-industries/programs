@@ -81,8 +81,12 @@ pub fn lay_out(source: &str, theme: &mermaid::Theme, sizes: &Sizes) -> Laid {
     }
 }
 
+/// What a diagram draws and the frame it is shown in: its scene, and the half of a shape's outline
+/// that lies past the scene's edge where the shape stands on it. `from` is where the frame begins,
+/// as the pieces say where they stand.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Drawing {
+    pub from: [f32; 2],
     pub width: f32,
     pub height: f32,
     pub pieces: Vec<Piece>,
@@ -110,9 +114,16 @@ impl Drawing {
         for element in scene.elements() {
             draw(&element.primitive, Affine::IDENTITY, theme, &mut pieces);
         }
+        let [width, height] = [scene.width as f32, scene.height as f32];
+        let outlines = pieces.iter().map(|piece| match piece {
+            Piece::Shape(boxed) => boxed.outline_past([width, height]),
+            Piece::Label(_) => 0.,
+        });
+        let past = outlines.fold(0., f32::max);
         Self {
-            width: scene.width as f32,
-            height: scene.height as f32,
+            from: [-past, -past],
+            width: width + 2. * past,
+            height: height + 2. * past,
             pieces,
         }
     }
