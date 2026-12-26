@@ -65,3 +65,30 @@ fn a_press_whose_click_is_consumed_comes_up_only_for_who_hears_it_first() {
         );
     });
 }
+
+#[test]
+fn an_up_that_ends_a_drag_goes_as_far_as_the_click_it_makes_lets_it() {
+    let mut cx = TestAppContext::new();
+    let strip = cx.open::<Strip>();
+    for (down, up, heard) in [
+        ("keeps", "keeps", &["the up before it"][..]),
+        (
+            "keeps",
+            "lets out",
+            &["the up before it", "the up around it"],
+        ),
+        (
+            "lets out",
+            "keeps",
+            &["the up before it", "its own up", "the up around it"],
+        ),
+    ] {
+        cx.simulate_mouse_down(down, crate::MouseDownEvent::default());
+        cx.simulate_mouse_up(up, crate::MouseUpEvent::default());
+        cx.update(&strip, |strip, _, cx| {
+            assert_eq!(strip.heard, heard, "from {down} to {up}");
+            strip.heard.clear();
+            cx.notify();
+        });
+    }
+}

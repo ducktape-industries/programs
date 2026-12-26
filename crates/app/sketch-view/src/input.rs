@@ -187,6 +187,11 @@ impl Sketches {
         }
         self.let_go_of(g, cx);
     }
+    fn lifted(&mut self, up: &MouseUpEvent, _: &mut Window, cx: &mut Context<Self>) {
+        if up.button == MouseButton::Left {
+            self.release(self.editor.lens.local(up.position), cx);
+        }
+    }
     pub fn let_go_of(&mut self, g: Gesture, cx: &mut Context<Self>) {
         let e = &mut self.editor;
         if matches!(g.drag, Drag::Box(Kind::Text)) & (g.start == g.at) {
@@ -447,19 +452,21 @@ impl Sketches {
                     v.keys_follow(w);
                 }
             }));
-            paper = paper.on_mouse_down(
-                MouseButton::Left,
-                cx.listener(|v, event: &MouseDownEvent, w, cx| {
-                    w.focus("paper");
-                    v.start(
-                        v.editor.lens.local(event.position),
-                        event.modifiers.shift,
-                        event.click_count == 2,
-                        cx,
-                    );
-                    v.focus_editor(w);
-                }),
-            );
+            paper = paper
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(|v, event: &MouseDownEvent, w, cx| {
+                        w.focus("paper");
+                        v.start(
+                            v.editor.lens.local(event.position),
+                            event.modifiers.shift,
+                            event.click_count == 2,
+                            cx,
+                        );
+                        v.focus_editor(w);
+                    }),
+                )
+                .capture_any_mouse_up(cx.listener(Self::lifted));
         }
         paper
             .on_mouse_move(cx.listener(|v, event: &MouseMoveEvent, _, cx| {
@@ -472,17 +479,7 @@ impl Sketches {
                     cx.notify();
                 }
             }))
-            .on_mouse_up(
-                MouseButton::Left,
-                cx.listener(|v, event: &MouseUpEvent, _, cx| {
-                    v.release(v.editor.lens.local(event.position), cx)
-                }),
-            )
-            .on_mouse_up_out(
-                MouseButton::Left,
-                cx.listener(|v, event: &MouseUpEvent, _, cx| {
-                    v.release(v.editor.lens.local(event.position), cx)
-                }),
-            )
+            .on_mouse_up(MouseButton::Left, cx.listener(Self::lifted))
+            .on_mouse_up_out(MouseButton::Left, cx.listener(Self::lifted))
     }
 }

@@ -92,6 +92,7 @@ pub struct TestAppContext {
     dense: Vec<Vec<wire::ElementIdWire>>,
     reports: Vec<TickReport>,
     focus: Option<Focus>,
+    pressed_on: Option<Vec<wire::ElementIdWire>>,
     dialog_openers: HashMap<Vec<wire::ElementIdWire>, Option<Focus>>,
     globals: crate::context::Globals,
     ticks: u64,
@@ -936,13 +937,23 @@ impl TestAppContext {
         let chain = self.chain(key);
         let events = downs(self.root(), &chain, &chain, &event);
         let pressed = focus::pressed(&chain);
+        let clicks = event.button == gpui::MouseButton::Left;
+        self.pressed_on = clicks.then(|| super::authored_path(&chain));
         self.press(pressed);
         self.run(events);
     }
     /// A mouse button comes up on `key`, as
     /// [`simulate_mouse_down`](Self::simulate_mouse_down) went down.
     pub fn simulate_mouse_up(&mut self, key: &str, event: gpui::MouseUpEvent) {
-        let events = ups(self.root(), &self.chain(key), 0, &event);
+        let pressed_on = self.pressed_on.take().unwrap_or_default();
+        let chain = self.chain(key);
+        let takes_the_click = |at: &usize| {
+            let consumes = (chain[*at].interactivity()).is_some_and(|i| i.consumes_click);
+            consumes && pressed_on.starts_with(&super::authored_path(&chain[..=*at]))
+        };
+        let clicked = (0..chain.len()).rev().find(takes_the_click);
+        let hears_from = clicked.map_or(0, |at| at + 1);
+        let events = ups(self.root(), &chain, hears_from, &event);
         self.run(events);
     }
     pub fn simulate_press(&mut self, name: &str) {

@@ -2270,9 +2270,10 @@ until one consumes it (`consumes_click`, as the kit's button, tab, segment,
 switch, checkbox, link card and Try again do), hides what is behind it (`occlude`,
 `block_mouse_except_scroll`), or the press leaves a dialog's layer. A hand's
 click is told as the mouse comes up, so where it is consumed the up ends too:
-`on_mouse_up` hears nothing on that control or around it. A view that goes on
-from a hand's press on such a control hears it around the control as
-`capture_any_mouse_up`, which is told before any click. `simulate_click`
+`on_mouse_up` hears nothing on that control or around it, however far the
+pointer went in between. A view that goes on from a hand's press on such a
+control, or whose drag begins and ends on one, hears the up on the control or
+around it as `capture_any_mouse_up`, which is told before any click. `simulate_click`
 hands a view the click alone, and `simulate_enter` the click of a key: both are `ClickEvent::Keyboard`,
 so a view that asks whose press it was is given a hand's by
 `simulate_clicks(name, 1)`. `simulate_press(name)` is a hand's whole press as the
@@ -2281,7 +2282,9 @@ click, each listener's part in a tick of its own, all at the routes of the frame
 the press began on. The host tells the nodes around the pressed one before that one, and
 a route a frame took away hears nothing more, so a view whose first listener
 takes away what is being pressed never hears it clicked: it decides what a
-press means once it comes up. A button drawn only while something is in hand is
+press means once it comes up. A drag is `simulate_mouse_down`, `simulate_mouse_move`
+and `simulate_mouse_up`: its up, too, goes as far as the click lets it, and the click
+itself is not told. A button drawn only while something is in hand is
 tested with `simulate_press`. A bar, a menu or a field drawn over something that is
 not around it (a toolbar over a drawing) is pressed with
 `simulate_press_over(behind, name)`: gpui gives a press to everything under the
