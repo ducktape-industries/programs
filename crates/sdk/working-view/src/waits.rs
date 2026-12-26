@@ -23,6 +23,12 @@ pub trait SaysWaits: 'static {
     fn waits(&mut self) -> &mut Waits;
 }
 
+impl SaysWaits for Waits {
+    fn waits(&mut self) -> &mut Waits {
+        self
+    }
+}
+
 pub fn follow_waits<V: SaysWaits>(
     view: &mut V,
     chain: &str,

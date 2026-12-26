@@ -523,6 +523,8 @@ struct Net {
     under_way: Vec<harness::UnderWay>,
     owed: fn(program: &str, number: &str) -> Option<u64>,
     stages: fn(program: &str, number: &str) -> Option<::store::standings::Stage>,
+    /// How forge's labels say its changes stand.
+    changes_stand: &'static str,
     said: Vec<::store::said::Line>,
     line: &'static str,
     // configuration files by path where one is not its setup's configuration as `write` puts it
@@ -690,6 +692,7 @@ impl Default for Net {
             under_way: Vec::new(),
             owed: |_, _| None,
             stages: |_, _| None,
+            changes_stand: "open",
             said: Vec::new(),
             line: "",
             files: Vec::new(),
@@ -878,8 +881,9 @@ fn forge_labels_its_changes(cx: &TestAppContext, net: &Shared) {
             }
             other => panic!("forge is asked only of its links: {other:?}"),
         };
+        let stands = net.borrow().changes_stand;
         let labelled = |path: Vec<String>| {
-            let label = format!("{} #{} · Refund once · open", path[0], path[2]);
+            let label = format!("{} #{} · Refund once · {stands}", path[0], path[2]);
             (path, Some(label))
         };
         let labels = ::store::labels::Labels {

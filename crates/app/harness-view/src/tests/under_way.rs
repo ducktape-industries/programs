@@ -58,3 +58,18 @@ fn an_agents_row_says_the_newest_it_waits_for_and_counts_the_rest() {
     let both = format!("{working} · waits on payments #13 · Refund once · open · 1 more wait");
     assert!(cx.has_text(&both), "{both}: {:?}", cx.texts());
 }
+
+#[test]
+fn a_change_that_is_called_otherwise_draws_the_row_that_waits_for_it_and_not_the_view() {
+    let (mut cx, shared) = seated(working_on(vec![goes_on(1, 7, SCOUT, 12)]), EDDY);
+    let forge = cx.host().stand::<forge::Forge>();
+    cx.drawn_until_parked();
+    shared.borrow_mut().changes_stand = "merged";
+    forge.moved();
+    let drawn = cx.drawn_until_parked();
+    let row = "waits on payments #12 · Refund once · merged";
+    let says = |text: &String| text.ends_with(row);
+    assert!(cx.texts().iter().any(says), "{:?}", cx.texts());
+    assert!(drawn.contains(&format!("agent-{SCOUT}")), "{drawn:?}");
+    assert!(!drawn.contains(TestAppContext::THE_VIEW), "{drawn:?}");
+}

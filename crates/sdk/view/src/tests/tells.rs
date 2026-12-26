@@ -144,3 +144,51 @@ fn an_answer_that_moved_with_nobody_told_fails_the_test() {
     at.cx.update(&at.room, |_, _, cx| cx.notify());
     at.cx.run_until_parked();
 }
+
+/// Two rooms' marks, and one line that asks both whether they agree.
+#[derive(Default, Serialize, Deserialize)]
+struct Pair {
+    #[serde(skip)]
+    both: Option<(Entity<Marks>, Entity<Marks>)>,
+}
+
+impl View for Pair {
+    const NAME: &'static str = "Pair";
+    fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
+        let mut marks = || cx.new(|_| Marks::default());
+        self.both = Some((marks(), marks()));
+    }
+}
+
+impl Render for Pair {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        cx.memo("agree", (), |pair, _, _| {
+            let (one, other) = pair.both.as_ref().expect("attached");
+            let agree = one.tells_with(other, |one, other| one.more == other.more);
+            div().id("agree").child(format!("agree {agree}"))
+        })
+    }
+}
+
+#[test]
+fn an_answer_of_two_entities_is_drawn_again_as_either_makes_it_another() {
+    let mut cx = TestAppContext::new();
+    let pair = cx.open::<Pair>();
+    cx.run_until_parked();
+    cx.memo_checks(false);
+    let (one, other) = pair.read(|pair| pair.both.clone().expect("attached"));
+    let mut hears = |marks: &Entity<Marks>, news: fn(&mut Marks)| {
+        cx.update(marks, |marks, _, cx| {
+            news(marks);
+            cx.notify();
+        });
+        (cx.tick(vec![]).lowered, cx.texts())
+    };
+    let stands = |marks: &mut Marks| {
+        marks.under.insert(2, "works");
+    };
+    for (marks, says) in [(&one, "agree false"), (&other, "agree true")] {
+        assert_eq!(hears(marks, stands).0, 0);
+        assert_eq!(hears(marks, |marks| marks.more = true).1, [says]);
+    }
+}

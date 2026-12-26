@@ -1,5 +1,5 @@
 //! Driver-owned host requests and cancellable streams.
-use crate::asks::{Alike, Asked, Asks, QUERY, of_the_host, to_the_byte};
+use crate::asks::{Alike, Asked, Asks, QUERY, of_the_host};
 use crate::drawing::Drawing;
 use futures::future::Either;
 use std::cell::{Cell, RefCell};
@@ -451,10 +451,10 @@ impl Host {
         &self,
         request: D::Request,
     ) -> impl Future<Output = Result<D::Reply, Error>> + 'static + use<D> {
-        self.ask_alike::<D>(request, to_the_byte)
+        self.ask_alike::<D>(request, Alike::ToTheByte)
     }
     #[track_caller]
-    fn ask_alike<D: Method>(
+    pub(crate) fn ask_alike<D: Method>(
         &self,
         request: D::Request,
         alike: Alike,
@@ -512,7 +512,8 @@ impl Host {
         &self,
         ask: A,
     ) -> impl Future<Output = Result<A::Reply, Error>> + 'static + use<A> {
-        let reply = self.ask_alike::<methods::Query<A::Program>>(ask.into(), says_the_same::<A>);
+        let alike = Alike::Typed(says_the_same::<A>);
+        let reply = self.ask_alike::<methods::Query<A::Program>>(ask.into(), alike);
         async move { A::answer(reply.await?).ok_or_else(unexpected_reply_variant) }
     }
     pub fn query_all<A>(

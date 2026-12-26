@@ -2,7 +2,7 @@
 //! read, the first and every one a block moved, until the view lets go; `cx.watch` is one question.
 use std::future::Future;
 
-use crate::asks::{Asks, Landed, Reading, to_the_byte};
+use crate::asks::{Alike, Asks, Landed, Reading};
 use crate::host::{Error, malformed, unexpected_reply_variant};
 use crate::methods::{Method, Query};
 use crate::{Context, Task};
@@ -42,7 +42,7 @@ pub(crate) fn answered<A: program::Ask>(bytes: &[u8]) -> Result<A::Reply, Error>
 /// Two answers of one length are read, since the block one was read at takes as many bytes whichever
 /// it is.
 pub(crate) fn says_the_same<A: program::Ask>(before: &[u8], now: &[u8]) -> bool {
-    if to_the_byte(before, now) {
+    if before == now {
         return true;
     }
     let read = |bytes: &[u8]| answered::<A>(bytes).ok();
@@ -64,7 +64,7 @@ impl<V: 'static> Context<'_, V> {
         let asked = asked(ask);
         let (payload, mut each) = (asked.clone(), each);
         let heard = self.keep(
-            move |_, reading| reading.ask_raw(payload.clone(), says_the_same::<A>),
+            move |_, reading| reading.ask_raw(payload.clone(), Alike::Typed(says_the_same::<A>)),
             move |view, answer: Result<Vec<u8>, Error>, cx| {
                 each(view, answer.and_then(|bytes| answered::<A>(&bytes)), cx);
             },

@@ -389,12 +389,16 @@ dragged until that changes.
 | What was used in the hours the Stats page tells, what is usual, the prices, and the hours a hand is on or left kept | `stats::State` | that page, each agent's line and each day of the map a memo of what it says |
 | The conversation whose record is read | `Talk` | the record, one row for a frame, and the page of what it uses |
 | The reply being written | `Forming` | that reply |
+| Whose move it is at the newest thing each listed agent's calls started | `Standings` (`Agents::whose_move`) | the list, and one row for the agent whose wait passed to a person or back |
+| What the words of a wait need: what the thing waited for is called, when a block comes | `Waits` | each part that says a wait, and `Front`, told of it anew |
 | The models a provider offers | `Offers` | the picker |
 
 A row is a memo of the few words it says (`lately::Listed`, `detail::Session`), so it is drawn from
 those and from nothing else. An agent of whom nothing is on the screen draws nothing as it works: the
 root tells the roll whom the page shows (`Roll::drawn`), and the shelves and waits that rest on every
-agent hear `roll::Moved` instead. An "ago" is drawn again at the head by which it reads otherwise.
+agent hear `roll::Moved` instead. Whether the page that stands is read is one answer to the root, which
+is drawn as that answer turns and not as the subjects it is made of move (`Entity::tells`, `tells_with`):
+a task that moves draws its line. An "ago" is drawn again at the head by which it reads otherwise.
 
 What follows from several of them, such as which conversations the record asks for, is said in one
 place, `Agents::settle`, once all that landed together has (`cx.once_all_landed`). `src/tests/parts.rs` holds both: an agent

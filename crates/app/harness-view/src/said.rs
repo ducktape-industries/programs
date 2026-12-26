@@ -35,7 +35,7 @@ async fn page(host: Host, link: String, after: Option<Vec<u8>>) -> Result<Page<L
     let after: Option<Value> = after.and_then(|after| serde_json::from_slice(&after).ok());
     let page = serde_json::json!({ "after": after, "limit": PAGE });
     let query = serde_json::json!({ QUERY: { "path": link.tail, "page": page } });
-    match schema::ask(&host, &link.program, &interface, &query).await {
+    match schema::ask_listing(&host, &link.program, &interface, &query).await {
         Ok(reply) => Ok(read(&reply).unwrap_or(none)),
         Err(Unanswered::Unfit(_)) => Ok(none),
         Err(unanswered) => Err(unanswered.into()),

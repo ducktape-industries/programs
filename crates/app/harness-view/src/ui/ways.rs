@@ -106,7 +106,7 @@ fn waits(view: &Agents, agent: u64, hold: &Hold, since: impl Into<Aside>) -> Tol
     if is_theirs {
         return told("Waits for your answer", Ink::Warning, since);
     }
-    let held = held_by(hold, agent, view.called(), &view.waits);
+    let held = held_by(hold, agent, view.called(), &view.waits());
     told(format!("Waits {held}"), Ink::Muted, since)
 }
 

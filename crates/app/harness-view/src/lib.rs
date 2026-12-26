@@ -54,6 +54,7 @@ use std::rc::Rc;
 use serde::{Deserialize, Serialize};
 use view::accounts::{Accounts, Names};
 use view::faces::Faces;
+use view::labels::Standings;
 use view::methods::ClipboardWrite;
 use view::prelude::*;
 
@@ -71,6 +72,7 @@ use talk::{Beside, Talk};
 use told::{Told, tell};
 use ui::model_pick::Picked;
 use words::Called;
+use working_view::Waits;
 
 #[derive(Default, Serialize, Deserialize)]
 pub struct Agents {
@@ -97,10 +99,10 @@ pub struct Agents {
     #[serde(skip)]
     front: Told<front::Front>,
     #[serde(skip)]
-    waits: working_view::Waits,
+    waits: Told<Waits>,
     /// Whose move it is at the newest work each listed agent's calls started.
     #[serde(skip)]
-    whose_move: view::labels::Standings,
+    whose_move: Told<Standings>,
     #[serde(skip)]
     record: Told<record::State>,
     #[serde(skip)]
@@ -356,9 +358,7 @@ impl Agents {
                 let called = from == Some(State::Idle);
                 (Some(rim), Some(design::Stirs::AtWork { called }))
             }
-            State::Idle
-                if work::waits_for_a_person(card, self.accounts.names(), &self.whose_move) =>
-            {
+            State::Idle if self.asks_a_person(card) => {
                 (Some(design::Rim::AsksAPerson), Some(design::Stirs::Asking))
             }
             State::Idle => match moved.filter(|moved| moved.from == State::Working) {
@@ -379,6 +379,11 @@ impl Agents {
 }
 
 impl Agents {
+    fn asks_a_person(&self, card: &read::Card) -> bool {
+        let (names, whose_move) = (self.accounts.names(), self.whose_move.as_ref());
+        whose_move.is_some_and(|whose_move| work::waits_for_a_person(card, names, whose_move))
+    }
+
     fn dozes_as_the_list_opens(&self, agent: u64, at: usize, cx: &App) -> Option<u32> {
         let turn = design::nods_off_in_turn(at);
         let came_up_later = self.dozes.row(agent, turn.is_some(), cx).is_some();
@@ -487,6 +492,11 @@ impl Agents {
         let stats = self.stats.take();
         let stats = stats.unwrap_or_else(|| cx.new(|_| stats::State::default()));
         let offers = cx.new(|_| Offers::default());
+        let waits = cx.new(|_| Waits::default());
+        cx.observe(&waits, |view, _, cx| view.settle_front(cx))
+            .detach();
+        self.waits = Some(waits);
+        self.whose_move = Some(cx.new(|_| Standings::default()));
         let roll = cx.new(|cx| Roll::of(rooms.clone(), tip, self.me, cx));
         usage.update(cx, |usage, _| usage.worn(look));
         let walked = cx.new(|_| walked::Walked::default());
@@ -657,9 +667,11 @@ impl Agents {
     fn ticked(&mut self, height: u64, time: u64, cx: &mut Context<Self>) {
         self.now = time;
         cx.time_is(time);
-        if self.waits.ticked(height, time) {
-            cx.notify();
-        }
+        tell(&self.waits, cx, |waits, cx| {
+            if waits.ticked(height, time) {
+                cx.notify();
+            }
+        });
         self.follow_stats(cx);
         tell(&self.roll, cx, |roll, cx| roll.ticked(time, cx));
         tell(&self.usage, cx, |usage, cx| usage.ticked(time, cx));

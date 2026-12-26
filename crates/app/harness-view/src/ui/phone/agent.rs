@@ -207,7 +207,7 @@ fn who(
     let agent = setup.agent;
     let called = view.called();
     let state = card.map_or(State::Idle, agent_state);
-    let sentence = card.map(|card| design::capital(&agent_sentence(card, called, &view.waits)));
+    let sentence = card.map(|card| design::capital(&agent_sentence(card, called, &view.waits())));
     let mut about = Vec::new();
     if let Some((_, config)) = setup.configured.config() {
         about.push(config.model.clone());

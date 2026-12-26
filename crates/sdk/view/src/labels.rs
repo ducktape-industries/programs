@@ -4,14 +4,15 @@
 //! link reads as then, where it leads, is this file's own and never a label.
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
 
 use borsh_json::Interface;
 use futures::future::join_all;
 use serde::de::DeserializeOwned;
 
-use crate::asks::{Asks, Blocks, Landed, is_stale};
+use crate::asks::{Asks, Blocks, Given, Landed, is_stale};
 use crate::schema::{self, Unanswered, Unread};
-use crate::{Context, Host, Task};
+use crate::{App, Context, Host, Task};
 
 type Path = Vec<String>;
 
@@ -68,24 +69,138 @@ impl Question for Says {
     const QUERY: &'static str = ::store::glance::QUERY;
 }
 
-/// What one program's links read as.
-#[derive(Debug, PartialEq, Eq)]
-pub enum Read<T> {
-    /// What its answers gave.
+/// What a view does once some of its links read otherwise, which it is told.
+pub type Then<V> = fn(&mut V, Vec<String>, &mut Context<V>);
+
+/// What one question of a program's links was answered.
+enum Read<T> {
+    /// What it says of them: nothing, where the program has no such query.
     Answered(BTreeMap<Path, T>),
-    /// It has no such query.
-    Unasked,
     /// An answer it is made of was refused or did not read; it is read again when that answer moves.
     Refused,
     /// What refused it stands for nothing: its interface was not fetched, or a write outran its cursor. It is asked again at the program's next block.
     Unstood,
 }
 
+/// The links asked of one program, by the path each leads to there.
+type Asked = BTreeMap<Path, Vec<String>>;
+
+type Known = (Rc<Interface>, Given);
+
+/// Links asked in one question. It is read again once an answer it was `given` moved, whatever
+/// becomes of the others.
+#[derive(Clone)]
+struct Page {
+    paths: Rc<[Path]>,
+    given: Option<Given>,
+}
+
+impl Page {
+    fn unread(paths: &[Path]) -> Page {
+        Page {
+            paths: paths.into(),
+            given: None,
+        }
+    }
+
+    /// `asked`, `limit` to a question. A full page all of whose links are still asked stays the
+    /// question it is, so a link that comes or goes asks its own page and the last one.
+    fn of(asked: &Asked, limit: usize, held: Vec<Page>) -> Vec<Page> {
+        let stays = |page: &Page| {
+            let mut paths = page.paths.iter();
+            page.paths.len() == limit && paths.all(|path| asked.contains_key(path))
+        };
+        let (mut pages, others): (Vec<Page>, Vec<Page>) = held.into_iter().partition(stays);
+        let placed: BTreeSet<&Path> = pages.iter().flat_map(|page| page.paths.iter()).collect();
+        let rest = asked.keys().filter(|path| !placed.contains(path));
+        let rest: Vec<Path> = rest.cloned().collect();
+        pages.extend(rest.chunks(limit).map(|paths| {
+            let same = others.iter().find(|page| *page.paths == *paths);
+            same.cloned().unwrap_or_else(|| Page::unread(paths))
+        }));
+        pages
+    }
+}
+
+/// What a read goes over: the program's interface as last read, and every page of its links.
+struct Held {
+    interface: Option<Known>,
+    pages: Vec<Page>,
+}
+
+/// What a read that is over gave: each page it read, by its place, with the answers it was given.
+struct Round<T> {
+    interface: Option<Known>,
+    pages: Vec<(usize, Option<Given>, Read<T>)>,
+}
+
+impl<T> Round<T> {
+    fn any(&self, is_so: impl Fn(&Read<T>) -> bool) -> bool {
+        self.pages.iter().any(|(_, _, read)| is_so(read))
+    }
+}
+
 struct Source<T> {
-    paths: Vec<Path>,
-    heard: Vec<Path>,
-    answers: BTreeMap<Path, T>,
-    _kept: Task<()>,
+    asked: Asked,
+    /// What the program said of each path it was heard of, nothing too.
+    heard: BTreeMap<Path, Option<T>>,
+    asks: Asks,
+    interface: Option<Known>,
+    pages: Vec<Page>,
+    _kept: Option<Task<()>>,
+}
+
+impl<T: Clone + PartialEq> Source<T> {
+    fn new(app: &App) -> Self {
+        Source {
+            asked: Asked::new(),
+            heard: BTreeMap::new(),
+            asks: Asks::new(app),
+            interface: None,
+            pages: Vec::new(),
+            _kept: None,
+        }
+    }
+
+    fn turn_to(&mut self, asked: Asked, limit: u64) {
+        self.heard.retain(|path, _| asked.contains_key(path));
+        let limit = usize::try_from(limit).unwrap_or(usize::MAX);
+        self.pages = Page::of(&asked, limit, std::mem::take(&mut self.pages));
+        self.asked = asked;
+    }
+
+    fn held(&self) -> Held {
+        Held {
+            interface: self.interface.clone(),
+            pages: self.pages.clone(),
+        }
+    }
+
+    /// The links that read otherwise by it.
+    fn landed(&mut self, round: Round<T>) -> Vec<String> {
+        self.interface = round.interface;
+        let mut moved = Vec::new();
+        for (at, given, read) in round.pages {
+            let page = &mut self.pages[at];
+            page.given = given;
+            let mut answers = match read {
+                Read::Answered(answers) => Some(answers),
+                Read::Refused | Read::Unstood => None,
+            };
+            for path in page.paths.iter() {
+                let before = self.heard.get(path);
+                let now = match &mut answers {
+                    Some(answers) => answers.remove(path),
+                    None => before.cloned().flatten(),
+                };
+                if before != Some(&now) {
+                    self.heard.insert(path.clone(), now);
+                    moved.extend(self.asked.get(path).into_iter().flatten().cloned());
+                }
+            }
+        }
+        moved
+    }
 }
 
 /// What the links one view shows on one chain read as, by program.
@@ -174,10 +289,8 @@ impl<Q: Question> Links<Q> {
         let Some(link) = link.filter(|link| link.chain == on_chain) else {
             return Some(None);
         };
-        let source = self.sources.get(&link.program)?;
-        let answer = source.answers.get(&link.tail);
-        let is_heard = answer.is_some() || source.heard.binary_search(&link.tail).is_ok();
-        is_heard.then_some(answer)
+        let heard = self.sources.get(&link.program)?.heard.get(&link.tail)?;
+        Some(heard.as_ref())
     }
 
     /// Whether an answer about `link` is still to come: its program is asked and not heard, or no
@@ -191,8 +304,7 @@ impl<Q: Question> Links<Q> {
             return false;
         };
         self.sources.get(&link.program).is_some_and(|source| {
-            let is_asked = source.paths.binary_search(&link.tail).is_ok();
-            is_asked && source.heard.binary_search(&link.tail).is_err()
+            source.asked.contains_key(&link.tail) && !source.heard.contains_key(&link.tail)
         })
     }
 
@@ -208,6 +320,19 @@ impl<Q: Question> Links<Q> {
         cx: &mut Context<V>,
         of: Of<V, Q>,
     ) {
+        self.show_then(chain, links, limit, cx, of, |_, _, cx| cx.notify());
+    }
+
+    /// `show`, for a view that draws nothing by its links itself: `then` runs in place of its redraw.
+    pub fn show_then<V: 'static>(
+        &mut self,
+        chain: &str,
+        links: impl IntoIterator<Item = String>,
+        limit: u64,
+        cx: &mut Context<V>,
+        of: Of<V, Q>,
+        then: Then<V>,
+    ) {
         let links: Vec<String> = links.into_iter().collect();
         let limit = limit.max(1);
         let is_as_shown = (self.chain == chain) & (self.limit == limit) & (self.shown == links);
@@ -220,91 +345,76 @@ impl<Q: Question> Links<Q> {
         }
         self.limit = limit;
         let on_chain = chain.parse::<ducklink::ChainId>().ok();
-        let mut wanted: BTreeMap<String, BTreeSet<Path>> = BTreeMap::new();
+        let mut wanted: BTreeMap<String, Asked> = BTreeMap::new();
         for link in &links {
-            let Ok(link) = ducklink::Link::parse(link) else {
+            let Ok(led) = ducklink::Link::parse(link) else {
                 continue;
             };
-            let on_this_chain = Some(link.chain) == on_chain;
+            let on_this_chain = Some(led.chain) == on_chain;
             if on_this_chain {
-                wanted.entry(link.program).or_default().insert(link.tail);
+                let asked = wanted.entry(led.program).or_default();
+                asked.entry(led.tail).or_default().push(link.clone());
             }
         }
         self.shown = links;
         self.sources
             .retain(|program, _| wanted.contains_key(program));
-        for (program, paths) in wanted {
-            let paths: Vec<Path> = paths.into_iter().collect();
+        for (program, asked) in wanted {
             let held = self.sources.remove(&program);
-            let source = match held {
-                Some(held) if held.paths == paths => held,
-                held => {
-                    let (mut answers, mut heard) = held
-                        .map(|held| (held.answers, held.heard))
-                        .unwrap_or_default();
-                    answers.retain(|path, _| paths.binary_search(path).is_ok());
-                    heard.retain(|path| paths.binary_search(path).is_ok());
-                    let kept = keep(program.clone(), paths.clone(), self.limit, cx, of);
-                    Source {
-                        paths,
-                        heard,
-                        answers,
-                        _kept: kept,
-                    }
+            let mut source = held.unwrap_or_else(|| Source::new(cx));
+            match source.asked.keys().eq(asked.keys()) {
+                true => source.asked = asked,
+                false => {
+                    source.turn_to(asked, limit);
+                    let asks = source.asks.clone();
+                    source._kept = Some(keep(program.clone(), limit, asks, cx, (of, then)));
                 }
-            };
+            }
             self.sources.insert(program, source);
         }
     }
 
-    fn landed(&mut self, program: &str, read: Read<Q::Answer>) -> bool {
-        let Some(source) = self.sources.get_mut(program) else {
-            return false;
-        };
-        let answers = match read {
-            Read::Answered(answers) => Some(answers),
-            Read::Unasked => Some(BTreeMap::new()),
-            Read::Refused | Read::Unstood => None,
-        };
-        let mut paths = source.paths.iter();
-        let is_first = paths.any(|path| source.heard.binary_search(path).is_err());
-        source.heard.clone_from(&source.paths);
-        let reads_otherwise = answers.is_some_and(|answers| {
-            let reads_otherwise = source.answers != answers;
-            source.answers = answers;
-            reads_otherwise
-        });
-        let moved = is_first || reads_otherwise;
-        self.moved += u64::from(moved);
+    fn landed(&mut self, program: &str, round: Round<Q::Answer>) -> Vec<String> {
+        let source = self.sources.get_mut(program);
+        let moved = source.map_or_else(Vec::new, |source| source.landed(round));
+        self.moved += u64::from(!moved.is_empty());
         moved
     }
 }
 
+/// Reads each page of a program's links again as an answer it was given moves, and no other.
 fn keep<V: 'static, Q: Question>(
     program: String,
-    paths: Vec<Path>,
     limit: u64,
+    asks: Asks,
     cx: &mut Context<V>,
-    of: Of<V, Q>,
+    (of, then): (Of<V, Q>, Then<V>),
 ) -> Task<()> {
-    let asks = Asks::new(cx);
     cx.spawn(async move |this, cx| {
         let host = asks.host();
         let mut blocks = Blocks::default();
         loop {
-            let read = read::<Q>(&asks.begin().host(), &program, &paths, limit).await;
-            let answered = matches!(read, Read::Answered(_) | Read::Unasked);
+            let held = this.update(cx, |view, _| {
+                let source = of(view).sources.get(&program);
+                source.map(Source::held)
+            });
+            let Ok(Some(held)) = held else {
+                return;
+            };
+            let round = read::<Q>(&asks.begin(), &program, held, limit).await;
+            let answered = !round.any(|read| !matches!(read, Read::Answered(_)));
             if !answered && asks.waits_for_a_node() {
                 continue;
             }
-            asks.landed(match answered {
-                true => Landed::Anew,
+            asks.landed(match round.interface.is_some() {
+                true => Landed::Each,
                 false => Landed::Refused,
             });
-            let unstood = matches!(read, Read::Unstood);
+            let unstood = round.any(|read| matches!(read, Read::Unstood));
             let landed = this.update(cx, |view, cx| {
-                if of(view).landed(&program, read) {
-                    cx.notify();
+                let moved = of(view).landed(&program, round);
+                if !moved.is_empty() {
+                    then(view, moved, cx);
                 }
             });
             if landed.is_err() {
@@ -329,28 +439,54 @@ fn keep<V: 'static, Q: Question>(
     })
 }
 
-async fn read<Q: Question>(
-    host: &Host,
-    target: &str,
-    paths: &[Path],
-    limit: u64,
-) -> Read<Q::Answer> {
-    let interface = match schema::read_for(host, target, Q::QUERY).await {
-        Ok(interface) => interface,
-        Err(Unread::Refused(_) | Unread::NoCode) => return Read::Unstood,
-        Err(_) => return Read::Refused,
-    };
-    let each_page = paths
-        .chunks(limit as usize)
-        .map(|paths| read_page::<Q>(host, target, &interface, paths, limit));
-    let mut answers = BTreeMap::new();
-    for read in join_all(each_page).await {
-        match read {
-            Read::Answered(page) => answers.extend(page),
-            unanswered => return unanswered,
+/// Reads the interface unless it stands, and with it the pages that do not.
+async fn read<Q: Question>(asks: &Asks, target: &str, held: Held, limit: u64) -> Round<Q::Answer> {
+    let known = held.interface.filter(|(_, given)| asks.stands(given));
+    let is_known = known.is_some();
+    let known = match known {
+        Some(known) => Ok(known),
+        None => {
+            let given = Given::default();
+            let host = asks.reading_into(&given).host();
+            let interface = schema::read_for(&host, target, Q::QUERY).await;
+            interface.map(|interface| (interface, given))
         }
+    };
+    let (interface, given) = match known {
+        Ok(known) => known,
+        Err(unread) => {
+            let of_a_page = |at| {
+                let read = match unread {
+                    Unread::Refused(_) | Unread::NoCode => Read::Unstood,
+                    _ => Read::Refused,
+                };
+                (at, None, read)
+            };
+            return Round {
+                interface: None,
+                pages: (0..held.pages.len()).map(of_a_page).collect(),
+            };
+        }
+    };
+    let stands = |page: &Page| {
+        let given = page.given.as_ref().filter(|_| is_known);
+        given.is_some_and(|given| asks.stands(given))
+    };
+    let pages = held.pages.into_iter().enumerate();
+    let moved = pages.filter(|(_, page)| !stands(page));
+    let each = moved.map(|(at, page)| {
+        let (given, interface) = (Given::default(), &interface);
+        let host = asks.reading_into(&given).host();
+        async move {
+            let read = read_page::<Q>(&host, target, interface, &page.paths, limit).await;
+            (at, Some(given), read)
+        }
+    });
+    let pages = join_all(each).await;
+    Round {
+        interface: Some((interface, given)),
+        pages,
     }
-    Read::Answered(answers)
 }
 
 async fn read_page<Q: Question>(
@@ -365,9 +501,9 @@ async fn read_page<Q: Question>(
     let mut cursors = BTreeSet::new();
     loop {
         let query = ::store::labels::query(Q::QUERY, paths, &after, limit);
-        let reply = match schema::ask(host, target, interface, &query).await {
+        let reply = match schema::ask_listing(host, target, interface, &query).await {
             Ok(reply) => reply,
-            Err(Unanswered::Unfit(_)) => return Read::Unasked,
+            Err(Unanswered::Unfit(_)) => return Read::Answered(BTreeMap::new()),
             Err(Unanswered::Refused(refusal)) if is_stale(&refusal) => return Read::Unstood,
             Err(_) => return Read::Refused,
         };
@@ -390,10 +526,11 @@ async fn read_page<Q: Question>(
 }
 
 pub async fn of_link<Q: Question>(host: &Host, link: &ducklink::Link) -> Option<Q::Answer> {
+    let interface = schema::read_for(host, &link.program, Q::QUERY).await.ok()?;
     let paths = [link.tail.clone()];
-    match read::<Q>(host, &link.program, &paths, 1).await {
+    match read_page::<Q>(host, &link.program, &interface, &paths, 1).await {
         Read::Answered(mut answers) => answers.remove(&link.tail),
-        Read::Unasked | Read::Refused | Read::Unstood => None,
+        Read::Refused | Read::Unstood => None,
     }
 }
 

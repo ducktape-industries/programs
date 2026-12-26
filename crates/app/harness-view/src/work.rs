@@ -187,11 +187,10 @@ pub(crate) struct State {
     /// What gave a conversation its work, by which one that is its own work is called.
     given: BTreeMap<u64, Given>,
     wanted: BTreeMap<About, ToName>,
-    links: BTreeMap<About, String>,
+    links: Linked,
     links_moved: bool,
     standings: Standings,
     owners: BTreeMap<About, Option<Standing>>,
-    owners_heard: u64,
     shown: BTreeMap<Shelf, usize>,
     told_of: BTreeSet<u64>,
     hour: Option<u64>,
@@ -335,6 +334,37 @@ impl Pieces {
                 of.insert(*conversation);
             }
         }
+    }
+}
+
+/// The link of each piece of work, and the pieces each link is of.
+#[derive(Default)]
+struct Linked {
+    of: BTreeMap<About, String>,
+    pieces: BTreeMap<String, BTreeSet<About>>,
+}
+
+impl Linked {
+    /// Says whether the piece had another link, or none.
+    fn put(&mut self, about: &About, link: Option<String>) -> bool {
+        let before = self.of.get(about);
+        if before == link.as_ref() {
+            return false;
+        }
+        if let Some(before) = before {
+            leave(&mut self.pieces, before, about);
+        }
+        match link {
+            Some(link) => {
+                let pieces = self.pieces.entry(link.clone()).or_default();
+                pieces.insert(about.clone());
+                self.of.insert(about.clone(), link);
+            }
+            None => {
+                self.of.remove(about);
+            }
+        }
+        true
     }
 }
 
@@ -643,14 +673,22 @@ fn holds_a_person(hold: &Hold, names: &Names) -> bool {
     accounts.any(|account| is_a_person(account, names))
 }
 
-pub(crate) fn waits_for_a_person(card: &Card, names: &Names, whose_move: &Standings) -> bool {
+/// Whether the newest work the agent's calls started waits for a person. The part that asks is drawn
+/// again as whom it waits for moves.
+pub(crate) fn waits_for_a_person(
+    card: &Card,
+    names: &Names,
+    whose_move: &Entity<Standings>,
+) -> bool {
     let newest = card.under_way.newest.as_ref();
-    let link = newest.and_then(|work| work.about.as_deref());
-    let standing = link.and_then(|link| whose_move.answer(link));
-    standing.is_some_and(|standing| match &standing.stage {
-        Stage::Waiting { on } => holds_a_person(&Hold::by(on), names),
-        Stage::Unstarted { .. } | Stage::UnderWay | Stage::Over { .. } => false,
-    })
+    let Some(link) = newest.and_then(|work| work.about.clone()) else {
+        return false;
+    };
+    let on = whose_move.tells(move |standings| match &standings.answer(&link)?.stage {
+        Stage::Waiting { on } => Some(on.clone()),
+        Stage::Unstarted { .. } | Stage::UnderWay | Stage::Over { .. } => None,
+    });
+    on.is_some_and(|on| holds_a_person(&Hold::by(&on), names))
 }
 
 pub(crate) fn shelf(stands: &Stands, names: &Names, me: Option<u64>) -> Shelf {
@@ -797,10 +835,6 @@ impl State {
         }
     }
 
-    pub(crate) fn names_told(&self) -> impl Iterator<Item = &About> {
-        self.wanted.keys()
-    }
-
     pub(crate) fn tells_the_name_of(&self, about: &About) -> bool {
         self.wanted.contains_key(about)
     }
@@ -811,6 +845,12 @@ impl State {
             Loadable::Ready(_) | Loadable::Failed(_) => false,
         };
         is_reading && self.named(about).is_none() && self.title(about).is_none()
+    }
+
+    pub(crate) fn is_any_to_be_titled(&self) -> bool {
+        let mut resources =
+            (self.wanted.keys()).filter(|about| matches!(about, About::Resource(_)));
+        resources.any(|about| self.is_to_be_titled(about))
     }
 
     pub(crate) fn called_by_their_asks(&self) -> BTreeSet<u64> {
@@ -974,40 +1014,51 @@ impl State {
         }
     }
 
-    fn hear_the_owners(&mut self) {
+    /// Asks of the link each piece that moved has now, and hears the owner of those pieces alone: what
+    /// an owner says otherwise of another is heard as it lands.
+    fn hear_the_owners(&mut self, cx: &mut Context<Self>) {
         let moved = self.pieces.moved.clone();
         for about in &moved {
-            self.follow_its_link(about);
+            let link = self.link(about).map(str::to_owned);
+            self.links_moved |= self.links.put(about, link);
         }
-        let heard = self.standings.moved();
-        let abouts = match heard == self.owners_heard {
-            true => moved,
-            false => self.pieces.of.keys().cloned().chain(moved).collect(),
-        };
-        self.owners_heard = heard;
-        for about in abouts {
-            let said = self.owner_of(&about);
-            self.owner_says(about, said);
+        self.follow_links(cx);
+        self.hear_the_owners_of(moved);
+    }
+
+    fn follow_links(&mut self, cx: &mut Context<Self>) {
+        if !std::mem::take(&mut self.links_moved) {
+            return;
+        }
+        let links: Vec<String> = self.links.pieces.keys().cloned().collect();
+        let limit = PageRequest::default().limit();
+        let of: fn(&mut Self) -> &mut Standings = |work| &mut work.standings;
+        let then = Self::owners_landed;
+        self.standings
+            .show_then(&self.chain, links, limit, cx, of, then);
+    }
+
+    fn owners_landed(&mut self, links: Vec<String>, cx: &mut Context<Self>) {
+        let pieces = links.iter().filter_map(|link| self.links.pieces.get(link));
+        let pieces = pieces.flatten().cloned().collect();
+        self.hear_the_owners_of(pieces);
+        if !self.pieces.moved.is_empty() {
+            cx.emit(Landed);
         }
     }
 
-    fn follow_its_link(&mut self, about: &About) {
-        let link = self.link(about).map(str::to_owned);
-        if self.links.get(about) == link.as_ref() {
-            return;
+    fn hear_the_owners_of(&mut self, pieces: BTreeSet<About>) {
+        for about in pieces {
+            let said = self.owner_of(&about);
+            self.owner_says(about, said);
         }
-        self.links_moved = true;
-        match link {
-            Some(link) => self.links.insert(about.clone(), link),
-            None => self.links.remove(about),
-        };
     }
 
     fn owner_of(&self, about: &About) -> Option<Option<Standing>> {
         if !self.pieces.of.contains_key(about) {
             return None;
         }
-        let said = match self.links.get(about) {
+        let said = match self.links.of.get(about) {
             Some(link) => self.standings.heard(link).map(Option::<&_>::cloned),
             None => Some(None),
         };
@@ -1321,6 +1372,7 @@ impl State {
         if self.chain != around.chain {
             self.chain = around.chain.to_owned();
             self.links_moved = true;
+            self.pieces.moved.extend(self.pieces.of.keys().cloned());
         }
         self.read_what_is_due(around.me, cx);
         self.read_the_day(around, cx);
@@ -1328,7 +1380,7 @@ impl State {
         if is_awaited {
             return self.await_the_day(page, cx);
         }
-        self.hear_the_owners();
+        self.hear_the_owners(cx);
         let is_stale = std::mem::take(&mut self.is_stale) || !self.pieces.moved.is_empty();
         if is_stale {
             self.open();
@@ -1550,12 +1602,6 @@ impl State {
     }
 
     fn follow_names(&mut self, cx: &mut Context<Self>) {
-        if std::mem::take(&mut self.links_moved) {
-            let links: Vec<String> = self.links.values().cloned().collect();
-            let limit = PageRequest::default().limit();
-            let of: fn(&mut Self) -> &mut Standings = |work| &mut work.standings;
-            self.standings.show(&self.chain, links, limit, cx, of);
-        }
         let wanted = self.to_name();
         if wanted != self.wanted {
             self.wanted = wanted;

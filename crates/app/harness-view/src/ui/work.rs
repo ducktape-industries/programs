@@ -294,7 +294,7 @@ pub(crate) fn says(view: &Agents, shelf: Shelf, row: &work::Row) -> String {
         Stands::Failing(reason) => format!("Stopped: {reason}"),
         Stands::Again(reason) => format!("Asking again by itself: {reason}"),
         Stands::Held(hold) => {
-            let held = held_by(hold, lead.agent, called, &view.waits);
+            let held = held_by(hold, lead.agent, called, &view.waits());
             format!("Waiting {held}")
         }
         Stands::Stopped => "Stopped, and nothing says what it waits on".to_owned(),

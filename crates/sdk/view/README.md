@@ -704,9 +704,14 @@ its `Submitted` (the explorer's Send an op writes the bytes the same way).
 The labels of the duck:// links a view draws come from `labels::Labels`: `show(chain, links,
 limit, cx, of)` asks each linked program's `link_previews` (`store::labels`) by that program's own
 schema (`schema::read_for`: the code's schema section, read with `blob.section` once per code for
-the whole view however many readers in it ask at once, so the code itself stays on the host), its links asked `limit` to a question and those questions all at once, and
-reads again when the program writes or its code changes; `label(link)` is what the program calls
-the thing, none where it names nothing, has no `link_previews`, or its read failed.
+the whole view however many readers in it ask at once, so the code itself stays on the host), its links asked `limit` to a question and those questions all at once.
+Each question stands apart: one whose answer moves is read again and no other, one that is refused leaves
+its links as they were heard, and a link that comes or goes asks its own question and the last one alone,
+since a full question all of whose links are still shown stays as it is. New code reads them all again.
+`label(link)` is what the program calls
+the thing, none where it names nothing, has no `link_previews`, or was refused before it named it.
+`show` draws the view again as a link reads otherwise; `show_then(.., then)` hands `then` the links that
+do in its place, for a view that keeps something of each link: it goes over those and no other.
 `place(link)` is where a link leads as a person reads it, `Task · 1175`, with the network's name before
 it on another and with no part that is only an id something made up (`design::is_made_up`), so a call's
 `call/call-9b77…` reads `Huddle · call`: `shown(link)` says it where there is no label, and a
@@ -722,7 +727,7 @@ what a link names stands, none for a program with no such query. `labels::Glance
 name, where the link with no path is the program itself. `heard(link)` tells that none from a
 link not answered yet: a link of another network, or one that does not read as a link, is asked of nobody
 and so has its none at once, and `moved()` is another number once any link reads otherwise, for a view that
-counts by them. `labels::of_link::<Q>(host, link)` asks any of them of one link inside a view's own read, for
+keeps one thing made of them all. `labels::of_link::<Q>(host, link)` asks any of them of one link inside a view's own read, for
 a reader that must know before it draws the line at all.
 It needs `Program`, `Store` and `Blob`. chat-view, pages-view, forge-view and files-view draw
 through it; a markdown document's bare links are `markdown::labels`.
@@ -730,7 +735,10 @@ through it; a markdown document's bare links are `markdown::labels`.
 A program a view links no contract of is asked by name: `schema::read(host, program)` reads its
 interface and `schema::ask(host, program, &interface, &query)` writes a query of it from JSON, asks it
 as the reader and reads the answer back, or says why there is none (`Unanswered`: the program takes no
-such query, it was refused, the answer does not read). `design::unread` words an interface that did
+such query, it was refused, the answer does not read). What it answers is shown whole, its height too, so
+it stands to the byte. `schema::ask_listing` asks the same for a reader of a page's items: the page's
+height is found by the interface, where the reply names one before anything of no fixed length, and a page
+that differs by it alone is no news. `design::unread` words an interface that did
 not read. A reader that knows the one query it will ask reads `schema::read_for(host, program, query)`,
 as much of the interface as that query needs, which goes with the view's state: the labels,
 `view::preview`, harness-view's lines said and conversations-view's offers do. Chat-view's widgets,
@@ -1371,7 +1379,8 @@ view a tick when its answer moves, so ask what is drawn and no more: a listing t
 nobody draws moves whenever that field does, and a slot is best filled with what the screen says of a
 row, not the row it was said from. A `PageResponse` says the block it was read at, and so does a field
 named `height` of a reply that answers by its fields. Two answers that differ by that alone say the
-same: no read runs again for the second, no `watch` or `keep` hears it, nothing is drawn. The node
+same: no read runs again for the second, no `watch` or `keep` hears it, nothing is drawn. Only
+`schema::ask`, which knows no type, takes them for two. The node
 judges by bytes, so it still sends the second, whole, each time a row it was read from is written:
 a program answers a long listing readers follow with `store::PageRows`, which says no height. What
 `then` does after an answer runs at every landing, so it notifies only when it changed something drawn.
@@ -1546,7 +1555,8 @@ the owner's `Entity`, reads it, and hears it move. One that implements `Render` 
   closure makes of its state, and the part or memo that asked is drawn again once that answer is
   another, as `cx.measure` and `cx.timed` do of the size and the time. Read whole, the entity would
   bring every one of them along each time it notifies. What the closure takes beside the entity is
-  a clone, and a dep where a memo asks.
+  a clone, and a dep where a memo asks. An answer made of two entities is
+  `one.tells_with(&other, |one, other| ..)`, which either brings along once it is another.
 - A part gives its element an id of its own. One whose element is another part's, with nothing of its
   own round it, is drawn with that one, since the two are one node.
 - State parted into entities needs no element of its own: `cx.part(id, |view, window, cx| ..)` draws

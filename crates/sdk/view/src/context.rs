@@ -692,6 +692,29 @@ impl<T: 'static> Entity<T> {
         }
         answer
     }
+    /// What `of` makes of this entity and `other` together, asked as [`Entity::tells`] asks one: the
+    /// part that asked is drawn again once either moved and the answer is another.
+    pub fn tells_with<U: 'static, R: PartialEq + Clone + 'static>(
+        &self,
+        other: &Entity<U>,
+        of: impl Fn(&T, &U) -> R + 'static,
+    ) -> R {
+        let of = move |held: &Held<T>, other: &Held<U>| {
+            let (held, other) = (held.value.borrow(), other.value.borrow());
+            Some(of(held.as_ref()?, other.as_ref()?))
+        };
+        let answer = of(&self.held, &other.held).expect("entities initialized");
+        if let Some(app) = self.held.app.upgrade() {
+            let held = (Rc::downgrade(&self.held), Rc::downgrade(&other.held));
+            let now = Rc::new(move || of(&*held.0.upgrade()?, &*held.1.upgrade()?));
+            let as_other = now.clone();
+            app.told(self.id, std::any::type_name::<T>(), &answer, move || now());
+            app.told(other.id, std::any::type_name::<U>(), &answer, move || {
+                as_other()
+            });
+        }
+        answer
+    }
     /// The entity's state, to change where it is held, as gpui's `as_mut`
     /// hands it: it notifies once it is let go, if anything was written.
     pub fn as_mut(&self) -> EntityMut<'_, T> {

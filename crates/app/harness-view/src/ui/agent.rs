@@ -234,7 +234,7 @@ fn who(
     let called = view.called();
     let name = called.name(agent);
     let state = card.map_or(State::Idle, agent_state);
-    let sentence = card.map(|card| design::capital(&agent_sentence(card, called, &view.waits)));
+    let sentence = card.map(|card| design::capital(&agent_sentence(card, called, &view.waits())));
     div()
         .flex()
         .flex_wrap()

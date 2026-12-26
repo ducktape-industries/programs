@@ -3,6 +3,7 @@
 use std::cell::Ref;
 
 use view::prelude::*;
+use working_view::Waits;
 
 use crate::detail::Detailed;
 use crate::front::Front;
@@ -21,11 +22,15 @@ pub(crate) fn tell<V: 'static, T: 'static, R>(
     cx: &mut Context<V>,
     act: impl FnOnce(&mut T, &mut Context<T>) -> R,
 ) -> R {
-    told.as_ref().expect(ATTACHED).update(cx, act)
+    subject(told).update(cx, act)
 }
 
 pub(crate) fn read_of<T>(told: &Told<T>) -> Ref<'_, T> {
-    told.as_ref().expect(ATTACHED).get()
+    subject(told).get()
+}
+
+pub(crate) fn subject<T>(told: &Told<T>) -> &Entity<T> {
+    told.as_ref().expect(ATTACHED)
 }
 
 impl Agents {
@@ -58,6 +63,10 @@ impl Agents {
 
     pub(crate) fn record(&self) -> Ref<'_, record::State> {
         read_of(&self.record)
+    }
+
+    pub(crate) fn waits(&self) -> Ref<'_, Waits> {
+        read_of(&self.waits)
     }
 
     pub(crate) fn detail(&self) -> Ref<'_, Detailed> {

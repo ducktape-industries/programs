@@ -168,7 +168,7 @@ impl Agents {
             agent,
             name: card.name.clone(),
             state: agent_state(card),
-            said: agent_sentence_topic(card, self.called(), &self.waits),
+            said: agent_sentence_topic(card, self.called(), &self.waits()),
             moved: last_moved(card),
             worn: self.faces().stirring(agent, stirs),
             rim,

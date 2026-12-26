@@ -7,6 +7,7 @@
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::future::{Future, poll_fn};
+use std::ops::Range;
 use std::rc::{Rc, Weak};
 use std::task::{Poll, Waker};
 
@@ -28,11 +29,44 @@ pub(crate) const QUERY: &str = "program.query";
 pub(crate) const WATCH: &str = "program.watch";
 
 /// Whether two answers to one question say the same. The node says one again when its bytes differ,
-/// and an answer may name the block it was read at ([`crate::standing::says_the_same`]).
-pub(crate) type Alike = fn(&[u8], &[u8]) -> bool;
+/// and an answer may name the block it was read at.
+#[derive(Clone)]
+pub(crate) enum Alike {
+    ToTheByte,
+    /// By the type they are read as ([`crate::standing::says_the_same`]).
+    Typed(fn(&[u8], &[u8]) -> bool),
+    /// By the interface they are read with ([`crate::schema::ask_listing`]).
+    ButForTheBlock(ReadAt),
+}
 
-pub(crate) fn to_the_byte(before: &[u8], now: &[u8]) -> bool {
-    before == now
+impl Alike {
+    fn says_the_same(&self, before: &[u8], now: &[u8]) -> bool {
+        match self {
+            Alike::ToTheByte => before == now,
+            Alike::Typed(says_the_same) => says_the_same(before, now),
+            Alike::ButForTheBlock(read_at) => read_at.says_the_same(before, now),
+        }
+    }
+}
+
+/// Where the answers of one variant name the block they were read at.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct ReadAt {
+    pub variant: Vec<u8>,
+    pub block: Range<usize>,
+}
+
+impl ReadAt {
+    fn says_the_same(&self, before: &[u8], now: &[u8]) -> bool {
+        let around = self.around(before);
+        before == now || (around.is_some() && around == self.around(now))
+    }
+
+    fn around<'a>(&self, said: &'a [u8]) -> Option<(&'a [u8], &'a [u8])> {
+        let is_of_the_variant = said.starts_with(&self.variant);
+        let (first, last) = (said.get(..self.block.start), said.get(self.block.end..));
+        first.zip(last).filter(|_| is_of_the_variant)
+    }
 }
 
 pub(crate) fn of_the_host(method: &str, asked: Vec<u8>) -> Asked {
@@ -102,6 +136,7 @@ enum Latest {
 }
 
 struct Question {
+    /// As whoever asked it last reads its answers: new code may lay them out otherwise.
     alike: Alike,
     run: u64,
     latest: Latest,
@@ -134,6 +169,8 @@ pub(crate) enum Landed {
     Anew,
     /// The slot shows what it read after what it showed.
     Further,
+    /// The slot shows what each question it asked says, and of one that is refused what it said last.
+    Each,
     /// It was refused: what the slot shows stays.
     Refused,
 }
@@ -389,6 +426,15 @@ impl Asks {
         match landed {
             Landed::Anew => held.shown = read,
             Landed::Further => held.shown.extend(read),
+            Landed::Each => {
+                let is_refused = |asked: &Asked| {
+                    let question = held.asked.get(asked);
+                    question.is_some_and(|question| question.newest().is_none())
+                };
+                let said_last = held.shown.iter().filter(|(asked, _)| is_refused(asked));
+                let said_last = said_last.map(|(asked, said)| (asked.clone(), said.clone()));
+                held.shown = said_last.chain(read).collect();
+            }
             Landed::Refused => {}
         }
         drop(held);
@@ -498,6 +544,7 @@ impl Asks {
         let run = held.run;
         if let Some(question) = held.asked.get_mut(asked) {
             question.run = run;
+            question.alike = alike.clone();
             if !question.waits_for_no_one() {
                 return;
             }
@@ -544,7 +591,7 @@ impl Asks {
         let number = known.unwrap_or_else(|| {
             let number = held.next_number();
             let question = Question {
-                alike: to_the_byte,
+                alike: Alike::ToTheByte,
                 run,
                 latest: Latest::Lasts(said.clone()),
                 number,
@@ -632,7 +679,7 @@ fn hear(asks: &Weak<RefCell<Held>>, asked: &Asked, latest: Latest) {
     }
     let same = match (&question.latest, &latest) {
         (Latest::Answered(Ok(before)) | Latest::Remembered(before), Latest::Answered(Ok(now))) => {
-            (question.alike)(before, now)
+            question.alike.says_the_same(before, now)
         }
         (Latest::Answered(Err(before)), Latest::Answered(Err(now))) => before == now,
         _ => false,

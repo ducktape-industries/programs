@@ -1,7 +1,8 @@
 //! Labels against a fake host whose programs answer by their own schemas: a program's own labels,
-//! a program with no link_previews that names nothing, a read that fails, and many links
-//! asked a page to a question.
-use std::cell::Cell;
+//! a program with no link_previews that names nothing, a read that fails, many links asked a page
+//! to a question, and what moves of them.
+use std::cell::{Cell, RefCell};
+use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use ::store::standings::{On, Stage, Standing};
@@ -426,4 +427,205 @@ fn an_interface_that_cannot_be_fetched_is_not_asked_without_end() {
         2,
         "once for both questions, and once more"
     );
+}
+
+/// How the things of titled stand by what its node has applied, and which it is refused.
+#[derive(Default)]
+struct Node {
+    height: u64,
+    stands: BTreeMap<String, Stage>,
+    refuses: Option<&'static str>,
+}
+
+impl Node {
+    fn answers(
+        &self,
+        ask: ::store::standings::LinkStandings,
+    ) -> Result<Answered, crate::host::Error> {
+        let is_refused = |path: &Vec<String>| Some(path[0].as_str()) == self.refuses;
+        if ask.paths.iter().any(is_refused) {
+            return Err(crate::host::Error {
+                code: "forbidden".into(),
+                message: "this account may not read it".into(),
+            });
+        }
+        let stands = |path: Vec<String>| {
+            let stage = self.stands.get(&path[0]).cloned();
+            let stage = stage.unwrap_or(Stage::UnderWay);
+            (path, Some(Standing { stage, since: 1 }))
+        };
+        Ok(Answered::LinkStandings(::store::standings::Standings {
+            height: self.height,
+            items: ask.paths.into_iter().map(stands).collect(),
+            next: None,
+        }))
+    }
+}
+
+fn host_of(cx: &mut TestAppContext) -> Rc<RefCell<Node>> {
+    host_with_programs(cx, Rc::new(Cell::new(true)));
+    let node = Rc::new(RefCell::new(Node::default()));
+    let answers = node.clone();
+    cx.host()
+        .handle::<NamedQuery>(move |call: Call| match abi::decode(&call.body) {
+            Ok(Asked::LinkStandings(ask)) => Ok(abi::encode(&answers.borrow().answers(ask)?)),
+            other => panic!("a question of standings: {other:?}"),
+        });
+    node
+}
+
+fn asked_of(cx: &TestAppContext) -> Vec<Vec<String>> {
+    let asked = cx.host().requests::<NamedQuery>().into_iter();
+    let of_titled = asked.filter(|call| call.target == "titled");
+    let paths = of_titled.map(|call| match abi::decode(&call.body) {
+        Ok(Asked::LinkStandings(ask)) => ask.paths.concat(),
+        other => panic!("a question of standings: {other:?}"),
+    });
+    paths.collect()
+}
+
+/// Five links and what it was told moved of them.
+#[derive(Default, Serialize, Deserialize)]
+struct Told {
+    #[serde(skip)]
+    standings: Standings,
+    #[serde(skip)]
+    told: Vec<Vec<String>>,
+}
+
+impl Told {
+    fn follow(&mut self, tails: &[&str], cx: &mut Context<Self>) {
+        let links = tails.iter().map(|tail| link("titled", &[tail]));
+        self.standings.show_then(
+            CHAIN,
+            links,
+            PAGE,
+            cx,
+            |view: &mut Told| &mut view.standings,
+            |view, links, _| view.told.push(links),
+        );
+    }
+
+    fn stage(&self, tail: &str) -> Option<Stage> {
+        let standing = self.standings.answer(&link("titled", &[tail]))?;
+        Some(standing.stage.clone())
+    }
+}
+
+impl View for Told {
+    const NAME: &'static str = "Told";
+    const CAPABILITIES: &'static [Capability] = Linked::CAPABILITIES;
+    fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
+        self.follow(&["5", "6", "7", "8", "9"], cx);
+    }
+}
+
+impl Render for Told {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        crate::div()
+    }
+}
+
+#[test]
+fn a_view_is_told_the_links_that_read_otherwise_and_of_no_other() {
+    let mut cx = TestAppContext::new();
+    let node = host_of(&mut cx);
+    let titled = cx.host().stand::<Titled>();
+    let view = cx.open::<Told>();
+    cx.run_until_parked();
+    let renders = cx.renders();
+    let every = ["5", "6", "7", "8", "9"].map(|tail| link("titled", &[tail]));
+    view.read(|view| assert_eq!(view.told, [every.to_vec()], "all came at once"));
+
+    node.borrow_mut().height += 1;
+    assert_eq!(titled.moved().len(), 3, "the node says every page again");
+    cx.run_until_parked();
+    view.read(|view| assert_eq!(view.told.len(), 1, "none reads otherwise"));
+
+    node.borrow_mut().stands.insert("7".into(), over().stage);
+    titled.moved();
+    cx.run_until_parked();
+    view.read(|view| {
+        assert_eq!(view.told[1..], [vec![link("titled", &["7"])]]);
+        assert_eq!(view.stage("7"), Some(over().stage));
+        assert_eq!(view.stage("8"), Some(Stage::UnderWay));
+    });
+    assert_eq!(cx.renders(), renders, "what it draws by them is its own");
+}
+
+#[test]
+fn a_link_that_comes_or_goes_asks_its_own_page_and_the_last_one_alone() {
+    let mut cx = TestAppContext::new();
+    let _node = host_of(&mut cx);
+    let _titled = cx.host().stand::<Titled>();
+    let view = cx.open::<Told>();
+    cx.run_until_parked();
+    assert_eq!(asked_of(&cx), [vec!["5", "6"], vec!["7", "8"], vec!["9"]]);
+    let follow = |cx: &mut TestAppContext, tails: &'static [&'static str]| {
+        let before = asked_of(cx).len();
+        cx.update(&view, |view, _, cx| view.follow(tails, cx));
+        cx.run_until_parked();
+        asked_of(cx).split_off(before)
+    };
+    let came = follow(&mut cx, &["4", "5", "6", "7", "8", "9"]);
+    assert_eq!(came, [["4", "9"]]);
+    let went = follow(&mut cx, &["4", "5", "7", "8", "9"]);
+    assert_eq!(went, [["5"]]);
+    view.read(|view| {
+        for tail in ["4", "5", "7", "8", "9"] {
+            assert_eq!(view.stage(tail), Some(Stage::UnderWay), "{tail}");
+        }
+        assert_eq!(view.standings.heard(&link("titled", &["6"])), None);
+    });
+}
+
+#[test]
+fn a_page_that_is_refused_leaves_every_link_as_it_was_heard() {
+    let mut cx = TestAppContext::new();
+    let node = host_of(&mut cx);
+    node.borrow_mut().refuses = Some("9");
+    let titled = cx.host().stand::<Titled>();
+    let view = cx.open::<Told>();
+    cx.run_until_parked();
+    view.read(|view| {
+        assert_eq!(view.stage("5"), Some(Stage::UnderWay));
+        let refused = link("titled", &["9"]);
+        assert_eq!(view.standings.heard(&refused), Some(None));
+    });
+    let mut moves = node.borrow_mut();
+    moves.refuses = Some("7");
+    moves.stands.insert("5".into(), over().stage);
+    drop(moves);
+    titled.moved();
+    cx.run_until_parked();
+    view.read(|view| {
+        assert_eq!(view.stage("5"), Some(over().stage), "its page was answered");
+        assert_eq!(view.stage("7"), Some(Stage::UnderWay), "as before");
+    });
+}
+
+#[test]
+fn what_a_refused_page_said_last_goes_with_the_views_state_as_another_moves() {
+    let mut cx = TestAppContext::new();
+    let node = host_of(&mut cx);
+    let titled = cx.host().stand::<Titled>();
+    cx.open::<Told>();
+    cx.run_until_parked();
+    node.borrow_mut().refuses = Some("7");
+    titled.moved();
+    cx.run_until_parked();
+    node.borrow_mut().stands.insert("5".into(), over().stage);
+    titled.moved();
+    cx.run_until_parked();
+    let state = cx.snapshot().unwrap();
+    let mut cx = TestAppContext::new();
+    cx.host().never::<Ask<programs_contract::Contract>>();
+    cx.host().never::<NamedQuery>();
+    cx.host().never::<BlobSection>();
+    cx.host().never::<StoreGet>();
+    let view = cx.restore::<Told>(&state).unwrap();
+    view.read(|view| {
+        assert_eq!(view.stage("5"), Some(over().stage));
+        assert_eq!(view.stage("7"), Some(Stage::UnderWay), "as it last said");
+    });
 }

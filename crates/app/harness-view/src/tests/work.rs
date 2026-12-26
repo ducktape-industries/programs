@@ -641,3 +641,39 @@ fn a_conversation_that_moves_is_drawn_with_its_new_answer_and_asks_nothing_more(
     assert_eq!(asked[before..], [], "what it follows is told to it");
     assert!(cx.has_text("Scout · Reminders go out too."));
 }
+
+#[test]
+fn whose_move_an_agents_wait_is_draws_its_row_and_not_the_view() {
+    const ASKS: (usize, bool) = (1, false);
+    let mut net = working();
+    net.under_way = vec![goes_on(1, LEDGER, ATLAS, 13)];
+    net.owed = |program, _| (program == forge::PROGRAM).then_some(EDDY);
+    let (mut cx, shared) = seated_wearing(net, EDDY, by_asks);
+    let forge = cx.host().stand::<forge::Forge>();
+    cx.memo_checks(false);
+    cx.drawn_until_parked();
+    assert_eq!(stirs(&cx, ATLAS), ASKS);
+    shared.borrow_mut().owed = |_, _| None;
+    forge.moved();
+    let drawn = cx.drawn_until_parked();
+    assert_ne!(stirs(&cx, ATLAS), ASKS);
+    assert!(!drawn.contains(TestAppContext::THE_VIEW), "{drawn:?}");
+}
+
+#[test]
+fn a_task_that_moves_draws_its_work_and_not_the_view() {
+    const WAITS: &str = "1 thing waits on you";
+    let (mut cx, shared) = seated_wearing(working(), EDDY, by_work);
+    let tasks = cx.host().stand::<task::Task>();
+    cx.memo_checks(false);
+    cx.drawn_until_parked();
+    assert!(cx.has_text(WAITS), "{:?}", cx.texts());
+    shared.borrow_mut().owed = |program, number| {
+        let is_the_ledger = (program == task::PROGRAM) & (number == "41");
+        is_the_ledger.then_some(SCOUT)
+    };
+    tasks.moved();
+    let drawn = cx.drawn_until_parked();
+    assert!(!cx.has_text(WAITS), "{:?}", cx.texts());
+    assert!(!drawn.contains(TestAppContext::THE_VIEW), "{drawn:?}");
+}

@@ -6,27 +6,26 @@ use harness_contract::UnderWay;
 use store::standings::Standing;
 use view::labels::Standings;
 use view::prelude::*;
-use working_view::{Hold, Line, Names, SaysWaits, Stood, Turns, Waits};
+use working_view::{Hold, Line, Names, Stood, Turns, Waits};
 
 use crate::Agents;
 use crate::read::{Card, Roster, Transcript};
+use crate::told::tell;
 use crate::words::{Called, place_label};
-
-impl SaysWaits for Agents {
-    fn waits(&mut self) -> &mut Waits {
-        &mut self.waits
-    }
-}
 
 impl Agents {
     pub(crate) fn settle_waits(&mut self, cx: &mut Context<Self>) {
         let holds = self.drawn_holds();
         let chain = self.chain.clone();
-        working_view::follow_waits(self, &chain, holds, cx);
+        tell(&self.waits, cx, |waits, cx| {
+            working_view::follow_waits(waits, &chain, holds, cx);
+        });
         let links = self.newest_links();
         let limit = links.len() as u64;
-        let of: fn(&mut Self) -> &mut Standings = |view| &mut view.whose_move;
-        self.whose_move.show(&chain, links, limit, cx, of);
+        let of: fn(&mut Standings) -> &mut Standings = |whose_move| whose_move;
+        tell(&self.whose_move, cx, |whose_move, cx| {
+            whose_move.show(&chain, links, limit, cx, of);
+        });
     }
 
     fn newest_links(&self) -> Vec<String> {
@@ -78,7 +77,7 @@ pub(crate) fn held_by(hold: &Hold, agent: u64, called: Called, waits: &Waits) ->
 pub(crate) fn made_stands(standing: &Standing, agent: u64, view: &Agents) -> Option<Line> {
     let stood = Stood::of(Some(standing), None, &Turns::default(), &view.chain)?;
     let face = |agent| view.faces().of(agent);
-    Some(named(agent, view.called(), &view.waits, |names| {
+    Some(named(agent, view.called(), &view.waits(), |names| {
         Line::of(&stood, names, face, None)
     }))
 }

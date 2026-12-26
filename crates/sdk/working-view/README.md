@@ -94,8 +94,8 @@ What an agent is doing in a conversation, and beside which message: what every c
   set time` until the node has said), a change of forge as forge labels it, a check by its name, a file by
   its own name, an account by its name; never a block's number, a commit's id or a whole path. A link reads
   as its own program labels it, and as its program and path where that labels nothing. A view keeps a
-  `Waits`, says where it is (`SaysWaits`), calls `follow_waits` with exactly the holds it draws,
-  once what it draws has changed and never while it draws, hands `Waits::ticked` each head, and draws again when that says a time moved.
+  `Waits`, says where it is (`SaysWaits`), or gives it an entity of its own that the parts which say a wait
+  read and nothing else is drawn by, calls `follow_waits` with exactly the holds it draws, once what it draws has changed and never while it draws, hands `Waits::ticked` each head, and draws again when that says a time moved.
 
 - `story` (`src/story.rs`): what a conversation's agent did, for a view that tells it beside the messages it
   posted. `Stories::fold` takes harness's `Gists` as they are read, forward from `next`, and keeps each `Step`

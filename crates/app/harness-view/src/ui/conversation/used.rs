@@ -321,7 +321,7 @@ fn stands(view: &Agents, shown: &Transcript, look: &Look) -> Stateful<Div> {
             .id("thread-wait")
             .when(is_lost, |words| words.text_color(theme.warning))
     });
-    let under_way = under_way_words(shown, view.called(), &view.waits);
+    let under_way = under_way_words(shown, view.called(), &view.waits());
     let under_way = under_way.map(|words| small(words, look).id("thread-under-way"));
     let line = div()
         .flex()

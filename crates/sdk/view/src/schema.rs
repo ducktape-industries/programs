@@ -3,6 +3,7 @@
 //! (`read_for`) goes with the view's state, as the answers do.
 use std::cell::RefCell;
 use std::collections::BTreeMap;
+use std::ops::Range;
 use std::rc::Rc;
 
 use abi::{BlobId, open};
@@ -12,7 +13,7 @@ use futures::FutureExt as _;
 use futures::future::{LocalBoxFuture, Shared};
 use serde_json::Value;
 
-use crate::asks::of_the_host;
+use crate::asks::{Alike, ReadAt, of_the_host};
 use crate::host::{Error, Host, malformed};
 use crate::methods::{self, BlobSection, Call, Method as _, NamedQuery, SectionAsk};
 use crate::store;
@@ -61,16 +62,93 @@ pub async fn ask(
     interface: &Interface,
     query: &Value,
 ) -> Result<Value, Unanswered> {
+    ask_alike(host, program, interface, query, Alike::ToTheByte).await
+}
+
+/// `ask`, of a page whose reader passes over the block it was read at: once it stands it is another
+/// answer only as it lists otherwise.
+pub async fn ask_listing(
+    host: &Host,
+    program: &str,
+    interface: &Interface,
+    query: &Value,
+) -> Result<Value, Unanswered> {
+    let named = query.as_object().and_then(|asked| asked.keys().next());
+    let read_at = named.and_then(|name| read_at(interface, name));
+    let alike = read_at.map_or(Alike::ToTheByte, Alike::ButForTheBlock);
+    ask_alike(host, program, interface, query, alike).await
+}
+
+async fn ask_alike(
+    host: &Host,
+    program: &str,
+    interface: &Interface,
+    query: &Value,
+    alike: Alike,
+) -> Result<Value, Unanswered> {
     let body = interface.encode_query(query).map_err(Unanswered::Unfit)?;
     let call = Call {
         target: program.to_owned(),
         body,
     };
-    let answer = host.ask::<NamedQuery>(call).await;
+    let answer = host.ask_alike::<NamedQuery>(call, alike).await;
     let answer = answer.map_err(Unanswered::Refused)?;
     interface
         .decode_reply(&answer)
         .map_err(Unanswered::Illegible)
+}
+
+/// The field of a reply that is the block it was read at, as `program::Ask` has it.
+const READ_AT: &str = "height";
+
+/// Where the reply to `query` names that block: none where it names none before what has no length
+/// of its own.
+fn read_at(interface: &Interface, query: &str) -> Option<ReadAt> {
+    let schema = &interface.schema;
+    let Definition::Enum {
+        tag_width,
+        variants,
+    } = schema.get_definition(&interface.reply)?
+    else {
+        return None;
+    };
+    let mut variants = variants.iter();
+    let (tag, _, reply) = variants.find(|(_, name, _)| borsh_json::spelled(name) == query)?;
+    let tag_width = usize::from(*tag_width);
+    Some(ReadAt {
+        variant: tag.to_le_bytes().get(..tag_width)?.to_vec(),
+        block: block_in(schema, reply, tag_width)?,
+    })
+}
+
+/// Where a value that begins `at` this many bytes in names its block, itself or as the one field it
+/// has.
+fn block_in(schema: &BorshSchemaContainer, value: &Declaration, at: usize) -> Option<Range<usize>> {
+    let Definition::Struct { fields } = schema.get_definition(value)? else {
+        return None;
+    };
+    let fields = match fields {
+        Fields::NamedFields(fields) => fields,
+        Fields::UnnamedFields(fields) => {
+            let [only] = fields.as_slice() else {
+                return None;
+            };
+            return block_in(schema, only, at);
+        }
+        Fields::Empty => return None,
+    };
+    let mut from = at;
+    for (name, field) in fields {
+        let Definition::Primitive(bytes) = schema.get_definition(field)? else {
+            return None;
+        };
+        let block = from..from + usize::from(*bytes);
+        if name == READ_AT {
+            return Some(block);
+        }
+        from = block.end;
+    }
+    None
 }
 
 type Reading = Shared<LocalBoxFuture<'static, Schema>>;

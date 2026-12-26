@@ -581,7 +581,7 @@ impl<V: 'static> Context<'_, V> {
         }
         slot.superseded();
         let read = move |bytes: Vec<u8>| Ok(read(crate::standing::answered::<A>(&bytes)?));
-        let asked = (question, says_the_same::<A> as Alike);
+        let asked = (question, Alike::Typed(says_the_same::<A>));
         self.stand_on(view, Rc::new(at), asked, Rc::new(read), Rc::new(then));
     }
 
@@ -595,7 +595,7 @@ impl<V: 'static> Context<'_, V> {
     ) {
         let (slot, held) = (at.clone(), at.clone());
         let (asked, made, landed) = (question.clone(), read.clone(), then.clone());
-        let again = (question.clone(), alike);
+        let again = (question.clone(), alike.clone());
         self.reread_then(
             view,
             move |view| slot(view),

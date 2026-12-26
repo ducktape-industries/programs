@@ -4,6 +4,7 @@
 use view::prelude::*;
 
 use crate::page::Tab as Shown;
+use crate::told::subject;
 use crate::usage::Tab;
 use crate::work::About;
 use crate::{Agents, Screen, stats};
@@ -46,15 +47,20 @@ impl Agents {
 
     fn is_stats_read(&self) -> bool {
         let stats = self.stats_page();
-        stats.is_none_or(|stats| stats.read(stats::State::is_counted))
+        stats.is_none_or(|stats| stats.tells(stats::State::is_counted))
     }
 
     fn is_work_read(&self) -> bool {
-        let (work, record) = (self.work(), self.record());
-        let is_any_to_be_named = work.names_told().any(|about| self.is_to_be_named(about));
-        let finished = work.finished();
-        let is_any_answer_to_come = finished.iter().any(|id| record.is_answer_to_come(*id));
-        is_settled(&work.opened) && !is_any_to_be_named && !is_any_answer_to_come
+        let (work, record) = (subject(self.work_shown()), subject(&self.record));
+        work.tells_with(record, |work, record| {
+            let named = work.called_by_their_asks();
+            let is_any_to_be_named = named.iter().any(|id| record.is_to_be_named(*id));
+            let finished = work.finished();
+            let is_any_answer_to_come = finished.iter().any(|id| record.is_answer_to_come(*id));
+            let is_any_to_come =
+                is_any_to_be_named || is_any_answer_to_come || work.is_any_to_be_titled();
+            is_settled(&work.opened) && !is_any_to_come
+        })
     }
 
     fn is_agent_read(&self) -> bool {

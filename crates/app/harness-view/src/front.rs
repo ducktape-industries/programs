@@ -565,7 +565,10 @@ impl Agents {
             Hold::Account(_) | Hold::Accounts(_) => {
                 format!("{} waits on you", names.name(lead.agent))
             }
-            hold => format!("Waiting {}", held_by(hold, lead.agent, names, &self.waits)),
+            hold => format!(
+                "Waiting {}",
+                held_by(hold, lead.agent, names, &self.waits())
+            ),
         });
         let said = topic.or(waits);
         let ask = Ask {

@@ -1,22 +1,25 @@
 //! Many readers of one program's interface on an empty store, as op cards settling together are:
 //! one read of its schema section serves them all, and a refused read is asked again by the next
-//! reader. And a program asked by its interface alone.
-use std::cell::Cell;
+//! reader. And a program asked by its interface alone, once and as its answers move.
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use ::store::glance::{self, Glance, GlanceMark, Glances};
 use ::store::labels::{self, Labels};
+use ::store::standings::{self, Stage, Standing, Standings};
 use abi::open::Open;
+use borsh::schema::BorshSchemaContainer;
+use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use borsh_json::Interface;
 use serde::{Deserialize, Serialize};
 
 use serde_json::{Value, json};
 
-use super::{Unanswered, ask, only, read};
-use crate::labels::tests::{Answered, Plain, Titled, schema_of};
+use super::{Unanswered, ask, ask_listing, only, read, read_at};
+use crate::labels::tests::{Answered, Asked, Op, Plain, Titled, schema_of};
 use crate::methods::{BlobSection, Capability, NamedQuery, Query as Ask, Sectioned};
 use crate::testing::TestAppContext;
-use crate::{Context, Entity, IntoElement, Render, View, Window};
+use crate::{Context, Entity, IntoElement, Render, Task, View, Window};
 
 const READERS: usize = 13;
 
@@ -231,4 +234,221 @@ fn what_one_query_needs_of_an_interface_reads_as_the_whole_does_and_knows_no_oth
         let another = json!({"other": 1});
         assert!(whole.encode_query(&another).is_ok() & part.encode_query(&another).is_err());
     }
+}
+
+/// Reads one page as it stands, passing over its height and to the byte, and counts each run.
+#[derive(Default, Serialize, Deserialize)]
+struct Following {
+    #[serde(skip)]
+    listing: usize,
+    #[serde(skip)]
+    whole: usize,
+    #[serde(skip)]
+    kept: Vec<Task<()>>,
+}
+
+fn standings_query() -> Value {
+    let path = vec!["7".to_owned()];
+    labels::query(standings::QUERY, &[path], &Value::Null, 1)
+}
+
+impl View for Following {
+    const NAME: &'static str = "Following";
+    const CAPABILITIES: &'static [Capability] = Asking::CAPABILITIES;
+    fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
+        let listing = cx.keep(
+            |_: &mut Following, reading| {
+                let host = reading.host();
+                async move {
+                    let interface = read(&host, "titled").await.expect("titled's interface");
+                    let read = ask_listing(&host, "titled", &interface, &standings_query()).await;
+                    Ok(read.expect("a page"))
+                }
+            },
+            |view, _, _| view.listing += 1,
+        );
+        let whole = cx.keep(
+            |_: &mut Following, reading| {
+                let host = reading.host();
+                async move {
+                    let interface = read(&host, "titled").await.expect("titled's interface");
+                    let read = ask(&host, "titled", &interface, &standings_query()).await;
+                    Ok(read.expect("a page"))
+                }
+            },
+            |view, _, _| view.whole += 1,
+        );
+        self.kept = vec![listing, whole];
+    }
+}
+
+impl Render for Following {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        crate::div()
+    }
+}
+
+#[test]
+fn a_page_that_differs_by_its_height_alone_runs_again_only_who_shows_the_height() {
+    let mut cx = TestAppContext::new();
+    host_with_plain(&mut cx);
+    cx.host().handle::<BlobSection>(|_| {
+        Ok(Some(Sectioned {
+            section: Some(schema_of::<Titled>()),
+        }))
+    });
+    let (height, since) = (Rc::new(Cell::new(1)), Rc::new(Cell::new(1)));
+    let says = (height.clone(), since.clone());
+    cx.host().handle::<NamedQuery>(move |_| {
+        let (height, since) = (says.0.get(), says.1.get());
+        let standing = Standing {
+            stage: Stage::UnderWay,
+            since,
+        };
+        let items = vec![(vec!["7".to_owned()], Some(standing))];
+        let page = Standings {
+            height,
+            items,
+            next: None,
+        };
+        Ok(abi::encode(&Answered::LinkStandings(page)))
+    });
+    let titled = cx.host().stand::<Titled>();
+    let view = cx.open::<Following>();
+    cx.run_until_parked();
+    let ran = || view.read(|view| (view.listing, view.whole));
+    assert_eq!(ran(), (1, 1));
+    height.set(2);
+    titled.moved();
+    cx.run_until_parked();
+    assert_eq!(ran(), (1, 2), "the page lists what it did");
+    since.set(2);
+    titled.moved();
+    cx.run_until_parked();
+    assert_eq!(ran(), (2, 3), "it lists otherwise");
+}
+
+#[test]
+fn where_an_answer_names_its_block_is_read_off_the_programs_own_interface() {
+    /// Its page says how many there are before its height, and its glance says its words.
+    #[derive(Debug, BorshSerialize, BorshDeserialize, BorshSchema)]
+    enum Counted {
+        Other(u8),
+        LinkStandings {
+            of: u32,
+            height: u64,
+            next: Option<u8>,
+        },
+        LinkGlances {
+            said: String,
+            height: u64,
+        },
+        LinkProgress(u64),
+    }
+    let mut interface = Interface::read(&schema_of::<Titled>()).unwrap();
+    let place = |interface: &Interface, query| {
+        let at = read_at(interface, query)?;
+        Some((at.variant, at.block))
+    };
+    let here = place(&interface, "link_standings");
+    assert_eq!(here, Some((vec![2], 1..9)));
+    assert_eq!(place(&interface, "link_progress"), None);
+    interface.schema = BorshSchemaContainer::for_type::<Counted>();
+    interface.reply = Counted::declaration();
+    assert_eq!(place(&interface, "link_standings"), Some((vec![1], 5..13)));
+    assert_eq!(place(&interface, "link_glances"), None);
+    assert_eq!(place(&interface, "link_progress"), None);
+}
+
+/// Titled as new code answers it: something stands where its page named its block.
+struct Relaid;
+
+#[derive(Debug, BorshSerialize, BorshDeserialize, BorshSchema)]
+enum Laid {
+    Other(u8),
+    LinkPreviews(u8),
+    LinkStandings { since: u64, height: u64 },
+}
+
+impl ::program::Program for Relaid {
+    const NAME: &'static str = "titled";
+    type Op = Op;
+    type Query = Asked;
+    type Reply = Laid;
+    const TABLES: &'static [::program::schema::Table] = &[];
+
+    fn query(_: &::program::QueryCtx, _: Asked) -> Result<Laid, ::program::Error> {
+        Ok(Laid::Other(0))
+    }
+}
+
+/// Reads one page by the interface the program has as it reads, and counts each run.
+#[derive(Default, Serialize, Deserialize)]
+struct Outlasting {
+    #[serde(skip)]
+    interface: Option<Rc<Interface>>,
+    #[serde(skip)]
+    ran: usize,
+    #[serde(skip)]
+    kept: Option<Task<()>>,
+}
+
+impl Outlasting {
+    fn follow(&mut self, cx: &mut Context<Self>) {
+        self.kept = Some(cx.keep(
+            |view: &mut Outlasting, reading| {
+                let (host, interface) = (reading.host(), view.interface.clone());
+                async move {
+                    let interface = interface.expect("the program's interface");
+                    let read = ask_listing(&host, "titled", &interface, &standings_query()).await;
+                    Ok(read.expect("a page"))
+                }
+            },
+            |view, _, _| view.ran += 1,
+        ));
+    }
+}
+
+impl View for Outlasting {
+    const NAME: &'static str = "Outlasting";
+    const CAPABILITIES: &'static [Capability] = Asking::CAPABILITIES;
+}
+
+impl Render for Outlasting {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        crate::div()
+    }
+}
+
+#[test]
+fn a_page_new_code_lays_out_otherwise_is_compared_by_where_that_code_names_its_block() {
+    let mut cx = TestAppContext::new();
+    let page = Standings {
+        height: 1,
+        items: Vec::new(),
+        next: None,
+    };
+    let says = Rc::new(RefCell::new(abi::encode(&Answered::LinkStandings(page))));
+    let said = says.clone();
+    cx.host()
+        .handle::<NamedQuery>(move |_| Ok(said.borrow().clone()));
+    let titled = cx.host().stand::<Titled>();
+    let view = cx.open::<Outlasting>();
+    cx.update(&view, |view, _, cx| {
+        let interface = Interface::read(&schema_of::<Titled>()).unwrap();
+        view.interface = Some(Rc::new(interface));
+        view.follow(cx);
+    });
+    cx.run_until_parked();
+    let relaid = Interface::read(&schema_of::<Relaid>()).unwrap();
+    cx.update(&view, |view, _, _| view.interface = Some(Rc::new(relaid)));
+    let mut runs_as_it_says = |since, height| {
+        *says.borrow_mut() = abi::encode(&Laid::LinkStandings { since, height });
+        titled.moved();
+        cx.run_until_parked();
+        view.read(|view| view.ran)
+    };
+    assert_eq!(runs_as_it_says(1, 1), 2, "the new code's page");
+    assert_eq!(runs_as_it_says(2, 1), 3, "what stands where the height did");
+    assert_eq!(runs_as_it_says(2, 2), 3, "its height alone");
 }
