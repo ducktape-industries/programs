@@ -1,8 +1,8 @@
 //! Capture-free discovery and explicit device-check intentions.
 use std::collections::BTreeSet;
 
-use crate::{Huddle, Screen};
-use huddle_contract::Which;
+use crate::{Huddle, Screen, words};
+use huddle_contract::{Place, Which};
 use view::Paged;
 use view::prelude::*;
 
@@ -32,11 +32,31 @@ impl Entry {
     }
 }
 
+/// What a press of the check's way in does; with none, it starts a private huddle.
 pub(crate) enum Intent {
     Private,
     NewPublic,
-    Join(String),
-    Place(huddle_contract::Place),
+    Join { id: String, held: Held },
+    Place(Place),
+}
+
+/// How a huddle to join is held, by which its check names it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Held {
+    Public,
+    Room,
+    Thread,
+    /// One you are in, started by this account.
+    Yours(u64),
+}
+
+impl Held {
+    pub(crate) fn at(place: &Place) -> Self {
+        match place.thread {
+            Some(_) => Self::Thread,
+            None => Self::Room,
+        }
+    }
 }
 
 impl Huddle {
@@ -57,12 +77,27 @@ impl Huddle {
     pub(crate) fn complete_entry(&mut self, cx: &mut Context<Self>) {
         match self.entry.intent.take() {
             Some(Intent::NewPublic) => self.start_public(cx),
-            Some(Intent::Join(id)) => {
+            Some(Intent::Join { id, .. }) => {
                 self.enter_call(id, None, cx);
                 self.join_row(cx);
             }
             Some(Intent::Place(place)) => self.start_at(place, Vec::new(), cx),
             Some(Intent::Private) | None => {}
+        }
+    }
+
+    /// What a press of the check's way in does, as its title and its button both say it.
+    pub(crate) fn way_in(&self) -> String {
+        match &self.entry.intent {
+            None | Some(Intent::Private) => words::START_PRIVATE.to_owned(),
+            Some(Intent::NewPublic) => words::START_PUBLIC.to_owned(),
+            Some(Intent::Place(place)) => words::start_in(place),
+            Some(Intent::Join { held, .. }) => match held {
+                Held::Public => words::JOIN_PUBLIC.to_owned(),
+                Held::Room => words::JOIN_IN_ROOM.to_owned(),
+                Held::Thread => words::JOIN_IN_THREAD.to_owned(),
+                Held::Yours(caller) => words::return_to(&self.name(*caller)),
+            },
         }
     }
 

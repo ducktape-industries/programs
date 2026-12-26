@@ -366,13 +366,15 @@ pub enum Node {
     /// body's height, ascending, each in `0..=1`), dragged between them and
     /// down to dismiss; with no `detents` the panel is as tall as its child
     /// (the host lays it out), at most the body, and rests there. At a
-    /// wider body it is a centred modal, as [`Node::Overlay`]'s second
-    /// child. The host owns the drag, the scrim, the accessible "Close" control
-    /// (a docked sheet's handle, which a tap presses, or one over a centred
-    /// sheet's scrim), the snap and the keyboard lift; the
-    /// view owns what is inside. `label` is the dialog's name. A sheet
-    /// inside a sheet is refused. In a frame that shares its embedder's
-    /// layer, the body is the embedder's, and the sheet covers it.
+    /// wider body it is a modal, as [`Node::Overlay`]'s second child, which
+    /// opens in the middle and keeps its top there as its child grows or
+    /// shrinks, for as long as the body holds it so. The host owns the drag,
+    /// the scrim, the accessible "Close" control (a docked sheet's handle,
+    /// which a tap presses, or one over a wider body's scrim), the snap and
+    /// the keyboard lift; the view owns what is inside. `label` is the
+    /// dialog's name. A sheet inside a sheet is refused. In a frame that
+    /// shares its embedder's layer, the body is the embedder's, and the sheet
+    /// covers it.
     Sheet {
         id: ElementIdWire,
         label: Option<String>,

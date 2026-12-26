@@ -21,9 +21,19 @@ pub(crate) const UNNAMED_PLACE: &str = "Comments";
 pub(crate) const UNNAMED_ROOM: &str = "a room";
 pub(crate) const EDITED: &str = "edited";
 pub(crate) const NEW_MESSAGES: &str = "New messages";
+pub(crate) const LATEST: &str = "Latest";
 pub(crate) const SHOWS_ITS_ACTIONS: &str = "Enter shows a message’s actions";
 pub(crate) const SENT: &str = "Sent";
 const AGENT: &str = "agent";
+
+/// What the way to the newest message shows, and its name: how many are `new` below the reader.
+pub(crate) fn latest(new: usize) -> [String; 2] {
+    if new == 0 {
+        return [LATEST.into(), LATEST.into()];
+    }
+    let said = design::plural(new as u64, "new message", "new messages");
+    [format!("{new} new"), format!("Go to {said}")]
+}
 
 pub(crate) fn said_by(author: &str, is_agent: bool, said: &str) -> String {
     match is_agent {

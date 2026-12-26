@@ -112,6 +112,22 @@ pub fn found_ranges(text: &str, terms: &[String]) -> Vec<Range<usize>> {
     merged
 }
 
+pub fn excerpt(text: &str, terms: &[String]) -> (String, Vec<Range<usize>>) {
+    let line = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let found = found_ranges(&line, terms);
+    let first = found.first().map(|range| range.start).unwrap_or(0);
+    let word_start = line[..first].rfind(' ').map(|at| at + 1).unwrap_or(0);
+    let lead = match word_start > 0 {
+        true => "…",
+        false => "",
+    };
+    let moved = |at: usize| at - word_start + lead.len();
+    let marked = (found.into_iter())
+        .map(|range| moved(range.start)..moved(range.end))
+        .collect();
+    (format!("{lead}{}", &line[word_start..]), marked)
+}
+
 /// The words a search asks for: each whole one, and the starts of the last and of a lone letter.
 pub struct Wanted {
     whole: BTreeSet<String>,
@@ -244,5 +260,23 @@ mod tests {
             .map(|range| &text[range])
             .collect();
         assert_eq!(marked, ["RULES", "듣기"]);
+    }
+
+    #[test]
+    fn an_excerpt_starts_at_the_word_holding_the_first_found_term() {
+        let terms = search_terms("rules");
+        let (line, marked) = excerpt("the listening\nrules say", &terms);
+        assert_eq!(line, "…rules say");
+        assert_eq!(
+            marked
+                .iter()
+                .map(|range| &line[range.clone()])
+                .collect::<Vec<_>>(),
+            ["rules"]
+        );
+        let (line, marked) = excerpt("대화에서 누가", &search_terms("대화"));
+        assert_eq!(line, "대화에서 누가");
+        assert_eq!(marked.len(), 1);
+        assert_eq!(marked[0], 0..6);
     }
 }

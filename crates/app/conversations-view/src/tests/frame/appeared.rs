@@ -1,3 +1,4 @@
+use super::super::threads::list_shows;
 use super::*;
 use view::methods::{PartRead, ReadPart, TellShown, WatchReadParts};
 
@@ -67,9 +68,9 @@ fn each_reply_button_follows_only_its_own_position_not_an_older_display_origin()
         });
         cx.simulate_touch(phone);
         let conversation = threaded(&mut cx);
-        let expected = [1, 2].map(|root| ReadPart {
+        let expected = [None, Some(1), Some(2)].map(|thread| ReadPart {
             conversation: conversation.clone(),
-            thread: Some(root),
+            thread,
         });
         let requests = cx.host().requests::<WatchReadParts>();
         assert_eq!(requests.last().unwrap(), &expected);
@@ -82,7 +83,8 @@ fn each_reply_button_follows_only_its_own_position_not_an_older_display_origin()
             display_after: Some(5),
             ..PartRead::default()
         };
-        parts.send(vec![old.clone(), old.clone()]);
+        let timeline = PartRead::default();
+        parts.send(vec![timeline.clone(), old.clone(), old.clone()]);
         cx.run_until_parked();
         assert_eq!(dots(&cx), [false, true]);
         let read = PartRead {
@@ -93,13 +95,173 @@ fn each_reply_button_follows_only_its_own_position_not_an_older_display_origin()
             unread_notices: 1,
             ..old.clone()
         };
-        parts.send(vec![pending, read.clone()]);
+        parts.send(vec![timeline.clone(), pending, read.clone()]);
         cx.run_until_parked();
         assert_eq!(dots(&cx), [true, false]);
-        parts.send(vec![old, read]);
+        parts.send(vec![timeline, old, read]);
         cx.run_until_parked();
         assert_eq!(dots(&cx), [false, false]);
         assert!(cx.host().requests::<TellShown>().is_empty());
+    }
+}
+
+fn read_up_to<const PARTS: usize>(positions: [u64; PARTS]) -> Vec<PartRead> {
+    let part = |read_to| PartRead {
+        read_to: Some(read_to),
+        ..PartRead::default()
+    };
+    positions.map(part).into()
+}
+
+fn way_down(cx: &TestAppContext, button: &str, says: &str) -> Option<String> {
+    let texts = cx.texts();
+    assert!(texts.iter().any(|text| text == says), "{says}: {texts:?}");
+    let name = cx.interactivity(button).aria.label.as_ref();
+    name.map(ToString::to_string)
+}
+
+#[test]
+fn what_others_wrote_below_a_reader_further_up_is_counted_on_the_way_to_it() {
+    let button = "chat-jump-latest-button";
+    let latest = Some("Latest".to_owned());
+    for phone in [false, true] {
+        let (mut cx, view, talk) = open_on(with_replies(), |cx| {
+            let _ = cx.host().stream::<WatchReadParts>();
+        });
+        cx.simulate_touch(phone);
+        threaded(&mut cx);
+        let parts = cx.host().stream::<WatchReadParts>();
+        parts.send(read_up_to([3, 5, 6]));
+        list_shows(&mut cx, 0..1);
+        assert_eq!(way_down(&cx, button, "Latest"), latest, "all of it is read");
+        let deleted = MsgRow {
+            deleted: true,
+            ..row(9, 8, "")
+        };
+        let written = [
+            row(7, 8, "a fourth"),
+            row(8, 7, "the reader's own, from their phone"),
+            deleted,
+            row(10, 8, "a fifth"),
+        ];
+        talk.rows.borrow_mut().extend(written);
+        moved(&mut cx);
+        let said = way_down(&cx, button, "2 new");
+        assert_eq!(said.as_deref(), Some("Go to 2 new messages"));
+        let stops_short = |cx: &mut TestAppContext, landed| {
+            cx.update(&view, |chat, _, cx| {
+                chat.room.as_mut().unwrap().landed = landed;
+                cx.notify();
+            });
+            cx.run_until_parked();
+        };
+        stops_short(&mut cx, true);
+        assert_eq!(way_down(&cx, button, "Latest"), latest, "more may be below");
+        stops_short(&mut cx, false);
+        parts.send(read_up_to([7, 5, 6]));
+        cx.run_until_parked();
+        let said = way_down(&cx, button, "1 new");
+        assert_eq!(said.as_deref(), Some("Go to 1 new message"));
+    }
+}
+
+fn reply(seq: u64) -> MsgRow {
+    MsgRow {
+        thread: Some(2),
+        ..row(seq, 8, "said in its thread and to the room")
+    }
+}
+
+/// A room of `rows`, replies among them, its reader at the oldest.
+fn further_up(phone: bool, rows: Vec<MsgRow>) -> (TestAppContext, Talk) {
+    let talk = Talk::new();
+    *talk.rows.borrow_mut() = rows;
+    let answering = talk.clone();
+    let (mut cx, _, talk) = open_on(talk, |cx| {
+        cx.host()
+            .handle::<Ask<::conversations::Conversations>>(move |query| {
+                Ok(match query {
+                    conversations::Query::InTimelineAt { seqs, .. } => {
+                        conversations::Reply::InTimeline(seqs)
+                    }
+                    query => answering.answer(query),
+                })
+            });
+        let _ = cx.host().stream::<WatchReadParts>();
+    });
+    cx.simulate_touch(phone);
+    threaded(&mut cx);
+    list_shows(&mut cx, 0..1);
+    (cx, talk)
+}
+
+fn reads_up_to<const PARTS: usize>(cx: &mut TestAppContext, positions: [u64; PARTS]) {
+    let parts = cx.host().stream::<WatchReadParts>();
+    parts.send(read_up_to(positions));
+    cx.run_until_parked();
+}
+
+#[test]
+fn a_reply_shown_to_the_room_is_new_where_it_stands_under_the_reader_and_is_not_read_in_its_thread()
+{
+    let button = "chat-jump-latest-button";
+    for phone in [false, true] {
+        let rows = vec![
+            row(1, 7, "a root"),
+            row(2, 7, "the root"),
+            row(3, 8, "a root"),
+            reply(4),
+            row(5, 8, "a root"),
+        ];
+        let (mut cx, _) = further_up(phone, rows);
+        reads_up_to(&mut cx, [5, 2]);
+        way_down(&cx, button, "Latest");
+        reads_up_to(&mut cx, [3, 2]);
+        way_down(&cx, button, "2 new");
+        reads_up_to(&mut cx, [3, 4]);
+        way_down(&cx, button, "1 new");
+    }
+}
+
+#[test]
+fn a_reply_whose_root_is_not_held_is_counted_once_it_is_known_how_far_its_thread_is_read() {
+    let button = "chat-jump-latest-button";
+    for phone in [false, true] {
+        let rows = (20..=23).map(|seq| row(seq, 8, "a root")).collect();
+        let (mut cx, talk) = further_up(phone, rows);
+        reads_up_to(&mut cx, [22]);
+        way_down(&cx, button, "1 new");
+        talk.rows.borrow_mut().push(reply(24));
+        moved(&mut cx);
+        way_down(&cx, button, "Latest");
+        reads_up_to(&mut cx, [22, 5]);
+        way_down(&cx, button, "2 new");
+    }
+}
+
+#[test]
+fn a_thread_counts_its_own_new_replies() {
+    for phone in [false, true] {
+        let (mut cx, view, _) = open_on(with_replies(), |cx| {
+            let _ = cx.host().stream::<WatchReadParts>();
+        });
+        cx.simulate_touch(phone);
+        threaded(&mut cx);
+        cx.host()
+            .stream::<WatchReadParts>()
+            .send(read_up_to([1, 5, 4]));
+        cx.update(&view, |chat, _, cx| {
+            chat.toggle_thread(InThread::under(2), cx)
+        });
+        cx.run_until_parked();
+        cx.update(&view, |chat, _, cx| {
+            let room = chat.room.as_mut().unwrap();
+            room.threads.get_mut(2).unwrap().scroll = crate::state::ThreadScroll::Reading;
+            cx.notify();
+        });
+        cx.run_until_parked();
+        let said = way_down(&cx, "chat-thread-jump-latest-button", "1 new");
+        assert_eq!(said.as_deref(), Some("Go to 1 new message"));
     }
 }
 

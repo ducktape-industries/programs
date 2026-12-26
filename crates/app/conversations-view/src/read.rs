@@ -1,6 +1,6 @@
 //! Each visible row advances only its part. The centre holds the positions; the conversation
 //! follows the threads its timeline offers and tells the centre what entered the viewport.
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 use conversations_contract::frame::{Given, SHOWN, Shown};
@@ -25,13 +25,19 @@ pub(crate) struct Reads {
 pub(crate) struct Timeline {
     last: Option<u64>,
     replies: BTreeMap<u64, u64>,
+    /// The threads whose replies stand in it too, their roots held or not.
+    shows_of: BTreeSet<u64>,
     left_out: BTreeMap<u64, bool>,
 }
 
 impl Timeline {
     pub(crate) fn include(&mut self, row: &conversations_contract::MsgRow) {
-        let root = row.thread.is_none() && row.seq != 0 && !row.deleted;
-        if !root {
+        let stands = row.seq != 0 && !row.deleted;
+        if !stands {
+            return;
+        }
+        if let Some(root) = row.thread {
+            self.shows_of.insert(root);
             return;
         }
         self.last = self.last.max(Some(row.seq));
@@ -58,6 +64,9 @@ struct WindowReads {
     timeline: Rc<Timeline>,
     whole_at_foot: bool,
     parts: BTreeMap<u64, PartRead>,
+    /// How far what is said at the place itself was read, beside its threads.
+    own: Option<PartRead>,
+    followed: Vec<Option<u64>>,
     following: Option<view::Task<()>>,
     appeared: BTreeMap<Option<u64>, u64>,
     sent: BTreeMap<Option<u64>, u64>,
@@ -76,10 +85,22 @@ impl Reads {
         let Some(part) = self.window.parts.get(&root) else {
             return false;
         };
-        let after = part.read_to.max(part.display_after);
         let latest = self.window.timeline.replies.get(&root).copied();
-        part.unread_notices != 0 || after.is_some_and(|seq| latest > Some(seq))
+        part.unread_notices != 0 || read_to(part).is_some_and(|seq| latest > Some(seq))
     }
+}
+
+impl WindowReads {
+    fn part(&self, thread: Option<u64>) -> Option<&PartRead> {
+        match thread {
+            Some(root) => self.parts.get(&root),
+            None => self.own.as_ref(),
+        }
+    }
+}
+
+fn read_to(part: &PartRead) -> Option<u64> {
+    part.read_to.max(part.display_after)
 }
 
 impl Conversation {
@@ -184,10 +205,46 @@ impl Conversation {
         )
     }
 
+    /// How many messages of others came into `pane` under the last its reader read there, leaving out
+    /// those they read in their own thread. None while its rows stop short of the newest or a
+    /// position one is measured by is not known: it would be the count of a part of them.
+    pub(crate) fn new_to_the_reader(&self, pane: Pane) -> usize {
+        let holds_the_newest = match pane {
+            Pane::Timeline => {
+                (self.room.as_ref()).is_some_and(|room| !room.landed & room.filter.is_none())
+            }
+            Pane::Thread(root) => self.thread(root).is_some_and(|thread| !thread.has_newer),
+        };
+        let window = &self.reads.window;
+        let reader = window.part(pane.root()).and_then(read_to);
+        let Some(reader) = reader.filter(|_| holds_the_newest) else {
+            return 0;
+        };
+        let me = self.me();
+        let messages = self.messages(pane);
+        let under = messages.iter().filter(|message| {
+            let is_listed = pane.root().is_none() || pane.root() == message.thread;
+            let by_another = Some(&message.from) != me.as_ref();
+            is_listed & by_another & !message.deleted & (message.seq > reader)
+        });
+        let new = under.map(|message| {
+            let part = window.part(message.thread)?;
+            let is_new = message.seq > read_to(part).unwrap_or_default();
+            Some(usize::from(is_new))
+        });
+        new.sum::<Option<usize>>().unwrap_or_default()
+    }
+
     fn follow_parts(&mut self, cx: &mut Context<Self>) {
+        match self.alone() {
+            Some(root) => self.follow_read(vec![Some(root)], cx),
+            None => self.follow_timeline(cx),
+        }
+    }
+
+    fn follow_timeline(&mut self, cx: &mut Context<Self>) {
         let wants_timeline = self.reads.scoped || self.reads.whole || self.said_alone;
-        let offered = self.alone().is_none() && wants_timeline;
-        if !offered {
+        if !wants_timeline {
             return;
         }
         self.fold(Pane::Timeline);
@@ -197,8 +254,7 @@ impl Conversation {
         };
         let window = &mut self.reads.window;
         let timeline = &folded.timeline;
-        let wanted = self.reads.scoped && !timeline.replies.is_empty();
-        let watching = !wanted || window.following.is_some();
+        let watching = !self.reads.scoped || window.following.is_some();
         let unchanged = Rc::ptr_eq(&window.timeline, timeline) && watching;
         if unchanged {
             return;
@@ -208,27 +264,32 @@ impl Conversation {
         if changed_whole {
             window.sent.remove(&None);
         }
-        let same_roots =
-            window.following.is_some() && before.replies.keys().eq(timeline.replies.keys());
-        let keep = !self.reads.scoped || same_roots;
+        let answered = timeline.replies.keys();
+        let roots: BTreeSet<u64> = answered.chain(&timeline.shows_of).copied().collect();
+        let parts = std::iter::once(None)
+            .chain(roots.into_iter().map(Some))
+            .collect();
+        drop(drawn);
+        self.follow_read(parts, cx);
+    }
+
+    fn follow_read(&mut self, keys: Vec<Option<u64>>, cx: &mut Context<Self>) {
+        let window = &mut self.reads.window;
+        let is_followed = window.following.is_some() && window.followed == keys;
+        let keep = !self.reads.scoped || is_followed;
         if keep {
             return;
         }
-        window.following = None;
-        window
-            .parts
-            .retain(|root, _| timeline.replies.contains_key(root));
-        if timeline.replies.is_empty() {
-            return;
-        }
+        window.parts.retain(|root, _| keys.contains(&Some(*root)));
+        window.own = window.own.take().filter(|_| keys.contains(&None));
+        window.followed.clone_from(&keys);
         let at = crate::place::address(&window.place);
         let conversation = conversations_contract::link::path(&at, None).join("/");
-        let keys: Vec<_> = timeline.replies.keys().copied().collect();
         let ask = keys
             .iter()
-            .map(|&root| ReadPart {
+            .map(|&thread| ReadPart {
                 conversation: conversation.clone(),
-                thread: Some(root),
+                thread,
             })
             .collect();
         window.following =
@@ -238,7 +299,12 @@ impl Conversation {
                         if rows.len() != keys.len() {
                             return;
                         }
-                        chat.reads.window.parts = keys.iter().copied().zip(rows).collect();
+                        let mut told: BTreeMap<_, _> = keys.iter().copied().zip(rows).collect();
+                        let window = &mut chat.reads.window;
+                        window.own = told.remove(&None);
+                        window.parts = (told.into_iter())
+                            .filter_map(|(thread, read)| Some((thread?, read)))
+                            .collect();
                         cx.notify();
                     }
                     Err(refusal) => cx.log_refused("where these threads were read", &refusal),

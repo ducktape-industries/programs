@@ -173,3 +173,55 @@ fn a_refresh_keeps_the_public_huddles_on_screen_while_they_are_read() {
     line.cx.run_until_parked();
     assert!(line.cx.find(&row).is_some(), "{:?}", line.cx.texts());
 }
+
+fn says_what_a_press_does(line: &mut Line, words: &str) {
+    line.cx.run_until_parked();
+    let said = line.cx.texts();
+    let times = said.iter().filter(|said| *said == words).count();
+    assert!(
+        times >= 2,
+        "{words:?} is its title and its button: {said:?}"
+    );
+    assert!(line.cx.find("huddle-join").is_some());
+}
+
+#[test]
+fn the_check_says_on_its_title_and_its_button_what_a_press_starts_or_joins() {
+    for touch in [false, true] {
+        let mut line = line(touch);
+        browsing(&mut line);
+        line.cx.simulate_click("huddle-create-public");
+        says_what_a_press_does(&mut line, "Start a public huddle");
+        browsing(&mut line);
+        line.cx.simulate_click("huddle-check-private");
+        says_what_a_press_does(&mut line, "Start a private huddle");
+        line.route.send("place/lobby/7".into());
+        says_what_a_press_does(&mut line, "Start a huddle in the thread");
+        line.route.send("place/lobby".into());
+        says_what_a_press_does(&mut line, "Start a huddle in the room");
+
+        line.block(
+            ADA,
+            Op::StartPublic {
+                call: ADAS.into(),
+                title: None,
+            },
+        );
+        line.block(
+            BO,
+            Op::StartIn {
+                call: "call-bo".into(),
+                place: lobby(None),
+                invited: vec![],
+            },
+        );
+        browsing(&mut line);
+        let join = format!("huddle-public-join-{ADAS}");
+        line.cx.simulate_click(&join);
+        says_what_a_press_does(&mut line, "Join a public huddle");
+        line.route.send("place/lobby".into());
+        says_what_a_press_does(&mut line, "Join the huddle in the room");
+        line.route.send(format!("call/{ADAS}"));
+        says_what_a_press_does(&mut line, "Join a public huddle");
+    }
+}

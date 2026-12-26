@@ -274,7 +274,7 @@ fn the_check_opens_on_the_front_camera_and_the_speaker() {
     has_all(
         &cx,
         &[
-            "Huddle",
+            "Start a private huddle",
             "Check your camera and microphone",
             "You",
             "\u{b7} mirrored",
@@ -287,7 +287,6 @@ fn the_check_opens_on_the_front_camera_and_the_speaker() {
             "Picture",
             "Mirror my picture",
             "Front camera only; the back camera is never mirrored.",
-            "Join huddle",
         ],
     );
     assert_eq!(
@@ -584,7 +583,7 @@ fn join_and_leave_keep_the_view_where_it_is() {
     assert!(camera_piece(&cx).is_none());
     assert!(mic_piece(&cx).is_none());
     cx.simulate_click("huddle-check-private");
-    assert!(cx.has_text("Join huddle"));
+    assert!(cx.has_text("Start a private huddle"));
     assert_eq!(camera_piece(&cx).unwrap().1.as_deref(), Some("back"));
 }
 

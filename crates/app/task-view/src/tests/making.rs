@@ -316,6 +316,7 @@ pub(super) fn opened_in(status: Status) -> TestAppContext {
                 let opened = row(1111, "Op cards", status, "", 90 * DAY);
                 Ok(Reply::Task(Some(opened)))
             }
+            Query::Waits { .. } => Ok(Reply::Waits(page(Vec::new()))),
             query => answer(query, false),
         });
     cx.host().stream::<HostRoute>().send("1111".into());
@@ -360,6 +361,20 @@ fn a_person_starts_finishes_cancels_and_reopens_a_task_as_its_status_leaves() {
             status: *status,
         });
         assert_eq!(cx.host().requests::<Sends>(), expected.collect::<Vec<_>>());
+    }
+}
+
+#[test]
+fn a_second_press_where_start_was_neither_ends_the_task_nor_opens_it_again() {
+    let acts = |status| -> Vec<String> {
+        let all = ["Start", "Mark done", "Open again", "Rename", "Cancel task"];
+        let texts = opened_in(status).texts().into_iter();
+        texts.filter(|said| all.contains(&said.as_str())).collect()
+    };
+    let begun = acts(Status::Active);
+    for before in [Status::Todo, Status::Waiting] {
+        let hand = acts(before).iter().position(|act| act == "Start");
+        assert_eq!(begun[hand.expect("it can be begun")], "Rename");
     }
 }
 

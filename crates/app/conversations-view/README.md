@@ -111,9 +111,15 @@ list, carry a Show older replies control. A thread opened on one of its replies 
 reply, a screenful before it (`RepliesBetween`) and one after (`RepliesFrom`), and reads the newer
 ones as its reader goes down, so an old reply opens as fast in a thread of thousands. Until it is
 read to its newest it offers Latest and draws no reply that comes meanwhile, and the reader's own
-reply takes it there. Latest goes to the newest rows, of a room or a thread, once they are read: until
-then, and where they cannot be, the reader stays at the row they read. A thread that scrolls in its box hands the wheel on at either end to the list
-around it. A list that scrolls itself knows its reader is at its foot by where it stands.
+reply takes it there. Latest goes to the newest rows, of a room or a thread, once they are read:
+until then, and where they cannot be, the reader stays at the row they read. In place of Latest it
+says how many messages of others came in under the last one the reader read there (`3 new`), by the
+read positions the host keeps (`host.read_parts`). A reply shown to the room too is measured by both:
+one over the reader's place is not new there, and neither is one read in its thread. It says Latest
+where none came, and wherever the count would be of a part of them: the rows held stop short of the
+newest, or how far one of those threads was read is not known yet. A thread that scrolls in its box
+hands the wheel on at either end to the list around it. A list that scrolls itself knows its reader
+is at its foot by where it stands.
 One laid out whole shows all its rows at once, so its foot says nothing of the reader: a message or a
 reply opened there reads on as the last row held comes into view in the page (`goes_on_below`,
 `reached_last`), a page each time. A thread under its root has no edge to drag. Where a list stands

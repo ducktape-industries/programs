@@ -1,5 +1,5 @@
 //! Shared desktop and phone discovery without media pieces.
-use crate::entry::Intent;
+use crate::entry::{Held, Intent};
 use crate::{Huddle, Screen, words};
 use huddle_contract::{Listed, PublicRoom};
 use view::Paged;
@@ -64,7 +64,7 @@ fn arriving(cx: &mut Context<Huddle>, ladder: &Ladder, theme: &Theme) -> AnyElem
             .size_full()
             .flex()
             .flex_col()
-            .child(header(cx, theme))
+            .child(header(words::HUDDLE, cx, theme))
             .child(line)
             .into_any_element(),
     }
@@ -108,7 +108,7 @@ fn start(view: &Huddle, cx: &mut Context<Huddle>, ladder: &Ladder, theme: &Theme
         .child(
             design::button(
                 "huddle-create-public",
-                "Start a public huddle",
+                words::START_PUBLIC,
                 ladder,
                 theme,
                 open,
@@ -148,10 +148,12 @@ fn active(view: &Huddle, cx: &mut Context<Huddle>, ladder: &Ladder, theme: &Them
     let head = design::section_head("huddle-active-head", "Your active huddles", ladder, theme);
     let rows = calls.into_iter().map(|listed| {
         let id = listed.id.clone();
-        let words = format!("Return to {}'s huddle", view.name(listed.call.caller));
+        let caller = listed.call.caller;
+        let words = words::return_to(&view.name(caller));
         let touch = ladder.touch;
         let back = cx.listener(move |view: &mut Huddle, _: &ClickEvent, window, cx| {
-            prepare(view, Intent::Join(id.clone()), touch, window, cx);
+            let (id, held) = (id.clone(), Held::Yours(caller));
+            prepare(view, Intent::Join { id, held }, touch, window, cx);
         });
         let row = design::row(format!("huddle-return-{}", listed.id), ladder, theme);
         design::pressed_row(row, ladder)
@@ -196,7 +198,8 @@ fn room_row(
     let caption = format!("{creator} · {} joined", room.participants);
     let touch = ladder.touch;
     let join = cx.listener(move |view: &mut Huddle, _: &ClickEvent, window, cx| {
-        prepare(view, Intent::Join(id.clone()), touch, window, cx);
+        let (id, held) = (id.clone(), Held::Public);
+        prepare(view, Intent::Join { id, held }, touch, window, cx);
     });
     let id = format!("huddle-public-join-{}", room.id);
     let name = words::join_room(&title);
@@ -344,9 +347,12 @@ pub(super) fn said(words: impl IntoElement, ladder: &Ladder, theme: &Theme) -> D
         .child(words)
 }
 
-pub(super) fn header(cx: &mut Context<Huddle>, theme: &Theme) -> PageHeader {
-    design::page_header("huddle-head", crate::words::HUDDLE, &design::POINTER, theme)
-        .back_to(HUDDLES, leave(cx))
+pub(super) fn header(
+    title: impl Into<SharedString>,
+    cx: &mut Context<Huddle>,
+    theme: &Theme,
+) -> PageHeader {
+    design::page_header("huddle-head", title, &design::POINTER, theme).back_to(HUDDLES, leave(cx))
 }
 
 pub(super) fn nav(cx: &mut Context<Huddle>) -> Nav {

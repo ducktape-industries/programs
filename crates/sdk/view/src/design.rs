@@ -608,8 +608,9 @@ pub fn tall<E: Styled>(element: E, height: Rems, ladder: &Ladder) -> E {
 /// [`sheet_row`]). Under a pointer the same content stands in a card, a
 /// little lower. `design::sheet("actions", "Message actions", ladder,
 /// theme).on_dismiss(..).child(..)`; the host draws the scrim and the
-/// handle, docks or centres it by the body's width class, and makes it as
-/// tall as what it holds unless `.detents(..)` gives it snap points.
+/// handle, docks it or opens it in the middle by the body's width class, and
+/// makes it as tall as what it holds unless `.detents(..)` gives it snap
+/// points. One in the middle keeps its top as what it holds changes.
 pub fn sheet(
     id: impl Into<ElementId>,
     label: impl Into<String>,
@@ -3335,10 +3336,11 @@ pub fn asks_for_menu(keystroke: &gpui::Keystroke) -> bool {
 /// state filter, an object format, an invite's lifetime. `label` names the
 /// choice, `choices` are each segment's id and label, `picked` the one
 /// that is, or none (the arrows then start at the first); the box draws
-/// the edge they share, and the fill slides to the one picked next. A radio
-/// group: one Tab stop, and ← → pick the next choice (`on_pick`), wrapping at
-/// the ends. Under a finger it is the Expo kit's `Segmented`
-/// (`Choice.tsx:12-43`): 36 tall, the choices sharing its width.
+/// the edge they share, and the fill slides to the one picked next, under the
+/// words of every choice it passes. A radio group: one Tab stop, and ← →
+/// pick the next choice (`on_pick`), wrapping at the ends. Under a finger it
+/// is the Expo kit's `Segmented` (`Choice.tsx:12-43`): 36 tall, the choices
+/// sharing its width.
 pub fn segmented(
     id: impl Into<ElementId>,
     label: impl Into<SharedString>,
@@ -3359,14 +3361,20 @@ pub fn segmented(
         .active(active, count)
         .on_move(on_pick);
     let items = group.items();
-    let segments = choices.into_iter().enumerate().map(|(index, (id, label))| {
+    let grounds = choices.iter().enumerate().map(|(index, (_, label))| {
+        let selected = picked == Some(index);
+        let ink = theme.primary;
+        let marks = selected.then(|| slid_marks(&name, move |mark| mark.inset_0().bg(ink)));
+        seat(selected, ladder)
+            .id(("ground", index))
+            .children(marks.into_iter().flatten())
+            .child(said(label.clone(), ladder).invisible())
+    });
+    let ground = side_by_side(div().absolute().inset_0(), ladder).children(grounds);
+    let segments = choices.iter().enumerate().map(|(index, (id, label))| {
+        let (id, label) = (id.clone(), label.clone());
         let click = items.click(index);
         let selected = picked == Some(index);
-        let marks = selected.then(|| {
-            let ground = theme.primary;
-            slid_marks(&name, move |mark| mark.inset_0().bg(ground))
-        });
-        let marks = marks.into_iter().flatten();
         match ladder.touch {
             true => {
                 let press = hit(id, ladder.hit, SEGMENT_HEIGHT, px(0.), ladder)
@@ -3375,28 +3383,59 @@ pub fn segmented(
                     .on_click(click)
                     .consumes_click();
                 touch_segment(index, selected, ladder, theme)
-                    .children(marks)
-                    .child(one_line(div().min_w_0(), ladder).child(label))
+                    .child(said(label, ladder))
                     .child(items.placed(index, press, Role::RadioButton))
             }
             false => {
                 let segment = segment(id, selected, ladder, theme, click);
-                let segment = segment.children(marks).child(label);
-                items.placed(index, segment, Role::RadioButton)
+                items.placed(index, segment.child(said(label, ladder)), Role::RadioButton)
             }
         }
     });
-    group
-        .build()
-        .flex()
-        .flex_none()
-        .items_center()
-        .when(ladder.narrow, |group| group.flex_wrap().items_stretch())
+    side_by_side(group.build().relative().flex_none(), ladder)
         .border_t_1()
         .border_b_1()
         .border_r_1()
         .border_color(theme.border_strong)
+        .child(ground)
         .children(segments)
+}
+
+const SEGMENT_HEIGHT: Rems = rem(::design::height::touch::SEGMENTED - 2.);
+
+fn side_by_side<E: Styled>(choices: E, ladder: &Ladder) -> E {
+    match ladder.narrow {
+        true => choices.flex().flex_wrap().items_stretch(),
+        false => choices.flex().items_center(),
+    }
+}
+
+/// The box one choice of a [`segmented`] stands in, and the ground under it: both take their size
+/// from the same words, so the mark on the ground is as wide as the choice over it.
+fn seat(selected: bool, ladder: &Ladder) -> Div {
+    let seat = div()
+        .relative()
+        .flex()
+        .flex_auto()
+        .items_center()
+        .justify_center()
+        .px(space::MD)
+        .border_l_1();
+    match ladder.touch {
+        true => tall(seat.min_w_0(), SEGMENT_HEIGHT, ladder)
+            .text_type(ladder.secondary)
+            .when(selected, |seat| seat.font_weight(FontWeight::MEDIUM)),
+        false => tall(seat, ladder.row, ladder)
+            .text_type(ladder.label)
+            .when(!ladder.narrow, Styled::whitespace_nowrap),
+    }
+}
+
+fn said(label: SharedString, ladder: &Ladder) -> Div {
+    match ladder.touch {
+        true => one_line(div().min_w_0(), ladder).child(label),
+        false => div().child(label),
+    }
 }
 
 fn segment(
@@ -3407,19 +3446,9 @@ fn segment(
     click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> Stateful<Div> {
     let theme = *theme;
-    div()
+    seat(selected, ladder)
         .id(id)
-        .relative()
-        .map(|segment| tall(segment, ladder.row, ladder))
-        .px(space::MD)
-        .flex()
-        .flex_auto()
-        .items_center()
-        .justify_center()
-        .border_l_1()
         .border_color(theme.border_strong)
-        .text_type(ladder.label)
-        .when(!ladder.narrow, Styled::whitespace_nowrap)
         .motion(eases(LEADS))
         .map(|segment| match selected {
             true => segment.text_color(theme.primary_foreground),
@@ -3433,29 +3462,16 @@ fn segment(
         .consumes_click()
 }
 
-const SEGMENT_HEIGHT: Rems = rem(::design::height::touch::SEGMENTED - 2.);
-
 fn touch_segment(index: usize, selected: bool, ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
-    div()
+    let tone = match selected {
+        true => theme.primary_foreground,
+        false => theme.muted,
+    };
+    seat(selected, ladder)
         .id(("segment", index))
-        .relative()
-        .flex_auto()
-        .min_w_0()
-        .map(|segment| tall(segment, SEGMENT_HEIGHT, ladder))
-        .px(space::MD)
-        .flex()
-        .items_center()
-        .justify_center()
-        .border_l_1()
         .border_color(theme.border_strong)
-        .text_type(ladder.secondary)
+        .text_color(tone)
         .motion(eases(LEADS))
-        .map(|segment| match selected {
-            true => segment
-                .text_color(theme.primary_foreground)
-                .font_weight(FontWeight::MEDIUM),
-            false => segment.text_color(theme.muted),
-        })
 }
 
 pub fn switch(
@@ -5014,9 +5030,9 @@ mod tests {
                 [("a".into(), "A".into()), ("b".into(), "B".into())],
                 |_, _, _| {},
             ));
-            let picked = node.children()[1].clone();
+            let picked = node.children()[2].clone();
             [
-                weight((node.children()[0].clone(), styles.clone())),
+                weight((node.children()[1].clone(), styles.clone())),
                 weight((picked, styles)),
             ]
         };
@@ -5291,6 +5307,7 @@ mod tests {
         let claims: Vec<bool> = group
             .children()
             .iter()
+            .skip(1)
             .map(|segment| interactivity(segment).aria.active_descendant)
             .collect();
         assert_eq!(claims, [false, true]);
@@ -5309,7 +5326,7 @@ mod tests {
             |_, _, _| {},
         ));
         let style = |node: &wire::Node| styles[node.style().expect("a styled node")].clone();
-        for (segment, chosen) in node.children().iter().zip([false, true]) {
+        for (segment, chosen) in node.children()[1..].iter().zip([false, true]) {
             let look = style(segment);
             assert_eq!(look.size.height, Some(rem(34.).into()));
             assert_eq!(look.flex_grow, Some(1.));
@@ -5594,6 +5611,62 @@ mod tests {
                     cx.notify();
                 }),
             )
+        }
+    }
+
+    #[test]
+    fn the_mark_slides_under_the_words_of_every_choice() {
+        let mut cx = crate::testing::TestAppContext::new();
+        cx.open::<Format>();
+        let slides = |node: &wire::Node| {
+            let motion = node.interactivity().and_then(|held| held.motion.as_ref());
+            motion.is_some_and(|motion| motion.moves.is_some())
+        };
+        let marks = |node: &wire::Node| node.children().iter().filter(|held| slides(held)).count();
+        for (pressed, at) in [("sha1", 1), ("sha256", 0)] {
+            cx.simulate_click(pressed);
+            let [ground, choices @ ..] = cx.root().children() else {
+                panic!("a ground, then the choices over it")
+            };
+            let grounds: Vec<_> = ground.children().iter().map(marks).collect();
+            assert_eq!(grounds[at], 2, "the mark came under {pressed}");
+            assert_eq!(grounds[1 - at], 0);
+            assert_eq!(choices.iter().map(marks).sum::<usize>(), 0);
+        }
+    }
+
+    #[test]
+    fn the_ground_under_a_choice_is_as_large_as_the_choice() {
+        let theme = Theme::light();
+        let narrow = |ladder| Ladder {
+            narrow: true,
+            ..ladder
+        };
+        for ladder in [POINTER, TOUCH, narrow(POINTER), narrow(TOUCH)] {
+            let choices = [("a".into(), "Everyone".into()), ("b".into(), "Me".into())];
+            let (group, styles) = lower_styled(segmented(
+                "who",
+                "Who",
+                &ladder,
+                &theme,
+                Some(1),
+                choices,
+                |_, _, _| {},
+            ));
+            let [ground, choices @ ..] = group.children() else {
+                panic!("a ground, then the choices over it")
+            };
+            for (under, over) in ground.children().iter().zip(choices) {
+                let mut shown = look(over, &styles);
+                shown.border_color = None;
+                shown.text.color = None;
+                assert_eq!(look(under, &styles), shown);
+            }
+            let row = [&group, ground].map(|node| {
+                let look = look(node, &styles);
+                (look.display, look.flex_wrap, look.align_items)
+            });
+            assert_eq!(row[0], row[1]);
         }
     }
 

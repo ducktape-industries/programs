@@ -157,7 +157,7 @@ fn hit_row(view: &Pages, found: &Marked, cx: Cx, k: &Kit) -> AnyElement {
         ..HighlightStyle::default()
     };
     let said = hit.block.as_ref().map(|block| {
-        let (line, found) = crate::search::excerpt(&block.text, terms);
+        let (line, found) = ::words::excerpt(&block.text, terms);
         let marks: Vec<_> = found.into_iter().map(|range| (range, mark)).collect();
         design::one_line(div(), &k.ladder)
             .text_color(theme.muted)

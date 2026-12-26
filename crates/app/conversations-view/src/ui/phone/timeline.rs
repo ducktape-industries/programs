@@ -460,6 +460,7 @@ fn latest(
     ladder: &Ladder,
 ) -> AnyElement {
     let open = cx.listener(move |chat, _: &ClickEvent, _window, cx| chat.jump_latest(pane, cx));
+    let [says, name] = words::latest(chat.new_to_the_reader(pane));
     div()
         .absolute()
         .left_0()
@@ -475,7 +476,8 @@ fn latest(
                         Pane::Thread(_) => "chat-thread-jump-latest-button",
                     },
                     "arrow-down",
-                    "Latest",
+                    says,
+                    name,
                     theme,
                     ladder,
                     open,

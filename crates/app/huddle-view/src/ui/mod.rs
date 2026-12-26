@@ -259,6 +259,10 @@ pub(crate) fn f(length: view::Rems) -> f32 {
 
 pub(crate) fn render(view: &Huddle, cx: &mut Context<Huddle>) -> AnyElement {
     let theme = *cx.global::<Theme>();
+    let title = match (view.no_support(), &view.door) {
+        (false, None) => view.way_in(),
+        _ => words::HUDDLE.to_owned(),
+    };
     let screen = match (view.no_support(), view.screen, &view.door) {
         (_, Screen::Entry, _) => entry::screen(view, cx, &design::POINTER, &theme),
         (true, ..) => unsupported(&theme).into_any_element(),
@@ -280,7 +284,7 @@ pub(crate) fn render(view: &Huddle, cx: &mut Context<Huddle>) -> AnyElement {
         .flex()
         .flex_col()
         .when(view.screen == Screen::Check, |root| {
-            root.child(entry::header(cx, &theme))
+            root.child(entry::header(title, cx, &theme))
         })
         .child(div().flex_1().min_h(px(0.)).child(screen))
         .children(crate::heard::told(view, false, cx));
@@ -612,7 +616,7 @@ fn settings(view: &Huddle, cx: &mut Context<Huddle>, theme: &Theme) -> Stateful<
         .child(div().flex_1())
         .child(match view.before_joining() {
             Some(first) => entry::said(first, &design::POINTER, &theme).into_any_element(),
-            None => join_button(cx, &theme).into_any_element(),
+            None => join_button(view, cx, &theme).into_any_element(),
         })
 }
 
@@ -891,12 +895,13 @@ fn monitor(view: &Huddle, cx: &mut Context<Huddle>, theme: &Theme) -> Div {
 
 // SDK gap: design::button takes no height, width or centred label (Join is
 // 32 tall across the column), swap when feat/phone-kit lands
-fn join_button(cx: &mut Context<Huddle>, theme: &Theme) -> Stateful<Div> {
+fn join_button(view: &Huddle, cx: &mut Context<Huddle>, theme: &Theme) -> Stateful<Div> {
     design::focus_shown_on_ink(
         div()
             .id(JOIN)
             .h(px(32.))
             .w_full()
+            .px(design::space::MD)
             .flex_none()
             .flex()
             .items_center()
@@ -911,7 +916,7 @@ fn join_button(cx: &mut Context<Huddle>, theme: &Theme) -> Stateful<Div> {
             .on_click(
                 cx.listener(|view: &mut Huddle, _: &ClickEvent, window, cx| join(view, window, cx)),
             )
-            .child(words::JOIN),
+            .child(div().min_w_0().truncate().child(view.way_in())),
         theme,
     )
 }

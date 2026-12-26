@@ -14,6 +14,7 @@ use view::prelude::*;
 use view::{Ended, Paged};
 
 use crate::closer::Watched;
+use crate::entry::{Held, Intent};
 use crate::pointing::Pointing;
 use crate::{DoorStage, Huddle, Screen, said, words};
 
@@ -436,15 +437,21 @@ impl Huddle {
             let held = host
                 .query(huddle_contract::ask::HeldAt { call: asked })
                 .await?;
-            Ok::<_, Error>((public.is_some(), held.is_some()))
+            Ok::<_, Error>((public.is_some(), held))
         };
         let reading = cx.land(open, move |view, open, cx| {
             view.comes_to_rest(cx);
             match open {
-                Ok((true, _)) => view.prepare_entry(crate::entry::Intent::Join(id), cx),
+                Ok((true, _)) => {
+                    let held = Held::Public;
+                    view.prepare_entry(Intent::Join { id, held }, cx)
+                }
                 Ok(_) if call.asked(me) => view.answer(id, touch, cx),
-                Ok((false, true)) => view.prepare_entry(crate::entry::Intent::Join(id), cx),
-                Ok((false, false)) => {
+                Ok((false, Some(place))) => {
+                    let held = Held::at(&place);
+                    view.prepare_entry(Intent::Join { id, held }, cx)
+                }
+                Ok((false, None)) => {
                     if view.screen == Screen::Room {
                         view.leave(cx);
                     }
@@ -483,7 +490,7 @@ impl Huddle {
             view.comes_to_rest(cx);
             match placed {
                 Ok(Some(placed)) => view.arrive(placed.call, touch, cx),
-                Ok(None) => view.prepare_entry(crate::entry::Intent::Place(place), cx),
+                Ok(None) => view.prepare_entry(Intent::Place(place), cx),
                 Err(refusal) => view.call_failed(&refusal.message, cx),
             }
         });
@@ -822,11 +829,7 @@ impl Huddle {
             let owned_activity = self.on_a_call()
                 || matches!(
                     self.entry.intent,
-                    Some(
-                        crate::entry::Intent::NewPublic
-                            | crate::entry::Intent::Join(_)
-                            | crate::entry::Intent::Place(_)
-                    )
+                    Some(Intent::NewPublic | Intent::Join { .. } | Intent::Place(_))
                 );
             self.starting = None;
             self.comes_to_rest(cx);
@@ -1223,7 +1226,7 @@ impl Huddle {
         }
         let pending_join = matches!(
             self.entry.intent.as_ref(),
-            Some(crate::entry::Intent::Join(pending)) if pending == id
+            Some(Intent::Join { id: pending, .. }) if pending == id
         );
         let joined = self.call.as_ref().is_some_and(|call| call.id == id);
         let leaving = pending_join || joined;

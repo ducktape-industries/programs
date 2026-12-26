@@ -99,7 +99,7 @@ fn acts_on(view: &Tasks, task: &Head) -> Vec<Act> {
         return card.into_iter().collect();
     }
     let first: &[Act] = match task.status {
-        Word::Todo | Word::Waiting => &[START, DONE],
+        Word::Todo | Word::Waiting => &[DONE, START],
         Word::Active => &[DONE],
         Word::Done | Word::Cancelled => &[REOPEN],
     };

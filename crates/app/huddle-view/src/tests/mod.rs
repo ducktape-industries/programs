@@ -252,7 +252,7 @@ fn it_opens_on_the_defaults_mirrored() {
         "Built-in Microphone",
         "Speakers",
         "You",
-        "Join huddle",
+        "Start a private huddle",
     ] {
         assert!(cx.has_text(name), "{name} shown: {:?}", cx.texts());
     }
@@ -892,7 +892,7 @@ fn join_and_leave_switch_screens_keeping_picks() {
     assert!(camera_piece(&cx).is_none());
     assert!(mic_piece(&cx).is_none());
     cx.simulate_click("huddle-check-private");
-    assert!(cx.has_text("Join huddle"));
+    assert!(cx.has_text("Start a private huddle"));
     let (_, device, mirror, fit) = camera_piece(&cx).unwrap();
     assert_eq!(
         (device.as_deref(), mirror, fit),
@@ -1023,7 +1023,7 @@ fn a_host_without_media_says_so() {
     cx.run_until_parked();
     assert!(cx.has_text("No camera or microphone in this build"));
     assert!(camera_piece(&cx).is_none() && mic_piece(&cx).is_none());
-    assert!(!cx.has_text("Join huddle"));
+    assert!(!cx.has_text("Start a private huddle"));
 }
 
 /// A list the host has not answered yet says so: it is no empty list.

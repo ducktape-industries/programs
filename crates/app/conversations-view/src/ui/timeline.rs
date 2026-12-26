@@ -610,6 +610,7 @@ fn jump_to_latest(
         Pane::Thread(_) => ("chat-thread-jump-latest", "chat-thread-jump-latest-button"),
     };
     let latest = cx.listener(move |chat, _: &ClickEvent, _, cx| chat.jump_latest(pane, cx));
+    let [says, name] = words::latest(chat.new_to_the_reader(pane));
     let jump = div()
         .id(id)
         .absolute()
@@ -623,7 +624,7 @@ fn jump_to_latest(
             keeps_the_pointer(chat, div().id("over-the-rows"), pane, cx)
                 .bg(theme.background)
                 .shadow_lg()
-                .child(super::button(button, "Latest", ladder, theme, latest)),
+                .child(super::button(button, says, ladder, theme, latest).named(name)),
         );
     Some(jump.into_any_element())
 }

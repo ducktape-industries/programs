@@ -98,8 +98,22 @@ pub(crate) const MIRROR: &str = "Mirror my picture";
 /// What a reader without an account cannot do.
 pub(crate) const TO_JOIN: &str = "start or join a huddle";
 
-/// Into the room.
-pub(crate) const JOIN: &str = "Join huddle";
+/// Into the room, by what a press there starts or joins.
+pub(crate) const START_PUBLIC: &str = "Start a public huddle";
+pub(crate) const START_PRIVATE: &str = "Start a private huddle";
+pub(crate) const JOIN_PUBLIC: &str = "Join a public huddle";
+pub(crate) const JOIN_IN_ROOM: &str = "Join the huddle in the room";
+pub(crate) const JOIN_IN_THREAD: &str = "Join the huddle in the thread";
+pub(crate) fn start_in(place: &huddle_contract::Place) -> String {
+    let place = match place.thread {
+        Some(_) => "thread",
+        None => "room",
+    };
+    format!("Start a huddle in the {place}")
+}
+pub(crate) fn return_to(caller: &str) -> String {
+    format!("Return to {caller}'s huddle")
+}
 
 /// Out of the room.
 pub(crate) const LEAVE: &str = "Leave";

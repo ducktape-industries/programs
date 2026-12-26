@@ -1,6 +1,5 @@
 //! What the search field found: the text asked and, for each place, the hits pages' Search answered
 //! as far as they are read; a newer text's reads replace and so cancel the older ones. A `[[` menu finds the pages it links the same way, by their titles.
-use std::ops::Range;
 use std::rc::Rc;
 
 use pages_contract::{BlockId, Hit, PageId, PageRequest, PageResponse, Place};
@@ -44,22 +43,6 @@ impl Search {
             false => &mut self.shared,
         }
     }
-}
-
-pub(crate) fn excerpt(text: &str, terms: &[String]) -> (String, Vec<Range<usize>>) {
-    let line = text.split_whitespace().collect::<Vec<_>>().join(" ");
-    let found = ::words::found_ranges(&line, terms);
-    let first = found.first().map(|range| range.start).unwrap_or(0);
-    let word_start = line[..first].rfind(' ').map(|at| at + 1).unwrap_or(0);
-    let lead = match word_start > 0 {
-        true => "…",
-        false => "",
-    };
-    let moved = |at: usize| at - word_start + lead.len();
-    let marked = (found.into_iter())
-        .map(|range| moved(range.start)..moved(range.end))
-        .collect();
-    (format!("{lead}{}", &line[word_start..]), marked)
 }
 
 async fn found(
@@ -232,7 +215,7 @@ mod tests {
     use view::testing::TestAppContext;
     use view::wire::Node;
 
-    use super::{FIELD, excerpt};
+    use super::FIELD;
     use crate::Pages;
 
     fn hit(page: u64, said: Option<&str>) -> Hit {
@@ -474,23 +457,5 @@ mod tests {
         });
         cx.run_until_parked();
         assert_eq!(shown(&mut cx, &pages), (vec![1], false));
-    }
-
-    #[test]
-    fn an_excerpt_starts_at_the_word_holding_the_first_found_term() {
-        let terms = ::words::search_terms("rules");
-        let (line, marked) = excerpt("the listening\nrules say", &terms);
-        assert_eq!(line, "…rules say");
-        assert_eq!(
-            marked
-                .iter()
-                .map(|range| &line[range.clone()])
-                .collect::<Vec<_>>(),
-            ["rules"]
-        );
-        let (line, marked) = excerpt("대화에서 누가", &::words::search_terms("대화"));
-        assert_eq!(line, "대화에서 누가");
-        assert_eq!(marked.len(), 1);
-        assert_eq!(marked[0], 0..6);
     }
 }

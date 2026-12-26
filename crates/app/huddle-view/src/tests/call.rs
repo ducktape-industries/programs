@@ -2387,7 +2387,7 @@ fn a_public_link_opens_explicit_check_without_an_admission_door() {
             assert!(view.door.is_none());
             assert!(view.call.is_none());
             assert!(
-                matches!(view.entry.intent, Some(crate::entry::Intent::Join(ref id)) if id == ADAS)
+                matches!(view.entry.intent, Some(crate::entry::Intent::Join { ref id, .. }) if id == ADAS)
             );
         });
         line.cx.simulate_click("huddle-join");
@@ -2432,7 +2432,7 @@ fn a_public_end_link_cancels_only_its_pending_join() {
         assert!(line.cx.find("huddle-join").is_some());
         line.cx.update(&line.view, |view, _, _| {
             assert!(
-                matches!(view.entry.intent, Some(crate::entry::Intent::Join(ref id)) if id == ADAS)
+                matches!(view.entry.intent, Some(crate::entry::Intent::Join { ref id, .. }) if id == ADAS)
             );
         });
         assert!(line.pieces().camera.is_some());

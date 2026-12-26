@@ -121,7 +121,8 @@ pub(super) fn notice_action(
 pub(super) fn small_button(
     id: impl Into<ElementId>,
     icon: &'static str,
-    label: &'static str,
+    says: String,
+    name: String,
     theme: &Theme,
     ladder: &Ladder,
     click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
@@ -142,11 +143,11 @@ pub(super) fn small_button(
         .font_weight(FontWeight::MEDIUM)
         .text_color(theme.foreground)
         .child(design::icon(icon, SMALL_BUTTON_ICON))
-        .child(label)
+        .child(says)
         .child(
             design::hit(id, ladder.hit, SMALL_BUTTON, HAIRLINE, ladder)
                 .role(Role::Button)
-                .aria_label(label)
+                .aria_label(name)
                 .focusable()
                 .on_click(click),
         )

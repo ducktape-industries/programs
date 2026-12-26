@@ -47,7 +47,7 @@ pub(super) fn screen(
         }
     });
     let nav = super::super::entry::nav(cx);
-    design::page("huddle-check", words::HUDDLE, nav, ladder, theme)
+    design::page("huddle-check", view.way_in(), nav, ladder, theme)
         .caption(words::CHECK_CAPTION)
         .child(
             div()
@@ -466,7 +466,7 @@ fn join(view: &Huddle, cx: &mut Context<Huddle>, ladder: &Ladder, theme: &Theme)
         .children(note)
         .child(match view.before_joining() {
             Some(first) => crate::ui::entry::said(first, ladder, theme).into_any_element(),
-            None => design::button("huddle-join", words::JOIN, ladder, theme, join)
+            None => design::button("huddle-join", view.way_in(), ladder, theme, join)
                 .kind(ButtonKind::Primary)
                 .into_any_element(),
         })
