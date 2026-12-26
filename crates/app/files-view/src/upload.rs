@@ -1,6 +1,6 @@
-//! An upload: files picked on the device (`file.pick`), each put as `chunk`
-//! blobs the host reads from it (`op.put`), then one commit into a folder by
-//! their names. A file no path takes is left out and says why on its row.
+//! An upload: files picked on the device or dropped on a folder, each put as
+//! `chunk` blobs the host reads from it (`op.put`), then one commit into the
+//! folder by their names. One no path takes is left out, its row says why.
 use files_contract::{Change, Content, EntryRow, NodeRow};
 use view::methods::{BlobBody, FilePick, FileRelease, NewBlob, Pick, Picked};
 use view::prelude::*;
@@ -123,25 +123,25 @@ impl Files {
         }
         self.picking = true;
         let ask = cx.host().ask::<FilePick>(Pick { multiple: true });
-        cx.land(ask, move |view, answer, cx| view.picked(folder, answer, cx))
-            .detach();
+        cx.land(ask, move |view, answer, cx| {
+            view.picking = false;
+            match answer {
+                Ok(picked) => view.upload_to(folder, picked, cx),
+                Err(refusal) => {
+                    view.note = Some(Note::Refused(design::sentence(&refusal)));
+                    cx.notify();
+                }
+            }
+        })
+        .detach();
     }
 
-    fn picked(
+    pub(crate) fn upload_to(
         &mut self,
         folder: String,
-        answer: Result<Vec<Picked>, Error>,
+        picked: Vec<Picked>,
         cx: &mut Context<Self>,
     ) {
-        self.picking = false;
-        let picked = match answer {
-            Ok(picked) => picked,
-            Err(refusal) => {
-                self.note = Some(Note::Refused(design::sentence(&refusal)));
-                cx.notify();
-                return;
-            }
-        };
         if picked.is_empty() {
             return;
         }

@@ -1,10 +1,8 @@
-//! A folder: the path as crumbs, the writes the reader may make here, then
-//! its entries, each opening its folder or file; with room, in columns (a
-//! name, what it holds, how big). A right press on a row opens its menu,
-//! on the room the rows leave the folder's (`menu.rs`). Split, the folder
-//! a file is in is listed beside the file, the file's row marked. Reads
-//! the folder; writes the route and opens a write's form or a menu.
+//! A folder: its path as crumbs, the writes the reader may make here, then its
+//! entries. A right press opens a menu (`menu.rs`), files dropped on it its
+//! upload (`upload.rs`). Split, it is listed beside the file open from it.
 use files_contract::EntryRow;
+use view::methods::Picked;
 use view::{Div, Stateful};
 
 use super::*;
@@ -45,6 +43,10 @@ fn listed(view: &Files, path: &str, listing: Listing, cx: Cx, k: &Kit) -> AnyEle
         .flex()
         .flex_col()
         .child(crumbs(view, listing.crumbs, cx, k));
+    let page = match view.made_in(path).is_empty() {
+        true => page,
+        false => takes_files(page, path, cx, k),
+    };
     if let Some(folder) = view.folder_at(path) {
         let writes = listing.writes.then(|| page_actions(view, cx, k)).flatten();
         let policy = listing
@@ -85,6 +87,15 @@ fn listed(view: &Files, path: &str, listing: Listing, cx: Cx, k: &Kit) -> AnyEle
         }
     };
     page.child(waiting).into_any_element()
+}
+
+fn takes_files(page: Stateful<Div>, path: &str, cx: Cx, k: &Kit) -> Stateful<Div> {
+    let (folder, lit) = (path.to_owned(), k.theme.accent_soft);
+    let dropped = cx.listener(move |view: &mut Files, files: &Vec<Picked>, _, cx| {
+        view.upload_to(folder.clone(), files.clone(), cx)
+    });
+    page.on_file_drop(dropped)
+        .file_drag_over(move |style| style.bg(lit))
 }
 
 fn entries(view: &Files, folder: &Folder, listing: &Listing, cx: Cx, k: &Kit) -> Stateful<Div> {

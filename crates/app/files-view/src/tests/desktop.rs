@@ -7,7 +7,7 @@ use std::rc::Rc;
 use files::DiffKind;
 use view::methods::{
     self, BlobBody, BlobGet, ChainHeads, ChainTx, ClipboardWrite, FilePick, Head, HostRoute,
-    HostShowing, Method, NewBlob, OpPut, PutBlobs, Query as Ask, Submit, Submitted,
+    HostShowing, Method, NewBlob, OpPut, Pick, Picked, PutBlobs, Query as Ask, Submit, Submitted,
 };
 use view::prelude::{Error, MouseButton, MouseDownEvent, Role, px};
 use view::{Point, Styled, wire};
@@ -1373,6 +1373,62 @@ fn an_uploaded_picture_is_committed_and_opens_as_itself() {
     cx.simulate_click("files/entry/dot.png");
     cx.run_until_parked();
     assert!(cx.find("files-picture").is_some(), "{:?}", cx.texts());
+}
+
+fn dragged_in(net: &Network, files: &[(&str, &[u8])]) -> Vec<Picked> {
+    net.device(files);
+    let ask = wire::encode(&Pick { multiple: true });
+    wire::decode(&net.answer(FilePick::KIND, None, &ask).unwrap()).unwrap()
+}
+
+#[test]
+fn files_dropped_on_a_folder_open_its_upload_and_are_committed_there() {
+    let net = seeded();
+    let mut cx = desktop(&net);
+    open_home(&mut cx);
+    let dropped = dragged_in(&net, &[("dot.png", &PNG), ("notes.txt", b"again")]);
+    cx.simulate_file_drop("files-folder", dropped);
+    cx.run_until_parked();
+    assert_eq!(submit_says(&cx).as_deref(), Some("Upload"));
+    assert!(cx.has_text("dot.png"), "{:?}", cx.texts());
+    assert!(
+        shows(&cx, words::REPLACES),
+        "it says what it would write over: {:?}",
+        cx.texts()
+    );
+    commit_form(&mut cx);
+    assert_eq!(held(&net, "/home/dev/dot.png"), PNG);
+    assert_eq!(held(&net, "/home/dev/notes.txt"), b"again");
+}
+
+#[test]
+fn beside_an_open_file_a_drop_goes_to_the_folder_listed_there() {
+    let net = seeded();
+    let mut cx = desktop_at(&net, 1440.);
+    open_home(&mut cx);
+    cx.simulate_click("files/entry/notes.txt");
+    cx.run_until_parked();
+    assert!(cx.has_text(NOTES), "{:?}", cx.texts());
+    let dropped = dragged_in(&net, &[("dot.png", &PNG)]);
+    cx.simulate_file_drop("files-folder", dropped);
+    cx.run_until_parked();
+    commit_form(&mut cx);
+    assert_eq!(held(&net, "/home/dev/dot.png"), PNG);
+}
+
+#[test]
+fn a_folder_the_reader_may_not_write_takes_no_drop() {
+    let net = seeded();
+    let mut cx = desktop(&net);
+    open_home(&mut cx);
+    let takes = |cx: &TestAppContext| cx.interactivity("files-folder").on_file_drop.is_some();
+    assert!(takes(&cx), "their own home does");
+    cx.simulate_click("files/crumb:/home");
+    cx.run_until_parked();
+    cx.simulate_click("files/entry/ada");
+    cx.run_until_parked();
+    assert!(cx.has_text("diary.txt"), "{:?}", cx.texts());
+    assert!(!takes(&cx));
 }
 
 #[test]

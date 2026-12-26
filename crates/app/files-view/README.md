@@ -59,6 +59,13 @@ which only this device reads: a sealed name is its own path, and files cannot te
 the next version of one. A save below a seal whose readers changed brings them up to date first, so
 nothing typed waits for a press elsewhere.
 
+## A drop is an upload begun from the folder
+
+Files dropped on a folder from the computer open the form Upload files opens, with them in it
+(`Files::upload_to`): the drop names the folder, and the form says what would be replaced before
+anything leaves. The folder takes them where it offers that write (`Files::made_in`), and lights
+while they are held over it. Any other is left without the listener, so it does not light either.
+
 ## A new file and its list are one act
 
 A new file or folder with a list of its own is one `op.bulk`: the commit, then the list on the
