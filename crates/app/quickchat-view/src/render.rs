@@ -253,10 +253,15 @@ impl Quickchats {
             .disabled(sending)
             .on_submit(cx.listener(|view: &mut Quickchats, _: &(), _, cx| view.send(cx)));
         let send = cx.listener(|view: &mut Quickchats, _: &ClickEvent, _, cx| view.send(cx));
-        let send = design::button("quickchat-send", words::SEND, ladder, theme, send)
-            .kind(design::Kind::Primary)
-            .enabled(chosen.is_some() | in_doubt)
-            .busy(sending);
+        let takes_a_press = chosen.is_some() | in_doubt;
+        let has_something = in_doubt | !self.draft.is_blank();
+        let arrow = design::icon(design::SENDS, ladder.icon);
+        let send = design::icon_button("quickchat-send", arrow, words::SEND, ladder, theme, send)
+            .filled(design::Woken::sends(takes_a_press & has_something))
+            .enabled(takes_a_press)
+            .busy(sending)
+            .told_on_hover()
+            .size(ladder.control);
         let has_none = self.offered.is_nobody();
         let has_choice = self.offered.is_read() & !has_none;
         let chip = has_choice.then(|| {

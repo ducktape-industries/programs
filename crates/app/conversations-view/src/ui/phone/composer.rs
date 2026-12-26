@@ -465,16 +465,20 @@ fn field_row(
         true => design::icon("check", ladder.icon).into_any_element(),
         false => design::swapped_icon(
             design::icon("mic", ladder.icon),
-            design::icon("send-horizontal", ladder.icon),
+            design::icon(design::SENDS, ladder.icon),
             sends,
             ladder.icon,
         )
         .into_any_element(),
     };
     let live = click.is_some();
+    let woken = match sends {
+        true => design::Woken::sends(live & draft.can_send()),
+        false => design::Woken::Asleep,
+    };
     let click: Click = click.unwrap_or_else(|| Box::new(|_, _, _| {}));
     let send = design::icon_button("send", glyph, name, ladder, theme, click)
-        .filled(live && sends)
+        .filled(woken)
         .enabled(live);
     if let Some((edge, stacked, corners)) = full_width {
         let parts = Parts {

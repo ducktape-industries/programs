@@ -5,7 +5,7 @@ use view::prelude::*;
 use super::dropped::{keeps_the_pointer, lit, takes_files};
 use super::timeline;
 use crate::actions::COPIED;
-use crate::composer::Target;
+use crate::composer::{Commit, Target};
 use crate::session::Gate;
 use crate::ui::button;
 use crate::words;
@@ -400,15 +400,14 @@ fn composed(
     let choices = draft.typed().map_or_else(Vec::new, |(sigil, typed)| {
         chat.naming_choices(sigil, &typed)
     });
-    let (commit, cancel) = match target {
-        Target::Post { .. } => (words::SEND, None),
-        Target::Edit { .. } => (
-            "Save",
-            Some(Box::new(cx.listener(|chat, _: &ClickEvent, _, cx| {
+    let commit = match target {
+        Target::Post { .. } => Commit::Send,
+        Target::Edit { .. } => Commit::Save {
+            cancel: Box::new(cx.listener(|chat, _: &ClickEvent, _, cx| {
                 chat.close_menu();
                 cx.notify();
-            })) as crate::composer::Click),
-        ),
+            })),
+        },
     };
     let offers_channel = matches!(
         target,
@@ -441,7 +440,6 @@ fn composed(
         label,
         hint,
         commit,
-        cancel,
         editable,
         offers_channel,
         &choices,

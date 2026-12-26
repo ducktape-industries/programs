@@ -94,6 +94,7 @@ mod steps;
 mod stirring;
 mod swaps;
 mod timeline;
+mod tip;
 mod told;
 mod under_hand;
 mod unfold;
@@ -180,7 +181,7 @@ pub use swaps::{closing_lock, radio, struck_icon, swapped_icon, tick};
 pub use timeline::{UNDER_NAME, reply_box, timeline_body, timeline_event, timeline_head};
 pub use told::{Said, Told};
 pub use under_hand::{Hand, HandOver, UnderHand, rises, under_hand};
-pub use wakes::wakes;
+pub use wakes::{Woken, wakes};
 pub use wipes::{STRIKE, wipes_in, wipes_off};
 pub use words::{
     away, capital, clause, ended, failure, heard, is_made_up, listed, program_called, sentence,
@@ -2367,8 +2368,10 @@ where
     };
     let tone = resting_tone(ladder, &theme);
     let element = element.text_color(tone);
+    let name = name.into();
     IconButton {
-        element: element.role(Role::Button).aria_label(name),
+        element: element.role(Role::Button).aria_label(name.clone()),
+        name,
         glyph: glyph.into_any_element(),
         ladder: *ladder,
         theme,
@@ -2389,7 +2392,7 @@ fn resting_tone(ladder: &Ladder, theme: &Theme) -> Hsla {
     }
 }
 
-const ASLEEP: f32 = 0.13;
+pub const SENDS: &str = "arrow-up";
 
 /// An [`icon_button`] being built.
 #[derive(IntoElement)]
@@ -2398,10 +2401,11 @@ where
     F: Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 {
     element: Stateful<Div>,
+    name: SharedString,
     glyph: AnyElement,
     ladder: Ladder,
     theme: Theme,
-    filled: Option<bool>,
+    filled: Option<Woken>,
     enabled: bool,
     busy: Option<bool>,
     toggled: Option<bool>,
@@ -2414,13 +2418,13 @@ impl<F> IconButton<F>
 where
     F: Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 {
-    /// `true` makes it the ink square with the glyph in the ink's
-    /// foreground (the Expo `Hit`'s `filled`, `Button.tsx:120`, `:125`): a
-    /// composer's Send once there is something to send. `false` is the same
-    /// square asleep, smaller and quiet, which wakes into the other
-    /// ([`wakes`]).
-    pub fn filled(mut self, filled: bool) -> Self {
+    pub fn filled(mut self, filled: Woken) -> Self {
         self.filled = Some(filled);
+        self
+    }
+    pub fn told_on_hover(mut self) -> Self {
+        let tip = tip::tip(self.name.clone(), self.theme);
+        self.element = self.element.tooltip(tip);
         self
     }
     /// `false` keeps it visible and unpressable, and says so: the glyph's
@@ -2490,14 +2494,15 @@ where
         };
         element = match self.filled {
             None => element.child(glyph(theme.muted)),
-            Some(awake) => {
-                let tone = match (self.enabled, awake) {
-                    (false, _) => theme.faint,
-                    (true, true) => theme.primary_foreground,
-                    (true, false) => resting_tone(&self.ladder, &theme),
+            Some(woken) => {
+                let tone = match (woken, self.enabled) {
+                    (Woken::Asleep, false) => theme.faint,
+                    (Woken::Asleep, true) => resting_tone(&self.ladder, &theme),
+                    (Woken::Dim | Woken::Awake, _) => theme.primary_foreground,
                 };
-                let woken = wakes(awake, relative(ASLEEP), tone, glyph(tone), &theme);
-                element.relative().children(woken)
+                element
+                    .relative()
+                    .children(wakes(woken, tone, glyph(tone), &theme))
             }
         };
         if let Some(on) = self.toggled {
@@ -2507,8 +2512,8 @@ where
             element = element.aria_expanded(open).motion(eases(CHANGE));
         }
         element = match self.filled {
-            Some(true) => focus_shown_on_ink(element, &theme),
-            _ => focus_shown(element, &theme, |style| style),
+            Some(Woken::Dim | Woken::Awake) => focus_shown_on_ink(element, &theme),
+            Some(Woken::Asleep) | None => focus_shown(element, &theme, |style| style),
         };
         if !self.enabled {
             return takes_no_press(element.text_color(theme.faint), self.item);
@@ -4488,21 +4493,21 @@ mod tests {
     #[test]
     fn under_touch_an_icon_button_is_the_kits_hit() {
         let theme = Theme::light();
-        let send = |filled: bool| {
+        let send = |filled: Woken, enabled: bool| {
             lower_styled(
                 icon_button(
                     "send",
-                    icon("send-horizontal", TOUCH.icon),
+                    icon(SENDS, TOUCH.icon),
                     "Send",
                     &TOUCH,
                     &theme,
                     |_, _, _| {},
                 )
                 .filled(filled)
-                .enabled(filled),
+                .enabled(enabled),
             )
         };
-        let (node, styles) = send(true);
+        let (node, styles) = send(Woken::Awake, true);
         let style = &styles[node.style().expect("a styled container")];
         assert_eq!(
             (style.size.width, style.size.height),
@@ -4513,10 +4518,16 @@ mod tests {
         assert_eq!(ground.inset.top, Some(relative(0.).into()));
         assert_eq!(held.text.color, Some(theme.primary_foreground));
         assert!(interactivity(&node).on_click.is_some());
-        let (node, styles) = send(false);
+        let (node, styles) = send(Woken::Dim, true);
+        let [ground, held] = [0, 1].map(|nth| look(&node.children()[nth], &styles));
+        assert_ne!(ground.background, Some(theme.primary.into()), "dimmer");
+        assert_eq!(ground.inset.top, Some(relative(0.).into()), "as large");
+        assert_eq!(held.text.color, Some(theme.primary_foreground));
+        assert!(interactivity(&node).on_click.is_some());
+        let (node, styles) = send(Woken::Asleep, false);
         let [ground, held] = [0, 1].map(|nth| look(&node.children()[nth], &styles));
         assert_eq!(ground.background, Some(theme.surface_raised.into()));
-        assert_eq!(ground.inset.top, Some(relative(ASLEEP).into()));
+        assert_ne!(ground.inset.top, Some(relative(0.).into()), "smaller");
         assert_eq!(held.text.color, Some(theme.faint));
         let control = interactivity(&node);
         assert!(control.on_click.is_none() && control.aria.disabled == Some(true));

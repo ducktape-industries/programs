@@ -38,8 +38,7 @@ impl Render for ComposerView {
             "c",
             "New message",
             "Message #general",
-            "Send",
-            None,
+            Commit::Send,
             true,
             false,
             &choices,
@@ -113,8 +112,7 @@ fn lowered_styled(
             key,
             "New message",
             "Message #general",
-            "Send",
-            None,
+            Commit::Send,
             true,
             false,
             choices,
@@ -257,8 +255,8 @@ fn every_mark_is_the_same_square_and_the_field_writes_at_body_size() {
     });
     assert_eq!(
         marks.len(),
-        6,
-        "attach and, over a selection, bold, italic, code, link and quote are control-high squares"
+        7,
+        "attach, Send and, over a selection, bold, italic, code, link and quote are control-high squares"
     );
     assert_eq!(
         body_size,
@@ -429,8 +427,7 @@ fn no_claim_is_on_a_key_the_engine_owns() {
             "c",
             "New message",
             "Message #general",
-            "Send",
-            None,
+            Commit::Send,
             false,
             false,
             &roster(),
@@ -698,8 +695,7 @@ impl Render for LazyDraft {
             "c",
             "New message",
             "Message #general",
-            "Send",
-            None,
+            Commit::Send,
             true,
             false,
             &[],
@@ -819,6 +815,19 @@ fn the_field_and_its_controls_are_one_row_with_send_last() {
 }
 
 #[test]
+fn send_is_lit_only_while_the_draft_can_go_and_takes_a_press_either_way() {
+    let ground = |body: &str| {
+        let (root, styles) = drawn_styled(&caret(body, body.len()));
+        assert!(clickable(&root, "c/send").is_some(), "{body:?}");
+        let ground = &node(&root, "c/send").unwrap().children()[0];
+        styles[ground.style().expect("a ground")].background.clone()
+    };
+    let lit = Some(Theme::default().primary.into());
+    assert_eq!(ground("h"), lit);
+    assert_ne!(ground(""), lit);
+}
+
+#[test]
 fn a_reply_shares_to_the_channel_on_its_own_row_under_the_field() {
     let (root, _, _) = testing::lower(|cx| {
         view(
@@ -826,8 +835,7 @@ fn a_reply_shares_to_the_channel_on_its_own_row_under_the_field() {
             "c",
             "Reply",
             "Reply in thread",
-            "Send",
-            None,
+            Commit::Send,
             true,
             true,
             &[],
@@ -860,8 +868,7 @@ fn the_box_alone_insets_the_text_and_one_line_stands_as_tall_as_its_controls() {
             "c",
             "Reply",
             "Reply in thread",
-            "Send",
-            None,
+            Commit::Send,
             true,
             true,
             &[],
@@ -957,8 +964,7 @@ fn one_box_holds_field_and_controls_and_lights_while_focus_is_inside_it() {
             "c",
             "New message",
             "Message #general",
-            "Send",
-            None,
+            Commit::Send,
             true,
             false,
             &[],

@@ -12,6 +12,14 @@ In a writable composer Send takes a press even before the next frame reflects an
 it checks the draft when invoked, excluding text already sent. A failed attachment or no content
 means nothing is posted. Save on an edit still requires a sendable draft.
 
+Send is an arrow up on a square as tall as the field's other tools, or as a finger's press on a phone, and
+says its name to a pointer that rests on it. It stands in the accent of the look: whole while the draft holds
+something that can go, one letter or a file still on its way up being enough, and dim while it doesn't
+(`Draft::can_send`). That is what it looks like alone, since it takes a press either way. An edit ends at the
+word Save beside Cancel, since the arrow is for a message that goes out; a phone, which has no room for the
+word, draws a check. A phone's empty field has a grey microphone in Send's place, which becomes the arrow with
+the first letter.
+
 Each new post leaves the field with its target, quote, files and timeline choice before any
 mention handoff. The same delivery follows the host call across a snapshot. Pending rows are
 local to the chain, account and key; an indexed message replaces its row by id, author and

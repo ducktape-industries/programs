@@ -13,6 +13,7 @@ pub(crate) const FOLD_UNFINISHED: &str = "Show only the first";
 pub(crate) const UNDER_WAY: &str = "Under way here";
 pub(crate) const THIS_MESSAGE: &str = "This message";
 pub(crate) const SEND: &str = "Send";
+pub(crate) const SAVE: &str = "Save";
 pub(crate) const CANCEL: &str = "Cancel";
 pub(crate) const DISMISS: &str = "Dismiss";
 pub(crate) const RESTORE: &str = "Restore";

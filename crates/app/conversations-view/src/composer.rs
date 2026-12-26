@@ -14,7 +14,7 @@ pub(crate) use binding::{
     press, presses, quote_preview, text_and_files, to_channel, tool_control,
     under_what_was_refused, with_tokens,
 };
-pub use binding::{Click, Event, Outcome, Pieces, view};
+pub use binding::{Click, Commit, Event, Outcome, Pieces, view};
 pub use draft::{Draft, MentionChoice, Send, focus};
 pub(crate) use draft::{editor_id, matching_choices};
 

@@ -484,13 +484,19 @@ fn contrast(one: [f32; 3], other: [f32; 3]) -> f32 {
 fn a_mark_is_told_from_its_ground_at_every_moment_of_a_wake_and_of_a_sleep() {
     let press = |_: &crate::ClickEvent, _: &mut Window, _: &mut crate::App| {};
     for theme in [Theme::light(), Theme::dark()] {
-        let [asleep, awake] = [false, true].map(|awake| {
+        let [asleep, dim, awake] = [Woken::Asleep, Woken::Dim, Woken::Awake].map(|woken| {
             drawn(|| {
-                let send = icon("arrow-up", TOUCH.icon);
-                icon_button("send", send, "Send", &TOUCH, &theme, press).filled(awake)
+                let send = icon(SENDS, TOUCH.icon);
+                icon_button("send", send, "Send", &TOUCH, &theme, press).filled(woken)
             })
         });
-        for ((was, was_styles), (now, styles)) in [(&asleep, &awake), (&awake, &asleep)] {
+        let turns = [
+            (&asleep, &awake),
+            (&awake, &asleep),
+            (&dim, &awake),
+            (&awake, &dim),
+        ];
+        for ((was, was_styles), (now, styles)) in turns {
             let [ground, held] = [0, 1].map(|nth| {
                 let (from, to) = (&was.children()[nth], &now.children()[nth]);
                 let eased = motion(to).and_then(|motion| motion.change.as_ref());

@@ -105,22 +105,6 @@ fn video(
         .into_any_element()
 }
 
-struct Tip(&'static str, Theme);
-
-impl Render for Tip {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        div()
-            .px(design::space::SM)
-            .py(design::space::XXS)
-            .border_1()
-            .border_color(self.1.border_strong)
-            .bg(self.1.background)
-            .text_color(self.1.foreground)
-            .text_size(design::text::CAPTION)
-            .child(self.0)
-    }
-}
-
 fn tool(
     id: &'static str,
     glyph: &'static str,
@@ -129,22 +113,11 @@ fn tool(
     theme: &Theme,
     press: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> impl IntoElement {
-    let theme = *theme;
     let ladder = &design::POINTER;
-    div()
-        .id(format!("{id}/tip"))
-        .tooltip(move |_, cx| cx.new(|_| Tip(label, theme)).into())
-        .child(
-            design::icon_button(
-                id,
-                design::icon(glyph, ladder.icon),
-                label,
-                ladder,
-                &theme,
-                press,
-            )
-            .enabled(enabled),
-        )
+    let glyph = design::icon(glyph, ladder.icon);
+    design::icon_button(id, glyph, label, ladder, theme, press)
+        .enabled(enabled)
+        .told_on_hover()
 }
 
 fn under(ground: Hsla) -> impl IntoElement + use<> {

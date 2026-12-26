@@ -152,7 +152,34 @@ impl RenderOnce for Mark {
     }
 }
 
-const ASLEEP: Pixels = px(3.);
+/// How a composer lets its words go: a message at the arrow, an edit at Save beside its Cancel.
+pub enum Commit {
+    Send,
+    Save { cancel: Click },
+}
+
+fn send_button(
+    key: &str,
+    can_send: bool,
+    on_click: Option<Click>,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> design::IconButton<Click> {
+    let takes_a_press = on_click.is_some();
+    let on_click: Click = on_click.unwrap_or_else(|| Box::new(|_, _, _| {}));
+    design::icon_button(
+        ElementId::Name(format!("{key}/send").into()),
+        design::icon(design::SENDS, ladder.icon),
+        words::SEND,
+        ladder,
+        theme,
+        on_click,
+    )
+    .filled(design::Woken::sends(can_send & takes_a_press))
+    .enabled(takes_a_press)
+    .told_on_hover()
+    .size(design::size::CONTROL)
+}
 
 #[derive(IntoElement)]
 struct ActionButton {
@@ -179,13 +206,11 @@ impl RenderOnce for ActionButton {
             .text_size(design::text::SECONDARY);
         let mut button = match self.primary {
             true => {
-                let tone = match awake {
-                    true => theme.primary_foreground,
-                    false => theme.muted,
-                };
+                let woken = design::Woken::sends(awake);
+                let tone = theme.primary_foreground;
                 button
                     .relative()
-                    .children(design::wakes(awake, ASLEEP, tone, self.label, &theme))
+                    .children(design::wakes(woken, tone, self.label, &theme))
             }
             false => button
                 .border_1()
@@ -419,12 +444,7 @@ pub fn view<V: 'static, F: Fn(&mut V, Event, &mut Window, &mut Context<V>) + 'st
     // hint is what to write in it ("Message #general") and is drawn
     label: &str,
     hint: &str,
-    // what the commit button says: "Send" for a new message, "Save" for an
-    // edit; the composer does not guess from the draft
-    commit: &str,
-    // a way out beside the commit, as an edit's Cancel beside its Save;
-    // `None` for a composer that stays open
-    cancel: Option<Click>,
+    commit: Commit,
     editable: bool,
     offers_channel: bool,
     choices: &[MentionChoice],
@@ -524,20 +544,26 @@ pub fn view<V: 'static, F: Fn(&mut V, Event, &mut Window, &mut Context<V>) + 'st
             .bg(theme.background)
             .shadow_md()
     });
-    if let Some(cancel) = cancel {
-        controls = controls.child(ActionButton {
-            id: ElementId::Name(format!("{key}/cancel").into()),
-            label: words::CANCEL.into(),
-            primary: false,
-            on_click: Some(cancel),
-        });
-    }
-    controls = controls.child(ActionButton {
-        id: ElementId::Name(format!("{key}/send").into()),
-        label: commit.to_owned().into(),
-        primary: true,
-        on_click: commits(draft, key, editable, &editor_id, &handle, cx),
-    });
+    let commits = commits(draft, key, editable, &editor_id, &handle, cx);
+    controls = match commit {
+        Commit::Send => {
+            let theme = cx.global::<Theme>();
+            controls.child(send_button(key, draft.can_send(), commits, &ladder, theme))
+        }
+        Commit::Save { cancel } => controls
+            .child(ActionButton {
+                id: ElementId::Name(format!("{key}/cancel").into()),
+                label: words::CANCEL.into(),
+                primary: false,
+                on_click: Some(cancel),
+            })
+            .child(ActionButton {
+                id: ElementId::Name(format!("{key}/send").into()),
+                label: words::SAVE.into(),
+                primary: true,
+                on_click: commits,
+            }),
+    };
     let editor = fitted(editor, |size, style| {
         style.max_h(crate::threads_open::composer_tallest(size.height))
     });

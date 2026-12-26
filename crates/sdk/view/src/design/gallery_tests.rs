@@ -111,7 +111,7 @@ impl crate::Render for Gallery {
         let icon_buttons = vec![
             icon_button("close", icon("x", l.icon), "Close", l, t, none).into_any_element(),
             icon_button("add", icon("plus", l.icon), "Add", l, t, none)
-                .filled(true)
+                .filled(Woken::Awake)
                 .into_any_element(),
             icon_button("bell", icon("bell", l.icon), "Notify", l, t, none)
                 .toggled(true)

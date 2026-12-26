@@ -1,14 +1,16 @@
-//! A button that wakes when there is something for it to do: its ground springs out whole and into ink while
-//! what it holds hops, its tone turning over in one step as the ground passes between the two tones, so it is
-//! told from the ground all the way. Both stay in the tree, so nothing plays when a screen first shows either.
+//! A button that wakes. One that sends stands in ink, dim until a press would send. One that does something else
+//! first sleeps smaller and grey, and its ground springs out into ink while its mark hops and turns over as the two
+//! tones pass, so it is told from the ground all the way. Both stay in the tree: a first draw plays nothing.
 use super::motion::along;
 use super::{CHANGE, WAKES, eases, stands};
 use crate::prelude::*;
 use crate::wire::{Curve, Timing};
 use crate::{Div, Hsla, Stateful, Theme};
-use gpui::{DefiniteLength, relative};
+use gpui::relative;
 
 const HOP: Pixels = px(3.);
+const SMALLER: f32 = 0.13;
+const DIM: f32 = 0.7;
 const GOES: Timing = along(150, 60, [0.0, 0.0, 0.4, 1.0]);
 const RETURNS: Timing = along(150, 210, [0.6, 0.0, 1.0, 1.0]);
 const TURNS_LIGHT: Timing = turns_over(31);
@@ -26,14 +28,30 @@ const fn turns_over(after_ms: u32) -> Timing {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Woken {
+    Asleep,
+    Dim,
+    Awake,
+}
+
+impl Woken {
+    pub fn sends(it_would: bool) -> Self {
+        match it_would {
+            true => Self::Awake,
+            false => Self::Dim,
+        }
+    }
+}
+
 pub fn wakes(
-    awake: bool,
-    smaller: impl Into<DefiniteLength>,
+    woken: Woken,
     tone: Hsla,
     held: impl IntoElement,
     theme: &Theme,
 ) -> [Stateful<Div>; 2] {
-    let ground = ground(awake, smaller.into(), theme);
+    let awake = woken == Woken::Awake;
+    let ground = ground(woken, theme);
     let turns = match awake {
         true => TURNS_LIGHT,
         false => TURNS_BACK,
@@ -46,20 +64,18 @@ pub fn wakes(
     [ground, toned]
 }
 
-fn ground(awake: bool, smaller: DefiniteLength, theme: &Theme) -> Stateful<Div> {
-    let whole = match smaller {
-        DefiniteLength::Fraction(_) => relative(0.),
-        DefiniteLength::Absolute(_) => px(0.).into(),
-    };
-    let (inset, ink, timing) = match awake {
-        true => (whole, theme.primary, WAKES),
-        false => (smaller, theme.surface_raised, CHANGE),
+fn ground(woken: Woken, theme: &Theme) -> Stateful<Div> {
+    let ink = theme.primary;
+    let (smaller, tone, timing) = match woken {
+        Woken::Asleep => (SMALLER, theme.surface_raised, CHANGE),
+        Woken::Dim => (0., theme.background.blend(ink.opacity(DIM)), CHANGE),
+        Woken::Awake => (0., ink, WAKES),
     };
     div()
         .id("woken-ground")
         .absolute()
-        .inset(inset)
-        .bg(ink)
+        .inset(relative(smaller))
+        .bg(tone)
         .motion(eases(timing))
 }
 

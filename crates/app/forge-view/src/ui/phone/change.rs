@@ -671,17 +671,13 @@ fn review_bar(forge: &Forge, cx: &mut Context<Forge>, ladder: &Ladder, theme: &T
         .child(parts::share(1., review, ladder))
 }
 
-/// "Reply in this change" (`Composer`): a reply on its way (or one that
-/// did not land) over the kit's field, many lines, beside Send, ink once
-/// there is something to send and off while a reply is out; 16 in, 12
-/// over and under.
 fn composer(forge: &Forge, cx: &mut Context<Forge>, ladder: &Ladder, theme: &Theme) -> Div {
     let send = cx.listener(|forge, _: &ClickEvent, window, cx| forge.post_reply(window, cx));
     let me = forge.me_principal().is_some();
     let (Some(reply), Some(scope)) = (forge.reply(), forge.reply_scope()) else {
         return div();
     };
-    let blank = reply.is_blank();
+    let goes = me && !reply.is_blank() && !forge.busy(&scope);
     let field = Textarea::new(id("forge-reply"), reply, words::REPLY_IN_CHANGE)
         .read_only(!me)
         .placeholder(words::REPLY_IN_CHANGE);
@@ -693,14 +689,14 @@ fn composer(forge: &Forge, cx: &mut Context<Forge>, ladder: &Ladder, theme: &The
         .child(
             design::icon_button(
                 id("forge-reply-send"),
-                design::icon("send", ladder.icon),
+                design::icon(design::SENDS, ladder.icon),
                 "Send",
                 ladder,
                 theme,
                 send,
             )
-            .filled(!blank)
-            .enabled(me && !blank && !forge.busy(&scope)),
+            .filled(design::Woken::sends(goes))
+            .enabled(goes),
         );
     div()
         .flex()
