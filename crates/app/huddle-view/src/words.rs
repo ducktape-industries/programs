@@ -17,6 +17,8 @@ pub(crate) enum Device {
 /// The view's name, and the window's title on the check.
 pub(crate) const HUDDLE: &str = "Huddle";
 
+pub(crate) const ARRIVING: &str = "Opening the huddle";
+
 pub(crate) const READING_ROOMS: &str = "Reading public huddles";
 pub(crate) const NO_ROOMS: &str = "No public huddles right now.";
 pub(crate) fn public_rooms(count: usize) -> String {
@@ -79,7 +81,7 @@ pub(crate) const PLAYING: &str = "Playing";
 
 /// Why the last speaker test did not sound, as the host said.
 pub(crate) fn test_failed(why: &str) -> String {
-    format!("Test failed: {why}.")
+    format!("Test failed: {}.", design::clause(why))
 }
 
 /// Why the speaker did not play a recording or the live loop, as the host said.

@@ -69,10 +69,16 @@ fn agents(view: &Voice) -> Option<Said> {
     if let Some(nobody) = view.nobody() {
         return Some(Said::polite(nobody.title()));
     }
-    let rooms = view.rooms()?;
+    let is_listed = view.rooms().is_some() || !view.picked();
+    if !is_listed {
+        return None;
+    }
     if let Some(unread) = view.unread_words() {
         return Some(Said::alert(unread));
     }
+    let Some(rooms) = view.rooms() else {
+        return Some(Said::polite(READING_AGENTS));
+    };
     Some(Said::polite(
         match (rooms.is_loading(), rooms.rows().len()) {
             (true, _) => READING_AGENTS.to_owned(),

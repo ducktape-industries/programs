@@ -182,7 +182,10 @@ pub use told::{Said, Told};
 pub use under_hand::{Hand, HandOver, UnderHand, rises, under_hand};
 pub use wakes::wakes;
 pub use wipes::{STRIKE, wipes_in, wipes_off};
-pub use words::{away, capital, ended, failure, heard, listed, program_called, sentence, unread};
+pub use words::{
+    away, capital, clause, ended, failure, heard, is_made_up, listed, program_called, sentence,
+    unread,
+};
 
 use crate::element::Capitals;
 use crate::prelude::*;
@@ -4002,7 +4005,10 @@ pub fn link_card(
         )
         .opened(card.unfolded)
     });
-    let title = card.label.unwrap_or_else(|| last_name(card.link));
+    let title = match card.label {
+        Some(label) => label.to_owned(),
+        None => unnamed(card.link),
+    };
     let opens_it = format!("Open {title} separately");
     let washed = (card.standing.as_ref())
         .and_then(|standing| standing.moved.as_ref())
@@ -4016,10 +4022,15 @@ pub fn link_card(
             (line, format!("{opens_it}, {}", standing.words))
         }
         None => {
+            let says_the_title_again = card.caption == title;
+            let caption = match says_the_title_again {
+                true => BLANK_LINE,
+                false => card.caption,
+            };
             let caption = one_line(div(), ladder)
                 .text_type(ladder.caption)
                 .text_color(theme.muted)
-                .child(card.caption.to_owned())
+                .child(caption.to_owned())
                 .into_any_element();
             (caption, opens_it)
         }
@@ -4033,9 +4044,9 @@ pub fn link_card(
             .when(matches!(card.shows, LinkShows::Drawn(_)), |title| {
                 title.line_clamp(2)
             })
-            .child(title.to_owned()),
+            .child(title),
         false => {
-            let title = row_title(title.to_owned(), ladder, theme);
+            let title = row_title(title, ladder, theme);
             title.when(card.slim, |title| {
                 title
                     .text_type(ladder.small)
@@ -4158,9 +4169,19 @@ pub fn link_card(
     div().id(format!("{id}-link")).w_full().child(unfolds)
 }
 
-fn last_name(link: &str) -> &str {
+/// As tall as a line of words, so that a card does not grow as its caption comes.
+const BLANK_LINE: &str = "\u{a0}";
+
+/// What a card calls what it links while nothing has named it: the end of the link, or the program's
+/// name where that end is only an id.
+fn unnamed(link: &str) -> String {
     let trimmed = link.trim_end_matches('/');
-    trimmed.rsplit('/').next().unwrap_or(trimmed)
+    let end = trimmed.rsplit('/').next().unwrap_or(trimmed);
+    let led = ducklink::Link::parse(link).ok();
+    match led.filter(|_| is_made_up(end)) {
+        Some(led) => program_called(&led.program),
+        None => end.to_owned(),
+    }
 }
 
 #[cfg(test)]

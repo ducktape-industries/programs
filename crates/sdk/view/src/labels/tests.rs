@@ -8,7 +8,7 @@ use ::store::standings::{On, Stage, Standing};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use serde::{Deserialize, Serialize};
 
-use super::{Labels, Standings};
+use super::{Labels, Standings, program_path};
 use crate::methods::{
     BlobSection, Call, Capability, NamedChanges, NamedQuery, Query as Ask, Sectioned, StoreGet,
 };
@@ -268,6 +268,29 @@ fn labelled_unlabelled_and_failed_reads() {
         assert_eq!(linked.labels.label(&link("titled", &["7"])), None);
         assert_eq!(linked.labels.shown(&link("titled", &["7"])), "Titled · 7");
     });
+}
+
+#[test]
+fn where_a_link_leads_leaves_out_an_id_something_made_up() {
+    let leads = |path: &[&str]| {
+        let path: Vec<String> = path.iter().map(ToString::to_string).collect();
+        program_path("ducktape-industries/huddle", &path)
+    };
+    let call = "call-9b771c04e2d85f3a9b771c04e2d85f3a";
+    assert_eq!(leads(&["call", call]), "Huddle · call");
+    assert_eq!(leads(&["1796724416"]), "Huddle");
+    assert_eq!(
+        leads(&["channel-18df9127f1a3eef4-1792310773949584", "5718"]),
+        "Huddle · 5718"
+    );
+    assert_eq!(
+        leads(&["programs", "change", "12"]),
+        "Huddle · programs/change/12"
+    );
+    assert_eq!(
+        leads(&["notes", "2026-12-26.md"]),
+        "Huddle · notes/2026-12-26.md"
+    );
 }
 
 #[test]

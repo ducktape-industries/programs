@@ -124,7 +124,7 @@ pointer. Pick the ladder once per render, then hand it to every piece.
 | `design::strip(composite, &ladder, &theme)` of `design::tab(..)`s | A bar of tabs under a page head. |
 | `design::disc_button(id, glyph, name, side, click, &ladder, &theme)` | A round button in ink around a glyph, as the one that plays a voice; it takes a press as wide as a finger's whatever its side, and with no `click` it stands grey. |
 | `design::dense(row)` | A dense list's row (a chat message, a diff line) keeps its own height; the sweep lets it through. |
-| `design::sentence(&refusal)`, `design::failure(&answer)`, `design::ended(&ended)` | What a refusal, a write that did not land as the host answers it, and one that ended without landing say, in the same words on every page. |
+| `design::sentence(&refusal)`, `design::failure(&answer)`, `design::ended(&ended)` | What a refusal, a write that did not land as the host answers it, and one that ended without landing say, in the same words on every page. Any of them, or what a program or the host said, goes on inside a sentence of the page's own as `design::clause(said)`, so one stop ends it. |
 | `design::away(&chain, korean)` | The title and note a page with nothing to show says while no node is reached (`host::unreached(&refusal)`), as the app's own shell says them. |
 
 A phone puts its own controls in a screen's title row: `···` at its end, and
@@ -686,8 +686,10 @@ the whole view however many readers in it ask at once, so the code itself stays 
 reads again when the program writes or its code changes; `label(link)` is what the program calls
 the thing, none where it names nothing, has no `link_previews`, or its read failed.
 `place(link)` is where a link leads as a person reads it, `Task · 1175`, with the network's name before
-it on another: `shown(link)` says it where there is no label, and a `design::LinkCard` takes it as its
-caption, the line under the title where nothing says how the thing stands. No line shows an address
+it on another and with no part that is only an id something made up (`design::is_made_up`), so a call's
+`call/call-9b77…` reads `Huddle · call`: `shown(link)` says it where there is no label, and a `design::LinkCard` takes it as its
+caption, the line under the title where nothing says how the thing stands. The caption stands empty, as
+tall as before, where it would say the title again. No line shows an address
 that a person is not there to copy.
 `labels::Standings` is the same reader of `link_standings` (`store::standings`): `answer(link)` is how
 what a link names stands, none for a program with no such query. `labels::Glances` is the same reader of

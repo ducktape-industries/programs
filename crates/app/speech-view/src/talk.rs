@@ -525,6 +525,7 @@ pub fn root_post(session: &str) -> String {
 }
 
 pub fn ending_post(session: &str, reason: &str) -> String {
+    let reason = view::design::clause(reason);
     format!("**Voice call `{session}` ended:** {reason}.")
 }
 
@@ -899,6 +900,11 @@ mod tests {
         assert_eq!(
             ending_post("18.ab12", "hung up"),
             "**Voice call `18.ab12` ended:** hung up."
+        );
+        assert_eq!(
+            ending_post("18.ab12", "The node went away."),
+            "**Voice call `18.ab12` ended:** The node went away.",
+            "one stop"
         );
     }
 

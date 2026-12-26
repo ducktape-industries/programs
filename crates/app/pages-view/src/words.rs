@@ -87,7 +87,7 @@ pub(crate) const MAY_HAVE_LANDED: &str =
     "Someone changed the same words before it was known whether yours were saved, so look first";
 
 pub(crate) fn left_unsaved(title: &str, why: &str) -> String {
-    let why = why.trim_end_matches('.');
+    let why = design::clause(why);
     format!("{title} was not saved: {why}. Open it to find what you wrote and save it again.")
 }
 

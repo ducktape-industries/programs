@@ -29,6 +29,10 @@ const COLUMN: f32 = 272.;
 /// Below this the room is one tile with its controls over it.
 const COMPACT: (f32, f32) = (480., 320.);
 const CHECK_STACKS: f32 = 560.;
+/// The preview's own shape.
+const SHAPE: f32 = 16. / 9.;
+/// Room for what the speaker test says while it plays, so that it is as wide before.
+const TEST_ROOM: view::Rems = design::rem(84.);
 const RING_ROOM: Pixels = px(2.);
 /// Your own face over the stage, and alone in the compact room.
 const THUMBNAIL_FACE: f32 = 24.;
@@ -199,7 +203,9 @@ fn cramped(cx: &App) -> bool {
 }
 
 fn compact(view: &Huddle, cx: &App) -> bool {
-    view.placement.floating && cramped(cx)
+    let shrinks = (view.floats_from).is_some_and(|from| cx.measure(move |size| size == from));
+    let is_small = view.placement.floating && cramped(cx);
+    shrinks || is_small
 }
 
 /// Into the room, the keys in it.
@@ -297,11 +303,11 @@ pub(crate) fn render(view: &Huddle, cx: &mut Context<Huddle>) -> AnyElement {
 fn check(view: &Huddle, cx: &mut Context<Huddle>, theme: &Theme) -> Stateful<Div> {
     let stacks = cx.measure(|size| size.width < px(CHECK_STACKS));
     let picture = fitted(preview(view, cx, theme), move |size, style| {
-        let (w, h) = match stacks {
-            true => stacked_size(size.width.into()),
-            false => picture_size(size.width.into(), size.height.into()),
+        let widest = match stacks {
+            true => stacked_width(size.width.into()),
+            false => picture_width(size.width.into(), size.height.into()),
         };
-        style.w(px(w)).h(px(h))
+        style.w(px(widest)).max_w_full().aspect_ratio(SHAPE)
     });
     let check = div()
         .id("huddle-check")
@@ -332,22 +338,16 @@ fn check(view: &Huddle, cx: &mut Context<Huddle>, theme: &Theme) -> Stateful<Div
     }
 }
 
-fn stacked_size(width: f32) -> (f32, f32) {
-    let w = (width - 2. * f(design::space::BLOCK)).max(0.);
-    (w, w * 9. / 16.)
+fn stacked_width(width: f32) -> f32 {
+    (width - 2. * f(design::space::BLOCK)).max(0.)
 }
 
-/// The picture's own shape, 16:9, as wide as the column leaves; a short
-/// wide window gives its height first.
-fn picture_size(width: f32, height: f32) -> (f32, f32) {
+/// How wide the picture is: as the column leaves, or in a short wide window as its height does.
+fn picture_width(width: f32, height: f32) -> f32 {
     let block = f(design::space::BLOCK);
-    let w = (width - 3. * block - COLUMN).max(0.);
-    let h = w * 9. / 16.;
+    let left = (width - 3. * block - COLUMN).max(0.);
     let room = (height - 2. * block).max(0.);
-    match h > room {
-        true => (room * 16. / 9., room),
-        false => (w, h),
-    }
+    left.min(room * SHAPE)
 }
 
 /// Your picture, the mirror, mic and camera toggles over it, the chip that
@@ -767,10 +767,16 @@ fn speaker_test(view: &Huddle, cx: &mut Context<Huddle>, theme: &Theme) -> impl 
         false => words::TEST,
     };
     let chime = cx.listener(|view: &mut Huddle, _: &ClickEvent, _, cx| view.chime(cx));
-    design::button("huddle-speaker-test", label, &design::POINTER, theme, chime)
+    let test = design::button("huddle-speaker-test", label, &design::POINTER, theme, chime)
         .kind(design::Kind::Outline)
         .enabled(view.can_test())
-        .busy(view.chiming)
+        .busy(view.chiming);
+    div()
+        .flex()
+        .flex_col()
+        .flex_none()
+        .min_w(TEST_ROOM)
+        .child(test)
 }
 
 /// Record five seconds and hear them back, and the line under it.
@@ -1614,8 +1620,8 @@ fn pin_back(
     cx: &mut Context<Huddle>,
     theme: &Theme,
 ) -> Vec<Stateful<Div>> {
-    let floating = view.placement.floating;
-    let on_top = floating && view.placement.on_top;
+    let stands = view.stands();
+    let (floating, on_top) = (stands.floating, stands.floating && stands.on_top);
     let (pin_shown, back_shown) = pin_and_back_shown(view);
     let pin = pin_shown.then(|| {
         small(
@@ -1646,7 +1652,7 @@ fn pin_back(
 }
 
 fn pin_and_back_shown(view: &Huddle) -> (bool, bool) {
-    let floating = view.placement.floating;
+    let floating = view.stands().floating;
     let pin = !view.no_float && (!floating || !view.no_keep_on_top);
     (pin, floating)
 }

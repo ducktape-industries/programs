@@ -1690,6 +1690,23 @@ fn drawn_in_the_call(cx: &mut TestAppContext) {
 }
 
 #[test]
+fn drawn_in_a_huddle_the_agents_are_said_to_be_read_before_it_is_known_who_reads() {
+    let mut cx = TestAppContext::new();
+    cx.host().never::<Asked<SpeechProgram>>();
+    cx.host().never::<Asked<programs::Programs>>();
+    cx.host().never::<Asked<identity::Identity>>();
+    cx.host().never::<Asked<chat::Chat>>();
+    cx.host().never::<Asked<harness::Harness>>();
+    cx.open::<Voice>();
+    drawn_in_the_call(&mut cx);
+    assert!(
+        cx.has_text("Reading the agents you can call"),
+        "{:?}",
+        cx.texts()
+    );
+}
+
+#[test]
 fn drawn_in_a_huddle_one_press_on_an_agent_calls_it_into_the_call() {
     let (mut cx, voice, told) = rigged_in_a_huddle();
     drawn_in_the_call(&mut cx);

@@ -358,9 +358,12 @@ pub async fn of_link<Q: Question>(host: &Host, link: &ducklink::Link) -> Option<
 
 fn program_path(program: &str, path: &[String]) -> String {
     let program = crate::design::program_called(program);
-    match path {
-        [] => program,
-        path => format!("{program} · {}", path.join("/")),
+    let told: Vec<&str> = (path.iter().map(String::as_str))
+        .filter(|part| !crate::design::is_made_up(part))
+        .collect();
+    match told.is_empty() {
+        true => program,
+        false => format!("{program} · {}", told.join("/")),
     }
 }
 

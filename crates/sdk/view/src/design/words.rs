@@ -43,6 +43,26 @@ pub fn program_called(id: &str) -> String {
     capital(super::program_name(id))
 }
 
+/// Whether a part of a link's path is only an id something made up, a long number or a run of hex
+/// after a word or none: `call-9b77…`, a page's number. It tells a person nothing.
+pub fn is_made_up(part: &str) -> bool {
+    let mut pieces: Vec<&str> = part.split('-').collect();
+    let leads_with_a_word = pieces[0].bytes().all(|byte| byte.is_ascii_lowercase());
+    if leads_with_a_word {
+        pieces.remove(0);
+    }
+    let is_code = |piece: &&str| {
+        let is_number = piece.bytes().all(|byte| byte.is_ascii_digit());
+        let is_hex = piece.bytes().all(|byte| byte.is_ascii_hexdigit());
+        let (many, long) = (piece.len() >= MADE_UP_DIGITS, piece.len() >= MADE_UP_HEX);
+        (is_number & many) | (is_hex & long)
+    };
+    !pieces.is_empty() & pieces.iter().all(is_code)
+}
+
+const MADE_UP_DIGITS: usize = 9;
+const MADE_UP_HEX: usize = 16;
+
 /// A refusal as a person reads it: the program's or the node's own
 /// sentence, but a program off the roster comes back as its bare id, so it
 /// is said in full (`crates/mobile-core/src/lib.rs:104-118`): "This network
@@ -59,6 +79,11 @@ pub fn sentence(error: &Error) -> String {
         ),
         _ => error.message.clone(),
     }
+}
+
+/// What a program, the node or the host said, to go on with in a sentence that ends in its own stop.
+pub fn clause(said: &str) -> &str {
+    said.trim_end_matches('.')
 }
 
 /// Why the interface of `program` did not read.

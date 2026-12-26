@@ -221,6 +221,31 @@ fn a_link_cards_fold_says_whether_it_is_open() {
 }
 
 #[test]
+fn a_link_card_nothing_has_named_yet_is_called_by_its_program_not_by_an_id() {
+    let theme = Theme::light();
+    let drawn = |link: &str, caption: &str| {
+        let card = LinkCard {
+            link,
+            label: None,
+            caption,
+            standing: None,
+            unfolded: false,
+            shows: LinkShows::Framed(|size| size.height),
+            arriving: false,
+            slim: false,
+        };
+        let card = heard(|| link_card("card", card, &POINTER, &theme, |_, _, _| {}, |_, _, _| {}));
+        crate::testing::texts(Some(&card))
+    };
+    let call = "duck://net-0a1b2c3d/@a/huddle/call/call-9b771c04e2d85f3a9b771c04e2d85f3a";
+    assert_eq!(drawn(call, "Huddle · call"), ["Huddle", "Huddle · call"]);
+    let page = "duck://net-0a1b2c3d/@a/pages/1796724416";
+    assert_eq!(drawn(page, "Pages"), ["Pages", BLANK_LINE], "said once");
+    let task = "duck://net-0a1b2c3d/@a/task/2234";
+    assert_eq!(drawn(task, "Task · 2234"), ["2234", "Task · 2234"]);
+}
+
+#[test]
 fn what_opens_a_link_is_carried_by_that_link_and_a_cards_fold_by_none() {
     const PLAN: &str = "duck://net/@a/pages/1";
     let theme = Theme::light();

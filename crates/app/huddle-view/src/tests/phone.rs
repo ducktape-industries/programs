@@ -54,8 +54,7 @@ fn phone() -> (TestAppContext, StreamSender<ClockTicks>) {
 fn opened_on_phone(
     (mut cx, ticks): (TestAppContext, StreamSender<ClockTicks>),
 ) -> (TestAppContext, StreamSender<ClockTicks>) {
-    cx.host().runs(&[huddle_contract::VOICE]);
-    let view = cx.open::<Huddle>();
+    let view = open(&mut cx);
     cx.update(&view, |view, _, cx| {
         view.prepare_entry(crate::entry::Intent::Private, cx)
     });
@@ -224,8 +223,7 @@ fn a_build_without_media_says_so() {
     cx.host()
         .refuse::<MicrophoneDevices>(unknown, "no microphone here");
     let _ticks = cx.host().stream::<ClockTicks>();
-    cx.host().runs(&[huddle_contract::VOICE]);
-    let view = cx.open::<Huddle>();
+    let view = open(&mut cx);
     cx.update(&view, |view, _, cx| {
         view.prepare_entry(crate::entry::Intent::Private, cx)
     });
@@ -332,8 +330,7 @@ fn the_flip_shows_only_with_a_front_and_a_back_camera() {
             camera("usb", "USB Camera", false, Facing::External),
         ])
     });
-    cx.host().runs(&[huddle_contract::VOICE]);
-    let view = cx.open::<Huddle>();
+    let view = open(&mut cx);
     cx.update(&view, |view, _, cx| {
         view.prepare_entry(crate::entry::Intent::Private, cx)
     });
@@ -858,8 +855,7 @@ fn a_microphone_in_trouble_in_the_room_says_so() {
 #[test]
 fn every_square_of_the_bar_gives_way_down_to_the_press_box() {
     let (mut cx, _ticks) = phone_host();
-    cx.host().runs(&[huddle_contract::VOICE]);
-    let view = cx.open::<Huddle>();
+    let view = open(&mut cx);
     cx.update(&view, |view, _, cx| {
         view.prepare_entry(crate::entry::Intent::Private, cx)
     });

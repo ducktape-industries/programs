@@ -70,6 +70,7 @@ pub(crate) fn refused_of(name: &str, said: &str) -> String {
 }
 
 pub(crate) fn untaken(why: &str) -> String {
+    let why = view::design::clause(why);
     format!("The vault could not take the value you put in: {why}. Put it in again.")
 }
 

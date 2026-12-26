@@ -21,7 +21,7 @@ use crate::{DoorStage, Huddle, Screen, said, words};
 pub(crate) struct StartRequest {
     session: Session,
     token: std::rc::Rc<()>,
-    place: Option<Place>,
+    pub(crate) place: Option<Place>,
 }
 
 impl StartRequest {
@@ -371,6 +371,21 @@ impl Huddle {
         }
     }
 
+    /// On the way into `call`, or into the one `reading` finds. That is drawn (`ui::entry`), so
+    /// both ends of it are told here and nowhere else.
+    fn sets_out(&mut self, call: Option<String>, reading: Task<()>, cx: &mut Context<Self>) {
+        self.arriving = Some(Arrival {
+            call,
+            _reading: reading,
+        });
+        cx.notify();
+    }
+
+    fn comes_to_rest(&mut self, cx: &mut Context<Self>) {
+        self.arriving = None;
+        cx.notify();
+    }
+
     /// At call `id` by its link: in the call already, nothing; asked in,
     /// answered; not asked, at its door, out of any other call or door and
     /// on the check; over or no such call, said, and joined to nothing. The call is
@@ -378,7 +393,7 @@ impl Huddle {
     /// finds the arrival on its way and calls it off, as a later link does.
     fn arrive(&mut self, id: String, touch: bool, cx: &mut Context<Self>) {
         if self.call.as_ref().is_some_and(|call| call.id == id) {
-            self.arriving = None;
+            self.comes_to_rest(cx);
             return;
         }
         let Some(me) = self.session.account else {
@@ -389,7 +404,7 @@ impl Huddle {
             .query(huddle_contract::ask::Call { id: id.clone() });
         let call = Some(id.clone());
         let reading = cx.land(asked, move |view, call, cx| {
-            view.arriving = None;
+            view.comes_to_rest(cx);
             let call = match call {
                 Ok(call) => call,
                 Err(refusal) => return view.call_failed(&refusal.message, cx),
@@ -400,10 +415,7 @@ impl Huddle {
                 Some(call) => view.arrive_known(id, call, me, touch, cx),
             }
         });
-        self.arriving = Some(Arrival {
-            call,
-            _reading: reading,
-        });
+        self.sets_out(call, reading, cx);
     }
 
     fn arrive_known(
@@ -427,7 +439,7 @@ impl Huddle {
             Ok::<_, Error>((public.is_some(), held.is_some()))
         };
         let reading = cx.land(open, move |view, open, cx| {
-            view.arriving = None;
+            view.comes_to_rest(cx);
             match open {
                 Ok((true, _)) => view.prepare_entry(crate::entry::Intent::Join(id), cx),
                 Ok(_) if call.asked(me) => view.answer(id, touch, cx),
@@ -454,10 +466,7 @@ impl Huddle {
                 Err(error) => view.call_failed(&error.message, cx),
             }
         });
-        self.arriving = Some(Arrival {
-            call: arriving,
-            _reading: reading,
-        });
+        self.sets_out(arriving, reading, cx);
     }
 
     /// At `place` by its link: the call live there arrived at as its own
@@ -471,17 +480,14 @@ impl Huddle {
             place: place.clone(),
         });
         let reading = cx.land(asked, move |view, placed, cx| {
-            view.arriving = None;
+            view.comes_to_rest(cx);
             match placed {
                 Ok(Some(placed)) => view.arrive(placed.call, touch, cx),
                 Ok(None) => view.prepare_entry(crate::entry::Intent::Place(place), cx),
                 Err(refusal) => view.call_failed(&refusal.message, cx),
             }
         });
-        self.arriving = Some(Arrival {
-            call: None,
-            _reading: reading,
-        });
+        self.sets_out(None, reading, cx);
     }
 
     /// A call to one person, held in your direct room with them: the room
@@ -512,7 +518,7 @@ impl Huddle {
         let reading = cx.spawn(async move |view, cx| {
             let (opened, placed) = opened.await;
             let _ = view.update(cx, |view, cx| {
-                view.arriving = None;
+                view.comes_to_rest(cx);
                 if let Some(why) = refused(&opened) {
                     return view.call_failed(&why, cx);
                 }
@@ -523,10 +529,7 @@ impl Huddle {
                 }
             });
         });
-        self.arriving = Some(Arrival {
-            call: None,
-            _reading: reading,
-        });
+        self.sets_out(None, reading, cx);
     }
 
     /// The call's start post at `place`: its link, under the id
@@ -803,6 +806,10 @@ impl Huddle {
     }
 
     fn session_changed(&mut self, next: Session, cx: &mut Context<Self>) {
+        let is_first = !std::mem::replace(&mut self.session_heard, true);
+        if is_first {
+            cx.notify();
+        }
         if next == self.session {
             return;
         }
@@ -822,8 +829,9 @@ impl Huddle {
                     )
                 );
             self.starting = None;
-            self.arriving = None;
+            self.comes_to_rest(cx);
             self.entry.intent = None;
+            self.entry.leaving.clear();
             if owned_activity {
                 self.screen = Screen::Entry;
                 self.monitor = false;
@@ -1070,7 +1078,7 @@ impl Huddle {
     }
 
     fn start_with(&mut self, start: Start, cx: &mut Context<Self>) {
-        self.arriving = None;
+        self.comes_to_rest(cx);
         let place = match &start {
             Start::At(place, _) => Some(place.clone()),
             Start::Ringing(_) | Start::Public => None,
@@ -1211,7 +1219,7 @@ impl Huddle {
     fn leave_call(&mut self, id: &str, cx: &mut Context<Self>) {
         let on_the_way = self.arriving.as_ref();
         if on_the_way.is_some_and(|arrival| arrival.call.as_deref() == Some(id)) {
-            self.arriving = None;
+            self.comes_to_rest(cx);
         }
         let pending_join = matches!(
             self.entry.intent.as_ref(),
@@ -1236,7 +1244,7 @@ impl Huddle {
     pub(crate) fn hang_up(&mut self, cx: &mut Context<Self>) {
         self.starting = None;
         self.lend = None;
-        self.arriving = None;
+        self.comes_to_rest(cx);
         self.sharing = false;
         self.sharing_trouble = None;
         if let Some(call) = self.call.take() {
@@ -1247,13 +1255,16 @@ impl Huddle {
     /// Leaves call `id` for the program. The farewell stands until that landed, and is another
     /// call's by then if you went into one. A Leave the program refuses is of a call you are not in.
     fn out_of(&mut self, id: String, cx: &mut Context<Self>) {
-        let leave = Op::Leave { call: id };
+        self.entry.leaving.insert(id.clone());
+        let leave = Op::Leave { call: id.clone() };
         let host = cx.host().unfelt();
-        submit_on::<huddle_contract::Contract>(host, leave, cx, |view, left, cx| {
+        submit_on::<huddle_contract::Contract>(host, leave, cx, move |view, left, cx| {
             let unsaid = match &left {
                 Ended::Applied(_) | Ended::Refused(_) => None,
                 left => refused(left),
             };
+            view.entry.left(&id, unsaid.is_none());
+            cx.notify();
             if let Some(why) = unsaid {
                 if left.did_not_go() {
                     cx.host().failed();

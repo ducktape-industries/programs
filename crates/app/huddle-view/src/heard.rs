@@ -70,7 +70,7 @@ fn moved(view: &Huddle) -> Option<Said> {
 
 fn ringing(view: &Huddle, touch: bool) -> Option<String> {
     let is_drawn = match view.screen {
-        Screen::Entry => true,
+        Screen::Entry => view.browses(),
         Screen::Check => touch || view.door.is_none(),
         Screen::Room => false,
     };
@@ -140,11 +140,7 @@ fn at_the_door(view: &Huddle) -> Option<String> {
 }
 
 fn rooms(view: &Huddle) -> Option<String> {
-    let rooms = view
-        .entry
-        .rooms
-        .as_ref()
-        .filter(|_| view.screen == Screen::Entry)?;
+    let rooms = view.entry.rooms.as_ref().filter(|_| view.browses())?;
     let is_reading = rooms.is_loading() || rooms.is_reading_more();
     let is_refused = rooms.failed().or(rooms.refused()).is_some();
     match (is_reading, is_refused) {

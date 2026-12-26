@@ -4,6 +4,7 @@ use crate::{Huddle, Screen, words};
 use huddle_contract::{Listed, PublicRoom};
 use view::Paged;
 use view::design::{Further, Kind, Ladder, Nav, PageHeader};
+use view::motion::Motion;
 use view::prelude::*;
 use view::{AnyElement, Div, Stateful};
 
@@ -13,6 +14,12 @@ pub(super) fn screen(
     ladder: &Ladder,
     theme: &Theme,
 ) -> AnyElement {
+    if !view.session_heard {
+        return div().into_any_element();
+    }
+    if view.arriving.is_some() {
+        return arriving(cx, ladder, theme);
+    }
     let body = div()
         .id("huddle-entry-body")
         .flex_1()
@@ -40,6 +47,35 @@ pub(super) fn screen(
             .child(body)
             .into_any_element(),
     }
+}
+
+/// On the way into a call by its link, under the header the check or the door it leads to has:
+/// the huddles to browse are not what was asked for.
+fn arriving(cx: &mut Context<Huddle>, ladder: &Ladder, theme: &Theme) -> AnyElement {
+    let line = design::waiting("huddle-arriving-line", words::ARRIVING, theme)
+        .p(design::space::BLOCK)
+        .motion(once_it_is_a_wait());
+    match ladder.touch {
+        true => design::page("huddle-arriving", words::HUDDLE, nav(cx), ladder, theme)
+            .child(line)
+            .into_any_element(),
+        false => div()
+            .id("huddle-arriving")
+            .size_full()
+            .flex()
+            .flex_col()
+            .child(header(cx, theme))
+            .child(line)
+            .into_any_element(),
+    }
+}
+
+fn once_it_is_a_wait() -> Motion {
+    let mut comes = design::arrives();
+    if let Some(enter) = comes.enter.as_mut() {
+        enter.timing.delay_ms = WAIT_MS;
+    }
+    comes
 }
 
 fn prepare(
@@ -105,13 +141,12 @@ fn start(view: &Huddle, cx: &mut Context<Huddle>, ladder: &Ladder, theme: &Theme
 }
 
 fn active(view: &Huddle, cx: &mut Context<Huddle>, ladder: &Ladder, theme: &Theme) -> Option<Div> {
-    let calls = view
-        .entry
-        .active
-        .ready()
-        .filter(|calls| !calls.is_empty())?;
+    let calls = view.entry.active();
+    if calls.is_empty() {
+        return None;
+    }
     let head = design::section_head("huddle-active-head", "Your active huddles", ladder, theme);
-    let rows = calls.iter().map(|listed| {
+    let rows = calls.into_iter().map(|listed| {
         let id = listed.id.clone();
         let words = format!("Return to {}'s huddle", view.name(listed.call.caller));
         let touch = ladder.touch;
@@ -323,3 +358,6 @@ fn leave(cx: &mut Context<Huddle>) -> impl Fn(&ClickEvent, &mut Window, &mut App
 }
 
 const HUDDLES: &str = "Huddles";
+
+/// How long an arrival takes before it is said to be one.
+const WAIT_MS: u32 = 400;

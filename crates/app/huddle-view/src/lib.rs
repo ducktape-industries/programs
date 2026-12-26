@@ -187,6 +187,8 @@ pub struct Huddle {
     #[serde(skip)]
     pub(crate) session: Session,
     #[serde(skip)]
+    pub(crate) session_heard: bool,
+    #[serde(skip)]
     pub(crate) key: Option<KeyState>,
     /// The call the room is in.
     #[serde(skip)]
@@ -229,6 +231,12 @@ pub struct Huddle {
     /// Where the pane is, as the host last said (`host.placement`).
     #[serde(skip)]
     pub(crate) placement: Placement,
+    #[serde(skip)]
+    pub(crate) placement_heard: bool,
+    /// The size the pane had as its float was asked for. The window shrinks before it says so, and
+    /// what stands then is drawn in it: until another size is told the room is laid out small.
+    #[serde(skip)]
+    pub(crate) floats_from: Option<Size<Pixels>>,
     /// The host answered a float kept on top with none: this platform
     /// keeps no window on top (Wayland), so there is no pin.
     #[serde(skip)]
@@ -305,7 +313,9 @@ impl View for Huddle {
             .detach();
         cx.follow::<HostPlacement>((), |view, placement, cx| match placement {
             Ok(placement) => {
+                view.placement_heard = true;
                 if view.placement != placement {
+                    view.floats_from = view.floats_from.filter(|_| placement.floating);
                     view.placement = placement;
                     cx.notify();
                 }
@@ -642,6 +652,7 @@ impl Huddle {
     /// A press in the room: what it said of the one before goes.
     pub(crate) fn acted(&mut self) {
         self.no_keep_on_top_line = false;
+        self.floats_from = None;
         if self.screen == Screen::Room {
             self.call_note = None;
         }
@@ -803,18 +814,38 @@ impl Huddle {
     /// on top says so in its answer, and the float says so once.
     pub(crate) fn float(&mut self, on_top: bool, cx: &mut Context<Self>) {
         let fresh = !self.placement.floating;
+        let will_be_told = fresh & self.placement_heard;
+        self.floats_from = will_be_told.then(|| cx.measure(|size| size));
+        cx.notify();
         let floated = cx.host().ask::<HostFloat>(Float { on_top, ..FLOAT });
         cx.land(floated, move |view, floated, cx| match floated {
             Ok(placement) => {
+                view.floats_from = view.floats_from.filter(|_| placement.floating);
                 if on_top && !placement.on_top {
                     view.no_keep_on_top = true;
                     view.no_keep_on_top_line = fresh;
-                    cx.notify();
                 }
+                cx.notify();
             }
-            Err(refusal) => cx.log_refused("the float", &refusal),
+            Err(refusal) => {
+                view.floats_from = None;
+                cx.notify();
+                cx.log_refused("the float", &refusal)
+            }
         })
         .detach();
+    }
+
+    /// Where the pane is, or where the float on its way puts it.
+    pub(crate) fn stands(&self) -> Placement {
+        let is_on_its_way = self.floats_from.is_some() && !self.placement.floating;
+        match is_on_its_way {
+            true => Placement {
+                floating: true,
+                on_top: true,
+            },
+            false => self.placement,
+        }
     }
 
     /// Back to the full window: the call goes on, on the desk.
@@ -995,7 +1026,7 @@ impl Huddle {
         let chimed = cx.host().ask::<MicrophoneChime>(self.speaker.clone());
         cx.land(chimed, |view, chimed, cx| {
             view.chiming = false;
-            view.speaker_fault = chimed.err().map(|refused| refused.message);
+            view.speaker_fault = chimed.err().map(|refused| design::sentence(&refused));
             cx.notify();
         })
         .detach();

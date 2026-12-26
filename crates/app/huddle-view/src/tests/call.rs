@@ -23,6 +23,7 @@ use crate::Huddle;
 
 mod closer;
 mod heard;
+mod opening;
 mod pointing;
 mod two_writers;
 

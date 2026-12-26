@@ -108,28 +108,39 @@ pub(crate) fn agents(
     cx: &mut Context<Huddle>,
     theme: &Theme,
 ) -> Option<Stateful<Div>> {
-    let call = view.call.as_ref()?;
-    call.place.as_ref()?;
-    let lines = call.voices.iter().map(|(who, voice)| {
+    let call = view.call.as_ref();
+    let is_at_a_place = match (call, &view.starting) {
+        (Some(call), _) => call.place.is_some(),
+        (None, Some(starting)) => starting.place.is_some(),
+        (None, None) => false,
+    };
+    if !is_at_a_place {
+        return None;
+    }
+    let voices = call.into_iter().flat_map(|call| {
+        let words = &call.words;
+        call.voices
+            .iter()
+            .map(move |(who, voice)| (who, voice, words.get(who)))
+    });
+    let has_no_voice = call.is_none_or(|call| call.voices.is_empty());
+    let lines = voices.map(|(who, voice, heard)| {
         let said = words::voice_of(&view.name(*who), &spoken(view, voice.since));
         let said = match unheard(&voice.heard) {
             Some(why) => format!("{said} {why}"),
             None => said,
         };
         let line = agent_line(format!("huddle-agent-{who}"), said, theme);
-        let heard = call.words.get(who).filter(|_| !compact);
-        let transcript = heard.map(|heard| transcript(view, *who, &heard.fragments, theme));
+        let transcript = heard
+            .filter(|_| !compact)
+            .map(|heard| transcript(view, *who, &heard.fragments, theme));
         div().flex().flex_col().child(line).children(transcript)
     });
     let mine = match &view.lend {
         Some(lend) => Some(your_agent(lend, compact, cx, theme).into_any_element()),
-        None if call.voices.is_empty() & view.speech.runs() => Some(
-            agent_button("huddle-call-agent", words::CALL_AGENT, theme)
-                .on_click(
-                    cx.listener(|view: &mut Huddle, _: &ClickEvent, _, cx| view.call_agent(cx)),
-                )
-                .into_any_element(),
-        ),
+        None if has_no_voice & view.speech.runs() => {
+            Some(call_agent(call.is_some(), cx, theme).into_any_element())
+        }
         None => None,
     };
     Some(
@@ -145,6 +156,18 @@ pub(crate) fn agents(
             .children(lines)
             .children(mine),
     )
+}
+
+/// Before the call has `started` it stands in its place and takes no press yet.
+fn call_agent(started: bool, cx: &mut Context<Huddle>, theme: &Theme) -> Stateful<Div> {
+    let (id, label) = ("huddle-call-agent", words::CALL_AGENT);
+    match started {
+        true => agent_button(id, label, theme)
+            .on_click(cx.listener(|view: &mut Huddle, _: &ClickEvent, _, cx| view.call_agent(cx))),
+        false => agent_plate(id, label, theme)
+            .opacity(0.5)
+            .aria_disabled(true),
+    }
 }
 
 fn your_agent(lend: &Lend, compact: bool, cx: &mut Context<Huddle>, theme: &Theme) -> Div {
@@ -237,6 +260,13 @@ fn agent_line(id: String, said: String, theme: &Theme) -> Stateful<Div> {
 
 fn agent_button(id: &'static str, label: &'static str, theme: &Theme) -> Stateful<Div> {
     let theme = *theme;
+    agent_plate(id, label, &theme)
+        .cursor_pointer()
+        .hover(move |style| style.bg(theme.surface))
+        .focusable()
+}
+
+fn agent_plate(id: &'static str, label: &'static str, theme: &Theme) -> Stateful<Div> {
     div()
         .id(id)
         .flex_none()
@@ -248,10 +278,7 @@ fn agent_button(id: &'static str, label: &'static str, theme: &Theme) -> Statefu
         .border_1()
         .border_color(theme.border_strong)
         .text_color(theme.foreground)
-        .cursor_pointer()
-        .hover(move |style| style.bg(theme.surface))
         .role(Role::Button)
-        .focusable()
         .child(design::icon(AGENT, design::rem(14.)))
         .child(label)
 }

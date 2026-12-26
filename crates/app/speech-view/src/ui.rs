@@ -168,14 +168,13 @@ impl Voice {
             let screen = nobody.screen("voice-nobody", "audio-lines", TO_CALL, ladder, theme);
             return list.flex_1().child(screen);
         }
-        let Some(rooms) = self.rooms() else {
-            return list;
-        };
-        if rooms.rows().is_empty() {
+        let read = self.rooms().filter(|rooms| !rooms.rows().is_empty());
+        let Some(rooms) = read else {
             if let Some(unread) = unread {
                 return list.child(unread);
             }
-            let words = match rooms.is_loading() {
+            let is_reading = self.rooms().is_none_or(|rooms| rooms.is_loading());
+            let words = match is_reading {
                 true => READING_AGENTS,
                 false => NO_AGENTS,
             };
@@ -184,7 +183,7 @@ impl Voice {
                     .p(design::space::BLOCK)
                     .child(design::quiet(words, theme)),
             );
-        }
+        };
         let is_said_below = matches!(rooms.further(), Further::Refused(_));
         list = list.children(unread.filter(|_| !is_said_below));
         for agent in rooms.rows() {

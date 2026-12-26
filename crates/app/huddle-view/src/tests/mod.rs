@@ -90,11 +90,18 @@ fn on_node(cx: &TestAppContext, node: u8) {
     });
 }
 
+/// The view open where nobody reads yet, which the host says as it opens it.
+fn open(cx: &mut TestAppContext) -> Entity<Huddle> {
+    cx.host().runs(&[huddle_contract::VOICE]);
+    let view = cx.open::<Huddle>();
+    cx.host().stream::<HostSession>().send(Session::default());
+    view
+}
+
 /// The view open on [`hosted`]'s host.
 fn opened() -> (TestAppContext, Entity<Huddle>, StreamSender<ClockTicks>) {
     let (mut cx, ticks) = hosted();
-    cx.host().runs(&[huddle_contract::VOICE]);
-    let view = cx.open::<Huddle>();
+    let view = open(&mut cx);
     cx.update(&view, |view, _, cx| {
         view.prepare_entry(crate::entry::Intent::Private, cx)
     });
@@ -124,8 +131,7 @@ fn a_check_nobody_can_join_from_says_what_is_first_in_place_of_join() {
 #[test]
 fn the_clock_is_followed_only_while_a_second_shows() {
     let (mut cx, ticks) = hosted();
-    cx.host().runs(&[huddle_contract::VOICE]);
-    let view = cx.open::<Huddle>();
+    let view = open(&mut cx);
     cx.run_until_parked();
     assert!(!ticks.subscribed(), "with no call nothing counts seconds");
     cx.update(&view, |view, _, cx| {
@@ -598,8 +604,7 @@ fn a_long_menu_keeps_its_active_row_in_sight() {
             ],
         })
     });
-    cx.host().runs(&[huddle_contract::VOICE]);
-    let view = cx.open::<Huddle>();
+    let view = open(&mut cx);
     cx.update(&view, |view, _, cx| {
         view.prepare_entry(crate::entry::Intent::Private, cx)
     });
@@ -722,12 +727,12 @@ fn test_works_while_muted() {
     let key = mic_key(&cx);
     cx.simulate_media_state(key.clone(), status(MediaStatus::Denied));
     cx.host()
-        .refuse::<MicrophoneChime>("host_fault", "no such speaker");
+        .refuse::<MicrophoneChime>("host_fault", "No speaker found.");
     assert!(!disabled(&cx, "huddle-speaker-test"));
     cx.simulate_click("huddle-speaker-test");
     cx.run_until_parked();
     assert_eq!(cx.host().requests::<MicrophoneChime>().len(), 2);
-    assert!(cx.has_text("Test failed: no such speaker."));
+    assert!(cx.has_text("Test failed: No speaker found."));
 }
 
 /// A recording the speaker did not play says why, until one plays.
@@ -1011,8 +1016,7 @@ fn a_host_without_media_says_so() {
         "this build has no camera or microphone",
     );
     let _ticks = cx.host().stream::<ClockTicks>();
-    cx.host().runs(&[huddle_contract::VOICE]);
-    let view = cx.open::<Huddle>();
+    let view = open(&mut cx);
     cx.update(&view, |view, _, cx| {
         view.prepare_entry(crate::entry::Intent::Private, cx)
     });
@@ -1027,8 +1031,7 @@ fn a_host_without_media_says_so() {
 fn a_list_not_answered_yet_says_so() {
     let (mut cx, _) = hosted();
     cx.host().never::<CameraDevices>();
-    cx.host().runs(&[huddle_contract::VOICE]);
-    let view = cx.open::<Huddle>();
+    let view = open(&mut cx);
     cx.update(&view, |view, _, cx| {
         view.prepare_entry(crate::entry::Intent::Private, cx)
     });
@@ -1335,8 +1338,7 @@ fn a_host_that_cannot_float_keeps_the_room_in_place() {
     cx.host().refuse::<HostPlacement>(unknown, "no float here");
     cx.host().refuse::<HostFloat>(unknown, "no float here");
     cx.host().refuse::<HostUnfloat>(unknown, "no float here");
-    cx.host().runs(&[huddle_contract::VOICE]);
-    let view = cx.open::<Huddle>();
+    let view = open(&mut cx);
     cx.update(&view, |view, _, cx| {
         view.prepare_entry(crate::entry::Intent::Private, cx)
     });
@@ -1476,4 +1478,14 @@ fn your_picture_in_the_check_follows_a_dragged_window_with_nothing_built() {
     let after = size(&cx);
     assert_ne!((before.width, before.height), (after.width, after.height));
     assert_eq!(cx.renders(), renders);
+}
+
+/// A window made smaller is drawn before the view hears its size: the picture stays in its column.
+#[test]
+fn your_picture_in_the_check_is_never_wider_than_its_column() {
+    let (cx, ..) = opened();
+    let style = cx.style("huddle-preview");
+    assert_eq!(style.max_size.width, Some(view::relative(1.).into()));
+    assert_eq!(style.size.height, None, "as tall as its width makes it");
+    assert_eq!(style.aspect_ratio, Some(16. / 9.));
 }
