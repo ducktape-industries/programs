@@ -709,6 +709,22 @@ fn talk_given(cx: &TestAppContext) -> conversations_contract::frame::Given {
 }
 
 #[test]
+fn an_open_quickchat_says_who_answers_only_once_the_name_is_read() {
+    let held: Held = Rc::new(RefCell::new(vec![quickchat(7, Some("Slow release build"))]));
+    let mut cx = routed_in(TestAppContext::new(), &held, "7", &[(TECH, "tech")], |cx| {
+        cx.host().never::<Asked<identity::Identity>>();
+        cx.open::<Quickchats>();
+    });
+    assert!(cx.has_text("Slow release build"), "{:?}", cx.texts());
+    let says_who = |cx: &TestAppContext| cx.texts().iter().any(|said| said.starts_with("with "));
+    assert!(!says_who(&cx), "{:?}", cx.texts());
+    named(&cx);
+    cx.host().answer_held::<Asked<identity::Identity>>();
+    cx.run_until_parked();
+    assert!(cx.has_text("with tech"), "{:?}", cx.texts());
+}
+
+#[test]
 fn a_routed_quickchat_shows_its_title_and_agent_and_names_the_pane() {
     let held: Held = Rc::new(RefCell::new(vec![quickchat(7, None)]));
     let mut cx = routed(&held, "7");

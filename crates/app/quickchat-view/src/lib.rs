@@ -15,7 +15,7 @@ use quickchat_contract::QuickchatRow;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::rc::Rc;
-use view::accounts::{Accounts, Principal};
+use view::accounts::{Accounts, Principal, Read};
 use view::methods::{HostRoute, KeyState, WatchKey};
 use view::nobody::Nobody;
 use view::prelude::*;
@@ -530,9 +530,14 @@ impl Quickchats {
         cx.set_showing(showing);
     }
 
+    /// Who answers here: nothing while its name is being read, and its number once no name comes.
     fn agent(&self, agent: u64) -> String {
         let names = self.accounts.names();
-        words::agent(agent, names.name(&Principal::Account(agent)))
+        let is_coming = matches!(names.read(agent), Read::Coming);
+        match is_coming && self.accounts.refused().is_none() {
+            true => String::new(),
+            false => words::agent(agent, names.name(&Principal::Account(agent))),
+        }
     }
 }
 
