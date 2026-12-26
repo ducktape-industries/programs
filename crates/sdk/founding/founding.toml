@@ -3,6 +3,7 @@ time = 0                      # the genesis block's time, unix milliseconds: `da
 epoch_length = 64
 block_time_ms = 1000
 hooks = ["ducktape-industries/activity"]
+queries = "closed"            # who reads: its own accounts and computers alone; "signed" or "open" for anyone
 
 [[validators]]
 key = "KEY"                   # this node's key: `ducktape identity`

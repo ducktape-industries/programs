@@ -1,10 +1,12 @@
 //! What a placement answers a node: a body it has, which of the bodies asked of it it has once it took
-//! the others, and which it deleted. It takes and deletes by the network's state, whoever asks.
+//! the others, and which it deleted. It takes and deletes by the network's state, whoever asks, and
+//! gives a body to whom the network answers.
 use std::collections::BTreeMap;
 
 use abi::stowed::Stowed;
 use abi::{BLOCK_BYTES, Blob};
 use blob::contract::storage::{Answer, Ask, Kept, Label, reason};
+use program::unauthorized;
 use storage_words::State;
 
 use super::object::{framed, labelled, name_of, whole};
@@ -14,6 +16,7 @@ const UNSET: &str = "this node keeps no bodies by this program";
 const UNTRIED: &str = "this node has not tried its place yet";
 const OVER: &str = "the network keeps this blob no more";
 const STANDS: &str = "the network still keeps this blob";
+const OUTSIDER: &str = "this network answers its own accounts and computers alone, and the asker is none of its computers";
 const UNGIVEN: &str = "no member and no other storage has its body";
 
 /// Why each blob is not as asked, for those that are not.
@@ -26,9 +29,14 @@ struct Place<'a, S: Seat> {
     label: Label,
 }
 
-pub(crate) async fn answered<S: Seat>(seat: &S, ask: Ask) -> Result<Answer, Error> {
+pub(crate) async fn answered<S: Seat>(seat: &S, asker: &[u8], ask: Ask) -> Result<Answer, Error> {
     let (seen, blobs, takes) = match ask {
-        Ask::Get(blob) => return Ok(given(seat, &blob).await.unwrap_or_else(stopped)),
+        Ask::Get(blob) => {
+            if !seat.network_answers(asker).await? {
+                return Err(unauthorized(OUTSIDER));
+            }
+            return Ok(given(seat, &blob).await.unwrap_or_else(stopped));
+        }
         Ask::Have { seen, blobs } => (seen, blobs, true),
         Ask::Drop { seen, blobs } => (seen, blobs, false),
     };

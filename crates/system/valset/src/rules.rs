@@ -807,7 +807,10 @@ pub(crate) fn motions(record: &[u8], voters: Vec<Vec<u8>>) -> Option<Pending> {
 
 pub(crate) fn ballots(record: &[u8], voters: Vec<Vec<u8>>) -> Option<Pending> {
     let motion = abi::decode(record).ok()?;
-    Some(Pending { motion, voters })
+    let unknown_to_old_readers = Ballot::Queries {
+        policy: QueryPolicy::Closed,
+    };
+    (motion != unknown_to_old_readers).then_some(Pending { motion, voters })
 }
 
 pub(crate) fn waits(record: &[u8], voters: Vec<Vec<u8>>) -> Option<Open<Waiting>> {
@@ -925,6 +928,10 @@ pub(crate) fn put_in_force(ctx: &ExecCtx, motion: Motion) -> Result<(), Error> {
         }
         Motion::Queries { policy } => {
             QUERIES.put(ctx, &policy);
+            let closes = policy == QueryPolicy::Closed;
+            if closes {
+                DOOR.put(ctx, &false);
+            }
             Ok(())
         }
         Motion::Core(core) => {
@@ -1015,6 +1022,12 @@ fn door_moves(ctx: &QueryCtx, open: bool) -> Result<(), Error> {
             "the door is already {}",
             door_word(open)
         )));
+    }
+    let opens_a_closed_network = open && query_policy(ctx)? == QueryPolicy::Closed;
+    if opens_a_closed_network {
+        return Err(wrong_state(
+            "the network answers its own accounts and computers alone, so a computer joins by invite: have it answer anyone first",
+        ));
     }
     Ok(())
 }
@@ -1162,7 +1175,10 @@ fn queries_move(ctx: &QueryCtx, policy: QueryPolicy) -> Result<(), Error> {
             "the network already answers with query policy {policy:?}"
         )));
     }
-    Ok(())
+    match policy {
+        QueryPolicy::Closed => crate::schedule::begun(ctx, Version::Closed),
+        QueryPolicy::Signed | QueryPolicy::Open => Ok(()),
+    }
 }
 
 pub(crate) fn door_open(ctx: &QueryCtx) -> Result<bool, Error> {

@@ -59,8 +59,16 @@ fn door(is_open: bool) -> &'static str {
 
 fn reading(policy: QueryPolicy) -> &'static str {
     match policy {
-        QueryPolicy::Signed => "With a key",
-        QueryPolicy::Open => "Anyone",
+        QueryPolicy::Signed | QueryPolicy::Open => "Anyone",
+        QueryPolicy::Closed => "Only people here",
+    }
+}
+
+fn reading_after(now: QueryPolicy, proposed: QueryPolicy) -> &'static str {
+    match (now, proposed) {
+        (QueryPolicy::Open, QueryPolicy::Signed) => "Anyone with a key",
+        (QueryPolicy::Signed, QueryPolicy::Open) => "Anyone, without a key too",
+        _ => reading(proposed),
     }
 }
 
@@ -130,7 +138,10 @@ pub fn coming(network: &Network, setting: Setting) -> Option<(String, u64)> {
 pub fn change(network: &Network, motion: &Motion) -> Option<Change> {
     let (setting, proposed) = match motion {
         Motion::Door { open } => (Setting::Door, door(*open).to_owned()),
-        Motion::Queries { policy } => (Setting::Reading, reading(*policy).to_owned()),
+        Motion::Queries { policy } => {
+            let after = reading_after(network.values.reading, *policy);
+            (Setting::Reading, after.to_owned())
+        }
         Motion::Setting(Voted::MemberCap { members }) => {
             let members = design::grouped(u64::from(*members));
             (Setting::MostMembers, members)
@@ -150,14 +161,17 @@ pub fn change(network: &Network, motion: &Motion) -> Option<Change> {
 }
 
 pub fn votable(network: &Network, setting: Setting) -> Votable {
-    let (is_known, needs) = match setting {
-        Setting::MostMembers => (network.values.most_members.is_some(), Version::Growth),
-        Setting::BlockTime => (network.values.block_time.is_some(), Version::Growth),
-        Setting::Limits => (network.values.limits.is_some(), Version::Limits),
-        Setting::Preparing => (network.values.preparing.is_some(), Version::Prepared),
+    let values = &network.values;
+    let opens_on = network.opens_on();
+    let (is_known, runs, needs) = match setting {
+        Setting::MostMembers => (values.most_members.is_some(), opens_on, Version::Growth),
+        Setting::BlockTime => (values.block_time.is_some(), opens_on, Version::Growth),
+        Setting::Limits => (values.limits.is_some(), opens_on, Version::Limits),
+        Setting::Preparing => (values.preparing.is_some(), opens_on, Version::Prepared),
+        Setting::Reading => (true, network.runs(), Version::Closed),
         _ => return Votable::Yes,
     };
-    let has_begun = network.opens_on() >= needs as u64;
+    let has_begun = runs >= needs as u64;
     match (is_known, has_begun) {
         (false, _) => Votable::AfterValset,
         (true, false) => Votable::AfterRules,

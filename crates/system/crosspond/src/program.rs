@@ -1,5 +1,6 @@
 //! The program: every op and every query, each handed to its rule.
 use ::program::requires::{Halo, Requires};
+use ::program::schema::Anyone;
 use ::program::tools::Tools;
 use ::program::{Awaiting, Ctx, Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
 use abi::role::halo::Capability;
@@ -18,7 +19,7 @@ use crate::rules::{
     period as set_period, port, relays as set_relays, repin, replied, send, send_for, take_genesis,
     take_header,
 };
-use crate::{Op, PROGRAM, Query, Reply};
+use crate::{Op, PROGRAM, Query, Reply, halos_key, meeting_key};
 use abi::carrier;
 
 pub struct Crosspond;
@@ -34,6 +35,13 @@ impl Program for Crosspond {
     const TABLES: &'static [::program::schema::Table] = crate::kept::TABLES;
     const WALKS: &'static [&'static str] =
         &moves::names::<{ crate::upgrade::MOVES.len() }>(crate::upgrade::MOVES);
+
+    fn anyone() -> Anyone {
+        Anyone {
+            queries: &[],
+            rows: vec![halos_key(), meeting_key()],
+        }
+    }
 
     fn calls() -> Option<::program::schema::Calls> {
         ::program::calls!()

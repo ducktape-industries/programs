@@ -1,5 +1,6 @@
 //! The program: every op and every query, each handed to its rule.
 
+use ::program::schema::Anyone;
 use ::program::tools::Tools;
 use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
 use abi::open::Open;
@@ -8,9 +9,9 @@ use abi::{carrier, kernel};
 use crate::devices::{device, devices_of, publish, retire};
 use crate::rules::{
     ACCOUNTS, FOUNDER, MANAGED, NAMES, OF_FOREIGN, OF_PROGRAM, STATUSES, account, add_key,
-    add_reader_key, answer_party, answers, as_now, create, create_agent, foreign, foreign_named,
-    generation, hears, narrow_to, narrowed, needs, of_key, profiles, reader_keys, reads_as,
-    register_program, removal_agreements, remove_key, rename_program, resolve, resource,
+    add_reader_key, answer_party, answers, as_now, create_agent, create_uninvited, foreign,
+    foreign_named, generation, hears, narrow_to, narrowed, needs, of_key, profiles, reader_keys,
+    reads_as, register_program, removal_agreements, remove_key, rename_program, resolve, resource,
     resource_account, resume, revoke, revoke_many, runs, set_avatar, set_bio, set_look,
     set_manager, set_name, set_ownership, set_profile, set_script, set_status, shown, suspend,
     told,
@@ -30,6 +31,20 @@ impl Program for Identity {
     const TABLES: &'static [::program::schema::Table] = crate::kept::TABLES;
     const WALKS: &'static [&'static str] =
         &moves::names::<{ crate::upgrade::MOVES.len() }>(crate::upgrade::MOVES);
+
+    fn anyone() -> Anyone {
+        Anyone {
+            queries: &[
+                "OfKey",
+                "Generation",
+                "ReadsAs",
+                "Invite",
+                "Asking",
+                "AskingAnswers",
+            ],
+            rows: Vec::new(),
+        }
+    }
 
     fn calls() -> Option<::program::schema::Calls> {
         ::program::calls!()
@@ -52,7 +67,7 @@ impl Program for Identity {
 
     fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
         match op {
-            Op::Create { name, scheme } => create(ctx, name, scheme),
+            Op::Create { name, scheme } => create_uninvited(ctx, name, scheme),
             Op::CreateAgent { name } => create_agent(ctx, name),
             Op::AddKey {
                 scheme,
@@ -264,6 +279,7 @@ impl Program for Identity {
         }
         let account = match read {
             carrier::Read::Identity(Read::Account(key)) => of_key(ctx, &key)?,
+            carrier::Read::Identity(Read::ReadsAs(key)) => reads_as(ctx, &key)?,
             carrier::Read::Identity(Read::OfProgram(program)) => OF_PROGRAM.get(ctx, &program)?,
             carrier::Read::Identity(Read::OfForeign { link, account }) => {
                 OF_FOREIGN.get(ctx, &(link, account))?

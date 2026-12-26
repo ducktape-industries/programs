@@ -86,7 +86,9 @@ version these storages came with, and a program that runs other code since is na
 
 `Storages` answers the list with how each does, `Stowed` what the network keeps of blobs, and `Stowage`
 how far the node that answers is: what is on its disk, what is not (let go of, or still to come back) and what each storage told it.
-Which storage has which body is each validator's to ask, on the storage's lane, and is never here.
+Which storage has which body is each validator's to ask, on the storage's lane, and is never here. A
+storage gives a body to any computer that asks, and on a network that answers its own accounts and
+computers alone to that network's members.
 
 When the last program lets go of a body that a bundle still names, the kernel leaves the blob in this
 program's name, since the bundle keeps it readable. `Taken` does not count that as a program holding

@@ -68,6 +68,25 @@ fn every_kernel_ask_is_the_bytes_its_role_interface_carried() {
         abi::encode(&answered),
         abi::encode(&programs_contract::Reply::Program { height: 9, entry })
     );
+    use program::closed;
+    use valset_contract::{Query, QueryPolicy, Reply};
+    assert_eq!(
+        [closed::Read::Members, closed::Read::QueryPolicy].map(|read| abi::encode(&read)),
+        [Query::Members, Query::QueryPolicy].map(|query| abi::encode(&query))
+    );
+    let member = || valset_contract::Member {
+        key: vec![1; 32],
+        address: None,
+        halo: "node-1.example.org:9100".to_owned(),
+    };
+    assert_eq!(
+        abi::encode(&closed::Reply::Members(vec![member()])),
+        abi::encode(&Reply::Members(vec![member()]))
+    );
+    assert_eq!(
+        abi::encode(&closed::Reply::QueryPolicy(QueryPolicy::Closed)),
+        abi::encode(&Reply::QueryPolicy(QueryPolicy::Closed))
+    );
     assert_eq!(
         abi::encode(&programs::Read::Roles),
         abi::encode(&programs_contract::Query::Roles)

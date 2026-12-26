@@ -1,6 +1,7 @@
 //! Egress's placed code: a node's egress placement follows the requests elected to the node, sending
 //! each new one whole or as the reply's events; a load fails what an earlier run left half done.
 mod catalog;
+mod health;
 mod sent;
 
 use std::future::Future;

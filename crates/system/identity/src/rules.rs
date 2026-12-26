@@ -470,6 +470,15 @@ pub(crate) fn pictures_held(
     Ok(batch.next)
 }
 
+pub(crate) fn create_uninvited(ctx: &ExecCtx, name: String, scheme: Scheme) -> Result<(), Error> {
+    if ctx.answers_its_own_alone()? {
+        return Err(unauthorized(
+            "this network answers its own accounts and computers alone, so a new account needs an invite, which anyone who has an account here can make: send CreateInvited with it",
+        ));
+    }
+    create(ctx, name, scheme)
+}
+
 pub(crate) fn create(ctx: &ExecCtx, name: String, scheme: Scheme) -> Result<(), Error> {
     let env = ctx.env();
     let signer = env.signer()?;

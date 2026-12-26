@@ -275,9 +275,11 @@ workspaces with a `Cargo.lock` each, so a change that moves core's rev or a depe
 `cargo metadata` in both and commits what it writes. The toolchain is pinned in `rust-toolchain.toml`.
 
 The manifests name core at `duck://duckpond-725bcad1/forge/core`. That is the source's name and not the
-only place it is read from. Where that network cannot be reached, any clone of core that holds the pinned
-commits builds this workspace, and `Cargo.lock` stays as it is:
+only place it is read from. Any clone of core that holds the pinned commits builds this workspace, and
+`Cargo.lock` stays as it is:
 `git config --global url."<path or address of the clone>".insteadOf duck://duckpond-725bcad1/forge/core`.
+Each stable release publishes one that takes no account and no node, `https://dl.ducktape.industries/source/core`,
+beside `programs` and `app`, each at the commit that release is of: a newer pin is in no copy yet.
 Core takes no crate from another ducktape repository: that one clone and crates.io are enough.
 
 Every wasm artifact is a build output: `make wasm-modules` builds every

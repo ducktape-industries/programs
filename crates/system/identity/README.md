@@ -13,6 +13,12 @@ existing program again leaves its account unchanged.
 
 ## Invites
 
+On a network that answers its own accounts and computers alone (the validators role's `QueryPolicy`
+says `Closed`), `Create` is refused `unauthorized`: a key that could make itself an account would read
+everything. An invite is the way in there, and anyone who holds one makes their account with
+`CreateInvited`. The invite reads nothing by itself. What a device needs before it has an account
+(`OfKey`, `Generation`, `ReadsAs`, `Invite`, `Asking`, `AskingAnswers`) this program answers anyone.
+
 A person invites someone, or a device of theirs, in the app: Settings, then Invites, makes the link
 and its QR code and withdraws one nobody used. An agent asks them to, and makes none itself, since
 the invite works for whoever holds its secret.

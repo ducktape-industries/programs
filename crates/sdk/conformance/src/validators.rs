@@ -107,7 +107,7 @@ pub fn genesis_seats_the_given_set<F: Fixture>(_: &F) {
 }
 
 pub fn genesis_sets_the_query_policy<F: Fixture>(_: &F) {
-    for policy in [QueryPolicy::Signed, QueryPolicy::Open] {
+    for policy in [QueryPolicy::Signed, QueryPolicy::Open, QueryPolicy::Closed] {
         let host = MockHost::default();
         let genesis = Genesis {
             validators: vec![member(1)],

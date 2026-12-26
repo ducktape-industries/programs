@@ -372,7 +372,7 @@ pub enum Query {
     #[tool_query(description = "The validators a frame signed by key votes for: key itself when it is one, else the validators whose node keys sit on active program accounts that key's account manages. Empty: key does not vote.", example = crate::tools::voices)]
     Voices { key: Vec<u8> },
     #[ask(Reply::QueryPolicy(QueryPolicy))]
-    #[tool_query(description = "Which queries the network answers: Signed, only queries signed by a key, or Open, unsigned ones too; a network founded before the policy existed answers Signed. The other policy is a Vote of the motion Queries, which you ask for with Ask.", example = crate::tools::query_policy)]
+    #[tool_query(description = "Whom the network answers. Signed: any key that signs its query. Open: unsigned queries too. Closed: its own accounts and computers alone, so a stranger's key reads nothing here but what lets it join by invite, and both doors take invites alone (Enroll here, Create at the identity role). A network founded before the policy existed answers Signed. Another policy is a Vote of the motion Queries, which you ask for with Ask.", example = crate::tools::query_policy)]
     QueryPolicy,
     /// The keys of the members that have no direct halo address.
     #[ask(Reply::HaloCleared(Vec<Vec<u8>>))]
@@ -532,7 +532,8 @@ pub struct Waiting {
 }
 
 /// The kinds of `Motion` there were before `Waiting`, in the same bytes: what `Motions` and
-/// `Ballots` tell their readers of. A kind added to `Motion` is not added here.
+/// `Ballots` tell their readers of. A kind added to `Motion` is not added here, and a vote for
+/// `QueryPolicy::Closed`, which came later too, is left out of both answers.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub enum Ballot {
     Promote { key: Vec<u8> },

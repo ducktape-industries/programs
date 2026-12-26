@@ -14,6 +14,7 @@ pub use store::{PageRequest, PageResponse};
 pub const OWNED: [&str; 1] = [<state::Service as store::Kind>::KIND];
 
 pub const CATALOG_BASE: &str = "catalog:";
+pub const HEALTH_BASE: &str = "health:";
 pub const HTTP: &str = "http";
 pub const WEB_OFF: &str = "the public web is off on this network, so service http reaches nothing: the validators' vote turns it on with egress Servers for service http, servers anyone; a node then answers it where halo grants its egress placement http";
 pub const WEB_TAKES_NO_ENDPOINT: &str = "service http takes no endpoint, since its requests name their own url: egress Servers for service http turns the web on (anyone) or off (nobody)";

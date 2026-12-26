@@ -15,16 +15,24 @@ const AFTER_RULES: &str = "It stays as it was set when this network began. Chang
 const AFTER_VALSET: &str = "The part of this network that counts its votes is from before this could be changed. Update Operations in Software first.";
 const AGREED: &str = "The validators agreed. It changes for everyone at once.";
 
-fn about(setting: Setting) -> &'static str {
+const ONLY_PEOPLE_HERE: &str = "People with an account here and this network’s computers read what is here. New people and new computers come in by invite only.";
+const STILL_OPEN: &str = "Someone with an account can still read a private room or a personal page by asking this network’s computers directly. Only what is sealed stays hidden from them.";
+
+fn about(on: On, setting: Setting) -> &'static str {
+    let is_closed = on.network.answers_its_own_alone();
     match setting {
+        Setting::Door if is_closed => {
+            "Each new computer needs an invite from a validator, because only people here read this network. A new computer never votes until the validators make it one of them."
+        }
         Setting::Door => {
             "By invite, each new computer needs one from a validator. Open to anyone, any computer joins without asking. A new computer never votes until the validators make it one of them."
         }
         Setting::MostMembers => {
             "The most computers this network takes in, validators among them. A computer that asks to join beyond that is turned away."
         }
+        Setting::Reading if is_closed => ONLY_PEOPLE_HERE,
         Setting::Reading => {
-            "With a key, a reader signs what it asks with a key of its own, whoever it is. With anyone, no key is needed. Neither hides what is here: what is private on this network is sealed."
+            "Whoever can reach this network reads what is not sealed, and anyone can make an account here."
         }
         Setting::BlockTime => {
             "How often this network saves what happened. A shorter time feels quicker. A longer one asks less of each computer’s disk and connection."
@@ -55,15 +63,19 @@ fn turns(on: On, setting: Setting) -> Vec<(&'static str, &'static str, Motion)> 
                 Motion::Door { open: false },
             );
             match values.door_is_open {
+                _ if on.network.answers_its_own_alone() => Vec::new(),
                 Some(true) => vec![shuts],
                 Some(false) => vec![opens],
                 None => vec![opens, shuts],
             }
         }
         Setting::Reading => {
-            let (policy, label) = match values.reading {
-                QueryPolicy::Signed => (QueryPolicy::Open, "Start a vote to let anyone read"),
-                QueryPolicy::Open => (QueryPolicy::Signed, "Start a vote to read with a key only"),
+            let (policy, label) = match on.network.answers_its_own_alone() {
+                true => (QueryPolicy::Signed, "Start a vote to let anyone read"),
+                false => (
+                    QueryPolicy::Closed,
+                    "Start a vote to let only people here read",
+                ),
             };
             vec![("network-reading-turn", label, Motion::Queries { policy })]
         }
@@ -181,6 +193,29 @@ fn begins(on: On, setting: Setting) -> Option<Div> {
     ))
 }
 
+fn what_changes(on: On, setting: Setting) -> Option<Div> {
+    if setting != Setting::Reading {
+        return None;
+    }
+    let (head, words) = match on.network.answers_its_own_alone() {
+        true => (
+            "Let anyone read",
+            "Whoever can reach this network then reads what is not sealed, and anyone can make an account.",
+        ),
+        false => (
+            "Let only people here read",
+            "People with an account here and this network’s computers read. New people and new computers come in by invite only, and guests from linked networks stop reading here.",
+        ),
+    };
+    Some(group().child(heading(head, on)).child(quiet(words, on)))
+}
+
+fn still_open(on: On, setting: Setting) -> Option<Div> {
+    let says_so = setting == Setting::Reading && on.network.answers_its_own_alone();
+    let head = heading("Still open to people here", on);
+    says_so.then(|| group().child(head).child(quiet(STILL_OPEN, on)))
+}
+
 fn starts(on: On, setting: Setting, cx: &mut Context<Operations>) -> Option<Div> {
     if on.view.reader.account.is_none() {
         return Some(vote::starts(on, Vec::new()));
@@ -206,6 +241,7 @@ fn starts(on: On, setting: Setting, cx: &mut Context<Operations>) -> Option<Div>
         group()
             .children(fields)
             .children(begins(on, setting))
+            .children(what_changes(on, setting))
             .child(vote::starts(on, presses))
     })
 }
@@ -222,7 +258,8 @@ fn coming(on: On, setting: Setting) -> Option<Div> {
 
 pub fn sections(on: On, setting: Setting, cx: &mut Context<Operations>) -> Vec<Div> {
     let top = group()
-        .child(quiet(about(setting), on))
+        .child(quiet(about(on, setting), on))
+        .children(still_open(on, setting))
         .children(coming(on, setting));
     let votes: Vec<Div> = vote::open_for(on, setting)
         .map(|open| vote::open(on, open))

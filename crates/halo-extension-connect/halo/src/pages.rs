@@ -210,7 +210,7 @@ const by=(self)=>{go.hidden=self;itself.hidden=!self};\
 const ask=async()=>{const told=await fetch(go.dataset.standing,{cache:'no-store'});\
 if(!(await told.json()).waiting)location.replace(go.href)};\
 const heard=()=>ask().catch(()=>by(false));\
-const blocks=new WebSocket(location.origin.replace(/^http/,'ws')+go.dataset.changes);\
+const blocks=new WebSocket(location.origin.replace(/^http/,'ws')+go.dataset.heads);\
 blocks.onopen=()=>{by(true);heard()};blocks.onmessage=heard;blocks.onclose=()=>by(false);";
 
 pub(crate) fn waiting(words: &Words, base: &str, asked: &Waiting, confirm: &str) -> Answer {
@@ -227,13 +227,12 @@ pub(crate) fn waiting(words: &Words, base: &str, asked: &Waiting, confirm: &str)
     let body = format!(
         "<h1>{title}</h1><output>{confirm}</output>\
          <p>{same} <span id=\"itself\" hidden>{itself}</span></p>\
-         <p><a id=\"go\" href=\"{next}\" data-standing=\"{base}/authorize/standing?request={id}\" data-changes=\"/v1/changes/{program}?keys\">{approved}</a></p>\
+         <p><a id=\"go\" href=\"{next}\" data-standing=\"{base}/authorize/standing?request={id}\" data-heads=\"/v1/heads\">{approved}</a></p>\
          <script>{GOES_ON}</script>",
         same = words.same,
         itself = words.itself,
         next = escaped(&next),
         base = escaped(base),
-        program = connect::PROGRAM,
         approved = words.approved,
     );
     page(words, 200, title, &body)

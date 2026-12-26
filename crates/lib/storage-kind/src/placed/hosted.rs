@@ -3,6 +3,7 @@
 use std::marker::PhantomData;
 use std::rc::Rc;
 
+use abi::kernel::validators::QueryPolicy;
 use abi::open::{self, Open};
 use abi::role::halo::{
     BLOBS_READ, BlobsRead, HOLD, LAND, LANE, LOCK, LaneAsk, Lock, LockAsk, PLACEMENT, Placement,
@@ -13,7 +14,7 @@ use abi::{BLOCK_BYTES, Blob, BlobId};
 use blob::contract::storage::{Answer, Ask, Kept as Custody, Label, Standing};
 use blob::contract::{Query, Reply};
 use borsh::{BorshDeserialize, BorshSerialize};
-use program::{Ctx, Error, decoded, invalid, unexpected_reply};
+use program::{Ctx, Error, closed, decoded, invalid, unexpected_reply};
 use storage_words::{Op, Setting};
 
 use super::asked::answered;
@@ -90,6 +91,14 @@ impl<K: Kind> Hosted<K> {
         Ok(self.ctx.env().role(abi::role::BLOBS)?.clone())
     }
 
+    async fn validators(&self, read: &closed::Read) -> Result<closed::Reply, Error> {
+        let ask = QueryAsk {
+            program: self.ctx.env().role(abi::role::VALIDATORS)?.clone(),
+            query: abi::encode(read),
+        };
+        called(&self.ctx, QUERY, &ask, "Reply").await
+    }
+
     async fn opened(&self, title: &str, setting: &Setting) -> Result<String, String> {
         let sealed = match setting {
             Setting::Plain(value) => return Ok(value.clone()),
@@ -156,6 +165,20 @@ impl<K: Kind> Seat for Hosted<K> {
         PLACES.row_of(&self.ctx, &self.ctx.env().program, &self.node)
     }
 
+    async fn network_answers(&self, computer: &[u8]) -> Result<bool, Error> {
+        let members = match self.validators(&closed::Read::Members).await? {
+            closed::Reply::Members(members) => members,
+            other => return Err(unexpected_reply("validators", "Members", &other)),
+        };
+        if members.iter().any(|member| member.key == computer) {
+            return Ok(true);
+        }
+        match self.validators(&closed::Read::QueryPolicy).await? {
+            closed::Reply::QueryPolicy(policy) => Ok(policy != QueryPolicy::Closed),
+            other => Err(unexpected_reply("validators", "QueryPolicy", &other)),
+        }
+    }
+
     async fn heard_of(&self, label: &Label) -> Result<Option<Option<Standing>>, Error> {
         let program = self.blobs()?;
         let query = abi::encode(&Query::Storages);
@@ -204,9 +227,13 @@ impl<K: Kind> Seat for Hosted<K> {
 }
 
 /// Answers the ask a node opened `stream` with, then has the network hear how the place does.
-pub(crate) async fn served<K: Kind>(seat: &Hosted<K>, stream: StreamId) -> Result<(), Error> {
+pub(crate) async fn served<K: Kind>(
+    seat: &Hosted<K>,
+    asker: &[u8],
+    stream: StreamId,
+) -> Result<(), Error> {
     let ask = seat.heard(stream).await?;
-    let answer = answered(seat, ask).await?;
+    let answer = answered(seat, asker, ask).await?;
     let bytes = abi::encode(&answer);
     seat.lane(&LaneAsk::Write { stream, bytes }).await?;
     seat.lane(&LaneAsk::Finish { stream }).await?;

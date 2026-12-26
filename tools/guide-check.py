@@ -70,7 +70,8 @@ def outside(folder):
     hooks.mkdir()
     (hooks / "post-checkout").write_text(f'#!/bin/sh\nexec "{sys.executable}" "{pathlib.Path(__file__).resolve()}" --age .\n')
     (hooks / "post-checkout").chmod(0o755)
-    settings = {f"url.file://{held}.insteadOf": f"duck://{NETWORK}/forge/programs", "core.hooksPath": str(hooks)}
+    core_as_pinned = f"duck://{NETWORK}/forge/core"
+    settings = {f"url.file://{held}.insteadOf": f"duck://{NETWORK}/forge/programs", f"url.{core_as_pinned}.insteadOf": core_as_pinned, "core.hooksPath": str(hooks)}
     if node := os.environ.get("DUCKTAPE_NODE"):
         settings[f"duck.{NETWORK}.node"] = node
     count = int(env.get("GIT_CONFIG_COUNT", 0))

@@ -23,6 +23,16 @@ fn reads_as(store: &MockHost, key: &[u8]) -> Result<Option<u64>, ::program::Erro
     }
 }
 
+fn node_reads_as(store: &MockHost, key: &[u8]) -> Option<u64> {
+    use abi::carrier::{Answer, Read, identity};
+    let asked = Read::Identity(identity::Read::ReadsAs(key.to_vec()));
+    let ctx = store.query(env(Origin::Root, None, 100));
+    match Identity::read(&ctx, asked).unwrap() {
+        Answer::Identity(identity::Answer::Account(account)) => account,
+        other => panic!("{other:?}"),
+    }
+}
+
 fn reader_keys(store: &MockHost, account: u64) -> Vec<Vec<u8>> {
     let asked = Query::ReaderKeys {
         account,
@@ -48,6 +58,8 @@ fn a_reader_key_reads_as_its_account_and_signs_as_a_key_on_no_account() {
     assert_eq!(reads_as(&store, READER).unwrap(), Some(alice));
     assert_eq!(reads_as(&store, ALICE).unwrap(), Some(alice));
     assert_eq!(reads_as(&store, BOB).unwrap(), None);
+    assert_eq!(node_reads_as(&store, READER), Some(alice));
+    assert_eq!(node_reads_as(&store, BOB), None);
     assert_eq!(of_key(&store, READER).unwrap(), Reply::Number(None));
     assert_eq!(signed(&store, READER).sender, None);
     assert_eq!(reader_keys(&store, alice), vec![READER.to_vec()]);

@@ -32,6 +32,7 @@ pub const EPOCH: u64 = 64;
 pub const RUNNING: u64 = Version::Running as u64;
 pub const GROWTH: u64 = Version::Growth as u64;
 pub const PREPARED: u64 = Version::Prepared as u64;
+pub const CLOSED: u64 = Version::Closed as u64;
 pub const RELEASE: u64 = 55;
 const RELEASER: &str = "wasabi/updates";
 pub const SEALPOND: u64 = 3;

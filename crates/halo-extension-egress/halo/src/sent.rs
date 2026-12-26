@@ -127,9 +127,13 @@ pub(crate) async fn answered(ctx: &Ctx, row: RequestRow) -> Result<(), Error> {
     let base = endpoint
         .as_ref()
         .and_then(|endpoint| endpoint.base.as_deref());
-    if base == Some(egress_contract::CATALOG_BASE) {
-        let reply = crate::catalog::read(ctx, &row).await.map_err(said);
-        return answer(ctx, row.id, reply).await;
+    let of_the_node = match base {
+        Some(egress_contract::CATALOG_BASE) => Some(crate::catalog::read(ctx, &row).await),
+        Some(egress_contract::HEALTH_BASE) => Some(crate::health::read(ctx, &row).await),
+        _ => None,
+    };
+    if let Some(reply) = of_the_node {
+        return answer(ctx, row.id, reply.map_err(said)).await;
     }
     let (head, body) = match prepared(ctx, &row, endpoint.as_ref()) {
         Ok(prepared) => prepared,

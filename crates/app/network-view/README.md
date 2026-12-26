@@ -89,9 +89,15 @@ and what a vote would make it:
 Updates from, Web access and Logo stand only where the network runs release, egress and profile, and are
 read only while the settings are shown. A valset too old to answer `Door` gives both presses, open and
 shut. A setting whose rules have not begun (`MemberCap` and `BlockTime` with `Version::Growth`, `Limits`
-with `Version::Limits`, `PreparationMemory` with `Version::Prepared`) shows what holds now and that it waits
+with `Version::Limits`, `PreparationMemory` with `Version::Prepared`, `Queries` with `Version::Closed`) shows what holds now and that it waits
 for the new rules, which are asked for in Software. Each program is read by itself, so one that refuses or
 is slow costs its own row alone.
+
+Reading shows two choices of valset's three: *Anyone* is `Signed` or `Open`, since a key keeps nobody
+out, and *Only people here* is `Closed`. Its press moves between those two, from *Only people here* to
+`Signed`, and a vote between `Signed` and `Open`, which `ducktape vote queries` starts, reads as such.
+Where only people here read, New computers stands at *By invite* with no press, as valset refuses to open
+that door.
 
 A setting with a vote open says *In a vote*, and its pane shows that vote above the entry, in the shape
 Software shows one in (vote-view `ui`). The entry stays, under *Propose something else*, else anyone's odd

@@ -77,7 +77,7 @@ validator: two or three of those still stop when one is away, four go on.
 
 Without an invite, a vote opens the door (`Motion::Door`), the new computer runs the same command
 without `--invite`, and a second vote closes it. While it is open any computer that reaches the network
-joins. Ask for each vote with `Ask`. An account for the other person is another matter: identity's
+joins, so no vote opens it on a network that answers its own accounts and computers alone. Ask for each vote with `Ask`. An account for the other person is another matter: identity's
 `## Invites`.
 
 ## How a vote ends
@@ -367,6 +367,15 @@ knows nothing of votes.
 themselves. approvals asks it who may sign a request for a vote.
 
 `Door` answers whether any computer may enroll.
+
+`QueryPolicy` answers whom the network answers, which `Motion::Queries` moves: `Signed`, any key that signs
+its query; `Open`, unsigned queries too; or `Closed`, its own accounts and computers alone. A stranger
+who may let itself in reads everything, so closing takes both doors: the same op shuts this program's, a
+vote to open it is refused while the policy stands, and identity makes no account without an invite.
+Neither opens again by itself. `Closed` is refused before `abi::version::Version::Closed` is in force,
+since a node from before it goes on answering anyone. `Motions` and `Ballots` leave a vote for it out,
+because a reader from before it decodes neither page with it in; `Waiting` carries it. It hides nothing
+from whoever is in: what only some of them may read is sealed.
 
 ## Settings
 

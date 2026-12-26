@@ -5,6 +5,7 @@ mod announced;
 mod asking;
 mod blocks;
 mod changed;
+mod closed;
 mod devices;
 mod finding;
 mod foreign;

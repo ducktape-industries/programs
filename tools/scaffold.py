@@ -75,7 +75,7 @@ def workspace(program, folder):
     shutil.copy(ROOT / "rust-toolchain.toml", folder / "rust-toolchain.toml")
     (folder / ".gitignore").write_text("/target\n")
     if subprocess.run(["cargo", "fetch"], cwd=folder).returncode:
-        sys.exit(f"{folder} is written, and cargo could not fetch the SDK from {source}: that needs git-remote-duck on PATH and a node that answers (docs/ducktape-for-self-improvement.md, §4)")
+        sys.exit(f"{folder} is written, and cargo could not fetch the SDK from {source}: git has to be told where that address is read, or run git-remote-duck with a node that answers this computer (docs/ducktape-for-self-improvement.md, §4)")
     subprocess.run(["cargo", "fmt", "--all"], cwd=folder, check=True)
     print(f"{folder}: the program {program} and its view, on the SDK at {head}")
 

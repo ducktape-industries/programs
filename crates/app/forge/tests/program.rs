@@ -855,7 +855,7 @@ fn history_of(
     while !trees.is_done() {
         trees.expand(source).unwrap();
     }
-    let trees = trees.into_listed();
+    let trees = trees.listed_by_path();
     listed.iter().chain(&trees).map(|item| item.id).collect()
 }
 

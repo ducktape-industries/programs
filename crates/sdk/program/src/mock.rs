@@ -271,12 +271,18 @@ impl MockHost {
         self.borrow_mut().renames.push((from.into(), to.into()));
     }
 
-    fn answer_as_the_programs_role(
+    fn answer_as_an_unseated_role(
         &self,
         env: &Env,
         program: ProgramId,
         request: &[u8],
     ) -> Result<Vec<u8>, abi::Refusal> {
+        let asks_the_policy = env.roles.get(role::VALIDATORS) == Some(&program)
+            && request == abi::encode(&crate::closed::Read::QueryPolicy);
+        if asks_the_policy {
+            let policy = abi::kernel::validators::QueryPolicy::Signed;
+            return Ok(abi::encode(&crate::closed::Reply::QueryPolicy(policy)));
+        }
         let asks_the_programs_role = env.roles.get(role::PROGRAMS) == Some(&program);
         match abi::decode::<crate::roster::Read>(request) {
             Ok(crate::roster::Read::Program(asked)) if asks_the_programs_role => {
@@ -546,7 +552,7 @@ impl MockHost {
             );
             return HostReply::Query(match answer {
                 Some(answer) => answer,
-                None => self.answer_as_the_programs_role(env, program, &request),
+                None => self.answer_as_an_unseated_role(env, program, &request),
             });
         }
         if let Some(put) = op.as_put() {

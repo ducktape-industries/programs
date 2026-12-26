@@ -1,7 +1,7 @@
 //! Both screens drawn from their own code, for the design canvas and a person's eye: the lists and
 //! each kind of pane on a desktop and on a phone, light and dark.
 use programs::{Change, Entry, Step};
-use valset::{Asked, Motion, Part, Setting, WebUpdate};
+use valset::{Asked, Motion, Part, QueryPolicy, Setting, WebUpdate};
 use view::testing::{Screen, TestAppContext, export_screens};
 
 use super::host::*;
@@ -64,6 +64,14 @@ fn voting(touch: bool) -> Net {
     }
 }
 
+fn read_by(policy: QueryPolicy, touch: bool) -> Net {
+    Net {
+        protocol: CLOSED,
+        reading: policy,
+        ..network(touch)
+    }
+}
+
 fn pressed(net: Net, id: &str) -> TestAppContext {
     let mut cx = settings(net);
     press(&mut cx, id);
@@ -89,6 +97,8 @@ fn shown(state: &str) -> TestAppContext {
         "start" => pressed(network(touch), "block-time"),
         "in-a-vote" => pressed(voting(touch), "block-time"),
         "follows" => pressed(network(touch), "updates-from"),
+        "reading" => pressed(read_by(QueryPolicy::Signed, touch), "reading"),
+        "only-people-here" => pressed(read_by(QueryPolicy::Closed, touch), "reading"),
         "web" => pressed(network(touch), "web-access"),
         other => panic!("no screen {other}"),
     }
@@ -105,7 +115,7 @@ const fn screen(name: &'static str, touch: bool, height: u32) -> Screen {
     }
 }
 
-const SCREENS: [Screen; 18] = [
+const SCREENS: [Screen; 22] = [
     screen("vote", false, 780),
     screen("own", false, 780),
     screen("left-out", false, 780),
@@ -113,6 +123,8 @@ const SCREENS: [Screen; 18] = [
     screen("start", false, 780),
     screen("in-a-vote", false, 780),
     screen("follows", false, 780),
+    screen("reading", false, 780),
+    screen("only-people-here", false, 780),
     screen("web", false, 780),
     screen("phone-votes", true, 844),
     screen("phone-vote", true, 844),
@@ -123,6 +135,8 @@ const SCREENS: [Screen; 18] = [
     screen("phone-start", true, 844),
     screen("phone-in-a-vote", true, 844),
     screen("phone-follows", true, 844),
+    screen("phone-reading", true, 844),
+    screen("phone-only-people-here", true, 844),
     screen("phone-web", true, 844),
 ];
 

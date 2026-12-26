@@ -18,6 +18,8 @@ use crate::placed::{
 
 const MINE: Label = [7; 32];
 const SEEN: u64 = 12;
+const MEMBER: &[u8] = b"member";
+const STRANGER: &[u8] = b"stranger";
 
 fn now<T>(future: impl Future<Output = T>) -> T {
     match pin!(future).poll(&mut Context::from_waker(Waker::noop())) {
@@ -73,6 +75,7 @@ struct Net {
     members: RefCell<BTreeMap<BlobId, Blob>>,
     asked: RefCell<Vec<BlobId>>,
     landed: RefCell<Vec<Op>>,
+    answers_its_own_alone: Cell<bool>,
 }
 
 impl Net {
@@ -93,6 +96,7 @@ impl Net {
             members: RefCell::default(),
             asked: RefCell::default(),
             landed: RefCell::default(),
+            answers_its_own_alone: Cell::default(),
         };
         let label = format!("duckpond-1/{LABEL}");
         net.room.objects.borrow_mut().insert(label, MINE.to_vec());
@@ -122,7 +126,7 @@ impl Net {
     }
 
     fn ask(&self, ask: Ask) -> Answer {
-        now(answered(&self, ask)).unwrap()
+        now(answered(&self, MEMBER, ask)).unwrap()
     }
 
     fn have(&self, blobs: &[Kept]) -> Answer {
@@ -177,6 +181,10 @@ impl<'a> Seat for &'a Net {
 
     async fn place(&self) -> Result<Option<chain::Kept>, Error> {
         Ok(self.place.borrow().clone())
+    }
+
+    async fn network_answers(&self, computer: &[u8]) -> Result<bool, Error> {
+        Ok(computer == MEMBER || !self.answers_its_own_alone.get())
     }
 
     async fn heard_of(&self, _: &Label) -> Result<Option<Option<Standing>>, Error> {
@@ -264,6 +272,21 @@ fn a_body_asked_for_is_taken_once_and_given_whole() {
     assert_eq!(net.asked.borrow().len(), asked.len(), "each one once");
     let given = Answer::Body(b"chunk 4\0duck".to_vec());
     assert_eq!(net.ask(Ask::Get(duck)), given);
+}
+
+#[test]
+fn a_closed_network_has_a_body_given_to_its_computers_alone_and_kept_for_whoever_asks() {
+    let net = Net::listed();
+    let duck = net.stow(b"duck");
+    net.have(&[duck]);
+    let given = Answer::Body(b"chunk 4\0duck".to_vec());
+    let asks = |ask| now(answered(&&net, STRANGER, ask));
+    assert_eq!(asks(Ask::Get(duck)), Ok(given.clone()), "it answers anyone");
+    net.answers_its_own_alone.set(true);
+    assert_eq!(asks(Ask::Get(duck)).unwrap_err().code, code::UNAUTHORIZED);
+    assert_eq!(net.ask(Ask::Get(duck)), given);
+    let (seen, blobs) = (SEEN, vec![duck]);
+    assert_eq!(asks(Ask::Have { seen, blobs }), Ok(each(&[None])));
 }
 
 #[test]

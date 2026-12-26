@@ -61,6 +61,15 @@ impl Network {
         self.votes_here() && self.validators.iter().all(is_theirs)
     }
 
+    pub fn answers_its_own_alone(&self) -> bool {
+        self.values.reading == QueryPolicy::Closed
+    }
+
+    pub fn runs(&self) -> u64 {
+        let runs = self.protocol.in_force(self.clock.height);
+        runs.unwrap_or_default()
+    }
+
     pub fn opens_on(&self) -> u64 {
         let opening = self.next_epoch().unwrap_or(self.clock.height);
         self.protocol

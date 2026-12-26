@@ -44,6 +44,10 @@ pub trait Program {
 
     const FLUSHES: &'static [&'static str] = &[];
 
+    fn anyone() -> crate::schema::Anyone {
+        crate::schema::Anyone::default()
+    }
+
     const CROSSPOND: Option<crate::crosspond::Entry> = None;
 
     const DELIVERS: bool = false;

@@ -49,6 +49,18 @@ pub(crate) fn in_force(ctx: &QueryCtx, height: u64) -> Result<Option<Activation>
     Ok(version)
 }
 
+pub(crate) fn begun(ctx: &QueryCtx, needed: Version) -> Result<(), Error> {
+    let now = in_force(ctx, ctx.env().height)?;
+    let running = now.map_or(0, |activation| activation.version);
+    let needed = needed as u64;
+    if running < needed {
+        return Err(wrong_state(format!(
+            "this takes protocol {needed}, and the network runs protocol {running}"
+        )));
+    }
+    Ok(())
+}
+
 pub(crate) fn next_epoch(ctx: &QueryCtx, needed: Version) -> Result<u64, Error> {
     let Schedule::Recorded { epoch_length, .. } = Schedule::read(ctx)? else {
         return Err(wrong_state("the ledger has no initial protocol"));

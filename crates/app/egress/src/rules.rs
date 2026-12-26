@@ -306,8 +306,9 @@ pub(crate) fn open_web(ctx: &ExecCtx) {
 }
 
 fn check_base(service: &str, base: &str) -> Result<(), Error> {
-    let catalog = base == crate::CATALOG_BASE && !RESERVED.contains(&service);
-    if catalog {
+    let read_of_the_node = [crate::CATALOG_BASE, crate::HEALTH_BASE].contains(&base);
+    let taken = read_of_the_node && !RESERVED.contains(&service);
+    if taken {
         return Ok(());
     }
     let head = abi::role::halo::http::Head {

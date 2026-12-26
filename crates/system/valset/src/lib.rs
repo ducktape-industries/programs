@@ -251,5 +251,6 @@ fn queries_word(policy: QueryPolicy) -> &'static str {
     match policy {
         QueryPolicy::Signed => "answer signed queries only",
         QueryPolicy::Open => "answer unsigned queries too",
+        QueryPolicy::Closed => "answer its own accounts and computers alone",
     }
 }

@@ -375,7 +375,7 @@ encoding writes its schema by hand to match. The crate's name in TitleCase is th
 type (`poll::Poll`), which founding's build script finds it by.
 
 **What the code carries beside itself is one list of parts**, `parts::PARTS`: the
-schema, the tools, the flushes, the protocols and their records, what the program calls and its
+schema, the tools, the flushes, what it answers anyone, the protocols and their records, what the program calls and its
 guide. `parts::of::<Poll>(guide)` writes each from the program's type, `make wasm-schemas` as
 `poll.<part>` for every program here and the `interface` example for one built elsewhere, and the
 packer (`crates/sdk/pack`) reads every one back and embeds it as its section. So a part added to
@@ -504,6 +504,13 @@ none. An op that does the work of one named there is named beside it, or what
 it wrote waits for its block. A node's flushed layer holds only those frames' writes over the
 confirmed state; a watch socket on it (`/v1/watch/<program>?flushed`, core
 README) hears such a frame at once and of its block only what differs.
+
+`fn anyone() -> Anyone` in `impl Program` names the queries, and by their whole keys the rows
+`/v1/prove` proves, that a node also answers anyone on a network that answers its own accounts and
+computers alone (valset's `QueryPolicy::Closed`): the part `<program>.anyone`, the `ducktape.anyone`
+section, left out when there are none. Name what a stranger needs before it has an account there and
+nothing that says who or what is here. Whoever may ask a program something may also read its code, since
+the interface in it says how to ask.
 
 `const CROSSPOND: Option<program::crosspond::Entry>` in `impl Program` is the
 one door a program opens to other networks: the protocols it implements, by

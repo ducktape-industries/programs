@@ -1,5 +1,6 @@
 //! The program: every op and every query, each handed to its rule.
 
+use ::program::schema::Anyone;
 use ::program::tools::Tools;
 use ::program::{Awaiting, Ctx, Error, ExecCtx, MessageId, Need, Outcome, Program, QueryCtx};
 use abi::{carrier, kernel};
@@ -29,6 +30,13 @@ impl Program for Valset {
     const TABLES: &'static [::program::schema::Table] = crate::kept::TABLES;
     const WALKS: &'static [&'static str] =
         &moves::names::<{ crate::upgrade::MOVES.len() }>(crate::upgrade::MOVES);
+
+    fn anyone() -> Anyone {
+        Anyone {
+            queries: &["Validators", "Members", "QueryPolicy", "Door"],
+            rows: Vec::new(),
+        }
+    }
 
     fn calls() -> Option<::program::schema::Calls> {
         ::program::calls!()

@@ -236,6 +236,7 @@ pub(crate) fn proposed(ctx: &QueryCtx, motion: &Motion) -> Result<Proposed, Erro
         Motion::Queries { policy } => called(match policy {
             QueryPolicy::Signed => "that only readers with a key are answered",
             QueryPolicy::Open => "letting anyone read this network",
+            QueryPolicy::Closed => "letting only the people here read this network",
         }),
         Motion::ImportProtocol(_) => called("recording this network's first rules"),
         Motion::Upgrade(change) | Motion::UpgradeVouched(change) => {

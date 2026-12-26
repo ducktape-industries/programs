@@ -3728,8 +3728,21 @@
               1,
               "Open",
               "QueryPolicy__Open"
+            ],
+            [
+              2,
+              "Closed",
+              "QueryPolicy__Closed"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "QueryPolicy__Closed",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],

@@ -117,6 +117,7 @@ pub(crate) trait Seat {
     async fn random(&self) -> Result<Label, Error>;
     async fn reach(&self, kept: &Kept) -> Result<Self::Bodies, String>;
     async fn place(&self) -> Result<Option<Kept>, Error>;
+    async fn network_answers(&self, computer: &[u8]) -> Result<bool, Error>;
     /// How the network last heard of the storage of this label, where it lists it on this node.
     async fn heard_of(&self, label: &Label) -> Result<Option<Option<Standing>>, Error>;
     /// What the network keeps of each custody's blob at the block `seen` or a later one.
@@ -167,9 +168,9 @@ async fn handled<K: Kind>(ctx: Ctx, event: Event) -> Result<(), Error> {
             halo_queue::placed_follow(seat.ctx(), &ask).await
         }
         Event::Lane {
-            arrived: Arrived::Opened { stream, .. },
+            arrived: Arrived::Opened { stream, from, .. },
             ..
-        } => hosted::served(&Hosted::<K>::new(ctx).await?, stream).await,
+        } => hosted::served(&Hosted::<K>::new(ctx).await?, &from, stream).await,
         _ => Ok(()),
     }
 }

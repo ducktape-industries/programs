@@ -29,8 +29,11 @@ fn a_catalog_endpoint_elects_the_assigned_placement_without_http() {
             base: Some(base.into()),
         }),
     };
-    let other = submit(&chain, OWNER, &endpoint("catalog:/put")).unwrap_err();
-    assert_eq!(other.code, code::INVALID_INPUT);
+    for other in ["catalog:/put", "health:/query"] {
+        let refused = submit(&chain, OWNER, &endpoint(other)).unwrap_err();
+        assert_eq!(refused.code, code::INVALID_INPUT);
+    }
+    submit(&chain, OWNER, &endpoint(crate::HEALTH_BASE)).unwrap();
     submit(&chain, OWNER, &endpoint(CATALOG_BASE)).unwrap();
     register_node(&chain, ADA);
     place(&chain, ADA, vec![Capability::Submit]);

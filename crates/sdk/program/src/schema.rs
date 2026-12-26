@@ -115,33 +115,61 @@ where
     Some(others.into_iter().map(named).collect())
 }
 
+/// What a program lets anyone ask, also on a network that answers its own accounts and computers
+/// alone: its queries by name, and the rows a node proves by their whole key.
+#[derive(Clone, Debug, Default)]
+pub struct Anyone {
+    pub queries: &'static [&'static str],
+    pub rows: Vec<Vec<u8>>,
+}
+
 pub fn flushes<P: Program>() -> Vec<u8>
 where
     P::Op: BorshSchema,
 {
+    tags_named::<P, P::Op>("Op", P::FLUSHES)
+}
+
+pub fn anyone<P: Program>() -> Vec<u8>
+where
+    P::Query: BorshSchema,
+{
+    let Anyone { queries, rows } = P::anyone();
+    let declared = abi::section::anyone::Anyone {
+        queries: tags_named::<P, P::Query>("Query", queries)
+            .into_iter()
+            .collect(),
+        rows: rows.into_iter().collect(),
+    };
+    match declared == abi::section::anyone::Anyone::default() {
+        true => Vec::new(),
+        false => abi::encode(&declared),
+    }
+}
+
+fn tags_named<P: Program, T: BorshSchema>(kind: &str, named: &[&str]) -> Vec<u8> {
     let program = P::NAME;
     let mut definitions = BTreeMap::new();
-    P::Op::add_definitions_recursively(&mut definitions);
-    let tags: Vec<(i64, String)> = match definitions.get(&P::Op::declaration()) {
+    T::add_definitions_recursively(&mut definitions);
+    let variants: Vec<(i64, String)> = match definitions.get(&T::declaration()) {
         Some(Definition::Enum { variants, .. }) => variants
             .iter()
             .map(|(tag, name, _)| (*tag, name.clone()))
             .collect(),
         _ => Vec::new(),
     };
-    P::FLUSHES
+    named
         .iter()
-        .map(|op| {
-            let tag = tags
+        .map(|named| {
+            let tag = variants
                 .iter()
-                .find(|(_, name)| name == op)
+                .find(|(_, name)| name == named)
                 .map(|(tag, _)| *tag);
             let Some(tag) = tag else {
-                panic!("{program} flushes its op {op}, and its Op has no variant {op}");
+                panic!("{program} names {named}, and its {kind} has no variant {named}");
             };
-            u8::try_from(tag).unwrap_or_else(|_| {
-                panic!("{program} flushes its op {op}, whose tag {tag} is no byte")
-            })
+            u8::try_from(tag)
+                .unwrap_or_else(|_| panic!("{program}'s {kind} {named} has a tag {tag}, no byte"))
         })
         .collect()
 }
@@ -336,6 +364,64 @@ mod tests {
         );
         assert!(flushes::<Timer>().is_empty());
         assert!(std::panic::catch_unwind(flushes::<Misflushed>).is_err());
+    }
+
+    #[derive(Debug, borsh::BorshSerialize, borsh::BorshDeserialize, borsh::BorshSchema)]
+    enum Asks {
+        Entries,
+        Entry { id: u64 },
+    }
+
+    struct AnswersAnyone;
+
+    impl Program for AnswersAnyone {
+        const NAME: &'static str = "answers-anyone";
+        type Op = Op;
+        type Query = Asks;
+        type Reply = ();
+
+        fn anyone() -> Anyone {
+            Anyone {
+                queries: &["Entry"],
+                rows: vec![b"halos".to_vec()],
+            }
+        }
+
+        fn query(_: &QueryCtx, _: Asks) -> Result<(), Error> {
+            Ok(())
+        }
+    }
+
+    struct Misanswers;
+
+    impl Program for Misanswers {
+        const NAME: &'static str = "misanswers";
+        type Op = Op;
+        type Query = Asks;
+        type Reply = ();
+
+        fn anyone() -> Anyone {
+            Anyone {
+                queries: &["Entyr"],
+                rows: Vec::new(),
+            }
+        }
+
+        fn query(_: &QueryCtx, _: Asks) -> Result<(), Error> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn what_a_program_answers_anyone_is_its_queries_tags_and_its_rows_and_a_query_of_no_name_fails()
+    {
+        let declared = abi::section::anyone::Anyone {
+            queries: [1].into(),
+            rows: [b"halos".to_vec()].into(),
+        };
+        assert_eq!(anyone::<AnswersAnyone>(), abi::encode(&declared));
+        assert!(anyone::<Timer>().is_empty());
+        assert!(std::panic::catch_unwind(anyone::<Misanswers>).is_err());
     }
 
     mod near {

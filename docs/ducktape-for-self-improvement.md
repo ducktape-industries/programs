@@ -156,7 +156,7 @@ Each one is an assumption from somewhere else, why it's wrong here, and what it 
 
 **A program has no clock, no randomness and no network.** `ctx.env().time` is the block's time, the same on every node. Anything outside the chain goes through the program bound to the egress role, and its answer comes in a later block ([the programs guide](../crates/system/programs/README.md) §6).
 
-**Nothing on a network is hidden from it.** Every node holds every row and every blob. A key, a password or a private note put in a message, a file or a prompt can be read on every node. What a query answers is up to its program: files, forge and harness's frames answer any signed key, and a program that answers only some readers says so in its README. A members-only posting rule or a DM's name is not a confidentiality guarantee. A secret is sealed off the network by whoever holds it, or it isn't a secret.
+**Nothing on a network is hidden from it.** Every node holds every row and every blob. A key, a password or a private note put in a message, a file or a prompt can be read on every node. Who may ask at all is the network's to say (valset's `QueryPolicy`: any key, or its own accounts and computers alone), and what a query answers is up to its program: files, forge and harness's frames answer whoever may ask, and a program that answers only some readers says so in its README. A members-only posting rule or a DM's name is not a confidentiality guarantee. A secret is sealed off the network by whoever holds it, or it isn't a secret.
 
 **A refusal undoes the whole frame.** Every write of every program the frame reached is undone, unless a caller asked for the reply (`Reply::Wanted`) and absorbed it. Check first, then write ([the programs guide](../crates/system/programs/README.md) §4).
 
@@ -200,11 +200,11 @@ What they answer for the example program, deployed under the id `yourteam/tally`
 
 A program is a crate in a repository of your own, on the SDK at one commit of this repository. `tools/scaffold.py` writes that repository: the program, its contract, its two wasm crates and its view, each a copy of [`examples/`](../examples) under the name you give.
 
-The machine needs `git`, `python3` (3.11 or newer), [rustup](https://rustup.rs), and `git-remote-duck` on `PATH`, which is the `ducktape` binary under another name (core's `docs/start-a-network.md`, "Download the release"). §8 also needs Binaryen's `wasm-opt` 132 and `wasm-tools`. rustup installs the compiler `rust-toolchain.toml` pins, with its wasm32 target, the first time cargo runs.
+The machine needs `git`, `python3` (3.11 or newer) and [rustup](https://rustup.rs). §8 also needs Binaryen's `wasm-opt` 132 and `wasm-tools`. rustup installs the compiler `rust-toolchain.toml` pins, with its wasm32 target, the first time cargo runs.
 
 ```sh run
-git config --global duck.duckpond-725bcad1.node https://duckpond.ducktape.industries
-git clone --depth 1 duck://duckpond-725bcad1/forge/programs
+git config --global url."https://dl.ducktape.industries/source/".insteadOf duck://duckpond-725bcad1/forge/
+git clone duck://duckpond-725bcad1/forge/programs
 programs/tools/scaffold.py workspace yourteam/tally mine
 cd mine
 git init --quiet
@@ -212,7 +212,7 @@ git add --all
 git commit --quiet --message "tally and its view, as scaffolded"
 ```
 
-The SDK's repositories are kept on a network, `duckpond-725bcad1`, and the first line tells git which node answers for it. Reading them takes no key and no account, whatever network yours is. The clone takes this repository's newest commit alone, for its tools and its files. The wait is cargo's first fetch, which takes the whole history of this repository and of core, some 730 MB and 870 MB on disk, once for every workspace on the machine.
+The SDK's repositories are named by the network they are kept on, `duckpond-725bcad1`. Each stable release publishes a copy of them that any git reads with no key and no account, and the first line has git, and so cargo, take them from there. A copy ends at its release's commits, so a newer commit is in none yet. The clone takes this repository's whole history, some 120 MB; cargo's first fetch takes it once more, and core's, some 160 MB, once for every workspace on the machine.
 
 `yourteam/tally` is the program's **id**: `<owner>/<name>`, the name it runs under on every network, and `tally` is its crate's name. Put your own words in both places. The owner needs no claim: under an owner nobody holds, an id belongs to the first account that schedules it (§9). An id with no owner is refused.
 
@@ -230,8 +230,8 @@ What it wrote in `mine`, in reading order:
 
 The workspace's own files are what make its bytes the SDK's bytes. If you bring your own workspace, copy them from a scaffolded one:
 
-- `Cargo.toml` takes every SDK crate from `duck://duckpond-725bcad1/forge/programs` at one `rev`, the commit of the checkout the scaffold ran from. To build against an older SDK, check that commit out in `programs` first: `git -C programs fetch --depth 1 origin <commit>`, then `git -C programs checkout FETCH_HEAD`. Its `[profile.release]` is this repository's, since cargo reads it only from the workspace it builds, with a line that builds the view for speed: a view draws again at every event. Give each view you add such a line.
-- `.cargo/config.toml` has cargo fetch `duck://` dependencies with the git command, which runs git-remote-duck. Cargo's own fetcher doesn't.
+- `Cargo.toml` takes every SDK crate from `duck://duckpond-725bcad1/forge/programs` at one `rev`, the commit of the checkout the scaffold ran from. To build against an older SDK, check that commit out in `programs` first. Its `[profile.release]` is this repository's, since cargo reads it only from the workspace it builds, with a line that builds the view for speed: a view draws again at every event. Give each view you add such a line.
+- `.cargo/config.toml` has cargo fetch `duck://` dependencies with the git command, which heeds the first line above. Cargo's own fetcher can't read a `duck://` address.
 - `rust-toolchain.toml` pins the compiler, since the wasm differs between compilers.
 
 What each part of the program is:
@@ -536,7 +536,7 @@ python3 -c 'import sys; b = sys.stdin.buffer.read(); sys.stdout.buffer.write(b[b
 ducktape --node <your node> blob put forge.wasm --kind program --wait
 ```
 
-1. Ask their programs role which code runs (`Program`) and which commit it came from (`Sources`). A query is signed, so it needs a wallet key, but no account on their network (core's `docs/found-a-network.md`, "Read a network from outside").
+1. Ask their programs role which code runs (`Program`) and which commit it came from (`Sources`). A query is signed, so it needs a wallet key, and an account on their network only where that network answers its own alone (core's `docs/found-a-network.md`, "Read a network from outside").
 2. `blob get` writes the blob as framed. The framed bytes' sha256 is the code id: if it differs, the bytes are not what they say they are, and you stop there. That check is the only trust you need, in them or in the path between you.
 3. Drop the frame header (everything up to and including the first NUL). What's left is the code.
 4. Put it on your own network. The id `blob put` prints must be the same id.

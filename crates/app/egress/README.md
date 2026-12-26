@@ -96,6 +96,15 @@ Submit to egress itself. Its tool file calls that service. This neither enables
 outbound HTTP nor lets a caller put or schedule an offer. Another node may have
 a different release shelf. Existing networks keep their own services and tools.
 
+## Reading what a node says of the chain
+
+A registered service can name `health:` as its base. A whole `GET /`, or
+`GET /?since=<block>`, then reads what the elected halo's own node answers at
+`/v1/health`: its status and its JSON body, as they came. The halo asks as itself
+(the `health` host call), so the answer comes also on a network that answers its
+own accounts and computers alone, where the node's address refuses an outside
+reader. No other path of the node is reached this way.
+
 ## Request failures
 
 A request's lifecycle is halo-queue's (`crates/lib/halo-queue`): egress elects its node; the queue

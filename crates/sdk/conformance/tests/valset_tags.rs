@@ -12,6 +12,10 @@ fn the_validators_role_asks_and_answers_at_valsets_own_tags() {
         [6, 0]
     );
     assert_eq!(abi::encode(&Reply::QueryPolicy(QueryPolicy::Open)), [6, 1]);
+    assert_eq!(
+        abi::encode(&Reply::QueryPolicy(QueryPolicy::Closed)),
+        [6, 2]
+    );
     assert_eq!(abi::decode::<Query>(&[6]).unwrap(), Query::QueryPolicy);
     assert_eq!(
         abi::decode::<Reply>(&[6, 1]).unwrap(),

@@ -27,6 +27,7 @@ const fn part(name: &'static str, section: &'static str) -> Part {
 pub const SCHEMA: Part = part("schema", schema::SECTION);
 pub const TOOLS: Part = part("tools", program::tools::SECTION);
 pub const FLUSHES: Part = part("flushes", "ducktape.flushes");
+pub const ANYONE: Part = part("anyone", abi::section::anyone::SECTION);
 pub const PROTOCOLS: Part = part("protocols", crosspond::SECTION);
 pub const RECORDS: Part = part("records", crosspond::RECORDS_SECTION);
 pub const DELIVERED: Part = part("delivered", crosspond::DELIVERED_SECTION);
@@ -36,8 +37,9 @@ pub const GUIDE: Part = part("guide", program::tools::GUIDE_SECTION);
 pub const REQUIRES: Part = part("requires", requires::SECTION);
 pub const TOOL_FILES: Part = part("tool-files", program::tools::FILES_SECTION);
 
-pub const PARTS: [Part; 10] = [
-    SCHEMA, TOOLS, FLUSHES, PROTOCOLS, RECORDS, DELIVERED, CALLS, GUIDE, REQUIRES, TOOL_FILES,
+pub const PARTS: [Part; 11] = [
+    SCHEMA, TOOLS, FLUSHES, ANYONE, PROTOCOLS, RECORDS, DELIVERED, CALLS, GUIDE, REQUIRES,
+    TOOL_FILES,
 ];
 
 pub type Written = Vec<(Part, Vec<u8>)>;
@@ -55,6 +57,7 @@ where
             SCHEMA => schema.clone(),
             TOOLS => tools.clone(),
             FLUSHES => schema::flushes::<P>(),
+            ANYONE => schema::anyone::<P>(),
             PROTOCOLS => some(crosspond::spoken::<P>()),
             RECORDS => some(crosspond::records::<P>()),
             DELIVERED => {
@@ -167,6 +170,9 @@ pub fn check(part: Part, bytes: &[u8]) -> Result<(), String> {
                 .ok_or_else(|| "a schema names an op, a query and a reply".to_owned())
         }
         TOOLS => tools::read(bytes).map(drop),
+        ANYONE => abi::decode::<abi::section::anyone::Anyone>(bytes)
+            .map(drop)
+            .map_err(|_| unread("queries and rows")),
         PROTOCOLS => abi::decode::<Spoken>(bytes)
             .map(drop)
             .map_err(|_| unread("roles and versions")),

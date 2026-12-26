@@ -731,7 +731,7 @@ pub struct AskingAnswer {
 #[repr(u8)]
 pub enum Op {
     /// A user's account, holding the signing key.
-    #[tool_op(ends = at_once, description = "Create a user's account for the signing key, which must hold no account yet; it becomes the account's first key. Returns the new account's number.", returns = AccountNumber, example = examples::create)]
+    #[tool_op(ends = at_once, description = "Create a user's account for the signing key, which must hold no account yet; it becomes the account's first key. Refused on a network that answers its own accounts and computers alone (the validators role's QueryPolicy says Closed), where an account takes an invite: CreateInvited. Returns the new account's number.", returns = AccountNumber, example = examples::create)]
     Create { name: String, scheme: Scheme } = 1,
     #[tool_op(ends = at_once, description = "Create a program account of the Agent category that you manage, with no key and no script yet: it answers nobody until SetScript names the program that runs it and the settings file that program reads. The guide of the program that runs agents has every step, up to the check that it runs (harness: network_schema with guide). Any account that acts may. Returns its number.", returns = AccountNumber, example = examples::create_agent)]
     CreateAgent { name: String },

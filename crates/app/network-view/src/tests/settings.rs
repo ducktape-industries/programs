@@ -40,7 +40,7 @@ fn every_setting_stands_in_the_list_with_its_value() {
             "Computer limit",
             "16",
             "Reading",
-            "With a key",
+            "Anyone",
             "Block time",
             "1 second",
             "Work limits",
@@ -194,17 +194,20 @@ fn who_joins_and_who_reads_are_each_turned_by_a_press() {
         (
             "reading",
             "network-reading-turn",
-            reading(QueryPolicy::Open),
-            "Anyone",
+            reading(QueryPolicy::Closed),
+            "Only people here",
         ),
         (
             "reading",
             "network-reading-turn",
             reading(QueryPolicy::Signed),
-            "With a key",
+            "Anyone",
         ),
     ];
-    let (mut cx, held) = settings_on_chain(Net::alone());
+    let (mut cx, held) = settings_on_chain(Net {
+        protocol: CLOSED,
+        ..Net::alone()
+    });
     let mut asked = Vec::new();
     for (row, id, motion, reads_now) in turns {
         press(&mut cx, row);
@@ -214,6 +217,46 @@ fn who_joins_and_who_reads_are_each_turned_by_a_press() {
         assert_eq!(sent(&cx), asked);
         reads(&cx, &[reads_now]);
     }
+}
+
+#[test]
+fn a_network_only_its_people_read_says_what_stays_open_and_takes_computers_by_invite_alone() {
+    let mut cx = settings(Net {
+        protocol: CLOSED,
+        reading: QueryPolicy::Closed,
+        ..Net::alone()
+    });
+    press(&mut cx, "reading");
+    let read = "People with an account here and this network’s computers read what is here. New people and new computers come in by invite only.";
+    reads(
+        &cx,
+        &["Only people here", read, "Still open to people here"],
+    );
+    press(&mut cx, "new-computers");
+    reads(&cx, &["By invite"]);
+    has_none(&cx, &["network-door-open", "network-door-shut"]);
+}
+
+#[test]
+fn only_people_here_waits_for_the_rules_every_computer_enforces_it_by() {
+    let mut cx = settings(Net {
+        protocol: CLOSED - 1,
+        ..Net::alone()
+    });
+    press(&mut cx, "reading");
+    has_none(&cx, &["network-reading-turn"]);
+    let waits = "It stays as it was set when this network began. Changing it needs the newer rules that Core in Software begins.";
+    reads(&cx, &["Anyone", waits]);
+}
+
+#[test]
+fn a_vote_between_the_two_ways_anyone_reads_says_what_it_changes() {
+    let open = Motion::Queries {
+        policy: QueryPolicy::Open,
+    };
+    let mut cx = settings(waiting(&open, &[1]));
+    press(&mut cx, "reading");
+    reads(&cx, &["Reading: Anyone, without a key too"]);
 }
 
 #[test]
@@ -340,7 +383,7 @@ fn a_valset_too_old_to_say_leaves_what_it_can_say() {
         preparing: None,
         ..Net::default()
     });
-    reads(&cx, &["With a key", "Not known"]);
+    reads(&cx, &["Anyone", "Not known"]);
     press(&mut cx, "block-time");
     let first = "The part of this network that counts its votes is from before this could be changed. Update Operations in Software first.";
     reads(&cx, &[first]);
