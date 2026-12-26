@@ -159,6 +159,7 @@ impl Conversation {
         self.named.given = given.rooms;
         self.opened.given = given.seal;
         self.inline = given.inline;
+        self.in_a_card = given.in_a_card;
         self.intro = given.intro.clone();
         self.posts = given.posts;
         self.opens_latest = given.latest;

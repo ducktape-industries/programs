@@ -478,10 +478,13 @@ fn detail(
         ladder,
         theme,
     ));
-    if !row.devices.is_empty() {
+    let signs = !row.devices.is_empty();
+    if signs {
         detail = detail.child(activity(&read.activity, member, theme, ladder));
     }
-    if row.group() == Group::Agents {
+    let stands_still = !signs || crate::member::is_read(&read.activity);
+    let is_said = stands_still && row.group() == Group::Agents;
+    if is_said {
         detail = detail.child(
             div()
                 .id("members-managed-in-settings")

@@ -77,6 +77,10 @@ fn managed(by: u64, cx: &mut Context<Member>) -> Paged<Face, Member> {
     Paged::new(ask, managed_slot, cx)
 }
 
+pub(crate) fn is_read(recent: &Loadable<Recent>) -> bool {
+    !matches!(recent, Loadable::Idle | Loadable::Loading(_))
+}
+
 pub(crate) fn managed_slot(member: &mut Member) -> Option<&mut Paged<Face, Member>> {
     Some(&mut member.managed)
 }

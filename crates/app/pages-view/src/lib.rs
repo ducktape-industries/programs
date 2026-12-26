@@ -194,6 +194,9 @@ pub struct Pages {
     pub(crate) side_w: f32,
     #[serde(default)]
     pub(crate) comments_h: Option<f32>,
+    /// Whether a link's card frames it, cut off at the card's edge.
+    #[serde(skip)]
+    pub(crate) in_a_card: bool,
     #[serde(skip)]
     pub(crate) note: Option<String>,
     #[serde(skip)]
@@ -259,6 +262,7 @@ impl Default for Pages {
             side: Side::None,
             side_w: 0.,
             comments_h: None,
+            in_a_card: false,
             note: None,
             aloud: Default::default(),
             labels: view::labels::Labels::default(),
@@ -301,6 +305,14 @@ impl View for Pages {
         self.fences = fence_view::Fences::new(cx);
         self.follow_accounts(cx);
         self.watch(cx);
+        cx.follow_framing(|view, framing, cx| match framing {
+            Ok(framing) => {
+                view.in_a_card = view::Given::of(&framing.given).inline;
+                cx.notify();
+            }
+            Err(refused) => cx.log_refused("what the embed hands", &refused),
+        })
+        .detach();
         let hosted = cx.host().hosted();
         cx.spawn(async move |view, cx| {
             let Some(hosted) = hosted.await else { return };

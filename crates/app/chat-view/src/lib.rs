@@ -5,6 +5,7 @@ mod actions;
 mod channel_meta;
 mod channels_spoken;
 mod choices;
+mod choosing;
 mod delivered;
 mod filed;
 mod filters;

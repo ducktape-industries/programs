@@ -73,3 +73,31 @@ fn the_rooms_draw_placeholders_until_they_land() {
     seat(&mut cx);
     busy(&cx, "chat-sidebar-loading", "Reading the rooms");
 }
+
+#[test]
+fn the_direct_messages_head_slides_from_no_place_it_had_among_the_placeholders() {
+    let slides = |cx: &TestAppContext, head: &str| {
+        let motion = cx.interactivity(head).motion.as_deref();
+        motion.is_some_and(|motion| motion.moves.is_some())
+    };
+    for (touch, head) in [
+        (false, "chat-sidebar-dm-header"),
+        (true, "chat-rooms-dms-head"),
+    ] {
+        let mut cx = TestAppContext::new();
+        configure(&mut cx);
+        cx.host().never::<Ask<::chat::Chat>>();
+        cx.open::<Chat>();
+        cx.simulate_touch(touch);
+        if touch {
+            cx.simulate_resize(390., 844.);
+        }
+        seat(&mut cx);
+        assert!(!slides(&cx, head), "{head} over the placeholders");
+        answer_both(&cx.host(), |query| Ok(chat_reply(query)));
+        cx.host().answer_held::<Ask<::chat::Chat>>();
+        cx.run_until_parked();
+        assert!(cx.has_text("General"), "{:?}", cx.texts());
+        assert!(slides(&cx, head), "{head} among the rooms");
+    }
+}

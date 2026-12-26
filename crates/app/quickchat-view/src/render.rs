@@ -468,6 +468,7 @@ impl Quickchats {
                 .given(conversations_contract::frame::encode(
                     &conversations_contract::frame::Given {
                         story: true,
+                        in_a_card: self.in_a_card,
                         ..Default::default()
                     },
                 ))

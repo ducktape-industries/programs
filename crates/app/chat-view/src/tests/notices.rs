@@ -211,6 +211,57 @@ fn the_details_choose_a_rooms_notices() {
     );
 }
 
+#[test]
+fn a_choice_shows_from_its_press_and_goes_back_only_where_it_was_refused() {
+    use conversations::Notices;
+    type Sends = view::methods::Submit<::conversations::Conversations>;
+    let (mut cx, _view) = opened();
+    let kept = Rc::new(std::cell::Cell::new(Notices::Mentions));
+    let read = kept.clone();
+    answer_both(&cx.host(), move |query| {
+        Ok(match query {
+            Asked::Talk(conversations::Query::Notices { .. }) => {
+                let chosen = vec![(::chat::room("general"), read.get())];
+                Answer::Talk(conversations::Reply::Notices(page(chosen)))
+            }
+            query => chat_reply(query),
+        })
+    });
+    cx.simulate_click("chat-room-details");
+    cx.run_until_parked();
+    let chosen = |cx: &TestAppContext| {
+        let is_on = |slug: &&str| {
+            let id = format!("chat-details-notices-{slug}");
+            cx.interactivity(&id).aria.toggled == Some(view::Toggled::True)
+        };
+        let slugs = ["all", "mentions", "off"].into_iter();
+        slugs.filter(is_on).collect::<Vec<_>>()
+    };
+    assert_eq!(chosen(&cx), ["mentions"]);
+    cx.host().never::<Sends>();
+    cx.simulate_click("chat-details-notices-off");
+    cx.run_until_parked();
+    assert_eq!(chosen(&cx), ["off"], "on its way");
+    cx.host()
+        .handle::<Sends>(|_| Err(view::host::Error::new("refused", "Not permitted")));
+    cx.host().answer_held::<Sends>();
+    cx.run_until_parked();
+    assert_eq!(chosen(&cx), ["mentions"], "refused");
+
+    let keeps = kept.clone();
+    cx.host().handle::<Sends>(move |_| {
+        keeps.set(Notices::Off);
+        Ok(view::testing::applied(Vec::new()))
+    });
+    cx.simulate_click("chat-details-notices-off");
+    cx.run_until_parked();
+    assert_eq!(chosen(&cx), ["off"], "landed");
+    kept.set(Notices::Mentions);
+    cx.host().stand::<::conversations::Conversations>().moved();
+    cx.run_until_parked();
+    assert_eq!(chosen(&cx), ["mentions"], "as another device set it since");
+}
+
 fn eddys_agents(cx: &TestAppContext) {
     let agent = |number, name: &str, standing| chat::Profile {
         kind: chat::Kind::Program {

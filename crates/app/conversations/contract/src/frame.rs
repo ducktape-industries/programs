@@ -67,6 +67,7 @@ pub struct Given {
     pub said_alone: bool,
     pub write: Option<ToWrite>,
     pub root_row: Vec<u8>,
+    pub in_a_card: bool,
 }
 
 impl BorshDeserialize for Given {
@@ -96,6 +97,7 @@ impl BorshDeserialize for Given {
         let said_alone = bool::deserialize(&mut rest).unwrap_or_default();
         let write = Option::<ToWrite>::deserialize(&mut rest).ok().flatten();
         let root_row = Vec::<u8>::deserialize(&mut rest).unwrap_or_default();
+        let in_a_card = bool::deserialize(&mut rest).unwrap_or_default();
         Ok(Given {
             entry,
             rows,
@@ -119,6 +121,7 @@ impl BorshDeserialize for Given {
             said_alone,
             write,
             root_row,
+            in_a_card,
         })
     }
 }
@@ -500,13 +503,17 @@ mod tests {
             said_alone: true,
             write: None,
             root_row: Vec::new(),
+            in_a_card: false,
         };
         let handed = Given {
             root_row: vec![1, 2, 3],
+            in_a_card: true,
             ..now.clone()
         };
         assert_eq!(decode::<Given>(&encode(&handed)), Some(handed));
         let mut previous = encode(&now);
+        previous.pop();
+        assert_eq!(decode::<Given>(&previous), Some(now.clone()));
         previous.truncate(previous.len() - 4);
         assert_eq!(decode::<Given>(&previous), Some(now.clone()));
         previous.pop();
@@ -598,6 +605,7 @@ mod tests {
             said_alone: true,
             write: None,
             root_row: vec![1, 2, 3],
+            in_a_card: true,
         });
         assert_eq!(decode::<Option<u64>>(&now), Some(Some(2)));
     }

@@ -61,10 +61,13 @@ pub(super) fn page(
         ladder,
         theme,
     ));
-    if !row.devices.is_empty() {
+    let signs = !row.devices.is_empty();
+    if signs {
         body = body.children(activity(&read.activity, member, ladder, theme));
     }
-    if row.group() == Group::Agents {
+    let stands_still = !signs || crate::member::is_read(&read.activity);
+    let is_said = stands_still && row.group() == Group::Agents;
+    if is_said {
         let note = words::managed_where(row.harnessed);
         body = body.child(quiet("members-managed-in-settings", note, ladder, theme));
     }

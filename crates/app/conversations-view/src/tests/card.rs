@@ -42,6 +42,21 @@ fn unfolds_on(
     seq: u64,
     prepare: impl FnOnce(&mut TestAppContext),
 ) -> (TestAppContext, Entity<Conversation>) {
+    let given = Given {
+        inline: true,
+        entry: Some(1),
+        intro: Some(INTRO.to_owned()),
+        ..Given::default()
+    };
+    framed_on(talk, seq, given, prepare)
+}
+
+fn framed_on(
+    talk: &Talk,
+    seq: u64,
+    given: Given,
+    prepare: impl FnOnce(&mut TestAppContext),
+) -> (TestAppContext, Entity<Conversation>) {
     let mut cx = TestAppContext::new();
     a_reader_of(&mut cx, talk);
     cx.simulate_resize(700., 260.);
@@ -50,12 +65,7 @@ fn unfolds_on(
     cx.host().stream::<HostSession>().send(session());
     cx.host().stream::<HostVisible>().send(true);
     cx.host().stream::<FramingGiven>().send(Framing {
-        given: conversations::frame::encode(&Given {
-            inline: true,
-            entry: Some(1),
-            intro: Some(INTRO.to_owned()),
-            ..Given::default()
-        }),
+        given: conversations::frame::encode(&given),
         hears: true,
         layout: FrameLayout::Flow,
     });
@@ -274,6 +284,31 @@ fn a_press_on_a_card_that_would_open_over_it_opens_its_message_in_the_room() {
         cx.run_until_parked();
         no_menu_is_over(&view);
         opened_in_its_room(&cx, IN_THE_CARD);
+    }
+}
+
+/// A task or a page a card unfolds is cut off there with the whole conversation it embeds.
+#[test]
+fn a_conversation_embedded_by_what_a_card_shows_is_whole_and_opens_nothing_over_itself() {
+    for touch in [false, true] {
+        let talk = a_room_of(20);
+        is_liked(&talk, IN_THE_CARD);
+        let given = Given {
+            in_a_card: true,
+            ..Given::default()
+        };
+        let (mut cx, view) = framed_on(&talk, IN_THE_CARD, given, |cx| cx.simulate_touch(touch));
+        cx.host().handle::<LinkVisit>(|_| Ok(()));
+        is_laid_out(&mut cx);
+        assert_eq!(listed(&view).len(), 20, "touch {touch}");
+        for opens in ["react", "more", "reaction-add"] {
+            let part = format!("chat-message-m{IN_THE_CARD}-{opens}");
+            assert!(cx.find(&part).is_none(), "{opens}, touch {touch}");
+        }
+        cx.simulate_click("chat-message-m1-avatar");
+        cx.run_until_parked();
+        no_menu_is_over(&view);
+        opened_in_its_room(&cx, 1);
     }
 }
 

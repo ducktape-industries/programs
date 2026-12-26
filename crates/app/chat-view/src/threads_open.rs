@@ -57,10 +57,14 @@ pub(crate) fn setting(
         theme,
         flip,
     );
+    let about = match ladder.touch {
+        true => words::THREADS_BELOW_ABOUT_ON_PHONES,
+        false => words::THREADS_BELOW_ABOUT,
+    };
     design::setting_row(
         "chat-settings-threads",
         words::THREADS_BELOW,
-        words::THREADS_BELOW_ABOUT,
+        about,
         switch,
         ladder,
         theme,

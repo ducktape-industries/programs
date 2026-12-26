@@ -60,3 +60,23 @@ fn the_field_hints_at_nothing_until_the_title_is_read() {
     cx.run_until_parked();
     assert_eq!(hints(cx.root()), ["Message Block of page 7"]);
 }
+
+/// So it is with a direct room nobody wrote in yet, which its program has not made.
+#[test]
+fn the_field_of_a_place_that_has_no_title_hints_at_a_message() {
+    let talk = Talk::new();
+    let answering = talk.clone();
+    let (mut cx, ..) = open_on(talk, move |cx| {
+        cx.host()
+            .handle::<Ask<::conversations::Conversations>>(move |query| {
+                Ok(match query {
+                    conversations::Query::Label { .. } => conversations::Reply::Label(None),
+                    query => answering.answer(query),
+                })
+            });
+    });
+    let route = conversations::link::path(&Address::of(a_page()), None).join("/");
+    cx.host().stream::<HostRoute>().send(route);
+    cx.run_until_parked();
+    assert_eq!(hints(cx.root()), ["Message"]);
+}

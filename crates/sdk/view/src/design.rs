@@ -710,6 +710,7 @@ where
         icon: None,
         done: None,
         hint: None,
+        about: None,
         picked: None,
         danger: false,
         busy: false,
@@ -727,6 +728,7 @@ pub struct SheetRow<F> {
     icon: Option<SharedString>,
     done: Option<(SharedString, Option<u64>)>,
     hint: Option<SharedString>,
+    about: Option<SharedString>,
     picked: Option<bool>,
     danger: bool,
     busy: bool,
@@ -754,6 +756,11 @@ where
     /// on one line; the label gives way to it.
     pub fn hint(mut self, hint: impl Into<SharedString>) -> Self {
         self.hint = Some(hint.into());
+        self
+    }
+    /// What the label means, under it ([`row_caption`]): the row grows with its lines.
+    pub fn about(mut self, about: impl Into<SharedString>) -> Self {
+        self.about = Some(about.into());
         self
     }
     /// The row is one choice of a radio group: [`radio`] leads it, filled
@@ -801,7 +808,10 @@ where
             .id(self.id)
             .when(ladder.touch, Stateful::detent)
             .w_full()
-            .map(|row| tall(row, ladder.sheet_row, &ladder))
+            .map(|row| match self.about.is_some() {
+                true => row.min_h(ladder.sheet_row).py(space::SM),
+                false => tall(row, ladder.sheet_row, &ladder),
+            })
             .when(ladder.narrow, Styled::flex_none)
             .flex()
             .items_center()
@@ -829,13 +839,18 @@ where
                 .into_any_element(),
             None => icon(&name, side).text_color(glyph).into_any_element(),
         });
+        let label = |words_of: Div| {
+            one_line(words_of, &ladder)
+                .text_type(ladder.body)
+                .text_color(words)
+                .child(self.label.clone())
+        };
+        let said = match self.about {
+            None => label(beside(div())),
+            Some(about) => row_words(label(div())).child(row_caption(about, &ladder, &theme)),
+        };
         row.children(mark)
-            .child(
-                one_line(beside(div()), &ladder)
-                    .text_type(ladder.body)
-                    .text_color(words)
-                    .child(self.label.clone()),
-            )
+            .child(said)
             .when(self.busy, |row| {
                 row.child(spinner_toned("busy", self.label, words))
             })
@@ -4931,6 +4946,33 @@ mod tests {
         let hint = look(hint, &styles);
         assert_eq!(hint.text.color, Some(theme.muted));
         assert_eq!(hint.text.font_size, Some(TOUCH.caption.size.into()));
+    }
+
+    #[test]
+    fn a_sheet_row_says_what_its_label_means_under_it_and_grows_with_it() {
+        let theme = Theme::light();
+        let about = "Every new message, in every thread too";
+        let all = sheet_row("all", "All", &TOUCH, &theme, |_, _, _| {}).about(about);
+        let (row, styles) = lower_styled(all);
+        assert_eq!(faults(&row), []);
+        let size = look(&row, &styles);
+        assert_eq!(
+            (size.size.height, size.min_size.height),
+            (None, Some(TOUCH.sheet_row.into()))
+        );
+        let [words] = row.children() else {
+            panic!("the words alone: {row:?}")
+        };
+        let [label, about] = words.children() else {
+            panic!("a label over what it means: {words:?}")
+        };
+        assert_eq!(
+            look(label, &styles).text.font_size,
+            Some(TOUCH.body.size.into())
+        );
+        let about = look(about, &styles);
+        assert_eq!(about.text.color, Some(theme.muted));
+        assert_eq!(about.text.line_clamp, Some(2));
     }
 
     #[test]

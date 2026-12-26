@@ -51,6 +51,8 @@ pub struct Chat {
     pub(crate) managed: Reread<Vec<u64>>,
     #[serde(skip)]
     pub(crate) managed_choices: Reread<Vec<(u64, crate::choices::Choice)>>,
+    #[serde(skip)]
+    pub(crate) choosing: crate::choosing::Choosing,
     pub(crate) room: Option<Room>,
     #[serde(skip)]
     pub(crate) inbox: Option<Entity<crate::inbox::Inbox>>,

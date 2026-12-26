@@ -39,6 +39,26 @@ fn an_opened_task_is_one_flow_under_whose_turn_it_is_and_no_number_or_record() {
     }
 }
 
+/// A card cuts off what it frames, so what opens over the conversation opens in its own place.
+#[test]
+fn unfolded_in_a_links_card_the_flow_is_told_that_it_stands_in_one() {
+    use view::methods::{Framing, FramingGiven};
+    let mut cx = in_a_window("1111");
+    assert!(!talk_given(&cx).in_a_card);
+    for inline in [true, false] {
+        let given = view::Given {
+            inline,
+            ..Default::default()
+        };
+        cx.host().stream::<FramingGiven>().send(Framing {
+            given: given.to_bytes(),
+            ..Default::default()
+        });
+        cx.run_until_parked();
+        assert_eq!(talk_given(&cx).in_a_card, inline);
+    }
+}
+
 #[test]
 fn the_flow_holds_each_now_and_review_and_begins_with_the_words_it_was_asked_in() {
     let mut cx = in_a_window("1111");

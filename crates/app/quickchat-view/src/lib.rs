@@ -82,6 +82,9 @@ pub struct Quickchats {
     whose: view::Whose,
     #[serde(skip)]
     key: Option<KeyState>,
+    /// Whether a link's card frames it, cut off at the card's edge.
+    #[serde(skip)]
+    in_a_card: bool,
     #[serde(skip)]
     chain: Option<String>,
     #[serde(skip)]
@@ -162,6 +165,14 @@ impl View for Quickchats {
         cx.follow::<HostSession>((), |view, session, cx| match session {
             Ok(session) => view.seated(session, cx),
             Err(refused) => cx.log_refused("the session", &refused),
+        })
+        .detach();
+        cx.follow_framing(|view, framing, cx| match framing {
+            Ok(framing) => {
+                view.in_a_card = view::Given::of(&framing.given).inline;
+                cx.notify();
+            }
+            Err(refused) => cx.log_refused("what the embed hands", &refused),
         })
         .detach();
         view::unsent::Records::follow(cx);

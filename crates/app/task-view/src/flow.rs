@@ -202,6 +202,7 @@ pub(crate) fn frame(
         latest: true,
         visit: view.visit.shown(),
         said_alone: true,
+        in_a_card: view.in_a_card,
         ..Given::default()
     };
     let asked = cx

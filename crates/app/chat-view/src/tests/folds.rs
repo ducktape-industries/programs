@@ -88,6 +88,7 @@ fn the_phone_has_the_gear_on_its_rooms_page() {
         "a sheet on the phone"
     );
     assert!(cx.find("chat-settings-fold-switch").is_some());
+    assert!(cx.has_text(crate::words::THREADS_BELOW_ABOUT_ON_PHONES));
     cx.update(&view, |chat, _, cx| {
         chat.back(cx);
         cx.notify();

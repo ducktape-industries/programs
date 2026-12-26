@@ -60,9 +60,20 @@ fn lets_go_of_its_end(
 ) -> Vec<bool> {
     let handler = cx.interactivity(key).on_click.expect("it is pressed");
     let event = (&click).into();
-    let mut events = vec![Event::Click { handler, event }];
-    let obeyed = |list: &&str| given_last(cx, list).0;
-    let mut obeyed: Vec<u64> = lists.iter().map(obeyed).collect();
+    let obeyed = obeyed(cx, lists);
+    let_go_since(cx, obeyed, vec![Event::Click { handler, event }], lists)
+}
+
+fn obeyed(cx: &TestAppContext, lists: &[&str]) -> Vec<u64> {
+    lists.iter().map(|list| given_last(cx, list).0).collect()
+}
+
+fn let_go_since(
+    cx: &mut TestAppContext,
+    mut obeyed: Vec<u64>,
+    mut events: Vec<Event>,
+    lists: &[&str],
+) -> Vec<bool> {
     let mut let_go = vec![false; lists.len()];
     loop {
         let report = cx.tick(std::mem::take(&mut events));
@@ -123,6 +134,30 @@ fn what_opens_in_the_upper_half_of_a_room_at_its_end_opens_down_from_the_press()
             "the keys press at no place"
         );
         assert!(cx.has_text("line one"), "{:?}", cx.texts());
+    }
+}
+
+#[test]
+fn an_edit_begun_in_the_upper_half_leaves_what_was_read_where_it_is() {
+    let (mode, id) = (crate::Mode::Editing, "edited");
+    for (y, stays) in [(290., true), (310., false)] {
+        let (mut cx, view, _) = opened();
+        in_a_window(&mut cx, false);
+        let before = obeyed(&cx, &[TIMELINE]);
+        cx.update(&view, |chat, window, cx| {
+            let from = crate::Spot::Window((40., y));
+            chat.open_menu(Pane::Timeline, 1, mode, from, window, cx);
+            cx.notify();
+        });
+        let let_go = let_go_since(&mut cx, before, Vec::new(), &[TIMELINE]);
+        assert_eq!(let_go, [stays], "{y}");
+        assert!(cx.find("chat-message-editing").is_some());
+        let motion = cx.interactivity(id).motion.as_deref();
+        let unfolds = motion.is_some_and(|motion| motion.height.is_some());
+        assert_eq!(
+            unfolds, !stays,
+            "over a list that stays, it is there at once"
+        );
     }
 }
 

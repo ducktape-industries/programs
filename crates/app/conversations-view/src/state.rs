@@ -124,6 +124,9 @@ pub struct Conversation {
     pub(crate) root_handed: Option<MsgRow>,
     #[serde(skip)]
     pub(crate) inline: bool,
+    /// Whether what embeds this frame is itself in a card, cut off at the card's edge.
+    #[serde(skip)]
+    pub(crate) in_a_card: bool,
     #[serde(default)]
     pub(crate) routed: Option<(String, u64)>,
     #[serde(default)]

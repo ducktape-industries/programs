@@ -174,6 +174,7 @@ impl Chat {
             write: room.and_then(|room| room.to_write.clone()),
             root_row: (room.filter(|room| root.is_some() && room.thread == root))
                 .map_or_else(Vec::new, |room| room.thread_root.clone()),
+            in_a_card: self.inline,
         }
     }
 

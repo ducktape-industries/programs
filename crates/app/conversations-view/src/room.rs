@@ -28,15 +28,16 @@ impl Conversation {
     }
 
     /// What to write in the open conversation's field: nothing until its title is read, since a
-    /// guess would turn into the title before the reader's eyes.
+    /// guess would turn into the title before the reader's eyes. A direct room is made as the first
+    /// message goes, so until then it has none.
     pub(crate) fn composer_hint(&self, room: &Room) -> String {
-        let has_a_title = crate::place::threads(&room.id);
-        if has_a_title && self.reads_title(&room.id) {
-            return String::new();
+        if !crate::place::threads(&room.id) {
+            return "Add a comment".to_owned();
         }
-        match self.named(&room.id).filter(|_| has_a_title) {
+        match self.named(&room.id) {
             Some(title) => format!("Message {title}"),
-            None => "Add a comment".to_owned(),
+            None if self.reads_title(&room.id) => String::new(),
+            None => "Message".to_owned(),
         }
     }
 
@@ -56,7 +57,7 @@ impl Conversation {
     /// is cut off at its own edge, so none does there, and a press on what opens one goes to the
     /// room.
     pub(crate) fn opens_over(&self) -> bool {
-        !self.inline
+        !(self.inline | self.in_a_card)
     }
 
     fn is_a_card_in(&self, id: &str) -> bool {

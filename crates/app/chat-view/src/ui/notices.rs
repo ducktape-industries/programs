@@ -89,11 +89,11 @@ pub(crate) fn agents(
         };
         rows.push(agent_row(chat, all, writes, phone, cx, theme, ladder));
     }
-    for (account, choice) in chosen {
+    for (account, _) in chosen {
         let agent = Agent {
             whose: Some(*account),
             name: name_of(chat, *account),
-            choice: Some(*choice),
+            choice: chat.agents_choice(Some(*account)),
         };
         rows.push(agent_row(chat, agent, writes, phone, cx, theme, ladder));
     }
@@ -266,7 +266,7 @@ pub(crate) fn sheet_rows(
             });
             let (label, about) = words::managed_choice(choice);
             let id = format!("chat-details-notices-sheet/{}", slug(choice));
-            let row = design::sheet_row(id, label, ladder, theme, pick).hint(about);
+            let row = design::sheet_row(id, label, ladder, theme, pick).about(about);
             match held == Some(choice) {
                 true => {
                     let heard = words::held_choice(label, about);

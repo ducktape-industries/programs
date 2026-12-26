@@ -196,7 +196,7 @@ fn directs_head(
         || design::section_head("chat-rooms-dms-head", words::DIRECT_MESSAGES, ladder, theme);
     let head = chat.session_heard.then(head)?;
     Some(
-        head.motion(slides_as("directs-head", design::slides()))
+        head.motion(chat.laid.directs_head_moves())
             .children(count(laid.directs()))
             .child(new_message(cx, theme, ladder)),
     )

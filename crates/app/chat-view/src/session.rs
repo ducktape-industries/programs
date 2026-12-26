@@ -9,6 +9,7 @@ use view::prelude::*;
 
 use crate::Chat;
 use crate::choices::{Choice, choices};
+use crate::choosing::ReadOf;
 use crate::queries::managed;
 
 impl Chat {
@@ -63,6 +64,7 @@ impl Chat {
         self.choices = Reread::default();
         self.managed = Reread::default();
         self.managed_choices = Reread::default();
+        self.choosing = Default::default();
         self.reads.boundary = 0;
         self.reads.entering = self.reads.visible;
         self.reads.places = Default::default();
@@ -124,11 +126,15 @@ impl Chat {
         let Some(me) = self.my_account() else {
             return;
         };
-        cx.reread(
+        cx.reread_then(
             self,
             |chat| &mut chat.choices,
-            move |_, reading| choices(reading.host(), me),
+            move |chat, reading| {
+                chat.choosing.begins_a_read(&ReadOf::Reader);
+                choices(reading.host(), me)
+            },
             Self::read_choices,
+            |chat, _| chat.choosing.is_read(&ReadOf::Reader),
         );
     }
 
@@ -160,6 +166,11 @@ impl Chat {
         }
         self.names().want(accounts.iter().copied());
         let resource = crate::place::resource(&room);
+        let read = ReadOf::AgentsIn(room);
+        if self.choosing.awaits_a_read(&read) {
+            self.managed_choices.ask_anew();
+            self.choosing.begins_a_read(&read);
+        }
         cx.stand(
             self,
             |chat| &mut chat.managed_choices,
@@ -172,7 +183,7 @@ impl Chat {
                     })
                     .collect()
             },
-            |_, _| {},
+            move |chat, _| chat.choosing.is_read(&read),
         );
     }
 
@@ -184,7 +195,12 @@ impl Chat {
             self.managed_choices.rest();
             return;
         }
-        if self.choices.rests() {
+        let has_landed_one = self.choosing.awaits_a_read(&ReadOf::Reader);
+        if has_landed_one {
+            self.choices.ask_anew();
+        }
+        let reads_mine = has_landed_one | self.choices.rests();
+        if reads_mine {
             self.read_choices(cx);
         }
         match self.managed.rests() {

@@ -149,7 +149,8 @@ impl Conversation {
         }
         if !cx.touch() {
             let messages = self.messages(pane);
-            return !messages.is_empty() || !self.hosted_among(pane, &messages).is_empty();
+            let has_rows = !messages.is_empty() || !self.hosted_among(pane, &messages).is_empty();
+            return has_rows || self.stands_under_its_intro_alone(pane);
         }
         let thread = pane.root().and_then(|root| room.threads.get(root));
         let rows = match pane {
@@ -157,6 +158,19 @@ impl Conversation {
             Pane::Thread(_) => thread.as_ref().map(|thread| &thread.replies),
         };
         !rows.is_some_and(|rows| matches!(rows, Loadable::Loading(_) | Loadable::Failed(_)))
+    }
+
+    /// The intro over the first message of `pane`, once nothing older is left to read.
+    fn intro_over(&self, pane: Pane) -> Option<&String> {
+        let room = self.room.as_ref().filter(|_| pane == Pane::Timeline)?;
+        let begins_here = !room.has_older && room.filter.is_none();
+        let is_over_them = begins_here && self.inline_post().is_none();
+        self.intro.as_ref().filter(|_| is_over_them)
+    }
+
+    fn stands_under_its_intro_alone(&self, pane: Pane) -> bool {
+        let is_read = (self.room.as_ref()).is_some_and(|room| room.messages.ready().is_some());
+        is_read && self.game(pane).is_none() && self.intro_over(pane).is_some()
     }
 }
 
@@ -185,6 +199,10 @@ impl Listing {
         usize::from(self.intro.is_some())
     }
 
+    pub(crate) fn rests_at_its_end(&self) -> bool {
+        self.state.is_following_tail()
+    }
+
     pub(crate) fn times(&self) -> Vec<Option<u64>> {
         let times = self.places.iter().map(|stands| stands.time(&self.messages));
         times.collect()
@@ -202,10 +220,7 @@ fn listing(chat: &Conversation, pane: Pane, cx: &mut Context<Conversation>) -> L
     let messages = &messages;
     let room = chat.room.as_ref();
     let shape = Shape::of(chat, pane);
-    let lead =
-        pane == Pane::Timeline && room.is_some_and(|room| !room.has_older && room.filter.is_none());
-    let lead = lead && chat.inline_post().is_none();
-    let intro = lead.then(|| chat.intro.clone()).flatten();
+    let intro = chat.intro_over(pane).cloned();
     let lead = usize::from(intro.is_some());
     let thread = pane.root().and_then(|root| room?.threads.get(root));
     let is_read = (thread.as_ref()).is_some_and(|thread| thread.replies.ready().is_some());

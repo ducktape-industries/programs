@@ -90,7 +90,8 @@ A room read to its start that holds no message shows a scene in its pane (`scene
 `ui/unspoken.rs`) over "No messages yet" and "Say the first thing.", or, to a reader who may not write
 there, that nobody has said anything. It leaves for the list as soon as there is a row to draw: a
 message, a post on its way, an embedder's row or an agent at work. Where a place's program gave an
-intro the intro stands instead, and a conversation framed in another's page draws no scene.
+intro the list stands from the start with the intro alone in it, at its end over the composer, and the
+first message comes in under it. A conversation framed in another's page draws no scene.
 
 ## Framed or in a pane of its own
 
@@ -312,8 +313,10 @@ What the two say to each other is `conversations_contract::frame`, each in borsh
   in the room and how far they read are neither changed nor told by it. The message's replies open
   below it without asking `THREAD_OPEN`. It takes no height until its message, and the thread open
   below it, are read, so what stands around it moves once; a message that is gone says so.
-- The host cuts an `inline` frame off at the card's edge, so nothing opens over its messages
-  (`Conversation::opens_over`). It draws no button that opens a menu or the emoji picker, and a press
+- The host cuts an `inline` frame off at the card's edge, and one whose embedder is itself shown in a card
+  is cut off there with it: such an embedder says so (`Given { in_a_card: true, .. }`, as a task, a page and a
+  quickchat a link's card unfolds do) and its conversation stays whole. Nothing opens over the messages of
+  either (`Conversation::opens_over`). It draws no button that opens a menu or the emoji picker, and a press
   that would open one, or a face's card, or a picture whole, opens the message in its room. What needs
   no more room works in the card: a link, a reaction already there, 👍, saving, the replies, a fold, a
   proposal's answers.
@@ -880,6 +883,10 @@ press: the list lets go of its end, or what was pressed would leave by the top. 
 of sight under the composer, so the list keeps its end and what stands over it makes room. A thread's box judges by
 its own halves. A host whose list cannot let go of its end keeps it in both.
 
+The box a message is edited in opens the same way. In a list away from its end it stands at its whole height at
+once, since the list holds the row at its top and a box that grew there would push what the reader sees a step at a
+time; at the end it unfolds.
+
 ## Reporting and blocking
 
 Someone else's message carries Report and, while its author is an account the reader has not
@@ -896,8 +903,9 @@ every operator at once. The report the reader picked stays picked as newer ones 
 ## Writing
 
 A post goes to `conversations_contract::Op::Post` at the open address, a reply at its root's thread
-(`place::in_thread`). The composer's hint is "Message <title>" in a room and "Add a comment"
-elsewhere. Pictures and files are committed to files before the post names them: a chat room's
+(`place::in_thread`). The composer's hint is "Message <title>" where the place has threads and "Add a
+comment" elsewhere; it says nothing while the title is read, and "Message" where there is none, as in a direct room
+no one has written in. Pictures and files are committed to files before the post names them: a chat room's
 under its room folder (`chat_contract::room_of`), any other place's under its `at/` path, each naming the
 message it was put for in its meta, and conversations as the program that may take it out again.
 conversations takes a message's own files out of files when the message is deleted or an edit drops one (its README, Attachments); the view removes only a file

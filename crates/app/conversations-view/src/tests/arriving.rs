@@ -193,3 +193,30 @@ fn a_post_refused_an_id_takes_one_where_it_stands_when_it_is_sent_again() {
     assert_eq!(waiting_names(&view, &at), [given.as_str()]);
     assert_eq!(rises(&cx, &given), None, "it stood there already");
 }
+
+/// Its list is there from the first, so the line goes on in it and nothing takes its place.
+#[test]
+fn the_first_message_of_a_room_comes_under_its_opening_line_in_the_list_that_held_it() {
+    let opening = "Alone with a new agent";
+    for touch in [false, true] {
+        let talk = Talk::new();
+        talk.rows.borrow_mut().clear();
+        talk.replies.borrow_mut().clear();
+        let (mut cx, view, talk) = open_on(talk, |cx| cx.simulate_touch(touch));
+        cx.update(&view, |chat, _, cx| {
+            chat.intro = Some(opening.into());
+            cx.notify();
+        });
+        cx.run_until_parked();
+        let rows = |cx: &TestAppContext| match cx.find("chat-timeline").and_then(list_in) {
+            Some(view::wire::Node::List { item_count, .. }) => *item_count,
+            _ => 0,
+        };
+        assert_eq!(rows(&cx), 1, "touch: {touch}, {:?}", cx.texts());
+        assert!(cx.has_text(opening), "touch: {touch}, {:?}", cx.texts());
+        talk.rows.borrow_mut().push(row(1, 8, "good morning"));
+        moved(&mut cx);
+        assert!(rows(&cx) > 1, "touch: {touch}");
+        assert!(cx.has_text(opening) & cx.has_text("good morning"));
+    }
+}

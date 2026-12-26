@@ -380,5 +380,6 @@ a room this device never read begins (Read places, above).
 
 The level the reader chooses for a room in its details (All, Mentions or Off) is conversations'
 listening and notices rows (`choices.rs`); conversations reads it when it relates a message to the
-reader.
+reader. A level picked there, and what the reader's agents hear, shows from the press until a read begun after it
+landed has answered, and goes back at once where it was refused (`choosing.rs`).
 

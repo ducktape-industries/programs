@@ -6,6 +6,7 @@ use view::prelude::*;
 
 use crate::channel_meta::Text;
 use crate::choices::Choice;
+use crate::choosing::Whose;
 use crate::{Chat, Press, words};
 use std::collections::BTreeMap;
 
@@ -81,7 +82,7 @@ impl Chat {
         cx.notify();
         let is_direct = chat_contract::is_direct(&channel_id);
         let done = words::chosen(words::NOTIFICATIONS, words::choice(choice, is_direct).0);
-        self.submit(choice.op(channel_id), done, cx);
+        self.send_choice(&[Whose::Reader], choice, choice.op(channel_id), done, cx);
     }
 
     pub(crate) fn step_notices(&mut self, index: usize, cx: &mut Context<Self>) {
@@ -91,17 +92,36 @@ impl Chat {
         }
     }
 
+    fn send_choice(
+        &mut self,
+        whose: &[Whose],
+        choice: Choice,
+        op: conversations_contract::Op,
+        done: String,
+        cx: &mut Context<Self>,
+    ) {
+        let press = self.choosing.sends(&self.room_id(), whose, choice);
+        let answered = move |chat: &mut Self, landed: bool, _: &mut Context<Self>| {
+            chat.choosing.answered(press, landed);
+        };
+        self.submit_then(None, op, done, answered, cx);
+    }
+
     pub(crate) fn choice(&self, room: &str) -> Option<Choice> {
         let choices = self.choices.ready()?;
-        Some(choices.get(room).copied().unwrap_or_default())
+        let read = || choices.get(room).copied().unwrap_or_default();
+        Some(self.choosing.of(room, Whose::Reader).unwrap_or_else(read))
     }
 
     pub(crate) fn agents_choice(&self, whose: Option<u64>) -> Option<Choice> {
-        let chosen = self.managed_choices.ready()?;
+        let (room, chosen) = (self.room_id(), self.managed_choices.ready()?);
         let mut of = chosen
             .iter()
             .filter(|(account, _)| whose.is_none_or(|whose| whose == *account))
-            .map(|(_, choice)| *choice);
+            .map(|(account, read)| {
+                let pressed = self.choosing.of(&room, Whose::Agent(*account));
+                pressed.unwrap_or(*read)
+            });
         let first = of.next()?;
         of.all(|choice| choice == first).then_some(first)
     }
@@ -124,7 +144,9 @@ impl Chat {
         cx.notify();
         let heard = crate::ui::notices::heard(self, whose);
         let done = words::chosen(&heard, words::managed_choice(choice).0);
-        self.submit(choice.op_for(accounts, channel_id), done, cx);
+        let whose: Vec<Whose> = accounts.iter().copied().map(Whose::Agent).collect();
+        let op = choice.op_for(accounts, channel_id);
+        self.send_choice(&whose, choice, op, done, cx);
     }
 
     pub(crate) fn open_notices_menu(&mut self, whose: Option<u64>, cx: &mut Context<Self>) {
@@ -327,13 +349,30 @@ impl Chat {
         }
     }
 
-    /// Sends `op`, and while it is on its way the control it came from says so in that room.
     fn submit_from<O: Write>(
         &mut self,
         from: Option<(String, Press)>,
         op: O,
         done: impl Into<SharedString>,
         undo: impl FnOnce(&mut Chat, &mut Context<Chat>) + 'static,
+        cx: &mut Context<Self>,
+    ) {
+        let answered = |chat: &mut Chat, landed: bool, cx: &mut Context<Chat>| {
+            if !landed {
+                undo(chat, cx);
+            }
+        };
+        self.submit_then(from, op, done, answered, cx);
+    }
+
+    /// Sends `op`, and while it is on its way the control it came from says so in that room.
+    /// `answered` hears whether it landed.
+    fn submit_then<O: Write>(
+        &mut self,
+        from: Option<(String, Press)>,
+        op: O,
+        done: impl Into<SharedString>,
+        answered: impl FnOnce(&mut Chat, bool, &mut Context<Chat>) + 'static,
         cx: &mut Context<Self>,
     ) {
         let done = done.into();
@@ -343,13 +382,13 @@ impl Chat {
         cx.land(submit, move |chat, result, cx| {
             chat.pressed.retain(|press| Some(press) != from.as_ref());
             cx.notify();
-            match design::failure(&result) {
+            let failure = design::failure(&result);
+            let landed = failure.is_none();
+            match failure {
                 None => chat.telling.results.say(done),
-                Some(said) => {
-                    chat.notice = said;
-                    undo(chat, cx);
-                }
+                Some(said) => chat.notice = said,
             }
+            answered(chat, landed, cx);
         })
         .detach();
     }

@@ -280,6 +280,29 @@ fn own_words_open_discussion_to_write_in_and_say_whom_to_name() {
 }
 
 #[test]
+fn a_page_in_a_links_card_tells_its_discussion_that_it_stands_in_one() {
+    use view::methods::{Framing, FramingGiven};
+    let (mut cx, _pages) = new_page(Access::OPEN, ADA);
+    let framing = view::Given {
+        inline: true,
+        ..Default::default()
+    };
+    cx.host().stream::<FramingGiven>().send(Framing {
+        given: framing.to_bytes(),
+        ..Default::default()
+    });
+    cx.simulate_click(IN_WORDS);
+    cx.run_until_parked();
+    let asked = given(&cx);
+    assert!(asked.in_a_card & asked.compose, "{asked:?}");
+    for _ in 0..2 {
+        cx.simulate_click("pages-discussion");
+        cx.run_until_parked();
+    }
+    assert!(given(&cx).in_a_card, "opened to be read");
+}
+
+#[test]
 fn the_apps_new_and_the_phones_plus_make_a_page_anyone_writes_in() {
     for from_the_app in [true, false] {
         let mut cx = TestAppContext::new();

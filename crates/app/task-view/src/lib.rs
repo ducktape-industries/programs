@@ -79,6 +79,9 @@ pub struct Tasks {
     pub(crate) list_w: f32,
     pub(crate) details: bool,
     pub(crate) details_w: f32,
+    /// Whether a link's card frames it, cut off at the card's edge.
+    #[serde(skip)]
+    pub(crate) in_a_card: bool,
     #[serde(skip)]
     pub(crate) rows_rev: u64,
     #[serde(skip)]
@@ -235,6 +238,14 @@ impl View for Tasks {
             },
         );
         Cards::follow(cx, |view| &mut view.cards);
+        cx.follow_framing(|view, framing, cx| match framing {
+            Ok(framing) => {
+                view.in_a_card = view::Given::of(&framing.given).inline;
+                cx.notify();
+            }
+            Err(refused) => cx.log_refused("what the embed hands", &refused),
+        })
+        .detach();
         cx.follow::<WatchItemAsks>((), |_, ask, cx| match ask {
             Ok(ask) => {
                 let item = words::item_of(&ask.route);

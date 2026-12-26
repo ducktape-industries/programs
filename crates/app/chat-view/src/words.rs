@@ -115,6 +115,8 @@ pub(crate) const FULL_WIDTH_MESSAGES_ABOUT_ON_DESKTOPS: &str = "Words take the w
 pub(crate) const THREADS_BELOW: &str = "Open threads below their message";
 pub(crate) const THREADS_BELOW_ABOUT: &str =
     "A thread unfolds under its message in the room. Off, it opens in a pane beside the room.";
+pub(crate) const THREADS_BELOW_ABOUT_ON_PHONES: &str =
+    "A thread unfolds under its message in the room. Off, it opens on a page of its own.";
 
 pub(crate) const CHAT: &str = "Chat";
 pub(crate) const CHANNELS: &str = "Channels";

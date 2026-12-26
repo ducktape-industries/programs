@@ -86,11 +86,17 @@ fn drawn(
         true => Rems(0.),
         false => beneath,
     };
-    let edited = design::unfolded("edited", editing)
-        .flex_none()
-        .relative()
-        .bottom(inset)
-        .bg(shade(chat.on_thread_shade(pane), theme).rest);
+    let goes_up_with_it = listing.as_ref().is_none_or(Listing::rests_at_its_end);
+    let edited = match goes_up_with_it {
+        true => design::unfolded("edited", editing),
+        false => div().id("edited").w_full().children(editing),
+    };
+    let edited =
+        edited
+            .flex_none()
+            .relative()
+            .bottom(inset)
+            .bg(shade(chat.on_thread_shade(pane), theme).rest);
     content
         .when(selecting, |el| el.pb(beneath))
         .when_some(listing, |el, listing| {
@@ -163,10 +169,7 @@ fn nothing_yet(
     match pane {
         Pane::Thread(_) => Some(no_replies(theme).into_any_element()),
         Pane::Timeline if is_a_card => Some(gone(theme).into_any_element()),
-        Pane::Timeline => match chat.intro.as_deref() {
-            Some(intro) => Some(intro_row(intro, theme).into_any_element()),
-            None => super::unspoken::scene(chat, pane, theme, ladder),
-        },
+        Pane::Timeline => super::unspoken::scene(chat, pane, theme, ladder),
     }
 }
 

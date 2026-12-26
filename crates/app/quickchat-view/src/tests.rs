@@ -694,6 +694,17 @@ fn under_a_finger_the_list_holds_the_composer_and_an_open_quickchat_goes_back_to
     );
 }
 
+fn talk_given(cx: &TestAppContext) -> conversations_contract::frame::Given {
+    let talk = cx.node("quickchat-talk");
+    let view::wire::Node::Embed {
+        given, body: true, ..
+    } = talk
+    else {
+        panic!("the conversation is no embed: {talk:?}");
+    };
+    conversations_contract::frame::decode(given).expect("the conversation is handed a given")
+}
+
 #[test]
 fn a_routed_quickchat_shows_its_title_and_agent_and_names_the_pane() {
     let held: Held = Rc::new(RefCell::new(vec![quickchat(7, None)]));
@@ -704,17 +715,20 @@ fn a_routed_quickchat_shows_its_title_and_agent_and_names_the_pane() {
         [Quickchats::NAME, "", quickchat_contract::UNTITLED],
         "no title while the quickchat's own is still out"
     );
-    let talk = cx.node("quickchat-talk");
-    assert!(
-        matches!(talk, view::wire::Node::Embed { body: true, .. }),
-        "{talk:?}"
-    );
-    let view::wire::Node::Embed { given, .. } = talk else {
-        unreachable!()
+    assert!(talk_given(&cx).story, "told as a story");
+    assert!(!talk_given(&cx).in_a_card);
+    let given = view::Given {
+        inline: true,
+        ..Default::default()
     };
-    let given =
-        conversations_contract::frame::decode::<conversations_contract::frame::Given>(given);
-    assert!(given.is_some_and(|given| given.story), "told as a story");
+    cx.host()
+        .stream::<view::methods::FramingGiven>()
+        .send(view::methods::Framing {
+            given: given.to_bytes(),
+            ..Default::default()
+        });
+    cx.run_until_parked();
+    assert!(talk_given(&cx).in_a_card, "in a link's card it is cut off");
     held.borrow_mut()[0] = quickchat(7, Some("Slow release build"));
     block(&mut cx);
     assert!(cx.has_text("Slow release build"), "{:?}", cx.texts());

@@ -7,6 +7,7 @@ use std::rc::Rc;
 
 use chat_contract::Principal;
 use view::design::Stood;
+use view::motion::Motion;
 use view::prelude::*;
 
 use crate::room_list::{FolderLine, Line, Spot};
@@ -176,6 +177,15 @@ impl Laid {
         self.rows.clone()
     }
 
+    /// The direct messages' head slides as the rows around it do. Under the placeholders it stands at
+    /// no place of its own, so nothing slides from there.
+    pub(crate) fn directs_head_moves(&self) -> Motion {
+        match self.is_laid() {
+            true => slides_as("directs-head", design::slides()),
+            false => Motion::default(),
+        }
+    }
+
     /// Where `room` stands among those that came last while the list was drawn.
     pub(crate) fn came(&self, room: &str) -> Option<usize> {
         self.came.borrow().get(room).copied()
@@ -205,12 +215,12 @@ pub(crate) fn is_coming<T>(read: &Loadable<T>) -> bool {
 
 /// `rests`, for a row that slides to its new place in the list from the one it had: the list files
 /// its lines by their place, and a row is found again by the name it moves under.
-pub(crate) fn slides_as(row: &str, rests: view::motion::Motion) -> view::motion::Motion {
+pub(crate) fn slides_as(row: &str, rests: Motion) -> Motion {
     let moves = rests.moves.map(|moves| view::motion::Moves {
         name: Some(format!("chat-list/{row}")),
         ..moves
     });
-    view::motion::Motion { moves, ..rests }
+    Motion { moves, ..rests }
 }
 
 impl Chat {

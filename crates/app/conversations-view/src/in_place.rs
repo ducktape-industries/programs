@@ -1,6 +1,9 @@
 //! What a reader opens in a list that rests at its end. Pressed in the upper half of its pane it
 //! opens down from where it stands, so its own title never leaves by the top; in the lower half,
 //! where it might open out of sight, the list keeps its end and what is above makes room.
+//! So does the field a message is edited in, which takes its height from the list over it: over one
+//! that let go of its end it stands at its full height at once, since a list still at its end as the
+//! field begins to open would go on to that end with it.
 use view::prelude::*;
 
 use crate::{Conversation, Pane, Spot};

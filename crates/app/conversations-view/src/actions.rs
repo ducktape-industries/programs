@@ -107,6 +107,8 @@ impl Conversation {
         if !self.show_menu(pane, seq, mode, from, cx) {
             return;
         }
+        let opens_under_the_list = mode == Mode::Editing && !cx.touch();
+        self.stands_as_it_opens(opens_under_the_list, from, window);
         match self.editing() {
             // the edit field takes the keys as it opens: what is typed
             // edits, and Enter saves; left in the room's composer, the

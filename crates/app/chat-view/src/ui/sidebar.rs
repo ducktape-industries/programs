@@ -237,8 +237,8 @@ fn directs_head(chat: &Chat, cx: &mut Context<Chat>, look: &Look) -> Option<Stat
     let theme = &look.theme;
     let head = || section_title("chat-sidebar-dm-header", words::DIRECT_MESSAGES, theme);
     let head = chat.session_heard.then(head)?;
-    let motion = slides_as("directs-head", design::slides());
-    Some(head.motion(motion).child(new_dm(cx, theme)))
+    let moves = chat.laid.directs_head_moves();
+    Some(head.motion(moves).child(new_dm(cx, theme)))
 }
 
 pub(super) fn start_browse(chat: &mut Chat, window: &mut Window, cx: &mut Context<Chat>) {

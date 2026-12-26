@@ -407,6 +407,28 @@ fn an_agent_names_its_manager_its_standing_and_its_devices() {
     assert!(cx.has_text("eddy's bio"));
 }
 
+/// It would go down as the activity over it is read.
+#[test]
+fn who_keeps_an_agent_is_said_once_what_stands_over_it_is_read() {
+    let kept =
+        "Its manager renames, suspends or revokes it, and keeps its keys, in Account → Agents.";
+    for touch in [false, true] {
+        let (mut cx, view) = ready();
+        if touch {
+            phone::on_a_phone(&mut cx);
+        }
+        cx.host().never::<ChainBlocks>();
+        cx.update(&view, |members, _, cx| members.open(9, cx));
+        cx.run_until_parked();
+        assert!(cx.has_text("Active"), "touch: {touch}, {:?}", cx.texts());
+        assert!(!cx.has_text(kept), "touch: {touch}, {:?}", cx.texts());
+        chain(&mut cx, vec![block(12, vec![tx(SCOUT)])]);
+        cx.host().answer_held::<ChainBlocks>();
+        cx.run_until_parked();
+        assert!(cx.has_text(kept), "touch: {touch}, {:?}", cx.texts());
+    }
+}
+
 // Every question of identity's answered but whose name #7 is, scout's page open.
 fn unnamed(touch: bool) -> TestAppContext {
     let mut cx = TestAppContext::new();
