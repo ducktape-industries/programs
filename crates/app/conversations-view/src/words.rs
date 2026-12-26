@@ -452,6 +452,7 @@ pub(crate) const NOT_THERE: &str = "The file isn’t there";
 pub(crate) const GETTING_PICKED: &str = "Getting what you picked";
 pub(crate) const FILE_READING: &str = "Reading";
 pub(crate) const OPENING: &str = "Opening";
+pub(crate) const OPENING_THE_THREAD: &str = "Opening the thread";
 pub(crate) const FILE_FAILED: &str = "Couldn’t read the file";
 pub(crate) const FILE_MISSING: &str = "Missing from files";
 pub(crate) const NOT_LANDED: &str =

@@ -878,6 +878,77 @@ fn each_press_to_write_gives_the_place_it_names_the_keyboard_once() {
     assert!(has_the_reply(&cx));
 }
 
+#[test]
+fn a_press_to_reply_beside_takes_the_keys_off_the_message_until_the_reply_has_them() {
+    let by_its_menu = |cx: &mut TestAppContext| {
+        cx.simulate_focus("chat-message-list");
+        cx.simulate_key_down("chat-message-list", "shift-f10");
+        cx.run_until_parked();
+        cx.simulate_click("chat-menu-reply");
+    };
+    let beside_it = |cx: &mut TestAppContext| cx.simulate_click("chat-message-m3-thread");
+    let presses: [&dyn Fn(&mut TestAppContext); 2] = [&by_its_menu, &beside_it];
+    let answers = [ThreadOpened::Opened, ThreadOpened::Below];
+    let rests = |cx: &TestAppContext| holds_the_keyboard(cx).as_deref() == Some(crate::ui::REST);
+    for (press, answer) in presses
+        .iter()
+        .flat_map(|press| answers.map(|to| (press, to)))
+    {
+        let (mut cx, view) = super::threads::a_whole_page(Talk::new());
+        cx.host().never::<FrameAsk>();
+        framed(&mut cx, None, true);
+        press(&mut cx);
+        cx.run_until_parked();
+        assert!(rests(&cx), "{:?}", holds_the_keyboard(&cx));
+        cx.simulate_key_down(crate::ui::REST, "e");
+        cx.run_until_parked();
+        view.read(|chat| assert!(chat.menu.is_none(), "an e is no edit of the message"));
+        let _ = thread_opened_by(&mut cx, answer);
+        cx.host().answer_held::<FrameAsk>();
+        cx.run_until_parked();
+        if answer == ThreadOpened::Below {
+            let editor = format!("draft-{}/3/editor", Address::of(a_page()).place_key());
+            assert_eq!(holds_the_keyboard(&cx), Some(editor));
+            assert!(cx.find(crate::ui::REST).is_none());
+            continue;
+        }
+        assert!(rests(&cx), "until the embedder gives them to the thread");
+        cx.simulate_focus("chat-message-list");
+        cx.run_until_parked();
+        assert!(cx.find(crate::ui::REST).is_none());
+        cx.simulate_key_down("chat-message-list", "e");
+        cx.run_until_parked();
+        view.read(|chat| {
+            let mode = chat.menu.as_ref().map(|menu| menu.mode);
+            assert_eq!(mode, Some(crate::Mode::Editing));
+        });
+    }
+}
+
+#[test]
+fn a_reader_who_cannot_write_keeps_the_keys_where_the_press_left_them() {
+    for answer in [ThreadOpened::Opened, ThreadOpened::Below] {
+        let (mut cx, view) = super::threads::a_whole_page(one_reply_under_2());
+        let reader = Session {
+            account: None,
+            ..session()
+        };
+        cx.host().stream::<HostSession>().send(reader);
+        cx.host().never::<FrameAsk>();
+        framed(&mut cx, None, true);
+        assert!(view.read(|chat| !chat.may_write()));
+        cx.simulate_click("chat-message-m2-thread");
+        cx.run_until_parked();
+        let left = holds_the_keyboard(&cx);
+        assert!(left.is_some());
+        assert_ne!(left.as_deref(), Some(crate::ui::REST));
+        let _ = thread_opened_by(&mut cx, answer);
+        cx.host().answer_held::<FrameAsk>();
+        cx.run_until_parked();
+        assert_eq!(holds_the_keyboard(&cx), left);
+    }
+}
+
 fn close_only(cx: &mut TestAppContext, layout: FrameLayout) {
     cx.host().stream::<FramingGiven>().send(Framing {
         given: conversations::frame::encode(&Given {

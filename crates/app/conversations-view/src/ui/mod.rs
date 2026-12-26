@@ -41,8 +41,11 @@ pub(crate) use view::design::{badge, button, empty_state, quiet};
 use view::prelude::*;
 
 use crate::Conversation;
+use crate::compose::Replying;
 use crate::words;
 use view::design::{Further, Ladder};
+
+pub(crate) const REST: &str = "chat-keys-rest";
 
 /// What stands under a listing's rows, its first page refused among it.
 fn further<T, V>(listed: &view::Paged<T, V>) -> Further<'_> {
@@ -173,12 +176,36 @@ pub fn render(chat: &Conversation, cx: &mut Context<Conversation>) -> impl IntoE
         .children(voice::pieces(chat, cx))
         .children(crate::heard::told_of_the_room(chat, cx))
         .children(trust_view::told(chat.trust_held(), cx))
+        .children(rest(chat, cx))
         .into_any_element();
     let screen = with_menu(chat, screen, cx, &theme, ladder);
     let screen = picking::over(chat, screen, cx, &theme, ladder);
     let screen = attachment::over(chat, screen, cx, &theme, ladder);
     let screen = crate::peek::over(chat, screen, cx, &theme, ladder);
     crate::trust::over(chat, screen, ladder, &theme, cx)
+}
+
+fn rest(chat: &Conversation, cx: &mut Context<Conversation>) -> Option<AnyElement> {
+    let keys = cx.listener(|chat, within: &bool, _window, cx| {
+        if !within {
+            chat.replying = Replying::No;
+            cx.notify();
+        }
+    });
+    chat.replying.is_beside().then(|| {
+        div()
+            .id(REST)
+            .absolute()
+            .size_0()
+            .focusable()
+            .tab_stop(false)
+            .role(Role::Status)
+            .aria_live(view::accesskit::Live::Polite)
+            .aria_label(words::OPENING_THE_THREAD)
+            .aria_value(words::OPENING_THE_THREAD)
+            .on_focus_within(keys)
+            .into_any_element()
+    })
 }
 
 fn with_menu(

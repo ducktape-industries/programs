@@ -5,6 +5,7 @@ use conversations_contract::reread::RowsHeld;
 use std::collections::BTreeSet;
 use view::prelude::*;
 
+use crate::compose::Replying;
 use crate::queries::{self, OpenedThread, Page, Side};
 use crate::questions::Tail;
 use crate::sight::{Opens, Sight};
@@ -944,7 +945,10 @@ impl Conversation {
             if target > 0 {
                 room_of(chat).focused = Some((Pane::Thread(root), target));
             }
-            chat.replying = to_write.then_some(root);
+            chat.replying = match to_write {
+                true => Replying::Here(root),
+                false => Replying::No,
+            };
             chat.read_thread(root, target, cx);
         });
     }
@@ -977,6 +981,7 @@ impl Conversation {
                 .map_or_else(Vec::new, conversations_contract::frame::encode),
             false => Vec::new(),
         };
+        let gets_a_field = self.may_write();
         let Some(room) = self.room.as_mut().filter(|_| asks) else {
             opens(self, cx);
             if let Some(seq) = landed {
@@ -995,6 +1000,9 @@ impl Conversation {
         let Ok(body) = borsh::to_vec(&open) else {
             return;
         };
+        if open.reply && gets_a_field {
+            self.replying = Replying::Asked;
+        }
         let kind = conversations_contract::frame::THREAD_OPEN.to_owned();
         let asked = cx
             .host()

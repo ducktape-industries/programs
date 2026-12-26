@@ -54,6 +54,26 @@ impl ToWrite {
     }
 }
 
+/// Where the keyboard is after a press to write a reply, until the reply field has it. On the message
+/// the press left, letters would edit it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum Replying {
+    #[default]
+    No,
+    /// The embedder is asked to open the thread.
+    Asked,
+    /// It rests ([`crate::ui::REST`]) until what the embedder opened takes it.
+    Rests,
+    /// The thread opens here.
+    Here(u64),
+}
+
+impl Replying {
+    pub(crate) fn is_beside(self) -> bool {
+        matches!(self, Self::Asked | Self::Rests)
+    }
+}
+
 fn room_mention_choices() -> impl Iterator<Item = MentionChoice> {
     let words = |mention: conversations_contract::RoomMention| {
         let words = mention.words().iter().enumerate();
@@ -266,10 +286,19 @@ impl Conversation {
     // read is written there.
     fn settle_reply(&mut self, window: &mut Window) {
         let threads = self.room.as_ref().map(|room| &room.threads);
-        let is_open = |root: &mut u64| threads.is_some_and(|threads| threads.contains(*root));
-        if let Some(root) = self.replying.take_if(is_open) {
-            self.focus_field(Some(root), window);
-        }
+        let is_open = |root: u64| threads.is_some_and(|threads| threads.contains(root));
+        self.replying = match self.replying {
+            Replying::Asked if window.touch() => Replying::No,
+            Replying::Asked => {
+                window.focus(crate::ui::REST);
+                Replying::Rests
+            }
+            Replying::Here(root) if is_open(root) => {
+                self.focus_field(Some(root), window);
+                Replying::No
+            }
+            stands => stands,
+        };
     }
 
     fn focus_field(&self, thread: Option<u64>, window: &mut Window) {

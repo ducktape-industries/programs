@@ -230,9 +230,11 @@ What the two say to each other is `conversations_contract::frame`, each in borsh
   no press asked for it: the message the frame's own route named turned out to stand in that
   thread, so the embedder that made that route a visit makes no second one. `reply` says the press
   asked to write (Reply in thread, Open thread on the strip, the swipe), so an embedder that opens the
-  thread itself names it in `Given { write }`: until its frame has the keyboard, what is typed would
-  reach the message list, where bare letters edit and delete. `root_row` is the root as the timeline
-  here draws it, empty where it draws none, for the frame of that thread (`Given { root_row }`).
+  thread itself names it in `Given { write }`. On the message list bare letters edit and delete, so
+  the frame of a reader who may write takes the keyboard off it at that press (`compose::Replying`):
+  it rests where a key does nothing until what the embedder opened takes it, or the field here does.
+  `root_row` is the root as the timeline here draws it, empty where it draws none, for the frame of
+  that thread (`Given { root_row }`).
   `ThreadOpened::Opened` means the embedder opened the thread itself, and the timeline here stays
   where it is; `Below`, a refusal or no answer opens it below its root here.
 - `SHOWN` (`Shown { at, read_to, threads }`): each visible message advances its own part. A loaded
