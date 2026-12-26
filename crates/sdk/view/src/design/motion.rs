@@ -149,6 +149,8 @@ pub const CROSS_OUT: Timing = along(155, 0, [0.2, 0.0, 0.0, 1.0]);
 
 pub const CROSS_IN: Timing = along(155, 125, [0.2, 0.0, 0.0, 1.0]);
 
+const MET_WHOLE: Timing = along(110, 210, [0.2, 0.0, 0.0, 1.0]);
+
 pub const WAKES: Timing = sprung(460, 0, 0.42);
 
 pub const RIPPLE: Timing = along(760, 0, [0.1, 0.6, 0.2, 1.0]);
@@ -511,7 +513,7 @@ pub fn unfolded(id: impl Into<ElementId>, held: Option<impl IntoElement>) -> Sta
 }
 
 pub fn comes_once_open() -> Motion {
-    joins(fades_from(0., CROSS_IN))
+    joins(fades_from(0., MET_WHOLE))
 }
 
 pub fn ripples(colour: Hsla, rests: Motion) -> Motion {

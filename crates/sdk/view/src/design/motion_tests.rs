@@ -430,12 +430,20 @@ fn a_line_that_gives_way_rolls_out_as_the_next_rolls_in() {
 }
 
 #[test]
-fn what_is_met_whole_is_seen_once_nearly_all_of_its_place_is_open() {
+fn what_is_met_whole_is_not_seen_while_its_place_still_cuts_it() {
+    const TALL_FORM: f32 = 210.;
+    const ROOM_UNDER_ITS_BUTTONS: f32 = 9.;
+    const BARELY_SEEN: f32 = 0.1;
     let enter = comes_once_open().enter.expect("it comes in");
     let faded = enter.pose.style.and_then(|style| style.opacity);
     assert!(enter.joining && faded == Some(0.));
-    assert!(share_gone(&FOLD, enter.timing.delay_ms as f32) > 0.75);
-    assert!(enter.timing.delay_ms + enter.timing.duration_ms <= FOLD.duration_ms);
+    let starts = enter.timing.delay_ms;
+    let seen = |ms: u32| share_gone(&enter.timing, ms.saturating_sub(starts) as f32);
+    let unopened = |ms: u32| TALL_FORM * (1. - share_gone(&FOLD, ms as f32));
+    let cut = (0..FOLD.duration_ms).filter(|ms| unopened(*ms) > ROOM_UNDER_ITS_BUTTONS);
+    let seen_cut = cut.map(seen).fold(0., f32::max);
+    assert!(seen_cut < BARELY_SEEN, "{seen_cut} of it is seen cut");
+    assert!(starts + enter.timing.duration_ms <= FOLD.duration_ms);
 }
 
 const SETTLED_DECAY: f32 = 7.;
