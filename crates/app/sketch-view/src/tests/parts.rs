@@ -76,6 +76,22 @@ fn a_history_says_how_many_changes_it_holds_only_once_its_oldest_is_read() {
 }
 
 #[test]
+fn a_change_is_said_whole_in_its_row() {
+    let held = Held::default();
+    held.borrow_mut().packets.push(commit(2, "drawn", 1));
+    let mut cx = on_board(&held);
+    press(&mut cx, "control-ellipsis");
+    press(&mut cx, "history");
+    let mut within = vec![cx.node("change-1")];
+    while let Some(node) = within.pop() {
+        let style = node.style().map(|style| &cx.styles()[style]);
+        let is_cut = style.is_some_and(|style| style.text.text_overflow.is_some());
+        assert!(!is_cut, "what was done stands last in its words");
+        within.extend(node.children());
+    }
+}
+
+#[test]
 fn random_bytes_refused_before_a_board_opened_are_asked_for_again_on_it() {
     let held = Held::default();
     let mut cx = handled(&held);

@@ -291,9 +291,12 @@ impl Sketches {
             let shown = range.filter_map(|at| Some((at, *ids.get(at)?)));
             let lines = shown.filter_map(|(at, id)| {
                 let o = e.paper.scene.objects.get(&id)?;
-                let label = said::listed(o);
-                let said = Some(e.listed_said(id));
-                Some(kit.line(&made, at, format!("find-{id}"), label, said))
+                let words = kit.named(said::listed(o));
+                let said = e.listed_said(id);
+                let line = kit.line(&made, at, format!("find-{id}"), said, |row| {
+                    row.px(space::SM).child(words)
+                });
+                Some(line)
             });
             lines.collect::<Vec<_>>()
         });
@@ -512,10 +515,13 @@ impl Sketches {
             let (list, made) = design::partly(list, changes.goes_on());
             let lines = changes.rows().iter().enumerate().map(|(at, row)| {
                 let n = row.number;
-                let label = said::change(row, self.accounts.names());
-                k.line(&made, at, format!("change-{n}"), label, None)
+                let said = said::change(row, self.accounts.names());
+                let words = k.whole(said.clone());
+                k.line(&made, at, format!("change-{n}"), said, |row| {
+                    row.px(space::SM).child(words)
+                })
             });
-            pane = pane.child(list.flex().flex_col().gap(space::SM).children(lines));
+            pane = pane.child(list.flex().flex_col().children(lines));
         }
         if history.through == 0 {
             pane = pane.child("No changes yet");

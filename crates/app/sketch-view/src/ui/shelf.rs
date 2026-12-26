@@ -1,0 +1,98 @@
+//! My boards: who sees them and New board, over a row for each that opens it.
+use super::*;
+
+const SEEN_BY: &str = "Anyone on this network can see and edit these boards.";
+
+impl Kit {
+    fn refused(&self, why: &str, again: AnyElement) -> Div {
+        row()
+            .flex_wrap()
+            .gap(space::SM)
+            .px(space::BLOCK)
+            .py(space::SM)
+            .child(div().text_color(self.t.danger).child(why.to_owned()))
+            .child(again)
+    }
+}
+
+impl Sketches {
+    pub(super) fn shelf(&self, k: &Kit, cx: Cx) -> Stateful<Div> {
+        let heading = (!k.l.touch).then(|| design::heading("boards-head", MY_BOARDS, 1, &k.t));
+        let words = div()
+            .flex()
+            .flex_col()
+            .flex_1()
+            .flex_basis(design::rem(200.))
+            .min_w_0()
+            .gap(space::XXS)
+            .children(heading)
+            .child(design::quiet(SEEN_BY, &k.t));
+        let head = row()
+            .flex_none()
+            .flex_wrap()
+            .gap(space::MD)
+            .px(space::BLOCK)
+            .py(space::MD)
+            .border_b_1()
+            .border_color(k.t.border)
+            .child(words)
+            .child(k.creates(self, cx));
+        let mut pane = div()
+            .id("boards")
+            .size_full()
+            .overflow_y_scroll()
+            .flex()
+            .flex_col()
+            .child(head);
+        let around = || div().px(space::BLOCK).py(space::SM);
+        if let Creating::Refused(why) = &self.creating {
+            pane = pane.child(around().text_color(k.t.danger).child(why.clone()));
+        }
+        if let Some(refused) = self.session.seed.failed() {
+            let again = k.button("retry-seed", "Retry", true, cx, |v, cx| v.seed(cx));
+            pane = pane.child(k.refused(&refused.message, again));
+        }
+        let mine = self.mine.as_ref();
+        if let Some(refused) = mine.and_then(|mine| mine.failed().or(mine.stale())) {
+            let again = k.button("retry", "Retry", true, cx, |v, cx| v.list(cx));
+            pane = pane.child(k.refused(&refused.message, again));
+        }
+        if let Some((_, text)) = &self.elsewhere {
+            pane = pane.child(around().child(self.elsewhere_line(text, k, cx)));
+        }
+        let boards = mine.map_or(&[][..], Paged::rows);
+        if !boards.is_empty() {
+            let numbers: Vec<u64> = boards.iter().map(|board| board.id).collect();
+            let list = k.walked(("boards-list", MY_BOARDS), &self.walks.boards, &numbers, cx);
+            let (list, made) = design::partly(list, mine.is_some_and(Paged::goes_on));
+            let lines = boards.iter().enumerate().map(|(at, board)| {
+                let id = format!("board-{}", board.id);
+                let address = self.session.link(board.id);
+                k.line(&made, at, id, title(board), |row| {
+                    let opens = design::chevron(&k.l, &k.t);
+                    row.child(k.named(title(board))).child(opens)
+                })
+                .when_some(address, |line, address| line.resource(address))
+            });
+            pane = pane.child(list.flex().flex_col().children(lines));
+        }
+        if mine.is_some_and(Paged::is_loading) {
+            let reading = design::waiting("boards-reading", "Reading your boards", &k.t);
+            pane = pane.child(around().child(reading));
+        }
+        let has_none = mine.is_some_and(|mine| {
+            !mine.is_loading() & mine.failed().is_none() & mine.rows().is_empty()
+        });
+        if has_none {
+            let none = design::quiet("You have made no board yet.", &k.t);
+            pane = pane.child(around().child(none.id("boards-none")));
+        }
+        let further = mine.map_or(Further::Ended, Paged::further);
+        let more = k.more(further, ("more-boards", "boards"), cx, |v, cx| {
+            if let Some(mine) = &mut v.mine {
+                mine.more(cx);
+            }
+        });
+        pane.children(more.map(|more| more.px(space::BLOCK)))
+    }
+}

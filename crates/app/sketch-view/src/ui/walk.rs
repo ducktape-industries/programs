@@ -1,5 +1,5 @@
 //! The lists of the board, its objects, its changes and the boards themselves: one Tab stop each,
-//! whose rows the arrows walk, drawn as the buttons they are to a pointer.
+//! whose rows the arrows walk, and the row that holds what each shows.
 use super::*;
 use design::{Presses, Rows, Stand};
 use view::{Stateful, UniformListScrollHandle};
@@ -86,18 +86,26 @@ impl Kit {
         made: &Rows,
         at: usize,
         id: String,
-        label: String,
-        said: Option<String>,
+        said: String,
+        holds: impl FnOnce(Stateful<Div>) -> Stateful<Div>,
     ) -> Stateful<Div> {
+        let hovered = self.t.surface;
         let row = div().id(format!("line-{id}")).flex().flex_col();
-        let is_met = made.met(at).is_some();
-        let button = design::button(id, label, &self.l, &self.t, made.click(at, 0));
-        let button = button.small().item(is_met).lit(made.is_lit(at));
-        let button = match said {
-            Some(said) => button.named(said),
-            None => button,
-        };
-        let cell = div().id("cell").role(Role::GridCell).flex().flex_col();
-        made.row(at, row.child(cell.child(button)))
+        let shown = design::row(id, &self.l, &self.t)
+            .cursor_pointer()
+            .hover(move |style| style.bg(hovered))
+            .when(made.is_lit(at), |shown| shown.bg(hovered))
+            .aria_label(said);
+        let shown = design::pressed(holds(shown), &self.l);
+        made.row(at, row.child(made.press(at, 0, shown, Role::Button)))
+    }
+
+    pub(super) fn named(&self, name: String) -> Div {
+        design::row_words(design::row_title(name, &self.l, &self.t))
+    }
+
+    pub(super) fn whole(&self, words: String) -> Div {
+        let words = div().text_color(self.t.foreground).child(words);
+        design::row_words(words.text_type(self.l.body))
     }
 }

@@ -285,6 +285,18 @@ fn my_boards_are_one_tab_stop_and_enter_takes_the_keys_to_the_board() {
 }
 
 #[test]
+fn new_board_stands_beside_the_words_and_a_press_on_a_board_opens_it() {
+    let mut cx = on_my_boards();
+    let shelf = cx.node("boards");
+    let fills_the_width = shelf.children().iter().any(|it| it.key() == Some("create"));
+    assert!(!fills_the_width, "a row of its own reads as one more board");
+    cx.simulate_click("board-9");
+    cx.run_until_parked();
+    assert!(cx.find("boards-list").is_none());
+    assert!(cx.has_text("Board 9"), "{:?}", cx.texts());
+}
+
+#[test]
 fn at_the_largest_letters_every_tool_is_slid_to() {
     let (mut cx, _) = open(false, true);
     cx.simulate_touch(true);

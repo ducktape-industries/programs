@@ -391,81 +391,6 @@ impl Sketches {
             }
         }
     }
-    fn shelf(&self, k: &Kit, cx: Cx) -> impl IntoElement + use<> {
-        let mut pane = div()
-            .id("boards")
-            .size_full()
-            .overflow_y_scroll()
-            .p(space::BLOCK)
-            .flex()
-            .flex_col()
-            .gap(space::SM)
-            .children((!k.l.touch).then(|| {
-                div()
-                    .id("boards-head")
-                    .role(Role::Heading)
-                    .aria_level(1)
-                    .text_size(design::text::TITLE)
-                    .font_weight(k.t.strong)
-                    .child(MY_BOARDS)
-            }))
-            .child(
-                div()
-                    .text_color(k.t.muted)
-                    .child("Anyone on this network can see and edit these boards."),
-            );
-        pane = pane.child(k.creates(self, cx));
-        let mine = self.mine.as_ref();
-        if let Creating::Refused(why) = &self.creating {
-            pane = pane.child(why.clone());
-        }
-        if let Some(refused) = self.session.seed.failed() {
-            let again = k.button("retry-seed", "Retry", true, cx, |v, cx| v.seed(cx));
-            pane = pane.child(refused.message.clone()).child(again);
-        }
-        if let Some(refused) = mine.and_then(|mine| mine.failed().or(mine.stale())) {
-            let again = k.button("retry", "Retry", true, cx, |v, cx| v.list(cx));
-            pane = pane.child(refused.message.clone()).child(again);
-        }
-        if let Some((_, text)) = &self.elsewhere {
-            pane = pane.child(self.elsewhere_line(text, k, cx));
-        }
-        let boards = mine.map_or(&[][..], Paged::rows);
-        if !boards.is_empty() {
-            let numbers: Vec<u64> = boards.iter().map(|board| board.id).collect();
-            let list = k.walked(("boards-list", MY_BOARDS), &self.walks.boards, &numbers, cx);
-            let (list, made) = design::partly(list, mine.is_some_and(Paged::goes_on));
-            let lines = boards.iter().enumerate().map(|(at, board)| {
-                let id = format!("board-{}", board.id);
-                k.line(&made, at, id, title(board), None)
-                    .when_some(self.session.link(board.id), |line, address| {
-                        line.resource(address)
-                    })
-            });
-            pane = pane.child(list.flex().flex_col().gap(space::SM).children(lines));
-        }
-        if mine.is_some_and(Paged::is_loading) {
-            pane = pane.child(design::waiting(
-                "boards-reading",
-                "Reading your boards",
-                &k.t,
-            ));
-        }
-        let has_none = mine.is_some_and(|mine| {
-            !mine.is_loading() & mine.failed().is_none() & mine.rows().is_empty()
-        });
-        if has_none {
-            let none = design::quiet("You have made no board yet.", &k.t);
-            pane = pane.child(none.id("boards-none"));
-        }
-        let further = mine.map_or(Further::Ended, Paged::further);
-        let more = k.more(further, ("more-boards", "boards"), cx, |v, cx| {
-            if let Some(mine) = &mut v.mine {
-                mine.more(cx);
-            }
-        });
-        pane.children(more)
-    }
     fn actions(&self, k: &Kit, cx: Cx) -> Div {
         let e = &self.editor;
         let has = !e.selected.is_empty();
@@ -756,6 +681,7 @@ impl Sketches {
     }
 }
 mod panel;
+mod shelf;
 mod walk;
 pub(crate) use walk::Walks;
 
