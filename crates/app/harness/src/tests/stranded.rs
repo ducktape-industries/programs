@@ -382,9 +382,13 @@ fn a_stream_its_computer_will_never_end_is_let_go() {
     let chain = &world.chain;
     let (thread, _) = streaming(&world);
     let stream = stream_of(chain, thread, "s1");
+    let stands = || super::under_way::stands(chain, thread).asking;
+    assert_eq!(stands(), Asking::Running, "a place says it is at work");
     let_go(chain, stream.clone()).unwrap();
     let [woke]: [String; 1] = told(chain, thread).try_into().unwrap();
     assert!(woke.contains("ended it by LetGo"), "{woke}");
+    super::under_way::rests(&world, 8);
+    assert_eq!(stands(), Asking::Idle, "nothing of it runs");
     assert!(
         assigned(chain, PODS).is_empty(),
         "egress lets the request go"

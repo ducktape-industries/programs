@@ -10,7 +10,7 @@ use store::{Item, KeyCodec as _, Map, PageRequest, PageResponse, PageRows, Set};
 
 use crate::state::{ALSO, FRAMES, INHERITED_THROUGH, MODEL_KEPT, TALLIES, THREADS};
 
-use crate::{Frame, Place, Tally, ThreadRow, Usage};
+use crate::{Asking, Frame, Place, Tally, ThreadRow, Usage};
 
 pub(crate) const BY_CHANNEL: Set<(String, u64)> = Set::new("by-channel/");
 pub(crate) const INDEXED: Item<Vec<u8>> = Item::new("by-channel-indexed");
@@ -145,10 +145,15 @@ fn open_row(ctx: &QueryCtx, conversation: u64) -> Result<ThreadRow, Error> {
 
 fn standing(ctx: &QueryCtx, row: ThreadRow) -> Result<BoundConversation, Error> {
     let conversation = row.id;
+    let works_unasked = row.asking == Asking::Idle && crate::sessions::is_at_work(ctx, &row)?;
+    let asking = match works_unasked {
+        true => Asking::Running,
+        false => row.asking,
+    };
     Ok(BoundConversation {
         conversation,
         agent: row.agent,
-        asking: row.asking,
+        asking,
         opened: row.opened,
         last_time: row.last_time,
         kept: MODEL_KEPT.get(ctx, &conversation)?,

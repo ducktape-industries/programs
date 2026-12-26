@@ -59,6 +59,12 @@ fn spent_retries_keep_a_durable_failure_and_ask_again_each_minute_with_no_person
     assert_eq!(activity.items[0].state, ActivityState::Retrying);
     let works = super::sessions::works(chain);
     assert!(works.is_empty(), "one that waits a minute is not at work");
+    let row = super::under_way::stands(chain, thread);
+    let its_model = harness_contract::WaitFor::Work {
+        program: model::PROGRAM.into(),
+        about: None,
+    };
+    assert_eq!((row.asking, row.waiting), (Asking::Idle, Some(its_model)));
     assert!(called(chain).is_empty());
     let listed = errors(&world);
     let [failure] = listed.as_slice() else {

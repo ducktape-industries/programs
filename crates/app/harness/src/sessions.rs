@@ -1,7 +1,6 @@
 //! An agent's conversations of one status, a page at a time, the open ones apart (`OPEN_BY_AGENT`)
 //! so no page reads closed ones; and each fact of all of them, answered from what is kept as one
 //! moves, never from their rows.
-use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
 
 use ::program::{Error, ExecCtx, QueryCtx, Range, corrupt};
@@ -180,35 +179,46 @@ fn under_way(ctx: &QueryCtx, retried: fn(&Retry) -> bool) -> Result<Vec<ThreadRo
         true => &ASKING,
         false => OPEN_BY_AGENT.pairs(),
     };
-    let mut turning = BTreeMap::new();
-    for (_, key) in among.all(ctx)? {
-        let row = named(ctx, u64::MAX - key)?;
-        if row.asking != Asking::Idle {
-            turning.insert(row.id, row);
+    let asked = among.all(ctx)?.into_iter().map(|(_, key)| u64::MAX - key);
+    let mut maybe: BTreeSet<u64> = asked.collect();
+    maybe.extend(WITH_OPEN_CALLS.all(ctx)?);
+    maybe.extend(LOOKING.all(ctx)?.into_iter().map(|(id, _)| id));
+    maybe.extend(HEARING.all(ctx)?.into_iter().map(|((id, _), _)| id));
+    maybe.extend(RETRIES.all(ctx)?.into_iter().map(|(id, _)| id));
+    maybe.extend(STREAMING.all(ctx)?.into_iter().map(|((id, _), _)| id));
+    let mut going = Vec::new();
+    for id in maybe {
+        let row = named(ctx, id)?;
+        if goes_on(ctx, &row, retried)? {
+            going.push(row);
         }
     }
-    for id in between_two_asks(ctx, retried)? {
-        if let Entry::Vacant(place) = turning.entry(id) {
-            place.insert(named(ctx, id)?);
-        }
-    }
-    turning.retain(|_, row| !row.rests());
-    for ((id, _), _) in STREAMING.all(ctx)? {
-        if let Entry::Vacant(place) = turning.entry(id) {
-            place.insert(named(ctx, id)?);
-        }
-    }
-    Ok(turning.into_values().filter(|row| !row.closed).collect())
+    Ok(going)
 }
 
-fn between_two_asks(ctx: &QueryCtx, retried: fn(&Retry) -> bool) -> Result<BTreeSet<u64>, Error> {
-    let mut going: BTreeSet<u64> = WITH_OPEN_CALLS.all(ctx)?.into_iter().collect();
-    going.extend(LOOKING.all(ctx)?.into_iter().map(|(id, _)| id));
-    going.extend(HEARING.all(ctx)?.into_iter().map(|((id, _), _)| id));
-    let retries = RETRIES.all(ctx)?.into_iter();
-    let counted = retries.filter(|(_, retry)| retried(retry));
-    going.extend(counted.map(|(id, _)| id));
-    Ok(going)
+pub(crate) fn is_at_work(ctx: &QueryCtx, row: &ThreadRow) -> Result<bool, Error> {
+    goes_on(ctx, row, |retry| retry.until.is_none())
+}
+
+fn goes_on(ctx: &QueryCtx, row: &ThreadRow, retried: fn(&Retry) -> bool) -> Result<bool, Error> {
+    if row.closed {
+        return Ok(false);
+    }
+    let asks_or_calls = row.asking != Asking::Idle || row.open_calls > 0;
+    if asks_or_calls {
+        return Ok(true);
+    }
+    let streams = STREAMING.scan(ctx, STREAMING.prefix_of(&row.id).limit(1))?;
+    if !streams.is_empty() {
+        return Ok(true);
+    }
+    if row.rests() {
+        return Ok(false);
+    }
+    let hears = HEARING.scan(ctx, HEARING.prefix_of(&row.id).limit(1))?;
+    let takes_in = LOOKING.has(ctx, &row.id) || !hears.is_empty();
+    let asked_again = RETRIES.get(ctx, &row.id)?;
+    Ok(takes_in || asked_again.is_some_and(|retry| retried(&retry)))
 }
 
 pub(crate) fn moved(ctx: &QueryCtx, agent: AccountNumber) -> Result<Option<u64>, Error> {

@@ -11,7 +11,7 @@ use store::{Counted, Map, PageRequest, PageResponse, Set};
 use crate::bookings::{Reach, note, reach, tell};
 use crate::calls::refusal;
 use crate::let_go::OWN;
-use crate::state::{BOOKINGS, CALLS};
+use crate::state::{BOOKINGS, CALLS, RETRIES};
 use crate::{HarnessNotice, Op, UnderWay, UnderWayOf, WaitFor, Waiter};
 
 /// What a call sent, for as long as its first answer is out.
@@ -317,7 +317,11 @@ pub(crate) fn waited(ctx: &QueryCtx, conversation: u64) -> Result<Option<WaitFor
     let newest = UNDER_WAY_IN.prefix_of(&conversation).reverse().limit(1);
     let newest = UNDER_WAY_IN.scan(ctx, newest)?.into_iter().next();
     let Some((_, ticket)) = newest else {
-        return Ok(None);
+        let its_model = RETRIES.has(ctx, &conversation).then(|| WaitFor::Work {
+            program: model_contract::PROGRAM.to_owned(),
+            about: None,
+        });
+        return Ok(its_model);
     };
     let row = UNDER_WAY.get(ctx, &ticket)?;
     Ok(row.map(|row| WaitFor::Work {

@@ -2050,13 +2050,13 @@ pub enum Query {
     #[tool_query(description = "Every key an agent's settings file (its configuration's TOML front matter) sets but keep_at_work, which KeptAtWork answers, as the file reads at the head, each key it leaves out at its default. The guide's section The settings file says what each key does and takes. null for an account harness runs no agent for, or a file that does not read as settings (Agent says why). Anyone may.", example = examples::settings)]
     Settings { agent: AccountNumber },
     #[ask(Reply::BoundHere(PageResponse<BoundConversation>))]
-    #[tool_query(description = "Every open conversation, of any agent, bound to one place (a chat room, or any resource's conversation such as a task's), by conversation, each with its agent, what it is asking, the block it opened at, the time of its last activity, the model it keeps (null until a turn keeps one) and what it waits for (the newest work of its calls that goes on, or null): what works there and what rests, a page at a time. A conversation leaves the list as it closes. Anyone may.", example = examples::bound_here)]
+    #[tool_query(description = "Every open conversation, of any agent, bound to one place (a chat room, or any resource's conversation such as a task's), by conversation, each with its agent, what it is asking, the block it opened at, the time of its last activity, the model it keeps (null until a turn keeps one) and what it waits for (the newest work of its calls that goes on, else its model where that is asked again later, or null): what works there and what rests, a page at a time. asking is idle only where the conversation is not at work, as AtWork says it: one whose model is asked nothing while its calls run, or while a command or build of a turn that is over still streams, answers running. A conversation leaves the list as it closes. Anyone may.", example = examples::bound_here)]
     BoundHere {
         at: ::conversations_contract::Address,
         page: PageRequest,
     },
     #[ask(Reply::BoundHere(PageResponse<BoundConversation>))]
-    #[tool_query(description = "How each open conversation named stands, as BoundHere answers it, wherever it is bound: its agent, what it is asking, the block it opened at, its last activity's time, the model it keeps and what it waits for (the newest work of its calls that goes on, or null), a page at a time; a conversation that is closed or does not exist is left out. For a reader that holds conversations by their links rather than by a place. Anyone may.", example = examples::standing_of)]
+    #[tool_query(description = "How each open conversation named stands, as BoundHere answers it, wherever it is bound: its agent, what it is asking (idle only where it is not at work), the block it opened at, its last activity's time, the model it keeps and what it waits for, a page at a time; a conversation that is closed or does not exist is left out. For a reader that holds conversations by their links rather than by a place. Anyone may.", example = examples::standing_of)]
     StandingOf {
         conversations: Vec<u64>,
         page: PageRequest,

@@ -5,6 +5,7 @@ use abi::open::{Later, Open};
 
 use super::service_tools::{asked, event, local, told, turn};
 use super::sessions::works;
+use super::under_way::stands;
 use super::*;
 use crate::config::{PromptConfig, ToolContinuation};
 
@@ -261,6 +262,7 @@ fn an_agent_is_at_work_through_every_step_of_a_turn() {
         let goes_on = |step: &str| {
             let at_work = works(chain).into_iter().map(|work| work.conversation);
             assert_eq!(at_work.collect::<Vec<_>>(), [thread], "{step}");
+            assert_ne!(stands(chain, thread).asking, Asking::Idle, "{step}");
         };
         goes_on("its model is asked");
         chain.at(3, 0);
@@ -285,6 +287,7 @@ fn an_agent_is_at_work_through_every_step_of_a_turn() {
         model_says(chain, listed, "end_turn");
         assert_rests(chain, thread);
         assert!(works(chain).is_empty());
+        assert_eq!(stands(chain, thread).asking, Asking::Idle);
     }
 }
 
@@ -319,6 +322,7 @@ fn an_agent_works_on_while_a_command_its_turn_left_runs_and_is_said_to_do_that()
     model_says(chain, building, "end_turn");
     assert_rests(chain, thread);
     assert_eq!(at_work(), [thread], "its command still runs");
+    assert_eq!(stands(chain, thread).asking, Asking::Running);
     assert_eq!(
         says(),
         [(0, "using bash".to_owned())],
@@ -327,6 +331,7 @@ fn an_agent_works_on_while_a_command_its_turn_left_runs_and_is_said_to_do_that()
 
     event(chain, &row, 0, ENDED);
     assert_eq!(at_work(), [thread], "its model hears the end");
+    assert_ne!(stands(chain, thread).asking, Asking::Idle);
     assert!(says().is_empty(), "a new turn that has called nothing yet");
     let height = chain.env(harness()).height;
     chain.at(height + 1, 0);
@@ -334,6 +339,8 @@ fn an_agent_works_on_while_a_command_its_turn_left_runs_and_is_said_to_do_that()
     model_says(chain, green, "end_turn");
     assert_rests(chain, thread);
     assert!(at_work().is_empty());
+    let row = stands(chain, thread);
+    assert_eq!((row.asking, row.waiting), (Asking::Idle, None));
 }
 
 #[test]
@@ -349,4 +356,7 @@ fn an_agent_whose_work_is_under_way_elsewhere_is_not_at_work() {
     super::under_way::rests(&world, 5);
     assert_rests(chain, thread);
     assert!(works(chain).is_empty());
+    let row = stands(chain, thread);
+    assert_eq!(row.asking, Asking::Idle);
+    assert!(row.waiting.is_some(), "a place says what it waits on");
 }

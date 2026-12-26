@@ -666,8 +666,11 @@ conversation is opened, so a view lets this one stand and is sent nothing as the
 `ThreadPlaces` says its block, and so comes whole again at every turn one of them takes.
 `BoundHere { at, page }` answers the open conversations bound to one place, a chat room or any
 resource's conversation (a task's, say), and how each stands: its agent, what it is asking, the
-block it opened at, its last activity's time, the model it keeps and what it waits for: the newest work
-of its calls that goes on after its first answer (`WaitFor::Work`).
+block it opened at, its last activity's time, the model it keeps and what it waits for (`WaitFor::Work`): the
+newest work of its calls that goes on after its first answer, else its model where that is asked again
+later. Whether it is at work is the rule `AtWork` answers by (`sessions::is_at_work`), so a reader of one place
+and a reader of everyone say the same of it: `asking` is `Idle` only where it is not, and `Running` where its model is
+asked nothing while its calls run or a command of a turn that is over still streams.
 It reads `open-at/`, which a binding adds to beside `by-channel/` and a close takes out of (by
 `open-room/`, the places each open conversation is listed at), so its first page holds open
 conversations however many closed before. `FillOpenPlaces { limit }` (anyone) adds the open

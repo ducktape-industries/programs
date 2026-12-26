@@ -166,7 +166,7 @@ fn under_way(chain: &MockChain, thread: u64) -> Vec<UnderWay> {
     page.items
 }
 
-fn stands(chain: &MockChain, thread: u64) -> crate::BoundConversation {
+pub(super) fn stands(chain: &MockChain, thread: u64) -> crate::BoundConversation {
     let asked = Query::StandingOf {
         conversations: vec![thread],
         page: PageRequest::every(),
