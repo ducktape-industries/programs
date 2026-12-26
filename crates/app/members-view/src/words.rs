@@ -50,9 +50,10 @@ pub(crate) fn managed_where(harnessed: bool) -> &'static str {
 }
 
 pub(crate) fn no_match(needle: &str, only: Option<&str>) -> String {
-    match (needle, only) {
-        ("", Some(group)) => format!("No {} on this network yet.", group.to_lowercase()),
-        (needle, _) => format!("No account reads like “{needle}”."),
+    match (needle, only.map(str::to_lowercase)) {
+        ("", Some(group)) => format!("No {group} on this network yet."),
+        (needle, Some(group)) => format!("No {group} read like “{needle}”."),
+        (needle, None) => format!("No account reads like “{needle}”."),
     }
 }
 

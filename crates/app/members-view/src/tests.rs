@@ -812,7 +812,7 @@ fn a_kind_with_no_one_in_it_says_so_without_quoting_an_empty_filter() {
         cx.texts()
     );
     cx.simulate_input("members-filter", "zz");
-    assert!(cx.has_text("No account reads like “zz”."));
+    assert!(cx.has_text("No agents read like “zz”."));
 }
 
 #[test]

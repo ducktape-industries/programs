@@ -226,7 +226,8 @@ fn a_kind_found_on_a_later_page_alone_is_read_on_to_past_an_account_that_does_no
     assert_eq!(rows(&cx), [200], "{:?}", cx.texts());
     cx.simulate_click("members-chip-3");
     cx.run_until_parked();
-    assert!(cx.has_text("Nothing matches"), "{:?}", cx.texts());
+    let said = cx.has_text("No programs read like “person”.");
+    assert!(said, "{:?}", cx.texts());
 }
 
 #[test]
