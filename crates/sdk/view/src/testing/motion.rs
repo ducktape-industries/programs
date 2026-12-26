@@ -4,7 +4,7 @@
 
 use crate::wire::{ElementIdWire, Live, Node, Pose, StyleId, Styles, TooltipResponse};
 use gpui::{AbsoluteLength, DefiniteLength, Fill, Hsla, Length, Refineable as _, StyleRefinement};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 /// Where a node stands as the host follows it from one frame to the next: its path, or its path in the
 /// nearest node that holds it by a name (`Moves::name`).
@@ -178,11 +178,73 @@ pub fn assert_repeats_paint(tree: &Node, styles: &Styles) {
     }
 }
 
-pub(crate) fn collect_answers<'a>(tree: &'a Node, styles: &Styles, out: &mut Vec<(u64, &'a str)>) {
-    out.extend(answer(tree, styles));
-    for child in tree.children() {
-        collect_answers(child, styles, out);
+/// The answers the host played: one that joins (`Enter::joining`) plays only in what was drawn before
+/// it, and one that came together with what holds it is never seen.
+#[derive(Default)]
+pub(crate) struct Played {
+    stood: HashSet<Vec<ElementIdWire>>,
+    unseen: HashSet<Vec<ElementIdWire>>,
+}
+
+impl Played {
+    pub(crate) fn frame(&mut self, root: Option<&Node>, styles: &Styles) {
+        let was = std::mem::take(self);
+        let Some(root) = root else {
+            return;
+        };
+        walk(root, &mut Vec::new(), &mut |node, path| {
+            if node.identity().is_none() {
+                return;
+            }
+            self.stood.insert(path.to_vec());
+            if !(joins(node) & answer(node, styles).is_some()) {
+                return;
+            }
+            let is_unseen = match was.stood.contains(path) {
+                true => was.unseen.contains(path),
+                false => {
+                    let holder = &path[..path.len() - 1];
+                    let is_held = holder.is_empty() | was.stood.contains(holder);
+                    was.stood.is_empty() | !is_held
+                }
+            };
+            if is_unseen {
+                self.unseen.insert(path.to_vec());
+            }
+        });
     }
+
+    pub(crate) fn answers<'a>(&self, root: &'a Node, styles: &Styles) -> Vec<(u64, &'a str)> {
+        let mut answers = Vec::new();
+        walk(root, &mut Vec::new(), &mut |node, path| {
+            let is_unseen = node.identity().is_some() & self.unseen.contains(path);
+            answers.extend(answer(node, styles).filter(|_| !is_unseen));
+        });
+        answers
+    }
+}
+
+fn walk<'a>(
+    node: &'a Node,
+    path: &mut Vec<ElementIdWire>,
+    visit: &mut impl FnMut(&'a Node, &[ElementIdWire]),
+) {
+    let id = node.identity().cloned();
+    let is_named = id.is_some();
+    path.extend(id);
+    visit(node, path);
+    for child in node.children() {
+        walk(child, path, visit);
+    }
+    if is_named {
+        path.pop();
+    }
+}
+
+fn joins(node: &Node) -> bool {
+    let motion = (node.interactivity()).and_then(|interactivity| interactivity.motion.as_ref());
+    let enter = motion.and_then(|motion| motion.enter.as_ref());
+    enter.is_some_and(|enter| enter.joining)
 }
 
 fn answer<'a>(node: &'a Node, styles: &Styles) -> Option<(u64, &'a str)> {

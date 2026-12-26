@@ -829,6 +829,7 @@ fn a_download_is_seen_to_go_until_the_host_answers_and_is_asked_for_once() {
         cx.run_until_parked();
         assert!(!goes(&cx, &save), "over, however it ended");
     }
+    assert_eq!(cx.answers(), [(1, "Downloaded notes.pdf")]);
 }
 
 #[test]
@@ -851,6 +852,7 @@ fn an_open_pictures_download_is_seen_to_go_on_a_desktop_and_on_a_phone() {
         cx.host().answer_held::<FileSave>();
         cx.run_until_parked();
         assert!(!cx.interactivity("chat-gallery/save").aria.busy, "{phone}");
+        assert_eq!(cx.answers().len(), 1, "{phone}: {:?}", cx.answers());
     }
 }
 

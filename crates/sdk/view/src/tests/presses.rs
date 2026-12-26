@@ -13,7 +13,6 @@ enum Control {
     Button,
     Small,
     Icon,
-    BusyIcon,
 }
 
 #[derive(Default, Serialize, Deserialize)]
@@ -40,9 +39,6 @@ impl Render for Row {
                 .small()
                 .into_any_element(),
             Control::Icon => design::icon_button("press", "+", "Press", &ladder, &theme, press)
-                .into_any_element(),
-            Control::BusyIcon => design::icon_button("press", "+", "Press", &ladder, &theme, press)
-                .busy(true)
                 .into_any_element(),
         };
         div()
@@ -79,23 +75,51 @@ fn a_design_buttons_press_is_its_own_and_the_row_around_it_hears_nothing() {
     }
 }
 
+#[derive(Default, Serialize, Deserialize)]
+struct Slow {
+    is_under_way: bool,
+    #[serde(skip)]
+    answers: design::Answers,
+}
+impl View for Slow {
+    const NAME: &'static str = "Slow";
+}
+impl Render for Slow {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = *cx.global::<Theme>();
+        let ladder = window.ladder();
+        let press = cx.listener(|view: &mut Self, _: &ClickEvent, _, cx| {
+            view.is_under_way = true;
+            cx.notify();
+        });
+        let answer = self.answers.of("press", cx);
+        let glyph = design::done_icon("download", "Pressed", answer, ladder.icon, &theme);
+        design::icon_button("press", glyph, "Press", &ladder, &theme, press).busy(self.is_under_way)
+    }
+}
+
 #[test]
-fn an_icon_button_whose_press_is_under_way_turns_in_the_glyphs_place_and_takes_no_press() {
-    let mut cx = TestAppContext::new();
-    let row = cx.open::<Row>();
+fn an_icon_button_turns_while_its_press_is_under_way_and_its_check_is_seen_after() {
     for touch in [false, true] {
+        let mut cx = TestAppContext::new();
         cx.simulate_touch(touch);
-        for (control, busy) in [(Control::Icon, false), (Control::BusyIcon, true)] {
-            cx.update(&row, |view, _, cx| {
-                view.control = control;
+        let view = cx.open::<Slow>();
+        for times in [1, 2] {
+            cx.simulate_click("press");
+            cx.run_until_parked();
+            let press = cx.interactivity("press");
+            assert!(press.aria.busy, "touch {touch}");
+            assert!(press.on_click.is_none(), "touch {touch}");
+            assert!(cx.find("busy").is_some(), "touch {touch}");
+            cx.update(&view, |view, _, cx| {
+                view.is_under_way = false;
+                view.answers.give("press", cx);
                 cx.notify();
             });
             cx.run_until_parked();
-            let press = cx.interactivity("press");
-            assert_eq!(press.aria.busy, busy, "touch {touch}");
-            assert_eq!(press.on_click.is_none(), busy, "touch {touch}");
-            assert_eq!(cx.find("busy").is_some(), busy, "touch {touch}");
-            assert_eq!(cx.has_text("+"), !busy, "touch {touch}");
+            assert!(!cx.interactivity("press").aria.busy, "touch {touch}");
+            assert!(cx.find("busy").is_none(), "touch {touch}");
+            assert_eq!(cx.answers(), [(times, "Pressed")], "touch {touch}");
         }
     }
 }

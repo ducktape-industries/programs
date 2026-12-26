@@ -88,6 +88,7 @@ pub struct TestAppContext {
     tree: Option<Node>,
     styles: wire::Styles,
     eased: super::EasedLooks,
+    played: super::Played,
     dense: Vec<Vec<wire::ElementIdWire>>,
     reports: Vec<TickReport>,
     focus: Option<Focus>,
@@ -246,6 +247,7 @@ impl TestAppContext {
         self.dialog_openers.clear();
         self.styles = wire::Styles::default();
         self.eased = super::EasedLooks::new();
+        self.played = super::Played::default();
         self.ticks = 0;
         let (width, height) = self.viewport.unwrap_or(VIEWPORT);
         let rem = f32::from(self.rem_size());
@@ -424,6 +426,7 @@ impl TestAppContext {
         let eased = super::eased_looks(self.tree.as_ref(), &self.styles);
         super::assert_lengths_ease(&self.eased, &eased);
         self.eased = eased;
+        self.played.frame(self.tree.as_ref(), &self.styles);
         if let Some(tree) = &self.tree {
             super::assert_widths_stand_in_rows(tree, &self.styles);
             super::assert_boxes_leave_the_wheel(tree, &self.styles);
@@ -604,11 +607,10 @@ impl TestAppContext {
     /// What presses were answered with in place ([`design::Answers`](crate::design::Answers)): the
     /// words of each mark the host plays once over its control, and which of the view's answers it
     /// is. A mark is in the tree unseen once it has played, so [`has_text`](Self::has_text) cannot
-    /// tell of one.
+    /// tell of one. A mark that came together with the control it stands on is not here: the host
+    /// plays none that joins what was not drawn before it.
     pub fn answers(&self) -> Vec<(u64, &str)> {
-        let mut answers = Vec::new();
-        super::motion::collect_answers(self.root(), &self.styles, &mut answers);
-        answers
+        self.played.answers(self.root(), &self.styles)
     }
     /// The style table of the tree the host holds: `cx.styles()[id]` is
     /// the style a node, or one of its conditional styles, names.

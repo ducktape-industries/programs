@@ -2370,7 +2370,7 @@ where
         theme,
         filled: None,
         enabled: true,
-        busy: false,
+        busy: None,
         toggled: None,
         opened: None,
         item: None,
@@ -2399,7 +2399,7 @@ where
     theme: Theme,
     filled: Option<bool>,
     enabled: bool,
-    busy: bool,
+    busy: Option<bool>,
     toggled: Option<bool>,
     opened: Option<bool>,
     item: Option<bool>,
@@ -2427,10 +2427,10 @@ where
         self.enabled = enabled;
         self
     }
-    /// What a press began is under way: the in-progress mark stands in the glyph's place, and the
-    /// button says it is busy and takes no press, as [`Button::busy`].
+    /// What a press began is under way: the in-progress mark stands over the glyph, which waits
+    /// unseen, and the button says it is busy and takes no press, as [`Button::busy`].
     pub fn busy(mut self, busy: bool) -> Self {
-        self.busy = busy;
+        self.busy = Some(busy);
         self
     }
     /// Says it is on or off and draws nothing for it: a toggle to a
@@ -2478,10 +2478,11 @@ where
 {
     fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
         let theme = self.theme;
-        let mut element = self.element.aria_busy(self.busy);
+        let is_busy = self.busy == Some(true);
+        let mut element = self.element.aria_busy(is_busy);
         let glyph = |tone| match self.busy {
-            true => progress::turning("busy", self.ladder.icon, tone).into_any_element(),
-            false => self.glyph,
+            Some(busy) => turns_over(self.glyph, busy, self.ladder.icon, tone),
+            None => self.glyph,
         };
         element = match self.filled {
             None => element.child(glyph(theme.muted)),
@@ -2508,7 +2509,7 @@ where
         if !self.enabled {
             return takes_no_press(element.text_color(theme.faint), self.item);
         }
-        if self.busy {
+        if is_busy {
             return takes_no_press(element, self.item);
         }
         if !self.ladder.touch {
@@ -2518,6 +2519,15 @@ where
         element = pressed(element, &self.ladder);
         takes_press(element, self.item, self.click)
     }
+}
+
+/// `held` stays in the tree while the mark turns over it: the check that answers the press plays only
+/// in a [`done_icon`] that stood before it.
+fn turns_over(held: AnyElement, busy: bool, side: Rems, tone: Hsla) -> AnyElement {
+    let turning = busy.then(|| progress::turning("busy", side, tone).absolute().inset_0());
+    let held = div().when(busy, |place| place.invisible()).child(held);
+    let over = div().relative().flex_none().child(held).children(turning);
+    over.into_any_element()
 }
 
 const UNDERLINE: Pixels = px(2.);
