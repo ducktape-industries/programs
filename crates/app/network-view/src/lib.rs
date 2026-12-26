@@ -108,6 +108,7 @@ impl View for Operations {
     const DESCRIPTION: &'static str = "The votes that are open on this network, what each would change and who agreed, and the settings that have one value for the whole of it.";
     const ICON: &'static str = "icons/vote.svg";
     const TINT: Tint = Tint::Blue;
+    const GROUP: &'static str = "Monitor";
     const PLACES: &'static [view::Place] = &[view::Place {
         route: SETTINGS_ROUTE,
         icon: "icons/settings.svg",
