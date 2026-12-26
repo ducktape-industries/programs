@@ -1,11 +1,12 @@
 //! What both designs draw of the other people in a call (`call.rs` is its
-//! model): their voices, each person's tile and chip, and the chip past the
-//! stage. The desktop's tree (`ui`) and the phone's (`ui::phone`) both read
-//! these, at their own ladder; neither draws them its own way.
+//! model): their voices, each person's tile and chip, the chip past the
+//! stage, and the names of everyone here it opens. The desktop's tree
+//! (`ui`) and the phone's (`ui::phone`) both read these, at their own
+//! ladder; neither draws them its own way.
 use view::design::Ladder;
 use view::motion::{Follows, Motion, Pose};
 use view::prelude::*;
-use view::{Div, Stateful, relative};
+use view::{Div, Stateful, accesskit, relative};
 
 use huddle_contract::words::Fragment;
 
@@ -17,6 +18,9 @@ use crate::words;
 
 /// The people glyph, by the Lucide name `design::icon` draws.
 pub(crate) const PEOPLE: &str = "users";
+
+/// The chip past the stage, and what holds the keys again once its list is closed.
+pub(crate) const MORE: &str = "huddle-more";
 
 pub(crate) fn told(
     who: u64,
@@ -436,11 +440,18 @@ fn chip(name: &str, speaking: bool, missing: Option<&'static str>, ladder: &Ladd
         .children(missing.map(|missing| div().min_w(px(0.)).truncate().child(missing)))
 }
 
-/// The chip for the `more` people the stage does not show.
-pub(crate) fn more(more: usize, ladder: &Ladder) -> Stateful<Div> {
+/// The chip for the `more` people the stage does not show; a press opens the names of everyone
+/// here.
+pub(crate) fn more(
+    view: &Huddle,
+    more: usize,
+    ladder: &Ladder,
+    press: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+) -> Div {
+    let height = design::rem(22.);
     div()
-        .id("huddle-more")
-        .h(px(22.))
+        .relative()
+        .h(height)
         .px(design::space::XS)
         .flex()
         .flex_none()
@@ -449,12 +460,69 @@ pub(crate) fn more(more: usize, ladder: &Ladder) -> Stateful<Div> {
         .bg(glass())
         .text_color(white())
         .text_type(ladder.caption)
-        .role(Role::Group)
-        .aria_label(words::more_in_the_huddle(more))
         .child(design::icon(PEOPLE, design::rem(12.)))
         .child(
             div()
                 .font_family(design::fonts::FAMILY_MONO)
                 .child(words::more(more)),
         )
+        .child(
+            design::hit(MORE, design::rem(36.), height, px(0.), ladder)
+                .cursor_pointer()
+                .role(Role::Button)
+                .aria_label(words::more_in_the_huddle(more))
+                .aria_has_popup(accesskit::HasPopup::Dialog)
+                .aria_expanded(is_open(view, MORE))
+                .focusable()
+                .on_click(press),
+        )
+}
+
+pub(crate) fn is_open(view: &Huddle, opener: &str) -> bool {
+    view.menu.is_some_and(|menu| menu.opener == opener)
+}
+
+/// Everyone in the room by face and name, you last; the others by number, so the list stands still
+/// while the stage follows who speaks.
+pub(crate) fn here(view: &Huddle, ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
+    let mut others = view
+        .call
+        .as_ref()
+        .map(|call| call.order())
+        .unwrap_or_default();
+    others.sort_unstable();
+    let line = |key: String, face: Div, name: String| {
+        div()
+            .id(SharedString::from(format!("huddle-here-{key}")))
+            .role(Role::ListItem)
+            .aria_label(name.clone())
+            .map(|line| design::tall(line, ladder.row, ladder))
+            .flex_none()
+            .px(design::space::MD)
+            .flex()
+            .items_center()
+            .gap(design::space::SM)
+            .text_type(ladder.body)
+            .child(face)
+            .child(div().min_w_0().truncate().child(name))
+    };
+    let faces = view.accounts.faces();
+    let seen: Vec<_> = (others.into_iter())
+        .map(|who| {
+            let face = design::face(faces.of(who), ladder.avatar, theme);
+            line(who.to_string(), face, view.name(who))
+        })
+        .collect();
+    let yours = match view.session.account {
+        Some(me) => design::face(faces.of(me), ladder.avatar, theme),
+        None => design::initialed(words::YOU, ladder.avatar, theme),
+    };
+    div()
+        .id("huddle-here")
+        .role(Role::List)
+        .aria_label(words::everyone(view.people_here()))
+        .flex()
+        .flex_col()
+        .children(seen)
+        .child(line("you".to_owned(), yours, words::YOU.to_owned()))
 }

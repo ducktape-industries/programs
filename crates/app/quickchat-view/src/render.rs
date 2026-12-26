@@ -512,18 +512,27 @@ impl Quickchats {
                 let start = cx.listener(|view: &mut Quickchats, _: &ClickEvent, window, cx| {
                     view.start_renaming(window, cx)
                 });
+                let title = design::one_line(div(), ladder)
+                    .min_w_0()
+                    .child(shown.title().to_owned());
+                let pencil = design::icon("pencil", ladder.icon_row)
+                    .flex_none()
+                    .text_color(theme.muted);
                 design::focus_shown(div().id(TITLE), theme, |style| style)
                     .map(design::beside)
-                    .map(|title| design::one_line(title, ladder))
                     .py(design::space::XXS)
                     .my(Rems(0.) - design::space::XXS)
+                    .flex()
+                    .items_center()
+                    .gap(design::space::SM)
                     .font_weight(FontWeight::MEDIUM)
                     .role(Role::Button)
                     .aria_label(words::title(shown.title()))
                     .focusable()
                     .cursor_pointer()
                     .on_click(start)
-                    .child(shown.title().to_owned())
+                    .child(title)
+                    .child(pencil)
                     .into_any_element()
             }
         };
@@ -569,6 +578,11 @@ fn name_field(
         .on_submit(
             cx.listener(|view: &mut Quickchats, _: &(), window, cx| view.send_name(window, cx)),
         );
+    let save =
+        cx.listener(|view: &mut Quickchats, _: &ClickEvent, window, cx| view.send_name(window, cx));
+    let save = design::button("quickchat-rename-save", words::SAVE, ladder, theme, save)
+        .enabled(!rename.name.is_blank())
+        .busy(rename.is_sent());
     let cancel = cx.listener(|view: &mut Quickchats, _: &ClickEvent, window, cx| {
         view.stop_renaming(window, cx)
     });
@@ -588,6 +602,7 @@ fn name_field(
         .items_center()
         .gap(design::space::XS)
         .child(input)
+        .child(save)
         .child(design::icon_button(
             "quickchat-rename-cancel",
             design::icon("x", ladder.icon_row),

@@ -147,7 +147,7 @@ pub(super) fn invite(
         .when(worded, |button| button.child(words::INVITE))
         .when(!worded, |button| button.aria_label(words::INVITE))
         .child(design::icon(CARET, design::rem(12.)).text_color(theme.muted));
-    anchor(Which::Invite, id, button, cx)
+    anchor(id, button, cx)
 }
 
 pub(super) fn link_control(view: &Huddle) -> (&'static str, &'static str, &'static str) {

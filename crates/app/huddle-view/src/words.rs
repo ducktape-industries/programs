@@ -146,6 +146,13 @@ pub(crate) fn in_room(clock: &str, people: usize) -> String {
     }
 }
 
+const IN_THIS_HUDDLE: &str = "In this huddle";
+
+/// Over the names of everyone in the room.
+pub(crate) fn everyone(people: usize) -> String {
+    format!("{IN_THIS_HUDDLE} \u{b7} {people}")
+}
+
 /// The count by the bar's people glyph, as a reader hears it.
 pub(crate) fn in_the_huddle(people: usize) -> String {
     format!("{people} in the huddle")
@@ -370,6 +377,7 @@ pub(crate) fn menu(which: Which) -> &'static str {
         Which::Sound => "Microphone and speaker",
         Which::Routes => PLAY_THROUGH,
         Which::Invite => INVITE_PEOPLE,
+        Which::Here => IN_THIS_HUDDLE,
     }
 }
 

@@ -1,6 +1,6 @@
 //! Browse channels: each channel open to every poster that is not archived, found by name,
-//! with how many joined it and Join or Joined beside it; its name opens it to read. The
-//! desktop's dialog is here, the phone's page in `phone::browse`, one list in both.
+//! with how many joined it and Join beside it, or Leave where the reader is in; its name opens it
+//! to read. The desktop's dialog is here, the phone's page in `phone::browse`, one list in both.
 use view::prelude::*;
 
 use crate::joining::Browsed;
@@ -144,9 +144,9 @@ fn browsed_row(
         cx.notify();
         chat.join(pressed.clone(), !joined, cx)
     });
-    let label = match joined {
-        true => words::JOINED,
-        false => words::JOIN,
+    let (pressed_as, label) = match joined {
+        true => ("leave", words::LEAVE),
+        false => ("join", words::JOIN),
     };
     let ready = chat.holds_account() && chat.session.connected;
     let members = row.count.map(words::members);
@@ -177,10 +177,17 @@ fn browsed_row(
         .on_click(open)
         .child(design::one_line(div(), ladder).child(name))
         .children(count);
-    let button = design::button(format!("chat-browse-{id}-join"), label, ladder, theme, join)
-        .selected(joined)
+    let button = format!("chat-browse-{id}-{pressed_as}");
+    let button = design::button(button, label, ladder, theme, join)
         .named(join_named)
         .enabled(ready);
+    let is_in = joined.then(|| {
+        div()
+            .flex_none()
+            .text_size(design::text::SECONDARY)
+            .text_color(theme.muted)
+            .child(words::JOINED)
+    });
     div()
         .id(format!("chat-browse-{id}"))
         .when(ladder.touch, view::Stateful::detent)
@@ -192,6 +199,7 @@ fn browsed_row(
         .py(design::space::XXS)
         .min_h(design::size::CONTROL)
         .child(named)
+        .children(is_in)
         .child(div().flex_none().child(button))
         .into_any_element()
 }

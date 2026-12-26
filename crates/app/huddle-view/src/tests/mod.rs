@@ -532,7 +532,7 @@ fn the_room_sound_menu_lists_microphones_then_speakers() {
 }
 
 /// In the room a menu hangs over its split's left edge, a little above
-/// it, wherever layout put the split.
+/// it, wherever layout put the split; one near the top, a little under it.
 #[test]
 fn a_room_menu_hangs_over_its_split() {
     let (mut cx, ..) = opened();

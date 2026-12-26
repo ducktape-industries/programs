@@ -65,8 +65,8 @@ pub(crate) enum Kind {
 }
 
 /// Which menu: one kind's, the room's sound menu, which lists the
-/// microphones and then the speakers, a phone's routes, or the people to
-/// invite.
+/// microphones and then the speakers, a phone's routes, the people to
+/// invite, or the people here.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Which {
     Kind(Kind),
@@ -76,6 +76,8 @@ pub(crate) enum Which {
     Routes,
     /// The people Invite rings.
     Invite,
+    /// Everyone in the room, read and not picked: it has no rows.
+    Here,
 }
 
 /// How a menu orders its devices.
@@ -99,13 +101,14 @@ impl Which {
             Which::Sound => &[Kind::Microphone, Kind::Speaker],
             Which::Routes => &[Kind::Speaker],
             Which::Invite => &[Kind::Person],
+            Which::Here => &[],
         }
     }
 
     fn order(&self) -> Order {
         match self {
             Which::Kind(_) | Which::Sound => Order::DefaultFirst,
-            Which::Routes | Which::Invite => Order::Listed,
+            Which::Routes | Which::Invite | Which::Here => Order::Listed,
         }
     }
 }
@@ -842,7 +845,8 @@ impl Huddle {
         });
         match which {
             Which::Invite => self.read_invitable(cx),
-            _ => self.list(cx),
+            Which::Here => {}
+            Which::Kind(_) | Which::Sound | Which::Routes => self.list(cx),
         }
         cx.notify();
     }

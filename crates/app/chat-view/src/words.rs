@@ -39,6 +39,7 @@ pub(crate) const PEOPLE: &str = "People";
 pub(crate) const NEW_CHANNEL: &str = "New channel";
 pub(crate) const JOIN: &str = "Join";
 pub(crate) const JOINED: &str = "Joined";
+pub(crate) const LEAVE: &str = "Leave";
 pub(crate) const LEAVE_CHANNEL: &str = "Leave channel";
 pub(crate) const BROWSE_CHANNELS: &str = "Browse channels";
 pub(crate) const FIND_CHANNEL: &str = "Find a channel";
@@ -254,7 +255,7 @@ pub(crate) const INSTRUCTIONS_DELIVERY: &str =
     "Agents read a change before they next answer in this channel.";
 pub(crate) const NO_RULES: &str = "No agent instructions";
 pub(crate) const SET_RULES: &str = "Save instructions";
-pub(crate) const CLEAR_RULES: &str = "Clear instructions";
+pub(crate) const SET_DESCRIPTION: &str = "Save description";
 pub(crate) const HAS_RULES: &str = "Agent instructions";
 pub(crate) const RULES_READING: &str = "Reading agent instructions";
 

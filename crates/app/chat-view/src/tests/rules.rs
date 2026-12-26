@@ -106,7 +106,6 @@ fn details_set_the_rules_and_clear_them() {
     let _view = desk(&mut cx);
     assert!(cx.find("chat-room-rules").is_none(), "no rules, no line");
     cx.simulate_click("chat-room-details");
-    assert!(cx.find("chat-details-clear-rules").is_none());
     assert!(cx.find("chat-rules").is_none());
 
     answer(&cx, general_with(Some("Be brief.")));
@@ -121,11 +120,12 @@ fn details_set_the_rules_and_clear_them() {
     };
     assert_eq!(last_submitted(&cx), Some(set));
     assert!(cx.has_text("Be brief."), "{:?}", cx.texts());
-    assert!(cx.find("chat-details-clear-rules").is_some());
+    assert!(cx.find("chat-rules").is_none(), "the field says it already");
     assert!(cx.find("chat-room-rules").is_some());
 
     answer(&cx, general_with(None));
-    cx.simulate_click("chat-details-clear-rules");
+    cx.simulate_input("chat-details-rules", "");
+    cx.simulate_click("chat-details-set-rules");
     cx.run_until_parked();
     let cleared = Op::SetChannelMetaOver {
         channel_id: "general".into(),
@@ -134,7 +134,6 @@ fn details_set_the_rules_and_clear_them() {
         over: Some("Be brief.".into()),
     };
     assert_eq!(last_submitted(&cx), Some(cleared));
-    assert!(cx.find("chat-details-clear-rules").is_none());
     assert!(cx.find("chat-room-rules").is_none());
 }
 

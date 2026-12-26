@@ -11,15 +11,15 @@ fn submitted(cx: &TestAppContext) -> Vec<Op> {
 #[test]
 fn a_room_the_reader_has_not_joined_offers_join_and_join_takes_a_seat() {
     let (mut cx, _view) = opened();
-    assert!(
-        cx.find("chat-room-join").is_none(),
-        "seated: nothing to join"
-    );
+    let join = "chat-room-reading-join";
+    assert!(cx.find(join).is_none(), "seated: nothing to join");
     seats(&cx, &[]);
     cx.host().stand::<::chat::Chat>().moved();
     cx.run_until_parked();
     assert!(cx.find("chat-room-reading").is_some(), "{:?}", cx.texts());
-    cx.simulate_click("chat-room-join");
+    let offered = cx.texts().iter().filter(|text| *text == "Join").count();
+    assert_eq!(offered, 1, "{:?}", cx.texts());
+    cx.simulate_click(join);
     cx.run_until_parked();
     let join = Op::Join {
         channel_id: "general".into(),
@@ -107,7 +107,7 @@ fn details_offer_leave_where_the_reader_sits() {
 }
 
 #[test]
-fn browse_lists_open_rooms_with_their_counts_and_joined_leaves() {
+fn browse_lists_open_rooms_with_their_counts_and_leaves_one_by_its_own_button() {
     let (mut cx, view) = opened();
     answer_both(&cx.host(), |query| {
         Ok(match query {
@@ -129,7 +129,9 @@ fn browse_lists_open_rooms_with_their_counts_and_joined_leaves() {
     );
     assert!(cx.has_text("4 members"), "{:?}", cx.texts());
     assert!(cx.find("chat-browse-nobody").is_none());
-    cx.simulate_click("chat-browse-general-join");
+    assert!(cx.has_text("Joined"), "{:?}", cx.texts());
+    assert!(cx.find("chat-browse-general-join").is_none());
+    cx.simulate_click("chat-browse-general-leave");
     cx.run_until_parked();
     let leave = Op::Join {
         channel_id: "general".into(),
@@ -137,7 +139,7 @@ fn browse_lists_open_rooms_with_their_counts_and_joined_leaves() {
     };
     assert!(
         submitted(&cx).contains(&leave),
-        "Joined leaves: {:?}",
+        "Leave leaves: {:?}",
         submitted(&cx)
     );
 }

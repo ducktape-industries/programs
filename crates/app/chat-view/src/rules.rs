@@ -5,6 +5,7 @@ use view::prelude::*;
 use view::{Host, Task};
 
 use crate::Chat;
+use crate::channel_meta::Text;
 
 #[derive(Default)]
 pub(crate) struct Rules {
@@ -48,6 +49,11 @@ impl Chat {
             Some(Ok(Read::NotAFile)) => Said::Text(rules),
             Some(Err(why)) => Said::Failed { path: rules, why },
         })
+    }
+
+    pub(crate) fn are_rules_in_a_file(&self, text: Text) -> bool {
+        let in_place = matches!(self.rules_said(), None | Some(Said::Text(_)));
+        matches!(text, Text::Instructions) & !in_place
     }
 
     pub(crate) fn open_details(&mut self, cx: &mut Context<Self>) {

@@ -377,13 +377,6 @@ fn header(
         .items_center()
         .gap(design::space::SM)
         .children(super::widget::side_button(chat, cx, theme, ladder))
-        .children(chat.reading_unjoined().then(|| {
-            let join = cx.listener(|chat, _: &ClickEvent, _window, cx| {
-                cx.notify();
-                chat.join_room(true, cx)
-            });
-            button("chat-room-join", words::JOIN, ladder, theme, join).kind(design::Kind::Primary)
-        }))
         .children(chat.offers_huddle(chat.huddles.room.as_ref()).then(|| {
             let open = cx.listener(|chat, _: &ClickEvent, _window, cx| chat.open_huddle(None, cx));
             let label = crate::huddles::label(chat.huddles.room.as_ref());
@@ -451,10 +444,6 @@ pub(crate) fn search_results(
             hit_list(chat, hits, cx, theme, ladder)
         }
     };
-    let clear = cx.listener(|chat, _: &ClickEvent, _window, cx| {
-        chat.search_clear();
-        cx.notify();
-    });
     let results = div()
         .id("chat-search-results")
         .size_full()
@@ -464,14 +453,7 @@ pub(crate) fn search_results(
         .gap(design::space::SM)
         .p(design::space::MD)
         .children(room_matches(chat, cx, theme))
-        .children(found)
-        .child(button(
-            "chat-search-clear",
-            "Clear message search",
-            ladder,
-            theme,
-            clear,
-        ));
+        .children(found);
     searched(chat, results, theme)
 }
 

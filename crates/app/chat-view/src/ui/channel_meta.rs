@@ -26,28 +26,26 @@ fn section(
 ) -> Option<AnyElement> {
     let details = chat.details.as_ref()?;
     let label = text.label();
-    let (id, empty, hint, draft, value, save, clear) = match text {
+    let (id, empty, hint, draft, save) = match text {
         Text::Description => (
             "description",
             words::NO_DESCRIPTION,
             words::DESCRIPTION_HINT,
             &details.description_draft,
-            chat.room_description(),
-            "Save description",
-            "Clear description",
+            words::SET_DESCRIPTION,
         ),
         Text::Instructions => (
             "rules",
             words::NO_RULES,
             words::INSTRUCTIONS_HINT,
             &details.rules_draft,
-            chat.room_rules(),
             words::SET_RULES,
-            words::CLEAR_RULES,
         ),
     };
+    let writes = chat.may_change_room();
+    let in_field = writes & !chat.are_rules_in_a_file(text);
     let said = match text {
-        Text::Description => value.map(|value| {
+        Text::Description => chat.room_description().map(|value| {
             div()
                 .text_type(ladder.body)
                 .child(value.to_owned())
@@ -70,7 +68,7 @@ fn section(
                 .aria_level(2)
                 .child(design::row_title(label, ladder, theme)),
         )
-        .child(said);
+        .children((!in_field).then_some(said));
     if matches!(text, Text::Instructions) {
         body = body.child(
             div()
@@ -79,39 +77,19 @@ fn section(
                 .child(words::INSTRUCTIONS_DELIVERY),
         );
     }
-    if chat.may_change_room() {
+    if writes {
         let set = cx.listener(move |chat, _: &ClickEvent, _window, cx| {
-            chat.save_channel_text(text, false, cx);
+            chat.save_channel_text(text, cx);
             cx.notify();
         });
-        let remove = cx.listener(move |chat, _: &ClickEvent, _window, cx| {
-            chat.save_channel_text(text, true, cx);
-            cx.notify();
-        });
-        let drafted = draft.text();
-        let unchanged = drafted.trim().is_empty() || value == Some(drafted.trim());
         let input = Textarea::new(format!("chat-details-{id}"), draft, label)
             .placeholder(hint)
             .w_full()
             .min_h(ladder.row_tall);
-        body = body
-            .child(design::field(input, ladder, theme).label(label))
-            .child(
-                design::button(format!("chat-details-set-{id}"), save, ladder, theme, set)
-                    .enabled(!unchanged && !details.metadata_pending),
-            );
-        if value.is_some() {
-            body = body.child(
-                design::button(
-                    format!("chat-details-clear-{id}"),
-                    clear,
-                    ladder,
-                    theme,
-                    remove,
-                )
-                .enabled(!details.metadata_pending),
-            );
-        }
+        body = body.child(design::field(input, ladder, theme)).child(
+            design::button(format!("chat-details-set-{id}"), save, ladder, theme, set)
+                .enabled(chat.is_text_edited(text) & !details.metadata_pending),
+        );
     }
     Some(body.into_any_element())
 }

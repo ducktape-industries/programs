@@ -892,6 +892,38 @@ fn seven_in_a_call_are_six_tiles_and_one_more() {
     assert!(line.cx.has_text("+1"));
     // everyone is heard, on the stage or not
     assert_eq!(line.pieces().voices.len(), 6);
+    // and named by either count
+    for opener in ["huddle-more", "huddle-count"] {
+        assert!(!line.cx.has_text("In this huddle \u{b7} 7"));
+        line.cx.simulate_click(opener);
+        assert!(line.cx.has_text("In this huddle \u{b7} 7"));
+        for who in 2..8 {
+            assert!(line.cx.find(&format!("huddle-here-{who}")).is_some());
+        }
+        assert!(line.cx.find("huddle-here-you").is_some());
+        line.cx.simulate_key_down("huddle-menu", "escape");
+        assert!(line.cx.find("huddle-here").is_none());
+        assert_eq!(super::focused(&line.cx).as_deref(), Some(opener));
+    }
+}
+
+/// A phone's stage holds one of the others, so the rest are named by its count.
+#[test]
+fn a_phones_count_opens_the_names_of_everyone_here() {
+    let (mut line, tracks, _) = in_adas_call(true);
+    line.arrives(&tracks, ADA);
+    line.arrives(&tracks, BO);
+    line.cx.simulate_click("huddle-more");
+    assert!(
+        line.cx.has_text("In this huddle \u{b7} 3"),
+        "{:?}",
+        line.cx.texts()
+    );
+    let names = [ADA, BO].map(|who| line.cx.find(&format!("huddle-here-{who}")).is_some());
+    assert_eq!(names, [true, true]);
+    line.cx.simulate_back();
+    assert!(line.cx.find("huddle-here").is_none());
+    assert!(line.cx.find("huddle-more").is_some(), "still in the call");
 }
 
 /// The node ends the room's track list `not_granted` (the caller ended

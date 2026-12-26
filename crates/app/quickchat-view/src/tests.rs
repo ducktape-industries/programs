@@ -736,8 +736,11 @@ fn the_title_renames_in_place_and_cancel_leaves_it() {
     );
     cx.simulate_click("quickchat-title");
     cx.run_until_parked();
+    cx.simulate_input("quickchat-name", "");
+    let save = |cx: &TestAppContext| cx.interactivity("quickchat-rename-save").aria.disabled;
+    assert_eq!(save(&cx), Some(true), "a quickchat keeps a name");
     cx.simulate_input("quickchat-name", "Build cache");
-    cx.simulate_submit("quickchat-name");
+    cx.simulate_click("quickchat-rename-save");
     cx.run_until_parked();
     assert_eq!(
         cx.host().requests::<Submit<quickchat::Quickchat>>(),

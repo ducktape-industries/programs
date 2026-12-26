@@ -289,7 +289,10 @@ fn stage(view: &Huddle, cx: &mut Context<Huddle>, ladder: &Ladder, theme: &Theme
         )
         .child(thumbnail(tile(view, false, cx, ladder, theme)))
         .children((others.len() > 1).then(|| {
-            people::more(others.len() - 1, ladder)
+            let open = cx.listener(|view: &mut Huddle, _: &ClickEvent, _, cx| {
+                view.open_menu(Which::Here, people::MORE, cx)
+            });
+            people::more(view, others.len() - 1, ladder, open)
                 .absolute()
                 .left(design::space::LG)
                 .top(design::space::LG)

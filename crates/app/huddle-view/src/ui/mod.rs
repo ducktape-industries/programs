@@ -51,15 +51,18 @@ const ROOM: &str = "huddle-room";
 const JOIN: &str = "huddle-join";
 const MENU: &str = "huddle-menu";
 
+/// The bar's count of people, which opens their names.
+const COUNT: &str = "huddle-count";
+
 /// A menu longer than this many lines scrolls.
 const MENU_LINES: usize = 8;
 
 /// What the desktop's tree keeps between frames.
 #[derive(Default)]
 pub(crate) struct Desk {
-    /// Where layout put each menu's opener, in window pixels: a menu hangs
-    /// under its picker, or over the room's caret.
-    anchors: Vec<(Which, Bounds<Pixels>)>,
+    /// Where layout put each control that opens a menu, in window pixels: a menu hangs under its
+    /// picker, or by the room's control.
+    anchors: Vec<(&'static str, Bounds<Pixels>)>,
     /// The open menu's list, scrolled to its active row.
     menu_scroll: UniformListScrollHandle,
     bar_fit: BarFit,
@@ -67,17 +70,17 @@ pub(crate) struct Desk {
 }
 
 impl Desk {
-    /// The menu's opener's bounds, as layout last put it.
-    fn anchor(&self, which: Which) -> Option<Bounds<Pixels>> {
+    /// The bounds of a menu's `opener`, as layout last put it.
+    fn anchor(&self, opener: &str) -> Option<Bounds<Pixels>> {
         self.anchors
             .iter()
-            .find(|(at, _)| *at == which)
+            .find(|(at, _)| *at == opener)
             .map(|(_, bounds)| *bounds)
     }
 
-    fn set_anchor(&mut self, which: Which, bounds: Bounds<Pixels>) {
-        self.anchors.retain(|(at, _)| *at != which);
-        self.anchors.push((which, bounds));
+    fn set_anchor(&mut self, opener: &'static str, bounds: Bounds<Pixels>) {
+        self.anchors.retain(|(at, _)| *at != opener);
+        self.anchors.push((opener, bounds));
     }
 }
 
@@ -680,22 +683,21 @@ fn picker(
         .child(design::icon(icon, design::rem(14.)))
         .child(div().flex_1().min_w(px(0.)).truncate().child(name))
         .child(design::icon(CARET, design::rem(12.)).text_color(theme.muted));
-    anchor(which, id, button, cx).w_full()
+    anchor(id, button, cx).w_full()
 }
 
-/// `control` in a sensor named after the menu's opener `id`: where layout
-/// puts it is where the menu of `which` hangs (a picker, or the room's
-/// split around its caret).
+/// `control` in a sensor named after the menu's `opener`: where layout
+/// puts it is where the menu hangs (a picker, or the room's split around
+/// its caret).
 fn anchor(
-    which: Which,
-    id: &str,
+    opener: &'static str,
     control: impl IntoElement,
     cx: &mut Context<Huddle>,
 ) -> view::Sensor {
-    sensor(format!("{id}-at"), control).on_bounds(cx.listener(
+    sensor(format!("{opener}-at"), control).on_bounds(cx.listener(
         move |view: &mut Huddle, bounds: &Bounds<Pixels>, _, cx| {
-            view.desk.set_anchor(which, *bounds);
-            if view.menu.is_some_and(|menu| menu.which == which) {
+            view.desk.set_anchor(opener, *bounds);
+            if people::is_open(view, opener) {
                 cx.notify();
             }
         },
@@ -1126,7 +1128,7 @@ fn stage(
                     1. / 3.,
                 ))
                 .children((others.len() > 1).then(|| {
-                    people::more(others.len() - 1, &design::POINTER)
+                    more(view, others.len() - 1, cx)
                         .absolute()
                         .left(design::space::SM)
                         .top(design::space::SM)
@@ -1199,12 +1201,20 @@ fn stage(
         .child(grid_at(cx))
         .child(grid)
         .children((others.len() > shown).then(|| {
-            people::more(others.len() - shown, &design::POINTER)
+            more(view, others.len() - shown, cx)
                 .absolute()
                 .right(design::space::LG + design::space::SM)
                 .bottom(design::space::LG + design::space::SM)
         }))
         .children(call::knocks(view, cx, theme))
+}
+
+fn more(view: &Huddle, more: usize, cx: &mut Context<Huddle>) -> view::Sensor {
+    let press = cx.listener(|view: &mut Huddle, _: &ClickEvent, window, cx| {
+        open(view, Which::Here, people::MORE, window, cx)
+    });
+    let chip = people::more(view, more, &design::POINTER, press);
+    anchor(people::MORE, chip, cx)
 }
 
 /// What the grid's tiles take from the size it is laid out at.
@@ -1467,23 +1477,7 @@ fn bar(view: &Huddle, cx: &mut Context<Huddle>, theme: &Theme) -> view::Sensor {
         .flex()
         .items_center()
         .gap(design::space::SM)
-        .child(
-            div()
-                .id("huddle-count")
-                .flex()
-                .items_center()
-                .gap(design::space::XXS)
-                .text_color(theme.muted)
-                .role(Role::Group)
-                .aria_label(words::in_the_huddle(view.people_here()))
-                .child(design::icon(PEOPLE, design::rem(14.)))
-                .child(
-                    div()
-                        .font_family(design::fonts::FAMILY_MONO)
-                        .text_size(design::text::CAPTION)
-                        .child(view.people_here().to_string()),
-                ),
-        )
+        .child(count(view, cx, theme))
         .children(pin_back(view, false, cx, theme));
     let row = div()
         .id("huddle-bar")
@@ -1514,6 +1508,43 @@ fn bar(view: &Huddle, cx: &mut Context<Huddle>, theme: &Theme) -> view::Sensor {
                 .px(design::space::LG),
         );
     bar_part(BarPart::Bar, row, cx).flex_none()
+}
+
+/// How many are in the room; a press opens their names over it.
+fn count(view: &Huddle, cx: &mut Context<Huddle>, theme: &Theme) -> view::Sensor {
+    let theme = *theme;
+    let people = view.people_here();
+    let button = div()
+        .id(COUNT)
+        .flex_none()
+        .h(px(32.))
+        .px(design::space::SM)
+        .flex()
+        .items_center()
+        .gap(design::space::XXS)
+        .border_1()
+        .border_color(theme.border_strong)
+        .text_color(theme.foreground)
+        .cursor_pointer()
+        .hover(move |style| style.bg(theme.surface))
+        .role(Role::Button)
+        .aria_label(words::in_the_huddle(people))
+        .aria_has_popup(accesskit::HasPopup::Dialog)
+        .aria_expanded(people::is_open(view, COUNT))
+        .focusable()
+        .on_click(
+            cx.listener(|view: &mut Huddle, _: &ClickEvent, window, cx| {
+                open(view, Which::Here, COUNT, window, cx)
+            }),
+        )
+        .child(design::icon(PEOPLE, design::rem(14.)))
+        .child(
+            div()
+                .font_family(design::fonts::FAMILY_MONO)
+                .text_size(design::text::CAPTION)
+                .child(people.to_string()),
+        );
+    anchor(COUNT, button, cx)
 }
 
 fn bar_part(part: BarPart, child: impl IntoElement, cx: &mut Context<Huddle>) -> view::Sensor {
@@ -1974,7 +2005,7 @@ fn split(view: &Huddle, device: Device, cx: &mut Context<Huddle>, theme: &Theme)
                 .child(design::struck_icon(glyph, alarm, design::rem(16.))),
         )
         .child(caret);
-    anchor(which, caret_id, split, cx)
+    anchor(caret_id, split, cx)
 }
 
 // ---------- the device menu ----------
@@ -2041,6 +2072,10 @@ fn heading(kind: Kind, theme: &Theme) -> Div {
 /// Space picks, Escape closes; under its picker on the check, over its
 /// caret in the room.
 fn menu(view: &Huddle, open: Menu, cx: &mut Context<Huddle>, theme: &Theme) -> AnyElement {
+    if open.which == Which::Here {
+        let names = names(view, cx, theme);
+        return hung(view, open.opener, names, cx);
+    }
     let theme = *theme;
     let rows = view.rows(open.which);
     let count = rows.len();
@@ -2072,14 +2107,48 @@ fn menu(view: &Huddle, open: Menu, cx: &mut Context<Huddle>, theme: &Theme) -> A
             })
             .collect()
     };
+    let list = uniform_list("huddle-menu-rows", total, paint)
+        .track_scroll(&view.desk.menu_scroll)
+        .w_full()
+        .h(design::size::ROW * total.min(MENU_LINES) as f32);
+    let frame = framed(composite.build(), cx, &theme).child(list);
+    hung(view, open.opener, frame, cx)
+}
+
+/// The names of everyone here, which take the keys as a menu does, for Escape.
+fn names(view: &Huddle, cx: &mut Context<Huddle>, theme: &Theme) -> Stateful<Div> {
+    let title = words::everyone(view.people_here());
+    let card = div()
+        .id(MENU)
+        .role(Role::Group)
+        .aria_label(title.clone())
+        .focusable();
+    let names = people::here(view, &design::POINTER, theme)
+        .min_h_0()
+        .max_h(design::size::ROW * MENU_LINES as f32)
+        .overflow_y_scroll();
+    let tallest = cx.measure(|size| size.height - px(2. * f(design::space::SM)));
+    let head = div()
+        .flex_none()
+        .px(design::space::MD)
+        .py(design::space::XS)
+        .text_size(design::text::CAPTION)
+        .text_color(theme.muted)
+        .child(title);
+    framed(card, cx, theme)
+        .max_h(tallest)
+        .child(head)
+        .child(names)
+}
+
+/// What a menu is drawn in. Escape is the menu's: the overlay around it does not close it again.
+fn framed(menu: Stateful<Div>, cx: &mut Context<Huddle>, theme: &Theme) -> Stateful<Div> {
     let escape = cx.listener(|view: &mut Huddle, event: &KeyDownEvent, window, cx| {
         if event.keystroke.key == "escape" && !event.keystroke.modifiers.modified() {
             closed(view.close_menu(cx), window);
         }
     });
-    let frame = composite
-        .build()
-        // Escape is the menu's: the overlay around it does not close it again
+    let frame = menu
         .on_key_down(escape)
         .consumes_keys(["escape"])
         .w(px(COLUMN))
@@ -2090,16 +2159,13 @@ fn menu(view: &Huddle, open: Menu, cx: &mut Context<Huddle>, theme: &Theme) -> A
         .border_color(theme.border_strong)
         .bg(theme.background)
         .shadow_lg()
-        .occlude()
-        .child(
-            uniform_list("huddle-menu-rows", total, paint)
-                .track_scroll(&view.desk.menu_scroll)
-                .w_full()
-                .h(design::size::ROW * total.min(MENU_LINES) as f32),
-        );
+        .occlude();
     // the ring would replace the shadow: the frame draws both
-    let frame = design::focus_shown(frame, &theme, |style| style.shadow_lg());
-    let (at, side) = place(view, open.which, cx);
+    design::focus_shown(frame, theme, |style| style.shadow_lg())
+}
+
+fn hung(view: &Huddle, opener: &str, frame: Stateful<Div>, cx: &App) -> AnyElement {
+    let (at, side) = place(view, opener, cx);
     anchored()
         .position_mode(AnchoredPositionMode::Window)
         .position(at)
@@ -2109,13 +2175,25 @@ fn menu(view: &Huddle, open: Menu, cx: &mut Context<Huddle>, theme: &Theme) -> A
         .into_any_element()
 }
 
-/// Where a menu hangs: under its picker's left edge on the check; over its
-/// split's left edge, a little above, in the room. Before layout told the
+/// Where a menu hangs: under its picker's left edge on the check; in the
+/// room over its opener's left edge, a little above, or under an opener in
+/// the upper half, where there is more room. Before layout told the
 /// opener's bounds, the layout's own geometry: under the column's first
 /// picker, or over the middle of the bar.
-fn place(view: &Huddle, which: Which, cx: &App) -> (Point<Pixels>, Anchor) {
-    match (view.screen, view.desk.anchor(which)) {
+fn place(view: &Huddle, opener: &str, cx: &App) -> (Point<Pixels>, Anchor) {
+    let is_high = |bounds: &Bounds<Pixels>| {
+        let middle = cx.measure(|size| size.height / 2.);
+        (view.screen == Screen::Room) & (bounds.origin.y < middle)
+    };
+    match (view.screen, view.desk.anchor(opener)) {
         (Screen::Entry | Screen::Check, Some(bounds)) => (bounds.bottom_left(), Anchor::TopLeft),
+        (Screen::Room, Some(bounds)) if is_high(&bounds) => (
+            Point {
+                x: bounds.origin.x,
+                y: bounds.bottom_left().y + px(f(design::space::XS)),
+            },
+            Anchor::TopLeft,
+        ),
         (Screen::Room, Some(bounds)) => (
             Point {
                 x: bounds.origin.x,

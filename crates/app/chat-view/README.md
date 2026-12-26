@@ -48,11 +48,11 @@ Chat's NOTIFIER (`notifier.rs`) is exported from the same module.
   joined while the host holds an unread notice for them in it (`host.notice_counts`), then their
   direct rooms. Archived rooms leave both lists. Browse channels (`ui/browse.rs`,
   `joining.rs`) lists every channel open to every poster that is not archived, found by name, with
-  how many joined it (`MemberCounts`) and Join or Joined; its name opens it to read before joining.
-  Where nobody reads (`Chat::nobody`: no account here, or a key not open) one line over the list
-  says what is to be done before Join is on, as New channel and New message say it.
-  An open room the reader reads without having joined shows Join in its header and a strip under
-  its conversation (`ui/join.rs`). `listed.rs` holds a room as chat answers it for the reader, its
+  how many joined it (`MemberCounts`) and Join, or Joined beside Leave; its name opens it to read
+  before joining. Where nobody reads (`Chat::nobody`: no account here, or a key not open) one line
+  over the list says what is to be done before Join is on, as New channel and New message say it.
+  An open room the reader reads without having joined shows a strip with Join under
+  its conversation (`ui/join.rs`), the one place it is offered. `listed.rs` holds a room as chat answers it for the reader, its
   seat with it: the list is chat's `Rooms`, and beside it `RoomsOf` answers the rooms the screen
   names by id, the open one always, so it keeps its name as it is archived, and the inbox's where
   the list leaves them out. Both stand on the node, so what is drawn stays while they are answered
@@ -223,8 +223,9 @@ frame sends:
 
 ## Channel description and agent instructions
 Channel details show Description separately from Agent instructions on desktop and phone,
-even when empty. Readers see both values; whoever the existing channel policy admits may
-edit, save or clear them. Both editors accept multiple lines. Description writes the
+even when empty. Readers see both values. Whoever the existing channel policy admits sees each
+in the one field it is written in, and saves it there: a field saved empty clears it. Both editors
+accept multiple lines. Description writes the
 `description` metadata key; Agent instructions uses the canonical `rules` key and preserves
 its inline text or files path. File-backed instructions display their resolved content.
 Changes reach harness agents before the next eligible input from that room, not as an
@@ -237,8 +238,8 @@ kept in a record of its own beside it.
 
 A save goes once, over that text (`SetChannelMetaOver`, `channel_meta.rs`): what someone else changed
 in it since is chat's to put beside it (its README, Channel meta), and the field shows what then
-stands, whichever comes first, the save's answer or the room's news. Clearing names the text that was
-shown, so what someone put in since stays. A field nobody wrote in follows the room, and so does its
+stands, whichever comes first, the save's answer or the room's news. A field saved empty goes over
+that text too, so what someone put in since stays. A field nobody wrote in follows the room, and so does its
 name in Rename.
 
 ## Sealed rooms

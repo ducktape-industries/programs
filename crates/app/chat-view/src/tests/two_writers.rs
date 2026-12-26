@@ -160,7 +160,8 @@ fn clearing_a_text_names_what_was_read_and_shows_what_is_left() {
     let (mut cx, room) = opened(false);
     let sent = takes(&cx);
     theirs(&room, &BEGAN.replace("Monday", "Friday"));
-    press(&mut cx, "chat-details-clear-description");
+    cx.simulate_input(FIELD, "");
+    press(&mut cx, SAVE);
     assert_eq!(*sent.borrow(), [over(None, Some(BEGAN))]);
     let left = "Meets on Friday";
     theirs(&room, left);

@@ -48,6 +48,7 @@ fn title_row(
         chat.search_empty();
         cx.notify();
     });
+    let searching = !chat.search.query.is_empty() | !chat.search.draft.is_blank();
     let input = Input::new("search", &chat.search.draft, words::SEARCH_MESSAGES)
         .virtual_keyboard(VirtualKeyboard::Search)
         .input_action(TextInputAction::Search)
@@ -71,14 +72,16 @@ fn title_row(
             back,
         ))
         .child(field)
-        .child(design::icon_button(
-            "chat-search-clear",
-            design::icon("x", ladder.icon),
-            "Clear",
-            ladder,
-            theme,
-            clear,
-        ))
+        .children(searching.then(|| {
+            design::icon_button(
+                "chat-search-clear",
+                design::icon("x", ladder.icon),
+                "Clear",
+                ladder,
+                theme,
+                clear,
+            )
+        }))
 }
 
 fn scope(theme: &Theme, ladder: &Ladder) -> Div {

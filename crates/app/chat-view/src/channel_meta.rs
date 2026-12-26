@@ -68,20 +68,22 @@ impl Chat {
     pub(crate) fn meta_text(&self, text: Text) -> MetaText {
         self.room_info()?.meta.get(text.key()).cloned()
     }
-    pub(crate) fn save_channel_text(&mut self, text: Text, clear: bool, cx: &mut Context<Self>) {
+    pub(crate) fn is_text_edited(&self, text: Text) -> bool {
+        let stands = self.room_text(text).unwrap_or_default();
+        (self.details.as_ref())
+            .is_some_and(|details| text.draft(details).text().trim() != stands.trim())
+    }
+    pub(crate) fn save_channel_text(&mut self, text: Text, cx: &mut Context<Self>) {
         let Some(details) = &self.details else { return };
-        if details.metadata_pending {
-            return;
-        }
         let draft = text.draft(details).text();
-        let value = draft.trim().to_owned();
-        let unchanged =
-            !clear && (value.is_empty() || self.room_text(text) == Some(value.as_str()));
-        if unchanged {
+        let ready = self.is_text_edited(text) & !details.metadata_pending;
+        if !ready {
             return;
         }
+        let value = draft.trim().to_owned();
+        let clear = value.is_empty();
         let name = self.unsaved_name(text);
-        let written_over = self.unsaved.over(&name).filter(|_| !clear).cloned();
+        let written_over = self.unsaved.over(&name).cloned();
         let save = Save {
             channel_id: self.room_id(),
             name,

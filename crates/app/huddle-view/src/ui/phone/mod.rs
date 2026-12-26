@@ -4,6 +4,7 @@ use view::prelude::*;
 use view::{AnyElement, Div, Stateful};
 
 use crate::look::{CHECK, HEADPHONES, SPEAKER, VIDEO_OFF};
+use crate::people;
 use crate::words;
 use crate::{Huddle, Row, Screen, Which};
 
@@ -69,8 +70,8 @@ pub(crate) fn render(view: &Huddle, ladder: &Ladder, cx: &mut Context<Huddle>) -
 }
 
 /// The sheet open, if one is: the sound sheet (SPEC §1.2), the routes the
-/// host lists, the one in use checked, a pick playing through it; or the
-/// people to invite, a pick ringing them. A pick closes it.
+/// host lists, the one in use checked, a pick playing through it; the
+/// people to invite, a pick ringing them; or the people here. A pick closes it.
 fn sheet(
     view: &Huddle,
     cx: &mut Context<Huddle>,
@@ -78,14 +79,23 @@ fn sheet(
     theme: &Theme,
 ) -> Option<AnyElement> {
     let menu = view.menu?;
-    let (id, foot) = match menu.which {
-        SOUND => ("huddle-sound", Some(words::MICROPHONE_FOLLOWS)),
-        Which::Invite => ("huddle-invite", None),
-        _ => return None,
-    };
     let close = cx.listener(|view: &mut Huddle, _: &(), _, cx| {
         view.close_menu(cx);
     });
+    let (id, foot) = match menu.which {
+        SOUND => ("huddle-sound", Some(words::MICROPHONE_FOLLOWS)),
+        Which::Invite => ("huddle-invite", None),
+        Which::Here => {
+            let sheet = design::sheet("huddle-here-sheet", words::menu(menu.which), ladder, theme);
+            return Some(
+                sheet
+                    .on_dismiss(close)
+                    .child(here(view, ladder, theme))
+                    .into_any_element(),
+            );
+        }
+        Which::Kind(_) | Which::Sound => return None,
+    };
     let rows = view
         .rows(menu.which)
         .into_iter()
@@ -126,6 +136,21 @@ fn sheet(
             .child(sheet)
             .into_any_element(),
     )
+}
+
+/// Everyone in the room, under how many they are.
+fn here(view: &Huddle, ladder: &Ladder, theme: &Theme) -> Div {
+    let title = words::everyone(view.people_here());
+    div()
+        .flex()
+        .flex_col()
+        .child(design::sheet_title(
+            "huddle-here-sheet-head",
+            title,
+            ladder,
+            theme,
+        ))
+        .child(people::here(view, ladder, theme))
 }
 
 /// Row `index` of the invite sheet: a person, rung on a press; or, with

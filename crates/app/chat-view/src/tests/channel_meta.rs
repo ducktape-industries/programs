@@ -76,8 +76,9 @@ fn separate_description_and_instructions_can_be_set_and_cleared_on_both_shells()
         let (mut cx, _view, held) = details(touch, 7);
         assert!(cx.has_text("Description"));
         assert!(cx.has_text("Agent instructions"));
-        assert!(cx.has_text("No description"));
-        assert!(cx.has_text("No agent instructions"));
+        for empty in ["No description", "No agent instructions"] {
+            assert!(!cx.has_text(empty), "the empty field says it");
+        }
         cx.simulate_input("chat-details-description", " Project discussion ");
         cx.simulate_click("chat-details-set-description");
         cx.run_until_parked();
@@ -92,12 +93,18 @@ fn separate_description_and_instructions_can_be_set_and_cleared_on_both_shells()
             held.borrow().meta.get("rules").map(String::as_str),
             Some("Be brief.\nReport evidence.")
         );
-        assert!(cx.has_text("Project discussion"));
-        cx.simulate_click("chat-details-clear-description");
+        let said = |cx: &TestAppContext, words: &str| {
+            (cx.texts().iter()).filter(|text| *text == words).count()
+        };
+        let details = said(&cx, "Project discussion");
+        cx.simulate_input("chat-details-description", "");
+        assert_eq!(said(&cx, "Project discussion") + 1, details, "said once");
+        cx.simulate_click("chat-details-set-description");
         cx.run_until_parked();
         assert!(!held.borrow().meta.contains_key("description"));
         assert!(held.borrow().meta.contains_key("rules"));
-        cx.simulate_click("chat-details-clear-rules");
+        cx.simulate_input("chat-details-rules", "");
+        cx.simulate_click("chat-details-set-rules");
         cx.run_until_parked();
         assert!(!held.borrow().meta.contains_key("rules"));
     }
@@ -115,7 +122,8 @@ fn the_room_header_shows_the_descriptions_first_line_under_the_title() {
     cx.run_until_parked();
     assert!(cx.find("chat-room-description").is_some());
     assert!(cx.has_text("Project discussion"));
-    cx.simulate_click("chat-details-clear-description");
+    cx.simulate_input("chat-details-description", "");
+    cx.simulate_click("chat-details-set-description");
     cx.run_until_parked();
     assert!(cx.find("chat-room-description").is_none());
 }
@@ -226,7 +234,7 @@ fn channel_metadata_frames() {
 #[test]
 fn pending_metadata_saves_cannot_be_duplicated_and_a_refused_clear_keeps_the_value() {
     for touch in [false, true] {
-        let (mut cx, view, held) = details(touch, 7);
+        let (mut cx, _view, held) = details(touch, 7);
         cx.host().never::<Submit<::chat::Chat>>();
         cx.simulate_input("chat-details-description", "Purpose");
         let before = cx.host().requests::<Submit<::chat::Chat>>().len();
@@ -264,15 +272,11 @@ fn pending_metadata_saves_cannot_be_duplicated_and_a_refused_clear_keeps_the_val
         cx.host().handle::<Submit<::chat::Chat>>(|_| {
             Err(view::host::Error::new("refused", "Not permitted"))
         });
-        cx.simulate_click("chat-details-clear-description");
+        cx.simulate_input("chat-details-description", "");
+        cx.simulate_click("chat-details-set-description");
         cx.run_until_parked();
+        assert!(cx.has_text("That didn’t go through: Not permitted"));
         assert!(held.borrow().meta.contains_key("description"));
-        view.read(|chat| {
-            assert_eq!(
-                chat.details.as_ref().unwrap().description_draft.text(),
-                "Purpose"
-            )
-        });
     }
 }
 
