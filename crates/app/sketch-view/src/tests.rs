@@ -930,6 +930,7 @@ fn shown(state: &str) -> TestAppContext {
                 v.editor.panel = Panel::Style;
             }
             "text" => v.label(Label::Object(1), cx),
+            "more" => v.editor.panel = Panel::More,
             "styled" => {
                 v.editor.paper.scene.apply(styled());
                 v.editor.selected = Selection::from([11]);
@@ -1053,7 +1054,15 @@ fn screens_of_the_board_as_drawn_today() {
     let mut screens = vec![];
     for (device, width, height, touch) in [("desktop", 1100, 760, false), ("phone", 390, 844, true)]
     {
-        for what in ["empty", "board", "selected", "properties", "text", "styled"] {
+        for what in [
+            "empty",
+            "board",
+            "selected",
+            "properties",
+            "text",
+            "styled",
+            "more",
+        ] {
             let name: &'static str = Box::leak(format!("{device}-{what}").into_boxed_str());
             let state: &'static str = Box::leak(format!("{device}/{what}").into_boxed_str());
             screens.push(Screen {

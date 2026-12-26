@@ -328,31 +328,19 @@ impl Sketches {
         }
         pane = pane
             .child(k.button("history", "Changes", true, cx, |v, cx| v.history(cx)))
-            .child(k.button(
+            .child(k.switch(
                 "lock",
-                if e.hand.locked {
-                    "Release tool after drawing (Q)"
-                } else {
-                    "Keep tool selected (Q)"
-                },
-                true,
+                "Release tool after drawing (Q)",
+                !e.hand.locked,
                 cx,
                 |v, _| v.editor.hand.locked = !v.editor.hand.locked,
             ))
-            .child(k.button(
-                "multi",
-                if e.hand.multi {
-                    "Finish selecting"
-                } else {
-                    "Select multiple"
-                },
-                true,
-                cx,
-                |v, _| {
+            .child(
+                k.switch("multi", "Select multiple", e.hand.multi, cx, |v, _| {
                     v.editor.hand.multi = !v.editor.hand.multi;
                     v.editor.select_tool(Tool::Select);
-                },
-            ))
+                }),
+            )
             .child(k.button(
                 "find",
                 "Find an object",

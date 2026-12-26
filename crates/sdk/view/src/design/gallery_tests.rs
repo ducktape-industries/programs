@@ -107,6 +107,12 @@ impl crate::Render for Gallery {
             button("small", "Small", l, t, none)
                 .small()
                 .into_any_element(),
+            button("checked", "Checked", l, t, none)
+                .checked(true)
+                .into_any_element(),
+            button("unchecked", "Unchecked", l, t, none)
+                .checked(false)
+                .into_any_element(),
         ];
         let icon_buttons = vec![
             icon_button("close", icon("x", l.icon), "Close", l, t, none).into_any_element(),

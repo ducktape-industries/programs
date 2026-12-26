@@ -1804,8 +1804,8 @@ pub enum Kind {
 /// A button. Disabled keeps it visible, drops the click and says so.
 /// Busy is an op in flight: the click is dropped and a screen reader hears
 /// it is busy. Selected is the chosen one: fg text on the window and an fg
-/// edge. A button told whether it is selected is a toggle, pressed or not;
-/// one never told is a plain button.
+/// edge. A button told whether it is selected or checked is a toggle, pressed
+/// or not; one never told is a plain button.
 #[derive(IntoElement)]
 pub struct Button<F>
 where
@@ -1819,6 +1819,7 @@ where
     enabled: bool,
     kind: Kind,
     selected: Option<bool>,
+    checked: Option<bool>,
     item: Option<bool>,
     lit: bool,
     small: bool,
@@ -1853,6 +1854,7 @@ where
         enabled: true,
         kind: Kind::Outline,
         selected: None,
+        checked: None,
         item: None,
         lit: false,
         small: false,
@@ -1895,6 +1897,10 @@ where
     }
     pub fn selected(mut self, selected: bool) -> Self {
         self.selected = Some(selected);
+        self
+    }
+    pub fn checked(mut self, on: bool) -> Self {
+        self.checked = Some(on);
         self
     }
     /// The button as an [`item`] of a composite: it leaves the Tab order
@@ -1975,6 +1981,19 @@ where
 
     fn waits(&self, tone: Hsla) -> Option<Stateful<Div>> {
         busy_mark(self.busy, self.turn().is_some(), &self.label, tone)
+    }
+
+    fn toggled(&self) -> Option<bool> {
+        self.selected.or(self.checked)
+    }
+
+    fn check_and_as_much_room_after_the_label(&self) -> [Option<Div>; 2] {
+        let side = self.ladder.icon_row;
+        let place = |on: bool| {
+            let check = on.then(|| icon("check", side));
+            div().flex_none().size(side).children(check)
+        };
+        [self.checked, self.checked.and(Some(false))].map(|on| on.map(place))
     }
 
     fn label_type(&self) -> Type {
@@ -2077,9 +2096,11 @@ where
     fn pointed(self, root: Pixels) -> Stateful<Div> {
         let theme = self.theme;
         let selected = self.selected == Some(true);
+        let toggled = self.toggled();
         let enabled = self.enabled && !self.busy;
         let named = self.name();
         let words = self.words();
+        let [check, as_much_room] = self.check_and_as_much_room_after_the_label();
         let waits = self.waits(match self.kind {
             Kind::Primary => theme.primary_foreground,
             _ => theme.muted,
@@ -2154,14 +2175,16 @@ where
             .role(Role::Button)
             .children(plate.drawn(bordered, enabled, &self.ladder))
             .children(answered)
+            .children(check)
             .child(words)
+            .children(as_much_room)
             .when_some(self.opens, |element, (open, mark)| {
                 element
                     .aria_expanded(open)
                     .child(mark(open, self.ladder.icon_row))
             })
             .children(waits);
-        if let Some(on) = self.selected {
+        if let Some(on) = toggled {
             element = element.aria_toggled(on.into());
         }
         if selected {
@@ -2211,7 +2234,9 @@ where
     fn touched(self, root: Pixels) -> AnyElement {
         let named = self.name();
         let morphs = self.turn().is_some();
+        let toggled = self.toggled();
         let (says, answered) = (self.words(), self.answered(true));
+        let [check, as_much_room] = self.check_and_as_much_room_after_the_label();
         let Self {
             id,
             label,
@@ -2280,12 +2305,14 @@ where
             })
             .children(plate.drawn(true, live, &ladder))
             .children(answered)
+            .children(check)
             .child(says)
+            .children(as_much_room)
             .children(opens.map(|(open, mark)| mark(open, ladder.icon_row)))
             .children(waits)
             .when(lit, |face| ring_edge(face, ring).px(ringed));
         let press = ButtonPress {
-            selected,
+            toggled,
             enabled,
             busy,
             item,
@@ -2328,7 +2355,7 @@ where
 
 struct ButtonPress {
     named: Option<SharedString>,
-    selected: Option<bool>,
+    toggled: Option<bool>,
     enabled: bool,
     busy: bool,
     item: Option<bool>,
@@ -2345,7 +2372,7 @@ impl ButtonPress {
             .role(Role::Button)
             .when_some(self.named, |element, named| element.aria_label(named))
             .when_some(self.open, |element, open| element.aria_expanded(open))
-            .when_some(self.selected, |element, on| element.aria_toggled(on.into()));
+            .when_some(self.toggled, |element, on| element.aria_toggled(on.into()));
         match (self.enabled, self.busy) {
             (true, false) => takes_press(element, self.item, click),
             (_, busy) => {
@@ -5548,6 +5575,32 @@ mod tests {
             assert_eq!(control.role, Some(Role::Button));
             assert_eq!(control.aria.toggled, Some(toggled));
             assert_eq!(control.aria.selected, None);
+        }
+    }
+
+    #[test]
+    fn a_checked_button_keeps_its_name_in_its_middle_and_a_check_before_it_while_it_is_on() {
+        let theme = Theme::light();
+        for ladder in [&POINTER, &TOUCH] {
+            for (on, toggled) in [(true, Toggled::True), (false, Toggled::False)] {
+                let snap = button("snap", "Snap to grid", ladder, &theme, |_, _, _| {});
+                let (node, styles) = lower_styled(snap.small().checked(on));
+                assert_eq!(faults(&node), []);
+                assert_eq!(interactivity(&node).aria.toggled, Some(toggled));
+                let face = match ladder.touch {
+                    true => &node.children()[0],
+                    false => &node,
+                };
+                let [_, before, label, after] = face.children() else {
+                    panic!("a plate, a place, the label and a place: {face:?}")
+                };
+                assert!(format!("{label:?}").contains("Snap to grid"));
+                let side = |place| look(place, &styles).size.width;
+                assert_eq!(side(before), Some(ladder.icon_row.into()));
+                assert_eq!(side(after), side(before));
+                let is_checked = |place| format!("{place:?}").contains("icons/check.svg");
+                assert_eq!((is_checked(before), is_checked(after)), (on, false));
+            }
         }
     }
 

@@ -52,6 +52,22 @@ impl Kit {
             .small()
             .into_any_element()
     }
+    fn switch(
+        &self,
+        id: &'static str,
+        name: &'static str,
+        on: bool,
+        cx: Cx,
+        turn: impl Fn(&mut Sketches, Cx) + 'static,
+    ) -> AnyElement {
+        let tap = cx.listener(move |v: &mut Sketches, pressed: &ClickEvent, w, cx| {
+            v.presses(pressed, w, cx, &turn)
+        });
+        design::button(id, name, &self.l, &self.t, tap)
+            .checked(on)
+            .small()
+            .into_any_element()
+    }
     fn more(
         &self,
         further: Further<'_>,

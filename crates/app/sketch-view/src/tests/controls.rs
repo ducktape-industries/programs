@@ -66,9 +66,37 @@ fn what_more_holds_is_pressed_while_the_paper_behind_it_hears_nothing() {
     says(presses("history"), "No changes yet");
     presses("dismiss");
     presses("control-ellipsis");
-    says(presses("lock"), "Release tool after drawing (Q)");
+    presses("lock");
     presses("multi");
-    says(presses("control-ellipsis"), "Finish selecting");
+    says(presses("control-ellipsis"), "Changes");
+}
+
+#[test]
+fn a_switch_in_more_keeps_its_name_and_a_check_says_that_it_is_on() {
+    let (mut cx, editor) = opened(&Held::default());
+    press(&mut cx, "control-ellipsis");
+    let mut turned = |id: &str, name: &str, is_on: fn(&Editor) -> bool| {
+        let stands = |cx: &mut TestAppContext| {
+            let row = cx.node(id);
+            let drawn = format!("{row:?}");
+            assert!(drawn.contains(name), "{drawn}");
+            let is_checked = drawn.contains("icons/check.svg");
+            let is_said_on = cx.interactivity(id).aria.toggled == Some(view::Toggled::True);
+            assert_eq!(is_checked, is_said_on, "{name}");
+            assert_eq!(cx.update(&editor, |v, _, _| is_on(&v.editor)), is_checked);
+            is_checked
+        };
+        let before = stands(&mut cx);
+        press(&mut cx, id);
+        if !cx.has_text("Changes") {
+            press(&mut cx, "control-ellipsis");
+        }
+        assert_ne!(stands(&mut cx), before, "{name}");
+    };
+    turned("lock", "Release tool after drawing (Q)", |e| !e.hand.locked);
+    turned("lock", "Release tool after drawing (Q)", |e| !e.hand.locked);
+    turned("multi", "Select multiple", |e| e.hand.multi);
+    turned("multi", "Select multiple", |e| e.hand.multi);
 }
 
 #[test]
