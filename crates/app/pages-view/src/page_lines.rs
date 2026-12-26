@@ -179,8 +179,19 @@ pub(crate) struct Listed {
 /// Where the list turns once it holds the line.
 #[derive(Clone, Copy)]
 enum Aim {
+    /// Into sight, and to the top of a page that was not in sight before.
     Into(Line),
     AtTop(Top),
+}
+
+impl Aim {
+    fn as_its_page_opens(self) -> Self {
+        let above = px(0.);
+        match self {
+            Aim::Into(line) => Aim::AtTop(Top { line, above }),
+            Aim::AtTop(_) => self,
+        }
+    }
 }
 
 /// The line at the top of the page, and how far of it is above.
@@ -222,6 +233,7 @@ impl Listed {
         let same_page = self.page == Some(page);
         let kept = self.drawn.take().filter(|_| same_page);
         let is_new = kept.is_none();
+        let newest = laid.clone();
         let Drawn { state, laid } = match kept {
             Some(kept) if Rc::ptr_eq(&kept.laid, &laid) => kept,
             Some(Drawn { state, laid: was }) => {
@@ -239,9 +251,12 @@ impl Listed {
         };
         let to_be_heard = is_new.then(|| state.clone());
         let drawn = Drawn { state, laid };
-        if let Some(aim) = self.aim.take() {
-            drawn.turned_to(aim);
-        }
+        let aim = self.aim.take().map(|aim| match is_new {
+            true => aim.as_its_page_opens(),
+            false => aim,
+        });
+        let is_behind = !Rc::ptr_eq(&drawn.laid, &newest);
+        self.aim = aim.filter(|aim| !drawn.turned_to(*aim) & is_behind);
         self.page = Some(page);
         self.drawn = Some(drawn);
         to_be_heard

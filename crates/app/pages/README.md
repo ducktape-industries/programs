@@ -587,6 +587,10 @@ over pages left and opened again (`Doc::unfolded`). One made here starts folded 
 page and stands unfolded for its writer, who goes on writing in it. What leads to a block inside a
 folded one, a link, a comment or a word that find steps to, unfolds it (`Doc::unfold_to`).
 
+**Where a page stands when a link leads to a block of it.** One opened by that link opens with the
+block's line at its top: nothing of the page was in sight before, so there is no place to keep
+(`Listed::lay`). In a page shown already the list moves no further than it must to show the block.
+
 New blocks take numbers far apart (`blocks.rs`, `mint`), as `WriteMarkdown` and an agent count up from
 the page's highest one and would otherwise take the next of this view's.
 

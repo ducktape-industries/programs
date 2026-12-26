@@ -116,6 +116,23 @@ fn a_link_to_another_page_is_one_visit_and_back_stands_where_it_was_pressed() {
 }
 
 #[test]
+fn a_link_to_a_block_opens_its_page_with_that_block_at_the_top() {
+    let mut cx = TestAppContext::new();
+    long_pages(&cx);
+    let pages = cx.open::<Pages>();
+    cx.host().stream::<HostRoute>().send("1/14".to_owned());
+    cx.run_until_parked();
+    assert_eq!(
+        stands_at(&pages),
+        (5, 0.),
+        "from the address the app opened"
+    );
+    press_a_link_to(&mut cx, &pages, &["2", "30"]);
+    assert_eq!(shown(&mut cx, &pages), (None, Some(2)));
+    assert_eq!(stands_at(&pages), (21, 0.), "from another page");
+}
+
+#[test]
 fn a_link_to_a_block_of_the_page_shown_is_one_visit_and_back_stands_where_it_was_pressed() {
     let (mut cx, pages) = reading_page_one();
     press_a_link_to(&mut cx, &pages, &["1", "40"]);

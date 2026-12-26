@@ -975,9 +975,14 @@ fn lead(view: &Pages, row: &Row, cx: Cx, k: &Kit) -> Option<AnyElement> {
                 _ => "info",
             };
             Some(
-                design::icon(glyph, k.ladder.icon_row)
+                div()
+                    .id(ElementId::Name(format!("pages-callout-{id}").into()))
                     .flex_none()
+                    .h(first_line(&row.block.kind, &k.ladder))
+                    .flex()
+                    .items_center()
                     .text_color(theme.muted)
+                    .child(design::icon(glyph, k.ladder.icon_row))
                     .into_any_element(),
             )
         }
@@ -1021,7 +1026,7 @@ fn drawn_words(view: &Pages, row: &Row, stood: Stood, ground: Hsla, cx: Cx, k: &
             .into_any_element(),
         false => words,
     };
-    let drop = todo_drop(&row.block.kind, &k.ladder);
+    let drop = drop_to_the_mark(&row.block.kind, &k.ladder);
     div()
         .id(ElementId::Name(
             format!("pages-row-{}-words", row.id).into(),
@@ -1042,9 +1047,10 @@ fn still_words(view: &Pages, row: &Row, ground: Hsla, k: &Kit) -> AnyElement {
     div()
         .flex_1()
         .min_w_0()
-        .when_some(todo_drop(&row.block.kind, &k.ladder), |words, drop| {
-            words.pt(drop)
-        })
+        .when_some(
+            drop_to_the_mark(&row.block.kind, &k.ladder),
+            |words, drop| words.pt(drop),
+        )
         .child(
             div()
                 .relative()
@@ -1195,8 +1201,8 @@ fn copy_code(view: &Pages, id: u64, cx: Cx, k: &Kit) -> impl IntoElement + use<>
     )
 }
 
-fn todo_drop(kind: &Kind, ladder: &design::Ladder) -> Option<view::Rems> {
-    let Kind::Todo { .. } = kind else {
+fn drop_to_the_mark(kind: &Kind, ladder: &design::Ladder) -> Option<view::Rems> {
+    let (Kind::Todo { .. } | Kind::Toggle { .. }) = kind else {
         return None;
     };
     let line = ladder.body.line?;
@@ -1209,7 +1215,9 @@ fn first_line(kind: &Kind, ladder: &design::Ladder) -> view::Rems {
     let inset = match kind {
         Kind::Callout(_) | Kind::Code { .. } => space::MD.0,
         Kind::Table { .. } | Kind::SizedTable { .. } => space::XS.0,
-        Kind::Todo { .. } => todo_drop(kind, ladder).map_or(0., |drop| drop.0),
+        Kind::Todo { .. } | Kind::Toggle { .. } => {
+            drop_to_the_mark(kind, ladder).map_or(0., |drop| drop.0)
+        }
         _ => 0.,
     };
     view::Rems(line + 2. * inset)
@@ -1976,14 +1984,16 @@ mod tests {
     }
 
     #[test]
-    fn under_a_finger_a_todos_first_line_sits_centred_in_its_boxs_hit() {
-        let todo = Kind::Todo { indent: 0 };
+    fn under_a_finger_the_first_line_beside_a_mark_that_is_pressed_sits_centred_in_its_hit() {
         let ladder = design::TOUCH;
-        let drop = todo_drop(&todo, &ladder).expect("the hit is taller than a line");
         let line = ladder.body.line.expect("a finger's body has a line");
-        assert_eq!(drop.0 * 2. + line.0, ladder.hit.0);
-        assert_eq!(todo_drop(&todo, &design::POINTER), None);
-        assert_eq!(todo_drop(&Kind::Paragraph, &ladder), None);
+        for marked in [Kind::Todo { indent: 0 }, Kind::Toggle { open: false }] {
+            let drop = drop_to_the_mark(&marked, &ladder).expect("the hit is taller than a line");
+            assert_eq!(drop.0 * 2. + line.0, ladder.hit.0, "{marked:?}");
+            assert_eq!(first_line(&marked, &ladder).0, ladder.hit.0, "{marked:?}");
+            assert_eq!(drop_to_the_mark(&marked, &design::POINTER), None);
+        }
+        assert_eq!(drop_to_the_mark(&Kind::Paragraph, &ladder), None);
     }
 }
 
@@ -3076,6 +3086,23 @@ mod row_tests {
             let menu = view::testing::drawn_px(menu).expect("the menu has a most");
             let larger_side = (tall - head - line) / 2.;
             assert!(menu < larger_side, "{menu} in {larger_side} of {tall}");
+        }
+    }
+
+    #[test]
+    fn a_callouts_sign_stands_beside_its_first_line_and_not_at_the_top_of_its_box() {
+        let callout = pages::Kind::Callout("TIP".into());
+        let (mut cx, pages) = with_blocks(vec![(5, callout, "Mind the step")]);
+        for touch in [false, true] {
+            cx.simulate_touch(touch);
+            cx.run_until_parked();
+            let line_and_box = cx.update(&pages, |_, window, cx| {
+                let line = first_line(&Kind::Paragraph, &window.ladder());
+                f32::from(cx.rem_size() * (line.0 + 2. * view::design::space::MD.0))
+            });
+            let sign = view::testing::drawn_px(cx.style("pages-callout-5").size.height);
+            let sign = sign.expect("the sign's box has a height");
+            assert!((sign - line_and_box).abs() < 0.1, "{sign} {line_and_box}");
         }
     }
 
