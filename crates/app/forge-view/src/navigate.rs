@@ -158,6 +158,11 @@ impl Forge {
         cx.notify();
     }
 
+    pub(crate) fn stands_in(&self, route: &str) -> bool {
+        let names_an_item = !route.is_empty() && item_of(route) == route;
+        names_an_item && self.nav.linked.is_none() && item_of(&self.shown_route()) == route
+    }
+
     pub(crate) fn open_route(&mut self, route: &str, cx: &mut Context<Self>) {
         if let Some((name, n)) = change_of(route) {
             self.open_repo(name, cx);
@@ -453,11 +458,12 @@ impl Forge {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let at = event.position();
+        let pressed = event.position();
+        let pressed = (pressed.x.into(), pressed.y.into());
         let picked = self.menu_picked(menu);
         self.on_page.dropdown = Some(Dropdown {
             menu,
-            at: (at.x.into(), at.y.into()),
+            at: self.hangs_at.get(menu.key()).copied().unwrap_or(pressed),
             tags: self.menu_offers_tags(menu) && picked.starts_with(b"refs/tags/"),
             ..Dropdown::default()
         });
@@ -655,6 +661,7 @@ impl Forge {
     }
 
     pub(crate) fn open_change(&mut self, n: Option<u64>, cx: &mut Context<Self>) {
+        self.nav.tab = RepoTab::Changes;
         self.nav.change = n;
         self.nav.change_tab = ChangeTab::default();
         self.nav.diff_path = None;
@@ -872,10 +879,11 @@ fn change_of(route: &str) -> Option<(String, u64)> {
 }
 
 pub(crate) fn item_of(route: &str) -> String {
-    change_of(route).map_or_else(
-        || route.to_owned(),
-        |(repo, n)| forge_contract::change_path(&repo, n).join("/"),
-    )
+    if let Some((repo, n)) = change_of(route) {
+        return forge_contract::change_path(&repo, n).join("/");
+    }
+    let segments: Vec<String> = route.split('/').map(str::to_owned).collect();
+    forge_contract::repo_in(&segments).map_or_else(|| route.to_owned(), |(repo, _)| repo)
 }
 
 #[cfg(test)]
@@ -902,8 +910,20 @@ mod taken_routes {
         ] {
             assert_eq!(super::item_of(route), "app/change/851", "{route}");
         }
-        assert_eq!(super::item_of("app/tree/main"), "app/tree/main");
-        assert_eq!(super::item_of("app"), "app");
+    }
+
+    #[test]
+    fn every_place_in_a_repository_is_a_place_in_that_one_item() {
+        for route in [
+            "app",
+            "app/tree/main",
+            "app/blob/main/a.rs",
+            "app/src/lib.rs",
+        ] {
+            assert_eq!(super::item_of(route), "app", "{route}");
+        }
+        assert_eq!(super::item_of("~7/notes/tree/main"), "~7/notes");
+        assert_eq!(super::item_of(""), "");
     }
 
     #[test]

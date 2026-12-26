@@ -52,6 +52,8 @@ pub struct Forge {
     #[serde(skip)]
     pub(crate) on_page: OnPage,
     #[serde(skip)]
+    pub(crate) hangs_at: BTreeMap<&'static str, (f32, f32)>,
+    #[serde(skip)]
     pub(crate) stands: Nav,
     #[serde(skip)]
     pub(crate) telling: crate::unseen::Telling,
@@ -180,7 +182,7 @@ pub(crate) struct OnPage {
     pub(crate) tall: crate::list::Tall,
 }
 
-/// A dropdown standing open: where it was pressed, what its filter says and the row the arrows are on.
+/// A dropdown standing open: where it hangs, what its filter says and the row the arrows are on.
 #[derive(Default)]
 pub(crate) struct Dropdown {
     pub(crate) menu: Menu,

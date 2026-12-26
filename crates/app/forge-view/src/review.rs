@@ -157,8 +157,10 @@ impl Forge {
     }
 
     pub(crate) fn outdated(&self, commit_oid: &str) -> bool {
-        self.change()
-            .and_then(|(_, source, _, _)| source.clone())
-            .is_some_and(|head| head != commit_oid)
+        let Some((_, source, _, _)) = self.change() else {
+            return false;
+        };
+        let mut heads = self.own_head().into_iter().chain(source).peekable();
+        heads.peek().is_some() && heads.all(|head| head != commit_oid)
     }
 }

@@ -20,6 +20,7 @@ pub(crate) struct Huddles {
     asked: Option<Asked>,
     answers_as: Option<String>,
     following: Option<Task<()>>,
+    opening: Option<Task<()>>,
 }
 
 impl Huddles {
@@ -163,6 +164,11 @@ impl Chat {
         self.huddles.following = Some(following);
     }
 
+    pub(crate) fn opens_huddles_room(&self) -> bool {
+        let stands = |room: &crate::state::Room| self.info(&room.id).is_some();
+        self.huddles.opening.is_some() && !self.room.as_ref().is_some_and(stands)
+    }
+
     /// The huddle of the open room, or of its thread under `root`, in a window of its own: huddle's
     /// view joins the call live there or starts one.
     pub(crate) fn open_huddle(&mut self, root: Option<u64>, cx: &mut Context<Self>) {
@@ -178,14 +184,29 @@ impl Chat {
         let Some(link) = ducklink::mint(&self.session.chain_id, program, &route) else {
             return;
         };
-        let opened = cx
-            .host()
-            .ask::<LinkVisit>(Visit::to(link, LinkPlace::Window));
-        cx.land(opened, |_, opened, cx| {
-            if let Err(refusal) = opened {
-                cx.log_refused("the huddle's window", &refusal);
+        if self.huddles.opening.is_some() {
+            return;
+        }
+        let first = self.dm_to_open(&room.id);
+        self.notice.clear();
+        let host = cx.host().clone();
+        let opened = async move {
+            if let Err(said) = crate::posting::open_dm(&host, first).await {
+                return Ok(Some(said));
             }
-        })
-        .detach();
+            let window = Visit::to(link, LinkPlace::Window);
+            host.ask::<LinkVisit>(window).await.map(|()| None)
+        };
+        let opening = cx.land(opened, |chat, opened, cx| {
+            chat.huddles.opening = None;
+            match opened {
+                Ok(None) => {}
+                Ok(Some(said)) => chat.notice = said,
+                Err(refusal) => cx.log_refused("the huddle's window", &refusal),
+            }
+            cx.notify();
+        });
+        self.huddles.opening = Some(opening);
+        cx.notify();
     }
 }

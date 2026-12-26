@@ -1,7 +1,7 @@
 //! What Members shows of the ownership program, for both trees: the policies an account or a
 //! group owns, a group's manager and members, and one policy's page, each listing read a page at
 //! a time as far as Show more reaches.
-use ownership_contract::{Group, PageRequest, Party, Policy, PolicyId, ask};
+use ownership_contract::{Group, PageRequest, Party, Policy, PolicyId, Writers, ask};
 use policy_view::page::{self, PolicyPage};
 use view::design::{self, Further, Ladder, space};
 use view::prelude::*;
@@ -219,6 +219,14 @@ fn policy_row(
 ) -> AnyElement {
     let id: PolicyId = policy.id;
     let writers = policy_view::writers(&policy.write, &policy.owner, reader, view.names());
+    let named: Vec<String> = match policy.write {
+        Writers::Anyone => Vec::new(),
+        Writers::Owner | Writers::Listed(_) => page::parties(policy)
+            .iter()
+            .filter(|party| Some(*party) != reader)
+            .map(|party| policy_view::party(party, view.names()))
+            .collect(),
+    };
     let retired = policy.retired.then(|| {
         design::badge(
             format!("members-policy-{id}-retired"),
@@ -245,7 +253,10 @@ fn policy_row(
         .child(design::lead(
             design::icon("shield", ladder.icon_row).text_color(theme.muted),
         ))
-        .child(words.child(design::row_caption(writers, ladder, theme)))
+        .child(words.child(view.accounts.once_named(
+            design::row_caption(writers, ladder, theme),
+            named.iter().map(String::as_str),
+        )))
         .children(retired)
         .child(design::chevron(ladder, theme))
         .into_any_element()

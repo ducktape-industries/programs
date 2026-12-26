@@ -363,6 +363,8 @@ pub(crate) fn stands(how: &str) -> String {
     format!("{}.", design::capital(how))
 }
 
+pub(crate) const NO_CALL: &str = "No call is on.";
+
 /// The call ended under the person: the caller ended it, or it was over.
 pub(crate) const CALL_ENDED: &str = "The call ended.";
 

@@ -80,7 +80,7 @@ impl Forge {
         Some(Asked {
             repo: self.nav.repo.clone()?,
             change,
-            head: self.checked_head()?,
+            head: self.own_head()?.clone(),
         })
     }
 

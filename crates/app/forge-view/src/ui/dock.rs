@@ -5,10 +5,10 @@ use view::prelude::*;
 use view::{Div, FontWeight, Stateful};
 
 use crate::Forge;
-use crate::select::Standings;
+use crate::select::{Answered, Standings};
 use crate::ui::components::{badge, copied, id, path_text, quiet, short_hex, waiting};
 use crate::words;
-use forge_contract::{Mergeability, Verdict};
+use forge_contract::{ChangeState, Mergeability, Verdict};
 use view::design::Ladder;
 use view::faces::Wearer;
 
@@ -98,9 +98,15 @@ fn reviews(forge: &Forge, theme: &Theme, ladder: &Ladder) -> Stateful<Div> {
     if latest.is_empty() && waiting.is_empty() {
         return section.child(quiet(words::NOBODY_REVIEWED, theme));
     }
-    for (index, (who, verdict)) in latest.into_iter().enumerate() {
-        let label = words::standing(verdict);
+    for (index, answered) in latest.into_iter().enumerate() {
+        let Answered {
+            who,
+            verdict,
+            outdated,
+        } = answered;
+        let label = words::standing(verdict, outdated);
         let (foreground, background) = match verdict {
+            _ if outdated => (theme.warning, theme.warning_soft),
             Verdict::Approve => (theme.success, theme.success_soft),
             Verdict::RequestChanges => (theme.danger, theme.danger_soft),
             Verdict::Comment => (theme.muted, theme.surface_raised),
@@ -155,9 +161,25 @@ fn person(name: String, wearer: Wearer, verdict: impl IntoElement, theme: &Theme
 /// two heads.
 fn merge_status(forge: &Forge, cx: &Context<Forge>, theme: &Theme) -> Stateful<Div> {
     let mut section = section("forge-merge-status", words::MERGE_STATUS, None, theme);
-    let Some((_, source, target, _)) = forge.change() else {
+    let Some((change, _, target, _)) = forge.change() else {
         return section;
     };
+    let target = target.as_deref();
+    let ends = |section: Stateful<Div>| {
+        let ladder = &design::POINTER;
+        let source = forge.own_head().map(String::as_str);
+        let source = head(forge, "source", source, cx, ladder, theme);
+        let target = head(forge, "target", target, cx, ladder, theme);
+        section
+            .child(fact(words::SOURCE_HEAD, source, theme))
+            .child(fact(words::TARGET_HEAD, target, theme))
+    };
+    if change.state != ChangeState::Open {
+        let merged = change.merge_oid.as_deref();
+        let merged =
+            merged.map(|oid| head(forge, "merged", Some(oid), cx, &design::POINTER, theme));
+        return ends(section.children(merged.map(|merged| fact(words::MERGED_AS, merged, theme))));
+    }
     let comparison = forge.compare();
     let is_comparing = forge.is_comparing();
     let verdict = words::mergeability(comparison, is_comparing);
@@ -179,12 +201,7 @@ fn merge_status(forge: &Forge, cx: &Context<Forge>, theme: &Theme) -> Stateful<D
     if let Some(comparison) = comparison {
         section = section.child(fact("Distance", words::distance(comparison), theme));
     }
-    let (source, target) = (source.as_deref(), target.as_deref());
-    let source = head(forge, "source", source, cx, &design::POINTER, theme);
-    let target = head(forge, "target", target, cx, &design::POINTER, theme);
-    section
-        .child(fact(words::SOURCE_HEAD, source, theme))
-        .child(fact(words::TARGET_HEAD, target, theme))
+    ends(section)
 }
 
 pub(crate) fn head(

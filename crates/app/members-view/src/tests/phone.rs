@@ -490,7 +490,7 @@ fn a_member_page_says_it_is_reading_its_activity() {
     cx.host().never::<ChainBlocks>();
     cx.simulate_click("members-row-11");
     cx.run_until_parked();
-    assert!(cx.has_text("Reading its activity"));
+    assert!(cx.has_text("Reading the activity"));
 }
 
 #[test]

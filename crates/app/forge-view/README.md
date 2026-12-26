@@ -265,6 +265,9 @@ that fills none shows no line.
 The pane names a change it shows `<repo>/change/<n>` (`forge_contract::change_path`, the path forge's
 conversations label gives the change), and asked by the host (`host.items`) it names any route to
 a change that way (`navigate::item_of`), so a change's pane and its notices are one sidebar row.
+Any other route it names by its repository, so the branches and files a reader passes through are
+one row too. A route that names no more than the item on screen (`Forge::stands_in`), as a row
+pressed again does, leaves the reader on the tab, branch or file they are at.
 Its notifier answers the sidebar's `notify.items_of` with the same function, with no pane open, and
 posts no notice: forge reports each review it asks to the notifications role and words it
 (`crates/app/forge/src/told.rs`), and sidebar's notifier raises it.

@@ -25,7 +25,7 @@ pub(crate) const LEAVE: &str = "phone-off";
 pub(crate) const CHECK: &str = "check";
 const CAMERA_OFF: &str = "camera-off";
 const NETWORK: &str = "wifi-off";
-const NOTE: &str = "info";
+pub(crate) const NOTE: &str = "info";
 pub(crate) const CLOSE: &str = "x";
 const PERSON: &str = "user-round";
 
@@ -70,6 +70,14 @@ pub(crate) fn white() -> Hsla {
 /// The ground under a picture not drawn yet.
 pub(crate) fn black() -> Hsla {
     hsla(0., 0., 0., 1.)
+}
+
+pub(crate) fn picture_ground(view: &Huddle, theme: &Theme) -> Hsla {
+    let live = !view.camera_off && view.camera_state.status == MediaStatus::Live;
+    match live {
+        true => black(),
+        false => theme.surface_raised,
+    }
 }
 
 /// The muted mark on the glass: the dark theme's danger, legible on black

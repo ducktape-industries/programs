@@ -20,7 +20,7 @@ use crate::Stage;
 use crate::ci;
 use crate::id;
 use crate::markdown;
-use crate::select::{ChangeEvent, Standings};
+use crate::select::{Answered, ChangeEvent, Standings};
 use crate::state::{ChangeTab, Scope, Sheet, change_key, verdict_label};
 use crate::ui::components::{Count, check_mark, line_comment, uncompared};
 use crate::ui::dock::head;
@@ -68,7 +68,7 @@ pub(super) fn render(
             actions,
         ))
         .children(parts::notices(forge, ladder, theme));
-    let Some((change, source_head, _, _)) = forge.change() else {
+    let Some((change, _, _, _)) = forge.change() else {
         let Some(query) = forge.change_query() else {
             return page.into_any_element();
         };
@@ -82,7 +82,7 @@ pub(super) fn render(
         );
         return page.children(reading.err()).into_any_element();
     };
-    let line = state_line(forge, change, source_head.as_deref(), ladder, theme);
+    let line = state_line(forge, change, ladder, theme);
     let branch = (!ladder.narrow).then(|| {
         crate::ui::branch::branch_beside_its_target(forge, change, cx, ladder, theme)
             .into_any_element()
@@ -104,19 +104,13 @@ pub(super) fn render(
 /// The state badge and `<author> wants <source> → <target> · head
 /// <short>` in the data face (`change.tsx` `wants`); 16 in, 12 over, 6
 /// under.
-fn state_line(
-    forge: &Forge,
-    change: &Change,
-    head: Option<&str>,
-    ladder: &Ladder,
-    theme: &Theme,
-) -> Div {
+fn state_line(forge: &Forge, change: &Change, ladder: &Ladder, theme: &Theme) -> Div {
     let author = forge.principal_name(&change.author);
     let wants = format!(
         "{author} wants {}",
         parts::endpoints(&change.from, &change.into)
     );
-    let wants = match head {
+    let wants = match forge.own_head() {
         Some(head) => format!("{wants} · head {}", short_hex(head)),
         None => wants,
     };
@@ -945,13 +939,26 @@ fn reviewers(forge: &Forge, ladder: &Ladder, theme: &Theme) -> Vec<AnyElement> {
     };
     let answered: Vec<AnyElement> = answered
         .into_iter()
-        .map(|(who, verdict)| {
+        .map(|answered| {
+            let Answered {
+                who,
+                verdict,
+                outdated,
+            } = answered;
             let tint = match verdict {
+                _ if outdated => Tint::Warn,
                 Verdict::Approve => Tint::Ok,
                 Verdict::RequestChanges => Tint::Danger,
                 Verdict::Comment => Tint::Plain,
             };
-            person_row(forge, who, words::standing(verdict), tint, ladder, theme)
+            person_row(
+                forge,
+                who,
+                words::standing(verdict, outdated),
+                tint,
+                ladder,
+                theme,
+            )
         })
         .collect();
     let waiting = asked
@@ -1004,15 +1011,28 @@ fn merge_status(
     ladder: &Ladder,
     theme: &Theme,
 ) -> Vec<AnyElement> {
+    let Some((change, _, target, _)) = forge.change() else {
+        return Vec::new();
+    };
+    let source = forge.own_head().map(String::as_str);
+    let source = head(forge, "source", source, cx, ladder, theme);
+    let target = head(forge, "target", target.as_deref(), cx, ladder, theme);
+    let ends = [
+        parts::key_value(words::SOURCE_HEAD, source, ladder, theme),
+        parts::key_value(words::TARGET_HEAD, target, ladder, theme),
+    ];
+    if change.state != ChangeState::Open {
+        let merged = change.merge_oid.as_deref();
+        let merged = merged.map(|oid| head(forge, "merged", Some(oid), cx, ladder, theme));
+        return (merged.into_iter())
+            .map(|merged| parts::key_value(words::MERGED_AS, merged, ladder, theme))
+            .chain(ends)
+            .map(IntoElement::into_any_element)
+            .collect();
+    }
     let comparison = forge.compare();
     let is_comparing = forge.is_comparing();
     let word = words::mergeability(comparison, is_comparing);
-    let (source, target) = forge
-        .change()
-        .map(|(_, source, target, _)| (source.as_deref(), target.as_deref()))
-        .unwrap_or_default();
-    let source = head(forge, "source", source, cx, ladder, theme);
-    let target = head(forge, "target", target, cx, ladder, theme);
     let distance = comparison.map(|comparison| {
         parts::key_value(
             "Distance",
@@ -1028,10 +1048,7 @@ fn merge_status(
     };
     std::iter::once(parts::key_value("Mergeability", said, ladder, theme))
         .chain(distance)
-        .chain([
-            parts::key_value(words::SOURCE_HEAD, source, ladder, theme),
-            parts::key_value(words::TARGET_HEAD, target, ladder, theme),
-        ])
+        .chain(ends)
         .map(IntoElement::into_any_element)
         .collect()
 }

@@ -8,8 +8,8 @@ use view::{
 };
 
 use crate::look::{
-    self, ALERT, CHECK, CLOSE, HEADPHONES, LEAVE, MIC, MIC_OFF, PLAY, SPEAKER, SPEAKING, STOP,
-    VIDEO, VIDEO_OFF, black, glass, muted_mark, trouble_glyph, white,
+    self, ALERT, CHECK, CLOSE, HEADPHONES, LEAVE, MIC, MIC_OFF, NOTE, PLAY, SPEAKER, SPEAKING,
+    STOP, VIDEO, VIDEO_OFF, black, glass, muted_mark, trouble_glyph, white,
 };
 use crate::people::{self, PEOPLE};
 use crate::sharing;
@@ -364,10 +364,7 @@ fn preview(view: &Huddle, cx: &mut Context<Huddle>, theme: &Theme) -> Stateful<D
         .relative()
         .flex_none()
         .overflow_hidden()
-        .bg(match off || troubled {
-            true => theme.surface_raised,
-            false => black(),
-        });
+        .bg(look::picture_ground(view, theme));
     if view.camera_placed() {
         preview = preview.child(camera_piece(view, ObjectFit::Contain, cx).size_full());
     }
@@ -1151,11 +1148,7 @@ fn stage(
         return stage
             .child(float_strip(view, main, cx, theme))
             .children(call::knocks(view, cx, theme))
-            .children(trouble_rows(view, cx, theme))
-            .children(network.map(|line| call::network_glass(view, line, cx)))
-            .when(view.no_keep_on_top_line, |stage| {
-                stage.child(no_keep_on_top_line(cx))
-            });
+            .children(said_over_the_strip(view, network, cx));
     }
     if let Some(shared) = sharing::shown(view, false, cx) {
         return stage
@@ -1296,10 +1289,7 @@ fn tile(
         .overflow_hidden()
         .role(Role::Group)
         .aria_label(words::YOU)
-        .bg(match off || troubled {
-            true => theme.surface_raised,
-            false => black(),
-        })
+        .bg(look::picture_ground(view, theme))
         .when(shown == Shown::Alone, |tile| tile.size_full());
     if view.camera_placed() {
         tile = tile.child(camera_piece(view, ObjectFit::Cover, cx).size_full());
@@ -1815,44 +1805,79 @@ fn float_strip(
         )
 }
 
-/// The compact room's troubles in the tile's middle, the camera's over
-/// the microphone's, each its card as one row.
-fn trouble_rows(view: &Huddle, cx: &mut Context<Huddle>, theme: &Theme) -> Option<Div> {
-    let rows: Vec<Div> = [Device::Camera, Device::Microphone]
+fn said_over_the_strip(
+    view: &Huddle,
+    network: Option<String>,
+    cx: &mut Context<Huddle>,
+) -> Option<Div> {
+    let mut lines: Vec<Stateful<Div>> = [Device::Camera, Device::Microphone]
         .into_iter()
         .filter(|device| view.troubled(*device))
-        .map(|device| trouble_row(view, device, cx, theme))
+        .map(|device| trouble_line(view, device, cx))
         .collect();
-    (!rows.is_empty()).then(|| {
+    let no_call = network.is_none() && !view.on_a_call();
+    lines.extend(network.map(|line| call::network_glass(view, line, cx)));
+    lines.extend(no_call.then(|| {
+        let line = glass_line("huddle-no-call");
+        line.child(design::icon(NOTE, LINE_GLYPH))
+            .child(words::NO_CALL)
+    }));
+    lines.extend(view.no_keep_on_top_line.then(|| no_keep_on_top_line(cx)));
+    (!lines.is_empty()).then(|| {
         div()
             .absolute()
-            .inset_0()
+            .left(design::space::SM)
+            .right(design::space::SM)
+            .bottom(design::space::SM + design::size::CONTROL + design::space::XS)
             .flex()
             .flex_col()
-            .items_center()
-            .justify_center()
-            .gap(design::space::SM)
-            .children(rows)
+            .gap(design::space::HAIR)
+            .children(lines)
     })
 }
 
-/// A device's trouble as one row: its glyph, its title and Try again.
-fn trouble_row(view: &Huddle, device: Device, cx: &mut Context<Huddle>, theme: &Theme) -> Div {
-    let state = view.state(device);
-    let (title, _) = words::trouble(device, state);
+const LINE_GLYPH: view::Rems = design::rem(12.);
+
+fn glass_line(id: &'static str) -> Stateful<Div> {
     div()
+        .id(id)
+        .min_h(px(22.))
         .occlude()
+        .px(design::space::XS)
         .flex()
         .items_center()
-        .gap(design::space::SM)
-        .child(design::icon(trouble_glyph(&state.status), design::rem(16.)).text_color(theme.muted))
+        .gap(design::space::XS)
+        .bg(glass())
+        .text_color(white())
+        .text_size(design::text::CAPTION)
+}
+
+fn trouble_line(view: &Huddle, device: Device, cx: &mut Context<Huddle>) -> Stateful<Div> {
+    let state = view.state(device);
+    let (title, _) = words::trouble(device, state);
+    let (line, again) = match device {
+        Device::Camera => ("huddle-camera-trouble", "huddle-camera-retry"),
+        Device::Microphone => ("huddle-microphone-trouble", "huddle-microphone-retry"),
+    };
+    glass_line(line)
+        .child(design::icon(trouble_glyph(&state.status), LINE_GLYPH))
+        .child(div().flex_1().min_w(px(0.)).child(title))
         .child(
             div()
-                .text_size(design::text::BODY)
-                .text_color(theme.foreground)
-                .child(title),
+                .id(again)
+                .flex_none()
+                .h(px(22.))
+                .px(design::space::XS)
+                .flex()
+                .items_center()
+                .font_weight(FontWeight::MEDIUM)
+                .cursor_pointer()
+                .role(Role::Button)
+                .aria_label(words::try_again(device))
+                .focusable()
+                .on_click(cx.listener(|view: &mut Huddle, _: &ClickEvent, _, cx| view.retry(cx)))
+                .child(words::TRY_AGAIN),
         )
-        .child(retry(device, cx, theme))
 }
 
 /// Try again, quiet: both pieces opened again, the lists read again.
@@ -1869,22 +1894,9 @@ fn retry(device: Device, cx: &mut Context<Huddle>, theme: &Theme) -> impl IntoEl
 
 /// What the float says once where the host keeps no window on top
 /// (Wayland), over the strip, until closed or the next press.
-fn no_keep_on_top_line(cx: &mut Context<Huddle>) -> Div {
-    div()
-        .absolute()
-        .left(design::space::SM)
-        .right(design::space::SM)
-        .bottom(design::space::SM + design::size::CONTROL + design::space::XS)
-        .h(px(22.))
-        .occlude()
-        .px(design::space::XS)
-        .flex()
-        .items_center()
-        .gap(design::space::XS)
-        .bg(glass())
-        .text_color(white())
-        .text_size(design::text::CAPTION)
-        .child(design::icon(PIN_OFF, design::rem(12.)))
+fn no_keep_on_top_line(cx: &mut Context<Huddle>) -> Stateful<Div> {
+    glass_line("huddle-no-keep-on-top-line")
+        .child(design::icon(PIN_OFF, LINE_GLYPH))
         .child(
             div()
                 .id("huddle-no-keep-on-top")

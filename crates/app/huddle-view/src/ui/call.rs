@@ -6,9 +6,9 @@
 use view::prelude::*;
 use view::{Div, FontWeight, Stateful};
 
-use super::{CARET, MENU_POPUP, anchor, f, open};
+use super::{CARET, MENU_POPUP, anchor, f, glass_line, open};
 use crate::call::{COPY_LINK, STAGE};
-use crate::look::{self, glass, white};
+use crate::look::{self, white};
 use crate::sharing;
 use crate::words;
 use crate::{Huddle, Which};
@@ -54,28 +54,12 @@ pub(super) fn network_row(
     network_line(row, view, line, theme.warning, cx)
 }
 
-/// The same line on the glass over the compact room's strip.
 pub(super) fn network_glass(
     view: &Huddle,
     line: String,
     cx: &mut Context<Huddle>,
 ) -> Stateful<Div> {
-    let row = div()
-        .id("huddle-network")
-        .absolute()
-        .left(design::space::SM)
-        .right(design::space::SM)
-        .bottom(design::space::SM + design::size::CONTROL + design::space::XS)
-        .min_h(px(22.))
-        .occlude()
-        .px(design::space::XS)
-        .flex()
-        .items_center()
-        .gap(design::space::XS)
-        .bg(glass())
-        .text_color(white())
-        .text_size(design::text::CAPTION);
-    network_line(row, view, line, white(), cx)
+    network_line(glass_line("huddle-network"), view, line, white(), cx)
 }
 
 fn network_line(

@@ -99,15 +99,8 @@ fn group(key: &str, title: &str, theme: &Theme) -> Stateful<Div> {
 }
 
 fn heads(forge: &Forge, asked: &Settings, cx: &mut Context<Forge>, theme: &Theme) -> AnyElement {
-    dropdown(
-        (Menu::Head.key(), words::DEFAULT_HEAD),
-        ref_label(&asked.head),
-        forge.menu() == Some(Menu::Head),
-        theme,
-        cx.listener(|forge, event: &ClickEvent, window, cx| {
-            forge.open_dropdown(Menu::Head, event, window, cx)
-        }),
-    )
+    let picks = (Menu::Head, words::DEFAULT_HEAD);
+    dropdown(picks, ref_label(&asked.head), forge, cx, theme)
 }
 
 fn flags(

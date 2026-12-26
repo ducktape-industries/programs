@@ -161,4 +161,5 @@ fn huddle(
         theme,
         open,
     )
+    .busy(chat.opens_huddles_room())
 }

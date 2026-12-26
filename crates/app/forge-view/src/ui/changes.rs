@@ -246,13 +246,7 @@ fn change_row(
                 )
                 .child(
                     div()
-                        .child(format!(
-                            "{} · {author}",
-                            words::endpoints(
-                                &crate::select::revision_name(&summary.from),
-                                &summary.into
-                            )
-                        ))
+                        .child(words::wanted(summary, &author))
                         .text_size(design::text::CAPTION)
                         .text_color(theme.muted),
                 ),
@@ -280,7 +274,6 @@ fn change_row(
 }
 
 pub(crate) fn change_said(summary: &ChangeSummary, author: &str, asked: bool) -> String {
-    let from = crate::select::revision_name(&summary.from);
     let requested = asked.then_some(words::REVIEW_REQUESTED);
     let counts = &summary.verdicts;
     let verdicts = (counts.approve + counts.request_changes > 0)
@@ -288,7 +281,7 @@ pub(crate) fn change_said(summary: &ChangeSummary, author: &str, asked: bool) ->
     design::heard([
         summary.title.clone(),
         format!("#{} · {}", summary.n, words::change_state(summary.state)),
-        format!("{} · {author}", words::endpoints(&from, &summary.into)),
+        words::wanted(summary, author),
         requested.unwrap_or_default().to_owned(),
         verdicts.unwrap_or_default(),
         words::comments(summary.comment_count),
@@ -402,7 +395,7 @@ pub(crate) fn form(
         forge.cancel_change(cx);
         window.focus(id(gives_back));
     });
-    let mut card = div()
+    let card = div()
         .id(id("forge-change-form"))
         .flex()
         .flex_col()
@@ -424,15 +417,6 @@ pub(crate) fn form(
         .child(quiet(words::endpoints(&form.from, &form.into), theme))
         .child(form_fields(form, forge, cx, theme))
         .child(reviewers(form, forge, cx, theme, ladder));
-    if !form.error.is_empty() {
-        card = card.child(
-            div()
-                .id(id("forge-change-error"))
-                .text_size(design::text::SECONDARY)
-                .text_color(theme.danger)
-                .child(form.error.clone()),
-        );
-    }
     card.child(
         div()
             .flex()
@@ -469,24 +453,23 @@ fn form_fields(form: &ChangeForm, forge: &Forge, cx: &mut Context<Forge>, theme:
         }
         cx.notify();
     });
+    let title = Input::new(id("forge-change-title"), &form.title, "Change title")
+        .w_full()
+        .placeholder(words::TITLE_PROMPT)
+        .disabled(sending)
+        .on_change(title)
+        .when(forge.may_write(), |title| {
+            title.on_submit(cx.listener(|forge, _: &(), _, cx| forge.submit_change(cx)))
+        });
+    let title = design::field(title, &design::POINTER, theme)
+        .when(!form.error.is_empty(), |title| {
+            title.problem(form.error.clone())
+        });
     div()
         .flex()
         .flex_col()
         .gap(design::space::SM)
-        .child(
-            design::field_box(
-                Input::new(id("forge-change-title"), &form.title, "Change title"),
-                &design::POINTER,
-                theme,
-            )
-            .w_full()
-            .placeholder(words::TITLE_PROMPT)
-            .disabled(sending)
-            .on_change(title)
-            .when(forge.may_write(), |title| {
-                title.on_submit(cx.listener(|forge, _: &(), _, cx| forge.submit_change(cx)))
-            }),
-        )
+        .child(title)
         .child(
             design::field_box(
                 Textarea::new(id("forge-change-body"), &form.body, "Change body"),

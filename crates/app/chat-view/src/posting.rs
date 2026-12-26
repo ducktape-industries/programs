@@ -141,19 +141,25 @@ async fn waits(host: &Host, route: &Route, me: u64) -> Option<Sent> {
     }
 }
 
+pub(crate) async fn open_dm(host: &Host, open: Option<chat_contract::Op>) -> Result<(), String> {
+    let Some(open) = open else {
+        return Ok(());
+    };
+    let opened = host.ask::<Submit<::chat_contract::Contract>>(open).await;
+    match design::failure(&opened) {
+        None => Ok(()),
+        Some(said) => Err(format!("{} · {said}", words::OPENING_DM)),
+    }
+}
+
 async fn send(
     host: &Host,
     route: &Route,
     op: conversations_contract::Op,
     enter: impl AsyncFn() -> Option<Sent>,
 ) -> Sent {
-    if let Some(open) = &route.open_dm {
-        let opened = host
-            .ask::<Submit<::chat_contract::Contract>>(open.clone())
-            .await;
-        if let Some(said) = design::failure(&opened) {
-            return Sent::Refused(format!("{} · {said}", words::OPENING_DM));
-        }
+    if let Err(said) = open_dm(host, route.open_dm.clone()).await {
+        return Sent::Refused(said);
     }
     if let Some((seal, me)) = &route.sealer {
         if let Some(never) = crate::sealing::never_takes(&op) {

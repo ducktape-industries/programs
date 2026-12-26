@@ -2055,7 +2055,7 @@ fn a_change_shows_checks_on_its_exact_head_only() {
 fn a_merged_change_reads_its_recorded_source_checks() {
     let (cx, view) = change_screen("merged", ChangeTab::Conversation);
     assert!(cx.find("forge-checks-head").is_some(), "{:?}", cx.texts());
-    let commit = view.read(|forge| forge.checked_head().unwrap());
+    let commit = view.read(|forge| forge.own_head().cloned().unwrap());
     let statuses = cx
         .host()
         .requests::<Ask>()

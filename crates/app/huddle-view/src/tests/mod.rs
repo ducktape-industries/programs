@@ -12,7 +12,7 @@ use view::methods::{
 use view::testing::{StreamSender, TestAppContext};
 use view::wire::list::UniformListScrollStrategy;
 use view::wire::{ImageObjectFit, MediaState, MediaStatus, MicCommand, Node, Playback};
-use view::{Entity, Role};
+use view::{Entity, Role, Styled};
 
 use crate::{FLOAT, Huddle, RECORD_SECONDS};
 
@@ -1488,4 +1488,57 @@ fn your_picture_in_the_check_is_never_wider_than_its_column() {
     assert_eq!(style.max_size.width, Some(view::relative(1.).into()));
     assert_eq!(style.size.height, None, "as tall as its width makes it");
     assert_eq!(style.aspect_ratio, Some(16. / 9.));
+}
+
+fn in_a_small_window() -> TestAppContext {
+    let (mut cx, ..) = opened();
+    cx.simulate_click("huddle-join");
+    cx.host().stream::<HostPlacement>().send(Placement {
+        floating: true,
+        on_top: true,
+    });
+    cx.simulate_resize(320., 200.);
+    cx.run_until_parked();
+    cx
+}
+
+#[test]
+fn what_the_small_window_says_stands_line_under_line() {
+    let mut cx = in_a_small_window();
+    let (camera, ..) = camera_piece(&cx).unwrap();
+    cx.simulate_media_state(camera, status(MediaStatus::Gone));
+    let microphone = mic_key(&cx);
+    cx.simulate_media_state(microphone, status(MediaStatus::Busy));
+    for line in [
+        "huddle-camera-trouble",
+        "huddle-microphone-trouble",
+        "huddle-no-call",
+    ] {
+        let style = cx.style(line);
+        assert_eq!(style.position, None, "{line} takes its room of the others");
+        assert_eq!(style.inset.bottom, None, "{line}");
+    }
+}
+
+#[test]
+fn a_small_window_with_no_call_says_that_none_is_on() {
+    let cx = in_a_small_window();
+    assert!(cx.has_text("No call is on."), "{:?}", cx.texts());
+}
+
+#[test]
+fn your_picture_stands_on_black_only_once_it_is_live() {
+    let mut cx = in_a_small_window();
+    let ground = |cx: &TestAppContext| cx.style("huddle-tile-you").background.clone();
+    let not_yet = ground(&cx);
+    let (camera, ..) = camera_piece(&cx).unwrap();
+    cx.simulate_media_state(camera, live("Front Camera"));
+    let once_live = ground(&cx);
+    assert_eq!(
+        once_live,
+        view::StyleRefinement::default()
+            .bg(crate::look::black())
+            .background
+    );
+    assert_ne!(not_yet, once_live);
 }

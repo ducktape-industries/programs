@@ -110,7 +110,7 @@ pub(crate) fn render(
 }
 
 fn header(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladder) -> AnyElement {
-    let Some((change, source, _, _)) = forge.change() else {
+    let Some((change, _, _, _)) = forge.change() else {
         return div().into_any_element();
     };
     let back = cx.listener(|forge, _: &ClickEvent, _, cx| {
@@ -121,7 +121,7 @@ fn header(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladder
     let branch = words::ref_label(&revision_name(&change.from));
     let branch = design::value_to_copy("forge-change-from", "branch", branch, ladder, theme);
     let into = format!("→ {}", words::ref_label(&change.into));
-    let onto = match source {
+    let onto = match forge.own_head() {
         Some(head) => format!("{into} · head {}", short_hex(head)),
         None => into,
     };

@@ -99,7 +99,10 @@ impl View for Forge {
         cx.follow::<HostRoute>((), |forge, route, cx| match route {
             Ok(route) => {
                 forge.visits.routed();
-                forge.open_route(&route, cx);
+                match forge.stands_in(&route) {
+                    true => cx.notify(),
+                    false => forge.open_route(&route, cx),
+                }
             }
             Err(refusal) => {
                 forge.notice = format!("Couldn’t follow the link: {}", design::sentence(&refusal));

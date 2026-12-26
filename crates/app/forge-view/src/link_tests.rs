@@ -548,14 +548,7 @@ fn every_route_to_a_change_is_asked_as_one_item() {
         .map(|answer| answer.item)
         .collect();
     let change = "project/change/1";
-    let expected = [
-        change,
-        change,
-        change,
-        change,
-        "project/tree/feature",
-        "project",
-    ];
+    let expected = [change, change, change, change, "project", "project"];
     assert_eq!(items, expected);
 }
 
@@ -898,4 +891,33 @@ fn a_place_an_older_view_named_by_its_route_alone_still_opens() {
     returns.send(Vec::new());
     cx.run_until_parked();
     view.read(|forge| assert_eq!(forge.nav().repo, None));
+}
+
+#[test]
+fn a_route_that_names_the_item_on_screen_leaves_the_reader_where_they_stand() {
+    let (mut cx, view) = desktop();
+    follow(&mut cx, "project/empty.txt");
+    let (file, before) = (place(&cx), visits(&cx));
+    follow(&mut cx, "project");
+    assert_eq!((place(&cx), visits(&cx)), (file, before + 1));
+    follow(&mut cx, "project/change/1");
+    press(&mut cx, "forge-change-tab-files");
+    follow(&mut cx, "project/change/1");
+    view.read(|forge| assert_eq!(forge.nav().change_tab, crate::state::ChangeTab::Files));
+    follow(&mut cx, "project");
+    view.read(|forge| assert_eq!(forge.nav().change, None));
+}
+
+#[test]
+fn back_from_a_change_its_link_opened_leads_to_the_changes() {
+    let (mut cx, view) = desktop();
+    follow(&mut cx, "project/change/1");
+    press(&mut cx, "forge-change-back");
+    view.read(|forge| {
+        let nav = forge.nav();
+        assert_eq!(
+            (nav.change, nav.tab),
+            (None, crate::state::RepoTab::Changes)
+        );
+    });
 }

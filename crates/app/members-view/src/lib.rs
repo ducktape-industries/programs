@@ -648,12 +648,14 @@ impl Members {
 
     /// The chips: All, People, Agents, Programs, each with how many the
     /// network holds.
-    fn choices(&self) -> [(Option<Group>, &'static str, u64); 4] {
-        let count = |group: Group| self.counts.of(group.sort());
-        let all = self.count().unwrap_or_default();
-        let chip = |group: Group| (Some(group), group.label(), count(group).unwrap_or_default());
+    fn choices(&self) -> [(Option<Group>, &'static str, Option<u64>); 4] {
+        let chip = |group: Group| (Some(group), group.label(), self.counts.of(group.sort()));
         let [people, agents, programs] = Group::ALL.map(chip);
-        [(None, words::ALL, all), people, agents, programs]
+        [(None, words::ALL, self.count()), people, agents, programs]
+    }
+
+    fn counts_are_coming(&self) -> bool {
+        self.count().is_none() & self.counts.refused().is_none()
     }
 
     /// The network's label: the session's chain id before its salt

@@ -31,7 +31,7 @@ pub(crate) const DEVICES: &str = "Devices";
 pub(crate) const MANAGES: &str = "Manages";
 pub(crate) const RECENT_ACTIVITY: &str = "Recent activity";
 pub(crate) const NO_DEVICES: &str = "No devices";
-pub(crate) const READING_ACTIVITY: &str = "Reading its activity";
+pub(crate) const READING_ACTIVITY: &str = "Reading the activity";
 pub(crate) const NO_ACTIVITY: &str = "No activity recorded.";
 pub(crate) const NO_ACCOUNT_WHY: &str = "No account has this number.";
 pub(crate) const RESIZE_LIST: &str = "Resize the member list";
@@ -62,6 +62,13 @@ pub(crate) fn no_match(is_filtered: bool, only: Option<&str>) -> String {
 
 pub(crate) fn accounts(count: u64) -> String {
     design::plural(count, "account", "accounts")
+}
+
+pub(crate) fn counted(label: &str, count: Option<u64>) -> String {
+    match count {
+        Some(count) => format!("{label} {count}"),
+        None => label.to_owned(),
+    }
 }
 
 pub(crate) fn matching(found: usize, goes_on: bool) -> String {

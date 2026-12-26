@@ -32,7 +32,7 @@ use crate::words;
 use crate::{Forge, Stage};
 use components::{Count, badge, button, copied, heading, id, quiet, waiting, writers_refused};
 use forge_contract::Reply;
-use view::design::Ladder;
+use view::design::{Ladder, placeholder};
 
 const DOCK_W: Pixels = px(300.);
 pub(crate) const PAGE_X: Rems = design::space::BLOCK;
@@ -278,6 +278,8 @@ fn repo(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladder) 
         .into_any_element()
 }
 
+const FACTS_TO_COME: Rems = design::rem(256.);
+
 fn title(
     forge: &Forge,
     name: &str,
@@ -304,6 +306,15 @@ fn title(
             ladder,
             theme.warning,
             theme.warning_soft,
+        ));
+    }
+    if matches!(forge.stage(&forge.repo_query()), Stage::Loading) {
+        let to_come = placeholder::line(ladder.caption, FACTS_TO_COME, theme.surface_raised);
+        let to_come = div().w(FACTS_TO_COME).child(to_come);
+        title = title.child(placeholder::region(
+            id("forge-repo-owner-loading"),
+            words::READING_REPOSITORY,
+            to_come,
         ));
     }
     if let Some((info, _)) = forge.repo() {
@@ -361,15 +372,8 @@ fn ref_picker(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme) -> AnyEleme
         true => words::NO_REFS_YET.to_owned(),
         false => components::ref_label(&head),
     };
-    components::dropdown(
-        (Menu::Ref.key(), words::BRANCH_OR_TAG),
-        label,
-        forge.menu() == Some(Menu::Ref),
-        theme,
-        cx.listener(|forge, event: &ClickEvent, window, cx| {
-            forge.open_dropdown(Menu::Ref, event, window, cx)
-        }),
-    )
+    let picks = (Menu::Ref, words::BRANCH_OR_TAG);
+    components::dropdown(picks, label, forge, cx, theme)
 }
 
 fn narrow_bar(

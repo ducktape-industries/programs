@@ -93,9 +93,7 @@ impl Forge {
     }
 
     fn how_checks_ended(&self) -> (bool, Option<Said>) {
-        let query = self
-            .checked_head()
-            .and_then(|head| self.statuses_query(&head));
+        let query = self.own_head().and_then(|head| self.statuses_query(head));
         let read = query.and_then(|query| self.ready(&query));
         let Some(Reply::Statuses { page, .. }) = read else {
             return (false, None);

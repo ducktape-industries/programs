@@ -13,6 +13,7 @@ use view::wire::Node;
 const NETWORK: &str = "duck://testnet-0a1b2c3d";
 const COMMIT: &str = "26607f522099476177a45a8058a93108fba5a84d";
 const CONTEXT: &str = "gates.toml#tests";
+const MERGED: &str = "7d1c0b6a5f4e3d2c1b0a99887766554433221100";
 const LOG: &str = "/home/ducktape-industries/forge-ci/checks/programs/c/gates/tests-1/log";
 
 fn press(cx: &mut TestAppContext, key: &str) {
@@ -437,5 +438,90 @@ fn a_search_over_changes_that_finds_none_says_where_it_looked() {
         assert!(cx.has_text("No change found"), "{:?}", cx.texts());
         let looked = "No title under Open matches. Only titles are searched.";
         assert!(cx.has_text(looked), "{:?}", cx.texts());
+    }
+}
+
+#[test]
+fn a_change_merged_as_another_commit_keeps_what_was_said_of_its_own_head() {
+    let to_the_change = [
+        (opened("default").0, "forge-change-1"),
+        (repository("default"), "forge-change-project-1"),
+    ];
+    for (mut cx, row) in to_the_change {
+        cx.host().handle::<Ask>(|query| {
+            let mut answered = answer(&query, "reviewed");
+            if let Reply::Change {
+                change,
+                source_head,
+                target_head,
+                ..
+            } = &mut answered
+            {
+                change.state = ChangeState::Merged;
+                change.merge_oid = Some(MERGED.to_owned());
+                change.merged_heads = Some(forge::MergedHeads {
+                    source: source_head.replace(MERGED.to_owned()).unwrap(),
+                    target: target_head.clone().unwrap(),
+                });
+            }
+            Ok(answered)
+        });
+        press(&mut cx, "forge-tab-changes");
+        press(&mut cx, row);
+        if is_drawn(&cx, "forge-change-tab-details") {
+            press(&mut cx, "forge-change-tab-details");
+        }
+        let said = cx.texts();
+        let says = |words: &str| said.iter().any(|text| text.contains(words));
+        assert!(says("Merged as"), "{said:?}");
+        assert!(!says("utdated"), "{said:?}");
+        assert!(!says("Mergeability"), "{said:?}");
+    }
+}
+
+#[test]
+fn a_form_opened_again_forgets_what_was_wrong_with_it() {
+    let (mut cx, _) = opened("default");
+    press(&mut cx, "forge-tab-refs");
+    press(&mut cx, "forge-compare-refs/heads/clean");
+    press(&mut cx, "forge-change-submit");
+    assert!(cx.has_text("A change needs a title"), "{:?}", cx.texts());
+    press(&mut cx, "forge-change-cancel");
+    press(&mut cx, "forge-tab-refs");
+    press(&mut cx, "forge-compare-refs/heads/clean");
+    assert!(is_drawn(&cx, "forge-change-title"));
+    assert!(!cx.has_text("A change needs a title"), "{:?}", cx.texts());
+}
+
+#[test]
+fn a_dropdown_hangs_under_its_button_wherever_it_was_pressed() {
+    let (mut cx, view) = opened("default");
+    cx.simulate_bounds("forge-ref-picker-place", (40., 100.), (120., 28.));
+    press(&mut cx, "forge-ref-picker");
+    let at = view.read(|forge| forge.on_page.dropdown.as_ref().map(|menu| menu.at));
+    assert_eq!(at, Some((40., 132.)));
+}
+
+#[test]
+fn a_change_whose_author_is_not_named_yet_says_its_branches_alone() {
+    let listed = super::changes(&forge::ChangeFilter::default(), "default");
+    let summary = &listed[0];
+    let ends = words::wanted(summary, "");
+    assert!(!ends.contains('·'), "{ends}");
+    assert_eq!(words::wanted(summary, "ada"), format!("{ends} · ada"));
+}
+
+#[test]
+fn a_branch_still_compared_says_so_in_its_own_row() {
+    for mut cx in [opened("default").0, repository("default")] {
+        cx.host().handle_or_hold::<Ask>(|query| {
+            let is_answered = !matches!(query, Query::Compares { .. });
+            is_answered.then(|| Ok(answer(&query, "default")))
+        });
+        press(&mut cx, "forge-tab-refs");
+        let said = cx.texts();
+        assert!(!cx.has_text("Comparing branches"), "{said:?}");
+        let in_a_row = |text: &String| text.ends_with(words::COMPARING);
+        assert!(said.iter().any(in_a_row), "{said:?}");
     }
 }

@@ -28,13 +28,15 @@ pub(super) fn page(
     ladder: &Ladder,
     theme: &Theme,
 ) -> AnyElement {
-    let count = view.count().unwrap_or_default();
+    let count = view.count();
     let body = div()
         .flex_1()
         .min_h_0()
         .flex()
         .flex_col()
-        .when(count > 0, |body| body.child(chips(view, cx, ladder, theme)))
+        .when(count > Some(0), |body| {
+            body.child(chips(view, cx, ladder, theme))
+        })
         .child(list(view, cx, ladder, theme));
     if view.filtering {
         return div()
@@ -60,9 +62,10 @@ pub(super) fn page(
         ladder,
         theme,
     );
-    let page = match view.network() {
-        "" => page,
-        network => page.caption(format!("{network} · {}", words::accounts(count))),
+    let page = match (view.network(), count) {
+        ("", _) => page,
+        (network, None) => page.caption(network.to_owned()),
+        (network, Some(count)) => page.caption(format!("{network} · {}", words::accounts(count))),
     };
     page.trailing(design::icon_button(
         FILTER_OPEN,
@@ -131,7 +134,7 @@ fn chips(
 fn chip(
     view: &Members,
     index: usize,
-    (group, label, count): (Option<Group>, &'static str, u64),
+    (group, label, count): (Option<Group>, &'static str, Option<u64>),
     cx: &mut Context<Members>,
     ladder: &Ladder,
     theme: &Theme,
@@ -164,13 +167,13 @@ fn chip(
         .text_color(words)
         .whitespace_nowrap()
         .child(label)
-        .child(
+        .children(count.map(|count| {
             div()
                 .font_family(design::fonts::FAMILY_MONO)
                 .text_size(ladder.tiny.size)
                 .text_color(number)
-                .child(format!("  {count}")),
-        )
+                .child(format!("  {count}"))
+        }))
         .child(
             design::hit(
                 format!("members-chip-{index}"),
@@ -180,7 +183,7 @@ fn chip(
                 ladder,
             )
             .role(Role::Button)
-            .aria_label(format!("{label} {count}"))
+            .aria_label(words::counted(label, count))
             .aria_toggled(chosen.into())
             .focusable()
             .on_click(pick),

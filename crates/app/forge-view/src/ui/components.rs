@@ -291,12 +291,22 @@ const CHECK_W: Pixels = px(12.);
 const MENU_MARK: Rems = design::rem(12.);
 
 pub(crate) fn dropdown(
-    (key, picks): (&str, &str),
+    (menu, picks): (Menu, &str),
     label: String,
-    open: bool,
+    forge: &Forge,
+    cx: &mut Context<Forge>,
     theme: &Theme,
-    on_open: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> AnyElement {
+    let key = menu.key();
+    let open = forge.menu() == Some(menu);
+    let on_open = cx.listener(move |forge, event: &ClickEvent, window, cx| {
+        forge.open_dropdown(menu, event, window, cx)
+    });
+    let drawn = cx.listener(move |forge, bounds: &view::Bounds<Pixels>, window, _| {
+        let gap = design::space::XXS.to_pixels(window.rem_size());
+        let under = f32::from(bounds.origin.y + bounds.size.height + gap);
+        forge.hangs_at.insert(key, (bounds.origin.x.into(), under));
+    });
     let button = div()
         .id(id(key.to_owned()))
         .h(design::size::ROW)
@@ -324,10 +334,14 @@ pub(crate) fn dropdown(
         .on_click(on_open)
         .child(name_cell(label.clone()))
         .child(design::drop_mark(open, MENU_MARK).text_color(theme.faint));
-    match open {
-        true => button.into_any_element(),
-        false => whole_name(button, label, theme).into_any_element(),
-    }
+    let button = match open {
+        true => button,
+        false => whole_name(button, label, theme),
+    };
+    view::sensor(id(format!("{key}-place")), div().flex().child(button))
+        .on_bounds(drawn)
+        .flex_none()
+        .into_any_element()
 }
 
 pub(crate) fn name_cell(label: impl Into<SharedString>) -> Div {

@@ -713,16 +713,8 @@ fn refs(forge: &Forge, cx: &mut Context<Forge>, ladder: &Ladder, theme: &Theme) 
             ))
             .into_any_element();
     }
-    page.when(!forge.refs_tags && forge.comparing_refs(), |page| {
-        page.child(parts::waiting(
-            id("forge-refs-comparing"),
-            words::COMPARING_BRANCHES,
-            ladder,
-            theme,
-        ))
-    })
-    .child(ref_list(forge, listed, query, cx, ladder, theme))
-    .into_any_element()
+    page.child(ref_list(forge, listed, query, cx, ladder, theme))
+        .into_any_element()
 }
 
 fn ref_list(
@@ -766,9 +758,10 @@ fn ref_list(
                 listed.show(range.clone());
             }
             let rows = listed.map_or(&[][..], Paged::rows);
+            let comparing = forge.comparing_refs();
             let row = |index: usize| match rows.get(index) {
                 Some(info) => {
-                    let line = RefLine::of(forge, info);
+                    let line = RefLine::of(forge, info, comparing);
                     ref_row(&line, &routes, (&items, index), &ladder, &theme)
                 }
                 None => {
@@ -800,10 +793,12 @@ struct RefLine {
 }
 
 impl RefLine {
-    fn of(forge: &Forge, info: &RefInfo) -> RefLine {
+    fn of(forge: &Forge, info: &RefInfo, comparing: bool) -> RefLine {
         let name = info.name.as_slice();
+        let awaited = forge.awaits_standing(name, comparing);
+        let awaited = awaited.then(|| words::COMPARING.to_owned());
         let facts = std::iter::once(design::short_hex(&info.target))
-            .chain(forge.standing(name))
+            .chain(forge.standing(name).or(awaited))
             .collect::<Vec<_>>()
             .join(" · ");
         RefLine {

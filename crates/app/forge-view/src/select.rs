@@ -124,8 +124,15 @@ pub(crate) enum ChangeEvent<'a> {
 /// place of their first review (Expo's `Map.set`), then each asked who
 /// has not answered.
 pub(crate) struct Standings<'a> {
-    pub answered: Vec<(&'a Principal, Verdict)>,
+    pub answered: Vec<Answered<'a>>,
     pub asked: Vec<&'a Principal>,
+}
+
+/// A reviewer's latest verdict, and whether it is of an earlier commit of the change.
+pub(crate) struct Answered<'a> {
+    pub who: &'a Principal,
+    pub verdict: Verdict,
+    pub outdated: bool,
 }
 
 /// A published line comment of the open change, at its anchor.
@@ -820,11 +827,11 @@ impl Forge {
         })
     }
 
-    pub(crate) fn checked_head(&self) -> Option<String> {
+    pub(crate) fn own_head(&self) -> Option<&String> {
         let (change, source_head, _, _) = self.change()?;
         match &change.merged_heads {
-            Some(heads) => Some(heads.source.clone()),
-            None => source_head.clone(),
+            Some(heads) => Some(&heads.source),
+            None => source_head.as_ref(),
         }
     }
 
@@ -837,8 +844,10 @@ impl Forge {
     }
 
     pub(crate) fn check_groups(&self) -> Vec<CheckGroup> {
-        self.checked_head()
-            .map(|commit| CheckGroup { commit })
+        self.own_head()
+            .map(|commit| CheckGroup {
+                commit: commit.clone(),
+            })
             .into_iter()
             .collect()
     }
@@ -1070,17 +1079,22 @@ impl Forge {
     /// Who reviewed the open change and who is still asked ([`Standings`]).
     pub(crate) fn standings(&self) -> Option<Standings<'_>> {
         let (change, _, _, reviews) = self.change()?;
-        let mut answered: Vec<(&Principal, Verdict)> = Vec::new();
+        let mut answered: Vec<Answered<'_>> = Vec::new();
         for review in &reviews.items {
-            match answered.iter_mut().find(|(who, _)| **who == review.author) {
-                Some(held) => held.1 = review.draft.verdict,
-                None => answered.push((&review.author, review.draft.verdict)),
+            let said = Answered {
+                who: &review.author,
+                verdict: review.draft.verdict,
+                outdated: self.outdated(&review.draft.commit_oid),
+            };
+            match answered.iter_mut().find(|held| *held.who == review.author) {
+                Some(held) => *held = said,
+                None => answered.push(said),
             }
         }
         let asked = change
             .reviewers
             .iter()
-            .filter(|asked| !answered.iter().any(|(who, _)| who == asked))
+            .filter(|asked| !answered.iter().any(|held| held.who == *asked))
             .collect();
         Some(Standings { answered, asked })
     }
@@ -1169,6 +1183,10 @@ impl Forge {
                 _ => None,
             }
         })
+    }
+
+    pub(crate) fn awaits_standing(&self, name: &[u8], comparing: bool) -> bool {
+        comparing && name.starts_with(BRANCHES) && self.standing(name).is_none()
     }
 
     pub(crate) fn comparing_refs(&self) -> bool {

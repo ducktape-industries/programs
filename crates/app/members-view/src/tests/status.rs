@@ -182,3 +182,49 @@ fn a_draft_waits_for_its_account_to_be_told_again() {
     let typed = cx.field_text("members-status-input");
     assert_eq!(typed.as_deref(), Some("Scouting ahead"));
 }
+
+#[test]
+fn a_draft_stands_until_the_status_it_wrote_is_read() {
+    let (mut cx, _) = ready();
+    cx.host().stream::<HostRoute>().send("9".into());
+    cx.run_until_parked();
+    cx.host()
+        .handle::<Submit<Identity>>(|_| Ok(view::testing::applied(Vec::new())));
+    cx.host().never::<Query<Identity>>();
+    cx.simulate_click("members-status-edit");
+    cx.simulate_input("members-status-input", "Manager update");
+    cx.simulate_click("members-status-save");
+    cx.run_until_parked();
+    assert!(cx.find("members-status-input").is_some());
+    cx.host().handle::<Query<Identity>>(|query| match query {
+        identity::Query::Status { .. } => Ok(identity::Reply::Status(Some(identity::Status {
+            text: "Manager update".into(),
+            set_by: vec![identity::Party::Account(7)],
+        }))),
+        query => knows(everyone())(query),
+    });
+    cx.host().answer_held::<Query<Identity>>();
+    cx.run_until_parked();
+    assert!(cx.find("members-status-input").is_none());
+    assert!(!cx.has_text("No status set"), "{:?}", cx.texts());
+    assert!(cx.has_text("Set by eddy"), "{:?}", cx.texts());
+}
+
+#[test]
+fn only_the_pressed_button_of_a_status_is_busy() {
+    for (pressed, other) in [
+        ("members-status-clear", "members-status-save"),
+        ("members-status-save", "members-status-clear"),
+    ] {
+        let (mut cx, _) = ready();
+        cx.host().stream::<HostRoute>().send("9".into());
+        cx.run_until_parked();
+        cx.host().never::<Submit<Identity>>();
+        cx.simulate_click("members-status-edit");
+        cx.simulate_input("members-status-input", "Scouting ahead");
+        cx.simulate_click(pressed);
+        cx.run_until_parked();
+        assert!(cx.interactivity(pressed).aria.busy, "{pressed}");
+        assert!(!cx.interactivity(other).aria.busy, "{other}");
+    }
+}

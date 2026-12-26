@@ -16,13 +16,17 @@ pub(crate) struct Draft {
 
 enum Stands {
     Typed,
-    Out { _sent: Task<()> },
+    Out { clears: bool, _sent: Task<()> },
     Refused(String),
 }
 
 impl Draft {
     fn is_out(&self) -> bool {
         matches!(self.stands, Stands::Out { .. })
+    }
+
+    fn is_clearing(&self) -> bool {
+        matches!(self.stands, Stands::Out { clears: true, .. })
     }
 
     fn problem(&self) -> Option<&str> {
@@ -99,12 +103,26 @@ impl Member {
         };
         let host = cx.host();
         let answer = host.ask::<Submit<identity_contract::Contract>>(op);
-        let ended = async move { host.ended(identity_contract::PROGRAM, answer.await).await };
+        let ended = async move {
+            let ended = host.ended(identity_contract::PROGRAM, answer.await).await;
+            let is = match design::ended(&ended) {
+                None => {
+                    let now = identity_contract::ask::Status { account };
+                    host.query(now).await.ok()
+                }
+                Some(_) => None,
+            };
+            (ended, is)
+        };
+        let clears = text.is_none();
         let landed = match text {
             Some(_) => words::STATUS_SAVED,
             None => words::STATUS_CLEARED,
         };
-        let sent = cx.hear(ended, move |member, ended, cx| {
+        let sent = cx.hear(ended, move |member, (ended, is), cx| {
+            if let Some((shown, is)) = member.status.ready_mut().zip(is) {
+                *shown = is;
+            }
             match (design::ended(&ended), &mut member.draft) {
                 (None, draft) => {
                     *draft = None;
@@ -115,7 +133,10 @@ impl Member {
             }
             cx.notify();
         });
-        draft.stands = Stands::Out { _sent: sent };
+        draft.stands = Stands::Out {
+            clears,
+            _sent: sent,
+        };
         cx.notify();
     }
 }
@@ -203,7 +224,7 @@ pub(crate) fn section(
             design::button("members-status-edit", "Edit status", ladder, theme, edit).small();
         return section.child(div().flex().child(edit)).into_any_element();
     };
-    let busy = draft.is_out();
+    let (busy, clearing) = (draft.is_out(), draft.is_clearing());
     let entered = member.clone();
     let enter = move |_: &(), _: &mut Window, cx: &mut App| entered.update(cx, Member::save_status);
     let input = Input::new(INPUT, &draft.text, "Custom status")
@@ -224,11 +245,12 @@ pub(crate) fn section(
             design::button("members-status-save", "Save status", ladder, theme, save)
                 .kind(design::Kind::Primary)
                 .enabled(!busy)
-                .busy(busy),
+                .busy(busy && !clearing),
         )
         .child(
             design::button("members-status-clear", "Clear status", ladder, theme, clear)
-                .enabled(!busy),
+                .enabled(!busy)
+                .busy(clearing),
         )
         .child(
             design::button("members-status-cancel", "Cancel", ladder, theme, cancel)

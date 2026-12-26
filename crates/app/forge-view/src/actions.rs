@@ -186,6 +186,7 @@ impl Forge {
         let picked = !self.sending(sent) & !from.is_empty();
         let form = self.forms.entry(key).or_insert(left);
         form.away = false;
+        form.error.clear();
         if picked {
             form.from = from;
         }
@@ -216,6 +217,7 @@ impl Forge {
         let form = self.forms.entry(key).or_insert(stands);
         form.began = form.began.take().or(began);
         form.away = false;
+        form.error.clear();
         window.focus(crate::id("forge-change-title"));
         cx.notify();
     }

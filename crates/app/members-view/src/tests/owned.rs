@@ -360,3 +360,51 @@ fn a_policy_that_names_many_groups_opens_as_soon_as_one_that_names_one() {
         "each group is asked while the others answer"
     );
 }
+
+fn holds_an_unseen_line(cx: &TestAppContext, node: &Node) -> bool {
+    let opacity = node.style().and_then(|style| cx.styles()[style].opacity);
+    let mut within = node.children().iter();
+    opacity == Some(0.) || within.any(|child| holds_an_unseen_line(cx, child))
+}
+
+#[test]
+fn a_policys_writers_are_unseen_until_they_are_named() {
+    let (mut cx, _) = ready();
+    cx.host().handle::<Query<Ownership>>(|query| match query {
+        ownership::Query::Policies {
+            owner: Party::Account(7),
+            ..
+        } => Ok(ownership::Reply::Policies(page(vec![policy(
+            93,
+            "Rota",
+            Party::Account(7),
+            Writers::Listed(vec![Party::Account(21)]),
+            false,
+        )]))),
+        ownership::Query::Policies { .. } => Ok(ownership::Reply::Policies(page(Vec::new()))),
+        query => panic!("{query:?}"),
+    });
+    let everyone_and_iris = || {
+        let mut accounts = everyone();
+        accounts.push(person(21, "iris", vec![key(b"\x15", "phone")]));
+        accounts
+    };
+    let known = knows(everyone_and_iris());
+    cx.host().handle_or_hold::<Query<Identity>>(move |query| {
+        let asks_for_iris = match &query {
+            identity::Query::Faces { accounts } => accounts.contains(&21),
+            _ => false,
+        };
+        (!asks_for_iris).then(|| known(query))
+    });
+    cx.simulate_click("members-row-7");
+    cx.run_until_parked();
+    assert!(cx.has_text("Rota"), "{:?}", cx.texts());
+    assert!(holds_an_unseen_line(&cx, cx.node("members-policy-93")));
+    cx.host()
+        .handle::<Query<Identity>>(knows(everyone_and_iris()));
+    cx.host().answer_held::<Query<Identity>>();
+    cx.run_until_parked();
+    assert!(cx.has_text("You and iris"), "{:?}", cx.texts());
+    assert!(!holds_an_unseen_line(&cx, cx.node("members-policy-93")));
+}

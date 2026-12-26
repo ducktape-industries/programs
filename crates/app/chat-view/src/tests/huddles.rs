@@ -160,3 +160,45 @@ fn a_huddle_of_the_thread_is_named_apart_from_the_rooms() {
     );
     assert_ne!(named("chat-room-huddle"), named("chat-thread-huddle"));
 }
+
+#[test]
+fn a_huddle_in_a_new_direct_room_opens_the_room_first() {
+    let (mut cx, view) = opened();
+    home(&mut cx, &view);
+    cx.simulate_click("chat-sidebar-new-dm");
+    cx.simulate_click("chat-dm-pick-10");
+    cx.run_until_parked();
+    cx.host().handle::<view::methods::LinkVisit>(|_| Ok(()));
+    let windows = |cx: &TestAppContext| cx.host().visited(view::methods::LinkPlace::Window).len();
+    let before = windows(&cx);
+
+    cx.host().handle::<Submit<::chat::Chat>>(|_| {
+        Ok(Submitted::Refused {
+            frame: [0; 32],
+            until: 0,
+            refusal: view::host::Error::new("unauthorized", "ada takes no messages from you"),
+        })
+    });
+    cx.simulate_click("chat-room-huddle");
+    cx.run_until_parked();
+    assert_eq!(
+        windows(&cx),
+        before,
+        "no window over a room that is not there"
+    );
+    view.read(|chat| assert!(chat.notice.contains("ada takes no messages from you")));
+
+    cx.host()
+        .handle::<Submit<::chat::Chat>>(|_| Ok(view::testing::applied(Vec::new())));
+    cx.simulate_click("chat-room-huddle");
+    cx.run_until_parked();
+    assert!(matches!(
+        cx.host().requests::<Submit<::chat::Chat>>().last(),
+        Some(Op::CreateDmChannel {
+            counterpart: 10,
+            ..
+        })
+    ));
+    assert_eq!(windows(&cx), before + 1);
+    view.read(|chat| assert!(chat.notice.is_empty()));
+}

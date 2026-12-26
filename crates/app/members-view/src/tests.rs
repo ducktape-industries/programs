@@ -752,7 +752,7 @@ fn an_account_chosen_again_shows_its_activity_at_once_and_reads_it_anew() {
     cx.simulate_key_down("members-list", "up");
     cx.run_until_parked();
     assert!(cx.has_text("eddy's bio"));
-    assert!(!cx.has_text("Reading its activity"));
+    assert!(!cx.has_text("Reading the activity"));
     assert!(
         cx.has_text("block 13 · 0") && cx.find("members-tx-0").is_some(),
         "{:?}",
@@ -967,4 +967,36 @@ fn style(cx: &TestAppContext, key: &str) -> StyleRefinement {
 fn list_is(cx: &TestAppContext, width: f32) -> bool {
     style(cx, "members-list-pane").size.width
         == StyleRefinement::default().w(view::px(width)).size.width
+}
+
+#[test]
+fn no_count_is_said_before_it_is_read() {
+    for touch in [false, true] {
+        let mut cx = TestAppContext::new();
+        respond(&mut cx);
+        let known = knows(everyone());
+        cx.host().handle_or_hold::<Query<Identity>>(move |query| {
+            let counts = matches!(query, identity::Query::Count { .. });
+            (!counts).then(|| known(query))
+        });
+        cx.open::<Members>();
+        cx.host().stream::<HostSession>().send(Session {
+            account: Some(7),
+            chain_id: "testnet#0a1b2c3d".into(),
+            ..Session::default()
+        });
+        if touch {
+            phone::on_a_phone(&mut cx);
+        }
+        cx.run_until_parked();
+        let texts = cx.texts();
+        let says_none = |text: &String| text.starts_with("0 ") || text.ends_with(" 0");
+        assert!(!texts.iter().any(says_none), "{texts:?}");
+        cx.host().handle::<Query<Identity>>(knows(everyone()));
+        cx.host().answer_held::<Query<Identity>>();
+        cx.run_until_parked();
+        let texts = cx.texts();
+        let says_a_count = |text: &String| text.starts_with("All ") || text.ends_with("accounts");
+        assert!(texts.iter().any(says_a_count), "{texts:?}");
+    }
 }

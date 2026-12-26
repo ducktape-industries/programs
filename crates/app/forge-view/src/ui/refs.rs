@@ -60,11 +60,6 @@ pub(crate) fn render(
             ))
             .into_any_element();
     }
-    if forge.comparing_refs() {
-        let comparing =
-            design::waiting(id("forge-refs-comparing"), words::COMPARING_BRANCHES, theme);
-        column = column.child(comparing.px(design::space::SM));
-    }
     let names: Vec<Vec<u8>> = listed.rows().iter().map(|info| info.name.clone()).collect();
     let rows = listed.count();
     let count = names.len();
@@ -113,9 +108,13 @@ pub(crate) fn render(
                 return Vec::new();
             };
             listed.show(range.start..range.end.min(rows));
+            let comparing = forge.comparing_refs();
             let row = |index: usize| match listed.rows().get(index) {
                 Some(info) => {
-                    let standing = forge.standing(&info.name);
+                    let standing = match forge.awaits_standing(&info.name, comparing) {
+                        true => Standing::Comparing,
+                        false => Standing::Said(forge.standing(&info.name)),
+                    };
                     let info = (info, forge.ref_link(info, listed.rows()));
                     let at = (index, standing);
                     ref_row(info, at, &marks, &items, &start, &theme, &ladder)
@@ -150,9 +149,14 @@ struct Marks {
     active: (usize, usize),
 }
 
+enum Standing {
+    Comparing,
+    Said(Option<String>),
+}
+
 fn ref_row(
     (info, address): (&RefInfo, Option<String>),
-    (index, standing): (usize, Option<String>),
+    (index, standing): (usize, Standing),
     marks: &Marks,
     items: &design::Items,
     start: &Route<Vec<u8>>,
@@ -199,8 +203,12 @@ fn ref_row(
                 .child(short_hex(&info.target)),
         )
         .cell(match standing {
-            Some(standing) => quiet(standing, theme),
-            None => div().into_any_element(),
+            Standing::Said(Some(standing)) => quiet(standing, theme),
+            Standing::Said(None) => div().into_any_element(),
+            Standing::Comparing => design::quiet(words::COMPARING, theme)
+                .id(id(format!("forge-ref-comparing-{named}")))
+                .motion(design::shows_if_it_lasts())
+                .into_any_element(),
         })
         .cell(div().flex_1());
     if name != marks.default && !tag {

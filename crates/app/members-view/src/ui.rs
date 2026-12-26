@@ -189,7 +189,7 @@ fn chips(
         .map(|(index, (_, label, count))| {
             (
                 ElementId::Name(format!("members-chip-{index}").into()),
-                SharedString::from(format!("{label} {count}")),
+                SharedString::from(words::counted(label, *count)),
             )
         });
     design::segmented(
@@ -204,6 +204,7 @@ fn chips(
             cx.notify();
         }),
     )
+    .when(view.counts_are_coming(), |chips| chips.opacity(0.))
 }
 
 /// The four states of the roster: loading, refused, empty, ready.

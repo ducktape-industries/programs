@@ -1101,7 +1101,7 @@ pub(crate) fn change_row(
     let words: Vec<String> = across
         .then(|| summary.repo.clone())
         .into_iter()
-        .chain([endpoints(&summary.from, &summary.into), author])
+        .chain(std::iter::once(words::wanted(summary, &author)))
         .chain((!across).then_some(comments))
         .chain(asks)
         .collect();

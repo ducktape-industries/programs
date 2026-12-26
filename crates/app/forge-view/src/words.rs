@@ -7,13 +7,13 @@
 //! name, a change with no title) is the model's: it lives in `actions.rs`,
 //! where the form is checked, and both designs show it as it is.
 use forge_contract::{
-    ChangeState, CheckState, CommitStatus, Comparison, Content, DiffHunk, FileDiff, FileStatus,
-    LineKind, MergeLeft, Mergeability, NameFault, Verdict,
+    ChangeState, ChangeSummary, CheckState, CommitStatus, Comparison, Content, DiffHunk, FileDiff,
+    FileStatus, LineKind, MergeLeft, Mergeability, NameFault, Verdict,
 };
 use view::design;
 
 use crate::line::Turn;
-use crate::select::path_of;
+use crate::select::{path_of, revision_name};
 use crate::state::{Filter, ReviewRefusal};
 
 pub(crate) fn path_text(path: &[u8]) -> String {
@@ -52,6 +52,14 @@ pub(crate) const PUSH_TO_BROWSE: &str = "Push code to this ref to browse it here
 
 pub(crate) fn endpoints(from: &[u8], into: &[u8]) -> String {
     format!("{} → {}", ref_label(from), ref_label(into))
+}
+
+pub(crate) fn wanted(summary: &ChangeSummary, author: &str) -> String {
+    let ends = endpoints(&revision_name(&summary.from), &summary.into);
+    match author {
+        "" => ends,
+        author => format!("{ends} · {author}"),
+    }
 }
 
 pub(crate) fn hash_kind(hash: abi::HashKind) -> &'static str {
@@ -95,8 +103,6 @@ pub(crate) const NOTHING_TO_COMPARE: &str = "Without it there is nothing to comp
 pub(crate) fn branch_is_gone(name: &str) -> String {
     format!("Branch {name} is gone")
 }
-
-pub(crate) const COMPARING_BRANCHES: &str = "Comparing branches";
 
 pub(crate) const SUBMITTING: &str = "Submitting";
 pub(crate) const REPLYING: &str = "Replying";
@@ -431,6 +437,7 @@ pub(crate) fn so_far(checks: &[&CommitStatus]) -> (String, design::Tone) {
 
 pub(crate) const MERGE_STATUS: &str = "Merge status";
 pub(crate) const SOURCE_HEAD: &str = "Source head";
+pub(crate) const MERGED_AS: &str = "Merged as";
 pub(crate) const TARGET_HEAD: &str = "Target head";
 pub(crate) const GONE: &str = "gone";
 pub(crate) const LINE_COMMENTS: &str = "Line comments";
@@ -463,11 +470,14 @@ fn merge_status(mergeability: Mergeability) -> &'static str {
     }
 }
 
-pub(crate) fn standing(verdict: Verdict) -> &'static str {
-    match verdict {
-        Verdict::Approve => "approved",
-        Verdict::RequestChanges => "changes",
-        Verdict::Comment => "commented",
+pub(crate) fn standing(verdict: Verdict, outdated: bool) -> &'static str {
+    match (verdict, outdated) {
+        (Verdict::Approve, false) => "approved",
+        (Verdict::Approve, true) => "approved, outdated",
+        (Verdict::RequestChanges, false) => "changes",
+        (Verdict::RequestChanges, true) => "changes, outdated",
+        (Verdict::Comment, false) => "commented",
+        (Verdict::Comment, true) => "commented, outdated",
     }
 }
 

@@ -389,7 +389,7 @@ fn header(
         .children(chat.offers_huddle(chat.huddles.room.as_ref()).then(|| {
             let open = cx.listener(|chat, _: &ClickEvent, _window, cx| chat.open_huddle(None, cx));
             let label = crate::huddles::label(chat.huddles.room.as_ref());
-            button("chat-room-huddle", label, ladder, theme, open)
+            button("chat-room-huddle", label, ladder, theme, open).busy(chat.opens_huddles_room())
         }))
         .children((!chat.leads_nowhere()).then(|| {
             let label = match direct {
