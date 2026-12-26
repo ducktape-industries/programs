@@ -2649,12 +2649,12 @@ fn the_agent_shows_its_configuration_model_threads_and_usage() {
     for text in [
         "read at each model call · snapshot abababababab",
         "claude-sonnet-5-5",
-        " · anthropic · 1 account ready",
+        "anthropic · 1 account ready",
         "200,000 tokens",
         "4,096 tokens",
         "Its manager only",
         "/home/Eddy/agents/scout.md",
-        " · only Eddy may change it",
+        "Only Eddy may change it",
         "3 · 1 write as Scout",
         "1 line · “You are Scout.”",
     ] {

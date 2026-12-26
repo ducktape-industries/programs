@@ -24,7 +24,7 @@ use crate::usage::Tab;
 use crate::walked::List;
 use crate::words::{
     PROBLEM_CAPTION, about, agent_sentence, answers, compacts_words, file_link, may_change,
-    model_more, no_sessions, prompt, prompt_words, reach, read_at, removes, renames, revokes,
+    model_served, no_sessions, prompt, prompt_words, reach, read_at, removes, renames, revokes,
     thinking_words, threshold_source, tool_does, tools_words, window_words,
 };
 use crate::words::{configured_words, listen_words, runs_here, server_tools_words, serving_of};
@@ -347,7 +347,7 @@ fn setup_fold(
                 "Model",
                 div()
                     .child(config.model.clone())
-                    .children(model_more(setup, serving).map(muted)),
+                    .children(model_served(setup, serving).map(muted)),
                 &theme,
             )
             .w(px(240.)),
@@ -384,18 +384,13 @@ fn setup_fold(
     let writers = detail
         .config_writers
         .as_ref()
-        .map(|writers| format!(" · {}", may_change(writers, &setup.path, called)));
+        .map(|writers| design::capital(&may_change(writers, &setup.path, called)));
     let has_file = runs_here(&setup.configured);
     facts = facts.when(has_file, |facts| {
         facts.child(
             fact_of(
                 "Configuration file",
-                div()
-                    .flex()
-                    .flex_wrap()
-                    .items_center()
-                    .child(file)
-                    .children(writers.map(muted)),
+                div().child(file).children(writers.map(muted)),
                 &theme,
             )
             .w(px(300.)),

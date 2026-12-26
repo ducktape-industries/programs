@@ -20,8 +20,8 @@ use crate::usage::Tab;
 use crate::walked::List;
 use crate::words::{
     Called, PROBLEM_CAPTION, agent_sentence, answers, compacts_line, file_link, lower, may_change,
-    model_more, no_node_words, no_sessions, prompt, prompt_words, reach, read_at, removes, renames,
-    revokes, thinking_words, tool_does, tools_words, window_words,
+    model_served, no_node_words, no_sessions, prompt, prompt_words, reach, read_at, removes,
+    renames, revokes, thinking_words, tool_does, tools_words, window_words,
 };
 use crate::words::{configured_words, listen_words, runs_here, server_tools_words, serving_of};
 use crate::{Agents, Arm, Part, Screen, Sheet, State, agent_state, standing_toggle};
@@ -459,7 +459,7 @@ fn model_part(
                 "Model",
                 div()
                     .child(config.model.clone())
-                    .children(model_more(setup, serving).map(muted)),
+                    .children(model_served(setup, serving).map(muted)),
                 theme,
                 ladder,
             ))

@@ -431,13 +431,13 @@ pub(crate) fn read_at(configured: &Configured) -> String {
     }
 }
 
-pub(crate) fn model_more(setup: &AgentSetup, serving: Option<usize>) -> Option<String> {
+pub(crate) fn model_served(setup: &AgentSetup, serving: Option<usize>) -> Option<String> {
     let provider = setup.configured.reached()?.provider;
     Some(match serving {
-        None => format!(" · {provider}"),
+        None => provider.to_owned(),
         Some(serving) => {
             let ready = design::plural(serving as u64, "account", "accounts");
-            format!(" · {provider} · {ready} ready")
+            format!("{provider} · {ready} ready")
         }
     })
 }

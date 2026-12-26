@@ -117,6 +117,8 @@ fn an_agent_page_says_what_it_does_and_opens_each_part_of_its_setup() {
     tap(&mut cx, &["agent-tab-setup", "agent-part-model"]);
     for text in [
         "Model",
+        "claude-sonnet-5-5",
+        "anthropic · 1 account ready",
         "4,096 tokens",
         "Thinking",
         "Model's default",

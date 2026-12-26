@@ -259,7 +259,7 @@ fn a_group_that_may_change_the_file_is_named_and_stays_in_the_list_an_edit_start
     open(&mut cx, "agent-12");
     open(&mut cx, "agent-tab-setup");
     assert!(
-        cx.has_text(" · Eddy, kitchen (group), Ada may change it"),
+        cx.has_text("Eddy, kitchen (group), Ada may change it"),
         "{:?}",
         cx.texts()
     );

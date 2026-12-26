@@ -51,8 +51,9 @@ rest goes on from the place kept at each `CarryOn` or upgrade.
 
 **Whether a network's walks have ended** is read off the scheduler: `Waiting` lists what has not run,
 the soonest first, and a program with a page left stands there with its own `CarryOn`, booked for the next
-block. One that isn't there has walked every row, or had a page refused, which the scheduler keeps as an entry
-with its receipt.
+block. One that isn't there has walked every row, or had a page refused. Its `CarryOn`, sent by anyone, tells
+which: a page that is still refused is refused to the sender, with the reason, and otherwise the walk goes on
+from the place kept, so that a program which then isn't in `Waiting` has walked every row.
 
 `init` calls `founded` where its work runs at once, since a network founded with this code has no older
 rows. It ends every walk unrun and writes each mark a walk's end would (`.whole_at`, below), or what
