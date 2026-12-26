@@ -53,12 +53,10 @@ pub(crate) struct Laid {
 
 impl Default for Laid {
     fn default() -> Self {
-        let drawn = ListState::new(0, ListAlignment::Top, px(0.));
-        drawn.set_scroll_handler(|_, _, _| {});
         Self {
             narrowed: Narrowed::default(),
             lines: Vec::new(),
-            drawn,
+            drawn: ListState::new(0, ListAlignment::Top, px(0.)),
         }
     }
 }

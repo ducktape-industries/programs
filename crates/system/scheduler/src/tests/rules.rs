@@ -60,6 +60,20 @@ fn due(
     }
 }
 
+fn waiting(
+    chain: &MockChain,
+    after: Option<EntryId>,
+    limit: Option<u32>,
+) -> (Vec<EntryId>, Option<EntryId>) {
+    match chain
+        .query(PROGRAM, &Query::Waiting { after, limit })
+        .unwrap()
+    {
+        Reply::Due { entries, next } => (entries.iter().map(|entry| entry.id).collect(), next),
+        other => panic!("{other:?}"),
+    }
+}
+
 pub(super) fn owed(
     chain: &MockChain,
     height: u64,
@@ -414,4 +428,36 @@ fn what_runs_apart_is_booked_for_the_next_block_and_no_refusal_or_empty_role_und
         ..env
     };
     assert!(tells(unfilled).is_empty());
+}
+
+#[test]
+fn what_has_not_run_is_listed_whatever_its_height_the_soonest_first_and_then_by_time() {
+    let chain = chain(true);
+    let at = |time| Op::ScheduleAt {
+        time,
+        target: "mark".into(),
+        payload: abi::encode(&Mark::Note("k".into())),
+    };
+    for op in [schedule(9), at(500), schedule(3), at(400), schedule(9)] {
+        chain.submit(by("planner"), PROGRAM, &op).unwrap();
+    }
+    assert_eq!(waiting(&chain, None, None), (vec![2, 0, 4, 3, 1], None));
+    assert_eq!(waiting(&chain, None, Some(2)), (vec![2, 0], Some(0)));
+    assert_eq!(waiting(&chain, Some(0), Some(2)), (vec![4, 3], Some(3)));
+    assert_eq!(waiting(&chain, Some(3), Some(2)), (vec![1], None));
+    ran(&chain, 2, receipt());
+    ran(&chain, 0, refused());
+    assert_eq!(waiting(&chain, None, None).0, [4, 3, 1]);
+    assert_eq!(waiting(&chain, Some(0), None).0, [4, 3, 1]);
+    ran(&chain, 3, receipt());
+    assert_eq!(
+        waiting(&chain, Some(3), None).0,
+        [4, 1],
+        "it ran and left nothing"
+    );
+    chain.submit(by("planner"), PROGRAM, &schedule(12)).unwrap();
+    chain
+        .submit(by("planner"), PROGRAM, &Op::Cancel { entry: 4 })
+        .unwrap();
+    assert_eq!(waiting(&chain, Some(4), None).0, [5, 1], "it was cancelled");
 }

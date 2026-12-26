@@ -78,12 +78,12 @@ impl Lists {
             held,
             waiting: Reread::default(),
             waiting_rows: Vec::new(),
-            waiting_drawn: list_that_keeps_its_place(),
+            waiting_drawn: ListState::new(0, ListAlignment::Top, px(0.)),
             answers: answers.on_moved(|lists: &mut Lists, _| lists.sort()),
             groups: Vec::new(),
             lines: Vec::new(),
             keys: Vec::new(),
-            drawn: list_that_keeps_its_place(),
+            drawn: ListState::new(0, ListAlignment::Top, px(0.)),
             names,
             now: None,
             _heads: heads,
@@ -214,12 +214,6 @@ impl Lists {
         self.drawn.follow_from_top(&self.keys, &keys);
         (self.lines, self.keys) = (lines, keys);
     }
-}
-
-fn list_that_keeps_its_place() -> ListState {
-    let list = ListState::new(0, ListAlignment::Top, px(0.));
-    list.set_scroll_handler(|_, _, _| {});
-    list
 }
 
 const WAITING_ROWS: &str = "approval-waiting";

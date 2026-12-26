@@ -829,17 +829,20 @@ impl TestAppContext {
         events
     }
 
-    /// A press of the button whose key, label or accessible name is `name`:
-    /// its click and, as gpui passes a click out, the click of every node
-    /// around it up to where the host stops it ([`click_stops_at`]), after
-    /// the press put the keyboard on it or on the innermost node around it
-    /// that can hold it.
+    /// A hand's press of the button whose key, label or accessible name is
+    /// `name`: its click and, as gpui passes a click out, the click of every
+    /// node around it up to where the host stops it ([`click_stops_at`]),
+    /// after the press put the keyboard on it or on the innermost node around
+    /// it that can hold it.
     pub fn simulate_click(&mut self, name: &str) {
-        self.click_named(name, gpui::ClickEvent::default());
+        self.simulate_clicks(name, 1);
     }
     pub fn simulate_click_with(&mut self, name: &str, modifiers: gpui::Modifiers) {
         self.click_named(name, clicked_by_hand(1, modifiers));
     }
+    /// Enter on the button `name`, which holds the keyboard: its click, and
+    /// no click of a node around it, since the host gives a key's click to
+    /// the node with the keyboard alone.
     pub fn simulate_enter(&mut self, name: &str) {
         let press = gpui::KeyboardClickEvent {
             button: gpui::KeyboardButton::Enter,
@@ -866,7 +869,7 @@ impl TestAppContext {
         let handler = route(&chain, key, "aux click", |i| i.on_aux_click);
         let event = Event::AuxClick {
             handler,
-            event: (&gpui::ClickEvent::default()).into(),
+            event: (&clicked_by_hand(1, gpui::Modifiers::default())).into(),
         };
         let pressed = focus::pressed(&chain);
         self.press(pressed);
@@ -1693,9 +1696,13 @@ fn clicked_by_hand(click_count: usize, modifiers: gpui::Modifiers) -> gpui::Clic
 }
 
 fn clicks(chain: &[&Node], click: &gpui::ClickEvent) -> Vec<Event> {
+    let reaches_from = match click.is_keyboard() {
+        true => chain.len() - 1,
+        false => click_stops_at(chain),
+    };
     along(
         chain,
-        click_stops_at(chain),
+        reaches_from,
         |_| None,
         |i| i.on_click,
         |handler, _| Event::Click {

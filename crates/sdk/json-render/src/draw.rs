@@ -868,18 +868,36 @@ impl Draw<'_> {
             Value::Null => text(props, "defaultValue").unwrap_or(first),
             value => expr::to_text(&value),
         };
+        let values: Vec<String> = tabs.iter().map(|tab| field_of(tab, "value")).collect();
+        let shown = values.iter().position(|value| *value == current);
+        let picks: Vec<Act> = values
+            .into_iter()
+            .map(|value| {
+                let effect = Self::write(id, element, "value", scope, Value::String(value));
+                self.act(vec![effect], Self::on(element, "change"), scope)
+            })
+            .collect();
+        let named = text(props, "label").unwrap_or_else(|| "Tabs".to_owned());
+        let bar = design::composite(format!("{id}-list"), Role::TabList, named)
+            .orientation(design::Orientation::Horizontal)
+            .wrap()
+            .active(shown.unwrap_or_default(), tabs.len())
+            .on_move(move |at, window, app| {
+                if let Some(pick) = picks.get(at) {
+                    pick(window, app);
+                }
+            });
+        let items = bar.items();
         let row = tabs.iter().enumerate().map(|(at, tab)| {
-            let value = field_of(tab, "value");
-            let effect = Self::write(id, element, "value", scope, Value::String(value.clone()));
-            let click = self.click(vec![effect], Self::on(element, "change"), scope);
-            design::tab(
+            let drawn = design::tab(
                 format!("{id}-tab-{at}"),
                 field_of(tab, "label"),
-                value == current,
+                shown == Some(at),
                 &self.ladder,
                 &self.theme,
-                click,
-            )
+                items.click(at),
+            );
+            items.placed(at, drawn, Role::Tab)
         });
         div()
             .id(id.to_owned())
@@ -888,14 +906,11 @@ impl Draw<'_> {
             .flex_col()
             .gap(space::SM)
             .child(
-                div()
-                    .id(format!("{id}-list"))
+                bar.build()
                     .flex()
                     .overflow_x_scroll()
                     .border_b_1()
                     .border_color(self.theme.border)
-                    .role(Role::TabList)
-                    .aria_label(text(props, "label").unwrap_or_else(|| "Tabs".to_owned()))
                     .children(row),
             )
             .children(children)

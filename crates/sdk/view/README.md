@@ -457,11 +457,11 @@ the present shape, so a view runs on an app from before the change with nothing 
   (`focus_path(["thread", "rows", key, "edit"])`). It keeps a list's scroll
   while each frame draws the list under that path, and makes the list anew
   once it moves to another path or comes back after a frame without it. A
-  `ListState` that hears its scrolls (`set_scroll_handler`) knows the row at
-  its top, through each `splice` too, and says it, with what it was last
-  asked to show, to a host that makes the list anew, so its reader stays
-  there. It says all of that again with each edit until the host's first
-  scroll from there. One that hears none starts over.
+  `ListState` knows the row at its top, through each `splice` too, whether or
+  not the view hears its scrolls (`set_scroll_handler`), and says it, with
+  what it was last asked to show, to a host that makes the list anew, so its
+  reader stays there. It says all of that again with each edit until the
+  host's first scroll from there.
   Children are not scopes:
   a row of data built with `children(..)` carries its own id from
   `keyed(items, id_of)`, which hands each item the id its key gives and

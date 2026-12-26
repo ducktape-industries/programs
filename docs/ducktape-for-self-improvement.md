@@ -616,6 +616,7 @@ programs/tools/scaffold.py workspace <owner>/<name> FOLDER       # a new reposit
 cargo test --locked --workspace                                  # the program and the view, natively
 cargo clippy --locked --workspace --all-targets -- -D warnings
 REPO=<repo> programs/tools/pack.sh --view <view crate> <program crate> OUT.wasm   # build, pack, code id
+REPO=<repo> programs/tools/pack.sh --alone <view crate> OUT.wasm # the same for a view with no program behind it
 cargo run --locked --manifest-path programs/Cargo.toml -p pack --bin schema-diff -- OLD NEW   # + appends, ! breaks
 ducktape blob put OUT.wasm --kind program --wait                 # put, held
 ducktape blob get <id>                                           # framed bytes, from any node

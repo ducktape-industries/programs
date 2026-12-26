@@ -489,6 +489,11 @@
               1,
               "Entry",
               "Query__Entry"
+            ],
+            [
+              2,
+              "Waiting",
+              "Query__Waiting"
             ]
           ]
         }
@@ -526,6 +531,25 @@
               [
                 "id",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Waiting",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "after",
+                "Option<u64>"
+              ],
+              [
+                "limit",
+                "Option<u32>"
               ]
             ]
           }

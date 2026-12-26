@@ -2,29 +2,35 @@
 # Packs a program crate kept outside this repository as a founding packs its own programs, and
 # prints its code id. Run it from a checkout of the program's repository.
 #   tools/pack.sh [--fast] [--view VIEW_CRATE] PROGRAM_CRATE OUT
+#   tools/pack.sh [--fast] --alone VIEW_CRATE OUT
 # PROGRAM_CRATE's folder holds its program/ and describe/ crates (<name>-program and <name>-describe),
 # as a program crate of this repository does, its warning/ crate (<name>-warning) where its ops can take
 # something away, and an `interface` example that writes every part its code carries
 # (parts::interface!). A crate that supplies getrandom's custom backends says
 # `host_random = true` under [package.metadata.ducktape]: the program/ crate, or the view's own.
+# `--alone` packs a view with no program behind it: its gated code, stamped as a program's is.
 # `--fast` builds as the Makefile's `WASM_PROFILE=fast` does, no fat LTO and no wasm-opt, for a check of
 # the packing itself (tools/guide-check.py): such bytes never ship. Only that flag asks for it, never
 # the environment.
 set -eu
-usage() { echo "usage: tools/pack.sh [--fast] [--view VIEW_CRATE] PROGRAM_CRATE OUT" >&2; exit 2; }
+usage() { echo "usage: tools/pack.sh [--fast] [--view VIEW_CRATE] PROGRAM_CRATE OUT, or [--fast] --alone VIEW_CRATE OUT" >&2; exit 2; }
 fast=
 if [ "${1:-}" = --fast ]; then
     fast=--fast
     shift
 fi
 view_crate=
+alone=
 if [ "${1:-}" = --view ]; then
     [ $# -ge 2 ] || usage
     view_crate=$2
     shift 2
+elif [ "${1:-}" = --alone ]; then
+    alone=1
+    shift
 fi
 [ $# -eq 2 ] || usage
-program_crate=$1
+packed_crate=$1
 out=$2
 case $out in /*) ;; *) out=$(pwd)/$out ;; esac
 CARGO=${CARGO:-cargo} # what builds: cargo, or a wrapper and cargo
@@ -42,7 +48,7 @@ print(names[0])
 print(metadata["workspace_root"])' "$1/Cargo.toml"
 }
 
-described=$(package_and_root "$program_crate")
+described=$(package_and_root "$packed_crate")
 program=$(printf '%s\n' "$described" | sed -n 1p)
 root=$(printf '%s\n' "$described" | sed -n 2p)
 stem=$(printf '%s' "$program" | tr - _)
@@ -77,6 +83,47 @@ wasm() {
     wasm=$wasm/$release
 }
 
+# gated_view <view crate>: builds it, gates it and puts its file in $view
+gated_view() {
+    described=$(package_and_root "$1")
+    view_name=$(printf '%s\n' "$described" | sed -n 1p)
+    view_root=$(printf '%s\n' "$described" | sed -n 2p)
+    if [ "$view_root" != "$root" ]; then
+        echo "pack.sh: $view_name is not in $program's workspace ($root)" >&2
+        exit 2
+    fi
+    view=$built/$(printf '%s' "$view_name" | tr - _).wasm
+    wasm "$1/Cargo.toml" -p "$view_name"
+    cp "$wasm/$(basename "$view")" "$view"
+    # shellcheck disable=SC2086
+    sh "$sdk/tools/view-gate.sh" $fast "$view_name" "$view"
+}
+
+# pack <arguments>: packs and stamps what they name into $out
+pack() {
+    source="none: REPO names no forge repository"
+    if [ -n "${REPO:-}" ]; then
+        source="none: the checkout has changes git sees, or is no git checkout"
+        if changes=$(git -C "$root" status --porcelain 2>/dev/null) && [ -z "$changes" ]; then
+            head=$(git -C "$root" rev-parse HEAD)
+            set -- --commit "$head" --repo "$REPO" "$@"
+            source="$REPO $head"
+        fi
+    fi
+    echo "source: $source"
+    this_checkouts_pack=$target/pack-of-$(basename "$sdk")
+    # shellcheck disable=SC2086
+    $CARGO run --locked -q --manifest-path "$sdk/Cargo.toml" --target-dir "$this_checkouts_pack" \
+        -p pack --bin pack -- "$@" "$out"
+}
+
+if [ -n "$alone" ]; then
+    gated_view "$packed_crate"
+    pack --alone "$view"
+    exit
+fi
+
+program_crate=$packed_crate
 pure=describe
 if [ -f "$program_crate/warning/Cargo.toml" ]; then
     pure="describe warning"
@@ -106,32 +153,7 @@ if [ "$pure" != describe ]; then
     set -- --warns
 fi
 if [ -n "$view_crate" ]; then
-    described=$(package_and_root "$view_crate")
-    view=$(printf '%s\n' "$described" | sed -n 1p)
-    view_root=$(printf '%s\n' "$described" | sed -n 2p)
-    if [ "$view_root" != "$root" ]; then
-        echo "pack.sh: $view is not in $program's workspace ($root)" >&2
-        exit 2
-    fi
-    view_stem=$(printf '%s' "$view" | tr - _)
-    wasm "$view_crate/Cargo.toml" -p "$view"
-    cp "$wasm/$view_stem.wasm" "$built/$view_stem.wasm"
-    # shellcheck disable=SC2086
-    sh "$sdk/tools/view-gate.sh" $fast "$view" "$built/$view_stem.wasm"
-    set -- "$@" --view "$built/$view_stem.wasm"
+    gated_view "$view_crate"
+    set -- "$@" --view "$view"
 fi
-
-source="none: REPO names no forge repository"
-if [ -n "${REPO:-}" ]; then
-    source="none: the checkout has changes git sees, or is no git checkout"
-    if changes=$(git -C "$root" status --porcelain 2>/dev/null) && [ -z "$changes" ]; then
-        head=$(git -C "$root" rev-parse HEAD)
-        set -- "$@" --commit "$head" --repo "$REPO"
-        source="$REPO $head"
-    fi
-fi
-echo "source: $source"
-this_checkouts_pack=$target/pack-of-$(basename "$sdk")
-# shellcheck disable=SC2086
-$CARGO run --locked -q --manifest-path "$sdk/Cargo.toml" --target-dir "$this_checkouts_pack" \
-    -p pack --bin pack -- "$@" "$built" "$program" "$out"
+pack "$@" "$built" "$program"

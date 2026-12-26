@@ -7,7 +7,7 @@ hooks = ["ducktape-industries/activity"]
 [[validators]]
 key = "KEY"                   # this node's key: `ducktape identity`
 address = "ADDRESS"           # where peers dial it: tcp://, tls://, ws:// or wss://; drop the line if none can
-halo = "HALO"                 # host:port other members dial it at over QUIC; the same as `ducktape init --halo`
+halo = "HALO"                 # host:port other members dial it at over QUIC; the same as `ducktape init --halo-address`
 
 [[programs]]
 id = "programs"

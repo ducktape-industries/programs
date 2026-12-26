@@ -1,6 +1,10 @@
 # programs — the wasm32 gates. Every wasm artifact is a build output under
 # $(BUILD_TARGET); none is committed.
 CARGO ?= cargo
+# make runs the `+` and `$(MAKE)` lines below under `make -n` too, so there each cargo is `true`.
+ifneq (,$(findstring n,$(filter-out --%,$(firstword -$(MAKEFLAGS)))))
+override CARGO := true $(CARGO)
+endif
 WASM_OPT ?= wasm-opt
 
 crates_with = $(sort $(notdir $(patsubst %/Cargo.toml,%,$(shell grep -l '$1' crates/system/*/Cargo.toml crates/app/*/Cargo.toml))))
@@ -112,7 +116,7 @@ PROGRAMS_PACKAGES = $(addprefix -p ,$(addsuffix -program,$(filter-out $(HOST_RAN
 HOST_RANDOM_PROGRAMS_PACKAGES = $(addprefix -p ,$(addsuffix -program,$(HOST_RANDOM_PROGRAMS)))
 # place FROM,TO: an artifact lands under a temporary name and is renamed into place,
 # so a reader of $(WASM_OUT) never sees half of one.
-place = cp $1 $2.part && mv -f $2.part $2
+place = cp $1 $2.$$$$.part && mv -f $2.$$$$.part $2
 # place_pure NAME,SHAPE: a program's describe or warning module, placed and ABI-checked.
 place_pure = $(call place,$(call pure_built,$1,$2),$(WASM_OUT)/$(subst -,_,$1).$2.wasm) && python3 tools/check-describe-abi.py $(WASM_OUT)/$(subst -,_,$1).$2.wasm
 export CARGO BUILD_TARGET WASM_PROFILE WASM_OUT WASM_BUILD HOST_RANDOM HOST_RANDOM_BUILD WASM_OPT

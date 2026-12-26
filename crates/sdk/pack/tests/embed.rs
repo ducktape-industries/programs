@@ -110,3 +110,30 @@ fn a_describe_module_rides_beside_the_view_and_imports_nothing() {
     assert_eq!(section(&warned, pack::WARNING_SECTION), [warning]);
     assert_eq!(section(&warned, pack::DESCRIBE_SECTION), [describe]);
 }
+
+#[test]
+fn a_view_with_no_program_behind_it_is_stamped_with_the_commit_it_was_built_from() {
+    let folder = tempfile::tempdir().unwrap();
+    let (view, out) = (
+        folder.path().join("view.wasm"),
+        folder.path().join("out.wasm"),
+    );
+    std::fs::write(&view, b"\0asm\x01\0\0\0").unwrap();
+    let commit = "a".repeat(40);
+    let pack = |flags: &[&str]| {
+        std::process::Command::new(env!("CARGO_BIN_EXE_pack"))
+            .args(flags)
+            .args([&view, &out])
+            .output()
+            .unwrap()
+    };
+    let stamped = pack(&["--alone", "--commit", &commit, "--repo", "programs-lab"]);
+    assert!(stamped.status.success(), "{stamped:?}");
+    let source = pack::section(&std::fs::read(&out).unwrap(), pack::SOURCE_SECTION).unwrap();
+    let named = pack::Source {
+        repo: "programs-lab".into(),
+        commit,
+    };
+    assert_eq!(source, Some(abi::encode(&named)));
+    assert!(!pack(&["--alone", "--warns"]).status.success());
+}

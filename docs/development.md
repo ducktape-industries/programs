@@ -248,7 +248,7 @@ rots unrun:
 
 | Workflow | When | What |
 |---|---|---|
-| `lint` | each head of a change | rustfmt, the license every crate states (`tools/check-licenses.py`), the release's packing script with and without a web app (`tools/check-release-pack.py`), the `Cargo.lock` of `examples` and `fuzz` up to date, and clippy, tests included |
+| `lint` | each head of a change | rustfmt, the license every crate states (`tools/check-licenses.py`), the release's packing script with and without a web app (`tools/check-release-pack.py`), the `Cargo.lock` of `examples` and `fuzz` up to date, clippy, tests included, and view-wire's golden samples, so a variant appended with none is red here |
 | `gates`, `interfaces` | the merge line, once on each change's squash | harness's tests; every program and view built, gated and packed as a founding (`make wasm-founding`, `make view-wasm-check`); the self-improvement guide's own commands in an empty folder (`make guide-check`); every program's interface as committed |
 | `tests` | each push to main | every other crate's tests; the fuzz corpora (`tools/fuzz-corpus.sh`); the vendored openmls against the published crate (`tools/vendor-openmls.sh check`) |
 | `reproducible` | a push to main, one run at a time, then the newest that waited | every artifact built twice to the same bytes (`make wasm-reproducible`) |
@@ -439,6 +439,8 @@ out fat LTO and wasm-opt, as the `fast` profile does here, for a check of the pa
 ships. `crates/sdk/pack` itself is built in a folder of the target directory named after the checkout
 it stands in: cargo tells a checkout's crates apart by their path within it, so in one folder for all, those
 of the SDK pinned before would stand for this one's.
+`tools/pack.sh [--fast] --alone VIEW_CRATE OUT` packs a view with no program behind it, gated and stamped the
+same way.
 
 `make dev`'s view gate requires `wasm-tools` and Python 3; view releases also need [Binaryen wasm-opt 132](https://github.com/WebAssembly/binaryen/releases/tag/version_132).
 `make wasm-views` builds, optimizes, and checks the exact view ABI, printing

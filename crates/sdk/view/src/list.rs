@@ -291,8 +291,7 @@ impl ListState {
         let state = self.clone();
         let drawn = |state: &Self| {
             let inner = state.0.inner.borrow();
-            let hears_scrolls = state.0.scroll_handler.borrow().is_some();
-            (inner.revision, inner.requested.clone(), hears_scrolls)
+            (inner.revision, inner.requested.clone())
         };
         let kept = drawn(self);
         move |_| drawn(&state) == kept
@@ -320,8 +319,7 @@ impl ListState {
             Some(drawn) if drawn.is_answered => false,
             Some(_) => !inner.commands.is_empty(),
         };
-        let knows_where_it_stands = self.0.scroll_handler.borrow().is_some();
-        if is_made_anew_there & knows_where_it_stands {
+        if is_made_anew_there {
             inner.say_all_of_how_it_stands();
         }
         inner.drawn = drawn.or_else(|| {
@@ -783,16 +781,13 @@ impl Element for List {
                 }
             },
         );
-        let scroll_handler = state.0.scroll_handler.borrow().is_some().then(|| {
-            let scroll_state = state.clone();
-            let path = path.clone();
-            lowering.route(
-                crate::slots::Kind::ListScroll,
-                move |event: &wire::ListScroll, window, app| {
-                    scroll_state.observe(&path, event, window, app)
-                },
-            )
-        });
+        let (scroll_state, scrolled_at) = (state.clone(), path.clone());
+        let scroll_handler = lowering.route(
+            crate::slots::Kind::ListScroll,
+            move |event: &wire::ListScroll, window, app| {
+                scroll_state.observe(&scrolled_at, event, window, app)
+            },
+        );
         let children = match read {
             Some(reads) => state.lower_rows_that_stand(&path, reads, &mut render_item, lowering),
             None => state.lower_rows(&mut render_item, lowering),
@@ -823,7 +818,7 @@ impl Element for List {
             revision,
             commands,
             request_handler,
-            scroll_handler,
+            scroll_handler: Some(scroll_handler),
             range_start,
             style: lowering.style(&style),
             interactivity: Default::default(),
@@ -1571,11 +1566,9 @@ mod tests {
     }
     impl View for Placed {
         const NAME: &'static str = "Placed";
-        fn new(_: &mut Window, cx: &mut Context<Self>) -> Self {
-            let state = ListState::new(500, ListAlignment::Top, px(40.));
-            state.set_scroll_handler(cx.listener(|_, _, _, _| {}));
+        fn new(_: &mut Window, _: &mut Context<Self>) -> Self {
             Self {
-                state,
+                state: ListState::new(500, ListAlignment::Top, px(40.)),
                 under: Some("wide"),
                 beside: 0,
                 is_whole: false,
@@ -1661,6 +1654,23 @@ mod tests {
         state.splice(0..0, 10);
         let back = told((&mut cx, &view), |view| view.under = Some("narrow"));
         assert_eq!(back, whole(550, 170), "after a frame without it");
+    }
+
+    #[test]
+    fn a_list_whose_view_hears_no_scroll_lets_go_of_the_rows_it_passed() {
+        let (mut cx, _, state) = placed();
+        let handler = match list_in(cx.root()) {
+            Some(wire::Node::List {
+                request_handler, ..
+            }) => *request_handler,
+            _ => panic!("expected list"),
+        };
+        let request = wire::ListRequest { start: 0, end: 64 };
+        cx.tick(vec![wire::Event::ListRequest { handler, request }]);
+        assert_eq!(state.0.inner.borrow().requested, 0..64);
+        scrolled(&mut cx, 500, 40, 0.);
+        let held = state.0.inner.borrow().requested.clone();
+        assert_eq!(held, 40 - margin_rows(px(40.))..64);
     }
 
     #[test]

@@ -337,6 +337,48 @@ pub(crate) fn owed(
     Ok(kernel::Reply::Due { entries, next })
 }
 
+// Goes on after an entry only while that one is still booked: a page after one that ran or was
+// cancelled starts over, so it may say an entry again and never leaves one out.
+pub(crate) fn waiting(
+    ctx: &QueryCtx,
+    after: Option<EntryId>,
+    limit: Option<u32>,
+) -> Result<Reply, Error> {
+    let limit = limit.map_or(store::LISTED, u64::from);
+    let entry = match after {
+        Some(id) => ENTRIES.get(ctx, &id)?,
+        None => None,
+    };
+    let from = match entry.filter(|entry| entry.receipt.is_none()) {
+        Some(booked) => Some((when(ctx, &booked)?, booked.id)),
+        None => None,
+    };
+    let mut due = DUE.prefix_of(&());
+    let mut timed = TIMED.prefix_of(&());
+    let mut ids = Vec::new();
+    if let Some((When::Time(time), id)) = from {
+        timed = timed.after(TIMED.key(&(time, id)));
+    } else {
+        if let Some((When::Height(height), id)) = from {
+            due = due.after(DUE.key(&(height, id)));
+        }
+        ids = DUE.scan(ctx, due.limit(limit))?;
+    }
+    let room = limit.saturating_sub(ids.len() as u64);
+    if room > 0 {
+        ids.extend(TIMED.scan(ctx, timed.limit(room))?);
+    }
+    let mut entries = Vec::new();
+    for (_, id) in ids {
+        entries.push(kept(ctx, id)?);
+    }
+    let next = match entries.len() as u64 >= limit {
+        true => entries.last().map(|entry| entry.id),
+        false => None,
+    };
+    Ok(Reply::Due { entries, next })
+}
+
 // Where a page goes on after entry `id`: past the last run when that was it, or when it is gone,
 // since what the kernel listed before it asks again has run or was cancelled by a run.
 fn past(ctx: &QueryCtx, id: EntryId) -> Result<Option<(When, EntryId)>, Error> {

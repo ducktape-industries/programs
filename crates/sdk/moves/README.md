@@ -47,6 +47,11 @@ that would tell it. Where the programs role gives no answer, no change is taken 
 A network that fills no scheduler role books nothing: its upgrade still moves the first page, and the
 rest goes on from the place kept at each `CarryOn` or upgrade.
 
+**Whether a network's walks have ended** is read off the scheduler: `Waiting` lists what has not run,
+the soonest first, and a program with a page left stands there with its own `CarryOn`, booked for the next
+block. One that isn't there has walked every row, or had a page refused, which the scheduler keeps as an entry
+with its receipt.
+
 `init` calls `founded` where its work runs at once, since a network founded with this code has no older
 rows. How far each walk has come is kept under its name in `moves/`, so an upgrade runs only the
 walks a network hasn't finished, however many versions it passed over.

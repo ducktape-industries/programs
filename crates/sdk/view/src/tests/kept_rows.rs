@@ -104,7 +104,6 @@ impl Render for Document {
         let moved = cx.processor(|view: &mut Self, (was, now): (Rc<Read>, Rc<Read>), _, _| {
             view.moved(&was, &now)
         });
-        self.state.set_scroll_handler(|_, _, _| {});
         let rows = list("rows", self.state.clone(), row).rows_read(read, moved);
         let page = div().id("page").child(self.pressed.len().to_string());
         match (self.hidden, self.wrapped) {

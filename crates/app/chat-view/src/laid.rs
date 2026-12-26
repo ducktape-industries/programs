@@ -117,10 +117,8 @@ pub(crate) struct Laid {
 
 impl Default for Laid {
     fn default() -> Self {
-        let lines = ListState::new(Rows::default().lines(), ListAlignment::Top, px(0.));
-        lines.set_scroll_handler(|_, _, _| {});
         Self {
-            lines,
+            lines: ListState::new(Rows::default().lines(), ListAlignment::Top, px(0.)),
             rows: None,
             shelves: None,
             channels: Rc::default(),

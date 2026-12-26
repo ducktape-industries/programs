@@ -598,7 +598,7 @@ table it keeps (`const TABLES: &'static [Table] = &[THREADS.table(), …]`, from
 store's `Map::table` and `Item::table`), and its schema carries them under
 `tables`. A row the old code wrote must still read, so under `tables` a
 variant gone from a row's type is marked `!` even with its tag kept, and no
-line of interfaces-ruled.txt waives it: keep reading the old variant (deprecate it, above), or
+ruling waives it: keep reading the old variant (deprecate it, above), or
 remove the rows that hold it before the code that drops it ships. A table read
 through store's `Shrunk` (its row type dropped fields from its end) is declared as
 `ReadsALongerRow<T>`, and a field gone from that end is marked `-`: the old row

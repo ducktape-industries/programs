@@ -18,6 +18,11 @@ pub enum Query {
     },
     #[ask(Reply::Entry(Option<Entry>))]
     Entry { id: EntryId },
+    #[ask(Reply::Due { entries: Vec<Entry>, next: Option<EntryId> })]
+    Waiting {
+        after: Option<EntryId>,
+        limit: Option<u32>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]

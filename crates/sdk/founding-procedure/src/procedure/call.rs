@@ -7,6 +7,7 @@ use abi::{BlobId, Outcome, Refusal};
 use borsh::{BorshDeserialize, BorshSerialize};
 use program::{Ask, Interface};
 
+use super::PROGRAMS;
 use crate::port::{Port, Refused};
 
 fn unexpected(port: &impl Port, asked: &str, answer: &Answer) -> Refused {
@@ -57,6 +58,24 @@ pub async fn asked<A: Ask>(port: &impl Port, program: &str, ask: A) -> Result<A:
             format!("{program} 프로그램이 묻지 않은 것에 답했습니다. 물은 것: {asked:?}"),
         )
     })
+}
+
+pub async fn awaited<A, T>(
+    port: &impl Port,
+    program: &str,
+    ask: impl Fn() -> A,
+) -> Result<T, Refused>
+where
+    A: Ask<Reply = Option<T>>,
+{
+    let head = programs_contract::ask::Program(program.to_owned());
+    let (mut after, _) = asked(port, PROGRAMS, head).await?;
+    loop {
+        if let Some(held) = asked(port, program, ask()).await? {
+            return Ok(held);
+        }
+        after = written(port, program, after).await?;
+    }
 }
 
 pub async fn sent<O: BorshSerialize>(

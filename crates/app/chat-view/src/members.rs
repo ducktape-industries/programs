@@ -41,7 +41,6 @@ impl Seats {
         let members = Paged::new(ask, |chat| Some(&mut seats_of(chat)?.members), cx);
         let under = vec![None];
         let lines = ListState::new(1 + under.len() + 1, ListAlignment::Top, px(0.));
-        lines.set_scroll_handler(|_, _, _| {});
         Seats {
             members: members.on_moved(|chat: &mut Chat, _| {
                 if let Some(seats) = seats_of(chat) {

@@ -122,6 +122,15 @@ impl Described for Queries {
                 Query::Entry { id: 1 },
                 "Entry",
             ),
+            told(
+                "Waiting",
+                "Every entry that has not run, whenever it is due: those booked for a height first, the soonest first, then those booked for a time. A program whose upgrade still moves its older rows books its next page for the next block, so while that goes on it stands among the first with that program as its scheduler. After an entry and at most limit of them; next is where to go on while a page comes back full, and once that entry has run or was cancelled the list starts over, so a page may say an entry again and never leaves one out.",
+                Query::Waiting {
+                    after: None,
+                    limit: Some(20),
+                },
+                "Due",
+            ),
         ]
     }
 }

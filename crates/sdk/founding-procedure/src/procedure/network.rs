@@ -328,13 +328,8 @@ async fn place(
     if unplaced.is_empty() {
         return Ok(Vec::new());
     }
-    let asked = halo::ask::Hosting { key: node.to_vec() };
-    let Some(hosting) = call::asked(port, HALO, asked).await? else {
-        return Err(port.tongue().say(
-            "This node is not listed on the network.",
-            "이 노드가 네트워크의 노드 목록에 없습니다.",
-        ));
-    };
+    let listed = || halo::ask::Hosting { key: node.to_vec() };
+    let hosting = call::awaited(port, HALO, listed).await?;
     if hosting.node.owner.is_none() {
         let claim = halo::Op::Claim {
             node: node.to_vec(),

@@ -5,9 +5,9 @@
 use halo_contract as halo;
 
 use super::call::{self, Batch};
+use super::entry;
 use super::network::{self, HALO};
 use super::team::{self, Member, Team};
-use super::{PROGRAMS, entry};
 use crate::port::{Port, Refused};
 use crate::words::Tongue;
 
@@ -37,20 +37,9 @@ async fn hostable(port: &impl Port, node: &[u8]) -> Result<bool, Refused> {
     let Some(needs) = call::asked(port, HALO, row).await? else {
         return Ok(false);
     };
-    let able = machine(port, node).await?;
+    let machine = || halo::ask::Machine { key: node.to_vec() };
+    let able = call::awaited(port, HALO, machine).await?;
     Ok(needs.grants.iter().all(|need| able.contains(need)))
-}
-
-async fn machine(port: &impl Port, node: &[u8]) -> Result<Vec<halo::Capability>, Refused> {
-    let head = programs_contract::ask::Program(HALO.to_owned());
-    let (mut after, _) = call::asked(port, PROGRAMS, head).await?;
-    loop {
-        let machine = halo::ask::Machine { key: node.to_vec() };
-        if let Some(able) = call::asked(port, HALO, machine).await? {
-            return Ok(able);
-        }
-        after = call::written(port, HALO, after).await?;
-    }
 }
 
 pub async fn give(port: &impl Port, node: &[u8], team: &Team) -> Result<(), Refused> {

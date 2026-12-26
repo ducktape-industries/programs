@@ -1,7 +1,7 @@
 //! A screen for someone who hears it or has only the keys: where a press leaves the keys, what is
 //! said of what it changed, and what the eye alone was told before.
 use super::*;
-use crate::Setting;
+use crate::{PropKind, Setting};
 use view::accesskit::Action;
 
 const SCREEN: &str = r#"{"root":"page","elements":{
@@ -166,4 +166,81 @@ fn what_a_colour_or_a_picture_says_is_said_in_words() {
     let shown = Shown::new(SCREEN);
     assert_eq!(shown.named("doc-stars-stars"), "Taste: 3 of 5");
     assert_eq!(shown.named("doc-cost-change"), "down 3%");
+}
+
+#[test]
+fn the_arrows_move_between_the_tabs_as_a_click_does() {
+    let mut shown = Shown::new(
+        r#"{"root":"page","elements":{"page":{"type":"Stack","children":["days","read"]},
+        "days":{"type":"Tabs","props":{"label":"Days","value":{"$bindState":"/day"},"tabs":[
+            {"label":"Monday","value":"mon"},{"label":"Tuesday","value":"tue"},{"label":"Friday","value":"fri"}]}},
+        "read":{"type":"Text","props":{"text":{"$state":"/day"}}}},"state":{"day":"mon"}}"#,
+    );
+    let picked = |shown: &Shown| {
+        let tabs = (0..3).map(|at| shown.cx.interactivity(&format!("doc-days-tab-{at}")));
+        let picked: Vec<bool> = tabs.map(|tab| tab.aria.selected == Some(true)).collect();
+        picked
+    };
+    assert_eq!(picked(&shown), [true, false, false]);
+    shown.cx.simulate_focus("doc-days-list");
+    for (key, stands) in [
+        ("right", [false, true, false]),
+        ("end", [false, false, true]),
+        ("right", [true, false, false]),
+        ("left", [false, false, true]),
+    ] {
+        shown.cx.simulate_key_down("doc-days-list", key);
+        shown.cx.run_until_parked();
+        assert_eq!(picked(&shown), stands, "{key}");
+    }
+    shown.cx.simulate_click("doc-days-tab-1");
+    shown.cx.run_until_parked();
+    assert_eq!(picked(&shown), [false, true, false], "a click");
+}
+
+#[test]
+fn the_keys_reach_every_component_of_the_catalog_that_takes_a_press() {
+    let value = |kind: PropKind| match kind {
+        PropKind::Text | PropKind::Name | PropKind::Held => json!("Check"),
+        PropKind::Number => json!(2),
+        PropKind::Flag => json!(true),
+        PropKind::Choice(words) => json!(words[0]),
+        PropKind::Texts => json!(["One", "Two"]),
+        PropKind::Rows => json!([["One"], ["Two"]]),
+        PropKind::Records(fields) => {
+            let record = |words: &str| {
+                let held = fields
+                    .iter()
+                    .map(|field| ((*field).to_owned(), json!(words)));
+                Value::Object(held.collect())
+            };
+            json!([record("1"), record("2")])
+        }
+        PropKind::Numbers => json!([1, 2]),
+        PropKind::Figures => json!({"One": [1, 2]}),
+        PropKind::Checks => json!([]),
+        PropKind::Scalar => json!("1"),
+        PropKind::Path => json!("/open"),
+    };
+    let presses = json!({"action": "setState", "params": {"statePath": "/open", "value": true}});
+    for component in crate::CATALOG {
+        for every in [false, true] {
+            let props = component.props.iter().filter(|prop| every | prop.required);
+            let props = props.map(|prop| (prop.name.to_owned(), value(prop.kind)));
+            let on = component
+                .events
+                .iter()
+                .map(|event| ((*event).to_owned(), presses.clone()));
+            let spec = json!({
+                "root": "one",
+                "elements": {"one": {
+                    "type": component.name,
+                    "props": Value::Object(props.collect()),
+                    "on": Value::Object(on.collect()),
+                }},
+                "state": {"open": true},
+            });
+            Shown::new(&spec.to_string());
+        }
+    }
 }

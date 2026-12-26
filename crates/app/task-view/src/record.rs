@@ -45,15 +45,13 @@ pub(crate) struct Record {
 
 impl Default for Record {
     fn default() -> Self {
-        let drawn = ListState::new(1, ListAlignment::Top, px(0.));
-        drawn.set_scroll_handler(|_, _, _| {});
         Self {
             steps: None,
             told: Rc::default(),
             laid_from: None,
             lines: Vec::new(),
             keys: vec![Key::Above],
-            drawn,
+            drawn: ListState::new(1, ListAlignment::Top, px(0.)),
         }
     }
 }

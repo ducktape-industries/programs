@@ -72,6 +72,7 @@ struct Chain {
     notices: Vec<String>,
     terms: Option<halo::Terms>,
     described: bool,
+    lists_itself_late: bool,
     homes: BTreeMap<String, u64>,
     written: Vec<String>,
     listed: bool,
@@ -315,6 +316,9 @@ impl Fake {
                 halo::Query::Terms { id } => {
                     assert_eq!(chain.placed[id as usize], WORKSPACE);
                     halo::Reply::Terms(chain.terms.clone())
+                }
+                halo::Query::Hosting { .. } if chain.lists_itself_late => {
+                    halo::Reply::Hosting(None)
                 }
                 halo::Query::Hosting { key } => halo::Reply::Hosting(Some(halo::Hosting {
                     node: halo::Node {
@@ -796,7 +800,10 @@ impl Fake {
                 }
             }
             awaits::PROGRAM => (),
-            "halo" => chain.described = true,
+            "halo" => {
+                chain.described = true;
+                chain.lists_itself_late = false;
+            }
             other => panic!("the procedure waits on {other}'s writes"),
         }
         after + 1
@@ -1634,6 +1641,15 @@ fn a_passed_vote_whose_op_was_refused_stops_the_founding_and_says_why() {
         failed.contains("this node takes no such program"),
         "{failed}"
     );
+}
+
+#[test]
+fn a_founding_waits_for_a_node_that_is_yet_to_list_itself() {
+    let fake = Fake::default();
+    fake.chain.borrow_mut().lists_itself_late = true;
+    run(&fake, new()).unwrap();
+    let chain = fake.chain.borrow();
+    assert!(!chain.lists_itself_late & !chain.placed.is_empty());
 }
 
 #[test]

@@ -15,7 +15,9 @@ oldest first, then with those whose time the block has reached, a page of `store
 when it gives no limit. So an entry whose block the kernel could not serve, or that was scheduled
 while no program filled the role, runs at the end of the next block that can. Anyone else's
 `Due { height }` lists the entries of that one height, with those whose time came when it is the
-asking block's, so asking height by height names each entry once.
+asking block's, so asking height by height names each entry once. `Waiting` lists every entry that has
+not run, the soonest height first and then the soonest time, so whether a program still has something
+booked is read without knowing for when.
 
 A run that applied leaves nothing here. One that was refused keeps its entry with its receipt. A
 network that ran an older scheduler still holds its applied entries, and entries whose block was

@@ -5,7 +5,7 @@ use ::program::tools::Tools;
 use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
 use abi::kernel;
 
-use crate::rules::{cancel, due, entry, owed, ran, schedule, schedule_at, schedule_told};
+use crate::rules::{cancel, due, entry, owed, ran, schedule, schedule_at, schedule_told, waiting};
 use crate::state::NAMES;
 use crate::{Op, PROGRAM, Query, Reply};
 
@@ -107,6 +107,7 @@ impl Program for Scheduler {
                 limit,
             } => due(ctx, height, after, limit),
             Query::Entry { id } => Ok(Reply::Entry(entry(ctx, id)?)),
+            Query::Waiting { after, limit } => waiting(ctx, after, limit),
         }
     }
 }

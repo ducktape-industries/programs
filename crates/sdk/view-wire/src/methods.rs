@@ -239,7 +239,9 @@ pub struct Submit<P>(std::marker::PhantomData<P>);
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
 #[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
 pub enum Submitted {
-    /// The program ran it: in the block that carried it under `op.held`, else as the node's preconfirm predicts.
+    /// The program ran it: in the block that carried it under `op.held`, else as the node's preconfirm predicts. A
+    /// predicted write reads as landed from then on only where the program lists its op in `Program::FLUSHES`:
+    /// any other shows in a read once its block came.
     Applied {
         frame: [u8; 32],
         until: u64,
