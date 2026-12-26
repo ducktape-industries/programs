@@ -262,9 +262,10 @@ fn rows(
                         if seen.full_width {
                             return super::full::typing(seen, draft, pane, held, look);
                         }
-                        let face = message::still_face(seen, &draft.author, &theme, &ladder);
+                        let face = message::still_face(seen, &draft.author, ladder.avatar, &theme);
+                        let head = crate::ui::answering::Head::beside_the_words(face, &ladder);
                         let frame = |row: view::Stateful<view::Div>| row.px(design::space::BLOCK);
-                        crate::ui::answering::row(seen, draft, look, frame, face, held)
+                        crate::ui::answering::row(seen, draft, look, frame, head, held)
                     }
                     None if activity_at == Some(after - usize::from(bare)) => {
                         crate::working::draw_end(pane, &theme, &ladder, cx, |row| {

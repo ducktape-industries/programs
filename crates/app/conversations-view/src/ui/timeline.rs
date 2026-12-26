@@ -18,7 +18,7 @@ use crate::ui::room::selection_bar;
 use crate::ui::{full, message, quiet};
 use crate::words;
 use crate::{Conversation, Mode, Pane};
-use view::design::Ladder;
+use view::design::{Ladder, Type};
 use view::{Div, Rems, Stateful};
 
 /// A pane's messages: the room's timeline or the open thread. Around the
@@ -429,19 +429,24 @@ fn rows(
                     let look = (&theme, &ladder);
                     let held = held
                         .map(|holder| super::answering::hold(seen, pane, holder, None, look, cx));
-                    let (face, gap) = match seen.full_width {
+                    let (head, gap) = match seen.full_width {
                         true => {
-                            let face = full::still_face(seen, &draft.author, &theme);
-                            (face, design::space::SM)
+                            let head = super::answering::Head {
+                                face: full::still_face(seen, &draft.author, &theme),
+                                name: Type::size(full::NAME),
+                                least_height: full::FACE.side,
+                            };
+                            (head, design::space::SM)
                         }
                         false => {
                             let face = message::still_face(seen, &draft.author, &theme);
-                            (face, design::space::MD)
+                            let head = super::answering::Head::beside_the_words(face, &ladder);
+                            (head, design::space::MD)
                         }
                     };
                     let edge = full::edge_or(seen, pane, design::space::LG);
                     let frame = |row: Stateful<Div>| row.px(edge).gap(gap);
-                    super::answering::row(seen, draft, look, frame, face, held)
+                    super::answering::row(seen, draft, look, frame, head, held)
                 }
                 None if activity_at == Some(after - usize::from(bare)) => {
                     crate::working::draw_end(pane, &theme, &ladder, cx, |row| {

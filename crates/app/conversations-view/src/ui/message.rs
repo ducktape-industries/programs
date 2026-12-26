@@ -1341,9 +1341,13 @@ fn header(
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
+    let name = match chat.full_width {
+        true => full::NAME,
+        false => design::text::BODY,
+    };
     let author = div()
         .id(format!("chat-message-{}-author", message.id))
-        .text_size(design::text::BODY)
+        .text_size(name)
         .font_weight(view::FontWeight::MEDIUM)
         .child(message.author.clone());
     let author = match message.from.account() {

@@ -666,7 +666,7 @@ resource's title, the conversation's topic and its number, a line each. The plac
 ## Words at their whole width
 
 `Given::full_width` turns this on for one frame, and off each message stands beside its face. The
-type stays the size it is and what stood around the words goes (`ui/full.rs`, and `ui/phone/full.rs`
+words stay the size they are and what stood around them goes (`ui/full.rs`, and `ui/phone/full.rs`
 for what a phone alone draws). On a desktop the messages, the field and what stands between them (the
 line over it, a message being edited, the count of those chosen) stand in one column of at most 768 px in
 the middle of the pane, since a wider line is hard to read along, and begin at one edge in it (`full::edge`);
@@ -676,7 +676,13 @@ the hover's actions, the arrows' cells and an author's status stay as they were:
   in a soft box at the right with their time at its left, under no face and no name, and what they hand
   over stands outside it, so no box holds another: a table and code as wide as the pane, a link's
   card, a picture and a file at the right, as wide as they are (`full::own`). Anyone else's run from edge to
-  edge under one line: a face, the name at the words' size, and the time.
+  edge under one line: a face, the name and the time.
+- That line is where the eye finds the next message, so its face is taller than a line of words and
+  its name larger than they are, on a phone (`FACE` of `ui/phone/full.rs`, `Ladder::title`) and on a
+  desktop (`full::FACE`, `full::NAME`). The face takes most of its height from the space over the name,
+  since a message must not fill the screen: it stands 8 px taller on a phone than under a face one line
+  tall, and 4 px on a desktop. Who types has the same line (`answering::Head`), so neither changes size
+  when the post lands.
 - A line as wide as the pane, or as the column on a desktop, parts two messages that both stand bare,
   since neither has a ground to end at. It is stronger than a figure's rules, which stop at the words'
   width. The reader's own part by their ground, so over and under them there is space alone, and no line

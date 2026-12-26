@@ -7,7 +7,11 @@ use ::store::standings::{On, Stage};
 use conversations::frame::Given;
 use conversations::{Block, Mark, Span};
 use harness::{ActivityState, Asking, PostDetails, PostFacts, TurnNow};
-use view::methods::{BlobGet, ChainHeads, Framing, FramingGiven, Head, LinkPlace, LinkVisit};
+use view::design::Type;
+use view::methods::{
+    BlobGet, ChainHeads, Framing, FramingGiven, Head, LinkPlace, LinkVisit, LiveAnnounce, LiveMode,
+    LiveTracks, Watching,
+};
 use view::testing::drawn_px;
 use view::wire::Node;
 use view::wire::gpui::{AlignItems, Rgba};
@@ -110,11 +114,11 @@ fn the_readers_own_words_stand_in_a_box_without_a_face_and_anyone_elses_under_a_
 fn what_a_message_takes_from_a_deleted_one_opens_as_that_ones_place_closes() {
     let desk = |talk: Talk, works: Works| at_a_desk(true, talk, |cx| works.serve(cx));
     let phone = |talk: Talk, works: Works| drawn(true, page_wide(), talk, |cx| works.serve(cx));
-    let on: [(Opened, &str); 2] = [(phone, "row"), (desk, "body")];
+    let on: [(Opened, &str, bool); 2] = [(phone, "row", false), (desk, "body", true)];
     let cases = on
         .into_iter()
         .flat_map(|on| [(7, true, on), (9, false, on)]);
-    for (author, own, (open, spaced)) in cases {
+    for (author, own, (open, spaced, spaces_a_head)) in cases {
         let works = Works::default();
         let talk = Talk::new();
         let rows = [
@@ -130,16 +134,82 @@ fn what_a_message_takes_from_a_deleted_one_opens_as_that_ones_place_closes() {
             cx.style(&spaced).padding.top
         };
         let went_on = top(&cx, "m3");
-        assert_ne!(top(&cx, "m2"), went_on);
+        assert_eq!(top(&cx, "m2") != went_on, spaces_a_head);
 
         talk.rows.borrow_mut()[1].deleted = true;
         moved(&mut cx);
-        for taken in ["parting-taken", "head-taken"] {
-            assert!(stands(&cx, "m3", taken), "{author} {taken}");
+        for (taken, opens) in [
+            ("parting-taken", true),
+            ("head-taken", !own | spaces_a_head),
+        ] {
+            assert_eq!(stands(&cx, "m3", taken), opens, "{author} {taken}");
             assert!(!stands(&cx, "m4", taken), "{author} {taken}");
         }
         assert_eq!(stands(&cx, "m3", "author"), !own, "{author}");
         assert_eq!(top(&cx, "m3"), went_on, "its words stay where they were");
+    }
+}
+
+fn first<T>(node: &Node, of: &impl Fn(&Node) -> Option<T>) -> Option<T> {
+    of(node).or_else(|| node.children().iter().find_map(|child| first(child, of)))
+}
+
+fn face_and_name(cx: &TestAppContext, key: &str, name: &str) -> (Option<f32>, Option<f32>) {
+    let styles = cx.styles();
+    let style = |node: &Node| node.style().map(|at| styles[at].clone());
+    let side = |node: &Node| drawn_px(style(node)?.size.width);
+    let size = |node: &Node| {
+        let says = (node.children().iter()).any(|child| child.text() == Some(name));
+        let size = style(node).filter(|_| says)?.text.font_size?;
+        drawn_px(Some(size.into()))
+    };
+    let node = cx.node(key);
+    (first(node, &side), first(node, &size))
+}
+
+const MOST_A_HEAD_TAKES: f32 = 46.;
+
+#[test]
+fn a_message_begins_at_a_face_and_a_name_larger_than_its_words() {
+    let phone = |talk: Talk, works: Works| drawn(true, page_wide(), talk, |cx| works.serve(cx));
+    let desk = |talk: Talk, works: Works| at_a_desk(true, talk, |cx| works.serve(cx));
+    let on: [(Opened, &[&str], Type); 2] = [
+        (phone, &["row"], view::design::TOUCH.body),
+        (desk, &["body", "card"], view::design::POINTER.body),
+    ];
+    for (open, spaced, words) in on {
+        let talk = Talk::new();
+        talk.rows.replace(vec![
+            row(1, 9, "is it out?"),
+            row(2, 8, "the update is out"),
+        ]);
+        let (mut cx, _view) = open(talk, Works::default());
+        let (face, name) = face_and_name(&cx, "chat-message-m2-header", "ada");
+        let px = |length: view::Rems| drawn_px(Some(length.into())).expect("a length");
+        let (side, called) = (face.expect("a face"), name.expect("a name"));
+        assert!(side > px(words.line_h()) * 1.3, "{side}");
+        assert!(called > px(words.size), "{called}");
+        let over = |part: &&str| {
+            let style = cx.style(&format!("chat-message-m2-{part}"));
+            drawn_px(style.padding.top.map(Into::into)).expect("space over it")
+        };
+        let over: f32 = spaced.iter().map(over).sum();
+        assert!(over + side <= MOST_A_HEAD_TAKES, "{over} over {side}");
+
+        cx.host()
+            .stream::<LiveTracks>()
+            .send(Watching::Announce(LiveAnnounce {
+                by: 8,
+                name: format!(
+                    "typing/8/device/{}foot",
+                    conversations::typing_part(&Address::of(a_page()))
+                ),
+                mode: LiveMode::Datagram,
+                up: true,
+            }));
+        cx.run_until_parked();
+        let typing = face_and_name(&cx, "chat-typing-Account(8)-None", "ada");
+        assert_eq!(typing, (face, name), "who types stands as their post will");
     }
 }
 

@@ -1,9 +1,9 @@
 //! Human live presence and explicit hold presentation in the current pane.
 use chat_contract::Principal;
 use conversations_contract::Holder;
-use view::design::Ladder;
+use view::design::{Ladder, Type};
 use view::prelude::*;
-use view::{Div, FontWeight, Stateful};
+use view::{Div, FontWeight, Rems, Stateful};
 
 use crate::listing::answering_key;
 use crate::typing::Typist;
@@ -28,12 +28,29 @@ pub(crate) fn mark(id: &str, names: &[String], theme: &Theme) -> Option<Stateful
     Some(mark)
 }
 
+/// The head the post they type will have.
+pub(crate) struct Head {
+    pub(crate) face: AnyElement,
+    pub(crate) name: Type,
+    pub(crate) least_height: Rems,
+}
+
+impl Head {
+    pub(crate) fn beside_the_words(face: AnyElement, ladder: &Ladder) -> Self {
+        Self {
+            face,
+            name: ladder.body,
+            least_height: Rems(0.),
+        }
+    }
+}
+
 pub(crate) fn row(
     chat: &Conversation,
     draft: &Typist,
     (theme, ladder): (&Theme, &Ladder),
     frame: impl FnOnce(Stateful<Div>) -> Stateful<Div>,
-    face: AnyElement,
+    head: Head,
     held: Option<Stateful<Div>>,
 ) -> AnyElement {
     let name = name(chat, &draft.author);
@@ -44,19 +61,20 @@ pub(crate) fn row(
         div()
             .id("typing")
             .text_type(ladder.caption)
-            .map(|said| design::on_baseline(said, ladder.caption.size, ladder.body.size))
+            .map(|said| design::on_baseline(said, ladder.caption.size, head.name.size))
             .text_color(theme.muted)
             .child(doing),
         theme,
     );
     let author = div()
+        .min_h(head.least_height)
         .flex()
         .flex_wrap()
         .items_center()
         .gap(design::space::SM)
         .child(
             div()
-                .text_type(ladder.body)
+                .text_type(head.name)
                 .font_weight(FontWeight::MEDIUM)
                 .child(name),
         )
@@ -77,7 +95,7 @@ pub(crate) fn row(
         .py(design::space::SM)
         .role(Role::Group)
         .aria_label(label);
-    frame(row).child(face).child(column).into_any_element()
+    frame(row).child(head.face).child(column).into_any_element()
 }
 
 pub(crate) fn busy(

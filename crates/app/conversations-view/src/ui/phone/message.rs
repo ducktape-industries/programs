@@ -18,7 +18,7 @@ use crate::words;
 use crate::{Conversation, Mode, Pane};
 use conversations_contract::Reaction;
 use conversations_contract::frame::Slot;
-use view::design::Ladder;
+use view::design::{Face, Ladder};
 
 const HEADED_TOP: Rems = design::space::MD;
 const HEAD_TAKES: Rems = Rems(HEADED_TOP.0 - design::space::HAIR.0);
@@ -68,7 +68,7 @@ pub(super) fn row(
     let is_chosen = chat.has_the_menu((pane, seq)) || chat.message_focused(pane, seq);
     let is_lit = is_chosen && !is_lifted;
     let begins = match chat.full_width {
-        true => full::top(message),
+        true => full::TOP,
         false => top(message),
     };
     let row = div()
@@ -98,7 +98,7 @@ pub(super) fn row(
     let on_the_row = theme.on_any_ground();
     let look = (&on_the_row, ladder);
     let row = match chat.full_width {
-        true => full::edges(row, chat, message, pane),
+        true => full::edges(row, chat, pane),
         false => beside_the_face(row, chat, message, pane, cx, look),
     };
     let in_the_margin = (chat.full_width)
@@ -235,16 +235,16 @@ fn marks(
 pub(super) fn still_face(
     chat: &Conversation,
     author: &chat_contract::Principal,
+    look: Face,
     theme: &Theme,
-    ladder: &Ladder,
 ) -> AnyElement {
     div()
-        .w(ladder.avatar.side)
+        .w(look.side)
         .flex_none()
         .child(design::network_badge(
-            design::face(chat.faces().by(author), ladder.avatar, theme),
+            design::face(chat.faces().by(author), look, theme),
             chat.names().network(author),
-            ladder.avatar.side,
+            look.side,
             theme,
         ))
         .into_any_element()

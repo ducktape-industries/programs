@@ -14,9 +14,10 @@ use crate::message::{ChatMessage, Lay, Parting};
 use crate::{Conversation, Pane};
 
 pub(super) const ASIDE: Rems = design::rem(40.);
-pub(super) const FACE: Face = Face::of(design::height::AVATAR_LG as f32);
+pub(super) const FACE: Face = Face::of(32.);
+pub(super) const NAME: Rems = design::text::SECTION;
 pub(crate) const COLUMN: Rems = design::rem(768.);
-pub(super) const TURN: Rems = space::BLOCK;
+pub(super) const TURN: Rems = space::LG;
 
 pub(crate) fn is_own(chat: &Conversation, message: &ChatMessage) -> bool {
     chat.full_width && message.is_said_by(chat.me().as_ref())
