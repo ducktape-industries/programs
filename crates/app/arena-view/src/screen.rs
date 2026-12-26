@@ -8,20 +8,25 @@ use arena_contract::relays::Power;
 use design::{Ladder, WidthClass, space, text};
 use view::{Div, Stateful};
 
+const CHECKING: &str = "Checking the court";
+
 impl Pulse {
     fn prompt(&self) -> Prompt {
         let ui = &self.ui;
-        if !ui.seat.connected {
+        let Some(seat) = &ui.seat else {
+            return Prompt::Waits(CHECKING);
+        };
+        if !seat.connected {
             return Prompt::Says("Offline", None);
         }
-        if ui.seat.account.is_none() {
+        if seat.account.is_none() {
             return Prompt::Says("Sign in to fly", None);
         }
         if self.lobby_refused().is_some() {
             return Prompt::Says("Court unavailable", Some("Check court"));
         }
         let Some(lobby) = ui.lobby.ready() else {
-            return Prompt::Waits("Checking the court");
+            return Prompt::Waits(CHECKING);
         };
         let is_opening = ui.opening.is_some() && lobby.court != Court::Ready;
         if is_opening {

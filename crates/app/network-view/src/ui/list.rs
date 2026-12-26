@@ -12,8 +12,8 @@ pub const ID: &str = "network-list";
 /// A vote for several things names them, so its title may need a second line.
 const TITLE_LINES: usize = 2;
 
-/// How something stands, in a word or two, with a dot where the reader has something to do or
-/// something is on its way.
+/// How something stands, with a dot where the reader has something to do or something is on its way.
+/// A vote's is a word or two; a setting's may be a sentence, which breaks within its line.
 pub struct State {
     pub word: String,
     pub tone: Option<Tone>,
@@ -47,6 +47,7 @@ impl State {
             Some(tone) => design::status(id, self.word, tone, on.theme).into_any_element(),
             None => div()
                 .flex_none()
+                .max_w_full()
                 .text_type(on.ladder.secondary)
                 .text_color(on.theme.muted)
                 .child(self.word)
@@ -85,7 +86,9 @@ fn row(
         true => title,
         false => title.whitespace_normal().line_clamp(TITLE_LINES),
     };
+    let is_setting = matches!(shown.place, Place::Setting(_));
     let head = design::wraps(div().flex(), ladder)
+        .when(is_setting, |head| head.flex_wrap())
         .items_center()
         .justify_between()
         .gap(design::space::SM)

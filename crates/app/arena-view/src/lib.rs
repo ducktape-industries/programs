@@ -26,7 +26,7 @@ pub struct Pulse {
 
 #[derive(Default)]
 struct Ui {
-    seat: Session,
+    seat: Option<Session>,
     whose: view::Whose,
     accounts: Accounts,
     lobby: Reread<Lobby>,
@@ -213,22 +213,23 @@ impl View for Pulse {
 
 impl Pulse {
     fn seated(&mut self, seat: Session, cx: &mut Context<Self>) {
-        let held = &self.ui.seat;
-        let is_same_pilot = (seat.account, &seat.chain_id, &seat.signer)
-            == (held.account, &held.chain_id, &held.signer);
-        let is_same_link = seat.connected == held.connected;
+        let is_same = self.ui.seat.as_ref().is_some_and(|held| {
+            (seat.connected, seat.account, &seat.chain_id, &seat.signer)
+                == (held.connected, held.account, &held.chain_id, &held.signer)
+        });
+        let is_connected = seat.connected;
         if self.ui.whose.changes(&seat) {
             self.ui.accounts = Accounts::follow(cx, |v| &mut v.ui.accounts);
             self.ui.opening = None;
             self.ui.warning = None;
         }
-        self.ui.seat = seat;
-        if is_same_pilot && is_same_link {
+        self.ui.seat = Some(seat);
+        if is_same {
             return;
         }
         self.close_public(cx);
         self.ui.lobby = Reread::default();
-        if self.ui.seat.connected {
+        if is_connected {
             self.read_lobby(cx);
         }
     }
@@ -317,7 +318,8 @@ impl Pulse {
 
     fn participate(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let in_lobby = matches!(self.ui.stage, Stage::Lobby);
-        let seated = self.ui.seat.connected && self.ui.seat.account.is_some();
+        let seat = self.ui.seat.as_ref();
+        let seated = seat.is_some_and(|seat| seat.connected && seat.account.is_some());
         let available = seated && in_lobby;
         if !available {
             return;
@@ -374,7 +376,7 @@ impl Pulse {
     }
 
     fn receive(&mut self, item: SessionItem, cx: &mut Context<Self>) {
-        let Some(me) = self.ui.seat.account else {
+        let Some(me) = self.ui.seat.as_ref().and_then(|seat| seat.account) else {
             return;
         };
         let Stage::Public { play, .. } = &mut self.ui.stage else {

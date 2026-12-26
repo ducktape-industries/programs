@@ -355,6 +355,19 @@ fn says(cx: &TestAppContext, words: &str) -> bool {
 }
 
 #[test]
+fn the_page_says_offline_only_once_it_is_told_so() {
+    let mut cx = TestAppContext::new();
+    let _ = cx.host().stand::<Arena>();
+    cx.open::<Pulse>();
+    cx.run_until_parked();
+    assert!(says(&cx, "Checking the court"), "{:?}", cx.texts());
+    assert!(!says(&cx, "Offline"), "{:?}", cx.texts());
+    cx.host().stream::<HostSession>().send(Session::default());
+    cx.run_until_parked();
+    assert!(says(&cx, "Offline"), "{:?}", cx.texts());
+}
+
+#[test]
 fn reaching_the_network_through_another_node_keeps_the_public_court() {
     let mut cx = at_the_court(Court::Ready);
     cx.simulate_click("Join public");

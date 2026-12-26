@@ -4,13 +4,16 @@ use view::{Div, Stateful};
 
 use super::list::{self, Row, State};
 use super::{On, Pane, following, value, vote, web};
+use crate::network::Network;
 use crate::setting::{GROUPS, Setting};
 use crate::{Operations, Place, values};
 
 const NOT_KNOWN: &str = "Not known";
 const IN_A_VOTE: &str = "In a vote";
 
-fn stands(on: On, setting: Setting) -> State {
+type Value = fn(&Network, Setting) -> Option<String>;
+
+fn stands(on: On, setting: Setting, value: Value) -> State {
     let view = on.view;
     if let Some((_, at)) = values::coming(on.network, setting) {
         return State::marked(format!("Changes at {}", on.network.clock.at(at)));
@@ -37,17 +40,14 @@ fn stands(on: On, setting: Setting) -> State {
                 None => super::reading(),
             })
         }
-        setting => {
-            let stands = values::stands(on.network, setting);
-            State::plain(stands.unwrap_or_else(|| NOT_KNOWN.to_owned()))
-        }
+        setting => State::plain(value(on.network, setting).unwrap_or_else(|| NOT_KNOWN.to_owned())),
     }
 }
 
 fn state(on: On, setting: Setting) -> State {
     match vote::open_for(on, setting).next() {
         Some(_) => State::marked(IN_A_VOTE),
-        None => stands(on, setting),
+        None => stands(on, setting, values::in_short),
     }
 }
 
@@ -79,7 +79,7 @@ pub fn pane(on: On, setting: Setting, cx: &mut Context<Operations>) -> Pane {
         setting => value::sections(on, setting, cx),
     };
     Pane {
-        state: Some(stands(on, setting)),
+        state: Some(stands(on, setting, values::stands)),
         sections,
         rows: Vec::new(),
     }

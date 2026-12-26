@@ -473,7 +473,9 @@ fn away_from_the_computer_connect_stands_on_a_typed_address_still_connects() {
         ));
         let terminal = match touch {
             true => "터미널에서 쓰는 제품이라, 컴퓨터에서 이 화면을 열어 연결하세요.",
-            false => "이 네트워크에 들어와 있는 내 컴퓨터에서 이 화면을 열어 연결하세요.",
+            false => {
+                "이 네트워크에 들어와 있는 내 컴퓨터의 앱에서 이 화면을 열어 연결하세요. 어느 컴퓨터인지는 Nodes에서 볼 수 있습니다."
+            }
         };
         assert!(cx.has_text(terminal), "{:?}", cx.texts());
         cx.simulate_click("connect-claude");
@@ -516,7 +518,7 @@ fn where_connect_stands_on_no_computer_a_phone_is_sent_to_one() {
         ..Scene::at(FAR)
     };
     let cx = opened(scene, true, "ko-KR");
-    assert!(cx.has_text("이 네트워크에 들어와 있는 내 컴퓨터에서 이 화면을 열어 연결하세요."));
+    assert!(cx.has_text("이 네트워크에 들어와 있는 내 컴퓨터의 앱에서 이 화면을 열어 연결하세요. 어느 컴퓨터인지는 Nodes에서 볼 수 있습니다."));
     assert!(cx.find("connect-claude").is_none(), "{:?}", cx.texts());
 }
 
@@ -720,7 +722,7 @@ fn where_nothing_connects_one_line_says_why() {
     };
     says(
         nothing(elsewhere),
-        "이 네트워크에 들어와 있는 내 컴퓨터에서 이 화면을 열어 연결하세요.",
+        "이 네트워크에 들어와 있는 내 컴퓨터의 앱에서 이 화면을 열어 연결하세요. 어느 컴퓨터인지는 Nodes에서 볼 수 있습니다.",
     );
     let narrowed = Scene {
         placed: false,

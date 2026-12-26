@@ -28,7 +28,9 @@ never opens on a vote long over.
 
 Each list is one Tab stop: an arrow shows the next row beside it, and where the two do not fit, on a
 phone or in large letters, Enter opens it on a page of its own and Back returns to its row. A row is read
-by its name, its value and its note. What a press sent is told as it lands (`design::Results`), and an
+by its name, its value and its note. A setting's name always stands whole: its value is a word or two
+(`values::in_short`), goes under the name where the row has no room beside it, and is said in full in the
+pane. What a press sent is told as it lands (`design::Results`), and an
 entry that is no value says why and gives its field the keys.
 
 What a reader started goes on while the app tells no account for a moment, and ends as another account or

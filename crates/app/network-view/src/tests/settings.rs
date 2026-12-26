@@ -313,6 +313,26 @@ fn the_memory_for_preparing_an_update_waits_for_its_rules_and_then_takes_an_entr
 }
 
 #[test]
+fn a_row_says_what_one_run_may_use_and_its_page_what_a_block_may_too() {
+    let limits = valset::Limits {
+        fuel: 2_000_000_000,
+        memory_bytes: 256 << 20,
+        block_fuel: 10_000_000_000,
+    };
+    let mut cx = settings(Net {
+        limits: Some((Some(limits), None)),
+        ..Net::alone()
+    });
+    let whole = "2,000 million and 256 MB a run, 10,000 million a block";
+    let short = "2,000 million, 256 MB";
+    assert_eq!(under(&cx, "Work limits")[0], short);
+    assert!(!cx.has_text(whole), "{:?}", cx.texts());
+    press(&mut cx, "work-limits");
+    assert_eq!(under(&cx, "Work limits")[0], short);
+    reads(&cx, &[whole]);
+}
+
+#[test]
 fn limits_that_stand_can_be_taken_away() {
     let mut cx = settings(Net {
         limits: Some((Some(valset::Limits::LEAST), None)),

@@ -101,6 +101,19 @@ fn limits(limits: Option<Limits>) -> String {
     )
 }
 
+/// What a list's row has room for: of the work limits, what its note is about, one run.
+pub fn in_short(network: &Network, setting: Setting) -> Option<String> {
+    let limits = network.values.limits.filter(|_| setting == Setting::Limits);
+    match limits.and_then(|kept| kept.now) {
+        Some(run) => Some(format!(
+            "{}, {}",
+            millions(run.fuel),
+            megabytes(run.memory_bytes)
+        )),
+        None => stands(network, setting),
+    }
+}
+
 pub fn stands(network: &Network, setting: Setting) -> Option<String> {
     let values = &network.values;
     match setting {
