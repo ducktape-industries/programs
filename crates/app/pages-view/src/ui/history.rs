@@ -9,8 +9,11 @@ use view::{
 
 use pages_contract::{RunHead, Version};
 
-use crate::history::{Line, Row, Viewed, difference};
+use crate::edit::leads_to;
+use crate::history::{Line, Row, difference};
 use crate::{Cx, Kit, Pages, words};
+
+const DRAWN_AS: &str = "pages-version-block";
 
 pub(crate) fn panel(view: &Pages, cx: Cx, k: &Kit, close: Option<AnyElement>) -> Stateful<Div> {
     let theme = k.theme;
@@ -250,10 +253,9 @@ fn version_page(view: &Pages, n: u64, cx: Cx, k: &Kit) -> Stateful<Div> {
         view.open_page.history.viewed_lines.clone(),
         cx.processor(move |view: &mut Pages, index: usize, _, cx| {
             let view = &*view;
-            let viewed = view.open_page.history.viewed.ready();
             match index.checked_sub(1) {
-                None => version_head(view, n, viewed, cx, &kit),
-                Some(at) => version_line(at, viewed),
+                None => version_head(view, n, cx, &kit),
+                Some(at) => version_block(view, n, at, cx, &kit),
             }
         }),
     )
@@ -268,12 +270,11 @@ fn version_page(view: &Pages, n: u64, cx: Cx, k: &Kit) -> Stateful<Div> {
         .child(lines)
 }
 
-fn version_head(view: &Pages, n: u64, viewed: Option<&Viewed>, cx: Cx, k: &Kit) -> AnyElement {
+fn version_head(view: &Pages, n: u64, cx: Cx, k: &Kit) -> AnyElement {
     let theme = k.theme;
     let back = cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| view.view_version(None, cx));
-    let title = viewed
-        .map(|viewed| viewed.title.clone())
-        .unwrap_or_default();
+    let viewed = view.open_page.history.viewed.ready();
+    let title = viewed.map(|viewed| viewed.title.clone());
     div()
         .id("pages-version-head")
         .p(space::BLOCK)
@@ -296,25 +297,43 @@ fn version_head(view: &Pages, n: u64, viewed: Option<&Viewed>, cx: Cx, k: &Kit) 
                         .small(),
                 ),
         )
-        .child(div().font_weight(FontWeight::SEMIBOLD).child(title))
+        .child(
+            div()
+                .font_weight(FontWeight::SEMIBOLD)
+                .child(title.unwrap_or_default()),
+        )
         .children(unread(view.open_page.history.viewed.failed(), k))
         .into_any_element()
 }
 
-fn version_line(at: usize, viewed: Option<&Viewed>) -> AnyElement {
-    let line = viewed.and_then(|viewed| viewed.lines.get(at));
-    let (depth, text) = line.cloned().unwrap_or_default();
+fn version_block(view: &Pages, n: u64, at: usize, cx: Cx, k: &Kit) -> AnyElement {
+    let viewed = view.open_page.history.viewed.ready();
+    let block = viewed
+        .and_then(|viewed| viewed.blocks.get(at..=at))
+        .unwrap_or_default();
+    let named = |link: &str| Some(view.labels.shown(link));
+    let block = markdown::labels::labelled(block, &named);
+    let on_link = opens_links(view, cx);
+    let page = view.shown_page().unwrap_or_default();
+    let document = format!("pages-{page}-version-{n}");
+    let mut fence = (view.fences).in_document(document, DRAWN_AS, &k.ladder, &k.theme, cx);
+    let key = format!("{DRAWN_AS}-{at}");
+    let drawn = block.iter().map(|block| match k.ladder.touch {
+        true => markdown::phone::block(&key, block, &on_link, &mut fence, &k.ladder, &k.theme),
+        false => markdown::desktop::block(&key, block, &k.theme, &on_link, &mut fence),
+    });
     div()
         .id(ElementId::Name(format!("pages-version-line-{at}").into()))
         .px(space::BLOCK)
         .pb(space::SM)
-        .child(
-            div()
-                .pl(rem(16. * depth as f64))
-                .whitespace_normal()
-                .child(text),
-        )
+        .children(drawn)
         .into_any_element()
+}
+
+fn opens_links(view: &Pages, cx: Cx) -> markdown::OnLink {
+    let press = cx.listener(|view: &mut Pages, link: &String, _, cx| view.follow(link.clone(), cx));
+    let chain = view.chain.clone();
+    markdown::OnLink::new(press).leading(move |link| Some(leads_to(&chain, link)))
 }
 
 fn block_label(view: &Pages, run: &RunHead) -> String {

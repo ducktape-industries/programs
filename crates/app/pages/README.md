@@ -690,7 +690,10 @@ as the block nears the screen, and again when that block's comments move.
 The History side reads the page's runs by their heads (`RunHeads`), the blocks of the run opened as
 far as it is scrolled (`RunBlocks`) and, while a version is compared with, who changed each block
 since (`ChangedSince`). A block of a run is one text, so it wraps in a narrow side: what was cut and
-what was written in it, or what kind of block it is where it never held a word.
+what was written in it, or what kind of block it is where it never held a word. A version opened is
+the document it was (`crates/app/pages-view/src/frozen.rs`): its blocks become the `markdown`
+crate's, a toggle standing unfolded as a list item with what it holds under it, an embed as a link
+that says where it leads.
 
 A line of the page is drawn again only when what it is drawn from moved, so a letter, a scroll or
 an edit that arrives costs what is on screen and never what the page holds.

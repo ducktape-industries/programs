@@ -269,3 +269,80 @@ fn a_line_of_a_run_is_one_text_and_a_block_without_words_says_what_it_is() {
         assert!(cx.has_text(said), "{said}");
     }
 }
+
+#[test]
+fn a_version_reads_as_the_document_it_was_and_its_links_open() {
+    use pages::{Kind, Show};
+    const TASK: &str = "duck://elsewhere-00000001/@ducktape-industries/task/7";
+    let numbered = Kind::Numbered {
+        indent: 0,
+        number: 1,
+    };
+    let embed = Kind::Embed {
+        link: TASK.to_owned(),
+        show: Show::Card,
+    };
+    let was = [
+        (Kind::Heading(2), "Moving house"),
+        (numbered, "Pack the kitchen"),
+        (embed, ""),
+    ];
+    for (touch, wide) in [(false, 1800.), (true, 390.)] {
+        let (mut cx, pages, chain) = at_plans_of(SHORT);
+        cx.simulate_touch(touch);
+        cx.simulate_resize(wide, 844.);
+        let written = was.clone();
+        cx.host().handle::<Asked>(move |query| {
+            Ok(match query {
+                Query::RunHeads { .. } => return heads(Vec::new(), None),
+                Query::Versions { .. } => Reply::Versions(answered(vec![pages::Version {
+                    n: 1,
+                    seq: 5,
+                    by: 15,
+                    height: 5,
+                    note: String::new(),
+                    marks: Vec::new(),
+                }])),
+                Query::Frozen { .. } => {
+                    let kept = |line| pages::FrozenBlock {
+                        block: line_id(line),
+                        hash: hash_of(line),
+                    };
+                    Reply::Frozen(answered((0..3).map(kept).collect()))
+                }
+                Query::Shapes { .. } => {
+                    let kept = (0..).zip(&written).map(|(line, (kind, text))| {
+                        let shape = pages::Shape {
+                            parent: None,
+                            pos: vec![line as u8 + 1],
+                            kind: kind.clone(),
+                            text: (*text).into(),
+                            marks: Vec::new(),
+                            checked: false,
+                        };
+                        pages::KeptShape {
+                            hash: hash_of(line),
+                            shape: Some(shape),
+                        }
+                    });
+                    Reply::Shapes(answered(kept.collect()))
+                }
+                query => return chain.answer(query),
+            })
+        });
+        cx.update(&pages, |view, _, cx| view.show_history(cx));
+        cx.run_until_parked();
+        cx.simulate_click("pages-version-1-view");
+        cx.run_until_parked();
+        let heading = cx.interactivity("pages-version-block-0-h").aria.level;
+        assert_eq!(heading, Some(2), "a heading, touch {touch}");
+        for said in ["Moving house", "1.", "Pack the kitchen"] {
+            assert!(cx.has_text(said), "{said}, touch {touch}");
+        }
+        let texts = cx.texts();
+        assert!(texts.iter().any(|said| said.contains("Task · 7")));
+        assert!(!texts.iter().any(|said| said.contains("duck://")));
+        cx.simulate_rich_click("pages-version-block-2", 0);
+        assert_eq!(cx.host().visited(view::methods::LinkPlace::Here), [TASK]);
+    }
+}

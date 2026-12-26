@@ -952,7 +952,7 @@ impl Pages {
 
     /// The address a link written in a page leads to: a path of files is written without one.
     pub(crate) fn leads_to(&self, url: &str) -> String {
-        file_link(&self.chain, url).unwrap_or_else(|| url.to_owned())
+        leads_to(&self.chain, url)
     }
 
     pub(crate) fn embed_open(&self, row: u64, link: &str) -> bool {
@@ -1100,6 +1100,10 @@ pub(crate) fn link_target(
 
 pub(crate) fn code_copy(id: u64) -> String {
     format!("pages-code-{id}-copy")
+}
+
+pub(crate) fn leads_to(chain: &str, url: &str) -> String {
+    file_link(chain, url).unwrap_or_else(|| url.to_owned())
 }
 
 fn file_link(chain: &str, url: &str) -> Option<String> {

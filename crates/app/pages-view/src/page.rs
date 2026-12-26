@@ -139,6 +139,9 @@ impl Pages {
             links.extend(links_of.cloned());
         }
         links.extend(self.open_page.link_under.iter().map(|(_, url)| url.clone()));
+        if let Some(viewed) = self.open_page.history.viewed.ready() {
+            links.extend(markdown::labels::bare_links(&viewed.blocks));
+        }
         let chain = self.chain.clone();
         let one_read_for_every_link = links.len() as u64;
         self.labels.show(

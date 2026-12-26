@@ -38,6 +38,8 @@ hierarchy-contract = { path = "../hierarchy/contract" }
 working-view = { path = "../../sdk/working-view" }
 # a `mermaid` or `json-render` block drawn as the picture it writes
 fence-view = { path = "../../sdk/fence-view" }
+# a frozen version drawn as the document it is
+markdown = { path = "../../sdk/markdown" }
 
 [dev-dependencies]
 chat = { path = "../chat" }

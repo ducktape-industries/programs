@@ -7483,6 +7483,7 @@ dependencies = [
  "hierarchy-contract",
  "identity",
  "identity-contract",
+ "markdown",
  "mention-view",
  "pages",
  "pages-contract",

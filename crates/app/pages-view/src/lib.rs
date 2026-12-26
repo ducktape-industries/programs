@@ -15,6 +15,7 @@ mod filed;
 mod find;
 mod focus;
 mod fresh;
+mod frozen;
 mod hand;
 mod history;
 mod inline;
@@ -321,7 +322,7 @@ impl Pages {
         }
         self.lay_lines(cx);
         self.settle_fresh(cx);
-        self.settle_history();
+        self.settle_history(cx);
         self.settle_bylines();
         self.settle_showing(cx);
         self.settle_side(cx);

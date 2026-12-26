@@ -83,12 +83,12 @@ impl Line {
     }
 }
 
-/// A version whole: its title and its lines in reading order, each with how deep it is.
+/// A version whole: its title and what stands under it, as a document.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Viewed {
     pub(crate) n: u64,
     pub(crate) title: String,
-    pub(crate) lines: Vec<(usize, String)>,
+    pub(crate) blocks: Vec<markdown::Block>,
 }
 
 /// One row of the side's list.
@@ -250,25 +250,8 @@ fn viewed(n: u64, blocks: &[FrozenBlock], shapes: &BTreeMap<Hash, Shape>) -> Vie
         .get(&pages_contract::TITLE)
         .map(|node| node.text.clone())
         .unwrap_or_default();
-    let mut lines = Vec::new();
-    let mut stack: Vec<(BlockId, usize)> = tree
-        .children(None)
-        .iter()
-        .rev()
-        .map(|block| (*block, 0))
-        .collect();
-    while let Some((block, depth)) = stack.pop() {
-        if let Some(node) = tree.nodes().get(&block) {
-            lines.push((depth, node.text.clone()));
-        }
-        stack.extend(
-            tree.children(Some(block))
-                .iter()
-                .rev()
-                .map(|child| (*child, depth + 1)),
-        );
-    }
-    Viewed { n, title, lines }
+    let blocks = crate::frozen::document(&tree);
+    Viewed { n, title, blocks }
 }
 
 async fn shapes(host: &Host, hashes: Vec<Hash>) -> Result<BTreeMap<Hash, Shape>, Error> {
@@ -463,20 +446,19 @@ impl Pages {
     }
 
     /// Brings the side's lists to what is read, once it is shown.
-    pub(crate) fn settle_history(&mut self) {
+    pub(crate) fn settle_history(&mut self, cx: &mut Context<Self>) {
         if self.side != Side::History {
             return;
         }
         let history = &mut self.open_page.history;
         let rows = history.rows_now();
         history.rows.bring(rows);
-        let lines = history
-            .viewed
-            .ready()
-            .map_or(0, |viewed| viewed.lines.len());
-        let (list, count) = (&history.viewed_lines, 1 + lines);
+        let viewed = history.viewed.ready();
+        let blocks = viewed.map_or(0, |viewed| viewed.blocks.len());
+        let (list, count) = (&history.viewed_lines, 1 + blocks);
         if list.item_count() != count {
             list.splice(0..list.item_count(), count);
+            self.settle_labels(cx);
         }
     }
 
@@ -661,7 +643,8 @@ impl Pages {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use pages::Kind;
+    use markdown::{Block, Marker, Marks, Text};
+    use pages::{Kind, Marked, Style};
 
     fn node(text: &str) -> Node {
         let says = Says {
@@ -701,14 +684,7 @@ mod tests {
         assert_eq!(difference("", "new"), ("", "", "new", ""));
     }
 
-    #[test]
-    fn a_version_reads_back_as_its_title_and_its_blocks_in_reading_order() {
-        let rows = [
-            (pages::TITLE, shape(None, 0, Kind::Title, "Plan")),
-            (5, shape(None, 200, Kind::Paragraph, "second")),
-            (6, shape(None, 100, Kind::Toggle { open: true }, "first")),
-            (7, shape(Some(6), 100, Kind::Paragraph, "inside")),
-        ];
+    fn read_back(rows: Vec<(BlockId, Shape)>) -> Viewed {
         let mut shapes = BTreeMap::new();
         let mut blocks = Vec::new();
         for (block, shape) in rows {
@@ -716,16 +692,83 @@ mod tests {
             shapes.insert(hash, shape);
             blocks.push(FrozenBlock { block, hash });
         }
+        viewed(4, &blocks, &shapes)
+    }
+
+    fn words(said: &str) -> Text {
+        let mut text = Text::default();
+        text.push(said, Marks::default());
+        text
+    }
+
+    fn said(said: &str) -> Block {
+        Block::Paragraph(words(said))
+    }
+
+    fn item(sign: &str, body: Vec<Block>) -> Block {
+        Block::Item(Marker::Sign(sign.to_owned()), body)
+    }
+
+    #[test]
+    fn a_version_reads_back_as_its_title_and_its_blocks_in_reading_order() {
+        let read = read_back(vec![
+            (pages::TITLE, shape(None, 0, Kind::Title, "Plan")),
+            (5, shape(None, 200, Kind::Paragraph, "second")),
+            (6, shape(None, 100, Kind::Toggle { open: true }, "first")),
+            (7, shape(Some(6), 100, Kind::Paragraph, "inside")),
+        ]);
         let expected = Viewed {
             n: 4,
             title: "Plan".to_owned(),
-            lines: vec![
-                (0, "first".to_owned()),
-                (1, "inside".to_owned()),
-                (0, "second".to_owned()),
+            blocks: vec![
+                item("•", vec![said("first"), said("inside")]),
+                said("second"),
             ],
         };
-        assert_eq!(viewed(4, &blocks, &shapes), expected);
+        assert_eq!(read, expected);
+    }
+
+    #[test]
+    fn a_version_keeps_a_list_in_a_list_a_table_and_a_link_as_they_stood() {
+        let numbered = Kind::Numbered {
+            indent: 0,
+            number: 3,
+        };
+        let table = Kind::Table {
+            aligns: vec![String::new(), String::new()],
+        };
+        let linked = Shape {
+            marks: vec![Marked {
+                start: 4,
+                end: 8,
+                style: Style::Link("https://a.test".to_owned()),
+            }],
+            ..shape(None, 40, Kind::Paragraph, "See this")
+        };
+        let read = read_back(vec![
+            (5, shape(None, 10, numbered, "Pack")),
+            (6, shape(None, 20, Kind::Bullet { indent: 1 }, "cups")),
+            (7, shape(None, 30, table, "")),
+            (8, shape(Some(7), 10, Kind::Row, "")),
+            (9, shape(Some(8), 10, Kind::Cell, "Day")),
+            (10, shape(Some(8), 20, Kind::Cell, "Who")),
+            (11, linked),
+        ]);
+        let mut see = words("See ");
+        let link = Some("https://a.test".to_owned());
+        see.push(
+            "this",
+            Marks {
+                link,
+                ..Marks::default()
+            },
+        );
+        let expected = vec![
+            item("3.", vec![said("Pack"), item("•", vec![said("cups")])]),
+            Block::Table(vec![vec![words("Day"), words("Who")]]),
+            Block::Paragraph(see),
+        ];
+        assert_eq!(read.blocks, expected);
     }
 
     #[test]
