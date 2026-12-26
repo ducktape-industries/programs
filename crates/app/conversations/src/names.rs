@@ -120,6 +120,7 @@ pub(crate) fn op_in(ctx: &QueryCtx, op: &mut Op) -> Result<(), Error> {
         | Op::React { resource, .. }
         | Op::Save { resource, .. }
         | Op::WriteDown { resource, .. }
+        | Op::ShowWebPage { resource, .. }
         | Op::Listen { resource, .. }
         | Op::SetNotices { resource, .. }
         | Op::Watch { resource, .. }
@@ -207,6 +208,7 @@ pub(crate) fn query_in(ctx: &QueryCtx, query: &mut Query) -> Result<(), Error> {
         | Query::Holders { resource, .. }
         | Query::AttachedIn { resource, .. }
         | Query::Voices { resource, .. }
+        | Query::WebPages { resource, .. }
         | Query::Clients { resource, .. }
         | Query::Repliers { resource, .. }
         | Query::InTimeline { resource, .. }
@@ -350,6 +352,7 @@ pub(crate) fn reply_out(ctx: &QueryCtx, reply: &mut Reply) -> Result<(), Error> 
         | Reply::Attached(_)
         | Reply::AttachedIn(_)
         | Reply::Voices(_)
+        | Reply::WebPages(_)
         | Reply::Emojis(_)
         | Reply::LinkPreviews(_)
         | Reply::LinkEnds(_)

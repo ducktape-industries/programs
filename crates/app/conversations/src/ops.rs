@@ -382,7 +382,7 @@ fn forget_answer(ctx: &ExecCtx, root: &MsgRow) {
     }
 }
 
-fn touch_message_for_author_policy(ctx: &ExecCtx, row: &MsgRow) -> Result<(), Error> {
+pub(crate) fn touch_message_for_author_policy(ctx: &ExecCtx, row: &MsgRow) -> Result<(), Error> {
     if let Some(at) = MESSAGE_IDS.get(ctx, &row.message_id)? {
         MESSAGE_IDS.put(ctx, &row.message_id, &at);
     }

@@ -124,6 +124,12 @@ pub fn op(id: String, send: &Send, files: &[Attachment], target: &Target) -> Res
     })
 }
 
+pub(crate) fn web_links(body: &str) -> Vec<String> {
+    let blocks = blocks(body, &[]);
+    let links = conversations_contract::web_links(&blocks);
+    links.into_iter().map(str::to_owned).collect()
+}
+
 fn blocks(body: &str, files: &[Attachment]) -> Vec<Block> {
     let mut blocks = match body.is_empty() {
         true => Vec::new(),

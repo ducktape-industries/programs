@@ -977,6 +977,27 @@ pub(crate) fn write_down() -> Op {
     }
 }
 
+pub(crate) fn web_pages() -> Query {
+    Query::WebPages {
+        resource: room(),
+        seqs: vec![42],
+    }
+}
+
+pub(crate) fn show_web_page() -> Op {
+    let page = crate::WebPage {
+        title: "How the post came about".into(),
+        description: Some("What the post is about.".into()),
+        picture: None,
+    };
+    Op::ShowWebPage {
+        resource: room(),
+        seq: 42,
+        address: "https://example.com/post".into(),
+        page: Some(page.into()),
+    }
+}
+
 pub(crate) fn transcribed() -> Op {
     let said = transcripts_contract::Said::Words("Shall we meet at three?".into());
     Op::Transcribed {

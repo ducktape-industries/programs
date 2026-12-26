@@ -30,12 +30,12 @@ fn field(cx: &TestAppContext) -> Option<String> {
     cx.field_text(&format!("{}/editor", edit()))
 }
 
-fn writes(cx: &mut TestAppContext, text: &str) {
+pub(super) fn writes(cx: &mut TestAppContext, text: &str) {
     cx.simulate_input(&format!("{}/editor", edit()), text);
     cx.run_until_parked();
 }
 
-fn saves(cx: &mut TestAppContext, touch: bool) {
+pub(super) fn saves(cx: &mut TestAppContext, touch: bool) {
     match touch {
         true => cx.simulate_click("send"),
         false => cx.simulate_click(&format!("{}/send", edit())),
@@ -72,7 +72,7 @@ fn takes_edits(cx: &TestAppContext, talk: &Talk) {
         });
 }
 
-fn editing(touch: bool, text: &str) -> (TestAppContext, Entity<Conversation>, Talk) {
+pub(super) fn editing(touch: bool, text: &str) -> (TestAppContext, Entity<Conversation>, Talk) {
     let talk = Talk::new();
     talk.rows.borrow_mut()[0] = said(text, 0);
     let (mut cx, view, talk) = open_on(talk, |_| {});

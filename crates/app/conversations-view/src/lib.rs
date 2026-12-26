@@ -74,6 +74,7 @@ mod typing;
 mod ui;
 mod voice;
 mod watch;
+mod web_pages;
 mod words;
 mod working;
 mod worn;

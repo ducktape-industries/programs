@@ -11,6 +11,7 @@ use crate::{Op, Posting, Principal, message_key};
 const ADA: &[u8] = b"ada-key";
 const BO: &[u8] = b"bo-key";
 const CY: &[u8] = b"cy-key";
+const LINK: &str = "https://example.com/post";
 
 fn chain() -> MockChain {
     let mut chain = MockChain::default();
@@ -69,6 +70,20 @@ fn delete(seq: u64) -> Op {
     }
 }
 
+fn show(seq: u64) -> Op {
+    let page = crate::WebPage {
+        title: "A post".into(),
+        description: None,
+        picture: None,
+    };
+    Op::ShowWebPage {
+        resource: room("general"),
+        seq,
+        address: LINK.into(),
+        page: Some(page.into()),
+    }
+}
+
 fn list(chain: &MockChain, key: &[u8], at: String, list: Ownership) -> Result<(), String> {
     let set = access::Op::Set {
         program: crate::PROGRAM.into(),
@@ -79,6 +94,19 @@ fn list(chain: &MockChain, key: &[u8], at: String, list: Ownership) -> Result<()
         .submit(signed(key), "access", &set)
         .map(drop)
         .map_err(|refusal| refusal.code)
+}
+
+#[test]
+fn a_linked_page_is_shown_by_the_messages_author_and_whom_the_author_lets_edit_it() {
+    let chain = chain();
+    post(&chain, BO, "m1", LINK);
+    let unauthorized = Err(code::UNAUTHORIZED.to_owned());
+    assert_eq!(run(&chain, signed(CY), &show(1)), unauthorized);
+    run(&chain, signed(BO), &show(1)).unwrap();
+    let general = message_key(&key("general"), 1);
+    let listed = Ownership::Listed(vec![Party::Account(3)]);
+    list(&chain, BO, general, listed).unwrap();
+    run(&chain, signed(CY), &show(1)).unwrap();
 }
 
 #[test]

@@ -220,10 +220,9 @@ fn linking(arriving: bool, slim: bool, ladder: &Ladder) -> Drawn {
         caption: "Task · 7",
         standing: None,
         unfolded: false,
-        whole: false,
+        shows: LinkShows::Framed(|_| px(300.)),
         arriving,
         slim,
-        frame_h: |_| px(300.),
     };
     let theme = Theme::light();
     drawn(|| link_card("link", card, ladder, &theme, |_, _, _| {}, |_, _, _| {}))

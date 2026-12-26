@@ -254,6 +254,18 @@ fn a_dm_seals_on_a_device_and_its_first_commit_adds_the_other_persons_published_
     let at_zero = refusal(chat.from(&BO, &bo.key.clone(), post_mls(ROOM, "stale", stale)));
     assert_eq!(at_zero, code::WRONG_STATE);
 
+    let page = Op::ShowWebPage {
+        resource: room(ROOM),
+        seq,
+        address: "https://example.com/post".into(),
+        page: None,
+    };
+    assert_eq!(
+        refusal(chat.from(&ADA, &key, page)),
+        code::WRONG_STATE,
+        "what a sealed message links is never said in the clear"
+    );
+
     chat.ok(
         &ADA,
         Op::Delete {

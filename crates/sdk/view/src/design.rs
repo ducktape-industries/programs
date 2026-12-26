@@ -3920,10 +3920,8 @@ pub fn link(
 }
 
 /// A link as a card: what it links, its label if known, the line under it (how what it links stands,
-/// else its caption), whether its frame is unfolded in place and the most it
-/// grows to in a view of a size. Its chevron unfolds the frame; pressing its words opens the link
-/// in a pane. A `whole` card stands as tall as what it holds once unfolded, its label written out
-/// and its frame told so (`Given::titled`). A folded one under a message that is `arriving` unfolds
+/// else its caption), what it shows of it and whether that is unfolded in place. Its chevron unfolds
+/// that; pressing its words opens the link. A folded one under a message that is `arriving` unfolds
 /// itself once the message stands. A `slim` one stands among words that take the whole width: its
 /// title a label and what is under it a caption, so neither is as loud as the words, and its chevron
 /// after them, in the last of its width.
@@ -3933,10 +3931,21 @@ pub struct LinkCard<'a> {
     pub caption: &'a str,
     pub standing: Option<LinkStanding>,
     pub unfolded: bool,
-    pub whole: bool,
+    pub shows: LinkShows,
     pub arriving: bool,
     pub slim: bool,
-    pub frame_h: fn(gpui::Size<Pixels>) -> Pixels,
+}
+
+/// What an unfolded card shows of what it links.
+pub enum LinkShows {
+    /// The view of what it links, at most this tall in a view of a size.
+    Framed(fn(gpui::Size<Pixels>) -> Pixels),
+    /// That view as tall as what it holds, the label written out and the view told so
+    /// (`Given::titled`).
+    Whole,
+    /// What the card's own view drew of it, under its words and pressed with them, so it takes no
+    /// press of its own. With nothing drawn there is nothing to unfold, and the card has no chevron.
+    Drawn(Option<AnyElement>),
 }
 
 /// How what a card links stands: its line, the same in words, and the line before where it changed.
@@ -3965,15 +3974,18 @@ pub fn link_card(
         true => "Hide it",
         false => "Show it here",
     };
-    let unfold = icon_button(
-        format!("{id}-unfold"),
-        fold_mark(card.unfolded, ladder.icon),
-        said,
-        ladder,
-        theme,
-        toggle,
-    )
-    .opened(card.unfolded);
+    let nothing_to_unfold = matches!(card.shows, LinkShows::Drawn(None));
+    let unfold = (!nothing_to_unfold).then(|| {
+        icon_button(
+            format!("{id}-unfold"),
+            fold_mark(card.unfolded, ladder.icon),
+            said,
+            ladder,
+            theme,
+            toggle,
+        )
+        .opened(card.unfolded)
+    });
     let title = card.label.unwrap_or_else(|| last_name(card.link));
     let opens_it = format!("Open {title} separately");
     let washed = (card.standing.as_ref())
@@ -3996,12 +4008,15 @@ pub fn link_card(
             (caption, opens_it)
         }
     };
-    let stands_whole = card.unfolded && card.whole;
+    let stands_whole = card.unfolded && !matches!(card.shows, LinkShows::Framed(_));
     let title = match stands_whole {
         true => div()
             .text_type(ladder.body)
             .text_color(theme.foreground)
             .font_weight(FontWeight::MEDIUM)
+            .when(matches!(card.shows, LinkShows::Drawn(_)), |title| {
+                title.line_clamp(2)
+            })
             .child(title.to_owned()),
         false => {
             let title = row_title(title.to_owned(), ladder, theme);
@@ -4012,11 +4027,42 @@ pub fn link_card(
             })
         }
     };
+    let embedded = || {
+        let given = crate::Given {
+            inline: true,
+            titled: stands_whole,
+            ..crate::Given::default()
+        };
+        crate::embed(id.to_owned(), card.link.to_owned())
+            .given(given.to_bytes())
+            .w_full()
+    };
+    let (drawn, frame) = match (card.unfolded, card.shows) {
+        (false, _) => (None, None),
+        (true, LinkShows::Drawn(drawn)) => (drawn, None),
+        (true, LinkShows::Framed(tallest)) => {
+            let frame = fitted(embedded(), move |size, style| style.max_h(tallest(size)));
+            (None, Some(frame.into_any_element()))
+        }
+        (true, LinkShows::Whole) => {
+            let is_set_in = !card.slim && !ladder.touch;
+            let under_the_words = is_set_in.then(|| div().w(ladder.hit).flex_none());
+            let frame = div()
+                .flex()
+                .gap(space::SM)
+                .when(!card.slim, |frame| frame.px(space::XS))
+                .children(under_the_words)
+                .child(div().flex_1().min_w_0().child(embedded().flows()));
+            (None, Some(frame.into_any_element()))
+        }
+    };
+    let named_by_what_it_says = drawn.is_some();
     let arriving = card.arriving && !card.unfolded;
     let words = match arriving {
         true => row_words(unfold::words_in_turn(0, title)).child(unfold::words_in_turn(1, under)),
         false => row_words(title).child(under),
     };
+    let words = words.children(drawn.map(|drawn| div().pt(space::XS).child(drawn)));
     let raised = theme.surface_raised;
     let opens = div()
         .id(format!("{id}-open"))
@@ -4031,7 +4077,7 @@ pub fn link_card(
         .child(words);
     let opens = pressed(opens, ladder)
         .role(Role::Link)
-        .aria_label(name)
+        .when(!named_by_what_it_says, |opens| opens.aria_label(name))
         .resource(card.link.to_owned())
         .focusable()
         .on_click(open);
@@ -4045,40 +4091,28 @@ pub fn link_card(
         .map(|head| wraps(head, ladder))
         .children(washed);
     let head = match card.slim {
-        false => head.px(space::XS).child(unfold).child(opens),
+        false => {
+            let edge = match nothing_to_unfold {
+                true => space::MD,
+                false => space::XS,
+            };
+            head.px(edge).children(unfold).child(opens)
+        }
         true => {
-            let unfold = unfold.justify_end().text_color(theme.muted);
-            let over_the_words = div().absolute().top_0().right_0().child(unfold);
-            let chevron = (div().relative().flex_none())
-                .w(ladder.icon)
-                .h(ladder.hit)
-                .child(over_the_words);
-            head.px(space::LG).child(opens).child(chevron)
+            let chevron = unfold.map(|unfold| {
+                let unfold = unfold.justify_end().text_color(theme.muted);
+                let over_the_words = div().absolute().top_0().right_0().child(unfold);
+                (div().relative().flex_none())
+                    .w(ladder.icon)
+                    .h(ladder.hit)
+                    .child(over_the_words)
+            });
+            head.px(space::LG)
+                .when(named_by_what_it_says, |head| head.pb(space::LG))
+                .child(opens)
+                .children(chevron)
         }
     };
-    let given = crate::Given {
-        inline: true,
-        titled: stands_whole,
-        ..crate::Given::default()
-    };
-    let frame = card.unfolded.then(|| {
-        let frame = crate::embed(id.to_owned(), card.link.to_owned())
-            .given(given.to_bytes())
-            .w_full();
-        if !stands_whole {
-            let tallest = card.frame_h;
-            return fitted(frame, move |size, style| style.max_h(tallest(size))).into_any_element();
-        }
-        let is_set_in = !card.slim && !ladder.touch;
-        let under_the_words = is_set_in.then(|| div().w(ladder.hit).flex_none());
-        div()
-            .flex()
-            .gap(space::SM)
-            .when(!card.slim, |frame| frame.px(space::XS))
-            .children(under_the_words)
-            .child(div().flex_1().min_w_0().child(frame.flows()))
-            .into_any_element()
-    });
     let frame = frame.map(|frame| match card.slim {
         false => frame,
         true => {

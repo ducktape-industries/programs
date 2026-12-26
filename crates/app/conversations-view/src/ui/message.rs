@@ -62,6 +62,7 @@ pub(crate) struct Seen {
     focused: bool,
     quotes: Vec<Option<conversations_contract::MsgRow>>,
     links: Vec<Option<u64>>,
+    web_pages: Vec<Option<conversations_contract::WebPage>>,
     embeds: bool,
     labels: Vec<Option<String>>,
     cards: Vec<Option<crate::cards::MessageCard>>,
@@ -176,6 +177,10 @@ impl Seen {
                 .bare_links(&message.blocks)
                 .into_iter()
                 .map(|link| chat.link_seen(link))
+                .collect(),
+            web_pages: conversations_contract::web_links(&message.blocks)
+                .into_iter()
+                .map(|link| chat.web_page(message.seq, link).cloned())
                 .collect(),
             embeds: chat.host_draws_embeds,
             labels: chat
@@ -837,7 +842,7 @@ fn said(
         });
     let debug = crate::post_debug::draw(chat, message, theme, ladder);
     let proposal = proposal_controls(chat, message, pane, cells, cx, theme, ladder);
-    let link_cards = crate::ui::link_card::cards(chat, message, theme, ladder);
+    let link_cards = crate::ui::link_card::cards(chat, message, cx, theme, ladder);
     let linking = crate::ui::embedded::linking(chat, message, pane, cx, theme, ladder);
     let fold = fold_control(chat, message, pane, cells, cx, theme, ladder);
     let look = (theme, ladder);

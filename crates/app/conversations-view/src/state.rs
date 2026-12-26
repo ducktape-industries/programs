@@ -91,6 +91,8 @@ pub struct Conversation {
     pub(crate) due: Option<u64>,
     #[serde(skip)]
     pub(crate) by_id: BTreeMap<String, view::Standing>,
+    #[serde(skip)]
+    pub(crate) web_pages: crate::web_pages::WebPages,
     /// the banner over the room: the last refusal, until the reader moves on
     pub(crate) notice: String,
     pub(crate) layout: Layout,
@@ -191,6 +193,8 @@ pub struct Conversation {
     pub(crate) host_copies_pictures: bool,
     #[serde(skip)]
     pub(crate) host_reads_links: bool,
+    #[serde(skip)]
+    pub(crate) host_reads_pages: bool,
     #[serde(skip)]
     pub(crate) host_draws_embeds: bool,
     #[serde(skip)]

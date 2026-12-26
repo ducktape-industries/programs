@@ -71,6 +71,7 @@ mod typing;
 mod unfolds;
 mod unspoken;
 mod voices;
+mod web_pages;
 mod working;
 mod writing;
 
@@ -138,6 +139,7 @@ struct Talk {
     asked_linking: Rc<RefCell<Vec<Vec<conversations::Between>>>>,
     attached: Rc<RefCell<Vec<conversations::AttachedIn>>>,
     voices: Rc<RefCell<Vec<conversations::Voice>>>,
+    web_pages: Rc<RefCell<Vec<conversations::LinkedPage>>>,
 }
 
 fn whole_rows(answered: &conversations::Reply) -> Vec<u64> {
@@ -173,6 +175,7 @@ impl Talk {
             asked_linking: Rc::default(),
             attached: Rc::default(),
             voices: Rc::default(),
+            web_pages: Rc::default(),
         }
     }
 
@@ -433,6 +436,11 @@ impl Talk {
                 let voices = self.voices.borrow();
                 let of = voices.iter().filter(|voice| seqs.contains(&voice.seq));
                 Reply::Voices(of.map(Open::of).collect())
+            }
+            Query::WebPages { seqs, .. } => {
+                let pages = self.web_pages.borrow();
+                let asked = pages.iter().filter(|page| seqs.contains(&page.seq));
+                Reply::WebPages(asked.map(Open::of).collect())
             }
             Query::Attached { .. } => Reply::Attached(None),
             Query::AttachedIn { page, .. } => {

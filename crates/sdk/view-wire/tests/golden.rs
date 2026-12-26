@@ -1107,6 +1107,27 @@ fn every_method() -> Vec<Sampled> {
             },
             "http://127.0.0.1:1457/callback?code=c1&state=s1".into(),
         ),
+        exchange::<LinkPage>(
+            "https://example.com/post".into(),
+            Some(LinkedPage {
+                title: "How the post came about".into(),
+                description: Some("What the post is about.".into()),
+                picture: Some(PagePicture {
+                    jpeg: vec![255, 216, 255, 217],
+                    width: 720,
+                    height: 378,
+                }),
+            }),
+        ),
+        exchange::<LinkPage>(
+            "https://example.com/plain".into(),
+            Some(LinkedPage {
+                title: "Plain".into(),
+                description: None,
+                picture: None,
+            }),
+        ),
+        exchange::<LinkPage>("https://example.com/silent".into(), None),
         exchange::<OpFarewell>(
             Some(Call {
                 target: "chat".into(),

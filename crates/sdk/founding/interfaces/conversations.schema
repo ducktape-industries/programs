@@ -1672,6 +1672,29 @@
       }
     ],
     [
+      "LinkedPage",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "seq",
+                "u64"
+              ],
+              [
+                "address",
+                "String"
+              ],
+              [
+                "page",
+                "WebPage"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Linking",
       {
         "struct": {
@@ -3251,6 +3274,11 @@
               73,
               "DropWatches",
               "Op__DropWatches"
+            ],
+            [
+              74,
+              "ShowWebPage",
+              "Op__ShowWebPage"
             ]
           ]
         }
@@ -4464,6 +4492,33 @@
       }
     ],
     [
+      "Op__ShowWebPage",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "resource",
+                "Resource"
+              ],
+              [
+                "seq",
+                "u64"
+              ],
+              [
+                "address",
+                "String"
+              ],
+              [
+                "page",
+                "Option<Open<WebPage>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__Sweep",
       {
         "struct": {
@@ -4657,6 +4712,19 @@
       }
     ],
     [
+      "Open<LinkedPage>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Open<Linking>",
       {
         "sequence": {
@@ -4762,6 +4830,19 @@
     ],
     [
       "Open<WaitEnd>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<WebPage>",
       {
         "sequence": {
           "elements": "u8",
@@ -5374,6 +5455,46 @@
       }
     ],
     [
+      "Option<Open<WebPage>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Open<WebPage>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<PagePicture>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "PagePicture"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<Preview>",
       {
         "enum": {
@@ -5673,6 +5794,29 @@
               [
                 "each",
                 "[(); 0]"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PagePicture",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "blob",
+                "BlobId"
+              ],
+              [
+                "width",
+                "u32"
+              ],
+              [
+                "height",
+                "u32"
               ]
             ]
           }
@@ -6981,6 +7125,11 @@
               113,
               "LastResort",
               "Query__LastResort"
+            ],
+            [
+              114,
+              "WebPages",
+              "Query__WebPages"
             ]
           ]
         }
@@ -8961,6 +9110,25 @@
       }
     ],
     [
+      "Query__WebPages",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "resource",
+                "Resource"
+              ],
+              [
+                "seqs",
+                "Vec<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__Welcome",
       {
         "struct": {
@@ -9699,6 +9867,11 @@
               94,
               "LastResort",
               "Reply__LastResort"
+            ],
+            [
+              95,
+              "WebPages",
+              "Reply__WebPages"
             ]
           ]
         }
@@ -10706,6 +10879,18 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<Resource>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__WebPages",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<Open<LinkedPage>>"
             ]
           }
         }
@@ -11951,6 +12136,10 @@
                 "Vec<BlobId>"
               ],
               [
+                "web-page/",
+                "WebPage"
+              ],
+              [
                 "saved-at/",
                 "u64"
               ],
@@ -12632,6 +12821,19 @@
       }
     ],
     [
+      "Vec<Open<LinkedPage>>",
+      {
+        "sequence": {
+          "elements": "Open<LinkedPage>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<Open<Linking>>",
       {
         "sequence": {
@@ -13182,6 +13384,29 @@
               [
                 "words of a room in packs",
                 "()"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "WebPage",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "title",
+                "String"
+              ],
+              [
+                "description",
+                "Option<String>"
+              ],
+              [
+                "picture",
+                "Option<PagePicture>"
               ]
             ]
           }

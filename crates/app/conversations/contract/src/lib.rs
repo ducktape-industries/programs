@@ -37,6 +37,7 @@ mod state;
 pub mod text;
 pub mod view;
 mod voices;
+mod web_pages;
 
 pub use ::program::view_sign::VIEW_SIGN;
 pub use ::program::{AccountNumber, BlobId, NetworkId, Principal};
@@ -61,7 +62,7 @@ pub use linking::{Between, Linking};
 pub use live::{typing_part, typing_room};
 pub use message::{
     Block, Citation, CitationSource, EveryBlock, ListMarker, Mark, Notice, RoomMention, Span,
-    duck_links, every_block, list_depths, list_item, parse_message, typed_text,
+    bare_links, duck_links, every_block, list_depths, list_item, parse_message, typed_text,
 };
 pub use mls_groups::{
     AccountPool, Group, Leaf, PoolUpload, account_device, credential, generation_of, place_at,
@@ -90,6 +91,7 @@ pub use text::{
     around_matches, notice_text, plain_text, search_terms, sentences_holding, tag_ranges,
 };
 pub use voices::{SOUND_LEVELS, SOUND_MS, Said, Voice, in_words};
+pub use web_pages::{LinkedPage, PagePicture, WEB_PICTURE, WebPage, web_links};
 
 pub const PROGRAM: &str = "ducktape-industries/conversations";
 
@@ -406,6 +408,13 @@ pub enum Op {
         description = "From a program: drop the place watch and the post watch it kept from before, each told until then. Send it once you are subscribed at the subscriptions role, where this conversations announces each post (posted) and each place left clear (cleared). One that still tells watches alone has no such op, so a program that sends it is updated after conversations."
     )]
     DropWatches = 73,
+    #[tool_op(ends = at_once, description = "Show, under a message you wrote, what a web page it links says of itself: its title, and where it says them what it is about and its picture, a JPEG blob you put first. The address is one the message writes as a link that reads as itself, https:// alone. A page shown before is replaced, and null takes it off. An edit that takes the link out takes the page off too. The app of whoever posts a link reads the page and sends this as them, so an agent's links show none unless it does. Refused in a sealed conversation. From the message's author, or an account its author lets edit it.", example = examples::show_web_page)]
+    ShowWebPage {
+        resource: Resource,
+        seq: u64,
+        address: String,
+        page: Option<Open<WebPage>>,
+    } = 74,
 }
 
 #[derive(
@@ -986,6 +995,9 @@ pub enum Query {
         program: String,
         account: AccountNumber,
     } = 113,
+    #[ask(Reply::WebPages(Vec<Open<LinkedPage>>))]
+    #[tool_query(description = "The web pages these messages of a resource link that say something of themselves: for each the seq of its message, the address as the message writes it, and the page's title, with what it is about and its picture where it has them. What a page says is what the app of whoever wrote the message read there (ShowWebPage), and nobody checked it.", example = examples::web_pages)]
+    WebPages { resource: Resource, seqs: Vec<u64> } = 114,
 }
 
 #[derive(BorshSerialize, BorshDeserialize, BorshSchema, Debug, Clone, PartialEq, Eq)]
@@ -1092,6 +1104,7 @@ pub enum Reply {
     LinkEnds(::store::ends::Endings) = 92,
     Across(Option<Open<Across>>) = 93,
     LastResort(Option<Vec<u8>>) = 94,
+    WebPages(Vec<Open<LinkedPage>>) = 95,
 }
 
 #[derive(
@@ -1556,6 +1569,7 @@ fn op_variants_only_append() {
             "ArchiveThere",
             "AnswerAsks",
             "DropWatches",
+            "ShowWebPage",
         ]
     );
 }

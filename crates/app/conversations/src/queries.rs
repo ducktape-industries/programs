@@ -396,6 +396,7 @@ fn rows_in(reply: &mut Reply) -> Vec<&mut MsgRow> {
         | Reply::Attached(_)
         | Reply::AttachedIn(_)
         | Reply::Voices(_)
+        | Reply::WebPages(_)
         | Reply::SavedIn(_)
         | Reply::Switches(_)
         | Reply::Linked(_)

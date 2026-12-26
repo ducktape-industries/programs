@@ -321,6 +321,25 @@ read along (`full::COLUMN`), wider than a page's own column. It begins at the wo
 ways, or, among the reader's own words where those stand at the right, ends at their right edge. A pane
 narrower than that, a phone's too, gives it all of its width.
 
+## Web links
+
+An `https://` link that reads as its own address shows, under its message, what the page says of
+itself: its title over the site it is on, then its description and picture (`src/web_pages.rs`,
+drawn by `design::link_card` with `LinkShows::Drawn`). It is as wide as another link's folded card,
+stands unfolded until its chevron folds it, and opens the link wherever it is pressed.
+
+- The device of whoever writes the message reads the page. As the message is sent, or an edit that
+  adds a link, the host is asked for each page (`link.page`), which it reads only where the person
+  typed or pasted the address. The message waits for none of it.
+- Once the network holds the message, each page read goes under it by conversations' `ShowWebPage`,
+  its picture put up first; where the picture does not go up, the words go alone. A page the host
+  reads nothing of, or an op refused, leaves the link as it is, and only the log says so. A post
+  discarded, or a view that closes before its message is held, shows no page.
+- Every reader draws what the network keeps (`WebPages`, stood for the messages on screen), so no
+  reader's device visits the page.
+- In a sealed room no page is read and none is asked for. A host that does not list `link.page` (the
+  web, an app older than it) reads none, and still draws what others' devices read.
+
 ## Links to messages
 
 A bare link to a message on this network is drawn as the view SDK's link card, as any bare link

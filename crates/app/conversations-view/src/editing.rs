@@ -85,6 +85,15 @@ impl Conversation {
         if let Ok(op) = &op {
             draft.sent_call(crate::compose::handed(op), &send);
         }
+        drop(draft);
+        let at = match &target {
+            Target::Edit { channel, seq } => Some((crate::place::resource(channel), *seq)),
+            Target::Post { .. } => None,
+        };
+        let pages = match op.is_ok() {
+            true => self.pages_added(&target, &send, cx),
+            false => Vec::new(),
+        };
         let edit = Edit {
             target,
             send,
@@ -102,7 +111,11 @@ impl Conversation {
                     did_not_go: true,
                 },
             };
+            let has_landed = matches!(edited, Edited::Landed);
             let _ = this.update(cx, |chat, cx| chat.edited(edit, edited, cx));
+            if let Some((resource, seq)) = at.filter(|_| has_landed) {
+                crate::web_pages::show(host, resource, seq, pages).await;
+            }
         })
         .detach();
     }

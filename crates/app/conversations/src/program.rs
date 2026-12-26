@@ -408,6 +408,12 @@ impl Program for Conversations {
                 let place = crate::state::place_of(ctx, &key(&resource)?, seq)?;
                 crate::voices::write_down(ctx, &place, seq)
             }
+            Op::ShowWebPage {
+                resource,
+                seq,
+                address,
+                page,
+            } => crate::web_pages::show(ctx, &sender, &key(&resource)?, seq, address, page),
         }
     }
 
@@ -768,6 +774,12 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
             reader.room(ctx, &root_key)?;
             let voices = crate::voices::of(ctx, reader, &root_key, &seqs)?;
             (Reply::Voices(voices), vec![])
+        }
+        Query::WebPages { resource, seqs } => {
+            let root_key = key(&resource)?;
+            reader.room(ctx, &root_key)?;
+            let pages = crate::web_pages::of(ctx, reader, &root_key, &seqs)?;
+            (Reply::WebPages(pages), vec![])
         }
         Query::Emojis { page } => (
             Reply::Emojis(crate::custom_emoji::page(ctx, &page)?),

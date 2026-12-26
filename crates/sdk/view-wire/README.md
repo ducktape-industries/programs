@@ -147,6 +147,19 @@ Only the app can open a window, a pane or the browser, and it does so for a pers
 | `link.press` | Tells what a press on a link in a text means: opened beside with ⌘ held, else a preview. |
 | `link.read` | The bytes a `duck://` link names, from the node that serves them. |
 | `link.catch` | Opens a page in the browser and answers the address on this computer it came back to. |
+| `link.page` | What a web page the person linked says of itself: its title, what it is about, its picture. |
+
+At wire level 107 a view can ask what a web page says of itself: `link.page` (its `https://` address)
+answers the title, description and picture its Open Graph tags name, or `None` where it says nothing
+or cannot be read. The host reads the page and its picture from the person's own device, so nothing
+between them and the site learns more than their opening it would tell, and it sends no cookie and no
+word of who asks. A view that could have any address read could send what it reads on the network out in
+one, so the host reads only an address the person's own hand gave that view: typed or pasted into one of
+its fields, as the field stands at a click or Enter, or on the clipboard as the view reads it at the
+paste key; and each one once, until the person puts it there again. It is asked for whole, cut as
+`ducklink::bare_end` cuts a link in prose: from `https://` to the whitespace after it, less the
+sentence's punctuation. The host lists the method in `host.methods` where it reads pages (not on the
+web, where a page may read no other site's).
 
 At wire level 91 a view can open a page whose answer comes back to this computer: `link.catch`
 (`CatchAsk { url, back }`) hands `url` to the system browser as `link.visit` does, listens for the

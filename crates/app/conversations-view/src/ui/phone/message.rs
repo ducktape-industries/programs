@@ -377,7 +377,7 @@ pub(super) fn said(
     let story = crate::ui::story::over_the_words(chat, message, press, cx, (theme, ladder));
     let body = body(chat, message, pane, cx, theme, ladder);
     let controls = proposal_controls(chat, message, pane, cx, theme, ladder);
-    let cards = crate::ui::link_card::cards(chat, message, theme, ladder);
+    let cards = crate::ui::link_card::cards(chat, message, cx, theme, ladder);
     let linking = crate::ui::embedded::linking(chat, message, pane, cx, theme, ladder);
     let things =
         (controls.into_iter().chain(cards).chain(linking)).map(|thing| (Part::Thing, thing));

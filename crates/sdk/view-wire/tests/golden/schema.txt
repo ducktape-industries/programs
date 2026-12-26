@@ -87,6 +87,7 @@ lane.call None LaneCall -> Vec<u8>
 link.catch None CatchAsk -> String
 link.open None String -> ()
 link.open_from None LinkFrom -> ()
+link.page None String -> Option<LinkedPage>
 link.pane None String -> ()
 link.press None String -> Pressed
 link.read None LinkAsk -> LinkContent
@@ -361,6 +362,7 @@ LinkPlace = Enum { tag_width: 1, variants: [(0, "Here", "LinkPlace__Here"), (1, 
 LinkPlace__Beside = Struct { fields: Empty }
 LinkPlace__Here = Struct { fields: Empty }
 LinkPlace__Window = Struct { fields: Empty }
+LinkedPage = Struct { fields: NamedFields([("title", "String"), ("description", "Option<String>"), ("picture", "Option<PagePicture>")]) }
 ListAnswer = Struct { fields: NamedFields([("ask", "u64"), ("listing", "Listing")]) }
 ListAsk = Struct { fields: NamedFields([("program", "String"), ("limit", "u32")]) }
 ListAsked = Enum { tag_width: 1, variants: [(0, "Open", "ListAsked__Open"), (1, "Closed", "ListAsked__Closed")] }
@@ -424,9 +426,11 @@ Option<Description> = Enum { tag_width: 1, variants: [(0, "None", "()"), (1, "So
 Option<Disk> = Enum { tag_width: 1, variants: [(0, "None", "()"), (1, "Some", "Disk")] }
 Option<HaloDoor> = Enum { tag_width: 1, variants: [(0, "None", "()"), (1, "Some", "HaloDoor")] }
 Option<HaloKey> = Enum { tag_width: 1, variants: [(0, "None", "()"), (1, "Some", "HaloKey")] }
+Option<LinkedPage> = Enum { tag_width: 1, variants: [(0, "None", "()"), (1, "Some", "LinkedPage")] }
 Option<Located> = Enum { tag_width: 1, variants: [(0, "None", "()"), (1, "Some", "Located")] }
 Option<Manifest> = Enum { tag_width: 1, variants: [(0, "None", "()"), (1, "Some", "Manifest")] }
 Option<Manifested> = Enum { tag_width: 1, variants: [(0, "None", "()"), (1, "Some", "Manifested")] }
+Option<PagePicture> = Enum { tag_width: 1, variants: [(0, "None", "()"), (1, "Some", "PagePicture")] }
 Option<ProgramReply> = Enum { tag_width: 1, variants: [(0, "None", "()"), (1, "Some", "ProgramReply")] }
 Option<Receipt> = Enum { tag_width: 1, variants: [(0, "None", "()"), (1, "Some", "Receipt")] }
 Option<Seat> = Enum { tag_width: 1, variants: [(0, "None", "()"), (1, "Some", "Seat")] }
@@ -447,6 +451,7 @@ Outcome__Rejected = Struct { fields: UnnamedFields(["Error"]) }
 PackPage = Struct { fields: NamedFields([("packed", "Vec<Packed>"), ("next", "Option<String>")]) }
 Packed = Struct { fields: NamedFields([("name", "String"), ("kind", "String"), ("blob", "String"), ("len", "u64")]) }
 Page = Struct { fields: NamedFields([("node_key", "Vec<u8>"), ("observed_at_ms", "u64"), ("node_started_at_ms", "u64"), ("node_started_at_height", "u64"), ("tip_height", "u64"), ("halo", "HaloPage"), ("peers", "PeerPage"), ("blobs", "BlobTransfers"), ("http", "HttpCounts"), ("egress", "EgressPage")]) }
+PagePicture = Struct { fields: NamedFields([("jpeg", "Vec<u8>"), ("width", "u32"), ("height", "u32")]) }
 PartRead = Struct { fields: NamedFields([("read_to", "Option<u64>"), ("display_after", "Option<u64>"), ("unread_notices", "u32")]) }
 Pasted = Struct { fields: NamedFields([("files", "Vec<Picked>"), ("text", "String")]) }
 Peer = Struct { fields: NamedFields([("key", "Vec<u8>"), ("signed", "Option<u64>")]) }

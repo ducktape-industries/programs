@@ -1,5 +1,5 @@
 //! What came of the work: a card a thing its agents made, which unfolds the thing in its place.
-use view::design::{LinkCard, LinkStanding, space};
+use view::design::{LinkCard, LinkShows, LinkStanding, space};
 use view::prelude::*;
 use view::{Div, Memo, Stateful, Window};
 use working_view::Line;
@@ -85,10 +85,9 @@ impl Made {
                 caption: &thing.program,
                 standing,
                 unfolded: thing.is_unfolded,
-                whole: false,
+                shows: LinkShows::Framed(|size| size.height / 3.),
                 arriving: false,
                 slim: false,
-                frame_h: |size| size.height / 3.,
             };
             design::link_card(&id, card, ladder, theme, toggle, open)
         });

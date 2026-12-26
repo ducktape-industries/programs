@@ -71,7 +71,9 @@ fn in_conversation(op: &Op) -> Option<(&Resource, Takes<'_>)> {
         Op::Relay {
             resource, write, ..
         } => (resource, carried(write)),
-        Op::Edit { resource, .. } | Op::EditOver { resource, .. } => (resource, Takes::Never),
+        Op::Edit { resource, .. }
+        | Op::EditOver { resource, .. }
+        | Op::ShowWebPage { resource, .. } => (resource, Takes::Never),
         Op::WatchPlaces { .. }
         | Op::WatchPosts { .. }
         | Op::DropWatches

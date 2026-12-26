@@ -448,6 +448,23 @@ posted before the network had a transcripts program, or one whose words could no
 network with no program at the role writes nothing down, and its voices read as their files' names. A
 sealed place's voices are never asked for, since no node could hear them.
 
+## What a linked web page says
+
+A message that writes an `https://` link reading as its own address can show what that page says of
+itself: its title, and where it says them what it is about and its picture. No node reads pages. The app
+of whoever wrote the message does (view-wire's `link.page`), once the message stands, and sends
+`ShowWebPage { resource, seq, address, page }` as them, so a message waits on no site, the site hears
+only from the person who linked it, and a link posted by an agent, or from an app that reads no pages,
+shows none unless its author sends the op. Nobody checks what a page is said to say: it is its author's
+word, as the message is, and only the author, or an account the author lets edit the message, shows a
+page, replaces it or takes it off (`page: null`).
+
+`web_pages.rs` keeps each under `web-page/` beside its message, with the picture, a JPEG blob of kind
+`WEB_PICTURE`, held on a line of it. An edit that no longer writes the link and a delete drop the page
+and let the picture go. `Query::WebPages { resource, seqs }` answers those of the messages asked for. A
+message's blocks and `text` never change for a page, so search, quotes, notices and previews read the
+link alone, and a linked network, which is carried the message and not its pages, shows the link.
+
 ## What another program refused
 
 A message stands though a program it asked something of refuses: the notifications program its
@@ -844,7 +861,7 @@ A direct room between two people, or a members-only room of people, can be seale
 
 **A person of another network.** A direct conversation with one has two groups (`src/across.rs`): the one its posts here go to, ordered here, and the copy of theirs, which follows that network's commits in their order and is answered by `GroupThere`, `CommitsThere`, `WelcomeThere` and `ArchivedThere` (`ArchiveThere` keeps its epochs). `Across { resource }` answers the two people, the link, the id the next group takes, how the ask for the other's KeyPackage stands and whether the other network refused this group; `AskKeys { resource }` asks for that KeyPackage and lends this person's, and one asked for before it exists is lent as a device publishes it (`AnswerAsks`). What has to reach the other network goes to the resource's program as `NewsTold`; what arrives comes from it alone, as `TakeNews`, and what the other network refused as `NewsRefused`. A group whose news was refused takes no post or commit until `RestartGroup`. The whole of it: [docs/sealed-rooms.md](../../../docs/sealed-rooms.md), "A person of another network".
 
-**What a sealed room takes.** Its own posts (`PostMls`), `SealGroup`, `Commit` and `Rejoin`, and the ops that carry no text: reactions, `Delete`, `Take`/`Release`/`Break`, `Listen`, `SetNotices`, `Watch` and `ChooseForMany`. `React` there takes only a fully-qualified emoji from Unicode's `emoji-test.txt` (`src/emoji.rs`). Every op of conversations that carries text (`Post`, `PostText`, `Edit`, `EditOver`, `Notify`) is refused `wrong_state`. A `Relay`, by which chat lands a linked network's write, is taken by what it carries: a sealed post, a delete or a reaction is, a post, a notice or an edit is refused the same way. A direct conversation its program keeps to sealed posts (`RegisterSealing`) holds to all of this before its first group. Only the messages are sealed: a room's seats, name, description, rules, post policy and link are chat's and public, and chat changes any of them there, save that the room stays members-only. `sealed::in_conversation` classes every op in one exhaustive match, so an op added later has to be classed on purpose.
+**What a sealed room takes.** Its own posts (`PostMls`), `SealGroup`, `Commit` and `Rejoin`, and the ops that carry no text: reactions, `Delete`, `Take`/`Release`/`Break`, `Listen`, `SetNotices`, `Watch` and `ChooseForMany`. `React` there takes only a fully-qualified emoji from Unicode's `emoji-test.txt` (`src/emoji.rs`). Every op of conversations that carries text (`Post`, `PostText`, `Edit`, `EditOver`, `Notify`) is refused `wrong_state`, and so is `ShowWebPage`, since a page named in the clear would say what a sealed message links. A `Relay`, by which chat lands a linked network's write, is taken by what it carries: a sealed post, a delete or a reaction is, a post, a notice or an edit is refused the same way. A direct conversation its program keeps to sealed posts (`RegisterSealing`) holds to all of this before its first group. Only the messages are sealed: a room's seats, name, description, rules, post policy and link are chat's and public, and chat changes any of them there, save that the room stays members-only. `sealed::in_conversation` classes every op in one exhaustive match, so an op added later has to be classed on purpose.
 
 **Posting.** `PostMls { at, message_id, message, in_timeline }` posts a PrivateMessage at the group's current epoch, from a device holding a leaf of the group. It's refused "commit first" while the room is Behind, so nothing is sealed to a group that still holds a gone device. In a direct conversation it is refused until both hold a leaf, since a person without one would never open it: "commit first" while they offer a KeyPackage to add, else naming that they offer none, which no commit mends.
 

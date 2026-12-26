@@ -1,7 +1,7 @@
 //! A thing a link names, as the SDK's link card: under the block that writes the link, or under the message the
 //! thing itself links (`linking`), as wide as a link's preview (`peek`), wider and at most a third of the pane tall
 //! once open, or whole where its reader answers (`offers`). It says how its thing stands (`linked`, `cards`).
-use view::design::{Face, Ladder, LinkCard, LinkMoved, LinkStanding};
+use view::design::{Face, Ladder, LinkCard, LinkMoved, LinkShows, LinkStanding};
 use view::prelude::*;
 
 use crate::message::ChatMessage;
@@ -97,10 +97,12 @@ pub(crate) fn view(
         caption: &caption,
         standing,
         unfolded,
-        whole: chat.offer_stands(&link).whole,
+        shows: match chat.offer_stands(&link).whole {
+            true => LinkShows::Whole,
+            false => LinkShows::Framed(crate::peek::embed_cap),
+        },
         arriving: under.arrives,
         slim: chat.full_width,
-        frame_h: crate::peek::embed_cap,
     };
     let widest = match unfolded {
         true => super::full::COLUMN,

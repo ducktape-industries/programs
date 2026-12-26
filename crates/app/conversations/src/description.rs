@@ -308,6 +308,25 @@ pub fn describe(op: &Op) -> Description {
                 field("seq", Value::text(seq.to_string())),
             ],
         ),
+        Op::ShowWebPage {
+            resource,
+            seq,
+            address,
+            page,
+        } => {
+            let shown = page.as_ref().and_then(|page| page.read());
+            let shown = shown.map(|page| field("title", Value::text(page.title)));
+            let message = vec![
+                resource_field(resource),
+                field("seq", Value::text(seq.to_string())),
+                field("address", Value::text(address)),
+            ];
+            let does = match page {
+                Some(_) => "Show what a web page a message links says of itself",
+                None => "Take a web page off a message",
+            };
+            (does, message.into_iter().chain(shown).collect())
+        }
         Op::RegisterSealing { .. } => ("Say which resources take sealed posts alone", vec![]),
         Op::AskKeys { resource } => (
             "Ask another network for a person's invite key",

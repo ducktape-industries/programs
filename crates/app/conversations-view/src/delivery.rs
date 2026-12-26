@@ -422,8 +422,14 @@ impl Conversation {
         };
         draft.to_channel = false;
         let row = delivery.projection();
-        draft.waiting.push(delivery);
         drop(draft);
+        self.read_pages_of(&delivery, cx);
+        if let Some(message_id) = delivery.message_id.clone() {
+            self.follow_pages_of(&delivery.row, message_id, cx);
+        }
+        if let Some(mut draft) = self.drafts.get_mut(&key) {
+            draft.waiting.push(delivery);
+        }
         if let Some(row) = row {
             self.hold(&target, row, cx);
         }
@@ -484,7 +490,11 @@ impl Conversation {
         }
         let target = post.target.clone();
         let row = is_first_drawn.then(|| post.projection()).flatten();
+        let named = post.message_id.clone().filter(|_| post.here);
         drop(draft);
+        if let Some(message_id) = named {
+            self.follow_pages_of(&attempt.row, message_id, cx);
+        }
         if let Some(row) = row {
             self.hold(&target, row, cx);
         }
@@ -781,6 +791,7 @@ impl Conversation {
             }
             Control::Discard => {
                 drop(draft);
+                self.web_pages.is_discarded(&attempt.row);
                 self.drop_post(attempt, cx);
             }
             Control::Replace(id) => {

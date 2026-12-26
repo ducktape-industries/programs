@@ -2,7 +2,7 @@
 //! (`view::labels`), and what a bare link holds is read once (`link.read`) while it is shown.
 use crate::Conversation;
 use crate::linking::Drawing;
-use conversations_contract::{Block, Mark};
+use conversations_contract::{Block, Mark, bare_links};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use view::Task;
@@ -68,6 +68,7 @@ impl Conversation {
         let mut labelled = Vec::new();
         let mut shown_links = BTreeSet::new();
         let mut embedded = BTreeSet::new();
+        let mut linking_pages = BTreeSet::new();
         let mut drawing = Drawing::default();
         let unsealed = self.room_unsealed();
         let shown = self.on_screen();
@@ -76,6 +77,9 @@ impl Conversation {
             drawing.of(row, embeds.iter().map(|link| self.as_named_now(link)));
             if !unsealed {
                 continue;
+            }
+            if crate::web_pages::links_a_page(row) {
+                linking_pages.insert(row.seq);
             }
             let carded = !crate::markup::embeds_links(Some(&row.author), self.host_draws_embeds);
             for block in &row.blocks {
@@ -142,6 +146,7 @@ impl Conversation {
             |chat: &mut Conversation| &mut chat.previews.labels,
         );
         self.settle_link_reads(shown_links, cx);
+        self.settle_web_pages(linking_pages, cx);
         self.settle_linked(embedded, cx);
         self.settle_rooms();
     }
@@ -218,32 +223,6 @@ impl Conversation {
             },
         )
     }
-}
-
-pub(crate) fn bare_links<'a>(
-    blocks: &'a [Block],
-    says_only_its_link: &dyn Fn(&str, &str) -> bool,
-) -> Vec<&'a str> {
-    let mut links: Vec<&str> = Vec::new();
-    for block in blocks {
-        let Block::Paragraph(spans) = block else {
-            continue;
-        };
-        for span in spans
-            .iter()
-            .filter(|span| !span.marks.contains(&Mark::Code))
-        {
-            for mark in &span.marks {
-                let Mark::Link(url) = mark else { continue };
-                let bare = says_only_its_link(&span.text, url);
-                let first = !links.contains(&url.as_str());
-                if bare && first {
-                    links.push(url);
-                }
-            }
-        }
-    }
-    links
 }
 
 impl Previews {

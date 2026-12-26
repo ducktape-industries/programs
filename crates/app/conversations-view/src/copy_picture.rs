@@ -26,6 +26,7 @@ impl Conversation {
                     .offered(has(<view::methods::WatchReadParts as Method>::KIND));
                 chat.host_copies_pictures = has(<ClipboardImage as Method>::KIND);
                 chat.host_reads_links = has(<view::methods::LinkRead as Method>::KIND);
+                chat.host_reads_pages = has(<view::methods::LinkPage as Method>::KIND);
                 let draws = |node| hosted.as_ref().is_some_and(|hosted| hosted.draws(node));
                 chat.host_draws_embeds = draws(NodeKind::Embed);
                 chat.host_plays_voices = draws(NodeKind::Sound);

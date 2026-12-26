@@ -171,13 +171,18 @@ fn card_cap(size: Size<Pixels>) -> Pixels {
     }
 }
 
-fn web_host(link: &str) -> &str {
+pub(crate) fn web_host(link: &str) -> &str {
     let address = link
         .strip_prefix("https://")
         .or_else(|| link.strip_prefix("http://"));
-    address
-        .and_then(|rest| rest.split('/').next())
-        .unwrap_or(link)
+    let Some(address) = address else {
+        return link;
+    };
+    let mut parts = address
+        .trim_start_matches(['/', '\\'])
+        .split(['/', '\\', '?', '#']);
+    let authority = parts.next().unwrap_or_default();
+    authority.rsplit('@').next().unwrap_or_default()
 }
 
 async fn read_message(host: view::Host, source: (String, u64)) -> Option<Said> {

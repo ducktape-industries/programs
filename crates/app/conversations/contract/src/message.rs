@@ -233,6 +233,32 @@ impl<'a> Iterator for EveryBlock<'a> {
     }
 }
 
+pub fn bare_links<'a>(
+    blocks: &'a [Block],
+    says_only_its_link: &dyn Fn(&str, &str) -> bool,
+) -> Vec<&'a str> {
+    let mut links: Vec<&str> = Vec::new();
+    for block in blocks {
+        let Block::Paragraph(spans) = block else {
+            continue;
+        };
+        for span in spans
+            .iter()
+            .filter(|span| !span.marks.contains(&Mark::Code))
+        {
+            for mark in &span.marks {
+                let Mark::Link(url) = mark else { continue };
+                let bare = says_only_its_link(&span.text, url);
+                let first = !links.contains(&url.as_str());
+                if bare && first {
+                    links.push(url);
+                }
+            }
+        }
+    }
+    links
+}
+
 pub fn every_block(blocks: &[Block]) -> EveryBlock<'_> {
     EveryBlock {
         open: vec![blocks.iter()],

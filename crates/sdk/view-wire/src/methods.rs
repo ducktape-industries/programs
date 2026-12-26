@@ -2208,6 +2208,23 @@ pub struct LinkContent {
     pub body: Vec<u8>,
     pub next: Option<u64>,
 }
+/// What a web page says of itself, as `link.page` read it: its title, what it is about and its picture.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct LinkedPage {
+    pub title: String,
+    pub description: Option<String>,
+    pub picture: Option<PagePicture>,
+}
+/// The picture a web page shows itself with, which the host drew anew as a JPEG, and its size in pixels.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct PagePicture {
+    #[serde(with = "crate::codec::bin")]
+    pub jpeg: Vec<u8>,
+    pub width: u32,
+    pub height: u32,
+}
 /// What `link.catch` asks: the page to open, and the loopback address the browser comes back to.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
 #[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
@@ -2730,6 +2747,18 @@ methods! {
     TakeChoices, "slot.choices_taken", Choices, ();
     /// `host.before`: a subscription to whether the window holds a visit before the one this view stands in, in whichever view it was, an item at subscribe and one per change. True, `Back` returns there; false, there is nowhere to return to, and a page of the view is left for the page under it. `unknown_request` before.
     HostBefore, "host.before", (), bool;
+    /// `link.page`: what the web page at an `https://` address says of itself, in its Open Graph tags,
+    /// read from this device as opening it reads it, but with nothing of the person's: no cookie, no
+    /// account, no word of which network or view asks. Only an address the person's own hand gave this
+    /// view is read, since a view that names any address could send what it read out in it: one they
+    /// typed or pasted into a field of its, as the field stands at a click or Enter, or one on the
+    /// clipboard as the view reads it at the paste key. It is named whole, as `ducklink::bare_end` cuts
+    /// a link in prose, and is good for one read until they put it there again, else `needs_gesture`;
+    /// `malformed_request` for one that is not `https://`. `None` where the page cannot be read, says
+    /// no title, or is one only this device or its own network reaches. A device that reads no page
+    /// (the web) and a host older than this do not list it in `host.methods`, and answer
+    /// `unknown_request`.
+    LinkPage, "link.page", String, Option<LinkedPage>;
 }
 
 /// One thing of the asking view's program as `host.card` shows it: its link path, decoded, and how
@@ -3828,8 +3857,8 @@ impl Capability {
                 "노드의 키로 초대장을 만듭니다",
             ),
             Self::Link => (
-                "opens links in a view or the browser when you press, and hears where the browser came back; reads duck links as you",
-                "누르면 링크를 뷰나 브라우저로 열고, 브라우저가 돌아온 주소를 받습니다. duck 링크의 내용은 나로서 읽습니다",
+                "opens links in a view or the browser when you press, and hears where the browser came back; reads duck links as you, and what a web page whose address you type or paste says of itself",
+                "누르면 링크를 뷰나 브라우저로 열고, 브라우저가 돌아온 주소를 받습니다. duck 링크의 내용은 나로서 읽고, 내가 적거나 붙여 넣은 웹 주소의 페이지가 스스로를 소개하는 말을 읽습니다",
             ),
             Self::Blob => ("reads blobs the node holds", "노드가 가진 블롭을 읽습니다"),
             Self::Host => (

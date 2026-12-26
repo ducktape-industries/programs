@@ -150,6 +150,7 @@ const OWN: &[Table] = &[
     ATTACHED.table(),
     crate::attached::HOLDING.table(),
     crate::voices::VOICES.table(),
+    crate::web_pages::WEB_PAGES.table(),
     SAVED_AT.table(),
     DRAFTS.table(),
     DRAFT_LAST.table(),
@@ -290,6 +291,7 @@ pub(crate) fn put_message(ctx: &ExecCtx, row: &MsgRow) -> Result<(), Error> {
         None => None,
     };
     crate::attached::rewrite(ctx, before.as_deref(), row)?;
+    crate::web_pages::rewrite(ctx, before.as_deref(), row)?;
     crate::thread_links::rewrite(ctx, before.as_deref(), row);
     crate::writers::rewrite(ctx, row);
     crate::repliers::note(ctx, row)?;

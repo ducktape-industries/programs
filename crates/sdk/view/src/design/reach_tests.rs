@@ -207,10 +207,9 @@ fn a_link_cards_fold_says_whether_it_is_open() {
                 caption: "Pages · 1",
                 standing: None,
                 unfolded,
-                whole: false,
+                shows: LinkShows::Framed(|size| size.height),
                 arriving: false,
                 slim: false,
-                frame_h: |size| size.height,
             };
             link_card("plan", card, &POINTER, &theme, |_, _, _| {}, |_, _, _| {})
         });
@@ -240,10 +239,9 @@ fn what_opens_a_link_is_carried_by_that_link_and_a_cards_fold_by_none() {
         caption: "Pages · 1",
         standing: None,
         unfolded: true,
-        whole: false,
+        shows: LinkShows::Framed(|size| size.height),
         arriving: false,
         slim: false,
-        frame_h: |size| size.height,
     };
     let card = heard(|| link_card("plan", card, &POINTER, &theme, |_, _, _| {}, |_, _, _| {}));
     assert_eq!(carried(&card, Role::Link), leads);

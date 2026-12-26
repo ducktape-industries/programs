@@ -2,7 +2,7 @@
 //! where both do not fit, and the card of one request.
 use approvals_contract::headline;
 use view::accounts::{Names, Principal};
-use view::design::{Ladder, LinkCard, Nav, Page, space};
+use view::design::{Ladder, LinkCard, LinkShows, Nav, Page, space};
 use view::faces::Wearer;
 use view::prelude::*;
 use view::{Div, FontWeight, Stateful};
@@ -409,10 +409,9 @@ fn origin(
         caption: &caption,
         standing: None,
         unfolded: card.unfolds_origin,
-        whole: false,
+        shows: LinkShows::Framed(frame_h),
         arriving: false,
         slim: false,
-        frame_h,
     };
     let open = open_origin(link, cx);
     let drawn = design::link_card("approval-origin", drawn, ladder, theme, toggle, open);

@@ -1,7 +1,7 @@
 //! What the opened task links: its pages and files a card each, read in place, its code changes in one
 //! line that says how many are merged, and everything else in another, each opening onto its cards.
 use store::standings::Stage;
-use view::design::{LinkCard, space};
+use view::design::{LinkCard, LinkShows, space};
 use view::prelude::*;
 use view::{Div, Stateful};
 
@@ -194,10 +194,9 @@ fn card(
         caption: kind.as_deref().unwrap_or(&place),
         standing: None,
         unfolded: view.open.unfolded.contains(link),
-        whole: false,
+        shows: LinkShows::Framed(frame_h),
         arriving: false,
         slim: false,
-        frame_h,
     };
     let id = format!("link-{index}");
     design::link_card(&id, card, &look.ladder, &look.theme, toggle, open).into_any_element()
