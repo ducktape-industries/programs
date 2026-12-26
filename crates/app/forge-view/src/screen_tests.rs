@@ -157,6 +157,13 @@ pub(super) fn rust_blob() -> forge::Reply {
 
 const POINTED_AT: (f32, f32) = (700., 552.);
 
+pub(super) fn defined_twice() -> Vec<crate::editor::Definition> {
+    let rows = RUST.split('\n').map(str::to_owned).collect();
+    let (lines, items) = (crate::blob::Lines { rows }, symbols::items(RUST));
+    let path = b"src/config.rs";
+    crate::editor::definitions(path, RUST_OID, &lines, &items, "parse", true)
+}
+
 pub(super) fn editor(state: &str) -> TestAppContext {
     let (mut cx, view) = opened("default");
     cx.simulate_click("forge-ref-picker");
@@ -198,19 +205,8 @@ pub(super) fn editor(state: &str) -> TestAppContext {
                 });
             }
             "editor-choices" => {
-                let rows: Vec<String> = RUST.split('\n').map(str::to_owned).collect();
-                let lines = crate::blob::Lines { rows };
-                let items = symbols::items(RUST);
-                let found = crate::editor::definitions(
-                    b"src/config.rs",
-                    RUST_OID,
-                    &lines,
-                    &items,
-                    "parse",
-                    true,
-                );
                 editor.update(cx, |editor, cx| {
-                    editor.go_to(found, POINTED_AT, "parse", cx);
+                    editor.go_to(defined_twice(), POINTED_AT, "parse", cx);
                 });
             }
             "editor-find" => {

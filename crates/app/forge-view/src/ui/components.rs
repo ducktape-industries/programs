@@ -582,6 +582,7 @@ fn menu_list(
     .active(active, count)
     .track_scroll(&open.scroll)
     .on_move(cx.processor(|forge, index: usize, _, cx| forge.menu_at(index, cx)))
+    .on_hand(cx.processor(|forge, index: usize, _, cx| forge.menu_at(index, cx)))
     .on_press(move |press, window, app| pressed(refs[press.index].clone(), window, app));
     let items = composite.items().goes_on(goes_on.is_some());
     let paint = cx.processor(move |forge, range: Range<usize>, _, cx| {
@@ -648,7 +649,6 @@ fn menu_item(
         .font_family(design::fonts::FAMILY_MONO)
         .text_size(design::text::CAPTION)
         .when(active, |item| item.bg(theme.surface_raised))
-        .hover(move |style| style.bg(theme.surface))
         .aria_label(name)
         .aria_toggled(selected.into())
         .on_click(click)

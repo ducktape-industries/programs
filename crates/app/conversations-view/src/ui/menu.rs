@@ -64,6 +64,10 @@ pub fn floating(
                     chat.menu_scroll.set_offset(shows_item(index));
                     cx.notify();
                 }))
+                .on_hand(cx.processor(|chat, index: usize, _, cx| {
+                    chat.menu_cursor = index;
+                    cx.notify();
+                }))
                 .on_press(cx.listener(move |chat, press: &design::Press, window, cx| {
                     cx.notify();
                     act(run[press.index], &held, chat, window, cx)
@@ -639,7 +643,6 @@ impl RenderOnce for Item {
             (Some((items, index)), _) => {
                 let row = row
                     .cursor_pointer()
-                    .hover(|s| s.bg(self.theme.surface_raised))
                     .active(|s| s.bg(self.theme.accent_soft));
                 items.item(index, row, self.role).into_any_element()
             }

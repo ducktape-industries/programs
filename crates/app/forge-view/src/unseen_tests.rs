@@ -166,6 +166,47 @@ fn a_definition_that_is_found_late_leaves_the_keys_where_the_person_went_on() {
 }
 
 #[test]
+fn each_menu_of_definitions_opens_on_its_first_and_lights_what_enter_opens() {
+    let (mut cx, view) = opened("default");
+    press(&mut cx, "forge-tab-code");
+    cx.update(&view, |forge, _, cx| {
+        let oid = screen_tests::RUST_OID.to_owned();
+        forge.open_file(b"src/config.rs".to_vec(), oid, cx);
+    });
+    cx.run_until_parked();
+    let asks = |cx: &mut TestAppContext| {
+        cx.update(&view, |forge, _, cx| {
+            forge.in_editor(cx, |editor, cx| {
+                editor.go_to(screen_tests::defined_twice(), (0., 0.), "parse", cx);
+            });
+        });
+        cx.run_until_parked();
+    };
+    let ground = Some(Theme::light().surface_raised.into());
+    let lit = |cx: &TestAppContext| {
+        ["forge-definition-0", "forge-definition-1"].map(|row| {
+            let is_lit = cx.style(row).background == ground;
+            assert_eq!(is_lit, is_met(cx, row));
+            is_lit
+        })
+    };
+    asks(&mut cx);
+    assert_eq!(lit(&cx), [true, false]);
+    cx.simulate_hover("forge-definition-1", true);
+    cx.run_until_parked();
+    assert_eq!(lit(&cx), [false, true]);
+    cx.simulate_dismiss("forge-menu-overlay");
+    cx.run_until_parked();
+    assert!(cx.find("forge-definitions").is_none());
+    asks(&mut cx);
+    assert_eq!(
+        lit(&cx),
+        [true, false],
+        "a menu keeps no place of the one before"
+    );
+}
+
+#[test]
 fn a_line_of_a_diff_says_whether_it_came_or_went() {
     let (mut cx, _) = change_screen("reviewed", ChangeTab::Files);
     let added = named(&cx, "forge-gutter-src/lib.rs-new-5");

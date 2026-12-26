@@ -62,6 +62,7 @@ pub(crate) struct Definition {
 pub(crate) struct Choices {
     pub(crate) name: String,
     pub(crate) at: (f32, f32),
+    pub(crate) active: usize,
     pub(crate) definitions: Vec<Definition>,
 }
 
@@ -311,6 +312,13 @@ impl Editor {
         self.close_find(cx);
     }
 
+    pub(crate) fn choice_at(&mut self, index: usize, cx: &mut Context<Self>) {
+        if let Some(choices) = &mut self.choices {
+            choices.active = index;
+            cx.notify();
+        }
+    }
+
     pub(crate) fn close_choices(&mut self, cx: &mut Context<Self>) {
         self.choices = None;
         cx.notify();
@@ -363,6 +371,7 @@ impl Editor {
                 self.choices = Some(Choices {
                     name: name.to_owned(),
                     at,
+                    active: 0,
                     definitions,
                 });
                 cx.notify();

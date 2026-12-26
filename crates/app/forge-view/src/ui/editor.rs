@@ -778,18 +778,20 @@ pub(crate) fn choices(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme) -> 
             )
         })
         .collect();
-    let (at, _) = crate::ui::components::cursor(forge, DEFINITIONS);
-    let walked = crate::ui::components::walked(forge, DEFINITIONS);
+    let active = choices.active;
+    let moves = || {
+        cx.processor(|forge, index: usize, _, cx| {
+            forge.in_editor(cx, |editor, cx| editor.choice_at(index, cx))
+        })
+    };
     let menu = design::composite(
         id(DEFINITIONS),
         Role::Menu,
         format!("Definitions of {}", choices.name),
     )
-    .active(at.min(targets.len().saturating_sub(1)), targets.len())
-    .on_move(cx.processor(|forge, index: usize, _, cx| {
-        forge.on_page.list_cursor = Some((DEFINITIONS, index, 0));
-        cx.notify();
-    }))
+    .active(active, targets.len())
+    .on_move(moves())
+    .on_hand(moves())
     .on_press(cx.listener(move |forge, press: &design::Press, _, cx| {
         if let Some((path, oid, line)) = targets.get(press.index).cloned() {
             forge.jump(path, oid, line, cx);
@@ -800,7 +802,7 @@ pub(crate) fn choices(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme) -> 
         .definitions
         .iter()
         .enumerate()
-        .map(|(index, definition)| choice(index, definition, walked && index == at, &made, theme))
+        .map(|(index, definition)| choice(index, definition, index == active, &made, theme))
         .collect();
     let frame = menu
         .build()
@@ -845,7 +847,7 @@ const DEFINITIONS: &str = "forge-definitions";
 fn choice(
     index: usize,
     definition: &Definition,
-    walked: bool,
+    active: bool,
     made: &design::Items,
     theme: &Theme,
 ) -> AnyElement {
@@ -856,8 +858,7 @@ fn choice(
         .px(space::SM)
         .py(space::XXS)
         .cursor_pointer()
-        .hover(|row| row.bg(theme.surface_raised))
-        .when(walked, |row| row.bg(theme.surface_raised))
+        .when(active, |row| row.bg(theme.surface_raised))
         .child(
             div()
                 .font_family(design::fonts::FAMILY_MONO)

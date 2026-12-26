@@ -2099,6 +2099,12 @@ fn menu(view: &Huddle, open: Menu, cx: &mut Context<Huddle>, theme: &Theme) -> A
     let composite = design::composite(MENU, Role::Menu, words::menu(open.which))
         .active(active, count)
         .on_move(cx.processor(|view: &mut Huddle, index: usize, _, cx| step(view, index, cx)))
+        .on_hand(cx.processor(|view: &mut Huddle, index: usize, _, cx| {
+            if let Some(menu) = &mut view.menu {
+                menu.cursor = index;
+                cx.notify();
+            }
+        }))
         .on_press(move |press, window, app| pick(press.index, window, app));
     let items = composite.items();
     let paint = move |range: Range<usize>, _: &mut Window, _: &mut App| {
@@ -2258,10 +2264,7 @@ fn menu_row(
         .aria_toggled(row.picked.into())
         .map(|line| match empty {
             true => line.aria_disabled(true),
-            false => line
-                .cursor_pointer()
-                .hover(move |style| style.bg(theme.surface_raised))
-                .on_click(click),
+            false => line.cursor_pointer().on_click(click),
         })
         .child(match row.picked {
             true => design::icon(CHECK, design::rem(14.))

@@ -2668,6 +2668,7 @@ pub fn composite(
         wrap: false,
         scroll: None,
         on_move: None,
+        on_hand: None,
         on_move_cell: None,
         on_press: None,
         first: None,
@@ -2728,6 +2729,7 @@ pub struct Composite {
     wrap: bool,
     scroll: Option<crate::UniformListScrollHandle>,
     on_move: Option<Picked>,
+    on_hand: Option<Picked>,
     on_move_cell: Option<Stepped>,
     on_press: Option<Pressing>,
     first: Option<First>,
@@ -2784,6 +2786,14 @@ impl Composite {
         self.on_move = Some(std::rc::Rc::new(f));
         self
     }
+    /// The pointer went onto item `index`: the view stores it as it does a
+    /// move, and scrolls nothing under the pointer. For a menu, whose lit
+    /// item is the one Enter presses: the items draw no hover ground of their
+    /// own, so one is lit at a time.
+    pub fn on_hand(mut self, f: impl Fn(usize, &mut Window, &mut App) + 'static) -> Self {
+        self.on_hand = Some(std::rc::Rc::new(f));
+        self
+    }
     /// The items are the rows of a `uniform_list` tracking `handle`: a move
     /// scrolls the list to the row moved to (`Nearest`) before the view
     /// hears of it, so the frame that answers the key lowers that row and
@@ -2817,6 +2827,7 @@ impl Composite {
             goes_on: false,
             on_press: self.on_press.clone(),
             on_move: self.moves(),
+            on_hand: self.on_hand.clone(),
         }
     }
     fn moves(&self) -> Option<Picked> {
@@ -2986,6 +2997,7 @@ pub struct Items {
     goes_on: bool,
     on_press: Option<Pressing>,
     on_move: Option<Picked>,
+    on_hand: Option<Picked>,
 }
 
 impl Items {
@@ -3014,6 +3026,13 @@ impl Items {
         item(element, role, index == self.active)
             .when_some(place, |element, place| element.aria_position_in_set(place))
             .when_some(of, |element, of| element.aria_size_of_set(of))
+            .when_some(self.on_hand.clone(), |element, hand| {
+                element.on_hover(move |over, window, app| {
+                    if *over {
+                        hand(index, window, app)
+                    }
+                })
+            })
     }
     /// The click of item `index`, for a maker that takes its click (a
     /// [`tab`]), whose element is then [`Items::placed`].
@@ -3078,8 +3097,8 @@ const MENU_W: Rems = rem(200.);
 
 /// A menu at a point in the window, as a right press, the Menu key or
 /// Shift+F10 opens one over a page: a row's actions, a folder's writes.
-/// One Tab stop ([`composite`], [`Role::Menu`]) whose ↑ ↓ walk its
-/// [`menu_item`]s and whose Enter or Space presses the active one, in a
+/// One Tab stop ([`composite`], [`Role::Menu`]) whose ↑ ↓ and pointer walk
+/// its [`menu_item`]s and whose Enter or Space presses the active one, in a
 /// raised frame at `at` (in the view's pixels, a mouse event's
 /// `position`) that the host keeps inside the pane, on the other side of
 /// `at` where it does not fit. The frame takes the press: nothing under it
@@ -3133,10 +3152,11 @@ impl Menu {
         self.active = index;
         self
     }
-    /// An arrow, Home or End picked item `index`: the view stores it and
-    /// renders it active.
+    /// An arrow, Home, End or the pointer went to item `index`: the view
+    /// stores it and renders it active, the one item that is lit.
     pub fn on_move(mut self, f: impl Fn(usize, &mut Window, &mut App) + 'static) -> Self {
         self.composite = self.composite.on_move(f);
+        self.composite.on_hand = self.composite.on_move.clone();
         self
     }
     /// An item, under those given before it.
@@ -3284,7 +3304,6 @@ impl MenuItem {
             .text_color(words)
             .when(!ladder.narrow, Styled::whitespace_nowrap)
             .cursor_pointer()
-            .hover(move |style| style.bg(theme.surface_raised))
             .active(move |style| style.bg(theme.accent_soft))
             .when(active, |row| row.bg(theme.surface_raised))
             .children(

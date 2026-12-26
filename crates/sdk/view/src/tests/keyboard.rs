@@ -1,7 +1,8 @@
 //! Without a pointer: a card hears the keyboard come to it and leave, Tab passes what only the
-//! pointer shows and the rows the arrows are not on, and a field names the list its arrows walk.
+//! pointer shows and the rows the arrows are not on, and a field names the list its arrows walk. With
+//! one, a menu's lit item is still the one Enter presses.
 use super::*;
-use crate::design::composite;
+use crate::design::{self, composite};
 use crate::wire;
 
 #[derive(Default, Serialize, Deserialize)]
@@ -158,4 +159,62 @@ fn a_list_is_one_stop_and_its_row_the_arrows_are_on_holds_the_next() {
     assert_eq!(left_to, Some("room"), "its message went");
     assert_eq!(tabbed(&mut cx).as_deref(), Some("second"));
     assert_eq!(tabbed(&mut cx).as_deref(), Some("send"));
+}
+
+#[derive(Default, Serialize, Deserialize)]
+struct Walked {
+    active: usize,
+    pressed: Vec<usize>,
+}
+
+impl View for Walked {
+    const NAME: &'static str = "Walked";
+}
+
+impl Render for Walked {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let (theme, ladder) = (*cx.global::<Theme>(), window.ladder());
+        let moved = cx.processor(|walked: &mut Self, index: usize, _, cx| {
+            walked.active = index;
+            cx.notify();
+        });
+        let act = |n: usize| {
+            let press = cx.listener(move |walked: &mut Self, _: &gpui::ClickEvent, _, cx| {
+                walked.pressed.push(n);
+                cx.notify();
+            });
+            design::menu_item(
+                format!("act-{n}"),
+                format!("Act {n}"),
+                &ladder,
+                &theme,
+                press,
+            )
+        };
+        let menu = design::menu("menu", "Actions", gpui::point(px(0.), px(0.)), &theme);
+        let menu = menu.active(self.active).on_move(moved);
+        div().child((0..4).fold(menu, |menu, n| menu.item(act(n))))
+    }
+}
+
+#[test]
+fn the_one_lit_item_of_a_menu_is_the_one_enter_presses() {
+    let mut cx = TestAppContext::new();
+    let view = cx.open::<Walked>();
+    cx.simulate_focus("menu");
+    let lit = |cx: &TestAppContext| -> Vec<usize> {
+        let raised = Some(Theme::light().surface_raised.into());
+        let is_lit = |n: &usize| cx.style(&format!("act-{n}")).background == raised;
+        (0..4).filter(is_lit).collect()
+    };
+    assert_eq!(lit(&cx), [0]);
+    cx.simulate_hover("act-2", true);
+    assert_eq!(lit(&cx), [2]);
+    cx.simulate_key_down("menu", "down");
+    assert_eq!(lit(&cx), [3], "the keys go on from the pointer's item");
+    cx.simulate_hover("act-2", false);
+    assert_eq!(lit(&cx), [3], "a pointer that leaves takes nothing with it");
+    cx.simulate_hover("act-1", true);
+    cx.simulate_key_down("menu", "enter");
+    view.read(|walked| assert_eq!(walked.pressed, [1]));
 }

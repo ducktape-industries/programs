@@ -133,6 +133,26 @@ fn a_menu_in_a_small_window_scrolls_to_the_item_the_keys_reach() {
 }
 
 #[test]
+fn a_pointer_on_a_menus_item_takes_the_keys_there_and_scrolls_nothing() {
+    let (mut cx, view, _) = opened();
+    cx.simulate_resize(353., 289.);
+    cx.simulate_focus("chat-message-list");
+    cx.simulate_key_down("chat-message-list", "shift-f10");
+    cx.run_until_parked();
+    let asked = cx.host().requests::<view::methods::HostWidget>().len();
+    cx.simulate_hover("chat-menu-delete", true);
+    cx.run_until_parked();
+    let asks = cx.host().requests::<view::methods::HostWidget>().len();
+    assert_eq!(asks, asked, "the items stay under the pointer");
+    cx.simulate_key_down(MORE, "enter");
+    cx.run_until_parked();
+    view.read(|chat| {
+        let mode = chat.menu.as_ref().map(|menu| menu.mode);
+        assert_eq!(mode, Some(crate::Mode::Delete));
+    });
+}
+
+#[test]
 fn a_reader_who_cannot_write_is_offered_no_quote_to_write_and_no_empty_thread() {
     let offered = |account: Option<u64>, seq: u64| {
         let talk = Talk::new();
