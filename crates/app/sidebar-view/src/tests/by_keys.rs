@@ -132,6 +132,24 @@ fn delete_takes_the_picked_row_off_desk_and_the_keys_go_to_the_one_beside_it() {
 }
 
 #[test]
+fn a_row_taken_off_by_its_mark_gives_its_pick_to_the_one_beside_it() {
+    let Workspace { mut cx, view, .. } = three_put_together_and_two_opened_after();
+    for (gone, beside) in [
+        ("traits", "sealpond"),
+        ("sealpond", "decisions"),
+        ("notes", "decisions"),
+    ] {
+        cx.simulate_hover(&row(gone), true);
+        cx.simulate_click(&format!("remove-{}", open_key("chat", gone)));
+        cx.run_until_parked();
+        assert!(!super::groups::is_drawn(&cx, gone));
+        assert_eq!(picked(&view), on_desk(beside), "{gone} went");
+        let begins = &cx.interactivity(&row(beside)).aria;
+        assert!(begins.active_descendant, "the arrows go on from {beside}");
+    }
+}
+
+#[test]
 fn a_press_that_goes_with_what_it_did_leaves_the_keys_on_a_list() {
     let Workspace { mut cx, .. } = three_put_together_and_two_opened_after();
     cx.simulate_focus("desk-clear");

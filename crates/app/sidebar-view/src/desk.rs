@@ -12,6 +12,7 @@ use view::store::Store;
 use view::{Task, design};
 
 use crate::model::{NOTICED, OPEN, OpenItem, Rows, Writes};
+use crate::render::desk_spots;
 use crate::resources::Picked;
 use crate::{Sidebar, fits, shape};
 
@@ -167,9 +168,11 @@ impl Sidebar {
         let Some(item) = self.desk.rows.open.get(key).cloned() else {
             return false;
         };
+        let stood = desk_spots(&self.desk.rows.lines(&self.desk.rows.shown()));
         let writes = self.desk.rows.removed(key);
         let wrote = self.write(writes, cx);
         if wrote {
+            self.pick_beside_what_went(&stood);
             self.close_item(item, cx);
         }
         wrote

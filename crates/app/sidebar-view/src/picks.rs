@@ -165,30 +165,31 @@ impl Sidebar {
             "right" => self.step_right(&spot, spots.get(at + 1), cx),
             "escape" if self.previewing.is_some() => self.close_preview(cx),
             "left" | "escape" => self.step_left(&spot, cx),
-            "delete" | "backspace" => self.take_off_desk(&spot, at, spots, window, cx),
+            "delete" | "backspace" => self.take_off_desk(&spot, window, cx),
             _ => return false,
         }
         cx.notify();
         true
     }
 
-    fn take_off_desk(
-        &mut self,
-        spot: &Spot,
-        at: usize,
-        spots: &[Spot],
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    fn take_off_desk(&mut self, spot: &Spot, window: &mut Window, cx: &mut Context<Self>) {
         let Spot::Row(key) = spot else {
             return;
         };
-        if !self.remove(key, cx) {
-            return;
+        self.picked = Some(spot.clone());
+        if self.remove(key, cx) {
+            self.focus_desk(window);
         }
-        let mut beside = (spots[at + 1..].iter()).chain(spots[..at].iter().rev());
+    }
+
+    /// The row picked was one of `stood`, Desk's spots before some went: where it went too, the pick
+    /// goes to the next that is left, or to the one above where none is.
+    pub(crate) fn pick_beside_what_went(&mut self, stood: &[Spot]) {
+        let Some(at) = self.picked_at(stood) else {
+            return;
+        };
+        let mut beside = stood[at..].iter().chain(stood[..at].iter().rev());
         self.picked = beside.find(|spot| self.is_on_desk(spot)).cloned();
-        self.focus_desk(window);
     }
 
     fn is_on_desk(&self, spot: &Spot) -> bool {
