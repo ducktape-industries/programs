@@ -416,16 +416,20 @@ impl Listing<'_> {
                 true => words::from_with(&view.named(listed.owner), &listed.label),
                 false => listed.label.clone(),
             };
+            let named = design::row_words(design::row_title(listed.name.clone(), ladder, theme))
+                .when(!caption.is_empty(), |words| {
+                    words.child(design::row_caption(caption.clone(), ladder, theme))
+                });
             let row = design::row(SharedString::from((self.row)(listed)), ladder, theme)
-                .aria_label(design::heard([listed.name.clone(), caption.clone()]))
+                .min_h(ladder.row_tall)
+                .aria_label(design::heard([listed.name.clone(), caption]))
                 .when_some(view.link_to(listed.owner, &listed.name), |row, address| {
                     row.resource(address)
                 })
                 .cursor_pointer()
                 .when(is_open, |row| row.bg(theme.sidebar_raised))
                 .when(made.is_lit(at), |row| row.bg(theme.hover))
-                .child(design::row_title(listed.name.clone(), ladder, theme))
-                .child(design::row_caption(caption, ladder, theme));
+                .child(named);
             made.option(at, row, is_open)
         });
         let mut parts = Vec::new();

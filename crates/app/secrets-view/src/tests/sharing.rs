@@ -338,6 +338,20 @@ fn moves(cx: &mut TestAppContext, state: &Asks, to: AskState) {
 }
 
 #[test]
+fn a_secrets_name_stands_over_whose_it_is_so_neither_cuts_the_other() {
+    use view::{Styled as _, div};
+
+    let cx = shared_with_kevin(&Asks::default(), &Rc::new(Cell::new(true)));
+    let [words] = cx.node("shared-15-github").children() else {
+        panic!("the row holds more than its words");
+    };
+    let style = words.style().expect("the words are laid out");
+    let column = div().flex_col().style().flex_direction;
+    assert_eq!(cx.styles()[style].flex_direction, column);
+    assert_eq!(words.children().len(), 2, "its name, then whose it is");
+}
+
+#[test]
 fn whoever_was_let_in_finds_the_secret_and_opens_it_on_their_device() {
     let state = Asks::default();
     let mut cx = shared_with_kevin(&state, &Rc::new(Cell::new(true)));
