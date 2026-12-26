@@ -204,7 +204,7 @@ The machine needs `git`, `python3` (3.11 or newer), [rustup](https://rustup.rs),
 
 ```sh run
 git config --global duck.duckpond-725bcad1.node https://duckpond.ducktape.industries
-git clone duck://duckpond-725bcad1/forge/programs
+git clone --depth 1 duck://duckpond-725bcad1/forge/programs
 programs/tools/scaffold.py workspace yourteam/tally mine
 cd mine
 git init --quiet
@@ -212,7 +212,7 @@ git add --all
 git commit --quiet --message "tally and its view, as scaffolded"
 ```
 
-The SDK's repositories are kept on a network, `duckpond-725bcad1`, and the first line tells git which node answers for it. Reading them takes no key and no account, whatever network yours is. The first clone here, and cargo's first fetch of core, take each repository's whole history once, some 340 MB and 800 MB.
+The SDK's repositories are kept on a network, `duckpond-725bcad1`, and the first line tells git which node answers for it. Reading them takes no key and no account, whatever network yours is. The clone takes this repository's newest commit alone, for its tools and its files. The wait is cargo's first fetch, which takes the whole history of this repository and of core, some 730 MB and 870 MB on disk, once for every workspace on the machine.
 
 `yourteam/tally` is the program's **id**: `<owner>/<name>`, the name it runs under on every network, and `tally` is its crate's name. Put your own words in both places. The owner needs no claim: under an owner nobody holds, an id belongs to the first account that schedules it (§9). An id with no owner is refused.
 
@@ -230,7 +230,7 @@ What it wrote in `mine`, in reading order:
 
 The workspace's own files are what make its bytes the SDK's bytes. If you bring your own workspace, copy them from a scaffolded one:
 
-- `Cargo.toml` takes every SDK crate from `duck://duckpond-725bcad1/forge/programs` at one `rev`, the commit of the checkout the scaffold ran from. To build against an older SDK, check that commit out in `programs` first. Its `[profile.release]` is this repository's, since cargo reads it only from the workspace it builds, with a line that builds the view for speed: a view draws again at every event. Give each view you add such a line.
+- `Cargo.toml` takes every SDK crate from `duck://duckpond-725bcad1/forge/programs` at one `rev`, the commit of the checkout the scaffold ran from. To build against an older SDK, check that commit out in `programs` first: `git -C programs fetch --depth 1 origin <commit>`, then `git -C programs checkout FETCH_HEAD`. Its `[profile.release]` is this repository's, since cargo reads it only from the workspace it builds, with a line that builds the view for speed: a view draws again at every event. Give each view you add such a line.
 - `.cargo/config.toml` has cargo fetch `duck://` dependencies with the git command, which runs git-remote-duck. Cargo's own fetcher doesn't.
 - `rust-toolchain.toml` pins the compiler, since the wasm differs between compilers.
 
