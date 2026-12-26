@@ -2161,7 +2161,8 @@ unless the view moved it itself: write no focus call for a removed row. A
 field takes it so only after a key. A control that stays drawn keeps it,
 disabled or busy too, and Tab goes on from there. A click goes out from the
 node pressed through every node around it with a click, as gpui passes it,
-until one consumes it (`consumes_click`), hides what is behind it (`occlude`,
+until one consumes it (`consumes_click`, as the kit's button, tab, segment,
+switch, checkbox, link card and Try again do), hides what is behind it (`occlude`,
 `block_mouse_except_scroll`), or the press leaves a dialog's layer. `simulate_click`
 hands a view the click alone, and `simulate_enter` the click of a key: both are `ClickEvent::Keyboard`,
 so a view that asks whose press it was is given a hand's by

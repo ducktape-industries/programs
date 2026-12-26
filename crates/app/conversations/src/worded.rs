@@ -1,5 +1,5 @@
 //! A message's notice, as the notifications role hands it to the one it concerns: in words (its
-//! conversation's name, who said it and its first line, else the reason it was told for), and what it
+//! conversation's name, who said it and what it says on one line, else the reason it was told for), and what it
 //! is made of (whose face, the text alone, its first picture and what a typed answer is posted as).
 //! A report's notice is in words alone: its number and who made it.
 use ::program::{Error, QueryCtx, unexpected_reply};

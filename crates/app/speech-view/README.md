@@ -89,7 +89,7 @@ what is drawn: `src/ui.rs`; what is told aloud: `src/heard.rs`.
   already, and a refusal is a Problem row. A host that lists no earpiece shows
   no choice. What is wrong with the speaker (`VoiceItem::Speaker`) is a Problem
   row, and stands where the call says Live for as long as it holds.
-- **Setup:** the program's, which its owner alone writes (speech `WriteSetup`);
+- **Setup:** the program's, which its owner alone writes (speech `WriteSetup`, or `RewordSetup` for some of its words);
   the view reads and sends none. What every setup keeps to is in
   `crates/halo-extension-speech/chain/README.md`, "The setup".
 - **Billing:** each `session.usage.updated` records speech `Bill` with the

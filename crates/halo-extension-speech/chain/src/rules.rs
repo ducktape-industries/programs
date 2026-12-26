@@ -58,15 +58,17 @@ fn setup_object(setup: &str) -> Result<Object<String, Value>, Error> {
     }
 }
 
-fn name_the_agent(told: &mut Value, name: &str) {
+fn each_text(told: &mut Value, change: &mut dyn FnMut(&mut String)) {
     match told {
-        Value::String(text) => *text = text.replace(AGENT, name),
-        Value::Array(items) => items.iter_mut().for_each(|item| name_the_agent(item, name)),
-        Value::Object(fields) => fields
-            .values_mut()
-            .for_each(|field| name_the_agent(field, name)),
+        Value::String(text) => change(text),
+        Value::Array(items) => (items.iter_mut()).for_each(|item| each_text(item, change)),
+        Value::Object(fields) => (fields.values_mut()).for_each(|field| each_text(field, change)),
         _ => {}
     }
+}
+
+fn name_the_agent(told: &mut Value, name: &str) {
+    each_text(told, &mut |text| *text = text.replace(AGENT, name));
 }
 
 pub(crate) fn session_of(setup: &str, agent: &str) -> Result<String, Error> {
@@ -610,6 +612,33 @@ pub(crate) fn write_setup(ctx: &Ctx, written: String, over: String) -> Result<()
     setup_object(&written)?;
     SETUP.put(ctx, &written);
     Ok(())
+}
+
+pub(crate) fn reword_setup(ctx: &Ctx, find: &str, with: &str) -> Result<(), Error> {
+    owners_own(ctx, "setup")?;
+    if find.is_empty() {
+        return Err(invalid(
+            "find is blank: it is the words of the setup that change, as Setup answers them",
+        ));
+    }
+    let mut told = Value::Object(setup_object(&setup(ctx)?)?);
+    let mut times = 0;
+    each_text(&mut told, &mut |text| {
+        times += text.matches(find).count();
+        *text = text.replace(find, with);
+    });
+    match times {
+        1 => {
+            SETUP.put(ctx, &told.to_string());
+            Ok(())
+        }
+        0 => Err(invalid(format!(
+            "no text of the setup says {find:?}: read Setup and copy the words from it"
+        ))),
+        times => Err(invalid(format!(
+            "the setup says {find:?} {times} times: give more of the words around the ones you mean"
+        ))),
+    }
 }
 
 pub(crate) fn ringing(

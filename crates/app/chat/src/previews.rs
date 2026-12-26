@@ -62,7 +62,12 @@ fn room_title(ctx: &QueryCtx, reader: &Reader, room: &str) -> Result<Option<Stri
     let Some(info) = crate::queries::channel(ctx, &room.to_owned())? else {
         return Ok(None);
     };
-    Ok(Some(format!("#{}", info.channel.name)))
+    let room = info.channel;
+    if !crate::is_direct(&room.id) {
+        return Ok(Some(format!("#{}", room.name)));
+    }
+    let reading = reader.account(ctx)?.and_then(|reader| reader.account());
+    crate::discussed::called(ctx, &room, reading).map(Some)
 }
 
 fn message(ctx: &QueryCtx, reader: &Reader, room: &str, seq: u64) -> Result<Option<MsgRow>, Error> {

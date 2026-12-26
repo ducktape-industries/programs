@@ -121,6 +121,13 @@ pub fn describe(op: &Op) -> describe::Description {
             "Write the speech session setup".to_owned(),
             vec![field("setup", Value::count(setup.len() as u64))],
         ),
+        Op::RewordSetup { find, with } => (
+            "Change what the speech session setup says".to_owned(),
+            vec![
+                field("from", Value::text(find)),
+                field("to", Value::text(with)),
+            ],
+        ),
         Op::Expire { ring } => (format!("Ring {ring} runs out"), Vec::new()),
         Op::Bill { session, seconds } => (
             format!("Bill speech session {session}"),

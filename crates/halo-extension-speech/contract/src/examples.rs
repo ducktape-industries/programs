@@ -112,6 +112,13 @@ pub(crate) fn write_setup() -> Op {
     }
 }
 
+pub(crate) fn reword_setup() -> Op {
+    Op::RewordSetup {
+        find: "Speak English.".into(),
+        with: "Speak Korean. Greet the person with one short sentence as the call begins.".into(),
+    }
+}
+
 pub(crate) fn expire() -> Op {
     Op::Expire { ring: RING.into() }
 }

@@ -47,13 +47,13 @@ impl Render for Page {
     }
 }
 
-struct Shown {
-    cx: TestAppContext,
+pub(super) struct Shown {
+    pub(super) cx: TestAppContext,
     page: Entity<Page>,
 }
 
 impl Shown {
-    fn new(source: &str) -> Self {
+    pub(super) fn new(source: &str) -> Self {
         let mut cx = TestAppContext::new();
         let page = cx.open::<Page>();
         cx.run_until_parked();

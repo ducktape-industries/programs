@@ -6,8 +6,8 @@ use abi::role::halo::Capability;
 
 use crate::rules::{
     self, OPENERS, Opening, RINGS, SESSIONS, answered, bill, close, decline, expire, hear, lost,
-    manages, open, relay, ring, ringing, serve, serving, set_budget, set_opener, set_openers,
-    set_setup, spending, spent, write_setup,
+    manages, open, relay, reword_setup, ring, ringing, serve, serving, set_budget, set_opener,
+    set_openers, set_setup, spending, spent, write_setup,
 };
 use crate::{Config, Op, PROGRAM, Query, Reply};
 
@@ -123,6 +123,7 @@ impl Awaiting for Speech {
             Op::SetBudget { cents } => set_budget(&ctx, cents),
             Op::SetOpeners { accounts } => set_openers(&ctx, accounts),
             Op::WriteSetup { setup, over } => write_setup(&ctx, setup, over),
+            Op::RewordSetup { find, with } => reword_setup(&ctx, &find, &with),
             Op::SetOpener { account, may } => set_opener(&ctx, account, may),
             Op::Serve { node, endpoint } => serve(&ctx, node, endpoint),
             Op::Relay { node, asked } => relay(ctx, node, asked).await,

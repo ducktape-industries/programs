@@ -408,9 +408,37 @@ pub(crate) fn label(
     }
     let room = crate::state::channel(ctx, id)?;
     Ok(Some(conversations_contract::Label {
-        title: room.name,
+        title: called(ctx, &room, None)?,
         path: vec![room.id],
     }))
+}
+
+pub(crate) fn called(
+    ctx: &QueryCtx,
+    room: &ChannelRow,
+    reader: Option<role::AccountNumber>,
+) -> Result<String, Error> {
+    let mut called = Vec::new();
+    for peer in both_peers(ctx, &room.id)? {
+        if Some(peer) != reader {
+            called.push(conversations_contract::name_of(ctx, peer)?);
+        }
+    }
+    Ok(match called.is_empty() {
+        true => room.name.clone(),
+        false => called.join(" · "),
+    })
+}
+
+fn both_peers(ctx: &QueryCtx, id: &str) -> Result<Vec<role::AccountNumber>, Error> {
+    if let Some((one, other)) = dm_peers(id) {
+        return Ok(vec![one, other]);
+    }
+    let Some((account, link, theirs)) = crate::foreign_dm_peers(id) else {
+        return Ok(Vec::new());
+    };
+    let known_here = conversations_contract::foreign::issued(ctx, link, theirs)?;
+    Ok(known_here.map_or_else(Vec::new, |theirs| vec![account, theirs]))
 }
 
 pub(crate) fn hearing(

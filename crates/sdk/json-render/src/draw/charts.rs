@@ -994,7 +994,8 @@ impl Draw<'_> {
             .when_some(stands, |head, stands| head.aria_description(stands))
             .cursor_pointer()
             .focusable()
-            .on_click(self.click(effects, Vec::new(), scope));
+            .on_click(self.click(effects, Vec::new(), scope))
+            .consumes_click();
             let press = design::focus_shown(press, &self.theme, |style| style);
             div()
                 .relative()

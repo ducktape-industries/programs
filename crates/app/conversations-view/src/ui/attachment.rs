@@ -162,6 +162,7 @@ fn itself(
             .when(opening, |button| button.aria_busy(true))
             .focusable()
             .on_click(open)
+            .consumes_click()
             .child(picture)
             .children(note);
         let button = design::focus_shown(button, &theme, |button| button);
@@ -462,6 +463,7 @@ fn video_screen(
         .aria_label(said)
         .focusable()
         .on_click(press)
+        .consumes_click()
         .child(video);
     design::focus_shown(screen, theme, |screen| screen).into_any_element()
 }

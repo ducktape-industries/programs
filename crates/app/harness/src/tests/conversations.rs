@@ -164,7 +164,7 @@ fn every_person_and_every_place_continue_the_agents_canonical_conversation() {
             .unwrap(),
     );
     let ada = format!(
-        "heard owed=2 from=\"Ada (account {})\" why=direct at=\"scout\" post=ducktape-industries/chat:room:{room} ",
+        "heard owed=2 from=\"Ada (account {})\" why=direct at=\"Ada · Scout\" post=ducktape-industries/chat:room:{room} ",
         world.ada
     );
     let bo = format!(

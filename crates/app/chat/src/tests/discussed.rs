@@ -345,6 +345,27 @@ fn a_room_is_labelled_by_its_name_and_its_link_path() {
 }
 
 #[test]
+fn a_direct_room_is_labelled_by_the_two_as_they_are_named_now_whatever_its_opener_wrote() {
+    let mut chat = Chat::default();
+    let dm = Op::CreateDmChannel {
+        counterpart: 2,
+        name: "an old name".into(),
+    };
+    chat.ok(&ADA, dm);
+    let asked = Query::Label {
+        kind: crate::discussed::ROOM.into(),
+        id: "dm-1-2".into(),
+    };
+    let Reply::Label(Some(label)) = chat.ask(asked) else {
+        panic!("a direct room has a label");
+    };
+    assert_eq!(label.title, "user1 · user2");
+    let room = crate::state::channel(&chat.reads(), "dm-1-2").unwrap();
+    let to = |reader| crate::discussed::called(&chat.reads(), &room, Some(reader)).unwrap();
+    assert_eq!((to(1), to(2)), ("user2".into(), "user1".into()));
+}
+
+#[test]
 fn a_direct_room_is_heard_whole_by_its_one_agent_peer_and_no_other_room_states_a_hearing() {
     let chat = Chat::default();
     let hearing = |id: String| match chat.ask(Query::Hearing {

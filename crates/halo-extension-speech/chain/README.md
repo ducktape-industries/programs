@@ -20,6 +20,7 @@ person back. Shapes: `../contract`; checks: `src/rules.rs`; the placed code:
 | `Decline { ring }` | the account the ring rings; declined or run out already, it changes nothing, and answered already, from another device, it is refused |
 | `SetSetup { setup }` | speech's owners, over whatever stands there: `WriteSetup` is the one to use |
 | `WriteSetup { setup, over }` | speech's owners; refused `stale` where the setup is no longer the one it was written over |
+| `RewordSetup { find, with }` | speech's owners; refused where the setup's texts do not say `find` just once |
 | `Expire { ring }` | speech's own scheduled run, which `Ring` books |
 | `Bill { session, seconds }` | the account that opened the session |
 | `SetBudget { cents }` | speech's owners |
@@ -74,10 +75,12 @@ A session row from before the cut may read `Open` with a plain answer.
 ## The setup
 
 `Query::Setup` is the one setup, and its owners write it with `WriteSetup`, which names the setup it
-was written over, so an owner who read an older one is told and puts both in. Until they
-set one, or a network brings its own in `Config::setup`, it is `FIRST_SETUP`
-(`src/first_setup.json`), which names no agent, no voice and no language: a name, a voice id or a
-manner of speaking belongs to a network, never to this crate or to a view.
+was written over, so an owner who read an older one is told and puts both in. `RewordSetup` puts other
+words in the place of ones its texts say just once and leaves the rest, which is how a network says what
+language its agents speak or how they greet, with no JSON to write. Until they set one, or a network
+brings its own in `Config::setup`, it is `FIRST_SETUP` (`src/first_setup.json`), which names no agent,
+no voice and no language: a name, a voice id or a manner of speaking belongs to a network, never to this
+crate or to a view.
 
 A setup may write `{agent}` (`AGENT`) in any text. `Open` puts the name of the agent the session
 talks with there, as identity's `Profile` answers it, so one setup serves every agent. Of the

@@ -79,7 +79,7 @@ fn naming(span: Span, names: &BTreeMap<AccountNumber, String>) -> Span {
     }
 }
 
-fn name_of(ctx: &QueryCtx, number: AccountNumber) -> Result<String, Error> {
+pub fn name_of(ctx: &QueryCtx, number: AccountNumber) -> Result<String, Error> {
     match crate::foreign_handle(ctx, number)? {
         Some(handle) => Ok(handle),
         None => ctx.called(number),

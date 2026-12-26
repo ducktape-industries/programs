@@ -29,6 +29,7 @@ pub(crate) fn view(
         .aria_expanded(open)
         .focusable()
         .on_click(click)
+        .consumes_click()
         .child(div().min_w(px(0.)).child(summary))
         .child(design::drop_mark(open, ladder.icon).text_color(theme.muted));
     let body = folded.map(|blocks| {

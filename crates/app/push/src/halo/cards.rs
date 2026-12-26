@@ -132,6 +132,12 @@ fn turns(progress: Option<&Progress>, now: u64) -> Vec<Turn> {
     }
 }
 
+fn filled(progress: &Progress, room: usize) -> Open<Progress> {
+    let mut words = abi::encode(progress);
+    words.resize(words.len().max(room), 0);
+    Open::carried(words)
+}
+
 async fn served(ctx: &Ctx, card: &Card, times: [u64; 2], now: u64) -> Result<Served, Error> {
     let origin = card.device().retired(ctx, card.account);
     if !card.stands {
@@ -149,7 +155,7 @@ async fn served(ctx: &Ctx, card: &Card, times: [u64; 2], now: u64) -> Result<Ser
         Some(progress) => {
             let ask = SecretAsk::Seal {
                 to: enrolled.words.key.to_vec(),
-                plain: abi::encode(&Open::of(progress)),
+                plain: abi::encode(&filled(progress, room)),
             };
             offered(ctx, ask).await?
         }

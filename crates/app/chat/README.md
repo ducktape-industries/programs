@@ -15,7 +15,8 @@ a members-only room asks `MayPost` of each sender, and a direct room's answers n
 blocks with identity's `Block`, who opens no direct room with them either), `Written` seats a post's author and whom it
 mentions and sends the write over the room's link (a write whose blocks chat cannot read lands here and is refused only
 in its `Deliveries`; `Told` is the same from a conversations that has no `RegisterWritten`), `Link` reads a `chat/<room>` tail as the room and a `chat/<room>/<seq>` tail as its message,
-`Label` answers a room's name and its path `[room]`, `Hearing` (registered with
+`Label` answers what a room is called and its path `[room]` (a direct room is called by the two in it as they
+are named now, or by the name its opener's app wrote where the one in another network has no account here yet), `Hearing` (registered with
 `RegisterHearing`) states that a direct room's one agent peer on this network hears it whole (a room linked to another network has one peer here, the account its id names first), `InRoom` (registered
 with `RegisterMembers`) answers which of the accounts asked hold a seat in a room, so a person's
 `@agents` there calls only seated agents, `Nameable` (registered with `RegisterNaming`) answers
@@ -36,7 +37,7 @@ room's ownership policy judges it (its owner, or whom the owner lists) and chat 
 deletes their own message with conversations' `Delete`.
 
 `LinkPreviews` and `LinkPreview` answer chat's own links for the reader: `[room]` as the room's
-`#name`, and `[room, seq]` as a message of the room, at the top level or in a thread, worded as
+`#name`, or a direct room as the name of the other one in it, and `[room, seq]` as a message of the room, at the top level or in a thread, worded as
 conversations words any message (`message_label`, `message_preview`: room, author, first line,
 whom it mentions by name).
 Chat answers the room itself and reads the message with conversations' `Quotes` through its `As`,

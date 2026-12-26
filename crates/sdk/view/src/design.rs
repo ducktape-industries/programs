@@ -1594,6 +1594,7 @@ pub fn refused(
         .role(Role::Button)
         .focusable()
         .on_click(retry)
+        .consumes_click()
         .child(TRY_AGAIN);
     let again = match ladder.touch {
         true => again
@@ -2590,6 +2591,7 @@ pub fn tab(
         .role(Role::Tab)
         .aria_selected(selected)
         .on_click(click)
+        .consumes_click()
         .children(marks.into_iter().flatten())
         .child(label.into());
     match ladder.touch {
@@ -3336,7 +3338,8 @@ pub fn segmented(
                 let press = hit(id, ladder.hit, SEGMENT_HEIGHT, px(0.), ladder)
                     .aria_label(label.clone())
                     .aria_toggled(selected.into())
-                    .on_click(click);
+                    .on_click(click)
+                    .consumes_click();
                 touch_segment(index, selected, ladder, theme)
                     .children(marks)
                     .child(one_line(div().min_w_0(), ladder).child(label))
@@ -3393,6 +3396,7 @@ fn segment(
         .role(Role::RadioButton)
         .aria_toggled(selected.into())
         .on_click(click)
+        .consumes_click()
 }
 
 const SEGMENT_HEIGHT: Rems = rem(::design::height::touch::SEGMENTED - 2.);
@@ -3467,7 +3471,11 @@ pub fn switch(
         .child(pill);
     let element = focus_shown(element, theme, |style| style);
     match enabled {
-        true => element.cursor_pointer().focusable().on_click(toggle),
+        true => element
+            .cursor_pointer()
+            .focusable()
+            .on_click(toggle)
+            .consumes_click(),
         false => element.opacity(0.5).aria_disabled(true),
     }
 }
@@ -3531,7 +3539,11 @@ fn pressed_check(
 ) -> Stateful<Div> {
     let element = focus_shown(element, theme, |style| style);
     match enabled {
-        true => element.cursor_pointer().focusable().on_click(toggle),
+        true => element
+            .cursor_pointer()
+            .focusable()
+            .on_click(toggle)
+            .consumes_click(),
         false => element.opacity(0.5).aria_disabled(true),
     }
 }
@@ -4080,7 +4092,8 @@ pub fn link_card(
         .when(!named_by_what_it_says, |opens| opens.aria_label(name))
         .resource(card.link.to_owned())
         .focusable()
-        .on_click(open);
+        .on_click(open)
+        .consumes_click();
     let head = div()
         .relative()
         .flex()
@@ -5100,6 +5113,76 @@ mod tests {
             assert_eq!(control.aria.selected, None);
             assert_eq!(faults(&node), []);
         }
+    }
+
+    #[test]
+    fn a_control_keeps_its_press_from_a_pressable_row_around_it() {
+        let theme = Theme::light();
+        for ladder in [&POINTER, &TOUCH] {
+            let segments = segmented(
+                "mode",
+                "Mode",
+                ladder,
+                &theme,
+                Some(0),
+                [("a".into(), "A".into())],
+                |_, _, _| {},
+            );
+            let card = LinkCard {
+                link: "duck://net-1/@ducktape-industries/task/7",
+                label: Some("Mend the door"),
+                caption: "Task · 7",
+                standing: None,
+                unfolded: false,
+                shows: LinkShows::Framed(|_| px(300.)),
+                arriving: false,
+                slim: false,
+            };
+            let link = link_card("link", card, ladder, &theme, |_, _, _| {}, |_, _, _| {});
+            let controls = [
+                lower(link),
+                lower(refused(
+                    "read",
+                    "It was refused",
+                    ladder,
+                    &theme,
+                    |_, _, _| {},
+                )),
+                lower(button("go", "Go", ladder, &theme, |_, _, _| {})),
+                lower(tab("files", "Files", true, ladder, &theme, |_, _, _| {})),
+                lower(switch(
+                    "dark",
+                    "Dark",
+                    true,
+                    true,
+                    ladder,
+                    &theme,
+                    |_, _, _| {},
+                )),
+                lower(checkbox(
+                    "also",
+                    "Also",
+                    true,
+                    true,
+                    ladder,
+                    &theme,
+                    |_, _, _| {},
+                )),
+                lower(segments),
+            ];
+            for control in controls {
+                let presses = presses_in(&control);
+                assert!(!presses.is_empty(), "{control:?}");
+                assert!(presses.iter().all(|keeps| *keeps), "{control:?}");
+            }
+        }
+    }
+
+    fn presses_in(node: &wire::Node) -> Vec<bool> {
+        let own = node.interactivity().filter(|it| it.on_click.is_some());
+        let own = own.map(|it| it.consumes_click);
+        let beneath = node.children().iter().flat_map(presses_in);
+        own.into_iter().chain(beneath).collect()
     }
 
     #[test]

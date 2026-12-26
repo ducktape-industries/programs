@@ -941,6 +941,7 @@ impl Draw<'_> {
             .font_weight(FontWeight::MEDIUM)
             .text_color(self.theme.foreground)
             .on_click(click)
+            .consumes_click()
             .child(title_cell.child(title))
             .child(design::drop_mark(open, self.ladder.icon).text_color(self.theme.muted));
         design::focus_shown(head, &self.theme, |style| style)
@@ -1493,6 +1494,7 @@ impl Draw<'_> {
             .aria_description(content.clone())
             .on_hover(on_hover)
             .on_click(press)
+            .consumes_click()
             .child(text(props, "text").unwrap_or_default());
         div()
             .id(id.to_owned())
@@ -1837,6 +1839,7 @@ impl Draw<'_> {
                     .aria_label(option.clone())
                     .aria_toggled(picked.into())
                     .on_click(click)
+                    .consumes_click()
                     .child(dot)
                     .child(
                         cell_taking_the_room_left(format!("{id}-option-{at}-words"))
@@ -2061,6 +2064,7 @@ impl Draw<'_> {
             false => design::focus_shown(link.focusable(), &self.theme, |style| style)
                 .role(Role::Link)
                 .on_click(self.click(Vec::new(), press, scope))
+                .consumes_click()
                 .into_any_element(),
         }
     }
@@ -2466,7 +2470,8 @@ impl Draw<'_> {
                         .aria_toggled((place as f64 == value).into())
                         .cursor_pointer()
                         .focusable()
-                        .on_click(press);
+                        .on_click(press)
+                        .consumes_click();
                     design::focus_shown(star, &self.theme, |style| style)
                 }
                 false => star,

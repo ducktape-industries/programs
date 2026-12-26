@@ -42,7 +42,10 @@ pub(crate) async fn deliver(
     if stands_anew(ctx, &crosspond, link).await? {
         return Ok(Went::Nowhere);
     }
-    let version = chosen(ctx, link)?;
+    let version = match chosen(ctx, link)? {
+        Ok(version) => version,
+        Err(no_common_format) => return Ok(Went::Waits(no_common_format)),
+    };
     let theirs = placed::reported(ctx, &crosspond, link)?.map(|(_, taken)| taken);
     let mut owed = Owed::of(ctx, link, theirs.as_ref(), &version)?;
     owed.wanted = wanted(ctx, link).await?;
@@ -227,10 +230,14 @@ pub(crate) async fn closing(
     if !placed::untold(ctx, &crosspond, link)? {
         return Ok(Went::Through);
     }
-    let version = chosen(ctx, link)?;
+    let version = match chosen(ctx, link)? {
+        Ok(version) => version,
+        Err(no_common_format) => return Ok(Went::Waits(no_common_format)),
+    };
     if !tells_a_close(&version) {
-        return Err(program::wrong_state(
-            "the other end reads no letter that says a link closed: it is told once it says it does",
+        return Ok(Went::Waits(
+            "the other end reads no letter that says a link closed: it is told once it says it does"
+                .to_owned(),
         ));
     }
     let letter = ctx.sha256(abi::encode(&(version, closed_key(link))));
@@ -475,15 +482,13 @@ pub fn chosen_of(known: Option<&Formats>) -> Option<Version> {
         .copied()
 }
 
-fn chosen(ctx: &Ctx, link: LinkId) -> Result<Version, Error> {
+fn chosen(ctx: &Ctx, link: LinkId) -> Result<Result<Version, String>, Error> {
     let crosspond = hosted::crosspond(ctx)?;
     let known = placed::letters(ctx, &crosspond, link)?;
-    chosen_of(known.as_ref()).ok_or_else(|| {
+    Ok(chosen_of(known.as_ref()).ok_or_else(|| {
         let theirs = known.map(|letters| letters.known).unwrap_or_default();
-        program::wrong_state(format!(
-            "no letter format in common: the other end knows {theirs:02x?}"
-        ))
-    })
+        format!("no letter format in common: the other end knows {theirs:02x?}")
+    }))
 }
 
 fn newest_read(ctx: &Ctx, link: LinkId, shown: Version) -> Result<Version, Error> {
@@ -502,17 +507,18 @@ fn asks_instead(ctx: &Ctx, crosspond: &str, link: LinkId) -> Result<bool, Error>
 
 fn waits_to_be_asked(ctx: &Ctx, crosspond: &str, link: LinkId) -> Result<Went, Error> {
     if asks_anything(ctx, crosspond, link)? {
-        return Err(program::wrong_state(
-            "the other end reads no letter, so what is asked of it waits until it does",
+        return Ok(Went::Waits(
+            "the other end reads no letter, so what is asked of it waits until it does".to_owned(),
         ));
     }
     let (owed, _) = placed::outbound(ctx, crosspond, link, 0, Some(1))?;
-    match owed.is_empty() {
-        true => Ok(Went::Through),
-        false => Err(program::wrong_state(
-            "the other end reads no letter, and is told what it is owed when its relay asks",
-        )),
-    }
+    Ok(match owed.is_empty() {
+        true => Went::Through,
+        false => Went::Waits(
+            "the other end reads no letter, and is told what it is owed when its relay asks"
+                .to_owned(),
+        ),
+    })
 }
 
 pub(crate) async fn knows_none(ctx: &Ctx, link: LinkId) -> Result<(), Error> {
@@ -548,7 +554,7 @@ async fn show_newest(ctx: &Ctx, link: LinkId, peer: LinkId) -> Result<(), Error>
     let meta = Meta::Message {
         link: peer,
         collects: false,
-        version: chosen(ctx, link)?,
+        version: chosen(ctx, link)?.map_err(program::wrong_state)?,
     };
     let shown = reached(ctx, &meta, &relays_of(ctx, link)?).await?;
     hosted::finish(ctx, shown.id).await

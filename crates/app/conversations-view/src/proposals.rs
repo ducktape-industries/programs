@@ -146,8 +146,8 @@ fn outcome(row: &MsgRow) -> Option<(u64, String)> {
     if row.deleted {
         return None;
     }
-    let said = conversations_contract::plain_text(&row.blocks);
-    let line = said.lines().next()?.trim();
+    let first = conversations_contract::first_line(row);
+    let line = first.trim();
     words::is_outcome(line).then(|| (*author, line.to_owned()))
 }
 
@@ -659,6 +659,15 @@ mod tests {
             .insert(("/proposals/gone".to_owned(), [0; 32]), Read::Reading);
         chat.keep_held_proposals();
         assert!(chat.proposals.read.is_empty());
+    }
+
+    #[test]
+    fn an_outcome_is_an_answer_s_first_line_whatever_it_goes_on_to_say() {
+        let row = MsgRow {
+            blocks: conversations_contract::parse_message("Declined\n\nIt would close the room."),
+            ..MsgRow::by(Principal::Account(9))
+        };
+        assert_eq!(outcome(&row), Some((9, "Declined".to_owned())));
     }
 
     #[test]

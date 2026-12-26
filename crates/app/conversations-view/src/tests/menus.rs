@@ -132,3 +132,24 @@ fn a_reader_who_cannot_write_is_offered_no_quote_to_write_and_no_empty_thread() 
     assert_eq!(offered(None, 3), [false, true, false]);
     assert_eq!(offered(None, 2), [false, true, true], "replies to read");
 }
+
+#[test]
+fn a_tap_on_a_details_summary_opens_it_and_no_menu_of_its_message() {
+    let log = conversations::Block::Details {
+        summary: Vec::new(),
+        blocks: vec![conversations::Block::paragraph("line one")],
+    };
+    let talk = Talk::new();
+    talk.rows.borrow_mut().push(MsgRow {
+        blocks: vec![log],
+        ..row(4, 8, "")
+    });
+    let (mut cx, view, _) = open_on(talk, |_| {});
+    cx.simulate_touch(true);
+    cx.simulate_resize(390., 640.);
+    cx.run_until_parked();
+    cx.simulate_enter("chat-message-m4-block-0-summary");
+    cx.run_until_parked();
+    assert!(cx.has_text("line one"), "{:?}", cx.texts());
+    view.read(|chat| assert!(chat.menu.is_none()));
+}

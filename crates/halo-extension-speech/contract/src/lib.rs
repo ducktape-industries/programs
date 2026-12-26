@@ -20,7 +20,7 @@ pub const HANG_UP: &str = "hang_up";
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
 #[tool_about(
-    "Lets one person talk with one agent by voice, live, from their app. A call among people, or one an agent starts and rings them into, is huddle's Start and never opened here; an agent that wants a person to talk with itself sends Ring. What the network decides about its voice calls is set here, by speech's owners: who may start one (SetOpeners), what money was put in for them (SetBudget; Spent answers what they cost so far), and how agents speak in them, such as their language and their greeting (WriteSetup). A person who says one of these wants it set, so ask an owner to sign it. Voice sessions with a full-duplex voice model whose backend is an agent: open hands the app's WebRTC offer, sealed to a node its owners name, to that node's placement, which opens the session and seals its answer to the app; Ring calls a person back."
+    "Lets one person talk with one agent by voice, live, from their app. A call among people, or one an agent starts and rings them into, is huddle's Start and never opened here; an agent that wants a person to talk with itself sends Ring. What the network decides about its voice calls is set here, by speech's owners: who may start one (SetOpeners), what money was put in for them (SetBudget; Spent answers what they cost so far), and how agents speak in them, such as their language and their greeting (RewordSetup). A person who says one of these wants it set, so ask an owner to sign it. Voice sessions with a full-duplex voice model whose backend is an agent: open hands the app's WebRTC offer, sealed to a node its owners name, to that node's placement, which opens the session and seals its answer to the app; Ring calls a person back."
 )]
 pub enum Op {
     #[tool_op(ends = at_once, description = "A person's app sends this, with a WebRTC offer and a key only an app makes, so no agent does: an agent rings a person to talk with itself with Ring, and rings people into a call with each other with huddle's Start, {\"start\":{\"call\":\"call-7f3a\",\"invited\":[18]}}. Open a voice session under an id you choose: offer is your WebRTC offer sealed to node, one Serving names, for this program; the node opens it, creates the session with the setup the program holds, naming the agent it talks with, and the program's data-channel events, and the session's row keeps its answer sealed to to (a 32-byte X25519 key of yours) or the refusal. room is the chat place the session talks in, with the agent it talks to there, who may close it too: a session never talks with a person, so any other account is refused. answers names the ring this session answers, which must ring you. You have one session at a time: opening one closes the one you had open. Speech's owners, or an account SetOpeners names; anyone while they name no openers.", example = crate::examples::open)]
@@ -75,6 +75,8 @@ pub enum Op {
     WriteSetup { setup: String, over: String },
     #[tool_op(ends = at_once, description = "Let one more account open a session (may true), or no longer (may false), whoever else the list holds. One who may already, or may not already, changes nothing. While speech's owners name no openers anyone may open one, and taking one account off is refused: SetOpeners names who may. Speech's owners alone.", example = crate::examples::set_opener)]
     SetOpener { account: AccountNumber, may: bool },
+    #[tool_op(ends = at_once, description = "Change some words of the session setup and leave the rest as it stands: the language agents speak, how they greet, their manner. Read Setup first: find is the words that change, copied from one of its texts, and with is what stands there instead, in plain words; to add a sentence, find the one before it and send that sentence and the new one. Refused where no text of the setup says find, or where it says it more than once: give more of the words around the ones you mean. The next session opened speaks by it. Speech's owners alone.", example = crate::examples::reword_setup)]
+    RewordSetup { find: String, with: String },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -264,7 +266,8 @@ fn op_variants_only_append() {
             "Lost",
             "Hear",
             "WriteSetup",
-            "SetOpener"
+            "SetOpener",
+            "RewordSetup"
         ]
     );
 }

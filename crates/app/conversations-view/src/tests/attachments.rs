@@ -646,6 +646,7 @@ fn a_picture_opened_whole_takes_its_name_from_the_post_and_gives_it_back() {
     let (mut cx, _, _) = opened_with_a_picture();
     let name = shared(&cx, POSTED);
     assert!(name.is_some());
+    assert!(cx.interactivity("chat-message-m4-block-0").consumes_click);
     cx.simulate_click("chat-message-m4-block-0");
     cx.run_until_parked();
     cx.simulate_bounds("chat-gallery/room", (500., 50.), (64., 64.));
@@ -992,6 +993,8 @@ fn a_phone_hands_a_tapped_video_to_the_device_viewer_with_the_pictures_beside_it
         let (mut cx, view, _) = opened_carrying(files);
         cx.host().never::<FilePreview>();
         on_a_phone(&mut cx);
+        let keeps = cx.interactivity(tapped).consumes_click;
+        assert!(keeps, "{tapped}: its message hears no press");
         cx.simulate_click(tapped);
         cx.run_until_parked();
         let sent = cx.host().requests::<FilePreview>();

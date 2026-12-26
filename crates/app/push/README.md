@@ -155,12 +155,13 @@ how things stand once it is raised even where they moved while its op was on its
 
 The sender follows `moved/`. For each address that moved it asks the program its progress once per card
 standing there, as anyone may read it, cuts it to the room the card's device has, and never past what
-one push holds (`Progress::within`), and seals it to the key that card alone holds: the phone's system
-draws the card with the app closed, and may read no key kept anywhere else then. A thing that is over is
-told as such, and its card's end is sent in the next batch, since the relay hands one batch's wakes out
-together, to come down after as long as the program says it `stays`; one that no longer answers, because
-it went into a Personal Workspace say, ends at once with no words. A program that refuses or answers in
-another shape moves no card.
+one push holds (`Progress::within`), fills it up to that room with zeros behind the words, so that its
+size tells the relay and the provider nothing of what it says, and seals it to the key that card alone
+holds: the phone's system draws the card with the app closed, and may read no key kept anywhere else
+then. A thing that is over is told as such, and its card's end is sent in the next batch, since the
+relay hands one batch's wakes out together, to come down after as long as the program says it `stays`;
+one that no longer answers, because it went into a Personal Workspace say, ends at once with no words.
+A program that refuses or answers in another shape moves no card.
 
 Each push of a card carries a time later than the last one sent, since a phone passes over an older
 one. The node keeps that time as `cards`, apart from the notices' `place`. It keeps no count of the

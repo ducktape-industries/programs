@@ -66,6 +66,46 @@ fn a_setup_written_over_one_that_changed_is_refused_and_neithers_words_are_lost(
 }
 
 #[test]
+fn an_owner_changes_words_the_setup_says_once_and_the_rest_stands() {
+    let world = world();
+    let reword = |find: &str, with: &str| Op::RewordSetup {
+        find: find.into(),
+        with: with.into(),
+    };
+    let stands = || {
+        let Reply::Setup(kept) = world.chain.query(PROGRAM, &Query::Setup).unwrap() else {
+            panic!("Setup answers Setup");
+        };
+        serde_json::from_str::<Value>(&kept).unwrap()
+    };
+    let written = r#"{"instructions":"Be \"brief\".\nSpeak English.","delegation":{"responses":{"instructions":"Be quick."}}}"#;
+    let write = Op::WriteSetup {
+        setup: written.into(),
+        over: SETUP.into(),
+    };
+    world.send(EDDY, &write).unwrap();
+    for refused in [
+        reword("Speak French.", "Speak Korean."),
+        reword("Be ", ""),
+        reword("", "Hi"),
+    ] {
+        let refused = world.send(EDDY, &refused).unwrap_err();
+        assert_eq!(refused.code, code::INVALID_INPUT);
+    }
+    let korean = reword("Speak English.", "Speak \"한국어\". Greet first.");
+    let stranger = world.send(CHIEF, &korean).unwrap_err();
+    assert_eq!(stranger.code, code::UNAUTHORIZED);
+    assert_eq!(stands(), serde_json::from_str::<Value>(written).unwrap());
+    world.send(EDDY, &korean).unwrap();
+    world.send(EDDY, &reword("Be quick.", "Be calm.")).unwrap();
+    let both = json!({
+        "instructions": "Be \"brief\".\nSpeak \"한국어\". Greet first.",
+        "delegation": { "responses": { "instructions": "Be calm." } },
+    });
+    assert_eq!(stands(), both);
+}
+
+#[test]
 fn two_owners_who_each_let_someone_open_let_both() {
     let world = world();
     let let_open = |account, may| Op::SetOpener { account, may };

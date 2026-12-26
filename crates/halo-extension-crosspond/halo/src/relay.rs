@@ -69,6 +69,8 @@ pub(crate) enum Went {
         unsaid: Option<String>,
     },
     Nowhere,
+    /// Nothing here can bring it about: the other end's own word moves a row this link's follow hears.
+    Waits(String),
     Ended,
 }
 
@@ -83,13 +85,14 @@ pub(crate) async fn alone(ctx: &Ctx, link: LinkId, relays: &[Relay]) -> Result<(
         return Err(owes());
     }
     let went = relay(ctx, link, relays).await;
-    let settled = matches!(went, Ok(Went::Through | Went::Ended));
+    let settled = matches!(went, Ok(Went::Through | Went::Waits(_) | Went::Ended));
     let (kept, counted) = match went {
         Ok(Went::Through | Went::Said) => (stuck(ctx, link, Way::Writing, None).await, None),
         Ok(Went::Wrote { counted, unsaid }) => {
             let kept = stuck(ctx, link, Way::Writing, unsaid).await;
             (kept, Some(counted))
         }
+        Ok(Went::Waits(why)) => (stuck(ctx, link, Way::Writing, Some(why)).await, None),
         Ok(Went::Nowhere | Went::Ended) => (Ok(()), None),
         Err(error) => {
             let kept = stuck(ctx, link, Way::Writing, Some(error.message)).await;

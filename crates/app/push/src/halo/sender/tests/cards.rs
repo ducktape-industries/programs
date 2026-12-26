@@ -258,3 +258,20 @@ fn words_are_cut_to_the_room_the_card_s_device_has_and_no_more_than_a_push_holds
     assert!(small <= HAS as usize, "{small}");
     assert!((HAS as usize..=ROOM).contains(&whole), "{whole}");
 }
+
+#[test]
+fn a_card_s_letter_is_of_one_size_however_few_its_words_are() {
+    let chain = started();
+    raises(1, true);
+    let size_saying = |line: &str, order: u64| {
+        says(Some(Some(Progress {
+            line: line.into(),
+            ..going()
+        })));
+        hears(&chain, moves(order)).unwrap();
+        ON.with_borrow_mut(|node| node.shown.remove(0).2.len())
+    };
+    let few = size_saying("Done", 2);
+    assert_eq!(few, size_saying("Draws the phone's first screen", 3));
+    assert_eq!(few, abi::encode(&vec![0u8; HAS as usize]).len());
+}

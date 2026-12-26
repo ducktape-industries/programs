@@ -2100,6 +2100,13 @@ fn an_end_that_predates_letters_is_written_none_and_has_what_it_asks_for_until_i
         assert!(refused.is_some_and(|why| why.contains("reads no letter")));
         let stuck = |op: &&Op| matches!(op, Op::Stuck { .. });
         assert_eq!(rig.sides[HERE].landed.iter().filter(stuck).count(), 1);
+        let started = rig.runs.len();
+        rig.rounds(3).await;
+        assert_eq!(
+            rig.runs.len(),
+            started,
+            "a wait only the other end can end starts no run"
+        );
         let theirs = Box::new(rig.sides[THERE].link(LINK));
         let told = rig.asks(THERE, HERE, &Ask::Deliveries { theirs }).await;
         let Told::Due(Some(due)) = told else {

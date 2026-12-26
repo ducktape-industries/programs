@@ -797,7 +797,7 @@ one. A network that seats no program there is told nothing.
 
 A message's notice reads in the words conversations gives it (`worded.rs`, `Words { change }`, answered
 to the role alone and only while its recipient may read the place): the conversation's name, then who
-said it and its first line, or what it was told for where it has no text. An account it mentions
+said it and what it says, on one line, or what it was told for where it has no text. An account it mentions
 reads as `@<name>`, and one of another network as `@<network>/<name>` (`naming_mentions`): the words
 come from whom each mention's mark names, never from the text it was typed or delivered as. It opens the message by its
 link here, is filed under the resource's program and item, and names the place it was said in as this
