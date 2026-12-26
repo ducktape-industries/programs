@@ -2,6 +2,7 @@
 //! in its provider's order, or the one whose limit ends soonest; an account another took over from
 //! goes to the end of that order. Availability counts only unlimited accounts.
 mod attempts;
+mod hand;
 mod lapses;
 mod readings;
 mod renewals;
@@ -25,13 +26,14 @@ use attempts::{UNREACHED, UNSENT};
 use awaits_contract::Several;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use contract::*;
+pub use hand::WORKS;
 use identity_contract::AsksAccount as _;
 pub use lapses::{ACCESS, LAPSES, Lapse};
-use model_wire::adapt::{Credential, Provider};
+use model_wire::adapt::Provider;
 use readings::EVIDENCE;
 pub use readings::{CHECKS, Check};
 pub use renewals::{RENEWALS, is_under_way};
-use scheduler_contract::Schedule;
+use scheduler_contract::{Schedule, run_apart};
 pub use status::{Generation, NUMBER, registered};
 use status::{LABELS, LAST_NUMBER, number};
 use std::collections::BTreeMap;
@@ -208,6 +210,7 @@ const OWN: &[Table] = &[
     ACCESS.table(),
     UNSENT.table(),
     UNREACHED.table(),
+    WORKS.table(),
 ];
 
 impl Program for Model {
@@ -226,7 +229,7 @@ impl Program for Model {
         halo: Some(Halo {
             grants: &[Grant::Http, Grant::Lane, Grant::Secrets, Grant::Submit],
             targets: &[],
-            optional: &[],
+            optional: &[Grant::Shell],
         }),
     };
 
@@ -314,8 +317,8 @@ impl Program for Model {
         &request.way,
         &request.challenge,
         &request.state,
-        &request.nonce,
     )),
+    WaysHanded(ctx, request) => ways::ways_handed(ctx, &request.languages, &request.page),
 }
 
 impl Awaiting for Model {
@@ -482,6 +485,11 @@ impl Awaiting for Model {
             } => renewals::said(&ctx, account, ends, renews_at).await,
             Op::Renew { account, at } => renewals::due(&ctx, account, at),
             Op::Lapsed { account, why } => renewals::refused(&ctx, account, why).await,
+            Op::Hand {
+                owner,
+                work,
+                delivery,
+            } => hand::over(&ctx, owner, work, delivery).await,
         }
     }
 }
@@ -595,8 +603,8 @@ fn open_lanes(ctx: &ExecCtx) -> Result<(), Error> {
 }
 
 fn provider_of(base: &str) -> Result<&'static str, Error> {
-    Provider::serving(base).map(Provider::word).ok_or_else(|| {
-        let hosts = Provider::hosts().join(", ");
+    handed::provider_of(base).ok_or_else(|| {
+        let hosts = [Provider::hosts(), vec![handed::BASE]].concat().join(", ");
         invalid(format!(
             "{base} is no provider's: an account calls one of {hosts}"
         ))
@@ -760,6 +768,30 @@ fn remove(ctx: &ExecCtx, key: Key) -> Result<(), Error> {
             ctx.ask_account_to_sign(kept.owner, "this op")?
         )));
     }
+    let_go(ctx, key, kept)
+}
+
+/// Google lets no login it gave another program answer turns on a plan, so the accounts an earlier
+/// build signed in that way go, and the node that kept each forgets it as it does a removed one. The
+/// calls that waited for one go on to another account, or end where none is left.
+pub(crate) fn google_logins_gone(ctx: &ExecCtx) -> Result<Option<Vec<u8>>, Error> {
+    let provider = Provider::Google.word();
+    let mut logins = ordered(ctx, provider)?;
+    logins.retain(|(_, kept)| kept.kind == Kind::Grant);
+    if logins.is_empty() {
+        return Ok(None);
+    }
+    for (key, kept) in logins {
+        let_go(ctx, key, kept)?;
+    }
+    let sweep = Op::Unroutable {
+        provider: provider.to_owned(),
+    };
+    run_apart(ctx, ctx.env().program.clone(), abi::encode(&sweep));
+    Ok(None)
+}
+
+fn let_go(ctx: &ExecCtx, key: Key, kept: Kept) -> Result<(), Error> {
     let before = registered(&key, number(ctx, &key)?);
     unchecked(ctx, &before, "removed")?;
     ACCOUNTS.remove(ctx, &key);
@@ -1064,6 +1096,18 @@ enum Purpose<'a> {
     Route,
     HandOn(&'a str),
     Check(UsageCheck),
+    Hand(u64),
+}
+
+impl Purpose<'_> {
+    fn wants(&self, provider: &str, key: &Key, kept: &Kept) -> bool {
+        let is_handed = provider == handed::PROVIDER;
+        match self {
+            Purpose::Hand(owner) => is_handed && kept.owner == *owner,
+            Purpose::HandOn(passing) => !is_handed && *passing != key.1,
+            Purpose::Route | Purpose::Check(_) => !is_handed,
+        }
+    }
 }
 
 #[derive(Default)]
@@ -1173,19 +1217,10 @@ impl Destinations {
     }
 }
 
-fn credential_of(kind: Kind) -> Credential {
-    match kind {
-        Kind::Grant => Credential::Login,
-        Kind::None | Kind::Key => Credential::Key,
-    }
-}
-
-fn supports(provider: &str, kind: Kind, need: Option<Capability>) -> bool {
+fn supports(provider: &str, need: Option<Capability>) -> bool {
     match need {
         None => true,
-        Some(Capability::Image) => {
-            Provider::named(provider).is_some_and(|p| p.draws_with(credential_of(kind)))
-        }
+        Some(Capability::Image) => Provider::named(provider).is_some_and(Provider::draws_images),
     }
 }
 
@@ -1198,10 +1233,10 @@ fn destinations(
     let mut pool = Destinations::default();
     let mut runs_model: BTreeMap<Vec<u8>, bool> = BTreeMap::new();
     for (key, kept) in ordered(ctx, provider)? {
-        if matches!(purpose, Purpose::HandOn(passing) if passing == key.1) {
+        if !purpose.wants(provider, &key, &kept) {
             continue;
         }
-        if !supports(provider, kept.kind, need) {
+        if !supports(provider, need) {
             pool.unavailable
                 .get_or_insert_with(|| none_ready_for(provider, need));
             continue;
@@ -1272,6 +1307,7 @@ fn routed(ctx: &ExecCtx, provider: &str, need: Option<Capability>) -> Result<Des
 
 fn none_ready_for(provider: &str, need: Option<Capability>) -> String {
     match need {
+        _ if provider == handed::PROVIDER => handed::NO_TURNS.to_owned(),
         None => format!("no ready {provider} account is held by a node model is placed on"),
         Some(Capability::Image) => format!(
             "no ready {provider} account supports image generation on a node model is placed on"
@@ -1390,6 +1426,10 @@ async fn waited(ctx: &Ctx, id: u64, destination: Destination) -> Result<(), Erro
 
 async fn returned_undelivered(ctx: &Ctx, id: u64) -> Result<(), Error> {
     let ask = this_nodes_call(ctx, id)?;
+    if ask.provider == handed::PROVIDER {
+        attempts::forgotten(ctx, id);
+        return halo_queue::answer(ctx, id, Answer::Failed(hand::LOST.to_owned())).await;
+    }
     let need = REQUIREMENTS.get(ctx, &id)?;
     attempts::returned(ctx, id)?;
     halo_queue::requeue_untold(ctx, id).await?;
@@ -1979,6 +2019,10 @@ pub fn describe(op: &Op) -> describe::Description {
         Op::Lapsed { account, .. } => (
             format!("Say login {} was refused its renewal", account.name),
             Vec::new(),
+        ),
+        Op::Hand { owner, work, .. } => (
+            format!("Hand work to account {owner}'s Google Antigravity"),
+            vec![field("model", Value::text(work.model.clone()))],
         ),
         Op::Unroutable { provider } => (
             format!("Move or fail the waiting {provider} calls"),

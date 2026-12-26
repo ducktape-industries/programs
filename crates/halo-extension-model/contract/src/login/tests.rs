@@ -72,19 +72,6 @@ fn a_chatgpt_login_is_named_by_the_email_its_usage_answer_carries() {
 }
 
 #[test]
-fn a_google_plan_login_is_named_by_the_email_googles_userinfo_answers() {
-    let answered = br#"{"sub":"1","email":"c@gmail.com","email_verified":true}"#;
-    assert_eq!(
-        named(Source::GoogleLogin, 200, answered),
-        Ok("c@gmail.com".to_owned())
-    );
-    assert_eq!(
-        address(Source::GoogleLogin),
-        "https://openidconnect.googleapis.com/v1/userinfo"
-    );
-}
-
-#[test]
 fn an_answer_that_carries_no_email_names_no_login() {
     let unnamed = |source, status, answered: &[u8]| named(source, status, answered).unwrap_err();
     let no_email = "named no email for this login";

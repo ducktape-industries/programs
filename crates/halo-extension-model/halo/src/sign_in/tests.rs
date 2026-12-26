@@ -2,7 +2,7 @@ use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use serde_json::{Value, json};
 
-use super::{Signed, Tokens, checked, code_of, exchange_body, granted, keyed, planned};
+use super::{Signed, Tokens, code_of, exchange_body, granted, keyed, planned};
 use crate::accounts::Auth;
 
 const NOW_MS: u64 = 1_800_000_000_000;
@@ -16,27 +16,14 @@ fn id_token(claims: Value) -> String {
     )
 }
 
-fn tokens(scope: Option<&str>, id_token: Option<String>) -> Tokens {
+fn tokens(id_token: Option<String>) -> Tokens {
     Tokens {
         access_token: "access".to_owned(),
         refresh_token: Some("refresh".to_owned()),
         expires_in: Some(60),
         id_token,
-        scope: scope.map(str::to_owned),
-        token_type: Some("Bearer".to_owned()),
     }
 }
-
-fn google_id(nonce: &str) -> String {
-    id_token(json!({
-        "iss": "https://accounts.google.com",
-        "aud": "1023131902207-qip7ip8p3hl0hi4cptjkv2dkigkt03om.apps.googleusercontent.com",
-        "nonce": nonce,
-        "exp": NOW_MS / 1000 + 600,
-    }))
-}
-
-const QUOTA: &str = "https://www.googleapis.com/auth/generative-language.peruserquota";
 
 #[test]
 fn a_key_is_sent_in_the_header_its_way_names() {
@@ -93,29 +80,11 @@ fn a_code_is_traded_with_its_verifier_in_the_body_its_plan_asks() {
     assert_eq!(body["state"], "the-state");
     assert_eq!(body["code_verifier"], "the-verifier");
     assert_eq!(body["redirect_uri"], claude.redirect_uri);
-    assert!(body.get("client_secret").is_none());
-    let (_, ultra) = planned("google", "google-ai-ultra").unwrap();
-    let (kind, body) = exchange_body(ultra, "a b", "s", "v");
+    let (_, chatgpt) = planned("openai", "chatgpt").unwrap();
+    let (kind, body) = exchange_body(chatgpt, "a b", "s", "v");
     assert_eq!(kind, "application/x-www-form-urlencoded");
     let body = String::from_utf8(body).unwrap();
     assert!(body.contains("code=a%20b"), "{body}");
-    assert!(body.contains("client_secret="), "{body}");
-}
-
-#[test]
-fn an_ultra_sign_in_holds_only_when_its_quota_scope_and_id_token_are_this_sign_ins() {
-    let (_, ultra) = planned("google", "google-ai-ultra").unwrap();
-    let whole = tokens(Some(&format!("openid {QUOTA}")), Some(google_id("n1")));
-    assert_eq!(checked(ultra, &whole, "n1", NOW_MS), Ok(()));
-    let unscoped = tokens(Some("openid"), Some(google_id("n1")));
-    assert!(checked(ultra, &unscoped, "n1", NOW_MS).is_err());
-    let another = tokens(Some(QUOTA), Some(google_id("n2")));
-    assert!(checked(ultra, &another, "n1", NOW_MS).is_err());
-    let unnamed = tokens(Some(QUOTA), None);
-    assert!(checked(ultra, &unnamed, "n1", NOW_MS).is_err());
-    let mut bound = tokens(Some(QUOTA), Some(google_id("n1")));
-    bound.token_type = Some("DPoP".to_owned());
-    assert!(checked(ultra, &bound, "n1", NOW_MS).is_err());
 }
 
 #[test]
@@ -127,9 +96,8 @@ fn a_chatgpt_grant_carries_the_account_its_id_token_names_and_needs_a_refresh_to
         way,
         plan,
         name: "plan".to_owned(),
-        proof: None,
     };
-    let account = granted(signed(), tokens(None, Some(id_token(claims))), NOW_MS).unwrap();
+    let account = granted(signed(), tokens(Some(id_token(claims))), NOW_MS).unwrap();
     assert_eq!(account.base, "https://chatgpt.com/backend-api/codex");
     assert_eq!(
         account.headers,
@@ -142,7 +110,7 @@ fn a_chatgpt_grant_carries_the_account_its_id_token_names_and_needs_a_refresh_to
     assert_eq!(grant.expires_at, NOW_MS + 60_000);
     assert_eq!(grant.header, "authorization");
     assert_eq!(grant.prefix, "Bearer ");
-    let mut unrefreshed = tokens(None, Some(id_token(json!({}))));
+    let mut unrefreshed = tokens(Some(id_token(json!({}))));
     unrefreshed.refresh_token = None;
     assert!(granted(signed(), unrefreshed, NOW_MS).is_err());
 }

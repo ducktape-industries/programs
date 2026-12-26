@@ -2013,8 +2013,8 @@ image-capable account, else the first available image-drawing provider in `Provi
 that provider's pool via `halo_extension_model_contract::Op::RequestFor { capability: Image, .. }` for its models
 (`GET /models`), resolves the turn model through `model_wire::adapt::image_turn_model`, and sends
 one turn carrying model-wire's `ImageGeneration`, delivered whole (`Run::Model`).
-`Provider::draws_with` and `Provider::default_image_model` own each provider's credential-level
-drawing capability and default model; harness has no provider-specific image branches. The call's options
+`Provider::draws_images` and `Provider::default_image_model` own each provider's drawing capability
+and default model; harness has no provider-specific image branches. The call's options
 (provider, size, aspect_ratio, quality, background, action, model, moderation, input_fidelity,
 output_format, output_compression) go to that tool as given, each optional. The call's `references`
 and `mask` are files paths read as the agent at the call's `snapshot` before anything is asked, each

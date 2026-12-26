@@ -10,9 +10,8 @@ below) and `codex` (OpenAI's Responses, `/responses` under the account's base: t
 a ChatGPT plan opens, `https://chatgpt.com/backend-api/codex`, or the public API an API key opens,
 `https://api.openai.com/v1`; one body serves both, under the Codex surface's rules: the system
 prompt rides as the developer's message, no `max_output_tokens`, `store: false`).
-A Google AI Ultra plan sign-in is a `google` account whose credential is a login, and `interactions`
-speaks for it (Google's Interactions API, `interactions:createPerUserQuota` under the same base, the
-plan's access token as a Bearer token; see Google AI Ultra plan below).
+A Google plan has no adapter here: Google lets only its own program, Antigravity, use one, so such an
+account answers no turn and is handed whole work instead (`handed` in model's contract).
 Every request the `codex` adapter sends names the Codex release whose wire it speaks,
 `codex::CLIENT_VERSION`: the model list as `/models?client_version=` and the `version` header,
 each turn and summary as the `version` header, as the Codex CLI does. The Codex surface lists only
@@ -195,52 +194,10 @@ A refusal reads `error.status`: `RESOURCE_EXHAUSTED` is limited until `RetryInfo
 `UNAVAILABLE`, `INTERNAL` and `DEADLINE_EXCEEDED` busy, a token-count `INVALID_ARGUMENT` overflow;
 401, 403 or the reason `API_KEY_INVALID` refuses the account itself.
 
-## Google AI Ultra plan
+## Drawing
 
-A Google account signed in to its Google AI Ultra plan is a `google` account whose credential is a
-login (`Credential::Login`), and `interactions` speaks for it: each turn and summary is
-`POST /interactions:createPerUserQuota` under the Gemini API's base, with `store: false`,
-`stream: true` and the whole conversation as typed steps. A user's words and pictures go as
-`user_input`, a tool result as `function_result` (its words, or its words and pictures; `is_error`
-when it failed), the model's words as `model_output`, its calls as `function_call` and its signed
-reasoning as `thought` with its `signature` and summary. The system prompt rides as
-`system_instruction`, tools as `function` tools whose schema goes whole as `parameters`,
-`max_tokens` as `max_output_tokens` when positive, thinking as `thinking_level` as for a key, with
-`thinking_summaries: auto`. Google's per-user quota endpoint (`interactions:createPerUserQuota`) does
-not support image generation, so `Provider::draws_with(Credential::Login)` is `false`,
-`interactions::MODELS` lists only the five supported text/coding models (`draws: false`), and
-`interactions::body` refuses `ServerTool::ImageGeneration` with a `Class::Wire` error naming a
-Google API key (`google.rs` / `generateContent`). Other server tools are not sent.
-`Provider::draws_with`, `Provider::default_image_model` and `adapt::image_turn_model` own each
+`Provider::draws_images`, `Provider::default_image_model` and `adapt::image_turn_model` own each
 provider's drawing capability, default model and turn-model selection.
-
-The answer streams step events: `step.start`, `step.delta` (`text`, `thought_summary`,
-`thought_signature`, `arguments_delta`) and `step.stop` open, grow and end a block. A thought's
-signature seals it as `{"thoughtSignature": …}`, which goes back as a key's does, only to the same
-model and account (`fit`); a model message whose calls carry none gets `google::SKIP_SIGNATURE` in
-a thought before them. `interaction.completed` ends the reply: `completed` (a tool use where a call
-came), `requires_action` a tool use, `incomplete` out of tokens, anything else a failure; an `error`
-event fails as Google's refusals do. Usage: input is `total_input_tokens` less
-`total_cached_tokens`, output `total_output_tokens` plus `total_thought_tokens`. The plan has no
-model list, so `adapt::known` answers the list with `interactions::MODELS` and a model with no
-window, without asking.
-
-The plan's grant is bound to a key (RFC 9449), and `dpop` signs for it: `dpop::Key` is the P-256
-key the sign-in makes and the grant keeps (`kty`, `crv`, `x`, `y`, `d`), and `dpop::proof` the
-ES256 proof each token request carries in its `dpop` header, whose header shows only the public
-half and whose `jti` is `dpop::id_of` the code a sign-in trades, or of a refresh's own seed. A
-refresh Google answers `use_dpop_nonce` is asked again once with the `dpop-nonce` it gave
-(RFC 9449 §8). Only the refresh token is bound: Google's token answer names the access token's
-`token_type`, and the plan's access token goes to turns, usage and userinfo as a plain Bearer
-token, as Pi's Google AI Ultra client (earendil-works/pi, `packages/ai/src/auth/oauth/google-ai-ultra.ts`)
-sends it. A token answer whose `token_type` is `DPoP` (`dpop::binds_access`) would bind the access
-token too, which nothing here signs for, so the sign-in refuses it and a refresh lapses the grant
-saying so.
-
-model-wire links into program wasm (harness, model), where nothing may reach getrandom: the
-program build turns on getrandom backends that link wasm-bindgen, which a program's wasm must not
-import. So `dpop` signs with p256 0.14, deterministically (RFC 6979), whose graph carries
-rand_core 0.10 and no getrandom; p256 0.13's rand_core 0.6 reaches getrandom 0.2.
 
 ## The sign-in catalog (`sign_in`)
 
@@ -249,18 +206,17 @@ or changed by a programs change and a Set, never by an app or node build. `sign_
 lists each provider the model program serves, by its `adapt::Provider`, with its name and its
 ways; each provider's ways are in its adapter module (`anthropic::WAYS`, `codex::WAYS`,
 `google::WAYS`). A way has an id (`claude`, `anthropic-key`, `chatgpt`, `openai-key`,
-`gemini-key`, `google-ai-ultra`), the name a person reads (`Said`: in each language the catalog
+`gemini-key`), the name a person reads (`Said`: in each language the catalog
 is written in), the base its account calls, and either a key (`Keyed`: the header the key rides
-in and its prefix) or a sign-in plan (`Plan`): the authorize and token URLs, the client id and
-any client secret, the scopes, the redirect, whether the token request is a form, the extra
-authorize parameters, whether the grant is bound to a key (`bound`, DPoP), the issuers and the
-scope the answer must carry, the headers and ID-token claims the account keeps, and any `terms`
-a person is shown first. `adapt::Provider::serving` and `Provider::hosts` read their hosts from
+in and its prefix) or a sign-in plan (`Plan`): the authorize and token URLs, the client id, the
+scopes, the redirect, whether the token request is a form, the extra authorize parameters, and the
+headers and ID-token claims the account keeps. `adapt::Provider::serving` and `Provider::hosts` read
+their hosts from
 the same ways, so the model program tells a base's provider from this one list.
 
 Only the model program reads it. Its chain answers `Ways` (each way's id, name and whether it
-is a plan, with its `terms`), `WaysIn` (the same, worded in the languages the asker names) and
-`SignIn` (`Plan::authorize` for the challenge, state and nonce a signer drew, and the redirect
+is a plan), `WaysIn` (the same, worded in the languages the asker names) and
+`SignIn` (`Plan::authorize` for the challenge and state a signer drew, and the redirect
 when `Plan::comes_back_here`); its halo reads the code from what came back, trades it at
 `token_url` with the same plan, and makes the account. A signer (model-view, the founding
 procedure) reads those answers and links none of the catalog, so the page a sign-in opens and

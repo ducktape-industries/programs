@@ -347,6 +347,11 @@ async fn sign_in(
     let (base, kind, sealed) = match made {
         Answer::Made { base, kind, sealed } => (base, kind, sealed),
         Answer::Failed(why) => return Err(failed(why)),
+        Answer::Opened { .. } => {
+            return Err(failed(
+                "the node opened a sign-in page and made no account".to_owned(),
+            ));
+        }
     };
     let op = model_contract::Op::Add {
         node: node.to_vec(),

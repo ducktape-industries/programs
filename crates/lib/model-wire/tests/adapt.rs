@@ -130,7 +130,7 @@ fn an_anthropic_summary_streams_under_the_compaction_beta_and_reads_to_its_compa
         r#"{"type":"message_delta","delta":{"stop_reason":"compaction"},"usage":{"output_tokens":7}}"#,
         r#"{"type":"message_stop"}"#,
     ];
-    let mut summarizing = Summarizing::new(Provider::Anthropic, Credential::Key, "claude-test");
+    let mut summarizing = Summarizing::new(Provider::Anthropic, "claude-test");
     let read = events.iter().find_map(|event| summarizing.event(event));
     let summary = read.unwrap().unwrap();
     assert_eq!(summary.text, "So far.");
@@ -173,7 +173,7 @@ fn a_summary_the_model_finished_without_is_refused_and_one_that_failed_on_the_wa
         ),
     ];
     for (provider, event, class) in ends {
-        let mut summarizing = Summarizing::new(provider, Credential::Key, "m");
+        let mut summarizing = Summarizing::new(provider, "m");
         let read = summarizing.event(&event.to_string()).expect("it ends");
         assert_eq!(read.unwrap_err().class, class, "{event}");
     }
@@ -182,12 +182,9 @@ fn a_summary_the_model_finished_without_is_refused_and_one_that_failed_on_the_wa
 #[test]
 fn an_openai_model_is_known_without_asking_and_an_anthropic_one_is_asked() {
     let ask = Ask::Model { name: "m".into() };
-    assert_eq!(
-        adapt::known(Provider::Anthropic, Credential::Login, &ask),
-        None
-    );
-    assert_eq!(adapt::known(Provider::Google, Credential::Key, &ask), None);
-    let known = adapt::known(Provider::Codex, Credential::Login, &ask).unwrap();
+    assert_eq!(adapt::known(Provider::Anthropic, &ask), None);
+    assert_eq!(adapt::known(Provider::Google, &ask), None);
+    let known = adapt::known(Provider::Codex, &ask).unwrap();
     let known: model_wire::Model = serde_json::from_slice(&known).unwrap();
     assert_eq!(known.provider, "openai");
 }
@@ -195,38 +192,17 @@ fn an_openai_model_is_known_without_asking_and_an_anthropic_one_is_asked() {
 #[test]
 fn a_providers_own_list_is_asked_and_read_as_ids_and_names() {
     let asked = request(Target::Unnamed);
-    let anthropic = adapt::head(
-        Provider::Anthropic,
-        Credential::Key,
-        &Ask::Models,
-        &asked,
-        false,
-    )
-    .unwrap();
+    let anthropic = adapt::head(Provider::Anthropic, &Ask::Models, &asked, false).unwrap();
     let spelled = (anthropic.method.as_str(), anthropic.target.as_str());
     assert_eq!(spelled, ("GET", "/v1/models?limit=1000"));
-    let openai = adapt::head(
-        Provider::Codex,
-        Credential::Key,
-        &Ask::Models,
-        &asked,
-        false,
-    )
-    .unwrap();
+    let openai = adapt::head(Provider::Codex, &Ask::Models, &asked, false).unwrap();
     let claimed = codex::CLIENT_VERSION;
     assert_eq!(openai.target, format!("/models?client_version={claimed}"));
     let version = ("version".to_owned(), claimed.to_owned());
     assert_eq!(openai.headers, vec![version.clone()]);
-    let turn = adapt::head(Provider::Codex, Credential::Key, &Ask::Turn, &asked, false).unwrap();
+    let turn = adapt::head(Provider::Codex, &Ask::Turn, &asked, false).unwrap();
     assert!(turn.headers.contains(&version));
-    let summary = adapt::head(
-        Provider::Codex,
-        Credential::Key,
-        &Ask::Summary,
-        &asked,
-        false,
-    )
-    .unwrap();
+    let summary = adapt::head(Provider::Codex, &Ask::Summary, &asked, false).unwrap();
     assert!(summary.headers.contains(&version));
     let read = |provider: Provider, body: &str| {
         let read = adapt::read(provider, &Ask::Models, 200, &[], body.as_bytes(), 0);
@@ -294,7 +270,6 @@ fn only_a_refusal_of_the_account_itself_says_the_account_was_refused() {
 
 struct Wire {
     provider: Provider,
-    credential: Credential,
     opening: Vec<Value>,
     thought: fn(&str) -> Value,
 }
@@ -312,7 +287,6 @@ fn wires_that_think() -> Vec<Wire> {
     vec![
         Wire {
             provider: Provider::Anthropic,
-            credential: Credential::Key,
             opening: vec![
                 json!({ "type": "message_start", "message": started }),
                 json!({ "type": "content_block_start", "index": 0, "content_block": thinking }),
@@ -324,7 +298,6 @@ fn wires_that_think() -> Vec<Wire> {
         },
         Wire {
             provider: Provider::Codex,
-            credential: Credential::Key,
             opening: vec![
                 json!({ "type": "response.output_item.added", "output_index": 0, "item": reasoning }),
             ],
@@ -337,21 +310,8 @@ fn wires_that_think() -> Vec<Wire> {
         },
         Wire {
             provider: Provider::Google,
-            credential: Credential::Key,
             opening: vec![google_thought("So")],
             thought: google_thought,
-        },
-        Wire {
-            provider: Provider::Google,
-            credential: Credential::Login,
-            opening: vec![
-                json!({ "event_type": "step.start", "index": 0, "step": { "type": "thought" } }),
-            ],
-            thought: |text| {
-                let content = json!({ "type": "text", "text": text });
-                let delta = json!({ "type": "thought_summary", "content": content });
-                json!({ "event_type": "step.delta", "index": 0, "delta": delta })
-            },
         },
     ]
 }
@@ -359,8 +319,8 @@ fn wires_that_think() -> Vec<Wire> {
 #[test]
 fn a_piece_that_says_nothing_is_no_event_on_any_wire() {
     for wire in wires_that_think() {
-        let name = format!("{} {:?}", wire.provider.word(), wire.credential);
-        let mut folding = Folding::new(wire.provider, wire.credential, "model-test");
+        let name = wire.provider.word();
+        let mut folding = Folding::new(wire.provider, "model-test");
         for event in &wire.opening {
             folding.event(&event.to_string());
         }

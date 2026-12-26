@@ -53,7 +53,6 @@ const CHATGPT: Plan = Plan {
     authorize_url: "https://auth.openai.com/oauth/authorize",
     token_url: "https://auth.openai.com/oauth/token",
     client_id: "app_EMoamEEZ73f0CkXaXp7hrann",
-    client_secret: None,
     scopes: &["openid", "profile", "email", "offline_access"],
     redirect_uri: "http://localhost:1455/auth/callback",
     form: true,
@@ -62,15 +61,11 @@ const CHATGPT: Plan = Plan {
         ("codex_cli_simplified_flow", "true"),
         ("originator", "codex_cli_rs"),
     ],
-    bound: false,
-    issuers: &[],
-    granted: None,
     headers: &[],
     claims: &[(
         "chatgpt-account-id",
         "/https:~1~1api.openai.com~1auth/chatgpt_account_id",
     )],
-    terms: None,
 };
 const FORMAT_UNASKED: &str = "png";
 const SESSION_HEADERS: [&str; 3] = ["session-id", "thread-id", "x-client-request-id"];

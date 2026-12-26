@@ -11,6 +11,7 @@ use crate::reply::Replying;
 use crate::taking;
 
 mod renewal;
+mod seats;
 
 fn attempt(call: u64) -> Attempt {
     let account = model::registered(&("anthropic".to_owned(), "a".to_owned()), Some(7));
@@ -37,16 +38,7 @@ fn grant(form: bool) -> Grant {
         scopes: vec!["a".to_owned(), "b".to_owned()],
         form,
         refused: None,
-        client_secret: None,
-        proof: None,
     }
-}
-
-fn proof() -> Box<accounts::Proof> {
-    Box::new(accounts::Proof {
-        key: model_wire::dpop::Key::from_secret(&[7u8; 32]).unwrap(),
-        nonce: None,
-    })
 }
 
 fn head(target: &str, accept: &str) -> Head {
@@ -539,7 +531,7 @@ fn an_anthropic_summary_streamed_in_chunks_reads_back_as_its_compaction() {
         "event: message_delta\ndata: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"compaction\"},\"usage\":{\"output_tokens\":5}}\n\n",
         "event: message_stop\ndata: {\"type\":\"message_stop\"}\n\n",
     );
-    let mut summary = Summary::new(&asking, Credential::Key);
+    let mut summary = Summary::new(&asking);
     let mut split = program::EventSplitter::default();
     for chunk in stream.as_bytes().chunks(7) {
         for event in split.push(chunk).unwrap() {
@@ -690,7 +682,7 @@ fn each_login_reads_its_providers_usage_address_and_a_key_reads_none() {
     let chatgpt = login("https://chatgpt.com/backend-api/codex");
     assert_eq!(source_of(&chatgpt), Ok(Source::ChatGptLogin));
     let gemini = login("https://generativelanguage.googleapis.com/v1beta");
-    assert_eq!(source_of(&gemini), Ok(Source::GoogleLogin));
+    assert!(source_of(&gemini).is_err());
     let key = Account {
         auth: Auth::Key {
             header: "x-api-key".to_owned(),
@@ -1027,62 +1019,6 @@ fn a_limit_its_provider_names_reports_which_and_waits_for_that_windows_reset() {
         None,
         "a limit named with no end leaves the account in rotation and answers the caller"
     );
-}
-
-#[test]
-fn a_proven_grant_sends_its_secret_and_asks_again_with_the_nonce_it_is_given() {
-    let proven = Grant {
-        client_secret: Some("secret".to_owned()),
-        proof: Some(proof()),
-        ..grant(true)
-    };
-    let (_, body) = accounts::refresh_body(&proven);
-    let body = String::from_utf8(body).unwrap();
-    assert!(
-        body.contains("client_id=client&client_secret=secret&scope"),
-        "{body}"
-    );
-    let nonce = |value: &str| vec![("DPoP-Nonce".to_owned(), value.to_owned())];
-    let asked = accounts::Answered {
-        status: 400,
-        headers: nonce("fresh"),
-        body: br#"{"error":"use_dpop_nonce"}"#.to_vec(),
-        nonce: None,
-    };
-    assert_eq!(accounts::nonce_asked(&asked), Some("fresh".to_owned()));
-    let again = accounts::Answered {
-        nonce: Some("fresh".to_owned()),
-        ..asked
-    };
-    assert_eq!(accounts::nonce_asked(&again), None);
-    let renewed = accounts::Answered {
-        status: 200,
-        headers: nonce("next"),
-        body: br#"{"access_token":"new","expires_in":3599}"#.to_vec(),
-        nonce: Some("fresh".to_owned()),
-    };
-    let settled = accounts::settled(&proven, &renewed, 1_000).unwrap();
-    assert_eq!(settled.access, "new");
-    let kept = settled
-        .proof
-        .as_ref()
-        .and_then(|proof| proof.nonce.as_deref());
-    assert_eq!(kept, Some("next"));
-    assert_eq!(settled.client_secret.as_deref(), Some("secret"));
-    let unproven = accounts::settled(&grant(true), &renewed, 1_000).unwrap();
-    assert_eq!(unproven.proof, None);
-}
-
-#[test]
-fn an_access_token_bound_to_the_proof_key_lapses_the_grant_with_why() {
-    let bound = br#"{"access_token":"new","expires_in":3599,"token_type":"DPoP"}"#;
-    let refused = accounts::renewed(&grant(true), bound, 1_000).unwrap();
-    assert_eq!(refused.access, "old");
-    let why = refused.refused.unwrap_or_default();
-    assert!(why.contains("token_type DPoP"), "{why}");
-    let bearer = br#"{"access_token":"new","expires_in":3599,"token_type":"Bearer"}"#;
-    let renewed = accounts::renewed(&grant(true), bearer, 1_000).unwrap();
-    assert_eq!((renewed.access.as_str(), renewed.refused), ("new", None));
 }
 
 fn listed(name: &str) -> abi::role::halo::Lane {

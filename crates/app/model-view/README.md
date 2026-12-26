@@ -43,20 +43,24 @@ button under the row. In large letters, where they have no room beside each othe
 
 ## What a person does here
 
-- **Add an account…** opens the form. The provider (Anthropic, OpenAI, Google) is picked from a
-  searchable picker (`design::picker`), then that provider's ways (a subscription sign-in, an API
+- **Add an account…** opens the form. The provider (Anthropic, OpenAI, Google, Google Antigravity) is
+  picked from a searchable picker (`design::picker`), then that provider's ways (a subscription sign-in, an API
   key) when it has more than one, a name, and the node that holds it, called by whom it belongs to
   (halo's `Node`, then identity's name) and picked the same way where there is more than one. While
   no node is known to run model the form holds none of these: it says it is reading, why it could not
   with a way to try again, or that no node runs Model, with **Open Nodes**. Then come either an API key
   or the provider's sign-in page. The providers and their ways are what model answers to `Ways`
-  (read with the nodes that run model), so a provider or a way model adds joins the picker and the
+  and, for an account that is handed work and answers no agent's turn, `WaysHanded` (read with the
+  nodes that run model), so a provider or a way model adds joins the picker and the
   form with no change here and no app release; this view holds no fact of any provider. What
   the person gives is made into an account by the chosen node (see The sign-in below); the view
-  sends `Register`. A plan whose provider asks for terms to be shown (Google AI Ultra's Unpaid
-  Services terms) shows the `terms` line `Ways` gives it.
+  sends `Register`. A way with a `terms` line shows it under the provider, before and after the
+  sign-in page is opened. An account that is handed work is held only by a node that lets model run a
+  command (its placement's `Shell` grant), so the form offers those nodes alone, and says so where there
+  is none.
 - On the rows they added a person sees **Rename** (`Label`), **Show email** on a subscription
-  sign-in whose email this device does not hold yet, and on one out of use **Sign in again**, or
+  sign-in whose email this device does not hold yet (never on one that is handed work, whose node is
+  told no email), and on one out of use **Sign in again**, or
   **Enter a new key** for an API key, which sends `Add`, replacing the login and keeping its name.
 - One form is open at a time, and it holds what it asks for: closing it (Cancel, Back) ends that,
   whether its node answers or not, and the rest of the page is free. A write already sent is not taken
@@ -80,9 +84,9 @@ button under the row. In large letters, where they have no room beside each othe
 ## The sign-in
 
 A subscription sign-in is the OAuth code flow with a proof key, run from this view. On
-**Continue** the view draws 128 bytes (`host.random`): the verifier, the state, the nonce and,
-for a plan bound to a key (DPoP), the key's seed. It asks model's `SignIn` with the verifier's
-challenge, the state and the nonce, which answers the page to open and where it returns, and shows
+**Continue** the view draws 128 bytes (`host.random`), the verifier and the state among them. It asks
+model's `SignIn` with the verifier's challenge and the state, which answers the page to open and where
+it returns, and shows
 **Open the sign-in page**. Pressed, that page opens one of two ways. When it returns to this
 computer (a loopback `back`) and the host answers `link.catch`, the view asks it to open the page
 and hand back the address the browser returns to; the ask is sent inside the press, which a
@@ -99,6 +103,12 @@ sealed to its own key with its base and kind, or why it failed. The view sends t
 (or `Add` on a sign-in again). The verifier and the code never reach the chain, and the app knows
 nothing of any provider. A key or a code being typed is a secret, so it is in neither the view's
 saved state nor its store: closing the pane loses it, and the rest of the form stays.
+
+An account that is handed work is signed in to by its provider's own program on the node, so there the
+node opens the page: **Continue** sends `Given::Open` on the same lane and gets the page and the name
+of the sign-in the node now holds (its `seat`), and **Finish** sends `Given::Finish` with that name and
+the code. The node's sign-in takes one code and is over, so after a wrong one **Continue** opens a new
+page (`Signing`).
 
 ## The sign-in email
 

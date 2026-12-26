@@ -60,17 +60,12 @@ pub struct Plan {
     pub authorize_url: &'static str,
     pub token_url: &'static str,
     pub client_id: &'static str,
-    pub client_secret: Option<&'static str>,
     pub scopes: &'static [&'static str],
     pub redirect_uri: &'static str,
     pub form: bool,
     pub params: &'static [(&'static str, &'static str)],
-    pub bound: bool,
-    pub issuers: &'static [&'static str],
-    pub granted: Option<&'static str>,
     pub headers: &'static [(&'static str, &'static str)],
     pub claims: &'static [(&'static str, &'static str)],
-    pub terms: Option<Said>,
 }
 
 pub const OFFERINGS: &[Offering] = &[
@@ -125,10 +120,6 @@ impl Keyed {
 }
 
 impl Plan {
-    pub fn identifies(&self) -> bool {
-        !self.issuers.is_empty()
-    }
-
     pub fn comes_back_here(&self) -> bool {
         let Some(rest) = self.redirect_uri.strip_prefix("http://") else {
             return false;
@@ -137,7 +128,7 @@ impl Plan {
         matches!(host, "localhost" | "127.0.0.1")
     }
 
-    pub fn authorize(&self, challenge: &str, state: &str, nonce: &str) -> String {
+    pub fn authorize(&self, challenge: &str, state: &str) -> String {
         let mut pairs = vec![
             ("response_type", "code".to_owned()),
             ("client_id", self.client_id.to_owned()),
@@ -146,9 +137,6 @@ impl Plan {
             ("code_challenge_method", "S256".to_owned()),
             ("state", state.to_owned()),
         ];
-        if self.identifies() {
-            pairs.push(("nonce", nonce.to_owned()));
-        }
         if !self.scopes.is_empty() {
             pairs.push(("scope", self.scopes.join(" ")));
         }

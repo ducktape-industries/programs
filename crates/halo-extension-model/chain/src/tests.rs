@@ -16,6 +16,7 @@ use ::identity;
 use crate::*;
 
 mod availability;
+mod hand;
 mod lapses;
 mod registration;
 mod taking_over;
@@ -1795,6 +1796,7 @@ fn op_variants_only_append() {
             "Holds",
             "CarryOn",
             "Ahead",
+            "Hand",
         ]
     );
 }
@@ -1828,6 +1830,7 @@ fn query_and_reply_variants_only_append() {
         "Unreached",
         "WaysIn",
         "LinkGlances",
+        "WaysHanded",
     ];
     assert_eq!(describe::variants::<Query>(), tags);
     assert_eq!(describe::variants::<Reply>(), tags);
@@ -2110,40 +2113,34 @@ fn anyone_opens_models_own_lanes_and_asking_again_leaves_them_listed() {
 }
 
 #[test]
-fn image_capability_routes_google_requests_to_api_key_and_skips_login_accounts() {
+fn an_image_call_goes_only_to_a_provider_that_draws() {
     let chain = chain();
-    let add_google = |node: [u8; 32], name: &str, kind: Kind| {
+    let add = |node: [u8; 32], provider: Provider, base: &str| {
         let add = Op::Add {
             node: node.to_vec(),
-            name: name.into(),
-            base: model_wire::google::BASE.into(),
-            kind,
+            name: "team".into(),
+            base: base.into(),
+            kind: Kind::Key,
             sealed: b"sealed".to_vec(),
         };
         chain
             .submit(Origin::Signed(OWNER_KEY.to_vec()), PROGRAM, &add)
             .unwrap();
-        took(
-            &chain,
-            node,
-            model_wire::google::PROVIDER,
-            name,
-            State::Ready,
-        )
-        .unwrap();
+        took(&chain, node, provider.word(), "team", State::Ready).unwrap();
     };
-    add_google(NODE, "ultra-login", Kind::Grant);
-    let check_image = Query::AvailabilityFor {
-        provider: model_wire::google::PROVIDER.into(),
-        capability: Capability::Image,
-        usage: UsageCheck::Known,
+    let drawing = |provider: Provider| {
+        let ask = Query::AvailabilityFor {
+            provider: provider.word().into(),
+            capability: Capability::Image,
+            usage: UsageCheck::Known,
+        };
+        let Reply::AvailabilityFor(availability) = chain.query(PROGRAM, &ask).unwrap() else {
+            panic!("AvailabilityFor answers AvailabilityFor");
+        };
+        availability
     };
-    let Reply::AvailabilityFor(only_login) = chain.query(PROGRAM, &check_image).unwrap() else {
-        panic!("AvailabilityFor answers AvailabilityFor");
-    };
-    assert!(matches!(only_login, Availability::Unavailable(_)));
-    let ask_image = Op::RequestFor {
-        provider: model_wire::google::PROVIDER.into(),
+    let ask_image = |provider: Provider| Op::RequestFor {
+        provider: provider.word().into(),
         capability: Capability::Image,
         head: Head {
             method: Method::Post,
@@ -2153,76 +2150,44 @@ fn image_capability_routes_google_requests_to_api_key_and_skips_login_accounts()
         body: Vec::new(),
         delivery: Delivery::Whole,
     };
+    add(NODE, Provider::Anthropic, BASE);
+    let undrawn = drawing(Provider::Anthropic);
+    assert!(matches!(undrawn, Availability::Unavailable(_)));
     chain
         .submit(
             Origin::Signed(OWNER_KEY.to_vec()),
             HARNESS,
-            &Fake::Call(ask_image.clone()),
+            &Fake::Call(ask_image(Provider::Anthropic)),
         )
         .unwrap();
     assert!(answers(&chain, HARNESS).last().unwrap().is_err());
 
-    add_google(OTHER, "api-key", Kind::Key);
-    let Reply::AvailabilityFor(with_key) = chain.query(PROGRAM, &check_image).unwrap() else {
-        panic!("AvailabilityFor answers AvailabilityFor");
-    };
-    assert_eq!(with_key, Availability::Available(1));
-
-    request_of(
-        &chain,
-        HARNESS,
-        model_wire::google::PROVIDER,
-        None,
-        Delivery::Whole,
-        None,
-    );
-    assert_eq!(pending(&chain, NODE), [(1, "ultra-login".to_owned())]);
-
+    add(OTHER, Provider::Google, model_wire::google::BASE);
+    assert_eq!(drawing(Provider::Google), Availability::Available(1));
     chain
         .submit(
             Origin::Signed(OWNER_KEY.to_vec()),
             HARNESS,
-            &Fake::Call(ask_image),
+            &Fake::Call(ask_image(Provider::Google)),
         )
         .unwrap();
-    assert_eq!(pending(&chain, OTHER), [(2, "api-key".to_owned())]);
-
-    request_of(
-        &chain,
-        HARNESS,
-        model_wire::google::PROVIDER,
-        None,
-        Delivery::Whole,
-        None,
-    );
-    assert_eq!(
-        pending(&chain, NODE),
-        [(1, "ultra-login".to_owned()), (3, "ultra-login".to_owned())],
-        "a call the login cannot serve leaves it its place"
-    );
+    assert_eq!(pending(&chain, OTHER), [(1, "team".to_owned())]);
 }
 
 #[test]
-fn stuck_image_calls_do_not_block_plain_calls_in_sweep() {
+fn a_page_of_waiting_image_calls_leaves_a_plain_call_its_turn_in_the_same_sweep() {
     let chain = chain();
     let provider = model_wire::google::PROVIDER;
-    let add_checking = |node: [u8; 32], name: &str, kind: Kind| {
-        let add = Op::Add {
-            node: node.to_vec(),
-            name: name.into(),
-            base: model_wire::google::BASE.into(),
-            kind,
-            sealed: b"sealed".to_vec(),
-        };
-        chain
-            .submit(Origin::Signed(OWNER_KEY.to_vec()), PROGRAM, &add)
-            .unwrap();
-        took(&chain, node, provider, name, State::Ready).unwrap();
-        let ctx = chain.host(PROGRAM).exec(chain.env(PROGRAM));
-        VERIFIED.remove(&ctx, &(provider.to_owned(), name.to_owned()));
+    let add = Op::Add {
+        node: NODE.to_vec(),
+        name: "team".into(),
+        base: model_wire::google::BASE.into(),
+        kind: Kind::Key,
+        sealed: b"sealed".to_vec(),
     };
-    add_checking(NODE, "ultra-login", Kind::Grant);
-    add_checking(OTHER, "api-key", Kind::Key);
+    chain
+        .submit(Origin::Signed(OWNER_KEY.to_vec()), PROGRAM, &add)
+        .unwrap();
 
     let ask_image = Op::RequestFor {
         provider: provider.into(),
@@ -2246,24 +2211,12 @@ fn stuck_image_calls_do_not_block_plain_calls_in_sweep() {
     }
     request_of(&chain, HARNESS, provider, None, Delivery::Whole, None);
     assert!(pending(&chain, NODE).is_empty());
-    assert!(pending(&chain, OTHER).is_empty());
 
-    took(&chain, NODE, provider, "ultra-login", State::Ready).unwrap();
+    took(&chain, NODE, provider, "team", State::Ready).unwrap();
     let text_id = u64::from(MAX_PAGE) + 1;
-    assert_eq!(pending(&chain, NODE), [(text_id, "ultra-login".to_owned())]);
-    assert!(pending(&chain, OTHER).is_empty());
-
-    took(&chain, OTHER, provider, "api-key", State::Ready).unwrap();
-    let asked = Query::Calls {
-        node: OTHER.to_vec(),
-        page: PageRequest::first(u64::from(MAX_PAGE)),
-    };
-    let Reply::Calls(image_page) = chain.query(PROGRAM, &asked).unwrap() else {
-        panic!("Calls answers Calls");
-    };
-    assert_eq!(image_page.items.len(), MAX_PAGE as usize);
-    assert_eq!(image_page.items.first().unwrap().id, 1);
-    assert_eq!(image_page.items.last().unwrap().id, u64::from(MAX_PAGE));
+    for id in 1..=text_id {
+        assert!(assignment(&chain, id).is_some(), "call {id} waits still");
+    }
 }
 
 #[test]
@@ -2279,6 +2232,85 @@ fn an_upgrade_walks_every_move_over_what_an_earlier_build_kept() {
     assert_eq!(held[0].name, "fabric");
     let ctx = chain.host(PROGRAM).exec(chain.env(PROGRAM));
     assert!(USED.all(&ctx).unwrap().is_empty());
+}
+
+#[test]
+fn an_upgrade_lets_go_of_a_google_login_and_keeps_a_google_key() {
+    let chain = chain();
+    for (name, kind) in [("ultra", Kind::Grant), ("studio", Kind::Key)] {
+        let add = Op::Add {
+            node: NODE.to_vec(),
+            name: name.into(),
+            base: model_wire::google::BASE.into(),
+            kind,
+            sealed: b"sealed".to_vec(),
+        };
+        chain
+            .submit(Origin::Signed(OWNER_KEY.to_vec()), PROGRAM, &add)
+            .unwrap();
+        took(
+            &chain,
+            NODE,
+            model_wire::google::PROVIDER,
+            name,
+            State::Ready,
+        )
+        .unwrap();
+    }
+    moves::walked(
+        || chain.host(PROGRAM).exec(chain.env(PROGRAM)),
+        crate::upgrade::MOVES,
+    );
+    let held = held(&chain);
+    assert_eq!(held.len(), 1);
+    assert_eq!(held[0].name, "studio");
+    let ctx = chain.host(PROGRAM).exec(chain.env(PROGRAM));
+    let login = (model_wire::google::PROVIDER.to_owned(), "ultra".to_owned());
+    assert!(
+        !ON_NODE.has(&ctx, &(NODE.to_vec(), login)),
+        "its node forgets what it no longer lists"
+    );
+}
+
+#[test]
+fn a_call_that_waited_for_a_google_login_ends_after_the_upgrade_lets_the_login_go() {
+    let chain = chain();
+    let provider = model_wire::google::PROVIDER;
+    let add = Op::Add {
+        node: NODE.to_vec(),
+        name: "ultra".into(),
+        base: model_wire::google::BASE.into(),
+        kind: Kind::Grant,
+        sealed: b"sealed".to_vec(),
+    };
+    chain
+        .submit(Origin::Signed(OWNER_KEY.to_vec()), PROGRAM, &add)
+        .unwrap();
+    request_of(&chain, HARNESS, provider, None, Delivery::Whole, None);
+    assert_eq!(queued(&chain), [1], "the login is being checked");
+    let anyone = || Origin::Signed(OTHER_KEY.to_vec());
+    for _ in crate::upgrade::MOVES {
+        chain.submit(anyone(), PROGRAM, &Op::CarryOn).unwrap();
+    }
+    assert!(held(&chain).is_empty());
+    let sweep = Op::Unroutable {
+        provider: provider.into(),
+    };
+    let asked = ::scheduler::Query::Due {
+        height: chain.env(PROGRAM).height + 1,
+        after: None,
+        limit: None,
+    };
+    let ::scheduler::Reply::Due { entries, .. } =
+        chain.query(::scheduler::PROGRAM, &asked).unwrap()
+    else {
+        panic!("the scheduler answers what is due");
+    };
+    let booked = |entry: &::scheduler::Entry| entry.payload == abi::encode(&sweep);
+    assert!(entries.iter().any(booked), "{entries:?}");
+    chain.submit(anyone(), PROGRAM, &sweep).unwrap();
+    assert!(queued(&chain).is_empty());
+    assert_eq!(answers(&chain, HARNESS).len(), 1);
 }
 
 #[test]

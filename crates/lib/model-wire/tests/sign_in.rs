@@ -33,7 +33,7 @@ fn each_provider_signs_in_again_with_its_plan() {
     let plan = |provider: &str| sign_in::offering(provider)?.plan().map(|way| way.id);
     assert_eq!(plan("anthropic"), Some("claude"));
     assert_eq!(plan("openai"), Some("chatgpt"));
-    assert_eq!(plan("google"), Some("google-ai-ultra"));
+    assert_eq!(plan("google"), None);
 }
 
 #[test]
@@ -60,22 +60,21 @@ fn a_verifier_is_challenged_as_rfc_7636_says() {
 
 #[test]
 fn an_authorize_address_carries_the_plans_client_and_the_sign_ins_own_values() {
-    let Some(way) = sign_in::way("google", "google-ai-ultra") else {
-        panic!("google offers its plan");
+    let Some(way) = sign_in::way("openai", "chatgpt") else {
+        panic!("openai offers its plan");
     };
     let Entry::Plan(plan) = &way.entry else {
-        panic!("the Ultra way is a plan");
+        panic!("the ChatGPT way is a plan");
     };
-    let url = plan.authorize("chal", "st/ate", "no nce");
-    assert!(url.starts_with("https://accounts.google.com/o/oauth2/v2/auth?response_type=code&"));
+    let url = plan.authorize("chal", "st/ate");
+    assert!(url.starts_with("https://auth.openai.com/oauth/authorize?response_type=code&"));
     assert!(
         url.contains("&code_challenge=chal&code_challenge_method=S256&"),
         "{url}"
     );
     assert!(url.contains("&state=st%2Fate"), "{url}");
-    assert!(url.contains("&nonce=no%20nce"), "{url}");
     assert!(
-        url.contains("redirect_uri=http%3A%2F%2F127.0.0.1%3A1457%2Foauth2callback"),
+        url.contains("redirect_uri=http%3A%2F%2Flocalhost%3A1455%2Fauth%2Fcallback"),
         "{url}"
     );
     assert!(plan.comes_back_here());
@@ -85,8 +84,7 @@ fn an_authorize_address_carries_the_plans_client_and_the_sign_ins_own_values() {
     let Entry::Plan(claude) = &claude.entry else {
         panic!("the Claude way is a plan");
     };
-    let url = claude.authorize("c", "s", "n");
-    assert!(!url.contains("nonce="), "{url}");
+    let url = claude.authorize("c", "s");
     assert!(url.ends_with("&code=true"), "{url}");
     assert!(!claude.comes_back_here());
 }

@@ -60,17 +60,12 @@ const CLAUDE: Plan = Plan {
     authorize_url: "https://claude.ai/oauth/authorize",
     token_url: "https://platform.claude.com/v1/oauth/token",
     client_id: "9d1c250a-e61b-44d9-88ed-5944d1962f5e",
-    client_secret: None,
     scopes: &["user:profile", "user:inference"],
     redirect_uri: "https://platform.claude.com/oauth/code/callback",
     form: false,
     params: &[("code", "true")],
-    bound: false,
-    issuers: &[],
-    granted: None,
     headers: &[("anthropic-beta", "oauth-2025-04-20")],
     claims: &[],
-    terms: None,
 };
 const WEB_SEARCH: &str = "web_search_20250305";
 const WEB_FETCH: &str = "web_fetch_20250910";

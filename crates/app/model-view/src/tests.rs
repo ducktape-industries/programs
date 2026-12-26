@@ -22,6 +22,7 @@ const NODE_OWNER: u64 = 15;
 const OWNERS: u64 = 3;
 const NOON: u64 = 1_790_000_000_000;
 const HOUR: u64 = 3_600_000;
+const TERMS: &str = "Agents hand work to this account.";
 const RUNS_AS: &str = "ducktape-industries/model";
 const ROW: &str = "anthropic-claude-18-1";
 
@@ -95,14 +96,19 @@ pub(crate) fn offered_ways() -> Vec<Offered> {
         way("openai", "OpenAI", "chatgpt", "ChatGPT subscription", true),
         way("openai", "OpenAI", "openai-key", "API key", false),
         way("google", "Google", "gemini-key", "API key", false),
-        way(
-            "google",
-            "Google",
-            "google-ai-ultra",
-            "Google AI Ultra",
-            true,
-        ),
     ]
+}
+
+pub(crate) fn handed_ways() -> Vec<Offered> {
+    let way = way(
+        "antigravity",
+        "Google Antigravity",
+        "google-ai-plan",
+        "Google AI plan",
+        true,
+    );
+    let terms = Some(TERMS.to_owned());
+    vec![Offered { terms, ..way }]
 }
 
 pub(crate) fn providers() -> Vec<Offered> {
@@ -143,7 +149,7 @@ fn placed(program: String) -> halo_contract::Placement {
         node: node(),
         program,
         code: abi::BlobId::Sha256([9; 32]),
-        grants: Vec::new(),
+        grants: vec![abi::role::halo::Capability::Shell],
         folder: None,
         by: EDDY,
         since: 1,
@@ -164,6 +170,7 @@ fn holding(cx: &TestAppContext, accounts: Vec<AccountStatus>) {
             model::Query::Limits { .. } => model::Reply::Limits(page(Vec::new())),
             model::Query::Unreached { .. } => model::Reply::Unreached(page(Vec::new())),
             model::Query::Ways { .. } => model::Reply::Ways(page(offered_ways())),
+            model::Query::WaysHanded { .. } => model::Reply::WaysHanded(page(handed_ways())),
             model::Query::SignIn { way, state, .. } => {
                 model::Reply::SignIn(Some(opening(&way, &state)))
             }
@@ -957,13 +964,13 @@ fn the_arrows_walk_the_providers_and_escape_closes_the_picker_with_nothing_picke
     assert!(cx.find("account-provider-search").is_none());
     assert!(shows(&cx, "Anthropic"), "{:?}", cx.texts());
     open_picker(&mut cx, "account-provider");
-    for _ in providers() {
+    for _ in providers().iter().chain(&handed_ways()) {
         cx.simulate_field_key("account-provider-search", "down");
         cx.run_until_parked();
     }
     cx.simulate_submit("account-provider-search");
     cx.run_until_parked();
-    let last = providers().pop().map(|last| last.provider_name);
+    let last = handed_ways().pop().map(|last| last.provider_name);
     assert!(shows(&cx, &last.unwrap_or_default()), "{:?}", cx.texts());
 }
 
@@ -1128,4 +1135,72 @@ fn a_node_that_could_not_make_the_account_says_why_and_registers_nothing() {
     continue_with_a_key(&mut cx);
     assert!(shows(&cx, "The key was refused"), "{:?}", cx.texts());
     assert!(sent.borrow().is_empty());
+}
+
+#[test]
+fn an_account_handed_work_is_signed_in_to_on_its_node_and_a_wrong_code_opens_a_new_page() {
+    let (mut cx, sent) = seated(Vec::new());
+    cx.host()
+        .handle::<HostRandom>(|count| Ok(vec![4; count as usize]));
+    let answers = Rc::new(RefCell::new(vec![
+        model::sign_in::Answer::Made {
+            base: "https://antigravity.google".into(),
+            kind: Kind::Grant,
+            sealed: vec![1, 2, 3],
+        },
+        opened_on_the_node("second"),
+        model::sign_in::Answer::Failed("the code was refused".into()),
+        opened_on_the_node("first"),
+    ]));
+    cx.host().handle::<CallLane>(move |call| {
+        assert_eq!(call.node, node());
+        let answer = answers.borrow_mut().pop().expect("one answer an ask");
+        Ok(borsh::to_vec(&answer).unwrap())
+    });
+    tap(&mut cx, "accounts-add");
+    open_picker(&mut cx, "account-provider");
+    tap(&mut cx, "account-provider-antigravity");
+    assert!(shows(&cx, TERMS), "{:?}", cx.texts());
+    cx.simulate_input("account-label", "Eddy's Ultra");
+    cx.run_until_parked();
+    tap(&mut cx, "account-add");
+    assert!(shows(&cx, TERMS), "{:?}", cx.texts());
+    cx.simulate_input("account-pasted", "wr0ng");
+    cx.run_until_parked();
+    tap(&mut cx, "account-finish");
+    assert!(shows(&cx, "The code was refused"), "{:?}", cx.texts());
+    assert!(
+        cx.find("account-pasted").is_none(),
+        "its page took one code"
+    );
+    tap(&mut cx, "account-add");
+    cx.simulate_input("account-pasted", "c0de");
+    cx.run_until_parked();
+    tap(&mut cx, "account-finish");
+    let ops = sent.borrow();
+    let registered = ops.iter().any(|op| {
+        matches!(op, model::Op::Register { name, sealed, label, .. }
+            if name == "google-ai-plan-18-1" && sealed == &[1, 2, 3] && label == "Eddy's Ultra")
+    });
+    assert!(registered, "{ops:?}");
+}
+
+fn opened_on_the_node(seat: &str) -> model::sign_in::Answer {
+    model::sign_in::Answer::Opened {
+        url: format!("https://accounts.google.com/{seat}"),
+        seat: seat.into(),
+    }
+}
+
+#[test]
+fn an_account_handed_work_says_it_is_no_agents_model_and_shows_no_email_to_read() {
+    let mut plan = held("google-ai-plan-18-1", None, State::Ready);
+    plan.account.provider = "antigravity".into();
+    let (cx, _) = seated(vec![plan]);
+    let line = "Agents hand work to this account. It is never an agent's own model.";
+    assert!(shows(&cx, line), "{:?}", cx.texts());
+    assert!(shows(&cx, "Google Antigravity"), "{:?}", cx.texts());
+    assert!(!shows(&cx, "Show email"), "{:?}", cx.texts());
+    let (cx, _) = seated(vec![held("claude-18-1", None, State::Ready)]);
+    assert!(!shows(&cx, line), "{:?}", cx.texts());
 }

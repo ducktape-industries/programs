@@ -6,7 +6,6 @@ license.workspace = true
 
 [dependencies]
 base64 = { workspace = true }
-p256 = { version = "0.14", default-features = false, features = ["ecdsa"] }
 serde = { workspace = true }
 serde_json = { workspace = true }
 sha2 = { workspace = true }

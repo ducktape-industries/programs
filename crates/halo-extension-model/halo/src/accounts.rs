@@ -3,9 +3,8 @@
 //! answer at once; what this node holds is said to model, never of a grant another run is renewing.
 use abi::role::halo::Lock;
 use abi::role::halo::http::{Head, Method};
-use contract::{Kind, Op, Registered};
-use model_wire::adapt::{Credential, Provider};
-use model_wire::dpop;
+use contract::{Kind, Op, Registered, handed};
+use model_wire::adapt::Credential;
 use program::{Ctx, Error, QueryCtx, invalid};
 use serde::{Deserialize, Serialize};
 
@@ -30,8 +29,8 @@ pub(crate) struct Account {
 
 impl Account {
     pub(crate) fn key(&self) -> Option<(String, String)> {
-        let provider = Provider::serving(&self.base)?;
-        Some((provider.word().to_owned(), self.name.clone()))
+        let provider = handed::provider_of(&self.base)?;
+        Some((provider.to_owned(), self.name.clone()))
     }
 
     pub(crate) fn registered(&self) -> Option<Registered> {
@@ -40,15 +39,22 @@ impl Account {
 
     pub(crate) fn kind(&self) -> Kind {
         match self.auth {
-            Auth::Grant(_) => Kind::Grant,
+            Auth::Grant(_) | Auth::Kept { .. } => Kind::Grant,
             Auth::Key { .. } => Kind::Key,
             Auth::None => Kind::None,
         }
     }
 
+    pub(crate) fn seat(&self) -> Option<&str> {
+        match &self.auth {
+            Auth::Kept { seat } => Some(seat),
+            Auth::None | Auth::Key { .. } | Auth::Grant(_) => None,
+        }
+    }
+
     pub(crate) fn credential(&self) -> Credential {
         match self.auth {
-            Auth::Grant(_) => Credential::Login,
+            Auth::Grant(_) | Auth::Kept { .. } => Credential::Login,
             Auth::None | Auth::Key { .. } => Credential::Key,
         }
     }
@@ -58,8 +64,15 @@ impl Account {
 #[serde(rename_all = "snake_case")]
 pub(crate) enum Auth {
     None,
-    Key { header: String, value: String },
+    Key {
+        header: String,
+        value: String,
+    },
     Grant(Grant),
+    /// Signed in by the provider's own program, which keeps the sign-in in this folder of the node.
+    Kept {
+        seat: String,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -77,17 +90,6 @@ pub(crate) struct Grant {
     pub form: bool,
     #[serde(default)]
     pub refused: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub client_secret: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub proof: Option<Box<Proof>>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub(crate) struct Proof {
-    pub key: dpop::Key,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub nonce: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -99,24 +101,12 @@ pub(crate) struct Tokens {
     pub expires_in: Option<u64>,
     #[serde(default)]
     pub id_token: Option<String>,
-    #[serde(default)]
-    pub scope: Option<String>,
-    #[serde(default)]
-    pub token_type: Option<String>,
 }
 
 impl Tokens {
     pub(crate) fn expires_at(&self, now_ms: u64) -> u64 {
         let lasts_ms = self.expires_in.unwrap_or(3600).saturating_mul(1000);
         now_ms.saturating_add(lasts_ms)
-    }
-
-    pub(crate) fn bound(&self, token_url: &str) -> Option<String> {
-        dpop::binds_access(self.token_type.as_deref()).then(|| {
-            format!(
-                "{token_url} bound the access token to the proof key (token_type DPoP), and this account sends it as a Bearer token"
-            )
-        })
     }
 }
 
@@ -133,6 +123,11 @@ pub(crate) async fn kept(ctx: &Ctx) -> Result<Vec<Account>, Error> {
     };
     serde_json::from_slice(&text)
         .map_err(|error| invalid(format!("the {ACCOUNTS} secret is not accounts: {error}")))
+}
+
+pub(crate) async fn keep_all(ctx: &Ctx, accounts: &[Account]) -> Result<(), Error> {
+    let text = serde_json::to_vec_pretty(accounts).map_err(|error| invalid(error.to_string()))?;
+    hosted::keep(ctx, ACCOUNTS, text).await
 }
 
 pub(crate) fn grant_secret(ctx: &QueryCtx, account: &Registered) -> String {
@@ -246,9 +241,6 @@ pub(crate) fn refresh_body(grant: &Grant) -> (String, Vec<u8>) {
         ("refresh_token", grant.refresh.clone()),
         ("client_id", grant.client_id.clone()),
     ];
-    if let Some(secret) = &grant.client_secret {
-        fields.push(("client_secret", secret.clone()));
-    }
     let scoped = !grant.scopes.is_empty();
     if scoped {
         fields.push(("scope", grant.scopes.join(" ")));
@@ -276,12 +268,6 @@ pub(crate) fn token_body(fields: &[(&str, String)], form: bool) -> (String, Vec<
 pub(crate) fn renewed(grant: &Grant, answered: &[u8], now_ms: u64) -> Result<Grant, Error> {
     let tokens: Tokens = serde_json::from_slice(answered)
         .map_err(|error| invalid(format!("{} answered no tokens: {error}", grant.token_url)))?;
-    if let Some(sentence) = tokens.bound(&grant.token_url) {
-        return Ok(Grant {
-            refused: Some(sentence),
-            ..grant.clone()
-        });
-    }
     Ok(Grant {
         expires_at: tokens.expires_at(now_ms),
         refresh: tokens
@@ -329,88 +315,15 @@ pub(crate) fn answered_refresh(
     }
 }
 
-pub(crate) struct Answered {
-    pub status: u16,
-    pub headers: Vec<(String, String)>,
-    pub body: Vec<u8>,
-    pub nonce: Option<String>,
-}
-
-fn proof_id(grant: &Grant, now_ms: u64, attempt: u64) -> String {
-    dpop::id_of(&format!("{}:{now_ms}:{attempt}", grant.refresh))
-}
-
-fn offered_nonce(headers: &[(String, String)]) -> Option<String> {
-    headers
-        .iter()
-        .find(|(name, _)| name.eq_ignore_ascii_case(dpop::NONCE_HEADER))
-        .map(|(_, value)| value.clone())
-}
-
-pub(crate) fn nonce_asked(answered: &Answered) -> Option<String> {
-    let said: serde_json::Value = serde_json::from_slice(&answered.body).ok()?;
-    let asks = said["error"] == dpop::NONCE_ASKED;
-    let offered = offered_nonce(&answered.headers)?;
-    let fresh = answered.nonce.as_deref() != Some(offered.as_str());
-    (asks && fresh).then_some(offered)
-}
-
-pub(crate) fn settled(grant: &Grant, answered: &Answered, now_ms: u64) -> Result<Grant, Error> {
-    let renewed = answered_refresh(grant, answered.status, &answered.body, now_ms)?;
-    let nonce = offered_nonce(&answered.headers).or_else(|| answered.nonce.clone());
-    let proof = grant.proof.as_ref().map(|proof| {
-        Box::new(Proof {
-            key: proof.key.clone(),
-            nonce,
-        })
-    });
-    Ok(Grant { proof, ..renewed })
-}
-
-async fn asked_refresh(
-    ctx: &Ctx,
-    grant: &Grant,
-    now_ms: u64,
-    attempt: u64,
-    nonce: Option<String>,
-) -> Result<Answered, Error> {
+async fn refreshed(ctx: &Ctx, grant: &Grant, now_ms: u64) -> Result<Grant, Error> {
     let (kind, body) = refresh_body(grant);
-    let mut headers = vec![("content-type".to_owned(), kind)];
-    if let Some(proof) = &grant.proof {
-        let id = proof_id(grant, now_ms, attempt);
-        let at_seconds = now_ms / 1000;
-        let proven = dpop::proof(
-            &proof.key,
-            &grant.token_url,
-            &id,
-            at_seconds,
-            nonce.as_deref(),
-        )
-        .map_err(|error| invalid(format!("the grant's proof key: {error}")))?;
-        headers.push((dpop::HEADER.to_owned(), proven));
-    }
     let head = Head {
         method: Method::Post,
         target: grant.token_url.clone(),
-        headers,
+        headers: vec![("content-type".to_owned(), kind)],
     };
     let answer = ctx.http(&head, &body).await?;
-    Ok(Answered {
-        status: answer.status,
-        headers: answer.headers,
-        body: answer.body,
-        nonce,
-    })
-}
-
-async fn refreshed(ctx: &Ctx, grant: &Grant, now_ms: u64) -> Result<Grant, Error> {
-    let nonce = grant.proof.as_ref().and_then(|proof| proof.nonce.clone());
-    let first = asked_refresh(ctx, grant, now_ms, 0, nonce).await?;
-    let answered = match nonce_asked(&first) {
-        Some(nonce) => asked_refresh(ctx, grant, now_ms, 1, Some(nonce)).await?,
-        None => first,
-    };
-    settled(grant, &answered, now_ms)
+    answered_refresh(grant, answer.status, &answer.body, now_ms)
 }
 
 async fn grant_of(ctx: &Ctx, id: &Registered) -> Result<Option<Grant>, Error> {
@@ -563,6 +476,7 @@ pub(crate) fn reached(account: &Account, now_ms: u64) -> Reached {
             let value = format!("{}{}", grant.prefix, grant.access);
             headers.push((grant.header.clone(), value));
         }
+        Auth::Kept { .. } => return Reached::Refused(handed::NO_TURNS.to_owned()),
     }
     Reached::Credential(headers)
 }

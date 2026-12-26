@@ -290,3 +290,20 @@ pub(crate) fn lapsed() -> Op {
         why: "the provider refused the refresh token: sign in again".into(),
     }
 }
+
+pub(crate) fn hand() -> Op {
+    Op::Hand {
+        owner: 18,
+        work: crate::handed::Work {
+            prompt: "Which of these tests depends on the time of day? Name each and say why."
+                .into(),
+            model: "gemini-4-hydrogen-high".into(),
+            code: Some(crate::handed::Code {
+                remote: "duck://example-0a1b2c3d/@ducktape-industries/forge/tools".into(),
+                node: Some("https://node.example".into()),
+                commit: "86981497b41d3c496175844adbf2e8952964e0a3".into(),
+            }),
+        },
+        delivery: Delivery::Whole,
+    }
+}

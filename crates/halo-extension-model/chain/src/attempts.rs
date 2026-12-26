@@ -50,7 +50,10 @@ pub(super) fn assign(ctx: &ExecCtx, call: u64, ask: &Ask) -> Result<(), Error> {
     };
     let since = readings::revision(ctx, &key)?;
     let target = ask.head.target.split('?').next().unwrap_or_default();
-    let consumes = matches!(target, model_wire::TURN | model_wire::SUMMARY);
+    let consumes = matches!(
+        target,
+        model_wire::TURN | model_wire::SUMMARY | handed::TARGET
+    );
     let assignment = Assignment {
         attempt,
         since,
@@ -92,6 +95,7 @@ pub(super) fn forgotten(ctx: &ExecCtx, call: u64) {
     ASSIGNMENTS.remove(ctx, &call);
     REQUIREMENTS.remove(ctx, &call);
     UNSENT.remove(ctx, &call);
+    WORKS.remove(ctx, &call);
 }
 
 pub(super) fn passed(ctx: &QueryCtx, call: u64, returner: &str) -> Result<Vec<String>, Error> {

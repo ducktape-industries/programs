@@ -1,17 +1,18 @@
 //! A view's ask on the sign-in lane, answered on its stream: what it sealed to this node opened, a
-//! key made into its account or a plan sign-in's code traded at the plan's token address from here,
-//! and the account sealed back to this node for model; anything else is answered with why.
+//! key made into its account, a plan sign-in's code traded at the plan's token address from here, or
+//! Antigravity's own sign-in opened and finished here, and the account sealed back to this node for
+//! model; anything else is answered with why.
 use abi::role::halo::http::{Head, Method};
 use abi::role::halo::{LaneAsk, StreamId};
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use contract::handed;
 use contract::sign_in::{Answer, Given, Request};
-use model_wire::dpop;
 use model_wire::sign_in::{self as catalog, Entry, GRANT_HEADER, GRANT_PREFIX, Plan, Way};
 use program::{Ctx, Error, invalid, wrong_state};
 
-use crate::accounts::{self, Account, Auth, Grant, Proof, Tokens};
-use crate::hosted;
+use crate::accounts::{self, Account, Auth, Grant, Tokens};
+use crate::{antigravity, hosted};
 
 #[cfg(test)]
 mod tests;
@@ -54,7 +55,7 @@ pub(crate) fn exchange_body(
     state: &str,
     verifier: &str,
 ) -> (String, Vec<u8>) {
-    let mut fields = vec![
+    let fields = [
         ("grant_type", "authorization_code".to_owned()),
         ("code", code.to_owned()),
         ("redirect_uri", plan.redirect_uri.to_owned()),
@@ -62,9 +63,6 @@ pub(crate) fn exchange_body(
         ("code_verifier", verifier.to_owned()),
         ("state", state.to_owned()),
     ];
-    if let Some(secret) = plan.client_secret {
-        fields.push(("client_secret", secret.to_owned()));
-    }
     accounts::token_body(&fields, plan.form)
 }
 
@@ -90,48 +88,11 @@ fn claim(token: &str, pointer: &str) -> Option<String> {
     })
 }
 
-pub(crate) fn checked(
-    plan: &Plan,
-    tokens: &Tokens,
-    nonce: &str,
-    now_ms: u64,
-) -> Result<(), String> {
-    if let Some(why) = tokens.bound(plan.token_url) {
-        return Err(why);
-    }
-    if let Some(wanted) = plan.granted {
-        let scopes = tokens.scope.as_deref().unwrap_or_default();
-        if !scopes.split(' ').any(|scope| scope == wanted) {
-            return Err(format!(
-                "the sign-in did not grant {wanted}: sign in again and allow it"
-            ));
-        }
-    }
-    if !plan.identifies() {
-        return Ok(());
-    }
-    let token = tokens
-        .id_token
-        .as_deref()
-        .ok_or_else(|| "the provider sent no ID token".to_owned())?;
-    let said = |pointer: &str| claim(token, pointer);
-    let issued_here = said("/iss").is_some_and(|issuer| plan.issuers.contains(&issuer.as_str()));
-    let for_this_client = said("/aud").as_deref() == Some(plan.client_id);
-    let for_this_sign_in = said("/nonce").as_deref() == Some(nonce);
-    let expires_s = said("/exp").and_then(|exp| exp.parse::<u64>().ok());
-    let unexpired = expires_s.unwrap_or_default().saturating_mul(1000) > now_ms;
-    match issued_here && for_this_client && for_this_sign_in && unexpired {
-        true => Ok(()),
-        false => Err("the provider's ID token is not this sign-in's".to_owned()),
-    }
-}
-
 pub(crate) struct Signed<'a> {
     pub provider: &'a str,
     pub way: &'a Way,
     pub plan: &'a Plan,
     pub name: String,
-    pub proof: Option<dpop::Key>,
 }
 
 pub(crate) fn granted(signed: Signed<'_>, tokens: Tokens, now_ms: u64) -> Result<Account, String> {
@@ -140,7 +101,6 @@ pub(crate) fn granted(signed: Signed<'_>, tokens: Tokens, now_ms: u64) -> Result
         way,
         plan,
         name,
-        proof,
     } = signed;
     let expires_at = tokens.expires_at(now_ms);
     let refresh = tokens
@@ -170,8 +130,6 @@ pub(crate) fn granted(signed: Signed<'_>, tokens: Tokens, now_ms: u64) -> Result
         scopes: Vec::new(),
         form: plan.form,
         refused: None,
-        client_secret: plan.client_secret.map(str::to_owned),
-        proof: proof.map(|key| Box::new(Proof { key, nonce: None })),
     };
     Ok(Account {
         registration: None,
@@ -190,8 +148,6 @@ struct Traded {
     returned: String,
     state: String,
     verifier: String,
-    nonce: String,
-    proof: [u8; 32],
 }
 
 async fn traded(ctx: &Ctx, traded: Traded) -> Result<Result<Account, String>, Error> {
@@ -202,8 +158,6 @@ async fn traded(ctx: &Ctx, traded: Traded) -> Result<Result<Account, String>, Er
         returned,
         state,
         verifier,
-        nonce,
-        proof,
     } = traded;
     let (way, plan) = match planned(&provider, &way) {
         Ok(planned) => planned,
@@ -213,28 +167,12 @@ async fn traded(ctx: &Ctx, traded: Traded) -> Result<Result<Account, String>, Er
         Ok(code) => code,
         Err(why) => return Ok(Err(why)),
     };
-    let proof = match plan.bound {
-        true => Some(dpop::Key::from_secret(&proof).map_err(invalid)?),
-        false => None,
-    };
     let now_ms = ctx.env().time;
     let (kind, body) = exchange_body(plan, &code, &state, &verifier);
-    let mut headers = vec![("content-type".to_owned(), kind)];
-    if let Some(key) = &proof {
-        let proven = dpop::proof(
-            key,
-            plan.token_url,
-            &dpop::id_of(&code),
-            now_ms / 1000,
-            None,
-        )
-        .map_err(invalid)?;
-        headers.push((dpop::HEADER.to_owned(), proven));
-    }
     let head = Head {
         method: Method::Post,
         target: plan.token_url.to_owned(),
-        headers,
+        headers: vec![("content-type".to_owned(), kind)],
     };
     let answered = ctx.http(&head, &body).await?;
     if answered.status != 200 {
@@ -250,17 +188,41 @@ async fn traded(ctx: &Ctx, traded: Traded) -> Result<Result<Account, String>, Er
             )));
         }
     };
-    if let Err(why) = checked(plan, &tokens, &nonce, now_ms) {
-        return Ok(Err(why));
-    }
     let signed = Signed {
         provider: &provider,
         way,
         plan,
         name,
-        proof,
     };
     Ok(granted(signed, tokens, now_ms))
+}
+
+fn is_antigravity(provider: &str, way: &str) -> Result<(), String> {
+    match (provider, way) == (handed::PROVIDER, handed::WAY) {
+        true => Ok(()),
+        false => Err(format!("{provider} signs in to no {way} on a node")),
+    }
+}
+
+async fn seated(
+    ctx: &Ctx,
+    name: String,
+    seat: String,
+    code: &str,
+) -> Result<Result<Account, String>, Error> {
+    let code = code.trim();
+    if code.is_empty() {
+        return Ok(Err("Paste the code the sign-in page showed.".to_owned()));
+    }
+    let signed_in = antigravity::finished(ctx, &seat, code).await?;
+    Ok(signed_in.map(|()| Account {
+        registration: None,
+        name,
+        service: handed::PROVIDER.to_owned(),
+        base: handed::BASE.to_owned(),
+        auth: Auth::Kept { seat },
+        headers: Vec::new(),
+    }))
 }
 
 async fn made(ctx: &Ctx, given: Given) -> Result<Result<Account, String>, Error> {
@@ -278,8 +240,8 @@ async fn made(ctx: &Ctx, given: Given) -> Result<Result<Account, String>, Error>
             returned,
             state,
             verifier,
-            nonce,
-            proof,
+            nonce: _,
+            proof: _,
         } => {
             let code = Traded {
                 provider,
@@ -288,11 +250,20 @@ async fn made(ctx: &Ctx, given: Given) -> Result<Result<Account, String>, Error>
                 returned,
                 state,
                 verifier,
-                nonce,
-                proof,
             };
             traded(ctx, code).await
         }
+        Given::Finish {
+            provider,
+            way,
+            name,
+            seat,
+            code,
+        } => match is_antigravity(&provider, &way) {
+            Ok(()) => seated(ctx, name, seat, &code).await,
+            Err(why) => Ok(Err(why)),
+        },
+        Given::Open { .. } => Ok(Err("a page to open makes no account".to_owned())),
     }
 }
 
@@ -316,6 +287,16 @@ async fn answered(ctx: &Ctx, node: &[u8], stream: StreamId) -> Result<Answer, Er
     let given = abi::decode::<Given>(&opened)
         .map_err(program::kernel::error_from)
         .map_err(|why| invalid(format!("the sealed sign-in is none: {}", why.message)))?;
+    if let Given::Open { provider, way } = &given {
+        let opened = match is_antigravity(provider, way) {
+            Ok(()) => antigravity::opened(ctx).await?,
+            Err(why) => Err(why),
+        };
+        return Ok(match opened {
+            Ok((url, seat)) => Answer::Opened { url, seat },
+            Err(why) => Answer::Failed(why),
+        });
+    }
     let account = match made(ctx, given).await? {
         Ok(account) => account,
         Err(why) => return Ok(Answer::Failed(why)),

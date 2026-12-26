@@ -24,6 +24,7 @@ pub(crate) const MOVES: &[Move] = &[
         Ok(moves::clear(ctx, &[crate::UNHEARD.prefix()], after, PAGE))
     })
     .out_of(&[crate::UNHEARD.prefix()]),
+    Move::new("google logins", |ctx, _| crate::google_logins_gone(ctx)),
 ];
 
 pub(crate) fn carry_on(ctx: &ExecCtx) -> Result<(), Error> {

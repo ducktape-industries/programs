@@ -1,12 +1,13 @@
 //! The accounts added to this node, taken under HOLD each time they move, read whole at the run's
 //! head: each waiting one is opened by the host for this placement, kept in the `accounts` secret and
-//! said Ready, or Failed with why; one the chain no longer holds here leaves the secret, its grant too.
+//! said Ready, or Failed with why; one the chain no longer holds here leaves the secret, its grant too,
+//! save a seat's, which stays until `antigravity::left` let the seat go outside HOLD.
 use abi::role::halo::FollowAsk;
 use contract::{Kind, Op, Registered, Sealed, State};
 use program::{Ctx, Error, QueryCtx};
 use std::collections::BTreeSet;
 
-use crate::accounts::{self, ACCOUNTS, Account, Auth, Grant};
+use crate::accounts::{self, Account, Auth, Grant};
 use crate::hosted;
 
 pub(crate) const FOLLOWED: u32 = 1;
@@ -21,7 +22,10 @@ pub(crate) fn following(program: &str, node: &[u8]) -> FollowAsk {
 }
 
 pub(crate) fn merged(mut kept: Vec<Account>, taken: Account) -> Vec<Account> {
-    kept.retain(|account| account.key() != taken.key());
+    kept.retain(|account| {
+        let is_older_seat = account.seat().is_some() && account.registration != taken.registration;
+        account.key() != taken.key() || is_older_seat
+    });
     kept.push(taken);
     kept
 }
@@ -32,7 +36,9 @@ pub(crate) fn reconciled(
 ) -> (Vec<Account>, Vec<Account>) {
     kept.into_iter().partition(|account| {
         let before = (account.service.clone(), account.name.clone());
-        account.key().is_some_and(|key| on_node.contains(&key)) || on_node.contains(&before)
+        account.seat().is_some()
+            || account.key().is_some_and(|key| on_node.contains(&key))
+            || on_node.contains(&before)
     })
 }
 
@@ -72,15 +78,10 @@ async fn opened(ctx: &Ctx, sealed: &Sealed, id: &Registered, kind: Kind) -> Resu
 }
 
 async fn forgotten(ctx: &Ctx, account: &Account) -> Result<(), Error> {
-    match account.auth {
-        Auth::Grant(_) => {
-            let Some(id) = account.registered() else {
-                return Ok(());
-            };
-            hosted::keep(ctx, &accounts::grant_secret(ctx, &id), Vec::new()).await
-        }
-        Auth::None | Auth::Key { .. } => Ok(()),
-    }
+    let (Auth::Grant(_), Some(id)) = (&account.auth, account.registered()) else {
+        return Ok(());
+    };
+    hosted::keep(ctx, &accounts::grant_secret(ctx, &id), Vec::new()).await
 }
 
 pub(crate) fn registration(ctx: &QueryCtx, key: &(String, String)) -> Result<Registered, Error> {
@@ -230,7 +231,7 @@ pub(crate) async fn taken(ctx: &Ctx, node: &[u8]) -> Result<(), Error> {
     for (id, kind, sealed) in waiting {
         let previous = now
             .iter()
-            .position(|account| account.key() == Some(id.key()));
+            .position(|account| account.key() == Some(id.key()) && account.seat().is_none());
         if let Some(index) = previous {
             let account = now.remove(index);
             if account.registered().as_ref() != Some(&id) {
@@ -247,8 +248,7 @@ pub(crate) async fn taken(ctx: &Ctx, node: &[u8]) -> Result<(), Error> {
         said.push((id, state));
     }
     if now != kept {
-        let text = serde_json::to_vec_pretty(&now).map_err(|e| program::invalid(e.to_string()))?;
-        hosted::keep(ctx, ACCOUNTS, text).await?;
+        accounts::keep_all(ctx, &now).await?;
     }
     report(ctx, said).await?;
     offered(ctx, &on_node).await

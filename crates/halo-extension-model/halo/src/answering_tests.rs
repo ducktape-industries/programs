@@ -268,8 +268,6 @@ fn a_call_whose_access_expired_is_given_back_unsent_and_its_account_stays() {
         scopes: Vec::new(),
         form: false,
         refused: None,
-        client_secret: None,
-        proof: None,
     };
     let mut node = Node::holding(vec![account(Auth::Grant(expired))]);
     let report = node.reported(&assigned());

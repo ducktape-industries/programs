@@ -34,17 +34,19 @@ impl Drafting {
 }
 
 fn draft(nodes: &[u8], accounts: Vec<model::Account>) -> Drafting {
-    let nodes = nodes.iter().map(|node| vec![*node; 32]).collect();
+    let nodes: Vec<Vec<u8>> = nodes.iter().map(|node| vec![*node; 32]).collect();
     let held = Held {
         accounts: accounts.into_iter().map(held).collect(),
         orders: false,
     };
     let placed = ModelNodes {
+        shells: nodes.clone(),
         nodes,
         owners: BTreeMap::new(),
         runs_as: Some(model::PROGRAM.to_owned()),
         catches: true,
         ways: offered_ways(),
+        handed: handed_ways(),
     };
     Drafting {
         form: Adding {
@@ -84,12 +86,11 @@ fn sent(then: Then) -> Step {
     }
 }
 
-use crate::tests::{offered_ways, providers};
+use crate::tests::{handed_ways, offered_ways, providers};
 
 fn place(provider: &str) -> usize {
-    let at = providers()
-        .iter()
-        .position(|listed| listed.provider == provider);
+    let at =
+        (providers().iter().chain(&handed_ways())).position(|listed| listed.provider == provider);
     at.expect("a provider model offers")
 }
 
@@ -134,8 +135,15 @@ fn login(chosen: Chosen, to: To) -> Login {
     Login {
         chosen,
         to,
-        begun,
+        signing: Signing::Here(begun),
         opening,
+    }
+}
+
+fn drawn(login: &Login) -> &Begun {
+    match &login.signing {
+        Signing::Here(begun) => begun,
+        Signing::OnNode { seat } => panic!("{seat} drew nothing here"),
     }
 }
 
@@ -146,6 +154,7 @@ fn a_sign_in_goes_to_its_providers_pool_on_the_first_node_listed() {
     let begun = Step::Begin {
         chosen: chosen("anthropic", "claude"),
         to: to("anthropic", "claude-31-1", 1),
+        on_node: false,
     };
     assert_eq!(step, begun);
 }
@@ -159,30 +168,52 @@ fn the_node_chosen_is_the_one_sealed_for() {
     let begun = Step::Begin {
         chosen: chosen("openai", "chatgpt"),
         to: to("openai", "chatgpt-15-1", 2),
+        on_node: false,
     };
     assert_eq!(step, begun);
 }
 
 #[test]
-fn a_google_ai_ultra_plan_signs_in_to_googles_pool_and_signs_in_again_as_one() {
-    let mut adding = draft(&[1], Vec::new());
-    adding.press(Press::Provider(place("google")), Some(15));
-    assert_eq!(adding.chosen, chosen("google", "gemini-key"));
-    let ways: Vec<&str> = (adding.provider_ways(&adding.served))
-        .iter()
-        .map(|way| way.way.as_str())
-        .collect();
-    assert_eq!(ways, ["gemini-key", "google-ai-ultra"]);
-    adding.press(Press::Way(1), Some(15));
-    let step = sent(adding.press(Press::Add, Some(15)));
+fn an_account_handed_work_is_begun_on_a_node_that_lets_model_run_a_command() {
+    let mut adding = draft(&[1, 2], Vec::new());
+    adding.press(Press::Provider(place("antigravity")), Some(15));
+    if let Loadable::Ready(placed) = &mut *adding.served.model_nodes {
+        placed.shells = vec![vec![2; 32]];
+    }
+    assert_eq!(adding.nodes(&adding.served), [vec![2; 32]]);
     let begun = Step::Begin {
-        chosen: chosen("google", "google-ai-ultra"),
-        to: to("google", "google-ai-ultra-15-1", 1),
+        chosen: chosen("antigravity", "google-ai-plan"),
+        to: to("antigravity", "google-ai-plan-15-1", 2),
+        on_node: true,
     };
-    assert_eq!(step, begun);
-    let mut lapsed = draft(&[1], Vec::new());
-    lapsed.again(account("google-ai-ultra-15-1", "google"));
-    assert_eq!(lapsed.chosen, chosen("google", "google-ai-ultra"));
+    assert_eq!(sent(adding.press(Press::Add, Some(15))), begun);
+    if let Loadable::Ready(placed) = &mut *adding.served.model_nodes {
+        placed.shells = Vec::new();
+    }
+    assert_eq!(adding.press(Press::Add, Some(15)), Then::Stay);
+    let why = adding.problem.clone().expect("a reason");
+    assert!(why.contains("run a command"), "{why}");
+}
+
+#[test]
+fn a_sign_in_a_node_opened_is_finished_by_its_seat_and_the_code() {
+    let mut draft = draft(&[1], Vec::new());
+    let into = to("antigravity", "google-ai-plan-15-1", 1);
+    let begun = login(chosen("antigravity", "google-ai-plan"), into);
+    let signing = Signing::OnNode {
+        seat: "ab".repeat(32),
+    };
+    draft.login = Some(Login { signing, ..begun });
+    draft.pasted = TextField::new("4/c0de".to_owned());
+    let step = sent(draft.press(Press::Finish, Some(15)));
+    let finish = Given::Finish {
+        provider: "antigravity".into(),
+        way: "google-ai-plan".into(),
+        name: "google-ai-plan-15-1".into(),
+        seat: "ab".repeat(32),
+        code: "4/c0de".into(),
+    };
+    assert!(matches!(step, Step::Make { given, .. } if given == finish));
 }
 
 #[test]
@@ -276,18 +307,18 @@ fn a_begun_sign_in_opens_its_page_and_makes_the_account_once_finished() {
     draft.pasted = TextField::new("  ".to_owned());
     assert!(matches!(draft.press(Press::Finish, Some(31)), Then::Stay));
     assert!(draft.problem.is_some(), "nothing pasted is nothing sent");
-    draft.pasted = TextField::new(format!("code#{}", begun.begun.state));
+    draft.pasted = TextField::new(format!("code#{}", drawn(&begun).state));
     let step = sent(draft.press(Press::Finish, Some(31)));
     let finished = Step::Make {
         given: Given::Code {
             provider: "anthropic".into(),
             way: "claude".into(),
             name: "claude-31-1".into(),
-            returned: format!("code#{}", begun.begun.state),
-            state: begun.begun.state.clone(),
-            verifier: begun.begun.verifier.clone(),
-            nonce: begun.begun.nonce.clone(),
-            proof: begun.begun.proof,
+            returned: format!("code#{}", drawn(&begun).state),
+            state: drawn(&begun).state.clone(),
+            verifier: drawn(&begun).verifier.clone(),
+            nonce: drawn(&begun).nonce.clone(),
+            proof: drawn(&begun).proof,
         },
         to: into,
         label: Some("Work Claude".into()),
@@ -308,7 +339,8 @@ fn a_sign_in_that_comes_back_to_this_computer_is_caught_by_a_host_that_catches()
     assert_eq!(draft.press(Press::Open, Some(31)), Then::Catch(caught));
     let returned = format!(
         "{}?code=c0de&state={}",
-        begun.opening.back, begun.begun.state
+        begun.opening.back,
+        drawn(&begun).state
     );
     let step = sent(draft.press(Press::Returned(Ok(returned.clone())), Some(31)));
     assert!(matches!(
@@ -360,6 +392,7 @@ fn a_way_or_node_chosen_after_continue_ends_the_begun_sign_in() {
     let begun = Step::Begin {
         chosen: chosen("openai", "chatgpt"),
         to: to("openai", "chatgpt-31-1", 2),
+        on_node: false,
     };
     assert_eq!(step, begun);
 }
@@ -374,6 +407,7 @@ fn signing_in_again_opens_the_form_on_that_account_and_its_node() {
     let begun = Step::Begin {
         chosen: chosen("anthropic", "claude"),
         to: to("anthropic", "claude-15-1", 1),
+        on_node: false,
     };
     assert_eq!(step, begun);
 }
@@ -388,6 +422,7 @@ fn an_account_signed_in_again_moves_to_the_node_chosen() {
     let begun = Step::Begin {
         chosen: chosen("openai", "chatgpt"),
         to: to("openai", "chatgpt-31-1", 2),
+        on_node: false,
     };
     assert_eq!(step, begun);
 }
@@ -418,6 +453,7 @@ fn continue_pressed_again_on_a_sign_in_again_is_for_that_account_still() {
     let begun = Step::Begin {
         chosen: chosen("anthropic", "claude"),
         to: to("anthropic", "claude-15-1", 1),
+        on_node: false,
     };
     assert_eq!(step, begun);
 }

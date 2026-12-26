@@ -1,9 +1,7 @@
 //! A PDF in a request: each provider's adapter sends it as that provider's document, and a refusal
 //! that names one reads as the class harness asks again on with words in the PDF's place.
 use model_wire::adapt::{self, Ask, Credential, Provider};
-use model_wire::{
-    Class, Lane, Message, PDF, Request, Shown, UserBlock, anthropic, codex, google, interactions,
-};
+use model_wire::{Class, Lane, Message, PDF, Request, Shown, UserBlock, anthropic, codex, google};
 use serde_json::{Value, json};
 
 const DATA: &str = "JVBERi0xLjc=";
@@ -63,9 +61,6 @@ fn each_provider_is_sent_a_pdf_as_its_own_document() {
     let keyed = json!({ "inlineData": { "mimeType": PDF, "data": DATA } });
     let said = spelled(Provider::Google, Credential::Key, "gemini-test");
     assert!(holds(&said, &keyed), "{said}");
-    let planned = json!({ "type": "document", "mime_type": PDF, "data": DATA });
-    let said = spelled(Provider::Google, Credential::Login, "gemini-test");
-    assert!(holds(&said, &planned), "{said}");
 }
 
 #[test]
@@ -127,13 +122,4 @@ fn a_refusal_that_names_a_pdf_is_over_the_pictures_of_the_request() {
     }});
     let refused = google::refused(400, &[], gemini.to_string().as_bytes(), 0);
     assert_eq!(refused.class, Class::Pictures);
-    let ended = json!({
-        "event_type": "interaction.completed",
-        "interaction": { "status": "failed", "error": { "message": "Unsupported PDF." } },
-    });
-    let events = interactions::Fold::new("gemini-test").event(&ended.to_string());
-    let Some(model_wire::Event::Failed(failure)) = events.last() else {
-        panic!("the interaction fails: {events:?}");
-    };
-    assert_eq!(failure.class, Class::Pictures);
 }

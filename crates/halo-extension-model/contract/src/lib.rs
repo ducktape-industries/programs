@@ -4,6 +4,7 @@
 mod asks;
 mod evidence;
 mod examples;
+pub mod handed;
 pub mod login;
 pub mod sign_in;
 mod status;
@@ -273,6 +274,12 @@ pub enum Op {
         name: String,
         of: String,
     },
+    #[tool_op(ends = at_once, description = "Hand work to an account and be answered with it done: the prompt, the model that does it and, optionally, the commit it starts from. The account is one of a provider that is handed work and answers no turn (Google Antigravity, which WaysHanded lists), added by owner, the person who asked for the work: name only the person whose work this is, since it spends their plan's limits. The network takes your word for it, and everyone can see whom you named. The work is done on the account's node in a folder of its own, by the provider's own program, which may read and edit the files there but run nothing; the answer comes back with those edits as a patch. It takes as long as the model does. Refused at once when owner has no such account that can take it now, with why (none, limited until when, signed out), and never waits, moves to another account or is done twice: work whose node was lost fails and is handed over again only by whoever asked. The delivery is whole or named; Withdraw stops work asked with Named.", returns = crate::handed::Done, example = crate::examples::hand)]
+    Hand {
+        owner: u64,
+        work: crate::handed::Work,
+        delivery: Delivery,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -432,6 +439,12 @@ pub enum Query {
     #[ask(Reply::LinkGlances(::store::glance::Glances))]
     #[tool_query(description = "What stands now, for whoever reads it, at what a reader's links name, a page at a time: with an empty path, the accounts whose access lapsed, which the one who added each signs in again, as the few words that fit beside this program's name, whether a person's hand is wanted (due), something goes on (works) or neither (rests), and the accounts the words count; null for every other path and when there is nothing to say. An omitted limit returns one reference.", example = crate::asks::link_glances)]
     LinkGlances(::store::glance::LinkGlances),
+    #[ask(Reply::WaysHanded(PageResponse<crate::sign_in::Offered>))]
+    #[tool_query(description = "The ways a person adds an account that is handed work (Hand) and answers no agent's turn, worded as WaysIn words its own, which leaves these out. Such a way's sign-in page is opened by the node that will hold the account, over model's sign-in lane, and not by SignIn; the node's model placement needs the grant shell.", example = crate::asks::ways_handed)]
+    WaysHanded {
+        languages: Vec<String>,
+        page: PageRequest,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -462,6 +475,7 @@ pub enum Reply {
     Unreached(PageResponse<Unreached>),
     WaysIn(PageResponse<crate::sign_in::Offered>),
     LinkGlances(::store::glance::Glances),
+    WaysHanded(PageResponse<crate::sign_in::Offered>),
 }
 
 pub struct Contract;

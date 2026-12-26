@@ -47,10 +47,10 @@ fn login(name: &str, expires_at: u64) -> Account {
     }
 }
 
-struct Chain(MockHost);
+pub(super) struct Chain(pub(super) MockHost);
 
 impl Chain {
-    fn of(logins: &[Account], state: State) -> Chain {
+    pub(super) fn of(logins: &[Account], state: State) -> Chain {
         let chain = Chain(MockHost::default());
         let ctx = chain.0.exec(MockHost::env(contract::PROGRAM));
         for login in logins {
@@ -79,7 +79,7 @@ impl Chain {
         self
     }
 
-    fn read_by(self, node: &MockHost) {
+    pub(super) fn read_by(self, node: &MockHost) {
         let rows: program::Sibling = Box::new(move |_, request| {
             let scan: abi::Scan = abi::decode(request).map_err(program::kernel::error_from)?;
             let held = self.0.borrow();

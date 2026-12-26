@@ -1,6 +1,7 @@
 //! A credential made into the account a node holds, over the lane `<model's name>/sign-in`: what was
 //! given (a key, or what a plan's sign-in page returned with its PKCE verifier) comes sealed to the
 //! node, and the account goes back sealed to it. The ways and their pages: model's Ways, WaysIn and SignIn.
+//! A way WaysHanded lists signs in on the node itself: Open asks its page, Finish gives that page's code.
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use model_wire::sign_in as catalog;
 
@@ -33,8 +34,19 @@ pub enum Given {
         returned: String,
         state: String,
         verifier: String,
+        /// Drawn by the asker and read by no node now, as `proof` is: no plan binds its tokens to them.
         nonce: String,
         proof: [u8; 32],
+    },
+    /// Open the sign-in page of a way that signs in on the node.
+    Open { provider: String, way: String },
+    /// The code that page showed, for the sign-in the node opened as `seat`.
+    Finish {
+        provider: String,
+        way: String,
+        name: String,
+        seat: String,
+        code: String,
     },
 }
 
@@ -62,6 +74,11 @@ pub enum Answer {
         sealed: Vec<u8>,
     },
     Failed(String),
+    /// The page Open asked for, and the seat its Finish names.
+    Opened {
+        url: String,
+        seat: String,
+    },
 }
 
 pub fn plain(program: &str, given: &Given) -> Vec<u8> {

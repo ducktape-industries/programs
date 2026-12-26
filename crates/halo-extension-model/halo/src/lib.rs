@@ -1,8 +1,10 @@
 //! The model extension's placed code: it answers the calls model assigns to this node as its accounts
 //! (one a restart left is lost, one whose run broke fails with why), takes added accounts, renews
-//! grants, names a login to its registrant, makes a signed-in account, keeps the opener secret.
+//! grants, names a login to its registrant, makes a signed-in account, keeps the opener secret; and
+//! does the work handed to an Antigravity account in that account's own folder.
 mod accounts;
 mod answer;
+mod antigravity;
 mod hosted;
 mod kept;
 mod login;
@@ -14,7 +16,7 @@ mod taking;
 mod usage;
 
 use abi::role::halo::{Arrived, Event, Heads};
-use contract::{Ask, Call};
+use contract::{Ask, Call, handed};
 use halo_queue::Assigned;
 use program::{Awaiting, Ctx, Error, Placed, Program, QueryCtx};
 
@@ -89,6 +91,9 @@ async fn handled(ctx: &Ctx, row: Call) -> Result<(), Error> {
             return replying.failed(ctx, why).await;
         }
     };
+    if ask.provider == handed::PROVIDER {
+        return antigravity::work(ctx, &replying).await;
+    }
     match answer::answer(ctx, &row.requester, &ask, &mut replying).await {
         Ok(()) => Ok(()),
         Err(error) => replying.failed(ctx, error.message).await,
@@ -117,6 +122,8 @@ async fn followed(ctx: &Ctx) -> Result<(), Error> {
     halo_queue::placed_follow(ctx, &taking::following(&ctx.env().program, &placement.node)).await?;
     halo_queue::placed_follow(ctx, &usage::following(&ctx.env().program, &placement.node)).await?;
     halo_queue::placed_follow(ctx, &opening::following(&ctx.env().program)).await?;
+    halo_queue::placed_follow(ctx, &antigravity::following(&ctx.env().program)).await?;
+    halo_queue::placed_follow(ctx, &antigravity::leaving(&ctx.env().program)).await?;
     let lost = contract::Op::Lost {
         node: Vec::new(),
         limit: 0,
@@ -191,6 +198,30 @@ impl Awaiting for ModelHalo {
                 let placement = hosted::placement(&ctx).await?;
                 opening::given(&ctx, &placement.node).await
             }
+            event @ (Event::Seeded {
+                id: antigravity::FOLLOWED,
+                ..
+            }
+            | Event::Changed {
+                id: antigravity::FOLLOWED,
+                ..
+            }
+            | Event::Unanswered {
+                id: antigravity::FOLLOWED,
+                ..
+            }) => antigravity::stopped(&ctx, &event).await,
+            Event::Seeded {
+                id: antigravity::LEAVING,
+                ..
+            }
+            | Event::Changed {
+                id: antigravity::LEAVING,
+                ..
+            }
+            | Event::Unanswered {
+                id: antigravity::LEAVING,
+                ..
+            } => antigravity::left(&ctx).await,
             Event::Changed {
                 id: usage::FOLLOWED,
                 writes,

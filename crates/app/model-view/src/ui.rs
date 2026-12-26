@@ -23,6 +23,8 @@ pub(crate) const SIGN_IN: &str = "Open the sign-in page and sign in, then paste 
 
 const NO_NODE: &str = "An account is held by a node that runs Model, and none does yet. A node's owner turns it on in Nodes.";
 
+const HANDED: &str = "Agents hand work to this account. It is never an agent's own model.";
+
 const REMOVES: &str = "Model stops asking this account.";
 
 fn pressing(
@@ -74,7 +76,8 @@ fn identity(
     let account = registered(told);
     let slug = key(&account);
     let mine = view.is_mine(told);
-    let names_login = mine && told.account.kind == model_contract::Kind::Grant;
+    let answers_turns = !view.served.is_handed(&account.provider);
+    let names_login = mine && answers_turns && told.account.kind == model_contract::Kind::Grant;
     let shown = view.login_of(&account).filter(|_| names_login);
     let who = match shown {
         Some(shown) => login::words(shown),
@@ -397,6 +400,10 @@ fn list(view: &Models, cx: &mut Context<Models>, theme: &Theme, ladder: &Ladder)
         );
         let count = design::plural(same.len() as u64, "account", "accounts");
         body = body.child(head.child(count).when(!ladder.touch, |head| head.px_0()));
+        if view.served.is_handed(provider) {
+            let line = caption(HANDED, theme, ladder).pb(space::SM);
+            body = body.child(line.when(ladder.touch, |line| line.px(space::BLOCK)));
+        }
         for (place, told) in same.iter().enumerate() {
             body = body.child(row(view, told, (place, same.len()), cx, theme, ladder));
         }
@@ -598,7 +605,7 @@ fn node_choice(
     let placed = view.served.model_nodes.ready()?;
     let chosen = draft.chosen_node(&view.served)?;
     let words = node_words(view, placed, &chosen);
-    if view.served.nodes().len() > 1 {
+    if draft.nodes(&view.served).len() > 1 {
         let picker = trigger(draft, Picked::Node, label, words, cx, theme, ladder);
         return Some(picker);
     }
@@ -629,7 +636,7 @@ fn no_node_yet(
             let waiting = design::waiting("account-node-loading", "Reading", theme);
             Some(waiting.into_any_element())
         }
-        Loadable::Ready(_) | Loadable::Reloading(..) => view.served.nodes().is_empty().then(|| {
+        Loadable::Ready(_) | Loadable::Reloading(..) => view.served.runs_nowhere().then(|| {
             let line = caption(NO_NODE, theme, ladder).id("account-node-none");
             line.into_any_element()
         }),
@@ -654,7 +661,7 @@ fn provider_choices(
     let providers = served.providers().into_iter().enumerate();
     let choices = providers.map(|(place, offered)| {
         let provider = offered.provider.as_str();
-        let same = served.ways().iter().filter(|way| way.provider == provider);
+        let same = served.ways().filter(|way| way.provider == provider);
         let ways: Vec<&str> = same.map(|way| way.name.as_str()).collect();
         let pick = cx.listener(move |view: &mut Models, _: &(), window, cx| {
             view.pick(Press::Provider(place), window, cx);
@@ -677,7 +684,7 @@ fn node_choices(
         return Vec::new();
     };
     let chosen = draft.chosen_node(&view.served);
-    let nodes = view.served.nodes().into_iter().enumerate();
+    let nodes = draft.nodes(&view.served).into_iter().enumerate();
     let choices = nodes.map(|(place, node)| {
         let (title, note) = node_words(view, placed, &node);
         let pick = cx.listener(move |view: &mut Models, _: &(), window, cx| {
@@ -768,6 +775,8 @@ fn adding(
         return framed("account-adding", title, parts, theme, ladder);
     }
     let mut parts = Vec::new();
+    let terms = offered.and_then(|offered| offered.terms.clone());
+    let terms = terms.map(|terms| caption(terms, theme, ladder).into_any_element());
     if draft.again.is_none() {
         let provider = offered.map(|offered| offered.provider_name.clone());
         let words = (provider.unwrap_or_default(), None);
@@ -782,11 +791,14 @@ fn adding(
         );
         parts.push(picker);
         parts.extend(ways(view, draft, cx, theme, ladder));
+        parts.extend(terms);
         let input = Input::new("account-label", &draft.label, "Name");
         let field = design::field(input, ladder, theme)
             .label("Name")
             .caption(NAMED);
         parts.push(field.into_any_element());
+    } else {
+        parts.extend(terms);
     }
     parts.extend(node_choice(view, draft, cx, theme, ladder));
     if !offered.is_some_and(|offered| offered.plan) {
@@ -799,8 +811,6 @@ fn adding(
     match &draft.login {
         Some(login) => {
             parts.push(caption(SIGN_IN, theme, ladder).into_any_element());
-            let terms = offered.and_then(|offered| offered.terms.clone());
-            parts.extend(terms.map(|terms| caption(terms, theme, ladder).into_any_element()));
             let open = design::button(
                 "account-open",
                 "Open the sign-in page",

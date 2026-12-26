@@ -14,7 +14,6 @@ mod tests;
 pub const PURPOSE: &str = "model-login/v1";
 const NAMED: &str = "model-login/named/v1";
 const CLAUDE_PROFILE: &str = "https://api.anthropic.com/api/oauth/profile";
-const GOOGLE_USERINFO: &str = "https://openidconnect.googleapis.com/v1/userinfo";
 
 pub fn lane(program: &str) -> String {
     format!("{program}/login")
@@ -115,7 +114,6 @@ pub fn address(source: Source) -> &'static str {
     match source {
         Source::ClaudeLogin => CLAUDE_PROFILE,
         Source::ChatGptLogin => source.address(),
-        Source::GoogleLogin => GOOGLE_USERINFO,
     }
 }
 
@@ -128,7 +126,7 @@ pub fn named(source: Source, status: u16, answered: &[u8]) -> Result<String, Str
         .map_err(|error| format!("{address} answered no JSON: {error}"))?;
     let email = match source {
         Source::ClaudeLogin => value.get("account").and_then(|held| held.get("email")),
-        Source::ChatGptLogin | Source::GoogleLogin => value.get("email"),
+        Source::ChatGptLogin => value.get("email"),
     };
     match email.and_then(Value::as_str) {
         Some(email) if !email.is_empty() => Ok(email.to_owned()),

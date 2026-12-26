@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 
 use serde_json::{Value, json};
 
-use crate::sign_in::{Entry, Keyed, Plan, Said, Way};
+use crate::sign_in::{Entry, Keyed, Said, Way};
 
 use crate::{
     Block, Class, Event, Failure, Lane, Message, Model, Offered, Reply, Request, ServerTool, Shown,
@@ -16,49 +16,18 @@ pub const PROVIDER: &str = "google";
 pub const HOST: &str = "generativelanguage.googleapis.com";
 pub const BASE: &str = "https://generativelanguage.googleapis.com/v1beta";
 pub const KEY_HEADER: &str = "x-goog-api-key";
-const ULTRA_QUOTA: &str = "https://www.googleapis.com/auth/generative-language.peruserquota";
-pub const WAYS: &[Way] = &[
-    Way {
-        id: "gemini-key",
-        name: Said {
-            english: "Gemini API key",
-            korean: "Gemini API 키",
-        },
-        base: BASE,
-        entry: Entry::Key(Keyed {
-            header: KEY_HEADER,
-            prefix: "",
-        }),
+pub const WAYS: &[Way] = &[Way {
+    id: "gemini-key",
+    name: Said {
+        english: "Gemini API key",
+        korean: "Gemini API 키",
     },
-    Way {
-        id: "google-ai-ultra",
-        name: Said {
-            english: "Google AI Ultra plan",
-            korean: "Google AI Ultra 요금제",
-        },
-        base: BASE,
-        entry: Entry::Plan(&GOOGLE_AI_ULTRA),
-    },
-];
-const GOOGLE_AI_ULTRA: Plan = Plan {
-    authorize_url: "https://accounts.google.com/o/oauth2/v2/auth",
-    token_url: "https://oauth2.googleapis.com/token",
-    client_id: "1023131902207-qip7ip8p3hl0hi4cptjkv2dkigkt03om.apps.googleusercontent.com",
-    client_secret: Some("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"),
-    scopes: &["openid", "email", "profile", ULTRA_QUOTA],
-    redirect_uri: "http://127.0.0.1:1457/oauth2callback",
-    form: true,
-    params: &[],
-    bound: true,
-    issuers: &["https://accounts.google.com", "accounts.google.com"],
-    granted: Some(ULTRA_QUOTA),
-    headers: &[],
-    claims: &[],
-    terms: Some(Said {
-        english: "Requests on a Google AI Ultra plan follow Google's Unpaid Services terms: Google may log and review prompts and responses.",
-        korean: "Google AI Ultra 요금제로 보낸 요청에는 Google의 무료 서비스 약관이 적용됩니다. 보낸 말과 받은 답을 Google이 기록하고 검토할 수 있습니다.",
+    base: BASE,
+    entry: Entry::Key(Keyed {
+        header: KEY_HEADER,
+        prefix: "",
     }),
-};
+}];
 pub const LISTED: &str = "/models?pageSize=1000";
 pub const DEFAULT_IMAGE_MODEL: &str = "gemini-nano-banana-3";
 pub const SKIP_SIGNATURE: &str = "skip_thought_signature_validator";
@@ -82,7 +51,7 @@ const REFUSALS: [&str; 9] = [
     "IMAGE_RECITATION",
 ];
 
-pub(crate) fn bare(model: &str) -> &str {
+fn bare(model: &str) -> &str {
     model.strip_prefix("models/").unwrap_or(model)
 }
 
@@ -183,7 +152,7 @@ pub fn model(
     })
 }
 
-pub(crate) fn level(thinking: Thinking) -> &'static str {
+fn level(thinking: Thinking) -> &'static str {
     match thinking {
         Thinking::Off | Thinking::Low => "low",
         Thinking::Medium => "medium",
@@ -195,7 +164,7 @@ fn inline(media: &str, data: &str) -> Value {
     json!({ "inlineData": { "mimeType": media, "data": data } })
 }
 
-pub(crate) fn signature_of(sealed: &str) -> Option<String> {
+fn signature_of(sealed: &str) -> Option<String> {
     let value: Value = serde_json::from_str(sealed).ok()?;
     value["thoughtSignature"].as_str().map(str::to_owned)
 }
@@ -805,7 +774,7 @@ fn class_of(status: Option<&str>, message: &str) -> Option<Class> {
     }
 }
 
-pub(crate) fn streamed_failure(error: &Value) -> Failure {
+fn streamed_failure(error: &Value) -> Failure {
     let status = error["status"].as_str();
     let message = error["message"].as_str().unwrap_or_default();
     let words = format!(

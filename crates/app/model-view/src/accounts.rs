@@ -3,6 +3,7 @@
 //! what the person gives, sealed to the chosen node, made into an account on model's sign-in lane.
 use std::collections::BTreeMap;
 
+use abi::role::halo::Capability;
 use halo_contract as halo;
 use hosting_view::Door;
 use model_contract::sign_in::{Answer, Begun, DRAWN, Given, Offered, Opening, SEALING};
@@ -41,15 +42,35 @@ pub(crate) struct To {
 pub(crate) struct Login {
     pub chosen: Chosen,
     pub to: To,
-    pub begun: Begun,
+    pub signing: Signing,
     pub opening: Opening,
+}
+
+/// Who opened the sign-in page: this view, which drew what its code is traded with, or the node that
+/// will hold the account, whose sign-in takes one code and is over.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Signing {
+    Here(Begun),
+    OnNode { seat: String },
 }
 
 impl Login {
     fn given(&self, returned: &str) -> Result<Given, String> {
         let (chosen, to) = (&self.chosen, &self.to);
-        self.begun
-            .given(&chosen.provider, &chosen.way, &to.name, returned)
+        match &self.signing {
+            Signing::Here(begun) => begun.given(&chosen.provider, &chosen.way, &to.name, returned),
+            Signing::OnNode { seat } => Ok(Given::Finish {
+                provider: chosen.provider.clone(),
+                way: chosen.way.clone(),
+                name: to.name.clone(),
+                seat: seat.clone(),
+                code: returned.to_owned(),
+            }),
+        }
+    }
+
+    pub(crate) fn takes_one_code(&self) -> bool {
+        matches!(self.signing, Signing::OnNode { .. })
     }
 }
 
@@ -62,10 +83,14 @@ pub(crate) struct Held {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct ModelNodes {
     pub nodes: Vec<Vec<u8>>,
+    /// Those of `nodes` that let model run a command, which an account that is handed work needs.
+    pub shells: Vec<Vec<u8>>,
     pub owners: BTreeMap<Vec<u8>, u64>,
     pub runs_as: Option<String>,
     pub catches: bool,
     pub ways: Vec<Offered>,
+    /// The ways whose account is handed work and answers no agent's turn.
+    pub handed: Vec<Offered>,
 }
 
 /// What the network holds, as the page and the form that adds to it both read it.
@@ -82,9 +107,14 @@ impl Served {
         held.map_or(&[][..], |held| held.accounts.as_slice())
     }
 
-    pub(crate) fn ways(&self) -> &[Offered] {
+    pub(crate) fn ways(&self) -> impl Iterator<Item = &Offered> {
+        let placed = self.model_nodes.ready().into_iter();
+        placed.flat_map(|placed| placed.ways.iter().chain(&placed.handed))
+    }
+
+    pub(crate) fn is_handed(&self, provider: &str) -> bool {
         let placed = self.model_nodes.ready();
-        placed.map_or(&[][..], |placed| placed.ways.as_slice())
+        placed.is_some_and(|placed| placed.handed.iter().any(|way| way.provider == provider))
     }
 
     pub(crate) fn providers(&self) -> Vec<&Offered> {
@@ -104,10 +134,20 @@ impl Served {
         self.here.ready().and_then(Door::halo)
     }
 
-    pub(crate) fn nodes(&self) -> Vec<Vec<u8>> {
+    pub(crate) fn runs_nowhere(&self) -> bool {
         let placed = self.model_nodes.ready();
-        let nodes = placed.map(|placed| placed.nodes.clone());
-        ordered(nodes.unwrap_or_default(), self.here())
+        placed.is_none_or(|placed| placed.nodes.is_empty())
+    }
+
+    fn nodes_for(&self, provider: &str) -> Vec<Vec<u8>> {
+        let Some(placed) = self.model_nodes.ready() else {
+            return Vec::new();
+        };
+        let nodes = match self.is_handed(provider) {
+            true => &placed.shells,
+            false => &placed.nodes,
+        };
+        ordered(nodes.clone(), self.here())
     }
 
     fn model_program(&self) -> String {
@@ -174,6 +214,7 @@ pub(crate) enum Step {
     Begin {
         chosen: Chosen,
         to: To,
+        on_node: bool,
     },
     Make {
         given: Given,
@@ -202,7 +243,7 @@ impl Adding {
         served: &Served,
     ) -> Result<Adding, String> {
         let signs_in = account.kind == model_contract::Kind::Grant;
-        let mut ways = served.ways().iter();
+        let mut ways = served.ways();
         let way = ways.find(|way| way.provider == account.provider && way.plan == signs_in);
         let way = way.ok_or_else(|| match signs_in {
             true => format!("{} offers no sign-in.", account.provider),
@@ -224,26 +265,30 @@ impl Adding {
     }
 
     pub(crate) fn offered<'a>(&self, served: &'a Served) -> Option<&'a Offered> {
-        let ways = served.ways();
         let (provider, way) = (&self.chosen.provider, &self.chosen.way);
-        let chosen = ways
-            .iter()
-            .find(|offered| &offered.provider == provider && &offered.way == way);
-        let same = || ways.iter().find(|offered| &offered.provider == provider);
-        chosen.or_else(same).or_else(|| ways.first())
+        let chosen =
+            (served.ways()).find(|offered| &offered.provider == provider && &offered.way == way);
+        let same = || served.ways().find(|offered| &offered.provider == provider);
+        chosen.or_else(same).or_else(|| served.ways().next())
     }
 
     pub(crate) fn provider_ways<'a>(&self, served: &'a Served) -> Vec<&'a Offered> {
         let Some(chosen) = self.offered(served) else {
             return Vec::new();
         };
-        let ways = served.ways().iter();
+        let ways = served.ways();
         ways.filter(|offered| offered.provider == chosen.provider)
             .collect()
     }
 
+    /// The nodes that can hold the account chosen, the app's own first.
+    pub(crate) fn nodes(&self, served: &Served) -> Vec<Vec<u8>> {
+        let offered = self.offered(served);
+        offered.map_or_else(Vec::new, |offered| served.nodes_for(&offered.provider))
+    }
+
     pub(crate) fn chosen_node(&self, served: &Served) -> Option<Vec<u8>> {
-        let nodes = served.nodes();
+        let nodes = self.nodes(served);
         let kept = self.node.clone().filter(|node| nodes.contains(node));
         kept.or_else(|| nodes.first().cloned())
     }
@@ -255,7 +300,12 @@ impl Adding {
             }
             Loadable::Failed(refusal) => Err(design::sentence(refusal)),
             Loadable::Ready(_) | Loadable::Reloading(..) => {
-                let none = "No node runs model yet, so no account can be added.";
+                let none = match served.runs_nowhere() {
+                    true => "No node runs model yet, so no account can be added.",
+                    false => {
+                        "No node that runs Model lets it run a command, which this account needs. A node's owner allows it in Nodes."
+                    }
+                };
                 let node = self.chosen_node(served).ok_or_else(|| none.to_owned())?;
                 Ok((node, served.model_program()))
             }
@@ -310,7 +360,12 @@ impl Adding {
             (None, None) => return Err("Sign in to add a model account.".into()),
         };
         if offered.plan {
-            return Ok(Then::Ask(Box::new(Step::Begin { chosen, to })));
+            let on_node = served.is_handed(&chosen.provider);
+            return Ok(Then::Ask(Box::new(Step::Begin {
+                chosen,
+                to,
+                on_node,
+            })));
         }
         let key = self.key.text().trim().to_owned();
         if key.is_empty() {
@@ -372,7 +427,7 @@ impl Adding {
                 self.choose(Chosen::of(offered), self.node.clone(), served);
             }
             Press::Node(place) => {
-                let node = served.nodes().get(place).cloned();
+                let node = self.nodes(served).get(place).cloned();
                 self.choose(self.chosen.clone(), node, served);
             }
             Press::Add => return self.add(served, me),
@@ -441,6 +496,9 @@ pub(crate) async fn model_nodes(host: Host) -> Result<ModelNodes, Error> {
         async move { reply.await.map(|(_, placements, next)| (placements, next)) }
     })
     .await?;
+    let runs_commands = |slot: &&halo::Placement| slot.grants.contains(&Capability::Shell);
+    let shells = slots.iter().filter(runs_commands);
+    let shells = shells.map(|slot| slot.node.clone()).collect();
     let nodes: Vec<Vec<u8>> = slots.into_iter().map(|slot| slot.node).collect();
     let mut owners = BTreeMap::new();
     for node in &nodes {
@@ -452,12 +510,20 @@ pub(crate) async fn model_nodes(host: Host) -> Result<ModelNodes, Error> {
     let ways = host
         .query_all(|page| model_contract::ask::Ways { page })
         .await?;
+    let handed = host
+        .query_all(|page| model_contract::ask::WaysHanded {
+            languages: Vec::new(),
+            page,
+        })
+        .await?;
     Ok(ModelNodes {
         nodes,
+        shells,
         owners,
         runs_as: Some(running.program),
         catches: catches(&host).await,
         ways,
+        handed,
     })
 }
 
@@ -545,16 +611,32 @@ async fn begun(host: &Host, chosen: Chosen, to: To) -> Result<Login, String> {
     Ok(Login {
         chosen,
         to,
-        begun,
+        signing: Signing::Here(begun),
         opening,
     })
 }
 
-async fn made(
-    host: &Host,
-    given: &Given,
-    to: &To,
-) -> Result<(String, model_contract::Kind, Vec<u8>), String> {
+async fn begun_on_node(host: &Host, chosen: Chosen, to: To) -> Result<Login, String> {
+    let open = Given::Open {
+        provider: chosen.provider.clone(),
+        way: chosen.way.clone(),
+    };
+    match answered(host, &open, &to).await? {
+        Answer::Opened { url, seat } => Ok(Login {
+            chosen,
+            to,
+            signing: Signing::OnNode { seat },
+            opening: Opening {
+                url,
+                back: String::new(),
+            },
+        }),
+        Answer::Made { .. } => Err("The node made an account before anyone signed in.".to_owned()),
+        Answer::Failed(why) => Err(design::capital(&why)),
+    }
+}
+
+async fn answered(host: &Host, given: &Given, to: &To) -> Result<Answer, String> {
     let drawn = host.ask::<HostRandom>(SEALING as u32).await.map_err(said)?;
     let body = model_contract::sign_in::request(&to.program, &to.node, given, &drawn)?;
     let call = LaneCall {
@@ -564,18 +646,35 @@ async fn made(
         body,
     };
     let answer = host.ask::<CallLane>(call).await.map_err(said)?;
-    let answer: Answer = borsh::from_slice(&answer)
-        .map_err(|_| "the node answered something that is not a made account".to_owned())?;
-    match answer {
+    borsh::from_slice(&answer)
+        .map_err(|_| "the node answered something that is no sign-in's answer".to_owned())
+}
+
+async fn made(
+    host: &Host,
+    given: &Given,
+    to: &To,
+) -> Result<(String, model_contract::Kind, Vec<u8>), String> {
+    match answered(host, given, to).await? {
         Answer::Made { base, kind, sealed } => Ok((base, kind, sealed)),
+        Answer::Opened { .. } => {
+            Err("The node opened another page and made no account.".to_owned())
+        }
         Answer::Failed(why) => Err(design::capital(&why)),
     }
 }
 
 pub(crate) async fn stepped(host: Host, step: Step) -> Result<Stepped, String> {
     let (given, to, label) = match step {
-        Step::Begin { chosen, to } => {
-            let login = begun(&host, chosen, to).await?;
+        Step::Begin {
+            chosen,
+            to,
+            on_node,
+        } => {
+            let login = match on_node {
+                true => begun_on_node(&host, chosen, to).await?,
+                false => begun(&host, chosen, to).await?,
+            };
             return Ok(Stepped::Begun(Box::new(login)));
         }
         Step::Make { given, to, label } => (given, to, label),

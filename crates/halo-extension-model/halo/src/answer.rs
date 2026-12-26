@@ -4,7 +4,7 @@
 use abi::role::halo::http::{Head, Method, Opened, Response};
 use abi::{Blob, BlobId};
 use contract::{Ask, Evidence, Limit, Report, UsageWindow, Use};
-use model_wire::adapt::{self, Ask as Asked, Credential, Folding, Provider, Summarizing};
+use model_wire::adapt::{self, Ask as Asked, Folding, Provider, Summarizing};
 use model_wire::budget::ACCOUNT;
 use model_wire::{
     Class, Event, Failure, LISTED, MODELS, Request, SUMMARY, Summarized, SummaryEvent, TURN,
@@ -177,7 +177,7 @@ pub(crate) async fn answer(
         return unsent(ctx, replying, why, true).await;
     };
     let credential = account.credential();
-    if let Some(body) = adapt::known(asking.provider, credential, &asking.ask) {
+    if let Some(body) = adapt::known(asking.provider, &asking.ask) {
         return replying
             .respond(ctx, response(200, Vec::new(), JSON, body))
             .await;
@@ -355,7 +355,6 @@ async fn answered(
     account: &Account,
     read: Option<Vec<u8>>,
 ) -> Result<(), Error> {
-    let credential = account.credential();
     let headers: Vec<(String, String)> = opened
         .headers
         .iter()
@@ -392,10 +391,10 @@ async fn answered(
             .await;
     }
     if asking.ask == Asked::Summary {
-        return answered_summary(ctx, replying, asking, credential, opened.stream, headers).await;
+        return answered_summary(ctx, replying, asking, opened.stream, headers).await;
     }
     let mut folded = Folded {
-        folding: Folding::new(asking.provider, credential, &asking.request.model),
+        folding: Folding::new(asking.provider, &asking.request.model),
         ended: None,
     };
     let mut split = EventSplitter::default();
@@ -420,11 +419,10 @@ async fn answered_summary(
     ctx: &Ctx,
     replying: &mut Replying,
     asking: &Asking,
-    credential: Credential,
     stream: u64,
     headers: Vec<(String, String)>,
 ) -> Result<(), Error> {
-    let mut summary = Summary::new(asking, credential);
+    let mut summary = Summary::new(asking);
     let mut split = EventSplitter::default();
     while let Some(chunk) = replying.next(ctx, stream).await? {
         for event in split.push(&chunk)? {
@@ -461,9 +459,9 @@ pub(crate) struct Summary {
 }
 
 impl Summary {
-    pub(crate) fn new(asking: &Asking, credential: Credential) -> Summary {
+    pub(crate) fn new(asking: &Asking) -> Summary {
         Summary {
-            summarizing: Summarizing::new(asking.provider, credential, &asking.request.model),
+            summarizing: Summarizing::new(asking.provider, &asking.request.model),
             read: None,
         }
     }

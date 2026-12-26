@@ -84,6 +84,9 @@ impl Form {
     fn stopped(&mut self, problem: String) {
         self.sending = None;
         self.problem = Some(problem);
+        if let Asks::Add(adding) = &mut self.asks {
+            adding.login.take_if(|login| login.takes_one_code());
+        }
     }
 
     fn write(&self) -> Option<model_contract::Op> {
@@ -387,7 +390,7 @@ impl Adding {
             }
             Picked::Node => {
                 let chosen = self.chosen_node(served);
-                let nodes = served.nodes();
+                let nodes = self.nodes(served);
                 nodes.iter().position(|node| Some(node) == chosen.as_ref())
             }
         };

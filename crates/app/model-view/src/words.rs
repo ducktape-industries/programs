@@ -107,8 +107,11 @@ pub(crate) fn node(
     (title, (!note.is_empty()).then(|| note.join(" · ")))
 }
 
-pub(crate) fn provider(provider: &str, ways: &[model_contract::sign_in::Offered]) -> String {
-    let offered = ways.iter().find(|offered| offered.provider == provider);
+pub(crate) fn provider<'a>(
+    provider: &str,
+    mut ways: impl Iterator<Item = &'a model_contract::sign_in::Offered>,
+) -> String {
+    let offered = ways.find(|offered| offered.provider == provider);
     offered.map_or_else(
         || provider.to_owned(),
         |offered| offered.provider_name.clone(),

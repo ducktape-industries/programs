@@ -348,14 +348,7 @@ fn the_list_offers_the_generating_models_and_a_model_reads_its_window() {
     let ask = Ask::Model {
         name: "gemini-4-argon".into(),
     };
-    let head = adapt::head(
-        Provider::Google,
-        Credential::Key,
-        &ask,
-        &Request::default(),
-        false,
-    )
-    .unwrap();
+    let head = adapt::head(Provider::Google, &ask, &Request::default(), false).unwrap();
     assert_eq!(head.target, "/models/gemini-4-argon");
     assert_eq!(head.method, "GET");
 }

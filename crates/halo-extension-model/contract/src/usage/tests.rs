@@ -126,20 +126,3 @@ fn every_item_an_answer_holds_is_kept_under_the_providers_own_name() {
         ]
     );
 }
-
-#[test]
-fn a_google_plan_logins_usage_reads_its_monthly_allowance_as_one_account_wide_window() {
-    use super::{MONTHLY, Source, account_wide, full_until, windows_of};
-    let answered = br#"{"remainingPercentage":62.5,"resetTime":"2027-01-01T00:00:00Z","modelUsages":[{"modelId":"gemini-4-neon","usedPercentage":30}]}"#;
-    let windows = windows_of(Source::GoogleLogin, 200, answered).unwrap();
-    let read: Vec<(&str, u64, u64)> = windows
-        .iter()
-        .map(|window| (window.name.as_str(), window.used, window.reset))
-        .collect();
-    assert_eq!(read, [(MONTHLY, 375_000, 1_798_761_600_000)]);
-    assert!(account_wide(&windows[0]));
-    let spent = br#"{"remainingPercentage":0,"resetTime":"2027-01-01T00:00:00Z"}"#;
-    let spent = windows_of(Source::GoogleLogin, 200, spent).unwrap();
-    assert_eq!(full_until(&spent, 0), Some(1_798_761_600_000));
-    assert!(windows_of(Source::GoogleLogin, 200, b"{}").is_err());
-}
