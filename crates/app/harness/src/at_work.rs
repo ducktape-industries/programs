@@ -1,30 +1,19 @@
 //! How many of its conversations an agent keeps at work (`keep_at_work` in its settings file): as one
 //! comes to rest and fewer are, its current conversation is told once, and again only after a
-//! conversation of the agent opened or closed or the one told heard someone's word.
+//! conversation of the agent opened: one opens where there was work to start, and an agent told of
+//! room that opens none has none.
 use ::program::{Error, ExecCtx, QueryCtx};
 use identity_contract::AccountNumber;
 use store::Map;
 
 use crate::agents::{keep_at_work, running, thread};
 use crate::copies;
-use crate::{Body, HarnessNotice, KeptAtWork, ThreadRow, ToldOfRoom};
+use crate::{HarnessNotice, KeptAtWork, ThreadRow, ToldOfRoom};
 
 pub(crate) const TOLD: Map<AccountNumber, ToldOfRoom> = Map::new("room-told/");
 
-pub(crate) fn work_began_or_ended(ctx: &ExecCtx, agent: AccountNumber) {
+pub(crate) fn work_began(ctx: &ExecCtx, agent: AccountNumber) {
     TOLD.remove(ctx, &agent);
-}
-
-pub(crate) fn heard(ctx: &ExecCtx, row: &ThreadRow, body: &Body) -> Result<(), Error> {
-    if !body.someones_word() {
-        return Ok(());
-    }
-    let told = TOLD.get(ctx, &row.agent)?;
-    let told_here = told.is_some_and(|told| told.conversation == row.id);
-    if told_here {
-        TOLD.remove(ctx, &row.agent);
-    }
-    Ok(())
 }
 
 // asked as each call's result is recorded, so files is asked only once the conversation rests;

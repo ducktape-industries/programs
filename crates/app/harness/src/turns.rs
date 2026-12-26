@@ -71,7 +71,6 @@ pub(crate) fn append(ctx: &ExecCtx, thread: &mut ThreadRow, body: Body) -> Resul
         thread.last_input = seq;
     }
     crate::given::heard(ctx, thread.id, &body);
-    crate::at_work::heard(ctx, thread, &body)?;
     if let Some(asked) = asked_in(&body) {
         crate::state::ASKED_IN.put(ctx, &thread.id, &asked);
     }

@@ -26,14 +26,13 @@ use crate::{
 pub(crate) fn opened(ctx: &ExecCtx, agent: AccountNumber, id: u64) -> Result<(), Error> {
     let before = opened_by(ctx, agent)?;
     OPENED.put(ctx, &agent, &(before + 1));
-    crate::at_work::work_began_or_ended(ctx, agent);
+    crate::at_work::work_began(ctx, agent);
     BY_AGENT.insert(ctx, &(agent, newest_first(id)));
     OPEN_BY_AGENT.keep(ctx, &(agent, newest_first(id)), true)
 }
 
 pub(crate) fn closed(ctx: &ExecCtx, row: &ThreadRow) -> Result<(), Error> {
     OPEN_BY_AGENT.keep(ctx, &(row.agent, newest_first(row.id)), false)?;
-    crate::at_work::work_began_or_ended(ctx, row.agent);
     crate::channels::closed(ctx, row.id)
 }
 

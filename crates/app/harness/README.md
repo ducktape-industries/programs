@@ -2101,12 +2101,13 @@ how many are at work and how many it keeps), which starts a turn. A conversation
 rule `AtWork` answers, and also while it waits to ask its model again, so nobody is told to start more
 because a provider limits every account. A current conversation in the middle of a turn is not told: its
 own rest asks again. Whom harness told is kept (`room-told/`), and it says nothing more until a
-conversation of the agent opens or closes, or the one told hears someone's word (a post, a heard input,
-or text another conversation of the agent handed it). So an agent that finds nothing to start is not
-woken for it again, however often its conversations come and go around the number. One that sets
-approved work aside for later hands its current conversation a line about it (`Hand`), and is then told
-as soon as there is room. `KeptAtWork { agent }` answers the number, how many have work in hand now,
-and which conversation was told and when.
+conversation of the agent opens. One opens where there was work to start, so an agent with more of it
+is told again whenever there is room, and one that was told and opens none has said that nothing can
+start: it is not woken for that again, however its other conversations rest, close or hear. Harness
+does not see when work that could not start then can. Such work waits on what holds it, where the end
+of the wait wakes the agent (a task of its own and `await`, under "Later, and when something happens").
+`KeptAtWork { agent }` answers the number, how many have work in hand now, and which conversation was
+told and when.
 
 ## What was done, step by step
 

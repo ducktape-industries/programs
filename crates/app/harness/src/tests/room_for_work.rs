@@ -1,6 +1,5 @@
 //! An agent that keeps a number of conversations at work is told once, in its current conversation,
-//! as one comes to rest and fewer are, and again only after a conversation of the agent opens or
-//! closes or the one told hears someone's word.
+//! as one comes to rest and fewer are, and again only after a conversation of the agent opens.
 use super::accounts::{limited_as, says_as, turns_open};
 use super::places::{channel, opened_at};
 use super::*;
@@ -71,43 +70,25 @@ fn an_agent_with_fewer_at_work_than_it_keeps_is_told_once_however_often_others_r
 }
 
 #[test]
-fn a_conversation_that_opens_or_closes_lets_it_be_told_again() {
+fn an_agent_that_started_nothing_is_not_told_again_as_others_close_or_it_hears() {
     let world = world();
     let chain = &world.chain;
     keeps(&world, 2);
     channel(&world, "ops");
     channel(&world, "docs");
     let ops = opened_at(&world, "ops");
-    let current = told_with_nothing_to_start(&world);
     let docs = opened_at(&world, "docs");
-    hears(&world, "docs", "d1");
-    chain.at(5, 0);
-    says_as(chain, docs, "a");
-    assert_eq!(told(chain, current).len(), 2, "docs opened since");
-    chain.at(6, 0);
-    says_as(chain, current, "a");
+    let current = told_with_nothing_to_start(&world);
     let close = Op::Close { thread: docs };
     chain.submit(signed(ADA), PROGRAM, &close).unwrap();
     hears(&world, "ops", "o1");
-    chain.at(7, 0);
-    says_as(chain, ops, "a");
-    assert_eq!(told(chain, current).len(), 3, "docs closed since");
-}
-
-#[test]
-fn someones_word_to_the_one_told_lets_it_be_told_again() {
-    let world = world();
-    let chain = &world.chain;
-    keeps(&world, 2);
-    channel(&world, "ops");
-    let ops = opened_at(&world, "ops");
-    let current = told_with_nothing_to_start(&world);
-    hears(&world, "general", "m2");
     chain.at(5, 0);
-    says_as(chain, current, "a");
-    assert_eq!(told(chain, current).len(), 2, "a person spoke to it");
+    says_as(chain, ops, "a");
+    assert_eq!(told(chain, current).len(), 1, "docs closed since");
+    hears(&world, "general", "m2");
     chain.at(6, 0);
     says_as(chain, current, "a");
+    assert_eq!(told(chain, current).len(), 1, "a person spoke to it");
     let hand = Op::Hand {
         from: ops,
         to: current,
@@ -117,25 +98,22 @@ fn someones_word_to_the_one_told_lets_it_be_told_again() {
     chain.submit(its_own, PROGRAM, &hand).unwrap();
     chain.at(7, 0);
     says_as(chain, current, "a");
-    assert_eq!(told(chain, current).len(), 3, "another of its own spoke");
+    assert_eq!(told(chain, current).len(), 1, "another of its own spoke");
+    assert!(called(chain).is_empty(), "it rests");
 }
 
 #[test]
-fn its_own_notices_are_no_ones_word() {
-    let call_ended = HarnessNotice::Call {
-        tool: "bash".into(),
-        call: "toolu_1".into(),
-        about: "a command".into(),
-        said: crate::CallSaid::Ended { said: "0".into() },
-    };
-    let room = HarnessNotice::RoomForWork {
-        at_work: 0,
-        keep: 2,
-    };
-    for notice in [call_ended, room] {
-        let body = Body::Harness { notice };
-        assert!(!body.someones_word(), "{body:?}");
-    }
+fn an_agent_that_started_work_is_told_again_once_there_is_room() {
+    let world = world();
+    let chain = &world.chain;
+    keeps(&world, 2);
+    channel(&world, "docs");
+    let current = told_with_nothing_to_start(&world);
+    let docs = opened_at(&world, "docs");
+    hears(&world, "docs", "d1");
+    chain.at(5, 0);
+    says_as(chain, docs, "a");
+    assert_eq!(told(chain, current).len(), 2, "docs opened since");
 }
 
 #[test]
