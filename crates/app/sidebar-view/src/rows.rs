@@ -145,7 +145,7 @@ impl Sidebar {
             key,
             &shown.drawn.icon,
             shown.beside.as_deref(),
-            &item.shown_title(),
+            Some(item.shown_title().as_str()),
             *wears,
             ladder,
             theme,

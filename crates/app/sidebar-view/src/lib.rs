@@ -46,10 +46,10 @@ use borsh::{BorshDeserialize, BorshSerialize};
 use files_sealed::settings::{Seat, Shared};
 use serde::{Deserialize, Serialize};
 use view::accounts::Accounts;
-use view::labels::Glances;
+use view::labels::{Glances, Labels};
 use view::methods::{
     Findable, FolderRow, HostRoute, HostSession, HostVisible, Session, SetSlotFindable,
-    SetSlotTrails, SlotFindable, SlotTrails, StoreChanges,
+    SetSlotTrails, SlotFindable, SlotTrails, StoreChanges, TitleRead,
 };
 use view::prelude::*;
 use view::stamped::Stamped;
@@ -84,7 +84,11 @@ pub struct Sidebar {
     #[serde(default)]
     entry_titles: Stamped<BTreeMap<(String, String), String>>,
     #[serde(default)]
-    ended: BTreeSet<(String, String)>,
+    ended: Stamped<BTreeSet<(String, String)>>,
+    #[serde(skip)]
+    known: Stamped<titles::Known>,
+    #[serde(skip)]
+    labels: Labels,
     #[serde(skip)]
     written: BTreeSet<titles::Id>,
     #[serde(skip)]
@@ -352,6 +356,8 @@ impl Sidebar {
         self.once_moved(Step::Trails, Self::follow_trails, cx);
         self.once_moved(Step::ReadPlaces, Self::follow_read_places, cx);
         self.once_moved(Step::Titles, Self::ask_titles, cx);
+        self.once_moved(Step::Labels, Self::ask_labels_of_what_no_program_titled, cx);
+        self.once_moved(Step::Known, Self::remember_what_workspace_was_told, cx);
         self.follow_glances(cx);
         self.follow_notices(cx);
         self.read_tidy(cx);
@@ -376,6 +382,7 @@ impl Sidebar {
             self.over = Over::default();
             self.workspace = Workspace::default();
             self.glances = Glances::default();
+            self.labels = Labels::default();
         }
         self.reader = next;
         if another_network {
@@ -535,9 +542,13 @@ impl Sidebar {
                 FolderRow::Folder { .. } => None,
             })
         });
-        let entries = (self.workspace_entries().into_iter()).filter_map(|(program, item)| {
-            Some((self.entry_title(&program, &item)?, program, item))
-        });
+        let entries =
+            (self.workspace_entries().into_iter()).filter_map(|(program, item)| {
+                match self.entry_title(&program, &item) {
+                    TitleRead::Titled(title) => Some((title, program, item)),
+                    TitleRead::Unread | TitleRead::Untitled => None,
+                }
+            });
         let rows = (desk.chain(lists).chain(entries))
             .filter(|(_, _, item)| !names_an_app(item))
             .filter_map(|(title, program, item)| {
@@ -605,6 +616,8 @@ impl Sidebar {
         (self.opened, self.unfolded) = (shape.opened.into(), shape.unfolded.into());
         (self.desk_folded, self.desk_height) = (shape.desk_folded, shape.desk_height);
         self.recent = shape.recent;
+        self.ended.extend(shape.known.ended.iter().cloned());
+        self.known = shape.known.into();
     }
 
     fn shape(&self) -> Shape {
@@ -615,6 +628,7 @@ impl Sidebar {
             desk_folded: self.desk_folded,
             desk_height: self.desk_height,
             recent: self.recent.clone(),
+            known: (*self.known).clone(),
         }
     }
 }

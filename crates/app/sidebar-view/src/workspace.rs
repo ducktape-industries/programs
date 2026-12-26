@@ -9,7 +9,7 @@ use hierarchy_contract::{Child, Filing, Parent, Placed, Spot as Place};
 use serde::{Deserialize, Serialize};
 use view::Task;
 use view::design::Lands;
-use view::methods::{Submit, Submitted};
+use view::methods::{Submit, Submitted, TitleRead};
 use view::prelude::*;
 use view::stamped::Stamped;
 
@@ -197,6 +197,10 @@ impl Workspace {
     /// The stamps of the levels read and of what was moved over them.
     pub(crate) fn stamps(&self) -> [u64; 2] {
         [self.levels.stamp(), self.moved.stamp()]
+    }
+
+    pub(crate) fn is_read(&self) -> bool {
+        self.levels.values().all(|level| level.shown().is_some())
     }
 
     pub(crate) fn begins(&mut self) -> u64 {
@@ -744,11 +748,6 @@ impl Sidebar {
             return;
         };
         let drawn = self.rows_drawn_in(holder, rows, drawn_under);
-        let waits_for_a_title = drawn.iter().any(|row| match row {
-            Row::Folder(_) => false,
-            Row::Entry(address) => resource(address)
-                .is_some_and(|(program, item)| self.waits_for_its_title(&program, &item)),
-        });
         for row in drawn {
             match row {
                 Row::Folder(folder) => {
@@ -769,16 +768,14 @@ impl Sidebar {
             }
         }
         self.naming_line(holder, depth, lines);
-        let goes_on = rows.page.next.is_some();
-        let is_out = waits_for_a_title | (goes_on & (level.limit > rows.asked));
-        let goes_on = match (is_out, goes_on) {
-            (true, _) => Some(reading()),
-            (false, true) => Some(Line::More {
+        let more_is_asked = level.limit > rows.asked;
+        let goes_on = (rows.page.next.is_some()).then(|| match more_is_asked {
+            true => reading(),
+            false => Line::More {
                 list: Longer::Held(holder.clone()),
                 asked: rows.asked,
-            }),
-            (false, false) => None,
-        };
+            },
+        });
         lines.extend(refused.or(goes_on).map(|line| (depth, line)));
     }
 
@@ -804,8 +801,10 @@ impl Sidebar {
         if self.ended.contains(&named) {
             return;
         }
-        let Some(title) = self.entry_title(&program, &item) else {
-            return;
+        let title = match self.entry_title(&program, &item) {
+            TitleRead::Untitled => return,
+            TitleRead::Unread => None,
+            TitleRead::Titled(title) => Some(title),
         };
         let inner = Holder::Entry(address.to_owned());
         let held_before_it_moved = (self.workspace.moved.iter())

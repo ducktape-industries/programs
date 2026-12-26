@@ -1,11 +1,25 @@
-//! What a thing is called while its title is written, told late, opened again or not told yet, and
-//! what Desk says above its rows while a hand is there.
+//! What a thing is called while its title is written, told late, opened again or not told yet, what
+//! Workspace calls its rows as the sidebar starts, and what Desk says above its rows while a hand
+//! is there.
+use super::phone::turned_to;
 use super::*;
+use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+use store::labels::{Labels, LinkPreviews};
 use view::methods::{
-    Endings, ListRow, SetSlotFindable, SetSlotTrails, SlotEndings, SlotListed, SlotTitles,
-    StoreChanges, Titles, WatchSlotTitled, WatchSlotWindows,
+    BlobSection, Call, Endings, ListRow, NamedQuery, Sectioned, SetSlotFindable, SetSlotTrails,
+    SlotEndings, SlotListed, SlotTitles, StoreChanges, Titles, WatchSlotTitled, WatchSlotWindows,
 };
 use view::testing::StreamSender;
+
+fn titles(rows: &[(&str, &str)]) -> Titles {
+    let row = |(item, title): &(&str, &str)| ListRow {
+        item: (*item).to_owned(),
+        title: (*title).to_owned(),
+    };
+    Titles {
+        rows: rows.iter().map(row).collect(),
+    }
+}
 
 struct Named {
     cx: TestAppContext,
@@ -48,13 +62,7 @@ impl Named {
     }
 
     fn tells(&mut self, rows: &[(&str, &str)]) {
-        let row = |(item, title): &(&str, &str)| ListRow {
-            item: (*item).to_owned(),
-            title: (*title).to_owned(),
-        };
-        self.titles.send(Titles {
-            rows: rows.iter().map(row).collect(),
-        });
+        self.titles.send(titles(rows));
         self.cx.run_until_parked();
     }
 
@@ -117,16 +125,21 @@ fn an_unfolded_folder_and_a_trail_wait_for_the_names_and_never_say_an_id() {
         let is_drawn = |page: &&str| held.cx.find(&format!("filed-pages/{page}")).is_some();
         ["701", "702", "703"].into_iter().filter(is_drawn).count()
     };
+    let says_an_id = |held: &Named| {
+        let mut texts = held.cx.texts().into_iter();
+        texts.any(|text| text.starts_with("70"))
+    };
     let within = |held: &Named| {
         let told = held.cx.host().requests::<SetSlotTrails>();
         let last = told.last().and_then(|told| told.rows.first().cloned());
         last.map(|trail| trail.within)
     };
-    assert_eq!((drawn(&held), reads(&held)), (0, true));
+    assert_eq!((drawn(&held), reads(&held)), (3, false));
+    assert!(!says_an_id(&held), "{:?}", held.cx.texts());
     assert_eq!(within(&held), None);
 
     held.tells(&[("701", "The harbor"), ("702", "Tides")]);
-    assert_eq!((drawn(&held), reads(&held)), (2, false));
+    assert_eq!(drawn(&held), 2, "one told to have no title is not drawn");
     assert_eq!(
         within(&held),
         Some(vec!["launch".to_owned(), "The harbor".to_owned()])
@@ -136,7 +149,7 @@ fn an_unfolded_folder_and_a_trail_wait_for_the_names_and_never_say_an_id() {
         .filter(|row| row.title.starts_with("70"))
         .count();
     assert_eq!(ids, 0, "{findable:?}");
-    assert!(!held.cx.texts().iter().any(|text| text.starts_with("70")));
+    assert!(!says_an_id(&held), "{:?}", held.cx.texts());
 
     for (ended, left) in [(vec!["702".to_owned()], 1), (Vec::new(), 2)] {
         held.endings.send(Endings { items: ended });
@@ -190,4 +203,228 @@ fn a_note_of_desk_comes_in_once_no_hand_is_there_and_the_rows_go_along_as_it_doe
     cx.simulate_click("desk-started-again-heard");
     cx.run_until_parked();
     assert!(!stands(&cx) & folds(&cx));
+}
+
+/// The sidebar as an app starts it: Workspace is read before any program's notifier is heard.
+struct Started {
+    cx: TestAppContext,
+    titled: StreamSender<WatchSlotTitled>,
+    titles: StreamSender<SlotTitles>,
+    endings: StreamSender<SlotEndings>,
+}
+
+const FILED: [&str; 3] = ["chat/founders", "chat/closed", "chat/qa"];
+
+fn rooms_over_a_folder() -> Rc<Tree> {
+    let tree = Rc::new(Tree::default());
+    for room in FILED {
+        tree.put(Parent::Top, filed(room, Parent::Top));
+    }
+    tree.put(Parent::Top, folder(1, "launch"));
+    tree
+}
+
+impl Started {
+    fn on(mut cx: TestAppContext, touch: bool) -> Started {
+        use view::methods::{HostSession, Session};
+        let session = cx.host().stream::<HostSession>();
+        let titled = cx.host().stream::<WatchSlotTitled>();
+        let titles = cx.host().stream::<SlotTitles>();
+        let endings = cx.host().stream::<SlotEndings>();
+        cx.open::<Sidebar>();
+        if touch {
+            cx.simulate_touch(true);
+            cx.simulate_resize(390., 844.);
+        }
+        session.send(Session {
+            chain_id: "testnet#0a1b2c3d".into(),
+            ..Session::default()
+        });
+        cx.run_until_parked();
+        if touch {
+            turned_to(&mut cx, "workspace");
+        }
+        Started {
+            cx,
+            titled,
+            titles,
+            endings,
+        }
+    }
+
+    fn hears_chats_notifier(&mut self) {
+        self.titled.send(SlotListed {
+            programs: vec!["chat".into()],
+        });
+        self.cx.run_until_parked();
+    }
+
+    fn tells(&mut self, titled: &[(&str, &str)], ended: &[&str]) {
+        self.titles.send(titles(titled));
+        self.endings.send(Endings {
+            items: ended.iter().map(|item| (*item).to_owned()).collect(),
+        });
+        self.cx.run_until_parked();
+    }
+
+    fn rooms_called(&self) -> Vec<(&'static str, String)> {
+        let called = |room: &'static str| {
+            let row = self.cx.find(&format!("filed-{room}"))?;
+            let label = row.interactivity()?.aria.label.as_ref()?;
+            Some((room, label.to_string()))
+        };
+        FILED.into_iter().filter_map(called).collect()
+    }
+}
+
+#[derive(Debug, BorshSerialize, BorshDeserialize, BorshSchema)]
+enum Asks {
+    Other(u8),
+    LinkPreviews(LinkPreviews),
+}
+
+#[derive(Debug, BorshSerialize, BorshDeserialize, BorshSchema)]
+enum Answers {
+    Other(u8),
+    LinkPreviews(Labels),
+}
+
+/// A program that labels its links and has no notifier.
+struct Labelling;
+
+impl program::Program for Labelling {
+    const NAME: &'static str = "labelling";
+    type Op = super::glances::Does;
+    type Query = Asks;
+    type Reply = Answers;
+    const TABLES: &'static [program::schema::Table] = &[];
+
+    fn query(_: &program::QueryCtx, _: Asks) -> Result<Answers, program::Error> {
+        Ok(Answers::Other(0))
+    }
+}
+
+fn labels_its_links(cx: &TestAppContext, labels: &'static [(&'static str, &'static str)]) {
+    cx.host().handle::<Asked<Programs>>(|query| {
+        Ok(match query {
+            programs::Query::Program(program) => programs::Reply::Program {
+                height: 1,
+                entry: Some(programs::Entry {
+                    program,
+                    code: BlobId::Sha256([1; 32]),
+                    params: Vec::new(),
+                }),
+            },
+            programs::Query::Roster => programs::Reply::Roster {
+                height: 1,
+                programs: Vec::new(),
+                views: Vec::new(),
+            },
+            programs::Query::Renames(_) => programs::Reply::Renames(Vec::new()),
+            other => panic!("unexpected query: {other:?}"),
+        })
+    });
+    cx.host().handle::<BlobSection>(|_| {
+        let interface = program::schema::interface::<Labelling>();
+        Ok(Some(Sectioned {
+            section: Some(abi::encode(&interface)),
+        }))
+    });
+    cx.host().handle::<NamedQuery>(move |call: Call| {
+        let Ok(Asks::LinkPreviews(asked)) = abi::decode(&call.body) else {
+            panic!("{} is asked for its labels alone", call.target);
+        };
+        let items = (asked.paths.into_iter())
+            .map(|path| {
+                let named = labels.iter().find(|(item, _)| path == [*item]);
+                let label = named.map(|(_, label)| (*label).to_owned());
+                (path, label)
+            })
+            .collect();
+        Ok(abi::encode(&Answers::LinkPreviews(Labels {
+            height: 1,
+            items,
+            next: None,
+        })))
+    });
+}
+
+#[test]
+fn a_row_stands_in_its_place_from_the_first_drawing_until_its_program_names_it() {
+    for touch in [false, true] {
+        let cx = TestAppContext::new();
+        workspace_host(&cx, &rooms_over_a_folder());
+        let mut started = Started::on(cx, touch);
+        let unread = FILED.map(|room| (room, crate::LOADING.to_owned()));
+        assert_eq!(started.rooms_called(), unread, "no notifier is heard yet");
+        started.hears_chats_notifier();
+        assert_eq!(
+            started.rooms_called(),
+            unread,
+            "it is heard, and has told nothing"
+        );
+        let texts = started.cx.texts();
+        let says_an_id = |text: &String| FILED.contains(&format!("chat/{text}").as_str());
+        assert!(!texts.iter().any(says_an_id), "{texts:?}");
+
+        let told = [
+            ("founders", "#founders"),
+            ("closed", "#closed"),
+            ("qa", "#qa"),
+        ];
+        started.tells(&told, &[]);
+        let named = FILED.map(|room| (room, room.replace("chat/", "#")));
+        assert_eq!(started.rooms_called(), named);
+    }
+}
+
+#[test]
+fn a_sidebar_that_starts_again_draws_each_row_at_once_as_its_program_told_it_last() {
+    for touch in [false, true] {
+        let tree = rooms_over_a_folder();
+        let cx = TestAppContext::new();
+        workspace_host(&cx, &tree);
+        let mut first = Started::on(cx, touch);
+        first.hears_chats_notifier();
+        first.tells(&[("founders", "#founders")], &["closed"]);
+        let left = [("chat/founders", "#founders".to_owned())];
+        assert_eq!(first.rooms_called(), left);
+
+        let mut again = Started::on(on_the_same_device(&first.cx, &tree), touch);
+        assert_eq!(again.rooms_called(), left, "before any notifier is heard");
+        again.hears_chats_notifier();
+        assert_eq!(again.rooms_called(), left, "and while it has told nothing");
+        again.tells(
+            &[("founders", "#start"), ("closed", "#open"), ("qa", "#qa")],
+            &[],
+        );
+        let told_since = [
+            ("chat/founders", "#start".to_owned()),
+            ("chat/closed", "#open".to_owned()),
+            ("chat/qa", "#qa".to_owned()),
+        ];
+        assert_eq!(again.rooms_called(), told_since, "what it tells now stands");
+    }
+}
+
+#[test]
+fn a_thing_whose_program_tells_no_titles_goes_by_its_links_label_and_keeps_it() {
+    let cx = TestAppContext::new();
+    workspace_host(&cx, &rooms_over_a_folder());
+    labels_its_links(&cx, &[("founders", "#founders"), ("qa", "#qa")]);
+    let mut started = Started::on(cx, false);
+    let labelled = [
+        ("chat/founders", "#founders".to_owned()),
+        ("chat/closed", "closed".to_owned()),
+        ("chat/qa", "#qa".to_owned()),
+    ];
+    assert_eq!(started.rooms_called(), labelled);
+    started.hears_chats_notifier();
+    assert_eq!(started.rooms_called(), labelled, "until its title is told");
+    started.tells(&[("founders", "#founders"), ("qa", "#qa")], &[]);
+    let told = [
+        ("chat/founders", "#founders".to_owned()),
+        ("chat/qa", "#qa".to_owned()),
+    ];
+    assert_eq!(started.rooms_called(), told);
 }

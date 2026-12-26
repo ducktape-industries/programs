@@ -10,7 +10,7 @@ use super::phone::{hold, phone, tap, turned_to};
 use super::*;
 
 #[derive(Debug, BorshSerialize, BorshDeserialize, BorshSchema)]
-enum Does {
+pub(super) enum Does {
     Nothing,
 }
 

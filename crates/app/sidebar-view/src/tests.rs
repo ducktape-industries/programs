@@ -2328,7 +2328,10 @@ fn trail_in(rows: &[(Parent, Placed)], address: &str) -> Option<Vec<hierarchy::S
 
 #[test]
 fn desk_rows_name_their_nearest_folder_whole_and_the_panes_strips_the_whole_trail() {
-    use view::methods::{SetSlotTrails, Trail, WatchSlotWindows};
+    use view::methods::{
+        ListRow, SetSlotTrails, SlotListed, SlotTitles, Titles, Trail, WatchSlotTitled,
+        WatchSlotWindows,
+    };
     let page = "@ducktape-industries/pages/7";
     let sub = "@ducktape-industries/pages/8";
     let mut cx = TestAppContext::new();
@@ -2354,6 +2357,16 @@ fn desk_rows_name_their_nearest_folder_whole_and_the_panes_strips_the_whole_trai
         (1, "chat", "general"),
     ];
     shown.send(windows(1, 1, &panes));
+    cx.host().stream::<WatchSlotTitled>().send(SlotListed {
+        programs: vec!["ducktape-industries/pages".into()],
+    });
+    cx.run_until_parked();
+    cx.host().stream::<SlotTitles>().send(Titles {
+        rows: vec![ListRow {
+            item: "7".into(),
+            title: "Harbor".into(),
+        }],
+    });
     cx.run_until_parked();
 
     let notes_place = format!("place-{}", open_key("chat", "notes"));
@@ -2364,7 +2377,7 @@ fn desk_rows_name_their_nearest_folder_whole_and_the_panes_strips_the_whole_trai
         "only the nearest folder is drawn, not the ones above it: {drawn}"
     );
     assert!(
-        !drawn.contains("7 /"),
+        !drawn.contains("Harbor /"),
         "nor the entry the item sits under: {drawn}"
     );
     assert_eq!(
@@ -2386,15 +2399,15 @@ fn desk_rows_name_their_nearest_folder_whole_and_the_panes_strips_the_whole_trai
             Trail {
                 program: "chat".into(),
                 item: "notes".into(),
-                within: within(&["Specs", "App", "7"]),
+                within: within(&["Specs", "App", "Harbor"]),
             },
             Trail {
                 program: "ducktape-industries/pages".into(),
                 item: "8".into(),
-                within: within(&["Specs", "App", "7"]),
+                within: within(&["Specs", "App", "Harbor"]),
             },
         ],
-        "a folder is its name, an entry its title (its item while untitled), and an Ungrouped pane has no row"
+        "a folder is its name, an entry its title, and an Ungrouped pane has no row"
     );
 
     shown.send(windows(1, 1, &[(1, "chat", "general")]));
@@ -3217,8 +3230,18 @@ fn a_filing_the_hierarchy_refuses_shows_its_refusal_until_pressed() {
 }
 
 fn drawn_after(cx: &TestAppContext, earlier: &str, later: &str) -> bool {
-    let texts = cx.texts();
-    let at = |text: &str| texts.iter().position(|drawn| drawn == text);
+    use view::wire::{Node, TextNode};
+    fn texts_and_filed_rooms(node: &Node, read: &mut Vec<String>) {
+        let room = node.key().and_then(|key| key.strip_prefix("filed-chat/"));
+        read.extend(room.map(str::to_owned));
+        if let Node::Text(TextNode { content, .. }) = node {
+            read.push(content.clone());
+        }
+        (node.children().iter()).for_each(|held| texts_and_filed_rooms(held, read));
+    }
+    let mut read = Vec::new();
+    texts_and_filed_rooms(cx.root(), &mut read);
+    let at = |named: &str| read.iter().position(|drawn| drawn == named);
     matches!((at(earlier), at(later)), (Some(earlier), Some(later)) if earlier < later)
 }
 

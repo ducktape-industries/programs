@@ -5,7 +5,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use hierarchy_contract::Step;
-use view::methods::{SlotTrails, Trail};
+use view::methods::{SlotTrails, TitleRead, Trail};
 use view::prelude::*;
 
 use crate::Sidebar;
@@ -56,7 +56,7 @@ impl Sidebar {
             .and_then(Option::as_deref)
             .unwrap_or_default();
         let is_read = |step: &Step| match step_in_a_program(step) {
-            Some((program, item)) => !self.waits_for_its_title(&program, &item),
+            Some((program, item)) => self.entry_title(&program, &item) != TitleRead::Unread,
             None => true,
         };
         if !steps.iter().all(is_read) {
@@ -82,7 +82,10 @@ impl Sidebar {
             return Some(name.clone());
         }
         let (program, item) = step_in_a_program(step)?;
-        self.entry_title(&program, &item)
+        match self.entry_title(&program, &item) {
+            TitleRead::Titled(title) => Some(title),
+            TitleRead::Unread | TitleRead::Untitled => None,
+        }
     }
 
     /// The entries the trails read name, so their programs title them.

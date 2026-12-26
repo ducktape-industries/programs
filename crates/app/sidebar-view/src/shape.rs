@@ -1,12 +1,13 @@
-//! What the sidebar keeps of its own shape in the view's store, apart per device, network and
-//! account: the way picked, each Workspace folder or entry and Resources list left unfolded, Desk's
-//! fold and height, and the apps last opened. Read once as the view starts or a new account is seated.
+//! The sidebar's own shape in the view's store, apart per device, network and account: the way picked,
+//! what is left unfolded in Workspace and Resources, Desk's fold and height, the apps last opened and
+//! what Workspace's entries were called. Read once as the view starts or a new account is seated.
 use std::collections::BTreeSet;
 
 use borsh::BorshSerialize;
 use view::store::Store;
 
 use crate::recent::Recent;
+use crate::titles::Known;
 use crate::workspace::Holder;
 use crate::{Mode, Node, kept_under};
 
@@ -14,6 +15,7 @@ const MODE: &str = "shape/mode";
 const DESK_FOLDED: &str = "shape/desk-folded";
 const DESK_HEIGHT: &str = "shape/desk-height";
 const RECENT: &str = "shape/recent";
+const KNOWN: &str = "shape/known";
 const HELD: &str = "shape/held/";
 const NODE: &str = "shape/node/";
 
@@ -33,6 +35,7 @@ pub(crate) struct Shape {
     pub(crate) desk_folded: bool,
     pub(crate) desk_height: Option<f32>,
     pub(crate) recent: Recent,
+    pub(crate) known: Known,
 }
 
 impl Shape {
@@ -56,6 +59,7 @@ impl Shape {
             desk_folded: desk_folded.unwrap_or_default(),
             desk_height: store.get::<f32>(DESK_HEIGHT).await.ok().flatten(),
             recent: (store.get::<Recent>(RECENT).await.ok().flatten()).unwrap_or_default(),
+            known: (store.get::<Known>(KNOWN).await.ok().flatten()).unwrap_or_default(),
         })
     }
 
@@ -73,6 +77,9 @@ impl Shape {
         }
         if self.recent != Recent::default() {
             keep_recent(store, &self.recent);
+        }
+        if self.known != Known::default() {
+            keep_known(store, &self.known);
         }
     }
 }
@@ -102,6 +109,10 @@ pub(crate) fn keep_desk_height(store: &Store, height: f32) {
 
 pub(crate) fn keep_recent(store: &Store, recent: &Recent) {
     store.set(RECENT, recent);
+}
+
+pub(crate) fn keep_known(store: &Store, known: &Known) {
+    store.set(KNOWN, known);
 }
 
 fn keep_one<T: BorshSerialize>(store: &Store, prefix: &str, value: &T, kept: bool) {

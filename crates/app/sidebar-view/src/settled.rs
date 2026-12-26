@@ -15,6 +15,8 @@ pub(crate) enum Step {
     Trails,
     ReadPlaces,
     Titles,
+    Labels,
+    Known,
     Findable,
     Strips,
     Acts,
@@ -63,6 +65,12 @@ impl Sidebar {
         let trails = self.trails.stamp();
         let titles = self.entry_titles.stamp();
         let titled = self.slot.titled.stamp();
+        let names = [
+            titles,
+            self.untitled.stamp(),
+            self.known.stamp(),
+            self.labels.moved(),
+        ];
         let followed = self.followed.stamp();
         let stamps = match step {
             Step::Judging => vec![open, self.desk.rows.unread.stamp()],
@@ -77,18 +85,12 @@ impl Sidebar {
             Step::Trails => vec![open, windows],
             Step::ReadPlaces => vec![self.slot.rail.stamp()],
             Step::Titles => vec![open, levels, trails, titled],
-            Step::Findable => vec![open, followed, levels, titles, titled],
+            Step::Labels => [&names[..], &[levels, trails, titled]].concat(),
+            Step::Known => [&names[..], &[levels, self.ended.stamp()]].concat(),
+            Step::Findable => [&names[..], &[open, followed, levels]].concat(),
             Step::Strips => {
                 let rail = self.slot.rail.stamp();
-                vec![
-                    open,
-                    windows,
-                    trails,
-                    titles,
-                    titled,
-                    self.untitled.stamp(),
-                    rail,
-                ]
+                [&names[..], &[open, windows, trails, rail]].concat()
             }
             Step::Acts => vec![open],
         };

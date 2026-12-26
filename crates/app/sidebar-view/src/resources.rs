@@ -3,9 +3,9 @@
 //! nothing: the sidebar hands it each line as it shows (`Shown`), and hears what it raises.
 use std::rc::Rc;
 
-use view::design::{self, Ladder};
+use view::design::{self, Ladder, placeholder};
 use view::prelude::*;
-use view::{Div, Point, Rems, Stateful};
+use view::{Div, Point, Rems, Stateful, relative};
 
 use crate::workspace::Holder;
 use crate::{Longer, TRY_AGAIN};
@@ -45,7 +45,7 @@ pub(crate) enum Line {
         address: String,
         program: String,
         item: String,
-        title: String,
+        title: Option<String>,
         icon: Option<String>,
         holds: bool,
         unfolded: bool,
@@ -107,7 +107,8 @@ impl Line {
                 name.clone()
             }
             Line::Program { label, .. } => label.clone(),
-            Line::Filed { title, .. } | Line::Entry { title, .. } => title.clone(),
+            Line::Filed { title, .. } => title.clone().unwrap_or_else(|| crate::LOADING.to_owned()),
+            Line::Entry { title, .. } => title.clone(),
             Line::Held(_, words)
             | Line::End {
                 words,
@@ -196,7 +197,7 @@ pub(crate) enum Raised {
     Menu(Point<Pixels>),
 }
 
-/// An item a line names: its program, its item and the title the line shows.
+/// An item a line names: its program, its item and the title the line shows, empty until read.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Picked {
     pub(crate) program: String,
@@ -211,8 +212,12 @@ pub(crate) fn picked(line: &Line) -> Option<Picked> {
             item,
             title,
             ..
-        }
-        | Line::Entry {
+        } => Some(Picked {
+            program: program.clone(),
+            item: item.clone(),
+            title: title.clone().unwrap_or_default(),
+        }),
+        Line::Entry {
             program,
             item,
             title,
@@ -321,7 +326,7 @@ pub(crate) fn line(shown: &Shown, ladder: &Ladder, theme: &Theme, raise: &Raise)
                 design::sidebar_row(id.clone(), active, ladder, theme),
                 depth,
             );
-            let row = titled(row, icon, None, label, true, ladder, theme);
+            let row = titled(row, icon, None, Some(label.as_str()), true, ladder, theme);
             let ends = ends().child(put(&id, label, *on_desk, ladder, theme, raise));
             match lists {
                 true => {
@@ -344,6 +349,7 @@ pub(crate) fn line(shown: &Shown, ladder: &Ladder, theme: &Theme, raise: &Raise)
             ..
         } => match holds {
             true => {
+                let title = title.as_deref();
                 let folds = raise.clone();
                 let body = opens(&id);
                 let fold = div()
@@ -369,9 +375,13 @@ pub(crate) fn line(shown: &Shown, ladder: &Ladder, theme: &Theme, raise: &Raise)
                     .child(face(body, &id, icon, None, title, wears, ladder, theme))
                     .child(fold)
             }
-            false => item(&id, icon, title, wears, depth, active, ladder, theme),
+            false => {
+                let title = title.as_deref();
+                item(&id, icon, title, wears, depth, active, ladder, theme)
+            }
         },
         Line::Entry { title, icon, .. } => {
+            let title = Some(title.as_str());
             item(&id, icon, title, wears, depth, active, ladder, theme)
         }
         Line::Held(_, words)
@@ -600,7 +610,7 @@ pub(crate) fn end_mark(
 fn item(
     id: &str,
     icon: &Option<String>,
-    title: &str,
+    title: Option<&str>,
     wears: Wears,
     depth: usize,
     active: bool,
@@ -638,7 +648,7 @@ pub(crate) fn face<E: ParentElement>(
     key: &str,
     icon: &Option<String>,
     place: Option<&str>,
-    title: &str,
+    title: Option<&str>,
     wears: Wears,
     ladder: &Ladder,
     theme: &Theme,
@@ -666,7 +676,7 @@ pub(crate) fn titled<E: ParentElement>(
     into: E,
     icon: &Option<String>,
     place: Option<Stateful<Div>>,
-    title: &str,
+    title: Option<&str>,
     strong: bool,
     ladder: &Ladder,
     theme: &Theme,
@@ -681,9 +691,16 @@ pub(crate) fn titled<E: ParentElement>(
         }
         None => into,
     };
-    let named = design::sidebar_title(title.to_owned(), strong, ladder, theme)
-        .text_type(ladder.body)
-        .min_w_0();
+    let named = match title {
+        Some(title) => {
+            design::sidebar_title(title.to_owned(), strong, ladder, theme).text_type(ladder.body)
+        }
+        None => {
+            let bar = placeholder::line(ladder.body, relative(0.6), theme.sidebar_raised);
+            div().child(placeholder::region("title-reading", crate::LOADING, bar))
+        }
+    };
+    let named = named.min_w_0();
     let Some(place) = place else {
         return into.child(named.flex_1());
     };

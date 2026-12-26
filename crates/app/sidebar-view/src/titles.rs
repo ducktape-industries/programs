@@ -1,23 +1,35 @@
-//! What the programs and their things are called: the title and the end of each item Desk,
-//! Workspace or a trail names, asked of its program while anything here names it, the label the
-//! rail gives each app named there, and the icon and tint each program's view manifest names. A
-//! title a pane's own view wrote stands while the pane shows the thing: the view knew it first, and
-//! what the program told meanwhile may be older. Nothing here is ever called by its id where its
-//! program tells titles.
+//! What the programs and their things are called. A thing goes by the title its pane's view wrote
+//! while that shows it, else the one its program told, else the one it told this device before, else
+//! its link's label, else its own name where its program is read to give it none; until one is in it
+//! is unread. `slot.titled` names the programs heard to tell titles so far, and of one it leaves out
+//! nobody knows yet whether it does. An end is held as a title is, told here or on this device
+//! before. An app is called as the rail calls it, with the icon and tint its manifest names.
 use std::collections::{BTreeMap, BTreeSet};
 
 use abi::BlobId;
+use borsh::{BorshDeserialize, BorshSerialize};
+use view::design;
 use view::methods::{
-    BlobManifest, Endings, ListRow, SlotEndings, SlotShowing, SlotTitles, TitleAsk, Titles, refusal,
+    BlobManifest, Endings, ListRow, SlotEndings, SlotShowing, SlotTitles, TitleAsk, TitleRead,
+    Titles, refusal,
 };
 use view::prelude::*;
 
-use crate::Sidebar;
 use crate::model::names_an_app;
 use crate::render::Drawn;
+use crate::{Mode, Sidebar, shape};
 
 /// A program and what is named in it.
 pub(crate) type Id = (String, String);
+
+/// What the programs told last on this device of the entries of Workspace: the title of each, none
+/// where it was told to have none, and which had ended. Each goes by it until its program tells it
+/// here again.
+#[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
+pub(crate) struct Known {
+    titles: BTreeMap<Id, Option<String>>,
+    pub(crate) ended: BTreeSet<Id>,
+}
 
 impl Sidebar {
     pub(crate) fn ask_titles(&mut self, cx: &mut Context<Self>) {
@@ -54,23 +66,75 @@ impl Sidebar {
         }
     }
 
-    /// What an entry of Workspace or a trail is called: an app as the rail calls it, a thing in one
-    /// by its program's title, and by its own name only where its program tells no titles.
-    pub(crate) fn entry_title(&self, program: &str, item: &str) -> Option<String> {
-        if names_an_app(item) {
-            return Some(self.rail_label(program));
-        }
-        let titled = (self.entry_titles).get(&(program.to_owned(), item.to_owned()));
-        let is_its_name = !self.slot.titled.contains(program);
-        titled
-            .cloned()
-            .or_else(|| is_its_name.then(|| item.to_owned()))
+    pub(crate) fn ask_labels_of_what_no_program_titled(&mut self, cx: &mut Context<Self>) {
+        let untold = (self.workspace_entries().into_iter())
+            .chain(self.trail_entries())
+            .filter(|id| !names_an_app(&id.1) & self.told_title(id).is_none());
+        let links: BTreeSet<String> = untold
+            .filter_map(|(program, item)| {
+                let link = self.listed_link(&program, &item)?;
+                let is_named_by_it = self.labels.heard(&link).is_some();
+                let is_asked = is_named_by_it | !self.slot.titled.contains(&program);
+                is_asked.then_some(link)
+            })
+            .collect();
+        let chain = self.reader.chain.clone();
+        (self.labels).show(&chain, links, store::LISTED, cx, |view| &mut view.labels);
     }
 
-    /// Whether an entry's program is still to say what it is called.
-    pub(crate) fn waits_for_its_title(&self, program: &str, item: &str) -> bool {
-        let id = (program.to_owned(), item.to_owned());
-        self.entry_title(program, item).is_none() & !self.untitled.contains(&id)
+    pub(crate) fn remember_what_workspace_was_told(&mut self, cx: &mut Context<Self>) {
+        let all_is_read = (self.mode == Mode::Workspace) & self.workspace.is_read();
+        if !all_is_read {
+            return;
+        }
+        let entries: BTreeSet<Id> = self.workspace_entries().into_iter().collect();
+        let titles = (entries.iter())
+            .filter_map(|id| Some((id.clone(), self.told_title(id)?.cloned())))
+            .collect();
+        let ended = self.ended.intersection(&entries).cloned().collect();
+        let known = Known { titles, ended };
+        if known != *self.known {
+            shape::keep_known(&cx.store(), &known);
+            *self.known = known;
+        }
+    }
+
+    fn told_title(&self, id: &Id) -> Option<Option<&String>> {
+        let title = self.entry_titles.get(id);
+        let is_told_here = title.is_some() | self.untitled.contains(id);
+        match is_told_here {
+            true => Some(title),
+            false => self.known.titles.get(id).map(Option::as_ref),
+        }
+    }
+
+    pub(crate) fn entry_title(&self, program: &str, item: &str) -> TitleRead {
+        if names_an_app(item) {
+            return TitleRead::Titled(self.rail_label(program));
+        }
+        match self.told_title(&(program.to_owned(), item.to_owned())) {
+            Some(Some(title)) => TitleRead::Titled(title.clone()),
+            Some(None) => TitleRead::Untitled,
+            None => self.title_by_its_label(program, item),
+        }
+    }
+
+    fn title_by_its_label(&self, program: &str, item: &str) -> TitleRead {
+        let link = self.listed_link(program, item);
+        let heard = link.and_then(|link| self.labels.heard(&link).map(Option::<&String>::cloned));
+        match heard {
+            None => TitleRead::Unread,
+            Some(Some(label)) => TitleRead::Titled(label),
+            Some(None) if design::is_made_up(item) => TitleRead::Titled(self.rail_label(program)),
+            Some(None) => TitleRead::Titled(item.to_owned()),
+        }
+    }
+
+    fn asked_of(&self, program: &str) -> BTreeSet<Id> {
+        let asked = self.item_asks.get(program).into_iter();
+        (asked.flat_map(|(items, _)| items))
+            .map(|item| (program.to_owned(), item.clone()))
+            .collect()
     }
 
     /// `opened` by the name Desk takes it in under. What its own view wrote is its title from here
@@ -116,14 +180,15 @@ impl Sidebar {
     ) {
         match endings {
             Ok(endings) => {
-                let told: BTreeSet<&String> = endings.items.iter().collect();
-                let held = (self.ended.iter()).filter(|(of, _)| of == program);
-                let moved = !held.map(|(_, item)| item).eq(told);
-                if moved {
-                    self.ended.retain(|(ended, _)| ended != program);
-                    let ended = endings.items.iter().cloned();
-                    self.ended
-                        .extend(ended.map(|item| (program.to_owned(), item)));
+                let asked = self.asked_of(program);
+                let told = (endings.items.iter()).map(|item| (program.to_owned(), item.clone()));
+                let ended: BTreeSet<Id> = (self.ended.iter())
+                    .filter(|id| !asked.contains(*id))
+                    .cloned()
+                    .chain(told)
+                    .collect();
+                if ended != *self.ended {
+                    *self.ended = ended;
                     cx.notify();
                 }
                 let writes = self.desk.rows.ended(program, &endings.items);
@@ -152,9 +217,7 @@ impl Sidebar {
         let told: Vec<ListRow> = (titles.rows.into_iter())
             .filter(|row| !self.written.contains(&id(&row.item)))
             .collect();
-        let asked: BTreeSet<Id> = (self.item_asks.get(program))
-            .map(|(items, _)| items.iter().map(id).collect())
-            .unwrap_or_default();
+        let asked = self.asked_of(program);
         let held = || (self.entry_titles.iter()).filter(|((of, _), _)| of == program);
         let mut titled: BTreeMap<Id, String> = held()
             .filter(|(of, _)| asked.contains(*of) | self.written.contains(*of))
