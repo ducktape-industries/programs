@@ -54,6 +54,12 @@ fn lines(cx: &TestAppContext) -> &[Node] {
     cx.node("pages-rows").children()
 }
 
+fn column(line: &Node) -> &Node {
+    let mut parts = line.children().iter();
+    let column = parts.find(|part| part.key() == Some("pages-column"));
+    column.expect("each line stands in the column")
+}
+
 fn order(cx: &TestAppContext) -> Vec<&str> {
     let shown = lines(cx).iter().take(5);
     shown.filter_map(Node::key).collect()
@@ -90,7 +96,7 @@ fn drawn(cx: &mut TestAppContext) {
 
 fn is_set_back(cx: &TestAppContext, below: [Option<f32>; 5]) -> bool {
     let top = |line: &Node| {
-        let column = line.children()[1].style().expect("the column is styled");
+        let column = column(line).style().expect("the column is styled");
         cx.styles()[column].inset.top
     };
     let below = below.map(|below| below.map(|below| px(below).into()));
@@ -99,7 +105,7 @@ fn is_set_back(cx: &TestAppContext, below: [Option<f32>; 5]) -> bool {
 
 fn slides(cx: &TestAppContext) -> bool {
     let slides = |line: &Node| {
-        let place = line.children()[1].children()[0].interactivity();
+        let place = column(line).children()[0].interactivity();
         let motion = place.and_then(|place| place.motion.as_ref());
         motion.is_some_and(|motion| motion.moves.is_some())
     };

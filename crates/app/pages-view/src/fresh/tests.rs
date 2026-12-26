@@ -426,7 +426,7 @@ fn what_just_happened_plays_no_second_time_as_the_window_gains_or_loses_the_lane
     open.edited(ADA, types(WORDS));
     open.commented(TO_DO, 1, ADA);
     assert!(open.shows("pages-lit-1") && open.shows("pages-said-1"));
-    for width in [700., 1800.] {
+    for width in [700., 1000., 1800.] {
         open.cx.simulate_resize(width, 1000.);
         open.cx.run_until_parked();
         assert!(!open.shows("pages-lit-1"), "{width}");

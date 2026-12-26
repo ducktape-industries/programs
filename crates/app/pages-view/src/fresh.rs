@@ -10,7 +10,7 @@ use view::prelude::*;
 
 use crate::doc::{Row, Todos};
 use crate::page_lines;
-use crate::{Kit, Pages, Side};
+use crate::{Kit, Lane, Pages, Side};
 
 const OPENING_COLUMNS: usize = 120;
 const LONGEST_WORD_COLUMNS: usize = 30;
@@ -39,7 +39,7 @@ pub(crate) struct Done {
 /// would play again.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Room {
-    lane: bool,
+    lane: Option<Lane>,
     alone: bool,
 }
 
@@ -207,14 +207,14 @@ impl Pages {
         (row.id == TITLE && now.of > 0).then_some(Done { now, was })
     }
 
-    fn room(&self, lane: bool) -> Room {
+    fn room(&self, lane: Option<Lane>) -> Room {
         Room {
             lane,
             alone: matches!(self.side, Side::None),
         }
     }
 
-    pub(crate) fn tells_in(&self, lane: bool) -> bool {
+    pub(crate) fn tells_in(&self, lane: Option<Lane>) -> bool {
         let is_the_same = self.open_page.fresh.room == Some(self.room(lane));
         if !is_the_same {
             (self.another_room).note(|noted| !std::mem::replace(noted, true));
@@ -223,7 +223,7 @@ impl Pages {
     }
 
     pub(crate) fn settle_fresh(&mut self, cx: &App) {
-        let room = self.room(crate::ui::blocks::lane_fits(self, cx));
+        let room = self.room(crate::ui::blocks::lane_beside(self, cx));
         let fresh = &mut self.open_page.fresh;
         if fresh.room.replace(room) != Some(room) {
             *fresh = Fresh {

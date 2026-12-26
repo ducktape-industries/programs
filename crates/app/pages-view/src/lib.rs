@@ -65,14 +65,23 @@ use crate::doc::Doc;
 pub(crate) type Cx<'a, 'b> = &'a mut Context<'b, Pages>;
 
 /// What a drawing takes with it, measured as it begins: the look, whether the pane is narrower than
-/// any at the default text size, whether it has room for the lane beside the words, and whether what
-/// just happened may play its light and words.
+/// any at the default text size, the lane beside the words where it has room for one, and whether
+/// what just happened may play its light and words.
 #[derive(Clone, Copy)]
 pub(crate) struct Kit {
     pub(crate) theme: Theme,
     pub(crate) ladder: Ladder,
-    pub(crate) lane: bool,
+    pub(crate) lane: Option<Lane>,
     pub(crate) tells: bool,
+}
+
+/// How wide the lane beside the words is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Lane {
+    /// As the margin it stands in, so each row is laid out anew as the pane's edge is dragged.
+    Margin,
+    /// As a side, where the margin has room for one: a row keeps its size there and only moves.
+    Side,
 }
 
 /// What the side of a wide pane shows beside the page.

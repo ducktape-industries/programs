@@ -28,19 +28,19 @@ const PAST_THE_COMMENT: f64 = 32.;
 
 fn room(k: &Kit) -> Room {
     match (k.lane, k.ladder.touch) {
-        (true, _) => Room {
+        (Some(_), _) => Room {
             side: 22.,
             gap: 10.,
             step: 14.,
             across: true,
         },
-        (false, false) => Room {
+        (None, false) => Room {
             side: 18.,
             gap: 3.,
             step: 5.,
             across: false,
         },
-        (false, true) => Room {
+        (None, true) => Room {
             side: 14.,
             gap: 1.,
             step: 5.,

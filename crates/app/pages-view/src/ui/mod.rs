@@ -91,7 +91,7 @@ fn popup_clear_of(slot: Div, anchor: Anchor, above: Pixels, frame: impl IntoElem
 }
 
 fn kit(view: &Pages, ladder: design::Ladder, cx: &App) -> Kit {
-    let lane = blocks::lane_fits(view, cx);
+    let lane = blocks::lane_beside(view, cx);
     Kit {
         theme: *cx.global::<Theme>(),
         ladder,

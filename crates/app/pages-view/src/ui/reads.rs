@@ -25,7 +25,7 @@ use crate::page_lines::{Beside, Laid, Line, position};
 use crate::present::Person;
 use crate::slides::Placing;
 use crate::store::Picture;
-use crate::{Kit, Pages};
+use crate::{Kit, Lane, Pages};
 
 /// What stands beside the page's blocks, each at its block.
 pub(super) struct Marks {
@@ -83,7 +83,7 @@ impl Marks {
 /// How every line is laid across the pane, and for whom.
 #[derive(PartialEq)]
 struct Look {
-    lane: bool,
+    lane: Option<Lane>,
     wide: bool,
     ladder: Ladder,
     me: Option<u64>,
