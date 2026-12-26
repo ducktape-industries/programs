@@ -2,11 +2,13 @@
 //! only merges the change's target in cleanly, with no conflict resolved and no line of its own.
 
 use ::program::{Error, QueryCtx};
-use gitcore::walk::{Verdict, is_ancestor, merge_base};
+use gitcore::merge::{Base, Reach};
+use gitcore::walk::{ReadOnce, Verdict, is_ancestor, merge_bases};
 use gitcore::{CommitLink, Error as GitError, Kind, Link, Objects, Oid};
 
+use crate::made_from::ThroughSquashes;
 use crate::objects::ObjectStore;
-use crate::ops::{cap, refusal_of};
+use crate::ops::{reach, refusal_of};
 use crate::state::{load_bounds, load_ref, parse_oid};
 
 pub(crate) fn review_covers(
@@ -24,12 +26,12 @@ pub(crate) fn review_covers(
     let Some(target) = load_ref(ctx, repo, into, hash)? else {
         return Ok(false);
     };
-    let bounds = load_bounds(ctx)?;
+    let store = ObjectStore::new(ctx);
     let walk = TargetMerges {
-        objects: ObjectStore::new(ctx),
+        objects: ReadOnce::of(store.clone()),
+        store,
         target,
-        log_walk: cap(bounds.log_walk),
-        merge_cost: cap(bounds.merge_cost),
+        reach: reach(&load_bounds(ctx)?),
     };
     match walk.lead_back_to(&reviewed, head) {
         Ok(covered) => Ok(covered),
@@ -39,16 +41,16 @@ pub(crate) fn review_covers(
 }
 
 struct TargetMerges<'a> {
-    objects: ObjectStore<'a>,
+    store: ObjectStore<'a>,
+    objects: ReadOnce<ObjectStore<'a>>,
     target: Oid,
-    log_walk: usize,
-    merge_cost: usize,
+    reach: Reach,
 }
 
 impl TargetMerges<'_> {
     fn lead_back_to(&self, reviewed: &Oid, head: &Oid) -> gitcore::Result<bool> {
         let mut at = *head;
-        for _ in 0..self.log_walk {
+        for _ in 0..self.reach.walk {
             if at == *reviewed {
                 return Ok(true);
             }
@@ -65,21 +67,19 @@ impl TargetMerges<'_> {
         let [before, taken] = commit.parents.as_slice() else {
             return Ok(None);
         };
-        match is_ancestor(&self.objects, taken, &self.target, self.log_walk)? {
+        match is_ancestor(&self.objects, taken, &self.target, self.reach.walk)? {
             Verdict::Yes => {}
             Verdict::No => return Ok(None),
             Verdict::CapReached => return Err(GitError::CapReached),
         }
-        let Some(base) = merge_base(&self.objects, before, taken, self.log_walk)? else {
+        let (sides, walk) = ([*before, *taken], self.reach.walk);
+        let history = &ThroughSquashes::between(self.store.clone(), &sides, walk)?;
+        let bases = merge_bases(history, &[*before], taken, walk)?;
+        let Some(base) = Base::of(history, &bases, self.reach)? else {
             return Ok(None);
         };
-        let merge = gitcore::merge::trees(
-            &self.objects,
-            Some(&self.commit(&base)?.tree),
-            &self.commit(before)?.tree,
-            &self.commit(taken)?.tree,
-            self.merge_cost,
-        )?;
+        let (ours, theirs) = (self.commit(before)?.tree, self.commit(taken)?.tree);
+        let merge = base.merge(&ours, &theirs, self.reach)?;
         let merged_cleanly = merge.conflicts.is_empty();
         let adds_nothing_of_its_own = merge.tree == commit.tree;
         let only_merged_the_target = merged_cleanly && adds_nothing_of_its_own;

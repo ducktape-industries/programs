@@ -85,7 +85,10 @@ These forms of mermaid 11.12.0's grammars, which the published parsers stepped o
 states, `:::class` wherever a name stands, `create`, `box`, `rect`, `par_over` and `<<->>` in a
 sequence, generics and backticks in a class's name, an entity without a block, `<-->` in an
 architecture, `RelIndex` and `C4Deployment` in C4, quoted branches, several curves on a line, axes on
-several lines, a slash in a trapezoid's label. Not read, and so an error or read as mermaid would not:
+several lines, a slash in a trapezoid's label, a gantt task that ends `until` a later one starts, and
+its dates by month names (`MMM`, `MMMM`), with `AM` or `PM`, or as unix time (`X`, `x`). A commit's
+several tags stand in one label. A gantt's `vert` task and a `dateFormat` with a part not read here (a
+week, a weekday, `Do`) are errors at their line, never a chart whose bars all start on one day. Not read, and so an error or read as mermaid would not:
 `A@{ … }` in a flowchart, `after a b` with several tasks in a gantt, a title in YAML front matter,
 `subgraph id [Label]` with a space (a title), a mindmap's `root((Root))` (its words, brackets and all).
 

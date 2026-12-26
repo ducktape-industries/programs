@@ -2411,6 +2411,31 @@ fn only_the_vote_turns_a_channel_automatic_and_releases_holder_may_turn_it_off()
 }
 
 #[test]
+fn an_edit_of_one_setting_leaves_the_other_as_it_stands() {
+    let host = host();
+    follow(&host, STABLE, false);
+    let edit = |auto, ring| Op::SettingsEdit {
+        link: LINK,
+        channel: STABLE.into(),
+        auto,
+        ring,
+    };
+    let refused = run(&host, signed(HOLDER), edit(Some(true), None)).unwrap_err();
+    assert_eq!(refused.code, code::UNAUTHORIZED);
+    run(&host, by_the_vote(), edit(Some(true), None)).unwrap();
+    assert_eq!(followed_here(&host), [(true, Some(RING))]);
+    let rings = |account| edit(None, Some(crate::Ring::Account(account)));
+    run(&host, signed(HOLDER), rings(HOLDER)).unwrap();
+    assert_eq!(followed_here(&host), [(true, Some(HOLDER))]);
+    let refused = run(&host, signed(HOLDER), rings(0)).unwrap_err();
+    assert_eq!(refused.code, code::INVALID_INPUT);
+    run(&host, signed(HOLDER), edit(None, Some(crate::Ring::Nobody))).unwrap();
+    assert_eq!(followed_here(&host), [(true, None)]);
+    run(&host, signed(HOLDER), edit(Some(false), None)).unwrap();
+    assert_eq!(followed_here(&host), [(false, None)]);
+}
+
+#[test]
 fn a_channel_set_automatic_before_the_vote_had_to_turn_it_on_is_by_hand_until_it_does() {
     let host = host();
     MAY_UPDATE.set(true);

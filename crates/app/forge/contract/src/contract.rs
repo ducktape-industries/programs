@@ -15,9 +15,6 @@ pub struct Bounds {
     pub max_object_size: u64,
     pub push_walk: u64,
     pub fetch_walk: u64,
-    /// Largest edit distance searched for one file's diff; a file past it
-    /// is answered `Oversize`, without hunks. A one-sided edit (a file
-    /// added, deleted or grown in one place) costs nothing.
     pub merge_cost: u64,
     pub page_size: u32,
     /// Maximum commits in a history/compare walk; a log's `exclude` side
@@ -71,14 +68,14 @@ pub enum Op {
     Create { repo: String, hash: HashKind },
     #[tool_op(ends = at_once, description = "Set every one of a repository's settings at once, whatever stood: its head branch and whether pushes may force or delete refs. SettingsEdit changes the ones it names and leaves the rest. Whoever its policy admits (its owner by default).", example = crate::examples::configure)]
     Configure { repo: String, settings: Settings },
-    #[tool_op(ends = later, description = "What git itself sends when it pushes. To put a tag or a branch at a commit forge holds, or to move one, send Receive instead, which takes plain fields. A git receive-pack: request is its pkt-lines (`<old> <new> <ref>\\0report-status`, then 0000) and pack a blob of the pack. Objects land once the pack unpacks; each ref moves where the repository's policy admits you, its settings allow it, it fast-forwards unless force is allowed and it is not a protected branch of a repository that requires statuses, which only its merge line moves. Refused whole when it brings a new file larger than the network's limit (FileLimit), naming the file. It runs whole: a network that limits a run's fuel has room for a few thousand objects or some tens of refs in one, and Receive goes on where a run ended. Returns git's report. Ends when the last check it started has, where CI runs some for it.", example = crate::examples::push)]
+    #[tool_op(ends = later, description = "What git itself sends when it pushes. To put a tag or a branch at a commit forge holds, or to move one, send Receive instead, which takes plain fields. A git receive-pack: request is its pkt-lines (`<old> <new> <ref>\\0report-status`, then 0000) and pack a blob of the pack. Objects land once the pack unpacks; each ref moves where the repository's policy admits you, its settings allow it, it fast-forwards unless force is allowed and it is not a protected branch of a repository that requires statuses, which only its merge line moves. Refused whole when it brings a new file larger than the network's limit (FileLimit), naming the file, or makes a ref under or over the name of another (refs/heads/a/b beside refs/heads/a), since git can clone no repository that has both. It runs whole: a network that limits a run's fuel has room for a few thousand objects or some tens of refs in one, and Receive goes on where a run ended. Returns git's report. Ends when the last check it started has, where CI runs some for it.", example = crate::examples::push)]
     Push {
         repo: String,
         request: Vec<u8>,
         pack: Option<BlobId>,
     } = 4,
     /// The client publishes immutable objects first. Consensus only checks both heads.
-    #[tool_op(ends = later, description = "Move into (a full ref name, like refs/heads/main) to a result commit you built and published, with both heads checked against expected_into and expected_from, and mark change merged when one is named, deleting its source branch unless that branch is protected or another open change has it as its source or target. from is a revision, a ref or an oid; expected_into, expected_from and result are full oids. Whoever the repository's policy admits; a repository requiring review refuses without an open change and an Approve from a named reviewer other than its author that covers expected_from: of expected_from itself, or of a commit expected_from reached only by merging the target in cleanly. A change merged already from expected_from answers that merge. A repository that requires statuses refuses it: its changes merge through MergeAsk. Returns Merged. Ends when the last check it started has, where CI runs some for it.", returns = OpReply, example = crate::examples::merge)]
+    #[tool_op(ends = later, description = "Move into (a full ref name, like refs/heads/main) to a result commit you built and published, with both heads checked against expected_into and expected_from, and mark change merged when one is named, deleting its source branch unless that branch is protected or another open change has it as its source or target. from is a revision, a ref or an oid; expected_into, expected_from and result are full oids. A result that does not hold expected_into is refused, since what landed there would be dropped. Whoever the repository's policy admits; a repository requiring review refuses without an open change and an Approve from a named reviewer other than its author that covers expected_from: of expected_from itself, or of a commit expected_from reached only by merging the target in cleanly. A change merged already from expected_from answers that merge. A repository that requires statuses refuses it: its changes merge through MergeAsk. Returns Merged. Ends when the last check it started has, where CI runs some for it.", returns = OpReply, example = crate::examples::merge)]
     Merge {
         repo: String,
         into: Vec<u8>,
@@ -116,7 +113,7 @@ pub enum Op {
     #[tool_op(ends = at_once, description = "Store a whole pack's objects in one run without moving a ref: a part of a push sent in several, or a Merge result. A network that limits a run's fuel has room for a few thousand objects in one; Receive goes on where a run ended. forge keeps each object until a ref reaches it, however long that takes, or until you drop it with Unstage. Whoever the repository's policy admits.", example = crate::examples::stage)]
     Stage { repo: String, pack: BlobId },
     // forge builds the merge itself: one squash commit on `into`'s head, under `Merge`'s CAS.
-    #[tool_op(ends = later, description = "forge builds one squash commit of from onto into's head and moves into to it, both heads checked, and marks change merged, deleting its source branch unless that branch is protected or another open change has it as its source or target. into is a full ref name, from a revision (a ref or an oid), and expected_into and expected_from full oids; message null takes the change's title. Whoever the repository's policy admits. A repository requiring review needs an open change whose source a named independent reviewer approved. A text conflict is refused naming each path. A change merged already from expected_from answers that merge when message is null, and is otherwise refused, naming who merged it. A repository that requires statuses refuses it: its changes merge through MergeAsk. Returns Merged. Ends when the last check it started has, where CI runs some for it.", returns = OpReply, example = crate::examples::squash)]
+    #[tool_op(ends = later, description = "forge builds one squash commit of from onto into's head and moves into to it, both heads checked, and marks change merged, deleting its source branch unless that branch is protected or another open change has it as its source or target. into is a full ref name, from a revision (a ref or an oid), and expected_into and expected_from full oids; message null takes the change's title. A change may stand on another one's branch, on any commit of it: once that one landed, this brings its own edits alone, also when the landed branch is long deleted, and what into deleted or reverted of the landed one since stays so. Whoever the repository's policy admits. A repository requiring review needs an open change whose source a named independent reviewer approved. A text conflict is refused naming each path. A change merged already from expected_from answers that merge when message is null, and is otherwise refused, naming who merged it. A repository that requires statuses refuses it: its changes merge through MergeAsk. Returns Merged. Ends when the last check it started has, where CI runs some for it.", returns = OpReply, example = crate::examples::squash)]
     SquashMerge {
         repo: String,
         into: Vec<u8>,
@@ -136,7 +133,7 @@ pub enum Op {
         expected_head: String,
     },
     // Change `n` takes `from` as its source; its number, reviews and channel stay.
-    #[tool_op(ends = later, description = "Give change n another source (from): the branch it brings in, or a commit, which nothing pushed later moves. Where it goes in stays; to send open changes into another branch, send Retarget. It is brought up to date with where it goes in by Rebase, not by this. Its number, reviews and channel stay. Its author, or whom the change's policy admits. Ends when the last check it started has, where CI runs some for it.", returns = OpReply, example = crate::examples::repoint)]
+    #[tool_op(ends = later, description = "Give change n another source (from): the branch it brings in, or a commit, which nothing pushed later moves. Where it goes in stays; to send it into another branch, send ChangeRetarget. It is brought up to date with where it goes in by Rebase, not by this. Its number, reviews and channel stay. Its author, or whom the change's policy admits. Ends when the last check it started has, where CI runs some for it.", returns = OpReply, example = crate::examples::repoint)]
     ChangeRepoint {
         repo: String,
         n: u64,
@@ -195,7 +192,7 @@ pub enum Op {
         branch: Vec<u8>,
         train: Option<Train>,
     },
-    #[tool_op(ends = at_once, description = "Require, for a change to merge in this repository, that one of its named reviewers other than its author approve it: that reviewer's newest verdict but a Comment is an Approve, and what they read covers the source head. The target may have moved since. It holds merges alone (Merge, SquashMerge, MergeAsk): whoever may push still moves a branch by a push, with nobody's approval, except its head and the protected ones once the repository requires a status too (RequireStatus). Or stop requiring it. Whoever the repository settings policy admits.", example = crate::examples::require_review)]
+    #[tool_op(ends = at_once, description = "Require, for a change to merge in this repository, that one of its named reviewers other than its author approve it: an Approve of theirs covers the source head, with no RequestChanges after it. A newer Approve of another head takes nothing from it. The target may have moved since. It holds merges alone (Merge, SquashMerge, MergeAsk): whoever may push still moves a branch by a push, with nobody's approval, except its head and the protected ones once the repository requires a status too (RequireStatus). Or stop requiring it. Whoever the repository settings policy admits.", example = crate::examples::require_review)]
     RequireReview { repo: String, required: bool },
     #[tool_op(ends = at_once, description = "Require that the commit a merge line lands in this repository (MergeAsk) carry a Passed status in context reported by reporter (a status is its reporter's, so the requirement names whose; forge's own account stands for whatever program fills the role ci, and forge-ci names a context by the workflow file and its job, like tests.toml#unit), or stop requiring it with required false: changes then merge without it, and the checks themselves go on running until forge-ci's Withdraw turns them off, which the answer's still_runs then says. While one is required, SquashMerge and Merge refuse, and MergeAsk refuses a change whose own head carries it Failed. Refused for a status forge-ci would report while forge-ci is not turned on for the repository. Whoever the repository settings policy admits.", returns = OpReply, example = crate::examples::require_status)]
     RequireStatus {
@@ -206,7 +203,7 @@ pub enum Op {
     } = 31,
     #[tool_op(ends = later, description = "What a forge_* tool sends: its arguments as the tool takes them (a branch, a full ref or a commit id as text), run as the op they make (ChangeOpen; ReviewSubmit with the verdict Comment, pinned to the change's current head; ChangeClose), or for a commit built by forge and pushed as the sender, answered as the JSON text the tool shows (json) and the number of the change it acted on (number). Ends when the last check it started has, where CI runs some for it.", returns = crate::tool::ToolSaid, example = crate::examples::tool_op)]
     Tool(crate::tool::ToolOp) = 33,
-    #[tool_op(ends = later, description = "Put change n in its target's merge line at its reviewed source head expected_from, a full oid. forge builds the squash of each of the line's first changes, as many as the repository's depth (SetMergeDepth; the front one alone where it was never set): the front one's on the target's head, each next one's on the squash in front of it. It tells the program in the role ci and whoever subscribes Staged of each; once every status the repository requires is Passed on the front one's, forge moves the target to it and marks the change merged, deleting its source branch unless that branch is protected or another open change has it as its source or target. A required status Failed, Errored or Superseded on the front one's, a moved source, a close or MergeLeave takes the change out (Left), and has the squashes behind it built again; a moved target has them all built again. Whoever the repository's policy admits; a repository requiring review needs an Approve from a named reviewer other than its author that covers expected_from: of expected_from itself, or of a commit expected_from reached only by merging the target in cleanly. Refused while a status the repository requires is Failed on expected_from itself, naming it: push a fix, or run that check again. One that is pending, missing, Errored or Superseded there holds nothing back, and one that turns Failed while the change waits takes it out before its squash is built. Returns what became of the ask once the line's next squash was built: Change while change n is in its line, Merged when it landed at once, Left with the reason when it is out of the line already. Asked again at the same head, it keeps its place and tells nobody: Change while it waits, Merged once it landed. Ends when change n merged or left its line, and says why it left.", returns = OpReply, example = crate::examples::merge_ask)]
+    #[tool_op(ends = later, description = "Put change n in its target's merge line at its reviewed source head expected_from, a full oid. forge builds the squash of each of the line's first changes, as many as the repository's depth (SetMergeDepth; the front one alone where it was never set): the front one's on the target's head, each next one's on the squash in front of it. It tells the program in the role ci and whoever subscribes Staged of each; once every status the repository requires is Passed on the front one's, forge moves the target to it and marks the change merged, deleting its source branch unless that branch is protected or another open change has it as its source or target. A required status Failed, Errored or Superseded on the front one's, a moved source, a close or MergeLeave takes the change out (Left), and has the squashes behind it built again; a moved target has them all built again. Whoever the repository's policy admits; a repository requiring review needs an Approve from a named reviewer other than its author that covers expected_from: of expected_from itself, or of a commit expected_from reached only by merging the target in cleanly. Refused while a status the repository requires is Failed on expected_from itself, naming it: push a fix, or run that check again. One that is pending, missing, Errored or Superseded there holds nothing back, and one that turns Failed while the change waits takes it out before its squash is built. One that conflicts with into as it is leaves at once, unless it stands on what a change in front of it brings. Returns what became of the ask once the line's next squash was built: Change while change n is in its line, Merged when it landed at once, Left with the reason when it is out of the line already. Asked again at the same head, it keeps its place and tells nobody: Change while it waits, Merged once it landed. Ends when change n merged or left its line, and says why it left.", returns = OpReply, example = crate::examples::merge_ask)]
     MergeAsk {
         repo: String,
         n: u64,
@@ -220,7 +217,7 @@ pub enum Op {
     Discuss = 46,
     #[tool_op(ends = at_once, description = "Stop telling program forge's events once the programs role says it no longer runs: its watcher row goes. Refused while it runs. Anyone may.", example = crate::examples::unwatch)]
     Unwatch { program: ::program::ProgramId },
-    #[tool_op(ends = at_once, description = "Send every open change of repo that goes into the branch from (a full ref name, like refs/heads/dev) into the branch into instead, which must exist: one op for them all, whoever opened them. It moves limit changes a block from after (the cursor this op answers), sending itself the next page; refused while from's merge line holds a change. Numbers, reviews and conversations stay. Whoever the repository's policy admits. Returns where the next page starts, or null when that was the last.", returns = Option<Vec<u8>>, example = crate::examples::retarget)]
+    #[tool_op(ends = at_once, description = "Send every open change of repo that goes into the branch from (a full ref name, like refs/heads/dev) into the branch into instead, which must exist: one op for them all, whoever opened them; ChangeRetarget moves one by its number. It moves limit changes a block, sending itself the next page; after changes nothing, since a change it moved is no longer listed under from. Refused while from's merge line holds a change. Numbers, reviews and conversations stay. Whoever the repository's policy admits. Returns where the next page starts, or null when that was the last.", returns = Option<Vec<u8>>, example = crate::examples::retarget)]
     Retarget {
         repo: String,
         from: Vec<u8>,
@@ -254,7 +251,7 @@ pub enum Op {
         description = "The next page of what forge's rows from earlier builds need. An upgrade starts it and forge books each next page itself, so nobody has to send it; sent while a page is booked, it moves one more. Writes nothing once every move is done. Anyone."
     )]
     CarryOn,
-    #[tool_op(ends = later, description = "Take what one run holds of a git push, of any size: the entries of a held pack from the byte pack.from on (0 the first time), then refs in order. A pack's entries come each after every object it names and after the base of its delta, which it names by its id, never by its place in the pack; git's own order puts commits first, and git over duck:// makes this one. shallow names the commits pushed without their parents. Each ref moves from old to new (a full oid; null for no ref) where Push would move it, and one that may not says why in refused, moving nothing (stale info: it is not at old). A tag is a ref too: refs/tags/v1.0 from null to a commit forge holds, with pack null. Returns Received: next is the byte to send the same op from again, or null once the whole pack is in; no ref moves before that. refs answers the first of those asked, as many as the run came to: send the rest again, without the pack. With no refs it stores a part of a push sent in several, or a Merge result. forge keeps what it stored until a ref reaches it, however long that takes, or until you drop it with Unstage. Refused whole when it brings a new file larger than the network's limit (FileLimit), naming the file. Whoever the repository's policy admits. Ends when the last check it started has, where CI runs some for it.", returns = Received, example = crate::examples::receive)]
+    #[tool_op(ends = later, description = "Take what one run holds of a git push, of any size: the entries of a held pack from the byte pack.from on (0 the first time), then refs in order. A pack's entries come each after every object it names and after the base of its delta, which it names by its id, never by its place in the pack; git's own order puts commits first, and git over duck:// makes this one. shallow names the commits pushed without their parents. Each ref moves from old to new (a full oid; null for no ref) where Push would move it, and one that may not says why in refused, moving nothing (stale info: it is not at old). A new ref under or over the name of another (refs/heads/a/b beside refs/heads/a) is refused, since git can clone no repository that has both. A tag is a ref too: refs/tags/v1.0 from null to a commit forge holds, with pack null. Returns Received: next is the byte to send the same op from again, or null once the whole pack is in; no ref moves before that. refs answers the first of those asked, as many as the run came to: send the rest again, without the pack. With no refs it stores a part of a push sent in several, or a Merge result. forge keeps what it stored until a ref reaches it, however long that takes, or until you drop it with Unstage. Refused whole when it brings a new file larger than the network's limit (FileLimit), naming the file. Whoever the repository's policy admits. Ends when the last check it started has, where CI runs some for it.", returns = Received, example = crate::examples::receive)]
     Receive {
         repo: String,
         pack: Option<PackFrom>,
@@ -290,6 +287,8 @@ pub enum Op {
         description = "From a program only: drop the watch it kept from before, which is told until then. Send it once you are subscribed at the subscriptions role, where this forge announces each event. One that still tells watches alone has no such op, so a program that sends it is updated after forge."
     )]
     DropWatch,
+    #[tool_op(ends = at_once, description = "Send change n into another branch, into (a full ref name, like refs/heads/main), which must exist: where it goes in moves, and what it brings, its number, reviews and conversation stay. Retarget moves every open change of one branch at once; ChangeRepoint gives a change another source. Refused while it waits in its merge line (MergeLeave takes it out). Its author, or whom the change's policy admits. Returns Change.", returns = OpReply, example = crate::examples::change_retarget)]
+    ChangeRetarget { repo: String, n: u64, into: Vec<u8> },
 }
 
 /// A text, and the whole text it was written from.
@@ -348,6 +347,7 @@ impl Op {
             | Op::SquashMerge { repo, .. }
             | Op::Rebase { repo, .. }
             | Op::ChangeRepoint { repo, .. }
+            | Op::ChangeRetarget { repo, .. }
             | Op::DeleteBranch { repo, .. }
             | Op::Protect { repo, .. }
             | Op::Status { repo, .. }
@@ -715,7 +715,7 @@ pub enum Query {
     #[tool_query(description = "Where change n's conversation is: its resource in conversations, kind change and id <repo>:<n>; null where there is no such change.", example = crate::examples::conversation)]
     Conversation { repo: String, n: u64 },
     #[ask(Reply::Reaches { height: u64, children: Vec<Vec<Vec<u8>>> })]
-    #[tool_query(description = "The objects each of oids names, in order: a commit's tree and parents, a tree's entries, a tag's object, and a packed object's delta base; none for a blob or an object forge does not hold. At most push_walk oids, and the answer may come to the first of them alone, one at least, where the rest are past what one question reads: ask for those again. An object forge holds that this node cannot read, or that does not parse, is refused naming it.", example = crate::examples::reaches)]
+    #[tool_query(description = "The objects each of oids names, in order: a commit's tree and parents and, where Rebase made it, the head it was rebased from, a tree's entries, a tag's object, and a packed object's delta base; none for a blob or an object forge does not hold. At most push_walk oids, and the answer may come to the first of them alone, one at least, where the rest are past what one question reads: ask for those again. An object forge holds that this node cannot read, or that does not parse, is refused naming it.", example = crate::examples::reaches)]
     Reaches { oids: Vec<Vec<u8>> } = 52,
     #[ask(Reply::Unreached { height: u64, unreached: Unreached, newest_named: Option<u64> })]
     #[tool_query(description = "The collection of the objects no forge root reaches: refs deleted so far (gone), how many of those the last closed collection covered (done), the open one's start and its gone count, the objects let go of and their bytes, and the newest height an object was named at while one was open.", example = crate::examples::unreached_state)]
@@ -787,7 +787,7 @@ pub enum Query {
     #[tool_query(description = "One repository as RepoCards shows it: its record, its branches, tags and open changes counted, and the commit its head points at with its checks.", example = crate::examples::repo_card)]
     RepoCard { repo: String },
     #[ask(Reply::RefsUnder(PageRows<RefInfo>))]
-    #[tool_query(description = "A repository's refs whose name starts with the bytes prefix, in byte-name order, each name as bytes with its target oid. refs/heads/ lists its branches and refs/tags/ its tags.", example = crate::examples::refs_under)]
+    #[tool_query(description = "A repository's refs whose name starts with the bytes prefix, in byte-name order, each name as bytes with its target oid. refs/heads/ lists its branches and refs/tags/ its tags. RefsBack answers them from the last back.", example = crate::examples::refs_under)]
     RefsUnder {
         repo: String,
         prefix: Vec<u8>,
@@ -812,6 +812,13 @@ pub enum Query {
     #[ask(Reply::LinkEnds(::store::ends::Endings))]
     #[tool_query(description = "What ends a wait at each of the link paths given, for whoever is about to wait there, a page at a time: <repo>/change/<n> Comes while the change is open and Came once it is merged or closed; <repo>/commit/<commit>/check/<context> Comes until that check has ended there, and <repo>/commit/<commit> until every check told of there has; <repo> and <repo>/ref/<ref> always Comes, at the next move of a ref. Null for a path where nothing ends a wait. An omitted limit answers one path.", example = crate::examples::link_ends)]
     LinkEnds(::store::ends::LinkEnds),
+    #[ask(Reply::RefsUnder(PageRows<RefInfo>))]
+    #[tool_query(description = "What RefsUnder answers, from the last name back: a repository's refs whose name starts with the bytes prefix, in falling byte-name order. Names that end in a number of one length, as release tags do, come newest first: refs/tags/release/ with limit 1 answers the newest.", example = crate::examples::refs_back)]
+    RefsBack {
+        repo: String,
+        prefix: Vec<u8>,
+        page: PageRequest,
+    },
 }
 
 impl Query {
@@ -848,6 +855,7 @@ impl Query {
             | Query::Folder { page, .. }
             | Query::ChangesListed { page, .. }
             | Query::RefsUnder { page, .. }
+            | Query::RefsBack { page, .. }
             | Query::Lines { page, .. }
             | Query::OwnedRepos { page, .. } => Some(page),
             Query::LinkPreviews(ask) => Some(&ask.page),
@@ -914,6 +922,7 @@ impl Query {
             | Query::Folder { page, .. }
             | Query::ChangesListed { page, .. }
             | Query::RefsUnder { page, .. }
+            | Query::RefsBack { page, .. }
             | Query::Lines { page, .. }
             | Query::OwnedRepos { page, .. } => Some(page),
             Query::LinkPreviews(ask) => Some(&mut ask.page),

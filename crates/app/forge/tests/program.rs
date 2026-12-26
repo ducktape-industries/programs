@@ -894,7 +894,7 @@ fn a_closure_of_an_object_the_node_does_not_hold_is_refused() {
 }
 
 #[test]
-fn a_long_one_sided_edit_shows_and_a_too_long_search_marks_the_file() {
+fn a_long_edit_shows_where_it_can_be_searched_in_parts_and_marks_the_file_where_not() {
     let sandbox = MemorySandbox::default();
     Forge::init(
         &sandbox.exec(1),
@@ -908,12 +908,13 @@ fn a_long_one_sided_edit_shows_and_a_too_long_search_marks_the_file() {
     let mut source = MemoryObjects::new(Hash::Sha1);
     let line = |n: usize| format!("line {n}\n");
     let text = |range: std::ops::Range<usize>| range.map(line).collect::<String>();
-    let mut shuffled = String::new();
-    for n in 0..1500 {
-        shuffled += &line(n);
-        shuffled += "x\n";
-    }
+    let spread = |line: &dyn Fn(usize) -> String| {
+        let line_and_x = |n: usize| line(n) + "x\n";
+        (0..1500).map(line_and_x).collect::<String>()
+    };
+    let twice_held = |n: usize| line(n / 2);
     let before = text(0..1500);
+    let alike = (0..1500).map(twice_held).collect::<String>();
     let c1 = file_commit(
         &mut source,
         &[],
@@ -922,6 +923,7 @@ fn a_long_one_sided_edit_shows_and_a_too_long_search_marks_the_file() {
             ("keep", b"k\n"),
             ("mid", before.as_bytes()),
             ("rewrite", before.as_bytes()),
+            ("rewrite-alike", alike.as_bytes()),
         ],
     );
     let grown = text(0..700) + &text(5000..6500) + &text(700..1500);
@@ -933,7 +935,8 @@ fn a_long_one_sided_edit_shows_and_a_too_long_search_marks_the_file() {
             ("added", text(0..2000).as_bytes()),
             ("keep", b"k\n"),
             ("mid", grown.as_bytes()),
-            ("rewrite", shuffled.as_bytes()),
+            ("rewrite", spread(&line).as_bytes()),
+            ("rewrite-alike", spread(&twice_held).as_bytes()),
         ],
     );
     push(
@@ -960,7 +963,8 @@ fn a_long_one_sided_edit_shows_and_a_too_long_search_marks_the_file() {
             .find(|f| f.new_path.as_deref() == Some(name.as_bytes()))
             .unwrap()
     };
-    let (added, mid, rewrite) = (file("added"), file("mid"), file("rewrite"));
+    let (added, mid) = (file("added"), file("mid"));
+    let (rewrite, alike) = (file("rewrite"), file("rewrite-alike"));
     assert_eq!(
         (added.content, added.additions, added.deletions),
         (Content::Text, 2000, 0)
@@ -971,10 +975,11 @@ fn a_long_one_sided_edit_shows_and_a_too_long_search_marks_the_file() {
     );
     assert_eq!(mid.hunks.len(), 1);
     assert_eq!(
-        (rewrite.content, rewrite.hunks.len()),
-        (Content::Oversize, 0)
+        (rewrite.content, rewrite.additions, rewrite.deletions),
+        (Content::Text, 1500, 0)
     );
-    assert_eq!(page.items.len(), 3);
+    assert_eq!((alike.content, alike.hunks.len()), (Content::Oversize, 0));
+    assert_eq!(page.items.len(), 4);
 }
 
 fn project(bounds: Bounds) -> MemorySandbox {

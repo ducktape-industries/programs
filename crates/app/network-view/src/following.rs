@@ -233,6 +233,12 @@ pub async fn said(host: &Host, op: &[u8]) -> Option<String> {
             channel,
             auto,
             ..
+        }
+        | Op::SettingsEdit {
+            link,
+            channel,
+            auto: Some(auto),
+            ..
         } => match auto {
             true => (Act::TurnOn, link, channel),
             false => (Act::TurnOff, link, channel),

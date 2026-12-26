@@ -48,6 +48,15 @@ pub(crate) fn settings() -> Op {
     }
 }
 
+pub(crate) fn settings_edit() -> Op {
+    Op::SettingsEdit {
+        link: 1,
+        channel: "stable".into(),
+        auto: None,
+        ring: Some(crate::Ring::Account(21)),
+    }
+}
+
 pub(crate) fn source() -> Op {
     Op::Source {
         subject: "program:ducktape-industries/chat".into(),

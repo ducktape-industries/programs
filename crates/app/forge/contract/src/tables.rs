@@ -95,6 +95,7 @@ pub const OBJECTS: Set<Vec<u8>> = Set::new("collect-objects/");
 // row and not the object. The object is what it says; one an earlier build stored may have no row
 // yet and is read itself.
 pub const LINKS: Map<Vec<u8>, HeldLink> = Map::new("links/");
+pub const MADE_FROM: Map<Vec<u8>, MadeFrom> = Map::new("made-from/");
 // The collection forge's node works out off chain: refs gone, the open one, what it let go of.
 pub const UNREACHED: Item<Unreached> = Item::new("unreached");
 // Each object named while a collection was open, by the height it was named at.
@@ -153,6 +154,13 @@ pub enum HeldLink {
         time: i64,
     },
     Tag(BlobId),
+}
+
+/// What forge made a commit from: the source of a squash or of a rebase.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSchema, BorshSerialize, BorshDeserialize)]
+pub struct MadeFrom {
+    pub rebased: Option<Vec<u8>>,
+    pub commits: Vec<Vec<u8>>,
 }
 
 impl Kind for Review {

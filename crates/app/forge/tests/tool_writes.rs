@@ -236,7 +236,13 @@ fn a_change_read_by_its_tool_says_how_its_checks_stand_whoever_reported_them() {
     made(&sandbox, &commit(vec![file("trees.txt", "pears\n")], None));
     let more = vec![file("trees.txt", "pears\nquinces\n")];
     let head = made(&sandbox, &commit(more, Some("more")));
-    act(&sandbox, OWNER, &proposed("more")).unwrap();
+    let mut asked_of_one = proposed("more");
+    if let Op::Tool(ToolOp::ChangeOpen { reviewers, .. }) = &mut asked_of_one {
+        *reviewers = Some(vec![12]);
+    }
+    act(&sandbox, OWNER, &asked_of_one).unwrap();
+    let asked = change_shown(&sandbox)["reviewers"].clone();
+    assert_eq!(asked.as_array().map(Vec::len), Some(1), "{asked}");
     assert_eq!(checks_shown(&sandbox), serde_json::json!([]));
 
     let runs = Op::Status {
@@ -253,6 +259,10 @@ fn a_change_read_by_its_tool_says_how_its_checks_stand_whoever_reported_them() {
 }
 
 fn checks_shown(sandbox: &MemorySandbox) -> Value {
+    change_shown(sandbox)["checks"].clone()
+}
+
+fn change_shown(sandbox: &MemorySandbox) -> Value {
     let read = Query::Tool(ToolQuery::Change(ChangeArgs {
         repo: REPO.into(),
         number: 1,
@@ -264,6 +274,5 @@ fn checks_shown(sandbox: &MemorySandbox) -> Value {
     let Reply::Tool { json, .. } = reply else {
         panic!("a tool answers its text")
     };
-    let said: Value = serde_json::from_str(&json).unwrap();
-    said["checks"].clone()
+    serde_json::from_str(&json).unwrap()
 }

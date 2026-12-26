@@ -14,7 +14,7 @@ use gitcore::{
     CommitLink, Error as GitError, Hash, Kind, Link, Object, Objects, Oid, WriteObjects,
 };
 
-use crate::state::{HeldLink, LINKS, OBJECTS, Place, place_of};
+use crate::state::{HeldLink, LINKS, MADE_FROM, MadeFrom, OBJECTS, Place, place_of};
 
 // What one run may spend, in fuel: three quarters of what a network founded with the default limits
 // gives it. Each read counts at core's price with the work forge makes of what it read, and so does
@@ -167,6 +167,17 @@ impl<'a> ObjectStore<'a> {
             by_bytes: true,
             ..self.clone()
         }
+    }
+
+    pub(crate) fn made_from(&self, id: &Oid) -> gitcore::Result<Option<MadeFrom>> {
+        self.spend_row()?;
+        let made = MADE_FROM
+            .get(self.sandbox, &id.as_bytes().to_vec())
+            .map_err(|_| GitError::Storage)?;
+        let named = made.as_ref().map_or(0, |made| made.commits.len());
+        let bytes = named.saturating_mul(id.as_bytes().len());
+        self.spend_fuel(BYTE.saturating_mul(bytes as u64))?;
+        Ok(made)
     }
 
     // From here a later page can take up what is left. A node that charges full pieces has charged them

@@ -4,9 +4,11 @@ use std::collections::BTreeMap;
 
 use ::program::{Error, QueryCtx, wrong_state};
 use abi::open::Open;
-use gitcore::{Mode, Oid};
+use gitcore::merge::Base;
+use gitcore::{Mode, Objects, Oid};
 use store::Listing;
 
+use crate::made_from::ThroughSquashes;
 use crate::reads::{Reading, compare_reads, reading};
 use crate::state::load_bounds;
 use crate::{Content, FileRead, FolderFile, PageResponse};
@@ -45,10 +47,19 @@ pub(crate) fn folder(
 
 fn folder_at(reading: &Reading<'_>, at: &str, path: &[u8]) -> Result<Option<Oid>, Error> {
     let root = reading.tree_id(at)?;
+    folder_in(reading, &reading.store, root, path)
+}
+
+fn folder_in(
+    reading: &Reading<'_>,
+    store: &impl Objects,
+    root: Oid,
+    path: &[u8],
+) -> Result<Option<Oid>, Error> {
     if path.is_empty() {
         return Ok(Some(root));
     }
-    let found = gitcore::walk::tree_at_path(&reading.store, &root, path);
+    let found = gitcore::walk::tree_at_path(store, &root, path);
     let folder = reading
         .result(found)?
         .filter(|entry| entry.mode == Mode::Directory);
@@ -81,16 +92,16 @@ fn merged(
     if ours == theirs {
         return held(reading, ours);
     }
-    let base = reading.result(gitcore::walk::merge_base(
-        &reading.store,
-        &reading.oid(at)?,
-        &reading.oid(into)?,
-        crate::ops::cap(reading.bounds.log_walk),
-    ))?;
-    let Some(base) = base else {
+    let reach = crate::ops::reach(reading.bounds);
+    let (source, target) = (reading.oid(at)?, reading.oid(into)?);
+    let (store, sides) = (reading.store.without_a_page(), [source, target]);
+    let history = reading.result(ThroughSquashes::between(store, &sides, reach.walk))?;
+    let bases = gitcore::walk::squash_bases(&history, &source, &target, reach.walk);
+    let base = Base::of(&history, &reading.result(bases)?, reach);
+    let Some(base) = reading.result(base)? else {
         return held(reading, ours);
     };
-    let at_base = folder_at(reading, &base.to_hex(), path)?;
+    let at_base = folder_in(reading, &base, base.tree, path)?;
     if at_base == ours {
         return held(reading, theirs);
     }
@@ -104,11 +115,11 @@ fn merged(
         )));
     };
     let merge = reading.result(gitcore::merge::trees(
-        &reading.store.without_a_page(),
+        &base,
         at_base.as_ref(),
         &ours,
         &theirs,
-        crate::ops::cap(reading.bounds.merge_cost),
+        reach.lines,
     ))?;
     let tree = match merge.objects.get(&merge.tree) {
         Some(object) => reading.result(gitcore::Tree::parse(&object.body, reading.hash))?,

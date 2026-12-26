@@ -374,6 +374,13 @@ fn a_value_nobody_can_read_is_its_lines_error() {
             "",
         ),
         ("gantt", "첫 일 :a1, 언젠가, 3d", ""),
+        ("gantt", "마감 :vert, v1, 2024-01-15, 0d", ""),
+        (
+            "gantt",
+            "dateFormat Do MMMM YYYY",
+            "첫 일 :1st January 2024, 5d",
+        ),
+        ("gantt", "dateFormat YYYY-[W]WW", "첫 일 :2024-W01, 5d"),
         ("gitGraph", "commit kind: 1", ""),
         ("venn-beta", "set 가:많이", ""),
         ("treemap\n  \"모두\"", "\"하나\": 많이", ""),
@@ -457,6 +464,48 @@ fn what_mermaid_reads_is_not_an_error() {
             other => panic!("{other:?}\n{source}"),
         }
     }
+}
+
+#[test]
+fn a_date_or_an_end_in_any_form_read_here_draws_the_same_gantt() {
+    for (form, plain) in [
+        (
+            "가드 :g1, 2024-01-01, until s1\n  다음 :2d\n  배포 :s1, 2024-01-06, 1d",
+            "가드 :g1, 2024-01-01, 5d\n  다음 :2d\n  배포 :s1, 2024-01-06, 1d",
+        ),
+        ("가드 :g1, 2024-01-01, until s9", "가드 :g1, 2024-01-01, 1d"),
+        (
+            "dateFormat D MMM YYYY\n  하나 :1 Jan 2024, 2d\n  둘 :1 feb 2024, 2d",
+            "하나 :2024-01-01, 2d\n  둘 :2024-02-01, 2d",
+        ),
+        (
+            "dateFormat D MMMM YYYY hh:mm A\n  하나 :1 January 2024 09:30 AM, 2d",
+            "하나 :2024-01-01, 2d",
+        ),
+        (
+            "dateFormat X\n  하나 :a1, 1704067200, 2d\n  둘 :b1, 1706745600, 1706918400",
+            "하나 :a1, 2024-01-01, 2d\n  둘 :b1, 2024-02-01, 2024-02-03",
+        ),
+        (
+            "dateFormat x\n  하나 :a1, 1704067200000, 2d",
+            "하나 :a1, 2024-01-01, 2d",
+        ),
+    ] {
+        let [form, plain] = [form, plain].map(|lines| {
+            let source = format!("gantt\n  {lines}");
+            match measured(&source) {
+                Laid::Drawn(drawing) => format!("{drawing:?}"),
+                other => panic!("{other:?}\n{source}"),
+            }
+        });
+        assert_eq!(form, plain);
+    }
+}
+
+#[test]
+fn every_tag_of_a_commit_is_drawn() {
+    let drawn = words("gitGraph\n  commit tag: \"v1.0\" tag: \"최신\"");
+    assert!(drawn.iter().any(|word| word == "v1.0, 최신"), "{drawn:?}");
 }
 
 #[test]

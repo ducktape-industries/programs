@@ -59,6 +59,32 @@ pub fn describe(op: &Op) -> describe::Description {
             },
             Vec::new(),
         ),
+        Op::SettingsEdit {
+            link,
+            channel,
+            auto,
+            ring,
+        } => {
+            let applied = match auto {
+                Some(true) => Some("install what it sends by itself"),
+                Some(false) => Some("leave what it sends for a person to install"),
+                None => None,
+            };
+            let told = match ring {
+                Some(Ring::Nobody) => Some("tell nobody of it".to_owned()),
+                Some(Ring::Account(account)) => Some(format!("tell account {account} of it")),
+                None => None,
+            };
+            let changes: Vec<String> = applied.map(str::to_owned).into_iter().chain(told).collect();
+            let changes = match changes.is_empty() {
+                true => "change nothing".to_owned(),
+                false => changes.join(", and "),
+            };
+            (
+                format!("For {channel} over link {link}: {changes}"),
+                Vec::new(),
+            )
+        }
         Op::Source {
             subject, channel, ..
         } => (format!("Take {subject} from {channel}"), Vec::new()),

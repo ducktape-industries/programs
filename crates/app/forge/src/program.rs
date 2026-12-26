@@ -19,7 +19,7 @@ use crate::ops::{
 };
 use crate::queries::{
     advertise, by_activity, closure, down_from, entries, history, protected_branches, ref_names,
-    refs, refs_after, refs_named, refs_under, repos, shallow, upload,
+    refs, refs_after, refs_back, refs_named, refs_under, repos, shallow, upload,
 };
 use crate::reads::{
     blob, comparison, comparisons, diff, lines, log, owned_repos, repo_card, repo_cards, tree,
@@ -365,6 +365,9 @@ impl Program for Forge {
             Query::RefsUnder { repo, prefix, page } => {
                 Reply::RefsUnder(refs_under(ctx, repo, prefix, &listing(page)?)?.into())
             }
+            Query::RefsBack { repo, prefix, page } => {
+                Reply::RefsUnder(refs_back(ctx, repo, prefix, &listing(page)?)?.into())
+            }
             Query::RefsNamed { repo, names } => Reply::RefsNamed(refs_named(ctx, repo, names)?),
             Query::MergeStanding { repo, n } => {
                 Reply::MergeStanding(crate::merging::standing(ctx, &bounds, repo, *n)?.into())
@@ -574,6 +577,9 @@ pub(crate) fn ran(ctx: &ExecCtx, op: Op) -> Result<Option<Vec<u8>>, Error> {
             rebase(ctx, actor, &repo, request).map(said)
         }
         Op::ChangeRepoint { repo, n, from } => repoint(ctx, &repo, n, from).map(said),
+        Op::ChangeRetarget { repo, n, into } => {
+            crate::changes::retarget_one(ctx, &repo, n, into).map(said)
+        }
         Op::DeleteBranch {
             repo,
             branch,
@@ -630,9 +636,9 @@ pub(crate) fn ran(ctx: &ExecCtx, op: Op) -> Result<Option<Vec<u8>>, Error> {
             repo,
             from,
             into,
-            after,
+            after: _,
             limit,
-        } => crate::changes::retarget(ctx, &repo, &from, &into, after, limit).map(said),
+        } => crate::changes::retarget(ctx, &repo, &from, &into, limit).map(said),
         Op::Prune {
             repo,
             prefix,

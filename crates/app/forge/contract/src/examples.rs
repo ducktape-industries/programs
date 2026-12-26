@@ -183,6 +183,14 @@ pub fn repoint() -> Op {
     }
 }
 
+pub fn change_retarget() -> Op {
+    Op::ChangeRetarget {
+        repo: repo(),
+        n: 1,
+        into: main(),
+    }
+}
+
 pub fn retarget() -> Op {
     Op::Retarget {
         repo: repo(),
@@ -806,6 +814,14 @@ pub(crate) fn refs_under() -> Query {
     Query::RefsUnder {
         repo: repo(),
         prefix: b"refs/heads/".to_vec(),
+        page: page(),
+    }
+}
+
+pub(crate) fn refs_back() -> Query {
+    Query::RefsBack {
+        repo: repo(),
+        prefix: b"refs/tags/".to_vec(),
         page: page(),
     }
 }

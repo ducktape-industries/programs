@@ -13,7 +13,7 @@ use crate::state::{
     GOING, HEARD, HEARS, HELD_FOR, ISSUED, ISSUED_CHECKSUMS, LANDS, LATEST, NEWEST, NEXT_ARRIVAL,
     NEXT_IN, NOTES, ORIGINS, PENDING, PUBLISHED, SENT_TO, SOURCES, SUBSCRIBERS, TOLD_GO,
 };
-use crate::{Compared, Op, PROGRAM, Query, Reply, bundles, coming};
+use crate::{Compared, Op, PROGRAM, Query, Reply, Ring, bundles, coming};
 
 pub struct Release;
 
@@ -182,7 +182,16 @@ impl Program for Release {
                 channel,
                 auto,
                 ring,
-            } => rules::settings(ctx, link, channel, auto, ring),
+            } => {
+                let ring = ring.map_or(Ring::Nobody, Ring::Account);
+                rules::settings(ctx, (link, channel), Some(auto), Some(ring))
+            }
+            Op::SettingsEdit {
+                link,
+                channel,
+                auto,
+                ring,
+            } => rules::settings(ctx, (link, channel), auto, ring),
             Op::Source {
                 subject,
                 link,

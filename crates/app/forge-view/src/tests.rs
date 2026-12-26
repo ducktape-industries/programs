@@ -3377,6 +3377,7 @@ fn a_long_ref_list_keeps_the_picker_in_the_window() {
 #[test]
 fn a_long_ref_name_is_cut_in_the_middle_and_whole_on_hover() {
     use crate::ui::components::{name_cell, whole_name};
+    const CUT_IN_REFS: &str = "t-1603/trace-unmet-new";
     let long = "people/ada/a-rather-long-branch-name-about-the-perf-work-35";
     let (node, styles, _) = view::testing::lower::<Forge, _>(|_| {
         div()
@@ -3387,15 +3388,22 @@ fn a_long_ref_name_is_cut_in_the_middle_and_whole_on_hover() {
                 &Theme::default(),
             ))
             .child(whole_name(
+                name_cell(CUT_IN_REFS).id("cut-in-refs"),
+                CUT_IN_REFS,
+                &Theme::default(),
+            ))
+            .child(whole_name(
                 name_cell("main").id("short"),
                 "main",
                 &Theme::default(),
             ))
     });
-    let [long_cell, short_cell] = node.children() else {
-        panic!("two cells: {node:?}");
+    let [long_cell, cut_cell, short_cell] = node.children() else {
+        panic!("three cells: {node:?}");
     };
-    assert!(long_cell.interactivity().unwrap().tooltip.is_some());
+    for cut in [long_cell, cut_cell] {
+        assert!(cut.interactivity().unwrap().tooltip.is_some());
+    }
     assert!(
         short_cell
             .interactivity()

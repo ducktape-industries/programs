@@ -116,7 +116,8 @@ row without asking anyone.
 
 Two people may follow, stop following and answer at once, and a press may arrive twice. `Follow` of a
 channel followed already asks again and rings its newest account, and never turns off what was turned
-on: `Settings` alone does. `Unfollow` of a channel no longer followed, `Go` of an arrival that has its
+on: `Settings` and `SettingsEdit` alone do, the first naming both `auto` and `ring`, the second changing
+one and leaving the other as it stands. `Unfollow` of a channel no longer followed, `Go` of an arrival that has its
 go and is under way or landed, and `Withdraw` of one withdrawn are done already and write nothing.
 
 `auto` says who installs. A follow starts with it off: whoever could publish there could otherwise
@@ -130,14 +131,14 @@ put code on every network that follows it with nobody here looking.
   (programs `LetUpdate`): to put new code under what runs already, at least `NOTICE` blocks ahead,
   and nothing else. release asks programs for it as its first channel is turned `auto`, and gives it
   back, and asks no more, as the last is turned off or no longer followed. The vote gives it only
-  while release asks, so it goes after `Settings` in the same bulk, and one that passes after the
+  while release asks, so it goes after `Settings` or `SettingsEdit` in the same bulk, and one that passes after the
   channel was turned off or unfollowed gives nothing. Without it nothing goes in, so whoever turns a
   channel on hears of it: the refusal of who may not turn one on asks for the vote that does and says
   that a second follows, and as a vote turns one on while release is not yet let, release has valset ask
   whoever votes for the second (valset `Ask`, which valset takes back where that vote comes along). The
   two are never one request of approvals: each voter answers a vote of their own, while a request of
   several ops is closed by the first who answers it.
-  The vote lets release in for the channels it turned on, so only the vote turns one on (`Follow` or `Settings`), also where an account holds
+  The vote lets release in for the channels it turned on, so only the vote turns one on (`Follow`, `Settings` or `SettingsEdit`), also where an account holds
   release's name: that account could follow a network of its own by the right given for another. It
   may turn one off, change `ring` and unfollow. For the same reason programs leaves release's own code
   to the vote while release has the right. A channel set `auto` before the vote had to turn it on
@@ -375,8 +376,8 @@ followed, or refuses, or as the follow is taken back.
   (programs `Owner`); for core and web, the account holding release's own name.
 - `Bundle`: whoever published the channel's newest release, the validators' vote, or the account
   holding release's own name.
-- `Follow`, `Unfollow`, `Settings`, `Source`: the validators' vote or the holder of release's name;
-  the vote alone where `Follow` or `Settings` turns a channel `auto`.
+- `Follow`, `Unfollow`, `Settings`, `SettingsEdit`, `Source`: the validators' vote or the holder of
+  release's name; the vote alone where one of them turns a channel `auto`.
 - `Go { arrival }` (fetch a failed or withdrawn release, then Set it where release may Set
   its name itself, or Set one held for review, or one still to hear what it replaces, as it is),
   `Withdraw { arrival }`: the account its channel rings, or the vote or the holder of release's name.

@@ -2369,6 +2369,25 @@
       }
     ],
     [
+      "MadeFrom",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "rebased",
+                "Option<Vec<u8>>"
+              ],
+              [
+                "commits",
+                "Vec<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "MergeLeft",
       {
         "struct": {
@@ -3763,6 +3782,11 @@
               63,
               "DropWatch",
               "Op__DropWatch"
+            ],
+            [
+              64,
+              "ChangeRetarget",
+              "Op__ChangeRetarget"
             ]
           ]
         }
@@ -4161,6 +4185,29 @@
               [
                 "from",
                 "Revision"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__ChangeRetarget",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "repo",
+                "String"
+              ],
+              [
+                "n",
+                "u64"
+              ],
+              [
+                "into",
+                "Vec<u8>"
               ]
             ]
           }
@@ -7005,6 +7052,11 @@
               72,
               "LinkEnds",
               "Query__LinkEnds"
+            ],
+            [
+              73,
+              "RefsBack",
+              "Query__RefsBack"
             ]
           ]
         }
@@ -7835,6 +7887,29 @@
               [
                 "limit",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__RefsBack",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "repo",
+                "String"
+              ],
+              [
+                "prefix",
+                "Vec<u8>"
+              ],
+              [
+                "page",
+                "PageRequest"
               ]
             ]
           }
@@ -10130,6 +10205,10 @@
               [
                 "ChangeAmend",
                 "OpReply"
+              ],
+              [
+                "ChangeRetarget",
+                "OpReply"
               ]
             ]
           }
@@ -10953,6 +11032,10 @@
               [
                 "links/",
                 "HeldLink"
+              ],
+              [
+                "made-from/",
+                "MadeFrom"
               ],
               [
                 "unreached",

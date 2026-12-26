@@ -55,11 +55,14 @@ fn a_hunk_starts_where_its_first_line_stands_on_each_side() {
 #[test]
 fn a_search_is_counted_where_one_was_made() {
     let old = text(40, &[]);
-    let counted = |new: &str| work(&edits(&old, new), &shown(&old, new));
+    let within = |new: &str, most| work(&edits(&old, new), &shown(&old, new), most);
+    let counted = |new: &str| within(new, u64::MAX);
     let grown = format!("{old}one\nmore\n");
     assert_eq!(counted(&grown), 82 * LINE + 5 * SHOWN);
     assert_eq!(
         counted(&text(40, CHANGED)),
         80 * LINE + 8 * SHOWN + searched(2)
     );
+    let searched_in_parts = within(&text(40, CHANGED), 1);
+    assert_eq!(searched_in_parts, 80 * LINE + 8 * SHOWN + 1);
 }

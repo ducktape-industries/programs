@@ -52,6 +52,7 @@ const BOUNDS: Bounds = Bounds {
 
 struct World {
     local: Option<Repo>,
+    held: Vec<(&'static str, char)>,
     archived: bool,
     closed: bool,
     placed: Vec<[u8; 32]>,
@@ -120,10 +121,10 @@ fn repo_owned_by(owner: AccountNumber, hash: HashKind) -> Repo {
     }
 }
 
-fn held_refs(repo: &str) -> Result<&'static [(&'static str, char)], Error> {
+fn held_refs<'w>(world: &'w World, repo: &str) -> Result<&'w [(&'static str, char)], Error> {
     match repo {
         REPO | OTHER_REPO => Ok(&[(MAIN, 'a')]),
-        LOCAL => Ok(&[(MAIN, 'b'), ("refs/heads/old", 'c'), ("refs/tags/v1", 'd')]),
+        LOCAL => Ok(&world.held),
         _ => Err(not_found(format!("no repository {repo}"))),
     }
 }
@@ -160,7 +161,7 @@ fn forge_role(world: &World, env: &Env, request: &[u8]) -> Result<Vec<u8>, Error
             height,
             page: PageResponse {
                 height,
-                items: held_refs(&repo)?
+                items: held_refs(world, &repo)?
                     .iter()
                     .filter(|(name, _)| name.starts_with(&prefix))
                     .map(named)
@@ -169,7 +170,7 @@ fn forge_role(world: &World, env: &Env, request: &[u8]) -> Result<Vec<u8>, Error
             },
         },
         Query::RefsAfter { repo, after, limit } => {
-            let mut rows = held_refs(&repo)?
+            let mut rows = held_refs(world, &repo)?
                 .iter()
                 .filter(|(name, _)| after.as_deref().is_none_or(|after| *name > after))
                 .map(named);
@@ -249,6 +250,7 @@ fn halo_role(world: &World, env: &Env, request: &[u8]) -> Result<Vec<u8>, Error>
 fn host() -> (MockHost, Shared) {
     let world = Rc::new(RefCell::new(World {
         local: Some(repo_owned_by(OWN, HashKind::Sha1)),
+        held: vec![(MAIN, 'b'), ("refs/heads/old", 'c'), ("refs/tags/v1", 'd')],
         archived: false,
         closed: false,
         placed: vec![NODE, OTHER_NODE],
@@ -850,6 +852,66 @@ fn a_new_name_for_what_the_mirror_holds_already_is_pushed_with_no_pack() {
     let landing = a_run_booked(&host);
     let named = format!("{} {} refs/heads/branched", oid('0'), oid('d'));
     assert_eq!((landing.pack, landing.moves), (None, vec![named]));
+}
+
+#[test]
+fn a_name_the_mirror_holds_others_under_is_made_only_once_they_are_gone() {
+    let (host, world) = host();
+    world.borrow_mut().held = vec![
+        (MAIN, 'b'),
+        ("refs/heads/topic-1", 'c'),
+        ("refs/heads/topic/deep", 'd'),
+    ];
+    reading(&host);
+    let first = Answer::Refs {
+        refs: vec![proven(MAIN, 'b'), proven("refs/heads/topic", 'c')],
+        next: Some("refs/heads/topic".into()),
+    };
+    answer(&host, 2, first);
+    run(&host, signed(STRANGER), compare_op()).unwrap();
+    let last = Answer::Refs {
+        refs: vec![proven("refs/heads/topic-1", 'c')],
+        next: None,
+    };
+    answer(&host, 3, last);
+    sent(&host);
+    run(&host, signed(STRANGER), compare_op()).unwrap();
+    let push = a_run_booked(&host);
+    let zero = oid('0');
+    let gone = format!("{} {zero} refs/heads/topic/deep", oid('d'));
+    let made = format!("{zero} {} refs/heads/topic", oid('c'));
+    assert_eq!((push.pack, push.moves), (None, vec![gone, made]));
+}
+
+#[test]
+fn a_page_after_a_name_that_waits_is_asked_shorter_so_that_one_pack_takes_every_want() {
+    let (host, world) = host();
+    world.borrow_mut().held = vec![(MAIN, 'b')];
+    reading(&host);
+    let first = Answer::Refs {
+        refs: vec![proven(MAIN, 'b'), proven("refs/heads/topic", 'c')],
+        next: Some("refs/heads/topic".into()),
+    };
+    answer(&host, 2, first);
+    sent(&host);
+    run(&host, signed(STRANGER), compare_op()).unwrap();
+    let forge_sync_protocol::Op::Refs { limit, .. } = said(&sent(&host).crosspond[0].1) else {
+        panic!("the next page of refs is asked");
+    };
+    assert_eq!(limit, PAGE - 1);
+    let refs = (1..=limit)
+        .map(|at| Ref {
+            name: format!("refs/heads/topics-{at:02}"),
+            oid: format!("{at:040x}"),
+        })
+        .collect();
+    answer(&host, 3, Answer::Refs { refs, next: None });
+    sent(&host);
+    run(&host, signed(STRANGER), compare_op()).unwrap();
+    let forge_sync_protocol::Op::Pack { wants, .. } = said(&sent(&host).crosspond[0].1) else {
+        panic!("a pack is asked");
+    };
+    assert_eq!(wants.len(), PAGE as usize);
 }
 
 #[test]

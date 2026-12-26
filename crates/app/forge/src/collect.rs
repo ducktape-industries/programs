@@ -6,8 +6,8 @@ use gitcore::{Commit, Hash, Kind, Link, Objects, Oid, Tree};
 
 use crate::objects::{Held, ObjectStore, blob_id_of, oid_of, row_of};
 use crate::state::{
-    LINKS, NAMED, NEWEST_NAMED, OBJECTS, PLACES, STAGED, STAGED_BY, STAGED_IN, UNREACHED,
-    load_bounds, storage,
+    LINKS, MADE_FROM, NAMED, NEWEST_NAMED, OBJECTS, PLACES, STAGED, STAGED_BY, STAGED_IN,
+    UNREACHED, load_bounds, storage,
 };
 use crate::{
     Change, ChangeState, Collecting, HeldCommit, Principal, Review, Revision, Unreached,
@@ -227,6 +227,7 @@ fn let_go(
         }
         OBJECTS.remove(ctx, bytes);
         LINKS.remove(ctx, bytes);
+        MADE_FROM.remove(ctx, bytes);
         let Some(id) = oid_from(bytes).map(|oid| blob_id_of(&oid)) else {
             continue;
         };
@@ -429,7 +430,12 @@ fn children(ctx: &QueryCtx, store: &ObjectStore, oid: &Oid) -> Result<Vec<Oid>, 
         Kind::Blob => Vec::new(),
         Kind::Commit | Kind::Tag => match store.link(oid).map_err(unread)? {
             Some(Link::Commit(commit)) => {
-                std::iter::once(commit.tree).chain(commit.parents).collect()
+                let made = store.made_from(oid).map_err(unread)?;
+                let rebased = made.and_then(|made| oid_from(&made.rebased?));
+                std::iter::once(commit.tree)
+                    .chain(commit.parents)
+                    .chain(rebased)
+                    .collect()
             }
             Some(Link::Tag(object)) => vec![object],
             Some(Link::Tree | Link::Blob) | None => Vec::new(),

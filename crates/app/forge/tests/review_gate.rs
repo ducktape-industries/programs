@@ -146,7 +146,7 @@ fn a_change_stands_blocked_until_the_review_its_merge_asks_for() {
 #[test]
 fn an_approval_holds_after_the_target_moves() {
     for raw in [false, true] {
-        let (mut rig, story) = setup();
+        let (mut rig, mut story) = setup();
         submit(
             &mut rig,
             &story,
@@ -154,6 +154,8 @@ fn an_approval_holds_after_the_target_moves() {
             Verdict::Approve,
             Some(story.root.clone()),
         );
+        let clean = story.clean.clone();
+        let on_clean = story.push_branch(&mut rig, "result", &clean, "result.txt", b"result\n");
         rig.execute(&Op::Push {
             repo: REPO.into(),
             request: push_request(&[(
@@ -166,8 +168,16 @@ fn an_approval_holds_after_the_target_moves() {
         .unwrap();
         let error = rig.refused(&merge(&story, raw, Some(1)));
         assert_eq!(error.code, code::STALE);
-        rig.execute(&merge_onto(&story, raw, Some(1), &story.clean))
-            .unwrap();
+        let mut merge = merge_onto(&story, raw, Some(1), &clean);
+        if raw {
+            let drops_what_landed = rig.refused(&merge);
+            assert_eq!(drops_what_landed.code, code::WRONG_STATE);
+            assert!(drops_what_landed.message.contains("would drop"));
+        }
+        if let Op::Merge { result, .. } = &mut merge {
+            *result = on_clean;
+        }
+        rig.execute(&merge).unwrap();
     }
 }
 
@@ -344,4 +354,37 @@ fn a_merge_that_waits_for_a_review_gives_the_op_its_reviewer_signs() {
     );
     assert!(refused.contains(&approve), "{refused}");
     assert!(refused.contains("account 2"), "{refused}");
+}
+
+#[test]
+fn a_change_pointed_back_at_a_head_its_reviewer_approved_stands_approved() {
+    for (later, lands) in [(Verdict::Approve, true), (Verdict::RequestChanges, false)] {
+        let (mut rig, mut story) = setup();
+        let approved = story.feature.clone();
+        let root = Some(story.root.clone());
+        submit(
+            &mut rig,
+            &story,
+            b"reviewer",
+            Verdict::Approve,
+            root.clone(),
+        );
+        story.push_follow_up(&mut rig, "later.txt", b"later\n");
+        submit(&mut rig, &story, b"reviewer", later, root);
+        let from = forge::Revision::Oid(approved.clone());
+        rig.execute(&Op::ChangeRepoint {
+            repo: REPO.into(),
+            n: 1,
+            from: from.clone(),
+        })
+        .unwrap();
+        let mut op = squash_from(&approved, &story.root);
+        if let Op::SquashMerge { from: source, .. } = &mut op {
+            *source = from;
+        }
+        match lands {
+            true => drop(rig.execute(&op).unwrap()),
+            false => assert_eq!(rig.refused(&op).code, code::WRONG_STATE),
+        }
+    }
 }

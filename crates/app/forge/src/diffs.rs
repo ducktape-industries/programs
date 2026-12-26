@@ -347,14 +347,15 @@ fn file(r: &Reading<'_>, c: &diff::Change) -> Result<FileDiff, Error> {
     let new = new_blob.as_ref().map_or(&[][..], |b| &b.bytes);
     let edits = match diff::lines(old, new, cap(r.bounds.merge_cost)) {
         Err(gitcore::Error::CapReached) => {
-            r.store.worked(searched(r.bounds.merge_cost));
+            r.store.worked(most_searched(r.bounds.merge_cost));
             result.content = Content::Oversize;
             return Ok(result);
         }
         edits => r.result(edits)?,
     };
     result.hunks = hunks(old, new, &edits);
-    r.store.worked(work(&edits, &result.hunks));
+    let most = most_searched(r.bounds.merge_cost);
+    r.store.worked(work(&edits, &result.hunks, most));
     for line in result.hunks.iter().flat_map(|h| &h.lines) {
         result.additions += u64::from(line.kind == LineKind::Added);
         result.deletions += u64::from(line.kind == LineKind::Deleted);
@@ -422,7 +423,11 @@ fn searched(edits: u64) -> u64 {
     edits.saturating_mul(edits).saturating_mul(SEARCH)
 }
 
-fn work(edits: &[diff::Hunk], shown: &[DiffHunk]) -> u64 {
+fn most_searched(bound: u64) -> u64 {
+    searched(bound).saturating_mul(2)
+}
+
+fn work(edits: &[diff::Hunk], shown: &[DiffHunk], most: u64) -> u64 {
     let lines: usize = edits.iter().map(|e| e.old.len() + e.new.len()).sum();
     let shown: usize = shown.iter().map(|hunk| hunk.lines.len()).sum();
     let changed = || edits.iter().filter(|edit| edit.op != diff::Op::Equal);
@@ -431,7 +436,7 @@ fn work(edits: &[diff::Hunk], shown: &[DiffHunk]) -> u64 {
         0 | 1 => 0,
         _ => searched(changed().map(|e| (e.old.len() + e.new.len()) as u64).sum()),
     };
-    (lines as u64 * LINE + shown as u64 * SHOWN).saturating_add(search)
+    (lines as u64 * LINE + shown as u64 * SHOWN).saturating_add(search.min(most))
 }
 
 // Each run of changes with `CONTEXT` equal lines around it; two runs join where no line between them

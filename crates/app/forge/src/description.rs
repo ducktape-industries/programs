@@ -287,6 +287,11 @@ pub fn describe(op: &Op) -> Description {
             repo,
             vec![change(n), field("from", revision(from))],
         ),
+        Op::ChangeRetarget { repo, n, into } => (
+            "Send change into another branch",
+            repo,
+            vec![change(n), field("into", text(into))],
+        ),
         Op::Retarget {
             repo, from, into, ..
         } => (

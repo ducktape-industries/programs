@@ -392,3 +392,84 @@ fn a_stacked_change_still_conflicts_with_a_divergent_edit_on_the_target() {
     }] })
     );
 }
+
+const LOWER: &str = "refs/heads/lower";
+const LOW: &[u8] = b"1\nlow\n3\n";
+const LOW_UP: &[u8] = b"1\nlow up\n3\n";
+
+struct Stack {
+    store: MemoryObjects,
+    main: Oid,
+    lower: Oid,
+}
+
+fn under_another() -> Stack {
+    let mut store = MemoryObjects::new(Hash::Sha1);
+    let root = file_commit(&mut store, &[], 1, &[("a", b"1\n2\n3\n")]);
+    let lower = file_commit(&mut store, &[root], 2, &[("a", LOW), ("c", b"c\n")]);
+    let moved: &[(&str, &[u8])] = &[("a", b"1\n2\n3\n"), ("b", b"main\n")];
+    let main = file_commit(&mut store, &[root], 3, moved);
+    Stack { store, main, lower }
+}
+
+fn land_lower(stack: &Stack, upper: Oid) -> (MemorySandbox, Oid) {
+    let sandbox = seeded(&stack.store, stack.main, upper);
+    let to_lower = [(Hash::Sha1.zero(), stack.lower, LOWER)];
+    push(&sandbox, OWNER, "project", &to_lower, b"").unwrap();
+    let mut op = squash((stack.main, stack.lower), Some("Lower"), None);
+    let Op::SquashMerge { from, .. } = &mut op else {
+        panic!("a squash");
+    };
+    *from = forge::Revision::Ref(LOWER.as_bytes().to_vec());
+    let (landed, _) = squashed(&sandbox, &act(&sandbox, OWNER, &op).unwrap());
+    (sandbox, landed)
+}
+
+#[test]
+fn a_change_on_one_that_landed_brings_only_its_own_edits_wherever_the_target_was() {
+    for took_main_in in [false, true] {
+        let mut stack = under_another();
+        let own: &[(&str, &[u8])] = &[("a", LOW_UP), ("c", b"c\n")];
+        let with_main: &[(&str, &[u8])] = &[("a", LOW_UP), ("b", b"main\n"), ("c", b"c\n")];
+        let (parents, files) = match took_main_in {
+            false => (vec![stack.lower], own),
+            true => (vec![stack.lower, stack.main], with_main),
+        };
+        let upper = file_commit(&mut stack.store, &parents, 4, files);
+        let (sandbox, landed) = land_lower(&stack, upper);
+        let op = squash((landed, upper), Some("Upper"), None);
+        let (_, commit) = squashed(&sandbox, &act(&sandbox, OWNER, &op).unwrap());
+        assert_eq!(commit.parents, [landed]);
+        assert_eq!(commit.tree, tree_with(&mut stack.store, with_main));
+    }
+}
+
+#[test]
+fn what_the_target_undid_of_a_landed_change_stays_undone() {
+    let mut stack = under_another();
+    let files: &[(&str, &[u8])] = &[("a", LOW), ("c", b"c\n"), ("d", b"d\n")];
+    let upper = file_commit(&mut stack.store, &[stack.lower], 4, files);
+    let (sandbox, landed) = land_lower(&stack, upper);
+    let without_c: &[(&str, &[u8])] = &[("a", LOW), ("b", b"main\n")];
+    let undone = file_commit(&mut stack.store, &[landed], 5, without_c);
+    let pack = pack_of(&stack.store, &all_ids(&stack.store));
+    push(&sandbox, OWNER, "project", &[(landed, undone, MAIN)], &pack).unwrap();
+
+    let again = Op::SquashMerge {
+        repo: "project".into(),
+        into: MAIN.as_bytes().to_vec(),
+        from: forge::Revision::Ref(LOWER.as_bytes().to_vec()),
+        expected_into: undone.to_hex(),
+        expected_from: stack.lower.to_hex(),
+        message: Some("Lower".into()),
+        change: None,
+    };
+    let error = refused(&sandbox, OWNER, &again);
+    assert_eq!(error.code, code::WRONG_STATE);
+    assert!(error.message.contains("undo the undoing"), "{error:?}");
+
+    let op = squash((undone, upper), Some("Upper"), None);
+    let (_, commit) = squashed(&sandbox, &act(&sandbox, OWNER, &op).unwrap());
+    let files: &[(&str, &[u8])] = &[("a", LOW), ("b", b"main\n"), ("d", b"d\n")];
+    assert_eq!(commit.tree, tree_with(&mut stack.store, files));
+}

@@ -2,20 +2,20 @@
 //! own bytes for a git client.
 
 use ::program::Error;
-use ::program::{QueryCtx, invalid, stale};
+use ::program::{QueryCtx, Range, invalid, stale};
 use gitcore::wire::receive::advertise_refs;
 use gitcore::wire::smart_http_service_header;
 use gitcore::wire::upload::{Command, capability_advertisement, ls_refs_response, parse_command};
-use store::{KeyCodec, Listing};
+use store::Listing;
 
 use gitcore::walk::{Closed, closure as close, history as walk_history, shallow_history};
-use gitcore::{Link, Objects, Oid};
+use gitcore::{Hash, Link, Objects, Oid};
 
 use crate::objects::{Held, ObjectStore, object_not_held, oid_of};
 use crate::ops::{cap, refusal_of};
 use crate::state::{
     ACTIVITY, ARCHIVED, PROTECTED, REFS, load_bounds, load_refs, load_repo, parse_oid, ref_key,
-    repo_hash, storage, writes,
+    refs_starting, repo_hash, storage, writes,
 };
 use crate::*;
 
@@ -119,22 +119,30 @@ pub(crate) fn refs_under(
     listing: &Listing,
 ) -> Result<PageResponse<RefInfo>, Error> {
     let hash = repo_hash(&load_repo(ctx, name)?);
-    let mut start = REFS.key(&name.to_owned());
-    let escaped = prefix.to_vec().key_bytes();
-    start.extend_from_slice(&escaped[..escaped.len() - 2]);
-    let rows = ctx
-        .scan(listing.scan_ahead(&start))
+    let under = listing.scan_ahead(&refs_starting(name, prefix));
+    Ok(listing.reply(read_refs(ctx, hash, under)?))
+}
+
+pub(crate) fn refs_back(
+    ctx: &QueryCtx,
+    name: &str,
+    prefix: &[u8],
+    listing: &Listing,
+) -> Result<PageResponse<RefInfo>, Error> {
+    let hash = repo_hash(&load_repo(ctx, name)?);
+    let mut under = Range::prefix(refs_starting(name, prefix));
+    let answered_from = listing.after().map(<[u8]>::to_vec);
+    under.end = answered_from.or(under.end);
+    let ahead = listing.limit().saturating_add(1);
+    let rows = read_refs(ctx, hash, under.reverse().limit(ahead))?;
+    Ok(listing.reply_descending(rows))
+}
+
+fn read_refs(ctx: &QueryCtx, hash: Hash, range: Range) -> Result<Vec<(Vec<u8>, RefInfo)>, Error> {
+    REFS.scan(ctx, range)?
         .into_iter()
-        .map(|entry| {
-            let mut key = &entry.key[REFS.prefix().len()..];
-            let decoded = <(String, Vec<u8>)>::decode_key(&mut key)
-                .ok_or_else(|| storage("a ref's key does not decode"))?;
-            let target: Vec<u8> =
-                borsh::from_slice(&entry.value).map_err(|e| storage(e.to_string()))?;
-            Ok((entry.key, ref_of(hash, decoded.1, &target)?))
-        })
-        .collect::<Result<Vec<_>, Error>>()?;
-    Ok(listing.reply(rows))
+        .map(|(key, target)| Ok((REFS.key(&key), ref_of(hash, key.1, &target)?)))
+        .collect()
 }
 
 pub(crate) fn ref_names(

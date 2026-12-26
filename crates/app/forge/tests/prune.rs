@@ -295,3 +295,50 @@ fn a_branch_an_open_change_targets_is_not_deleted() {
     rig.execute(&delete).unwrap();
     assert!(!refs(&rig).iter().any(|name| name == "refs/heads/dev"));
 }
+
+#[test]
+fn a_page_of_retarget_moves_that_many_however_many_changes_came_before() {
+    let (mut rig, story) = seeded();
+    branch_at(&mut rig, "refs/heads/dev", &story.root);
+    let into_main = opened(&mut rig, "conflict", "main");
+    let first = opened(&mut rig, "feature", "dev");
+    let second = opened(&mut rig, "clean", "dev");
+    let retarget = |from: &str, into: &str| Op::Retarget {
+        repo: REPO.into(),
+        from: from.as_bytes().to_vec(),
+        into: into.as_bytes().to_vec(),
+        after: None,
+        limit: 1,
+    };
+    let page = rig.execute(&retarget("refs/heads/dev", "refs/heads/main"));
+    let next: Option<Vec<u8>> = abi::decode(&page.unwrap()).unwrap();
+    assert!(next.is_some());
+    assert_eq!(target_of(&rig, first), "refs/heads/main");
+    assert_eq!(target_of(&rig, second), "refs/heads/dev");
+    common::line::settle(&mut rig);
+    for n in [into_main, first, second] {
+        assert_eq!(target_of(&rig, n), "refs/heads/main");
+    }
+    let to_itself = rig.refused(&retarget("refs/heads/dev", "refs/heads/dev"));
+    assert_eq!(to_itself.code, program::code::INVALID_INPUT);
+}
+
+#[test]
+fn one_change_goes_into_another_branch_by_its_number() {
+    let (mut rig, story) = seeded();
+    branch_at(&mut rig, "refs/heads/dev", &story.root);
+    let moved = opened(&mut rig, "feature", "dev");
+    let stays = opened(&mut rig, "clean", "dev");
+    let into = |branch: &str| Op::ChangeRetarget {
+        repo: REPO.into(),
+        n: moved,
+        into: branch.as_bytes().to_vec(),
+    };
+    let missing = rig.refused(&into("refs/heads/gone"));
+    assert_eq!(missing.code, program::code::NOT_FOUND);
+    let output = rig.execute(&into("refs/heads/main")).unwrap();
+    let answer: OpReply = abi::decode(&output).unwrap();
+    assert!(matches!(answer, OpReply::Change { n, .. } if n == moved));
+    assert_eq!(target_of(&rig, moved), "refs/heads/main");
+    assert_eq!(target_of(&rig, stays), "refs/heads/dev");
+}

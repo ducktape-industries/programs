@@ -47,6 +47,7 @@ mod line;
 mod link_ends;
 mod links;
 mod listing;
+mod made_from;
 mod merging;
 mod objects;
 mod ops;

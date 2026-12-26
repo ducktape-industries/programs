@@ -291,6 +291,28 @@ fn a_vote_to_unfollow_that_waits_says_so() {
 }
 
 #[test]
+fn a_vote_that_edits_how_it_installs_says_so_as_one_that_sets_both_does() {
+    let edit = release::Op::SettingsEdit {
+        link: SEALPOND,
+        channel: release::STABLE.into(),
+        auto: Some(false),
+        ring: None,
+    };
+    let motion = by_release(&edit).motion();
+    let cx = shows(
+        Releases::follows_sealpond(),
+        Net {
+            waiting: vec![waits(&motion, vec![node_key(0)])],
+            ..Net::default()
+        },
+    );
+    reads(
+        &cx,
+        &["Install updates from sealpond by hand", "1 of 4 agreed"],
+    );
+}
+
+#[test]
 fn a_holder_who_manages_no_validator_ends_each_alone() {
     let mut cx = shows(
         Releases {

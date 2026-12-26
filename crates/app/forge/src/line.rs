@@ -6,18 +6,23 @@ use ::program::{
 };
 use abi::open::Open;
 use awaits_contract::WorkWent;
+use gitcore::Oid;
+use gitcore::walk::{Verdict, is_ancestor, merge_bases};
 use identity_contract::CallsAccount as _;
 use scheduler_contract::{RunRefused, When};
 use store::Listing;
 
+use crate::made_from::ThroughSquashes;
+use crate::objects::ObjectStore;
+use crate::ops::cap;
 use crate::state::{
     MERGE_ASKS, MERGE_BY_COMMIT, MERGE_DEPTH, MERGE_LEFT, MERGE_LINE, MERGE_PLACE, MERGE_STAGED,
-    MERGE_TESTED, STATUS_REQUIRED, load_change, load_ref, load_repo, next, parse_oid, protected,
-    repo_hash, resolve, set_ref,
+    MERGE_TESTED, STATUS_REQUIRED, load_bounds, load_change, load_ref, load_repo, next, parse_oid,
+    protected, repo_hash, resolve, set_ref,
 };
 use crate::{
-    CheckState, MergeLeft, MergeTested, MergeWaiting, MergedHeads, Op, OpReply, PageResponse,
-    Principal, RefusedMerge, Repo, StagedMerge, Watched,
+    Change, CheckState, MergeLeft, MergeTested, MergeWaiting, MergedHeads, Op, OpReply,
+    PageResponse, Principal, RefusedMerge, Repo, StagedMerge, Watched,
 };
 use std::collections::BTreeSet;
 
@@ -227,6 +232,14 @@ fn set_tested(
     Ok(())
 }
 
+fn unbuilt(base: &str, refused: &Error) -> String {
+    format!(
+        "its squash on {} could not be built: {}",
+        short(base),
+        refused.message
+    )
+}
+
 fn build(ctx: &ExecCtx, line: &Line, place: Untested) -> Result<(), Error> {
     let (repo, into) = line;
     let Untested { seq, waiting, base } = place;
@@ -235,11 +248,7 @@ fn build(ctx: &ExecCtx, line: &Line, place: Untested) -> Result<(), Error> {
     let commit = match crate::changes::squash_for_line(ctx, repo, hash, &waiting, on) {
         Ok(commit) => commit.to_hex(),
         Err(refused) => {
-            let reason = format!(
-                "its squash on {} could not be built: {}",
-                short(&base),
-                refused.message
-            );
+            let reason = unbuilt(&base, &refused);
             let n = waiting.n;
             let refused = MergeTested::Refused(RefusedMerge { n, base, reason });
             return set_tested(ctx, line, seq, Some(&refused));
@@ -309,6 +318,10 @@ pub(crate) fn enter(
             "change {n} does not enter its merge line: {failed}"
         )));
     }
+    let line = line_of(repo, &change.into);
+    let ahead = MERGE_LINE.scan(ctx, MERGE_LINE.prefix_of(&line))?;
+    let ahead: Vec<MergeWaiting> = ahead.into_iter().map(|(_, waiting)| waiting).collect();
+    let unbuildable = refused_whatever_is_ahead(ctx, &line, &change, source, &ahead)?;
     let seq = next(MERGE_ASKS.get(ctx)?.unwrap_or(0))?;
     MERGE_ASKS.put(ctx, &seq);
     let waiting = MergeWaiting {
@@ -319,7 +332,58 @@ pub(crate) fn enter(
     MERGE_LINE.put(ctx, &(repo.to_owned(), change.into.clone(), seq), &waiting);
     MERGE_PLACE.put(ctx, &place, &(change.into.clone(), seq));
     MERGE_LEFT.remove(ctx, &place);
-    Ok(())
+    match unbuildable {
+        Some(reason) => left(ctx, repo, n, &reason).map(|_| ()),
+        None => Ok(()),
+    }
+}
+
+fn refused_whatever_is_ahead(
+    ctx: &QueryCtx,
+    (repo, into): &Line,
+    change: &Change,
+    source: Oid,
+    ahead: &[MergeWaiting],
+) -> Result<Option<String>, Error> {
+    let the_front_is_built_at_once = ahead.is_empty();
+    if the_front_is_built_at_once {
+        return Ok(None);
+    }
+    let Some(target) = load_ref(ctx, repo, into, source.hash())? else {
+        return Ok(None);
+    };
+    let built = crate::changes::squash_merge(ctx, Some(change), (source, target));
+    let Err(refused) = built else {
+        return Ok(None);
+    };
+    let store = ObjectStore::new(ctx);
+    let walk = cap(load_bounds(ctx)?.log_walk);
+    for waiting in ahead {
+        let other = parse_oid(source.hash(), &waiting.source)?;
+        let apart = meet_on_the_target(&store, (source, other), target, walk);
+        let may_settle_it = !matches!(apart, Ok(true));
+        if may_settle_it {
+            return Ok(None);
+        }
+    }
+    Ok(Some(unbuilt(&target.to_hex(), &refused)))
+}
+
+fn meet_on_the_target(
+    store: &ObjectStore,
+    (one, other): (Oid, Oid),
+    target: Oid,
+    walk: usize,
+) -> gitcore::Result<bool> {
+    let sides = [one, other, target];
+    let history = ThroughSquashes::between(store.clone(), &sides, walk)?;
+    for shared in merge_bases(&history, &[one], &other, walk)? {
+        let landed = is_ancestor(&history, &shared, &target, walk)?;
+        if landed != Verdict::Yes {
+            return Ok(false);
+        }
+    }
+    Ok(true)
 }
 
 pub(crate) async fn entered(ctx: &Ctx, repo: &str, n: u64) -> Result<(), Error> {

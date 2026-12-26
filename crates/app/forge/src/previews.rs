@@ -8,7 +8,19 @@ fn short(commit: &str) -> &str {
     commit.get(..7).unwrap_or(commit)
 }
 
+fn lines_shown(link: &crate::CodeLink) -> String {
+    let name = link.path.rsplit('/').next().unwrap_or(&link.path);
+    match link.first == link.last {
+        true => format!("{name} · L{}", link.first),
+        false => format!("{name} · L{}-L{}", link.first, link.last),
+    }
+}
+
 pub(crate) fn label(ctx: &QueryCtx, path: &[String]) -> Result<Option<String>, Error> {
+    if let Some(link) = crate::code_link(path) {
+        let known = crate::state::REPOS.has(ctx, &link.repo);
+        return Ok(known.then(|| lines_shown(&link)));
+    }
     if let Some(check) = crate::check_link(path) {
         let known = crate::state::REPOS.has(ctx, &check.repo);
         let (repo, commit) = (&check.repo, short(&check.commit));
@@ -63,11 +75,6 @@ pub(crate) fn preview(
     let Some(file) = crate::reads::file_lines(ctx, &store, bounds, &read) else {
         return Ok(None);
     };
-    let name = link.path.rsplit('/').next().unwrap_or(&link.path);
-    let range = match link.first == link.last {
-        true => format!("L{}", link.first),
-        false => format!("L{}-L{}", link.first, link.last),
-    };
     let short = short(&link.commit);
     let shows_no_lines = lines == 0 || file.lines.is_empty();
     let body = match shows_no_lines {
@@ -78,7 +85,7 @@ pub(crate) fn preview(
         },
     };
     Ok(Some(Preview {
-        title: format!("{name} · {range}"),
+        title: lines_shown(&link),
         caption: format!("{} · {} · {short}", link.repo, link.path),
         body,
     }))

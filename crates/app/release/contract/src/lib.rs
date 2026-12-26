@@ -231,7 +231,7 @@ pub mod op {
         } = 1,
         #[tool_op(ends = at_once, description = "Stop following channel over link: the other network is asked to stop, and each program, view, core or web app whose source it was takes its next release from whichever followed channel sends one first. Over a closed link it ends here alone. A channel not followed is left as it is. The vote or release's holder.", example = crate::examples::unfollow)]
         Unfollow { link: LinkId, channel: String } = 2,
-        #[tool_op(ends = at_once, description = "Change whether a followed channel's releases apply themselves (auto) and which account is told (ring). auto on applies releases from then on, and only while the vote lets release's account update what runs, which is a second vote (LetUpdate { account: <release's account>, may: true } of programs, after this one): whoever votes is asked for it as this one counts, and sent without the vote this op's refusal ends with the request for it, ready to send; as the last auto channel is turned off or unfollowed, release gives that right back. The vote or release's holder; the vote alone to turn auto on.", example = crate::examples::settings)]
+        #[tool_op(ends = at_once, description = "Set both of a followed channel's settings at once (SettingsEdit changes one and leaves the other): whether a followed channel's releases apply themselves (auto) and which account is told (ring). auto on applies releases from then on, and only while the vote lets release's account update what runs, which is a second vote (LetUpdate { account: <release's account>, may: true } of programs, after this one): whoever votes is asked for it as this one counts, and sent without the vote this op's refusal ends with the request for it, ready to send; as the last auto channel is turned off or unfollowed, release gives that right back. The vote or release's holder; the vote alone to turn auto on.", example = crate::examples::settings)]
         Settings {
             link: LinkId,
             channel: String,
@@ -357,7 +357,21 @@ pub mod op {
             channel: String,
             refused: scheduler_contract::RunRefused,
         } = 24,
+        #[tool_op(ends = at_once, description = "Change one of a followed channel's settings and leave the other as it stands: auto, whether its releases apply themselves, or ring, which account is told; one left out or null stays. The rules of Settings hold: the vote or release's holder, and the vote alone to turn auto on, which takes a second vote as Settings says.", example = crate::examples::settings_edit)]
+        SettingsEdit {
+            link: LinkId,
+            channel: String,
+            auto: Option<bool>,
+            ring: Option<Ring>,
+        } = 25,
     }
+}
+
+/// Whom a followed channel tells of what waits and what stopped.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub enum Ring {
+    Nobody,
+    Account(AccountNumber),
 }
 
 impl Origin {

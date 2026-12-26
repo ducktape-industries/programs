@@ -338,7 +338,7 @@ pub(crate) fn name_cell(label: impl Into<SharedString>) -> Div {
         .child(label.into())
 }
 
-const WHOLE_UP_TO: usize = 24;
+const FIT_THE_NARROWEST_COLUMN: usize = 10;
 
 pub(crate) fn whole_name<E: StatefulInteractiveElement>(
     element: E,
@@ -346,7 +346,7 @@ pub(crate) fn whole_name<E: StatefulInteractiveElement>(
     theme: &Theme,
 ) -> E {
     let (text, theme) = (name.into(), *theme);
-    if text.chars().count() <= WHOLE_UP_TO {
+    if text.chars().count() <= FIT_THE_NARROWEST_COLUMN {
         return element;
     }
     element.tooltip(move |_, cx| {

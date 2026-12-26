@@ -122,7 +122,10 @@ fn set_by(role: &str, op: &[u8]) -> Option<Setting> {
             let op = abi::decode::<Release>(op).ok()?;
             let follows = matches!(
                 op,
-                Release::Follow { .. } | Release::Unfollow { .. } | Release::Settings { .. }
+                Release::Follow { .. }
+                    | Release::Unfollow { .. }
+                    | Release::Settings { .. }
+                    | Release::SettingsEdit { .. }
             );
             follows.then_some(Setting::Following)
         }

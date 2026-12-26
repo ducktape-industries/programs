@@ -4,6 +4,7 @@
 use forge_contract::tool::{CommitArgs, CopyArg, FileArg};
 use std::collections::{BTreeMap, BTreeSet};
 
+use crate::made_from::ThroughSquashes;
 use crate::objects::ObjectStore;
 use crate::{Bounds, EntryKind, Query, Reply, Repo};
 use ::program::{
@@ -12,7 +13,8 @@ use ::program::{
 };
 use files_contract::{EntryInfo, Node};
 use forge_ci_contract::WORKFLOWS;
-use gitcore::merge::{Clash, Conflict};
+use gitcore::merge::{Base, Clash, Conflict};
+use gitcore::walk::merge_bases;
 use gitcore::wire::pktline::{self, Pkt};
 use gitcore::{Hash, Kind, Link, Mode, Object, Oid, Signature, Tree, TreeEntry, pack};
 use identity_contract::AccountNumber;
@@ -761,26 +763,23 @@ fn merging(
         None => return Err(not_found(format!("forge holds no commit {hex} to merge"))),
     }
     let store = ObjectStore::new(ctx);
-    let walk = bound(bounds.log_walk);
-    let Some(base) =
-        gitcore::walk::merge_base(&store, &ours, &theirs, walk).map_err(git_refusal)?
-    else {
-        return Err(wrong_state(format!(
-            "{branch} and {rev} share no history: there is no merge base to merge from"
-        )));
-    };
-    if base == theirs {
+    let reach = crate::ops::reach(bounds);
+    let history = ThroughSquashes::between(store.clone(), &[ours, theirs], reach.walk)
+        .map_err(git_refusal)?;
+    let bases = merge_bases(&history, &[ours], &theirs, reach.walk).map_err(git_refusal)?;
+    if bases == [theirs] {
         return Err(wrong_state(format!(
             "{branch} already holds {rev} ({hex}): there is nothing to merge"
         )));
     }
-    let (base, ours, theirs_tree) = (
-        tree_of(&store, &base)?,
-        tree_of(&store, &ours)?,
-        tree_of(&store, &theirs)?,
-    );
-    let cost = bound(bounds.merge_cost);
-    let merge = gitcore::merge::trees(&store, Some(&base), &ours, &theirs_tree, cost)
+    let Some(base) = Base::of(&history, &bases, reach).map_err(git_refusal)? else {
+        return Err(wrong_state(format!(
+            "{branch} and {rev} share no history: there is no merge base to merge from"
+        )));
+    };
+    let (ours, theirs_tree) = (tree_of(&store, &ours)?, tree_of(&store, &theirs)?);
+    let merge = base
+        .merge(&ours, &theirs_tree, reach)
         .map_err(git_refusal)?;
     Ok(Merged {
         rev: rev.to_owned(),

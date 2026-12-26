@@ -652,3 +652,86 @@ fn the_changes_tool_says_which_wait_their_turn_to_merge() {
     waits.sort_unstable();
     assert_eq!(waits, [(Some(1), Some(true)), (Some(2), Some(false))]);
 }
+
+fn open_from(rig: &mut Rig, branches: [&str; 2]) {
+    for branch in branches {
+        open(rig, branch);
+    }
+}
+
+fn main_takes(rig: &mut Rig, story: &Story, tip: &str) {
+    let request = push_request(&[(oid(&story.root), oid(tip), "refs/heads/main")]);
+    rig.execute(&Op::Push {
+        repo: REPO.into(),
+        request,
+        pack: None,
+    })
+    .unwrap();
+}
+
+#[test]
+fn a_change_its_target_conflicts_with_leaves_as_it_is_asked_behind_another() {
+    let mut rig = Rig::start(bounds(), HashKind::Sha1);
+    let story = Story::pushed(&mut rig);
+    main_takes(&mut rig, &story, &story.conflict);
+    open_from(&mut rig, ["clean", "feature"]);
+    require_merge(&mut rig);
+    asked(&mut rig, 1, &story.clean);
+    let answer = asked(&mut rig, 2, &story.feature);
+    let OpReply::Left { n: 2, reason, .. } = answer else {
+        panic!("{answer:?}")
+    };
+    assert!(reason.contains("could not be built"), "{reason}");
+    let (front, waiting) = line(&rig);
+    assert_eq!(front.map(|front| front.n), Some(1));
+    assert_eq!(waiting.iter().map(|w| w.n).collect::<Vec<_>>(), [1]);
+}
+
+#[test]
+fn a_change_waits_behind_one_that_settles_its_conflict_with_the_target() {
+    let mut rig = Rig::start(bounds(), HashKind::Sha1);
+    let mut story = Story::pushed(&mut rig);
+    main_takes(&mut rig, &story, &story.conflict);
+    let (feature, main) = (story.feature.clone(), story.conflict.clone());
+    let upper = story.push_branch(&mut rig, "upper", &feature, "upper.txt", b"upper\n");
+    let kept = story.push_branch(&mut rig, "kept", &main, "kept.txt", b"kept\n");
+    let kept = story.objects.get(&oid(&kept)).unwrap().unwrap();
+    let tree = Commit::parse(&kept.body, Hash::Sha1).unwrap().tree;
+    let parents = [oid(&feature), oid(&main)];
+    let settled = commit(&mut story.objects, tree, &parents, TIME as i64, "Settle");
+    let pack = pack_of(&story.objects, &[settled]);
+    let pack = held_blob(&rig.sandbox, forge::PACK_KIND, &pack);
+    let request = push_request(&[(oid(&feature), settled, "refs/heads/feature")]);
+    rig.execute(&Op::Push {
+        repo: REPO.into(),
+        request,
+        pack: Some(pack),
+    })
+    .unwrap();
+    open_from(&mut rig, ["feature", "upper"]);
+    require_merge(&mut rig);
+    asked(&mut rig, 1, &settled.to_hex());
+    let answer = asked(&mut rig, 2, &upper);
+    assert!(matches!(answer, OpReply::Change { n: 2, .. }), "{answer:?}");
+    let first = staged(&rig).commit;
+    report(&mut rig, &first, CheckState::Passed);
+    assert_eq!(merged(&rig), [(1, first)]);
+    assert_eq!(staged(&rig).n, 2);
+}
+
+#[test]
+fn a_change_in_its_line_goes_into_no_other_branch_until_it_is_out() {
+    let mut rig = Rig::start(bounds(), HashKind::Sha1);
+    let story = Story::pushed(&mut rig);
+    rig.execute(&story.open("Line")).unwrap();
+    require_merge(&mut rig);
+    asked(&mut rig, 1, &story.feature);
+    let retarget = Op::ChangeRetarget {
+        repo: REPO.into(),
+        n: 1,
+        into: b"refs/heads/clean".to_vec(),
+    };
+    let refused = rig.refused(&retarget);
+    assert_eq!(refused.code, code::WRONG_STATE);
+    assert!(refused.message.contains("MergeLeave"), "{refused:?}");
+}

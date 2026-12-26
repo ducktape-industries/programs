@@ -62,6 +62,8 @@ pub enum TaskEnd {
     Date(String),
     /// Duration: e.g. "5d", "2w", "3h".
     Duration(String),
+    /// As another task starts: `until taskId`.
+    Until(String),
     /// No end specified (defaults to 1 day).
     Auto,
 }

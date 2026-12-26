@@ -124,6 +124,7 @@ fn op_variants_only_append() {
             "ChangeAmend",
             "SettingsEdit",
             "DropWatch",
+            "ChangeRetarget",
         ]
     );
 }

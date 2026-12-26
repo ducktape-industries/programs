@@ -385,10 +385,12 @@ fn say(ctx: &ExecCtx, row: &Mirror, ask: u64, op: &forge_sync_protocol::Op) -> R
 
 fn ask_refs(ctx: &ExecCtx, row: Mirror, after: Option<String>) -> Result<(), Error> {
     let asked = next_ask(ctx)?;
+    let waiting = PROVEN.scan(ctx, PROVEN.prefix_of(&row.local))?.len();
+    let room = PAGE.saturating_sub(u32::try_from(waiting).unwrap_or(PAGE));
     let op = forge_sync_protocol::Op::Refs {
         repo: row.repo.clone(),
         after: after.clone(),
-        limit: PAGE,
+        limit: room.max(1),
     };
     if !link_is_open(ctx, row.link)? {
         let why = format!("link {} is closed", row.link);
@@ -399,8 +401,7 @@ fn ask_refs(ctx: &ExecCtx, row: Mirror, after: Option<String>) -> Result<(), Err
 }
 
 fn cleared(ctx: &ExecCtx, row: &Mirror) -> Result<(), Error> {
-    let scan = PROVEN.prefix_of(&row.local).limit(u64::from(PAGE));
-    for (key, _) in PROVEN.scan(ctx, scan)? {
+    for (key, _) in PROVEN.scan(ctx, PROVEN.prefix_of(&row.local))? {
         PROVEN.remove(ctx, &key);
     }
     COMMANDS.remove(ctx, &row.local);
@@ -601,6 +602,11 @@ fn lower(bound: Option<String>, reach: Option<String>) -> Option<String> {
     }
 }
 
+fn is_past_all_under(name: &str, to: Option<&str>) -> bool {
+    let first_past_them = format!("{name}{}", char::from(b'/' + 1));
+    to.is_none_or(|to| *to >= *first_past_them)
+}
+
 pub(crate) fn compare(ctx: &ExecCtx, local: String) -> Result<(), Error> {
     let row = mirror_of(ctx, &local)?;
     let Syncing::Stepping { after, bound } = row.state.clone() else {
@@ -622,35 +628,37 @@ pub(crate) fn compare(ctx: &ExecCtx, local: String) -> Result<(), Error> {
         .filter(|named| within(&named.name))
         .map(|named| (named.name, named.target))
         .collect();
-    let mut moves = Vec::new();
+    let mut sets = Vec::new();
     let mut wants = BTreeSet::new();
     let mut haves = BTreeSet::new();
-    let scan = PROVEN.prefix_of(&local).limit(u64::from(PAGE));
-    for ((_, name), new) in PROVEN.scan(ctx, scan)? {
+    for ((_, name), new) in PROVEN.scan(ctx, PROVEN.prefix_of(&local))? {
         if !within(&name) {
             break;
         }
-        PROVEN.remove(ctx, &(local.clone(), name.clone()));
         let old = mine.remove(&name);
+        let waits_for_refs_under_it = old.is_none() && !is_past_all_under(&name, to.as_deref());
+        if waits_for_refs_under_it {
+            continue;
+        }
+        PROVEN.remove(ctx, &(local.clone(), name.clone()));
         haves.extend(old.clone());
         if old.as_ref() == Some(&new) {
             continue;
         }
         wants.insert(new.clone());
-        moves.push(RefMove {
+        sets.push(RefMove {
             name: name.into_bytes(),
             old,
             new: Some(new),
         });
     }
-    for (name, old) in mine {
-        haves.insert(old.clone());
-        moves.push(RefMove {
-            name: name.into_bytes(),
-            old: Some(old),
-            new: None,
-        });
-    }
+    haves.extend(mine.values().cloned());
+    let deletions = mine.into_iter().map(|(name, old)| RefMove {
+        name: name.into_bytes(),
+        old: Some(old),
+        new: None,
+    });
+    let moves: Vec<RefMove> = deletions.chain(sets).collect();
     let ahead = Ahead { to, bound };
     if moves.is_empty() {
         return walked(ctx, row, ahead);

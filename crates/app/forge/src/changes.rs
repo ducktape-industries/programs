@@ -10,14 +10,17 @@ use ::program::{
     AccountNumber, Error, ExecCtx, QueryCtx, capacity, invalid, not_found, stale, unexpected_reply,
     wrong_state,
 };
+use gitcore::merge::{Base, Merge, Reach};
+use gitcore::walk::{ReadOnce, Verdict as Reached, is_ancestor};
 use gitcore::{Commit, Hash, Kind, Link, Object, Objects, Oid, Signature, WriteObjects};
 
+use crate::made_from::ThroughSquashes;
 use crate::objects::{ObjectStore, ObjectWriter, object_not_held};
-use crate::ops::{cap, refusal_of, require_named};
+use crate::ops::{cap, reach, refusal_of, require_named};
 use crate::state::{
-    AUTHORSHIP, Authorship, CHANGES, MERGE_LINE, delete_ref, load_bounds, load_change, load_ref,
-    load_repo, next, next_number, open_changes_using, parse_oid, protected, repo_hash, resolve,
-    save_change, save_repo, save_review, set_ref,
+    AUTHORSHIP, Authorship, MADE_FROM, MERGE_LINE, MadeFrom, OPEN_CHANGES_BY_TARGET, delete_ref,
+    load_bounds, load_change, load_ref, load_repo, next, next_number, open_changes_using,
+    parse_oid, protected, repo_hash, resolve, save_change, save_repo, save_review, set_ref,
 };
 use crate::*;
 
@@ -297,8 +300,7 @@ pub(crate) fn submit_review(
     })
 }
 
-const NOTHING_TO_MERGE: &str =
-    "the target already holds everything the source has: there is nothing to merge";
+const NOTHING_TO_MERGE: &str = "the target already holds everything the source has, so there is nothing to merge. What it took from the source and undid since stays undone: to land that again, undo the undoing on the source";
 
 fn shown(revision: &Revision) -> String {
     match revision {
@@ -353,6 +355,7 @@ pub(crate) fn merge_heads(
     if result == expected_into || expected_from == expected_into {
         return Err(wrong_state(NOTHING_TO_MERGE));
     }
+    reaches_the_target(ctx, repo, &merge.into, (result, expected_into))?;
     require_review(ctx, repo, change.as_ref(), expected_from)?;
     crate::line::refuse_outside_the_line(ctx, repo)?;
     if let Some(change) = change {
@@ -368,6 +371,30 @@ pub(crate) fn merge_heads(
         oid: result.to_hex(),
         change: merge.change,
     })
+}
+
+fn reaches_the_target(
+    ctx: &QueryCtx,
+    repo: &str,
+    into: &[u8],
+    (result, target): (Oid, Oid),
+) -> Result<(), Error> {
+    let objects = ReadOnce::of(ObjectStore::new(ctx));
+    let walk = cap(load_bounds(ctx)?.log_walk);
+    match is_ancestor(&objects, &target, &result, walk).map_err(refusal_of)? {
+        Reached::Yes => Ok(()),
+        Reached::No => Err(wrong_state(format!(
+            "result {} does not hold {} of {repo} as it is, {}, so merging it would drop what is there: SquashMerge builds the merge itself, or push a merge of the two and give that commit",
+            result.to_hex(),
+            String::from_utf8_lossy(into),
+            target.to_hex()
+        ))),
+        Reached::CapReached => Err(capacity(format!(
+            "whether result {} holds {} could not be told within {walk} commits (Bounds.log_walk): merge it with SquashMerge",
+            result.to_hex(),
+            String::from_utf8_lossy(into)
+        ))),
+    }
 }
 
 pub(crate) fn require_review(
@@ -433,16 +460,17 @@ pub(crate) fn reviewed(
         while let Some(key) = AUTHORED.scan(ctx, scan.clone())?.pop() {
             scan.end = Some(AUTHORED.key(&key));
             let review = load_review(ctx, repo, change.n, key.3)?;
-            if review.draft.verdict == Verdict::Comment {
-                continue;
-            }
-            if review.draft.verdict == Verdict::Approve {
-                let reviewed = &review.draft.commit_oid;
-                if crate::covers::review_covers(ctx, repo, &change.into, reviewed, source)? {
-                    return Ok(true);
+            let covers = match review.draft.verdict {
+                Verdict::Comment => false,
+                Verdict::RequestChanges => break,
+                Verdict::Approve => {
+                    let approved = &review.draft.commit_oid;
+                    crate::covers::review_covers(ctx, repo, &change.into, approved, source)?
                 }
+            };
+            if covers {
+                return Ok(true);
             }
-            break;
         }
     }
     Ok(false)
@@ -614,43 +642,110 @@ struct SquashOf<'a> {
     target: Oid,
 }
 
+/// A source to put as one commit on another, read through the squashes forge made.
+struct Joining<'a> {
+    objects: ThroughSquashes<'a>,
+    reach: Reach,
+    blob_bytes: usize,
+    source: Oid,
+    onto: Oid,
+}
+
+impl<'a> Joining<'a> {
+    fn of(ctx: &'a QueryCtx, source: Oid, onto: Oid) -> Result<Joining<'a>, Error> {
+        let bounds = load_bounds(ctx)?;
+        let reach = reach(&bounds);
+        let sides = [source, onto];
+        let objects = ThroughSquashes::between(ObjectStore::new(ctx), &sides, reach.walk);
+        Ok(Joining {
+            objects: objects.map_err(refusal_of)?,
+            reach,
+            blob_bytes: cap(bounds.blob_bytes),
+            source,
+            onto,
+        })
+    }
+
+    fn bases(&self) -> Result<Vec<Oid>, Error> {
+        gitcore::walk::squash_bases(&self.objects, &self.source, &self.onto, self.reach.walk)
+            .map_err(refusal_of)
+    }
+
+    fn merged(
+        &self,
+        bases: &[Oid],
+        unrelated: &str,
+        conflict: impl FnOnce() -> String,
+    ) -> Result<Merge, Error> {
+        let base = Base::of(&self.objects, bases, self.reach)
+            .map_err(refusal_of)?
+            .ok_or_else(|| wrong_state(unrelated))?;
+        let onto = root_tree(&self.objects, &self.onto)?;
+        let source = root_tree(&self.objects, &self.source)?;
+        let merge = base.merge(&onto, &source, self.reach).map_err(refusal_of)?;
+        if merge.conflicts.is_empty() {
+            return Ok(merge);
+        }
+        Err(wrong_state(crate::merge_conflict_message(
+            &conflict(),
+            &merge.conflicts,
+            self.blob_bytes,
+        )))
+    }
+
+    fn squashed(&self, change: Option<&Change>) -> Result<Merge, Error> {
+        let bases = self.bases()?;
+        if bases == [self.source] {
+            return Err(wrong_state(NOTHING_TO_MERGE));
+        }
+        let unrelated = "the branches share no history, so what the source changed cannot be told: make its changes again on a branch started from the target";
+        self.merged(&bases, unrelated, || {
+            let source = change.map(|change| &change.from);
+            let then = match source {
+                Some(_) => "MergeStanding gives the op and heads that merge the change then",
+                None => "merge that commit",
+            };
+            conflicting("the target", source, then)
+        })
+    }
+
+    fn brought(&self) -> Result<Vec<Vec<u8>>, Error> {
+        (self.objects)
+            .brought(self.source, self.onto, self.reach.walk)
+            .map_err(refusal_of)
+    }
+}
+
+pub(crate) fn squash_merge(
+    ctx: &QueryCtx,
+    change: Option<&Change>,
+    (source, target): (Oid, Oid),
+) -> Result<Merge, Error> {
+    Joining::of(ctx, source, target)?.squashed(change)
+}
+
 fn build_squash(ctx: &ExecCtx, hash: Hash, of: SquashOf) -> Result<Oid, Error> {
     let message = squash_message(of.message, of.change)?;
-    let bounds = load_bounds(ctx)?;
-    let objects = ObjectWriter::new(ctx, hash);
-    let walk = cap(bounds.log_walk);
-    let base = gitcore::walk::squash_base(&objects, &of.source, &of.target, walk)
-        .map_err(refusal_of)?
-        .ok_or_else(|| {
-            wrong_state(
-                "the branches share no history, so what the source changed cannot be told: make its changes again on a branch started from the target",
-            )
-        })?;
-    if base == of.source {
-        return Err(wrong_state(NOTHING_TO_MERGE));
-    }
+    let joining = Joining::of(ctx, of.source, of.target)?;
+    let merge = joining.squashed(of.change)?;
     let committer = squash_signature_at_block_time(ctx, require_named(of.committer)?)?;
     let author = match of.change.and_then(|change| change.author.account()) {
         Some(author) => squash_signature_at_block_time(ctx, author)?,
         None => committer.clone(),
     };
-    let made = Squashed {
-        base,
-        ours: of.target,
-        theirs: of.source,
+    let commit = Commit {
+        tree: merge.tree,
+        parents: vec![of.target],
         author,
         committer,
+        extra: Vec::new(),
         message,
     };
-    let conflict = || {
-        let source = of.change.map(|change| &change.from);
-        let then = match source {
-            Some(_) => "MergeStanding gives the op and heads that merge the change then",
-            None => "merge that commit",
-        };
-        conflicting("the target", source, then)
+    let made_from = MadeFrom {
+        rebased: None,
+        commits: joining.brought()?,
     };
-    write_squash(objects, &bounds, hash, made, conflict)
+    write_made(ctx, hash, merge, commit, made_from)
 }
 
 pub(crate) fn squash_for_line(
@@ -672,43 +767,15 @@ pub(crate) fn squash_for_line(
     build_squash(ctx, hash, of)
 }
 
-struct Squashed {
-    base: Oid,
-    ours: Oid,
-    theirs: Oid,
-    author: Signature,
-    committer: Signature,
-    message: Vec<u8>,
-}
-
-fn write_squash(
-    mut objects: ObjectWriter<'_>,
-    bounds: &Bounds,
+fn write_made(
+    ctx: &ExecCtx,
     hash: Hash,
-    squash: Squashed,
-    conflict: impl FnOnce() -> String,
+    merge: Merge,
+    commit: Commit,
+    made_from: MadeFrom,
 ) -> Result<Oid, Error> {
-    let base = root_tree(&objects, &squash.base)?;
-    let ours = root_tree(&objects, &squash.ours)?;
-    let theirs = root_tree(&objects, &squash.theirs)?;
-    let cost = cap(bounds.merge_cost);
-    let merge =
-        gitcore::merge::trees(&objects, Some(&base), &ours, &theirs, cost).map_err(refusal_of)?;
-    if !merge.conflicts.is_empty() {
-        return Err(wrong_state(crate::merge_conflict_message(
-            &conflict(),
-            &merge.conflicts,
-            cap(bounds.blob_bytes),
-        )));
-    }
-    let commit = Commit {
-        tree: merge.tree,
-        parents: vec![squash.ours],
-        author: squash.author,
-        committer: squash.committer,
-        extra: Vec::new(),
-        message: squash.message,
-    };
+    let bounds = load_bounds(ctx)?;
+    let mut objects = ObjectWriter::new(ctx, hash);
     let body = commit.serialize();
     let id = gitcore::oid_of(hash, Kind::Commit, &body).map_err(refusal_of)?;
     let made = merge
@@ -726,6 +793,11 @@ fn write_squash(
         objects.keep(oid, object).map_err(refusal_of)?;
     }
     objects.flush()?;
+    let made = id.as_bytes().to_vec();
+    let is_one_of_them = made_from.commits.contains(&made);
+    if !is_one_of_them {
+        MADE_FROM.put(ctx, &made, &made_from);
+    }
     Ok(id)
 }
 
@@ -760,44 +832,41 @@ pub(crate) fn rebase(
         ));
     }
     let onto = resolve(ctx, repo, &request.onto, hash)?;
-    let bounds = load_bounds(ctx)?;
-    let objects = ObjectWriter::new(ctx, hash);
-    let walk = cap(bounds.log_walk);
-    let base = gitcore::walk::squash_base(&objects, &head, &onto, walk)
-        .map_err(refusal_of)?
-        .ok_or_else(|| {
-            wrong_state(
-                "the change and onto share no history, so what it changed cannot be told: make its changes again on a branch started from onto",
-            )
-        })?;
-    if base == head {
+    let joining = Joining::of(ctx, head, onto)?;
+    let bases = joining.bases()?;
+    if bases == [head] {
         return Err(wrong_state(
             "onto already holds the change: nothing to rebase",
         ));
     }
-    if base == onto {
+    if bases == [onto] {
         return Err(wrong_state(
             "the change already sits on onto: nothing to rebase",
         ));
     }
+    let unrelated = "the change and onto share no history, so what it changed cannot be told: make its changes again on a branch started from onto";
+    let merge = joining.merged(&bases, unrelated, || {
+        let then = "the change holds onto then and needs no rebase";
+        conflicting("onto", Some(&change.from), then)
+    })?;
     let committer = squash_signature_at_block_time(ctx, require_named(actor)?)?;
     let author = match change.author.account() {
         Some(author) => squash_signature_at_block_time(ctx, author)?,
         None => committer.clone(),
     };
-    let made = Squashed {
-        base,
-        ours: onto,
-        theirs: head,
+    let commit = Commit {
+        tree: merge.tree,
+        parents: vec![onto],
         author,
         committer,
+        extra: Vec::new(),
         message: rebase_title_and_body(&change),
     };
-    let conflict = || {
-        let then = "the change holds onto then and needs no rebase";
-        conflicting("onto", Some(&change.from), then)
+    let made_from = MadeFrom {
+        rebased: Some(head.as_bytes().to_vec()),
+        commits: joining.brought()?,
     };
-    let id = write_squash(objects, &bounds, hash, made, conflict)?;
+    let id = write_made(ctx, hash, merge, commit, made_from)?;
     match &change.from {
         Revision::Ref(branch) => set_ref(ctx, repo, branch, &id)?,
         Revision::Oid(_) => change.from = Revision::Oid(id.to_hex()),
@@ -858,21 +927,61 @@ pub(crate) fn repoint(ctx: &ExecCtx, repo: &str, n: u64, from: Revision) -> Resu
     })
 }
 
+fn has_a_target(ctx: &QueryCtx, repo: &str, into: &[u8]) -> Result<(), Error> {
+    let record = load_repo(ctx, repo)?;
+    check_branch(into)?;
+    match load_ref(ctx, repo, into, repo_hash(&record))? {
+        Some(_) => Ok(()),
+        None => Err(not_found(format!(
+            "no branch {}",
+            String::from_utf8_lossy(into)
+        ))),
+    }
+}
+
+fn goes_into(ctx: &ExecCtx, repo: &str, mut change: Change, into: &[u8]) -> Result<OpReply, Error> {
+    let env = ctx.env();
+    change.into = into.to_vec();
+    check_endpoints(&change.into, &change.from)?;
+    touched(&mut change, &env);
+    save_change(ctx, repo, &change)?;
+    Ok(OpReply::Change {
+        height: env.height,
+        n: change.n,
+    })
+}
+
+pub(crate) fn retarget_one(
+    ctx: &ExecCtx,
+    repo: &str,
+    n: u64,
+    into: Vec<u8>,
+) -> Result<OpReply, Error> {
+    has_a_target(ctx, repo, &into)?;
+    let change = to_edit(ctx, repo, n)?;
+    if crate::line::waiting_of(ctx, repo, n)?.is_some() {
+        return Err(wrong_state(format!(
+            "change {n} waits in the merge line of {}: take it out with MergeLeave, or let it land, before it goes into another branch",
+            String::from_utf8_lossy(&change.into)
+        )));
+    }
+    let answer = goes_into(ctx, repo, change, &into)?;
+    crate::state::reshaped(ctx, repo, n)?;
+    Ok(answer)
+}
+
 pub(crate) fn retarget(
     ctx: &ExecCtx,
     repo: &str,
     from: &[u8],
     into: &[u8],
-    after: Option<Vec<u8>>,
     limit: u64,
 ) -> Result<Option<Vec<u8>>, Error> {
-    let env = ctx.env();
-    let record = load_repo(ctx, repo)?;
-    check_branch(into)?;
-    let target = load_ref(ctx, repo, into, repo_hash(&record))?;
-    if target.is_none() {
-        let shown = String::from_utf8_lossy(into);
-        return Err(not_found(format!("no branch {shown}")));
+    has_a_target(ctx, repo, into)?;
+    if from == into {
+        return Err(invalid(
+            "from and into are one branch: name another as into",
+        ));
     }
     let line = MERGE_LINE.prefix_of(&(repo.to_owned(), from.to_vec()));
     let line_waiting = !MERGE_LINE.scan(ctx, line.limit(1))?.is_empty();
@@ -883,32 +992,23 @@ pub(crate) fn retarget(
         )));
     }
     let limit = crate::collect::bounded(ctx, limit)?;
-    let mut range = CHANGES.prefix_of(&repo.to_owned());
-    if let Some(after) = &after {
-        range = range.after(after);
+    crate::state::index_open_changes_by_target_once(ctx, repo)?;
+    let aimed_at_from = OPEN_CHANGES_BY_TARGET.prefix_of(&(repo.to_owned(), from.to_vec()));
+    let rows = OPEN_CHANGES_BY_TARGET.scan(ctx, aimed_at_from.limit(limit))?;
+    let next = match rows.last() {
+        Some(last) if rows.len() as u64 == limit => Some(OPEN_CHANGES_BY_TARGET.key(last)),
+        _ => None,
+    };
+    for (_, _, n) in rows {
+        let change = load_change(ctx, repo, n)?;
+        goes_into(ctx, repo, change, into)?;
     }
-    let rows = CHANGES.scan(ctx, range.limit(limit))?;
-    let full = rows.len() as u64 == limit;
-    let next = rows
-        .last()
-        .filter(|_| full)
-        .map(|(key, _)| CHANGES.key(key));
-    for (_, mut change) in rows {
-        let aimed_at_from = change.state == ChangeState::Open && change.into == from;
-        if !aimed_at_from {
-            continue;
-        }
-        change.into = into.to_vec();
-        check_endpoints(&change.into, &change.from)?;
-        touched(&mut change, &env);
-        save_change(ctx, repo, &change)?;
-    }
-    if let Some(after) = &next {
+    if next.is_some() {
         let again = Op::Retarget {
             repo: repo.to_owned(),
             from: from.to_vec(),
             into: into.to_vec(),
-            after: Some(after.clone()),
+            after: next.clone(),
             limit,
         };
         scheduler_contract::again_next_block(ctx, &again)?;

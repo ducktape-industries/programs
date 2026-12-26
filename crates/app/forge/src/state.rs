@@ -7,6 +7,7 @@ use std::collections::BTreeMap;
 use ::program::{Error, code};
 use ::program::{ExecCtx, QueryCtx, invalid, not_found};
 use gitcore::{Hash, Oid};
+use store::KeyCodec;
 
 use crate::objects::hash_of;
 use crate::{
@@ -120,6 +121,24 @@ pub fn load_ref(
 
 pub fn holds_ref(ctx: &QueryCtx, name: &str, reference: &[u8]) -> bool {
     REFS.has(ctx, &ref_key(name, reference))
+}
+
+pub(crate) fn refs_starting(name: &str, prefix: &[u8]) -> Vec<u8> {
+    let mut start = REFS.key(&name.to_owned());
+    let escaped = prefix.to_vec().key_bytes();
+    let its_end = escaped.len() - 2;
+    start.extend_from_slice(&escaped[..its_end]);
+    start
+}
+
+pub(crate) fn first_ref_under(
+    ctx: &QueryCtx,
+    name: &str,
+    prefix: &[u8],
+) -> Result<Option<Vec<u8>>, Error> {
+    let under = ::program::Range::prefix(refs_starting(name, prefix)).limit(1);
+    let found = REFS.scan(ctx, under)?.pop();
+    Ok(found.map(|((_, reference), _)| reference))
 }
 
 pub fn set_ref(ctx: &ExecCtx, name: &str, reference: &[u8], target: &Oid) -> Result<(), Error> {

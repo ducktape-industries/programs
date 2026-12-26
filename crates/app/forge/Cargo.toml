@@ -53,6 +53,8 @@ access = { path = "../../system/access" }
 # seated at the notifications role in tests: a review request read back as the notice it is
 attribution = { path = "../attribution" }
 awaits = { path = "../../system/awaits" }
+# halo's role in tests: a node the validators' vote placed forge on
+halo-contract = { path = "../../system/halo/contract" }
 scheduler = { path = "../../system/scheduler" }
 sha2 = { version = "0.10", default-features = false }
 # what a node charges a run for its reads: the prices `tests/default_limits.rs` counts by

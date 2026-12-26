@@ -66,7 +66,7 @@ fn parse_statement(line: &str) -> Option<GitStatement> {
             let options = Options::read(rest, &["id", "msg", "tag", "type"])?;
             Some(GitStatement::Commit {
                 id: options.get("id"),
-                tag: options.get("tag"),
+                tag: options.all("tag"),
                 commit_type: options.commit_type()?,
             })
         }
@@ -88,7 +88,7 @@ fn parse_statement(line: &str) -> Option<GitStatement> {
             Some(GitStatement::Merge {
                 branch,
                 id: options.get("id"),
-                tag: options.get("tag"),
+                tag: options.all("tag"),
                 commit_type: options.commit_type()?,
             })
         }
@@ -96,7 +96,7 @@ fn parse_statement(line: &str) -> Option<GitStatement> {
             let options = Options::read(rest, &["id", "tag", "parent"])?;
             Some(GitStatement::CherryPick {
                 id: options.get("id")?,
-                tag: options.get("tag"),
+                tag: options.all("tag"),
             })
         }
         _ => None,
@@ -148,6 +148,13 @@ impl<'l> Options<'l> {
     fn get(&self, key: &str) -> Option<String> {
         let option = self.0.iter().find(|(held, _)| *held == key);
         option.map(|(_, value)| value.to_string())
+    }
+
+    /// What a key says each time it stands, in one line.
+    fn all(&self, key: &str) -> Option<String> {
+        let held = self.0.iter().filter(|(held, _)| *held == key);
+        let values: Vec<&str> = held.map(|(_, value)| *value).collect();
+        (!values.is_empty()).then(|| values.join(", "))
     }
 
     fn commit_type(&self) -> Option<CommitType> {

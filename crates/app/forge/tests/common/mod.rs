@@ -21,6 +21,7 @@ pub use program::{MockHost, Program};
 pub mod deltas;
 pub mod line;
 pub mod names;
+pub mod node;
 pub mod sandbox;
 pub mod story;
 pub mod talk;

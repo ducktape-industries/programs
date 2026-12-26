@@ -401,13 +401,32 @@ fn render_bars(scene: &mut Scene, bars: &[BarPos], area: &ChartArea, theme: &The
 
 // ── Date resolution ──
 
+#[derive(Clone, PartialEq)]
 struct ResolvedTask {
     name: String,
     start_day: i32,
     end_day: i32,
 }
 
+/// A task that ends as a later one starts moves those between them, so the tasks are gone through
+/// again until none moves, ten times at most, as mermaid does.
 fn resolve_tasks(chart: &GanttChart) -> Vec<ResolvedTask> {
+    let mut resolved = resolve_once(chart, &[]);
+    for _ in 1..10 {
+        let again = resolve_once(chart, &resolved);
+        if again == resolved {
+            break;
+        }
+        resolved = again;
+    }
+    resolved
+}
+
+fn resolve_once(chart: &GanttChart, before: &[ResolvedTask]) -> Vec<ResolvedTask> {
+    let named = |id: &str| {
+        let mut tasks = chart.sections.iter().flat_map(|section| &section.tasks);
+        tasks.position(|task| task.id.as_deref() == Some(id))
+    };
     let mut resolved: Vec<ResolvedTask> = Vec::new();
     let mut prev_end: i32 = 0;
 
@@ -433,6 +452,9 @@ fn resolve_tasks(chart: &GanttChart) -> Vec<ResolvedTask> {
             let end = match &task.end {
                 TaskEnd::Date(d) => parser::read_day(d, &chart.date_format).unwrap_or(start),
                 TaskEnd::Duration(dur) => start.saturating_add(parse_duration(dur)),
+                TaskEnd::Until(id) => named(id)
+                    .and_then(|at| before.get(at))
+                    .map_or(start + 1, |task| task.start_day),
                 TaskEnd::Auto => start + 1,
             };
 

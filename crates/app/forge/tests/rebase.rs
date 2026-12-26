@@ -375,3 +375,23 @@ fn a_change_stacked_on_a_squashed_change_rebases_with_only_its_own_edits() {
     let files: &[(&str, &[u8])] = &[("a", b"1\nlow up\n3\n"), ("b", b"1\n")];
     assert_eq!(commit.tree, tree_with(&mut store, files));
 }
+
+#[test]
+fn a_change_on_one_that_was_rebased_rebases_onto_it_with_only_its_own_edits() {
+    let mut store = MemoryObjects::new(Hash::Sha1);
+    let root = file_commit(&mut store, &[], 1, &[("a", b"1\n2\n3\n")]);
+    let lower = file_commit(&mut store, &[root], 2, &[("a", b"1\nlow\n3\n")]);
+    let upper = file_commit(&mut store, &[lower], 3, &[("a", b"1\nlow up\n3\n")]);
+    let moved: &[(&str, &[u8])] = &[("a", b"1\n2\n3\n"), ("b", b"main\n")];
+    let main = file_commit(&mut store, &[root], 4, moved);
+    let sandbox = seeded(&store, &[(MAIN, main), (DEV, lower), (FEATURE, upper)]);
+    let under = opened(&sandbox, DEV);
+    let output = act(&sandbox, WRITER, &rebase(under, MAIN, lower)).unwrap();
+    let (rebased_lower, _) = rebased(&sandbox, &output);
+    let over = opened(&sandbox, FEATURE);
+    let output = act(&sandbox, WRITER, &rebase(over, DEV, upper)).unwrap();
+    let (_, commit) = rebased(&sandbox, &output);
+    assert_eq!(commit.parents, [rebased_lower]);
+    let files: &[(&str, &[u8])] = &[("a", b"1\nlow up\n3\n"), ("b", b"main\n")];
+    assert_eq!(commit.tree, tree_with(&mut store, files));
+}

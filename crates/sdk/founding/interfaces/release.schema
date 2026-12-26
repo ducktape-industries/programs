@@ -1534,6 +1534,11 @@
               24,
               "NotAsked",
               "Op__NotAsked"
+            ],
+            [
+              25,
+              "SettingsEdit",
+              "Op__SettingsEdit"
             ]
           ]
         }
@@ -1922,6 +1927,33 @@
       }
     ],
     [
+      "Op__SettingsEdit",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "link",
+                "u64"
+              ],
+              [
+                "channel",
+                "String"
+              ],
+              [
+                "auto",
+                "Option<bool>"
+              ],
+              [
+                "ring",
+                "Option<Ring>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__Settle",
       {
         "struct": {
@@ -2141,6 +2173,26 @@
       }
     ],
     [
+      "Option<Ring>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Ring"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<String>",
       {
         "enum": {
@@ -2195,6 +2247,26 @@
               1,
               "Some",
               "Why"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<bool>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "bool"
             ]
           ]
         }
@@ -3421,6 +3493,46 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Ring",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Nobody",
+              "Ring__Nobody"
+            ],
+            [
+              1,
+              "Account",
+              "Ring__Account"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Ring__Account",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "u64"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Ring__Nobody",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],

@@ -32,8 +32,8 @@ Then `git clone <link>`, and `git push` sends commits back, straight to the bran
   operations then require an open change and an `Approve` by a named reviewer
   other than the author that covers the source (its own `commit_oid`, or one the source
   reached only by merging the target in cleanly; see the merge operations below); the
-  target may have moved since the review. Each reviewer's latest non-comment decision controls;
-  a later comment does not revoke it. Repositories default to no review gate. A repository
+  target may have moved since the review. An `Approve` that covers it stands until the same
+  reviewer's `RequestChanges`: neither a later comment nor a later approval of another head revokes it. Repositories default to no review gate. A repository
   can also `RequireStatus`: its changes then merge through their target's merge line
   (`MergeAsk`), which lands a change's squash only once that commit carries each required
   context's status `Passed` from the account the requirement names (anyone reports a status
@@ -44,7 +44,7 @@ Then `git clone <link>`, and `git push` sends commits back, straight to the bran
   merge; statuses report evidence without moving a branch.
 - Changes keep their title, body, author account, and lifecycle on the forge record.
   A change's authorship is its own owned row (`o/`, kind `forge.change`), its author's
-  from `ChangeOpen`: `ChangeEdit`, `ChangeAmend`, `ChangeRepoint` and `Rebase` write it, so the
+  from `ChangeOpen`: `ChangeEdit`, `ChangeAmend`, `ChangeRepoint`, `ChangeRetarget` and `Rebase` write it, so the
   change's policy decides them, while reviews, closes and merges write only the shared record.
   A repository's custody is its own owned row (`k/`, kind `forge.repo`), its creator's
   from `Create`: every op the repository's policy decides (a push, a merge, a staged
@@ -146,6 +146,7 @@ and decode a `forge::Reply` from the concatenated `Respond` bytes.
 | `Refs { repo: r, page }` | `page<RefInfo>`: full ref name and target OID |
 | `RefNames { repo: r, prefix: "refs/heads/release/".into(), page }` | `page<RefName>`: the refs whose name starts with `prefix` (`""`: every ref), in byte-name order, each name as a `String` (a byte that is not UTF-8 reads as U+FFFD; `Refs` keeps the bytes) and its target OID; one key range, not a filter |
 | `RefsUnder { repo: r, prefix: b"refs/heads/".to_vec(), page }` | `RefsUnder(PageRows<RefInfo>)`: the refs whose name starts with the bytes `prefix`, in byte-name order. Its cursor is a ref name, so a push between two pages leaves it good, and its answer holds no height, so a reader who follows it hears only its own refs move |
+| `RefsBack { repo: r, prefix: b"refs/tags/release/".to_vec(), page }` | `RefsUnder(PageRows<RefInfo>)`: what `RefsUnder` answers from the last name back, so names that end in a number of one length, as release tags do, come newest first |
 | `RefsNamed { repo: r, names: vec![b"refs/heads/main".to_vec()] }` | `RefsNamed(Vec<RefInfo>)`: the refs that bear one of the full names asked, each read by its key; a name no ref bears is left out |
 | `RefsAfter { repo: r, after: None, limit: 20 }` | `refs: Vec<RefName>`: the refs after the name `after` (`None`: from the first) in byte-name order, at most `limit` (up to `Bounds.page_size`), and `more`, whether refs follow. Its cursor is a ref name, not a listing: forge's writes do not restart it, so a walk that spans blocks (forge-sync comparing a mirror) resumes after the last name it read |
 | `Log { repo: r, from: feature, page }` | resolved tip, `page<CommitInfo>`: OID, tree, all parents, full message, author and committer with time/timezone |
@@ -327,7 +328,8 @@ Authors are always the account the frame acts as (`ctx.sender_account()`), never
 the payload: a signed frame's key's account, a program's own, or the agent a
 program sends the op for (harness, for the agents it runs); the chain itself and a key
 that holds no account are refused. Any account may open a change or review one. A change's author
-edits its title, body and review requests and re-points it (`ChangeRepoint`); a `Rebase` needs the
+edits its title, body and review requests, re-points it (`ChangeRepoint`) and sends it into another
+branch (`ChangeRetarget`); a `Rebase` needs the
 change's key and the repository's; the author, or whoever may push to the repository, closes it; whoever
 may push merges.
 
@@ -406,6 +408,7 @@ not independent object-retention roots; a surviving change is what needs its OID
 | `SquashMerge { repo: r, into: b"refs/heads/main".to_vec(), from: feature, expected_into: a, expected_from: b, message: None, change: Some(1) }` | one squash commit built in consensus on `a`, the same CAS, open to merged together, the change's source branch deleted; `OpReply::Merged { height, oid, change }` |
 | `Rebase { repo: r, n: 1, onto: main, expected_head: b }` | one squash commit of the change on `onto`, and the change's source moved to it under a CAS on `b`; `OpReply::Rebased { height, n, oid }` |
 | `ChangeRepoint { repo: r, n: 1, from: feature }` | the change's source becomes `from`; `OpReply::Change` |
+| `ChangeRetarget { repo: r, n: 1, into: b"refs/heads/main".to_vec() }` | the change goes into `into`; `OpReply::Change` |
 | `DeleteBranch { repo: r, branch: b"refs/heads/old".to_vec(), expected: a }` | deletes an unprotected branch at `a` that no open change names; one deleted already changes nothing; empty output |
 | `Prune { repo: r, prefix: b"refs/heads/".to_vec(), after: None, limit: 128 }` | deletes a page of branches whose work landed (the head reaches them, or a merged change landed that exact head) that are unprotected and no open change's source or target, and sends the next page; the next page's cursor or null |
 | `Retarget { repo: r, from: b"refs/heads/dev".to_vec(), into: b"refs/heads/main".to_vec(), after: None, limit: 128 }` | a page of open changes into `dev` target `main` and the next page is sent; the next page's cursor or null |
@@ -449,6 +452,11 @@ off sends the same op again. A run always stores one object or decides one ref,
 whatever that costs, so a push goes on wherever its largest object fits a run at
 all.
 
+A new ref whose name lies under another's or over it, `refs/heads/topic/deep` beside
+`refs/heads/topic`, is refused: git keeps a ref as a file and `topic/` as a folder, so nobody could
+clone a repository that has both. A `Receive` says so as that ref's `refused` and a `Push` is refused
+whole. Refs are decided in the order asked, so a push may delete the one and make the other.
+
 An object is stored only once every object it names is, since a ref asks no more
 of its commit than that forge holds it. So a pack for `Receive` holds each entry
 after every object it names and after the base of its delta, which it names by its
@@ -477,13 +485,16 @@ With `RequireReview { required: true }`, both merge APIs require `change: Some(n
 and an open change whose endpoints match. A current named reviewer other than
 its author must have an `Approve` that covers `expected_from`; its
 `base_oid` records the target the reviewer saw and does not bind the merge.
-Each reviewer's latest non-comment decision controls; neither a `Comment`
-saying PASS nor an approval that does not cover the source permits the merge.
+Each reviewer's decisions are read from the newest back: an `Approve` that covers the source permits
+the merge, one that does not says nothing against an older one that does (a change pointed back at a
+head it was approved at stands approved), and a `RequestChanges` ends the reading, whatever stands
+before it. A `Comment` saying PASS permits nothing.
 
 A review covers the commit it is pinned at (`commit_oid`) and each commit after it that only
 merges the change's target in: a commit with two parents, the first the commit before it on the
 source and the second one the target's current head holds, whose tree is exactly the clean
-three-way merge of those parents from their merge base (`gitcore::merge::trees`, no conflict).
+three-way merge of those parents from the base a merge has ("What a squash was made from"), with no
+conflict.
 A merge that resolves a conflict, writes anything of its own or takes in a commit the target
 does not hold covers nothing, so the next review is needed as after any other push. The walk
 keeps to `Bounds.log_walk` commits and `Bounds.merge_cost`; past them the review does not cover
@@ -549,6 +560,11 @@ behind it do:
   the role `ci` refused it. It keeps its place, because the one it conflicts with may still leave,
   and the ones behind it are tested on what is in front of it. Once all in front of it landed it
   leaves with that reason, and theirs still stand.
+- **One conflicts with the target itself** as it is asked, and its source shares no commit the target
+  lacks with any change in front of it: what lands before it settles nothing, so it leaves at once with
+  the conflict, not after hours in the line. One that does share such a commit (it stands on a change in
+  front of it, or both on a third) waits as any other. A line that is too long to tell by
+  (`Bounds.log_walk`) counts as sharing.
 - **The target moves another way**, or what the repository requires changes: every squash is built
   and tested again, and none built before lands.
 
@@ -571,15 +587,49 @@ prose PASS submitted as `Comment` is discussion, not permission to
 merge. The author owns any subsequent deployment and live verification within
 their existing authority; repository opt-in changes no deployment authority.
 
+`Merge` moves the target to a commit the client built (`result`), which must hold the target's current
+head: one built on an older head would drop what landed since, and is refused `wrong_state`.
+
+#### What a squash was made from
+
+A squash has one parent, the target's head, so git's own history does not say that the target holds the
+commits it was made from. A change that stands on another's branch would then conflict with what that one
+landed, or bring back what the target deleted of it. So forge writes down, for each commit it builds
+(`SquashMerge`, the merge line, `Rebase`), what it was made from (`MADE_FROM`): `commits`, each commit the
+source held and the target lacked, with what those were made from in turn, and for a rebase `rebased`, the
+head it was rebased from. A merge reads them as more parents of the commit (`src/made_from.rs`). That goes
+for `SquashMerge`, the merge line, `Rebase`, a `forge_commit` with `merge`, `Folder`'s merge and what a
+review covers. Everything else reads git's history as git has it: a fetch, a log, `Compare`, and whether a
+branch landed. A squash made before forge kept rows has none; its tree says what landed, as below.
+
+- **Changes may stand on each other.** Open the upper one from the lower one's branch. Once the lower one
+  landed, the upper one merges only its own edits, wherever the target was by then, and also when either
+  of them took the target in or was rebased since.
+- **What the target undid stays undone.** Once a change landed, the target has decided on each of its
+  lines, so a change that stands on it does not bring back what the target deleted or reverted since,
+  and the same change merged again is refused as already held. To land it again, undo the undoing, as in git.
+- **A squash keeps none of the commits it names.** It stands on its target for good, so a landed branch
+  would never be let go of. A merge reads such a commit only where one of its two sides holds it itself, by
+  git's history or by a rebase: whoever stands on a commit keeps it, however long ago the rest of its
+  branch was deleted and collected. What both sides know through squashes alone, as when one branch landed
+  on two, counts for nothing, also while forge still holds it, so no merge comes out otherwise once a
+  collection ran. The base is then an older commit: what both sides changed alike is taken once, and later
+  edits to those lines conflict, as they do in git.
+- **A rebased commit keeps the head it was rebased from**, since the change that was rebased stands on it
+  still. The collection reads `rebased` as it reads a parent and lets go of both together, once no root
+  reaches the rebased commit. One that landed by `Merge` is in its target's history, and stays with what
+  it was rebased from.
+- A row goes with its commit. One pushed again after forge let go of it has none.
+
 `SquashMerge` makes the result itself, with the same CAS, endpoint and change
-checks. Its base is the merge base of both heads (`log_walk` bounds the walk; no
-base is refused, `wrong_state`), unless the source's first-parent line, walked from
+checks. Its bases are the best commits both heads hold, read so (`log_walk` bounds the walk; none
+is refused, `wrong_state`), unless the source's first-parent line, walked from
 its head down to the first commit the target holds, has a commit whose tree a commit on
 the target's first-parent line, walked down to the first commit the source holds, also
 has: then the newest such source commit is the base. Neither walk goes on into the
-history both sides share, also when the source has merged the target in. So a change stacked on another that has since squash-landed merges only
-its own edits, as `git rebase` replays them, and a source whose own tree has landed
-is refused as not advancing the target. From that base, gitcore's 3-way merge takes
+history both sides share, also when the source has merged the target in. A source that is its own base has landed, and
+is refused as not advancing the target. Several bases, as a branch has that both stands on another and took
+the target in, are merged into one first, a level deep (gitcore's `merge::Base`). From that base, gitcore's 3-way merge takes
 each path changed on one side from that side and merges a file changed on both line by line, held to
 `merge_cost` per file. What both sides changed alike is taken once, wherever each
 side's diff to the base placed it (gitcore's README). Edits of the two sides that overlap or
@@ -594,8 +644,10 @@ string `path` values. Text entries have `kind` (`both-changed` or `add-add`) and
 where `text` is that side's lines in the hunk, newlines included (lossy UTF-8).
 The texts of one refusal hold at most `Bounds.blob_bytes` together, cut at a line
 end; a side cut short carries `"truncated": true` and keeps its whole range, so
-the rest reads at that range. Ranges
-refer to the original files, never the transient marked merge. A nonempty range
+the rest reads at that range. `target` and `change` ranges
+refer to the original files, never the transient marked merge, and so does `base` where the two sides
+have one base. Where they have several, `base` is what those merged into, which no commit holds: read its
+`text`, not its range. A nonempty range
 starts at a 1-based line; an empty range uses git's preceding-line position
 (`0,0` before the first line). An `add-add` hunk has an empty base range.
 Nontext entries instead have `reason`: `binary`, `mode`, `entry-kind`, `deleted`
@@ -627,7 +679,9 @@ already sits on `onto`, and when its source is a protected branch.
 
 `ChangeRepoint` points an open change at another source, a branch under
 `refs/heads/` or a commit, checked as `ChangeOpen` checks one (it exists and
-differs from the target's head); the number and reviews stay.
+differs from the target's head); the number and reviews stay. `ChangeRetarget` sends an open change
+into another branch, which must exist: what it brings, its number and reviews stay. It is refused
+`wrong_state` while the change waits in its merge line.
 
 A repository's head (`Settings.head`) is always protected; `Protect { branch,
 protected }` adds or removes another protected branch (the head can't be
@@ -664,8 +718,9 @@ branch and a branch an open change has as its source or target (`state::open_cha
 over `OPEN_CHANGES_BY_SOURCE` and `OPEN_CHANGES_BY_TARGET`, kept and filled the same way)
 always stay. It sends itself
 the next page from the raw key it answers. `Retarget { from, into, after, limit }` points every
-open change whose target is the branch `from` at the branch `into`, which must exist, `limit`
-changes a block, the same way; it is refused `wrong_state` while `from`'s merge line holds a
+open change whose target is the branch `from` at the branch `into`, another one that must exist, `limit`
+changes a block. It reads them from `OPEN_CHANGES_BY_TARGET`, where one it moved is no longer listed
+under `from`, so each page starts at the first that is left and `after` changes nothing; it is refused `wrong_state` while `from`'s merge line holds a
 change, and each change keeps its number, reviews and conversation. Both answer to the
 repository's key, as `DeleteBranch` does; the pages they send themselves answer to none, since
 forge sends them (`identity_contract::by_itself`).
@@ -717,7 +772,7 @@ stored (`STAGED_BY`, with who staged it). A stage
 ends by what it was for, never by a count of blocks: a ref reaches its object, which the node
 finds by walking the other roots first and tells forge in a `Let` page's `unstaged`, or whoever
 staged it gives it up with `Unstage`. A push in many runs may so take as long as it takes. From a root the walk keeps a commit's
-tree and parents, a tree's entries, a tag's object and a packed entry's delta base. A closed change keeps
+tree and parents, the head a rebased commit was rebased from, a tree's entries, a tag's object and a packed entry's delta base. A closed change keeps
 no commit: its diff reads while its branch is there, and its record, reviews and conversation
 stay after its branch is deleted and its objects are collected. A merged change keeps its diff:
 `change_heads::load` answers its merge commit as its source head and the target as the merge
@@ -762,7 +817,7 @@ The steps of `Unreached { step }`, each from a node the validators' vote placed 
   `collection`, `collect-again` and `collect-swept`.
 - `Let { base, read, oids, unstaged }` takes each of `oids` forge holds out of `OBJECTS` and,
   for a loose git object, releases forge's hold with `blob_release`, counted with its bytes;
-  each stage of `unstaged` that lapsed is dropped. An object's `LINKS` row goes with it. At most
+  each stage of `unstaged` that lapsed is dropped. An object's `LINKS` and `MADE_FROM` rows go with it. At most
   `Bounds.push_walk` of the two a page; forge's node code sends 2,000 at most, about half of what
   a network founded with the default limits lets a run spend.
   Pack blobs and their `PLACES` rows are not released.
@@ -1005,7 +1060,8 @@ wherever forge runs, and each sends one of:
   a tag where no branch has it; the head branch where it is omitted).
   `Reply::Tool { height, json }` is the JSON text the tool shows. A tool file made of queries
   alone runs off the block path, as a read. A page of find or grep ends where one question's reads
-  do, perhaps with nothing found yet, and `next` goes on from there. A page of repos also gives
+  do, perhaps with nothing found yet, `next` goes on from there, and a page of grep says in `more` from which
+  path on nothing is searched yet. A page of repos also gives
   the two steps that set a computer up before `git clone` works there. An open change without a
   check that has files in `.forge/workflows`, at its head or its target's, says in `why_no_checks`
   whether the program in the role `ci` is on there (forge-ci's `Enrolled`) and which op starts them.
@@ -1036,8 +1092,9 @@ preceding partial review. Pass `next` as `cursor` with the same repo and number 
 `forge_commit` refuses an unresolved merge atomically, pushing nothing. Its message starts with
 a sentence, then one JSON object with a `conflicts` list, then one escaped plain line per
 hunk or nontext conflict. Text hunks name their path and kind (`both-changed`, `add-add`), with
-`base`, `target`, `change` as original-file git unified-diff `{start,count}` ranges (an empty
-side uses the preceding line, `0,0` before the first). Nontext conflicts have only a path and
+`base`, `target`, `change` as git unified-diff `{start,count}` ranges (an empty
+side uses the preceding line, `0,0` before the first), of the original files but for the `base` of two
+sides that have several ("What a squash was made from"). Nontext conflicts have only a path and
 `reason` (`binary`, `mode`, `entry-kind`, `deleted`, `too-large`). A resolution in `files` can
 still edit the transient marked merge.
 
@@ -1115,7 +1172,9 @@ histories (`2 * log_walk + tree_walk`), and `Compares`, which walks many at once
 `merge_cost` bounds the Myers edit distance searched per file (in a merge, each side's to the
 base, and twice it between the sides): the common head and
 tail are matched first and a one-sided middle (a file added, deleted or grown in one
-place) is not searched; a file past it is answered `Oversize`, the rest of its page
+place) is not searched. A file past it is searched once more in the parts between the lines
+that each side holds just once, all parts together within the same cost, which finds edits
+though not always the fewest. One past that too is answered `Oversize`, and the rest of its page
 comes. `record_bytes` bounds each encoded change/review.
 
 The size of a new file is limited apart from the founded bounds, so a running network sets it:
@@ -1194,6 +1253,7 @@ reader, not content to copy into a post. Queries are available to anyone.
 Forge accepts `[repo, number]` and `[repo, "change", number]` change paths and labels the title and current state,
 and the path a check's end is announced at, `[repo, "commit", commit, "check", context…]` (`check_path`, `check_link`),
 labelled by its repository, short commit and context whether or not the check reported yet, so a wait on it reads.
+A code link (`[repo, "blob", commit, path…, "L<a>-L<b>"]`) is labelled by its file's name and its lines.
 
 `LinkStandings { paths, page }` answers how the changes those same paths name stand, the
 link_standings contract (`store::standings`): merged or closed, or open and waiting on whoever

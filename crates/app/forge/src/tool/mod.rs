@@ -609,6 +609,7 @@ impl Change {
                     "body": change.body,
                     "state": state_name(change.state),
                     "author": principal(&change.author),
+                    "reviewers": change.reviewers.iter().map(principal).collect::<Vec<_>>(),
                     "from": spelled(&change.from),
                     "into": String::from_utf8_lossy(&change.into),
                     "source_head": source_head,
@@ -865,6 +866,10 @@ fn cursor(commit: &str, path: &str, place: Place) -> Vec<u8> {
     format!("{commit}\0{path}\0{}\0{line}", place.offset).into_bytes()
 }
 
+fn stopped_at(cursor: &[u8]) -> Option<&str> {
+    std::str::from_utf8(cursor).ok()?.split('\0').nth(1)
+}
+
 impl Grep {
     pub(crate) fn run(ctx: &QueryCtx, args: GrepArgs) -> Result<Value, Error> {
         let sought = sought("forge_grep", args.pattern, args.patterns, args.ignore_case)?;
@@ -922,6 +927,11 @@ impl Grep {
             "next": next(&search.next),
         });
         answer[key] = Value::Array(search.hits);
+        if let Some(path) = search.next.as_deref().and_then(stopped_at) {
+            answer["more"] = json!(format!(
+                "this page is not all of it: from {path} on nothing is searched yet. Ask again with next as cursor"
+            ));
+        }
         Ok(answer)
     }
 }

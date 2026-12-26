@@ -37,7 +37,7 @@ use crate::state::{
     PENDING, PUBLISHED, Pending, SENT_TO, SOURCES, SUBSCRIBERS, TOLD_GO, Waiting,
 };
 use crate::{
-    Answered, Arrival, Fetch, Follow, Following, Newest, Note, OBJECT, Op, Origin, Published,
+    Answered, Arrival, Fetch, Follow, Following, Newest, Note, OBJECT, Op, Origin, Published, Ring,
     STABLE, Source, State, Took, UPDATES, bundles, coming,
 };
 
@@ -776,10 +776,9 @@ pub(crate) fn unfollow(ctx: &ExecCtx, link: LinkId, channel: String) -> Result<(
 
 pub(crate) fn settings(
     ctx: &ExecCtx,
-    link: LinkId,
-    channel: String,
-    auto: bool,
-    ring: Option<AccountNumber>,
+    (link, channel): (LinkId, String),
+    auto: Option<bool>,
+    ring: Option<Ring>,
 ) -> Result<(), Error> {
     let key = (link, channel.clone());
     let Some(mut follow) = follow_at(ctx, &key)? else {
@@ -787,7 +786,15 @@ pub(crate) fn settings(
             "this network follows no {channel} over link {link}"
         )));
     };
-    rings_an_account(ctx, ring)?;
+    let auto = auto.unwrap_or(follow.auto);
+    let ring = match ring {
+        None => follow.ring,
+        Some(Ring::Nobody) => None,
+        Some(Ring::Account(account)) => {
+            rings_an_account(ctx, Some(account))?;
+            Some(account)
+        }
+    };
     if auto && !follow.auto {
         by_the_vote_alone(ctx)?;
     }

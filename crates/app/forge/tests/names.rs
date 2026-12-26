@@ -234,6 +234,23 @@ fn refs_are_listed_under_a_prefix_and_read_by_their_whole_names_as_bytes() {
         ]
     );
     assert_eq!(last.next, None);
+    let back = |after, limit| {
+        let query = Query::RefsBack {
+            repo: "project".into(),
+            prefix: b"refs/heads/j-1".to_vec(),
+            page: PageRequest::resume(after, limit),
+        };
+        match abi::decode(&ask(&sandbox, &query).unwrap()).unwrap() {
+            Reply::RefsUnder(page) => page,
+            other => panic!("{other:?}"),
+        }
+    };
+    let newest = back(None, 1);
+    assert_eq!(newest.items[0].name, b"refs/heads/j-10");
+    let rest = back(newest.next.clone(), 2);
+    let named: Vec<&[u8]> = rest.items.iter().map(|info| info.name.as_slice()).collect();
+    assert_eq!(named, [&b"refs/heads/j-1/b"[..], b"refs/heads/j-1/a"]);
+    assert_eq!(rest.next, None);
 
     let asked = ["refs/heads/main", "refs/heads/j", "refs/heads/j-1/b"];
     let query = Query::RefsNamed {

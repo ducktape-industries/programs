@@ -194,3 +194,43 @@ fn a_pack_in_gits_own_order_stores_nothing() {
     let taken_whole = push(&sandbox, OWNER, REPO, &refs, &pack).unwrap();
     assert_eq!(taken_whole, ["unpack ok", "ok refs/heads/main"]);
 }
+
+#[test]
+fn a_ref_under_or_over_another_is_refused_since_no_clone_could_hold_both() {
+    let sandbox = seated();
+    let (store, first, second) = two_commits();
+    let pack = pack_of(&store, &ids_as_receive_takes_them(&store));
+    let (under, over) = ("refs/heads/topic/deep", "refs/heads/topic");
+    let decided = received(
+        &sandbox,
+        &pack,
+        &[(zero(), first, over), (zero(), second, under)],
+    );
+    assert_eq!(decided.refs[0], moved(over));
+    let why = decided.refs[1]
+        .refused
+        .clone()
+        .expect("it lies under another");
+    assert!(why.contains(over), "{why}");
+    let pushed = push(&sandbox, OWNER, REPO, &[(zero(), second, under)], b"");
+    let error = pushed.unwrap_err();
+    assert_eq!(error.code, code::WRONG_STATE);
+
+    let configure = Op::Configure {
+        repo: REPO.into(),
+        settings: Settings {
+            allow_delete: true,
+            ..Settings::default()
+        },
+    };
+    act(&sandbox, OWNER, &configure).unwrap();
+    let in_its_place = [(first, zero(), over), (zero(), second, under)];
+    let decided = received(&sandbox, b"", &in_its_place).refs;
+    assert_eq!(decided, [moved(over), moved(under)]);
+    let decided = received(&sandbox, b"", &[(zero(), first, over)]).refs;
+    let why = decided[0].refused.clone().expect("another lies under it");
+    assert!(why.contains(under), "{why}");
+    let beside = "refs/heads/topic-2";
+    let decided = received(&sandbox, b"", &[(zero(), first, beside)]).refs;
+    assert_eq!(decided, [moved(beside)]);
+}

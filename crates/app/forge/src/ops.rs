@@ -18,9 +18,10 @@ use gitcore::{Error as GitError, Hash, Limits, Oid, server};
 use crate::changes::check_branch;
 use crate::objects::{ObjectWriter, object_not_held};
 use crate::state::{
-    ARCHIVED, MERGED_SOURCES, PROTECTED, REFS, REPOS_DEFAULTING_TO_OWNER, delete_ref, load_bounds,
-    load_change, load_ref, load_repo, open_changes_using, parse_oid, protected, ref_key,
-    repo_exists, repo_hash, save_bounds, save_repo, set_ref, storage,
+    ARCHIVED, MERGED_SOURCES, PROTECTED, REFS, REPOS_DEFAULTING_TO_OWNER, delete_ref,
+    first_ref_under, holds_ref, load_bounds, load_change, load_ref, load_repo, open_changes_using,
+    parse_oid, protected, ref_key, repo_exists, repo_hash, save_bounds, save_repo, set_ref,
+    storage,
 };
 use crate::{
     Bounds, Op, PACK_KIND, PackFrom, Principal, Received, RefDecided, RefMove, Repo, Settings,
@@ -214,6 +215,7 @@ pub(crate) fn governed<'o>(ctx: &QueryCtx, op: &'o Op) -> Option<&'o str> {
         | Op::ChangeEdit { .. }
         | Op::ChangeAmend { .. }
         | Op::ChangeRepoint { .. }
+        | Op::ChangeRetarget { .. }
         | Op::ReviewSubmit { .. }
         | Op::Watch { .. }
         | Op::DropWatch
@@ -276,7 +278,8 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         }
         Op::ChangeEdit { repo, n, .. }
         | Op::ChangeAmend { repo, n, .. }
-        | Op::ChangeRepoint { repo, n, .. } => match load_change(ctx, repo, *n) {
+        | Op::ChangeRepoint { repo, n, .. }
+        | Op::ChangeRetarget { repo, n, .. } => match load_change(ctx, repo, *n) {
             Ok(_) => vec![Need::write(change_key(repo, *n))],
             Err(_) => Vec::new(),
         },
@@ -384,17 +387,33 @@ pub(crate) fn push(
         objects.flush()?;
     }
     for (reference, update) in &outcome.moves {
-        move_ref(
-            ctx,
-            name,
-            &mut repo,
-            reference,
-            update,
-            refs.contains_key(reference),
-        )?;
+        let was_there = refs.contains_key(reference);
+        if let Some(why) = move_ref(ctx, name, &mut repo, reference, update, was_there)? {
+            return Err(wrong_state(why));
+        }
     }
     save_repo(ctx, name, &repo)?;
     Ok(outcome.report)
+}
+
+fn nested_with(ctx: &QueryCtx, name: &str, reference: &[u8]) -> Result<Option<String>, Error> {
+    let slashes = reference
+        .iter()
+        .enumerate()
+        .filter(|(_, byte)| **byte == b'/');
+    let over = slashes
+        .map(|(at, _)| &reference[..at])
+        .find(|folder| holds_ref(ctx, name, folder));
+    let held = match over {
+        Some(over) => Some(over.to_vec()),
+        None => first_ref_under(ctx, name, &[reference, b"/"].concat())?,
+    };
+    Ok(held.map(|held| {
+        let held = String::from_utf8_lossy(&held);
+        format!(
+            "{name} has {held}, and git keeps no ref whose name lies under another's, so nobody could clone both: give this one another name, or delete {held} first"
+        )
+    }))
 }
 
 fn move_ref(
@@ -404,19 +423,24 @@ fn move_ref(
     reference: &[u8],
     update: &RefUpdate,
     was_there: bool,
-) -> Result<(), Error> {
+) -> Result<Option<String>, Error> {
     match update {
         RefUpdate::Set(target) => {
             if !was_there {
+                let refused = nested_with(ctx, name, reference)?;
+                if refused.is_some() {
+                    return Ok(refused);
+                }
                 repo.refs_count += 1;
             }
-            set_ref(ctx, name, reference, target)
+            set_ref(ctx, name, reference, target)?;
         }
         RefUpdate::Delete => {
             repo.refs_count -= 1;
-            delete_ref(ctx, name, reference)
+            delete_ref(ctx, name, reference)?;
         }
     }
+    Ok(None)
 }
 
 struct Decided<'r> {
@@ -467,10 +491,7 @@ pub(crate) fn receive(
     } in decided
     {
         let refused = match decision {
-            Ok(update) => {
-                move_ref(ctx, name, &mut repo, &reference.name, &update, was_there)?;
-                None
-            }
+            Ok(update) => move_ref(ctx, name, &mut repo, &reference.name, &update, was_there)?,
             Err(refusal) => Some(String::from_utf8_lossy(refusal.as_bytes()).into_owned()),
         };
         told.push(RefDecided {
@@ -762,6 +783,13 @@ pub fn limits_of(bounds: &Bounds) -> Limits {
 
 pub fn cap(bound: u64) -> usize {
     usize::try_from(bound).unwrap_or(usize::MAX)
+}
+
+pub(crate) fn reach(bounds: &Bounds) -> gitcore::merge::Reach {
+    gitcore::merge::Reach {
+        walk: cap(bounds.log_walk),
+        lines: cap(bounds.merge_cost),
+    }
 }
 
 pub fn refusal_of(error: GitError) -> Error {

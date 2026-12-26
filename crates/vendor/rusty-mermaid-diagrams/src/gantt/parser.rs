@@ -46,7 +46,11 @@ fn parse_gantt(input: &mut &str) -> ModalResult<GanttChart> {
             chart.title = Some(rest.trim().to_string());
             continue;
         }
-        if line.starts_with("dateFormat") {
+        if let Some(format) = line.strip_prefix("dateFormat") {
+            if !reads(format) {
+                *input = start;
+                return unfit();
+            }
             continue;
         }
         if let Some(rest) = line.strip_prefix("axisFormat") {
@@ -127,6 +131,8 @@ fn parse_task_line(line: &str, format: &str) -> Option<GanttTask> {
             "active" => tags.push(TaskTag::Active),
             "crit" => tags.push(TaskTag::Crit),
             "milestone" => tags.push(TaskTag::Milestone),
+            // A line across the whole chart, which is not drawn here
+            "vert" => return None,
             p if p.starts_with("after ") => {
                 start = TaskStart::After(p[6..].trim().to_string());
             }
@@ -153,23 +159,19 @@ fn interpret_date_parts(
     format: &str,
 ) -> Option<(Option<String>, TaskStart, TaskEnd)> {
     let is_date = |s: &str| read_day(s, format).is_some() || looks_like_date(s);
-    let is_id = |s: &str| !is_date(s) && !is_duration(s);
+    let until = |s: &str| Some(s.strip_prefix("until ")?.trim().to_string());
+    let is_id = |s: &str| !is_date(s) && !is_duration(s) && until(s).is_none();
     let (id, dates) = match parts {
         [id, dates @ ..] if dates.len() == 2 || is_id(id) => (Some(id.to_string()), dates),
         dates => (None, dates),
     };
 
-    let end_of = |s: &str| {
-        if is_duration(s) {
-            TaskEnd::Duration(s.to_string())
-        } else {
-            TaskEnd::Date(s.to_string())
-        }
+    let end_of = |s: &str| match until(s) {
+        Some(id) => TaskEnd::Until(id),
+        None if is_duration(s) => TaskEnd::Duration(s.to_string()),
+        None => TaskEnd::Date(s.to_string()),
     };
-    let start_of = |s: &str| {
-        let readable = read_day(s, format).is_some() || !knows(format);
-        readable.then(|| TaskStart::Date(s.to_string()))
-    };
+    let start_of = |s: &str| read_day(s, format).map(|_| TaskStart::Date(s.to_string()));
     let (start, end) = match (dates, start) {
         ([], start) => (start, TaskEnd::Auto),
         ([one], TaskStart::Auto) if is_date(one) => (start_of(one)?, TaskEnd::Auto),
@@ -180,12 +182,43 @@ fn interpret_date_parts(
     Some((id, start, end))
 }
 
-/// Whether every part of a date format is one `read_day` reads.
-fn knows(format: &str) -> bool {
-    !format.contains("MMM")
-        && format
-            .chars()
-            .all(|c| !c.is_alphabetic() || "YMDHhmsS".contains(c))
+const MONTHS: [&str; 12] = [
+    "january", "february", "march", "april", "may", "june", "july", "august", "september",
+    "october", "november", "december",
+];
+
+/// Whether `read_day` reads every part of a date format: none of the parts mermaid has beyond them.
+fn reads(format: &str) -> bool {
+    !format.contains(|part: char| "dEeGgkQWwZz[".contains(part)) && !format.contains("Do")
+}
+
+/// A month by its name or the first three letters of it, and what follows it.
+fn month_named(rest: &str) -> Option<(i32, &str)> {
+    let letters = rest.bytes().take_while(u8::is_ascii_alphabetic).count();
+    let (name, after) = rest.split_at(letters);
+    let name = name.to_ascii_lowercase();
+    let month = MONTHS.iter().position(|month| *month == name || month[..3] == name)?;
+    Some((month as i32 + 1, after))
+}
+
+/// Digits, `most` of them at most, and what follows them.
+fn number(rest: &str, most: usize) -> Option<(i64, &str)> {
+    let digits = rest.bytes().take_while(u8::is_ascii_digit).count();
+    let (digits, after) = rest.split_at(digits.min(most));
+    Some((digits.parse().ok()?, after))
+}
+
+/// The year, month and day so many days after 1 January 1970.
+fn civil(days: i64) -> Option<(i32, i32, i32)> {
+    let days = days + 719_468;
+    let (era, day) = (days / 146_097, days % 146_097);
+    let year = (day - day / 1_460 + day / 36_524 - day / 146_096) / 365;
+    let day = day - (365 * year + year / 4 - year / 100);
+    let from_march = (5 * day + 2) / 153;
+    let day = day - (153 * from_march + 2) / 5 + 1;
+    let month = (from_march + 2) % 12 + 1;
+    let year = year + era * 400 + i64::from(month <= 2);
+    Some((year.try_into().ok()?, month as i32, day as i32))
 }
 
 /// A date as a count of days, written in `format` or as mermaid's default: each month is 30 days,
@@ -197,15 +230,30 @@ pub(super) fn read_day(date: &str, format: &str) -> Option<i32> {
         let (mut year, mut month, mut day) = (2000, 1, 1);
         while let Some(part) = form.chars().next() {
             let wide = form.chars().take_while(|c| *c == part).count();
-            if !"YMDHhmsS".contains(part) {
+            if !"YMDHhmsSAaXx".contains(part) {
                 rest = rest.strip_prefix(part)?;
                 form = &form[part.len_utf8()..];
                 continue;
             }
             form = &form[wide..];
-            let digits = rest.bytes().take_while(u8::is_ascii_digit).count();
-            let (digits, after) = rest.split_at(digits.min(wide.max(2)));
-            let read: i32 = digits.parse().ok()?;
+            if matches!(part, 'X' | 'x') {
+                let (most, a_day) = match part {
+                    'X' => (12, 86_400),
+                    _ => (15, 86_400_000),
+                };
+                let (since_1970, after) = number(rest, most)?;
+                (year, month, day) = civil(since_1970 / a_day)?;
+                rest = after;
+                continue;
+            }
+            let (read, after) = match part {
+                'A' | 'a' => (0, rest.trim_start_matches(|c: char| c.is_ascii_alphabetic())),
+                'M' if wide > 2 => month_named(rest)?,
+                _ => {
+                    let (read, after) = number(rest, wide.clamp(2, 4))?;
+                    (read as i32, after)
+                }
+            };
             rest = after;
             match part {
                 'Y' if wide == 2 => year = 2000 + read,
