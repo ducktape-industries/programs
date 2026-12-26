@@ -973,7 +973,7 @@ fn a_phone_that_reads_no_colours_hands_its_pictures_to_the_device_viewer() {
     cx.host().never::<FilePreview>();
     on_a_phone(&mut cx);
     cx.update(&view, |chat, _, cx| {
-        chat.see("post".into(), two_pictures(), 1, None, true, cx)
+        chat.see(("post".into(), None), two_pictures(), 1, None, true, cx)
     });
     cx.run_until_parked();
     let sent = cx.host().requests::<FilePreview>();

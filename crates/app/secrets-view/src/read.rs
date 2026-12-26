@@ -1,7 +1,9 @@
 //! What the view reads, as plain rows it draws: a page of the account's secrets and of those others
 //! shared with it, who may open one, the asks waiting for the account, and what this device asked
 //! for, opened with the key it keeps.
-use secrets_contract::{AskEntry, AskState, PageRequest, RefRow, To, ask};
+use approvals_contract::ask::Choice;
+use futures::future::join_all;
+use secrets_contract::{AskEntry, AskState, PageRequest, RefRow, To, ask, choice_key};
 use view::host::Page;
 use view::methods::HostRandom;
 use view::prelude::*;
@@ -24,7 +26,9 @@ pub(crate) struct Waiting {
     pub(crate) id: u64,
     pub(crate) name: String,
     pub(crate) asker: Option<u64>,
-    pub(crate) lost: bool,
+    pub(crate) wants_value: bool,
+    /// The request its owner answers it in, where approvals names one.
+    pub(crate) request: Option<u64>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -105,19 +109,31 @@ pub(crate) async fn readers(host: Host, owner: u64, name: String) -> Result<Vec<
 }
 
 fn waits(entry: AskEntry) -> Option<Waiting> {
-    let lost = entry.ask.state == AskState::WaitingValue;
+    let wants_value = entry.ask.state == AskState::WaitingValue;
     let owners = entry.ask.state == AskState::WaitingOwner;
-    (lost | owners).then_some(Waiting {
+    (wants_value | owners).then_some(Waiting {
         id: entry.id,
         name: entry.ask.name,
         asker: entry.ask.by,
-        lost,
+        wants_value,
+        request: None,
     })
 }
 
 pub(crate) async fn waiting(host: Host, owner: u64) -> Result<Vec<Waiting>, Error> {
     let open = host.query_all(|page| ask::OpenAsks { owner, page });
-    Ok(open.await?.into_iter().filter_map(waits).collect())
+    let mut waiting: Vec<Waiting> = open.await?.into_iter().filter_map(waits).collect();
+    let requests = waiting.iter().map(|waiting| {
+        host.query(Choice {
+            program: secrets_contract::PROGRAM.to_owned(),
+            key: choice_key(waiting.id),
+        })
+    });
+    let requests = join_all(requests).await;
+    for (waiting, request) in waiting.iter_mut().zip(requests) {
+        waiting.request = request.unwrap_or_default();
+    }
+    Ok(waiting)
 }
 
 pub(crate) async fn here(host: Host, account: u64, key: Vec<u8>) -> Result<Vec<AskedHere>, Error> {

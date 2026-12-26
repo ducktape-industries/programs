@@ -101,8 +101,14 @@ pub fn describe(op: &Op) -> describe::Description {
             vec![field("secrets", Value::count(secrets.len() as u64))],
         ),
         Op::Ask { owner, name, .. } => (format!("Ask for secret {owner}/{name}"), Vec::new()),
-        Op::Approve { id } => (format!("Approve ask {id}"), Vec::new()),
-        Op::Decline { id } => (format!("Decline ask {id}"), Vec::new()),
+        Op::Approve { .. } => (
+            "Give the asking device the secret's value".to_owned(),
+            Vec::new(),
+        ),
+        Op::Decline { .. } => (
+            "Keep the secret's value from the asking device".to_owned(),
+            Vec::new(),
+        ),
         Op::Answer { id, .. } => (format!("Answer ask {id}"), Vec::new()),
         Op::Close { id } => (format!("Close ask {id}"), Vec::new()),
         Op::Follow { owner, name } => (

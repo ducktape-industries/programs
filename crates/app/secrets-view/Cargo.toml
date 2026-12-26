@@ -14,7 +14,7 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 view = { path = "../../sdk/view" }
 secrets-contract = { path = "../secrets/contract" }
-# where an ask is answered: the link to approvals
+# where an ask is answered: the request it is asked in, and the link to it
 approvals-contract = { path = "../approvals/contract" }
 ducklink = { workspace = true }
 # whom a secret is shared with: an agent, or an account of another network, has no device here
@@ -24,6 +24,7 @@ ownership-contract = { path = "../../system/ownership/contract" }
 # a value sealed to the vault's node, and one delivered to this device opened
 delivery = { workspace = true }
 abi = { workspace = true }
+futures.workspace = true
 serde.workspace = true
 
 [package.metadata.ducktape]

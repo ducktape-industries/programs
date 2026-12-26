@@ -185,3 +185,10 @@ pub(crate) fn link_glances() -> Query {
         page: PageRequest::default(),
     })
 }
+
+pub(crate) fn choice() -> Query {
+    Query::Choice {
+        program: "ducktape-industries/secrets".into(),
+        key: "7".into(),
+    }
+}

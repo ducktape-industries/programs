@@ -133,14 +133,19 @@ fn back(view: &Requests, docked: bool, cx: &Context<Requests>) -> Nav {
 
 fn nothing_picked(view: &Requests, nav: Nav, ladder: &Ladder, theme: &Theme) -> Page {
     let page = design::page("approval-page", words::REQUEST, nav, ladder, theme);
+    let tab = view.tab;
     let lists = view.listed();
-    let waits = lists.is_some_and(|lists| !lists.numbers().is_empty());
-    page.when(waits, |page| {
+    let lists = lists.filter(|lists| lists.walked_in(tab).is_some());
+    let hint = lists.map(|lists| match lists.takes_ticks(tab) {
+        true => words::PICK_OR_TICK,
+        false => words::PICK_ONE,
+    });
+    page.when_some(hint, |page, hint| {
         page.child(design::empty_state(
             "approval-none-picked",
             "circle-check",
             words::PICK,
-            words::PICK_HINT,
+            hint,
             ladder,
             theme,
         ))

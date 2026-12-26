@@ -14,7 +14,7 @@ const FRAMES: usize = 60;
 
 const NO_POSTS: &str = "nobody-wrote-it";
 
-fn talk_of(roots: u64, replies_each: u64) -> Talk {
+pub(super) fn talk_of(roots: u64, replies_each: u64) -> Talk {
     let talk = Talk::new();
     let step = replies_each + 1;
     let root = |at: u64| 1 + at * step;
@@ -40,7 +40,7 @@ fn around(talk: &Talk, seq: u64, limit: u64) -> Vec<MsgRow> {
     rows[from..to].to_vec()
 }
 
-fn answers(talk: &Talk, query: Query) -> Reply {
+pub(super) fn answers(talk: &Talk, query: Query) -> Reply {
     match query {
         Query::MessagesAroundAt { seq, page, .. } => {
             Reply::Messages(around(talk, seq, page.limit()))
@@ -62,11 +62,11 @@ fn read_around(query: &Query) -> Option<u64> {
     }
 }
 
-fn room() -> Address {
+pub(super) fn room() -> Address {
     Address::of(a_page())
 }
 
-fn answered_by(cx: &mut TestAppContext, talk: &Talk) {
+pub(super) fn a_reader_of(cx: &mut TestAppContext, talk: &Talk) {
     configure(cx, talk);
     let mut program = person(9, "ci");
     program.control = identity::Control::System {
@@ -93,7 +93,7 @@ fn answered_by(cx: &mut TestAppContext, talk: &Talk) {
 
 fn opened_at(at: &Address, talk: &Talk) -> (TestAppContext, Entity<Conversation>) {
     let mut cx = TestAppContext::new();
-    answered_by(&mut cx, talk);
+    a_reader_of(&mut cx, talk);
     let view = cx.open::<Conversation>();
     cx.memo_checks(false);
     cx.host().stream::<HostSession>().send(session());
@@ -118,7 +118,7 @@ fn shows(cx: &mut TestAppContext, visit: u64) {
         });
 }
 
-fn routes(cx: &mut TestAppContext, at: &Address, seq: Option<u64>) {
+pub(super) fn routes(cx: &mut TestAppContext, at: &Address, seq: Option<u64>) {
     let route = conversations::link::path(at, seq).join("/");
     cx.host().stream::<HostRoute>().send(route);
 }
@@ -431,7 +431,7 @@ impl Reader {
     }
 }
 
-fn sensed_in(node: &Node, named: &str) -> Option<(String, u32)> {
+pub(super) fn sensed_in(node: &Node, named: &str) -> Option<(String, u32)> {
     if let Node::Sensor {
         id: ElementIdWire::Name(id),
         on_bounds: Some(on_bounds),
@@ -707,7 +707,7 @@ fn a_message_held_at_the_top_reads_one_page_until_it_is_put_back() {
 
 fn opened_where_it_stood(talk: &Talk, seq: u64, touch: bool) -> Reading {
     let mut cx = TestAppContext::new();
-    answered_by(&mut cx, talk);
+    a_reader_of(&mut cx, talk);
     cx.host().handle::<view::methods::StoreGet>(move |key| {
         let stood = view::scroll::Anchor {
             id: format!("m{seq}"),

@@ -133,6 +133,9 @@ impl Conversation {
     // until all are read and a desktop shows those it has.
     fn lists(&self, pane: Pane, cx: &App) -> bool {
         let Some(room) = &self.room else { return false };
+        if pane == Pane::Timeline && self.is_a_card_on_its_way() {
+            return false;
+        }
         let alone = self.thread_alone();
         let is_drawn = match (pane, alone) {
             (Pane::Timeline, alone) => alone.is_none(),
@@ -201,6 +204,7 @@ fn listing(chat: &Conversation, pane: Pane, cx: &mut Context<Conversation>) -> L
     let shape = Shape::of(chat, pane);
     let lead =
         pane == Pane::Timeline && room.is_some_and(|room| !room.has_older && room.filter.is_none());
+    let lead = lead && chat.inline_post().is_none();
     let intro = lead.then(|| chat.intro.clone()).flatten();
     let lead = usize::from(intro.is_some());
     let thread = pane.root().and_then(|root| room?.threads.get(root));
@@ -238,10 +242,7 @@ fn listing(chat: &Conversation, pane: Pane, cx: &mut Context<Conversation>) -> L
     stand_on_the_run_that_took_the_row_read(chat, pane, messages, (&keys, &original_indices));
     let state = list_state(chat, pane, (shape, whole), &keys, landing, cx);
     settle_arriving(chat, pane, (shape, whole), messages, &state);
-    let unread = unread_seq(
-        messages,
-        (pane == Pane::Timeline).then_some(chat.reads.boundary),
-    );
+    let unread = unread_seq(messages, chat.read_up_to(pane));
     Listing {
         messages: messages.clone(),
         places,

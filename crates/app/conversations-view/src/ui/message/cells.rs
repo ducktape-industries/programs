@@ -84,18 +84,18 @@ pub(crate) fn controls(chat: &Conversation, message: &ChatMessage, pane: Pane) -
     let offered = chat.offered(pane, message.seq);
     if offered.react && !message.reactions.is_empty() {
         controls.extend(message.reactions.iter().map(super::reacts_with));
-        controls.push(Control::AddReaction);
+        controls.extend(chat.opens_over().then_some(Control::AddReaction));
     }
     let replies = super::opens_replies(chat, message, pane);
     controls.extend(replies.then(|| Control::Replies(message.in_thread())));
     let standing = !message.pending && !message.deleted;
     if standing && chat.strip_shows(pane, message.seq) == StripShows::Always {
         controls.extend((offered.thread).then(|| Control::Thread(message.in_thread())));
-        if offered.react {
-            controls.extend([Control::ThumbsUp, Control::React]);
-        }
+        controls.extend(offered.react.then_some(Control::ThumbsUp));
+        let picks = offered.react && chat.opens_over();
+        controls.extend(picks.then_some(Control::React));
         controls.extend((chat.may_save(pane, message.seq)).then_some(Control::Save));
-        controls.push(Control::More);
+        controls.extend(chat.opens_over().then_some(Control::More));
     }
     controls
 }

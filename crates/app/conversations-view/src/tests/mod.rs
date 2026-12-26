@@ -21,6 +21,7 @@ mod attachments;
 mod away;
 mod back;
 mod below;
+mod card;
 mod cards;
 mod debug;
 mod deleted;

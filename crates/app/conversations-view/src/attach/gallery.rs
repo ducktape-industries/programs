@@ -1,5 +1,6 @@
 //! One open selection for one attachment or several, sent or still staged in a composer, the
 //! colours read for its ground, and handoff to the device viewer.
+use crate::copy_picture::Holder;
 use crate::{
     Conversation,
     attach::{
@@ -528,7 +529,7 @@ impl Conversation {
 
     pub(crate) fn see(
         &mut self,
-        from: String,
+        (from, holder): (String, Option<Holder>),
         files: Vec<Attachment>,
         selected: usize,
         line: Option<ScrollHandle>,
@@ -536,7 +537,8 @@ impl Conversation {
         cx: &mut Context<Self>,
     ) {
         match self.shows_whole(&files, selected, touch) {
-            true => self.open_gallery(from, files, selected, line, cx),
+            true if self.opens_over() => self.open_gallery(from, files, selected, line, cx),
+            true => self.open_in_its_room(holder.map(|(_, seq)| seq), cx),
             false => self.preview_gallery(files, selected, cx),
         }
     }

@@ -104,6 +104,12 @@ fn read_to(part: &PartRead) -> Option<u64> {
 }
 
 impl Conversation {
+    /// The newest message read before this visit, which the unread line stands under.
+    pub(crate) fn read_up_to(&self, pane: Pane) -> Option<u64> {
+        let is_the_rooms_timeline = pane == Pane::Timeline && self.inline_post().is_none();
+        is_the_rooms_timeline.then_some(self.reads.boundary)
+    }
+
     pub(crate) fn follow_frame(&mut self, cx: &mut Context<Self>) {
         cx.follow_framing(|chat, framing, cx| match framing {
             Ok(framing) => chat.framed_by(framing, cx),
@@ -181,7 +187,8 @@ impl Conversation {
         let window = &self.reads.window;
         let belongs = pane.root().is_none() || pane.root() == part;
         let advances = window.sent.get(&part).is_none_or(|&sent| sent < seq);
-        let watch = self.reads.visible && belongs && advances;
+        let reads_the_room = self.reads.visible && self.inline_post().is_none();
+        let watch = reads_the_room && belongs && advances;
         if !watch {
             return None;
         }
@@ -313,7 +320,8 @@ impl Conversation {
     }
 
     pub(crate) fn settle_reads(&mut self, cx: &mut Context<Self>) {
-        let Some(room) = self.room.as_ref().filter(|_| self.reads.visible) else {
+        let reads_the_room = self.reads.visible && self.inline_post().is_none();
+        let Some(room) = self.room.as_ref().filter(|_| reads_the_room) else {
             self.reads.reset();
             return;
         };

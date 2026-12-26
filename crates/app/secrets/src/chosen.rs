@@ -6,7 +6,7 @@ use ::program::{Error, ExecCtx, ProgramId, QueryCtx, Reply, invalid};
 use crate::readers::asker_is_picked;
 use crate::state::CHOSEN;
 use crate::upgrade::MOVES;
-use crate::{AskRow, AskState, Op, noticed};
+use crate::{AskRow, AskState, Op, choice_key, noticed};
 
 pub(crate) fn waiting(state: &AskState) -> bool {
     matches!(state, AskState::WaitingOwner | AskState::WaitingValue)
@@ -74,7 +74,7 @@ pub(crate) fn ask(
     };
     let target = approvals_contract::Target::Choice {
         program: ctx.env().program.clone(),
-        key: id.to_string(),
+        key: choice_key(id),
         approve: abi::encode(&Op::Approve { id }),
         decline: abi::encode(&Op::Decline { id }),
     };
@@ -94,7 +94,7 @@ pub(crate) fn settle(ctx: &ExecCtx, id: u64, was: &AskRow, approved: bool) -> Re
     }
     CHOSEN.remove(ctx, &id);
     let settled = approvals_contract::Op::Settle {
-        key: id.to_string(),
+        key: choice_key(id),
         by: was.owner,
         approved,
     };
@@ -108,7 +108,7 @@ fn take_back(ctx: &ExecCtx, id: u64) {
     }
     CHOSEN.remove(ctx, &id);
     let withdrawn = approvals_contract::Op::WithdrawChoice {
-        key: id.to_string(),
+        key: choice_key(id),
     };
     send(ctx, &withdrawn);
 }

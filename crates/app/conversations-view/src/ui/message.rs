@@ -291,9 +291,10 @@ pub fn card(
         .when(ranged, |cell| cell.aria_selected(true))
         .when(cells.on_the_words(), |cell| cell.aria_active_descendant())
         .on_click(press);
-    let message_cell = match message.pending || message.deleted || seq == 0 {
-        true => message_cell,
-        false => with_its_menu(message_cell, pane, seq, cx),
+    let is_acted_on = !message.pending && !message.deleted && seq > 0;
+    let message_cell = match is_acted_on && chat.opens_over() {
+        true => with_its_menu(message_cell, pane, seq, cx),
+        false => message_cell,
     };
     let is_current_find = seq > 0 && chat.find_current() == Some(seq);
     let raised = ranged || is_current_find;
@@ -428,7 +429,7 @@ pub fn row(
 ) -> AnyElement {
     let (id, seq) = (&message.id, message.seq);
     let focused = chat.message_focused(pane, seq);
-    let mut row = div()
+    let row = div()
         .id(format!("chat-message-{id}-row"))
         .when_some(chat.rises(pane, id), |row, motion| row.motion(motion))
         .group(format!("chat-message-{id}-row"))
@@ -441,10 +442,11 @@ pub fn row(
         .map(|row| chat.placed(pane, at, row))
         .children(chat.appearance(pane, message, cx))
         .child(body);
-    if !message.pending && !message.deleted && seq > 0 {
-        row = pointed(row, pane, seq, cx);
+    let is_acted_on = !message.pending && !message.deleted && seq > 0;
+    match is_acted_on && chat.opens_over() {
+        true => pointed(row, pane, seq, cx).into_any_element(),
+        false => row.into_any_element(),
     }
-    row.into_any_element()
 }
 
 fn pointed(
@@ -754,20 +756,22 @@ fn action_strip(
         "thumbs-up",
         reacts,
     );
-    let react = cell(
-        action_button(
-            format!("chat-message-{id}-react"),
-            design::icon("face-slightly-smiling-plus", design::POINTER.icon_row),
-            "Manage reactions",
-            theme,
+    let react = chat.opens_over().then(|| {
+        cell(
+            action_button(
+                format!("chat-message-{id}-react"),
+                design::icon("face-slightly-smiling-plus", design::POINTER.icon_row),
+                "Manage reactions",
+                theme,
+                reacts,
+                react,
+                acts(pane, seq, Control::React, cx),
+            )
+            .into_any_element(),
+            "react",
             reacts,
-            react,
-            acts(pane, seq, Control::React, cx),
         )
-        .into_any_element(),
-        "react",
-        reacts,
-    );
+    });
     let save = saves.then(|| {
         cell(
             action_button(
@@ -789,21 +793,23 @@ fn action_strip(
             true,
         )
     });
-    let more = cell(
-        action_button(
-            format!("chat-message-{id}-more"),
-            design::icon("ellipsis", design::POINTER.icon_row),
-            "More message actions",
-            theme,
+    let more = chat.opens_over().then(|| {
+        cell(
+            action_button(
+                format!("chat-message-{id}-more"),
+                design::icon("ellipsis", design::POINTER.icon_row),
+                "More message actions",
+                theme,
+                true,
+                more,
+                acts(pane, seq, Control::More, cx),
+            )
+            .into_any_element(),
+            "more",
             true,
-            more,
-            acts(pane, seq, Control::More, cx),
         )
-        .into_any_element(),
-        "more",
-        true,
-    );
-    let buttons = [thread, Some(thumbs_up), Some(react), save, Some(more)];
+    });
+    let buttons = [thread, Some(thumbs_up), react, save, more];
     let buttons: Vec<_> = buttons.into_iter().flatten().collect();
     actions
         .w(design::size::ROW * buttons.len() as f32)
@@ -1540,19 +1546,21 @@ fn reactions(
         );
         reactions = reactions.child(cell(&id, reacts, chip));
     }
-    let active = cells.on(&Control::AddReaction);
-    let id = format!("chat-message-{}-reaction-add", message.id);
-    let add = reaction_button(
-        id.clone(),
-        Face::Add,
-        false,
-        theme,
-        reacts,
-        active,
-        acts(pane, seq, Control::AddReaction, cx),
-    );
-    reactions = reactions.child(cell(&id, reacts, add));
-    reactions.into_any_element()
+    let add = chat.opens_over().then(|| {
+        let active = cells.on(&Control::AddReaction);
+        let id = format!("chat-message-{}-reaction-add", message.id);
+        let add = reaction_button(
+            id.clone(),
+            Face::Add,
+            false,
+            theme,
+            reacts,
+            active,
+            acts(pane, seq, Control::AddReaction, cx),
+        );
+        cell(&id, reacts, add)
+    });
+    reactions.children(add).into_any_element()
 }
 
 fn block_view(

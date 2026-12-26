@@ -481,6 +481,84 @@ fn a_value_sealed_to_a_vault_halo_unplaced_reads_as_untaken() {
 }
 
 #[test]
+fn a_lost_value_is_told_from_one_never_put_in() {
+    let host = world();
+    github(&host);
+    let never = ValueStanding {
+        held: None,
+        waiting: None,
+        untaken: None,
+    };
+    assert_eq!(standing(&host), never);
+    stored(&host, VAULT).unwrap();
+    held(&host, VAULT, None).unwrap();
+    lost(&host, VAULT).unwrap();
+    let gone = |why: &str| ValueStanding {
+        untaken: Some(why.to_owned()),
+        ..never.clone()
+    };
+    assert_eq!(standing(&host), gone(vault::NODE_LOST));
+    stored(&host, VAULT).unwrap();
+    held(&host, VAULT, None).unwrap();
+    assert_eq!(standing(&host).untaken, None);
+    WORLD.with_borrow_mut(|world| world.slots.clear());
+    slot(NEW_VAULT, 8);
+    assert_eq!(standing(&host), gone(vault::VAULT_LEFT), "before Unplaced");
+    let unplace = Op::Unplaced {
+        node: VAULT.to_vec(),
+        secrets: ours(),
+    };
+    by(&host, STRANGER, unplace).unwrap();
+    assert_eq!(standing(&host), gone(vault::VAULT_LEFT), "after it");
+}
+
+#[test]
+fn a_value_lost_while_a_newer_one_waits_says_nothing_of_the_newer_one() {
+    let host = world();
+    github(&host);
+    stored(&host, VAULT).unwrap();
+    held(&host, VAULT, None).unwrap();
+    stored(&host, VAULT).unwrap();
+    lost(&host, VAULT).unwrap();
+    let stands = standing(&host);
+    assert_eq!(stands.waiting.map(|at| at.value), Some(2));
+    assert_eq!(stands.untaken, None);
+}
+
+#[test]
+fn a_value_lost_after_a_newer_one_was_not_taken_leaves_why_that_one_was_not() {
+    for is_unplaced in [false, true] {
+        let host = world();
+        github(&host);
+        stored(&host, VAULT).unwrap();
+        held(&host, VAULT, None).unwrap();
+        stored(&host, VAULT).unwrap();
+        let why = "it does not open";
+        let refused = Op::UntakenValues {
+            values: vec![Untaken {
+                value: numbered(2).remove(0),
+                why: why.into(),
+            }],
+        };
+        by_node(&host, VAULT, refused).unwrap();
+        match is_unplaced {
+            false => lost(&host, VAULT).unwrap(),
+            true => {
+                WORLD.with_borrow_mut(|world| world.slots.clear());
+                let unplace = Op::Unplaced {
+                    node: VAULT.to_vec(),
+                    secrets: ours(),
+                };
+                by(&host, STRANGER, unplace).unwrap();
+            }
+        }
+        let stands = standing(&host);
+        assert_eq!(stands.held, None);
+        assert_eq!(stands.untaken.as_deref(), Some(why));
+    }
+}
+
+#[test]
 fn a_removed_value_stays_listed_for_its_node_until_that_node_deleted_it() {
     let host = world();
     github(&host);

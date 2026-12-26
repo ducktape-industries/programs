@@ -59,7 +59,8 @@ it stood and moves no other, and a list that was not drawn for a while, under a 
 stands where it was left. Each says that it is empty only once its read has
 answered, and shows a refused read's sentence with Try again. Another account that signs in gets its
 own lists, and each read is made again as an answer it asked for changes. With one request waiting
-there is nothing to tick.
+there is nothing to tick, and in History nothing ever is: the empty pane beside the list
+(`src/ui.rs`) speaks of ticks only where its rows take them.
 
 History holds only what the reader answered. A request another signer closed, or its asker
 withdrew, before the reader answered is in neither list.

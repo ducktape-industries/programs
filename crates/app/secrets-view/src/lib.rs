@@ -315,9 +315,11 @@ impl Secrets {
         ducklink::mint(chain, identity_contract::PROGRAM, &tail)
     }
 
-    fn approvals(&self) -> Option<String> {
+    fn approvals(&self, request: Option<u64>) -> Option<String> {
         let chain = &self.reader.as_ref()?.chain;
-        ducklink::mint(chain, approvals_contract::PROGRAM, &[])
+        let request = request.map(|n| n.to_string());
+        let path: Vec<&str> = request.as_deref().into_iter().collect();
+        ducklink::mint(chain, approvals_contract::PROGRAM, &path)
     }
 
     fn settle(&mut self, window: &mut Window, cx: &mut Context<Self>) {

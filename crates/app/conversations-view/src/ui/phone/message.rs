@@ -93,7 +93,7 @@ pub(super) fn row(
             row.active(|row| row.bg(theme.surface_raised))
         })
         .on_click(actions)
-        .on_aux_click(held)
+        .when(chat.opens_over(), |row| row.on_aux_click(held))
         .on_key_down(keys);
     let on_the_row = theme.on_any_ground();
     let look = (&on_the_row, ladder);
@@ -110,9 +110,9 @@ pub(super) fn row(
         .children(in_the_margin);
     let row = crate::swipe::shifted(chat, message, pane, row, ladder);
     let row = design::dense(row);
-    let row = match message.pending {
-        true => row.into_any_element(),
-        false => {
+    let row = match !message.pending && chat.opens_over() {
+        false => row.into_any_element(),
+        true => {
             let chat = cx.weak_entity();
             row.custom_action(ACTIONS, words::MESSAGE_ACTIONS)
                 .on_a11y_action(
@@ -705,7 +705,8 @@ fn reactions(
             emoji_chip(id, reaction, &who, glyph, presses, theme, ladder)
         })
         .collect();
-    let add = reacts.then(|| {
+    let picks = reacts && chat.opens_over();
+    let add = picks.then(|| {
         let pick = cx.listener(move |chat, _: &ClickEvent, _window, cx| {
             cx.notify();
             chat.show_menu(pane, seq, Mode::Reactions, chat.layout.pressed(), cx);

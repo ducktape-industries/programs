@@ -45,6 +45,7 @@ pub(crate) const KEPT: &str = "Kept by the vault";
 pub(crate) const TAKING: &str = "Waiting for the vault to take it";
 pub(crate) const NO_VALUE: &str = "No value in the vault";
 pub(crate) const PUT_NEW: &str = "Put a new value";
+pub(crate) const PUT_FIRST: &str = "Put a value";
 pub(crate) const VALUE: &str = "Paste the value";
 pub(crate) const PUT: &str = "Put value";
 pub(crate) const CANCEL: &str = "Cancel";
@@ -52,9 +53,9 @@ pub(crate) const NO_VAULT: &str = "No node runs the vault yet, so there is nowhe
 pub(crate) const WAITING: &str = "Waiting for you";
 pub(crate) const ANSWER_IN_APPROVALS: &str = "Approve or decline it in Approvals";
 pub(crate) const OPEN_APPROVALS: &str = "Open Approvals";
-pub(crate) const LOST: &str = "The vault lost its value";
 pub(crate) const HERE: &str = "On this device";
 pub(crate) const ASK_HERE: &str = "Get it on this device";
+pub(crate) const VALUE_FIRST: &str = "Put its value in first. Then you can get it here.";
 pub(crate) const ASKED_HERE: &str = "Waiting for your approval on another device";
 pub(crate) const DECLINED_HERE: &str = "Declined";
 pub(crate) const APPROVED_HERE: &str = "Approved. Waiting for the vault";
@@ -94,7 +95,7 @@ pub(crate) fn refused_of(name: &str, said: &str) -> String {
 
 pub(crate) fn untaken(why: &str) -> String {
     let why = view::design::clause(why);
-    format!("The vault could not take the value you put in: {why}. Put it in again.")
+    format!("The vault does not have the value you put in: {why}. Put it in again.")
 }
 
 pub(crate) fn policy(id: u64, name: Option<&str>) -> String {
@@ -191,10 +192,6 @@ pub(crate) fn only_here(owner: Option<&str>) -> String {
 
 pub(crate) fn failed_here(why: &str) -> String {
     format!("The vault could not answer: {why}")
-}
-
-pub(crate) fn put_again(name: &str) -> String {
-    format!("Put {name} again")
 }
 
 pub(crate) fn account(number: u64, name: Option<&str>) -> String {

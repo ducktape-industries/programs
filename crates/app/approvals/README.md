@@ -206,6 +206,9 @@ that:
 - `LinkGlances`: the contract by which a program says what stands in it now for whoever reads it
   (`store::glance`), in the few words beside its name: for the empty path, how many requests wait on the
   reader, as `Waiting` lists them, marked due; nothing for any other path or when none waits.
+- `Choice { program, key }`: the number of the open request in which that program asks its choice under
+  `key`; null once it is settled or withdrawn. The program's own screen of what is being decided links
+  its reader to the request by it (`crates/app/secrets-view`).
 - `LinkStandings`: the contract by which a program says how what its links name stands
   (`store::standings`), which a link's card and a thread's foot show. An open request waits on the
   signers still to answer, as `On::Account` for one and `On::Accounts` for several; an ended one is

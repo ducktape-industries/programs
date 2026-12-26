@@ -577,6 +577,35 @@ fn its_program_takes_back_a_choice() {
     from_probe(&chain, &unasked).unwrap();
 }
 
+#[test]
+fn a_programs_choice_is_found_by_its_key_while_it_waits() {
+    let chain = chain();
+    let found = |program: &str, key: &str| {
+        let asked = Query::Choice {
+            program: program.into(),
+            key: key.into(),
+        };
+        match chain.query(PROGRAM, &asked).unwrap() {
+            Reply::Choice(n) => n,
+            other => panic!("{other:?}"),
+        }
+    };
+    assert_eq!(found("probe", "7"), None);
+    let asks = |key: &str| {
+        let made = from_probe(&chain, &asked_choice(key)).unwrap();
+        abi::decode::<u64>(&made).unwrap()
+    };
+    let (seventh, eighth) = (asks("7"), asks("8"));
+    assert_eq!(found("probe", "7"), Some(seventh));
+    assert_eq!(found("probe", "8"), Some(eighth));
+    assert_eq!(found("another", "7"), None);
+    from_probe(&chain, &settled(ORTHORY)).unwrap();
+    assert_eq!(found("probe", "7"), None, "settled");
+    let taken_back = Op::WithdrawChoice { key: "8".into() };
+    from_probe(&chain, &taken_back).unwrap();
+    assert_eq!(found("probe", "8"), None, "withdrawn");
+}
+
 fn worded(chain: &MockChain, recipient: AccountNumber) -> attribution::Words {
     let asked = attribution::Query::LiveNotices {
         recipient,

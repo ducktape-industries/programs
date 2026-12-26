@@ -383,16 +383,16 @@ pub(crate) async fn in_timeline(
     .await
 }
 
-// A screenful on each side of `seq`: the pane fills wherever the row is drawn in it.
+// The `limit` rows around `seq`, which is one of them.
 pub(crate) async fn landing(
     host: Host,
     channel_id: String,
     seq: u64,
     viewer: Vec<Principal>,
-    screenful: usize,
+    limit: usize,
     held: RowsHeld,
 ) -> Result<Vec<MsgRow>, Error> {
-    let rows = around(&channel_id, seq, viewer, 2 * screenful);
+    let rows = around(&channel_id, seq, viewer, limit);
     let rows = once(host, rows, held).await?.rows;
     let present = rows.iter().any(|row| row.seq == seq);
     if !present {

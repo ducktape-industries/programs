@@ -62,7 +62,8 @@ impl Conversation {
     }
 
     /// Whether a message's thread is to be written in, or has replies to read. A reply posted to
-    /// the channel too is one of its thread's.
+    /// the channel too is one of its thread's. A card writes none, and its message's own replies
+    /// button opens what there is to read.
     pub(crate) fn offers_thread(&self, pane: Pane, seq: u64) -> bool {
         let shown = self.shown(pane);
         let row = shown.row(seq).filter(|row| !row.deleted);
@@ -72,7 +73,8 @@ impl Conversation {
         });
         let has_threads = (self.room.as_ref()).is_some_and(|room| crate::place::threads(&room.id));
         let takes_replies = has_threads & self.takes_thread_replies();
-        (pane == Pane::Timeline) & has_use & takes_replies
+        let is_a_card = self.inline_post().is_some();
+        (pane == Pane::Timeline) & !is_a_card & has_use & takes_replies
     }
 
     pub(crate) fn who_can_edit(&mut self, pane: Pane, seq: u64, cx: &mut Context<Self>) {

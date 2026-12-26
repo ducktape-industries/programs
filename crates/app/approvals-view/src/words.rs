@@ -59,7 +59,9 @@ pub const NEED_PRESS: &str = "waiting for your press";
 pub const UNRECORDED: &str = "ran, not recorded";
 pub const TODAY: &str = "Today";
 pub const PICK: &str = "Nothing picked";
-pub const PICK_HINT: &str = "Pick a request to read it, or tick several to answer them together.";
+pub const PICK_ONE: &str = "Pick a request to read it.";
+pub const PICK_OR_TICK: &str =
+    "Pick a request to read it, or tick several to answer them together.";
 
 /// What the origin's card says under its name, with how the origin stands where its own program says it
 /// in words: a vote, how many agreed.

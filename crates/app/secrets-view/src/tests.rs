@@ -5,8 +5,8 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use secrets::{
-    Access, AskEntry, AskRow, AskState, For, PageResponse, PageRows, Query, RefRow, Reply,
-    SecretKind, SecretRow, To, ValueStanding,
+    Access, AskEntry, AskRow, AskState, For, NodeValue, PageResponse, PageRows, Query, RefRow,
+    Reply, SecretKind, SecretRow, To, ValueStanding,
 };
 use view::methods::{
     ClipboardWrite, HostNavigate, HostRandom, HostRoute, Navigation, Session, StoreSecretGet,
@@ -108,7 +108,10 @@ fn answer(query: Query) -> Result<Reply, view::prelude::Error> {
         Query::Ref { name, .. } => Reply::Ref(Some(secret(&name).secret)),
         Query::Vault => Reply::Vault(Some(vault().to_vec())),
         Query::Value { .. } => Reply::Value(ValueStanding {
-            held: None,
+            held: Some(NodeValue {
+                node: vault().to_vec(),
+                value: 1,
+            }),
             waiting: None,
             untaken: None,
         }),
@@ -124,6 +127,22 @@ fn answer(query: Query) -> Result<Reply, view::prelude::Error> {
     })
 }
 
+fn valueless(untaken: Option<&'static str>) -> impl Fn(Query) -> Result<Reply, Error> {
+    move |query| match query {
+        Query::Value { .. } => Ok(Reply::Value(ValueStanding {
+            held: None,
+            waiting: None,
+            untaken: untaken.map(str::to_owned),
+        })),
+        Query::OpenAsks { .. } => {
+            let mut wants = device_ask();
+            wants.ask.state = AskState::WaitingValue;
+            Ok(Reply::Asks(page(vec![wants])))
+        }
+        query => answer(query),
+    }
+}
+
 fn hosting(
     answer: impl FnMut(Query) -> Result<Reply, view::prelude::Error> + 'static,
 ) -> TestAppContext {
@@ -132,6 +151,14 @@ fn hosting(
     cx.host().handle::<Asked<identity::Identity>>(|query| {
         identity::mock::found(&[], &query).ok_or_else(|| panic!("unexpected {query:?}"))
     });
+    cx.host()
+        .handle::<Asked<approvals_contract::Contract>>(|query| match query {
+            approvals_contract::Query::Choice { program, key } => {
+                assert_eq!((program.as_str(), key.as_str()), (secrets::PROGRAM, "7"));
+                Ok(approvals_contract::Reply::Choice(Some(41)))
+            }
+            other => panic!("unexpected approvals query: {other:?}"),
+        });
     cx.host()
         .handle::<HostRandom>(|count| Ok(vec![4; count as usize]));
     cx.host()
@@ -243,17 +270,11 @@ fn an_ask_that_is_gone_says_so() {
 }
 
 #[test]
-fn a_value_put_again_for_a_lost_ask_is_sealed_to_the_vault() {
-    let lost = |query: Query| match query {
-        Query::OpenAsks { .. } => {
-            let mut lost = device_ask();
-            lost.ask.state = AskState::WaitingValue;
-            Ok(Reply::Asks(page(vec![lost])))
-        }
-        query => answer(query),
-    };
-    let mut cx = opened(hosting(lost), "ask/7");
-    assert!(cx.has_text("Put github again"), "{:?}", cx.texts());
+fn an_ask_for_a_secret_with_no_value_takes_one_there_sealed_to_the_vault() {
+    let mut cx = opened(hosting(valueless(None)), "ask/7");
+    let asks = "account 17 asks for github on a device";
+    assert!(cx.has_text(asks), "{:?}", cx.texts());
+    assert!(cx.has_text(words::NO_VALUE), "{:?}", cx.texts());
     cx.simulate_input("secret-value", "ghp_token");
     cx.simulate_click("secret-put");
     cx.run_until_parked();
@@ -579,7 +600,7 @@ fn the_list_is_one_tab_stop_and_enter_opens_the_secret_the_arrows_are_at() {
         "secrets-rows",
         "the next one is an arrow away"
     );
-    let opened = format!("github. {}", words::NO_VALUE);
+    let opened = format!("github. {}", words::KEPT);
     assert_eq!(
         heard(&cx, "secrets-opened-told"),
         Some((Role::Status, opened))
@@ -705,7 +726,63 @@ fn an_ask_opens_approvals_where_it_is_answered() {
     press(&mut cx, "ask-7-approvals");
     let visits = cx.host().requests::<view::methods::LinkVisit>();
     let link = &visits.last().expect("a link was opened").link;
+    assert!(link.ends_with("ducktape-industries/approvals/41"), "{link}");
+}
+
+#[test]
+fn where_approvals_names_no_request_an_ask_still_opens_its_list() {
+    let cx = hosting(answer);
+    cx.host()
+        .handle::<Asked<approvals_contract::Contract>>(|_| {
+            Err(Error::new("invalid_input", "no such query"))
+        });
+    let mut cx = opened(cx, "ask/7");
+    press(&mut cx, "ask-7-approvals");
+    let visits = cx.host().requests::<view::methods::LinkVisit>();
+    let link = &visits.last().expect("a link was opened").link;
     assert!(link.ends_with("ducktape-industries/approvals"), "{link}");
+}
+
+#[test]
+fn a_secret_no_value_was_put_in_offers_no_way_to_get_one_and_says_nothing_was_lost() {
+    let nothing_asked = |query: Query| match query {
+        Query::OpenAsks { .. } => Ok(Reply::Asks(page(Vec::new()))),
+        query => valueless(None)(query),
+    };
+    let cx = opened(hosting(nothing_asked), "secret/15/github");
+    assert!(cx.has_text(words::NO_VALUE), "{:?}", cx.texts());
+    assert!(cx.has_text(words::PUT_FIRST), "{:?}", cx.texts());
+    assert!(cx.has_text(words::VALUE_FIRST), "{:?}", cx.texts());
+    assert!(cx.find("secret-ask-here").is_none(), "{:?}", cx.texts());
+    assert_eq!(heard(&cx, "secrets-refused-told"), None);
+}
+
+#[test]
+fn a_value_that_was_lost_says_why_where_it_is_put_in_again() {
+    let why = "the node that kept it lost it";
+    let cx = opened(hosting(valueless(Some(why))), "secret/15/github");
+    assert!(cx.has_text(&words::untaken(why)), "{:?}", cx.texts());
+    assert!(cx.find("secret-value").is_some(), "{:?}", cx.texts());
+    assert!(cx.find("secret-ask-here").is_none(), "{:?}", cx.texts());
+}
+
+#[test]
+fn a_secret_is_drawn_once_with_where_its_value_stands() {
+    let holds_back = |query: &Query| matches!(query, Query::Value { .. });
+    let cx = hosting(answer);
+    cx.host()
+        .handle_or_hold::<Asked<secrets::Secrets>>(move |query| match holds_back(&query) {
+            true => None,
+            false => Some(answer(query)),
+        });
+    let mut cx = opened(cx, "secret/15/github");
+    assert!(cx.has_text(words::READING), "{:?}", cx.texts());
+    assert!(cx.find("secret-put-new").is_none(), "{:?}", cx.texts());
+    cx.host().handle::<Asked<secrets::Secrets>>(answer);
+    cx.host().answer_held::<Asked<secrets::Secrets>>();
+    cx.run_until_parked();
+    assert!(cx.has_text(words::KEPT), "{:?}", cx.texts());
+    assert!(cx.has_text(words::PUT_NEW), "{:?}", cx.texts());
 }
 
 #[test]

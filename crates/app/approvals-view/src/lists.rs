@@ -138,6 +138,10 @@ impl Lists {
         &self.groups
     }
 
+    pub(crate) fn takes_ticks(&self, tab: Tab) -> bool {
+        tab == Tab::Waiting && self.waits().is_some_and(Waiting::takes_ticks)
+    }
+
     pub(crate) fn walked_in(&self, tab: Tab) -> Option<&'static str> {
         let (id, is_read, rows) = match tab {
             Tab::Waiting => {
@@ -403,7 +407,7 @@ fn waiting_list(
         let words = (words::NONE_WAITING, words::NONE_WAITING_HINT);
         return none(name, words, ladder, theme);
     }
-    let ticks = waiting.asked.len() > 1;
+    let ticks = waiting.takes_ticks();
     let held = waiting.groups.iter().map(|group| {
         let numbers = numbers_of(waiting, group);
         let (n, alone) = (numbers[0], group.is_alone());
@@ -474,7 +478,7 @@ fn waiting_row(
     let first = &waiting.asked[group.first()];
     let numbers = numbers_of(waiting, group);
     let n = first.n;
-    let tick = (waiting.asked.len() > 1).then(|| {
+    let tick = waiting.takes_ticks().then(|| {
         let on = numbers.iter().all(|n| view.answering.is_ticked(*n));
         let label = words::tick(numbers.len(), headline(&group.why));
         let id = format!("approval-tick-{n}");

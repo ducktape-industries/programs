@@ -118,7 +118,7 @@ fn itself(
             .as_ref()
             .is_some_and(|opening| opening.key == key);
         let open = {
-            let (from, file) = (id.clone(), file.clone());
+            let (from, file) = ((id.clone(), holder), file.clone());
             cx.listener(move |chat, _: &ClickEvent, _, cx| {
                 chat.see(from.clone(), vec![file.clone()], 0, None, touch, cx)
             })
@@ -166,7 +166,7 @@ fn itself(
             .child(picture)
             .children(note);
         let button = design::focus_shown(button, &theme, |button| button);
-        return match holder {
+        return match holder.filter(|_| chat.opens_over()) {
             Some(holder) => {
                 crate::copy_picture::opens_its_menu(button, key.clone(), holder, touch, cx)
                     .into_any_element()
@@ -237,8 +237,24 @@ fn itself(
     };
     let touch = ladder.touch;
     let screen = match (watching, poster.as_ref()) {
-        (Some(watching), _) => Some(video_screen(&id, file, watching, true, touch, cx, theme)),
-        (None, Some(poster)) => Some(video_screen(&id, file, poster, false, touch, cx, theme)),
+        (Some(watching), _) => Some(video_screen(
+            (&id, holder),
+            file,
+            watching,
+            true,
+            touch,
+            cx,
+            theme,
+        )),
+        (None, Some(poster)) => Some(video_screen(
+            (&id, holder),
+            file,
+            poster,
+            false,
+            touch,
+            cx,
+            theme,
+        )),
         (None, None) => None,
     };
     let narrow = chat.layout.narrow();
@@ -404,7 +420,7 @@ fn video_button(
 }
 
 fn video_screen(
-    id: &str,
+    (id, holder): (&str, Option<Holder>),
     file: &Attachment,
     watching: &Watching,
     watched: bool,
@@ -425,7 +441,7 @@ fn video_screen(
         })
     };
     let press = {
-        let (from, file) = (id.to_owned(), file.clone());
+        let (from, file) = ((id.to_owned(), holder), file.clone());
         cx.listener(move |chat, _: &ClickEvent, _, cx| {
             let watched = chat.files().watching_at(&key, at).is_some();
             match (watched, at) {

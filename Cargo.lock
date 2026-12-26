@@ -9273,6 +9273,7 @@ dependencies = [
  "delivery",
  "ducklink",
  "ed25519-dalek",
+ "futures",
  "identity",
  "identity-contract",
  "ownership-contract",

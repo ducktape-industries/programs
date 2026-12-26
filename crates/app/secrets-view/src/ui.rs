@@ -222,6 +222,7 @@ fn body(
                 empty("secret-not-shared", &words::not_shared(&held.name), &hint)
             };
             match (row, held.row.failed()) {
+                (Some(Some(_)), _) if held.is_value_awaited() => reading(theme),
                 (Some(Some(row)), _) => {
                     let secret = Shown {
                         open: &held,
@@ -538,7 +539,9 @@ fn detail_pane(
     let heading = (!alone).then(|| design::heading("secret-name", open.name.clone(), 1, theme));
     let danger = |said: String| div().text_color(theme.danger).child(said);
     let waiting = secret.mine.waits_for(&open.name);
-    let lost = waiting.iter().any(|waiting| waiting.lost);
+    let wants_value = waiting.iter().any(|waiting| waiting.wants_value);
+    let puts = open.kept().map_or(words::PUT_NEW, Kept::puts);
+    let puts = (!wants_value).then_some(puts);
     let mut pane = div()
         .id("secret-detail")
         .flex()
@@ -557,7 +560,7 @@ fn detail_pane(
     pane = pane
         .children(untaken.map(|why| danger(words::untaken(why))))
         .child(value_box(
-            view, &open.name, &open.put, lost, ladder, theme, cx,
+            view, &open.name, &open.put, puts, ladder, theme, cx,
         ));
     let unread = secret.mine.waiting.failed();
     if unread.is_some() || !waiting.is_empty() {
@@ -572,7 +575,7 @@ fn detail_pane(
     for waiting in &waiting {
         let gets_it = waiting
             .asker
-            .filter(|asker| waiting.lost && open.picked(*asker));
+            .filter(|asker| waiting.wants_value && open.picked(*asker));
         pane = pane.child(match gets_it {
             Some(asker) => framed(theme).child(words::gets_it(&view.named(asker))),
             None => ask_card(view, waiting, None, ladder, theme, cx),
@@ -637,17 +640,18 @@ fn kept_badge(open: &OpenSecret, ladder: &Ladder, theme: &Theme) -> Option<State
     Some(design::badge("secret-kept", kept.words(), ladder, tone, soft).self_start())
 }
 
+/// Where a value is typed, behind the button `opened_by` names; with none, the box always stands.
 fn value_box(
     view: &Secrets,
     name: &str,
     put: &Entity<Put>,
-    lost: bool,
+    opened_by: Option<&'static str>,
     ladder: &Ladder,
     theme: &Theme,
     cx: &mut Context<Secrets>,
 ) -> Div {
     let held = put.get();
-    if !(held.is_open | lost) {
+    if let Some(puts) = opened_by.filter(|_| !held.is_open) {
         let put = put.clone();
         let start = cx.listener(move |_: &mut Secrets, pressed: &ClickEvent, window, cx| {
             put.update(cx, Put::start);
@@ -656,8 +660,7 @@ fn value_box(
             }
         });
         return verb(ladder).child(
-            design::button(PUT_NEW, words::PUT_NEW, ladder, theme, start)
-                .kind(design::Kind::Outline),
+            design::button(PUT_NEW, puts, ladder, theme, start).kind(design::Kind::Outline),
         );
     }
     let busy = view.out.is_some();
@@ -686,7 +689,7 @@ fn value_box(
                 .enabled(!held.typed.text().is_empty())
                 .busy(busy),
         );
-    if lost {
+    if opened_by.is_none() {
         return row;
     }
     let put = put.clone();
@@ -725,29 +728,26 @@ fn ask_card(
         .asker
         .map(|asker| view.named(asker))
         .unwrap_or_default();
-    let title = match waiting.lost {
-        true => words::put_again(&waiting.name),
-        false => words::asks_here(&who, &waiting.name),
-    };
-    let lost = waiting.lost.then(|| {
+    let title = words::asks_here(&who, &waiting.name);
+    let no_value = waiting.wants_value.then(|| {
         design::badge(
-            SharedString::from(format!("ask-{}-lost", waiting.id)),
-            words::LOST,
+            SharedString::from(format!("ask-{}-no-value", waiting.id)),
+            words::NO_VALUE,
             ladder,
             theme.warning,
             theme.warning_soft,
         )
         .self_start()
     });
-    let put = put.filter(|_| waiting.lost);
-    let approvals = view.approvals().map(|link| {
+    let put = put.filter(|_| waiting.wants_value);
+    let approvals = view.approvals(waiting.request).map(|link| {
         let id = SharedString::from(format!("ask-{}-approvals", waiting.id));
         design::open_button(id, words::OPEN_APPROVALS, link, ladder, theme)
     });
     framed(theme)
         .child(div().font_weight(FontWeight::SEMIBOLD).child(title))
-        .children(lost)
-        .children(put.map(|put| value_box(view, &waiting.name, put, true, ladder, theme, cx)))
+        .children(no_value)
+        .children(put.map(|put| value_box(view, &waiting.name, put, None, ladder, theme, cx)))
         .child(design::quiet(words::ANSWER_IN_APPROVALS, theme))
         .children(approvals.map(|approvals| verb(ladder).child(approvals)))
 }
@@ -773,6 +773,9 @@ fn here_box(
     let busy = view.out.is_some();
     let mut of_it = asked.iter().filter(|asked| asked.is_of(secret.open));
     let Some(AskedHere { id, state, .. }) = of_it.next() else {
+        if let Some(Kept::Nowhere) = secret.open.kept() {
+            return div().child(design::quiet(words::VALUE_FIRST, theme));
+        }
         let (owner, name) = (secret.open.owner, secret.open.name.clone());
         let ask = cx.listener(move |view: &mut Secrets, _: &ClickEvent, _, cx| {
             view.ask_here(owner, name.clone(), cx)

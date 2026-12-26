@@ -421,7 +421,7 @@ fn a_picked_readers_ask_for_a_missing_value_asks_its_owner_for_the_value_alone()
     named(&cx);
     let cx = opened(cx, "secret/15/github");
     has(&cx, &[&words::gets_it("Kevin")]);
-    for said in [words::ANSWER_IN_APPROVALS, words::LOST] {
+    for said in [words::ANSWER_IN_APPROVALS, words::NO_VALUE] {
         assert!(!cx.has_text(said), "{said}: {:?}", cx.texts());
     }
     assert!(

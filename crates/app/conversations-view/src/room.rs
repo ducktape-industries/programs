@@ -44,15 +44,38 @@ impl Conversation {
         self.routed_thread.filter(|_| self.framed)
     }
 
+    /// The one message a card shows. The card is no room: nothing is paged beside the message or
+    /// follows it, no newest is gone to, no post is written, and where the reader stands and how
+    /// far they read stay the room's own.
     pub(crate) fn inline_post(&self) -> Option<u64> {
-        let room = self.room.as_ref().filter(|_| self.inline)?;
-        let (_, seq) =
-            (self.routed.as_ref()).filter(|(place, seq)| *place == room.id && *seq != 0)?;
-        let rows = room.messages.ready().into_iter().flatten();
-        let root = rows
-            .filter(|row| row.seq == *seq)
-            .find_map(|row| row.thread);
-        Some(root.unwrap_or(*seq))
+        let room = (self.room.as_ref()).filter(|room| self.is_a_card_in(&room.id))?;
+        Some(room.target).filter(|target| *target != 0)
+    }
+
+    /// Whether a menu, a picker or a whole picture may open over the messages. An embedder's card
+    /// is cut off at its own edge, so none does there, and a press on what opens one goes to the
+    /// room.
+    pub(crate) fn opens_over(&self) -> bool {
+        !self.inline
+    }
+
+    fn is_a_card_in(&self, id: &str) -> bool {
+        let named = self.routed.as_ref().filter(|_| self.inline);
+        named.is_some_and(|(place, seq)| place == id && *seq != 0)
+    }
+
+    /// Whether a card that shows nothing yet still reads what it opens with: its message, and the
+    /// thread open below it.
+    pub(crate) fn is_a_card_on_its_way(&self) -> bool {
+        let (Some(root), Some(room)) = (self.inline_post(), &self.room) else {
+            return false;
+        };
+        let has_opened = self.timeline_drawn.borrow().listing.is_some();
+        let reads_replies = || {
+            let thread = room.threads.get(root);
+            thread.is_some_and(|thread| thread.replies.is_loading())
+        };
+        !has_opened && (room.messages.is_loading() || reads_replies())
     }
 
     pub(crate) fn linear(&self) -> bool {
@@ -170,7 +193,10 @@ impl Conversation {
     pub(crate) fn latest_offered(&self, pane: Pane) -> bool {
         let Some(room) = &self.room else { return false };
         match pane {
-            Pane::Timeline => !self.linear() && (room.landed || !room.at_tail),
+            Pane::Timeline => {
+                let is_a_room = !self.linear() && self.inline_post().is_none();
+                is_a_room && (room.landed || !room.at_tail)
+            }
             Pane::Thread(root) => room.threads.get(root).is_some_and(|thread| {
                 let is_away = thread.has_newer || thread.scroll == ThreadScroll::Reading;
                 thread.replies.ready().is_some() && is_away
@@ -386,6 +412,10 @@ impl Conversation {
         let link = routed || matches!(landing, Landing::Link(_));
         let viewer = self.viewer();
         let first = screenful(cx);
+        let around = match self.is_a_card_in(&id) {
+            true => 1,
+            false => 2 * first,
+        };
         let same = self.room.as_ref().is_some_and(|room| room.id == id);
         let drawn = self.timeline_drawn.borrow().list.is_some();
         let read = (self.room.as_ref()).is_some_and(|room| room.messages.ready().is_some());
@@ -454,7 +484,7 @@ impl Conversation {
         cx.notify();
         *self.timeline_drawn.borrow_mut() = Drawn::default();
         if land > 0 {
-            let rows = queries::landing(cx.host(), id.clone(), land, viewer, first, held);
+            let rows = queries::landing(cx.host(), id.clone(), land, viewer, around, held);
             room.messages = Loadable::Loading(cx.land(rows, move |chat, read, cx| {
                 cx.notify();
                 let result = read;
@@ -678,9 +708,6 @@ impl Conversation {
 
     /// One older page before the oldest row on screen.
     pub(crate) fn load_older(&mut self, cx: &mut Context<Self>) {
-        if self.inline_post().is_some() {
-            return;
-        }
         if self.filtered().is_some() {
             return self.filter_more(cx);
         }
@@ -735,6 +762,9 @@ impl Conversation {
     }
 
     fn page_landed(&mut self, side: Side, cx: &mut Context<Self>) {
+        if self.inline_post().is_some() {
+            return;
+        }
         let viewer = self.viewer();
         let screenful = screenful(cx);
         let Some(room) = &mut self.room else { return };
@@ -821,6 +851,7 @@ impl Conversation {
         );
         let left = self.drawn(pane).borrow_mut().rested(event);
         let scrolls = !self.laid_out_whole(pane);
+        let is_a_card = self.inline_post().is_some();
         match pane {
             Pane::Timeline => {
                 if moved || left {
@@ -867,7 +898,9 @@ impl Conversation {
                 if let Some(kept) = kept_below {
                     self.hold_to(kept, cx);
                 }
-                if self.timeline_drawn.borrow().holds_the_rows_of(event) {
+                let stands_in_the_room =
+                    !is_a_card && self.timeline_drawn.borrow().holds_the_rows_of(event);
+                if stands_in_the_room {
                     let anchor = self.anchor(Pane::Timeline);
                     self.standing.keep(cx, &route, anchor.clone());
                     self.rested_at(pane, anchor);
@@ -980,7 +1013,8 @@ impl Conversation {
         self.copy = None;
         let landing = opening == Opening::Landing;
         let landed = landing.then_some(if target > 0 { target } else { root });
-        let asks = self.reads.hears && self.alone() != Some(root);
+        let may_stand_beside = self.alone() != Some(root) && self.inline_post().is_none();
+        let asks = self.reads.hears && may_stand_beside;
         let root_row = match asks {
             true => (self.shown(Pane::Timeline).row(root))
                 .map_or_else(Vec::new, conversations_contract::frame::encode),
@@ -1175,6 +1209,7 @@ impl Conversation {
     pub(crate) fn goes_on_above(&self, pane: Pane) -> bool {
         let Some(room) = &self.room else { return false };
         match pane {
+            Pane::Timeline if self.inline_post().is_some() => false,
             Pane::Timeline => {
                 let is_reading = room.older.is_some() || self.opening_older();
                 room.has_older && !is_reading && room.older_failed.is_none()
@@ -1191,7 +1226,7 @@ impl Conversation {
     pub(crate) fn goes_on_below(&self, pane: Pane) -> bool {
         let Some(room) = &self.room else { return false };
         let ends_early = match pane {
-            Pane::Timeline => room.landed,
+            Pane::Timeline => room.landed && self.inline_post().is_none(),
             Pane::Thread(root) => (room.threads.get(root)).is_some_and(|thread| thread.has_newer),
         };
         ends_early && self.laid_out_whole(pane)
@@ -1539,6 +1574,9 @@ impl Conversation {
     }
 
     fn follow_head(&mut self, cx: &mut Context<Self>) {
+        if self.inline_post().is_some() {
+            return;
+        }
         let Some(room) = &mut self.room else { return };
         let at = crate::place::address(&room.id);
         let whole_resource = at.anchor.is_empty();

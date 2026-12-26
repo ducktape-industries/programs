@@ -2156,6 +2156,11 @@
               13,
               "LinkGlances",
               "Query__LinkGlances"
+            ],
+            [
+              14,
+              "Choice",
+              "Query__Choice"
             ]
           ]
         }
@@ -2189,6 +2194,25 @@
               [
                 "page",
                 "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Choice",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "key",
+                "String"
               ]
             ]
           }
@@ -2457,6 +2481,11 @@
               12,
               "LinkGlances",
               "Reply__LinkGlances"
+            ],
+            [
+              13,
+              "Choice",
+              "Reply__Choice"
             ]
           ]
         }
@@ -2481,6 +2510,18 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<Approval>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Choice",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<u64>"
             ]
           }
         }

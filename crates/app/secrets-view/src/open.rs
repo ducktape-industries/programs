@@ -69,6 +69,13 @@ impl Kept {
             Kept::Nowhere => words::NO_VALUE,
         }
     }
+
+    pub(crate) fn puts(self) -> &'static str {
+        match self {
+            Kept::Taking | Kept::Held => words::PUT_NEW,
+            Kept::Nowhere => words::PUT_FIRST,
+        }
+    }
 }
 
 impl Put {
@@ -203,8 +210,13 @@ impl OpenSecret {
         })
     }
 
+    pub(crate) fn is_value_awaited(&self) -> bool {
+        let is_read = self.value.ready().is_some() | self.value.failed().is_some();
+        self.is_mine() & !is_read
+    }
+
     pub(crate) fn draws(&self, button: &str) -> bool {
-        let is_drawn = self.row.ready().is_some_and(Option::is_some);
+        let is_drawn = self.row.ready().is_some_and(Option::is_some) & !self.is_value_awaited();
         let is_shut = match button {
             PUT_NEW => !self.put.get().is_open,
             _ => self.taking_off.is_none(),

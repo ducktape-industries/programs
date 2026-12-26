@@ -85,7 +85,7 @@ fn tile(
     let open = {
         let line = line.clone();
         cx.listener(move |chat, _: &ClickEvent, _, cx| {
-            let (from, files) = (line.id.clone(), line.files.to_vec());
+            let (from, files) = ((line.id.clone(), holder), line.files.to_vec());
             chat.see(from, files, at, Some(line.scroll.clone()), touch, cx)
         })
     };
@@ -126,7 +126,7 @@ fn tile(
         .when(!opens, |tile| tile.aria_busy(true))
         .when(opens, |tile| tile.consumes_click().on_click(open))
         .child(shown(chat, line, at, shows, cx, theme, ladder));
-    match holder {
+    match holder.filter(|_| chat.opens_over()) {
         Some(holder) => {
             let picture = (file.path.clone(), file.snapshot);
             crate::copy_picture::opens_its_menu(tile, picture, holder, touch, cx).into_any_element()

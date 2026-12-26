@@ -158,7 +158,14 @@ pub fn done_icon(
         .motion(joins(fades_from(0., RETURNS)))
         .child(resting);
     let done = done_mark(said, times, side, theme).absolute().inset_0();
-    mark.child(back).child(done)
+    let goes = div()
+        .id(("goes", times))
+        .absolute()
+        .inset_0()
+        .opacity(0.)
+        .motion(joins(fades_from(1., CHANGE)))
+        .child(icon(glyph, side));
+    mark.child(back).child(done).child(goes)
 }
 
 pub fn done_words(label: &str, said: &str, answer: Option<u64>, theme: &Theme) -> Div {
@@ -229,11 +236,22 @@ mod tests {
     use crate::design::{POINTER, TOUCH, button};
     use crate::wire;
 
-    fn seen(node: &wire::Node, styles: &wire::Styles, plays: bool) -> Vec<String> {
+    #[derive(Clone, Copy)]
+    enum At {
+        ThePress,
+        TheAnswer,
+        Rest,
+    }
+
+    fn seen(node: &wire::Node, styles: &wire::Styles, at: At) -> Vec<String> {
         let motion = node.interactivity().and_then(|node| node.motion.as_ref());
         let enter = motion.and_then(|motion| motion.enter.as_ref());
-        let holds = enter.filter(|leg| leg.timing.delay_ms >= STANDS_MS);
-        let held = holds.and_then(|leg| leg.pose.style).filter(|_| plays);
+        let holds = enter.filter(|leg| match at {
+            At::ThePress => true,
+            At::TheAnswer => leg.timing.delay_ms >= STANDS_MS,
+            At::Rest => false,
+        });
+        let held = holds.and_then(|leg| leg.pose.style);
         let look = |id: Option<wire::StyleId>| id.map(|id| styles[id].clone());
         let own = look(node.style()).unwrap_or_default();
         let opacity = look(held).and_then(|held| held.opacity).or(own.opacity);
@@ -249,7 +267,7 @@ mod tests {
             _ => node.text().map(str::to_owned),
         };
         let within = node.children().iter();
-        let within = within.flat_map(|child| seen(child, styles, plays));
+        let within = within.flat_map(|child| seen(child, styles, at));
         let itself = itself.filter(|words| !words.is_empty());
         itself.into_iter().chain(within).collect()
     }
@@ -260,7 +278,7 @@ mod tests {
     ) -> [Vec<String>; 2] {
         let (node, styles, _) = crate::testing::lower(|_: &mut Context<()>| copy(answer));
         crate::testing::assert_accessible(&node);
-        [true, false].map(|plays| seen(&node, &styles, plays))
+        [At::TheAnswer, At::Rest].map(|at| seen(&node, &styles, at))
     }
 
     #[test]
@@ -364,5 +382,20 @@ mod tests {
         again.still = true;
         assert_eq!(answers.of_in(again, "copy"), None);
         assert_eq!(answers.of_in(6u64, "copy"), None);
+    }
+
+    #[test]
+    fn a_control_is_never_empty_as_its_answer_comes() {
+        let theme = Theme::light();
+        let at_the_press = |copy: AnyElement| {
+            let (node, styles, _) = crate::testing::lower(|_: &mut Context<()>| copy);
+            seen(&node, &styles, At::ThePress)
+        };
+        for times in [1, 2] {
+            let mark = done_icon("copy", "Copied", Some(times), rem(14.), &theme);
+            assert_eq!(at_the_press(mark.into_any_element()), ["icons/copy.svg"]);
+            let words = done_words("Copy", "Copied", Some(times), &theme);
+            assert_eq!(at_the_press(words.into_any_element()), ["Cop", "y"]);
+        }
     }
 }

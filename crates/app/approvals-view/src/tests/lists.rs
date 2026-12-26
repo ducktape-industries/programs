@@ -11,7 +11,7 @@ use super::{
     Book, EDDY, NOON, ORTHORY, answered, archive, asked, hosting, one, press, rename, shows,
     sign_in,
 };
-use crate::Requests;
+use crate::{Requests, words};
 
 fn of_eddy(request: Approval) -> Approval {
     Approval {
@@ -133,6 +133,27 @@ fn a_wide_window_opens_a_request_beside_the_list() {
     assert!(shows(&cx, "approval-verb-0"), "{:?}", cx.texts());
     assert!(shows(&cx, "approval-waiting-5"));
     assert!(!shows(&cx, "approval-page-back"));
+}
+
+#[test]
+fn the_empty_pane_speaks_of_ticks_only_where_the_rows_beside_it_take_them() {
+    let mut cx = alone(&book());
+    cx.simulate_resize(1000., 700.);
+    cx.run_until_parked();
+    let says =
+        |cx: &TestAppContext| [words::PICK_OR_TICK, words::PICK_ONE].map(|hint| cx.has_text(hint));
+    assert_eq!(says(&cx), [true, false], "{:?}", cx.texts());
+    press(&mut cx, "approval-tab-history");
+    assert!(shows(&cx, "approval-none-picked"), "{:?}", cx.texts());
+    assert_eq!(says(&cx), [false, true], "{:?}", cx.texts());
+
+    let door = asked(4, "Open the door to residents", one(rename("door", "open")));
+    let mut cx = alone(&Book::of(vec![door]));
+    cx.simulate_resize(1000., 700.);
+    cx.run_until_parked();
+    assert_eq!(says(&cx), [false, true], "one request has no tick");
+    press(&mut cx, "approval-tab-history");
+    assert_eq!(says(&cx), [false, false], "nothing is there to pick");
 }
 
 #[test]

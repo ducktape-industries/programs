@@ -385,7 +385,9 @@ fn at_the_end(chat: &Conversation, pane: Pane) -> Vec<AtWork> {
 }
 
 pub(crate) fn is_told_above(chat: &Conversation, pane: Pane) -> bool {
-    chat.said_alone && pane == Pane::Timeline
+    // A card of one message is not where its room ends, so it says nothing there of the room's work.
+    let says_none_at_its_end = chat.said_alone || chat.inline_post().is_some();
+    says_none_at_its_end && pane == Pane::Timeline
 }
 
 /// Whether the agent stands at the pane's end as a face of its own, told as a story.

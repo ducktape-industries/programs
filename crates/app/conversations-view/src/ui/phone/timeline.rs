@@ -70,6 +70,12 @@ fn drawn(
     let is_loading = read.is_some_and(|read| matches!(read, Loadable::Loading(_)));
     let has_nothing_to_show =
         is_loading || chat.has_yet_to_show_a_row(pane) || chat.opens_first(pane);
+    let is_a_card = pane == Pane::Timeline && chat.inline_post().is_some();
+    let is_a_card_on_its_way = is_a_card && (has_nothing_to_show || chat.is_a_card_on_its_way());
+    if is_a_card_on_its_way {
+        let card = crate::ui::placeholders::card();
+        return frame.child(card).into_any_element();
+    }
     if has_nothing_to_show {
         return frame
             .child(crate::ui::placeholders::phone_messages(
@@ -90,6 +96,14 @@ fn drawn(
             retry,
         );
         return frame.child(refused).into_any_element();
+    }
+    let is_gone = is_a_card
+        && chat
+            .listing(pane)
+            .is_none_or(|listing| listing.messages.is_empty());
+    if is_gone {
+        let gone = quiet("chat-message-gone", words::MESSAGE_DELETED, theme, ladder);
+        return frame.child(gone).into_any_element();
     }
     if let Some(scene) = crate::ui::unspoken::scene(chat, pane, theme, ladder) {
         return frame.child(scene).into_any_element();

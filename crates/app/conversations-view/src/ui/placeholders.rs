@@ -94,6 +94,13 @@ pub(crate) fn phone_messages(
     held(pane, placeholder::region(id, label, shapes))
 }
 
+// A card is as tall as what it shows, and how tall its message is stands once it is read: until
+// then it takes no room, so what is around it moves once.
+pub(crate) fn card() -> Stateful<Div> {
+    let (id, label) = loading(Pane::Timeline);
+    placeholder::region(id, label, div())
+}
+
 fn held(pane: Pane, shapes: Stateful<Div>) -> Stateful<Div> {
     shapes
         .flex_1()

@@ -107,7 +107,8 @@ pub struct NodeValue {
     pub value: u64,
 }
 
-/// Where a secret's value stands: held, waiting for its node, or last put in but not taken.
+/// Where a secret's value stands: held, waiting for its node, or neither: `untaken` then says why
+/// the vault has not the one put in last, and is null where none was ever put in.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct ValueStanding {
     pub held: Option<NodeValue>,
@@ -148,6 +149,11 @@ pub enum AskState {
     Declined,
     /// The node holding the value could not answer it: its asker reads why and closes it.
     Failed { why: String },
+}
+
+/// The key secrets asks approvals an ask's choice under.
+pub fn choice_key(ask: u64) -> String {
+    ask.to_string()
 }
 
 /// One ask: whose secret, sealed to whom, for what, asked by which key and account, and its state.
@@ -232,7 +238,7 @@ pub enum Op {
     Close { id: u64 } = 14,
     #[tool_op(ends = at_once, description = "Open the halo lane one vault hands its values to the next on (`<secrets>/vault`), unless halo lists it already. Anyone. secrets opens it as a network founds or adds it and as its code changes, and a node that places secrets sends this as it loads where halo lists no such lane.", example = crate::examples::register)]
     Register = 15,
-    #[tool_op(ends = at_once, description = "The values a node held are gone once halo places no secrets slot on it: anyone sends a page of the secrets HeldBy or Waiting lists for it. Each one it still holds is no longer held, so every open ask of it waits for its owner to put it in again, and one sealed to it reads as untaken. Refused while halo places a secrets slot on the node.", example = crate::examples::unplaced)]
+    #[tool_op(ends = at_once, description = "The values a node held are gone once halo places no secrets slot on it: anyone sends a page of the secrets HeldBy or Waiting lists for it. Each one it still holds is no longer held, so every open ask of it waits for its owner to put it in again; that one, and one sealed to it, read as untaken. Refused while halo places a secrets slot on the node.", example = crate::examples::unplaced)]
     Unplaced {
         node: Vec<u8>,
         secrets: Vec<SecretRef>,
@@ -242,7 +248,7 @@ pub enum Op {
         values: Vec<ValueRef>,
         from: Option<Vec<u8>>,
     } = 18,
-    #[tool_op(ends = at_once, description = "The node holding these values says they are gone from it; each secret then waits for its owner to put a value in again. One it does not hold is passed over.", example = crate::examples::lost_values)]
+    #[tool_op(ends = at_once, description = "The node holding these values says they are gone from it; each secret then waits for its owner to put a value in again, and Value answers why until then. One it does not hold is passed over.", example = crate::examples::lost_values)]
     LostValues { values: Vec<ValueRef> } = 19,
     #[tool_op(ends = at_once, description = "The node these values are sealed to says it cannot take them, with why, which Value then answers until the owner puts a value in again. One that no longer waits for it is passed over.", example = crate::examples::untaken_values)]
     UntakenValues { values: Vec<Untaken> } = 20,
@@ -336,7 +342,7 @@ pub enum Query {
     #[tool_query(description = "A page of the values one node must delete: replaced, removed or moved to another node.", example = crate::examples::deleting)]
     Deleting { node: Vec<u8>, page: PageRequest } = 18,
     #[ask(Reply::Value(ValueStanding))]
-    #[tool_query(description = "Where one secret's value stands: the node holding it, the node that has yet to take the one put in last, or why that one could not be taken.", example = crate::examples::value)]
+    #[tool_query(description = "Where one secret's value stands: the node holding it, the node that has yet to take the one put in last, or in untaken why the vault does not have that one: it could not be taken, or was lost. All three are null for a secret no value was ever put in.", example = crate::examples::value)]
     Value { owner: AccountNumber, name: String } = 19,
     #[ask(Reply::Asks(PageResponse<AskEntry>))]
     #[tool_query(description = "A page of the asks for an owner's secrets that are not ended: waiting for the value or the owner, or admitted and not answered yet. By secret name.", example = crate::examples::open_asks)]

@@ -40,6 +40,12 @@ pub(crate) struct Waiting {
     pub(crate) groups: Vec<Group>,
 }
 
+impl Waiting {
+    pub(crate) fn takes_ticks(&self) -> bool {
+        self.asked.len() > 1
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Given {
     pub(crate) asked: Asked,

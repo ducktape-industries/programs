@@ -143,6 +143,11 @@ fn nothing_yet(
         .is_some_and(|thread| thread.has_no_replies());
     let is_loading = !has_none && rows.is_some_and(|rows| matches!(rows, Loadable::Loading(_)));
     let is_on_its_way = is_loading || chat.has_yet_to_show_a_row(pane) || chat.opens_first(pane);
+    let is_a_card = pane == Pane::Timeline && chat.inline_post().is_some();
+    let is_a_card_on_its_way = is_a_card && (is_on_its_way || chat.is_a_card_on_its_way());
+    if is_a_card_on_its_way {
+        return Some(super::placeholders::card().into_any_element());
+    }
     if is_on_its_way {
         return Some(super::placeholders::messages(chat, pane, theme).into_any_element());
     }
@@ -157,6 +162,7 @@ fn nothing_yet(
     }
     match pane {
         Pane::Thread(_) => Some(no_replies(theme).into_any_element()),
+        Pane::Timeline if is_a_card => Some(gone(theme).into_any_element()),
         Pane::Timeline => match chat.intro.as_deref() {
             Some(intro) => Some(intro_row(intro, theme).into_any_element()),
             None => super::unspoken::scene(chat, pane, theme, ladder),
@@ -700,6 +706,12 @@ fn filtered_nothing(chat: &Conversation, filter: &Filter, pane: Pane, theme: &Th
         .id("chat-filter-empty")
         .p(design::space::LG)
         .into_any_element()
+}
+
+fn gone(theme: &Theme) -> impl IntoElement {
+    quiet(words::MESSAGE_DELETED, theme)
+        .id("chat-message-gone")
+        .p(design::space::LG)
 }
 
 fn no_replies(theme: &Theme) -> impl IntoElement {

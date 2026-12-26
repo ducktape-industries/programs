@@ -727,11 +727,18 @@ fn open_choice(ctx: &ExecCtx, key: String) -> Result<Option<Approval>, Error> {
             "only the program that asked a choice settles it",
         ));
     };
-    let held = (NAMES.stored(ctx, program)?, key);
-    let Some(n) = CHOICES.get(ctx, &held)? else {
+    let Some(n) = choice(ctx, program, key)? else {
         return Ok(None);
     };
     found(ctx, n).map(Some)
+}
+
+pub(crate) fn choice(
+    ctx: &QueryCtx,
+    program: &ProgramId,
+    key: String,
+) -> Result<Option<u64>, Error> {
+    CHOICES.get(ctx, &(NAMES.stored(ctx, program)?, key))
 }
 
 fn sent_op(ctx: &QueryCtx, target: &Target, asked_at: u64) -> Result<(ProgramId, Vec<u8>), Error> {

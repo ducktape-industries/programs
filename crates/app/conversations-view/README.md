@@ -303,6 +303,17 @@ What the two say to each other is `conversations_contract::frame`, each in borsh
   input of the app host's: its render tests draw frames of their own, kept in the app
   repository beside its render tests (the tree `pages-comments-open` holds these), which an app change
   replaces when the host's tests need a newer frame.
+- With `inline`, a frame whose address names a message is a card of that message, as a link's card draws
+  it, and no room. It reads that one row (`Rows::Around` with a limit of 1) and holds it: it pages, follows
+  and goes to no other, has no Latest, no unread line and nothing to write in. Where the reader stands
+  in the room and how far they read are neither changed nor told by it. The message's replies open
+  below it without asking `THREAD_OPEN`. It takes no height until its message, and the thread open
+  below it, are read, so what stands around it moves once; a message that is gone says so.
+- The host cuts an `inline` frame off at the card's edge, so nothing opens over its messages
+  (`Conversation::opens_over`). It draws no button that opens a menu or the emoji picker, and a press
+  that would open one, or a face's card, or a picture whole, opens the message in its room. What needs
+  no more room works in the card: a link, a reaction already there, 👍, saving, the replies, a fold, a
+  proposal's answers.
 - A frame whose address names a thread draws that thread alone: its root, kept from conversations'
   `Thread` answer with the replies, then its replies and reply field. Its list fills the frame and
   scrolls inside it, the reply field at the frame's foot, and its rows rest on the frame's own

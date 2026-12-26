@@ -121,7 +121,8 @@ impl Conversation {
     }
 
     /// Opens the menu of the message at `seq` in `mode`, its edit's draft
-    /// seeded and its picker fresh, and moves no keys: the surface that
+    /// seeded and its picker fresh, and moves no keys. Where no menu opens
+    /// over the messages, it opens the message in its room instead.
     pub(crate) fn show_menu(
         &mut self,
         pane: Pane,
@@ -131,6 +132,10 @@ impl Conversation {
         cx: &mut Context<Self>,
     ) -> bool {
         if seq == 0 {
+            return false;
+        }
+        if !self.opens_over() {
+            self.open_in_its_room(Some(seq), cx);
             return false;
         }
         if mode == Mode::Editing {
@@ -297,7 +302,7 @@ impl Conversation {
 
     pub(crate) fn fold(&self, pane: Pane) -> Rc<[ChatMessage]> {
         let names = self.names();
-        let boundary = (pane == Pane::Timeline).then_some(self.reads.boundary);
+        let boundary = self.read_up_to(pane);
         let restarts: &[u64] = self.room.as_ref().map_or(&[], |room| &room.restarts);
         let lay = self.laid_out(pane);
         let zone = zone();
@@ -654,6 +659,14 @@ impl Conversation {
         let id = self.room_id();
         let chain = &self.session.chain_id;
         links::conversation_link(chain, &crate::place::address(&id), Some(seq))
+    }
+
+    pub(crate) fn open_in_its_room(&self, seq: Option<u64>, cx: &mut Context<Self>) {
+        let address = crate::place::address(&self.room_id());
+        match links::conversation_link(&self.session.chain_id, &address, seq) {
+            Some(link) => cx.host().open_link(&link),
+            None => cx.host().log("no link to open: the session names no chain"),
+        }
     }
 
     pub(crate) fn may_message(&self, author: &Principal) -> bool {

@@ -18,6 +18,7 @@ use crate::{
 };
 
 pub const VAULT_LEFT: &str = "the node it was sealed to runs the vault no more";
+pub const NODE_LOST: &str = "the node that kept it lost it";
 
 pub(crate) fn slot_of(
     ctx: &QueryCtx,
@@ -219,8 +220,13 @@ pub(crate) fn held(ctx: &ExecCtx, values: Vec<ValueRef>, from: Option<Key>) -> R
     Ok(())
 }
 
-fn lost(ctx: &ExecCtx, name: &Name) -> Result<(), Error> {
+fn lost(ctx: &ExecCtx, name: &Name, why: &str) -> Result<(), Error> {
     unhold(ctx, name)?;
+    let says_of_a_newer_one = UNTAKEN.get(ctx, name)?.is_some();
+    let is_the_newest = waiting(ctx, name)?.is_none() & !says_of_a_newer_one;
+    if is_the_newest {
+        UNTAKEN.put(ctx, name, &why.to_owned());
+    }
     value_moved(ctx, name, true)
 }
 
@@ -229,7 +235,7 @@ pub(crate) fn dropped(ctx: &ExecCtx, values: Vec<ValueRef>) -> Result<(), Error>
     for ValueRef { owner, name, value } in values {
         let name = (owner, name);
         if holds(ctx, &name, &node, value)? {
-            lost(ctx, &name)?;
+            lost(ctx, &name, NODE_LOST)?;
         }
     }
     Ok(())
@@ -260,7 +266,7 @@ pub(crate) fn unplaced(ctx: &ExecCtx, node: Key, secrets: Vec<SecretRef>) -> Res
     for SecretRef { owner, name } in secrets {
         let name = (owner, name);
         if HELD.get(ctx, &name)?.as_ref() == Some(&node) {
-            lost(ctx, &name)?;
+            lost(ctx, &name, VAULT_LEFT)?;
         }
         let awaited = STORED
             .get(ctx, &name)?
@@ -408,9 +414,11 @@ pub(crate) fn value(ctx: &QueryCtx, name: &Name) -> Result<ValueStanding, Error>
         node: kept.node,
         value,
     });
+    let left = held.is_none() & waiting.is_none() & HELD.get(ctx, name)?.is_some();
+    let untaken = UNTAKEN.get(ctx, name)?;
     Ok(ValueStanding {
         held,
         waiting,
-        untaken: UNTAKEN.get(ctx, name)?,
+        untaken: untaken.or_else(|| left.then(|| VAULT_LEFT.to_owned())),
     })
 }

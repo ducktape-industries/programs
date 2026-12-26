@@ -49,11 +49,9 @@ fn ask_said(mine: &Mine, id: u64) -> Option<String> {
 }
 
 fn asked_said(waiting: &Waiting) -> String {
-    let said = match waiting.lost {
-        true => words::put_again(&waiting.name),
-        false => words::asked_for(&waiting.name),
-    };
-    design::heard([said, words::ANSWER_IN_APPROVALS.to_owned()])
+    let no_value = waiting.wants_value.then(|| words::NO_VALUE.to_owned());
+    let said = std::iter::once(words::asked_for(&waiting.name)).chain(no_value);
+    design::heard(said.chain([words::ANSWER_IN_APPROVALS.to_owned()]))
 }
 
 fn here_said(state: &Here, owner: Option<&str>) -> Said {

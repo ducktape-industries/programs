@@ -5,9 +5,9 @@ use ::program::{Error, ExecCtx, Program, QueryCtx};
 use abi::open::Open;
 
 use crate::rules::{
-    actions, approval, ask, ask_from, asked, came_from, decided, decline, glance, history, label,
-    preview, ran, settle, stands, status, suggestions, voted, waiting, waiting_for, withdraw,
-    withdraw_choice, words,
+    actions, approval, ask, ask_from, asked, came_from, choice, decided, decline, glance, history,
+    label, preview, ran, settle, stands, status, suggestions, voted, waiting, waiting_for,
+    withdraw, withdraw_choice, words,
 };
 use crate::state::{ANSWERED, APPROVALS, ASKED, CHOICES, FROM, MOVED, NAMES, NEXT, VOTES, WAITING};
 use crate::{Op, PROGRAM, Query, Reply};
@@ -135,6 +135,7 @@ impl Program for Approvals {
                 ask,
                 |path| glance(ctx, path),
             )?)),
+            Query::Choice { program, key } => Ok(Reply::Choice(choice(ctx, &program, key)?)),
         }
     }
 }
