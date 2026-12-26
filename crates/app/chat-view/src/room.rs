@@ -58,6 +58,7 @@ impl Chat {
 
     pub(crate) fn enter(&mut self, id: String, land: u64, cx: &mut Context<Self>) {
         self.inbox_open = false;
+        self.rooms_board.is_open = false;
         let same = self.room.as_ref().is_some_and(|room| room.id == id);
         if !same {
             self.reads.boundary = 0;

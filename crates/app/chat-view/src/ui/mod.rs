@@ -11,6 +11,7 @@ pub(crate) mod phone;
 pub(crate) mod placeholders;
 pub mod room;
 pub mod room_menu;
+pub(crate) mod rooms_board;
 pub(crate) mod rules;
 pub mod side;
 pub mod sidebar;
@@ -111,6 +112,7 @@ pub fn render(chat: &Chat, ladder: &Ladder, cx: &mut Context<Chat>) -> impl Into
                 .flatten(),
         )
         .into_any_element();
+    let screen = rooms_board::over(chat, screen, cx, &theme, ladder);
     let screen = room_menu::over(chat, screen, cx, &theme, ladder);
     let screen = crate::settings::over(chat, screen, cx, &theme, ladder);
     let screen = notices::over(chat, screen, cx, &theme, ladder);

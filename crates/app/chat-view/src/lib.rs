@@ -35,6 +35,7 @@ mod room;
 mod room_list;
 mod room_menu;
 mod rooms;
+mod rooms_board;
 mod rules;
 mod sealing;
 mod search;

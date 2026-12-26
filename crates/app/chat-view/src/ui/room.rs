@@ -7,7 +7,7 @@ use view::{Div, Stateful};
 use conversations_contract::MsgRow;
 use files_sealed::settings::Shared;
 
-use crate::ui::{Sides, badge, button, empty_state};
+use crate::ui::{Sides, badge, button, empty_state, rooms_board};
 use crate::words;
 use crate::{Chat, Hits, Room, links};
 use view::design::Ladder;
@@ -288,6 +288,16 @@ fn header(
     });
     let direct = chat_contract::is_direct(&room.id);
     let peer = chat.dm_peer();
+    let shown = match (direct, peer) {
+        (true, Some((peer, _))) => peer,
+        (true, None) => name,
+        (false, _) => format!("#{name}"),
+    };
+    let drops_rooms = chat.drops_rooms(cx);
+    let shown = match drops_rooms {
+        true => rooms_board::name(chat, shown, cx, theme, ladder).into_any_element(),
+        false => shown.into_any_element(),
+    };
     let mut title = div().flex().items_center().gap(design::space::SM);
     if direct {
         let face = design::face(chat.dm_peer_face(), design::size::AVATAR_LG, theme);
@@ -300,11 +310,7 @@ fn header(
             .font_weight(view::FontWeight::MEDIUM)
             .role(Role::Heading)
             .aria_level(2)
-            .child(match (direct, peer) {
-                (true, Some((peer, _))) => peer,
-                (true, None) => name,
-                (false, _) => format!("#{name}"),
-            }),
+            .child(shown),
     );
     if info.is_some_and(|info| info.channel.archived) {
         title = title.child(badge(
@@ -323,6 +329,9 @@ fn header(
             theme.muted,
             theme.surface_raised,
         ));
+    }
+    if drops_rooms {
+        title = title.children(rooms_board::unread(chat, cx, theme, ladder));
     }
     let unanswered = chat
         .my_account()
@@ -389,9 +398,12 @@ fn header(
             };
             button(DETAILS, label, ladder, theme, details)
         }));
-    design::section(theme)
-        .id("chat-room-header")
-        .child(design::section_bar(named, buttons))
+    let header = design::section(theme).id("chat-room-header");
+    let header = match drops_rooms {
+        true => header.relative().child(rooms_board::place(cx)),
+        false => header,
+    };
+    header.child(design::section_bar(named, buttons))
 }
 
 fn place_header(chat: &Chat, room: &Room, theme: &Theme, ladder: &Ladder) -> impl IntoElement {

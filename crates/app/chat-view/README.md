@@ -36,10 +36,20 @@ Chat's NOTIFIER (`notifier.rs`) is exported from the same module.
   opened. Having shown it, the device holds a room opened, so whoever leaves it finds the list from
   then on. A reader already in the inbox, browsing channels, making one or picking a person is left
   where they are.
-- A room window shows the room alone: the app's global sidebar (`crates/app/sidebar`) holds the
-  rows the reader opened. Asked by the host (`host.items`), chat names a route's item as its room
-  (`watch.rs`, `item_of`), so a room, its messages and its threads are one sidebar row. Its
-  notifier answers the sidebar's `notify.items_of` with the same function, with no pane open.
+- A room window shows the room, with no list standing beside it: the app's global sidebar
+  (`crates/app/sidebar`) holds the rows the reader opened. While Full-width messages is on, a
+  desktop's room drops the reader's rooms from its name (`rooms_board.rs`, `ui/rooms_board.rs`,
+  `Chat::drops_rooms`). A press on the name opens a board over the conversation: the inbox, a shelf
+  for each folder under its whole path, its own folders right after it, the rooms in none, the direct
+  rooms, and at the foot Browse channels, New channel and New message. A room picked there is one
+  visit more, so Back returns.
+  The board is folded in every window until its name is pressed, and folds as a room is picked, at
+  Escape and at a press outside it. A refused read of the rooms says why over those that stand, and
+  its retry keeps them. The other rooms with new messages stand by name beside the open one's, as
+  many as the header has room for (`ui/rooms_board.rs`, `unread`), and `+N` drops the board. Asked by
+  the host (`host.items`), chat names a route's item as its room (`watch.rs`, `item_of`), so a room, its
+  messages and its threads are one sidebar row. Its notifier answers the sidebar's `notify.items_of`
+  with the same function, with no pane open.
 - Rooms: the desktop's home body, the window with no room open (`ui/sidebar.rs`), and the phone's
   rooms page (`ui/phone/rooms.rs`) list the same rooms (`Chat::room_list`) as one tree. A room's menu
   copies its link and the list says so for a moment, since the menu is gone by then
@@ -60,19 +70,21 @@ Chat's NOTIFIER (`notifier.rs`) is exported from the same module.
   in Workspace order. A folder appears only for the listed rooms filed directly in it, by name.
   Nested folders follow the top level in their existing position order. Rooms under entries and
   unfiled rooms follow in chat's order. Direct rooms stay separate.
-  `filed.rs` stands one hierarchy `Where` over the listed rooms' `chat/<room>` addresses and a
-  `Folder` for each distinct folder they name. For rooms filed at the top it takes their positions
-  from `Level(Top)`, following the cursor only until the last wanted room. Folder positions come
-  from their own rows. Hierarchy changes refresh the positions even when no parent changed, and
-  refresh the other reads when they no longer stand. Only the top level is spaced
-  (`design::sidebar_gaps`): a gap opens above each folder and above the first room after a folder's
-  rooms. `laid.rs` holds the list as it is drawn. Its rows are laid out once all that orders them has
+  `filed.rs` stands one hierarchy `Trails` over the listed rooms' `chat/<room>` addresses, which
+  names every folder each sits within, and a `Folder` for each of those folders. For rooms filed at
+  the top it takes their positions from `Level(Top)`, following the cursor only until the last wanted
+  room. Folder positions come from their own rows. Hierarchy changes refresh the positions even when
+  no parent changed, and refresh the other reads when they no longer stand. Only the top level is
+  spaced (`design::sidebar_gaps`): a gap opens above each folder and above the first room after a
+  folder's rooms. `laid.rs` holds the list as it is drawn. Its rows are laid out once all that orders them has
   answered, where Workspace files each and when each direct room was last spoken in, so a row comes in
   where it stays, and again only when a room, its place or its order moved. The screen draws the lines
   in sight (`list`) and keeps a row until what it shows moves (`cx.memo`), so a draw costs the same
-  with ten rooms and with two thousand. While a room or the inbox hides the list nothing is asked for
-  it. A room that comes while the list is on screen comes in and what stands below slides to its new
-  place (`Laid::came`, `laid::slides_as`), on the desktop's list and the phone's. A closed folder
+  with ten rooms and with two thousand. The same pass lays out the board's shelves and the rooms with
+  new messages (`Laid::shelves`) while a room's name drops them. While the inbox hides the list, or a
+  room whose name drops nothing, nothing is asked for it. A room that comes while the list is on
+  screen comes in and what stands below slides to its new place (`Laid::came`,
+  `laid::slides_as`), on the desktop's list and the phone's. A closed folder
   counts the unread rooms inside. Which are closed (`closed/<folder>`) follows the reader across
   the account's approved devices in chat's personal Files folder, through files-sealed's
   `settings`; what this device kept under `folded` before is offered to an account that keeps
@@ -109,8 +121,9 @@ Chat's NOTIFIER (`notifier.rs`) is exported from the same module.
   as it settles (the open room, the thread beside it and the visit's number, or the Inbox; none is
   its root, the room list) and opens the place the host returns it to. A message opened in the Inbox
   is followed as a link is, so Back from its room shows the Inbox again. Search, New channel, New
-  message and Browse channels name no place: they stand over the list and are done with once a room
-  opens, save the phone's search page, which the room it found opens over and Back uncovers. On the
+  message, Browse channels and the board of rooms name no place: they stand over what is shown and
+  are done with once a room opens, save the phone's search page, which the room it found opens over
+  and Back uncovers. On the
   phone a page chat pushed pops in chat and
   replaces its visit, and the page a route or a return landed on, a room or a thread, is left by the
   window's Back while a visit is before it and for the page under it when none is

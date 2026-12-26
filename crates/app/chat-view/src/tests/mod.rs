@@ -46,6 +46,7 @@ mod pond;
 mod revoked;
 mod room;
 mod room_menus;
+mod rooms_board;
 mod rules;
 mod seals;
 mod search;
@@ -199,7 +200,7 @@ fn quiet_methods(cx: &mut TestAppContext) {
         });
     cx.host()
         .handle::<view::methods::Query<hierarchy::Hierarchy>>(|asked| match asked {
-            hierarchy::Query::Where { addresses } => Ok(hierarchy::Reply::Where(
+            hierarchy::Query::Trails { addresses } => Ok(hierarchy::Reply::Trails(
                 addresses
                     .into_iter()
                     .map(|address| (address, None))

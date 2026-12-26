@@ -1,14 +1,15 @@
-//! Workspace placement of the listed rooms: their direct parents, the top rooms' positions
-//! among their siblings and the folders that hold listed rooms.
+//! Workspace placement of the listed rooms: the folders each sits within from the top down, the top
+//! rooms' positions among their siblings and the folders that hold listed rooms.
 use std::collections::{BTreeMap, BTreeSet};
 
-use hierarchy_contract::{Folder, Parent, Placed, ask};
+use hierarchy_contract::{Folder, Parent, Placed, Step, ask};
 use view::prelude::*;
 
 use crate::Chat;
 use crate::laid::is_coming;
 
-pub(crate) type Placings = BTreeMap<String, Option<Parent>>;
+/// What each address sits within, from the top down, or nothing for one the workspace files nowhere.
+pub(crate) type Placings = BTreeMap<String, Option<Vec<Step>>>;
 pub(crate) type Positions = BTreeMap<String, Vec<u8>>;
 
 pub(crate) enum Place<'a> {
@@ -60,11 +61,26 @@ pub(crate) fn folders_named(typed: &str) -> (Vec<String>, String) {
 impl Chat {
     pub(crate) fn placement(&self, room: &str) -> Option<Place<'_>> {
         let address = address(room)?;
-        match self.filed.ready()?.get(&address)?.as_ref()? {
-            Parent::Top => Some(Place::Top(self.top_positions.ready()?.get(&address)?)),
-            Parent::Folder(folder) => Some(Place::Folder(*folder)),
-            Parent::Entry(_) => None,
+        match self.filed.ready()?.get(&address)?.as_ref()?.last() {
+            None => Some(Place::Top(self.top_positions.ready()?.get(&address)?)),
+            Some(Step::Folder { folder, .. }) => Some(Place::Folder(*folder)),
+            Some(Step::Entry(_)) => None,
         }
+    }
+
+    /// The folders `room` sits within, from the top down: where each stands among its siblings, and its
+    /// name.
+    pub(crate) fn folders_over(&self, room: &str) -> Vec<(&[u8], &str)> {
+        let steps = address(room).and_then(|address| self.filed.ready()?.get(&address)?.as_ref());
+        let folders = steps.into_iter().flatten().filter_map(|step| match step {
+            Step::Folder { folder, name } => {
+                let read = self.folder(*folder);
+                let position = read.map_or(&[][..], |folder| folder.position.as_slice());
+                Some((position, name.as_str()))
+            }
+            Step::Entry(_) => None,
+        });
+        folders.collect()
     }
 
     pub(crate) fn folder_of(&self, room: &str) -> Option<u64> {
@@ -115,7 +131,7 @@ impl Chat {
         cx.stand(
             self,
             |chat| &mut chat.filed,
-            hierarchy_contract::ask::Where { addresses },
+            ask::Trails { addresses },
             Placings::from_iter,
             |chat, cx| {
                 chat.order_moved(cx);
@@ -130,7 +146,7 @@ impl Chat {
             .ready()
             .into_iter()
             .flatten()
-            .filter(|(_, parent)| matches!(parent, Some(Parent::Top)))
+            .filter(|(_, within)| within.as_ref().is_some_and(Vec::is_empty))
             .map(|(address, _)| address.clone())
             .collect();
         if wanted.is_empty() {
@@ -146,15 +162,17 @@ impl Chat {
         );
     }
 
-    // Each folder a room sits in is read, standing; one that holds no listed room any more is let go.
+    // Each folder a room sits within is read, standing; one no listed room sits within any more is let
+    // go.
     fn settle_folders(&mut self, cx: &mut Context<Self>) {
         self.read_top(cx);
-        let held: BTreeSet<u64> = (self.filed.ready().into_iter().flatten())
-            .filter_map(|(_, parent)| match parent {
-                Some(Parent::Folder(folder)) => Some(*folder),
-                _ => None,
-            })
-            .collect();
+        let trails = self.filed.ready().into_iter().flatten();
+        let steps = trails.filter_map(|(_, within)| within.as_ref()).flatten();
+        let folders = steps.filter_map(|step| match step {
+            Step::Folder { folder, .. } => Some(*folder),
+            Step::Entry(_) => None,
+        });
+        let held: BTreeSet<u64> = folders.collect();
         self.folders.retain(|folder, _| held.contains(folder));
         for folder in held {
             cx.stand(

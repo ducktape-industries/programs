@@ -1,6 +1,7 @@
 //! The reader's Full-width messages setting, one for the account's phones and one for its desktops
 //! (`kept`): each offers its own and, while it is on, conversations-view gives a message's words the
-//! whole width there (`conversations_contract::frame::Given::full_width`).
+//! whole width there (`conversations_contract::frame::Given::full_width`). A desktop's room then drops
+//! the reader's rooms from its name too (`rooms_board.rs`).
 use view::design::Ladder;
 use view::prelude::*;
 use view::{Div, Stateful};
@@ -39,6 +40,10 @@ pub(crate) fn setting(
     cx: &mut Context<Chat>,
 ) -> Stateful<Div> {
     let flip = cx.listener(|chat, _: &ClickEvent, _, cx| chat.flip_full_width(cx));
+    let about = match cx.touch() {
+        true => words::FULL_WIDTH_MESSAGES_ABOUT,
+        false => words::FULL_WIDTH_MESSAGES_ABOUT_ON_DESKTOPS,
+    };
     let switch = design::switch(
         "chat-settings-full-width-switch",
         words::FULL_WIDTH_MESSAGES,
@@ -51,7 +56,7 @@ pub(crate) fn setting(
     design::setting_row(
         "chat-settings-full-width",
         words::FULL_WIDTH_MESSAGES,
-        words::FULL_WIDTH_MESSAGES_ABOUT,
+        about,
         switch,
         ladder,
         theme,

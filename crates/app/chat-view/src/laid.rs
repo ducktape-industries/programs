@@ -10,6 +10,7 @@ use view::design::Stood;
 use view::prelude::*;
 
 use crate::room_list::{FolderLine, Line, Spot};
+use crate::rooms_board::Shelves;
 use crate::{ChannelInfo, Chat};
 
 #[derive(Clone, Debug, PartialEq)]
@@ -102,6 +103,7 @@ impl Rows {
 pub(crate) struct Laid {
     pub(crate) lines: ListState,
     rows: Option<Rc<Rows>>,
+    shelves: Option<Rc<Shelves>>,
     channels: Rc<Vec<String>>,
     unmet: Vec<String>,
     rooms: u64,
@@ -120,6 +122,7 @@ impl Default for Laid {
         Self {
             lines,
             rows: None,
+            shelves: None,
             channels: Rc::default(),
             unmet: Vec::new(),
             rooms: 0,
@@ -148,6 +151,10 @@ impl Laid {
 
     pub(crate) fn is_laid(&self) -> bool {
         self.rows.is_some()
+    }
+
+    pub(crate) fn shelves(&self) -> Option<Rc<Shelves>> {
+        self.shelves.clone()
     }
 
     pub(crate) fn channels(&self) -> Rc<Vec<String>> {
@@ -181,6 +188,7 @@ impl Laid {
         self.lines
             .splice(held.min(lines)..held, lines.saturating_sub(held));
         self.rows = Some(Rc::new(now));
+        self.shelves = None;
         self.has_order_moved = false;
     }
 }
@@ -213,9 +221,12 @@ impl Chat {
     }
 
     pub(crate) fn settle_list(&mut self, cx: &mut Context<Self>) {
-        let reads = self.reads_the_list() & self.channels.ready().is_some();
-        if !reads {
+        let (is_on_screen, drops_rooms) = (self.shows_the_list(), self.drops_rooms(cx));
+        if !is_on_screen {
             self.laid.is_behind = true;
+        }
+        let reads = (is_on_screen | drops_rooms) & self.channels.ready().is_some();
+        if !reads {
             return;
         }
         if self.laid.asked != Some(self.laid.rooms) {
@@ -232,7 +243,10 @@ impl Chat {
                 let rows = self.rows();
                 self.laid.lay(rows);
             }
-            self.laid.is_behind = false;
+            if drops_rooms & self.laid.shelves.is_none() {
+                self.laid.shelves = Some(Rc::new(self.shelves()));
+            }
+            self.laid.is_behind = !is_on_screen;
         }
         #[cfg(test)]
         self.stands_as_laid();
@@ -300,6 +314,14 @@ impl Chat {
         let laid = self.laid.rows.as_ref().filter(|_| self.is_order_known());
         if let Some(laid) = laid {
             assert_eq!(**laid, self.rows(), "what moved the list told it so");
+        }
+        let shelves = self.laid.shelves.as_ref().filter(|_| self.is_order_known());
+        if let Some(shelves) = shelves.filter(|_| !self.laid.has_order_moved) {
+            assert_eq!(
+                **shelves,
+                self.shelves(),
+                "what moved the shelves told it so"
+            );
         }
     }
 }

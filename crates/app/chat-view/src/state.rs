@@ -21,6 +21,8 @@ pub struct Chat {
     #[serde(skip)]
     pub(crate) laid: crate::laid::Laid,
     #[serde(skip)]
+    pub(crate) rooms_board: crate::rooms_board::RoomsBoard,
+    #[serde(skip)]
     pub(crate) fences: fence_view::Fences,
     #[serde(skip)]
     pub(crate) settings: crate::settings::Settings,
@@ -298,10 +300,15 @@ impl Chat {
 
     /// The open room left: the list alone shows. Its reads were saved when it was chosen.
     pub(crate) fn close_room(&mut self) {
+        self.leave_room();
+        self.visits.replaces();
+    }
+
+    /// The open room gone from the screen, its visit left standing.
+    pub(crate) fn leave_room(&mut self) {
         self.room = None;
         self.widgets.files.clear();
         self.let_go_of_seals();
-        self.visits.replaces();
         self.details = None;
     }
 }

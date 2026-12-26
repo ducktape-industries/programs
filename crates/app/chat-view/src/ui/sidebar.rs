@@ -212,7 +212,9 @@ fn rooms_head(chat: &Chat, cx: &mut Context<Chat>, look: &Look) -> Vec<AnyElemen
         .child(browse_channels(cx, theme))
         .child(new_channel(chat, cx, theme));
     let head = section_title("chat-sidebar-channels-header", words::CHANNELS, theme).child(made);
-    let mut lines = vec![inbox_row(chat, cx, theme, ladder), head.into_any_element()];
+    let lead = design::sidebar_lead(design::icon("inbox", ladder.icon_row), true, theme);
+    let inbox = inbox_row(chat, "chat-sidebar-inbox", lead, cx, theme, ladder);
+    let mut lines = vec![inbox, head.into_any_element()];
     match chat.channels.failed() {
         Some(refusal) => {
             let retry = cx.listener(|chat, _: &ClickEvent, _window, cx| {
@@ -238,18 +240,31 @@ fn directs_head(chat: &Chat, cx: &mut Context<Chat>, look: &Look) -> Option<Stat
     Some(head.motion(motion).child(new_dm(cx, theme)))
 }
 
+pub(super) fn start_browse(chat: &mut Chat, window: &mut Window, cx: &mut Context<Chat>) {
+    chat.begin_browse(cx);
+    window.focus(super::browse::FIELD);
+}
+
+pub(super) fn start_channel(chat: &mut Chat, window: &mut Window, cx: &mut Context<Chat>) {
+    chat.create = Some(ChannelCreate::default());
+    window.focus(super::dialogs::CREATE_NAME_FIELD);
+    cx.notify();
+}
+
+pub(super) fn start_direct(chat: &mut Chat, window: &mut Window, cx: &mut Context<Chat>) {
+    chat.begin_dm();
+    window.focus(super::dialogs::DM_PICK_FIELD);
+    cx.notify();
+}
+
 /// The New channel button (a plus), or Close (a cross) while the create dialog is open.
 fn new_channel(chat: &Chat, cx: &mut Context<Chat>, theme: &Theme) -> impl IntoElement {
-    let toggle = cx.listener(|chat, _: &ClickEvent, window, cx| {
-        chat.create = match chat.create.take() {
-            Some(_) => None,
-            None => {
-                window.focus(super::dialogs::CREATE_NAME_FIELD);
-                Some(ChannelCreate::default())
-            }
-        };
-        cx.notify();
-    });
+    let toggle = cx.listener(
+        |chat, _: &ClickEvent, window, cx| match chat.create.take() {
+            Some(_) => cx.notify(),
+            None => start_channel(chat, window, cx),
+        },
+    );
     let open = chat.create.is_some();
     let name = match open {
         true => words::CLOSE,
@@ -261,11 +276,7 @@ fn new_channel(chat: &Chat, cx: &mut Context<Chat>, theme: &Theme) -> impl IntoE
 }
 
 fn browse_channels(cx: &mut Context<Chat>, theme: &Theme) -> impl IntoElement {
-    let open = cx.listener(|chat, _: &ClickEvent, window, cx| {
-        chat.begin_browse(cx);
-        window.focus(super::browse::FIELD);
-        cx.notify();
-    });
+    let open = cx.listener(|chat, _: &ClickEvent, window, cx| start_browse(chat, window, cx));
     header_button(
         "chat-sidebar-browse",
         header_icon("compass"),
@@ -276,11 +287,7 @@ fn browse_channels(cx: &mut Context<Chat>, theme: &Theme) -> impl IntoElement {
 }
 
 fn new_dm(cx: &mut Context<Chat>, theme: &Theme) -> impl IntoElement {
-    let open = cx.listener(|chat, _: &ClickEvent, window, cx| {
-        chat.begin_dm();
-        window.focus(super::dialogs::DM_PICK_FIELD);
-        cx.notify();
-    });
+    let open = cx.listener(|chat, _: &ClickEvent, window, cx| start_direct(chat, window, cx));
     header_button(
         "chat-sidebar-new-dm",
         header_icon("plus"),
@@ -438,21 +445,24 @@ fn folder_row(folder: &FolderLine, gap: bool, at: At, look: &Look) -> AnyElement
         .into_any_element()
 }
 
-fn inbox_row(chat: &Chat, cx: &mut Context<Chat>, theme: &Theme, ladder: &Ladder) -> AnyElement {
+pub(super) fn inbox_row(
+    chat: &Chat,
+    id: &'static str,
+    lead: impl IntoElement,
+    cx: &mut Context<Chat>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> AnyElement {
     let selected = chat.inbox_open;
     let click = cx.listener(|chat, _: &ClickEvent, _, cx| chat.open_inbox(cx));
-    design::sidebar_row("chat-sidebar-inbox", selected, ladder, theme)
+    design::sidebar_row(id, selected, ladder, theme)
         .cursor_pointer()
         .role(Role::Button)
         .aria_label(words::INBOX)
         .focusable()
         .on_click(click)
         .consumes_click()
-        .child(design::sidebar_lead(
-            design::icon("inbox", ladder.icon_row),
-            true,
-            theme,
-        ))
+        .child(lead)
         .child(
             div()
                 .flex_1()

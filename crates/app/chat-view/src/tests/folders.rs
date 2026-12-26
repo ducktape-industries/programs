@@ -1,7 +1,7 @@
 //! Workspace order, direct folder contents, folding, unread counts and filing a new room.
 use super::*;
 use crate::room_list::Line;
-use hierarchy::{Folder, Hierarchy, Parent, Placed};
+use hierarchy::{Folder, Hierarchy, Parent, Placed, Step};
 use std::collections::{BTreeMap, BTreeSet};
 use view::methods::{self, StoreGet, StoreSet};
 
@@ -16,7 +16,7 @@ fn rooms() -> Vec<ChannelInfo> {
     ]
 }
 
-fn folder(id: u64, name: &str, position: u8) -> Folder {
+pub(super) fn folder(id: u64, name: &str, position: u8) -> Folder {
     Folder {
         id,
         name: name.to_owned(),
@@ -24,6 +24,17 @@ fn folder(id: u64, name: &str, position: u8) -> Folder {
         parent: None,
         position: vec![position],
         changed: hierarchy::Stamp { by: 15, height: 1 },
+    }
+}
+
+fn within(parent: &Parent) -> Vec<Step> {
+    match parent {
+        Parent::Top => Vec::new(),
+        Parent::Folder(folder) => vec![Step::Folder {
+            folder: *folder,
+            name: format!("folder {folder}"),
+        }],
+        Parent::Entry(entry) => vec![Step::Entry(entry.clone())],
     }
 }
 
@@ -40,11 +51,12 @@ fn workspace_named(cx: &TestAppContext, first: &'static str) {
     ]);
     cx.host()
         .handle::<Ask<hierarchy::Hierarchy>>(move |asked| match asked {
-            hierarchy::Query::Where { addresses } => Ok(hierarchy::Reply::Where(
+            hierarchy::Query::Trails { addresses } => Ok(hierarchy::Reply::Trails(
                 (addresses.into_iter())
                     .map(|address| {
-                        let parent = filed.get(&address).map(|folder| Parent::Folder(*folder));
-                        (address, parent)
+                        let folder = filed.get(&address).copied();
+                        let within = folder.map(|folder| within(&Parent::Folder(folder)));
+                        (address, within)
                     })
                     .collect(),
             )),
@@ -134,7 +146,7 @@ fn mixed(cx: &TestAppContext, general: Parent, position: u8) {
         let first = folder(1, "tf", 3);
         let last = folder(2, "engineering", 7);
         Ok(match query {
-            Query::Where { addresses } => Reply::Where(
+            Query::Trails { addresses } => Reply::Trails(
                 addresses
                     .into_iter()
                     .map(|address| {
@@ -146,7 +158,7 @@ fn mixed(cx: &TestAppContext, general: Parent, position: u8) {
                             "@ducktape-industries/chat/ci" => Some(Parent::Folder(2)),
                             other => panic!("not a listed channel: {other}"),
                         };
-                        (address, parent)
+                        (address, parent.as_ref().map(within))
                     })
                     .collect(),
             ),

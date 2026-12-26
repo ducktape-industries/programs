@@ -21,6 +21,12 @@ pub(crate) enum Spot {
     Folder(u64),
 }
 
+// A channel no folder holds, or a folder with its channels.
+pub(crate) enum Group<'a, 'f> {
+    Room(&'a ChannelInfo),
+    Folder(&'f hierarchy_contract::Folder, Vec<&'a ChannelInfo>),
+}
+
 // A line of the channel list: a channel, or a folder's row.
 pub(crate) enum Line<'a> {
     Room { info: &'a ChannelInfo, depth: usize },
@@ -60,11 +66,9 @@ impl Chat {
         channels.map(|info| info.channel.id.clone()).collect()
     }
 
-    pub(crate) fn lines<'a>(&self, channels: &[&'a ChannelInfo]) -> Vec<Line<'a>> {
-        enum Group<'a, 'f> {
-            Room(&'a ChannelInfo),
-            Folder(&'f hierarchy_contract::Folder, Vec<&'a ChannelInfo>),
-        }
+    /// `channels` in Workspace's order: each room it files in no folder by itself, and each folder with
+    /// its rooms by name.
+    pub(crate) fn groups<'a>(&self, channels: &[&'a ChannelInfo]) -> Vec<Group<'a, '_>> {
         let mut filed = BTreeMap::new();
         let mut placed = Vec::new();
         let mut loose = Vec::new();
@@ -81,16 +85,22 @@ impl Chat {
                 None => loose.push(info),
             }
         }
-        for (folder, rooms) in filed.into_values() {
+        for (folder, mut rooms) in filed.into_values() {
+            rooms.sort_by_cached_key(|info| info.channel.name.to_lowercase());
             let key = (folder.parent.is_some(), folder.position.as_slice());
             placed.push((key, Group::Folder(folder, rooms)));
         }
         placed.sort_by_key(|(key, _)| *key);
+        let placed = placed.into_iter().map(|(_, group)| group);
+        placed.chain(loose.into_iter().map(Group::Room)).collect()
+    }
+
+    pub(crate) fn lines<'a>(&self, channels: &[&'a ChannelInfo]) -> Vec<Line<'a>> {
         let mut lines = Vec::new();
-        for (_, group) in placed {
+        for group in self.groups(channels) {
             match group {
                 Group::Room(info) => lines.push(Line::Room { info, depth: 0 }),
-                Group::Folder(folder, mut rooms) => {
+                Group::Folder(folder, rooms) => {
                     let open = !self.folded.contains(&folder.id);
                     let unread = match open {
                         true => 0,
@@ -103,13 +113,11 @@ impl Chat {
                         unread,
                     }));
                     if open {
-                        rooms.sort_by_cached_key(|info| info.channel.name.to_lowercase());
                         lines.extend(rooms.into_iter().map(|info| Line::Room { info, depth: 1 }));
                     }
                 }
             }
         }
-        lines.extend(loose.into_iter().map(|info| Line::Room { info, depth: 0 }));
         lines
     }
 
@@ -162,7 +170,8 @@ impl Chat {
         .detach();
     }
 
-    pub(crate) fn reads_the_list(&self) -> bool {
+    /// Whether the home list is on screen.
+    pub(crate) fn shows_the_list(&self) -> bool {
         self.is_list_drawn && self.room.is_none() && !self.inbox_open
     }
 

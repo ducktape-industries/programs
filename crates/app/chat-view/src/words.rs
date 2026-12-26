@@ -120,6 +120,7 @@ pub(crate) const FOLD_LONG_MESSAGES: &str = "Fold long messages";
 pub(crate) const FOLD_LONG_MESSAGES_ABOUT: &str = "Messages over ten lines of text show ten, with Show more. Pictures, files and quotes always show whole.";
 pub(crate) const FULL_WIDTH_MESSAGES: &str = "Full-width messages (Beta)";
 pub(crate) const FULL_WIDTH_MESSAGES_ABOUT: &str = "Words take the whole width, and yours stand in a box on the right. Off, each message stands beside its face.";
+pub(crate) const FULL_WIDTH_MESSAGES_ABOUT_ON_DESKTOPS: &str = "Words take the whole width, and yours stand in a box on the right. A room’s name lists your rooms. Off, each message stands beside its face.";
 pub(crate) const THREADS_BELOW: &str = "Open threads below their message";
 pub(crate) const THREADS_BELOW_ABOUT: &str =
     "A thread unfolds under its message in the room. Off, it opens in a pane beside the room.";
@@ -128,6 +129,8 @@ pub(crate) const CHAT: &str = "Chat";
 pub(crate) const CHANNELS: &str = "Channels";
 pub(crate) const INBOX: &str = "Inbox";
 pub(crate) const DIRECT_MESSAGES: &str = "Direct messages";
+pub(crate) const NOT_IN_A_FOLDER: &str = "Not in a folder";
+pub(crate) const YOUR_ROOMS: &str = "Your rooms";
 // search's head over the rooms whose names match
 pub(crate) const ROOMS: &str = "Rooms";
 pub(crate) const LOADING_ROOMS: &str = "Reading the rooms";
@@ -198,6 +201,17 @@ pub(crate) fn unread_rooms(count: usize) -> String {
     match count {
         1 => "1 unread room".to_owned(),
         count => format!("{count} unread rooms"),
+    }
+}
+
+pub(crate) fn drops_your_rooms(room: &str) -> String {
+    format!("{room}, your rooms")
+}
+
+pub(crate) fn more_unread_rooms(count: usize) -> String {
+    match count {
+        1 => "1 more unread room".to_owned(),
+        count => format!("{count} more unread rooms"),
     }
 }
 

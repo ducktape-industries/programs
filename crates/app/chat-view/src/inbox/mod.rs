@@ -104,7 +104,7 @@ impl Chat {
 
     pub(crate) fn open_inbox(&mut self, cx: &mut Context<Chat>) {
         if self.room.is_some() {
-            self.close_room();
+            self.leave_room();
         }
         self.inbox_open = true;
         cx.notify();
