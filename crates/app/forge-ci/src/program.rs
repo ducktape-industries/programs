@@ -12,6 +12,7 @@ pub struct ForgeCi;
 
 impl Program for ForgeCi {
     const NAME: &'static str = PROGRAM;
+    const FILLS: &'static [&'static str] = &[forge_ci_contract::ROLE];
     type Op = Op;
     type Query = Query;
     type Reply = Reply;

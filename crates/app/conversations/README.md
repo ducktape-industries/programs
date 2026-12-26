@@ -595,8 +595,13 @@ took an account off it (`Follow`, `following` false) or retold its access (`Rete
 `borsh(AccessChanged { resource, account })`, `account` null where it may be anyone; it has no `by`
 and settles nothing. A program that let someone in because a resource let them post (huddle, a call
 held in a room) subscribes to that resource and asks its program again when told, so nobody keeps a
-place they no longer have. `WatchPlaces` and `WatchPosts` with a non-empty deliver are refused: an empty one
-drops a watch kept from before under its program's stored name (below), and an upgrade drops every one left.
+place they no longer have. `WatchPlaces` and `WatchPosts` with a non-empty deliver are refused. A watch
+kept from before, under its program's stored name (below), is told each event as it always was
+(`deliver ++ borsh(event)`) until its program drops it, as it does with `DropWatches` once it is
+subscribed: no walk of an upgrade drops one, since its program may be updated later than this one. A
+conversations that tells watches alone has no `DropWatches`, so a program that sends it is updated after
+this one and never stops the only telling there is. An empty deliver drops one too, for programs built
+before `DropWatches`.
 
 ## Program renames
 

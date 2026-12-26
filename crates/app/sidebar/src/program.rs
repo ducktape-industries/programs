@@ -10,6 +10,7 @@ pub struct Sidebar;
 
 impl Program for Sidebar {
     const NAME: &'static str = PROGRAM;
+    const FILLS: &'static [&'static str] = &[sidebar_contract::ROLE];
     type Op = Op;
     type Query = Query;
     type Reply = Reply;

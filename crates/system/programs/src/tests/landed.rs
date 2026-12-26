@@ -2,7 +2,9 @@
 // vote's overruling end a change too, whoever scheduled it with told hears which. A program's
 // changes land in turn, each over what it was made over, and the schedule holds no other.
 use ::program::requires::{self, Stated};
-use ::program::{AccountNumber, Env, Error, MessageId, MockHost, Origin, Outcome, Program, code};
+use ::program::{
+    AccountNumber, BlobId, Env, Error, MessageId, MockHost, Origin, Outcome, Program, code,
+};
 use abi::Refusal;
 use abi::kernel::programs::Ask;
 use abi::version::Version;
@@ -15,11 +17,12 @@ use super::{
     programs, publish, readable, roles, schedule, scheduled_heights, set_with,
 };
 use crate::{
-    Asked, Change, ChangeEnded, ENDED_KIND, Holder, Landed, NOTICE, Op, Pending, Programs, Query,
-    Reply, SCHEDULED_KIND, Scheduled, Unlanded, View, Why,
+    Asked, Before, Change, ChangeEnded, ENDED_KIND, Entry, Holder, Landed, NOTICE, Op, Pending,
+    Programs, Query, Reply, SCHEDULED_KIND, Scheduled, Unlanded, View, Why,
 };
 
 const APP: &str = "acme/app";
+const RENAMED_APP: &str = "acme/renamed";
 const CAROL: AccountNumber = 7;
 
 fn all_landed() -> Ask {
@@ -80,7 +83,7 @@ fn unlanded(store: &MockHost, height: u64) -> Vec<Unlanded> {
     }
 }
 
-fn runs(store: &MockHost, height: u64, name: &str) -> Option<::program::BlobId> {
+fn runs(store: &MockHost, height: u64, name: &str) -> Option<BlobId> {
     let asked = Query::Program(name.into());
     match Programs::query(&store.query(env(height, Origin::Root)), asked).unwrap() {
         Reply::Program { entry, .. } => entry.map(|entry| entry.code),
@@ -88,7 +91,7 @@ fn runs(store: &MockHost, height: u64, name: &str) -> Option<::program::BlobId> 
     }
 }
 
-fn wanted(store: &MockHost, height: u64, name: &str) -> Option<::program::BlobId> {
+fn wanted(store: &MockHost, height: u64, name: &str) -> Option<BlobId> {
     match kernel_reads(store, height, abi::kernel::programs::Read::At(height)) {
         abi::kernel::programs::Reply::Programs(entries) => entries
             .into_iter()
@@ -969,6 +972,333 @@ fn what_rests_on_a_change_that_waits_waits_with_it() {
     assert_eq!(landed(&store, 13).len(), 3, "the hook came behind it");
 }
 
+fn founded_told() -> (MockHost, BlobId) {
+    let (store, code) = founded();
+    super::since::upgrading(&store, abi::version::Version::Told as u64);
+    (store, code)
+}
+
+fn set_after(store: &MockHost, name: &str, code: BlobId, after: &[&str]) {
+    let set = Op::ScheduleAfter {
+        scheduled: Scheduled {
+            height: 10,
+            change: Change::Set(entry(name, code)),
+        },
+        expected: runs(store, 1, name),
+        after: after.iter().map(|name| (*name).to_owned()).collect(),
+    };
+    Programs::execute(&store.exec(authority(1)), set).unwrap();
+}
+
+fn needs(store: &MockHost, height: u64) -> Vec<(String, Vec<String>)> {
+    let asked = Query::Needs {
+        page: PageRequest::first(20),
+    };
+    match Programs::query(&store.query(env(height, Origin::Root)), asked).unwrap() {
+        Reply::Needs(page) => page
+            .items
+            .into_iter()
+            .map(|needs| (needs.program, needs.after))
+            .collect(),
+        other => panic!("{other:?}"),
+    }
+}
+
+fn before(store: &MockHost) -> Vec<Before> {
+    let asked = Query::Before {
+        names: vec![APP.into(), RENAMED_APP.into()],
+    };
+    match Programs::query(&store.query(env(90, Origin::Root)), asked).unwrap() {
+        Reply::Before(before) => before.into_iter().flatten().collect(),
+        other => panic!("{other:?}"),
+    }
+}
+
+fn lands(store: &MockHost, height: u64, change: Change) {
+    let env = authority(height - 1);
+    let op = Op::ScheduleOver {
+        scheduled: Scheduled { height, change },
+        expected: None,
+    };
+    let op = over_what_runs(store, &env, op);
+    Programs::execute(&store.exec(env), op).unwrap();
+    tell_at(store, height, height * 100, all_landed());
+}
+
+fn came_before(program: &str, code: BlobId, height: u64, undone: bool) -> Before {
+    Before {
+        program: program.into(),
+        code,
+        height,
+        time: height * 100,
+        undone,
+    }
+}
+
+fn with_other_params(code: BlobId) -> Change {
+    let params = b"other params".to_vec();
+    Change::Set(Entry {
+        params,
+        ..entry(APP, code)
+    })
+}
+
+#[test]
+fn the_code_a_change_replaced_is_kept_and_going_back_to_it_marks_the_one_it_took_back() {
+    let (store, blobs) = founded_with_blobs();
+    let [first, second, third] =
+        [b"first", b"other", b"third"].map(|code| readable(&store, &blobs, code));
+    lands(&store, 10, Change::Set(entry(APP, first)));
+    assert!(
+        before(&store).is_empty(),
+        "a program added replaced nothing"
+    );
+
+    lands(&store, 20, Change::Set(entry(APP, second)));
+    assert_eq!(before(&store), [came_before(APP, first, 20, false)]);
+
+    lands(&store, 30, Change::Set(entry(APP, first)));
+    assert_eq!(before(&store), [came_before(APP, second, 30, true)]);
+
+    lands(&store, 40, Change::Set(entry(APP, third)));
+    assert_eq!(before(&store), [came_before(APP, first, 40, false)]);
+}
+
+#[test]
+fn only_a_change_of_params_ends_what_ran_before_where_the_code_stays() {
+    let (store, blobs) = founded_with_blobs();
+    let [first, second] = [b"first", b"other"].map(|code| readable(&store, &blobs, code));
+    lands(&store, 10, Change::Set(entry(APP, first)));
+    lands(&store, 20, Change::Set(entry(APP, second)));
+    lands(&store, 30, Change::Set(entry(APP, second)));
+    assert_eq!(before(&store), [came_before(APP, first, 20, false)]);
+    lands(&store, 40, with_other_params(second));
+    assert!(before(&store).is_empty());
+}
+
+#[test]
+fn code_that_came_with_other_params_is_not_taken_back() {
+    let (store, blobs) = founded_with_blobs();
+    let [first, second] = [b"first", b"other"].map(|code| readable(&store, &blobs, code));
+    lands(&store, 10, Change::Set(entry(APP, first)));
+    lands(&store, 20, with_other_params(second));
+    assert!(before(&store).is_empty());
+}
+
+#[test]
+fn code_that_came_with_a_role_is_not_taken_back() {
+    let (store, blobs) = founded_with_blobs();
+    let [first, second, third] =
+        [b"first", b"other", b"third"].map(|code| readable(&store, &blobs, code));
+    lands(&store, 10, Change::Set(entry(APP, first)));
+    lands(&store, 20, publish(APP, second, &["eyes"]));
+    assert!(before(&store).is_empty());
+    lands(&store, 30, publish(APP, third, &["eyes"]));
+    assert_eq!(before(&store), [came_before(APP, second, 30, false)]);
+}
+
+#[test]
+fn what_ran_before_ends_with_a_rename_and_with_its_program() {
+    let (store, blobs) = founded_with_blobs();
+    let [first, second] = [b"first", b"other"].map(|code| readable(&store, &blobs, code));
+    let rename = Change::Rename {
+        from: APP.into(),
+        to: RENAMED_APP.into(),
+    };
+    lands(&store, 10, Change::Set(entry(APP, first)));
+    lands(&store, 20, Change::Set(entry(APP, second)));
+    lands(&store, 30, rename);
+    assert!(before(&store).is_empty());
+
+    lands(&store, 40, Change::Set(entry(RENAMED_APP, first)));
+    assert_eq!(
+        before(&store),
+        [came_before(RENAMED_APP, second, 40, false)]
+    );
+    lands(&store, 50, Change::Remove(RENAMED_APP.into()));
+    assert!(before(&store).is_empty());
+}
+
+#[test]
+fn a_name_a_rename_gives_has_nothing_before_even_where_new_code_lands_with_it() {
+    let (store, blobs) = founded_with_blobs();
+    let [first, second] = [b"first", b"other"].map(|code| readable(&store, &blobs, code));
+    let rename = Change::Rename {
+        from: APP.into(),
+        to: RENAMED_APP.into(),
+    };
+    lands(&store, 10, Change::Set(entry(APP, first)));
+    schedule(&store, 20, rename).unwrap();
+    schedule(&store, 20, Change::Set(entry(RENAMED_APP, second))).unwrap();
+    tell(&store, 20, all_landed());
+    assert_eq!(runs(&store, 20, RENAMED_APP), Some(second));
+    assert!(before(&store).is_empty());
+}
+
+#[test]
+fn what_ran_before_changes_taken_in_at_once_is_what_ran_before_them_all() {
+    let (store, blobs) = founded_with_blobs();
+    let [first, second, third] =
+        [b"first", b"other", b"third"].map(|code| readable(&store, &blobs, code));
+    lands(&store, 10, Change::Set(entry(APP, first)));
+    schedule(&store, 20, Change::Set(entry(APP, second))).unwrap();
+    schedule(&store, 30, Change::Set(entry(APP, third))).unwrap();
+    fold_to(&store, 30);
+    assert_eq!(runs(&store, 30, APP), Some(third));
+    let [kept] = before(&store).try_into().unwrap();
+    assert_eq!((kept.code, kept.height, kept.undone), (first, 30, false));
+}
+
+#[test]
+fn a_change_from_code_nobody_can_read_any_more_has_no_way_back() {
+    let (store, blobs) = founded_with_blobs();
+    let [first, second] = [b"first", b"other"].map(|code| readable(&store, &blobs, code));
+    lands(&store, 10, Change::Set(entry(APP, first)));
+    store.borrow_mut().blobs.remove(&first);
+    lands(&store, 20, Change::Set(entry(APP, second)));
+    assert!(before(&store).is_empty());
+}
+
+const READER: &str = "acme/reader";
+
+#[test]
+fn a_change_lands_in_a_block_after_the_ones_it_needs() {
+    let (store, code) = founded_told();
+    set_after(&store, READER, code, &[APP]);
+    set_after(&store, APP, code, &["boot"]);
+    schedule(&store, 10, Change::Set(entry("boot", code))).unwrap();
+    assert_eq!(needs(&store, 1).len(), 2);
+    assert_eq!(wanted(&store, 10, "boot"), Some(code));
+    assert_eq!(wanted(&store, 10, APP), None);
+    tell(&store, 10, waiting("boot"));
+    assert_eq!(
+        wanted(&store, 11, APP),
+        None,
+        "it waits as long as boot does"
+    );
+    tell(&store, 11, all_landed());
+    assert_eq!(landed(&store, 11).len(), 1);
+    assert_eq!(next_landing(&store, 12), Some(12), "its turn came");
+    assert_eq!(wanted(&store, 12, APP), Some(code));
+    assert_eq!(wanted(&store, 12, READER), None);
+    tell(&store, 12, all_landed());
+    assert_eq!(wanted(&store, 13, READER), Some(code));
+    tell(&store, 13, all_landed());
+    assert_eq!(landed(&store, 13).len(), 3);
+    assert!(needs(&store, 13).is_empty() && unlanded(&store, 13).is_empty());
+}
+
+#[test]
+fn a_change_ends_with_the_one_it_needs_and_what_needs_nothing_lands() {
+    let (store, code) = founded_told();
+    set_after(&store, READER, code, &[APP]);
+    set_after(&store, APP, code, &["boot"]);
+    set_after(&store, "acme/alone", code, &[]);
+    schedule(&store, 10, Change::Set(entry("boot", code))).unwrap();
+    tell(&store, 10, refusing("boot", "its code does not load"));
+    let ended: Vec<_> = unlanded(&store, 10)
+        .into_iter()
+        .map(|row| (row.program, row.why))
+        .collect();
+    let after = |name: &str| {
+        let why = format!("it lands after the change of {name}, which did not land");
+        Why::Refused(::program::kernel::refusal_from(::program::wrong_state(why)))
+    };
+    assert_eq!(
+        ended
+            .into_iter()
+            .collect::<std::collections::BTreeMap<_, _>>(),
+        [
+            (
+                "boot".to_owned(),
+                Why::Refused(no("its code does not load"))
+            ),
+            (APP.to_owned(), after("boot")),
+            (READER.to_owned(), after(APP)),
+        ]
+        .into()
+    );
+    let [alone] = landed(&store, 10).try_into().unwrap();
+    assert_eq!(alone.program, "acme/alone");
+    assert!(needs(&store, 10).is_empty() && to_come(&store, 10).is_empty());
+}
+
+#[test]
+fn a_change_whose_need_was_taken_back_ends_at_its_height() {
+    let (store, code) = founded_told();
+    set_after(&store, APP, code, &["boot"]);
+    schedule(&store, 10, Change::Set(entry("boot", code))).unwrap();
+    let take_back = Op::Cancel {
+        height: 10,
+        program: "boot".into(),
+    };
+    Programs::execute(&store.exec(authority(2)), take_back).unwrap();
+    assert_eq!(wanted(&store, 10, APP), None);
+    store.take_emissions();
+    tell(&store, 10, all_landed());
+    let failed = awaits_contract::WorkWent::Failed;
+    let at = crate::address_of(crate::PROGRAM, APP);
+    assert_eq!(ends(&store), [(failed, at)]);
+    assert!(landed(&store, 10).is_empty() && to_come(&store, 10).is_empty());
+    assert_eq!(unlanded(&store, 10).len(), 2);
+}
+
+#[test]
+fn a_change_whose_need_runs_already_or_never_waited_lands_at_its_height() {
+    let (store, code) = founded_told();
+    set_after(&store, APP, code, &["boot", "acme/unknown"]);
+    assert_eq!(wanted(&store, 10, APP), Some(code));
+    tell(&store, 10, all_landed());
+    assert_eq!(runs(&store, 10, APP), Some(code));
+}
+
+#[test]
+fn changes_that_need_each_other_take_one_turn_after_what_both_need() {
+    let (store, code) = founded_told();
+    set_after(&store, APP, code, &[READER]);
+    set_after(&store, READER, code, &[APP, "boot"]);
+    schedule(&store, 10, Change::Set(entry("boot", code))).unwrap();
+    assert_eq!(wanted(&store, 10, APP), None);
+    assert_eq!(wanted(&store, 10, READER), None);
+    tell(&store, 10, all_landed());
+    assert_eq!(wanted(&store, 11, APP), Some(code));
+    assert_eq!(wanted(&store, 11, READER), Some(code));
+}
+
+#[test]
+fn a_program_takes_a_role_in_one_block_with_the_one_it_needs_that_gives_it_up() {
+    let (store, code) = founded_told();
+    let awaits = MockHost::role(abi::role::AWAITS);
+    let take = Op::ScheduleAfter {
+        scheduled: Scheduled {
+            height: 10,
+            change: publish(APP, code, &[abi::role::AWAITS]),
+        },
+        expected: None,
+        after: vec![awaits.clone()],
+    };
+    Programs::execute(&store.exec(authority(1)), take).unwrap();
+    schedule(&store, 10, Change::Remove(awaits)).unwrap();
+    assert_eq!(wanted(&store, 10, APP), Some(code));
+    tell(&store, 10, all_landed());
+    assert_eq!(landed(&store, 10).len(), 2);
+}
+
+#[test]
+fn a_change_never_lands_after_itself() {
+    let (store, code) = founded();
+    let set = Op::ScheduleAfter {
+        scheduled: Scheduled {
+            height: 10,
+            change: Change::Set(entry(APP, code)),
+        },
+        expected: None,
+        after: vec![APP.to_owned()],
+    };
+    let refused = Programs::execute(&store.exec(authority(1)), set).unwrap_err();
+    assert_eq!(refused.message, format!("{APP} cannot land after itself"));
+}
+
 fn boot_becomes(to: &str) -> Change {
     Change::Rename {
         from: "boot".into(),
@@ -1039,7 +1369,7 @@ fn roles_wanted(store: &MockHost, height: u64) -> ::program::Roles {
 const EYES: &str = "eyes";
 const FIRST_EYES: &str = "m/eyes";
 
-fn founded_with_eyes() -> (MockHost, ::program::BlobId) {
+fn founded_with_eyes() -> (MockHost, BlobId) {
     let (store, code) = founded();
     schedule(&store, 5, publish(FIRST_EYES, code, &[EYES])).unwrap();
     tell(&store, 5, all_landed());
@@ -1123,7 +1453,7 @@ impl Round {
         Round { store, blobs }
     }
 
-    fn brings(&self, height: u64, id: &str, needs: (&[&str], &[&str]), fills: &[&str]) {
+    fn code(&self, id: &str, needs: (&[&str], &[&str])) -> BlobId {
         let named = |ids: &[&str]| ids.iter().map(|id| (*id).to_owned()).collect();
         let stated = Stated {
             id: Some(id.into()),
@@ -1132,7 +1462,11 @@ impl Round {
             ..Stated::default()
         };
         let code = module(requires::SECTION, &requires::write(&stated));
-        let code = readable(&self.store, &self.blobs, &code);
+        readable(&self.store, &self.blobs, &code)
+    }
+
+    fn brings(&self, height: u64, id: &str, needs: (&[&str], &[&str]), fills: &[&str]) {
+        let code = self.code(id, needs);
         schedule(&self.store, height, publish(id, code, fills)).unwrap();
     }
 
@@ -1178,6 +1512,29 @@ fn changes_that_need_each_other_take_one_turn_and_a_refused_need_holds_nobody() 
     tell(&round.store, 21, all_landed());
     assert_eq!(landed(&round.store, 21).len(), 2);
     assert!(to_come(&round.store, 21).is_empty());
+}
+
+#[test]
+fn what_a_change_was_said_to_need_is_its_order_whatever_its_code_requires() {
+    let round = Round::new();
+    let ids = ["acme/forge", "acme/runner", "acme/by-hand"];
+    let forge = round.code(ids[0], (&[ids[1]], &[]));
+    let runner = round.code(ids[1], (&[ids[0]], &[]));
+    set_after(&round.store, ids[0], forge, &[ids[1]]);
+    set_after(&round.store, ids[1], runner, &[]);
+    round.brings(10, ids[2], (&[ids[0]], &[]), &[]);
+    let said = [
+        (ids[0].to_owned(), vec![ids[1].to_owned()]),
+        (ids[1].to_owned(), Vec::new()),
+    ];
+    assert_eq!(needs(&round.store, 1), said);
+    assert_eq!(round.asked_for(10, ids), [false, true, false]);
+    tell(&round.store, 10, all_landed());
+    assert_eq!(round.asked_for(11, ids), [true, true, false]);
+    tell(&round.store, 11, all_landed());
+    assert_eq!(round.asked_for(12, ids), [true; 3]);
+    tell(&round.store, 12, all_landed());
+    assert!(to_come(&round.store, 12).is_empty() && unlanded(&round.store, 12).is_empty());
 }
 
 #[test]

@@ -1,16 +1,19 @@
 //! Apps: every app this node's pack offers beside what the network runs, and the one act each takes
-//! in its own pane: adding it, updating it, or taking a change back before it lands (README).
+//! in its own pane: adding it, updating it, taking a change back before it lands, or undoing the last
+//! one after (README).
 use hosting_view::{Door, Hosted, Press, Row};
 use programs_contract::Op;
-use schedule_view::{Reader, Way};
+use schedule_view::{Reader, Undone, Way};
 use serde::{Deserialize, Serialize};
 use view::Task;
+use view::host::needs_press;
 use view::methods::{ChainHeads, HaloAt, HostSession, Session, Submit};
 use view::prelude::*;
 
 pub mod adding;
 pub mod by_vote;
 pub mod channel;
+mod linked;
 mod names;
 pub mod nodes;
 mod old_page;
@@ -19,6 +22,7 @@ mod picked;
 mod senders;
 mod shelf;
 mod ui;
+mod undo;
 mod web_app;
 
 #[cfg(test)]
@@ -30,6 +34,7 @@ use pack::{Asked, Checked, Next, Pack};
 use picked::{Picked, Shown};
 use senders::Senders;
 use shelf::{Catalog, Offering, Parts, Plan, Roster, Shelf, read_again};
+use ui::NONE_MATCH;
 
 const CHANGED: &str =
     "What this network runs changed since the check, so nothing was sent. Press again.";
@@ -58,15 +63,49 @@ enum Busy {
     Fetching { all: bool },
     Stopping,
     TakingBack,
+    Undoing,
     Allowing,
     Adding,
     Hosting,
 }
 
+/// What became of a press: one spent before its op asked the person needs another.
+enum Went {
+    Through,
+    Refused(Vec<String>),
+    NeedsPress(Option<Box<Checked>>),
+}
+
+impl From<Vec<String>> for Went {
+    fn from(problems: Vec<String>) -> Went {
+        match problems.is_empty() {
+            true => Went::Through,
+            false => Went::Refused(problems),
+        }
+    }
+}
+
+impl From<Vec<Undone>> for Went {
+    fn from(undone: Vec<Undone>) -> Went {
+        let (waits, refused): (Vec<Undone>, Vec<Undone>) =
+            undone.into_iter().partition(|undone| undone.needs_press);
+        let refused = refused.into_iter().flat_map(|undone| {
+            let untaken = undone.untaken.into_iter().map(|(_, why)| why);
+            [undone.why].into_iter().chain(untaken)
+        });
+        let refused: Vec<String> = refused.collect();
+        let only_waits = refused.is_empty() && !waits.is_empty();
+        match only_waits {
+            true => Went::NeedsPress(None),
+            false => refused.into(),
+        }
+    }
+}
+
 struct Said {
     act: Busy,
     app: Option<String>,
-    problems: Vec<String>,
+    went: Went,
 }
 
 fn is_out<T>(read: &Loadable<T>) -> bool {
@@ -132,7 +171,7 @@ pub struct Apps {
 
 impl View for Apps {
     const NAME: &'static str = "Apps";
-    const DESCRIPTION: &'static str = "Every app this network can run: adding one, updating what runs, and taking a change back before it lands.";
+    const DESCRIPTION: &'static str = "Every app this network can run: adding one, updating what runs, taking a change back before it lands, and undoing the last one.";
     const ICON: &'static str = "icons/package.svg";
     const TINT: Tint = Tint::Green;
     const GROUP: &'static str = "Monitor";
@@ -465,7 +504,7 @@ impl Apps {
         }
         let found: usize = self.listed(shelf).iter().map(|(_, apps)| apps.len()).sum();
         let words = match found {
-            0 => "No app matches".to_owned(),
+            0 => NONE_MATCH.to_owned(),
             1 => "1 app matches".to_owned(),
             found => format!("{} apps match", design::grouped(found as u64)),
         };
@@ -496,13 +535,23 @@ impl Apps {
     }
 
     fn said(&self, acts: &[Busy]) -> &[String] {
+        match self.went(acts) {
+            Some(Went::Refused(problems)) => problems,
+            _ => &[],
+        }
+    }
+
+    fn needs_press(&self, acts: &[Busy]) -> bool {
+        matches!(self.went(acts), Some(Went::NeedsPress(_)))
+    }
+
+    fn went(&self, acts: &[Busy]) -> Option<&Went> {
         let picked = self.app();
         let is_shown = |said: &&Said| {
             let is_here = said.app.is_none() || said.app == picked;
             acts.contains(&said.act) && is_here
         };
-        let said = self.said.as_ref().filter(is_shown);
-        said.map_or(&[], |said| &said.problems)
+        Some(&self.said.as_ref().filter(is_shown)?.went)
     }
 
     fn drop_a_stale_check(&mut self) -> bool {
@@ -580,7 +629,8 @@ impl Apps {
             return;
         };
         let calls = ops.iter().map(|op| channels.releaser.call(op)).collect();
-        self.act(busy, releaser::send(cx.host(), bulks, calls), cx);
+        let sent = releaser::send(cx.host().past(needs_press), bulks, calls);
+        self.act(busy, async move { Ok(sent.await) }, cx);
     }
 
     fn check(&mut self, asked: Asked, cx: &mut Context<Self>) {
@@ -612,7 +662,7 @@ impl Apps {
         self.said = Some(Said {
             act: Busy::Checking,
             app,
-            problems: vec![problem],
+            went: Went::Refused(vec![problem]),
         });
     }
 
@@ -623,8 +673,13 @@ impl Apps {
             return self.stops_checking(app, CHANGED.to_owned());
         }
         self.show_what_goes(cx);
-        let checked = self.checked.as_ref().zip(self.pack());
-        let goes = checked.is_some_and(|(checked, pack)| pack.is_all_that_was_asked(checked));
+        let shown = app.as_deref().and_then(|app| self.shown(app));
+        let shown = shown.and_then(|shown| shown.as_ref().ok());
+        let was_shown_for_good = shown.is_some_and(|shown| shown.for_good.is_some());
+        let checked = self.checked.as_ref().zip(self.shelf.as_ref());
+        let goes = checked.is_some_and(|(checked, shelf)| {
+            shelf.is_all_that_was_asked(checked, was_shown_for_good)
+        });
         if goes {
             self.update(cx);
         }
@@ -650,17 +705,19 @@ impl Apps {
         let work = async move {
             let pack = read_again(&host, &reader, pack).await?;
             if !pack.still_judged(&checked) {
-                return Ok(vec![CHANGED.to_owned()]);
+                return Ok(Went::Refused(vec![CHANGED.to_owned()]));
             }
             let Next::Send { steps, beside, .. } = pack.next(&checked) else {
-                return Ok(Vec::new());
+                return Ok(Went::Through);
             };
             let votes_to_allow = !pack.voices.is_empty() && !steps.is_empty();
             let allows = match votes_to_allow {
                 true => allows(&host, &pack, &checked, &steps).await?,
                 false => Vec::new(),
             };
-            let votes = beside.into_iter().map(|(_, vote)| vote).collect();
+            let beside = beside.into_iter().map(|(_, vote)| vote);
+            let opens = linked::votes(&host, &pack, &steps).await?.into_iter();
+            let votes = beside.chain(opens).collect();
             let sending = Sending {
                 steps,
                 allows,
@@ -687,20 +744,33 @@ impl Apps {
         self.act(Busy::TakingBack, work, cx);
     }
 
+    fn undo(&mut self, cx: &mut Context<Self>) {
+        let Some((app, pack)) = self.app().zip(self.pack().cloned()) else {
+            return;
+        };
+        let judged = match self.said.take() {
+            Some(Said {
+                went: Went::NeedsPress(judged),
+                ..
+            }) => judged,
+            _ => None,
+        };
+        let work = undo::undo(cx.host(), self.reader.clone(), pack, app, judged);
+        self.act(Busy::Undoing, work, cx);
+    }
+
     fn allow(&mut self, cx: &mut Context<Self>) {
         let app = self.app();
         let row = app.and_then(|app| self.lacks(&app).cloned());
+        let bulks = self.pack().map(|pack| pack.bulks);
         let waits = self.nodes.ready().map(|nodes| nodes.waits.clone());
-        let Some((row, waits)) = row.zip(waits) else {
+        let Some(((row, bulks), waits)) = row.zip(bulks).zip(waits) else {
             return;
         };
-        let host = cx.host();
+        let host = cx.host().past(needs_press);
         let work = async move {
-            let mut refused = Vec::new();
-            for op in &row.votes() {
-                refused.extend(hosting_view::vote(&host, op, &waits).await.err());
-            }
-            Ok(refused)
+            let sent = hosting_view::allow(&host, &row.votes(), bulks, &waits).await;
+            Ok(sent.err().into_iter().collect::<Vec<Undone>>())
         };
         self.act(Busy::Allowing, work, cx);
     }
@@ -722,7 +792,7 @@ impl Apps {
             self.pressed = Some((app.clone(), press.clone()));
         }
         let sent = hosting_view::send(cx.host(), app, press);
-        let work = async move { Ok(sent.await?.into_iter().collect()) };
+        let work = async move { Ok(sent.await?.into_iter().collect::<Vec<String>>()) };
         self.act(Busy::Hosting, work, cx);
     }
 
@@ -742,6 +812,7 @@ impl Apps {
             Busy::Fetching { all: false } | Busy::Updating => format!("update {title}"),
             Busy::Stopping => format!("stop fetching {title}"),
             Busy::TakingBack => format!("take back {title}"),
+            Busy::Undoing => format!("undo the last update of {title}"),
             Busy::Allowing => format!("allow {title} on a node"),
             Busy::Adding => format!("add {title}"),
             Busy::Hosting => format!("where {title} runs"),
@@ -749,10 +820,10 @@ impl Apps {
         format!("Sent: {what}")
     }
 
-    fn act(
+    fn act<W: Into<Went> + 'static>(
         &mut self,
         busy: Busy,
-        work: impl Future<Output = Result<Vec<String>, Error>> + 'static,
+        work: impl Future<Output = Result<W, Error>> + 'static,
         cx: &mut Context<Self>,
     ) {
         if self.busy.is_some() {
@@ -763,10 +834,13 @@ impl Apps {
         let app = picked.filter(|_| !is_about_all);
         self.busy = Some(busy);
         self.said = None;
-        let acting = cx.land(work, move |view, answer: Result<Vec<String>, Error>, cx| {
+        let acting = cx.land(work, move |view, answer: Result<W, Error>, cx| {
             view.busy = None;
-            let problems = answer.unwrap_or_else(|refusal| vec![design::sentence(&refusal)]);
-            let is_done = problems.is_empty();
+            let went = match answer {
+                Ok(went) => went.into(),
+                Err(refusal) => Went::Refused(vec![design::sentence(&refusal)]),
+            };
+            let is_done = matches!(went, Went::Through);
             if is_done {
                 let sent = view.sent(busy, app.as_deref());
                 view.results.say(sent);
@@ -778,7 +852,7 @@ impl Apps {
             view.said = Some(Said {
                 act: busy,
                 app,
-                problems,
+                went,
             });
             cx.notify();
             view.reread_the_network(cx);
@@ -817,7 +891,7 @@ async fn allows(
 }
 
 /// What one press sends: changes to what runs, the votes that allow what their code newly does on a
-/// node, and the votes on what goes up by one of its own.
+/// node, and the votes on what goes up by one of its own or keeps an app heard by linked networks.
 #[derive(Default)]
 struct Sending {
     steps: Vec<(Op, Way)>,
@@ -825,7 +899,8 @@ struct Sending {
     votes: Vec<valset_contract::Op>,
 }
 
-async fn send(host: &Host, pack: &Pack, sending: Sending) -> Vec<String> {
+async fn send(host: &Host, pack: &Pack, sending: Sending) -> Went {
+    let host = &host.past(needs_press);
     let Sending {
         steps,
         allows,
@@ -844,27 +919,32 @@ async fn send(host: &Host, pack: &Pack, sending: Sending) -> Vec<String> {
         let beside = votes.chain(whole).collect();
         let sent =
             schedule_view::send_as_one(host, &steps, allowing.collect(), beside, &pack.waits).await;
-        let Err(undone) = sent else {
-            return Vec::new();
+        let undone = match sent {
+            Ok(_) => return Went::Through,
+            Err(undone) if undone.needs_press => return Went::NeedsPress(None),
+            Err(undone) => undone,
         };
         let changed = steps.iter().filter_map(|(op, _)| pack::app_of(op));
         let allowed = allows.iter().map(|(app, _)| app.as_str());
         let apps: Vec<&str> = changed.chain(allowed).collect();
-        return pack.why_undone(&apps, undone);
+        return pack.why_undone(&apps, undone).into();
     }
-    let mut problem = Vec::new();
+    let mut undone = Vec::new();
     for (app, op) in &allows {
         let refused = hosting_view::vote(host, op, &pack.waits).await.err();
-        problem.extend(refused.map(|why| pack.why(app, &why)));
+        undone.extend(refused.map(|undone| Undone {
+            why: pack.why(app, &undone.why),
+            ..undone
+        }));
     }
     for vote in votes {
         let sent = host.ask::<Submit<valset_contract::Contract>>(vote).await;
-        problem.extend(design::failure(&sent));
+        undone.extend(Undone::of(&sent));
     }
     for (op, way) in steps {
-        problem.extend(schedule_view::send(host, op, way, &pack.waits).await.err());
+        undone.extend(schedule_view::send(host, op, way, &pack.waits).await.err());
     }
-    problem
+    undone.into()
 }
 
 export_view!(Apps);

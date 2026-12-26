@@ -51,6 +51,7 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         | Op::Break { .. }
         | Op::WatchPlaces { .. }
         | Op::WatchPosts { .. }
+        | Op::DropWatches
         | Op::PublishKeyPackages { .. }
         | Op::SealGroup { .. }
         | Op::RestartGroup { .. }

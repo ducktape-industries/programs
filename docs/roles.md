@@ -49,9 +49,14 @@ kernel calls none of them: each is an interface other programs, views and nodes 
 arrive at (`crosspond/messaging`, `crosspond/profile`), and the contract crate of the program that
 fills it states it.
 
-Each `[[programs]]` entry of the founding file names the roles its program
-fills in `roles`; a program that fills none leaves the key out
-(`crates/sdk/founding/founding.toml` is the template):
+A program states the roles it fills in its own code, beside what it needs (`ducktape.requires`), so
+whoever holds the code knows them: a founding, an update from another network, a person adding it. A
+protocol role (`crosspond/<name>`) is stated once, by the versions the program speaks there
+(`Program::CROSSPOND`), and any other in `Program::FILLS`, which does not compile naming a protocol
+role. Each `[[programs]]` entry of the founding file a network starts from
+names those roles in `roles`, which `pack found` writes there from the code
+(`crates/sdk/founding/founding.toml`, the template, names none, and a pack with two founded programs
+that fill one role is refused); a program that fills none has no key:
 
 ```toml
 [[programs]]

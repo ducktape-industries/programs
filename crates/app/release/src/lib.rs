@@ -6,6 +6,7 @@ mod rules;
 mod state;
 #[cfg(test)]
 mod tests;
+mod upgrade;
 
 pub use program::Release;
 pub use release_contract::*;
@@ -65,6 +66,10 @@ pub fn describe(op: &Op) -> describe::Description {
             Vec::new(),
         ),
         Op::Answered { channel, .. } => (format!("Answer about {channel}"), Vec::new()),
+        Op::OriginTold { arrival, .. } => (
+            format!("What the network arrived release {arrival} came from says of the code here"),
+            Vec::new(),
+        ),
         Op::Carried { arrival, .. } => (format!("Bytes of arrived release {arrival}"), Vec::new()),
         Op::GoLatest { .. } => ("Apply every update waiting for a go".to_owned(), Vec::new()),
         #[allow(deprecated)]
@@ -85,6 +90,10 @@ pub fn describe(op: &Op) -> describe::Description {
         Op::Judge { arrival } => (format!("Judge arrived release {arrival}"), Vec::new()),
         Op::JudgeRefused { arrival, .. } => (
             format!("Arrived release {arrival} could not be judged"),
+            Vec::new(),
+        ),
+        Op::CarryOn => (
+            "Move release's older rows on by a page".to_owned(),
             Vec::new(),
         ),
         Op::Hear { .. } => (

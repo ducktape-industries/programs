@@ -1,7 +1,7 @@
 //! What forge tells of each event it makes: CI, the change's conversation, the notifications role
-//! and the subscriptions role (`announced.rs`); a watch kept from before is only dropped (Watch with
-//! an empty deliver, Unwatch) or moved with a renamed program.
-use ::program::{Error, ExecCtx, ProgramId, invalid, not_found};
+//! and the subscriptions role (`announced.rs`), and each program whose watch is kept from before,
+//! until it is dropped (DropWatch, Watch with an empty deliver, Unwatch).
+use ::program::{Error, ExecCtx, ProgramId, Reply, invalid, not_found};
 use gitcore::{Link, Objects};
 
 use crate::objects::ObjectStore;
@@ -14,9 +14,15 @@ pub(crate) fn watch(ctx: &ExecCtx, deliver: Vec<u8>) -> Result<(), Error> {
     let program = ctx.env().sending_program()?;
     if !deliver.is_empty() {
         return Err(invalid(
-            "forge tells no watcher: subscribe at the subscriptions role to a repository's, a change's, a ref's or a commit's duck:// path; Watch with an empty deliver only drops a watch kept from before",
+            "forge takes no new watch: subscribe at the subscriptions role to a repository's, a change's, a ref's or a commit's duck:// path; an empty deliver drops a watch kept from before",
         ));
     }
+    WATCHERS.remove(ctx, &program);
+    Ok(())
+}
+
+pub(crate) fn drop_kept(ctx: &ExecCtx) -> Result<(), Error> {
+    let program = ctx.env().sending_program()?;
     WATCHERS.remove(ctx, &program);
     Ok(())
 }
@@ -51,6 +57,10 @@ pub(crate) fn tell(ctx: &ExecCtx, event: &Watched) -> Result<(), Error> {
     crate::ci::tell(ctx, event)?;
     crate::conversation::tell(ctx, event)?;
     crate::told::heard(ctx, event)?;
+    for (program, deliver) in WATCHERS.all(ctx)? {
+        let told = [deliver, abi::encode(event)].concat();
+        ctx.emit_raw(program, told, Reply::Wanted);
+    }
     crate::announced::announce(ctx, event)
 }
 

@@ -38,11 +38,13 @@ struct Seat {
     access: Entry<QueryCtx>,
     resource: Lookup,
     renamed: Follow,
+    upgraded: Rc<dyn Fn(ExecCtx, BlobId) -> Result<(), Error>>,
     tables: &'static [crate::schema::Table],
 }
 
 enum Call<'a> {
     Init(&'a [u8]),
+    Upgraded(BlobId),
     Execute(&'a [u8]),
     Kernel(asks::Ask),
     Resume { ticket: Ticket, answer: Answer },
@@ -595,6 +597,7 @@ impl MockChain {
             access: Rc::new(|ctx, payload| crate::access::<M>(&ctx, payload)),
             resource: Rc::new(|ctx, key| crate::resource::<M>(&ctx, key)),
             renamed: Rc::new(|ctx, from, to| M::renamed(&ctx, from, to)),
+            upgraded: Rc::new(|ctx, from| M::upgraded(&ctx, from)),
             tables: M::TABLES,
         };
         let book = self.book.clone();
@@ -785,6 +788,11 @@ impl MockChain {
         let params = abi::encode(params);
         let env = self.env(program);
         self.run_alone(env, Call::Init(&params)).map(drop)
+    }
+
+    pub fn upgrade(&self, program: &str, from: BlobId) -> Result<(), Error> {
+        let env = self.env(program);
+        self.run_alone(env, Call::Upgraded(from)).map(drop)
     }
 
     pub fn rename(&self, from: &str, to: &str) -> Result<(), Error> {
@@ -1163,12 +1171,13 @@ impl MockChain {
         host.borrow_mut().next_message = first;
         host.borrow_mut().next_ticket = self.next_ticket.get();
         host.borrow_mut().touched.clear();
-        let runs_an_op = !matches!(call, Call::Init(_));
+        let runs_an_op = !matches!(call, Call::Init(_) | Call::Upgraded(_));
         let step = match (suspended, call) {
             (Some(suspended), Call::Resume { ticket, answer }) => {
                 awaiting::resume(suspended, env.clone(), ticket, answer)
             }
             (_, Call::Init(params)) => Step::Done((seat.init)(host.exec(env.clone()), params)),
+            (_, Call::Upgraded(from)) => Step::Done((seat.upgraded)(host.exec(env.clone()), from)),
             (_, Call::Execute(payload)) => (seat.execute)(host.exec(env.clone()), payload),
             (_, Call::Kernel(ask)) => Step::Done((seat.kernel)(host.exec(env.clone()), ask)),
             (None, Call::Resume { .. }) => {

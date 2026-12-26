@@ -21,6 +21,7 @@ pub struct Identity;
 
 impl Program for Identity {
     const NAME: &'static str = crate::PROGRAM;
+    const FILLS: &'static [&'static str] = &[::program::abi::role::IDENTITY];
     type Op = Op;
     type Query = Query;
     type Reply = Reply;

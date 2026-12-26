@@ -7,7 +7,7 @@ use valset::Motion;
 use view::methods::catalog::Offered;
 
 use crate::by_vote::ByVote;
-use crate::pack::{Cancelling, Checked, Gathering, Landing, Next, Pack, Runs, Stands};
+use crate::pack::{Before, Cancelling, Checked, Gathering, Landing, Next, Pack, Runs, Stands};
 
 mod two_writers;
 
@@ -34,6 +34,7 @@ fn pack(needed: u64, bulks: bool) -> Pack {
     let runs = |params: u8| Runs {
         code: code(1),
         params: vec![params],
+        before: None,
     };
     Pack {
         height: HEIGHT,
@@ -89,6 +90,7 @@ fn landing(app: &str, at: u64, by: Option<u64>) -> Landing {
         code: code(7),
         at,
         by,
+        after: Vec::new(),
     }
 }
 
@@ -98,6 +100,7 @@ fn gathering(app: &str, params: u8, at: u64, voters: &[[u8; 32]]) -> Gathering {
         code: code(7),
         at,
         op: abi::encode(&set(app, params, at)),
+        over: abi::encode(&set(app, params, at)),
         voters: voters.iter().map(|voter| voter.to_vec()).collect(),
     }
 }
@@ -115,6 +118,54 @@ fn a_network_that_runs_bulks_takes_the_whole_set_by_one_vote_frame_with_its_live
         beside: Vec::new(),
     };
     assert_eq!(pack(1, true).next(&checked()), sends);
+}
+
+fn set_after(id: &str, params: u8, at: u64, after: &[&str]) -> Op {
+    let Op::ScheduleOver {
+        scheduled,
+        expected,
+    } = set(id, params, at)
+    else {
+        unreachable!("set schedules over");
+    };
+    Op::ScheduleAfter {
+        scheduled,
+        expected,
+        after: after.iter().map(|id| (*id).to_owned()).collect(),
+    }
+}
+
+#[test]
+fn an_app_is_sent_with_the_apps_it_lands_after_and_a_vote_joins_the_one_held_for_the_change() {
+    let at = HEIGHT + 2 * NOTICE;
+    let mut pack = pack(2, true);
+    let checked = Checked {
+        after: [("x/chat".to_owned(), vec!["identity".to_owned()])].into(),
+        ..checked()
+    };
+    let steps = |pack: &Pack, checked: &Checked| match pack.next(checked) {
+        Next::Send { steps, .. } => steps.into_iter().map(|(op, _)| op).collect::<Vec<_>>(),
+        other => panic!("{other:?}"),
+    };
+    let own = steps(&pack, &checked);
+    let Some(Op::ScheduleAfter {
+        scheduled, after, ..
+    }) = own.last()
+    else {
+        panic!("{own:?}");
+    };
+    assert_eq!(after, &["identity"]);
+    assert!(scheduled.height >= at);
+    let at = scheduled.height;
+    let theirs = set_after("x/chat", 6, at, &["valset"]);
+    for (id, params) in [("valset", 4), ("identity", 5)] {
+        pack.gathering.push(gathering(id, params, at, &[[8; 32]]));
+    }
+    pack.gathering.push(Gathering {
+        op: abi::encode(&theirs),
+        ..gathering("x/chat", 6, at, &[[8; 32]])
+    });
+    assert_eq!(steps(&pack, &checked).last(), Some(&theirs));
 }
 
 #[test]
@@ -558,7 +609,7 @@ fn lists_the_old_page(pack: &mut Pack) {
     });
     let listed = Runs {
         code: code(1),
-        params: Vec::new(),
+        ..Runs::default()
     };
     pack.runs.insert(OLD_PAGE.into(), listed);
 }
@@ -579,6 +630,7 @@ fn removal_voted_by_me(at: u64) -> Gathering {
         code: String::new(),
         at,
         op: abi::encode(&removes_the_old_page(at)),
+        over: abi::encode(&removes_the_old_page(at)),
         voters: vec![ME.to_vec()],
     }
 }
@@ -654,4 +706,24 @@ fn the_old_pages_removal_puts_off_no_update() {
     }];
     lists_the_old_page(&mut pack);
     assert_eq!(pack.next(&checked()), first);
+}
+
+#[test]
+fn the_version_before_is_an_update_only_where_a_release_brings_it_and_nobody_undid_it() {
+    let mut pack = pack(1, true);
+    let mut ran_before = |undone| {
+        let before = Before {
+            code: code(7),
+            time: 1,
+            undone,
+        };
+        pack.runs.get_mut("identity").unwrap().before = Some(before);
+        let from_the_pack = pack.stands("identity");
+        pack.brought = Some(BTreeSet::from(["identity".to_owned()]));
+        let from_a_release = pack.stands("identity");
+        pack.brought = None;
+        (from_the_pack, from_a_release)
+    };
+    assert_eq!(ran_before(false), (Stands::Same, Stands::Differs));
+    assert_eq!(ran_before(true), (Stands::Same, Stands::Same));
 }

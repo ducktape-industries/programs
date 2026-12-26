@@ -267,6 +267,13 @@ pub(crate) fn subscribe(ctx: &ExecCtx) {
     }
 }
 
+fn unwatch(ctx: &ExecCtx) {
+    let changes = forge_contract::Op::DropWatch;
+    ctx.emit(forge_contract::PROGRAM, &changes, Wanted::Wanted);
+    let posts = conversations_contract::Op::DropWatches;
+    ctx.emit(conversations_contract::PROGRAM, &posts, Wanted::Wanted);
+}
+
 fn unbridge(ctx: &ExecCtx) -> Result<(), Error> {
     for program in BRIDGED {
         let Some(root) = ducklink::path(program, &[]) else {
@@ -507,6 +514,7 @@ pub(crate) fn hear_a_page(ctx: &ExecCtx, page: &PageRequest) -> Result<Option<Ve
     }
     if listed.next.is_none() {
         unbridge(ctx)?;
+        unwatch(ctx);
     }
     Ok(listed.next)
 }

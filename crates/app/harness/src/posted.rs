@@ -43,6 +43,9 @@ pub(crate) fn watch_posts(ctx: &ExecCtx) {
         deliver: crate::announced_as(),
     };
     ctx.emit(subscriptions, &subscribe, ::program::Reply::None);
+    let unwatch = ::conversations_contract::Op::DropWatches;
+    let conversations = ::conversations_contract::PROGRAM;
+    ctx.emit(conversations, &unwatch, ::program::Reply::None);
 }
 
 pub(crate) fn posted(_posted: Posted) -> Result<(), Error> {

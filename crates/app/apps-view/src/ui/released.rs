@@ -1,11 +1,12 @@
 //! What a followed network sent for an app: what it changes, why it was not put on by itself, and
 //! having it brought here where its bytes are not here yet, or stopping that (README).
+use release_contract::LinkId;
 use view::Div;
 use view::design::Kind;
 use view::prelude::*;
 
 use super::words::{NOT_YOURS_TO_FETCH, UNTIL_THEN, when};
-use super::{On, group, heading, problems, unread};
+use super::{On, group, heading, unread, went};
 use crate::channel::{Stands, Update};
 use crate::{Apps, Busy, pack};
 
@@ -15,12 +16,20 @@ const BROUGHT_FIRST: &str = "Updating brings it here first. It is put on by the 
 const GOES_ON_BY_ITSELF: &str = "Updating brings it here, and it is then put on by itself.";
 const CHANGES_SETTINGS: &str = "It also changes the app's own settings, which this page does not do. Whoever holds the app's name puts it on.";
 
-fn facts(on: On, update: &Update) -> Div {
-    let release = format!("release {}", design::grouped(update.release));
-    let from = match on.shelf.sender(update) {
+pub fn numbered(n: u64) -> String {
+    format!("release {}", design::grouped(n))
+}
+
+pub fn from_words(on: On, link: LinkId, channel: &str, n: u64) -> String {
+    let release = numbered(n);
+    match on.shelf.sender(link, channel) {
         Some(sender) => format!("{sender} · {release}"),
         None => release,
-    };
+    }
+}
+
+fn facts(on: On, update: &Update) -> Div {
+    let from = from_words(on, update.link, &update.channel, update.release);
     let changes = (!update.note.is_empty()).then(|| {
         let note = update.note.clone();
         design::fact("What changes", note, on.ladder, on.theme)
@@ -123,13 +132,11 @@ pub fn groups(on: On, app: &str, cx: &mut Context<Apps>) -> Vec<Div> {
     };
     let is_anothers = update.waits_to_be_fetched() && !update.yours;
     let anothers = is_anothers.then(|| design::quiet(NOT_YOURS_TO_FETCH, on.theme));
-    let said = on
-        .view
-        .said(&[Busy::Fetching { all: false }, Busy::Stopping]);
+    let said = went(on, &[Busy::Fetching { all: false }, Busy::Stopping]);
     let facts = facts
         .children(stands_words(on, update))
         .children(anothers)
-        .children(problems(said, on))
+        .children(said)
         .children(fetch(on, update, cx))
         .children(stop(on, update, cx));
     [facts].into_iter().chain(lands).collect()

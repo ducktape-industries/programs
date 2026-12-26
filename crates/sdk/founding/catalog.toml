@@ -1,9 +1,9 @@
 # The programs a founder picks from: each by its network id, with a title, one line and, for one
-# founding.toml does not found, the roles it fills and its params file. What a program needs is its
-# own code's to state (Program::REQUIRES in crates/sdk/program/src/requires.rs), never this file's:
-# picking one brings what it needs, leaving one out leaves out what needs it. A view offered alone
-# has no code to state it, so `needs` here names what it reads. founding.toml's
-# programs are the default pick, and their roles and params are founding.toml's. A founding founds
+# founding.toml does not found, its params file. What a program needs and which roles it fills are its
+# own code's to state (Program::REQUIRES, FILLS and CROSSPOND, crates/sdk/program/src/program.rs), never
+# this file's: picking one brings what it needs, leaving one out leaves out what needs it. A view
+# offered alone has no code to state it, so `needs` here names what it reads. founding.toml's
+# programs are the default pick, and their params are founding.toml's. A founding founds
 # them, and a later add sets them, in this order: each after what its init calls. An id with no
 # owner (no `/`) is offered only if founding.toml founds it: programs refuses a new one later. A
 # program built here and not offered is under [[left_out]], below, with why.
@@ -142,7 +142,6 @@ summary = "asks people to sign one op, sent as them when they approve"
 id = "ducktape-industries/release"
 title = "Releases"
 summary = "publishes program, view and core releases in channels, and takes the channels it follows"
-roles = ["crosspond/release"]
 
 [[programs]]
 id = "ducktape-industries/connect"
@@ -153,7 +152,6 @@ summary = "Claude, ChatGPT and other products work here as agents you approve"
 id = "ducktape-industries/forge-sync"
 title = "Repository mirrors"
 summary = "copies of a linked network's repositories, kept in step in this forge"
-roles = ["crosspond/forge-sync"]
 
 [[programs]]
 id = "ducktape-industries/subscriptions"
@@ -179,7 +177,6 @@ summary = "picks the relevant few out of many, for agents that search"
 id = "ducktape-industries/transcripts"
 title = "Voice to text"
 summary = "writes down what a voice message says"
-roles = ["transcripts"]
 
 [[programs]]
 id = "ducktape-industries/secrets"
@@ -190,7 +187,6 @@ summary = "vault secrets and who may use them"
 id = "ducktape-industries/sessions"
 title = "Live rooms"
 summary = "live rooms a member node leads"
-roles = ["sessions"]
 
 [[programs]]
 id = "ducktape-industries/arena"

@@ -60,7 +60,7 @@ pub enum Op {
         message: String,
         changes: Vec<Change>,
     } = 1,
-    #[tool_op(ends = at_once, description = "From a program only: drop the watch it kept from before. files tells no watcher: each commit is announced at the subscriptions role, at the duck:// path of every path it names. A non-empty deliver is refused.", example = examples::watch)]
+    #[tool_op(ends = at_once, description = "From a program built before DropWatch: drop the watch it kept from before, which is told until then. Each commit is announced at the subscriptions role, at the duck:// path of every path it names: subscribe there, then send DropWatch. A non-empty deliver is refused.", example = examples::watch)]
     Watch { deliver: Vec<u8> } = 4,
     #[tool_op(ends = at_once, description = "Guard a path: from then on the ownership program's policy for it decides who writes it and everything beneath it that keeps no guard of its own. Its owner alone guards it: the account that made it, for a namespace root's folders the account or program files' params name. The guard starts on the owner's default policy for files.path, their Only me where they set none, so they alone write there. To let others write, make a policy that lists them with ownership Create and put the path under it with ownership Relink, by the key GuardKey answers. A path its owner guards again keeps its guard and policy as they are.", example = examples::guard)]
     Guard { path: String },
@@ -178,6 +178,11 @@ pub enum Op {
         description = "The next page of what files' rows from earlier builds need. An upgrade starts it and files books each next page itself, so nobody has to send it; sent while a page is booked, it moves one more. Writes nothing once every move is done. Anyone."
     )]
     CarryOn,
+    #[tool_op(
+        ends = at_once,
+        description = "From a program only: drop the watch it kept from before, which is told until then. Send it once you are subscribed at the subscriptions role, where this files announces each commit. One that still tells watches alone has no such op, so a program that sends it is updated after files."
+    )]
+    DropWatch,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -806,6 +811,7 @@ fn op_variants_only_append() {
             "SealFolderBeside",
             "SealPersonalBeside",
             "CarryOn",
+            "DropWatch",
         ]
     );
 }

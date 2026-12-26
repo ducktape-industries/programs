@@ -1,6 +1,6 @@
 //! What files announces at the subscriptions role: each commit once, at the duck:// paths of
 //! the paths it names, those it leaves to open first, to those who read them and none in a sealed
-//! personal folder, which is what ends a wait there; a watch kept from before is only dropped.
+//! personal folder, which is what ends a wait there. A watch kept from before is told until dropped.
 use std::collections::BTreeSet;
 
 use ::program::{Error, ExecCtx, Principal, QueryCtx, Reply, invalid};
@@ -16,10 +16,24 @@ pub(crate) fn watch(ctx: &ExecCtx, deliver: Vec<u8>) -> Result<(), Error> {
     let program = ctx.env().sending_program()?;
     if !deliver.is_empty() {
         return Err(invalid(
-            "files tells no watcher: subscribe at the subscriptions role to a path's duck:// path; an empty deliver only drops a watch kept from before",
+            "files takes no new watch: subscribe at the subscriptions role to a path's duck:// path; an empty deliver drops a watch kept from before",
         ));
     }
     WATCHERS.remove(ctx, &program);
+    Ok(())
+}
+
+pub(crate) fn drop_kept(ctx: &ExecCtx) -> Result<(), Error> {
+    let program = ctx.env().sending_program()?;
+    WATCHERS.remove(ctx, &program);
+    Ok(())
+}
+
+pub(crate) fn tell(ctx: &ExecCtx, row: &SnapshotRow) -> Result<(), Error> {
+    for (program, deliver) in WATCHERS.all(ctx)? {
+        let told = [deliver, abi::encode(row)].concat();
+        ctx.emit_raw(program, told, Reply::Wanted);
+    }
     Ok(())
 }
 

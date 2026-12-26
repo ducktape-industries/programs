@@ -168,6 +168,8 @@ fn founded() -> MockChain {
         ring: Some(RING),
     };
     vote(&chain, PROGRAM, &follow);
+    let rows = chain.host(PROGRAM).exec(MockHost::env(PROGRAM));
+    was_released(&rows, OPENED, STABLE, code(&chain, 0).blob);
     all_is_heard(&chain);
     chain
 }

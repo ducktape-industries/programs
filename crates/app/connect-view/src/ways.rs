@@ -164,7 +164,7 @@ fn way(door: &HaloDoor, while_open: bool, mine: &[Mine]) -> Option<Way> {
 }
 
 pub(crate) fn is_barred_by_the_vote(row: &Row) -> bool {
-    let is_needed = |op: &Op| matches!(op, Op::ChangeGrants { .. });
+    let is_needed = |op: &Op| matches!(op, Op::ChangeGrants { .. } | Op::Grants { .. });
     row.lacks.iter().any(is_needed)
 }
 
@@ -321,6 +321,7 @@ mod tests {
             slot: placed.then_some(4),
             only_you: false,
             by_vote: false,
+            allowed: Vec::new(),
             refuses: Vec::new(),
             computer_lacks: Vec::new(),
         }

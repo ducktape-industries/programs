@@ -37,6 +37,9 @@ that would tell it. Where the programs role gives no answer, no change is taken 
 
 - What a program registers at such a role (a subscription, its keep hooks) goes in what `CarryOn`
   runs, and is safe to send again.
+- What `init` registers at another program, `upgraded` registers too: the build a network runs may be
+  older than the registration, and then nobody made it there
+  (`crates/sdk/founding/tests/first_block.rs` compares the two for every program offered).
 - What it sends a program by name goes out as it lands, outside `land`.
 - An `init` that waits leaves its walks unmarked, and they pass over its empty tables.
 - The roles every network is founded with (scheduler, identity, ownership, halo) go unnamed.
@@ -78,11 +81,13 @@ through several builds is asked about each, and one that calls no upgrade yet is
 sent after a Set. A program that never asked before, as every one built before this, asks about its own
 newest landing alone: what a return before that one left out stays out. Code that is no longer held, or
 says no tables, counts as having known nothing.
+A program that itself knows a walk's rows went out of date has it begin again with `begin_again`, as
+forge does where ownership tells it of hand-overs only from the landing on.
 A walk therefore runs safely twice: over rows it already moved it leaves them as they are.
 
 **Going back can still lose what a walk took out.** The older code finds the tables a walk emptied
-empty: once `watches let go` ran, an older forge tells none of the programs that watched it. What reads
-a table let go registers there again, or the network goes back before it lets the walks run.
+empty: once `staged squashes by place` ran, an older forge finds none of the squashes staged before. The
+network goes back before it lets the walks run, or its people make again what the older code misses.
 
 **A walk stays until no network needs it.** A network may pass over any number of versions and meet
 only the newest code, and it runs only the walks that code still carries. A walk deleted because the
@@ -92,6 +97,12 @@ program's `MOVES` are not the ones listed, and a line goes only once no network 
 rows, which the change that takes it out has to show. In the same way
 `crates/sdk/founding/retired-tables.txt` says what became of the rows of each table a program stops
 declaring: writing the interfaces again fails until it does.
+
+**A walk is what makes an update one that cannot be taken back.** The Apps page offers to undo an update
+only where the newer code names no walk the one before it did not (`program::schema::judge::no_way_back`,
+over `Program::WALKS`), since the older code finds empty what the walk took out. Whatever rewrites older
+rows is therefore a `Move`, never code of a program's own beside them: nothing would name that, and the
+page would offer to undo what cannot be.
 
 Adding a walk:
 
@@ -143,3 +154,36 @@ A program tests its walks with `walked`, which runs every page over the rows a t
 earlier build left them, and then every walk once more from its start. It fails on a refusal, on a page
 that makes, changes or removes a row someone owns, and where the second time leaves any row other than
 the first did.
+
+## Rows handed to another program
+
+A walk that gives its rows to another program loses them for good where the other end does not take them
+as meant. The networks that run it are at any version of either, so the walk itself keeps this:
+
+- What the walk sends has a name of its own. A request that changes what it means takes a new name, and
+  the old one goes on meaning what it did. An older receiver then refuses what it does not know, and the
+  row stays where it was; one that knew the name by another meaning would take the row and lose it.
+- The new name is also what orders the two. The Apps page and release read from the code that the giver
+  calls what only the receiver's new code has, and schedule the giver to land after it (programs'
+  `ScheduleAfter`). A meaning changed under an old name shows in no code, so nothing orders it.
+- A row is deleted here in the frame whose message the receiver applied, or once its answer came. A page
+  that is refused leaves its rows and its place, and goes on at the next `CarryOn` or upgrade.
+
+## Telling moved to another place
+
+A program that tells its events at a new place (the subscriptions role in place of a watch of its own)
+goes on telling whoever asked for them the old way, until that one says to stop. A network may take the
+two programs' updates minutes or weeks apart, and what is told in between where nobody listens is lost:
+nobody is refused, and nothing says it was missed.
+
+- The one that hears says when: in the frame that subscribes it at the new place, after subscribing, it
+  sends the request that drops its old watch. The one that tells never drops it, by a walk or otherwise,
+  and refuses only new ones.
+- That request has a name of its own, which only a teller that tells at the new place knows. Whether it
+  does is the teller's fact, and an old name shows it in no code: a teller that still tells watches alone
+  would take it and from then on tell nobody. The new name puts the hearer's update after the teller's, as
+  above. The old name goes on dropping a watch, for hearers built before.
+- The old events keep their shape while a row can still name one.
+
+conversations (`DropWatches`), files and forge (`DropWatch`) tell their old watches so, and harness and
+task drop theirs.

@@ -289,12 +289,12 @@ fn only_a_placement_the_vote_made_and_still_rules_chooses_the_node() {
 }
 
 #[test]
-fn an_upgrade_walks_every_move_over_what_an_earlier_build_kept() {
+fn an_upgrade_leaves_a_watch_kept_from_before_to_its_program() {
     let host = host();
-    crate::state::WATCHERS.put(&at(&host, 2), &"wake".to_owned(), &vec![5]);
+    let kept = [("wake".to_owned(), vec![5])];
+    crate::state::WATCHERS.put(&at(&host, 2), &kept[0].0, &kept[0].1);
     moves::walked(|| at(&host, 2), crate::upgrade::MOVES);
-    let watches = crate::state::WATCHERS.all(&at(&host, 2)).unwrap();
-    assert!(watches.is_empty(), "{watches:?}");
+    assert_eq!(crate::state::WATCHERS.all(&at(&host, 2)).unwrap(), kept);
 }
 
 #[test]

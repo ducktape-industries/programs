@@ -202,8 +202,9 @@ async fn placed(host: &Host, making: &Making, node: &Mine, code: &str) -> Result
     }
     let lacks = hosting_view::lacks(host, program, code).await;
     if let Some(row) = lacks.map_err(said)? {
-        let waits = hosting_view::allow(host, &row.lacks, &making.waits).await;
-        waits.map_or(Ok(()), Err)?;
+        let allowed = hosting_view::allow(host, &row.lacks, false, &making.waits).await;
+        let counted = allowed.map_err(|undone| undone.why)?.pop();
+        counted.map_or(Ok(()), |counted| Err(counted.message()))?;
     }
     let run = Press::Run(node.clone());
     let ran = hosting_view::send(host.clone(), program.clone(), run).await;

@@ -168,6 +168,7 @@ pub(crate) fn commit(
     };
     let row = record(ctx, id, snapshot, &named, entries, personal)?;
     let_go.end(ctx)?;
+    crate::watchers::tell(ctx, &row)?;
     crate::watchers::announce(ctx, &row, &named, &left_to_open, read_by)?;
     crate::workspace::tell(ctx, &told);
     ctx.set_return_data(abi::encode(&id));

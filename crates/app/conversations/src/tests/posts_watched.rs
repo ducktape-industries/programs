@@ -1,9 +1,9 @@
 //! Each post is announced at its place's duck:// path at the subscriptions role, by its author and
-//! without its words; WatchPosts only drops a watch kept from before; Linked names what a message
+//! without its words; a watch kept from before is told until it is dropped; Linked names what a message
 //! link or a link in conversations' own form names, and LinkedAt the place an answer to it is said.
 use super::*;
 use crate::Posted;
-use crate::state::POST_WATCHERS;
+use crate::state::{PLACE_WATCHERS, POST_WATCHERS};
 use store::ends::{LinkEnds, WaitEnd};
 
 const DELIVER: u8 = 9;
@@ -70,6 +70,41 @@ fn watch_posts_with_a_deliver_is_refused_and_an_empty_one_drops_a_watch_kept_fro
     POST_WATCHERS.put(&chat.next(&ADA), &"forge".into(), &vec![DELIVER]);
     chat.ok(&FORGE, watch(Vec::new()));
     assert!(POST_WATCHERS.all(&chat.next(&ADA)).unwrap().is_empty());
+}
+
+#[test]
+fn a_program_drops_both_watches_it_kept_at_once_and_no_other_programs() {
+    let mut chat = Talk::with_room(Posting::Anyone);
+    let theirs = "rooms".to_owned();
+    for watchers in [&PLACE_WATCHERS, &POST_WATCHERS] {
+        watchers.put(&chat.next(&ADA), &"forge".into(), &vec![DELIVER]);
+        watchers.put(&chat.next(&ADA), &theirs, &vec![DELIVER]);
+    }
+    assert_eq!(chat.refused(&ADA, Op::DropWatches), code::UNAUTHORIZED);
+    chat.ok(&FORGE, Op::DropWatches);
+    for watchers in [&PLACE_WATCHERS, &POST_WATCHERS] {
+        let kept = watchers.all(&chat.next(&ADA)).unwrap();
+        assert_eq!(kept, [(theirs.clone(), vec![DELIVER])]);
+    }
+}
+
+#[test]
+fn a_post_watch_kept_from_before_is_told_after_an_upgrade_until_its_program_drops_it() {
+    let mut chat = Talk::with_room(Posting::Anyone);
+    POST_WATCHERS.put(&chat.next(&ADA), &"forge".into(), &vec![DELIVER]);
+    moves::walked(|| chat.next(&ADA), crate::upgrade::MOVES);
+    chat.post(&ADA, "first", "hello", None);
+    let told = told_program(&chat.store, "forge");
+    let [told] = &told[..] else {
+        panic!("one post is told once: {told:?}");
+    };
+    assert_eq!(told[0], DELIVER);
+    let posted: Posted = borsh::from_slice(&told[1..]).expect("a Posted follows its tag");
+    assert_eq!(posted.message_id, "first");
+    assert_eq!(posted.author, ADA);
+    chat.ok(&FORGE, Op::DropWatches);
+    chat.post(&ADA, "second", "hello", None);
+    assert!(told_program(&chat.store, "forge").is_empty());
 }
 
 const HERE: &str = "duck://net-725bcad1";

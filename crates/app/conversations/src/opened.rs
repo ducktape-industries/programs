@@ -8,7 +8,7 @@ use ::program::{
 
 use crate::state::{
     ACCESS, FOLLOWED, FOLLOWING, HANDING, HOOKS, LINK_PLACES, MESSAGE_IDS, PART_LABELS, PLACES_OF,
-    SEALINGS, SWITCHES, Sealing, WRITTEN,
+    POST_WATCHERS, SEALINGS, SWITCHES, Sealing, WRITTEN,
 };
 use crate::{
     Access, AccountNumber, Address, Hooks, NewsTold, Posted, Posting, Readers, Resource, Switch,
@@ -466,13 +466,15 @@ pub(crate) fn announce_post(
         (Principal::Account(account), false) => Some(*account),
         _ => None,
     };
+    let event = abi::encode(&posted);
+    crate::watchers::tell(ctx, &POST_WATCHERS, &event)?;
     let said = crate::watchers::Said {
         root_key: root_key.to_owned(),
         thread: posted.thread,
         kind: crate::POSTED_KIND,
         by,
         text: format!("message {} posted", posted.seq),
-        event: abi::encode(&posted),
+        event,
     };
     crate::watchers::announce(ctx, said)
 }

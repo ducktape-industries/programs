@@ -7,7 +7,7 @@ only.
 
 ## The forge role
 
-`forge_contract::ROLE` is `forge` (`abi::role::FORGE`). Whatever reaches forge without naming it asks the program the network binds to that role: forge-sync, and core's `ducktape vote`, which holds a program's new code to the lineage of the live one, and `git duck create <name>`. A founding binds it (`crates/sdk/founding/founding.toml`). A network founded before that, or whose git host is another program, binds it by the validators' vote, with a programs `Publish` that names the program's live code and params and `roles: ["forge"]`. While none is bound, forge-sync refuses, `ducktape vote` says the lineage is not checked and leaves it to the vote, and `git duck create` asks for the repository's link.
+`forge_contract::ROLE` is `forge` (`abi::role::FORGE`). Whatever reaches forge without naming it asks the program the network binds to that role: forge-sync, and core's `ducktape vote`, which holds a program's new code to the lineage of the live one, and `git duck create <name>`. A founding binds it, since forge's code states it (`Program::FILLS`). A network founded before that, or whose git host is another program, binds it by the validators' vote, with a programs `Publish` that names the program's live code and params and `roles: ["forge"]`. While none is bound, forge-sync refuses, `ducktape vote` says the lineage is not checked and leaves it to the vote, and `git duck create` asks for the repository's link.
 
 ## A repository on a person's computer
 
@@ -265,11 +265,11 @@ the whole. forge's `init` does the walk on a new network, and an upgrade does it
 earlier build.
 
 An owner forge keeps is current only if it was read while ownership was telling forge of hand-overs,
-and `IndexRepos` is what has it begin. So the call that has it begin starts the walk over from the
-first repository, even one that was done, and the walk reads the owner again of every repository
-that has a row already. That covers a row made by a write between forge's upgrade and its first
-`IndexRepos`, and a network that binds the ownership role after forge ran: there `IndexRepos` is
-sent again until it is done.
+and forge's upgrade or `IndexRepos` is what has it begin. So the one that has it begin starts the walk
+over from the first repository, even one that was done, and the walk reads the owner again of every
+repository that has a row already. That covers a row made by a write between forge's upgrade and its
+first `IndexRepos`, and a network that binds the ownership role after forge ran: there `IndexRepos` is
+sent until it is done, or the next upgrade does it.
 
 ## Blobs, diffs, and mergeability
 
@@ -910,9 +910,12 @@ over; and null at a path forge announces nothing at, such as `<repo>/<n>`:
 | `dispatched` | `Dispatched` | no | no |
 | `checked` | `Status`, once it passed, failed, errored or was superseded | yes | when it failed or errored, unless its commit is a squash behind its merge line's front |
 
-`Watch { deliver }` (a program only: `sending_program`) with a non-empty `deliver` is refused:
-forge tells no watcher. An empty one drops the watch a program kept from before, and an upgrade
-drops every one left. `Unwatch {
+`Watch { deliver }` (a program only: `sending_program`) with a non-empty `deliver` is refused. A
+watch a program kept from before is told each event as it always was (`deliver ++ borsh(Watched)`)
+until that program drops it, as it does with `DropWatch` once it is subscribed: no walk of an
+upgrade drops one, since the program may be updated later than forge. A forge that tells watches alone
+has no `DropWatch`, so a program that sends it is updated after forge and never stops the only telling
+there is; an empty `deliver` drops one too, for programs built before. `Unwatch {
 program }` (anyone's) drops the watch of a program the programs role says no longer runs, and is
 refused while it runs. A program's rename moves the watch it kept to its new id, and `Migrate` is
 refused: a rename leaves nothing to migrate.

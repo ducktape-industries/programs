@@ -9,7 +9,7 @@ use view::prelude::*;
 use super::unread::Part;
 use super::update::take_back;
 use super::words::{joined, many, when};
-use super::{On, group, heading, problems, unread};
+use super::{On, group, heading, unread, went};
 use crate::adding::{listed_with, needs_by_another_name};
 use crate::picked::Shown;
 use crate::{Apps, Busy};
@@ -104,10 +104,7 @@ fn landing(on: On, app: &Offered, starts: u64, cx: &mut Context<Apps>) -> Div {
     group()
         .child(heading(format!("Starts {}", when(on, starts)), on))
         .children(each)
-        .children(problems(
-            on.view.said(&[Busy::Adding, Busy::TakingBack]),
-            on,
-        ))
+        .children(went(on, &[Busy::Adding, Busy::TakingBack]))
         .children(verb)
 }
 
@@ -151,10 +148,7 @@ fn act(on: On, app: &Offered, shown: &Shown, cx: &mut Context<Apps>) -> Div {
         .enabled(on.view.busy.is_none())
         .busy(on.view.busy == Some(Busy::Adding));
     group()
-        .children(problems(
-            on.view.said(&[Busy::Adding, Busy::TakingBack]),
-            on,
-        ))
+        .children(went(on, &[Busy::Adding, Busy::TakingBack]))
         .children(stays_with_another(on, shown))
         .child(div().flex().child(verb))
 }

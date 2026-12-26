@@ -13,6 +13,7 @@ pub struct Subscriptions;
 
 impl Program for Subscriptions {
     const NAME: &'static str = PROGRAM;
+    const FILLS: &'static [&'static str] = &[subscriptions_contract::ROLE];
     const TABLES: &'static [::program::schema::Table] = crate::state::TABLES;
     type Op = Op;
     type Query = Query;

@@ -1656,9 +1656,14 @@ whatever else a view makes pressable takes `design::pressed`.
 Each op belongs to the press it came of (`src/host.rs`, `Press`): one asked in the press's handler, in
 a task that handler started, or by whoever hears what these emit. What a view does as news reaches it
 (`cx.follow`, a standing question) belongs to none, and is not felt. A view asks through
-`cx.host().past(..)` where it goes on from some refusal (a page made already), and through
+`cx.host().past(..)` where it goes on from some refusal (a page made already, a spent press), and through
 `cx.host().unfelt()` for an op a press sent on the side (a read mark, a place held) or one the view
 answers for itself: it then asks `Ended::did_not_go`, the kit's own judgement, before it says `failed`.
+
+A press lets one op ask the person, and only for a few seconds; after that the host refuses the op with
+`needs_gesture`. So a view that reads, checks or puts something before it sends may have no press left,
+and that is no failure (`host::needs_press`): it keeps what it has ready and asks for another press in
+words of its own (`crates/app/apps-view`). A test spends one with `spends_the_press()`.
 
 A haptic is a request of the `host` family: a view that says one, or whose rows `design::CarriedRows`
 carries, declares `Capability::Host`, and the kit says its own only where the view does. A haptic goes
@@ -2116,7 +2121,8 @@ An ask waits for its answer, so a test says what comes back:
 nothing answers fails the test, naming it. `runs(&[program])` answers which
 programs the network runs, for a view that asks through `Running`, and tells
 its followers when it is called again. `runs_no_bulk()` makes it a network at a
-protocol before `Version::Bulk`, and answers the words a view says of that. `answer_held::<Method>()` answers
+protocol before `Version::Bulk`, and answers the words a view says of that. `spends_the_press()` has the
+host refuse the next op as it does one whose press is spent. `answer_held::<Method>()` answers
 the asks `never` held, with the handler given since: a host slow to answer. A subscription nothing feeds
 stays open; `stream::<Method>()` is its feed, and a feed nobody hears
 fails the test; `end_refused(code, message)` ends every open subscription

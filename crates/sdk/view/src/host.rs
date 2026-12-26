@@ -85,6 +85,10 @@ pub fn did_not_go(refusal: &Error) -> bool {
     !(declined | may_have_left(refusal))
 }
 
+pub fn needs_press(refusal: &Error) -> bool {
+    refusal.code == methods::refusal::NEEDS_GESTURE
+}
+
 /// Whether an op was refused because what it was written over is not what stands: the view reads that
 /// again and goes on from there ([`Host::past`]).
 pub fn is_stale(refusal: &Error) -> bool {

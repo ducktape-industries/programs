@@ -10,4 +10,4 @@ pub enum MoveReached {
     End,
 }
 
-pub const REACHED: Map<String, MoveReached> = Map::new("moves/");
+pub const REACHED: Map<String, MoveReached> = Map::new(program::schema::WALKED);

@@ -169,5 +169,6 @@ pub async fn read(host: &Host, account: Option<u64>) -> Result<Cores, Error> {
 pub async fn fetch(host: Host, arrival: Arrival) -> Result<Vec<String>, Error> {
     let go = Op::Go { arrival: arrival.n };
     let goes = vec![arrival.releaser.call(&go)];
-    releaser::send(host, false, goes).await
+    let undone = releaser::send(host, false, goes).await;
+    Ok(undone.into_iter().map(|undone| undone.why).collect())
 }

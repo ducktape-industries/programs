@@ -531,6 +531,25 @@
       }
     ],
     [
+      "Issued",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "channel",
+                "String"
+              ],
+              [
+                "n",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Left",
       {
         "struct": {
@@ -546,6 +565,46 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "MoveReached",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Cursor",
+              "MoveReached__Cursor"
+            ],
+            [
+              1,
+              "End",
+              "MoveReached__End"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "MoveReached__Cursor",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<u8>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "MoveReached__End",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],
@@ -1311,6 +1370,16 @@
               18,
               "Hear",
               "Op__Hear"
+            ],
+            [
+              19,
+              "OriginTold",
+              "Op__OriginTold"
+            ],
+            [
+              20,
+              "CarryOn",
+              "Op__CarryOn"
             ]
           ]
         }
@@ -1367,6 +1436,14 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Op__CarryOn",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],
@@ -1489,6 +1566,29 @@
               [
                 "refused",
                 "RunRefused"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__OriginTold",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "arrival",
+                "u64"
+              ],
+              [
+                "code",
+                "BlobId"
+              ],
+              [
+                "delivery",
+                "Delivery"
               ]
             ]
           }
@@ -1771,6 +1871,26 @@
       }
     ],
     [
+      "Option<Origin>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Origin"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<Published>",
       {
         "enum": {
@@ -1867,6 +1987,66 @@
               "u64"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Origin",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Released",
+              "Origin__Released"
+            ],
+            [
+              1,
+              "Never",
+              "Origin__Never"
+            ],
+            [
+              2,
+              "Unsaid",
+              "Origin__Unsaid"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Origin__Never",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Origin__Released",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<Issued>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Origin__Unsaid",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "why",
+                "String"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -2279,6 +2459,11 @@
               11,
               "Followable",
               "Query__Followable"
+            ],
+            [
+              12,
+              "Origins",
+              "Query__Origins"
             ]
           ]
         }
@@ -2388,6 +2573,25 @@
         "struct": {
           "fields": {
             "named_fields": [
+              [
+                "codes",
+                "Vec<BlobId>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Origins",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "link",
+                "u64"
+              ],
               [
                 "codes",
                 "Vec<BlobId>"
@@ -2603,6 +2807,11 @@
               11,
               "Followable",
               "Reply__Followable"
+            ],
+            [
+              12,
+              "Origins",
+              "Reply__Origins"
             ]
           ]
         }
@@ -2687,6 +2896,18 @@
           "fields": {
             "unnamed_fields": [
               "Vec<Option<Note>>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Origins",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<Option<Origin>>"
             ]
           }
         }
@@ -3087,6 +3308,10 @@
               [
                 "reads_for",
                 "u64"
+              ],
+              [
+                "walks",
+                "Walks<ducktape-industries/release>"
               ]
             ]
           }
@@ -3165,6 +3390,18 @@
                 "Note"
               ],
               [
+                "issued/",
+                "u64"
+              ],
+              [
+                "asking/",
+                "()"
+              ],
+              [
+                "origins/",
+                "Origin"
+              ],
+              [
                 "pending/",
                 "Pending"
               ],
@@ -3203,6 +3440,26 @@
               [
                 "hears",
                 "[String; 3]"
+              ],
+              [
+                "moves/",
+                "MoveReached"
+              ],
+              [
+                "moves_booked",
+                "u64"
+              ],
+              [
+                "moves_again/",
+                "()"
+              ],
+              [
+                "moves_cleared/",
+                "Vec<u8>"
+              ],
+              [
+                "moves_considered",
+                "u64"
               ]
             ]
           }
@@ -3350,6 +3607,19 @@
       }
     ],
     [
+      "Vec<Issued>",
+      {
+        "sequence": {
+          "elements": "Issued",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<Newest>",
       {
         "sequence": {
@@ -3367,6 +3637,19 @@
       {
         "sequence": {
           "elements": "Option<Note>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Option<Origin>>",
+      {
+        "sequence": {
+          "elements": "Option<Origin>",
           "length_range": {
             "end": 4294967295,
             "start": 0
@@ -3466,6 +3749,21 @@
               [
                 "revision",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Walks<ducktape-industries/release>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "codes by channel",
+                "()"
               ]
             ]
           }

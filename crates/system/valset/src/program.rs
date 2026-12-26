@@ -20,6 +20,7 @@ pub struct Valset;
 
 impl Program for Valset {
     const NAME: &'static str = PROGRAM;
+    const FILLS: &'static [&'static str] = &[::program::abi::role::VALIDATORS];
     type Op = Op;
     type Query = Query;
     type Reply = Reply;

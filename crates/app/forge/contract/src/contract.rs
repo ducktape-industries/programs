@@ -155,7 +155,7 @@ pub enum Op {
         branch: Vec<u8>,
         protected: bool,
     },
-    #[tool_op(ends = at_once, description = "From a program only: drop the watch it kept from before. forge tells no watcher: subscribe at the subscriptions role to a repository's, a change's, a ref's or a commit's duck:// path instead. A non-empty deliver is refused.", example = crate::examples::watch)]
+    #[tool_op(ends = at_once, description = "From a program built before DropWatch: drop the watch it kept from before, which is told until then: subscribe at the subscriptions role to a repository's, a change's, a ref's or a commit's duck:// path, then send DropWatch. A non-empty deliver is refused.", example = crate::examples::watch)]
     Watch { deliver: Vec<u8> },
     /// The sender's status of a commit in one context (e.g. `ci/test`).
     #[tool_op(ends = at_once, description = "Report your status of a commit in one context (such as ci/test): Pending, Passed, Failed, Errored or Superseded (by the commit whose run took its place), with an optional url. Recorded as yours; anyone may report.", example = crate::examples::status)]
@@ -285,6 +285,11 @@ pub enum Op {
         allow_force: Option<bool>,
         allow_delete: Option<bool>,
     } = 62,
+    #[tool_op(
+        ends = at_once,
+        description = "From a program only: drop the watch it kept from before, which is told until then. Send it once you are subscribed at the subscriptions role, where this forge announces each event. One that still tells watches alone has no such op, so a program that sends it is updated after forge."
+    )]
+    DropWatch,
 }
 
 /// A text, and the whole text it was written from.
@@ -357,6 +362,7 @@ impl Op {
             | Op::Prune { repo, .. } => Some(repo),
             Op::Tool(tool) => Some(tool.repo()),
             Op::Watch { .. }
+            | Op::DropWatch
             | Op::AdoptOwners { .. }
             | Op::Discuss
             | Op::Unwatch { .. }

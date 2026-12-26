@@ -27,7 +27,7 @@ at its end, and a reader takes those it knows. A reason a place does not work is
   place keeps its `label` through changed settings, and is not dropped while the network lists it.
 - `Op::Set` answers at once and ends later (awaits' README): done or failed as the node's `Tried` of those
   settings says, or withdrawn where newer settings or a `Drop` came first.
-- At `init`, and on `Op::Offer`, it opens its lane on halo (`Class::Client`) and sends blobs its own
+- At `init`, as it is upgraded, and on `Op::Offer`, it opens its lane on halo (`Class::Client`) and sends blobs its own
   `Offer { title }`, which is how Nodes finds the kinds there are. It sends blobs a `Stand` for a
   storage listed on the node that spoke, and blobs takes that from the listed program alone.
 

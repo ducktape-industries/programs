@@ -32,6 +32,7 @@ pub struct Push;
 
 impl Program for Push {
     const NAME: &'static str = PROGRAM;
+    const FILLS: &'static [&'static str] = &[push_contract::ROLE];
     type Op = Op;
     type Query = Query;
     type Reply = Reply;

@@ -1,7 +1,7 @@
 //! Chat on a `MockChain` beside access and conversations: a channel is its opener's to rename,
 //! archive, seat and set the posting of until a list the opener sets in the access program lets
 //! others do the same, or ownership hands it to another, whose it is from then on.
-use ::program::{MockChain, Origin, Ownership, Party, code};
+use ::program::{BlobId, MockChain, Origin, Ownership, Party, code};
 use conversations::{Address, Resource};
 use identity_contract::mock::Profiles as _;
 use identity_contract::{Category, Kind, Profile, Standing};
@@ -169,6 +169,8 @@ fn beside_ownership() -> MockChain {
 }
 
 fn upgraded(chain: &MockChain) {
+    let older = BlobId::Sha256([1; 32]);
+    chain.upgrade(crate::PROGRAM, older).unwrap();
     for _ in 0..12 {
         run(chain, CY, &Op::CarryOn).unwrap();
     }

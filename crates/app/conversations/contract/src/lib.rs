@@ -204,7 +204,7 @@ pub enum Op {
         resource: Resource,
         thread: Option<u64>,
     } = 16,
-    #[tool_op(ends = at_once, description = "From a program: drop the place watch it kept from before. conversations tells no watcher: a place whose holds and drafts all end is announced (cleared) at the subscriptions role at its own duck:// path. A non-empty deliver is refused.", example = examples::watch_places)]
+    #[tool_op(ends = at_once, description = "From a program built before DropWatches: drop the place watch it kept from before, which is told until then. A place whose holds and drafts all end is announced (cleared) at the subscriptions role at its own duck:// path: subscribe there, then send DropWatches. A non-empty deliver is refused.", example = examples::watch_places)]
     WatchPlaces { deliver: Vec<u8> } = 17,
     #[tool_op(ends = at_once, description = "Publish your device's MLS key packages, and a last-resort one, signed under its identity entry for program, for the sealed conversations of that program's resources to add it.", example = examples::publish_key_packages)]
     PublishKeyPackages {
@@ -255,7 +255,7 @@ pub enum Op {
     RegisterHearing { hearing: Tags } = 30,
     #[tool_op(ends = at_once, description = "From a program, as itself: turn a switch of its resources' conversations on or off; sent again, it replaces the value. notify_parent (off unless turned on): a new message at a part of one of its resources also leaves an activity notice, as its author, in the conversation one part above, linking the message. threads (on unless turned off): off, a thread reply in any of its resources' conversations is refused, and the conversation at each place is one discussion, its last responder taking a person's untagged word.", example = examples::switch)]
     Switch { switch: Switch, on: bool } = 31,
-    #[tool_op(ends = at_once, description = "From a program: drop the post watch it kept from before. conversations tells no watcher: every post is announced (posted) at the subscriptions role at its place's own duck:// path, with the borsh of Posted as its event (not its blocks). A non-empty deliver is refused.", example = examples::watch_posts)]
+    #[tool_op(ends = at_once, description = "From a program built before DropWatches: drop the post watch it kept from before, which is told until then. Every post is announced (posted) at the subscriptions role at its place's own duck:// path, with the borsh of Posted as its event (not its blocks): subscribe there, then send DropWatches. A non-empty deliver is refused.", example = examples::watch_posts)]
     WatchPosts { deliver: Vec<u8> } = 32,
     #[tool_op(ends = at_once, description = "From a program, as itself: name the tags of the query a part of one of its resources is labelled by and of the reply it answers (Label: what the part is called and the path of the program's own link to it), asked with the resource's kind and id and the part's anchor. Any program registers it for any kind of part; PlaceLabel brokers it.", example = examples::register_part_label)]
     RegisterPartLabel { part_label: Tags } = 33,
@@ -401,6 +401,11 @@ pub enum Op {
         program: String,
         account: AccountNumber,
     } = 72,
+    #[tool_op(
+        ends = at_once,
+        description = "From a program: drop the place watch and the post watch it kept from before, each told until then. Send it once you are subscribed at the subscriptions role, where this conversations announces each post (posted) and each place left clear (cleared). One that still tells watches alone has no such op, so a program that sends it is updated after conversations."
+    )]
+    DropWatches = 73,
 }
 
 #[derive(
@@ -1550,6 +1555,7 @@ fn op_variants_only_append() {
             "NewsRefused",
             "ArchiveThere",
             "AnswerAsks",
+            "DropWatches",
         ]
     );
 }

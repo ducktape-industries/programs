@@ -15,6 +15,7 @@ pub struct Sessions;
 
 impl Program for Sessions {
     const NAME: &'static str = PROGRAM;
+    const FILLS: &'static [&'static str] = &[::program::abi::role::SESSIONS];
     type Op = Op;
     type Query = Query;
     type Reply = Reply;

@@ -80,19 +80,42 @@ pub fn differences(
     old: &BorshSchemaContainer,
     new: &BorshSchemaContainer,
 ) -> Result<Vec<Difference>, &'static str> {
+    let mut found = spoken(old, new)?;
+    found.extend(kept(old, new)?);
+    Ok(found)
+}
+
+pub fn kept(
+    old: &BorshSchemaContainer,
+    new: &BorshSchemaContainer,
+) -> Result<Vec<Difference>, &'static str> {
+    let (was, is) = (named(old)?, named(new)?);
+    let mut rows = Walk {
+        rows_kept: true,
+        within: Within::RowEnd,
+        ..Walk::over(old, new)
+    };
+    rows.tables(&was, &is);
+    Ok(rows.found)
+}
+
+pub fn grew(old: &BorshSchemaContainer, new: &BorshSchemaContainer) -> Result<bool, &'static str> {
+    let found = spoken(old, new)?;
+    Ok(found
+        .iter()
+        .all(|difference| difference.change != Change::Breaking))
+}
+
+fn spoken(
+    old: &BorshSchemaContainer,
+    new: &BorshSchemaContainer,
+) -> Result<Vec<Difference>, &'static str> {
     let (was, is) = (named(old)?, named(new)?);
     let mut walk = Walk::over(old, new);
     walk.types("op", was.op, is.op);
     walk.types("query", was.query, is.query);
     walk.answers(&was, &is);
-    let mut rows = Walk {
-        rows_kept: true,
-        within: Within::RowEnd,
-        found: walk.found,
-        ..Walk::over(old, new)
-    };
-    rows.tables(&was, &is);
-    Ok(rows.found)
+    Ok(walk.found)
 }
 
 pub fn protocol(old: &BorshSchemaContainer, new: &BorshSchemaContainer) -> Vec<Difference> {
@@ -142,6 +165,11 @@ pub fn sent(
     walk.types("op", was.op, is.op);
     walk.types("query", was.query, is.query);
     Ok(walk.found)
+}
+
+pub fn takes(runs: &BorshSchemaContainer, op: &str) -> bool {
+    let ops = named(runs).ok().and_then(|is| variants(runs, is.op));
+    ops.is_some_and(|(_, ops)| ops.iter().any(|(_, name, _)| name == op))
 }
 
 // Each request a caller built against `view` can send that `runs` reads or answers otherwise, with the

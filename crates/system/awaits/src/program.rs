@@ -12,6 +12,7 @@ pub struct Awaits;
 
 impl Program for Awaits {
     const NAME: &'static str = PROGRAM;
+    const FILLS: &'static [&'static str] = &[::program::abi::role::AWAITS];
     type Op = Op;
     type Query = Query;
     type Reply = Reply;

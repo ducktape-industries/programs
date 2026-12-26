@@ -36,8 +36,11 @@ put for a message (`PUT_FOR`, `source.message` in a file's meta: the message's i
 message says what was done, to those who read it. `LinkEnds { paths, page }`
 says what ends a wait on a path (the link_ends contract, `store::ends`): `Comes` at every one but
 one in a sealed personal folder. `Watch` with a
-non-empty `deliver` is refused, and an empty one only drops a watch kept from before; an upgrade
-drops every one left. A
+non-empty `deliver` is refused. A watch kept from before is told each commit as it always was
+(`deliver ++ borsh(SnapshotRow)`) until its program drops it, as it does with `DropWatch` once
+it is subscribed: no walk of an upgrade drops one, since its program may be updated later. A files
+that tells watches alone has no `DropWatch`, so a program that sends it is updated after files and
+never stops the only telling there is; an empty `deliver` drops one too, for programs built before. A
 write is allowed by the ownership policy of the nearest guard at or above the path (a
 `files.path` row, which the path's owner makes with `Guard` and which starts on their default
 policy, "Only me" where they set none), and with none by anyone. A guard asked for again, or

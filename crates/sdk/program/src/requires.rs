@@ -1,10 +1,10 @@
-//! What a program needs before it can work, stated in its own code: the id its screen and its callers
-//! ask for, the roles and the programs it cannot run without, and what its node code is granted. The
-//! [`SECTION`] section's readers pass over a statement, a kind and its bytes, whose kind is new to them.
+//! What a program's code states of its place on a network: the id its screen and its callers ask for,
+//! what it cannot run without, what its node code is granted, and the roles it fills (a protocol's by
+//! `Program::CROSSPOND`, any other by `Program::FILLS`).
 use abi::role::halo::Capability;
 use borsh::{BorshDeserialize, BorshSerialize};
 
-use crate::{Error, Program, invalid};
+use crate::{Error, Program, crosspond, invalid};
 
 pub const SECTION: &str = "ducktape.requires";
 
@@ -12,6 +12,7 @@ const ID: &str = "id";
 const PROGRAM: &str = "program";
 const ROLE: &str = "role";
 const HALO: &str = "halo";
+const FILLS: &str = "fills";
 
 #[derive(Clone, Copy, Debug)]
 pub struct Requires {
@@ -41,6 +42,7 @@ pub struct Stated {
     pub programs: Vec<String>,
     pub roles: Vec<String>,
     pub halo: Option<StatedHalo>,
+    pub fills: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
@@ -51,6 +53,13 @@ pub struct StatedHalo {
 }
 
 pub fn of<P: Program>() -> Stated {
+    const {
+        assert!(
+            names_no_protocol(P::FILLS),
+            "Program::FILLS names a protocol role, which Program::CROSSPOND alone states"
+        );
+    }
+    let protocols = crosspond::spoken::<P>().into_iter().map(|(role, _)| role);
     Stated {
         id: Some(P::NAME.to_owned()),
         programs: owned(P::REQUIRES.programs),
@@ -60,7 +69,33 @@ pub fn of<P: Program>() -> Stated {
             targets: owned(halo.targets),
             optional: halo.optional.to_vec(),
         }),
+        fills: owned(P::FILLS).into_iter().chain(protocols).collect(),
     }
+}
+
+const fn names_no_protocol(roles: &[&str]) -> bool {
+    let mut at = 0;
+    while at < roles.len() {
+        if begins(roles[at].as_bytes(), crosspond::PROTOCOL_ROLES.as_bytes()) {
+            return false;
+        }
+        at += 1;
+    }
+    true
+}
+
+const fn begins(name: &[u8], with: &[u8]) -> bool {
+    if name.len() < with.len() {
+        return false;
+    }
+    let mut at = 0;
+    while at < with.len() {
+        if name[at] != with[at] {
+            return false;
+        }
+        at += 1;
+    }
+    true
 }
 
 fn owned(ids: &[&str]) -> Vec<String> {
@@ -72,8 +107,9 @@ pub fn write(stated: &Stated) -> Vec<u8> {
     let programs = (stated.programs.iter()).map(|id| (PROGRAM, abi::encode(id)));
     let roles = (stated.roles.iter()).map(|role| (ROLE, abi::encode(role)));
     let halo = (stated.halo.iter()).map(|halo| (HALO, abi::encode(halo)));
-    let statements: Vec<(&str, Vec<u8>)> = id.chain(programs).chain(roles).chain(halo).collect();
-    abi::encode(&statements)
+    let fills = (stated.fills.iter()).map(|role| (FILLS, abi::encode(role)));
+    let statements = id.chain(programs).chain(roles).chain(halo).chain(fills);
+    abi::encode(&statements.collect::<Vec<(&str, Vec<u8>)>>())
 }
 
 pub fn read(section: &[u8]) -> Result<Stated, Error> {
@@ -87,6 +123,7 @@ pub fn read(section: &[u8]) -> Result<Stated, Error> {
             PROGRAM => (stated.programs).push(abi::decode(&bytes).map_err(|_| unread("program"))?),
             ROLE => (stated.roles).push(abi::decode(&bytes).map_err(|_| unread("role"))?),
             HALO => stated.halo = Some(abi::decode(&bytes).map_err(|_| unread("halo"))?),
+            FILLS => (stated.fills).push(abi::decode(&bytes).map_err(|_| unread("role it fills"))?),
             _ => {}
         }
     }
@@ -107,7 +144,15 @@ mod tests {
                 targets: vec!["blobs".into()],
                 optional: vec![Capability::Screen],
             }),
+            fills: vec!["bells".into()],
         }
+    }
+
+    #[test]
+    fn a_protocol_role_is_told_from_any_other_by_its_name() {
+        assert!(names_no_protocol(&[]));
+        assert!(names_no_protocol(&["chat", "crosspond", "cross"]));
+        assert!(!names_no_protocol(&["chat", "crosspond/messaging"]));
     }
 
     #[test]

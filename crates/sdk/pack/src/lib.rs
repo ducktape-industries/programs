@@ -18,7 +18,7 @@ use wasmparser::{Encoding, Parser, Payload, Validator};
 use program::since;
 use program::view::{MANIFEST_SECTION, NOTIFIER_MANIFEST_SECTION};
 
-pub use found::{found, granted, needs};
+pub use found::{found, granted, said};
 pub use program::schema::diff::delivered as deliveries;
 pub use program::schema::diff::{
     Change, Difference, Request, Routes, decoded, differences, met, protocol, sent,

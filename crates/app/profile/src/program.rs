@@ -21,6 +21,7 @@ impl profile_protocol::Profile for Profile {
 
 impl Program for Profile {
     const NAME: &'static str = PROGRAM;
+    const FILLS: &'static [&'static str] = &[crate::ROLE];
     type Op = Op;
     type Query = Query;
     type Reply = Reply;

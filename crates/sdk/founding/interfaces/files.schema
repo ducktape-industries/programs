@@ -1340,6 +1340,11 @@
               30,
               "CarryOn",
               "Op__CarryOn"
+            ],
+            [
+              31,
+              "DropWatch",
+              "Op__DropWatch"
             ]
           ]
         }
@@ -1465,6 +1470,14 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Op__DropWatch",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],
@@ -6215,10 +6228,6 @@
             "named_fields": [
               [
                 "files by extension",
-                "()"
-              ],
-              [
-                "watches let go",
                 "()"
               ],
               [

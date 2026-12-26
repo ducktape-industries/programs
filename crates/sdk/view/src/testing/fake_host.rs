@@ -33,6 +33,7 @@ struct State {
     store: Rc<RefCell<Store>>,
     standing: HashMap<String, Vec<Watcher>>,
     stands_none: bool,
+    press_is_spent: bool,
 }
 
 /// The program's store on this device, which hosts sharing it read and write as one.
@@ -221,6 +222,10 @@ impl FakeHost {
         state
             .refusals
             .insert(key::<C>(), answer::<C>(move |_| Some(Err(refusal.clone()))));
+    }
+
+    pub fn spends_the_press(&self) {
+        self.0.borrow_mut().press_is_spent = true;
     }
 
     pub(super) fn refuse_unlisted(&self, hosted: &methods::Hosted) {
@@ -594,7 +599,18 @@ impl FakeHost {
                     None => kept(&mut state, request),
                 },
                 Shape::Ask => {
-                    if let Some(answer) = find(&mut state.asks, kind, target) {
+                    let sends = matches!(kind, "op.submit" | methods::OpBulk::KIND);
+                    let is_refused = sends && std::mem::take(&mut state.press_is_spent);
+                    if is_refused {
+                        Some(Event::Response {
+                            id: request.id,
+                            result: Err(Error::new(
+                                methods::refusal::NEEDS_GESTURE,
+                                "this op asks the person and needs a press or key",
+                            )),
+                            done: true,
+                        })
+                    } else if let Some(answer) = find(&mut state.asks, kind, target) {
                         let answered = answer(request);
                         held = answered.is_none();
                         answered

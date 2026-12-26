@@ -96,7 +96,6 @@ pub fn halo_lanes() -> Genesis {
     }
 }
 
-// What each program the catalog offers states it needs, from its crate.
 pub fn stated() -> Result<Vec<(String, Stated)>> {
     let states = |id: String| Some((id.clone(), requires(crate_of(&id))?));
     let programs = offers(CATALOG)?
@@ -105,15 +104,23 @@ pub fn stated() -> Result<Vec<(String, Stated)>> {
     Ok(programs.filter_map(|offer| states(offer.id)).collect())
 }
 
-// catalog.toml as `found` writes it, each program's needs with it.
 pub fn offered() -> Result<String> {
-    let needs = pack::needs(&stated()?);
+    let said = pack::said(&stated()?);
     Ok(pack::catalog::written(
         CATALOG,
         FOUNDING,
         true,
         |_| true,
-        &needs,
+        &said,
+    )?)
+}
+
+pub fn founded() -> Result<String> {
+    let said = pack::said(&stated()?);
+    Ok(pack::catalog::founded_in_roles(
+        "founding.toml",
+        FOUNDING,
+        &said,
     )?)
 }
 

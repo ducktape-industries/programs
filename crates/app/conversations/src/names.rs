@@ -163,6 +163,7 @@ pub(crate) fn op_in(ctx: &QueryCtx, op: &mut Op) -> Result<(), Error> {
         | Op::RegisterWritten { .. }
         | Op::Switch { .. }
         | Op::WatchPosts { .. }
+        | Op::DropWatches
         | Op::RegisterPartLabel { .. }
         | Op::RegisterPlaceOf { .. }
         | Op::RegisterLinkPlace { .. }

@@ -3,6 +3,7 @@
 //! receipt says why.
 use serde::{Deserialize, Serialize};
 use valset_contract::{Motion, Op, Query, Reply, Voted};
+use view::host::needs_press;
 use view::methods::{
     Bulked, Call, ChainTx, Located, NamedQuery, Outcome, ProgramDescribe, Receipt, Submitted,
     TxAsk, TxRef,
@@ -12,11 +13,33 @@ use view::prelude::{Error, Host, design};
 #[cfg(test)]
 mod tests;
 
-/// Why a bulk of changes was not kept: the frame's own words, and each change not taken, by its step.
+/// Why what was sent was not kept, each step of a bulk not taken, and whether it only needs a press.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Undone {
     pub why: String,
     pub untaken: Vec<(usize, String)>,
+    pub needs_press: bool,
+}
+
+impl Undone {
+    pub fn of(answer: &Result<Submitted, Error>) -> Option<Undone> {
+        let why = design::failure(answer)?;
+        Some(Undone {
+            why,
+            untaken: Vec::new(),
+            needs_press: answer.as_ref().is_err_and(needs_press),
+        })
+    }
+}
+
+impl From<RoleVote> for Undone {
+    fn from(vote: RoleVote) -> Undone {
+        Undone {
+            why: vote.message(),
+            untaken: Vec::new(),
+            needs_press: false,
+        }
+    }
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -121,16 +144,16 @@ pub async fn submitted(
     host: &Host,
     vote: Op,
     answer: Result<Submitted, Error>,
-) -> Result<RoleVote, String> {
+) -> Result<RoleVote, Undone> {
     let (Ok(Submitted::Applied { frame, until, .. }) | Ok(Submitted::InDoubt { frame, until })) =
         answer
     else {
-        return Err(design::failure(&answer).unwrap_or_else(|| RoleVote::Unknown.message()));
+        return Err(Undone::of(&answer).unwrap_or_else(|| RoleVote::Unknown.into()));
     };
     let vote = cast(host, valset_contract::PROGRAM, vote, frame, until).await;
     match vote {
         RoleVote::Counted { .. } | RoleVote::Applied => Ok(vote),
-        other => Err(other.message()),
+        other => Err(other.into()),
     }
 }
 
@@ -156,7 +179,7 @@ pub async fn bulked(
     changes: Vec<Option<Op>>,
     steps: usize,
     answer: Result<Bulked, Error>,
-) -> Result<(), Undone> {
+) -> Result<Vec<RoleVote>, Undone> {
     let ran = match &answer {
         Ok(
             Bulked::Applied { frame, until, .. }
@@ -170,6 +193,7 @@ pub async fn bulked(
         None => None,
     };
     let was_in_doubt = matches!(answer, Ok(Bulked::InDoubt { .. }));
+    let needs_press = answer.as_ref().is_err_and(needs_press);
     let is_told_late = was_in_doubt && found.is_some();
     let refused = match found.as_ref().filter(|_| was_in_doubt) {
         Some(found) => found
@@ -180,41 +204,50 @@ pub async fn bulked(
             .map(design::sentence),
         None => design::failure(&answer.map(Bulked::submitted)),
     };
-    let untaken = match found {
-        Some(found) => untaken(host, changes, steps, found).await,
+    let stand = match found {
+        Some(found) => stand(host, changes, steps, found).await,
         None => None,
     };
-    let why = match (refused, &untaken) {
-        (Some(refused), _) => {
+    let (why, untaken) = match (refused, stand) {
+        (Some(refused), stand) => {
             if is_told_late {
                 host.failed();
             }
-            refused
+            (refused, stand.unwrap_or_default().untaken)
         }
-        (None, Some(untaken)) if untaken.is_empty() => return Ok(()),
-        (None, Some(_)) => {
+        (None, Some(stand)) if stand.untaken.is_empty() => return Ok(stand.counted),
+        (None, Some(stand)) => {
             host.failed();
-            "Not every change was taken.".to_owned()
+            ("Not every change was taken.".to_owned(), stand.untaken)
         }
-        (None, None) => RoleVote::Unknown.message(),
+        (None, None) => (RoleVote::Unknown.message(), Vec::new()),
     };
     Err(Undone {
         why,
-        untaken: untaken.unwrap_or_default(),
+        untaken,
+        needs_press,
     })
 }
 
-async fn untaken(
+/// How the changes of a bulk stand: the votes still being counted, and what was not taken, by its step.
+#[derive(Default)]
+struct Stand {
+    counted: Vec<RoleVote>,
+    untaken: Vec<(usize, String)>,
+}
+
+async fn stand(
     host: &Host,
     changes: Vec<Option<Op>>,
     steps: usize,
     found: Located,
-) -> Option<Vec<(usize, String)>> {
+) -> Option<Stand> {
     let bulk = found.tx.receipt?;
+    let mut stand = Stand::default();
     if let Outcome::Rejected(_) = &bulk.outcome {
-        return Some(undone(&bulk.nested, changes.len(), steps));
+        stand.untaken = undone(&bulk.nested, changes.len(), steps);
+        return Some(stand);
     }
-    let mut untaken = Vec::new();
     for (at, vote) in changes.into_iter().enumerate() {
         let Some(cast) = vote.and_then(Cast::of) else {
             continue;
@@ -224,11 +257,13 @@ async fn untaken(
             Some(step) => outcome(host, voter, cast, found.height, step).await,
             None => RoleVote::Unknown,
         };
-        if !matches!(vote, RoleVote::Counted { .. } | RoleVote::Applied) {
-            untaken.push((at, vote.message()));
+        match vote {
+            RoleVote::Applied => {}
+            RoleVote::Counted { .. } => stand.counted.push(vote),
+            _ => stand.untaken.push((at, vote.message())),
         }
     }
-    Some(untaken)
+    Some(stand)
 }
 
 fn undone(ran: &[Receipt], changes: usize, steps: usize) -> Vec<(usize, String)> {

@@ -51,7 +51,8 @@ fn run() -> Result<(), String> {
         ));
     }
     let lists = derive::lists(&found, &founded)?;
-    catalog::written(&catalog, &founding, true, |_| true, &catalog::Needs::new())?;
+    catalog::written(&catalog, &founding, true, |_| true, &[])?;
+    catalog::founded_in_roles("founding.toml", &founding, &[])?;
     let unanswered = catalog::unanswered(&catalog, found.programs.iter().map(String::as_str))?;
     if !unanswered.is_empty() {
         return Err(format!(

@@ -1,6 +1,6 @@
 //! forge announces at the subscriptions role each ref a push or a merge moves and each change
 //! opened, reviewed, closed, merged or checked, at its own duck:// path; the role's refusal never
-//! refuses forge's write, and Watch only drops a watch kept from before.
+//! refuses forge's write. A watch kept from before is told each event until its program drops it.
 mod common;
 
 use common::sandbox::WATCHER;
@@ -24,6 +24,32 @@ impl Program for Deaf {
 
     fn query(_ctx: &QueryCtx, (): ()) -> Result<Vec<Announced>, Error> {
         Ok(Vec::new())
+    }
+}
+
+const OLDER: &str = "older";
+const OLDER_ACCOUNT: u64 = 907;
+const DELIVER: u8 = 5;
+const TOLD: store::Item<Vec<Watched>> = store::Item::new("told");
+
+struct Older;
+
+impl Program for Older {
+    const NAME: &'static str = OLDER;
+    type Op = (u8, Watched);
+    type Query = ();
+    type Reply = Vec<Watched>;
+
+    fn execute(ctx: &ExecCtx, (deliver, event): (u8, Watched)) -> Result<(), Error> {
+        assert_eq!(deliver, DELIVER);
+        let mut told = TOLD.get(ctx)?.unwrap_or_default();
+        told.push(event);
+        TOLD.put(ctx, &told);
+        Ok(())
+    }
+
+    fn query(ctx: &QueryCtx, (): ()) -> Result<Vec<Watched>, Error> {
+        Ok(TOLD.get(ctx)?.unwrap_or_default())
     }
 }
 
@@ -230,6 +256,35 @@ fn watch_with_a_deliver_is_refused_and_an_empty_one_drops_a_watch_kept_from_befo
         .unwrap();
     let kept = forge::tables::WATCHERS.all(&sandbox.reads(1)).unwrap();
     assert!(kept.is_empty());
+}
+
+#[test]
+fn a_watch_kept_from_before_is_told_each_event_until_its_program_drops_it() {
+    let mut sandbox = watched();
+    sandbox.chain.seat::<Older>(OLDER);
+    sandbox.chain.register(OLDER, OLDER_ACCOUNT);
+    let kept = vec![DELIVER];
+    forge::tables::WATCHERS.put(&sandbox.exec(1), &ProgramId::from(OLDER), &kept);
+    let told =
+        |sandbox: &MemorySandbox| -> Vec<Watched> { sandbox.chain.query(OLDER, &()).unwrap() };
+    open_feature(&sandbox);
+    let before = told(&sandbox);
+    assert!(!before.is_empty());
+    assert_eq!(before, sandbox.heard());
+    let by_account = refused(&sandbox, OWNER, &Op::DropWatch);
+    assert_eq!(by_account.code, code::UNAUTHORIZED);
+    let by_it = Origin::Program(OLDER.into());
+    sandbox
+        .chain
+        .submit(by_it, forge::PROGRAM, &Op::DropWatch)
+        .unwrap();
+    let close = Op::ChangeClose {
+        repo: "project".into(),
+        n: 1,
+    };
+    act(&sandbox, OWNER, &close).unwrap();
+    assert!(sandbox.heard().len() > before.len());
+    assert_eq!(told(&sandbox), before);
 }
 
 #[test]

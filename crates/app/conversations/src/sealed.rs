@@ -74,6 +74,7 @@ fn in_conversation(op: &Op) -> Option<(&Resource, Takes<'_>)> {
         Op::Edit { resource, .. } | Op::EditOver { resource, .. } => (resource, Takes::Never),
         Op::WatchPlaces { .. }
         | Op::WatchPosts { .. }
+        | Op::DropWatches
         | Op::PublishKeyPackages { .. }
         | Op::AccountKey { .. }
         | Op::PublishAccountKeyPackages { .. }

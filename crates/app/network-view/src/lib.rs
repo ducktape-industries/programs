@@ -607,17 +607,13 @@ async fn refused(host: &Host, sent: Result<Submitted, Error>) -> Option<String> 
 }
 
 async fn cast(host: &Host, vote: Op) -> Option<String> {
-    use vote_view::RoleVote;
     let is_for_a_role = vote_view::is_role_vote(valset_contract::PROGRAM, &abi::encode(&vote));
     let sent = host.ask::<Submit<Valset>>(vote.clone()).await;
     if !is_for_a_role {
         return refused(host, sent).await;
     }
-    match vote_view::submitted(host, vote, sent).await {
-        Ok(RoleVote::Applied | RoleVote::Counted { .. }) => None,
-        Ok(refused) => Some(refused.message()),
-        Err(why) => Some(why),
-    }
+    let voted = vote_view::submitted(host, vote, sent).await;
+    voted.err().map(|undone| undone.why)
 }
 
 export_view!(NetworkSettings);

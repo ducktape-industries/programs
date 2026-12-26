@@ -162,6 +162,13 @@ fn register(chain: &MockChain, offer: &Offer) {
 }
 
 fn founded(picked: &[&Offer]) -> MockChain {
+    founded_with(picked, start)
+}
+
+fn founded_with(
+    picked: &[&Offer],
+    mut start: impl FnMut(&mut MockChain, &Offer, &[&Offer]),
+) -> MockChain {
     let mut chain = MockChain::founded(roles(picked));
     chain.at(0, 0);
     let first = |offer: &&&Offer| {
@@ -295,6 +302,79 @@ fn what_an_older_network_sent_by_hand_changes_nothing_on_a_new_one() {
     for (program, (before, after)) in watched.iter().zip(before.iter().zip(watched.map(kept))) {
         assert_eq!(*before, after, "{program} held it all from the first block");
     }
+}
+
+type Rows = BTreeMap<Vec<u8>, Vec<u8>>;
+
+const SAID_ONCE_BY_A_FOUNDING: [(&str, &str); 3] = [
+    (scheduler::PROGRAM, ""),
+    (conversations::PROGRAM, "switches/"),
+    (hierarchy::PROGRAM, "s/"),
+];
+
+fn rows_of(chain: &MockChain, programs: &[String]) -> Vec<Rows> {
+    let kept = |program: &String| Rows::clone(&chain.host(program).borrow().state);
+    programs.iter().map(kept).collect()
+}
+
+fn puts_back(chain: &MockChain, programs: &[String], rows: &[Rows]) {
+    for (program, rows) in programs.iter().zip(rows) {
+        chain.host(program).borrow_mut().state = rows.clone().into();
+    }
+}
+
+fn written(others: &[String], before: &[Rows], after: &[Rows]) -> Vec<(String, Vec<u8>, Vec<u8>)> {
+    let mut written = Vec::new();
+    for (other, (before, after)) in others.iter().zip(before.iter().zip(after)) {
+        for (key, row) in after {
+            let is_said_once = SAID_ONCE_BY_A_FOUNDING
+                .iter()
+                .any(|(program, rows)| other == program && key.starts_with(rows.as_bytes()));
+            let is_kept = before.get(key) == Some(row);
+            let is_told_again = !is_kept && !is_said_once;
+            if is_told_again {
+                written.push((other.clone(), key.clone(), row.clone()));
+            }
+        }
+    }
+    written
+}
+
+#[test]
+fn an_upgrade_tells_the_other_programs_all_that_its_founding_told_them() {
+    let offers = offers();
+    let every: Vec<&Offer> = offers.iter().collect();
+    let older = program::blob_id(HashKind::Sha256, "program", b"an older build").unwrap();
+    let mut others = Vec::new();
+    let mut upgraded = BTreeSet::new();
+    let mut left_out = Vec::new();
+    founded_with(&every, |chain, offer, picked| {
+        let before = rows_of(chain, &others);
+        start(chain, offer, picked);
+        let founded = rows_of(chain, &others);
+        let told = written(&others, &before, &founded);
+        if !told.is_empty() {
+            puts_back(chain, &others, &before);
+            chain
+                .upgrade(&offer.id, older)
+                .unwrap_or_else(|refusal| panic!("{} refuses to upgrade: {refusal:?}", offer.id));
+            for (other, key, row) in &told {
+                let is_told = chain.host(other).borrow().state.get(key) == Some(row);
+                if !is_told {
+                    let key = String::from_utf8_lossy(key);
+                    left_out.push(format!("{} at {other}: {key}", offer.id));
+                }
+            }
+            puts_back(chain, &others, &founded);
+            upgraded.insert(offer.id.clone());
+        }
+        others.push(offer.id.clone());
+    });
+    assert!(upgraded.contains(speech::PROGRAM), "{upgraded:?}");
+    assert!(
+        left_out.is_empty(),
+        "told as the program is founded, and not as it is upgraded: {left_out:#?}"
+    );
 }
 
 fn account(chain: &MockChain) -> u64 {

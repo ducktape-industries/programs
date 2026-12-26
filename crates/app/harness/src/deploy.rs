@@ -150,7 +150,8 @@ fn scheduled(
     let change = match abi::decode::<programs_contract::Op>(&op)
         .map_err(|fault| ::program::invalid(fault.sentence))?
     {
-        programs_contract::Op::ScheduleOver { scheduled, .. } => scheduled.change,
+        programs_contract::Op::ScheduleOver { scheduled, .. }
+        | programs_contract::Op::ScheduleAfter { scheduled, .. } => scheduled.change,
         #[allow(deprecated)]
         programs_contract::Op::ScheduleOverIn { change, .. }
         | programs_contract::Op::ScheduleTold { change, .. } => change,

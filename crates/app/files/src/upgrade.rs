@@ -4,7 +4,7 @@ use ::program::{Error, ExecCtx};
 use moves::Move;
 
 use crate::Op;
-use crate::state::{BY_EXTENSION, EXTENSION_OF, EXTENSION_WALK, LOST, WATCHERS};
+use crate::state::{BY_EXTENSION, EXTENSION_OF, EXTENSION_WALK, LOST};
 
 pub(crate) const MOVES: &[Move] = &[
     Move::new("files by extension", |ctx, _| {
@@ -12,10 +12,6 @@ pub(crate) const MOVES: &[Move] = &[
     })
     .whole_at(EXTENSION_WALK.table())
     .refilling(&[BY_EXTENSION.table(), EXTENSION_OF.table()]),
-    Move::new("watches let go", |ctx, after| {
-        Ok(moves::clear(ctx, &[WATCHERS.prefix()], after, 200))
-    })
-    .out_of(&[WATCHERS.prefix()]),
     Move::new("the head on its lines", |ctx, after| {
         let next = crate::hold::hold_next(ctx, moves::cursor(after)?)?;
         Ok(next.map(|folder| abi::encode(&folder)))

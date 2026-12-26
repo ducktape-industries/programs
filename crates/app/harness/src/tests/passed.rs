@@ -75,6 +75,22 @@ fn a_harness_subscribed_to_no_post_hears_a_tag_only_once_it_registers_again() {
 }
 
 #[test]
+fn a_harness_drops_the_post_watch_it_kept_from_before_as_it_subscribes() {
+    let world = world();
+    let id = harness();
+    let host = world.chain.host(&id);
+    host.take_emissions();
+    crate::program::registrations(&host.exec(world.chain.env(id)));
+    let sent = host.take_emissions();
+    let at = |program: &str| sent.iter().position(|message| message.target == program);
+    let subscribed = at(::subscriptions::PROGRAM).expect("it subscribes");
+    let dropped = at(::conversations::PROGRAM).expect("it drops the watch");
+    assert!(subscribed < dropped);
+    let unwatch = ::conversations::Op::DropWatches;
+    assert_eq!(sent[dropped].payload, abi::encode(&unwatch));
+}
+
+#[test]
 fn a_harness_landing_in_the_block_that_fills_subscriptions_hears_from_the_block_after() {
     let world = world();
     let chain = &world.chain;

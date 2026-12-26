@@ -17,6 +17,8 @@ fn page(after: Option<Vec<u8>>, limit: u64) -> PageRequest {
 
 pub(crate) const ASKS: &[&str] = &[hierarchy_contract::ROLE];
 
+const ROOMS_HANDED_ON: &str = "rooms handed to another owner";
+
 pub(crate) const MOVES: &[Move] = &[
     Move::new("rooms in the workspace", |ctx, after| {
         register_existing_page(ctx, page(after, 50))
@@ -39,14 +41,16 @@ pub(crate) const MOVES: &[Move] = &[
     })
     .whole_at(shown::NOTED.table())
     .refilling(&[shown::SHOWN.table()]),
-    Move::new("rooms handed to another owner", |ctx, after| {
-        whose::page(ctx, after, 50)
-    })
-    .refilling(&[whose::HANDED_TO.table()]),
+    Move::new(ROOMS_HANDED_ON, |ctx, after| whose::page(ctx, after, 50))
+        .refilling(&[whose::HANDED_TO.table()]),
 ];
 
 pub(crate) fn upgraded(ctx: &ExecCtx) -> Result<(), Error> {
     crate::discussed::discuss(ctx)?;
+    let is_told_only_from_now = whose::has_hand_overs_told(ctx)?;
+    if is_told_only_from_now {
+        moves::begin_again(ctx, MOVES, ROOMS_HANDED_ON);
+    }
     moves::land(ctx, ASKS, &Op::CarryOn, work)
 }
 

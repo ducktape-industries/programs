@@ -55,6 +55,14 @@ fn a_vote_that_did_not_pass_says_how_it_stands_by_itself() {
 }
 
 #[test]
+fn a_spent_press_is_told_from_a_refusal() {
+    let of = |refused: Error| Undone::of(&Err(refused)).unwrap();
+    let spent = Error::new(view::methods::refusal::NEEDS_GESTURE, "needs a press");
+    assert!(of(spent).needs_press);
+    assert!(!of(refusal()).needs_press);
+}
+
+#[test]
 fn passage_does_not_mean_the_change_took_effect() {
     let refused = Became::Refused {
         code: "denied".into(),

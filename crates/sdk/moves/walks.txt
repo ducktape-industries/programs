@@ -32,8 +32,6 @@ conversations: links by thread
 conversations: writers by place
 conversations: repliers by thread
 conversations: newest post of each writer let go
-conversations: place watches let go
-conversations: post watches let go
 conversations: who spoke and what started
 conversations: messages that hold a file
 conversations: pictures of the custom emoji held
@@ -46,12 +44,10 @@ egress: nodes that said they serve let go
 egress: who serves a service let go
 egress: when a node last served let go
 files: files by extension
-files: watches let go
 files: the head on its lines
 forge: staged squashes by place
 forge: reviews asked, told
 forge: repositories listed
-forge: watches let go
 forge: changes by state and author
 forge: commits and tags linked
 halo: placements before slots
@@ -112,6 +108,7 @@ pages: who reads a kept page
 pages: pages in the workspace
 pages: comments handed to conversations
 rank: offers into the pool
+release: codes by channel
 scheduler: index of programs named let go
 scheduler: walk of that index let go
 secrets: open asks apart

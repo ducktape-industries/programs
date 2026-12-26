@@ -7,7 +7,7 @@ use view::{Div, FontWeight, Stateful};
 
 use super::unread::Part;
 use super::words::{counted, state};
-use super::{On, adding, codes, group, heading, problems, released, unread, update, warning};
+use super::{On, adding, codes, group, heading, released, undo, unread, update, warning, went};
 use crate::pack::{Checked, Stands};
 use crate::{Apps, Busy, has_nothing_yet, old_page};
 
@@ -60,7 +60,7 @@ fn waits(on: On, app: &str, cx: &mut Context<Apps>) -> Option<Div> {
         .busy(view.busy == Some(Busy::Allowing));
     let waits = waits
         .child(design::quiet(UNTIL_ALLOWED, theme))
-        .children(problems(view.said(&[Busy::Allowing]), on))
+        .children(went(on, &[Busy::Allowing]))
         .child(div().flex().child(verb));
     Some(waits)
 }
@@ -102,8 +102,22 @@ fn on_a_node(on: On, app: &str, cx: &mut Context<Apps>) -> Option<Div> {
 }
 
 fn settled(on: On, app: &str) -> Option<Div> {
-    let is_the_packs = on.shelf.channels.is_none() && on.shelf.pack.stands(app) == Stands::Same;
-    is_the_packs.then(|| design::quiet(UP_TO_DATE, on.theme))
+    let shelf = on.shelf;
+    if shelf.pack.was_undone(app).is_some() {
+        return undo::was_undone(on, app);
+    }
+    if shelf.pack.stands(app) != Stands::Same {
+        return None;
+    }
+    let words = match &shelf.channels {
+        None => UP_TO_DATE.to_owned(),
+        Some(_) => {
+            let release = shelf.release(&shelf.pack.runs.get(app)?.code)?;
+            let sender = shelf.sender(release.link, &release.channel)?;
+            format!("Up to date with what {sender} released.")
+        }
+    };
+    Some(design::quiet(words, on.theme))
 }
 
 fn otherwise_named(on: On, app: &str) -> Option<Div> {
@@ -128,6 +142,7 @@ fn groups(on: On, app: &str, cx: &mut Context<Apps>) -> Vec<Div> {
     if groups.is_empty() {
         groups.extend(settled(on, app));
     }
+    groups.extend(undo::last_update(on, app, cx));
     groups
 }
 

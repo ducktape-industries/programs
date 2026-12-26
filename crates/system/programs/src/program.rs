@@ -7,11 +7,12 @@ use abi::{carrier, kernel};
 
 use crate::readers::Shown;
 use crate::rules::{
-    Listed, at, cancel, carried, fold, held_namespace, holder_of, hooks_at, init, landed_page,
-    lands, let_update, lets_update, listed_views, name_label, own, own_namespace, preparations,
-    prepared, program_at, renames_at, roles_at, running, schedule_over, schedule_over_in,
-    schedule_told, scheduled_page, section_in, sections, signers, sources, standing, told,
-    unlanded_page, upgraded, views_at, waiting, written,
+    Listed, at, before, cancel, carried, fold, held_namespace, holder_of, hooks_at, init,
+    landed_page, lands, let_update, lets_update, listed_views, name_label, needs, own,
+    own_namespace, preparations, prepared, program_at, renames_at, roles_at, running,
+    schedule_after, schedule_over, schedule_over_in, schedule_told, scheduled_page, section_in,
+    sections, signers, sources, standing, told, unlanded_page, upgraded, views_at, waiting,
+    written,
 };
 use crate::{Genesis, Op, Open, PROGRAM, Query, Reply};
 
@@ -19,6 +20,7 @@ pub struct Programs;
 
 impl Program for Programs {
     const NAME: &'static str = PROGRAM;
+    const FILLS: &'static [&'static str] = &[::program::abi::role::PROGRAMS];
     type Op = Op;
     type Query = Query;
     type Reply = Reply;
@@ -66,6 +68,11 @@ impl Program for Programs {
                 told,
             } => schedule_told(ctx, blocks, change, expected, told),
             Op::LetUpdate { account, may } => let_update(ctx, account, may),
+            Op::ScheduleAfter {
+                scheduled,
+                expected,
+                after,
+            } => schedule_after(ctx, scheduled, expected, after),
         }
     }
 
@@ -183,6 +190,8 @@ impl Program for Programs {
                 let (needed, page) = preparations(ctx, &page)?;
                 Reply::Preparations { needed, page }
             }
+            Query::Needs { page } => Reply::Needs(needs(ctx, &page)?),
+            Query::Before { names } => Reply::Before(before(ctx, &names)?),
             Query::Standing { names, at_height } => {
                 Reply::Standing(standing(ctx, names, at_height)?)
             }

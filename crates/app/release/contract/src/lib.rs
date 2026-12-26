@@ -6,10 +6,12 @@ pub use ::program::{AccountNumber, ProgramId};
 pub use abi::BlobId;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use crosspond_contract::{Carried, Delivery, LinkId};
-pub use release_protocol::{Code, Params, Platform, Released, What};
+pub use release_protocol::{Code, Issued, Params, Platform, Released, What};
 pub use store::{PageRequest, PageResponse};
 
 pub const PROGRAM: &str = "ducktape-industries/release";
+
+pub const CODES_AT_ONCE: usize = crosspond_contract::MAX_PAGE as usize;
 
 pub const ROLE: &str = <release_protocol::Op as protocol::Protocol>::ROLE;
 pub const STABLE: &str = "stable";
@@ -151,6 +153,17 @@ pub struct Note {
     pub tag: Option<String>,
 }
 
+/// What the network an app's releases come from says of a code that runs here or is about to.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub enum Origin {
+    /// It released the code, last as these releases, one for each of its channels that carried it.
+    Released(Vec<Issued>),
+    /// It never released the code, so nothing says which of it and a release is newer.
+    Never,
+    /// It could not be asked or did not say, for this reason.
+    Unsaid { why: String },
+}
+
 /// Where a program, view, core or web app takes its releases from.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Source {
@@ -211,7 +224,7 @@ pub mod op {
             link: LinkId,
             channel: String,
         } = 4,
-        #[tool_op(ends = later, description = "Apply arrived release arrival as auto-apply would, where release may Set its name itself: its channel is auto and the vote let release's account update what runs (programs LetUpdate), or the name's holder lists release. Else it is left ready for a person's own Set. One announced, or whose fetch failed or was withdrawn, has its bytes fetched by a new request first; one whose Set programs refused or that did not land, or that was ready before release might Set its name itself, is judged and Set again from the bytes held; one held for review (Review) is Set as it is, the go being the review's answer. One whose bytes arrived and are judged in the next block (Held) keeps the go for that. One told to go already takes a second go as said and does nothing more: both end as it does. One that landed is done. The account its channel rings, or the vote or release's holder.", example = crate::examples::go)]
+        #[tool_op(ends = later, description = "Apply arrived release arrival as auto-apply would, where release may Set its name itself: its channel is auto and the vote let release's account update what runs (programs LetUpdate), or the name's holder lists release. Else it is left ready for a person's own Set. One announced, or whose fetch failed or was withdrawn, has its bytes fetched by a new request first; one whose Set programs refused or that did not land, or that was ready before release might Set its name itself, is judged and Set again from the bytes held; one that has its bytes and waits only to hear which release the code it replaces is goes in without hearing it; one held for review (Review) is Set as it is, the go being the review's answer. One whose bytes arrived and are judged in the next block (Held) keeps the go for that. One told to go already takes a second go as said and does nothing more: both end as it does. One that landed is done. The account its channel rings, or the vote or release's holder.", example = crate::examples::go)]
         Go { arrival: u64 } = 5,
         #[tool_op(ends = at_once, description = "Withdraw the requests for arrived release arrival's bytes while they are fetched; one withdrawn already stays so. The account its channel rings, or the vote or release's holder.", example = crate::examples::withdraw)]
         Withdraw { arrival: u64 } = 6,
@@ -245,7 +258,7 @@ pub mod op {
             delivery: Delivery,
         } = 13,
         #[deprecated(
-            note = "release schedules with programs' ScheduleOverIn and hears at the subscriptions role how each Set ends"
+            note = "release schedules with programs' ScheduleAfter and hears at the subscriptions role how each Set ends"
         )]
         #[tool_op(
             ends = at_once,
@@ -281,6 +294,31 @@ pub mod op {
             example = crate::examples::hear
         )]
         Hear { after: Option<String> } = 18,
+        #[tool_op(
+            ends = at_once,
+            description = "What the network release arrival came from says of code, which runs here or is about to: which release of each of its channels it is, or that it never released it. Only crosspond sends it, once the packet's ack lands or the packet can no longer be delivered.",
+            example = crate::examples::origin_told
+        )]
+        OriginTold {
+            arrival: u64,
+            code: BlobId,
+            delivery: Delivery,
+        } = 19,
+        #[tool_op(
+            ends = at_once,
+            description = "The next page of what release's rows from earlier builds need. An upgrade starts it and release books each next page itself, so nobody has to send it; sent while a page is booked, it moves one more. Writes nothing once every move is done. Anyone."
+        )]
+        CarryOn = 20,
+    }
+}
+
+impl Origin {
+    pub fn on(&self, channel: &str) -> Option<u64> {
+        let Self::Released(issued) = self else {
+            return None;
+        };
+        let on = issued.iter().find(|issued| issued.channel == channel);
+        on.map(|issued| issued.n)
     }
 }
 
@@ -340,6 +378,9 @@ pub enum Query {
     #[ask(Reply::Followable(PageResponse<LinkId>))]
     #[tool_query(description = "A page of the links to networks known to take a follow: open, taking release's packets here, and heard to run release. Follow goes over any other open link too, and Follows says what that network answered. It does not say whether a network published anything.", example = crate::examples::followable)]
     Followable { page: PageRequest } = 11,
+    #[ask(Reply::Origins(Vec<Option<Origin>>))]
+    #[tool_query(description = "For each code asked, in order, what the network over link says of it: which release of each of its channels it is, that it never released it, or why it did not say. Null where release has no answer yet, or never asked. release asks about the code an arrival would replace, since a code that came with the founding or by hand carries no number, and an automatic channel replaces only what it knows to be older.", example = crate::examples::origins)]
+    Origins { link: LinkId, codes: Vec<BlobId> } = 12,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -356,6 +397,7 @@ pub enum Reply {
     Answers(PageResponse<Answered>),
     Words(Option<Box<notifications_contract::Words>>),
     Followable(PageResponse<LinkId>),
+    Origins(Vec<Option<Origin>>),
 }
 
 pub struct Contract;

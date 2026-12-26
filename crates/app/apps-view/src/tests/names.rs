@@ -10,10 +10,7 @@ fn an_app_is_the_one_that_runs_without_its_owner_or_by_the_name_the_network_gave
         ..Offered::default()
     };
     let runs = |id: &str| {
-        let runs = Runs {
-            code: String::new(),
-            params: Vec::new(),
-        };
+        let runs = Runs::default();
         (id.to_owned(), runs)
     };
     let pack = [

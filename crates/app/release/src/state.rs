@@ -1,6 +1,6 @@
-//! Everything release keeps: what this network published and who follows it, and what it follows,
-//! where each subject takes its releases from and the last number it heard there, each arrived release,
-//! the ones told go, the calls that said go and wait for what comes of it, the ones waiting to land, what waits for whom, and the notes by code.
+//! Everything release keeps: what this network published, for whom, and what it follows; each arrived
+//! release, the ones told go or waiting to land, the calls that wait for what comes of a go, and what
+//! waits for whom; and what its senders said of the code each replaces.
 use std::collections::BTreeSet;
 
 use awaits_contract::Several;
@@ -8,7 +8,9 @@ use store::{Item, Map, Set};
 
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
-use crate::{AccountNumber, Answered, Arrival, BlobId, Follow, LinkId, Note, ProgramId, Published};
+use crate::{
+    AccountNumber, Answered, Arrival, BlobId, Follow, LinkId, Note, Origin, ProgramId, Published,
+};
 
 pub const NEXT_IN: Map<String, u64> = Map::new("next/");
 pub const PUBLISHED: Map<(String, u64), Published> = Map::new("published/");
@@ -30,9 +32,12 @@ pub const AUTO: Set<(LinkId, String)> = Set::new("auto/");
 pub const WAITING: Map<(LinkId, String), Waiting> = Map::new("waiting/");
 pub const HELD_FOR: Set<(ProgramId, u64)> = Set::new("held_for/");
 pub const LANDS: Map<(u64, ProgramId), Brought> = Map::new("lands/");
+pub const ASKING: Set<u64> = Set::new("asking/");
+pub const ORIGINS: Map<(LinkId, Vec<u8>), Origin> = Map::new("origins/");
 pub const HEARS: Item<[ProgramId; 3]> = Item::new("hears");
 
 pub const NOTES: Map<Vec<u8>, Note> = Map::new("notes/");
+pub const ISSUED: Map<(Vec<u8>, String), u64> = Map::new("issued/");
 pub const PENDING: Map<u64, Pending> = Map::new("pending/");
 
 /// The arrival a waiting change brings, and who scheduled that change (null for the vote).

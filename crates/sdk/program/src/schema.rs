@@ -16,6 +16,8 @@ pub mod judge;
 const READS_FOR: &str = "reads_for";
 const WALKS: &str = "walks";
 
+pub const WALKED: &str = "moves/";
+
 pub const fn table_at<T: BorshSchema>(prefix: &'static [u8]) -> Table {
     match core::str::from_utf8(prefix) {
         Ok(name) => table::<T>(name),
@@ -182,13 +184,21 @@ pub fn walking(
     schema
 }
 
-// The walks code says its upgrades make, none where it says nothing of them.
 pub fn walks(schema: &BorshSchemaContainer) -> Option<Vec<String>> {
     let root = schema.declaration();
     let of_the_root = fields_of(schema, root)?;
-    let (_, walks) = of_the_root.iter().find(|(field, _)| field == WALKS)?;
-    let named = fields_of(schema, walks)?;
-    Some(named.iter().map(|(walk, _)| walk.clone()).collect())
+    if let Some((_, walks)) = of_the_root.iter().find(|(field, _)| field == WALKS) {
+        let named = fields_of(schema, walks)?;
+        return Some(named.iter().map(|(walk, _)| walk.clone()).collect());
+    }
+    let Some(tables) = roots(schema)?.tables else {
+        let had_to_say_its_tables = reads_for(schema);
+        return had_to_say_its_tables.then(Vec::new);
+    };
+    let keeps_a_place = returned(schema, tables)?
+        .iter()
+        .any(|(table, _)| *table == WALKED);
+    (!keeps_a_place).then(Vec::new)
 }
 
 /// The tags the query named `name` and the reply of that name open with, none where the interface
@@ -525,6 +535,13 @@ mod tests {
             Some(vec![("count", "u64"), ("op/", "Op")])
         );
         assert_eq!(roots(&interface::<Timer>()).unwrap().tables, None);
+    }
+
+    #[test]
+    fn code_that_says_it_keeps_no_table_makes_no_walk_and_older_code_cannot_tell() {
+        assert_eq!(walks(&interface::<Timer>()), Some(Vec::new()));
+        let from_before = abi::section::schema::interface::<Op, (), ()>("timer", &[], &[]);
+        assert_eq!(walks(&from_before), None);
     }
 
     struct Unsaid;

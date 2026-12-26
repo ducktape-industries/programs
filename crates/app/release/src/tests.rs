@@ -6,7 +6,8 @@ use std::cell::{Cell, RefCell};
 
 use ::program::section::{CUSTOM, MODULE};
 use ::program::{
-    AccountNumber, Emitted, Env, Error, MessageId, MockHost, Outcome, Program, Unsigned, code,
+    AccountNumber, Emitted, Env, Error, ExecCtx, MessageId, MockHost, Outcome, Program, Unsigned,
+    code,
 };
 use abi::Roles;
 use borsh::BorshSchema;
@@ -17,7 +18,7 @@ use identity_contract::{Kind, Profile};
 use notifications_contract::{Object, Strength, Words};
 use programs::{Change, ENDED_KIND, Entry, SCHEDULED_KIND, Why};
 use protocol::{Peer, Protocol};
-use release_protocol::{Answer, Arrival as Taken};
+use release_protocol::{Answer, Arrival as Taken, Issued};
 use subscriptions_contract::Announcement;
 use valset_contract::protocol::{Activation, Binary, Core, Platform};
 use valset_contract::{Adopted, CoreUpdate, Later, Motion, web::Web};
@@ -25,8 +26,8 @@ use valset_contract::{Adopted, CoreUpdate, Later, Motion, web::Web};
 use ::program::schema::Callee;
 
 use crate::{
-    Arrival, BlobId, Code, Following, Op, PROGRAM, Params, Query, Release, Released, Reply, State,
-    Took, What,
+    Arrival, BlobId, Code, Following, Op, Origin, PROGRAM, Params, Query, Release, Released, Reply,
+    State, Took, What,
 };
 
 mod chain;
@@ -59,6 +60,8 @@ const UNCALLED: BlobId = BlobId::Sha256([2; 32]);
 const NEEDS_ROLE_GONE: BlobId = BlobId::Sha256([15; 32]);
 const NEEDS_GONE: BlobId = BlobId::Sha256([13; 32]);
 const DOES_WITHOUT_GONE: BlobId = BlobId::Sha256([14; 32]);
+const FILLS_THE_BOARDS_ROLE: BlobId = BlobId::Sha256([16; 32]);
+const FILLS_A_NEW_ROLE: BlobId = BlobId::Sha256([17; 32]);
 const GONE: &str = "ducktape-industries/gone";
 const BOARD_ROLE: &str = "board";
 const PUBLISHED: BlobId = BlobId::Sha256([10; 32]);
@@ -71,8 +74,10 @@ const UNHEARD_LINK: u64 = 7;
 
 thread_local! {
     static LIVE_CODE: Cell<BlobId> = const { Cell::new(LIVE) };
+    static BOARD_CODE: Cell<Option<BlobId>> = const { Cell::new(None) };
     static WAITING: Cell<Option<(u64, BlobId, AccountNumber)>> = const { Cell::new(None) };
     static PROGRAMS_ANSWERS: Cell<bool> = const { Cell::new(true) };
+    static UNDONE: Cell<Option<BlobId>> = const { Cell::new(None) };
     static MAY_UPDATE: Cell<bool> = const { Cell::new(false) };
     static HELD_BY_THE_VOTE: Cell<bool> = const { Cell::new(false) };
     static CLOSED_LINKS: RefCell<Vec<u64>> = const { RefCell::new(Vec::new()) };
@@ -150,7 +155,7 @@ fn standing_under(asked: &str, at_height: u64) -> programs::Standing {
     };
     let runs = match name {
         CHAT => Some(chat_code(at_height)),
-        _ if name.starts_with(BOARD) => Some(LIVE_CODE.get()),
+        _ if name.starts_with(BOARD) => Some(BOARD_CODE.get().unwrap_or(LIVE_CODE.get())),
         _ => None,
     };
     let view = (name == NOTES).then(|| programs::View {
@@ -201,6 +206,19 @@ fn programs_role(env: Env, request: &[u8]) -> Result<Vec<u8>, Error> {
         Query::Standing { names, at_height } => {
             let names = names.iter();
             Reply::Standing(names.map(|name| standing_under(name, at_height)).collect())
+        }
+        Query::Before { names } => {
+            let undone = |name: String| {
+                let code = UNDONE.get().filter(|_| name == CHAT)?;
+                Some(programs::Before {
+                    program: name,
+                    code,
+                    height: env.height,
+                    time: 0,
+                    undone: true,
+                })
+            };
+            Reply::Before(names.into_iter().map(undone).collect())
         }
         other => return Err(Error::new(code::UNSUPPORTED, format!("{other:?}"))),
     };
@@ -355,6 +373,12 @@ fn who_is_here() -> Roster {
 }
 
 fn host() -> MockHost {
+    let host = of_an_earlier_build();
+    moves::founded(&host.exec(base()), crate::upgrade::MOVES);
+    host
+}
+
+fn of_an_earlier_build() -> MockHost {
     let host = MockHost::default();
     scripted(&host);
     host
@@ -387,6 +411,14 @@ fn scripted(host: &MockHost) {
         let calls_older = module_declaring(&ours, Some(vec![(program(CHAT), &older)]), None);
         let calls_role = module_declaring(&ours, Some(vec![(role, &theirs)]), None);
         let uncalled = module_declaring(&ours, None, None);
+        let fills = |role: &str| {
+            let stated = requires::Stated {
+                fills: vec![role.to_owned()],
+                ..requires::Stated::default()
+            };
+            module_declaring(&ours, Some(Vec::new()), Some(stated))
+        };
+        let (fills_the_boards, fills_a_new) = (fills(BOARD_ROLE), fills("gone"));
         let bodies = [
             (LIVE, &release),
             (NEW, &release),
@@ -399,6 +431,8 @@ fn scripted(host: &MockHost) {
             (CALLS_OLDER_CHAT, &calls_older),
             (UNCALLED, &uncalled),
             (CALLS_NEWER_BOARD_ROLE, &calls_role),
+            (FILLS_THE_BOARDS_ROLE, &fills_the_boards),
+            (FILLS_A_NEW_ROLE, &fills_a_new),
         ];
         let published = vec![0; LEN as usize];
         let bodies = bodies.into_iter().chain([(PUBLISHED, &published)]);
@@ -493,10 +527,10 @@ fn replied(host: &MockHost, seq: u64, outcome: Outcome) {
 }
 
 fn took(host: &MockHost, seq: u64, payload: &[u8]) -> u64 {
-    let programs::Op::ScheduleOverIn { change, .. } = decoded(payload).unwrap() else {
+    let programs::Op::ScheduleAfter { scheduled, .. } = decoded(payload).unwrap() else {
         panic!("release schedules each Set");
     };
-    let at = base().height + programs::NOTICE;
+    let programs::Scheduled { height: at, change } = scheduled;
     WAITING.set(change.code().map(|code| (at, code, OWN)));
     replied(host, seq, Outcome::Applied { output: Vec::new() });
     at
@@ -696,7 +730,20 @@ fn answer(host: &MockHost, channel: &str, answer: Answer) {
     run(host, from_crosspond(), op).unwrap();
 }
 
+fn release_of(channel: &str, n: u64) -> Issued {
+    Issued {
+        channel: channel.into(),
+        n,
+    }
+}
+
+fn was_released(rows: &ExecCtx, link: u64, channel: &str, code: BlobId) {
+    let origin = Origin::Released(vec![release_of(channel, 0)]);
+    crate::state::ORIGINS.put(rows, &(link, abi::encode(&code)), &origin);
+}
+
 fn follow(host: &MockHost, channel: &str, auto: bool) {
+    was_released(&host.exec(base()), LINK, channel, LIVE);
     let op = Op::Follow {
         link: LINK,
         channel: channel.into(),
@@ -758,8 +805,17 @@ fn words_of(host: &MockHost, kind: &str, id: &str) -> Option<Words> {
 }
 
 fn publish(host: &MockHost, by: AccountNumber, blob: BlobId) -> Result<(), Error> {
+    publish_in(host, STABLE, by, blob)
+}
+
+fn publish_in(
+    host: &MockHost,
+    channel: &str,
+    by: AccountNumber,
+    blob: BlobId,
+) -> Result<(), Error> {
     let op = Op::Publish {
-        channel: STABLE.into(),
+        channel: channel.into(),
         what: chat(blob, Params::Kept),
         note: "Chat keeps a draft per thread.".into(),
         source: None,
@@ -1113,11 +1169,41 @@ fn the_ring_account_says_go_for_a_fetched_release() {
     assert_eq!(set_sent(&host), Some(new_code(CHAT, NEW)));
 }
 
+#[test]
+fn code_that_fills_a_role_nothing_here_fills_waits_for_a_person_and_takes_no_go() {
+    let host = host();
+    follow(&host, STABLE, true);
+    let fills = |code| released(STABLE, chat(code, Params::Kept));
+    arrive(&host, &peer(THEIRS), fills(FILLS_A_NEW_ROLE)).unwrap();
+    fetched_as(&host, FILLS_A_NEW_ROLE);
+    assert_eq!(arrival(&host, 1).state, State::ReadyToSet);
+    assert_eq!(set_sent(&host), None);
+    let refused = run(&host, signed(RING), Op::Go { arrival: 1 }).unwrap_err();
+    assert_eq!(refused.code, code::WRONG_STATE);
+    let says = refused.message;
+    assert!(
+        says.contains("takes on gone, which only the validators' vote gives"),
+        "{says}"
+    );
+
+    arrive(&host, &peer(THEIRS), fills(FILLS_THE_BOARDS_ROLE)).unwrap();
+    fetched_at(&host, 2, FILLS_THE_BOARDS_ROLE);
+    let set = new_code(CHAT, FILLS_THE_BOARDS_ROLE);
+    assert_eq!(set_sent(&host), Some(set));
+}
+
 fn new_code(program: &str, code: BlobId) -> programs::Op {
-    programs::Op::ScheduleOverIn {
-        blocks: programs::NOTICE,
-        change: sets(program, code),
+    set_after(sets(program, code), &[])
+}
+
+fn set_after(change: Change, after: &[&str]) -> programs::Op {
+    programs::Op::ScheduleAfter {
+        scheduled: programs::Scheduled {
+            height: base().height + programs::NOTICE,
+            change,
+        },
         expected: Some(LIVE),
+        after: after.iter().map(|name| (*name).to_owned()).collect(),
     }
 }
 
@@ -1315,6 +1401,18 @@ fn the_ring_accounts_go_sets_a_release_held_for_review_over_the_code_it_was_held
     assert_eq!(payload, abi::encode(&new_code(CHAT, BREAKS)));
     let at = took(&host, seq, &payload);
     assert_eq!(arrival(&host, 1).state, State::Scheduled { at });
+}
+
+#[test]
+fn a_go_on_what_the_validators_vote_on_is_over_once_its_files_are_here() {
+    let host = host();
+    follow(&host, STABLE, false);
+    arrive(&host, &peer(THEIRS), released(STABLE, web(NEW))).unwrap();
+    assert_eq!(arrival(&host, 1).state, State::Announced);
+    run(&host, signed(RING), Op::Go { arrival: 1 }).unwrap();
+    fetched(&host);
+    assert_eq!(arrival(&host, 1).state, State::ReadyToSet);
+    assert!(!crate::state::TOLD_GO.has(&host.query(base()), &1));
 }
 
 #[test]
@@ -1903,15 +2001,11 @@ fn a_view_released_by_the_name_it_had_is_set_under_the_name_it_has() {
     let taken = arrive(&host, &peer(THEIRS), released(STABLE, view));
     assert_eq!(taken, Ok(Taken::Announced));
     fetched(&host);
-    let set = programs::Op::ScheduleOverIn {
-        blocks: programs::NOTICE,
-        change: Change::SetView(programs::View {
-            name: NOTES.into(),
-            view: NEW,
-        }),
-        expected: Some(LIVE),
-    };
-    assert_eq!(set_sent(&host), Some(set));
+    let notes = Change::SetView(programs::View {
+        name: NOTES.into(),
+        view: NEW,
+    });
+    assert_eq!(set_sent(&host), Some(set_after(notes, &[])));
 }
 
 #[test]
@@ -2015,7 +2109,7 @@ fn a_release_built_before_a_program_it_calls_answered_one_more_query_is_set() {
 
 #[test]
 fn a_release_calling_what_runs_nowhere_here_or_naming_no_calls_is_held_for_review() {
-    let unfilled = "the role gone, which no program fills here";
+    let unfilled = "fills the role gone has to run here first";
     for (code, wanted) in [
         (CALLS_GONE, GONE),
         (CALLS_GONE, unfilled),
@@ -2302,6 +2396,7 @@ fn a_channel_set_automatic_before_the_vote_had_to_turn_it_on_is_by_hand_until_it
     };
     let key = (LINK, STABLE.to_owned());
     crate::state::FOLLOWS.put(&host.exec(base()), &key, &before);
+    was_released(&host.exec(base()), LINK, STABLE, LIVE);
     assert_eq!(followed_here(&host), [(false, Some(RING))]);
     arrive(&host, &peer(THEIRS), released(STABLE, board(NEW))).unwrap();
     fetched(&host);
@@ -2362,7 +2457,216 @@ fn a_release_held_for_its_callee_is_set_once_that_callees_own_update_is_schedule
     takes_the_set(&host);
     chat_is_scheduled(&host, BREAKS, OWN);
     assert_eq!(stands(&host, 1), State::Held);
-    assert_eq!(set_sent(&host), Some(new_code(BOARD, CALLS_NEWER_CHAT)));
+    let after_chat = set_after(sets(BOARD, CALLS_NEWER_CHAT), &[CHAT]);
+    assert_eq!(set_sent(&host), Some(after_chat));
+}
+
+fn arrives_over_code_of_no_known_release(host: &MockHost, auto: bool) {
+    follow(host, STABLE, auto);
+    let live = (LINK, abi::encode(&LIVE));
+    crate::state::ORIGINS.remove(&host.exec(base()), &live);
+    let third = numbered(3, chat(NEW, Params::Kept));
+    arrive(host, &peer(THEIRS), third).unwrap();
+    let emitted = host.borrow().emissions.clone().into_iter();
+    let emitted: Vec<_> = emitted.map(|message| Emitted { message }).collect();
+    let sent = sent_to(&emitted, CROSSPOND).into_iter();
+    let sent = sent.map(|(_, payload)| decoded(&payload).unwrap());
+    let asks = sent.filter(|op| matches!(op, crosspond_contract::Op::SendAbout { .. }));
+    assert_eq!(asks.count(), 1);
+    fetched(host);
+    assert_eq!(stands(host, 1), State::Requesting);
+}
+
+fn hears_of_the_live_code(host: &MockHost, result: Result<Vec<u8>, abi::Refusal>) {
+    let delivery = Delivery {
+        to: LINK,
+        seq: 1,
+        result,
+    };
+    let told = Op::OriginTold {
+        arrival: 1,
+        code: LIVE,
+        delivery,
+    };
+    host.take_emitted();
+    run(host, from_crosspond(), told).unwrap();
+}
+
+fn all_issued(issued: Vec<Issued>) -> Result<Vec<u8>, abi::Refusal> {
+    Ok(abi::encode(&Answer::Origins(vec![issued])))
+}
+
+fn issued(channel: &str, n: u64) -> Result<Vec<u8>, abi::Refusal> {
+    all_issued(vec![release_of(channel, n)])
+}
+
+#[test]
+fn an_automatic_release_is_set_once_its_network_says_the_code_it_replaces_is_an_older_one() {
+    let host = host();
+    arrives_over_code_of_no_known_release(&host, true);
+    let on_two = vec![release_of(BETA, 9), release_of(STABLE, 2)];
+    hears_of_the_live_code(&host, all_issued(on_two));
+    assert_eq!(set_sent(&host), Some(new_code(CHAT, NEW)));
+}
+
+#[test]
+fn an_automatic_release_a_person_undid_waits_for_a_persons_go() {
+    for (undone, goes_in) in [(OTHER, true), (NEW, false)] {
+        UNDONE.set(Some(undone));
+        let host = host();
+        arrives_over_code_of_no_known_release(&host, true);
+        hears_of_the_live_code(&host, issued(STABLE, 2));
+        let sent = set_sent(&host);
+        assert_eq!(sent.is_some(), goes_in);
+        if goes_in {
+            continue;
+        }
+        let State::Review { why, .. } = stands(&host, 1) else {
+            panic!("{:?}", stands(&host, 1));
+        };
+        assert!(why.contains("It was undone here"), "{why}");
+        run(&host, signed(RING), Op::Go { arrival: 1 }).unwrap();
+        assert_eq!(set_sent(&host), Some(new_code(CHAT, NEW)));
+    }
+}
+
+#[test]
+fn an_automatic_release_nobody_knows_to_be_newer_waits_for_a_persons_go() {
+    let never = all_issued(Vec::new());
+    let closed = Err(abi::Refusal::new("wrong_state", "the link closed"));
+    for (said, why_says) in [
+        (never, "never released what runs here"),
+        (issued(BETA, 1), "release 1 of its channel beta"),
+        (issued(STABLE, 4), "release 4 of its channel stable"),
+        (closed, "the link closed"),
+    ] {
+        let host = host();
+        arrives_over_code_of_no_known_release(&host, true);
+        hears_of_the_live_code(&host, said);
+        let State::Review { why, over } = stands(&host, 1) else {
+            panic!("{:?}", stands(&host, 1));
+        };
+        assert_eq!(over, LIVE);
+        assert!(why.contains(why_says), "{why}");
+        assert_eq!(set_sent(&host), None);
+        run(&host, signed(RING), Op::Go { arrival: 1 }).unwrap();
+        assert_eq!(set_sent(&host), Some(new_code(CHAT, NEW)));
+    }
+}
+
+#[test]
+fn with_auto_off_a_page_reads_what_the_code_that_runs_is_once_the_release_waits() {
+    let host = host();
+    arrives_over_code_of_no_known_release(&host, false);
+    hears_of_the_live_code(&host, issued(BETA, 1));
+    assert_eq!(stands(&host, 1), State::ReadyToSet);
+    let asked = Query::Origins {
+        link: LINK,
+        codes: vec![LIVE, NEW, OTHER],
+    };
+    let released = |channel: &str, n| Some(Origin::Released(vec![release_of(channel, n)]));
+    match Release::query(&host.query(base()), asked).unwrap() {
+        Reply::Origins(said) => {
+            assert_eq!(said, [released(BETA, 1), released(STABLE, 3), None]);
+        }
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn a_network_that_reads_no_such_question_leaves_the_order_to_a_person() {
+    let host = host();
+    let follow = Op::Follow {
+        link: OLDER_LINK,
+        channel: STABLE.into(),
+        auto: true,
+        ring: Some(RING),
+    };
+    run(&host, by_the_vote(), follow).unwrap();
+    host.take_emitted();
+    let release = released(STABLE, chat(NEW, Params::Kept));
+    arrive(&host, &over(OLDER_LINK), release).unwrap();
+    fetched(&host);
+    assert_eq!(stands(&host, 1), State::Requesting);
+    let unread = abi::Refusal::new("unsupported", "it speaks no version with this op");
+    hears_of_the_live_code(&host, Err(unread));
+    let State::Review { why, .. } = stands(&host, 1) else {
+        panic!("{:?}", stands(&host, 1));
+    };
+    assert!(why.contains("does not say whether it released"), "{why}");
+}
+
+type Issues = Result<Vec<Vec<Issued>>, Error>;
+
+fn is_asked_of_published_and_live(host: &MockHost, by: &Peer) -> Issues {
+    let codes = vec![PUBLISHED, LIVE];
+    host.attempt(|| {
+        <Release as release_protocol::Release>::origins(&host.exec(delivered()), by, codes)
+    })
+}
+
+fn publishes_on_both(host: &MockHost) -> Issues {
+    for channel in [STABLE, BETA] {
+        publish_in(host, channel, HOLDER, PUBLISHED).unwrap();
+    }
+    let on_both = vec![release_of(BETA, 1), release_of(STABLE, 1)];
+    Ok(vec![on_both, Vec::new()])
+}
+
+#[test]
+fn a_publisher_says_which_release_of_its_own_a_code_is_to_the_other_networks_release_alone() {
+    let host = host();
+    let said = publishes_on_both(&host);
+    assert_eq!(is_asked_of_published_and_live(&host, &peer(THEIRS)), said);
+    let refused = is_asked_of_published_and_live(&host, &plain(THEIRS)).unwrap_err();
+    assert_eq!(refused.code, code::UNAUTHORIZED);
+}
+
+#[test]
+fn a_publisher_says_nothing_of_a_code_until_what_its_earlier_builds_released_is_listed() {
+    let host = of_an_earlier_build();
+    let said = publishes_on_both(&host);
+    for issued in crate::state::ISSUED.all(&host.exec(base())).unwrap() {
+        crate::state::ISSUED.remove(&host.exec(base()), &issued.0);
+    }
+    let refused = is_asked_of_published_and_live(&host, &peer(THEIRS)).unwrap_err();
+    assert_eq!(refused.code, code::WRONG_STATE);
+    moves::walked(|| host.exec(base()), crate::upgrade::MOVES);
+    assert_eq!(is_asked_of_published_and_live(&host, &peer(THEIRS)), said);
+}
+
+#[test]
+fn a_go_puts_a_release_in_that_has_yet_to_hear_what_it_replaces() {
+    let host = host();
+    arrives_over_code_of_no_known_release(&host, true);
+    host.take_emitted();
+    run(&host, signed(RING), Op::Go { arrival: 1 }).unwrap();
+    assert_eq!(set_sent(&host), Some(new_code(CHAT, NEW)));
+    hears_of_the_live_code(&host, issued(STABLE, 4));
+    assert_eq!(set_sent(&host), None);
+}
+
+#[test]
+fn a_go_held_for_a_callee_is_carried_out_once_that_callees_own_update_is_scheduled() {
+    let host = host();
+    follow(&host, STABLE, false);
+    let caller = released(STABLE, chat(CALLS_NEWER_BOARD_ROLE, Params::Kept));
+    arrive(&host, &peer(THEIRS), caller).unwrap();
+    fetched_as(&host, CALLS_NEWER_BOARD_ROLE);
+    assert_eq!(stands(&host, 1), State::ReadyToSet);
+    run(&host, signed(RING), Op::Go { arrival: 1 }).unwrap();
+    assert!(matches!(stands(&host, 1), State::Review { .. }));
+    host.take_emitted();
+    BOARD_CODE.set(Some(BREAKS));
+    let pending = programs::Pending {
+        height: base().height + programs::NOTICE,
+        change: sets(BOARD, BREAKS),
+        by: Some(HOLDER),
+    };
+    let scheduled = programs_says(BOARD, SCHEDULED_KIND, abi::encode(&pending));
+    release_hears(&host, scheduled);
+    let set = new_code(CHAT, CALLS_NEWER_BOARD_ROLE);
+    assert_eq!(set_sent(&host), Some(set));
 }
 
 #[test]
@@ -2596,10 +2900,11 @@ fn a_web_app_is_told_to_each_follower_in_a_version_that_has_a_word_for_it() {
     };
     let versions = release_protocol::Op::VERSIONS;
     let newest = *versions.last().unwrap();
+    let first_with_web = versions[1];
     let web_is_told = host.take_emitted();
     let to_both = [LINK, LINK, OLDER_LINK, OLDER_LINK];
     assert_eq!(told_links(&web_is_told), to_both);
-    assert_eq!(told_in(&web_is_told), [newest, newest]);
+    assert_eq!(told_in(&web_is_told), [newest, first_with_web]);
     publish(&host, HOLDER, PUBLISHED).unwrap();
     let program_is_told = host.take_emitted();
     assert_eq!(told_links(&program_is_told), to_both);

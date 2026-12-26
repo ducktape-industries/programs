@@ -20,6 +20,7 @@ pub struct Hierarchy;
 
 impl Program for Hierarchy {
     const NAME: &'static str = PROGRAM;
+    const FILLS: &'static [&'static str] = &[hierarchy_contract::ROLE];
     type Op = Op;
     type Query = Query;
     type Reply = Reply;

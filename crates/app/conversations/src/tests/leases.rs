@@ -649,14 +649,19 @@ fn holds_follow_the_model_in_every_place_and_change_nothing_any_other_op_writes(
 }
 
 #[test]
-fn an_upgrade_drops_every_watch_kept_from_before() {
+fn a_place_watch_kept_from_before_is_told_after_an_upgrade_until_its_program_drops_it() {
     let mut chat = Talk::rooted();
-    let watchers = [&PLACE_WATCHERS, &crate::state::POST_WATCHERS];
-    for kept in watchers {
-        kept.put(&chat.next(&ADA), &"forge".into(), &vec![DELIVER]);
-    }
+    PLACE_WATCHERS.put(&chat.next(&ADA), &"forge".into(), &vec![DELIVER]);
     moves::walked(|| chat.next(&ADA), crate::upgrade::MOVES);
-    for kept in watchers {
-        assert!(kept.all(&chat.next(&ADA)).unwrap().is_empty());
-    }
+    let mut told = || {
+        chat.ok(&BO, take("general", None));
+        chat.ok(&BO, release("general", None));
+        let told = told_program(&chat.store, "forge");
+        chat.ok(&FORGE, watch(Vec::new()));
+        told
+    };
+    let (root_key, thread) = at("general", None);
+    let cleared = abi::encode(&PlaceEvent::Cleared { root_key, thread });
+    assert_eq!(told(), [[vec![DELIVER], cleared].concat()]);
+    assert!(told().is_empty(), "it dropped the watch");
 }

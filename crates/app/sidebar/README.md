@@ -2,7 +2,7 @@
 
 The app's global sidebar. The `ducktape-industries/sidebar` program keeps nothing on chain: it takes no op and answers
 no query. It exists so its view rides its code and the network's `sidebar` role can name it
-(`crates/sdk/founding/founding.toml`). The view is `crates/app/sidebar-view`.
+(`Program::FILLS`). The view is `crates/app/sidebar-view`.
 
 ## What the view does
 

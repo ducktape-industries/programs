@@ -55,6 +55,10 @@ impl Program for Connect {
         open_lanes(ctx)
     }
 
+    fn upgraded(ctx: &ExecCtx, _from: ::program::BlobId) -> Result<(), Error> {
+        open_lanes(ctx)
+    }
+
     fn query(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
         match query {
             Query::Client { id } => Ok(Reply::Client(registered(ctx, &id)?)),

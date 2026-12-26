@@ -1,9 +1,11 @@
 //! What each program says it calls, in the contract crates it links, against the programs a founding
-//! seats: a contract that names another role, or leaves an op's answer out, is found here.
+//! seats: a contract that names another role, or leaves an op's answer out, is found here, and so is a
+//! program that drops an old watch at one that may not tell at the subscriptions role yet.
 use std::collections::BTreeMap;
 
 use borsh::BorshDeserialize;
-use borsh::schema::BorshSchemaContainer;
+use borsh::schema::{BorshSchemaContainer, Definition};
+use program::schema::judge::{self, Unmet};
 use program::schema::{Callee, diff};
 use toml::{Table, Value};
 
@@ -29,19 +31,22 @@ fn roles() -> BTreeMap<String, String> {
     filled.collect()
 }
 
+fn seats() -> Vec<(Callee, &'static str)> {
+    let roles = roles();
+    let seats = every().map(|program| {
+        let name = founding::name(program).unwrap();
+        let callee = match roles.get(name) {
+            Some(role) => Callee::Role(role.clone()),
+            None => Callee::Program(name.to_owned()),
+        };
+        (callee, program)
+    });
+    seats.collect()
+}
+
 #[test]
 fn every_program_calls_the_others_as_a_founding_seats_them() {
-    let roles = roles();
-    let seats: Vec<(Callee, &str)> = every()
-        .map(|program| {
-            let name = founding::name(program).unwrap();
-            let callee = match roles.get(name) {
-                Some(role) => Callee::Role(role.clone()),
-                None => Callee::Program(name.to_owned()),
-            };
-            (callee, program)
-        })
-        .collect();
+    let seats = seats();
     let mut wrong = Vec::new();
     for program in every() {
         let calls = founding::calls(program);
@@ -66,4 +71,45 @@ fn every_program_calls_the_others_as_a_founding_seats_them() {
     wrong.sort();
     wrong.dedup();
     assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+fn before_it_had(teller: &str, op: &str) -> Vec<u8> {
+    let runs = founding::schema(teller).unwrap();
+    let mut without = 0;
+    let definitions = runs.definitions().map(|(name, definition)| {
+        let mut definition = definition.clone();
+        if let Definition::Enum { variants, .. } = &mut definition {
+            let all = variants.len();
+            variants.retain(|(_, variant, _)| variant != op);
+            without += all - variants.len();
+        }
+        (name.clone(), definition)
+    });
+    let definitions = definitions.collect();
+    let earlier = BorshSchemaContainer::new(runs.declaration().clone(), definitions);
+    assert_eq!(without, 1, "{teller} takes {op}");
+    borsh::to_vec(&earlier).unwrap()
+}
+
+#[test]
+fn a_program_that_drops_an_old_watch_waits_for_one_that_tells_at_the_subscriptions_role() {
+    let hears = [
+        ("harness", "conversations", "DropWatches"),
+        ("task", "conversations", "DropWatches"),
+        ("task", "forge", "DropWatch"),
+    ];
+    let seats = seats();
+    for (hearer, teller, op) in hears {
+        let (seat, _) = seats.iter().find(|(_, seated)| *seated == teller).unwrap();
+        let calls = founding::calls(hearer).unwrap();
+        let contract = calls.into_iter().find(|(callee, _)| callee == seat);
+        let (_, contract) = contract.unwrap_or_else(|| panic!("{hearer} calls {teller}"));
+        let tells_watches_alone = judge::Runs {
+            interface: Ok(Some(before_it_had(teller, op))),
+            answers: Ok(None),
+        };
+        let unmet = judge::meets(teller, &contract, Some(tells_watches_alone));
+        let waits = matches!(&unmet, Some(Unmet::Older(why)) if why.contains(op));
+        assert!(waits, "{hearer} over a {teller} without {op}: {unmet:?}");
+    }
 }

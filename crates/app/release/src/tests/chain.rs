@@ -69,13 +69,14 @@ impl Program for Programs {
 
     fn execute(ctx: &ExecCtx, op: programs::Op) -> Result<(), Error> {
         match op {
-            programs::Op::ScheduleOverIn {
-                blocks,
+            programs::Op::ScheduleAfter {
+                scheduled,
                 expected,
-                change,
+                ..
             } if expected == Some(LIVE_CODE.get()) => {
-                let lands = ctx.env().height + blocks;
-                WAITING.set(change.code().map(|code| (lands, code, OWN)));
+                let programs::Scheduled { height, change } = scheduled;
+                assert_eq!(height, ctx.env().height + programs::NOTICE);
+                WAITING.set(change.code().map(|code| (height, code, OWN)));
                 Ok(())
             }
             _ => Err(wrong_state("another code runs")),

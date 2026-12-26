@@ -213,6 +213,7 @@ pub fn describe(op: &Op) -> Description {
         Op::Break { resource, thread } => ("End the holds on a place", place(resource, thread)),
         Op::WatchPlaces { .. } => ("Drop a kept place watch", vec![]),
         Op::WatchPosts { .. } => ("Drop a kept post watch", vec![]),
+        Op::DropWatches => ("Drop the watches kept from before", vec![]),
         Op::PublishKeyPackages { key_packages, .. } => (
             "Publish key packages",
             vec![field(

@@ -13,6 +13,7 @@ pub struct Scheduler;
 
 impl Program for Scheduler {
     const NAME: &'static str = PROGRAM;
+    const FILLS: &'static [&'static str] = &[::program::abi::role::SCHEDULER];
     type Op = Op;
     type Query = Query;
     type Reply = Reply;

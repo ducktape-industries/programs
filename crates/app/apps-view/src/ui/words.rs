@@ -13,6 +13,7 @@ pub const NOT_YOURS_TO_FETCH: &str =
     "Whoever this network tells of its updates has it brought here, or the validators' vote does.";
 const ONCE_READY: &str = "once the network is ready for it";
 pub const UNTIL_THEN: &str = "Until then it runs as it does now.";
+pub const NONE_MATCH: &str = "No app matches";
 
 pub fn joined(words: &[&str]) -> String {
     match words {
@@ -64,8 +65,9 @@ fn arrival_state(update: &Update) -> (&'static str, Tone) {
     }
 }
 
-fn packed(stands: Stands, app: &str) -> &'static str {
+fn packed(stands: Stands, app: &str, goes_back: bool) -> &'static str {
     match (stands, app) {
+        (Stands::Lands(_), _) if goes_back => "Undoing",
         (Stands::Gathering { .. }, _) => "Vote gathering",
         (Stands::Lands(_), old_page::ID) => "Removing",
         (Stands::Lands(_), _) => "Updating",
@@ -78,11 +80,16 @@ pub fn state(on: On, app: &str) -> (&'static str, Tone) {
     let (view, shelf) = (on.view, on.shelf);
     let checked = view.checked.as_ref();
     let stays_behind = checked.is_some_and(|checked| checked.unfit.contains_key(app));
+    let goes_back = shelf.pack.goes_back(app);
     if stays_behind {
-        return ("Not updated", Tone::Danger);
+        let word = match goes_back {
+            true => "Not undone",
+            false => "Not updated",
+        };
+        return (word, Tone::Danger);
     }
     if let Some(stands) = shelf.packed(app) {
-        return (packed(stands, app), Tone::Warning);
+        return (packed(stands, app, goes_back), Tone::Warning);
     }
     if let Some(update) = shelf.released(app) {
         return arrival_state(update);

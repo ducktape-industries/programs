@@ -53,6 +53,11 @@ impl Program for Speech {
         Ok(())
     }
 
+    fn upgraded(ctx: &ExecCtx, _from: ::program::BlobId) -> Result<(), Error> {
+        crate::told::discuss(ctx);
+        Ok(())
+    }
+
     fn query(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
         Ok(match query {
             Query::Session { id } => Reply::Session(SESSIONS.get(ctx, &id)?),

@@ -16,6 +16,7 @@ pub struct Approvals;
 
 impl Program for Approvals {
     const NAME: &'static str = PROGRAM;
+    const FILLS: &'static [&'static str] = &[::program::abi::role::APPROVALS];
     type Op = Op;
     type Query = Query;
     type Reply = Reply;

@@ -21,6 +21,7 @@ pub struct Chat;
 
 impl Program for Chat {
     const NAME: &'static str = crate::PROGRAM;
+    const FILLS: &'static [&'static str] = &[crate::ROLE];
     type Op = Op;
     type Query = Query;
     type Reply = Reply;
@@ -40,7 +41,7 @@ impl Program for Chat {
     fn init(ctx: &ExecCtx, _params: &[u8]) -> Result<(), Error> {
         crate::discussed::register(ctx)?;
         crate::opened::noted_from_the_start(ctx);
-        crate::whose::watch(ctx)?;
+        crate::whose::has_hand_overs_told(ctx)?;
         moves::land(ctx, crate::upgrade::ASKS, &Op::CarryOn, |ctx| {
             crate::workspace::registers_all(ctx);
             moves::founded(ctx, crate::upgrade::MOVES);

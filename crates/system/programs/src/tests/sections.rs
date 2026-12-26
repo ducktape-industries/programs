@@ -259,6 +259,7 @@ fn a_code_that_runs_nowhere_says_which_id_it_was_written_as_and_what_it_needs() 
         programs: vec!["dana/people".into()],
         roles: vec!["scheduler".into()],
         halo: None,
+        fills: vec!["polls".into()],
     };
     let says = module(&[(requires::SECTION, &requires::write(&stated))]);
     let says = chain.put_blob(CODE_KIND, says).unwrap();

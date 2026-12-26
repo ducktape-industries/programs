@@ -8,9 +8,9 @@ use release_protocol::{Arrival, Released};
 
 use crate::rules::{self, Publishing, Subscribing};
 use crate::state::{
-    ANSWERS, ARRIVALS, AUTO, CAUGHT_UP_TO, FOLLOWS, GOING, HEARD, HEARS, HELD_FOR, LANDS, LATEST,
-    NEWEST, NEXT_ARRIVAL, NEXT_IN, NOTES, PENDING, PUBLISHED, SENT_TO, SOURCES, SUBSCRIBERS,
-    TOLD_GO, WAITING,
+    ANSWERS, ARRIVALS, ASKING, AUTO, CAUGHT_UP_TO, FOLLOWS, GOING, HEARD, HEARS, HELD_FOR, ISSUED,
+    LANDS, LATEST, NEWEST, NEXT_ARRIVAL, NEXT_IN, NOTES, ORIGINS, PENDING, PUBLISHED, SENT_TO,
+    SOURCES, SUBSCRIBERS, TOLD_GO, WAITING,
 };
 use crate::{Op, PROGRAM, Query, Reply};
 
@@ -28,6 +28,14 @@ impl release_protocol::Release for Release {
     fn released(ctx: &ExecCtx, peer: &Peer, released: Released) -> Result<Arrival, Error> {
         rules::hear(ctx)?;
         rules::released(ctx, peer, released)
+    }
+
+    fn origins(
+        ctx: &ExecCtx,
+        peer: &Peer,
+        codes: Vec<crate::BlobId>,
+    ) -> Result<Vec<Vec<release_protocol::Issued>>, Error> {
+        rules::own_releases(ctx, peer, codes)
     }
 }
 
@@ -50,6 +58,8 @@ impl Program for Release {
         halo: None,
     };
 
+    const WALKS: &'static [&'static str] =
+        &moves::names::<{ crate::upgrade::MOVES.len() }>(crate::upgrade::MOVES);
     const TABLES: &'static [::program::schema::Table] = &[
         NEXT_IN.table(),
         PUBLISHED.table(),
@@ -64,6 +74,9 @@ impl Program for Release {
         ARRIVALS.table(),
         LATEST.table(),
         NOTES.table(),
+        ISSUED.table(),
+        ASKING.table(),
+        ORIGINS.table(),
         PENDING.table(),
         TOLD_GO.table(),
         GOING.left.table(),
@@ -74,6 +87,11 @@ impl Program for Release {
         HEARD.table(),
         LANDS.table(),
         HEARS.table(),
+        moves::TABLES[0],
+        moves::TABLES[1],
+        moves::TABLES[2],
+        moves::TABLES[3],
+        moves::TABLES[4],
     ];
 
     const CROSSPOND: Option<::program::crosspond::Entry> =
@@ -87,8 +105,15 @@ impl Program for Release {
         Tools::of::<Op, Query>()
     }
 
-    fn upgraded(ctx: &ExecCtx, _: ::program::BlobId) -> Result<(), Error> {
-        rules::hear(ctx)
+    fn init(ctx: &ExecCtx, _: &[u8]) -> Result<(), Error> {
+        moves::founded(ctx, crate::upgrade::MOVES);
+        Ok(())
+    }
+
+    fn upgraded(ctx: &ExecCtx, from: ::program::BlobId) -> Result<(), Error> {
+        moves::upgraded(ctx, crate::upgrade::MOVES, from);
+        rules::hear(ctx)?;
+        crate::upgrade::carry_on(ctx)
     }
 
     fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
@@ -164,6 +189,12 @@ impl Program for Release {
             Op::Judge { arrival } => rules::judge(ctx, arrival),
             Op::JudgeRefused { arrival, refused } => rules::judge_refused(ctx, arrival, refused),
             Op::Hear { after } => rules::begin_to_hear(ctx, after),
+            Op::CarryOn => crate::upgrade::carry_on(ctx),
+            Op::OriginTold {
+                arrival,
+                code,
+                delivery,
+            } => rules::origin_told(ctx, arrival, code, delivery),
         }
     }
 
@@ -191,6 +222,7 @@ impl Program for Release {
             Query::Words { change } => {
                 Ok(Reply::Words(rules::words(ctx, &change.0)?.map(Box::new)))
             }
+            Query::Origins { link, codes } => Ok(Reply::Origins(rules::origins(ctx, link, codes)?)),
             Query::Followable { page } => Ok(Reply::Followable(rules::followable(ctx, &page)?)),
             Query::Latest { page, asker } => Ok(Reply::Latest(rules::latest(ctx, &page, asker)?)),
         }

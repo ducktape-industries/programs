@@ -15,7 +15,7 @@ fn signed(key: &[u8]) -> Origin {
 }
 
 fn founded() -> MockChain {
-    let template: toml::Table = toml::from_str(founding::FOUNDING).unwrap();
+    let template: toml::Table = founding::founded().unwrap().parse().unwrap();
     let programs: Vec<(&str, Vec<&str>)> = template["programs"]
         .as_array()
         .unwrap()

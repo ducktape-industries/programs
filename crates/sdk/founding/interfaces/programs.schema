@@ -30,6 +30,17 @@
       }
     ],
     [
+      "(String, bool)",
+      {
+        "tuple": {
+          "elements": [
+            "String",
+            "bool"
+          ]
+        }
+      }
+    ],
+    [
       "(Vec<String>, Option<Open<WaitEnd>>)",
       {
         "tuple": {
@@ -80,6 +91,50 @@
             "start": 0
           },
           "length_width": 4
+        }
+      }
+    ],
+    [
+      "BTreeMap<String, bool>",
+      {
+        "sequence": {
+          "elements": "(String, bool)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Before",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "code",
+                "BlobId"
+              ],
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "time",
+                "u64"
+              ],
+              [
+                "undone",
+                "bool"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -592,6 +647,29 @@
       }
     ],
     [
+      "Needs",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "after",
+                "Vec<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op",
       {
         "enum": {
@@ -636,6 +714,11 @@
               8,
               "LetUpdate",
               "Op__LetUpdate"
+            ],
+            [
+              9,
+              "ScheduleAfter",
+              "Op__ScheduleAfter"
             ]
           ]
         }
@@ -719,6 +802,29 @@
               [
                 "holder",
                 "Holder"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__ScheduleAfter",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "scheduled",
+                "Scheduled"
+              ],
+              [
+                "expected",
+                "Option<BlobId>"
+              ],
+              [
+                "after",
+                "Vec<String>"
               ]
             ]
           }
@@ -835,6 +941,26 @@
               1,
               "Some",
               "Asked"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Before>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Before"
             ]
           ]
         }
@@ -1138,6 +1264,29 @@
               [
                 "items",
                 "Vec<Landed>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageResponse<Needs>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<Needs>"
               ],
               [
                 "next",
@@ -1548,6 +1697,16 @@
               27,
               "LinkEnds",
               "Query__LinkEnds"
+            ],
+            [
+              28,
+              "Needs",
+              "Query__Needs"
+            ],
+            [
+              29,
+              "Before",
+              "Query__Before"
             ]
           ]
         }
@@ -1560,6 +1719,21 @@
           "fields": {
             "unnamed_fields": [
               "u64"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Before",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "names",
+                "Vec<String>"
+              ]
             ]
           }
         }
@@ -1703,6 +1877,21 @@
           "fields": {
             "unnamed_fields": [
               "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Needs",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "page",
+                "PageRequest"
+              ]
             ]
           }
         }
@@ -2071,8 +2260,30 @@
               24,
               "LinkEnds",
               "Reply__LinkEnds"
+            ],
+            [
+              25,
+              "Needs",
+              "Reply__Needs"
+            ],
+            [
+              26,
+              "Before",
+              "Reply__Before"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Reply__Before",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<Option<Before>>"
+            ]
+          }
         }
       }
     ],
@@ -2198,6 +2409,18 @@
                 "holder",
                 "Option<Holder>"
               ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Needs",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<Needs>"
             ]
           }
         }
@@ -2801,6 +3024,14 @@
                 "(String, Vec<u8>)"
               ],
               [
+                "needs/",
+                "BTreeMap<String, bool>"
+              ],
+              [
+                "before/",
+                "Before"
+              ],
+              [
                 "may/",
                 "bool"
               ],
@@ -2972,6 +3203,32 @@
       {
         "sequence": {
           "elements": "Landed",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Needs>",
+      {
+        "sequence": {
+          "elements": "Needs",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Option<Before>>",
+      {
+        "sequence": {
+          "elements": "Option<Before>",
           "length_range": {
             "end": 4294967295,
             "start": 0

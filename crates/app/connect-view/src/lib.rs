@@ -326,8 +326,8 @@ async fn voted(
     waits: Waits,
 ) -> Result<Option<String>, Error> {
     for row in &lacks {
-        if let Err(problem) = hosting_view::vote(&host, row, &waits).await {
-            return Ok(Some(problem));
+        if let Err(undone) = hosting_view::vote(&host, row, &waits).await {
+            return Ok(Some(undone.why));
         }
     }
     Ok(None)

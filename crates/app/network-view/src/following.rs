@@ -395,8 +395,8 @@ pub async fn send(host: Host, following: Following, network: Network, act: Act) 
                 design::failure(&host.ask::<NamedSubmit>(told).await)
             }
             Part::Vote(motion) => {
-                let vote = following.waits.vote(motion);
-                schedule_view::cast(&host, vote).await.err()
+                let cast = schedule_view::cast(&host, following.waits.vote(motion)).await;
+                cast.err().map(|undone| undone.why)
             }
         };
         if let Some(why) = refused {

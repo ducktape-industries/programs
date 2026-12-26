@@ -181,6 +181,10 @@ pub fn upgraded(ctx: &ExecCtx, moves: &[Move], from: BlobId) {
     again::after(ctx, moves, from);
 }
 
+pub fn begin_again(ctx: &ExecCtx, moves: &[Move], name: &str) {
+    again::from_the_start(ctx, moves.iter().filter(|each| each.name == name));
+}
+
 pub fn land<Op: BorshSerialize>(
     ctx: &ExecCtx,
     asks: &[&str],
@@ -215,6 +219,10 @@ pub fn carry_on<Op: BorshSerialize>(
         Some(_) => book(ctx, next_run),
         None => Ok(()),
     }
+}
+
+pub fn are_done(ctx: &ExecCtx, moves: &[Move]) -> Result<bool, Error> {
+    Ok(first_unfinished(ctx, moves)?.is_none())
 }
 
 #[cfg(not(target_arch = "wasm32"))]

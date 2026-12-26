@@ -123,6 +123,12 @@ struct Talk {
 
 const SUBSCRIPTIONS: &str = "subscriptions";
 
+fn told_program(store: &MockHost, program: &str) -> Vec<Vec<u8>> {
+    let sent = store.take_emissions().into_iter();
+    let to_it = sent.filter(|told| told.target == program);
+    to_it.map(|told| told.payload).collect()
+}
+
 fn announced(store: &MockHost, kind: &str) -> Vec<subscriptions_contract::Announced> {
     let said = announced_to(store, kind).into_iter();
     said.map(|(announced, _)| announced).collect()

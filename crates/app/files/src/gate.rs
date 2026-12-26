@@ -22,6 +22,7 @@ pub(crate) fn needs(op: &Op) -> Vec<Need> {
         }
         Op::SealPersonalBeside { to, .. } => vec![Need::write(to.clone())],
         Op::Watch { .. }
+        | Op::DropWatch
         | Op::Guard { .. }
         | Op::Unguard { .. }
         | Op::AdoptOwners { .. }

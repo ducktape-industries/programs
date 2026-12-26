@@ -331,17 +331,17 @@ pub async fn send(
     op: programs_contract::Op,
     way: Way,
     waits: &Waits,
-) -> Result<RoleVote, String> {
+) -> Result<RoleVote, Undone> {
     match way {
-        Way::Held => match design::failure(&host.ask::<Submit<Programs>>(op).await) {
-            Some(problem) => Err(problem),
+        Way::Held => match Undone::of(&host.ask::<Submit<Programs>>(op).await) {
+            Some(undone) => Err(undone),
             None => Ok(RoleVote::Applied),
         },
         Way::Vote => cast(host, waits.vote(vote(&op))).await,
     }
 }
 
-pub async fn cast(host: &Host, vote: valset_contract::Op) -> Result<RoleVote, String> {
+pub async fn cast(host: &Host, vote: valset_contract::Op) -> Result<RoleVote, Undone> {
     let sent = host.ask::<Submit<Valset>>(vote.clone()).await;
     vote_view::submitted(host, vote, sent).await
 }
@@ -366,7 +366,7 @@ pub async fn send_as_one(
     votes: Vec<Motion>,
     beside: Vec<BulkStep>,
     waits: &Waits,
-) -> Result<(), Undone> {
+) -> Result<Vec<RoleVote>, Undone> {
     let changes = changes.iter().map(|(op, way)| match way {
         Way::Held => Step::Own(step(programs_contract::PROGRAM, abi::encode(op))),
         Way::Vote => Step::Vote(waits.vote(vote(op))),
@@ -380,7 +380,7 @@ pub async fn send_whole(
     host: &Host,
     steps: Vec<Step>,
     beside: Vec<BulkStep>,
-) -> Result<(), Undone> {
+) -> Result<Vec<RoleVote>, Undone> {
     let votes = steps.iter().map(|each| match each {
         Step::Own(_) => None,
         Step::Vote(vote) => Some(vote.clone()),
@@ -392,7 +392,7 @@ pub async fn send_whole(
     });
     let steps: Vec<BulkStep> = steps.chain(beside).collect();
     let Some(first) = steps.first().map(|step| step.target.clone()) else {
-        return Ok(());
+        return Ok(Vec::new());
     };
     let sent = steps.len();
     let answer = host.ask::<OpBulk>(steps).await;

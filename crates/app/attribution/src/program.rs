@@ -15,6 +15,7 @@ pub struct Attribution;
 
 impl Program for Attribution {
     const NAME: &'static str = PROGRAM;
+    const FILLS: &'static [&'static str] = &[notifications_contract::ROLE];
     type Op = Op;
     type Query = Query;
     type Reply = Reply;

@@ -5,17 +5,22 @@ use view::prelude::*;
 use view::{Div, FontWeight, Stateful};
 
 use self::detail::Named;
-use crate::Apps;
 use crate::shelf::Shelf;
+use crate::{Apps, Busy};
 
 mod adding;
 mod codes;
 mod detail;
 mod list;
 mod released;
+mod undo;
 mod unread;
 mod update;
 mod words;
+
+pub use words::{NONE_MATCH, joined};
+
+const PRESS_AGAIN: &str = "Everything is ready. Press once more to go on.";
 
 #[derive(Clone, Copy)]
 struct On<'a> {
@@ -44,12 +49,17 @@ fn warning(words: impl Into<SharedString>, on: On) -> Div {
         .child(words.into())
 }
 
-fn problems<'a>(said: &'a [String], on: On<'a>) -> impl Iterator<Item = Div> + 'a {
-    let refused = move |(index, line): (usize, &String)| {
+fn went(on: On, acts: &[Busy]) -> Vec<Div> {
+    let refused = |(index, line): (usize, &String)| {
         let line = danger(line.clone(), on).id(("apps-problem", index));
         div().child(design::alerted(line))
     };
-    said.iter().enumerate().map(refused)
+    let problems = on.view.said(acts).iter().enumerate().map(refused);
+    let again = on.view.needs_press(acts).then(|| {
+        let line = design::quiet(PRESS_AGAIN, on.theme).id("apps-press-again");
+        div().child(design::announced(line))
+    });
+    problems.chain(again).collect()
 }
 
 fn unread(id: &'static str, words: impl Into<SharedString>, on: On) -> Div {

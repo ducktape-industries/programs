@@ -224,6 +224,7 @@ impl Program for Conversations {
             Op::WatchPosts { deliver } => {
                 crate::watchers::watch(ctx, &crate::state::POST_WATCHERS, deliver)
             }
+            Op::DropWatches => crate::watchers::drop_kept(ctx),
             Op::PublishKeyPackages {
                 program,
                 key_packages,

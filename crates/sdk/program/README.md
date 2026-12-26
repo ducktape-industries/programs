@@ -102,8 +102,11 @@ query and reply. A program says every table it keeps in `Program::TABLES`, or `&
 refuses one that says nothing, and a `MockChain` a run that writes a key no table names. A library
 that keeps rows in the programs linking it exports its own list, and each of them joins it to its
 own with `joined` (halo-queue, mls-groups). A program whose upgrades walk older rows names each walk in
-`Program::WALKS` (`moves::names`): `interface` writes them beside the tables, and `walks` reads them, none
-of code built before it said so.
+`Program::WALKS` (`moves::names`): `interface` writes them beside the tables, and `walks` reads them. Code
+that keeps no `WALKED` table, where the place each walk reached stands, makes none. Of code that keeps one
+and names no walk, as it was built before walks were named, `walks` answers that it can't say. Neither can
+it of an interface with no tables, unless `reads_for` marks it: every code built with that mark had to say
+its tables, so it keeps none, and an older one may have left out tables it kept.
 `Program::calls`, which a program answers with `program::calls!()`, is `Calls`, each program its
 `Cargo.toml` links the contract of, with the interface it was built
 against (its own contract is held to say what it answers, and to link no contract the program
@@ -112,7 +115,15 @@ fills a role (a network may fill it with another program that honours the contra
 `Callee::Program` by name. What of that a code cannot run without is its `Program::REQUIRES`, packed
 as the `ducktape.requires` section of every program, an empty one where it needs nothing: by role
 what it reaches through a role, whichever program fills it, and by id only a program it calls by
-that id. `schema::judge` lets code go live beside an absent callee it does not need (`stops`).
+that id. The same section states the roles the program itself fills (`Stated::fills`): those of
+`Program::FILLS`, then each protocol role `Program::CROSSPOND` speaks. A protocol role is stated there
+alone, and a `FILLS` that names one does not compile. A reader built before a kind of statement
+passes over it. `schema::judge` lets code go live beside an absent callee it does not need
+(`stops`), and says of one that does not meet it whether that callee has to come first (`Unmet`: it runs nowhere, or runs an
+interface the one built against `grew` from) or is the newer of the two. Each finding is a `Reason`:
+`says`, what a person has to know, by the name the reader gives the callee, and `shows`, what the two
+interfaces differ in. Of two codes of one app `no_way_back` says why the older one could not run again
+over what the newer one wrote: another set of tables, or a walk it does not name.
 `schema::diff` compares two interfaces. `differences`, `decoded` and `sent` say
 where a new interface reads old bytes otherwise (pack's `schema-diff` prints them), `met`
 what each request of a caller built against one meets in the other (what it sends and the other

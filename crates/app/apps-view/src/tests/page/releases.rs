@@ -3,6 +3,7 @@
 use super::*;
 
 const NOTE: &str = "Drafts are kept for each thread.";
+const RELEASED_THERE: u8 = 41;
 pub(super) const AT: u64 = HEIGHT + 2 * NOTICE;
 
 impl Default for Releases {
@@ -12,6 +13,7 @@ impl Default for Releases {
             follows: vec![by_hand()],
             may_update: false,
             arrivals: Vec::new(),
+            origins: None,
             ring: 21,
             is_held: false,
         }
@@ -98,6 +100,72 @@ pub(super) fn two_came() -> Releases {
         ],
         ..Releases::default()
     }
+}
+
+fn over_accounts_that_are(origin: release::Origin) -> Network {
+    Network {
+        ran: vec![("identity", RELEASED_THERE, LIVE)],
+        ..on_release(Releases {
+            origins: Some(vec![(blob(RELEASED_THERE), origin)]),
+            ..two_came()
+        })
+    }
+}
+
+pub(super) fn released_on(channel: &str, n: u64) -> release::Origin {
+    let channel = channel.into();
+    release::Origin::Released(vec![release::Issued { channel, n }])
+}
+
+#[test]
+fn an_update_its_network_cannot_call_newer_says_so_and_update_all_asks_once_more() {
+    let another = released_on("beta", 3);
+    for origin in [release::Origin::Never, another] {
+        let mut cx = network(over_accounts_that_are(origin));
+        let may_be_older = "This may be older than what runs here: the network that sent it does not say it ever released that on this channel. An older version may not read what a newer one wrote.";
+        press(&mut cx, "app-identity");
+        reads(&cx, &[may_be_older]);
+        press(&mut cx, "apps-update-all");
+        assert!(votes(&cx).is_empty());
+        reads(&cx, &[may_be_older]);
+        press(&mut cx, "apps-update-checked");
+        assert_eq!(votes(&cx).len(), 2);
+    }
+}
+
+#[test]
+fn an_update_that_takes_on_a_role_says_so_and_update_all_asks_before_it_gives_it() {
+    let accounts = new_code("identity", TAKES_ON_A_ROLE);
+    let mut cx = network(on_release(Releases {
+        arrivals: vec![arrival(1, accounts, release::State::ReadyToSet)],
+        ..Releases::default()
+    }));
+    press(&mut cx, "apps-update-all");
+    assert!(votes(&cx).is_empty());
+    reads(
+        &cx,
+        &["Accounts takes on the notifications role too. No app here fills it yet."],
+    );
+    press(&mut cx, "apps-update-checked");
+    let sent = scheduled_by_vote(&cx);
+    let [Change::Publish { entry, roles }] = sent.as_slice() else {
+        panic!("{sent:?}");
+    };
+    assert_eq!(entry.code, blob(TAKES_ON_A_ROLE));
+    assert_eq!(roles, &["identity", NEW_ROLE]);
+}
+
+#[test]
+fn a_release_older_than_the_code_that_runs_is_no_update() {
+    let later = released_on(release::STABLE, 60);
+    let cx = network(over_accounts_that_are(later));
+    reads(
+        &cx,
+        &[
+            "3 running · 2 to add · 1 update · you hold a validator vote",
+            "Update all · 1",
+        ],
+    );
 }
 
 pub(super) fn told(cx: &TestAppContext) -> Vec<release::Op> {

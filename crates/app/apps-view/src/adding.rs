@@ -4,11 +4,13 @@ use std::collections::BTreeMap;
 
 use hosting_view::stopped;
 use programs_contract::{Change, NOTICE};
-use schedule_view::{VOTE_FLOOR, Way, Whose};
+use schedule_view::{Undone, VOTE_FLOOR, Way, Whose};
+use view::host::needs_press;
 use view::methods::PutBlobs;
 use view::methods::catalog::Offered;
 use view::prelude::*;
 
+use crate::Went;
 use crate::pack::{self, Pack};
 
 pub fn with_needs<'a>(pack: &'a Pack, id: &str) -> Vec<&'a Offered> {
@@ -84,7 +86,8 @@ fn step(pack: &Pack, app: &Offered, whose: Whose) -> Result<(Change, Way), Strin
     Ok((change, way))
 }
 
-pub async fn add(host: Host, pack: Pack, adds: Vec<(String, Whose)>) -> Result<Vec<String>, Error> {
+pub(crate) async fn add(host: Host, pack: Pack, adds: Vec<(String, Whose)>) -> Result<Went, Error> {
+    let host = host.past(needs_press);
     let apps: Vec<(&Offered, Whose)> = adds
         .iter()
         .filter_map(|(id, whose)| Some((pack.offer(id)?, *whose)))
@@ -93,7 +96,7 @@ pub async fn add(host: Host, pack: Pack, adds: Vec<(String, Whose)>) -> Result<V
     let steps: Result<Vec<(Change, Way)>, String> = steps.collect();
     let steps = match steps {
         Ok(steps) => steps,
-        Err(problem) => return Ok(vec![problem]),
+        Err(problem) => return Ok(Went::Refused(vec![problem])),
     };
     let blobs = apps.iter().map(|(app, _)| pack::code_to_put(app)).collect();
     host.put(PutBlobs { blobs }).await?;
@@ -102,15 +105,20 @@ pub async fn add(host: Host, pack: Pack, adds: Vec<(String, Whose)>) -> Result<V
         let Some(row) = hosting_view::lacks(&host, &app.id, &app.code).await? else {
             continue;
         };
-        if let Some(why) = hosting_view::allow(&host, &row.votes(), &pack.waits).await {
-            return Ok(vec![why]);
+        let sent = hosting_view::allow(&host, &row.votes(), pack.bulks, &pack.waits).await;
+        let waits = match sent {
+            Ok(mut counted) => counted.pop().map(Undone::from),
+            Err(undone) => Some(undone),
+        };
+        if let Some(waits) = waits {
+            return Ok(vec![waits].into());
         }
     }
     for (change, way) in steps {
         let sent = schedule_view::send(&host, op(change, way), way, &pack.waits).await;
-        if let Some(why) = stopped(sent) {
-            return Ok(vec![why]);
+        if let Some(undone) = stopped(sent) {
+            return Ok(vec![undone].into());
         }
     }
-    Ok(Vec::new())
+    Ok(Went::Through)
 }

@@ -29,6 +29,8 @@ pub enum Op {
     Unfollow { channel: String } = 1,
     /// A release published in a channel the receiving network follows.
     Released(Released) = 2,
+    /// Which release of the receiving network's own each of these codes is.
+    Origins { codes: Vec<BlobId> } = 3,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -41,6 +43,15 @@ pub enum Answer {
     Unfollowed = 1,
     /// What the receiving network made of a release.
     Arrival(Arrival) = 2,
+    /// For each code asked, in order, the last release of each channel that carried it.
+    Origins(Vec<Vec<Issued>>) = 3,
+}
+
+/// A release by its channel and its number there.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Issued {
+    pub channel: String,
+    pub n: u64,
 }
 
 /// The n-th release of a channel, with its note, its source commit's duck:// address and its tag.
@@ -146,6 +157,7 @@ pub trait Release {
     fn follow(ctx: &ExecCtx, peer: &Peer, channel: String) -> Result<(), Error>;
     fn unfollow(ctx: &ExecCtx, peer: &Peer, channel: String) -> Result<(), Error>;
     fn released(ctx: &ExecCtx, peer: &Peer, released: Released) -> Result<Arrival, Error>;
+    fn origins(ctx: &ExecCtx, peer: &Peer, codes: Vec<BlobId>) -> Result<Vec<Vec<Issued>>, Error>;
 }
 
 pub fn take<M: Release>(ctx: &ExecCtx, peer: &Peer, op: Op) -> Result<Answer, Error> {
@@ -153,6 +165,7 @@ pub fn take<M: Release>(ctx: &ExecCtx, peer: &Peer, op: Op) -> Result<Answer, Er
         Op::Follow { channel } => M::follow(ctx, peer, channel).map(|()| Answer::Following),
         Op::Unfollow { channel } => M::unfollow(ctx, peer, channel).map(|()| Answer::Unfollowed),
         Op::Released(released) => M::released(ctx, peer, released).map(Answer::Arrival),
+        Op::Origins { codes } => M::origins(ctx, peer, codes).map(Answer::Origins),
     }
 }
 

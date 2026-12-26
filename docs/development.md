@@ -22,11 +22,14 @@ with it as one built here does (`tools/pack.sh`). `crates/sdk/founding` links
 every program here, writes what each one's code carries, and says which of them
 a founding seats and offers.
 
-The kernel calls the boot programs by role, never by id. Each founding
-program names the roles it fills (`roles = [...]` on its `[[programs]]`
-entry in `founding.toml`): `programs`, `validators`, `identity`, `blobs`,
-`awaits` and `halo` always (`abi::role::REQUIRED`), and any other the network
-wants: the template leaves `access` unfilled, and on a network that fills no
+The kernel calls the boot programs by role, never by id. Each program
+states the roles it fills in its code (`Program::FILLS`, and a protocol role by
+`Program::CROSSPOND`), and a pack writes them
+on its `[[programs]]` entry in `founding.toml` (`roles = [...]`): `programs`,
+`validators`, `identity`, `blobs`, `awaits` and `halo` always
+(`abi::role::REQUIRED`), and any other the founded programs fill. access states
+none, since its write lists rule only where the vote gives it the `access` role,
+so a founding leaves that one unfilled, and on a network that fills no
 ownership role, no write is guarded. The programs role keeps that table from genesis
 on, and only the validators' vote changes it, by publishing a program with
 the roles it fills. Every `Env` carries the table (`env.roles`, a map from
@@ -305,7 +308,8 @@ role's `Sources` reads back), as each view listed with no program behind it is, 
 `founding.toml` that `ducktape init` reads once its network, time, key and
 address are filled, and `catalog.toml`: every program and view a network may run, founded with it
 or added later from the app (`crates/sdk/founding/catalog.toml`, each with its title and line and,
-written in, its code file, params, roles and the needs its own code states), every one it offers packed beside the founded ones.
+written in, its code file, params and the roles and needs its own code states), every one it offers
+packed beside the founded ones.
 A pack always names the commit it was built from: once everything is built,
 `tools/source-commit.sh` reads it from git, and where git sees a change in the checkout it lists
 the change and the pack fails, as `make wasm-program`'s does. So commit before packing. The wasm

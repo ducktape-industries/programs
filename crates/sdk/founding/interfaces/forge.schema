@@ -3758,6 +3758,11 @@
               62,
               "SettingsEdit",
               "Op__SettingsEdit"
+            ],
+            [
+              63,
+              "DropWatch",
+              "Op__DropWatch"
             ]
           ]
         }
@@ -4255,6 +4260,14 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Op__DropWatch",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],
@@ -12332,10 +12345,6 @@
               ],
               [
                 "repositories listed",
-                "()"
-              ],
-              [
-                "watches let go",
                 "()"
               ],
               [

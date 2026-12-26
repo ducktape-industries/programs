@@ -57,7 +57,9 @@ pub fn describe(op: &Op) -> describe::Description {
             }
             (format!("Commit {} changes", changes.len()), fields)
         }
-        Op::Watch { .. } => ("Drop a watch kept from before".to_owned(), Vec::new()),
+        Op::Watch { .. } | Op::DropWatch => {
+            ("Drop a watch kept from before".to_owned(), Vec::new())
+        }
         Op::SetFileLimit { bytes } => match bytes {
             Some(bytes) => (format!("Limit each new file to {bytes} bytes"), Vec::new()),
             None => ("Lift the limit on a new file's size".to_owned(), Vec::new()),

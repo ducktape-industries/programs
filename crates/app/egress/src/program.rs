@@ -15,6 +15,7 @@ pub struct Egress;
 
 impl Program for Egress {
     const NAME: &'static str = PROGRAM;
+    const FILLS: &'static [&'static str] = &[::program::abi::role::EGRESS];
     type Op = Op;
     type Query = Query;
     type Reply = Reply;

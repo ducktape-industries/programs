@@ -43,6 +43,7 @@ impl Program for Bell {
     type Reply = u64;
     const ENDS: &'static str = Op::ENDS;
     const TABLES: &'static [Table] = &[];
+    const FILLS: &'static [&'static str] = &["bells"];
 
     fn tools() -> Tools {
         Tools::of::<Op, Query>()
@@ -221,6 +222,14 @@ fn a_founding_holds_a_program_built_in_another_repository() {
     found(&[none.clone(), packed.clone()]).unwrap();
     assert_eq!(fs::read(out.join("bell.wasm")).unwrap(), code);
     assert!(out.join("bell.params").exists());
+    for written in ["founding.toml", "catalog.toml"] {
+        let written: toml::Table = fs::read_to_string(out.join(written))
+            .unwrap()
+            .parse()
+            .unwrap();
+        let roles = written["programs"][0]["roles"].as_array().unwrap();
+        assert_eq!(roles, &[toml::Value::from("bells")]);
+    }
 
     let from = std::slice::from_ref(&packed);
     fs::write(packed.join("bell.wasm"), module("bell")).unwrap();
@@ -272,6 +281,7 @@ fn a_founding_grants_each_programs_node_code_what_its_own_code_states() {
             targets: vec!["blobs".into()],
             optional: vec![Capability::Screen],
         }),
+        fills: vec!["bells".into()],
         ..Stated::default()
     };
     let stated = [
@@ -290,9 +300,6 @@ fn a_founding_grants_each_programs_node_code_what_its_own_code_states() {
     );
     let refused = pack::granted(granted, &stated).unwrap_err();
     assert!(refused.to_string().contains("name grants"), "{refused}");
-    let needs = pack::needs(&stated);
-    assert_eq!(needs["bells/bell"].programs, ["bells/tower"]);
-    assert_eq!(needs["bells/bell"].roles, ["scheduler"]);
 }
 
 #[test]

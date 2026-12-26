@@ -1,12 +1,13 @@
 //! What conversations announces at the subscriptions role, at a place's own path and to its peers where
 //! they alone read it: each post, never its words, each place its holds leave clear, neither where a
-//! group seals it, and a change of who may post there; and what ends a wait there. Old watches drop.
+//! group seals it, and who may post there; what ends a wait there. An old watch is told until dropped.
 use store::Map;
 use store::ends::WaitEnd;
 
 use ::program::{Error, ExecCtx, ProgramId, QueryCtx, Reply, invalid};
 use subscriptions_contract::{Announced, Op};
 
+use crate::state::{PLACE_WATCHERS, POST_WATCHERS};
 use crate::{Address, Posting};
 
 type Watchers = Map<ProgramId, Vec<u8>>;
@@ -15,10 +16,25 @@ pub(crate) fn watch(ctx: &ExecCtx, watchers: &Watchers, deliver: Vec<u8>) -> Res
     let program = crate::names::stored(ctx, &ctx.env().sending_program()?)?;
     if !deliver.is_empty() {
         return Err(invalid(
-            "conversations tells no watcher: subscribe at the subscriptions role to a place's duck:// path; an empty deliver only drops a watch kept from before",
+            "conversations takes no new watch: subscribe at the subscriptions role to a place's duck:// path; an empty deliver drops a watch kept from before",
         ));
     }
     watchers.remove(ctx, &program);
+    Ok(())
+}
+
+pub(crate) fn drop_kept(ctx: &ExecCtx) -> Result<(), Error> {
+    let program = crate::names::stored(ctx, &ctx.env().sending_program()?)?;
+    PLACE_WATCHERS.remove(ctx, &program);
+    POST_WATCHERS.remove(ctx, &program);
+    Ok(())
+}
+
+pub(crate) fn tell(ctx: &ExecCtx, watchers: &Watchers, event: &[u8]) -> Result<(), Error> {
+    for (program, deliver) in watchers.all(ctx)? {
+        let program = crate::names::current(ctx, &program)?;
+        ctx.emit_raw(program, [&deliver, event].concat(), Reply::Wanted);
+    }
     Ok(())
 }
 

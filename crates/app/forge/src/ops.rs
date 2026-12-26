@@ -216,6 +216,7 @@ pub(crate) fn governed<'o>(ctx: &QueryCtx, op: &'o Op) -> Option<&'o str> {
         | Op::ChangeRepoint { .. }
         | Op::ReviewSubmit { .. }
         | Op::Watch { .. }
+        | Op::DropWatch
         | Op::Status { .. }
         | Op::AdoptOwners { .. }
         | Op::Discuss
@@ -293,6 +294,7 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         Op::ChangeOpen { .. }
         | Op::ReviewSubmit { .. }
         | Op::Watch { .. }
+        | Op::DropWatch
         | Op::Status { .. }
         | Op::AdoptOwners { .. }
         | Op::Discuss

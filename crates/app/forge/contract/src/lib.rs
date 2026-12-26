@@ -123,6 +123,7 @@ fn op_variants_only_append() {
             "MergeStageRefused",
             "ChangeAmend",
             "SettingsEdit",
+            "DropWatch",
         ]
     );
 }

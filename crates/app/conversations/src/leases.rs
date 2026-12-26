@@ -6,7 +6,7 @@ use std::collections::BTreeSet;
 use ::program::{Error, ExecCtx, QueryCtx, wrong_state};
 
 use crate::rules;
-use crate::state::{LEASES, Lease, rooted};
+use crate::state::{LEASES, Lease, PLACE_WATCHERS, rooted};
 use crate::{Holder, Holding, PageRequest, PageResponse, PlaceEvent, Principal};
 
 fn place(root_key: &str, thread: Option<u64>) -> (String, Option<u64>) {
@@ -156,13 +156,15 @@ pub(crate) fn cleared(ctx: &ExecCtx, root_key: &str, thread: Option<u64>) -> Res
         root_key: current,
         thread,
     };
+    let event = abi::encode(&event);
+    crate::watchers::tell(ctx, &PLACE_WATCHERS, &event)?;
     let said = crate::watchers::Said {
         root_key: root_key.to_owned(),
         thread,
         kind: crate::CLEARED_KIND,
         by: None,
         text: "no one holds this place or drafts in it now".to_owned(),
-        event: abi::encode(&event),
+        event,
     };
     crate::watchers::announce(ctx, said)
 }

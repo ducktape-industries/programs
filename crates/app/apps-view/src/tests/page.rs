@@ -2,16 +2,18 @@
 //! network that runs the old of them all, or, on one that runs release, what the networks it follows
 //! sent.
 use std::cell::{Cell, RefCell};
+use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use abi::open::Open;
 use abi::version::Version;
+use borsh::schema::BorshSchemaContainer;
 use crosspond::Crosspond;
 use halo::{Capability, Contract as Halo, Grants};
 use identity::Identity;
 use program::answers;
 use program::requires::{self, Stated, StatedHalo};
-use program::schema::{CALLS_SECTION, Callee, Calls};
+use program::schema::{CALLS_SECTION, Callee, Calls, Table, table};
 use program::since;
 use programs::{Change, Holder, NOTICE, Op, PageResponse, Pending, Programs, Scheduled};
 use release::Release;
@@ -28,11 +30,13 @@ use view::prelude::Query as Asked;
 use view::prelude::*;
 use view::testing::TestAppContext;
 
-use crate::Apps;
+use crate::{Apps, Went};
 
 mod heard;
+mod linked;
 mod parts;
 mod releases;
+mod undo;
 
 const CROSSPOND: &str = "ducktape-industries/crosspond";
 const OLD_PAGE: &str = "ducktape-industries/apps";
@@ -50,7 +54,14 @@ const NEEDS_RANK: u8 = 15;
 const NEW_VALSET: u8 = 16;
 const NEEDS_NEWER: u8 = 17;
 const CALLS_CHAT: u8 = 18;
-const ANSWERS_MORE: u8 = 41;
+const KEEPS_AN_ORDER: u8 = 19;
+const TAKES_ON_A_ROLE: u8 = 20;
+const MOVES_RECORDS: u8 = 22;
+const NAMES_NO_WALK: u8 = 23;
+const CALLS_ANOTHER_CROSSPOND: u8 = 24;
+const ANOTHER_WEB: u8 = 25;
+const ANSWERS_MORE: u8 = 26;
+const NEW_ROLE: &str = "notifications";
 const RANK: &str = "ducktape-industries/rank";
 const CHAT: &str = "ducktape-industries/chat";
 const MESSAGING: &str = "crosspond/messaging";
@@ -61,6 +72,14 @@ mod old {
     #[derive(borsh::BorshSchema)]
     pub enum Op {
         Carry,
+    }
+}
+
+mod another {
+    #[allow(dead_code)]
+    #[derive(borsh::BorshSchema)]
+    pub enum Op {
+        Haul,
     }
 }
 
@@ -85,6 +104,28 @@ enum Answers {
     Links(u64),
 }
 
+fn keeping<O: borsh::BorshSchema>(tables: &[Table]) -> BorshSchemaContainer {
+    abi::section::schema::interface::<O, Asks, Answers>("fake", &[], tables)
+}
+
+fn interface<O: borsh::BorshSchema>() -> Vec<u8> {
+    borsh::to_vec(&keeping::<O>(&[table::<u64>("records/")])).unwrap()
+}
+
+fn walks_its_records() -> Vec<u8> {
+    let keeps = keeping::<new::Op>(&[table::<u64>("records/")]);
+    let walks = program::schema::walking(keeps, "fake", &["records apart"]);
+    borsh::to_vec(&walks).unwrap()
+}
+
+fn names_no_walk() -> Vec<u8> {
+    let tables = [
+        table::<u64>("records/"),
+        table::<u64>(program::schema::WALKED),
+    ];
+    borsh::to_vec(&keeping::<new::Op>(&tables)).unwrap()
+}
+
 mod more {
     #[allow(dead_code)]
     #[derive(borsh::BorshSchema)]
@@ -101,17 +142,10 @@ mod more {
     }
 }
 
-fn interface<O: borsh::BorshSchema>() -> Vec<u8> {
-    interface_of::<O, Asks, Answers>()
-}
-
-fn interface_of<O, Q, R>() -> Vec<u8>
-where
-    O: borsh::BorshSchema,
-    Q: borsh::BorshSchema,
-    R: borsh::BorshSchema,
-{
-    let interface = abi::section::schema::interface::<O, Q, R>("fake", &[], &[]);
+fn answers_more() -> Vec<u8> {
+    let tables = [table::<u64>("records/")];
+    let interface =
+        abi::section::schema::interface::<new::Op, more::Asks, more::Answers>("fake", &[], &tables);
     borsh::to_vec(&interface).unwrap()
 }
 
@@ -147,6 +181,7 @@ fn section(
     }
     if name == requires::SECTION {
         let needy = code_asked == code(NEEDS_RANK);
+        let takes_on = code_asked == code(TAKES_ON_A_ROLE);
         let mut takes = takes_connections.iter();
         let takes = takes.any(|byte| code_asked == code(*byte));
         return Some(requires::write(&Stated {
@@ -156,31 +191,40 @@ fn section(
                 targets: Vec::new(),
                 optional: Vec::new(),
             }),
+            fills: takes_on.then(|| NEW_ROLE.to_owned()).into_iter().collect(),
             ..Stated::default()
         }));
     }
-    let answers_more = code_asked == code(ANSWERS_MORE);
+    let has_more_answers = code_asked == code(ANSWERS_MORE);
     if name == answers::SECTION {
-        return answers_more.then(|| b"Links Links\nDoors Doors\n".to_vec());
+        return has_more_answers.then(|| b"Links Links\nDoors Doors\n".to_vec());
     }
     if name != CALLS_SECTION {
-        return Some(match (runs_the_old, answers_more) {
-            (true, _) => interface::<old::Op>(),
-            (false, true) => interface_of::<new::Op, more::Asks, more::Answers>(),
-            (false, false) => interface::<new::Op>(),
+        return Some(match runs_the_old {
+            true => interface::<old::Op>(),
+            false if code_asked == code(KEEPS_AN_ORDER) => interface::<Op>(),
+            false if code_asked == code(MOVES_RECORDS) => walks_its_records(),
+            false if code_asked == code(NAMES_NO_WALK) => names_no_walk(),
+            false if has_more_answers => answers_more(),
+            false => interface::<new::Op>(),
         });
     }
     let calls = [
         (IDENTITY, CROSSPOND),
         (IDENTITY, RANK),
+        (CALLS_ANOTHER_CROSSPOND, CROSSPOND),
         (NEEDS_RANK, RANK),
         (CALLS_CHAT, CHAT),
         (NEW_PROGRAMS, "identity"),
     ];
+    let built_against = match code_asked == code(CALLS_ANOTHER_CROSSPOND) {
+        true => interface::<another::Op>(),
+        false => interface::<new::Op>(),
+    };
     let calls: Calls = calls
         .into_iter()
         .filter(|(caller, _)| code_asked == code(*caller))
-        .map(|(_, callee)| (Callee::Program(callee.to_owned()), interface::<new::Op>()))
+        .map(|(_, callee)| (Callee::Program(callee.to_owned()), built_against.clone()))
         .collect();
     Some(borsh::to_vec(&calls).unwrap())
 }
@@ -237,6 +281,8 @@ struct Network {
     waiting: Vec<Pending>,
     programs_rule: Rule,
     runs: Vec<(&'static str, u8)>,
+    ran: Vec<(&'static str, u8, u8)>,
+    keeps_an_order: bool,
     renames: Option<Vec<(&'static str, &'static str)>>,
     lists_the_old_page: bool,
     accounts_offered: u8,
@@ -268,6 +314,7 @@ struct Releases {
     follows: Vec<release::Follow>,
     may_update: bool,
     arrivals: Vec<release::Arrival>,
+    origins: Option<Vec<(abi::BlobId, release::Origin)>>,
     ring: u64,
     is_held: bool,
 }
@@ -291,6 +338,7 @@ enum Serves {
     NothingKnown,
     NoneVoted,
     Archive(abi::BlobId),
+    ArchiveAfter(abi::BlobId, abi::BlobId),
 }
 
 impl Default for Network {
@@ -304,6 +352,8 @@ impl Default for Network {
             waiting: Vec::new(),
             programs_rule: |_, _| Ok(()),
             runs: vec![("identity", 5), (CROSSPOND, 6), ("files", 7)],
+            ran: Vec::new(),
+            keeps_an_order: false,
             renames: Some(Vec::new()),
             lists_the_old_page: false,
             accounts_offered: IDENTITY,
@@ -328,9 +378,11 @@ impl Default for Network {
 #[derive(Default)]
 struct Chain {
     runs: Vec<programs::Entry>,
+    before: Vec<programs::Before>,
     renames: Option<Vec<(&'static str, &'static str)>>,
     views: Vec<programs::View>,
     waiting: Vec<Pending>,
+    needs: Vec<programs::Needs>,
     before_the_frame: Vec<Pending>,
     decided: Vec<(Vec<u8>, valset::Outcome)>,
     steps: Vec<Receipt>,
@@ -352,6 +404,29 @@ impl Chain {
         }))
     }
 
+    fn becomes(&mut self, entry: programs::Entry) {
+        let program = entry.program.clone();
+        let was = self.runs.iter().find(|runs| runs.program == program);
+        let was = was.map(|was| was.code).filter(|was| *was != entry.code);
+        let mut kept = self.before.iter();
+        let undone = kept.any(|kept| {
+            let comes_back = kept.program == program && kept.code == entry.code;
+            comes_back && !kept.undone
+        });
+        if let Some(code) = was {
+            self.before.retain(|before| before.program != program);
+            self.before.push(programs::Before {
+                program: program.clone(),
+                code,
+                height: HEIGHT - 1,
+                time: NOW_AT_3_40_PM - 60_000,
+                undone,
+            });
+        }
+        self.runs.retain(|runs| runs.program != program);
+        self.runs.push(entry);
+    }
+
     fn knows(&self, program: &str, asked: &[u8]) -> Result<(), Error> {
         let last = match program {
             valset::PROGRAM => abi::encode(&valset::Query::Core { version: 0 }),
@@ -371,6 +446,22 @@ impl Chain {
                 change: scheduled.change,
                 by,
             }),
+            Op::ScheduleAfter {
+                scheduled,
+                expected,
+                after,
+            } => {
+                self.needs.push(programs::Needs {
+                    program: scheduled.change.program().into(),
+                    height: scheduled.height,
+                    after,
+                });
+                let change = Op::ScheduleOver {
+                    scheduled,
+                    expected,
+                };
+                self.takes(change, by);
+            }
             Op::Cancel { program, .. } => self
                 .waiting
                 .retain(|pending| pending.change.program() != program),
@@ -436,16 +527,25 @@ impl Chain {
 
     fn allows(&mut self, op: halo::Op, node_refuses: bool) {
         let asked = abi::encode(&op);
-        let halo::Op::ChangeGrants { program, add, .. } = op else {
-            panic!("unexpected op: {op:?}");
+        let row = |program: &str| self.row(program).expect("a row the test gave");
+        let (program, whole) = match op {
+            halo::Op::Grants {
+                program,
+                grants: Some(whole),
+            } => (program, whole),
+            halo::Op::ChangeGrants { program, add, .. } => {
+                let mut whole = row(&program);
+                whole.grants.extend(add.grants);
+                whole.targets.extend(add.targets);
+                (program, whole)
+            }
+            other => panic!("unexpected op: {other:?}"),
         };
         let taken = match node_refuses {
             true => Err(Error::new("invalid_input", "node 3f9a takes no lane")),
             false => {
                 let held = self.rows.iter_mut().find(|(id, _)| *id == program);
-                let held = &mut held.expect("a row the test gave").1;
-                held.grants.extend(add.grants);
-                held.targets.extend(add.targets);
+                held.expect("a row the test gave").1 = whole;
                 Ok(())
             }
         };
@@ -494,10 +594,7 @@ impl Chain {
     fn lands(&mut self) {
         for pending in std::mem::take(&mut self.waiting) {
             match pending.change {
-                Change::Set(entry) | Change::Publish { entry, .. } => {
-                    self.runs.retain(|runs| runs.program != entry.program);
-                    self.runs.push(entry);
-                }
+                Change::Set(entry) | Change::Publish { entry, .. } => self.becomes(entry),
                 Change::RemoveView(name) => self.views.retain(|view| view.name != name),
                 change => panic!("unexpected change: {change:?}"),
             }
@@ -675,6 +772,15 @@ fn programs_answer(
                 items: chain.borrow().waiting.clone(),
                 next: None,
             }),
+            programs::Query::Needs { .. } => {
+                programs::Reply::Needs(one_page(chain.borrow().needs.clone()))
+            }
+            programs::Query::Before { names } => {
+                let kept = &chain.borrow().before;
+                let of = |name: String| kept.iter().find(|before| before.program == name);
+                let before = names.into_iter().map(|name| of(name).cloned());
+                programs::Reply::Before(before.collect())
+            }
             programs::Query::Renames(_) => {
                 let too_old = Error::new(abi::reason::INVALID_INPUT, "the query does not decode");
                 let renames = chain.borrow().renames.clone().ok_or(too_old)?;
@@ -747,6 +853,14 @@ fn release_answer(releases: &Releases, query: release::Query) -> Result<release:
         release::Query::Follows { .. } => {
             release::Reply::Follows(one_page(releases.follows.clone()))
         }
+        release::Query::Origins { codes, .. } => match &releases.origins {
+            Some(said) => {
+                let of = |code: &abi::BlobId| said.iter().find(|(of, _)| of == code);
+                let said = codes.iter().map(|code| Some(of(code)?.1.clone()));
+                release::Reply::Origins(said.collect())
+            }
+            None => return Err(is_older_than_that(release::PROGRAM)),
+        },
         other => panic!("unexpected query: {other:?}"),
     })
 }
@@ -778,8 +892,11 @@ fn valset_answers(
     chain: Held,
 ) {
     cx.host().handle::<ProgramDescribe>(|(program, op)| {
-        assert_eq!(program, valset::PROGRAM);
-        Ok(Some(valset::describe(&abi::decode(&op).unwrap())))
+        Ok(Some(match program.as_str() {
+            valset::PROGRAM => valset::describe(&abi::decode(&op).unwrap()),
+            halo::PROGRAM => halo::describe(&abi::decode(&op).unwrap()),
+            other => panic!("unexpected program: {other}"),
+        }))
     });
     cx.host().handle::<Asked<Valset>>(move |query| {
         (chain.borrow()).knows(valset::PROGRAM, &abi::encode(&query))?;
@@ -803,6 +920,12 @@ fn valset_answers(
                     archive,
                     before: None,
                 })),
+                Serves::ArchiveAfter(archive, before) => {
+                    valset::Reply::Web(Some(valset::web::Web {
+                        archive,
+                        before: Some(before),
+                    }))
+                }
             },
             valset::Query::Decision {
                 motion: Motion::Role { op: asked, .. },
@@ -941,6 +1064,27 @@ fn network(network: Network) -> TestAppContext {
 fn on_chain(network: Network) -> (TestAppContext, Held) {
     let mut cx = TestAppContext::new();
     let chain = Chain::running(&network.runs, network.waiting);
+    if network.keeps_an_order {
+        let mut chain = chain.borrow_mut();
+        let mut runs = chain.runs.iter_mut();
+        let programs = runs.find(|runs| runs.program == programs::PROGRAM);
+        programs.expect("a network that runs programs").code = blob(KEEPS_AN_ORDER);
+    }
+    for (program, runs, before) in network.ran {
+        let mut chain = chain.borrow_mut();
+        let entry = chain.runs.iter().find(|entry| entry.program == program);
+        let entry = entry.expect("an app the network runs").clone();
+        for code in [before, runs].map(blob) {
+            chain.becomes(programs::Entry {
+                code,
+                ..entry.clone()
+            });
+        }
+        chain.before.retain(|kept| {
+            let is_one = kept.program != program || kept.code == blob(before);
+            is_one && !kept.undone
+        });
+    }
     chain.borrow_mut().serves = network.serves;
     chain.borrow_mut().renames = network.renames;
     chain.borrow_mut().founded_then = network.founded_then;
@@ -1021,6 +1165,7 @@ fn takes_submits(cx: &TestAppContext, chain: &Held, rule: Rule, node_refuses: bo
                 voted.allows(abi::decode(&op).unwrap(), node_refuses);
             }
             Motion::Role { role, op } if role == release::ROLE => voted.votes_release(op),
+            Motion::Role { role, op } if role == abi::role::CROSSPOND => voted.decides(op, Ok(())),
             Motion::Role { op, .. } => voted.votes(abi::decode(&op).unwrap(), rule),
             Motion::Web { archive } => voted.votes_web(archive),
             motion => panic!("unexpected motion: {motion:?}"),
@@ -1111,6 +1256,32 @@ fn whole(at: u64) -> ::updates::Op {
     ::updates::Op::Whole {
         changes: vec![named("identity", IDENTITY), named(CROSSPOND, NEW_CROSSPOND)],
     }
+}
+
+#[test]
+fn a_search_or_a_tab_that_leaves_no_app_says_so() {
+    let mut cx = network(Network {
+        runs: vec![
+            ("programs", 4),
+            ("identity", 5),
+            (CROSSPOND, 6),
+            ("files", 7),
+            (CHAT, 8),
+        ],
+        ..Network::default()
+    });
+    let none = "No app matches";
+    assert!(!cx.has_text(none), "{:?}", cx.texts());
+    cx.simulate_input("apps-search", "zebra");
+    cx.run_until_parked();
+    reads(&cx, &[none]);
+    assert!(cx.find("app-identity").is_none(), "{:?}", cx.texts());
+    cx.simulate_input("apps-search", "");
+    cx.run_until_parked();
+    assert!(!cx.has_text(none), "{:?}", cx.texts());
+    assert!(cx.find("app-identity").is_some(), "{:?}", cx.texts());
+    press(&mut cx, "apps-to-add");
+    reads(&cx, &["To add 0", none]);
 }
 
 #[test]
@@ -1371,6 +1542,96 @@ fn a_set_that_grew_is_shown_before_it_updates_and_is_taken_back_by_one_press() {
     assert!(cx.host().requests::<Submit<Programs>>().is_empty());
 }
 
+#[test]
+fn an_app_that_calls_what_only_anothers_new_code_has_is_sent_to_land_after_it() {
+    let mut cx = network(Network {
+        runs: vec![("programs", 4), ("identity", 5), (CROSSPOND, 6)],
+        keeps_an_order: true,
+        ..Network::default()
+    });
+    press(&mut cx, "app-identity");
+    press(&mut cx, "apps-update");
+    press(&mut cx, "apps-update-checked");
+    let at = HEIGHT + 2 * NOTICE;
+    let after = |change: Op, after: Vec<String>| match change {
+        Op::ScheduleOver {
+            scheduled,
+            expected,
+        } => Op::ScheduleAfter {
+            scheduled,
+            expected,
+            after,
+        },
+        other => panic!("a change over the live code: {other:?}"),
+    };
+    let identity = over("identity", IDENTITY, 5, at);
+    let crosspond = over(CROSSPOND, NEW_CROSSPOND, 6, at);
+    assert_eq!(
+        cx.host().requests::<Submit<Valset>>(),
+        vec![
+            voted(&after(identity, vec![CROSSPOND.into()])),
+            voted(&after(crosspond, Vec::new())),
+        ]
+    );
+    assert_eq!(
+        cx.host().requests::<Submit<::updates::Updates>>(),
+        vec![whole(at)]
+    );
+    reads(
+        &cx,
+        &["It changes once Crosspond has. If Crosspond stays on its old version, so does this."],
+    );
+}
+
+#[test]
+fn an_app_that_asks_a_role_another_takes_on_lands_after_it_though_that_one_needs_it_too() {
+    let rooms_and_town = |cx: &TestAppContext| {
+        let rooms = Offered {
+            roles: vec!["sessions".into()],
+            needs: vec!["x/town".into()],
+            ..offered("x/rooms", "Rooms", 31)
+        };
+        let town = Offered {
+            needs: vec!["x/rooms".into()],
+            ..offered("x/town", "Town", 32)
+        };
+        let programs = offered("programs", "Programs", KEEPS_AN_ORDER);
+        let page = CatalogPage {
+            offered: vec![programs, rooms, town],
+            next: None,
+        };
+        cx.host().handle::<ChainCatalog>(move |_| Ok(page.clone()));
+    };
+    let mut cx = network(Network {
+        runs: vec![("programs", 4), ("x/rooms", 5)],
+        otherwise: rooms_and_town,
+        keeps_an_order: true,
+        ..Network::default()
+    });
+    press(&mut cx, "app-x/rooms");
+    press(&mut cx, "apps-update");
+    press(&mut cx, "apps-update-checked");
+    let votes = cx.host().requests::<Submit<Valset>>().into_iter();
+    let sent: BTreeMap<String, Vec<String>> = votes
+        .map(|vote| {
+            let valset::Op::Vote(Motion::Role { op, .. }) = vote else {
+                panic!("unexpected vote: {vote:?}");
+            };
+            match abi::decode(&op).unwrap() {
+                Op::ScheduleAfter {
+                    scheduled, after, ..
+                } => (scheduled.change.program().into(), after),
+                other => panic!("unexpected op: {other:?}"),
+            }
+        })
+        .collect();
+    let rooms_first = [
+        ("x/rooms".to_owned(), Vec::new()),
+        ("x/town".to_owned(), vec!["x/rooms".to_owned()]),
+    ];
+    assert_eq!(sent, BTreeMap::from(rooms_first));
+}
+
 fn voted_web() -> valset::Op {
     valset::Op::Vote(Motion::Web { archive: blob(WEB) })
 }
@@ -1419,6 +1680,29 @@ fn the_packs_web_app_is_one_of_the_updates_and_goes_up_by_the_same_press() {
             "Updating",
             "Up to date with what this node offers.",
             &code(WEB),
+        ],
+    );
+}
+
+#[test]
+fn a_node_whose_pack_holds_the_web_app_the_network_left_offers_no_way_back_as_an_update() {
+    let left = network(Network {
+        lists: Lists::TheWebApp,
+        serves: Serves::ArchiveAfter(blob(LIVE), blob(WEB)),
+        ..Network::default()
+    });
+    reads(&left, &["Web app", "Update all · 2"]);
+    let mut other = network(Network {
+        lists: Lists::TheWebApp,
+        serves: Serves::ArchiveAfter(blob(LIVE), blob(ANOTHER_WEB)),
+        ..Network::default()
+    });
+    reads(&other, &["Update all · 3"]);
+    press(&mut other, "app-web");
+    reads(
+        &other,
+        &[
+            "The web app goes up at once. It comes with the ducktape this node runs: if that ducktape is an old one, so is this web app.",
         ],
     );
 }
@@ -1576,6 +1860,50 @@ fn an_older_app_node_or_valset_lists_no_web_app_and_updates_the_rest() {
     }
 }
 
+const PRESS_AGAIN: &str = "Everything is ready. Press once more to go on.";
+
+#[test]
+fn a_check_that_outlasts_its_press_ends_at_the_button_and_the_next_press_sends_it() {
+    for touch in [false, true] {
+        let mut cx = network(Network {
+            touch,
+            ..Network::default()
+        });
+        cx.host().spends_the_press();
+        press(&mut cx, "apps-update-all");
+        assert!(cx.host().requests::<Submit<Valset>>().is_empty());
+        reads(&cx, &[PRESS_AGAIN]);
+        let texts = cx.texts();
+        let says = |words: &str| texts.iter().any(|text| text.contains(words));
+        assert!(says("once these 2 apps update together"), "{texts:?}");
+        assert!(!says("Not sent"), "{texts:?}");
+        let felt = cx.host().requests::<view::methods::HostHaptic>();
+        assert!(!felt.contains(&view::methods::Haptic::Failed), "{felt:?}");
+
+        press(&mut cx, "apps-update-checked");
+        let at = HEIGHT + 2 * NOTICE;
+        assert_eq!(
+            cx.host().requests::<Submit<::updates::Updates>>(),
+            vec![whole(at)]
+        );
+        assert!(!cx.has_text(PRESS_AGAIN), "{:?}", cx.texts());
+    }
+}
+
+#[test]
+fn what_was_refused_is_said_where_another_op_only_waits_for_a_press() {
+    let undone = |why: &str, needs_press| schedule_view::Undone {
+        why: why.to_owned(),
+        untaken: Vec::new(),
+        needs_press,
+    };
+    let refused = Went::from(vec![undone("not yours", false), undone("", true)]);
+    assert!(matches!(refused, Went::Refused(why) if why == ["not yours"]));
+    let waits = Went::from(vec![undone("", true)]);
+    assert!(matches!(waits, Went::NeedsPress(None)));
+    assert!(matches!(Went::from(Vec::<String>::new()), Went::Through));
+}
+
 #[test]
 fn an_app_that_does_not_fit_stays_behind_and_the_rest_go() {
     let mut cx = network(Network {
@@ -1620,14 +1948,15 @@ fn update_all_shows_what_goes_where_the_first_app_of_the_list_stays_behind() {
     let texts = cx.texts();
     let says_why = texts
         .iter()
-        .any(|text| text.starts_with("Accounts: it calls ducktape-industries/crosspond"));
+        .any(|text| text == "Crosspond has to be updated first. No update of it has come yet.");
     assert!(says_why, "{texts:?}");
 }
 
 #[test]
-fn an_app_that_needs_a_newer_core_says_where_that_is_updated_and_the_rest_go() {
+fn an_app_that_needs_newer_rules_says_where_they_begin_and_the_rest_go() {
     let mut cx = network(Network {
         accounts_offered: NEEDS_NEWER,
+        fills: fills_validators(),
         ..Network::default()
     });
     press(&mut cx, "apps-update-all");
@@ -1635,9 +1964,10 @@ fn an_app_that_needs_a_newer_core_says_where_that_is_updated_and_the_rest_go() {
     reads(
         &cx,
         &[
-            "Accounts: it needs newer network software than this network runs, so update that first, in Network settings",
+            "It needs newer rules than this network runs. Begin them in Network settings, after any software update that waits there.",
         ],
     );
+    opens_network_settings(&mut cx, "apps-rules");
     press(&mut cx, "app-ducktape-industries/crosspond");
     press(&mut cx, "apps-update-checked");
     let at = HEIGHT + 2 * NOTICE;
@@ -1646,6 +1976,34 @@ fn an_app_that_needs_a_newer_core_says_where_that_is_updated_and_the_rest_go() {
         vec![over(CROSSPOND, NEW_CROSSPOND, 6, at)]
     );
     assert!(cx.host().requests::<Submit<Valset>>().is_empty());
+}
+
+#[test]
+fn an_app_that_needs_newer_rules_waits_for_the_settings_that_can_begin_them() {
+    let mut cx = network(Network {
+        accounts_offered: NEEDS_NEWER,
+        crosspond_offered: LIVE,
+        runs: vec![("valset", 4), ("identity", 5), (CROSSPOND, 6)],
+        offers: new_valset(),
+        fills: fills_validators(),
+        ..Network::default()
+    });
+    press(&mut cx, "apps-update-all");
+    press(&mut cx, "app-identity");
+    assert!(cx.find("apps-rules").is_none(), "{:?}", cx.texts());
+    reads(
+        &cx,
+        &[
+            "It needs newer rules than this network runs. Update Validators first, then begin them in Network settings, after any software update that waits there.",
+        ],
+    );
+    press(&mut cx, "app-valset");
+    press(&mut cx, "apps-update-checked");
+    let at = HEIGHT + 2 * NOTICE;
+    assert_eq!(
+        cx.host().requests::<Submit<Valset>>(),
+        vec![voted(&over("valset", NEW_VALSET, 4, at))]
+    );
 }
 
 fn founded_on_20_december() -> Network {
@@ -1806,10 +2164,21 @@ fn new_code_that_does_not_fit_what_runs_is_refused_with_its_reason_and_offers_no
     let texts = cx.texts();
     let says_why = texts
         .iter()
-        .any(|text| text.starts_with("Accounts: it calls ducktape-industries/crosspond"));
+        .any(|text| text == "Crosspond has to be updated first. No update of it has come yet.");
     assert!(says_why, "{texts:?}");
     assert!(cx.find("apps-update-checked").is_none(), "{texts:?}");
     assert!(cx.host().requests::<Submit<Valset>>().is_empty());
+}
+
+#[test]
+fn updates_that_come_with_the_node_say_nobody_knows_them_to_be_newer() {
+    let cx = network(Network::default());
+    reads(
+        &cx,
+        &[
+            "These updates come with the ducktape this node runs. Nobody can say they are newer than what this network runs: if that ducktape is an old one, so are they.",
+        ],
+    );
 }
 
 #[test]
@@ -1829,9 +2198,11 @@ fn new_code_that_needs_what_the_network_does_not_run_offers_no_update() {
         ..Network::default()
     });
     press(&mut cx, "apps-update");
-    let why = "Accounts: it calls ducktape-industries/rank, which does not run here";
+    reads(
+        &cx,
+        &["ducktape-industries/rank has to run here first. Nothing offers it here yet."],
+    );
     let texts = cx.texts();
-    assert!(texts.iter().any(|text| text.starts_with(why)), "{texts:?}");
     assert!(cx.find("apps-update-checked").is_none(), "{texts:?}");
 }
 
@@ -1893,7 +2264,7 @@ fn an_app_the_network_renamed_is_that_app_and_new_code_that_calls_it_offers_no_u
     reads(
         &cx,
         &[
-            "Accounts: it calls ducktape-industries/chat, which this network runs as mallard/chat, so it waits until both names are the same",
+            "It calls ducktape-industries/chat, which this network runs as mallard/chat. It waits until both names are the same.",
         ],
     );
     assert!(cx.find("apps-update-checked").is_none(), "{:?}", cx.texts());
@@ -1910,7 +2281,7 @@ fn new_code_that_calls_an_app_by_a_name_the_network_does_not_run_it_by_offers_no
     reads(
         &cx,
         &[
-            "Accounts: it calls ducktape-industries/chat, which this network runs as chat, so it waits until both names are the same",
+            "It calls ducktape-industries/chat, which this network runs as chat. It waits until both names are the same.",
         ],
     );
     assert!(cx.find("apps-update-checked").is_none(), "{:?}", cx.texts());
@@ -2099,6 +2470,30 @@ fn an_update_stays_scheduled_where_a_node_refuses_what_it_newly_does_there() {
         &["Accounts: Vote passed, change refused: invalid_input: node 3f9a takes no lane"],
     );
     assert_eq!(chain.borrow().waiting.len(), 2, "{:?}", cx.texts());
+}
+
+#[test]
+fn an_update_newly_allowed_through_a_halo_that_reads_no_change_is_voted_the_row_whole() {
+    let mut cx = network(Network {
+        otherwise: |cx| {
+            cx.host().handle::<ProgramDescribe>(|(program, _)| {
+                assert_eq!(program, halo::PROGRAM);
+                Ok(None)
+            });
+        },
+        ..new_accounts_takes_connections()
+    });
+    press(&mut cx, "apps-update");
+    press(&mut cx, "apps-update-checked");
+    let whole = halo::Op::Grants {
+        program: "identity".into(),
+        grants: Some(row(&[BEFORE, GAINS].concat())),
+    };
+    let voted = valset::Op::Vote(hosting_view::motion(&whole));
+    let votes = cx.host().requests::<Submit<Valset>>();
+    assert!(votes.contains(&voted), "{votes:?}");
+    assert!(!votes.contains(&allowed("identity", GAINS)), "{votes:?}");
+    assert!(cx.find("apps-allow").is_none(), "{:?}", cx.texts());
 }
 
 #[test]
@@ -2410,6 +2805,11 @@ fn without_bulks_the_old_page_is_removed_by_a_press_of_its_own_after_the_app() {
         let changes = scheduled_by_vote(cx).into_iter();
         changes.map(|change| change.program().to_owned()).collect()
     };
+    assert!(
+        names(&cx).is_empty(),
+        "Chat takes on a role, which is asked"
+    );
+    press(&mut cx, "apps-update-checked");
     assert_eq!(names(&cx), [CHAT]);
     reads(&cx, &["Remove Old Apps page"]);
     press(&mut cx, "apps-update-checked");

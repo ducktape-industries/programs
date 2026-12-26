@@ -19,12 +19,16 @@ fn set_chat() -> Change {
     })
 }
 
+fn set_chat_at_a_height() -> Scheduled {
+    Scheduled {
+        height: GONE_BY,
+        change: set_chat(),
+    }
+}
+
 pub(crate) fn schedule_over() -> Op {
     Op::ScheduleOver {
-        scheduled: Scheduled {
-            height: GONE_BY,
-            change: set_chat(),
-        },
+        scheduled: set_chat_at_a_height(),
         expected: Some(abi::BlobId::Sha256([1; 32])),
     }
 }
@@ -34,6 +38,26 @@ pub(crate) fn schedule_over_in() -> Op {
         blocks: crate::NOTICE,
         change: set_chat(),
         expected: Some(abi::BlobId::Sha256([1; 32])),
+    }
+}
+
+pub(crate) fn schedule_after() -> Op {
+    Op::ScheduleAfter {
+        scheduled: set_chat_at_a_height(),
+        expected: Some(abi::BlobId::Sha256([1; 32])),
+        after: vec!["identity".to_owned()],
+    }
+}
+
+pub(crate) fn before() -> Query {
+    Query::Before {
+        names: vec![chat()],
+    }
+}
+
+pub(crate) fn needs() -> Query {
+    Query::Needs {
+        page: PageRequest::default(),
     }
 }
 

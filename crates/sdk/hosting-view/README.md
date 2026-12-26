@@ -40,6 +40,7 @@ Each node's button names its node by ear, since a reader with two hears the same
 
 On a node whose owner has not allowed a grant the app needs, `Press::Run` sends the owner's
 `ChangeAllowed` first, which switches on what the app needs and nothing else, for every app on that node.
+A halo that does not read it is sent `Allow` with all the node allows and what the app needs.
 The section says so over the button, as connect-view does. Where the computer itself does not accept the
 grant, which no op changes, there is no button: the section says what to add to its `halo-node.toml`.
 
@@ -47,10 +48,15 @@ grant, which no op changes, there is no button: the section says what to add to 
 there, and nothing where none is missing: `Row::asks` says what is missing in plain words, and
 `Row::lacks` holds the votes that add it, halo `ChangeGrants` and `ChangeOptional`, each only where
 halo's row lacks something the code states, and naming what is missing alone: what another vote adds
-to the row meanwhile stays. So a network
+to the row meanwhile stays. A halo older than those two is sent `Grants` and `Optional` instead, the
+row whole as it then stands, since a vote passes whatever it carries and halo refuses what it cannot
+read: `program.describe` says which of them the halo that runs reads, and nothing else about its age is
+asked. So a network
 founded without the row gets it whole, one whose row is from before the code needed a grant gets that
-grant, and one voted while the other still waited is sent on the next try. A halo older than
-`Optional` keeps no such grants, so none is missing there. apps-view sends the votes before the
+grant, and one voted while the other still waited is sent on the next try. `allow` sends them, one by one or
+as one op, and answers the votes still being counted: apps-view needs the one op, since a press lets one
+op of its page ask the person, and Nodes does not, since halo fills a role and its page asks no one. A
+halo older than `Optional` keeps no such grants, so none is missing there. apps-view sends the votes before the
 change that adds an app and in the frame of an update, and asks the same of the code that runs
 already, since no Set completes a row. `vote` sends one and `allow` several, beside the motions the
 page read (`Waits`, vote-view): one that waits there is joined, any other opened. `Row::votes` is what

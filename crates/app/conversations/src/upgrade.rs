@@ -7,8 +7,7 @@ use crate::Op;
 use crate::attached::HOLDING;
 use crate::started::STARTED;
 use crate::state::{
-    INVOLVED, INVOLVED_BY_TIP, PLACE_WATCHERS, POST_WATCHERS, ROOM_WORDS, SPOKEN, SPOKEN_BY_TIP,
-    TAKING_PART, WORDS,
+    INVOLVED, INVOLVED_BY_TIP, ROOM_WORDS, SPOKEN, SPOKEN_BY_TIP, TAKING_PART, WORDS,
 };
 use crate::thread_links::THREAD_LINKS;
 use crate::writers::{NOTED, WROTE};
@@ -63,14 +62,6 @@ pub(crate) const MOVES: &[Move] = &[
         Ok(moves::clear(ctx, &["posted/"], after, 200))
     })
     .out_of(&["posted/"]),
-    Move::new("place watches let go", |ctx, after| {
-        Ok(moves::clear(ctx, &[PLACE_WATCHERS.prefix()], after, 200))
-    })
-    .out_of(&[PLACE_WATCHERS.prefix()]),
-    Move::new("post watches let go", |ctx, after| {
-        Ok(moves::clear(ctx, &[POST_WATCHERS.prefix()], after, 200))
-    })
-    .out_of(&[POST_WATCHERS.prefix()]),
     Move::new("who spoke and what started", |ctx, after| {
         crate::started::fill(ctx, after, 100)
     })

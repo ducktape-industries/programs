@@ -32,6 +32,7 @@ pub struct Forge;
 
 impl Program for Forge {
     const NAME: &'static str = crate::PROGRAM;
+    const FILLS: &'static [&'static str] = &[forge_contract::ROLE];
     type Op = Op;
     type Query = Query;
     type Reply = Reply;
@@ -441,6 +442,7 @@ pub(crate) fn ran(ctx: &ExecCtx, op: Op) -> Result<Option<Vec<u8>>, Error> {
             crate::line::set_depth(ctx, &repo, depth).map(|()| None)
         }
         Op::Watch { deliver } => return watch(ctx, deliver).map(|()| None),
+        Op::DropWatch => return crate::watchers::drop_kept(ctx).map(|()| None),
         Op::Create { repo, hash } => create(ctx, actor, &repo, hash).map(|()| None),
         Op::Configure { repo, settings } => configure(ctx, &repo, settings).map(|()| None),
         Op::SettingsEdit {

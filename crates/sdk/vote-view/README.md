@@ -22,6 +22,7 @@ network refused from one it may still carry out, for a view that would take back
 
 `bulked` reads several votes a view sent as one `op.bulk` the same way: the frame's receipt nests
 one receipt per step, and the bulk is done only when each vote in it was counted or its op applied.
+It answers the votes only counted, whose ops wait for the other validators.
 A vote whose op was refused is still a step the network took, so a sender that wants every
 change or none ends its bulk with an op that refuses (crates/app/updates `Whole`).
 
@@ -29,6 +30,8 @@ A refused bulk's receipt nests every step that ran, so what was refused is read 
 from the frame's one sentence, which only the step it stopped at wrote. `Undone` carries that
 sentence and each change not taken with its own reason: the change the bulk stopped at, or, where
 the step that ends the bulk refused it, each change refused and each vote only counted.
+Its `needs_press` says that the host refused the op only because the press it came of was spent: the
+view asks for another press and shows no failure.
 
 `Waits` is the list of motions that waited as the person was shown it, and `Waits::vote` makes the vote
 for one motion beside it. A motion that waited there is joined with the block the list was read at, so

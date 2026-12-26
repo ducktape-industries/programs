@@ -49,6 +49,8 @@ pub trait Program {
 
     const REQUIRES: crate::requires::Requires = crate::requires::Requires::NONE;
 
+    const FILLS: &'static [&'static str] = &[];
+
     const TOOL_FILES: crate::tools::ToolFiles = &[];
 
     const ANSWERS: Option<crate::answers::Answers<Self::Query, Self::Reply>> = None;

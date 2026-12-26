@@ -15,8 +15,8 @@ fn deliver() -> Vec<u8> {
     abi::encode(&Op::Transferred { event })[..1].to_vec()
 }
 
-pub(crate) fn watch(ctx: &ExecCtx) -> Result<(), Error> {
-    ownership_contract::watch(ctx, deliver()).map(drop)
+pub(crate) fn has_hand_overs_told(ctx: &ExecCtx) -> Result<bool, Error> {
+    ownership_contract::watch(ctx, deliver())
 }
 
 pub(crate) fn as_owned(ctx: &QueryCtx, row: ChannelRow) -> Result<ChannelRow, Error> {
@@ -66,9 +66,6 @@ pub(crate) fn page(
     after: Option<Vec<u8>>,
     limit: u64,
 ) -> Result<Option<Vec<u8>>, Error> {
-    if after.is_none() {
-        watch(ctx)?;
-    }
     let rooms = CHANNELS.batch(ctx, after.as_deref(), limit)?;
     for (_, row) in &rooms.rows {
         read_again(ctx, row)?;

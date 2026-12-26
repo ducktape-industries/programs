@@ -20,6 +20,7 @@ pub struct Halo;
 
 impl Program for Halo {
     const NAME: &'static str = PROGRAM;
+    const FILLS: &'static [&'static str] = &[::program::abi::role::HALO];
     type Op = Op;
     type Query = Query;
     type Reply = Reply;

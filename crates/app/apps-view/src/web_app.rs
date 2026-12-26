@@ -50,17 +50,32 @@ pub fn row(code: String, code_len: u64) -> Offered {
     }
 }
 
-/// The archive the network serves, its code empty where no vote named one yet; none where this
-/// network's valset is older than that vote.
-pub async fn served(host: &Host) -> Result<Option<Runs>, Error> {
+/// The archive the network serves, its code empty where no vote named one yet, and the one before it.
+pub struct Served {
+    pub runs: Runs,
+    before: Option<String>,
+}
+
+impl Served {
+    pub fn goes_up(&self, offered: &str, is_brought: bool) -> bool {
+        let is_the_one_before = self.before.as_deref() == Some(offered);
+        let goes_back = is_the_one_before && !is_brought;
+        self.runs.code != offered && !goes_back
+    }
+}
+
+pub async fn served(host: &Host) -> Result<Option<Served>, Error> {
     let web = match host.query(valset_contract::ask::Web).await {
         Ok(web) => web,
         Err(refused) if refused.code == abi::reason::INVALID_INPUT => return Ok(None),
         Err(refused) => return Err(refused),
     };
+    let before = web.as_ref().and_then(|web| web.before.as_ref());
+    let before = before.map(schedule_view::code_id);
     let code = web.map(|web| schedule_view::code_id(&web.archive));
-    Ok(Some(Runs {
+    let runs = Runs {
         code: code.unwrap_or_default(),
-        params: Vec::new(),
-    }))
+        ..Runs::default()
+    };
+    Ok(Some(Served { runs, before }))
 }

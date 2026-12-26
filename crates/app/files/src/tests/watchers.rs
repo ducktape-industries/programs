@@ -1,6 +1,6 @@
 //! Announcements: each commit is announced at the subscriptions role once, at the duck:// path of
-//! every path it names, with the commit's row, to those who read it; a watch kept from before is only
-//! dropped, never told.
+//! every path it names, with the commit's row, to those who read it; a watch kept from before is told
+//! until it is dropped.
 use ::program::{MessageId, Outcome, invalid};
 use store::ends::{LinkEnds, WaitEnd};
 use subscriptions_contract::{Announced, Op as Subscribing};
@@ -195,12 +195,24 @@ fn a_rename_moves_the_watch_a_program_kept_from_before() {
 }
 
 #[test]
-fn an_upgrade_drops_every_watch_kept_from_before() {
+fn a_watch_kept_from_before_is_told_each_commit_after_an_upgrade_until_its_program_drops_it() {
     let host = host();
-    for program in ["harness", "wake"] {
-        crate::state::WATCHERS.put(&host.exec(ada()), &program.to_owned(), &vec![7]);
-    }
+    let kept = "harness".to_owned();
+    crate::state::WATCHERS.put(&host.exec(ada()), &kept, &vec![26]);
     moves::walked(|| host.exec(ada()), crate::upgrade::MOVES);
-    let left = crate::state::WATCHERS.all(&host.exec(ada())).unwrap();
-    assert!(left.is_empty(), "{left:?}");
+    let told = |path: &str| -> Vec<Vec<u8>> {
+        host.take_emissions();
+        commit(&host, ada(), None, vec![put(&host, path, "a")]).unwrap();
+        let sent = host.take_emissions().into_iter();
+        let to_it = sent.filter(|told| told.target == "harness");
+        to_it.map(|told| told.payload).collect()
+    };
+    let heard = told("/shared/a.txt");
+    let row = abi::encode(&head_row(&host));
+    assert_eq!(heard, [[vec![26], row].concat()]);
+    let by_a_person = refused(&host, ada(), Op::DropWatch);
+    assert_eq!(by_a_person.code, code::UNAUTHORIZED);
+    host.attempt(|| Files::execute(&host.exec(harness()), Op::DropWatch))
+        .unwrap();
+    assert!(told("/shared/b.txt").is_empty());
 }

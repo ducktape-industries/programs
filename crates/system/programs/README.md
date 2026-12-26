@@ -141,24 +141,53 @@ the ones made after it wait behind it, and the kernel is not asked for them yet:
 after the one before it ended, which `Lands` then names. A change the kernel told is waiting makes
 no block one to ask at, since the kernel takes it up by itself and it may wait for long. What is due
 at one height and shares a program or a role takes one turn, so a role is never given up in a block
-before the one that takes it. A change comes a turn after the ones due with it that bring a program or
-a role its new code's `Program::REQUIRES` names, and changes that need each other take one turn: so a
-round takes a block for each step of need, and what waits holds up what needs it. In one turn an
-upgrade would meet its needs' old code: the kernel lands a block's programs one at a time, the ones
-that fill a role first, and tells each of its upgrade before the next one's code is in. A change that
-brings code lands only over the code it was made over,
+before the one that takes it. A change that brings code lands only over the code it was made over,
 which is what `expected` named when it was scheduled: whoever scheduled it compared it with that code and no
 other. So when a change does not land, the ones made over its code end with it, as does one that
 names the id a refused rename was to give; and a cancel that would take that code from under a
 waiting change is refused, naming it. A removal, a rename or a hook change asks only that its
 program is there.
 
+A change comes a turn after the ones it needs, so a round takes a block for each step of need. In one
+turn an upgrade would meet its needs' old code: the kernel lands a block's programs one at a time, the
+ones that fill a role first, and tells each of its upgrade before the next one's code is in. What a
+change needs is said once, by one of two (`Needed`): whoever judged it with the others, or, where nobody
+did, its own code.
+
+`Op::ScheduleAfter { scheduled, expected, after }` is how a change is scheduled that was judged with
+others (by the Apps page, by release): `after` names the programs without whose new code it cannot do its
+work, and none where it can. It is not for this program to find them, since it judges no interface. The
+change comes behind every change that waits for one of them, at its height or before, and so lands in a
+block after the last of those did; once one of them ends without landing, this one ends in `Unlanded`
+with that as its reason, and what needs it ends with it. A named program with no change waiting is taken
+to run what is needed. Changes that need each other, or that share a program or a role at one height,
+take one turn, after what any of them needs. The rows of `needs/` hold what each such change needs and
+whether one of those is gone; `Query::Needs { page }` reads them.
+
+A change scheduled by any other op, by hand or by an older page, has no such row, and its turn is read
+from its code: it comes behind every change, due at its height or before, that brings a program or a
+role its `Program::REQUIRES` names, and waits as long as that one does. That says what has to run beside
+it and not that the old code will not do, so where one of those is refused it lands all the same. On a
+kernel older than `Version::Told` everything that is due lands at once, whatever it needs, so nothing is
+kept there.
+
+The code a name ran before its last change of code is what that change is taken back to, and it stays
+held as said above (`src/held.rs`), since whoever put it up may let go of it once it runs.
+`Query::Before { names }` answers it with the block and time of that change. Once a Set of it lands the
+row names the code it took back, with `undone`: whoever offers updates (the Apps page, `release` on an
+automatic channel) brings that code in no more unless a person asks. The next other code to land clears
+the mark. A change of params ends the row, since the older code never ran with them, and so does one
+that gives the program a role, since the role stays with it and the older code never filled it. A
+removal or a rename ends it too, since a renamed program takes along only what it runs. Whether the older code can
+read what the newer one wrote is not judged here: the Apps page judges it before the press, over what
+the two codes state.
+
 No other program has a part in this. A kernel that runs a protocol version older than
 `Version::Told` does not tell, so what was due under it is taken to have landed at the next op this
 program runs, and a change scheduled for such a height asks the scheduler role to run one there
 (`Op::Fold`, anyone's), so its record is made in the block it lands in. The change does not depend
 on that run: a network that fills no scheduler role, or whose scheduler refuses, changes its
-programs all the same. A round under such a kernel is one turn, whatever its programs need.
+programs all the same.
 
 `Query::Standing { names, at_height }` answers a few names whole: every id each runs or ran by, the
 program and the view under it at that height, and the changes to it still to land. It reads the rows
@@ -476,10 +505,14 @@ the grants, reachable programs and optional grants halo's row holds. The part is
 `<program>.requires`, the `ducktape.requires` section, which names the program's `NAME` too, the id
 its view and its callers ask for. No list elsewhere
 repeats them: the catalog a founding packs, the grants it seeds and the votes an older network is
-asked for are all read from there. A program needs nothing sent by hand after its first block: it
-opens its own lanes and registers its own hooks in `init`. The turns of a round are read from here too,
-so every program its `init` or its `upgraded` sends an op is among its needs. A `Set` over running code runs no `init`,
-so a lane that code newly needs is opened by the placed code that serves it, as it loads
+asked for are all read from there. **The roles it fills are its `Program::FILLS` and each protocol
+role its `Program::CROSSPOND` speaks**, in the same part: the founding file a pack writes gives them,
+and an update or an add gives the ones no other program fills, always by a person's press, since a
+role is a power: release never gives one by itself. A program needs nothing sent by hand after its
+first block: it opens its own lanes and registers its own hooks in `init`. The turns of a round
+nobody judged are read from here too, so every program its `init` or its `upgraded` sends an op is
+among its needs. A `Set` over running code runs no `init`, so a lane that code newly needs is opened by
+the placed code that serves it, as it loads
 ([halo](../halo/README.md)). The part `<program>.tool-files`, the `ducktape.tool-files` section, is
 the agent tools it brings ([Tool files](../../app/harness/README.md#tool-files)).
 
@@ -1502,19 +1535,17 @@ curl -fsS https://dl.ducktape.industries/ducktape/release.json | jq '{programs, 
 
 To add poll to it:
 
-1. `crates/sdk/founding/founding.toml`: a `[[programs]]` entry,
-   `id = "<publisher>/poll"` (the id it runs as, its crate's `PROGRAM`; founding finds
-   its crate, `poll`, by the name after the `/`), `code = "poll.wasm"` (and
-   `params = …` if `init` takes any). poll fills no role, so its entry names no `roles`; a program that
-   fills one names it there (`roles = ["scheduler"]`). The founding packs
-   into it the view that rides it, poll-view.
-   poll is offered in `catalog.toml` too (title and line), at the same place in
-   both files, after every program its `init` calls: the build refuses a founding
-   out of the catalog's order or one that leaves out a program a founded one needs.
-   What poll needs is its own `Program::REQUIRES`, never this file's. A program its view reads
-   but that a network may not run is offered only where the roster lists it, and named in the
-   view's `asks_first` (`[package.metadata.ducktape]`); the build refuses a founded view that
-   reads an absent program without saying so.
+1. `crates/sdk/founding/founding.toml`: a `[[programs]]` entry, `id = "<publisher>/poll"` (the id it
+   runs as, its crate's `PROGRAM`; founding finds its crate, `poll`, by the name after the `/`),
+   `code = "poll.wasm"` (and `params = …` if `init` takes any). It never names `roles`: poll fills
+   none, and a program that fills one states it in its code (`const FILLS: &'static [&'static str] =
+   &["scheduler"];`). The founding packs into it the view that rides it, poll-view. poll is offered
+   in `catalog.toml` too (title and line), at the same place in both files, after every program its
+   `init` calls: the build refuses a founding out of the catalog's order or one that leaves out a
+   program a founded one needs. What poll needs is its own `Program::REQUIRES`, never this file's. A
+   program its view reads but that a network may not run is offered only where the roster lists it,
+   and named in the view's `asks_first` (`[package.metadata.ducktape]`); the build refuses a founded
+   view that reads an absent program without saying so.
 2. `make wasm-founding WASM_PROFILE=fast`, then core's `ducktape run --programs` on the folder it
    wrote and an empty workspace, founds a fresh network on this machine with the program admitted
    at genesis and its account registered with identity

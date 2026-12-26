@@ -40,8 +40,12 @@ use crate::{
     READS_CHANGES, Relay, Settled, StateProof, Status, Taken, Welcome, cards_room, max_packet,
 };
 
+pub(crate) fn open_lanes(ctx: &ExecCtx) -> Result<(), Error> {
+    halo_contract::open_lane(ctx, RELAY_LANE, halo_contract::Class::Client)
+}
+
 pub(crate) fn init(ctx: &ExecCtx, params: &[u8]) -> Result<(), Error> {
-    halo_contract::open_lane(ctx, RELAY_LANE, halo_contract::Class::Client)?;
+    open_lanes(ctx)?;
     OPEN_NOTED.begun(ctx);
     match ctx.env().height {
         0 => found(ctx, params),

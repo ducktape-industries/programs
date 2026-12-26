@@ -3246,6 +3246,11 @@
               72,
               "AnswerAsks",
               "Op__AnswerAsks"
+            ],
+            [
+              73,
+              "DropWatches",
+              "Op__DropWatches"
             ]
           ]
         }
@@ -3556,6 +3561,14 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Op__DropWatches",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],
@@ -13148,14 +13161,6 @@
               ],
               [
                 "newest post of each writer let go",
-                "()"
-              ],
-              [
-                "place watches let go",
-                "()"
-              ],
-              [
-                "post watches let go",
                 "()"
               ],
               [

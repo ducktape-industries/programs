@@ -190,6 +190,7 @@ mod tests {
 
     impl Program for Door {
         const NAME: &'static str = "door";
+        const FILLS: &'static [&'static str] = &["door"];
         type Op = u64;
         type Query = ();
         type Reply = ();
@@ -232,6 +233,12 @@ mod tests {
         for other in others {
             assert!(!is_protocol_role(other), "{other}");
         }
+    }
+
+    #[test]
+    fn a_program_states_it_fills_each_protocol_role_its_entry_speaks() {
+        let stated = crate::requires::of::<Door>();
+        assert_eq!(stated.fills, ["door", "crosspond/door"]);
     }
 
     #[test]

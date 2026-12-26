@@ -1,13 +1,13 @@
 //! The part of an app that runs on a node, as a view shows it: what it asks for there, the nodes it
 //! runs on, and running it on a node of the reader's or stopping it (README).
-use futures::future::try_join_all;
+use futures::future::{join_all, try_join_all};
 use halo_contract::{Capability, Contract as Halo, Grants, PlacementId, asks_to};
 use program::requires::{self, StatedHalo};
 use schedule_view::{Reader, Waits};
 use valset_contract::Motion;
-use view::methods::{BlobSection, SectionAsk, Submit};
+use view::methods::{BlobSection, ProgramDescribe, SectionAsk, Submit};
 use view::prelude::*;
-use vote_view::RoleVote;
+use vote_view::{RoleVote, Undone};
 
 mod door;
 mod standing;
@@ -35,6 +35,7 @@ pub struct Mine {
     pub slot: Option<PlacementId>,
     pub only_you: bool,
     pub by_vote: bool,
+    pub allowed: Vec<Capability>,
     pub refuses: Vec<Capability>,
     pub computer_lacks: Vec<Capability>,
 }
@@ -89,10 +90,32 @@ impl Row {
                 halo_contract::Op::ChangeOptional { add, .. } => {
                     whole.optional.extend(add.iter().copied());
                 }
+                halo_contract::Op::Grants { grants, .. } => whole.kept = grants.clone(),
+                halo_contract::Op::Optional { grants, .. } => whole.optional = grants.clone(),
                 _ => {}
             }
         }
         whole
+    }
+
+    async fn read_by_halo(mut self, host: &Host) -> Row {
+        let ends = self.completed();
+        let read = self.lacks.into_iter().map(|change| {
+            let whole = match &change {
+                halo_contract::Op::ChangeGrants { program, .. } => halo_contract::Op::Grants {
+                    program: program.clone(),
+                    grants: ends.kept.clone(),
+                },
+                halo_contract::Op::ChangeOptional { program, .. } => halo_contract::Op::Optional {
+                    program: program.clone(),
+                    grants: ends.optional.clone(),
+                },
+                other => other.clone(),
+            };
+            change_or_whole(host, change, whole)
+        });
+        self.lacks = join_all(read).await;
+        self
     }
 }
 
@@ -173,6 +196,7 @@ async fn mine(
             computer_lacks: (asks.iter().filter(lacks).copied())
                 .filter(|grant| hosting.allowed.contains(grant))
                 .collect(),
+            allowed: hosting.allowed,
             key: node.key,
         }))
     });
@@ -219,11 +243,24 @@ async fn beside(host: &Host, program: &str, stated: Option<StatedHalo>) -> Resul
     let kept = host.query(kept).await?;
     let optional = optional(host, program).await?;
     let lacks = stated.map(|stated| lacking(program, stated, kept.clone(), optional.clone()));
-    Ok(Row {
+    let row = Row {
         kept,
         optional: optional.unwrap_or_default(),
         lacks: lacks.unwrap_or_default(),
-    })
+    };
+    Ok(row.read_by_halo(host).await)
+}
+
+async fn change_or_whole(
+    host: &Host,
+    change: halo_contract::Op,
+    whole: halo_contract::Op,
+) -> halo_contract::Op {
+    let asked = (halo_contract::PROGRAM.to_owned(), abi::encode(&change));
+    match host.ask::<ProgramDescribe>(asked).await {
+        Ok(Some(_)) => change,
+        _ => whole,
+    }
 }
 
 async fn optional(host: &Host, program: &str) -> Result<Option<Vec<Capability>>, Error> {
@@ -288,11 +325,19 @@ pub fn allows(op: &halo_contract::Op) -> Option<String> {
         each.collect::<Vec<_>>().join(", ")
     };
     match op {
-        halo_contract::Op::ChangeOptional { program, add, .. } => Some(format!(
+        halo_contract::Op::ChangeOptional { program, add, .. }
+        | halo_contract::Op::Optional {
+            program,
+            grants: add,
+        } => Some(format!(
             "Let {program}, on a node whose owner also allows it, {}",
             does(add)
         )),
-        halo_contract::Op::ChangeGrants { program, add, .. } => {
+        halo_contract::Op::ChangeGrants { program, add, .. }
+        | halo_contract::Op::Grants {
+            program,
+            grants: Some(add),
+        } => {
             let there = match add.grants.is_empty() {
                 true => String::new(),
                 false => format!(" and there {}", does(&add.grants)),
@@ -315,20 +360,27 @@ pub fn motion(op: &halo_contract::Op) -> Motion {
 }
 
 /// The reader's vote for `op`, joined where it waits among the motions the reader was shown.
-pub async fn vote(host: &Host, op: &halo_contract::Op, waits: &Waits) -> Result<RoleVote, String> {
+pub async fn vote(host: &Host, op: &halo_contract::Op, waits: &Waits) -> Result<RoleVote, Undone> {
     schedule_view::cast(host, waits.vote(motion(op))).await
 }
 
-pub async fn allow(host: &Host, rows: &[halo_contract::Op], waits: &Waits) -> Option<String> {
-    let mut waiting = None;
-    for row in rows {
-        match vote(host, row, waits).await {
-            Ok(RoleVote::Applied) => {}
-            Ok(counted) => waiting = Some(counted.message()),
-            Err(problem) => return Some(problem),
-        }
+pub async fn allow(
+    host: &Host,
+    rows: &[halo_contract::Op],
+    bulks: bool,
+    waits: &Waits,
+) -> Result<Vec<RoleVote>, Undone> {
+    let goes_as_one = bulks && rows.len() > 1;
+    if goes_as_one {
+        let votes = rows.iter().map(motion).collect();
+        return schedule_view::send_as_one(host, &[], votes, Vec::new(), waits).await;
     }
-    waiting
+    let mut counted = Vec::new();
+    for row in rows {
+        let vote = vote(host, row, waits).await?;
+        counted.extend((vote != RoleVote::Applied).then_some(vote));
+    }
+    Ok(counted)
 }
 
 pub async fn send(host: Host, program: String, press: Press) -> Result<Option<String>, Error> {
@@ -348,7 +400,9 @@ pub async fn send(host: Host, program: String, press: Press) -> Result<Option<St
                 folder: None,
             };
             match node.by_vote {
-                true => stopped(vote(&host, &place, &Waits::default()).await),
+                true => {
+                    stopped(vote(&host, &place, &Waits::default()).await).map(|undone| undone.why)
+                }
                 false => design::failure(&host.ask::<Submit<Halo>>(place).await),
             }
         }
@@ -359,18 +413,27 @@ async fn reopened(host: &Host, node: &Mine) -> Option<String> {
     if node.refuses.is_empty() {
         return None;
     }
-    let allow = halo_contract::Op::ChangeAllowed {
+    let change = halo_contract::Op::ChangeAllowed {
         node: node.key.clone(),
         add: node.refuses.clone(),
         remove: Vec::new(),
     };
+    let whole = halo_contract::Op::Allow {
+        node: node.key.clone(),
+        grants: [
+            &node.allowed[..],
+            &unheld(&node.allowed, node.refuses.clone()),
+        ]
+        .concat(),
+    };
+    let allow = change_or_whole(host, change, whole).await;
     design::failure(&host.ask::<Submit<Halo>>(allow).await)
 }
 
-pub fn stopped(voted: Result<RoleVote, String>) -> Option<String> {
+pub fn stopped(voted: Result<RoleVote, Undone>) -> Option<Undone> {
     match voted {
         Ok(RoleVote::Applied) => None,
-        Ok(waiting) => Some(waiting.message()),
-        Err(problem) => Some(problem),
+        Ok(waiting) => Some(waiting.into()),
+        Err(undone) => Some(undone),
     }
 }

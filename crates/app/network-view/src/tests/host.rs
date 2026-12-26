@@ -867,6 +867,9 @@ pub fn on_chain(net: Net) -> (TestAppContext, Held) {
             let vote = || valset::describe(&abi::decode(&op).unwrap());
             return Ok(reads_a_block.then(vote));
         }
+        if program == halo::PROGRAM {
+            return Ok(Some(Description::default()));
+        }
         Ok((program == programs::PROGRAM).then(|| Description {
             title: "Files stays as it is".into(),
             fields: Vec::new(),

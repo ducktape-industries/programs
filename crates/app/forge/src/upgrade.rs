@@ -6,14 +6,16 @@ use moves::Move;
 use crate::Op;
 use crate::change_lists::note_page;
 use crate::collect::link_page;
-use crate::listing::index_repos;
+use crate::listing::{has_hand_overs_told, index_repos};
 use crate::state::{
     CHANGES_BY_AUTHOR, CHANGES_BY_STATE, CHANGES_LISTED, LINKS, MERGE_STAGED, REPO_COUNT,
-    REPO_INDEX, REPOS_BY_OWNER, REPOS_INDEXED, REVIEWS_ASKED, WATCHERS,
+    REPO_INDEX, REPOS_BY_OWNER, REPOS_INDEXED, REVIEWS_ASKED,
 };
 use crate::told::tell_reviews_page;
 
 pub(crate) const ASKS: &[&str] = &[notifications_contract::ROLE];
+
+const REPOSITORIES_LISTED: &str = "repositories listed";
 
 pub(crate) const MOVES: &[Move] = &[
     Move::new("staged squashes by place", |ctx, after| {
@@ -23,7 +25,7 @@ pub(crate) const MOVES: &[Move] = &[
     Move::new("reviews asked, told", |ctx, after| {
         tell_reviews_page(ctx, after, None)
     }),
-    Move::new("repositories listed", |ctx, _| {
+    Move::new(REPOSITORIES_LISTED, |ctx, _| {
         Ok(moves::more(!index_repos(ctx, 128)?))
     })
     .whole_at(REPOS_INDEXED.table())
@@ -32,10 +34,6 @@ pub(crate) const MOVES: &[Move] = &[
         REPO_INDEX.table(),
         REPO_COUNT.table(),
     ]),
-    Move::new("watches let go", |ctx, after| {
-        Ok(moves::clear(ctx, &[WATCHERS.prefix()], after, 200))
-    })
-    .out_of(&[WATCHERS.prefix()]),
     Move::new("changes by state and author", |ctx, _| {
         Ok(moves::more(!note_page(ctx, 100)?))
     })
@@ -50,6 +48,10 @@ pub(crate) const MOVES: &[Move] = &[
 
 pub(crate) fn upgraded(ctx: &ExecCtx) -> Result<(), Error> {
     crate::conversation::discuss(ctx);
+    let is_told_only_from_now = has_hand_overs_told(ctx)?;
+    if is_told_only_from_now {
+        moves::begin_again(ctx, MOVES, REPOSITORIES_LISTED);
+    }
     moves::land(ctx, ASKS, &Op::CarryOn, work)
 }
 

@@ -4,8 +4,8 @@ use view::prelude::*;
 use view::{Div, Stateful};
 
 use super::unread::Part;
-use super::words::{NOT_ALLOWED, OFFERS_NOTHING, state};
-use super::{On, problems, to_network_settings, unread};
+use super::words::{NONE_MATCH, NOT_ALLOWED, OFFERS_NOTHING, state};
+use super::{On, to_network_settings, unread, went};
 use crate::shelf::Offering;
 use crate::{Apps, Busy, Filter, Group};
 
@@ -13,6 +13,8 @@ pub const ID: &str = "apps-list";
 
 const FOLLOWS_NOTHING: &str =
     "This network takes its updates from networks it follows. It follows none yet, so none come.";
+
+const THE_NODES_OWN: &str = "These updates come with the ducktape this node runs. Nobody can say they are newer than what this network runs: if that ducktape is an old one, so are they.";
 
 fn head(on: On, cx: &mut Context<Apps>) -> Div {
     let (view, shelf) = (on.view, on.shelf);
@@ -28,9 +30,11 @@ fn head(on: On, cx: &mut Context<Apps>) -> Div {
         div().flex().child(verb)
     });
     let offers_nothing = shelf.offering == Offering::Nothing;
+    let are_the_nodes = shelf.channels.is_none() && shelf.updates() > 0;
     let notes = [
         offers_nothing.then_some(OFFERS_NOTHING),
         shelf.follows_nothing().then_some(FOLLOWS_NOTHING),
+        are_the_nodes.then_some(THE_NODES_OWN),
     ];
     let notes = notes.into_iter().flatten();
     let follows_nothing = shelf.follows_nothing();
@@ -42,7 +46,7 @@ fn head(on: On, cx: &mut Context<Apps>) -> Div {
         .children(verb)
         .children(notes.map(|note| design::quiet(note, on.theme)))
         .children(settings.flatten())
-        .children(problems(view.said(&[fetches]), on))
+        .children(went(on, &[fetches]))
 }
 
 fn filters(on: On, cx: &mut Context<Apps>) -> Stateful<Div> {
@@ -158,6 +162,13 @@ pub fn side(on: On, chosen: Option<&str>, cx: &mut Context<Apps>) -> Stateful<Di
         side = side.child(unread::again(on, part, cx));
     }
     let listed = view.listed(shelf);
+    let leaves_none = listed.is_empty() && !shelf.rows().is_empty();
+    if leaves_none {
+        let none = design::quiet(NONE_MATCH, theme)
+            .px(design::space::BLOCK)
+            .py(design::space::SM);
+        return side.child(none);
+    }
     let has_rows = !listed.is_empty();
     side.children(has_rows.then(|| shelf_list(on, chosen, listed, cx)))
 }

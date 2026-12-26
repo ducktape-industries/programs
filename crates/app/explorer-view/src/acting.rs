@@ -491,6 +491,7 @@ impl Explorer {
                     vote_view::submitted(&host, vote, answer)
                         .await
                         .map(|vote| format!("{}: {title}.", vote.message()))
+                        .map_err(|undone| undone.why)
                 }
             };
             Ok::<_, Error>(outcome)

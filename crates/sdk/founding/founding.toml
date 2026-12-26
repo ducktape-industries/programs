@@ -13,38 +13,31 @@ halo = "HALO"                 # host:port other members dial it at over QUIC; th
 id = "programs"
 code = "programs.wasm"
 params = "programs.params"
-roles = ["programs"]
 
 [[programs]]
 id = "valset"
 code = "valset.wasm"
-roles = ["validators"]
 
 [[programs]]
 id = "identity"
 code = "identity.wasm"
-roles = ["identity"]
 
 [[programs]]
 id = "blobs"
 code = "blobs.wasm"
-roles = ["blobs"]
 
 [[programs]]
 id = "awaits"
 code = "awaits.wasm"
-roles = ["awaits"]
 
 [[programs]]
 id = "halo"
 code = "halo.wasm"
-roles = ["halo"]
 params = "halo.params"
 
 [[programs]]
 id = "scheduler"
 code = "scheduler.wasm"
-roles = ["scheduler"]
 
 [[programs]]
 id = "access"
@@ -53,12 +46,10 @@ code = "access.wasm"
 [[programs]]
 id = "ownership"
 code = "ownership.wasm"
-roles = ["ownership"]
 
 [[programs]]
 id = "ducktape-industries/hierarchy"
 code = "hierarchy.wasm"
-roles = ["hierarchy"]
 
 [[programs]]
 id = "ducktape-industries/conversations"
@@ -68,12 +59,10 @@ params = "conversations.params"
 [[programs]]
 id = "ducktape-industries/chat"
 code = "chat.wasm"
-roles = ["chat", "crosspond/messaging"]
 
 [[programs]]
 id = "ducktape-industries/forge"
 code = "forge.wasm"
-roles = ["forge"]
 params = "forge.params"
 
 [[programs]]
@@ -88,7 +77,6 @@ params = "files.params"
 [[programs]]
 id = "ducktape-industries/egress"
 code = "egress.wasm"
-roles = ["egress"]
 
 [[programs]]
 id = "ducktape-industries/compute"
@@ -97,7 +85,6 @@ code = "compute.wasm"
 [[programs]]
 id = "ducktape-industries/forge-ci"
 code = "forge-ci.wasm"
-roles = ["ci"]
 params = "forge-ci.params"
 
 [[programs]]
@@ -111,28 +98,23 @@ code = "workspace.wasm"
 [[programs]]
 id = "crosspond"
 code = "crosspond.wasm"
-roles = ["crosspond"]
 params = "crosspond.params"
 
 [[programs]]
 id = "ducktape-industries/attribution"
 code = "attribution.wasm"
-roles = ["notifications"]
 
 [[programs]]
 id = "ducktape-industries/push"
 code = "push.wasm"
-roles = ["push"]
 
 [[programs]]
 id = "ducktape-industries/approvals"
 code = "approvals.wasm"
-roles = ["approvals"]
 
 [[programs]]
 id = "ducktape-industries/subscriptions"
 code = "subscriptions.wasm"
-roles = ["subscriptions"]
 
 [[programs]]
 id = "ducktape-industries/harness"
@@ -153,7 +135,6 @@ code = "quickchat.wasm"
 [[programs]]
 id = "ducktape-industries/sidebar"
 code = "sidebar.wasm"
-roles = ["sidebar"]
 
 [[programs]]
 id = "ducktape-industries/updates"
@@ -166,7 +147,6 @@ code = "pages.wasm"
 [[programs]]
 id = "ducktape-industries/profile"
 code = "profile.wasm"
-roles = ["profile", "crosspond/profile"]
 
 [[blobs]]
 name = "explorer"

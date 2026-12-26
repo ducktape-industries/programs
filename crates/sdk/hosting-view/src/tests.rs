@@ -84,6 +84,7 @@ fn a_node_read_anew_while_its_press_is_out_is_still_the_one_pressed() {
         slot,
         only_you: false,
         by_vote: false,
+        allowed: Vec::new(),
         refuses,
         computer_lacks: Vec::new(),
     };

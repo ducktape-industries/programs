@@ -243,8 +243,8 @@ pub(crate) async fn cast(host: &Host, vote: Op) -> Result<String, String> {
     let answer = host.ask::<Submit<Valset>>(vote.clone()).await;
     match is_for_a_role {
         true => {
-            let vote = vote_view::submitted(host, vote, answer).await?;
-            Ok(vote.message())
+            let vote = vote_view::submitted(host, vote, answer).await;
+            vote.map(|vote| vote.message()).map_err(|undone| undone.why)
         }
         false => said(host.ended(valset_contract::PROGRAM, answer).await),
     }

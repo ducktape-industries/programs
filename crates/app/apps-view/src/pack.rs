@@ -3,8 +3,10 @@
 //! what is left to send for the rest to land at one block (README).
 use std::collections::{BTreeMap, BTreeSet};
 
+use futures::future::join_all;
 use hosting_view::Row;
-use program::schema::{CALLS_SECTION, SECTION, judge};
+use program::schema::judge::{self, NoWayBack, Reason, Unmet};
+use program::schema::{CALLS_SECTION, SECTION};
 use program::{answers, requires, since};
 use programs_contract::{Change, NOTICE, Op, Scheduled};
 use schedule_view::{Reader, Undone, VOTE_FLOOR, Waits, Way, Whose};
@@ -17,12 +19,22 @@ use view::prelude::*;
 
 use crate::by_vote::ByVote;
 use crate::shelf::Roster;
-use crate::{names, nodes, old_page, web_app};
+use crate::{linked, names, nodes, old_page, undo, web_app};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Runs {
     pub code: String,
     pub params: Vec<u8>,
+    pub before: Option<Before>,
+}
+
+/// The code an app ran before its last change of code, when that change landed, and whether it was
+/// an undoing, which this code was taken back by.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Before {
+    pub code: String,
+    pub time: u64,
+    pub undone: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -31,6 +43,7 @@ pub struct Landing {
     pub code: String,
     pub at: u64,
     pub by: Option<u64>,
+    pub after: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -39,6 +52,7 @@ pub struct Gathering {
     pub code: String,
     pub at: u64,
     pub op: Vec<u8>,
+    pub over: Vec<u8>,
     pub voters: Vec<Vec<u8>>,
 }
 
@@ -68,6 +82,7 @@ pub struct Pack {
     pub protocol: u64,
     pub web: Option<ByVote>,
     pub brought: Option<BTreeSet<String>>,
+    pub turned_back: BTreeSet<String>,
     /// Why what is scheduled and voted could not be read; nothing is changed while it is not known.
     pub unread: Option<Error>,
 }
@@ -76,6 +91,7 @@ pub struct Pack {
 pub struct Offers {
     pub apps: Vec<Offered>,
     pub brought: Option<BTreeSet<String>>,
+    pub turned_back: BTreeSet<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -89,7 +105,7 @@ pub enum Stands {
     Unread,
 }
 
-pub type Unfit = BTreeMap<String, Vec<String>>;
+pub type Unfit = BTreeMap<String, Vec<Reason>>;
 
 /// What a press asked for: one app in its own pane, or everything that waits.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -123,6 +139,8 @@ pub struct Checked {
     pub unfit: Unfit,
     pub over: BTreeMap<String, String>,
     pub allows: BTreeMap<String, Row>,
+    pub after: BTreeMap<String, Vec<String>>,
+    pub for_good: BTreeMap<String, NoWayBack>,
 }
 
 impl Checked {
@@ -190,7 +208,9 @@ fn goes_beside(old_page: Whose, others: &[Whose]) -> Option<Whose> {
 
 pub fn app_of(op: &Op) -> Option<&str> {
     match op {
-        Op::ScheduleOver { scheduled, .. } => Some(scheduled.change.program()),
+        Op::ScheduleOver { scheduled, .. } | Op::ScheduleAfter { scheduled, .. } => {
+            Some(scheduled.change.program())
+        }
         Op::Cancel { program, .. } => Some(program),
         _ => None,
     }
@@ -245,7 +265,7 @@ impl Pack {
         offered.map(named_back).collect()
     }
 
-    fn title<'a>(&'a self, id: &'a str) -> &'a str {
+    pub fn title<'a>(&'a self, id: &'a str) -> &'a str {
         self.offer(id).map_or(id, |offer| offer.title.as_str())
     }
 
@@ -279,9 +299,65 @@ impl Pack {
         self.by_vote(id).is_some() || id == old_page::ID
     }
 
+    fn before(&self, id: &str) -> Option<&Before> {
+        self.runs.get(id)?.before.as_ref()
+    }
+
+    pub fn may_go_back(&self, id: &str) -> Option<&Before> {
+        let is_known = self.unread.is_none();
+        self.before(id).filter(|before| is_known && !before.undone)
+    }
+
+    pub fn was_undone(&self, id: &str) -> Option<&Before> {
+        self.before(id).filter(|before| before.undone)
+    }
+
+    pub fn goes_back(&self, id: &str) -> bool {
+        let before = self.may_go_back(id);
+        before.is_some_and(|before| self.offers(id, &before.code))
+    }
+
+    pub fn turn_back(&mut self, id: &str) {
+        let before = self.may_go_back(id).map(|before| before.code.clone());
+        let offer = self.offered.iter_mut().find(|app| app.id == id);
+        let Some((code, offer)) = before.zip(offer) else {
+            return;
+        };
+        offer.code = code;
+        offer.roles.clear();
+        offer.needs.clear();
+        self.turned_back.insert(id.to_owned());
+    }
+
+    fn goes_back_already(&self) -> Vec<String> {
+        let changes = |id: &str, code: &str| {
+            let lands = |landing: &Landing| landing.app == id && landing.code == code;
+            let gathers = |gathering: &Gathering| {
+                let is_one = gathering.app == id && gathering.code == code;
+                is_one && self.is_ahead(gathering.at)
+            };
+            self.landing.iter().any(lands) || self.gathering.iter().any(gathers)
+        };
+        let ids = self.runs.keys().filter(|id| {
+            let before = self.may_go_back(id);
+            before.is_some_and(|before| changes(id, &before.code))
+        });
+        ids.cloned().collect()
+    }
+
+    fn is_the_version_before(&self, app: &Offered) -> bool {
+        let before = self.before(&app.id);
+        let before = before.filter(|before| before.code == app.code);
+        before.is_some_and(|before| before.undone || !self.is_brought(&app.id))
+    }
+
     pub fn differs(&self, app: &Offered) -> bool {
-        let is_left = self.is_only_the_nodes(&app.id) || self.waits_for_its_name(&app.id);
-        !is_left
+        let is_left = [
+            self.is_only_the_nodes(&app.id),
+            self.waits_for_its_name(&app.id),
+            self.is_the_version_before(app),
+        ];
+        !is_left.contains(&true)
             && match self.by_vote(&app.id) {
                 Some(item) => item.goes.is_some(),
                 None => self.code(&app.id) != Some(app.code.as_str()),
@@ -289,8 +365,9 @@ impl Pack {
     }
 
     fn votes_for(&self, app: &Offered, at: u64) -> Option<&Gathering> {
-        let op = abi::encode(&self.op(app, at, Way::Vote)?);
-        self.gathering.iter().find(|gathering| gathering.op == op)
+        let over = abi::encode(&self.op(app, at, Way::Vote)?);
+        let mut gathering = self.gathering.iter();
+        gathering.find(|gathering| gathering.over == over)
     }
 
     pub fn votes_at(&self, id: &str, at: u64) -> Option<u64> {
@@ -362,6 +439,10 @@ impl Pack {
         matches!(stands, Stands::Lands(_) | Stands::Gathering { .. })
     }
 
+    pub fn is_to_change(&self, id: &str) -> bool {
+        self.is_moving(id) || self.lands_at(id).is_some()
+    }
+
     fn ours(&self) -> impl Iterator<Item = &Landing> {
         let ours = move |landing: &&Landing| {
             let is_offered = self.offers(&landing.app, &landing.code);
@@ -372,7 +453,8 @@ impl Pack {
 
     pub fn is_brought(&self, app: &str) -> bool {
         let brought = self.brought.as_ref();
-        brought.is_some_and(|brought| brought.contains(app))
+        let is_released = brought.is_some_and(|brought| brought.contains(app));
+        is_released || self.turned_back.contains(app)
     }
 
     fn waits_for_its_name(&self, app: &str) -> bool {
@@ -465,6 +547,14 @@ impl Pack {
         offered
             .filter(|app| moves.contains(app.id.as_str()) || is_checked(app))
             .collect()
+    }
+
+    pub fn waits_for(&self, app: &str) -> Vec<&str> {
+        let still_waits =
+            |first: &&String| self.landing.iter().any(|landing| landing.app == **first);
+        let landing = self.landing.iter().find(|landing| landing.app == app);
+        let after = landing.into_iter().flat_map(|landing| &landing.after);
+        after.filter(still_waits).map(String::as_str).collect()
     }
 
     pub fn is_ahead(&self, block: u64) -> bool {
@@ -569,13 +659,30 @@ impl Pack {
     fn runs_another(&self, id: &str) -> bool {
         let runs = self.runs.get(id);
         let offered = self.offer(id).filter(|_| !self.is_only_the_nodes(id));
+        let offered = offered.filter(|app| !self.is_the_version_before(app));
         runs.zip(offered)
             .is_some_and(|(runs, offered)| runs.code != offered.code)
     }
 
     fn names_something_new(&self, app: &Offered) -> bool {
-        let fills_a_new_role = matches!(self.change(app), Some(Change::Publish { .. }));
-        !self.runs.contains_key(&app.id) || fills_a_new_role
+        !self.runs.contains_key(&app.id) || self.takes_on_a_role(app)
+    }
+
+    fn takes_on_a_role(&self, app: &Offered) -> bool {
+        !self.takes_on(&app.id).is_empty()
+    }
+
+    pub fn takes_on(&self, id: &str) -> Vec<String> {
+        let is_an_update = self.runs.contains_key(id);
+        let offer = self.offer(id).filter(|_| is_an_update);
+        offer
+            .map(|offer| schedule_view::takes(offer, &self.roles))
+            .unwrap_or_default()
+    }
+
+    pub fn filler(&self, role: &str) -> Option<&str> {
+        let filled = self.roles.iter().find(|(named, _)| named == role);
+        filled.map(|(_, program)| program.as_str())
     }
 
     fn op(&self, app: &Offered, at: u64, way: Way) -> Option<Op> {
@@ -587,6 +694,28 @@ impl Pack {
             expected: self
                 .replaced(&app.id, Whose::By(way))
                 .and_then(schedule_view::code_of),
+        })
+    }
+
+    fn step(&self, checked: &Checked, app: &Offered, at: u64, way: Way) -> Option<Op> {
+        let held = self.votes_for(app, at).filter(|_| way == Way::Vote);
+        if let Some(votes) = held {
+            return abi::decode(&votes.op).ok();
+        }
+        let after = checked.after.get(&app.id).cloned();
+        Some(match (self.op(app, at, way)?, after) {
+            (
+                Op::ScheduleOver {
+                    scheduled,
+                    expected,
+                },
+                Some(after),
+            ) => Op::ScheduleAfter {
+                scheduled,
+                expected,
+                after,
+            },
+            (op, _) => op,
         })
     }
 
@@ -704,7 +833,7 @@ impl Pack {
         let steps: Vec<(Op, Way)> = apps
             .into_iter()
             .filter(|app| !has_my_vote(app))
-            .filter_map(|app| self.op(app, at, way).map(|op| (op, way)))
+            .filter_map(|app| self.step(checked, app, at, way).map(|op| (op, way)))
             .collect();
         if steps.is_empty() {
             return match self.votes_alone(&ours) {
@@ -772,11 +901,13 @@ impl Pack {
 
     pub fn whole(&self, steps: &[(Op, Way)]) -> updates_contract::Op {
         let changes = steps.iter().filter_map(|(op, _)| match op {
-            Op::ScheduleOver { scheduled, .. } => Some(updates_contract::Named {
-                height: scheduled.height,
-                program: scheduled.change.lands()?.to_owned(),
-                code: scheduled.change.code()?,
-            }),
+            Op::ScheduleOver { scheduled, .. } | Op::ScheduleAfter { scheduled, .. } => {
+                Some(updates_contract::Named {
+                    height: scheduled.height,
+                    program: scheduled.change.lands()?.to_owned(),
+                    code: scheduled.change.code()?,
+                })
+            }
             Op::Cancel { height, program } => {
                 let cancelled =
                     |landing: &&Landing| landing.app == *program && landing.at == *height;
@@ -886,7 +1017,7 @@ impl Pack {
             .collect()
     }
 
-    fn filled_by(&self, role: &str, set: &Set) -> Option<String> {
+    pub(crate) fn filled_by(&self, role: &str, set: &Set) -> Option<String> {
         let filled = self
             .roles
             .iter()
@@ -900,7 +1031,7 @@ impl Pack {
         })
     }
 
-    fn code_beside(&self, id: &str, set: &Set) -> Option<&str> {
+    pub(crate) fn code_beside(&self, id: &str, set: &Set) -> Option<&str> {
         let updated = set
             .keys()
             .map(|at| &self.offered[*at])
@@ -911,6 +1042,50 @@ impl Pack {
 
     fn lacks(&self, need: &Offered) -> bool {
         schedule_view::lacks(need, self.code(&need.id).is_some(), &self.roles)
+    }
+
+    fn unmet(&self, app: &str, callee: &str, unmet: Unmet, unfit: &Unfit) -> Reason {
+        match unmet {
+            Unmet::Newer(shows) | Unmet::Unlike(shows) if self.goes_back(app) => Reason::shown(
+                format!(
+                    "The version before it does not fit the {} that runs here now.",
+                    self.title(callee)
+                ),
+                shows,
+            ),
+            unmet => self.comes_first(callee, unmet, unfit),
+        }
+    }
+
+    fn comes_first(&self, callee: &str, unmet: Unmet, unfit: &Unfit) -> Reason {
+        let is_offered = self.offer(callee).is_some_and(|offer| self.differs(offer));
+        let then = match (&unmet, is_offered) {
+            (unmet, _) if !unmet.comes_first() => None,
+            _ if unfit.contains_key(callee) => Some(STAYS_BEHIND_TOO),
+            (_, true) => Some(NOT_NEW_ENOUGH),
+            (Unmet::Absent, false) => Some(NOWHERE_TO_ADD),
+            (_, false) => Some(NO_UPDATE_YET),
+        };
+        let mut reason = unmet.reason(self.title(callee));
+        if let Some(then) = then {
+            reason.says = format!("{} {then}", reason.says);
+        }
+        reason
+    }
+
+    fn waits_for_rules(&self, app: &str) -> Reason {
+        let settings = valset_contract::PROGRAM;
+        let is_new = match self.stands(settings) {
+            Stands::Differs | Stands::Gathering { .. } | Stands::Lands(_) => app != settings,
+            Stands::Same | Stands::NotOffered | Stands::OtherwiseNamed | Stands::Unread => false,
+        };
+        match is_new {
+            true => Reason::says(format!(
+                "It needs newer rules than this network runs. Update {} first, then begin them in Network settings, after any software update that waits there.",
+                self.title(settings)
+            )),
+            false => Reason::says(BEGIN_NEWER_RULES),
+        }
     }
 
     fn joining(&self, set: &Set, found: &[Found], unfit: &Unfit) -> BTreeSet<usize> {
@@ -951,7 +1126,7 @@ impl Pack {
     }
 }
 
-type Set = BTreeMap<usize, Whose>;
+pub(crate) type Set = BTreeMap<usize, Whose>;
 
 pub async fn check(
     host: &Host,
@@ -962,14 +1137,10 @@ pub async fn check(
     let mut judge = Judge {
         pack,
         reader,
-        codes: Codes {
-            host,
-            put: BTreeSet::new(),
-            read: BTreeMap::new(),
-        },
+        codes: Codes::of(host),
         unfit: Unfit::new(),
     };
-    let now: Vec<String> = asked.ids().to_vec();
+    let mut now: Vec<String> = asked.ids().to_vec();
     let mut later = BTreeMap::new();
     let mut goes = judge.fitting(&now).await?;
     let new: Vec<usize> = goes
@@ -982,27 +1153,38 @@ pub async fn check(
         let alone = now.iter().filter(|id| pack.stands_alone(id)).cloned();
         let programs = programs_contract::PROGRAM.to_owned();
         let first: Vec<String> = alone.chain([programs]).collect();
-        let first = judge.fitting(&first).await?;
+        let set = judge.fitting(&first).await?;
         if judge.unfit.contains_key(programs_contract::PROGRAM) {
             for at in new {
-                judge.waits_for_ever(&pack.offered[at].id, programs_contract::PROGRAM);
+                judge.waits_for(&pack.offered[at].id, programs_contract::PROGRAM);
             }
             goes = judge.fitting(&now).await?;
         } else {
-            let after = goes.keys().filter(|at| !first.contains_key(*at));
+            let after = goes.keys().filter(|at| !set.contains_key(*at));
             let after = after.map(|at| pack.offered[*at].id.clone());
             let after = after.filter(|id| !pack.stands_alone(id));
             later.extend(after.map(|app| (app, programs_contract::PROGRAM.to_owned())));
-            goes = first;
+            (goes, now) = (set, first);
+        }
+    }
+    if let Some(crosspond) = pack.filler(abi::role::CROSSPOND) {
+        let unsaid = judge.networks_unsaid(host, &goes).await?;
+        for app in &unsaid {
+            judge.waits_for(app, crosspond);
+        }
+        if !unsaid.is_empty() {
+            goes = judge.fitting(&now).await?;
         }
     }
     later.retain(|app, first| {
         let goes_first = !judge.unfit.contains_key(&*first);
         if !goes_first {
-            judge.waits_for_ever(app, first);
+            judge.waits_for(app, first);
         }
         !judge.unfit.contains_key(app)
     });
+    let after = judge.orders(&goes).await;
+    let for_good = judge.for_good(&goes).await;
     let apps: Vec<(String, Whose)> = goes
         .into_iter()
         .map(|(at, whose)| (pack.offered[at].id.clone(), whose))
@@ -1014,6 +1196,8 @@ pub async fn check(
         apps,
         later,
         unfit: judge.unfit,
+        after,
+        for_good,
     })
 }
 
@@ -1029,12 +1213,16 @@ struct Together {
     found: Vec<Found>,
 }
 
-const NEEDS_THE_CORE: &str = "it needs newer network software than this network runs, so update that first, in Network settings";
+pub const BEGIN_NEWER_RULES: &str = "It needs newer rules than this network runs. Begin them in Network settings, after any software update that waits there.";
+const NO_UPDATE_YET: &str = "No update of it has come yet.";
+const NOWHERE_TO_ADD: &str = "Nothing offers it here yet.";
+const NOT_NEW_ENOUGH: &str = "The newest that came is not new enough.";
+const STAYS_BEHIND_TOO: &str = "It does not fit here either.";
 
 struct Found {
     app: String,
     callee: Option<String>,
-    why: String,
+    why: Reason,
 }
 
 impl Judge<'_> {
@@ -1052,14 +1240,89 @@ impl Judge<'_> {
         }
     }
 
-    fn waits_for_ever(&mut self, app: &str, first: &str) {
-        let title = |id: &str| self.pack.title(id).to_owned();
-        let why = format!(
-            "{}: it goes after {}, which does not fit",
-            title(app),
-            title(first)
-        );
+    async fn networks_unsaid(&self, host: &Host, set: &Set) -> Result<Vec<String>, Error> {
+        let mut unsaid = Vec::new();
+        for at in set.keys() {
+            let app = &self.pack.offered[*at].id;
+            if linked::opens(host, self.pack, app).await?.is_none() {
+                unsaid.push(app.clone());
+            }
+        }
+        Ok(unsaid)
+    }
+
+    fn waits_for(&mut self, app: &str, first: &str) {
+        let title = self.pack.title(first);
+        let mut says = format!("{title} has to be updated first.");
+        if self.unfit.contains_key(first) {
+            says = format!("{says} {STAYS_BEHIND_TOO}");
+        }
+        let why = Reason::says(says);
         self.unfit.entry(app.to_owned()).or_default().push(why);
+    }
+
+    async fn for_good(&mut self, set: &Set) -> BTreeMap<String, NoWayBack> {
+        let mut for_good = BTreeMap::new();
+        for at in set.keys() {
+            let app = &self.pack.offered[*at];
+            let why = undo::is_for_good(&mut self.codes, self.pack, app).await;
+            for_good.extend(why.map(|why| (app.id.clone(), why)));
+        }
+        for_good
+    }
+
+    async fn orders(&mut self, set: &Set) -> BTreeMap<String, Vec<String>> {
+        let pack = self.pack;
+        let mut after = BTreeMap::new();
+        let Some(programs) = pack.runs.get(programs_contract::PROGRAM) else {
+            return after;
+        };
+        let interface = self.codes.section(&programs.code, SECTION).await;
+        if !judge::takes(interface, "ScheduleAfter") {
+            return after;
+        }
+        for at in set.keys() {
+            let app = &pack.offered[*at];
+            if pack.stands_alone(&app.id) {
+                continue;
+            }
+            after.insert(app.id.clone(), self.comes_after(app, set).await);
+        }
+        after
+    }
+
+    async fn comes_after(&mut self, app: &Offered, set: &Set) -> Vec<String> {
+        let pack = self.pack;
+        let brought = set.keys().map(|at| &pack.offered[*at]);
+        let needed = brought.filter(|other| app.needs.contains(&other.id));
+        let new_here = needed.filter(|need| pack.names_something_new(need));
+        let waits_for_its_role =
+            |need: &Offered| pack.takes_on_a_role(app) && need.needs.contains(&app.id);
+        let new_here = new_here.filter(|need| !waits_for_its_role(need));
+        let mut first: BTreeSet<String> = new_here.map(|need| need.id.clone()).collect();
+        let called = match app.view {
+            true => Ok(None),
+            false => self.codes.section(&app.code, CALLS_SECTION).await,
+        };
+        let calls = judge::calls(called, "the new code").unwrap_or_default();
+        for (named, built_against) in &calls {
+            let Ok(callee) = judge::callee(named, |role| pack.filled_by(role, set)) else {
+                continue;
+            };
+            let Some(runs) = pack.runs.get(&callee) else {
+                continue;
+            };
+            let stays = pack.code_beside(&callee, set) == Some(runs.code.as_str());
+            let goes_first = !stays && callee != app.id;
+            if !goes_first {
+                continue;
+            }
+            let runs = self.codes.runs(&runs.code).await;
+            if judge::meets(&callee, built_against, Some(runs)).is_some() {
+                first.insert(callee);
+            }
+        }
+        first.into_iter().collect()
     }
 
     async fn together(&mut self, asked: &[String]) -> Result<Together, Error> {
@@ -1114,13 +1377,21 @@ fn offered(kind: &str, blob: String, len: u64) -> NewBlob {
     }
 }
 
-struct Codes<'a> {
+pub(crate) struct Codes<'a> {
     host: &'a Host,
     put: BTreeSet<usize>,
     read: BTreeMap<(String, &'static str), judge::Read>,
 }
 
-impl Codes<'_> {
+impl<'a> Codes<'a> {
+    pub(crate) fn of(host: &'a Host) -> Self {
+        Self {
+            host,
+            put: BTreeSet::new(),
+            read: BTreeMap::new(),
+        }
+    }
+
     async fn put(&mut self, pack: &Pack, apps: &BTreeSet<usize>) -> Result<(), Error> {
         let is_the_packs = |at: &usize| {
             let app = &pack.offered[*at];
@@ -1138,45 +1409,75 @@ impl Codes<'_> {
         Ok(())
     }
 
-    async fn section(&mut self, code: &str, name: &'static str) -> judge::Read {
+    pub(crate) async fn section(&mut self, code: &str, name: &'static str) -> judge::Read {
         let key = (code.to_owned(), name);
         if let Some(read) = self.read.get(&key) {
             return read.clone();
         }
-        let asked = SectionAsk {
-            id: code.to_owned(),
-            name: name.to_owned(),
-        };
-        let read = match self.host.ask::<BlobSection>(asked).await {
-            Ok(Some(held)) => Ok(held.section),
-            Ok(None) => Err(format!("this node holds no code {code}")),
-            Err(refusal) => Err(design::sentence(&refusal)),
-        };
+        let read = read_section(self.host, code, name).await;
         self.read.insert(key, read.clone());
         read
     }
+
+    pub(crate) async fn runs(&mut self, code: &str) -> judge::Runs {
+        judge::Runs {
+            interface: self.section(code, SECTION).await,
+            answers: self.section(code, answers::SECTION).await,
+        }
+    }
+
+    pub(crate) async fn read_at_once(
+        &mut self,
+        codes: impl Iterator<Item = &String>,
+        name: &'static str,
+    ) {
+        let unread = codes.filter(|code| !self.read.contains_key(&((*code).clone(), name)));
+        let unread: BTreeSet<&String> = unread.collect();
+        let host = self.host;
+        let reads = unread.into_iter().map(|code| async move {
+            let read = read_section(host, code, name).await;
+            ((code.clone(), name), read)
+        });
+        let read = join_all(reads).await;
+        self.read.extend(read);
+    }
 }
 
-fn is_named_otherwise(uses: &str, id: &str, runs: &Offered) -> String {
+async fn read_section(host: &Host, code: &str, name: &str) -> judge::Read {
+    let asked = SectionAsk {
+        id: code.to_owned(),
+        name: name.to_owned(),
+    };
+    match host.ask::<BlobSection>(asked).await {
+        Ok(Some(held)) => Ok(held.section),
+        Ok(None) => Err(format!("this node holds no code {code}")),
+        Err(refusal) => Err(design::sentence(&refusal)),
+    }
+}
+
+fn is_named_otherwise(uses: &str, id: &str, runs: &Offered) -> Reason {
     let here = &runs.id;
-    format!(
-        "it {uses} {id}, which this network runs as {here}, so it waits until both names are the same"
-    )
+    Reason::says(format!(
+        "It {uses} {id}, which this network runs as {here}. It waits until both names are the same."
+    ))
 }
 
 async fn judged(codes: &mut Codes<'_>, pack: &Pack, set: &Set, unfit: &Unfit) -> Vec<Found> {
     let mut found = Vec::new();
     let each = set.iter().map(|(at, whose)| (&pack.offered[*at], *whose));
     for (app, whose) in each.filter(|(app, _)| !pack.stands_alone(&app.id)) {
-        let mut says = |callee: Option<&str>, why: String| {
+        let mut says = |callee: Option<&str>, why: Reason| {
             found.push(Found {
                 app: app.id.clone(),
                 callee: callee.map(str::to_owned),
-                why: format!("{}: {why}", app.title),
+                why,
             });
         };
         if schedule_view::code_of(&app.code).is_none() {
-            says(None, "the node's catalog names no code for it".to_owned());
+            says(
+                None,
+                Reason::says("This node's catalog names no code for it."),
+            );
             continue;
         }
         let lacks = |need: &&String| {
@@ -1185,7 +1486,11 @@ async fn judged(codes: &mut Codes<'_>, pack: &Pack, set: &Set, unfit: &Unfit) ->
         };
         let left_out: Vec<&String> = app.needs.iter().filter(lacks).collect();
         for need in &left_out {
-            says(None, format!("it needs {need}, which does not fit"));
+            let need = pack.title(need);
+            says(
+                None,
+                Reason::says(format!("It needs {need}. {STAYS_BEHIND_TOO}")),
+            );
         }
         if app.view {
             let otherwise = |need: &String| Some((need.clone(), pack.runs_otherwise_named(need)?));
@@ -1197,16 +1502,22 @@ async fn judged(codes: &mut Codes<'_>, pack: &Pack, set: &Set, unfit: &Unfit) ->
         let since = codes.section(&app.code, since::SECTION).await;
         match judge::since(since, "the new code") {
             Ok(since) if since > Some(pack.protocol) => {
-                says(None, NEEDS_THE_CORE.to_owned());
+                says(None, pack.waits_for_rules(&app.id));
                 continue;
             }
             Ok(_) => {}
             Err(why) => {
-                says(None, why);
+                says(None, Reason::unchecked(why));
                 continue;
             }
         }
-        if let Some(replaced) = pack.replaced(&app.id, whose) {
+        let replaced = pack.replaced(&app.id, whose);
+        let goes_back = replaced.filter(|_| pack.goes_back(&app.id));
+        if let Some(newer) = goes_back {
+            for why in undo::judged(codes, pack, set, app, newer).await {
+                says(None, why);
+            }
+        } else if let Some(replaced) = replaced {
             let was = codes.section(replaced, SECTION).await;
             let is = codes.section(&app.code, SECTION).await;
             if let Some(why) = judge::breaks(was, is, "the new code") {
@@ -1217,7 +1528,7 @@ async fn judged(codes: &mut Codes<'_>, pack: &Pack, set: &Set, unfit: &Unfit) ->
         let calls = match judge::calls(called, "the new code") {
             Ok(calls) => calls,
             Err(why) => {
-                says(None, why);
+                says(None, Reason::unchecked(why));
                 continue;
             }
         };
@@ -1225,7 +1536,7 @@ async fn judged(codes: &mut Codes<'_>, pack: &Pack, set: &Set, unfit: &Unfit) ->
         let needs = match judge::needs(stated, "the new code") {
             Ok(needs) => needs,
             Err(why) => {
-                says(None, why);
+                says(None, Reason::unchecked(why));
                 continue;
             }
         };
@@ -1238,10 +1549,7 @@ async fn judged(codes: &mut Codes<'_>, pack: &Pack, set: &Set, unfit: &Unfit) ->
             let beside = callee.as_ref().ok();
             let beside = beside.and_then(|callee| pack.code_beside(callee, set));
             let runs = match beside {
-                Some(code) => Some(judge::Runs {
-                    interface: codes.section(code, SECTION).await,
-                    answers: codes.section(code, answers::SECTION).await,
-                }),
+                Some(code) => Some(codes.runs(code).await),
                 None => None,
             };
             let named = callee.as_ref().ok();
@@ -1255,7 +1563,9 @@ async fn judged(codes: &mut Codes<'_>, pack: &Pack, set: &Set, unfit: &Unfit) ->
                     Some((callee, why))
                 }
                 (Ok(callee), None) => {
-                    judge::meets(&callee, built_against, runs).map(|why| (callee, why))
+                    let unmet = judge::meets(&callee, built_against, runs);
+                    let why = unmet.map(|unmet| pack.unmet(&app.id, &callee, unmet, unfit));
+                    why.map(|why| (callee, why))
                 }
                 (Err(why), _) => Some((String::new(), why)),
             };
@@ -1265,6 +1575,16 @@ async fn judged(codes: &mut Codes<'_>, pack: &Pack, set: &Set, unfit: &Unfit) ->
         }
     }
     found
+}
+
+async fn orders_kept(host: &Host) -> BTreeMap<(u64, String), Vec<String>> {
+    let needs = host
+        .query_all(|page| programs_contract::ask::Needs { page })
+        .await;
+    let needs = needs.unwrap_or_default().into_iter();
+    needs
+        .map(|needs| ((needs.height, needs.program), needs.after))
+        .collect()
 }
 
 pub async fn read(
@@ -1282,6 +1602,7 @@ pub async fn read(
     let Offers {
         apps: offered,
         brought,
+        turned_back,
     } = offers;
     let voices = schedule_view::voices(host, reader).await?;
     let protocol = schedule_view::protocol(host).await?;
@@ -1293,24 +1614,29 @@ pub async fn read(
     };
     let mut web = None;
     if let Some((app, served)) = served {
-        let goes = (served.code != app.code).then(|| app.code.clone());
-        web = Some(ByVote::new(goes));
-        runs.insert(web_app::ID.to_owned(), served);
+        let brought = brought.as_ref();
+        let is_brought = brought.is_some_and(|brought| brought.contains(web_app::ID));
+        let goes_up = served.goes_up(&app.code, is_brought);
+        web = Some(ByVote::new(goes_up.then(|| app.code.clone())));
+        runs.insert(web_app::ID.to_owned(), served.runs);
     }
     offered.retain(|app| !web_app::is(app) || web.is_some());
     let (offered, names_in_the_pack) = names::as_run_here(offered, &runs, &renames);
     let pending = host
         .query_all(|page| programs_contract::ask::Scheduled { page })
         .await?;
+    let ordered = orders_kept(host).await;
     let landing = pending
         .into_iter()
         .filter_map(|pending| {
             let (app, code) = becomes(&pending.change)?;
+            let after = ordered.get(&(pending.height, app.clone())).cloned();
             Some(Landing {
                 app,
                 code,
                 at: pending.height,
                 by: pending.by,
+                after: after.unwrap_or_default(),
             })
         })
         .collect();
@@ -1320,7 +1646,7 @@ pub async fn read(
         gathering,
         cancelling,
     } = votes(host, web.as_mut()).await?;
-    Ok(Pack {
+    let mut pack = Pack {
         height,
         clock: BlockClock::read(host).await?,
         offered,
@@ -1337,8 +1663,13 @@ pub async fn read(
         protocol: protocol.in_force(height).unwrap_or(abi::began::FIRST),
         web,
         brought,
+        turned_back,
         unread: None,
-    })
+    };
+    for id in pack.goes_back_already() {
+        pack.turn_back(&id);
+    }
+    Ok(pack)
 }
 
 #[derive(Default)]
@@ -1374,8 +1705,18 @@ impl Votes {
             return;
         }
         match abi::decode::<Op>(&op) {
-            Ok(Op::ScheduleOver { scheduled, .. }) => {
-                let gathering = gathers(&scheduled, op, waiting.voters);
+            Ok(
+                Op::ScheduleOver {
+                    scheduled,
+                    expected,
+                }
+                | Op::ScheduleAfter {
+                    scheduled,
+                    expected,
+                    ..
+                },
+            ) => {
+                let gathering = gathers(scheduled, expected, op, waiting.voters);
                 self.gathering.extend(gathering);
             }
             Ok(Op::Cancel { height, program }) => self.cancelling.push(Cancelling {
@@ -1396,13 +1737,22 @@ fn becomes(change: &Change) -> Option<(String, String)> {
     Some((change.lands()?.to_owned(), code))
 }
 
-fn gathers(scheduled: &Scheduled, op: Vec<u8>, voters: Vec<Vec<u8>>) -> Option<Gathering> {
+fn gathers(
+    scheduled: Scheduled,
+    expected: Option<abi::BlobId>,
+    op: Vec<u8>,
+    voters: Vec<Vec<u8>>,
+) -> Option<Gathering> {
     let (app, code) = becomes(&scheduled.change)?;
     Some(Gathering {
         app,
         code,
         at: scheduled.height,
         op,
+        over: abi::encode(&Op::ScheduleOver {
+            scheduled,
+            expected,
+        }),
         voters,
     })
 }

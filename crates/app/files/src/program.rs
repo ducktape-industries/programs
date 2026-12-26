@@ -47,12 +47,16 @@ impl Program for Files {
 
     fn upgraded(ctx: &ExecCtx, from: ::program::BlobId) -> Result<(), Error> {
         moves::upgraded(ctx, crate::upgrade::MOVES, from);
+        open_lanes(ctx)?;
         crate::upgrade::carry_on(ctx)
     }
 
     fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
         if let Op::Watch { deliver } = op {
             return crate::watchers::watch(ctx, deliver);
+        }
+        if let Op::DropWatch = op {
+            return crate::watchers::drop_kept(ctx);
         }
         if let Op::HoldHead { after } = op {
             return crate::hold::hold_head(ctx, after);
@@ -83,6 +87,7 @@ impl Program for Files {
                 commit(ctx, writer, base, message, changes, ReadBy::Anyone)
             }
             Op::Watch { .. } => Ok(()),
+            Op::DropWatch => Ok(()),
             Op::SetFileLimit { bytes } => crate::file_limit::set(ctx, bytes),
             Op::Guard { path } => crate::guards::guard(ctx, path),
             Op::Unguard { path } => {

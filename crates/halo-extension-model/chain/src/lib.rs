@@ -261,6 +261,7 @@ impl Program for Model {
 
     fn upgraded(ctx: &ExecCtx, from: ::program::BlobId) -> Result<(), Error> {
         moves::upgraded(ctx, crate::upgrade::MOVES, from);
+        open_lanes(ctx)?;
         crate::upgrade::carry_on(ctx)
     }
 }

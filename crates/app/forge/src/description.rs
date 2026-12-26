@@ -320,6 +320,12 @@ pub fn describe(op: &Op) -> Description {
             vec![field("branch", text(branch))],
         ),
         Op::Watch { deliver } => return watching(deliver),
+        Op::DropWatch => {
+            return Description {
+                title: DROPS_ITS_WATCH.into(),
+                fields: Vec::new(),
+            };
+        }
         Op::Status {
             repo,
             commit,
@@ -484,9 +490,11 @@ pub fn describe(op: &Op) -> Description {
     }
 }
 
+const DROPS_ITS_WATCH: &str = "Drop a watch kept from before";
+
 fn watching(deliver: &[u8]) -> Description {
     let title = match deliver.is_empty() {
-        true => "Drop a watch kept from before",
+        true => DROPS_ITS_WATCH,
         false => "Refused: watch forge",
     };
     Description {

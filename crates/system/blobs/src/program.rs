@@ -13,6 +13,7 @@ pub struct Blobs;
 
 impl Program for Blobs {
     const NAME: &'static str = PROGRAM;
+    const FILLS: &'static [&'static str] = &[::program::abi::role::BLOBS];
     type Op = Op;
     type Query = Query;
     type Reply = Reply;

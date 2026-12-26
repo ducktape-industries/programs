@@ -7,19 +7,8 @@ use pack::catalog::{crate_of, offers};
 use program::schema::{Callee, Calls};
 
 fn roles() -> BTreeMap<String, Vec<String>> {
-    let founding: toml::Table = toml::from_str(founding::FOUNDING).unwrap();
-    let founded = founding["programs"].as_array().unwrap().iter();
-    let founded = founded.map(|program| {
-        let roles = program.get("roles").and_then(toml::Value::as_array);
-        let roles = roles.into_iter().flatten().filter_map(toml::Value::as_str);
-        let id = program["id"].as_str().unwrap().to_owned();
-        (id, roles.map(str::to_owned).collect())
-    });
-    let offered = offers(founding::CATALOG).unwrap().into_iter();
-    offered
-        .map(|offer| (offer.id, offer.roles))
-        .chain(founded)
-        .collect()
+    let stated = founding::stated().unwrap().into_iter();
+    stated.map(|(id, stated)| (id, stated.fills)).collect()
 }
 
 #[test]

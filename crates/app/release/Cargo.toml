@@ -13,6 +13,7 @@ crosspond-contract = { path = "../../system/crosspond/contract" }
 describe = { path = "../../sdk/describe" }
 ducklink = { workspace = true }
 identity-contract = { path = "../../system/identity/contract" }
+moves = { path = "../../sdk/moves" }
 notifications-contract = { path = "../attribution/contract" }
 program = { path = "../../sdk/program" }
 programs-contract = { path = "../../system/programs/contract" }

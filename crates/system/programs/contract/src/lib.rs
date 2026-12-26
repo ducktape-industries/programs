@@ -445,6 +445,12 @@ pub mod op {
         },
         #[tool_op(ends = at_once, description = "Let account put new code under every name that runs, whoever holds it, now and for each name added later: a Set of a running program or a SetView of a listed view that changes its code alone, at least 60 blocks ahead. It adds, removes, renames and hands on nothing, the name's holder still cancels its change, and a program that sends as other accounts stays the vote's alone. For a program that installs a followed network's updates by itself (release): while account may, only the vote changes the program that acts as it, whoever holds that name, save by such an update. may true sent by account itself asks for it, and by the validators' vote lets it, refused while account does not ask, so a vote that passes late lets nobody in, and while a change an account made to that program waits; may false takes it back: the vote, or account itself, which also ends its asking.", example = crate::examples::let_update)]
         LetUpdate { account: AccountNumber, may: bool },
+        #[tool_op(ends = later, description = "Schedule a change as ScheduleOver does whose code cannot do its work without the new code of other programs. It lands in a block after every change that waits for a program named in after, due at its height or before, has landed; once one of those ends without landing, this one ends in Unlanded too. A program named in after that has no such change is taken to run what this one needs. Changes that name each other take one turn: they are put in together, and one whose code is not ready yet lands later than the others. Send it for each of the changes judged together, all at one height, as the Apps page and release do, with an empty after for one judged to need none: of a change scheduled by another op nobody said what it needs, so its turn is read from its code, after the changes due with it that bring a program or a role the code requires, and it still lands where one of those does not. On a kernel older than the one that tells programs what landed, every change that is due lands at once and after orders nothing. Needs lists what waits for what.", example = crate::examples::schedule_after)]
+        ScheduleAfter {
+            scheduled: Scheduled,
+            expected: Option<abi::BlobId>,
+            after: Vec<ProgramId>,
+        },
     }
 }
 
@@ -564,6 +570,12 @@ pub enum Query {
     #[ask(Reply::LinkEnds(::store::ends::Endings))]
     #[tool_query(description = "What ends a wait at each of the link paths given, for whoever is about to wait there, a page at a time: program/<name> always Comes, as the next change scheduled to that name lands, is refused or is cancelled. Null for a path where nothing ends a wait. An omitted limit answers one path.", example = crate::examples::link_ends)]
     LinkEnds(::store::ends::LinkEnds) = 27,
+    #[ask(Reply::Needs(PageResponse<Needs>))]
+    #[tool_query(description = "The waiting changes whose scheduler said what each lands after (ScheduleAfter), by height, a page at a time, each with the programs it lands after, none where it was judged to need none.", example = crate::examples::needs)]
+    Needs { page: PageRequest } = 28,
+    #[ask(Reply::Before(Vec<Option<Before>>))]
+    #[tool_query(description = "For each of names, in order: the code that program or view ran before its last change of code, which the network keeps so a Set of it takes that change back; null where nothing is kept. undone: it is the code such a Set took back, so nothing offers it again.", example = crate::examples::before)]
+    Before { names: Vec<ProgramId> } = 29,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -612,6 +624,8 @@ pub enum Reply {
     Written(Open<Written>),
     LinkPreviews(::store::labels::Labels),
     LinkEnds(::store::ends::Endings),
+    Needs(PageResponse<Needs>),
+    Before(Vec<Option<Before>>),
 }
 
 // What a code says of itself in its `ducktape.requires` section.
@@ -620,6 +634,24 @@ pub struct Written {
     pub id: Option<ProgramId>,
     pub programs: Vec<ProgramId>,
     pub roles: Vec<String>,
+}
+
+/// A change that lands after others, and the programs whose changes those are.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Needs {
+    pub program: ProgramId,
+    pub height: u64,
+    pub after: Vec<ProgramId>,
+}
+
+/// The code a name ran before its last change of code landed, at that height and time.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Before {
+    pub program: ProgramId,
+    pub code: abi::BlobId,
+    pub height: u64,
+    pub time: u64,
+    pub undone: bool,
 }
 
 // A change that waits to bring code, and the validators that prepared it.
@@ -792,6 +824,14 @@ pub fn standing_under(ctx: &QueryCtx, name: &str, at_height: u64) -> Result<Stan
     Ok(standing.remove(0))
 }
 
+pub fn before(ctx: &QueryCtx, names: Vec<ProgramId>) -> Result<Vec<Option<Before>>, Error> {
+    let programs = ctx.env().role(abi::role::PROGRAMS)?.clone();
+    match ctx.query::<Query, Reply>(programs.clone(), &Query::Before { names })? {
+        Reply::Before(before) => Ok(before),
+        other => Err(unexpected_reply(&programs, "Before", &other)),
+    }
+}
+
 pub fn may_update(ctx: &QueryCtx, account: AccountNumber) -> Result<bool, Error> {
     let programs = ctx.env().role(abi::role::PROGRAMS)?.clone();
     match ctx.query::<Query, Reply>(programs.clone(), &Query::MayUpdate { account })? {
@@ -865,6 +905,17 @@ pub fn describe(op: &Op) -> describe::Description {
             let when = field("in", Value::Text(format!("{blocks} blocks")));
             let (title, mut fields) = change_fields(change, when);
             fields.push(field("expected", expected_value(*expected)));
+            (title, fields)
+        }
+        Op::ScheduleAfter {
+            scheduled,
+            expected,
+            after,
+        } => {
+            let (title, mut fields) = scheduled_fields(scheduled);
+            fields.push(field("expected", expected_value(*expected)));
+            let after = after.iter().cloned().map(Value::Program);
+            fields.extend(after.map(|program| field("after", program)));
             (title, fields)
         }
         #[allow(deprecated)]
@@ -945,7 +996,8 @@ fn op_variants_only_append() {
             "Fold",
             "OwnNamespace",
             "ScheduleTold",
-            "LetUpdate"
+            "LetUpdate",
+            "ScheduleAfter"
         ]
     );
 }

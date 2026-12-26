@@ -2,6 +2,7 @@
 //! it keeps, for whoever speaks to it without its code.
 
 pub const PROGRAM: &str = "ducktape-industries/sidebar";
+pub const ROLE: &str = "sidebar";
 
 pub type Op = ();
 pub type Query = ();
@@ -14,5 +15,5 @@ impl ::program::Interface for Contract {
     type Op = Op;
     type Query = Query;
     type Reply = Reply;
-    const ROLE: Option<&'static str> = Some("sidebar");
+    const ROLE: Option<&'static str> = Some(ROLE);
 }

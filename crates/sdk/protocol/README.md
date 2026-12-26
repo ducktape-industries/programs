@@ -37,7 +37,8 @@ First implement it, then take its role:
 2. `const CROSSPOND: Option<Entry> = Some(protocol::entry!(MyProgram: messaging_protocol));` in
    `impl Program`, one entry naming the crate of every protocol the program implements. It does not
    compile without each one's trait, and packing writes its versions in the code's
-   `ducktape.protocols` section.
+   `ducktape.protocols` section. It is also the one place its code states that it fills their roles
+   (`Stated::fills`): `Program::FILLS` names none of them.
 3. A change (programs' `Publish`) gives the program the role. programs refuses one that gives a
    protocol role to a program whose code names no version of it.
 

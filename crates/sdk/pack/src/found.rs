@@ -2,7 +2,7 @@
 //! and whatever else it carries) and the packed code of each program and view it offers: `built` holds
 //! its own repository's, `packed` those its catalog says are packed elsewhere. Each names the commit it
 //! was built from: a program founded without one could be replaced by code of any origin. What a
-//! program needs beside it and what its node code is granted, its own code states (`Program::REQUIRES`).
+//! program needs beside it, what its node code is granted and the roles it fills, its own code states.
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -12,7 +12,7 @@ use halo_contract::{Genesis, Grants};
 use program::requires::{self, Stated};
 use toml::{Table, Value};
 
-use crate::catalog::{self, Needed, Needs, Offer};
+use crate::catalog::{self, Offer, Said};
 use crate::{Result, SOURCE_SECTION, section, validate};
 
 pub const FOUNDING: &str = "founding.toml";
@@ -48,11 +48,16 @@ pub fn found(config: &Path, built: &Path, packed: &[PathBuf], out: &Path) -> Res
     }
     let every = !packed.is_empty();
     let here = |offer: &Offer| held.contains_key(&offer.id);
-    let written = catalog::written(&catalog, &founding, every, here, &needs(&stated))?;
+    let said = said(&stated);
+    let written = catalog::written(&catalog, &founding, every, here, &said)?;
     named(config, &written)?;
     named(config, &founding)?;
     copied(config, out)?;
-    grant(&founding, config, out, &stated)?;
+    for (file, text) in foundings(config)? {
+        let founded = catalog::founded_in_roles(&file, &text, &said)?;
+        fs::write(out.join(file), founded)?;
+    }
+    grant(&founding, config, out, &stated, &said)?;
     for (file, bytes) in held.values() {
         fs::write(out.join(file), bytes)?;
     }
@@ -71,15 +76,33 @@ fn checked(offer: &Offer, code: &[u8]) -> Result<()> {
     Ok(())
 }
 
-pub fn needs(stated: &[(String, Stated)]) -> Needs {
-    let needs = |(id, stated): &(String, Stated)| {
-        let needed = Needed {
+pub fn said(stated: &[(String, Stated)]) -> Vec<(String, Said)> {
+    let said = |(id, stated): &(String, Stated)| {
+        let said = Said {
             programs: stated.programs.clone(),
             roles: stated.roles.clone(),
+            fills: stated.fills.clone(),
         };
-        (id.clone(), needed)
+        (id.clone(), said)
     };
-    stated.iter().map(needs).collect()
+    stated.iter().map(said).collect()
+}
+
+fn foundings(config: &Path) -> Result<Vec<(String, String)>> {
+    let mut foundings = Vec::new();
+    for entry in fs::read_dir(config)? {
+        let path = entry?.path();
+        let name = path.file_name().and_then(|name| name.to_str());
+        let Some(name) = name.filter(|name| name.ends_with(".toml") && *name != CATALOG) else {
+            continue;
+        };
+        let text = fs::read_to_string(&path)?;
+        let table: Table = toml::from_str(&text).map_err(|why| format!("{name}: {why}"))?;
+        if table.contains_key("programs") {
+            foundings.push((name.to_owned(), text));
+        }
+    }
+    Ok(foundings)
 }
 
 // halo's params with every program's grants, as its code states them: a program added later needs no
@@ -108,12 +131,18 @@ pub fn granted(lanes: Genesis, stated: &[(String, Stated)]) -> Result<Genesis> {
     Ok(genesis)
 }
 
-fn grant(founding: &str, config: &Path, out: &Path, stated: &[(String, Stated)]) -> Result<()> {
+fn grant(
+    founding: &str,
+    config: &Path,
+    out: &Path,
+    stated: &[(String, Stated)],
+    said: &[(String, Said)],
+) -> Result<()> {
     let founding: Table = toml::from_str(founding)?;
     let programs = founding.get("programs").and_then(Value::as_array);
     let halo = programs.into_iter().flatten().find(|program| {
-        let roles = program.get("roles").and_then(Value::as_array);
-        let mut roles = roles.into_iter().flatten().filter_map(Value::as_str);
+        let id = program.get("id").and_then(Value::as_str);
+        let mut roles = catalog::fills(said, id.unwrap_or_default()).iter();
         roles.any(|role| role == abi::role::HALO)
     });
     let params = halo.and_then(|halo| halo.get("params")?.as_str());

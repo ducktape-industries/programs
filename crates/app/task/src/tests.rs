@@ -2389,6 +2389,29 @@ fn an_upgrade_leaves_what_a_links_place_no_longer_names() {
 }
 
 #[test]
+fn an_upgrade_drops_the_watches_an_earlier_build_kept_once_every_link_is_heard() {
+    let host = host_numbered_from(1104);
+    let answers = Box::new(attribution_answers);
+    let seat = attribution::PROGRAM.into();
+    host.borrow_mut().siblings.insert(seat, answers);
+    open_linking(&host, BLOCK_TALK);
+    host.take_emitted();
+    moves::walked(|| host.exec(env()), crate::upgrade::MOVES);
+    let sent = host.take_emitted().into_iter();
+    let sent: Vec<(ProgramId, Vec<u8>)> = sent
+        .map(|emitted| (emitted.message.target, emitted.message.payload))
+        .collect();
+    let posts = abi::encode(&conversations::Op::DropWatches);
+    let dropped = [
+        (forge::PROGRAM, abi::encode(&forge::Op::DropWatch)),
+        (conversations::PROGRAM, posts),
+    ];
+    for (program, op) in dropped {
+        assert!(sent.contains(&(program.into(), op)), "{program}");
+    }
+}
+
+#[test]
 fn a_place_two_links_of_a_task_name_stays_covered_until_the_last_of_them_goes() {
     let host = host_numbered_from(1104);
     let id = open_linking(&host, BLOCK_TALK);

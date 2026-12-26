@@ -467,14 +467,8 @@ fn each_shape_encodes_to_its_pinned_bytes() {
 }
 
 #[test]
-fn founding_binds_the_role_the_vote_reaches_the_profile_by() {
-    let founding = include_str!("../../../sdk/founding/founding.toml");
-    let founded = format!("id = \"{PROGRAM}\"");
-    let entry = founding
-        .split("[[")
-        .find(|block| block.contains(&founded))
-        .expect("founding.toml founds the profile");
+fn the_profile_states_it_fills_the_role_the_vote_reaches_it_by_and_the_linked_networks_one() {
     let linked = <profile_protocol::Op as protocol::Protocol>::ROLE;
-    let roles = format!("roles = [\"{ROLE}\", \"{linked}\"]");
-    assert!(entry.contains(&roles), "{entry}");
+    let stated = ::program::requires::of::<Profile>();
+    assert_eq!(stated.fills, [ROLE, linked]);
 }

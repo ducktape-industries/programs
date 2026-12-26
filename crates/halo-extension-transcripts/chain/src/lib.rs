@@ -64,6 +64,7 @@ impl Program for Transcripts {
     type Query = Query;
     type Reply = Reply;
     const ENDS: &'static str = Op::ENDS;
+    const FILLS: &'static [&'static str] = &[ROLE];
     const ANSWERS: Option<::program::answers::Answers<Query, Reply>> = Some(Query::ANSWERS);
 
     const REQUIRES: Requires = Requires {

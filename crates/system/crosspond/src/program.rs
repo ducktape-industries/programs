@@ -25,6 +25,7 @@ pub struct Crosspond;
 
 impl Program for Crosspond {
     const NAME: &'static str = PROGRAM;
+    const FILLS: &'static [&'static str] = &[::program::abi::role::CROSSPOND];
     type Op = Op;
     type Query = Query;
     type Reply = Reply;
@@ -61,6 +62,7 @@ impl Program for Crosspond {
 
     fn upgraded(ctx: &ExecCtx, from: ::program::BlobId) -> Result<(), Error> {
         moves::upgraded(ctx, crate::upgrade::MOVES, from);
+        crate::rules::open_lanes(ctx)?;
         crate::upgrade::carry_on(ctx)
     }
 

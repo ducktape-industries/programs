@@ -185,6 +185,25 @@ pub(crate) fn hear() -> Op {
     Op::Hear { after: None }
 }
 
+pub(crate) fn origin_told() -> Op {
+    Op::OriginTold {
+        arrival: 1,
+        code: BlobId::Sha256([7; 32]),
+        delivery: Delivery {
+            to: 1,
+            seq: 1,
+            result: Ok(Vec::new()),
+        },
+    }
+}
+
+pub(crate) fn origins() -> Query {
+    Query::Origins {
+        link: 1,
+        codes: vec![BlobId::Sha256([7; 32])],
+    }
+}
+
 pub(crate) fn taken() -> Op {
     Op::Taken {
         channel: "stable".into(),

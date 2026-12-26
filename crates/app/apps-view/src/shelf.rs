@@ -1,15 +1,16 @@
 //! What the page lists, put together from its parts, each a read of its own: what the node offers,
 //! what the network runs, what the networks it follows sent, and what is planned for all of it (README).
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
+use release_contract::LinkId;
 use releaser::Releaser;
-use schedule_view::Reader;
+use schedule_view::{Reader, Whose};
 use serde::{Deserialize, Serialize};
 use view::methods::catalog::Offered;
 use view::prelude::*;
 
-use crate::channel::{Channels, Sent, Update};
-use crate::pack::{Offers, Pack, Runs, Stands};
+use crate::channel::{Channels, Origins, Release, Sent, Update};
+use crate::pack::{Asked, Before, Checked, Offers, Pack, Runs, Stands};
 use crate::senders::Senders;
 use crate::{names, pack, web_app};
 
@@ -67,7 +68,7 @@ impl Roster {
 }
 
 impl Parts {
-    fn offers(self) -> (Roster, Offers, Option<Channels>) {
+    fn offers(self, origins: &Origins) -> (Roster, Offers, Option<Channels>) {
         let Self {
             catalog,
             roster,
@@ -77,22 +78,28 @@ impl Parts {
             let offers = Offers {
                 apps: catalog.apps.into_iter().chain(catalog.web).collect(),
                 brought: None,
+                turned_back: BTreeSet::new(),
             };
             return (roster, offers, None);
         };
-        let brought = sent.beside(&roster.runs, &roster.renames);
+        let brought = sent.beside(&roster.runs, &roster.renames, origins);
         let here = brought.here();
         let mut apps = brought.over(catalog.apps, &roster.runs, &roster.renames);
         apps.splice(0..0, brought.rows);
         let offers = Offers {
             apps,
             brought: Some(here),
+            turned_back: BTreeSet::new(),
         };
         (roster, offers, Some(brought.channels))
     }
 
     pub async fn plan(self, host: Host, reader: Reader) -> Result<Plan, Error> {
-        let (roster, offers, channels) = self.offers();
+        let origins = match &self.sent {
+            Some(sent) => sent.origins(&host, &self.roster).await,
+            None => Origins::new(),
+        };
+        let (roster, offers, channels) = self.offers(&origins);
         let pack = pack::read(&host, &reader, roster, offers).await?;
         Ok(Plan {
             channels: channels.map(|channels| channels.beside(&pack)),
@@ -101,7 +108,7 @@ impl Parts {
     }
 
     pub fn unplanned(self, refusal: Error) -> Plan {
-        let (roster, offers, channels) = self.offers();
+        let (roster, offers, channels) = self.offers(&Origins::new());
         let pack = Pack::unplanned(roster, offers, refusal);
         Plan {
             channels: channels.map(|channels| channels.beside(&pack)),
@@ -142,9 +149,12 @@ impl Shelf {
         self.channels.as_ref()?.update(id)
     }
 
-    pub fn sender(&self, update: &Update) -> Option<String> {
-        let senders = self.senders.as_ref()?;
-        senders.title(update.link, &update.channel)
+    pub fn sender(&self, link: LinkId, channel: &str) -> Option<String> {
+        self.senders.as_ref()?.title(link, channel)
+    }
+
+    pub fn release(&self, code: &str) -> Option<&Release> {
+        self.channels.as_ref()?.releases.get(code)
     }
 
     pub fn goes_on_by_itself(&self, update: &Update) -> bool {
@@ -154,7 +164,22 @@ impl Shelf {
         let senders = self.senders.as_ref();
         let is_automatic =
             senders.is_some_and(|senders| senders.is_automatic(update.link, &update.channel));
-        is_automatic && !goes_by_vote
+        is_automatic && !goes_by_vote && self.pack.takes_on(&update.app).is_empty()
+    }
+
+    pub fn may_be_older(&self, id: &str) -> bool {
+        self.released(id).is_some_and(|update| update.may_be_older)
+    }
+
+    pub fn is_all_that_was_asked(&self, checked: &Checked, was_shown_for_good: bool) -> bool {
+        let was_told = matches!(checked.asked, Asked::App(_));
+        let is_news =
+            |(id, _): &(String, Whose)| self.may_be_older(id) || !self.pack.takes_on(id).is_empty();
+        let brings_news = checked.apps.iter().any(is_news);
+        let was_told_for_good = was_told && was_shown_for_good;
+        let stays_for_good = !checked.for_good.is_empty() && !was_told_for_good;
+        let has_news = stays_for_good || (brings_news && !was_told);
+        self.pack.is_all_that_was_asked(checked) && !has_news
     }
 
     pub fn packed(&self, id: &str) -> Option<Stands> {
@@ -217,19 +242,32 @@ pub async fn roster(host: Host) -> Result<Roster, Error> {
         let runs = Runs {
             code: schedule_view::code_id(&entry.code),
             params: entry.params,
+            before: None,
         };
         (entry.program, runs)
     });
     let views = views.into_iter().map(|view| {
         let runs = Runs {
             code: schedule_view::code_id(&view.view),
-            params: Vec::new(),
+            ..Runs::default()
         };
         (view.name, runs)
     });
+    let mut runs: BTreeMap<String, Runs> = programs.chain(views).collect();
+    let names = runs.keys().cloned().collect();
+    let before = host.query(programs_contract::ask::Before { names }).await;
+    for before in before.unwrap_or_default().into_iter().flatten() {
+        if let Some(runs) = runs.get_mut(&before.program) {
+            runs.before = Some(Before {
+                code: schedule_view::code_id(&before.code),
+                time: before.time,
+                undone: before.undone,
+            });
+        }
+    }
     Ok(Roster {
         height,
-        runs: programs.chain(views).collect(),
+        runs,
         renames: names::renames(&host, height).await?,
         roles: schedule_view::roles(&host).await?,
     })
@@ -240,6 +278,7 @@ pub async fn read_again(host: &Host, reader: &Reader, shown: Pack) -> Result<Pac
     let offers = Offers {
         apps: shown.as_the_node_offers(),
         brought: shown.brought,
+        turned_back: shown.turned_back,
     };
     pack::read(host, reader, roster, offers).await
 }

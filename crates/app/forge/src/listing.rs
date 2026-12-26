@@ -188,11 +188,13 @@ pub(crate) fn heard(ctx: &ExecCtx, event: KeyEvent) -> Result<(), Error> {
     read_owner_again(ctx, &name, &repo)
 }
 
-// An owner kept from before ownership told forge of hand-overs may be out of date, so the walk that
-// has it begin starts over from the first repository, whatever an earlier one reached.
+pub(crate) fn has_hand_overs_told(ctx: &ExecCtx) -> Result<bool, Error> {
+    ownership_contract::watch(ctx, deliver())
+}
+
 pub(crate) fn index_repos(ctx: &ExecCtx, limit: u64) -> Result<bool, Error> {
     let limit = crate::collect::bounded(ctx, limit)?;
-    let walked = match ownership_contract::watch(ctx, deliver())? {
+    let walked = match has_hand_overs_told(ctx)? {
         true => None,
         false => REPOS_INDEXED.get(ctx)?,
     };

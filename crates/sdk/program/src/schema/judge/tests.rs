@@ -1,21 +1,28 @@
 use borsh::{BorshSchema, BorshSerialize};
 
-use super::{Runs, breaks, callee, calls, meets, needs, since, stops};
+use super::{
+    NoWayBack, Read, Reason, Runs, Unmet, breaks, callee, calls, meets, needs, no_way_back, since,
+    stops,
+};
 use crate::answers;
 use crate::requires::{self, Stated};
-use crate::schema::{Callee, Calls};
+use crate::schema::{Callee, Calls, Table, table};
 
 #[test]
 fn live_code_without_an_interface_is_named_as_what_stops_the_judgment() {
     let found = breaks(Ok(None), Ok(None), "the new code");
     assert_eq!(
-        found.as_deref(),
-        Some("the live code carries no ducktape.schema section")
+        found,
+        Some(Reason::unchecked(
+            "the live code carries no ducktape.schema section".to_owned()
+        ))
     );
     let found = breaks(Ok(Some(vec![7, 7])), Ok(None), "the new code");
     assert_eq!(
-        found.as_deref(),
-        Some("the live code's ducktape.schema section is no interface")
+        found,
+        Some(Reason::unchecked(
+            "the live code's ducktape.schema section is no interface".to_owned()
+        ))
     );
     let found = breaks(
         Err("the node holds no such blob".to_owned()),
@@ -23,8 +30,10 @@ fn live_code_without_an_interface_is_named_as_what_stops_the_judgment() {
         "the new code",
     );
     assert_eq!(
-        found.as_deref(),
-        Some("the live code could not be read: the node holds no such blob")
+        found,
+        Some(Reason::unchecked(
+            "the live code could not be read: the node holds no such blob".to_owned()
+        ))
     );
 }
 
@@ -78,7 +87,8 @@ fn an_answer_that_grew_past_earlier_readers_holds_no_new_code_and_a_retyped_op_d
     assert_eq!(breaks(live(), grew, "the new code"), None);
     let retyped = code::<grew::Retyped, was::Said>();
     let found = breaks(live(), retyped, "the new code").unwrap();
-    assert!(found.contains("! op::One"), "{found}");
+    let shows = found.shows.unwrap();
+    assert!(shows.contains("! op::One"), "{shows}");
 }
 
 #[test]
@@ -116,7 +126,9 @@ fn a_called_role_is_the_program_that_fills_it_here() {
     let empty = Callee::Role("push".to_owned());
     assert_eq!(
         callee(&empty, fills),
-        Err("it calls the role push, which no program fills here".to_owned())
+        Err(Reason::says(
+            "A program that fills the role push has to run here first."
+        ))
     );
 }
 
@@ -180,31 +192,105 @@ fn a_reply_is_met_where_it_answers_a_query_the_caller_knows_or_code_does_not_say
     let said = |routes: &str| Ok(Some(routes.as_bytes().to_vec()));
     assert_eq!(met(said("Title Title\nCount Count\n")), None);
     for answers in [said("Title Title Count\nCount Count\n"), Ok(None)] {
-        let why = met(answers).unwrap();
-        let named = "otherwise than it was built against: query Title: ";
-        assert!(why.contains(named), "{why}");
+        let why = met(answers);
+        let is_newer =
+            matches!(&why, Some(Unmet::Newer(shows)) if shows.starts_with("query Title: "));
+        assert!(is_newer, "{why:?}");
     }
-    let why = met(said("Title Title\nTitle Count\n")).unwrap();
-    assert!(why.contains(answers::SECTION), "{why}");
-    let why = met(Err("gone".to_owned()));
+    let why = met(said("Title Title\nTitle Count\n"));
+    let is_unread = matches!(&why, Some(Unmet::Unlike(why)) if why.contains(answers::SECTION));
+    assert!(is_unread, "{why:?}");
+    let gone = "the code library runs could not be read: gone";
     assert_eq!(
-        why.as_deref(),
-        Some("the code library runs could not be read: gone")
+        met(Err("gone".to_owned())),
+        Some(Unmet::Unlike(gone.to_owned()))
     );
 }
 
 #[test]
 fn a_callee_that_does_not_run_or_an_unreadable_built_against_interface_is_a_finding() {
-    assert_eq!(
-        meets("identity", &[], None).as_deref(),
-        Some("it calls identity, which does not run here")
-    );
+    assert_eq!(meets("identity", &[], None), Some(Unmet::Absent));
     let mut garbage = Vec::new();
     7u8.serialize(&mut garbage).unwrap();
     assert_eq!(
-        meets("identity", &garbage, Some(runs(Ok(None), Ok(None)))).as_deref(),
-        Some("the interface of identity it was built against is no interface")
+        meets("identity", &garbage, Some(runs(Ok(None), Ok(None)))),
+        Some(Unmet::Unlike(
+            "the interface of identity it was built against is no interface".to_owned()
+        ))
     );
+}
+
+#[allow(dead_code)]
+#[derive(borsh::BorshSchema)]
+enum Asks {
+    One(u8),
+}
+
+#[allow(dead_code)]
+#[derive(borsh::BorshSchema)]
+enum Answers {
+    One(u8),
+}
+
+mod first {
+    #[allow(dead_code)]
+    #[derive(borsh::BorshSchema)]
+    pub enum Op {
+        Add(u64),
+        Drop(u64),
+    }
+}
+
+mod grown {
+    #[allow(dead_code)]
+    #[derive(borsh::BorshSchema)]
+    pub enum Op {
+        Add(u64),
+        Drop(u64),
+        Block(u64),
+    }
+}
+
+mod apart {
+    #[allow(dead_code)]
+    #[derive(borsh::BorshSchema)]
+    pub enum Op {
+        Add(u64),
+        Rename(String),
+    }
+}
+
+#[allow(dead_code)]
+#[derive(borsh::BorshSchema)]
+enum MoreAnswers {
+    One(u8),
+    Two(u8),
+}
+
+fn speaks<O: borsh::BorshSchema, A: borsh::BorshSchema>() -> Vec<u8> {
+    let interface = abi::section::schema::interface::<O, Asks, A>("identity", &[], &[]);
+    borsh::to_vec(&interface).unwrap()
+}
+
+#[test]
+fn a_callee_from_before_what_code_was_built_against_comes_first_and_one_from_after_does_not() {
+    let met = |built: Vec<u8>, running: Vec<u8>| {
+        meets("identity", &built, Some(runs(Ok(Some(running)), Ok(None))))
+    };
+    let first = speaks::<first::Op, Answers>;
+    let grown = speaks::<grown::Op, Answers>;
+    assert_eq!(met(first(), first()), None);
+    assert_eq!(met(first(), grown()), None);
+    let older = met(grown(), first()).unwrap();
+    assert!(matches!(older, Unmet::Older(_)));
+    assert!(older.comes_first());
+    let older = older.reason("Accounts");
+    assert_eq!(older.says, "Accounts has to be updated first.");
+    let newer = met(first(), speaks::<first::Op, MoreAnswers>()).unwrap();
+    assert!(matches!(newer, Unmet::Newer(_)));
+    assert!(!newer.comes_first());
+    let unlike = met(first(), speaks::<apart::Op, Answers>()).unwrap();
+    assert!(matches!(unlike, Unmet::Unlike(_)));
 }
 
 #[test]
@@ -256,4 +342,74 @@ fn an_absent_callee_stops_code_that_needs_it_or_states_no_needs() {
     assert!(stops(&role, Some(&by_role), false));
     let another = states(&[], &["scheduler"]);
     assert!(!stops(&role, Some(&another), false));
+}
+
+#[allow(dead_code)]
+#[derive(borsh::BorshSchema)]
+struct Row {
+    title: String,
+}
+
+#[allow(dead_code)]
+#[derive(borsh::BorshSchema)]
+struct LongerRow {
+    title: String,
+    drafts: u64,
+}
+
+fn keeping(tables: &[Table], walks: &[&str]) -> Read {
+    let interface =
+        abi::section::schema::interface::<first::Op, Asks, Answers>("chat", &[], tables);
+    let walked = crate::schema::walking(interface, "chat", walks);
+    Ok(Some(borsh::to_vec(&walked).unwrap()))
+}
+
+fn from_before_walks_were_named(tables: &[Table]) -> Read {
+    let interface =
+        abi::section::schema::interface::<first::Op, Asks, Answers>("chat", &[], tables);
+    Ok(Some(borsh::to_vec(&interface).unwrap()))
+}
+
+#[test]
+fn the_version_before_comes_back_only_over_the_same_rows_nobody_moved() {
+    let rows = || table::<Row>("rooms");
+    let before = || keeping(&[rows()], &["rooms by name"]);
+
+    let same = keeping(&[rows()], &["rooms by name"]);
+    assert_eq!(no_way_back(same, before()), None);
+    let let_a_walk_go = keeping(&[rows()], &[]);
+    assert_eq!(no_way_back(let_a_walk_go, before()), None);
+
+    let walks = keeping(&[rows()], &["rooms by name", "drafts"]);
+    let moves = NoWayBack::Moves(vec!["drafts".to_owned()]);
+    assert_eq!(no_way_back(walks, before()), Some(moves));
+
+    let longer = vec![table::<LongerRow>("rooms")];
+    let more = vec![rows(), table::<u64>("drafts")];
+    for tables in [longer, more, Vec::new()] {
+        let found = no_way_back(keeping(&tables, &[]), before());
+        assert!(matches!(found, Some(NoWayBack::Keeps(_))), "{found:?}");
+    }
+}
+
+#[test]
+fn walks_nobody_can_name_leave_no_way_back_but_code_that_keeps_no_place_of_one_makes_none() {
+    let rows = || table::<Row>("rooms");
+    let places = || table::<u64>(crate::schema::WALKED);
+    let walks = || keeping(&[rows(), places()], &["rooms by name"]);
+    let from_before = || from_before_walks_were_named(&[rows(), places()]);
+    let unsaid = Some(NoWayBack::Unsaid);
+    assert_eq!(no_way_back(walks(), from_before()), unsaid);
+    assert_eq!(no_way_back(from_before(), walks()), unsaid);
+    let walks_nothing = keeping(&[rows(), places()], &[]);
+    assert_eq!(no_way_back(walks_nothing, from_before()), None);
+
+    let keeps_no_place = || from_before_walks_were_named(&[rows()]);
+    assert_eq!(no_way_back(keeps_no_place(), keeps_no_place()), None);
+    let first_walk = no_way_back(keeping(&[rows()], &["rooms by name"]), keeps_no_place());
+    let moves = NoWayBack::Moves(vec!["rooms by name".to_owned()]);
+    assert_eq!(first_walk, Some(moves));
+
+    let found = no_way_back(walks(), Err("gone".to_owned()));
+    assert!(matches!(found, Some(NoWayBack::Unread(_))), "{found:?}");
 }

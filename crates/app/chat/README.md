@@ -69,8 +69,8 @@ room name the owner the record names. A group or the vote reads as `Root`: no on
 owner. The next write of the row, which only the new owner's side can make, puts that owner in the row and
 drops the note. Anyone may send `Transferred`, since only the record decides. A direct room stays its two
 people's whatever its record says, since its owner is one of the two who read it. A room handed over before chat
-watched is found by the upgrade's walk, whose first page starts the watch, so a hand-over made while it
-walks is heard on either side of it.
+watched is found by the walk of the upgrade that starts the watch, so a hand-over made while it walks is
+heard on either side of it.
 
 ## Joining
 

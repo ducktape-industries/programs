@@ -15,6 +15,7 @@ pub struct Ownership;
 
 impl Program for Ownership {
     const NAME: &'static str = PROGRAM;
+    const FILLS: &'static [&'static str] = &[::program::abi::role::OWNERSHIP];
     type Op = Op;
     type Query = Query;
     type Reply = Reply;

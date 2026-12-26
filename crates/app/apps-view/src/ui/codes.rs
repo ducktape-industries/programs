@@ -3,6 +3,7 @@
 use view::Div;
 use view::prelude::*;
 
+use super::detail::checked;
 use super::{On, strong};
 use crate::adding::with_needs;
 use crate::channel::{Stands, Update};
@@ -13,6 +14,13 @@ fn why_held(update: &Update) -> Option<String> {
         Stands::Review(why) => Some(why.clone()),
         _ => None,
     }
+}
+
+fn why_for_good(on: On, app: &str) -> Option<String> {
+    let shown = on.view.shown(app)?.as_ref().ok()?;
+    let undo = shown.undo.as_ref();
+    let last = undo.and_then(|undo| undo.no_way_back.as_ref());
+    shown.for_good.as_ref().or(last)?.shows()
 }
 
 fn rows(on: On, app: &str, cx: &Context<Apps>) -> Vec<Div> {
@@ -43,8 +51,15 @@ fn rows(on: On, app: &str, cx: &Context<Apps>) -> Vec<Div> {
         rows.push(codes("New code".to_owned(), &update.code));
     }
     let offer = pack.offer(app);
+    let goes_back = pack.goes_back(app);
+    let before = pack.may_go_back(app).filter(|_| !goes_back);
+    rows.extend(before.map(|before| codes("Code before".to_owned(), &before.code)));
     if let Some(offer) = offer.filter(|_| shelf.packed(app).is_some()) {
-        rows.push(codes("New code".to_owned(), &offer.code));
+        let label = match goes_back {
+            true => "Goes back to",
+            false => "New code",
+        };
+        rows.push(codes(label.to_owned(), &offer.code));
         let is_the_packs = !pack.is_brought(app);
         rows.extend(is_the_packs.then(|| said("From", "This node's pack".to_owned())));
         let is_program = !offer.view;
@@ -56,6 +71,14 @@ fn rows(on: On, app: &str, cx: &Context<Apps>) -> Vec<Div> {
             .and_then(why_held)
             .map(|why| said("Why held", why)),
     );
+    let unfit = checked(on, app).and_then(|checked| checked.unfit.get(app));
+    let shown = unfit.into_iter().flatten().filter_map(|why| {
+        let shows = why.shows.clone()?;
+        Some(said("Why not", format!("{} {shows}", why.says)))
+    });
+    rows.extend(shown);
+    let why = why_for_good(on, app);
+    rows.extend(why.map(|why| said("Why it cannot be undone", why)));
     if !shelf.runs(app) {
         let adds = with_needs(pack, app).into_iter();
         rows.extend(adds.map(|add| match add.id == app {

@@ -14,8 +14,8 @@ use valset::{Motion, Valset};
 use view::methods::catalog::{CatalogPage, Offered};
 use view::methods::{
     BlobBody, BlobSection, ChainCatalog, ChainDoor, ChainPacked, HaloDoor, HostMethods,
-    HostSession, Hosted, NewBlob, NodeStatus, OpPut, PUTS_OFFERED, PutBlobs, Putting, Sectioned,
-    Session, Submit, refusal,
+    HostSession, Hosted, NewBlob, NodeStatus, OpBulk, OpPut, PUTS_OFFERED, ProgramDescribe,
+    PutBlobs, Putting, Sectioned, Session, Submit, refusal,
 };
 use view::prelude::Query as Asked;
 use view::prelude::*;
@@ -57,10 +57,7 @@ fn catalog() -> Vec<Offered> {
 
 fn offers(offered: Vec<Offered>, running: &[&str]) -> Pack {
     let runs = running.iter().map(|id| {
-        let runs = Runs {
-            code: String::new(),
-            params: Vec::new(),
-        };
+        let runs = Runs::default();
         ((*id).to_owned(), runs)
     });
     Pack {
@@ -94,6 +91,7 @@ fn an_app_is_added_with_the_needs_it_finds_missing_in_catalog_order() {
         code: String::new(),
         at: 11,
         by: None,
+        after: Vec::new(),
     });
     assert_eq!(ids(with_needs(&pack, town)), ["sessions", town]);
     assert_eq!(ids(to_add(&pack, town)), [town]);
@@ -158,6 +156,14 @@ fn programs_run(
                     items: waiting.borrow().clone(),
                     next: None,
                 })
+            }
+            programs::Query::Needs { .. } => programs::Reply::Needs(programs::PageResponse {
+                height: HEIGHT,
+                items: Vec::new(),
+                next: None,
+            }),
+            programs::Query::Before { names } => {
+                programs::Reply::Before(names.iter().map(|_| None).collect())
             }
             programs::Query::Owner(name) => programs::Reply::Owner {
                 height: HEIGHT,
@@ -238,6 +244,7 @@ struct Hosting {
     chain_places: bool,
     slot: Option<Vec<u64>>,
     more_nodes: u8,
+    halo_reads_no_change: bool,
 }
 
 fn hosting(cx: &TestAppContext, hosting: Hosting) {
@@ -269,6 +276,12 @@ fn hosting(cx: &TestAppContext, hosting: Hosting) {
         })
     };
     let on_a_slot = hosting.slot.is_some();
+    let reads_changes = !hosting.halo_reads_no_change;
+    cx.host().handle::<ProgramDescribe>(move |(program, op)| {
+        assert_eq!(program, halo::PROGRAM);
+        let op: halo::Op = abi::decode(&op).unwrap();
+        Ok(reads_changes.then(|| halo::describe(&op)))
+    });
     let slots = move |program: &str| {
         let placed = on_a_slot && program == "chat";
         placed.then(|| slot.clone())
@@ -516,6 +529,29 @@ fn what_an_app_asks_and_its_owner_never_allowed_there_is_allowed_by_running_it()
 }
 
 #[test]
+fn a_halo_that_reads_no_change_is_sent_all_its_node_allows_as_an_app_is_run_there() {
+    let on = Hosting {
+        chat: Some(vec![Capability::Submit, Capability::Screen]),
+        takes: CALLS_OUT.to_vec(),
+        halo_reads_no_change: true,
+        ..Hosting::default()
+    };
+    let mut cx = chat_on_a_node(false, on, false);
+    cx.simulate_click(&press_id());
+    cx.run_until_parked();
+    let allow = halo::Op::Allow {
+        node: HERE.to_vec(),
+        grants: vec![Capability::Http, Capability::Submit, Capability::Screen],
+    };
+    let place = halo::Op::PlaceOn {
+        node: HERE.to_vec(),
+        program: "chat".into(),
+        folder: None,
+    };
+    assert_eq!(cx.host().requests::<Submit<Halo>>(), vec![allow, place]);
+}
+
+#[test]
 fn an_app_the_computer_does_not_accept_says_what_to_change_there() {
     let on = Hosting {
         chat: Some(vec![Capability::Submit, Capability::Screen]),
@@ -580,7 +616,10 @@ fn voted_to_add_rank(on: Hosting) -> Vec<valset::Op> {
     cx.simulate_click("apps-add");
     cx.run_until_parked();
     assert_eq!(cx.host().requests::<Submit<Programs>>().len(), 1);
-    cx.host().requests::<Submit<Valset>>()
+    let votes = cx.host().requests::<Submit<Valset>>();
+    let bulks = cx.host().requests::<OpBulk>().len();
+    assert_eq!(bulks, votes.len() / 2, "several votes go as one op");
+    votes
 }
 
 fn rows_voted(program: &str) -> [valset::Op; 2] {
@@ -635,6 +674,8 @@ fn an_app_that_runs_is_allowed_from_here_what_its_code_states_and_the_network_la
                 cx.simulate_click("apps-allow");
                 cx.run_until_parked();
                 assert_eq!(cx.host().requests::<Submit<Valset>>(), voted);
+                assert_eq!(cx.host().requests::<OpBulk>().len(), voted.len() / 2);
+                assert!(!cx.has_text("Not every change was taken."));
             }
         }
     }
@@ -651,19 +692,79 @@ fn an_app_added_is_first_voted_each_row_its_code_states_that_the_network_lacks()
     assert_eq!(voted_to_add_rank(granted), voted[1..]);
 }
 
+#[test]
+fn a_halo_that_reads_no_change_is_voted_each_row_whole() {
+    let rank = "ducktape-industries/rank";
+    let grants = |grants: Vec<Capability>| halo::Op::Grants {
+        program: rank.into(),
+        grants: Some(halo::Grants {
+            grants,
+            targets: vec!["blobs".into()],
+        }),
+    };
+    let optional = halo::Op::Optional {
+        program: rank.into(),
+        grants: vec![Capability::Screen],
+    };
+    let voted = |row: &halo::Op| valset::Op::Vote(hosting_view::motion(row));
+    let on = |rank| Hosting {
+        rank,
+        halo_reads_no_change: true,
+        ..Hosting::default()
+    };
+    let both = [voted(&grants(CALLS_OUT.to_vec())), voted(&optional)];
+    assert_eq!(voted_to_add_rank(on(None)), both);
+    assert_eq!(voted_to_add_rank(on(Some(CALLS_OUT.to_vec()))), both[1..]);
+    let kept = vec![Capability::Submit, Capability::Secrets];
+    let whole = [&kept[..], &[Capability::Http]].concat();
+    let beside_what_it_keeps = [voted(&grants(whole)), voted(&optional)];
+    assert_eq!(voted_to_add_rank(on(Some(kept))), beside_what_it_keeps);
+}
+
+#[test]
+fn votes_still_being_counted_stop_the_install_and_go_out_in_one_op_each_time() {
+    let mut cx = opened_where(true, Some(Holder::Account(21)), false, |cx| {
+        hosting(cx, Hosting::default());
+        states_calling_out_and_the_screen(cx);
+        let counted = valset::Voted::Counted {
+            votes: 1,
+            needed: 3,
+        };
+        cx.host()
+            .handle::<ChainTx>(move |_| Ok(Some(vote_that(&counted))));
+    });
+    cx.simulate_click("app-ducktape-industries/rank");
+    cx.run_until_parked();
+    for pressed in 1..3 {
+        cx.simulate_click("apps-add");
+        cx.run_until_parked();
+        assert!(cx.has_text("Vote counted, 1 of 3"), "{:?}", cx.texts());
+        assert_eq!(cx.host().requests::<OpBulk>().len(), pressed);
+        assert!(cx.host().requests::<Submit<Programs>>().is_empty());
+    }
+}
+
 fn passed_vote() -> Located {
+    vote_that(&valset::Voted::Enacted)
+}
+
+fn vote_that(became: &valset::Voted) -> Located {
     let vote = Receipt {
         program: valset::PROGRAM.into(),
         outcome: Outcome::Applied {
-            output: abi::encode(&valset::Voted::Enacted),
+            output: abi::encode(became),
         },
         events: vec![],
         nested: vec![],
     };
+    let of_a_bulk = Receipt {
+        nested: vec![vote.clone(); 2],
+        ..vote
+    };
     Located {
         tx: Tx {
             target: valset::PROGRAM.into(),
-            receipt: Some(vote),
+            receipt: Some(of_a_bulk),
             ..Tx::default()
         },
         ..Located::default()
@@ -720,6 +821,28 @@ fn a_refused_dependency_stops_the_install_and_reports_the_programs_reason() {
     cx.run_until_parked();
     assert!(cx.host().requests::<Submit<Programs>>().is_empty());
     assert!(cx.texts().iter().any(|text| text.contains("code moved")));
+}
+
+#[test]
+fn an_app_whose_code_took_longer_to_put_than_its_press_lasts_is_added_by_the_next() {
+    let mut cx = opened(false, None, false);
+    cx.simulate_click("app-ducktape-industries/rank");
+    cx.run_until_parked();
+    cx.host().spends_the_press();
+    cx.simulate_click("apps-add");
+    cx.run_until_parked();
+    let texts = cx.texts();
+    assert!(
+        cx.has_text("Everything is ready. Press once more to go on."),
+        "{texts:?}"
+    );
+    assert!(!texts.iter().any(|text| text.contains("Not sent")));
+    cx.simulate_click("apps-add");
+    cx.run_until_parked();
+    let rank = offered("ducktape-industries/rank", &[], &[], false);
+    let adds = op(change(&rank, &[]).unwrap(), Way::Held);
+    let sent = cx.host().requests::<Submit<Programs>>();
+    assert_eq!(sent, [adds.clone(), adds], "refused once, then taken");
 }
 
 fn added_by_name(namespace: Option<Holder>, app: &str) -> Vec<programs::Op> {

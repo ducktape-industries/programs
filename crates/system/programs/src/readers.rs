@@ -5,7 +5,7 @@
 use ::program::{Error, Origin, ProgramId, QueryCtx, unexpected_reply};
 use identity_contract::ReadingAccount as _;
 
-use crate::{Change, Entry, Reply, Standing};
+use crate::{Before, Change, Entry, Reply, Standing};
 
 pub(crate) struct Shown {
     unread: Vec<ProgramId>,
@@ -143,6 +143,15 @@ impl Shown {
             Reply::Preparations { needed, mut page } => {
                 page.items.retain(|waiting| self.reads(&waiting.program));
                 Reply::Preparations { needed, page }
+            }
+            Reply::Before(before) => {
+                let before = before.into_iter();
+                let read = |before: Option<Before>| before.filter(|of| self.reads(&of.program));
+                Reply::Before(before.map(read).collect())
+            }
+            Reply::Needs(mut page) => {
+                page.items.retain(|needs| self.reads(&needs.program));
+                Reply::Needs(page)
             }
             Reply::Standing(standing) => {
                 let standing = standing.into_iter();
