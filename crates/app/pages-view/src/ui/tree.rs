@@ -172,7 +172,7 @@ fn hit_row(view: &Pages, hit: &Hit, terms: &[String], cx: Cx, k: &Kit) -> AnyEle
     let leads = view.link_to_hit(page, block);
     let opens =
         cx.listener(move |view: &mut Pages, _: &ClickEvent, _, cx| view.open_hit(page, block, cx));
-    div()
+    let row = div()
         .id(ElementId::Name(format!("pages-hit-{page}").into()))
         .min_h(k.ladder.row)
         .flex()
@@ -195,8 +195,8 @@ fn hit_row(view: &Pages, hit: &Hit, terms: &[String], cx: Cx, k: &Kit) -> AnyEle
         .cursor_pointer()
         .hover(move |style| style.bg(theme.surface))
         .when_some(leads, |row, link| row.resource(link))
-        .on_click(opens)
-        .into_any_element()
+        .on_click(opens);
+    design::pressed_row(row, &k.ladder).into_any_element()
 }
 
 fn indented(depth: usize) -> Rems {
