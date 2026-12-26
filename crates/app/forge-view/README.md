@@ -88,7 +88,8 @@ Every list is one Tab stop, walked by the arrows: `list.rs` and `components::gri
 `parts::Row` with `parts::option` on a phone. A row says all it draws, by one function a kind for both:
 `repo_said`, `change_said`, `commit_said` and, in `words.rs`, `file_said`, `check_said`, `ref_said`,
 `line_said` and `code_line`. What a row starts to draw goes into its function too. A comment has no bound,
-so it is never in a name: the line it stands on, and its row in the details, describe it.
+so it is never in a name: the line it stands on, and its row in the details, describe it. A diff
+draws a comment in rows of one width, and it is heard in the lines it was written in (`Head::said`).
 
 A line of a diff says whether it came or went, never by its colour alone. The lines of a file are a grid
 (`Forge::draws_lines`), so a name on one is reached and opens its definition.

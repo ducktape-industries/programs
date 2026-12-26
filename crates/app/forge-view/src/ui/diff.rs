@@ -269,8 +269,27 @@ struct NoteRow {
     last: bool,
 }
 
+/// The first row of a box. What the box is heard as is here, since its other rows break where the
+/// column ends and not where a sentence does.
+struct Head {
+    who: String,
+    outdated: bool,
+    body: String,
+}
+
+impl Head {
+    fn said(&self) -> Vec<String> {
+        let who = match self.outdated {
+            true => format!("{}, {}", self.who, words::OUTDATED),
+            false => self.who.clone(),
+        };
+        let body = self.body.lines().map(str::to_owned);
+        std::iter::once(who).chain(body).collect()
+    }
+}
+
 enum NoteKind {
-    Head(String, bool),
+    Head(Head),
     Text(String),
     Field,
     Error,
@@ -291,11 +310,12 @@ impl Notes {
             }
         };
         for (n, comment) in forge.published_comments().into_iter().enumerate() {
-            let text = wrap(&comment.body).into_iter().map(NoteKind::Text);
-            let rows_of_box = boxed(
-                &format!("forge-diff-comment-{n}"),
-                std::iter::once(NoteKind::Head(comment.author, comment.outdated)).chain(text),
-            );
+            let head = Head {
+                who: comment.author,
+                outdated: comment.outdated,
+                body: comment.body,
+            };
+            let rows_of_box = comment_box(&format!("forge-diff-comment-{n}"), head);
             let (path, new_side, line) = comment.anchor;
             place(&path, new_side, line, rows_of_box);
         }
@@ -309,12 +329,12 @@ impl Notes {
             if open.is_some_and(|open| open.anchors(draft)) {
                 continue;
             }
-            let text = wrap(&draft.body.text()).into_iter().map(NoteKind::Text);
-            let head = NoteKind::Head(words::YOUR_PENDING_COMMENT.into(), false);
-            let rows_of_box = boxed(
-                &format!("forge-diff-draft-{n}"),
-                std::iter::once(head).chain(text),
-            );
+            let head = Head {
+                who: words::YOUR_PENDING_COMMENT.into(),
+                outdated: false,
+                body: draft.body.text(),
+            };
+            let rows_of_box = comment_box(&format!("forge-diff-draft-{n}"), head);
             place(&draft.path, draft.new_side, draft.line, rows_of_box);
         }
         if let Some(open) = open {
@@ -362,12 +382,11 @@ impl Notes {
     fn said_at(&self, row: usize) -> Vec<String> {
         let zone = self.zones.binary_search_by_key(&row, |(after, _)| *after);
         let notes = zone.map_or(&[][..], |zone| &self.zones[zone].1);
-        let said = notes.iter().filter_map(|note| match &note.kind {
-            NoteKind::Head(who, true) => Some(format!("{who}, {}", words::OUTDATED)),
-            NoteKind::Head(words, false) | NoteKind::Text(words) => Some(words.clone()),
-            NoteKind::Field | NoteKind::Error | NoteKind::Actions => None,
+        let heads = notes.iter().filter_map(|note| match &note.kind {
+            NoteKind::Head(head) => Some(head),
+            NoteKind::Text(_) | NoteKind::Field | NoteKind::Error | NoteKind::Actions => None,
         });
-        said.collect()
+        heads.flat_map(Head::said).collect()
     }
 
     fn slot(&self, index: usize) -> Slot<'_> {
@@ -381,9 +400,20 @@ impl Notes {
     }
 }
 
+fn comment_box(key: &str, head: Head) -> Vec<NoteRow> {
+    let text = wrap(&head.body).into_iter().map(NoteKind::Text);
+    let rows: Vec<NoteKind> = text.collect();
+    boxed(key, std::iter::once(NoteKind::Head(head)).chain(rows))
+}
+
 fn composer_parts(anchor: String) -> [NoteKind; 5] {
+    let head = Head {
+        who: anchor,
+        outdated: false,
+        body: String::new(),
+    };
     [
-        NoteKind::Head(anchor, false),
+        NoteKind::Head(head),
         NoteKind::Field,
         NoteKind::Error,
         NoteKind::Actions,
@@ -914,11 +944,11 @@ fn note_row(
         .when(note.first, |slice| slice.border_t_1())
         .when(note.last, |slice| slice.border_b_1());
     let slice = match (&note.kind, composer) {
-        (NoteKind::Head(who, outdated), _) => slice
+        (NoteKind::Head(head), _) => slice
             .text_size(design::text::SECONDARY)
             .text_color(theme.muted)
-            .child(who.clone())
-            .when(*outdated, |slice| {
+            .child(head.who.clone())
+            .when(head.outdated, |slice| {
                 slice.child(badge(
                     id(format!("{}-outdated", note.key)),
                     words::OUTDATED,
@@ -1194,6 +1224,25 @@ mod tests {
         assert_eq!(anchors(&rows.painted(2)).len(), 2, "both gutters");
     }
 
+    fn commented(body: &str) -> Head {
+        Head {
+            who: "Rae".into(),
+            outdated: true,
+            body: body.into(),
+        }
+    }
+
+    #[test]
+    fn a_comment_is_heard_in_its_own_lines_and_not_in_the_rows_it_is_drawn_in() {
+        let long = format!("{}end", "word ".repeat(30));
+        let rows = comment_box("a", commented(&format!("{long}\n\nnext")));
+        assert!(rows.len() > 4, "the first line is drawn in several rows");
+        let notes = Notes::laid(BTreeMap::from([(2, rows)]));
+        let heard = format!("Rae, {}. {long}. next", words::OUTDATED);
+        assert_eq!(design::heard(notes.said_at(2)), heard);
+        assert!(notes.said_at(3).is_empty());
+    }
+
     #[test]
     fn note_rows_follow_their_line() {
         let zone = |rows: usize| boxed("n", (0..rows).map(|_| NoteKind::Text(String::new())));
@@ -1218,15 +1267,7 @@ mod tests {
 
     #[test]
     fn every_note_is_laid_after_its_line() {
-        let comment = |key: &str| {
-            boxed(
-                key,
-                [
-                    NoteKind::Head(String::new(), false),
-                    NoteKind::Text(String::new()),
-                ],
-            )
-        };
+        let comment = |key: &str| comment_box(key, commented("one row"));
         let composer = boxed("c", composer_parts(String::new()));
         let mut two = comment("a");
         two.extend(comment("b"));
