@@ -24,6 +24,42 @@ fn an_op_reads_as_its_program_describes_it_through_the_host() {
     );
 }
 
+fn changes_a_long_named_program(cx: &TestAppContext) {
+    cx.host().handle::<ProgramDescribe>(|_| {
+        Ok(Some(Description {
+            title: "Several changes at once".into(),
+            fields: vec![Field {
+                label: "ducktape-industries/conversations".into(),
+                value: Value::Text("Post".into()),
+            }],
+        }))
+    });
+}
+
+#[test]
+fn a_label_wider_than_its_column_moves_what_it_names_along() {
+    let (mut sent, _) = ready();
+    changes_a_long_named_program(&sent);
+    sent.simulate_click("explorer-tx-12-0");
+    sent.run_until_parked();
+    let (mut asked, routes) = super::sending::signed_in(false);
+    changes_a_long_named_program(&asked);
+    routes.send(format!(
+        "program/identity/send/{}",
+        super::sending::SET_MANAGER
+    ));
+    asked.run_until_parked();
+    for (cx, label) in [(sent, "explorer-label-0"), (asked, "explorer-label-send-0")] {
+        let texts = cx.texts();
+        let named = cx.has_text("ducktape-industries/conversations");
+        assert!(named && cx.has_text("Post"), "{texts:?}");
+        let look = cx.style(label);
+        let column = view::design::widths::LABEL;
+        assert_eq!(look.min_size.width, Some(column.into()), "{label}");
+        assert_eq!(look.size.width, None, "{label} is as wide as its words");
+    }
+}
+
 #[test]
 fn an_undescribed_op_shows_its_size_and_bytes() {
     let (mut cx, _) = ready();

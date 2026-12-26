@@ -336,25 +336,8 @@ fn operation(view: &Explorer, tx: &TxRow, cx: Cx, theme: &Theme) -> Option<Div> 
         .fields
         .iter()
         .enumerate()
-        .map(|(index, field)| {
-            div()
-                .flex()
-                .items_center()
-                .gap(design::space::LG)
-                .child(
-                    mono(field.label.clone())
-                        .w(design::widths::LABEL)
-                        .flex_shrink_0()
-                        .text_color(theme.muted),
-                )
-                .child(div().flex_1().child(value(
-                    view,
-                    &field.value,
-                    &format!("{index}"),
-                    cx,
-                    theme,
-                )))
-                .into_any_element()
+        .map(|(index, part)| {
+            described_field(view, part, &index.to_string(), cx, theme).into_any_element()
         })
         .collect();
     let fields = div()
@@ -370,6 +353,33 @@ fn operation(view: &Explorer, tx: &TxRow, cx: Cx, theme: &Theme) -> Option<Div> 
         .border_color(theme.border)
         .children(fields);
     Some(div().child(heading).child(fields))
+}
+
+pub(super) fn described_field(
+    view: &Explorer,
+    shown: &Field,
+    at: &str,
+    cx: Cx,
+    theme: &Theme,
+) -> Div {
+    let label = mono(shown.label.clone())
+        .id(SharedString::from(format!("explorer-label-{at}")))
+        .min_w(design::widths::LABEL)
+        .max_w(view::relative(0.5))
+        .whitespace_normal()
+        .flex_shrink_0()
+        .text_color(theme.muted);
+    div()
+        .flex()
+        .items_center()
+        .gap(design::space::LG)
+        .child(label)
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .child(value(view, &shown.value, at, cx, theme)),
+        )
 }
 
 pub(super) fn value(view: &Explorer, shown: &Value, at: &str, cx: Cx, theme: &Theme) -> AnyElement {

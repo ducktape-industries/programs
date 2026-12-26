@@ -4,7 +4,7 @@ use super::*;
 use crate::sending::{Spelled, spelled};
 use view::methods::{BlobGet, Submit};
 
-const SET_MANAGER: &str = r#"{"set_manager":{"account":21,"manager":17}}"#;
+pub(super) const SET_MANAGER: &str = r#"{"set_manager":{"account":21,"manager":17}}"#;
 
 fn set_manager() -> identity::Op {
     identity::Op::SetManager {
@@ -39,7 +39,7 @@ fn identity_code() -> Vec<u8> {
     module
 }
 
-fn signed_in(touch: bool) -> (TestAppContext, view::testing::StreamSender<HostRoute>) {
+pub(super) fn signed_in(touch: bool) -> (TestAppContext, view::testing::StreamSender<HostRoute>) {
     let mut cx = TestAppContext::new();
     let routes = cx.host().stream::<HostRoute>();
     let session = cx.host().stream::<HostSession>();

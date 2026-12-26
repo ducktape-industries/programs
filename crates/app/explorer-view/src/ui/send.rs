@@ -111,24 +111,9 @@ fn said(view: &Explorer, sending: &Sending, cx: Cx, theme: &Theme) -> Option<Any
 }
 
 fn described(view: &Explorer, said: &Description, cx: Cx, theme: &Theme) -> AnyElement {
-    let fields = said.fields.iter().enumerate().map(|(index, field)| {
-        div()
-            .flex()
-            .items_center()
-            .gap(design::space::LG)
-            .child(
-                mono(field.label.clone())
-                    .w(design::widths::LABEL)
-                    .flex_shrink_0()
-                    .text_color(theme.muted),
-            )
-            .child(div().flex_1().child(transactions::value(
-                view,
-                &field.value,
-                &format!("send-{index}"),
-                cx,
-                theme,
-            )))
+    let fields = said.fields.iter().enumerate();
+    let fields = fields.map(|(index, shown)| {
+        transactions::described_field(view, shown, &format!("send-{index}"), cx, theme)
     });
     div()
         .id("explorer-send-said")
