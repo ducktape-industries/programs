@@ -862,8 +862,7 @@ fn word(
         return word;
     };
     let open = cx.processor(move |chat, _: usize, _window, cx| {
-        cx.notify();
-        chat.press_link(target.clone(), cx);
+        chat.open_link(target.clone(), cx);
     });
     word.on_click(vec![range], open)
 }
@@ -909,8 +908,7 @@ pub(crate) fn marked_line(
         .with_marks(marks);
     let open = cx.processor(move |chat, index: usize, _window, cx| {
         if let Some(target) = targets.get(index) {
-            cx.notify();
-            chat.press_link(target.clone(), cx);
+            chat.open_link(target.clone(), cx);
         }
     });
     InteractiveText::new(id, styled)

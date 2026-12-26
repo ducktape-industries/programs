@@ -2177,7 +2177,7 @@ stays open; `stream::<Method>()` is its feed, and a feed nobody hears
 fails the test; `end_refused(code, message)` ends every open subscription
 with the host's refusal, as a feed the node refused ends. `requests::<Method>()` is everything the view sent,
 notifies too (`HostLog`, `LinkVisit`, `HostWidget`), and `visited(place)` the links it opened there.
-A `duck://` link a view hands `link.visit` or `link.press` that the app cannot read fails the test,
+A `duck://` link a view hands `link.visit` that the app cannot read fails the test,
 and so does a `HostSession` whose `chain_id` is spelled as a link spells it, which the app never
 hands. The store is the one ask answered with no handler: a `store.get`, `store.set` or `store.list`
 nothing handles reads and writes the host's own store in memory, as the

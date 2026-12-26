@@ -277,22 +277,6 @@ fn a_search_for_an_emoji_says_how_many_it_found() {
 }
 
 #[test]
-fn a_previewed_link_is_said_once_it_is_read() {
-    use view::methods::{LinkPress, Pressed};
-    let (mut cx, view, _) = opened();
-    cx.host()
-        .handle::<LinkPress>(|_| Ok(Pressed::Preview { at: None }));
-    let link = links::conversation_link(&session().chain_id, &at(), Some(2));
-    let link = link.expect("a link");
-    cx.update(&view, |chat, _, cx| chat.press_link(link, cx));
-    cx.run_until_parked();
-    let head = cx.interactivity("chat-peek-head").aria.label.clone();
-    let head = head.expect("a named link").to_string();
-    assert!(!head.ends_with(words::PREVIEW_READING), "{head}");
-    assert!(told(&cx).contains(&head), "{head}: {:?}", told(&cx));
-}
-
-#[test]
 fn a_phones_message_is_one_thing_that_says_itself_whole() {
     let (mut cx, _view, _talk) = opened_at(&general());
     cx.simulate_touch(true);

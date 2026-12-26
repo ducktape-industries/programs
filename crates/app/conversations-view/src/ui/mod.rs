@@ -181,7 +181,6 @@ pub fn render(chat: &Conversation, cx: &mut Context<Conversation>) -> impl IntoE
     let screen = with_menu(chat, screen, cx, &theme, ladder);
     let screen = picking::over(chat, screen, cx, &theme, ladder);
     let screen = attachment::over(chat, screen, cx, &theme, ladder);
-    let screen = crate::peek::over(chat, screen, cx, &theme, ladder);
     crate::trust::over(chat, screen, ladder, &theme, cx)
 }
 

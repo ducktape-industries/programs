@@ -698,7 +698,6 @@ fn opened_link(request: &Request) -> Option<String> {
         methods::LinkVisit::KIND => {
             methods::LinkVisit::decode_request(&request.payload).map(|visit| visit.link)
         }
-        methods::LinkPress::KIND => methods::LinkPress::decode_request(&request.payload),
         _ => return None,
     };
     link.ok()
@@ -866,10 +865,6 @@ fn kept(state: &mut State, request: &Request) -> Option<Event> {
                 .chain([crate::wire::TAKES, methods::PUTS_OFFERED].map(str::to_owned))
                 .collect(),
         }))
-    } else if request.kind == methods::LinkPress::KIND {
-        Ok(methods::LinkPress::encode_reply(
-            &methods::Pressed::Preview { at: None },
-        ))
     } else if request.kind == StoreGet::KIND {
         StoreGet::decode_request(payload)
             .map_err(malformed)

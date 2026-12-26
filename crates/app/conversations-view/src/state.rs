@@ -44,8 +44,6 @@ pub struct Conversation {
     #[serde(skip)]
     pub(crate) asked_full_width: bool,
     #[serde(skip)]
-    pub(crate) peek: crate::peek::Peek,
-    #[serde(skip)]
     pub(crate) fences: fence_view::Fences,
     #[serde(skip)]
     pub(crate) proposals: crate::proposals::Proposals,
@@ -471,9 +469,6 @@ impl Conversation {
             return;
         }
         if self.adding.take().is_some() {
-            return;
-        }
-        if self.close_peek() {
             return;
         }
         if self.picking.take().is_some() {

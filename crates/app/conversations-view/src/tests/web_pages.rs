@@ -313,6 +313,6 @@ fn a_card_names_the_site_its_link_opens() {
         ),
         ("https:///evil.example/accounts.google.com", "evil.example"),
     ] {
-        assert_eq!(crate::peek::web_host(link), site, "{link}");
+        assert_eq!(crate::web_pages::web_host(link), site, "{link}");
     }
 }

@@ -320,8 +320,7 @@ pub(crate) fn standing<'p, 'a>(
 // paragraph is (`message::drawn_line`).
 pub(crate) fn opens(cx: &mut Context<Conversation>) -> OnLink {
     OnLink::new(cx.listener(|chat, target: &String, _, cx| {
-        cx.notify();
-        chat.press_link(target.clone(), cx);
+        chat.open_link(target.clone(), cx);
     }))
 }
 

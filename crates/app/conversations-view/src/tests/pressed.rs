@@ -1,8 +1,11 @@
 //! A press by hand on a message leaves nothing behind: no lit row and no actions standing over it. The
-//! keys and a screen reader choose a message, whose actions then stay, and Shift takes several.
+//! keys and a screen reader choose a message, whose actions then stay, and Shift takes several. A press
+//! on a link in its words opens the link.
 use super::linear::reply;
 use super::threads::a_whole_page;
 use super::*;
+use conversations::{Block, Mark, Span};
+use view::methods::LinkPlace;
 
 const LIST: &str = "chat-message-list";
 
@@ -121,5 +124,55 @@ fn enter_or_a_readers_press_chooses_a_message_until_the_next_or_a_press_by_hand(
         presses(&mut cx, "m1", true);
         assert_eq!(taken(&view), 3, "Shift takes from the one chosen");
         goes_down(&mut cx, "chat-panes", Default::default());
+    }
+}
+
+fn leads(words: &str, to: &str) -> Span {
+    Span {
+        text: words.into(),
+        marks: vec![Mark::Link(to.into())],
+    }
+}
+
+#[test]
+fn a_press_on_a_link_opens_it_at_once_wherever_it_leads() {
+    let chain = session().chain_id;
+    let here =
+        |program: &str, path: &[&str]| ducklink::mint(&chain, program, path).expect("a link");
+    let links = [
+        "https://example.com/post".to_owned(),
+        "duck://othernet-0f1e2d3c/@ducktape-industries/pages/7".to_owned(),
+        links::conversation_link(&chain, &at(), Some(1)).expect("a message of this conversation"),
+        here("ducktape-industries/files", &["shared", "notes.txt"]),
+        here("ducktape-industries/approvals", &["12"]),
+    ];
+    let listed: Vec<Span> = (links.iter())
+        .flat_map(|link| [leads("the thing", link), Span::plain(", ")])
+        .collect();
+    let titled = vec![Span::plain("# "), leads("the post", &links[0])];
+    for touch in [false, true] {
+        let talk = Talk::new();
+        talk.rows.borrow_mut().push(MsgRow {
+            blocks: vec![
+                Block::Paragraph(listed.clone()),
+                Block::Paragraph(titled.clone()),
+            ],
+            ..row(4, 8, "")
+        });
+        let (mut cx, _, _) = open_on(talk, |_| {});
+        cx.simulate_touch(touch);
+        cx.run_until_parked();
+        let press = |cx: &mut TestAppContext, block: &str, at: usize| {
+            cx.simulate_rich_click(block, at);
+            cx.run_until_parked();
+            cx.host().visited(LinkPlace::Here)
+        };
+        for at in 0..links.len() {
+            let opened = press(&mut cx, "chat-message-m4-block-0", at);
+            assert_eq!(opened, links[..=at], "touch: {touch}");
+        }
+        let opened = press(&mut cx, "chat-message-m4-block-1", 0);
+        assert_eq!(opened.last(), Some(&links[0]), "touch: {touch}");
+        assert_eq!(opened.len(), links.len() + 1, "a heading's too");
     }
 }

@@ -2,7 +2,6 @@
 //! question it answers was left.
 use super::attachments::{elsewhere, go};
 use super::*;
-use view::methods::{LinkPress, Pressed};
 
 const TIMELINE: &str = "chat-timeline";
 
@@ -79,24 +78,4 @@ fn a_thread_closed_while_it_is_read_and_opened_again_is_read_whole() {
     }
     answers(&mut cx, &talk);
     assert!(cx.has_text("the one reply"), "{:?}", cx.texts());
-}
-
-#[test]
-fn the_link_pressed_last_is_the_one_previewed_however_late_the_first_is_answered() {
-    let (mut cx, view, _) = opened();
-    let previews = |_: String| Ok(Pressed::Preview { at: None });
-    let press = |cx: &mut TestAppContext, link: &str| {
-        cx.update(&view, |chat, _, cx| chat.press_link(link.to_owned(), cx));
-        cx.run_until_parked();
-    };
-    cx.host().never::<LinkPress>();
-    press(&mut cx, "https://example.com/first");
-    cx.host().handle::<LinkPress>(previews);
-    press(&mut cx, "https://example.com/last");
-    cx.host().answer_held::<LinkPress>();
-    cx.run_until_parked();
-    assert_eq!(
-        view.read(|chat| chat.peeked().map(str::to_owned)),
-        Some("https://example.com/last".to_owned())
-    );
 }

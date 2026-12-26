@@ -769,12 +769,6 @@ impl Host {
     pub fn visit(&self, visit: Visit) {
         self.notify::<methods::LinkVisit>(visit);
     }
-    pub fn press_link(
-        &self,
-        link: &str,
-    ) -> impl Future<Output = Result<methods::Pressed, Error>> + 'static + use<> {
-        self.ask::<methods::LinkPress>(link.to_owned())
-    }
     pub(crate) fn diagnostic(&self, id: u64) -> Option<String> {
         self.registry.borrow().diagnostics.get(&id).cloned()
     }

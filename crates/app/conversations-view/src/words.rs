@@ -211,8 +211,6 @@ pub(crate) fn busy(name: Option<&str>, height: Option<u64>) -> String {
 
 pub(crate) const BREAK: &str = "Break";
 
-pub(crate) const OPEN: &str = "Open";
-
 pub(crate) fn account(number: u64) -> String {
     format!("account {number}")
 }
@@ -316,8 +314,6 @@ pub(crate) const IN_A_THREAD: &str = "Replied in a thread";
 pub(crate) const COPY_LINK: &str = "Copy link";
 pub(crate) const OPEN_SEPARATELY: &str = "Open separately";
 pub(crate) const HIDE_THREAD: &str = "Hide thread";
-pub(crate) const LINK_PREVIEW: &str = "Link preview";
-pub(crate) const PREVIEW_READING: &str = "Reading the preview";
 pub(crate) const EDIT_MESSAGE: &str = "Edit message";
 pub(crate) const DELETE_MESSAGE: &str = "Delete message";
 pub(crate) const SLIDE_TO_DELETE: &str = "Slide to delete";

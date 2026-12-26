@@ -143,8 +143,8 @@ Only the app can open a window, a pane or the browser, and it does so for a pers
 
 | Name | What it does |
 |---|---|
-| `link.visit` | Opens a link: here, in a pane beside, or in a window. |
-| `link.press` | Tells what a press on a link in a text means: opened beside with ⌘ held, else a preview. |
+| `link.visit` | Opens a link: here, or in a pane of its own where ⌘ is held; in a pane beside; or in a window. |
+| `link.press` | What a view built to preview the links in its text asks at a press on one: opened in a pane of its own with ⌘ held, else left for that view to preview. A new view opens it with `link.visit`. |
 | `link.read` | The bytes a `duck://` link names, from the node that serves them. |
 | `link.catch` | Opens a page in the browser and answers the address on this computer it came back to. |
 | `link.page` | What a web page the person linked says of itself: its title, what it is about, its picture. |

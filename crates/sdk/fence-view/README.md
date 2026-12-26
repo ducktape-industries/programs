@@ -32,8 +32,8 @@ which a screen asks what its `queries` name.
 
 ## A block and its places
 
-One block may stand in several places at once: a message in its room, its thread, a quote of it and
-its peek, or a file in two panes. A `Key` says both facts, and neither stands for the other.
+One block may stand in several places at once: a message in its room, its thread and a quote of
+it, or a file in two panes. A `Key` says both facts, and neither stands for the other.
 
 - `block` is the block itself, the same key in every place. A screen goes by it: its state, what its
   reader settled there, and its elements. An op approved in one place is settled in all of them, and
@@ -64,8 +64,8 @@ names nothing of it among what it depends on.
 
 ## Who draws with it
 
-conversations-view (every message, wherever it is read: rooms, threads, pages, tasks, changes and a
-message's peek), files-view (`.md` files, and through `screens()` a `.spec.json` file), forge-view
+conversations-view (every message, wherever it is read: rooms, threads, pages, tasks and
+changes), files-view (`.md` files, and through `screens()` a `.spec.json` file), forge-view
 (a README, a markdown file, a change's description, reviews and replies), chat-view (a `text`
 widget) and pages-view (a page's code blocks). What a person is still typing and a line quoted out of a
 source file are not fences, and stay text.

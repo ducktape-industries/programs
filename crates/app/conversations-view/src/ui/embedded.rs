@@ -1,5 +1,5 @@
 //! A thing a link names, as the SDK's link card: under the block that writes the link, or under the message the
-//! thing itself links (`linking`), as wide as a link's preview (`peek`), wider and at most a third of the pane tall
+//! thing itself links (`linking`), as wide as `widths::DETAIL`, wider and at most a third of the pane tall
 //! once open, or whole where its reader answers (`offers`). It says how its thing stands (`linked`, `cards`).
 use std::borrow::Cow;
 
@@ -10,6 +10,10 @@ use crate::message::ChatMessage;
 use crate::{Conversation, Pane};
 
 const STANDS_BY: Face = Face::of(18.);
+
+fn a_third_of_the_pane(size: Size<Pixels>) -> Pixels {
+    size.height / 3.
+}
 
 /// The message a card stands under.
 #[derive(Clone, Copy, Default)]
@@ -102,7 +106,7 @@ pub(crate) fn view(
         unfolded,
         shows: match chat.offer_stands(&link).whole {
             true => LinkShows::Whole,
-            false => LinkShows::Framed(crate::peek::embed_cap),
+            false => LinkShows::Framed(a_third_of_the_pane),
         },
         arriving: under.arrives,
         slim: chat.full_width,

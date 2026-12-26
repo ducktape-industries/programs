@@ -36,7 +36,6 @@ mod named;
 mod names;
 mod offers;
 mod origins;
-mod peek;
 mod place;
 mod policies;
 mod post_debug;

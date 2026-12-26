@@ -350,12 +350,20 @@ prefix it knows, so an embedder and this view on different Sets still read each 
 
 The card of what a message links stands under it whether its words write the link, the thing links the
 message itself or an agent made the thing on its way there, and one place says how wide it is
-(`ui/embedded.rs`). Folded, it is at most as wide as a link's preview (design width DETAIL), so how its
-thing stands and how long ago stay near its title in the widest pane, and the cards of one message
+(`ui/embedded.rs`). Folded, it is at most the design width `DETAIL` wide, so how its thing
+stands and how long ago stay near its title in the widest pane, and the cards of one message
 are as wide as each other. Open, it holds a whole page or task, so it takes up to the 768 px words are
 read along (`full::COLUMN`), wider than a page's own column. It begins at the words' left edge both
 ways, or, among the reader's own words where those stand at the right, ends at their right edge. A pane
 narrower than that, a phone's too, gives it all of its width.
+
+## A press on a link
+
+A link or a mention in a message's words opens at the press, on a desktop and a phone
+(`Conversation::open_link`, the host's `link.visit`), and the app decides where: in a pane of its own
+with the secondary key held, else where it opens any link. The view puts nothing in between, since the
+link's card says what it holds. Copying the message copies an address its words write out; one under
+other words is copied from what it opened.
 
 ## Web links
 
@@ -507,7 +515,7 @@ own dialog says that itself.
 
 ## What was copied
 
-A copy made from a menu, a selection or a link says so in a line over the messages, in a room and in a
+A copy made from a menu or a selection says so in a line over the messages, in a room and in a
 thread alone, once the clipboard has it (`Conversation::copying`), and the line goes by itself. One
 made with a button of its own (a code block, what stands written in a closed conversation, a hash or a
 key of an encrypted message) is answered on that button. Neither is a state: nothing is kept that says
@@ -588,16 +596,16 @@ a voice as its words, and whoever hears the message hears them after its name (`
 ## Fenced blocks that draw
 
 A message's `mermaid` block draws as its diagram and a `json-render` block as its screen
-(`crates/sdk/fence-view`), in its room, its thread, the page or task it is said on and a message's
-peek alike; any other block, and one whose source does not read, stands as its code with its copy
-button. A block is named by its message and its place in it, `chat-message-<id>-block-<n>`, wherever
-the message is drawn (`fences.rs`), a quote of it too: an op a reader settled on its screen in one
-place is settled in all of them, and stays on this device as a mark, never its words, under
-`reader/<signer>/settled/marks`. A screen that asks (`queries`) is asked as the reader while it stands
-in some place, and is told when its message was written, or last edited (`Whose::written`), which it
+(`crates/sdk/fence-view`), in its room, its thread and the page or task it is said on alike; any
+other block, and one whose source does not read, stands as its code with its copy button. A block is
+named by its message (`fences.rs`) and its place in it (`markup::block_key`),
+`chat-message-<id>-block-<n>`, wherever the message is drawn, a quote of it too: an op a reader
+settled on its screen in one place is settled in all of them, and stays on this device as a mark,
+never its words, under `reader/<signer>/settled/marks`. A screen that asks (`queries`) is asked as
+the reader while it stands in some place, and is told when its message was written, or last edited (`Whose::written`), which it
 says beside a value nothing answered. A
 diagram's zoom and source switch belong to each drawing (`Whose::fence_at`), since a room, its
-thread, a quote and a peek are each as wide as their own column.
+thread and a quote are each as wide as their own column.
 
 ## Where an agent wrote from
 
