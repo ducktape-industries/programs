@@ -145,6 +145,31 @@ fn browse_lists_open_rooms_with_their_counts_and_leaves_one_by_its_own_button() 
 }
 
 #[test]
+fn a_browsed_room_holds_the_line_of_its_count_before_it_is_read() {
+    let (mut cx, view) = opened();
+    cx.host().never::<Ask<::chat::Chat>>();
+    cx.update(&view, |chat, _, cx| {
+        cx.notify();
+        chat.begin_browse(cx)
+    });
+    cx.run_until_parked();
+    assert!(cx.find("chat-browse-general").is_some(), "{:?}", cx.texts());
+    assert!(cx.has_text("\u{a0}"), "{:?}", cx.texts());
+    answer_both(&cx.host(), |query| {
+        Ok(match query {
+            Asked::Chat(Query::MemberCounts { channel_ids }) => {
+                Answer::Chat(Reply::MemberCounts(channel_ids.iter().map(|_| 4).collect()))
+            }
+            query => chat_reply(query),
+        })
+    });
+    cx.host().answer_held::<Ask<::chat::Chat>>();
+    cx.run_until_parked();
+    assert!(cx.has_text("4 members"), "{:?}", cx.texts());
+    assert!(!cx.has_text("\u{a0}"), "{:?}", cx.texts());
+}
+
+#[test]
 fn browse_says_what_is_first_where_nobody_can_join() {
     let (mut cx, view) = opened();
     cx.host().stream::<WatchKey>().send(KeyState::Absent);

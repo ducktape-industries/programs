@@ -777,3 +777,39 @@ fn an_offer_that_did_not_read_is_asked_again_once_its_program_changes() {
     tasks_wrote(&mut cx);
     assert_eq!(stands_whole(&cx, 0), Some(true));
 }
+
+#[test]
+fn a_link_reads_as_where_it_leads_until_its_program_names_it_and_its_card_as_nothing() {
+    let works = Works::default();
+    works.standings.replace(vec![(56, standing(done(), 0))]);
+    let talk = Talk::new();
+    talk.rows
+        .borrow_mut()
+        .push(linking(row(4, 8, ""), &task(56)));
+    let (mut cx, view, _talk) = open_on(talk, |cx| {
+        works.serve(cx);
+        roster(cx, vec![person(7, "eddy"), ada_the_agent()]);
+        cx.host()
+            .handle::<BlobGet>(|_| Ok(Some(b"\x89PNG\r\n\x1a\nada".to_vec())));
+        cx.host().never::<NamedQuery>();
+    });
+    cx.update(&view, |chat, _, cx| {
+        chat.host_draws_embeds = true;
+        chat.settle_previews(cx);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    let texts = cx.texts().join("\n");
+    assert!(texts.contains("Task · 56"), "{texts}");
+    assert!(!texts.contains("duck://"), "{texts}");
+    let card = "chat-message-m4-block-0-embed-0";
+    let said = |cx: &TestAppContext| -> Vec<String> {
+        let words = says(cx, &format!("{card}-open"));
+        words.into_iter().filter(|said| said != "\u{a0}").collect()
+    };
+    assert_eq!(said(&cx), Vec::<String>::new());
+    works.serve(&mut cx);
+    cx.host().answer_held::<NamedQuery>();
+    cx.run_until_parked();
+    assert_eq!(said(&cx)[..2], ["Task 56", "Done"]);
+}

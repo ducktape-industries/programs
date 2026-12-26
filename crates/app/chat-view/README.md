@@ -64,7 +64,8 @@ Chat's NOTIFIER (`notifier.rs`) is exported from the same module.
   joined while the host holds an unread notice for them in it (`host.notice_counts`), then their
   direct rooms. Archived rooms leave both lists. Browse channels (`ui/browse.rs`,
   `joining.rs`) lists every channel open to every poster that is not archived, found by name, with
-  how many joined it (`MemberCounts`) and Join, or Joined beside Leave; its name opens it to read
+  how many joined it (`MemberCounts`, on a line each row keeps before the count is read) and Join, or
+  Joined beside Leave; its name opens it to read
   before joining. Where nobody reads (`Chat::nobody`: no account here, or a key not open) one line
   over the list says what is to be done before Join is on, as New channel and New message say it.
   An open room the reader reads without having joined shows a strip with Join under
@@ -151,7 +152,10 @@ Chat's NOTIFIER (`notifier.rs`) is exported from the same module.
   the room a page at a time as they are scrolled, on a phone how many do (`MemberCounts`), and which
   of the people found to add sit there already (`InRoom`); a room chat answers it does not hold
   (`listed.rs`, `is_unheld`: a direct room before its first message, a link to nothing) is told apart
-  from one still being read, and its details say so and list a direct room's two people). A link to
+  from one still being read, and its details say so and list a direct room's two people). They are
+  drawn once all that stands over the members is read or refused (`ui::notices::stand_still`: the
+  offer to seal, what the reader hears, their agents by name); until then one line says they are read,
+  so nothing moves down under a pointer. A link to
   nothing (`leads_nowhere`) has no conversation to draw, nothing to write in and no details to open:
   the room says there is nothing there and offers Browse channels in its place. A member's
   name opens their profile; on a phone the row does, or a sheet that also offers Remove. Rename,

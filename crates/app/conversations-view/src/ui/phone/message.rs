@@ -324,6 +324,7 @@ fn content(
         let badge = badge(chat, message, theme, ladder);
         let beside = beside_the_name(chat, message, pane, cx, theme, ladder);
         let byline = byline(message, badge, pane, beside, cx, (theme, ladder));
+        let byline = (chat.accounts).once_named(byline, [message.author.as_str()]);
         let key = (message.id.as_str(), "head");
         taken(message.took.head, key, (HEAD_TAKES, UNDER_HEAD), byline)
     });

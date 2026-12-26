@@ -207,7 +207,7 @@ impl Quickchats {
                             }
                             None => div()
                                 .px(design::space::BLOCK)
-                                .child(design::spinner_after(
+                                .child(design::reading(
                                     design::quiet(words::READING, &theme).id("reading"),
                                     &theme,
                                 ))

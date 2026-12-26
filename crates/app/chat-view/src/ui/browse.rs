@@ -152,12 +152,10 @@ fn browsed_row(
     let members = row.count.map(words::members);
     let heard = [Some(name.clone()), members.clone()];
     let heard = heard.into_iter().flatten().collect::<Vec<_>>().join(", ");
-    let count = members.map(|members| {
-        div()
-            .text_size(design::text::CAPTION)
-            .text_color(theme.muted)
-            .child(members)
-    });
+    let count = div()
+        .text_size(design::text::CAPTION)
+        .text_color(theme.muted)
+        .child(members.unwrap_or_else(|| "\u{a0}".to_owned()));
     let join_named = format!("{label} {name}");
     let address = links::channel_link(&chat.session.chain_id, &id, None);
     let named = div()
@@ -176,7 +174,7 @@ fn browsed_row(
         .focusable()
         .on_click(open)
         .child(design::one_line(div(), ladder).child(name))
-        .children(count);
+        .child(count);
     let button = format!("chat-browse-{id}-{pressed_as}");
     let button = design::button(button, label, ladder, theme, join)
         .named(join_named)

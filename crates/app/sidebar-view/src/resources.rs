@@ -404,14 +404,14 @@ pub(crate) fn line(shown: &Shown, ladder: &Ladder, theme: &Theme, raise: &Raise)
             .child(whole(words, ladder, theme)),
         Line::Nothing { .. } => indented(design::sidebar_line(id.clone(), ladder, theme), depth)
             .child(design::sidebar_caption(NOTHING, ladder, theme).text_type(ladder.caption)),
-        Line::Reading(_) => indented(design::sidebar_line(id.clone(), ladder, theme), depth).child(
-            design::spinner_after(
+        Line::Reading(_) => {
+            indented(design::sidebar_line(id.clone(), ladder, theme), depth).child(design::reading(
                 design::sidebar_caption(crate::LOADING, ladder, theme)
                     .text_type(ladder.caption)
                     .id("sidebar-reading"),
                 theme,
-            ),
-        ),
+            ))
+        }
     };
     let name = match line {
         Line::Group {

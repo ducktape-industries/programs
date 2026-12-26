@@ -305,6 +305,10 @@ impl Conversation {
             .is_some_and(|stood| stood.waits_on(account))
     }
 
+    pub(crate) fn standing_is_coming(&self, link: &str) -> bool {
+        self.linked.owners.is_coming(link) || self.linked.there.is_loading()
+    }
+
     pub(crate) fn linked_line(&self, link: &str) -> Option<Line> {
         self.stood(link).map(|stood| self.line(&stood))
     }

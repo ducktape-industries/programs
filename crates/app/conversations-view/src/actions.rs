@@ -319,6 +319,7 @@ impl Conversation {
                 && folded.restarts == *restarts
                 && folded.lay == lay
                 && folded.zone == zone
+                && folded.today == self.today
                 && folded.locks == locks
                 && folded.names == *names
                 && Rc::ptr_eq(&folded.rooms, rooms)
@@ -401,7 +402,7 @@ impl Conversation {
         if let (Some(row), Some(message)) = (rows.last(), messages.last_mut()) {
             message.just_sealed = message.sealed && locks.stands_by(row);
         }
-        mark_message_groups(&mut messages, boundary, restarts, &lay);
+        mark_message_groups(&mut messages, boundary, restarts, self.today, &lay);
         rows.drain(..context);
         messages.drain(..context);
         if let Some(was) = &drawn.folded {
@@ -435,6 +436,7 @@ impl Conversation {
             restarts: restarts.to_vec(),
             lay,
             zone,
+            today: self.today,
             locks,
             messages: messages.clone(),
             closing,

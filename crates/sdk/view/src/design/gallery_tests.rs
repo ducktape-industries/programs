@@ -328,30 +328,34 @@ impl crate::Render for Gallery {
                     none,
                 ))
                 .into_any_element(),
-            placeholder::region("loading", "Members")
-                .w(rem(360.))
-                .flex()
-                .flex_col()
-                .children((0..placeholder::ROWS).map(|index| {
-                    row(("loading-row", index), l, t)
-                        .child(placeholder::face(l.avatar, t.surface_raised))
-                        .child(
-                            div()
-                                .flex_1()
-                                .min_w_0()
-                                .child(placeholder::line(
-                                    l.body,
-                                    placeholder::TITLE,
-                                    t.surface_raised,
-                                ))
-                                .child(placeholder::line(
-                                    l.caption,
-                                    placeholder::CAPTION,
-                                    t.surface_raised,
-                                )),
-                        )
-                }))
-                .into_any_element(),
+            placeholder::region(
+                "loading",
+                "Members",
+                div()
+                    .flex()
+                    .flex_col()
+                    .children((0..placeholder::ROWS).map(|index| {
+                        row(("loading-row", index), l, t)
+                            .child(placeholder::face(l.avatar, t.surface_raised))
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .child(placeholder::line(
+                                        l.body,
+                                        placeholder::TITLE,
+                                        t.surface_raised,
+                                    ))
+                                    .child(placeholder::line(
+                                        l.caption,
+                                        placeholder::CAPTION,
+                                        t.surface_raised,
+                                    )),
+                            )
+                    })),
+            )
+            .w(rem(360.))
+            .into_any_element(),
         ];
         let menu_shown = !l.touch;
         page("kit", "Kit", Nav::Child, l, t)

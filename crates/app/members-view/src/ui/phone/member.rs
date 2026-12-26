@@ -174,6 +174,7 @@ fn account_line(
             let who = name_or_number(view.names(), manager);
             let who = (who, spoken(view.names(), manager));
             let open = cx.listener(move |view, _: &ClickEvent, _, cx| view.open(manager, cx));
+            let line = view.accounts.once_named(line, [who.0.as_str()]);
             line.child(format!("{what} · {} ", words::MANAGED_BY))
                 .child(inline_link("members-manager", who, open, ladder, theme))
                 .child(format!(" · {devices}"))

@@ -1208,7 +1208,7 @@ fn dashboard(
         return body.child(status);
     }
     let Some(data) = state.dashboard(agent) else {
-        return body.child(design::spinner_after(
+        return body.child(design::reading(
             caption("Reading the selected range", theme).id("range-reading"),
             theme,
         ));
@@ -1477,7 +1477,7 @@ fn behind(
     }
     let filter = state.filter.as_ref();
     let Some(calls) = state.listed(agent) else {
-        return body.child(design::spinner_after(
+        return body.child(design::reading(
             caption("Reading the calls", theme).id("calls-reading"),
             theme,
         ));

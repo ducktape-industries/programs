@@ -507,3 +507,37 @@ fn a_first_message_arriving_leaves_the_empty_conversation_as_it_is_until_its_wor
         assert!(!cx.has_text(words::NO_MESSAGES), "{:?}", cx.texts());
     }
 }
+
+#[test]
+fn a_link_in_a_sealed_conversation_asks_nobody_and_reads_as_its_address() {
+    let link = ducklink::mint(&session().chain_id, "ducktape-industries/task", &["56"]).unwrap();
+    let written = conversations::Block::Paragraph(vec![conversations::Span {
+        text: link.clone(),
+        marks: vec![conversations::Mark::Link(link)],
+    }]);
+    let (mut cx, view, _) = on_a(false, sealed_talk(), |cx| {
+        cx.host().handle::<FrameAsk>(move |asking| {
+            let open: SealedOpen = borsh::from_slice(&asking.body).expect("an open decodes");
+            let opened = |seq: &u64| (*seq, Some(vec![written.clone()]));
+            let rows = open.seqs.iter().map(opened).collect();
+            Ok(borsh::to_vec(&SealedOpened { rows }).expect("rows encode"))
+        });
+    });
+    cx.update(&view, |chat, _, cx| {
+        chat.host_draws_embeds = true;
+        cx.notify();
+    });
+    cx.run_until_parked();
+    let card = "chat-message-m2-block-0-embed-0";
+    assert!(
+        cx.find(&format!("{card}-open")).is_some(),
+        "{:?}",
+        cx.texts()
+    );
+    assert!(cx.find(&format!("{card}-naming")).is_none());
+    assert!(
+        cx.has_text("56") && cx.has_text("Task · 56"),
+        "{:?}",
+        cx.texts()
+    );
+}

@@ -188,9 +188,10 @@ fn card(
     let open =
         cx.listener(move |_: &mut Tasks, _: &ClickEvent, _, cx| cx.host().open_link_beside(&paned));
     let place = view.open.labels.place(link);
+    let title = view.open.labels.title(link);
     let card = LinkCard {
         link,
-        label: view.open.labels.label(link),
+        label: title.as_deref(),
         caption: kind.as_deref().unwrap_or(&place),
         standing: None,
         unfolded: view.open.unfolded.contains(link),

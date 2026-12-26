@@ -348,9 +348,9 @@ pub fn day_of(millis: u64) -> u64 {
 // The day message `index` opens, as its separator says it ([`day_label`]), when it is the first
 // of its day as `mark_message_groups` found it.
 pub fn new_day(messages: &[ChatMessage], index: usize, today: Option<u64>) -> Option<String> {
-    let message = messages.get(index)?;
-    let time = message.time?;
-    message.opens_day.then(|| day_label(time, today))
+    let message = messages.get(index).filter(|message| message.opens_day)?;
+    let label = |time| day_label(time, today);
+    Some(message.time.map_or_else(|| words::TODAY.into(), label))
 }
 
 // A day as both designs' separators say it: Today and Yesterday by `today`, the chain's day in
@@ -371,12 +371,14 @@ pub fn day_label(time: u64, today: Option<u64>) -> String {
 /// seq of the newest message before one.
 /// Laid at the whole width, one that stands bare opens a run too, unless it goes on from the one
 /// above ([`ChatMessage::goes_on`]), and `lay` says what parts the two.
-/// A served row whose day differs from the served row above it (or that has
-/// none above) opens its day; pending rows carry no time and open nothing.
+/// A row whose day differs from the row above it (or that has none above) opens its day. A pending
+/// row carries no time and is of `today`, as it is once served, so its day stands from the moment it
+/// is sent; one whose delivery failed is of no day.
 pub fn mark_message_groups(
     messages: &mut [ChatMessage],
     boundary: Option<u64>,
     restarts: &[u64],
+    today: Option<u64>,
     lay: &Lay,
 ) {
     let unread = unread_seq(messages, boundary);
@@ -384,10 +386,8 @@ pub fn mark_message_groups(
     let mut newest_faces: HashMap<AccountNumber, usize> = HashMap::new();
     for index in 0..messages.len() {
         let this = &messages[index];
-        let opens_day = this.time.is_some_and(|time| {
-            let day = day_of(time);
-            last_day.replace(day) != Some(day)
-        });
+        let day = this.time.map(day_of).or(today.filter(|_| !this.failed));
+        let opens_day = day.is_some_and(|day| last_day.replace(day) != Some(day));
         let starts_again = index.checked_sub(1).is_some_and(|i| {
             let between = messages[i].seq..this.seq;
             restarts.iter().any(|newest| between.contains(newest))
@@ -1079,11 +1079,11 @@ mod tests {
             at(3, 2 * minute),
             at(4, 3 * minute + GROUP_GAP_MS),
         ];
-        mark_message_groups(&mut messages, Some(2), &[], &Lay::BesideFaces);
+        mark_message_groups(&mut messages, Some(2), &[], None, &Lay::BesideFaces);
         let heads: Vec<bool> = messages.iter().map(|m| m.show_author).collect();
         assert_eq!(heads, [true, false, true, true]);
 
-        mark_message_groups(&mut messages, None, &[], &Lay::BesideFaces);
+        mark_message_groups(&mut messages, None, &[], None, &Lay::BesideFaces);
         let heads: Vec<bool> = messages.iter().map(|m| m.show_author).collect();
         assert_eq!(heads, [true, false, false, true]);
     }
@@ -1099,10 +1099,10 @@ mod tests {
         let newest = |messages: &[ChatMessage]| -> Vec<bool> {
             messages.iter().map(|m| m.newest_face).collect()
         };
-        mark_message_groups(&mut messages, None, &[], &Lay::BesideFaces);
+        mark_message_groups(&mut messages, None, &[], None, &Lay::BesideFaces);
         assert_eq!(newest(&messages), [false, false, true, false]);
         messages.extend([said(5, false), said(6, true)]);
-        mark_message_groups(&mut messages, None, &[], &Lay::BesideFaces);
+        mark_message_groups(&mut messages, None, &[], None, &Lay::BesideFaces);
         assert_eq!(newest(&messages), [false, false, false, false, false, true]);
     }
 
@@ -1113,20 +1113,20 @@ mod tests {
             let marks = messages.iter().map(|m| (m.starts_again, m.show_author));
             marks.collect()
         };
-        mark_message_groups(&mut messages, None, &[3, 7, 9], &Lay::BesideFaces);
+        mark_message_groups(&mut messages, None, &[3, 7, 9], None, &Lay::BesideFaces);
         let marks = marked(&messages);
         assert_eq!(
             marks,
             [(false, true), (false, false), (true, true), (false, false)]
         );
-        mark_message_groups(&mut messages, None, &[8], &Lay::BesideFaces);
+        mark_message_groups(&mut messages, None, &[8], None, &Lay::BesideFaces);
         assert_eq!(marked(&messages), marks);
     }
 
     #[test]
     fn only_acceptance_gives_a_message_its_time() {
         let mut messages = [at(1, 0), at(0, DAY_MS)];
-        mark_message_groups(&mut messages, None, &[], &Lay::BesideFaces);
+        mark_message_groups(&mut messages, None, &[], None, &Lay::BesideFaces);
         assert_eq!(messages[0].time, Some(0));
         assert_eq!(messages[1].time, None);
         assert!(messages[0].opens_day);
@@ -1135,9 +1135,33 @@ mod tests {
     }
 
     #[test]
+    fn a_message_on_its_way_stands_under_the_day_it_will_land_on() {
+        let today = Some(1);
+        let days = |rows: &[ChatMessage]| -> Vec<Option<String>> {
+            let mut rows = rows.to_vec();
+            mark_message_groups(&mut rows, None, &[], today, &Lay::BesideFaces);
+            (0..rows.len())
+                .map(|at| new_day(&rows, at, today))
+                .collect()
+        };
+        let (sent, landed) = (at(0, 0), at(2, DAY_MS + 5));
+        let said = Some(words::TODAY.to_owned());
+        for row in [&sent, &landed] {
+            assert_eq!(days(std::slice::from_ref(row))[0], said);
+            assert_eq!(days(&[at(1, 0), row.clone()])[1], said);
+            assert_eq!(days(&[at(1, DAY_MS), row.clone()])[1], None);
+        }
+        let failed = ChatMessage {
+            failed: true,
+            ..sent
+        };
+        assert_eq!(days(&[failed]), [None], "one that never left is of no day");
+    }
+
+    #[test]
     fn a_pending_row_runs_on_under_its_authors_served_row() {
         let mut messages = vec![at(1, 1_790_264_527_000), at(0, 0)];
-        mark_message_groups(&mut messages, None, &[], &Lay::BesideFaces);
+        mark_message_groups(&mut messages, None, &[], None, &Lay::BesideFaces);
         let heads: Vec<bool> = messages.iter().map(|m| m.show_author).collect();
         assert_eq!(heads, [true, false]);
     }
@@ -1162,7 +1186,7 @@ mod tests {
             said(9, 8, 1),
         ];
         let mut marked = |lay: &Lay| {
-            mark_message_groups(&mut messages, None, &[], lay);
+            mark_message_groups(&mut messages, None, &[], None, lay);
             let marks = messages.iter().map(|m| (m.show_author, m.parting));
             marks.collect::<Vec<_>>()
         };
@@ -1205,7 +1229,7 @@ mod tests {
                 root,
                 has_older,
             };
-            mark_message_groups(&mut messages, None, &[], &lay);
+            mark_message_groups(&mut messages, None, &[], None, &lay);
             messages.map(|message| message.parting)
         };
         assert_eq!(parted(None, false), [Parting::Nothing, Parting::Line]);
@@ -1217,11 +1241,11 @@ mod tests {
     #[test]
     fn a_failed_post_opens_a_run_and_the_post_after_it_opens_another() {
         let mut messages = vec![at(1, 1_790_264_527_000), at(0, 0), at(0, 0)];
-        mark_message_groups(&mut messages, None, &[], &Lay::BesideFaces);
+        mark_message_groups(&mut messages, None, &[], None, &Lay::BesideFaces);
         let heads: Vec<bool> = messages.iter().map(|m| m.show_author).collect();
         assert_eq!(heads, [true, false, false]);
         messages[1].failed = true;
-        mark_message_groups(&mut messages, None, &[], &Lay::BesideFaces);
+        mark_message_groups(&mut messages, None, &[], None, &Lay::BesideFaces);
         let heads: Vec<bool> = messages.iter().map(|m| m.show_author).collect();
         assert_eq!(heads, [true, true, true]);
     }

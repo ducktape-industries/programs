@@ -8,7 +8,7 @@ use ::store::standings::{On, Stage, Standing};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use serde::{Deserialize, Serialize};
 
-use super::{Labels, Standings, program_path};
+use super::{Labels, Standings, program_path, unnamed};
 use crate::methods::{
     BlobSection, Call, Capability, NamedChanges, NamedQuery, Query as Ask, Sectioned, StoreGet,
 };
@@ -234,6 +234,19 @@ fn labelled_unlabelled_and_failed_reads() {
         assert_eq!(labels.label(&plain), None, "where it leads is no name");
         assert_eq!(labels.shown(&plain), "Plain · a/b");
         assert_eq!(labels.label(&link("gone", &["1"])), None);
+        for (tail, title) in [("7", "Roadmap"), ("8", "8"), ("9", "9")] {
+            assert_eq!(
+                labels.title(&link("titled", &[tail])).as_deref(),
+                Some(title)
+            );
+        }
+        assert_eq!(
+            labels.title(&link("gone", &["1"])).as_deref(),
+            Some("1"),
+            "refused"
+        );
+        let of_no_view = Labels::default();
+        assert_eq!(of_no_view.title(&plain), None, "no link is asked of yet");
         let elsewhere = ducklink::mint("elsewhere#0a1b2c3e", "titled", &["7"]).unwrap();
         assert_eq!(labels.label(&elsewhere), None);
         assert_eq!(labels.shown(&link("titled", &["7"])), "Roadmap");
@@ -291,6 +304,14 @@ fn where_a_link_leads_leaves_out_an_id_something_made_up() {
         leads(&["notes", "2026-12-26.md"]),
         "Huddle · notes/2026-12-26.md"
     );
+}
+
+#[test]
+fn what_nothing_names_is_called_by_its_program_where_its_address_ends_in_an_id() {
+    let call = "duck://net-0a1b2c3d/@a/huddle/call/call-9b771c04e2d85f3a9b771c04e2d85f3a";
+    assert_eq!(unnamed(call), "Huddle");
+    assert_eq!(unnamed("duck://net-0a1b2c3d/@a/pages/1796724416"), "Pages");
+    assert_eq!(unnamed("duck://net-0a1b2c3d/@a/task/2234"), "2234");
 }
 
 #[test]

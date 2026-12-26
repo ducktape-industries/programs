@@ -450,6 +450,7 @@ pub struct Folded {
     pub(crate) restarts: Vec<u64>,
     pub(crate) lay: crate::message::Lay,
     pub(crate) zone: u64,
+    pub(crate) today: Option<u64>,
     pub(crate) locks: crate::sealed::Locks,
     pub(crate) messages: Rc<[ChatMessage]>,
     pub(crate) closing: Vec<Closing>,

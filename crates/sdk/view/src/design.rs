@@ -138,11 +138,11 @@ pub use morphs::said_in_turn;
 use morphs::{morphed, stem};
 pub use motion::{
     ARRIVE, CARRY, CHANGE, CROSS_IN, DRAWN_OUT, DROP, FOLD, GROW, KICK, LATCH, LEAVE, POP, PULSE,
-    SHUTS, SINK, STAGGER_MS, STROKE, TAP, TURN, WAKES, along, appears, appears_in_turn, arrives,
-    arrives_from, carried, changes, comes_from, drop_mark, eases, fades_from, fades_in, fold_mark,
-    folds, goes_on, grows_in_turn, joins, keeps_its_room, pops_in, pulses, reorders, ripples,
-    rolled_line, rolled_words, rolls_from, sinks, slides, slides_in, sprung, stands,
-    stands_as_tall, swells, turns, unfolded,
+    READ_UNSEEN_MS, SHUTS, SINK, STAGGER_MS, STROKE, TAP, TURN, WAKES, along, appears,
+    appears_in_turn, arrives, arrives_from, carried, changes, comes_from, drop_mark, eases,
+    fades_from, fades_in, fold_mark, folds, goes_on, grows_in_turn, joins, keeps_its_room, pops_in,
+    pulses, reorders, ripples, rolled_line, rolled_words, rolls_from, shows_if_it_lasts, sinks,
+    slides, slides_in, sprung, stands, stands_as_tall, swells, turns, unfolded,
 };
 use motion::{COMES_OUT, CROSS_OUT, LEADS, TRAILS, TURNS_OVER, faded, gives};
 pub use moves::{LIT, Moved, Moves, a_step_a_shade, clears_from, lit};
@@ -159,8 +159,8 @@ pub use picker::{
 };
 pub use program::preview::byte_size;
 pub use progress::{
-    DONE, DOT_STEP_MS, FAILED, LOADING_CIRCLE, dots, dots_after, dots_toned, gleams, spinner,
-    spinner_after, spinner_sized, spinner_toned, top_bar, unconfirmed, waiting,
+    DONE, DOT_STEP_MS, FAILED, LOADING_CIRCLE, dots, dots_after, dots_toned, gleams, reading,
+    spinner, spinner_after, spinner_sized, spinner_toned, top_bar, unconfirmed, waiting,
 };
 pub use qr::Qr;
 pub use rim::{Rim, goes_round, rimmed};
@@ -3943,12 +3943,13 @@ pub fn link(
         .child(label.into())
 }
 
-/// A link as a card: what it links, its label if known, the line under it (how what it links stands,
-/// else its caption), what it shows of it and whether that is unfolded in place. Its chevron unfolds
-/// that; pressing its words opens the link. A folded one under a message that is `arriving` unfolds
-/// itself once the message stands. A `slim` one stands among words that take the whole width: its
-/// title a label and what is under it a caption, so neither is as loud as the words, and its chevron
-/// after them, in the last of its width.
+/// A link as a card: what it links, its label, the line under it (how what it links stands, else
+/// its caption), what it shows of it and whether that is unfolded in place. With no label, which is
+/// while its program has not said (`Labels::title`), both lines stand empty, so that their words
+/// come at once. Its chevron unfolds what it shows; pressing its words opens the link. A folded one
+/// under a message that is `arriving` unfolds itself once the message stands. A `slim` one stands
+/// among words that take the whole width: its title a label and what is under it a caption, so
+/// neither is as loud as the words, and its chevron after them, in the last of its width.
 pub struct LinkCard<'a> {
     pub link: &'a str,
     pub label: Option<&'a str>,
@@ -3959,6 +3960,8 @@ pub struct LinkCard<'a> {
     pub arriving: bool,
     pub slim: bool,
 }
+
+const NOT_SAID: &str = "\u{a0}";
 
 /// What an unfolded card shows of what it links.
 pub enum LinkShows {
@@ -4010,15 +4013,13 @@ pub fn link_card(
         )
         .opened(card.unfolded)
     });
-    let title = match card.label {
-        Some(label) => label.to_owned(),
-        None => unnamed(card.link),
-    };
-    let opens_it = format!("Open {title} separately");
-    let washed = (card.standing.as_ref())
+    let opens_it = format!("Open {} separately", card.label.unwrap_or(card.caption));
+    let is_named = card.label.is_some();
+    let standing = card.standing.filter(|_| is_named);
+    let washed = (standing.as_ref())
         .and_then(|standing| standing.moved.as_ref())
         .map(|moved| moves::wash_under_its_words(moved.times, moved.tone));
-    let (under, name) = match card.standing {
+    let (under, name) = match standing {
         Some(standing) => {
             let line = match standing.moved {
                 Some(moved) => moves::turned_over(moved.from, standing.line, moved.times),
@@ -4027,10 +4028,9 @@ pub fn link_card(
             (line, format!("{opens_it}, {}", standing.words))
         }
         None => {
-            let says_the_title_again = card.caption == title;
-            let caption = match says_the_title_again {
-                true => BLANK_LINE,
-                false => card.caption,
+            let caption = match card.label {
+                Some(label) if label != card.caption => card.caption,
+                Some(_) | None => NOT_SAID,
             };
             let caption = one_line(div(), ladder)
                 .text_type(ladder.caption)
@@ -4041,6 +4041,7 @@ pub fn link_card(
         }
     };
     let stands_whole = card.unfolded && !matches!(card.shows, LinkShows::Framed(_));
+    let title = card.label.unwrap_or(NOT_SAID).to_owned();
     let title = match stands_whole {
         true => div()
             .text_type(ladder.body)
@@ -4096,6 +4097,24 @@ pub fn link_card(
     };
     let words = words.children(drawn.map(|drawn| div().pt(space::XS).child(drawn)));
     let raised = theme.surface_raised;
+    let words = match is_named {
+        true => words,
+        false => {
+            let line = |width| {
+                let bar = placeholder::bar(raised).h(ladder.caption.size).w(width);
+                bar.max_w_full()
+            };
+            let shapes = div()
+                .size_full()
+                .flex()
+                .flex_col()
+                .justify_around()
+                .child(line(placeholder::TITLE))
+                .child(line(placeholder::CAPTION));
+            let naming = placeholder::region(format!("{id}-naming"), "Reading its name", shapes);
+            words.relative().child(naming.absolute().inset_0())
+        }
+    };
     let opens = div()
         .id(format!("{id}-open"))
         .flex_1()
@@ -4172,21 +4191,6 @@ pub fn link_card(
         line: theme.accent,
     };
     div().id(format!("{id}-link")).w_full().child(unfolds)
-}
-
-/// As tall as a line of words, so that a card does not grow as its caption comes.
-const BLANK_LINE: &str = "\u{a0}";
-
-/// What a card calls what it links while nothing has named it: the end of the link, or the program's
-/// name where that end is only an id.
-fn unnamed(link: &str) -> String {
-    let trimmed = link.trim_end_matches('/');
-    let end = trimmed.rsplit('/').next().unwrap_or(trimmed);
-    let led = ducklink::Link::parse(link).ok();
-    match led.filter(|_| is_made_up(end)) {
-        Some(led) => program_called(&led.program),
-        None => end.to_owned(),
-    }
 }
 
 #[cfg(test)]

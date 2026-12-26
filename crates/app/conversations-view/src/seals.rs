@@ -44,6 +44,15 @@ impl Conversation {
         (self.room.as_ref()).is_some_and(|room| self.unsealed(&room.id))
     }
 
+    /// Whether it is still being read that the open conversation is sealed: until then nothing asks
+    /// what its messages link.
+    pub(crate) fn room_seal_is_coming(&self) -> bool {
+        self.room.as_ref().is_some_and(|room| {
+            let resource = crate::place::resource(&room.id).key();
+            self.seal(&room.id) == Seal::Unknown && self.seals.out.contains_key(&resource)
+        })
+    }
+
     pub(crate) fn follow_seal(&mut self, place: &str, cx: &mut Context<Self>) {
         let is_followed = (self.room.as_ref()).is_none_or(|room| room.seal_followed.is_some());
         if is_followed {

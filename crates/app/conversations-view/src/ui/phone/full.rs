@@ -56,6 +56,7 @@ pub(super) fn content(
             let beside = beside_the_name(chat, message, pane, cx, theme, ladder);
             let of = (message, worn, chat.layout.narrow());
             let byline = byline(of, pane, beside, cx, theme, ladder);
+            let byline = (chat.accounts).once_named(byline, [message.author.as_str()]);
             taken(took, key, (HEAD_TAKES, BETWEEN), byline)
         });
         let said = full::parts(said, full::between(chat, message));

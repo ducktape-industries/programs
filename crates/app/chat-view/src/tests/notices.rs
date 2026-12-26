@@ -521,3 +521,40 @@ fn details_offer_no_notices_to_a_reader_without_an_account() {
         assert!(!drawn(&cx) & !cx.has_text(words::NOTIFICATIONS));
     }
 }
+
+#[test]
+fn the_details_are_drawn_once_all_that_stands_over_the_rest_is_read() {
+    for touch in [false, true] {
+        let mut cx = TestAppContext::new();
+        configure(&mut cx);
+        eddys_agents(&cx);
+        cx.host().never::<Ask<Identity>>();
+        let view = cx.open::<Chat>();
+        if touch {
+            cx.simulate_touch(true);
+            cx.simulate_resize(390., 640.);
+        }
+        seat(&mut cx);
+        cx.update(&view, |chat, _, cx| chat.choose("general".into(), cx));
+        cx.run_until_parked();
+        cx.simulate_click(match touch {
+            true => "Channel details",
+            false => "chat-room-details",
+        });
+        cx.run_until_parked();
+        assert!(
+            cx.find("chat-details-reading").is_some(),
+            "touch: {touch}, {:?}",
+            cx.texts()
+        );
+        assert!(cx.find("chat-details-notices").is_none(), "touch: {touch}");
+        eddys_agents(&cx);
+        cx.host().answer_held::<Ask<Identity>>();
+        cx.run_until_parked();
+        assert!(cx.find("chat-details-reading").is_none(), "touch: {touch}");
+        assert!(cx.find("chat-details-notices").is_some(), "touch: {touch}");
+        let said = cx.interactivity("chat-details-agent-8-pick");
+        let said = said.aria.label.as_deref();
+        assert_eq!(said, Some("What reviewer hears: Off"));
+    }
+}

@@ -508,6 +508,7 @@ fn head(
     // each part keeps its words (and the manager its link) on one line;
     // a narrow pane wraps between parts
     let mut caption: Vec<Vec<AnyElement>> = vec![vec![text(words::account(row.number))]];
+    let mut its_manager = None;
     match row.manager() {
         None => caption.push(vec![text(row.kind_word())]),
         Some(manager) => {
@@ -515,6 +516,7 @@ fn head(
             // as a link that chooses the manager here
             let what = format!("{} · {}", row.kind_word(), words::MANAGED_BY);
             let label = name_or_number(view.names(), manager);
+            its_manager = Some(label.clone());
             let link = div()
                 .id("members-manager")
                 .when_some(view.link_to(Page::Member(manager)), |link, address| {
@@ -553,6 +555,17 @@ fn head(
             .children(part)
             .when(index < last, |part| part.child("·"))
     });
+    let caption = div()
+        .id("members-caption")
+        .mt(space::XXS)
+        .flex()
+        .flex_wrap()
+        .items_center()
+        .gap_x(space::XS)
+        .gap_y(space::HAIR)
+        .text_size(text::CAPTION)
+        .text_color(theme.muted)
+        .children(line);
     let number = row.number;
     let explorer = explorer_account(number);
     let dm = view.dm_link(row);
@@ -585,19 +598,7 @@ fn head(
                         )
                         .children(crate::trust::badges(view, row, ladder, theme)),
                 )
-                .child(
-                    div()
-                        .id("members-caption")
-                        .mt(space::XXS)
-                        .flex()
-                        .flex_wrap()
-                        .items_center()
-                        .gap_x(space::XS)
-                        .gap_y(space::HAIR)
-                        .text_size(text::CAPTION)
-                        .text_color(theme.muted)
-                        .children(line),
-                )
+                .child(view.accounts.once_named(caption, its_manager.as_deref()))
                 .when_some(
                     row.bio.clone().filter(|bio| !bio.trim().is_empty()),
                     |who, bio| {

@@ -23,3 +23,40 @@ fn a_title_that_moved_shows_in_the_pane_and_the_window() {
     let titled = cx.host().requests::<HostTitle>();
     assert_eq!(titled.last().map(String::as_str), Some("Renamed page"));
 }
+
+fn hints(node: &view::wire::Node) -> Vec<String> {
+    let own = match node {
+        view::wire::Node::Field { placeholder, .. } => Some(placeholder.clone()),
+        _ => None,
+    };
+    let under = node.children().iter().flat_map(hints);
+    own.into_iter().chain(under).collect()
+}
+
+#[test]
+fn the_field_hints_at_nothing_until_the_title_is_read() {
+    let mut cx = TestAppContext::new();
+    let talk = Talk::new();
+    configure(&mut cx, &talk);
+    let is_out = Rc::new(std::cell::Cell::new(true));
+    let (held, answering) = (is_out.clone(), talk.clone());
+    cx.host()
+        .handle_or_hold::<Ask<::conversations::Conversations>>(move |query| {
+            let asks_the_title = matches!(query, conversations::Query::Label { .. });
+            let answers = !(held.get() && asks_the_title);
+            answers.then(|| Ok(answering.answer(query)))
+        });
+    let _view = cx.open::<Conversation>();
+    cx.run_until_parked();
+    cx.host().stream::<HostSession>().send(session());
+    cx.host().stream::<HostVisible>().send(true);
+    let route = conversations::link::path(&Address::of(a_page()), None).join("/");
+    cx.host().stream::<HostRoute>().send(route);
+    cx.run_until_parked();
+    assert_eq!(hints(cx.root()), [""], "no guess that the title replaces");
+    is_out.set(false);
+    cx.host()
+        .answer_held::<Ask<::conversations::Conversations>>();
+    cx.run_until_parked();
+    assert_eq!(hints(cx.root()), ["Message Block of page 7"]);
+}

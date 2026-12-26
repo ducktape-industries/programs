@@ -181,6 +181,9 @@ pub const TURN: Timing = Timing {
     },
 };
 
+/// As long as the host holds back its own loading signs (`LOADING_DELAY`).
+pub const READ_UNSEEN_MS: u32 = 200;
+
 pub(super) fn faded(rise: f32) -> Pose {
     Pose {
         style: Some(StyleRefinement {
@@ -239,6 +242,12 @@ pub fn fades_from(opacity: f32, timing: Timing) -> Motion {
         ..Default::default()
     };
     comes_from(pose, timing)
+}
+
+/// What says something is being read: a read over in a moment shows no sign that it ran. The host
+/// plays it in a view's first drawing too on a node that says `aria_busy`.
+pub fn shows_if_it_lasts() -> Motion {
+    fades_from(0., at_once(READ_UNSEEN_MS))
 }
 
 pub fn appears() -> Motion {

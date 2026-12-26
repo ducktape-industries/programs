@@ -316,7 +316,7 @@ impl Page<'_> {
                 self.theme.surface_raised,
             ))
         });
-        placeholder::region("connect-reading", self.words.reading).children(rows)
+        placeholder::region("connect-reading", self.words.reading, div().children(rows))
     }
 
     fn unread(

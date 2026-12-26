@@ -279,13 +279,8 @@ fn member_row(
 ) -> Stateful<Div> {
     let number = row.number;
     let me = view.me == Some(number);
-    let managed_by = row.manager().map(|manager| {
-        format!(
-            "{} {}",
-            words::MANAGED_BY,
-            name_or_number(view.names(), manager)
-        )
-    });
+    let manager = (row.manager()).map(|manager| name_or_number(view.names(), manager));
+    let managed_by = (manager.as_ref()).map(|name| format!("{} {name}", words::MANAGED_BY));
     let (tail, what) = match standing_badge("members-row-standing", row, ladder, theme) {
         Some(badge) => (badge.into_any_element(), row.life()),
         None => {
@@ -315,7 +310,10 @@ fn member_row(
                 name_key(number),
                 name_line(row, me, ladder, theme),
             ))
-            .children(managed_by.map(|words| design::row_caption(words, ladder, theme))),
+            .children(managed_by.map(|words| {
+                let caption = design::row_caption(words, ladder, theme);
+                view.accounts.once_named(caption, manager.as_deref())
+            })),
         )
         .child(tail)
         .child(design::chevron(ladder, theme));

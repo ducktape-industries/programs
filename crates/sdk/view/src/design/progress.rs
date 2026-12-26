@@ -76,9 +76,18 @@ pub fn waiting(
     text: impl Into<SharedString>,
     theme: &Theme,
 ) -> Stateful<Div> {
-    spinner_after(quiet(text, theme).id(id), theme)
+    reading(quiet(text, theme).id(id), theme)
+}
+
+/// [`spinner_after`] a line that stands only while something is being read, so it is unseen while the
+/// read is a moment old. A line that stood before its wait began goes on standing and takes
+/// `spinner_after`.
+pub fn reading(line: Stateful<Div>, theme: &Theme) -> Stateful<Div> {
+    spinner_after(line, theme)
         .role(Role::Status)
         .aria_live(gpui::accesskit::Live::Polite)
+        .aria_busy(true)
+        .motion(shows_if_it_lasts())
 }
 
 pub fn dots(

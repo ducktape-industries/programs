@@ -2,6 +2,7 @@
 //! the things they name stand (`store::standings`), how far along they are (`store::progress`) and
 //! what they say at a glance (`store::glance`). A program without that query says nothing: what a
 //! link reads as then, where it leads, is this file's own and never a label.
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 
 use borsh_json::Interface;
@@ -118,6 +119,13 @@ impl Links<Named> {
         links.map(|link| (link.clone(), self.shown(link))).collect()
     }
 
+    /// What a link's card is titled: its label, or what it is called unnamed where its program gives
+    /// it none or is not asked. None while its label is on its way.
+    pub fn title<'a>(&'a self, link: &'a str) -> Option<Cow<'a, str>> {
+        let title = || (self.label(link)).map_or_else(|| unnamed(link), Cow::Borrowed);
+        (!self.is_coming(link)).then(title)
+    }
+
     pub fn shown(&self, link: &str) -> String {
         match self.label(link) {
             Some(label) => label.to_owned(),
@@ -126,15 +134,32 @@ impl Links<Named> {
     }
 
     pub fn place(&self, link: &str) -> String {
-        let Ok(led) = ducklink::Link::parse(link) else {
-            return link.to_owned();
-        };
-        let place = program_path(&led.program, &led.tail);
-        let here = self.chain.parse::<ducklink::ChainId>();
-        match here.is_ok_and(|here| here != led.chain) {
-            true => format!("{} · {place}", led.chain.label),
-            false => place,
-        }
+        place(&self.chain, link)
+    }
+}
+
+/// Where a link leads, read on `chain`: what a link reads as until its program has named it.
+pub fn place(chain: &str, link: &str) -> String {
+    let Ok(led) = ducklink::Link::parse(link) else {
+        return link.to_owned();
+    };
+    let place = program_path(&led.program, &led.tail);
+    let here = chain.parse::<ducklink::ChainId>();
+    match here.is_ok_and(|here| here != led.chain) {
+        true => format!("{} · {place}", led.chain.label),
+        false => place,
+    }
+}
+
+/// What a card calls what it links where nothing names it: the end of the link, or the program's name
+/// where that end is only an id.
+fn unnamed(link: &str) -> Cow<'_, str> {
+    let trimmed = link.trim_end_matches('/');
+    let end = trimmed.rsplit('/').next().unwrap_or(trimmed);
+    let led = ducklink::Link::parse(link).ok();
+    match led.filter(|_| crate::design::is_made_up(end)) {
+        Some(led) => Cow::Owned(crate::design::program_called(&led.program)),
+        None => Cow::Borrowed(end),
     }
 }
 
@@ -153,6 +178,22 @@ impl<Q: Question> Links<Q> {
         let answer = source.answers.get(&link.tail);
         let is_heard = answer.is_some() || source.heard.binary_search(&link.tail).is_ok();
         is_heard.then_some(answer)
+    }
+
+    /// Whether an answer about `link` is still to come: its program is asked and not heard, or no
+    /// link was shown yet. None comes for a link that is not among those shown.
+    pub fn is_coming(&self, link: &str) -> bool {
+        let Ok(on_chain) = self.chain.parse::<ducklink::ChainId>() else {
+            return true;
+        };
+        let link = ducklink::Link::parse(link).ok();
+        let Some(link) = link.filter(|link| link.chain == on_chain) else {
+            return false;
+        };
+        self.sources.get(&link.program).is_some_and(|source| {
+            let is_asked = source.paths.binary_search(&link.tail).is_ok();
+            is_asked && source.heard.binary_search(&link.tail).is_err()
+        })
     }
 
     pub fn moved(&self) -> u64 {

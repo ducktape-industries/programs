@@ -158,6 +158,7 @@ impl Chat {
             self.managed_choices = Reread::from(Loadable::Ready(Vec::new()));
             return;
         }
+        self.names().want(accounts.iter().copied());
         let resource = crate::place::resource(&room);
         cx.stand(
             self,

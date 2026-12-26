@@ -399,6 +399,61 @@ fn an_agent_names_its_manager_its_standing_and_its_devices() {
     assert!(cx.has_text("eddy's bio"));
 }
 
+// Every question of identity's answered but whose name #7 is, scout's page open.
+fn unnamed(touch: bool) -> TestAppContext {
+    let mut cx = TestAppContext::new();
+    respond(&mut cx);
+    let known = knows(everyone());
+    let managers_name = |query: &identity::Query| match query {
+        identity::Query::Faces { accounts } => accounts.contains(&7),
+        _ => false,
+    };
+    cx.host().handle_or_hold::<Query<Identity>>(move |query| {
+        (!managers_name(&query)).then(|| known(query))
+    });
+    cx.host().handle::<ProgramDescribe>(|_| Ok(None));
+    cx.open::<Members>();
+    cx.host().stream::<HostSession>().send(Session {
+        account: Some(7),
+        chain_id: "testnet#0a1b2c3d".into(),
+        ..Session::default()
+    });
+    if touch {
+        phone::on_a_phone(&mut cx);
+    }
+    cx.run_until_parked();
+    cx.simulate_click("members-row-9");
+    cx.run_until_parked();
+    cx
+}
+
+const WHO_MANAGES: [(bool, &str); 2] = [(false, "members-caption"), (true, "members-account-line")];
+
+#[test]
+fn who_manages_an_agent_is_said_once_with_their_name() {
+    for (touch, line) in WHO_MANAGES {
+        let mut cx = unnamed(touch);
+        assert_eq!(style(&cx, line).opacity, Some(0.), "{line}");
+        cx.host().handle::<Query<Identity>>(knows(everyone()));
+        cx.host().answer_held::<Query<Identity>>();
+        cx.run_until_parked();
+        assert_eq!(style(&cx, line).opacity, None, "{line}");
+        assert!(cx.has_text("eddy"), "{:?}", cx.texts());
+    }
+}
+
+#[test]
+fn an_agent_whose_managers_name_could_not_be_read_still_says_the_rest() {
+    for (touch, line) in WHO_MANAGES {
+        let mut cx = unnamed(touch);
+        cx.host()
+            .refuse::<Query<Identity>>("unavailable", "identity is away");
+        cx.host().answer_held::<Query<Identity>>();
+        cx.run_until_parked();
+        assert_eq!(style(&cx, line).opacity, None, "{line}");
+    }
+}
+
 #[test]
 fn a_program_has_no_devices_and_is_dmed_as_any_account() {
     let (mut cx, _) = ready();

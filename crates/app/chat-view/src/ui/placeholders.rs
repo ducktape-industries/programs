@@ -12,7 +12,7 @@ use crate::words;
 pub(crate) fn sidebar_rooms(theme: &Theme) -> Stateful<Div> {
     let fill = theme.sidebar_raised;
     let body = Type::size(design::text::BODY);
-    placeholder::region("chat-sidebar-loading", words::LOADING_ROOMS)
+    let shapes = div()
         .flex()
         .flex_col()
         .gap(design::space::XXS)
@@ -26,7 +26,8 @@ pub(crate) fn sidebar_rooms(theme: &Theme) -> Stateful<Div> {
                 .px(design::space::XXS)
                 .child(design::lead(placeholder::bar(fill).size(body.size)))
                 .child(placeholder::line(body, TITLE, fill).flex_1().min_w_0())
-        }))
+        }));
+    placeholder::region("chat-sidebar-loading", words::LOADING_ROOMS, shapes)
 }
 
 // A pane's messages while they are read, as a message lays out (`message.rs` `card`): the
@@ -34,18 +35,16 @@ pub(crate) fn sidebar_rooms(theme: &Theme) -> Stateful<Div> {
 pub(crate) fn phone_rooms(theme: &Theme, ladder: &Ladder) -> Stateful<Div> {
     let fill = theme.surface_raised;
     let (theme, ladder) = (*theme, *ladder);
-    placeholder::region("chat-rooms-loading", words::LOADING_ROOMS)
-        .flex()
-        .flex_col()
-        .children((0..ROWS).map(move |row| {
-            design::row(format!("chat-rooms-loading-{row}"), &ladder, &theme)
-                .child(design::lead(placeholder::bar(fill).size(ladder.icon_row)))
-                .child(
-                    placeholder::line(ladder.body, TITLE, fill)
-                        .flex_1()
-                        .min_w_0(),
-                )
-        }))
+    let shapes = div().flex().flex_col().children((0..ROWS).map(move |row| {
+        design::row(format!("chat-rooms-loading-{row}"), &ladder, &theme)
+            .child(design::lead(placeholder::bar(fill).size(ladder.icon_row)))
+            .child(
+                placeholder::line(ladder.body, TITLE, fill)
+                    .flex_1()
+                    .min_w_0(),
+            )
+    }));
+    placeholder::region("chat-rooms-loading", words::LOADING_ROOMS, shapes)
 }
 
 // The phone's messages while they are read, as its rows lay out (`phone/message.rs`): the

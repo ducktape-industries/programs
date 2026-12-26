@@ -36,19 +36,25 @@ fn row(faced: bool, theme: &Theme, ladder: &Ladder) -> Div {
 /// Rows with a face each.
 pub(super) fn rows(id: String, theme: &Theme, ladder: &Ladder) -> Stateful<Div> {
     let rows = (0..ROWS).map(|_| row(true, theme, ladder));
-    inset(placeholder::region(id, READING), ladder).children(rows)
+    inset(
+        placeholder::region(id, READING, div().children(rows)),
+        ladder,
+    )
 }
 
 /// Rows of words alone.
 pub(super) fn lines(id: String, theme: &Theme, ladder: &Ladder) -> Stateful<Div> {
     let rows = (0..ROWS).map(|_| row(false, theme, ladder));
-    inset(placeholder::region(id, READING), ladder).children(rows)
+    inset(
+        placeholder::region(id, READING, div().children(rows)),
+        ladder,
+    )
 }
 
 /// One line of words, where words stand.
 pub(super) fn words(id: String, theme: &Theme, ladder: &Ladder) -> Stateful<Div> {
     let line = placeholder::line(ladder.secondary, CAPTION, theme.surface_raised);
-    placeholder::region(id, READING).child(line)
+    placeholder::region(id, READING, div().child(line))
 }
 
 pub(super) fn progress(id: String, theme: &Theme, ladder: &Ladder) -> Stateful<Div> {
@@ -70,11 +76,12 @@ pub(super) fn progress(id: String, theme: &Theme, ladder: &Ladder) -> Stateful<D
         .gap(space::LG)
         .child(placeholder::face(ladder.avatar_detail, fill))
         .child(stands);
-    placeholder::region(id, READING)
+    let shapes = div()
         .flex()
         .flex_col()
         .gap(space::LG)
         .child(about)
         .child(stands)
-        .child(div().children(SAID.map(|width| part(width, ladder.body, theme))))
+        .child(div().children(SAID.map(|width| part(width, ladder.body, theme))));
+    placeholder::region(id, READING, shapes)
 }

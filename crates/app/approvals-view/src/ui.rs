@@ -405,7 +405,7 @@ fn origin(
     let caption = words::came_from(view.standings.answer(link));
     let drawn = LinkCard {
         link,
-        label: Some(origin_said(view, link)),
+        label: origin_said(view, link),
         caption: &caption,
         standing: None,
         unfolded: card.unfolds_origin,
@@ -418,8 +418,11 @@ fn origin(
     Some(div().bg(theme.background).child(drawn))
 }
 
-fn origin_said<'a>(view: &'a Requests, link: &'a str) -> &'a str {
-    view.origins.label(link).unwrap_or(link)
+/// What an origin reads as: its name, or its whole link where nothing here names it, for whoever signs
+/// is to see whose it is. None while its name is on its way.
+fn origin_said<'a>(view: &'a Requests, link: &'a str) -> Option<&'a str> {
+    let said = || view.origins.label(link).unwrap_or(link);
+    (!view.origins.is_coming(link)).then(said)
 }
 
 fn open_origin(
@@ -546,7 +549,7 @@ pub(crate) fn by_with_its_origin(
     let Some(link) = &asked.from else {
         return by(wearer, "", ladder, theme);
     };
-    let origin = origin_said(view, link);
+    let origin = origin_said(view, link).map_or_else(|| view.origins.place(link), str::to_owned);
     let said = format!("{} ·", words::asked_by(&wearer.name));
     let hovered = theme.foreground;
     let from = div()
@@ -557,11 +560,11 @@ pub(crate) fn by_with_its_origin(
         .items_center()
         .cursor_pointer()
         .hover(move |style| style.text_color(hovered).text_decoration_1())
-        .child(design::one_line(div().min_w_0(), ladder).child(origin.to_owned()));
+        .child(design::one_line(div().min_w_0(), ladder).child(origin.clone()));
     let from = design::pressed(from, ladder)
         .resource(link.to_owned())
         .role(Role::Link)
-        .aria_label(words::open_origin(origin))
+        .aria_label(words::open_origin(&origin))
         .focusable()
         .on_click(open_origin(link, cx));
     let said = div().when(!ladder.narrow, Styled::flex_none).child(said);

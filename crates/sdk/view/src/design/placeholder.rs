@@ -1,5 +1,6 @@
 //! What stands where a read has not landed: shapes in the skeleton's colour, no words and no
-//! pictures, laid out as the rows that replace them lay out, the region pulsing while it stands.
+//! pictures, laid out as the rows that replace them lay out, pulsing while they stand and unseen
+//! while the read is a moment old.
 //! The patch that brings the data replaces them; the pulse is the host's, no state waits on time.
 use super::{Face, Type};
 use crate::prelude::*;
@@ -35,14 +36,20 @@ pub fn face(face: impl Into<Face>, fill: Hsla) -> Div {
 }
 
 // What holds a read's placeholders: one group that says it is busy, named `label`, so a screen
-// reader hears what is being read where the eye sees shapes.
-pub fn region(id: impl Into<ElementId>, label: impl Into<SharedString>) -> Stateful<Div> {
+// reader hears what is being read where the eye sees `shapes`. They pulse in a node of their own: a
+// host plays no `enter` on one that repeats.
+pub fn region(
+    id: impl Into<ElementId>,
+    label: impl Into<SharedString>,
+    shapes: Div,
+) -> Stateful<Div> {
     div()
         .id(id)
         .role(Role::Group)
         .aria_label(label)
         .aria_busy(true)
-        .motion(super::pulses())
+        .motion(super::shows_if_it_lasts())
+        .child(shapes.id("shapes").motion(super::pulses()))
 }
 
 #[cfg(test)]
@@ -70,20 +77,30 @@ mod tests {
                 .child(face(TOUCH.avatar, fill))
                 .child(line(TOUCH.body, TITLE, fill))
         });
-        let (node, _) = lower(region("loading", "Reading messages").children(rows));
+        let shapes = div().children(rows);
+        let (node, styles) = lower(region("loading", "Reading messages", shapes));
         let held = node.interactivity().expect("a group");
         assert_eq!(held.role, Some(Role::Group));
         assert_eq!(held.aria.label.as_deref(), Some("Reading messages"));
         assert!(held.aria.busy);
-        let pulse = held
+        let enter = held
             .motion
             .as_ref()
+            .and_then(|motion| motion.enter.as_ref());
+        let enter = enter.expect("a read over in a moment shows no shapes");
+        assert_eq!(enter.timing.delay_ms, crate::design::READ_UNSEEN_MS);
+        let from = enter.pose.style.expect("a pose to come from");
+        assert_eq!(styles[from].opacity, Some(0.));
+        let shapes = &node.children()[0];
+        let pulse = shapes
+            .interactivity()
+            .and_then(|held| held.motion.as_ref())
             .and_then(|motion| motion.repeat.as_ref());
         assert!(
             pulse.is_some_and(|leg| leg.alternate),
-            "the region pulses while it stands"
+            "the shapes pulse while they stand"
         );
-        assert_eq!(node.children().len(), ROWS);
+        assert_eq!(shapes.children().len(), ROWS);
         assert!(!holds_words(&node), "{node:?}");
         assert!(wire::audit(&node).is_empty());
     }

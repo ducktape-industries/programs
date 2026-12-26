@@ -31,8 +31,19 @@ impl Titles {
 }
 
 impl Conversation {
+    /// The title of `place`, or what one without any is called; nothing while it is read.
     pub(crate) fn place_title(&self, place: &str) -> String {
-        self.named(place).unwrap_or(words::UNNAMED_PLACE).to_owned()
+        match self.named(place) {
+            Some(title) => title.to_owned(),
+            None if self.reads_title(place) => String::new(),
+            None => words::UNNAMED_PLACE.to_owned(),
+        }
+    }
+
+    pub(crate) fn reads_title(&self, place: &str) -> bool {
+        let resource = crate::place::resource(place);
+        let title = self.titles.by_resource.get(&resource.key());
+        title.is_none_or(|title| title.is_idle() || title.is_loading())
     }
 
     pub(crate) fn named(&self, place: &str) -> Option<&str> {
@@ -65,6 +76,11 @@ impl Conversation {
 
     pub(crate) fn place_name(&self, place: &str) -> Option<&PlaceName> {
         self.titles.by_place.get(place)?.ready()?.as_ref()
+    }
+
+    pub(crate) fn reads_place_name(&self, place: &str) -> bool {
+        let name = self.titles.by_place.get(place);
+        name.is_some_and(|name| name.is_idle() || name.is_loading())
     }
 
     pub(crate) fn settle_place_names(&mut self, cx: &mut Context<Self>) {

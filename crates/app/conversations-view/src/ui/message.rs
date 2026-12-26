@@ -1,5 +1,7 @@
 //! Message cards and their native GPUI actions.
 
+use std::borrow::Cow;
+
 use view::Rems;
 use view::accesskit::Action;
 use view::prelude::*;
@@ -182,11 +184,9 @@ impl Seen {
                 .map(|link| chat.web_page(message.seq, link).cloned())
                 .collect(),
             embeds: chat.host_draws_embeds,
-            labels: chat
-                .bare_links(&message.blocks)
-                .into_iter()
-                .chain(carded())
+            labels: (chat.bare_links(&message.blocks).into_iter())
                 .map(|link| chat.preview_label(link).map(str::to_owned))
+                .chain(carded().map(|link| chat.card_title(link).map(Cow::into_owned)))
                 .collect(),
             cards: carded().map(|link| chat.message_card(link)).collect(),
             linked: carded().map(|link| chat.linked_line(link)).collect(),
@@ -223,6 +223,7 @@ pub(crate) struct Shared {
     me: Option<Principal>,
     debug: crate::post_debug::PostDebug,
     names: Names,
+    names_are_refused: bool,
     writable: bool,
     takes_thread_replies: bool,
     chain: String,
@@ -240,6 +241,7 @@ impl Shared {
             me: chat.me(),
             debug: chat.post_debug,
             names: chat.names().clone(),
+            names_are_refused: chat.accounts.refused().is_some(),
             writable: chat.may_write(),
             takes_thread_replies: chat.takes_thread_replies(),
             chain: chat.session.chain_id.clone(),
@@ -1368,7 +1370,8 @@ fn header(
     let status = crate::statuses::draw(chat, message, pane, cx, theme, ladder);
     let status = status.map(|status| div().flex_1().min_w(px(0.)).flex().child(status));
     let after = after_the_name(chat, message, pane, cells, cx, theme, ladder);
-    (header.children(after).children(status)).into_any_element()
+    let header = header.children(after).children(status);
+    (chat.accounts.once_named(header, [message.author.as_str()])).into_any_element()
 }
 
 fn after_the_name(

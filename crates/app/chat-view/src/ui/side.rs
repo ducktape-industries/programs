@@ -230,6 +230,12 @@ fn details_line(
         return div().into_any_element();
     };
     let dm = chat_contract::is_direct(&info.channel.id);
+    if !notices::stand_still(chat, dm) {
+        return match seats.line(index) {
+            Line::Head => details_on_their_way(chat, cx, theme, ladder),
+            _ => div().into_any_element(),
+        };
+    }
     let said = |said: String| {
         div()
             .id("chat-details-no-members")
@@ -272,6 +278,23 @@ fn details_line(
         .px(design::space::BLOCK)
         .pt(design::space::SM)
         .child(under)
+        .into_any_element()
+}
+
+fn details_on_their_way(
+    chat: &Chat,
+    cx: &mut Context<Chat>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> AnyElement {
+    let header = details_header(details_title(chat), cx, theme, ladder);
+    let reading = design::waiting("chat-details-reading", words::READING_DETAILS, theme);
+    div()
+        .w_full()
+        .flex()
+        .flex_col()
+        .child(design::section(theme).child(header))
+        .child(reading.px(design::space::BLOCK).pt(design::space::MD))
         .into_any_element()
 }
 

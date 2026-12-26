@@ -76,3 +76,37 @@ fn a_linked_networks_account_wears_what_its_network_says_it_is() {
         assert_eq!(pictured(&face[0]), duck, "{said:?}");
     }
 }
+
+#[test]
+fn a_message_says_when_only_once_it_says_who() {
+    for touch in [false, true] {
+        let (mut cx, _view, _talk) = opened_with(|cx| {
+            cx.simulate_touch(touch);
+            cx.host().never::<Ask<Identity>>();
+        });
+        let head = "chat-message-m1-header";
+        assert_eq!(cx.style(head).opacity, Some(0.), "touch: {touch}");
+        roster(&mut cx, vec![person(7, "eddy"), person(8, "ada")]);
+        cx.host().answer_held::<Ask<Identity>>();
+        cx.run_until_parked();
+        assert!(cx.has_text("eddy"), "touch: {touch}, {:?}", cx.texts());
+        assert_eq!(cx.style(head).opacity, None, "touch: {touch}");
+    }
+}
+
+#[test]
+fn a_message_whose_author_could_not_be_read_still_says_when() {
+    for touch in [false, true] {
+        let (mut cx, _view, _talk) = opened_with(|cx| {
+            cx.simulate_touch(touch);
+            cx.host().never::<Ask<Identity>>();
+        });
+        let head = "chat-message-m1-header";
+        assert_eq!(cx.style(head).opacity, Some(0.), "touch: {touch}");
+        cx.host()
+            .refuse::<Ask<Identity>>("unavailable", "identity is away");
+        cx.host().answer_held::<Ask<Identity>>();
+        cx.run_until_parked();
+        assert_eq!(cx.style(head).opacity, None, "touch: {touch}");
+    }
+}

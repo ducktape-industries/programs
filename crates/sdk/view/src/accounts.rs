@@ -13,7 +13,7 @@ use crate::faces::{Faces, Portraits};
 use crate::host::{Error, Host};
 use crate::methods::Capability;
 use crate::standing::answered;
-use crate::{Context, Standing, Task, View};
+use crate::{Context, Standing, Styled, Task, View};
 
 type Answered = Result<Vec<Option<Open<Face>>>, Error>;
 type Held = Result<Vec<Option<AccountNumber>>, Error>;
@@ -173,6 +173,20 @@ impl Accounts {
         accounts
             .find_map(|asked| asked.unanswered(|account| names.holds(*account)))
             .or_else(|| keys.find_map(|asked| asked.unanswered(|key| names.holds_holder(key))))
+    }
+
+    /// A line that says who, unseen until every one of the `names` it says is read, or a read of
+    /// names is refused: a name that came last would push aside what stood after it.
+    pub fn once_named<'a, E: Styled>(
+        &self,
+        line: E,
+        names: impl IntoIterator<Item = &'a str>,
+    ) -> E {
+        let is_coming = names.into_iter().any(str::is_empty) && self.refused().is_none();
+        match is_coming {
+            true => line.opacity(0.),
+            false => line,
+        }
     }
 
     pub fn meet(&mut self, faces: impl IntoIterator<Item = Face>) {

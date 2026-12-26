@@ -1,4 +1,6 @@
 //! What came of the work: a card a thing its agents made, which unfolds the thing in its place.
+use std::borrow::Cow;
+
 use view::design::{LinkCard, LinkShows, LinkStanding, space};
 use view::prelude::*;
 use view::{Div, Memo, Stateful, Window};
@@ -49,7 +51,7 @@ impl Made {
         };
         let things = every[..shown].iter().map(|link| Thing {
             link: link.clone(),
-            label: record.labels.label(link).map(str::to_owned),
+            label: record.labels.title(link).map(Cow::into_owned),
             program: ducklink::Link::parse(link)
                 .map(|link| design::program_called(&link.program))
                 .unwrap_or_default(),

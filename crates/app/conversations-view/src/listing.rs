@@ -315,7 +315,7 @@ pub(crate) fn day_opened(
     row: usize,
     today: Option<u64>,
 ) -> Option<String> {
-    let day = |stands: &Stands| stands.time(messages).map(day_of);
+    let day = |stands: &Stands| stands.time(messages).map(day_of).or(today);
     let here = places.get(row)?;
     let above = row.checked_sub(1).and_then(|above| places.get(above));
     let is_open = above.is_some_and(|above| day(above) == day(here));

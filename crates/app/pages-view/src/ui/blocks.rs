@@ -253,12 +253,13 @@ fn words_w(view: &Pages, k: &Kit) -> view::Rems {
 pub(crate) fn unread_paper(view: &Pages, k: &Kit) -> AnyElement {
     let fill = k.theme.surface_raised;
     let line = |share: f32| placeholder::line(k.ladder.body, view::relative(share), fill);
-    let words = placeholder::region("pages-reading", words::READING_PAGE)
+    let shapes = div()
         .flex()
         .flex_col()
         .gap(space::MD)
         .child(placeholder::line(k.ladder.title, placeholder::TITLE, fill))
         .children([1., 0.9, 0.6].map(line));
+    let words = placeholder::region("pages-reading", words::READING_PAGE, shapes);
     let column = column(view, k).pt(space::XL).child(words);
     in_the_column(Line::End, column, k).into_any_element()
 }
@@ -1109,9 +1110,10 @@ fn embedded(view: &Pages, row: u64, link: &str, cx: Cx, k: &Kit) -> AnyElement {
     let open =
         cx.listener(move |view: &mut Pages, _: &ClickEvent, _, cx| view.follow(opened.clone(), cx));
     let place = view.labels.place(link);
+    let title = view.labels.title(link);
     let card = design::LinkCard {
         link,
-        label: view.labels.label(link),
+        label: title.as_deref(),
         caption: &place,
         standing: None,
         unfolded: view.embed_open(row, link),
@@ -3009,9 +3011,15 @@ mod row_tests {
             link: task.into(),
             show: pages::Show::Card,
         };
-        let (mut cx, _) = with_blocks(vec![(7, embed, "")]);
+        let (mut cx, pages) = with_blocks(vec![(7, embed, "")]);
+        cx.update(&pages, |view, _, cx| {
+            view.chain = "testnet#0a1b2c3d".into();
+            view.settle_labels(cx);
+            cx.notify();
+        });
+        cx.run_until_parked();
         assert!(
-            cx.has_text("Task · 1175"),
+            cx.has_text("dognet · Task · 1175"),
             "it says where it leads and no address: {:?}",
             cx.texts()
         );

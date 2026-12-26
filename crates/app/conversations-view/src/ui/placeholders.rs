@@ -12,46 +12,40 @@ pub(crate) fn messages(chat: &Conversation, pane: Pane, theme: &Theme) -> Statef
     let fill = theme.surface_raised;
     let body = Type::size(design::text::BODY);
     let (id, label) = loading(pane);
-    placeholder::region(id, label)
-        .flex_1()
-        .min_h(px(0.))
-        .flex()
-        .flex_col()
-        .when(pane == Pane::Timeline, |rows| rows.justify_end())
-        .overflow_hidden()
-        .children((0..ROWS).map(move |_| {
-            if chat.full_width {
-                let lines = div()
-                    .w_full()
-                    .px(design::space::BLOCK)
-                    .pt(design::space::XL)
+    let shapes = div().children((0..ROWS).map(move |_| {
+        if chat.full_width {
+            let lines = div()
+                .w_full()
+                .px(design::space::BLOCK)
+                .pt(design::space::XL)
+                .child(placeholder::line(body, TITLE, fill))
+                .child(placeholder::line(body, CAPTION, fill));
+            return super::full::in_column(chat, lines.into_any_element());
+        }
+        div()
+            .flex()
+            .gap(design::space::MD)
+            .px(design::space::LG)
+            .pt(design::space::SM + design::space::XXS)
+            .pb(design::space::HAIR)
+            .child(
+                placeholder::bar(fill)
+                    .size(super::message::FACE)
+                    .rounded(design::space::XS),
+            )
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .flex()
+                    .flex_col()
+                    .gap(design::space::XS)
                     .child(placeholder::line(body, TITLE, fill))
-                    .child(placeholder::line(body, CAPTION, fill));
-                return super::full::in_column(chat, lines.into_any_element());
-            }
-            div()
-                .flex()
-                .gap(design::space::MD)
-                .px(design::space::LG)
-                .pt(design::space::SM + design::space::XXS)
-                .pb(design::space::HAIR)
-                .child(
-                    placeholder::bar(fill)
-                        .size(super::message::FACE)
-                        .rounded(design::space::XS),
-                )
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .flex()
-                        .flex_col()
-                        .gap(design::space::XS)
-                        .child(placeholder::line(body, TITLE, fill))
-                        .child(placeholder::line(body, CAPTION, fill)),
-                )
-                .into_any_element()
-        }))
+                    .child(placeholder::line(body, CAPTION, fill)),
+            )
+            .into_any_element()
+    }));
+    held(pane, placeholder::region(id, label, shapes))
 }
 
 pub(crate) fn phone_messages(
@@ -63,45 +57,49 @@ pub(crate) fn phone_messages(
     let fill = theme.surface_raised;
     let ladder = *ladder;
     let (id, label) = loading(pane);
-    placeholder::region(id, label)
+    let shapes = div().children((0..ROWS).map(move |_| {
+        if full_width {
+            return div()
+                .w_full()
+                .px(design::space::BLOCK)
+                .pt(design::space::BLOCK)
+                .child(placeholder::line(ladder.caption, TITLE, fill))
+                .child(placeholder::line(ladder.body, CAPTION, fill));
+        }
+        div()
+            .w_full()
+            .flex()
+            .gap(design::space::MD)
+            .px(design::space::BLOCK)
+            .pt(design::space::MD)
+            .pb(design::space::HAIR)
+            .child(
+                div()
+                    .w(ladder.avatar.side)
+                    .flex_none()
+                    .child(placeholder::face(ladder.avatar, fill)),
+            )
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .flex()
+                    .flex_col()
+                    .child(placeholder::line(ladder.caption, TITLE, fill))
+                    .child(placeholder::line(ladder.body, CAPTION, fill)),
+            )
+    }));
+    held(pane, placeholder::region(id, label, shapes))
+}
+
+fn held(pane: Pane, shapes: Stateful<Div>) -> Stateful<Div> {
+    shapes
         .flex_1()
         .min_h(px(0.))
         .flex()
         .flex_col()
-        .when(pane == Pane::Timeline, |rows| rows.justify_end())
+        .when(pane == Pane::Timeline, |shapes| shapes.justify_end())
         .overflow_hidden()
-        .children((0..ROWS).map(move |_| {
-            if full_width {
-                return div()
-                    .w_full()
-                    .px(design::space::BLOCK)
-                    .pt(design::space::BLOCK)
-                    .child(placeholder::line(ladder.caption, TITLE, fill))
-                    .child(placeholder::line(ladder.body, CAPTION, fill));
-            }
-            div()
-                .w_full()
-                .flex()
-                .gap(design::space::MD)
-                .px(design::space::BLOCK)
-                .pt(design::space::MD)
-                .pb(design::space::HAIR)
-                .child(
-                    div()
-                        .w(ladder.avatar.side)
-                        .flex_none()
-                        .child(placeholder::face(ladder.avatar, fill)),
-                )
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .flex()
-                        .flex_col()
-                        .child(placeholder::line(ladder.caption, TITLE, fill))
-                        .child(placeholder::line(ladder.body, CAPTION, fill)),
-                )
-        }))
 }
 
 fn loading(pane: Pane) -> (&'static str, &'static str) {

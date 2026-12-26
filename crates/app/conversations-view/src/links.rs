@@ -193,13 +193,20 @@ impl Rooms {
     }
 
     fn labelled(&self, span: &Span, url: &str) -> Span {
-        match self.previews.get(url).filter(|_| span.text == url) {
-            Some(label) => Span {
-                text: label.clone(),
-                marks: span.marks.clone(),
-            },
-            None => span.clone(),
+        let named = (span.text == url).then(|| self.named_link(url)).flatten();
+        Span {
+            text: named.unwrap_or_else(|| span.text.clone()),
+            marks: span.marks.clone(),
         }
+    }
+
+    fn named_link(&self, url: &str) -> Option<String> {
+        let label = self.previews.get(url).cloned();
+        label.or_else(|| {
+            let here = self.chain.parse::<ducklink::ChainId>().ok()?;
+            let link = ducklink::Link::parse(url).ok()?;
+            (link.chain == here).then(|| view::labels::place(&self.chain, url))
+        })
     }
 }
 

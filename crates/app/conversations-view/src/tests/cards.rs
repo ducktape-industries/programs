@@ -84,13 +84,14 @@ fn a_comment_link_draws_its_block_over_the_comment_and_opens_the_page_at_the_blo
 #[test]
 fn a_message_link_whose_place_its_program_names_nothing_for_opens_itself() {
     let link = comment_link("8");
-    let (_cx, view) = drawn_with_embeds(with_a_row_linking(&link));
+    let (cx, view) = drawn_with_embeds(with_a_row_linking(&link));
     view.read(|chat| {
         let card = chat.message_card(&link).expect("a message link's card");
-        assert_eq!(card.title, None);
+        assert!(card.title.is_some());
         assert_eq!(card.opens, None);
-        assert_eq!(card.caption.as_deref(), Some("ada: looks right"));
     });
+    assert!(cx.has_text("ada: looks right"), "{:?}", cx.texts());
+    assert!(cx.find("chat-message-m4-block-0-embed-0-naming").is_none());
 }
 
 #[test]

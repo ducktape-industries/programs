@@ -699,6 +699,12 @@ switches at the end, which a spring passes more than once: a length told as a sh
 told in pixels or rems. A motion that begins before another of its node has ended starts from where the
 node is drawn, and `moves` goes on beside the others, each in its own time.
 
+No `enter` plays in a view's first drawing, whose nodes were not awaited, but on a node that says
+`busy` (`Aria`): that one stands for what is still being read. Its delay holds where motion is reduced
+too, so a view that enters its reading signs from no opacity after 200 ms, as long as the host holds
+back its own, shows none of a read that is over by then. A host from before this draws such a node at
+once in the first drawing. A node that repeats plays no `enter`: what waits holds what pulses.
+
 `enter` with `joining` plays only where what holds the node was drawn before it, so a mark that turns
 as it changes stands still when a screen first shows it or a list scrolls to it.
 

@@ -98,7 +98,8 @@ A view that owns a place (pages-view for a block, chat-view for a room) draws it
 embedding this view at the place's conversations link. Framed, the view draws the conversation
 with no header of its own and the embedder draws whatever surrounds it. Opened in a pane of its
 own, it names the conversation by the label its program gives, with no Back, and follows that
-label, so a rename shows as it lands.
+label, so a rename shows as it lands. Until the label is read, the name and the message box's hint say
+nothing: a guess would turn into the label before the reader's eyes.
 
 In a frame that flows in its embedder's page (`FrameLayout::Flow`, from a host at wire level 63), the
 view sets its rows out whole: every list is as tall as its rows (`ListFit::Whole`), none keeps a
@@ -132,6 +133,11 @@ in, or below what the reader scrolled up to, and a post of the reader's keeps it
 delivered. Of several that come in one read the newest rises. Only the row that came moves, up and
 never sideways; the rows above it are placed at once, as before, and one that left the screen has
 arrived. The card of a link it carries unfolds once the row stands.
+
+A post on its way stands under Today from the press, the day it is of once it lands; one whose delivery
+failed is of no day. A line that says who, over a message or among the rows an embedder supplies, is
+unseen until every name in it is read (the view SDK's `Accounts::once_named`), since a name that came last would push aside
+what stood after it.
 
 A message a person deletes while its list holds it leaves the messages at once: whatever reads them
 (`Conversation::messages`) never meets it again. The list alone keeps its row, empty (`Closing`,

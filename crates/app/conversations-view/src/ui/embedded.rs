@@ -1,6 +1,8 @@
 //! A thing a link names, as the SDK's link card: under the block that writes the link, or under the message the
 //! thing itself links (`linking`), as wide as a link's preview (`peek`), wider and at most a third of the pane tall
 //! once open, or whole where its reader answers (`offers`). It says how its thing stands (`linked`, `cards`).
+use std::borrow::Cow;
+
 use view::design::{Face, Ladder, LinkCard, LinkMoved, LinkShows, LinkStanding};
 use view::prelude::*;
 
@@ -64,9 +66,10 @@ pub(crate) fn view(
         },
         false => *ladder,
     };
-    let label = (message.as_ref())
-        .and_then(|card| card.title.as_deref())
-        .or_else(|| chat.preview_label(&link));
+    let label = match &message {
+        Some(card) => card.title.as_deref().map(Cow::Borrowed),
+        None => chat.card_title(&link),
+    };
     let standing = match &message {
         Some(_) => None,
         None => chat.linked_line(&link),
@@ -93,7 +96,7 @@ pub(crate) fn view(
     let caption = said.unwrap_or_else(|| chat.link_place(&link));
     let card = LinkCard {
         link: &link,
-        label,
+        label: label.as_deref(),
         caption: &caption,
         standing,
         unfolded,

@@ -91,15 +91,15 @@ fn details_line(
         return div().into_any_element();
     };
     let dm = chat_contract::is_direct(&room.id);
-    let reading = || {
-        waiting(
-            "chat-details-members-loading",
-            words::READING_MEMBERS,
-            theme,
-            ladder,
-        )
-        .into_any_element()
-    };
+    let reading =
+        |id: &'static str, said: &'static str| waiting(id, said, theme, ladder).into_any_element();
+    if !crate::ui::notices::stand_still(chat, dm) {
+        return match seats.line(index) {
+            Line::Head => reading("chat-details-reading", words::READING_DETAILS),
+            _ => div().into_any_element(),
+        };
+    }
+    let reading_members = || reading("chat-details-members-loading", words::READING_MEMBERS);
     match seats.line(index) {
         Line::Head => details_head(chat, room, info, cx, theme, ladder),
         Line::Foot => details_foot(chat, room, info, cx, theme, ladder),
@@ -108,10 +108,10 @@ fn details_line(
             true => member_row(chat, info, principal, cx, theme, ladder),
             false => div().into_any_element(),
         },
-        Line::More => reading(),
+        Line::More => reading_members(),
         Line::Nobody => match (seats.failed(), seats.is_loading()) {
             (Some(refusal), _) => crate::members::unread(refusal, cx, theme, ladder),
-            (None, true) => reading(),
+            (None, true) => reading_members(),
             (None, false) => quiet("chat-details-no-members", words::NO_MEMBERS, theme, ladder)
                 .into_any_element(),
         },

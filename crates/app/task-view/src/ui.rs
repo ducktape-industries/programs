@@ -34,7 +34,7 @@ pub(crate) fn quiet_line(text: &'static str, theme: &Theme) -> Div {
 const READING: &str = "Reading";
 
 pub(crate) fn reading_line(id: impl Into<ElementId>, theme: &Theme) -> Stateful<Div> {
-    design::spinner_after(quiet_line(READING, theme).id(id), theme)
+    design::reading(quiet_line(READING, theme).id(id), theme)
 }
 
 pub(crate) fn count(read: usize, goes_on: bool) -> String {

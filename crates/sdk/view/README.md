@@ -89,7 +89,7 @@ with these; the rest of this page is reference.
 | `design::space`, `design::size`, `design::text` | 6/6 | The spacing, control and type tokens every screen is laid out in. A gap or an inset names its step (`.gap(design::space::SM)`): `gap_2`, `px_5` and the rest of gpui's steps in rems are not in a view's `Styled`, so there is one scale. |
 | `design::empty_state(id, glyph, title, detail, &ladder, &theme)` | 6/6 | What a list says when it has no rows; under a finger the Expo kit's, the Lucide `glyph` over the words. |
 | `design::empty_scene(id, scene, title, detail, &ladder, &theme)` | 3/6 | The same words under a small scene of `scene-view`'s, for a screen a person meets empty: a room nobody spoke in, a list of tasks, a folder. A filter that found nothing, a failure and a small pane keep `empty_state`. |
-| `design::placeholder::region(id, label)` of `placeholder::line(role, width, fill)`, `placeholder::face(face, fill)`, `placeholder::bar(fill)` | 1/6 | What stands where a read has not landed: shapes in the raised tone of their ground, no words, no pictures, laid out as the rows that replace them, a line's `width` a length or a share (`relative`) of the room it stands in; the region pulses while it stands, says it is busy and names what is read. |
+| `design::placeholder::region(id, label, shapes)` of `placeholder::line(role, width, fill)`, `placeholder::face(face, fill)`, `placeholder::bar(fill)` | 1/6 | What stands where a read has not landed: shapes in the raised tone of their ground, no words, no pictures, laid out as the rows that replace them, a line's `width` a length or a share (`relative`) of the room it stands in; the shapes pulse while they stand, and the region says it is busy, names what is read and is unseen for the first 200 ms (`design::shows_if_it_lasts`), so a read over by then shows none. |
 | `design::badge(..)` | 6/6 | A small labelled state: "agent", "suspended". |
 | `design::Qr::of(text)`, then `.drawn(id, label, within)` | 1/6 | A text as a QR code a phone's camera reads: dark on a white plate in either theme, its modules whole pixels, as large as fits `within`. Make it once, beside the text, and keep it: a render only draws it. Capitals and figures after a link's `#` take a smaller code than small letters do. None where the text is longer than a code holds. |
 | `design::refused(name, message, &ladder, &theme, retry)` | 5/6 | A refused read: the reason beside circle-x and Try again, under the ids `<name>-refused` and `<name>-retry`. |
@@ -687,9 +687,12 @@ reads again when the program writes or its code changes; `label(link)` is what t
 the thing, none where it names nothing, has no `link_previews`, or its read failed.
 `place(link)` is where a link leads as a person reads it, `Task · 1175`, with the network's name before
 it on another and with no part that is only an id something made up (`design::is_made_up`), so a call's
-`call/call-9b77…` reads `Huddle · call`: `shown(link)` says it where there is no label, and a `design::LinkCard` takes it as its
-caption, the line under the title where nothing says how the thing stands. The caption stands empty, as
-tall as before, where it would say the title again. No line shows an address
+`call/call-9b77…` reads `Huddle · call`: `shown(link)` says it where there is no label, and a
+`design::LinkCard` takes it as its caption, the line under the title where nothing says how the thing
+stands. The caption stands empty, as tall as before, where it would say the title again. The card's
+label is `title(link)`: none while it is on its way, for which both its lines stand empty and their
+words come at once, and where the program gives no label the end of the address, or the program's name
+where that end is only an id. No line shows an address
 that a person is not there to copy.
 `labels::Standings` is the same reader of `link_standings` (`store::standings`): `answer(link)` is how
 what a link names stands, none for a program with no such query. `labels::Glances` is the same reader of

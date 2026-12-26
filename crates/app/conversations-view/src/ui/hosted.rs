@@ -193,6 +193,7 @@ fn message(
             ladder.caption.size,
             ladder.body.size,
         ));
+    let head = (chat.accounts).once_named(head, author.map(|_| named.as_str()));
     let face = author.filter(|_| !chat.full_width).map(|author| {
         let face = match ladder.touch {
             true => ladder.avatar,
@@ -272,6 +273,13 @@ fn small_line(
             .child(div().text_color(theme.foreground).child(actors.join(", ")));
     }
     head = head.children(pieces(chat, &id, &row.pieces, theme, ladder));
+    let told = row.pieces.iter().filter_map(|piece| match piece {
+        Piece::Account(account) => Some(name(chat, *account)),
+        _ => None,
+    });
+    let told: Vec<String> = told.collect();
+    let says = actors.iter().chain(&told).map(String::as_str);
+    let head = chat.accounts.once_named(head, says);
     let mut drawn = div()
         .id(id.clone())
         .relative()

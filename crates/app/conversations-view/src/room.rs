@@ -27,9 +27,14 @@ impl Conversation {
         self.room.as_ref().and_then(|room| room.focused) == Some((pane, seq))
     }
 
+    /// What to write in the open conversation's field: nothing until its title is read, since a
+    /// guess would turn into the title before the reader's eyes.
     pub(crate) fn composer_hint(&self, room: &Room) -> String {
-        let titled = crate::place::threads(&room.id);
-        match self.named(&room.id).filter(|_| titled) {
+        let has_a_title = crate::place::threads(&room.id);
+        if has_a_title && self.reads_title(&room.id) {
+            return String::new();
+        }
+        match self.named(&room.id).filter(|_| has_a_title) {
             Some(title) => format!("Message {title}"),
             None => "Add a comment".to_owned(),
         }
@@ -1503,6 +1508,7 @@ impl Conversation {
         }
         self.follow_afar(cx);
         self.follow_place_title(&id, cx);
+        self.names().want(self.my_account());
         self.follow_head(cx);
     }
 

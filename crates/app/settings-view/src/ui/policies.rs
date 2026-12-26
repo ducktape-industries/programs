@@ -54,7 +54,7 @@ pub(crate) fn pane(
         }
         Loadable::Idle | Loadable::Loading(_) => {
             let line = line("settings/policies/loading", READING, ladder, theme);
-            design::spinner_after(line, theme).into_any_element()
+            design::reading(line, theme).into_any_element()
         }
     }
 }

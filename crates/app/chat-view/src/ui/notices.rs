@@ -45,6 +45,29 @@ pub(crate) fn choices(
     radios(group, cx, theme, ladder)
 }
 
+/// Whether all that stands over the rest of a room's details is known, or will not be, since the
+/// rest would move down as it came: the offer to seal the room, what the reader hears, and their
+/// agents, what each hears and what each is called.
+pub(crate) fn stand_still(chat: &Chat, dm: bool) -> bool {
+    let details = chat.details.as_ref();
+    if details.is_some_and(|details| details.sealable.is_loading()) {
+        return false;
+    }
+    if !chat.holds_account() {
+        return true;
+    }
+    let is_chosen = chat.choices.ready().is_some() || chat.choices.failed().is_some();
+    if dm || !is_chosen {
+        return is_chosen;
+    }
+    let is_refused = chat.managed.failed().is_some()
+        || chat.managed_choices.failed().is_some()
+        || chat.accounts.refused().is_some();
+    let is_named = |(account, _): &(u64, Choice)| !name_of(chat, *account).is_empty();
+    let chosen = chat.managed_choices.ready();
+    is_refused || chosen.is_some_and(|chosen| chosen.iter().all(is_named))
+}
+
 pub(crate) fn agents(
     chat: &Chat,
     dm: bool,

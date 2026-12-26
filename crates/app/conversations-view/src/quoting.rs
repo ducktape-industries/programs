@@ -21,6 +21,10 @@ impl Quotes {
     pub(crate) fn row(&self, source: &(String, u64)) -> Option<Option<&MsgRow>> {
         self.rows.get(source).map(Option::as_ref)
     }
+
+    pub(crate) fn is_coming(&self, source: &(String, u64)) -> bool {
+        self.wanted.binary_search(source).is_ok() && !self.rows.contains_key(source)
+    }
 }
 
 pub(crate) fn block(link: &str) -> Block {

@@ -3,6 +3,7 @@
 use crate::Conversation;
 use crate::linking::Drawing;
 use conversations_contract::{Block, Mark, bare_links};
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use view::Task;
@@ -160,6 +161,17 @@ impl Conversation {
 
     pub(crate) fn preview_label(&self, link: &str) -> Option<&str> {
         self.previews.labels.label(link)
+    }
+
+    /// What the card of `link` is titled: none while its name or how it stands is on its way, so
+    /// that the card's two lines come at once.
+    pub(crate) fn card_title<'a>(&'a self, link: &'a str) -> Option<Cow<'a, str>> {
+        let is_coming = self.room_seal_is_coming() || self.standing_is_coming(link);
+        self.link_title(link).filter(|_| !is_coming)
+    }
+
+    pub(crate) fn link_title<'a>(&'a self, link: &'a str) -> Option<Cow<'a, str>> {
+        self.previews.labels.title(link)
     }
 
     pub(crate) fn link_place(&self, link: &str) -> String {

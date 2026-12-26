@@ -276,6 +276,7 @@ pub(crate) fn rules_from(path: &str) -> String {
 }
 pub(crate) const NOTIFICATIONS: &str = "Notifications";
 pub(crate) const NOTICES: &str = "About this room";
+pub(crate) const READING_DETAILS: &str = "Reading the details";
 pub(crate) const AGENTS_NOTICES: &str = "Your agents";
 pub(crate) const ALL_AGENTS: &str = "All agents";
 pub(crate) const ALL_AGENTS_HEAR: &str = "What your agents hear";
