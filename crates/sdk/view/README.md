@@ -1663,7 +1663,7 @@ answers for itself: it then asks `Ended::did_not_go`, the kit's own judgement, b
 A press lets one op ask the person, and only for a few seconds; after that the host refuses the op with
 `needs_gesture`. So a view that reads, checks or puts something before it sends may have no press left,
 and that is no failure (`host::needs_press`): it keeps what it has ready and asks for another press in
-words of its own (`crates/app/apps-view`). A test spends one with `spends_the_press()`.
+words of its own (`crates/app/software-view`). A test spends one with `spends_the_press()`.
 
 A haptic is a request of the `host` family: a view that says one, or whose rows `design::CarriedRows`
 carries, declares `Capability::Host`, and the kit says its own only where the view does. A haptic goes
@@ -1847,12 +1847,13 @@ to 88 named its actions (a view offers acts at run time through `view::acts` ins
 door of its own, or empty for one that has (`manifest::doorless`, since level 90: a view that shows
 only what a link names, such as one conversation of any place, which the app then lists in none of
 its lists of doors, the sidebar's Resources included, while a link still opens it); then `PLACES`,
-the places inside the view a phone's dock offers as cells, each its route, its icon (as `ICON` names
+the places inside the view the app offers by itself, each its route, its icon (as `ICON` names
 one) and its label, space-separated and followed by a comma, or empty for none (`manifest::places`,
 since level 96: while the view's program fills the `sidebar` role, the phone's dock draws one cell per place
 before its own Notifications and Settings, hands the picked place's route to the view as its
 `host.route`, and lights the cell whose route the view's `host.showing` names; a view naming none
-leaves the dock the app's own; route and icon with no space or comma, the label one line with no
+leaves the dock the app's own. The validators' program's view names one whose route is `settings`: the
+network's settings, which a press in the app's own Settings opens there; route and icon with no space or comma, the label one line with no
 comma, or the build fails); the line list is
 `manifest::LINES`, part of `schema.txt`).
 

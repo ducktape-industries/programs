@@ -1,6 +1,7 @@
 //! The halo program's interface: its lanes, the nodes that list themselves, what each one's owner
 //! lets it take and run, and the slots placed on them, as its callers speak to it.
 mod placements;
+mod powers;
 pub mod tables;
 
 pub use abi::carrier::Runs;
@@ -13,6 +14,7 @@ use abi::role::halo::{QUERY, QueryAsk, SUBMIT};
 use abi::{AccountNumber, BlobId};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use placements::{rows_of_running, slots_key};
+pub use powers::{allows, lacking, unheld};
 use program::{Ctx, Error, ExecCtx, Reply as Wanted, decoded, unexpected_reply};
 pub use tables::{HEARS, NODES, PLACED_FOR, TERMS};
 

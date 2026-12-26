@@ -2,10 +2,10 @@
 
 use crate::notices::{REPORTS, TOLD};
 use crate::rules::{
-    BLOCK_TIME, CAP, DECIDED, DOOR, DROPPED, HALOLESS, MEMBERS, PREPARATION, QUERIES, RUNS, SENT,
-    SPEAKS, SPENDING, SPENT, VOTES,
+    BLOCK_TIME, CAP, DECIDED, DOOR, DROPPED, HALOLESS, MEMBERS, MOVED, PREPARATION, QUERIES, RUNS,
+    SENT, SPEAKS, SPENDING, SPENT, VOTES,
 };
-use crate::schedule::{DECISIONS, UPDATED};
+use crate::schedule::{DECISIONS, RULES_DECIDED, UPDATED};
 use ::program::schema::Table;
 use valset_contract::protocol::{CHANGES, CORES, LATEST, START, TURNS};
 
@@ -17,6 +17,7 @@ pub(crate) const TABLES: &[Table] = &[
     TURNS.table(),
     UPDATED.table(),
     DECISIONS.table(),
+    RULES_DECIDED.table(),
     MEMBERS.table(),
     CAP.table(),
     DOOR.table(),
@@ -30,11 +31,17 @@ pub(crate) const TABLES: &[Table] = &[
     SENT.table(),
     DECIDED.table(),
     DROPPED.table(),
+    MOVED.table(),
     SPENDING.table(),
     BLOCK_TIME.table(),
     PREPARATION.table(),
     TOLD.table(),
     REPORTS.table(),
     crate::asked::ASKED.table(),
-    crate::asked::NEWEST.table(),
+    crate::asked::UNDER.table(),
+    moves::TABLES[0],
+    moves::TABLES[1],
+    moves::TABLES[2],
+    moves::TABLES[3],
+    moves::TABLES[4],
 ];

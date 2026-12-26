@@ -1,0 +1,57 @@
+[package]
+name = "software-view"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish = false
+
+# A Rust-authored view, exported as a dynamically loaded wasm module by
+# `export_view!`; `unsafe_code` is not forbidden only because the module
+# exports need `#[unsafe(export_name)]`.
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+# `abi::encode` and `abi::decode` for the programs op a vote carries; `abi::BlobId` is an app's code.
+abi.workspace = true
+view = { path = "../../sdk/view" }
+# whose a name is to change, and sending what its holder changes
+schedule-view = { path = "../../sdk/schedule-view" }
+# an update as the one motion the validators vote on, as release writes it too
+updating = { path = "../../sdk/updating" }
+# the votes that are open, and who each computer is
+vote-view = { path = "../../sdk/vote-view" }
+# the program that fills release's role, asked and told by it
+releaser = { path = "../../sdk/releaser" }
+# whether new code may replace live code (schema::judge), as release judges its arrivals
+program = { path = "../../sdk/program" }
+# the part of an app that runs on a node: what its code asks for there that halo's rows do not allow,
+# the changes that do, and running it on one
+hosting-view = { path = "../../sdk/hosting-view" }
+halo-contract = { path = "../../system/halo/contract" }
+# mints the links to an open vote and to Network settings
+ducklink = { workspace = true }
+futures.workspace = true
+# the name each linked network goes by
+crosspond-contract = { path = "../../system/crosspond/contract" }
+programs-contract = { path = "../../system/programs/contract" }
+valset-contract = { path = "../../system/valset/contract" }
+release-contract = { path = "../release/contract" }
+serde.workspace = true
+
+[dev-dependencies]
+identity = { path = "../../system/identity" }
+programs = { path = "../../system/programs" }
+halo = { path = "../../system/halo" }
+valset = { path = "../../system/valset" }
+release = { path = "../release" }
+crosspond = { path = "../../system/crosspond" }
+# the interfaces and calls a fake host answers as code sections
+borsh.workspace = true
+# the frames a screen export writes
+serde_json.workspace = true
+
+[package.metadata.ducktape]
+ships = true
+rides = "updates"
+asks_first = ["release"]

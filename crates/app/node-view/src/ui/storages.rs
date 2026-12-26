@@ -210,10 +210,14 @@ fn none_yet(
     }
     let safe = kept.readers.is_empty();
     let first = (!safe).then(|| words::update_first(&kept.readers));
-    let apps = (!safe).then(|| parts::opens(view, Elsewhere::Apps, ladder, theme));
+    let software = (!safe).then(|| parts::opens(view, Elsewhere::Software, ladder, theme));
     section
         .children(first.map(|words| told(words, theme.warning, ladder)))
-        .children(apps.flatten().map(|open| verbs([open.into_any_element()])))
+        .children(
+            software
+                .flatten()
+                .map(|open| verbs([open.into_any_element()])),
+        )
         .child(adds(
             (words::ADD_STORAGE, Kind::Primary, safe),
             ladder,

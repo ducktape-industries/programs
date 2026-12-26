@@ -123,7 +123,7 @@ pub(super) fn unread(id: &'static str, words: String, theme: &Theme) -> Stateful
 
 #[derive(Clone, Copy)]
 pub(super) enum Elsewhere {
-    Apps,
+    Software,
     NetworkSettings,
 }
 
@@ -133,15 +133,21 @@ pub(super) fn opens(
     ladder: &Ladder,
     theme: &Theme,
 ) -> Option<design::Button<impl Fn(&ClickEvent, &mut Window, &mut App) + use<>>> {
-    let (id, label, program) = match place {
-        Elsewhere::Apps => ("nodes-to-apps", "Open Apps", updates_contract::PROGRAM),
+    let (id, label, program, path): (_, _, _, &[&str]) = match place {
+        Elsewhere::Software => (
+            "nodes-to-software",
+            "Open Software",
+            updates_contract::PROGRAM,
+            &[],
+        ),
         Elsewhere::NetworkSettings => (
             "nodes-to-network-settings",
             "Open Network settings",
             valset_contract::PROGRAM,
+            &["settings"],
         ),
     };
-    let link = ducklink::mint(view.chain.as_deref()?, program, &[])?;
+    let link = ducklink::mint(view.chain.as_deref()?, program, path)?;
     Some(design::open_button(id, label, link, ladder, theme))
 }
 

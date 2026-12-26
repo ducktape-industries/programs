@@ -18,8 +18,8 @@ use store::{Item, KeyCodec, LISTED, Map, PageRequest, PageResponse, Renamed, Set
 use crate::{
     Asked, Before, Built, Carried, Change, ChangeEnded, CodeSection, Entry, Founding, Genesis,
     Holder, Landed, NOTICE, Needs, Op, Pending, Preparation, Provenance, Running, Scheduled,
-    Section, SectionLayout, Sectioned, Source, Standing, Unlanded, View, Why, Written, address_of,
-    as_handed, held_code, holds, name_in, role_bound, settled,
+    Section, SectionLayout, Sectioned, Source, Standing, Step, Unlanded, View, Why, Written,
+    address_of, as_handed, held_code, holds, name_in, role_bound, settled,
 };
 use crate::{announced, held, readers::Shown};
 use programs_contract::tables::{PROGRAMS, ROLES};
@@ -492,7 +492,18 @@ fn pending_vote_height(ctx: &QueryCtx, name: &str) -> Result<Option<u64>, Error>
         .map(|at| at.0))
 }
 
+struct Admitted {
+    by: Option<AccountNumber>,
+    overrules: Vec<At>,
+    takes_nothing_out: bool,
+}
+
 fn schedule(ctx: &ExecCtx, scheduled: Scheduled) -> Result<(), Error> {
+    let admitted = admit(ctx, &scheduled)?;
+    put(ctx, scheduled, admitted)
+}
+
+fn admit(ctx: &ExecCtx, scheduled: &Scheduled) -> Result<Admitted, Error> {
     if let Some(code) = scheduled.change.code() {
         held_code(ctx, code)?;
         runs_at(ctx, code, scheduled.height)?;
@@ -508,7 +519,7 @@ fn schedule(ctx: &ExecCtx, scheduled: Scheduled) -> Result<(), Error> {
     let by = actor(&env, scheduled.change.program())?;
     let changes = match by {
         Some(account) => {
-            by_account(ctx, &scheduled, account)?;
+            by_account(ctx, scheduled, account)?;
             Vec::new()
         }
         None => overruled(ctx, scheduled.change.program())?,
@@ -620,12 +631,23 @@ fn schedule(ctx: &ExecCtx, scheduled: Scheduled) -> Result<(), Error> {
         wanted.insert(key.clone(), scheduled.change.clone());
     }
     holds_together(ctx, &waiting, &wanted, Some(&key))?;
+    Ok(Admitted {
+        by,
+        overrules: changes,
+        takes_nothing_out: gone,
+    })
+}
+
+fn put(ctx: &ExecCtx, scheduled: Scheduled, admitted: Admitted) -> Result<(), Error> {
+    let env = ctx.env();
+    let by = admitted.by;
+    let key = (scheduled.height, scheduled.change.program().to_owned());
     let mut overruled = Vec::new();
-    for at in changes {
+    for at in admitted.overrules {
         let change = unland(ctx, &at, Why::Overruled)?;
         overruled.push((at, change));
     }
-    if gone {
+    if admitted.takes_nothing_out {
         return forget(ctx, overruled);
     }
     if !OWNERS.has(ctx, &key.1) {
@@ -872,8 +894,13 @@ pub(crate) fn schedule_over(
     scheduled: Scheduled,
     expected: Option<BlobId>,
 ) -> Result<(), Error> {
+    let at = place_over(ctx, scheduled, expected)?;
+    ends_as_it_lands(ctx, &at)
+}
+
+fn place_over(ctx: &ExecCtx, scheduled: Scheduled, expected: Option<BlobId>) -> Result<At, Error> {
     match waits_already(ctx, &scheduled.change)? {
-        Some(at) => ends_as_it_lands(ctx, &at),
+        Some(at) => Ok(at),
         None => schedule_unmoved(ctx, scheduled, expected),
     }
 }
@@ -882,13 +909,13 @@ fn schedule_unmoved(
     ctx: &ExecCtx,
     scheduled: Scheduled,
     expected: Option<BlobId>,
-) -> Result<(), Error> {
+) -> Result<At, Error> {
     if let Some(moved) = moved_under(ctx, &scheduled, expected)? {
         return Err(moved);
     }
     let at = (scheduled.height, scheduled.change.program().to_owned());
     schedule(ctx, scheduled)?;
-    ends_as_it_lands(ctx, &at)
+    Ok(at)
 }
 
 fn ends_as_it_lands(ctx: &ExecCtx, at: &At) -> Result<(), Error> {
@@ -992,17 +1019,129 @@ pub(crate) fn schedule_after(
     expected: Option<BlobId>,
     after: Vec<ProgramId>,
 ) -> Result<(), Error> {
-    let at = (scheduled.height, scheduled.change.program().to_owned());
-    if after.contains(&at.1) {
-        return Err(invalid(format!("{} cannot land after itself", at.1)));
-    }
-    schedule_over(ctx, scheduled, expected)?;
-    let lands_in_turn = tells(ctx, at.0) && SCHEDULE.has(ctx, &at);
-    if lands_in_turn {
-        let after = after.into_iter().map(|program| (program, false));
-        NEEDS.put(ctx, &at, &after.collect());
+    let step = Step {
+        change: scheduled.change,
+        expected,
+        after,
+    };
+    not_after_itself(&step)?;
+    let at = place_after(ctx, scheduled.height, step)?;
+    ends_as_it_lands(ctx, &at)
+}
+
+fn not_after_itself(step: &Step) -> Result<(), Error> {
+    let name = step.change.program();
+    let lands_after_itself = step.after.iter().any(|program| program == name);
+    if lands_after_itself {
+        return Err(invalid(format!("{name} cannot land after itself")));
     }
     Ok(())
+}
+
+fn place_after(ctx: &ExecCtx, height: u64, step: Step) -> Result<At, Error> {
+    let Step {
+        change,
+        expected,
+        after,
+    } = step;
+    let asked = (height, change.program().to_owned());
+    let at = place_over(ctx, Scheduled { height, change }, expected)?;
+    let lands_in_turn = tells(ctx, height) && SCHEDULE.has(ctx, &asked);
+    if lands_in_turn {
+        let after = after.into_iter().map(|program| (program, false));
+        NEEDS.put(ctx, &asked, &after.collect());
+    }
+    Ok(at)
+}
+
+pub(crate) fn schedule_together(
+    ctx: &ExecCtx,
+    blocks: u64,
+    changes: Vec<Step>,
+) -> Result<(), Error> {
+    ctx.env().authority()?;
+    let height = in_blocks(ctx, blocks)?;
+    let mut named = BTreeSet::new();
+    for step in &changes {
+        not_after_itself(step)?;
+        let name = step.change.program();
+        if !named.insert(name.to_owned()) {
+            return Err(invalid(format!("{name} is changed twice in one op")));
+        }
+    }
+    let left_out = left_out_of(ctx, height, &changes)?;
+    for step in changes {
+        let name = step.change.program();
+        match left_out.get(name) {
+            Some(why) => leave_out(ctx, height, step.change, why)?,
+            None => drop(place_after(ctx, height, step)?),
+        }
+    }
+    let left_out: Vec<ProgramId> = left_out.into_keys().collect();
+    ctx.set_return_data(abi::encode(&left_out));
+    Ok(())
+}
+
+fn left_out_of(
+    ctx: &ExecCtx,
+    height: u64,
+    changes: &[Step],
+) -> Result<BTreeMap<ProgramId, Error>, Error> {
+    let mut left_out = BTreeMap::new();
+    for step in changes {
+        if let Err(refusal) = could_be_placed(ctx, height, step) {
+            left_out.insert(step.change.program().to_owned(), refusal);
+        }
+    }
+    loop {
+        let of_one_left_out = changes.iter().find_map(|step| {
+            let name = step.change.program();
+            let stands = !left_out.contains_key(name);
+            let mut after = step.after.iter().filter(|_| stands);
+            let needed = after.find(|needed| left_out.contains_key(*needed))?;
+            Some((name.to_owned(), needed.clone()))
+        });
+        let Some((name, needed)) = of_one_left_out else {
+            return Ok(left_out);
+        };
+        let why = format!("it lands after the change of {needed}, which was left out");
+        left_out.insert(name, wrong_state(why));
+    }
+}
+
+fn could_be_placed(ctx: &ExecCtx, height: u64, step: &Step) -> Result<(), Error> {
+    if waits_already(ctx, &step.change)?.is_some() {
+        return Ok(());
+    }
+    let change = step.change.clone();
+    let scheduled = Scheduled { height, change };
+    if let Some(moved) = moved_under(ctx, &scheduled, step.expected)? {
+        return Err(moved);
+    }
+    admit(ctx, &scheduled).map(drop)
+}
+
+/// Lists a change that was never scheduled with why. Nothing is announced: a change of the same program
+/// that waits for the same block has not ended.
+fn leave_out(ctx: &ExecCtx, height: u64, change: Change, why: &Error) -> Result<(), Error> {
+    let env = ctx.env();
+    let program = change.program().to_owned();
+    let now = Asked {
+        height: env.height,
+        time: env.time,
+    };
+    let row = Unlanded {
+        height,
+        ended: now,
+        stays: code_under(&stored(ctx)?, &program),
+        by: None,
+        asked: Some(now),
+        source: change.code().map(|code| provenance(ctx, code)),
+        program,
+        change,
+        why: Why::Refused(abi::Refusal::new(&why.code, &why.message)),
+    };
+    list_unlanded(ctx, &row)
 }
 
 fn keep_before(ctx: &ExecCtx, before: &Roster, after: &Roster, last: &Landed) -> Result<(), Error> {
@@ -1059,7 +1198,8 @@ pub(crate) fn schedule_told(
     let height = in_blocks(ctx, blocks)?;
     let at = (height, change.program().to_owned());
     let scheduled = Scheduled { height, change };
-    schedule_unmoved(ctx, scheduled, expected)?;
+    let placed = schedule_unmoved(ctx, scheduled, expected)?;
+    ends_as_it_lands(ctx, &placed)?;
     if SCHEDULE.has(ctx, &at) {
         TOLD.put(ctx, &at, &(hears, told));
     }
@@ -1196,7 +1336,6 @@ fn unlanded(ctx: &ExecCtx, at: &At, live: &Roster, why: Why) -> Result<(), Error
         return Ok(());
     };
     let env = ctx.env();
-    let n = UNLANDED_SO_FAR.get(ctx)?.unwrap_or(0);
     let row = Unlanded {
         height: at.0,
         ended: Asked {
@@ -1211,7 +1350,12 @@ fn unlanded(ctx: &ExecCtx, at: &At, live: &Roster, why: Why) -> Result<(), Error
         change,
         why,
     };
-    UNLANDED.put(ctx, &newest_first(n), &row);
+    list_unlanded(ctx, &row)
+}
+
+fn list_unlanded(ctx: &ExecCtx, row: &Unlanded) -> Result<(), Error> {
+    let n = UNLANDED_SO_FAR.get(ctx)?.unwrap_or(0);
+    UNLANDED.put(ctx, &newest_first(n), row);
     UNLANDED_SO_FAR.put(ctx, &(n + 1));
     Ok(())
 }

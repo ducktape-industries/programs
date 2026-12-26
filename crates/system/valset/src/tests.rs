@@ -20,6 +20,7 @@ mod founding;
 mod notices;
 mod protocol;
 mod settings;
+mod together;
 mod two_writers;
 mod web;
 
@@ -1174,7 +1175,7 @@ fn an_identity_that_answers_the_account_but_refuses_its_profile_fails_the_vote()
 fn a_page_of_motions_cut_short_resumes_past_what_it_answered() {
     let store = delegated();
     for height in [4, 5, 9] {
-        vote(&store, 1, schedule(height)).unwrap();
+        vote(&store, 1, cancel(height)).unwrap();
     }
     let at = Env {
         height: 3,

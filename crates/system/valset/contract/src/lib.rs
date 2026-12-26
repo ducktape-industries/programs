@@ -4,7 +4,7 @@ pub mod tools;
 pub mod voters;
 pub mod web;
 
-use ::program::AccountNumber;
+use ::program::{AccountNumber, ProgramId};
 pub use abi::carrier::Runs;
 pub use abi::carrier::valset::{Grant, INVITE_NAMESPACE, Invite, registered_halo};
 pub use abi::kernel::validators::{Genesis, Limits, MAX_MEMBERS, Member, QueryPolicy};
@@ -63,6 +63,19 @@ pub enum Op {
     TellAsked {
         after: Option<Vec<u8>>,
     },
+    /// valset's own: sends each op of a passed `Together` on to its role's program, one after another.
+    CarryTogether(Vec<Part>),
+    /// valset's own, booked for the block newer rules begin at: announces them (`Adopted::Rules`).
+    Begun,
+    /// valset's own: takes back one more page of what a motion asked for or passed at the time `since`
+    /// takes the place of, and books the next. `after` is the thing and the ask the last page ended at.
+    ReplaceAsked {
+        motion: Motion,
+        since: u64,
+        after: (String, Vec<u8>),
+    },
+    /// The next page of the moves an upgrade starts; valset books each itself. Anyone.
+    CarryOn,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -105,6 +118,54 @@ pub enum Motion {
     UpgradeVouched(Upgrade),
     /// An `Upgrade` that names no block: it begins at the first one it can once the vote passes.
     Begin(Begin),
+    /// `Web` in place of the web app it names: void once the network serves another.
+    WebUpdate(WebUpdate),
+    /// Several motions as one: one vote, one count and one request. Once it passes, each part that
+    /// can still be carried out is, and any other is left out with its reason (`Outcome::Each`).
+    Together(Vec<Part>),
+}
+
+/// One of the motions a `Motion::Together` holds, each of a kind another vote can take back.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub enum Part {
+    Core(Open<CoreUpdate>),
+    Web(WebUpdate),
+    /// `with` names the programs whose change in the same vote the op is for: it is sent only if none
+    /// of them was left out.
+    Role {
+        role: String,
+        op: Vec<u8>,
+        with: Vec<ProgramId>,
+    },
+}
+
+impl Part {
+    /// The programs whose change in the same vote the part is for; none for a part of its own.
+    pub fn goes_with(&self) -> &[ProgramId] {
+        match self {
+            Part::Role { with, .. } => with,
+            Part::Core(_) | Part::Web(_) => &[],
+        }
+    }
+
+    pub fn motion(&self) -> Motion {
+        match self {
+            Part::Core(update) => Motion::CoreUpdate(update.clone()),
+            Part::Web(update) => Motion::WebUpdate(*update),
+            Part::Role { role, op, .. } => Motion::Role {
+                role: role.clone(),
+                op: op.clone(),
+            },
+        }
+    }
+}
+
+/// `previous` is the web app the network serves as the vote opened, `None` where the vote had put up
+/// none.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct WebUpdate {
+    pub previous: Option<abi::BlobId>,
+    pub archive: abi::BlobId,
 }
 
 /// `previous` is the version in force as the vote opened: it is void once another is decided.
@@ -175,6 +236,27 @@ pub enum Outcome {
         code: String,
         why: String,
     },
+    /// What became of each part of a `Together`, in its order; one left out reads as refused.
+    Each(Vec<Outcome>),
+}
+
+impl Outcome {
+    pub fn is_on_its_way(&self) -> bool {
+        match self {
+            Outcome::Sent => true,
+            Outcome::Applied | Outcome::Refused { .. } => false,
+            Outcome::Each(parts) => parts.iter().any(Outcome::is_on_its_way),
+        }
+    }
+
+    /// Whether nothing of what the motion asked for was carried out.
+    pub fn is_refused(&self) -> bool {
+        match self {
+            Outcome::Refused { .. } => true,
+            Outcome::Applied | Outcome::Sent => false,
+            Outcome::Each(parts) => parts.iter().all(Outcome::is_refused),
+        }
+    }
 }
 
 /// The last time a motion passed: at which block, and what became of it.
@@ -185,12 +267,14 @@ pub struct Decision {
 }
 
 /// What valset announces at the subscriptions role as the validators' vote takes it up: the web app
-/// every node serves, at valset/web, and the binaries the nodes run, at valset/core. Each is told in
-/// a run of its own in the block after, so nobody who hears of a vote can undo it.
+/// every node serves, at valset/web, the binaries the nodes run, at valset/core, and the protocol
+/// version in force from the block it begins at, at valset/rules. Each is told in a run of its own in
+/// the block after, so nobody who hears of a vote can undo it.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub enum Adopted {
     Web(Web),
     Core(Core),
+    Rules(Activation),
 }
 
 pub const PROGRAM: &str = "valset";
@@ -303,13 +387,13 @@ pub enum Query {
     #[tool_query(description = "The node and halo binaries the vote adopted for protocol version, one entry per platform, each a blob held here by its sha256 id and length; null while it adopted none.", example = crate::tools::core)]
     Core { version: u64 },
     #[ask(Reply::Web(Option<Web>))]
-    #[tool_query(description = "The web app every node of the network serves under /app: archive, the one the vote put up, a blob of kind web held here, and before, the one it replaced, held too so a vote can go back to it; null while the vote put none up, when each node serves the page it has. Another one is a Vote of the motion Web, which you ask for with Ask.", example = crate::tools::web)]
+    #[tool_query(description = "The web app every node of the network serves under /app: archive, the one the vote put up, a blob of kind web held here, and before, the one it replaced, held too so a vote can go back to it; null while the vote put none up, when each node serves the page it has. Another one is a Vote of the motion WebUpdate, which you ask for with Ask.", example = crate::tools::web)]
     Web,
     #[ask(Reply::ProtocolAt(Option<Activation>))]
     #[tool_query(description = "The protocol version in force at a block and the block it began at, by the upgrades enacted so far; null before the first version, or while none is recorded.", example = crate::tools::protocol_at)]
     ProtocolAt { height: u64 },
     #[ask(Reply::Decision(Option<Decision>))]
-    #[tool_query(description = "What became of a motion that passed: the block of the last vote that passed it, and, for a Role motion, whether the role's program applied its op, refused it (code and why) or has not answered yet; any other, whose effect is this program's own state, stands as applied. A vote that answered enacted says only that the op was sent, so read this for its outcome. Null for a motion that never passed, and for one other than Role that passed before valset kept those.", example = crate::tools::decision)]
+    #[tool_query(description = "What became of a motion that passed: the block of the last vote that passed it, and, for a Role motion, whether the role's program applied its op, refused it (code and why) or has not answered yet; any other, whose effect is this program's own state, stands as applied; for a Together, each: what became of each part, in its order, one that was left out as refused with its reason. A vote that answered enacted says only that the op was sent, so read this for its outcome. Null for a motion that never passed, and for one other than Role that passed before valset kept those.", example = crate::tools::decision)]
     Decision { motion: Motion },
     #[ask(Reply::Waiting { needed: u64, page: PageResponse<Open<Waiting>> })]
     #[tool_query(description = "A page of the motions waiting for votes, whatever their kind, each with the seated validators that voted for it, and how many votes pass one now. Each motion stands in its own bytes, so a reader passes over a kind it does not know and reads the rest. Pages advance over examined votes, so one can be empty with a cursor.", example = crate::tools::waiting)]
@@ -344,11 +428,17 @@ pub enum Query {
         change: Box<notifications_contract::Reported>,
     },
     #[ask(Reply::LinkEnds(::store::ends::Endings))]
-    #[tool_query(description = "What ends a wait at each of the link paths given, for whoever is about to wait there, a page at a time: web and core always Comes, as the validators' vote next puts up a web app or chooses what the nodes run. Null for a path where nothing ends a wait. An omitted limit answers one path.", example = crate::tools::link_ends)]
+    #[tool_query(description = "What ends a wait at each of the link paths given, for whoever is about to wait there, a page at a time: web, core and rules always Comes, as the validators' vote next puts up a web app or chooses what the nodes run, and as newer rules begin. Null for a path where nothing ends a wait. An omitted limit answers one path.", example = crate::tools::link_ends)]
     LinkEnds(::store::ends::LinkEnds),
     #[ask(Reply::Asked(PageResponse<Open<Asked>>))]
     #[tool_query(description = "A page of the motions someone asked the validators' people to approve (Ask) that have not passed: each with who asked and their note, the accounts whose request at the approvals role still waits (waits_on) and those that turned it down (declined). A request is approvals' choice of valset under the key the motion's sha256 in hex, a slash and the account's number. waits_on is empty while the last decision on what the nodes run is not active yet: a core asked for meanwhile is asked once it is.", example = crate::tools::asked)]
     Asked { page: PageRequest },
+    #[ask(Reply::LinkPreviews(::store::labels::Labels))]
+    #[tool_query(description = "Labels of valset links, sorted and deduplicated, a page at a time: a link [vote, the motion's sha256 in hex] reads as what the motion changes; null for a motion nobody votes for or was asked to vote for, and for a path that names none. An omitted limit returns one reference; resume the same paths with next.", example = crate::tools::link_previews)]
+    LinkPreviews(::store::labels::LinkPreviews),
+    #[ask(Reply::LinkStandings(::store::standings::Standings))]
+    #[tool_query(description = "How the votes valset links [vote, the motion's sha256 in hex] name stand now, sorted and deduplicated, a page at a time: waiting, with how many validators agreed and how many it takes, or over once it passed; since is the time of the last block that moved it. Null for a motion nobody votes for or was asked to vote for, one that passed before valset kept those times, and a path that names none. An omitted limit returns one reference; resume the same paths with next.", example = crate::tools::link_standings)]
+    LinkStandings(::store::standings::LinkStandings),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -399,6 +489,8 @@ pub enum Reply {
     Words(Option<Box<notifications_contract::Words>>),
     LinkEnds(::store::ends::Endings),
     Asked(PageResponse<Open<Asked>>),
+    LinkPreviews(::store::labels::Labels),
+    LinkStandings(::store::standings::Standings),
 }
 
 /// A motion people were asked to approve, who asked, and whose answer it waits on.
@@ -505,7 +597,11 @@ fn op_variants_only_append() {
             "VoteSince",
             "Ask",
             "Decline",
-            "TellAsked"
+            "TellAsked",
+            "CarryTogether",
+            "Begun",
+            "ReplaceAsked",
+            "CarryOn"
         ]
     );
 }

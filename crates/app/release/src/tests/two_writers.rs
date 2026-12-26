@@ -19,10 +19,22 @@ fn follow_by_hand(ring: AccountNumber) -> Op {
 }
 
 fn arrived() -> MockHost {
+    arrived_with(NEW, false)
+}
+
+fn arrived_with(code: BlobId, auto: bool) -> MockHost {
     let host = host();
-    follow(&host, STABLE, false);
-    let kept = released(STABLE, chat(NEW, Params::Kept));
+    follow(&host, STABLE, auto);
+    let kept = released(STABLE, chat(code, Params::Kept));
     arrive(&host, &peer(THEIRS), kept).unwrap();
+    host
+}
+
+fn held_for_review() -> MockHost {
+    let host = arrived_with(BREAKS, true);
+    fetched_as(&host, BREAKS);
+    assert!(matches!(stands(&host, 1), State::Review { .. }));
+    host.take_emitted();
     host
 }
 
@@ -64,11 +76,9 @@ fn settings_of_a_channel_unfollowed_bring_it_back_never() {
 
 #[test]
 fn a_go_said_twice_goes_once() {
-    let host = arrived();
-    fetched(&host);
-    host.take_emitted();
+    let host = held_for_review();
     run(&host, signed(RING), Op::Go { arrival: 1 }).unwrap();
-    assert_eq!(set_sent(&host), Some(new_code(CHAT, NEW)));
+    assert_eq!(set_sent(&host), Some(new_code(CHAT, BREAKS)));
     run(&host, signed(RING), Op::Go { arrival: 1 }).unwrap();
     assert_eq!(set_sent(&host), None);
     assert_eq!(stands(&host, 1), State::Held);
@@ -93,10 +103,8 @@ fn told_an_end_comes(host: &MockHost) -> Vec<u64> {
 
 #[test]
 fn whoever_says_go_to_one_under_way_hears_its_end_too() {
-    let host = arrived();
-    fetched(&host);
+    let host = held_for_review();
     let all = Op::GoLatest { after: None };
-    host.take_emitted();
     for (ticket, op) in [
         (7, Op::Go { arrival: 1 }),
         (8, Op::Go { arrival: 1 }),
@@ -109,8 +117,9 @@ fn whoever_says_go_to_one_under_way_hears_its_end_too() {
 
 #[test]
 fn a_go_said_as_the_bytes_land_is_read_by_the_judging_of_the_next_block() {
+    UNDONE.set(Some(NEW));
     for go in [Op::Go { arrival: 1 }, Op::GoLatest { after: None }] {
-        let host = arrived();
+        let host = arrived_with(NEW, true);
         let lands = last_blob(&host, 1, NEW);
         host.attempt(|| Release::execute(&host.exec(from_crosspond()), lands))
             .unwrap();

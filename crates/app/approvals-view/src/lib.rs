@@ -24,7 +24,7 @@ use view::Given;
 use view::accounts::{Accounts, Names, Principal};
 use view::design::wanted::Wanted;
 use view::design::{Said, Stand};
-use view::labels::Labels;
+use view::labels::{Labels, Standings};
 use view::methods::{AnswerItem, Framing, HostRoute, ItemIs, WatchItemAsks, refusal};
 use view::prelude::*;
 
@@ -131,6 +131,8 @@ pub struct Requests {
     held: Rc<RefCell<Held>>,
     #[serde(skip)]
     origins: Labels,
+    #[serde(skip)]
+    standings: Standings,
     #[serde(skip)]
     card: Option<Entity<Card>>,
     #[serde(skip)]
@@ -277,6 +279,16 @@ impl Requests {
             .show(&chain, links, store::LISTED, cx, |view: &mut Requests| {
                 &mut view.origins
             });
+        let link = self.origin_of_the_card();
+        self.standings
+            .show(&chain, link, store::LISTED, cx, |view: &mut Requests| {
+                &mut view.standings
+            });
+    }
+
+    fn origin_of_the_card(&self) -> Option<String> {
+        let card = self.card.as_ref().map(Entity::get)?;
+        card.shown()?.asked.from.clone()
     }
 
     fn origins_to_name(&self) -> Vec<String> {

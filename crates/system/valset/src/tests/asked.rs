@@ -6,10 +6,13 @@ use ::program::{BlobId, MockChain, ProgramId};
 use abi::carrier::{Act, valset};
 use approvals::{Answered, Approval, State, Target};
 use identity_contract::mock::Profiles as _;
+use store::Map;
 
 use super::notices::managed;
 use super::*;
+use crate::asked::UNDER;
 use crate::protocol::{Activation, Binary, Platform};
+use crate::rules::named;
 use crate::{Asked, Begin, CoreUpdate, Later, Runs};
 
 const RULES: u64 = abi::version::Version::Running as u64;
@@ -54,9 +57,9 @@ pub(super) fn network() -> MockChain {
     chain
 }
 
-fn passes(chain: &MockChain, blocks: u64) {
-    let height = chain.env(crate::PROGRAM).height;
-    chain.at(height + blocks, 0);
+pub(super) fn passes(chain: &MockChain, blocks: u64) {
+    let now = chain.env(crate::PROGRAM);
+    chain.at(now.height + blocks, now.time + blocks);
 }
 
 pub(super) fn sends(chain: &MockChain, signer: u8, op: &Op) -> Result<(), Error> {
@@ -72,7 +75,7 @@ pub(super) fn asks_for(motion: &Motion) -> Op {
     }
 }
 
-fn asks(chain: &MockChain, motion: &Motion) {
+pub(super) fn asks(chain: &MockChain, motion: &Motion) {
     sends(chain, ADAS, &asks_for(motion)).unwrap();
 }
 
@@ -85,7 +88,7 @@ fn requests(chain: &MockChain, signer: AccountNumber) -> Vec<Approval> {
     }
 }
 
-fn request(chain: &MockChain, signer: AccountNumber) -> Approval {
+pub(super) fn request(chain: &MockChain, signer: AccountNumber) -> Approval {
     let [request] = requests(chain, signer).try_into().unwrap();
     request
 }
@@ -124,15 +127,15 @@ fn became(chain: &MockChain, request: &Approval) -> (State, Vec<Answered>) {
     }
 }
 
-fn asked(chain: &MockChain) -> Vec<Asked> {
-    let page = PageRequest::default();
+pub(super) fn asked(chain: &MockChain) -> Vec<Asked> {
+    let page = PageRequest::every();
     match chain.query(crate::PROGRAM, &Query::Asked { page }).unwrap() {
         Reply::Asked(page) => page.items.iter().map(|row| row.read().unwrap()).collect(),
         other => panic!("{other:?}"),
     }
 }
 
-fn outcome(chain: &MockChain, motion: &Motion) -> Option<Outcome> {
+pub(super) fn outcome(chain: &MockChain, motion: &Motion) -> Option<Outcome> {
     let motion = motion.clone();
     match chain.query(crate::PROGRAM, &Query::Decision { motion }) {
         Ok(Reply::Decision(decision)) => decision.map(|decision| decision.outcome),
@@ -164,7 +167,7 @@ pub(super) fn core(chain: &MockChain, node: u8) -> Motion {
     }))
 }
 
-fn files(motion: &Motion) -> Vec<BlobId> {
+pub(super) fn files(motion: &Motion) -> Vec<BlobId> {
     let Motion::CoreUpdate(update) = motion else {
         panic!("{motion:?}");
     };
@@ -175,14 +178,14 @@ fn files(motion: &Motion) -> Vec<BlobId> {
 }
 
 /// Ends the upload that brought a core's files, so that they last as long as valset holds them.
-fn its_upload_ends(chain: &MockChain, motion: &Motion) {
+pub(super) fn its_upload_ends(chain: &MockChain, motion: &Motion) {
     let host = chain.host(crate::PROGRAM);
     for file in files(motion) {
         host.borrow_mut().holders.insert(file, BTreeSet::new());
     }
 }
 
-fn valset_holds(chain: &MockChain) -> Vec<BlobId> {
+pub(super) fn valset_holds(chain: &MockChain) -> Vec<BlobId> {
     let host = chain.host(crate::PROGRAM);
     let mut held: Vec<BlobId> = host.borrow().lines.values().copied().collect();
     held.sort();
@@ -217,7 +220,7 @@ fn every_node_executes(chain: &MockChain, protocol: u64) {
     }
 }
 
-fn next_rules(chain: &MockChain) -> Motion {
+pub(super) fn next_rules(chain: &MockChain) -> Motion {
     every_node_executes(chain, RULES + 1);
     Motion::Begin(Begin {
         previous: in_force(chain),
@@ -225,7 +228,7 @@ fn next_rules(chain: &MockChain) -> Motion {
     })
 }
 
-fn both_approve(chain: &MockChain) {
+pub(super) fn both_approve(chain: &MockChain) {
     for (signer, user) in [(ADAS, ADA), (BOBS, BOB)] {
         let request = request(chain, user);
         approves(chain, signer, &request);
@@ -271,7 +274,7 @@ fn a_vote_cast_elsewhere_settles_its_request_and_one_that_passes_takes_the_rest_
     assert_eq!(motions(&chain), [], "a late approval opens nothing anew");
 }
 
-fn motions(chain: &MockChain) -> Vec<Open<crate::Waiting>> {
+pub(super) fn motions(chain: &MockChain) -> Vec<Open<crate::Waiting>> {
     let page = PageRequest::default();
     match chain.query(crate::PROGRAM, &Query::Waiting { page }) {
         Ok(Reply::Waiting { page, .. }) => page.items,
@@ -398,6 +401,45 @@ fn a_core_asked_for_before_new_rules_are_decided_is_asked_again_once_they_begin(
     assert_eq!(outcome(&chain, &asked_first), None);
     let went_on = waits.motion.read().unwrap();
     assert_eq!(outcome(&chain, &went_on), Some(Outcome::Applied));
+}
+
+#[test]
+fn who_declined_a_core_is_not_asked_for_it_again_as_newer_rules_begin() {
+    let chain = network();
+    asks(&chain, &core(&chain, 1));
+    let bobs = request(&chain, BOB);
+    answers(&chain, BOBS, &bobs, &Answered::Declined);
+    let rules = next_rules(&chain);
+    for voter in [ADAS, BOBS] {
+        sends(&chain, voter, &Op::Vote(rules.clone())).unwrap();
+    }
+    passes(&chain, EPOCHS);
+    assert_eq!(in_force(&chain).version, RULES + 1);
+    assert_eq!(requests(&chain, ADA).len(), 1);
+    assert_eq!(requests(&chain, BOB), []);
+    assert_eq!(asked(&chain).remove(0).declined, [BOB]);
+}
+
+#[test]
+fn what_an_earlier_build_was_asked_for_is_found_by_the_next_ask() {
+    let chain = network();
+    let (older, newer) = (core(&chain, 1), core(&chain, 2));
+    asks(&chain, &older);
+    let before = request(&chain, ADA);
+    let newest = Map::<String, Vec<u8>>::new("asked-newest/");
+    let its_own = || chain.host(crate::PROGRAM).exec(chain.env(crate::PROGRAM));
+    let ctx = its_own();
+    for place in UNDER.all(&ctx).unwrap() {
+        UNDER.remove(&ctx, &place);
+    }
+    newest.put(&ctx, &"core".to_owned(), &named(&ctx, &older));
+    drop(ctx);
+    moves::walked(its_own, crate::upgrade::MOVES);
+    assert_eq!(newest.all(&its_own()).unwrap(), []);
+    asks(&chain, &newer);
+    assert_eq!(became(&chain, &before), (State::Withdrawn, vec![]));
+    let [now] = asked(&chain).try_into().unwrap();
+    assert_eq!(now.motion, Open::of(&newer));
 }
 
 #[test]

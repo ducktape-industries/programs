@@ -4,15 +4,15 @@ use ::program::requires::Requires;
 use ::program::tools::Tools;
 use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
 use protocol::Peer;
-use release_protocol::{Arrival, Released};
+use release_protocol::{Arrival, Bundled, Released};
 
 use crate::rules::{self, Publishing, Subscribing};
 use crate::state::{
-    ANSWERS, ARRIVALS, ASKING, AUTO, CAUGHT_UP_TO, FOLLOWS, GOING, HEARD, HEARS, HELD_FOR, ISSUED,
-    LANDS, LATEST, NEWEST, NEXT_ARRIVAL, NEXT_IN, NOTES, ORIGINS, PENDING, PUBLISHED, SENT_TO,
-    SOURCES, SUBSCRIBERS, TOLD_GO, WAITING,
+    ANSWERS, ARRIVALS, ASKING, AUTO, BUNDLED_TO, BUNDLES, CAUGHT_UP_TO, COMING, FOLLOWS, GOING,
+    HEARD, HEARS, HELD_FOR, ISSUED, LANDS, LATEST, NEWEST, NEXT_ARRIVAL, NEXT_IN, NOTES, ORIGINS,
+    PENDING, PUBLISHED, SENT_TO, SOURCES, SUBSCRIBERS, TOLD_GO,
 };
-use crate::{Op, PROGRAM, Query, Reply};
+use crate::{Op, PROGRAM, Query, Reply, bundles, coming};
 
 pub struct Release;
 
@@ -36,6 +36,11 @@ impl release_protocol::Release for Release {
         codes: Vec<crate::BlobId>,
     ) -> Result<Vec<Vec<release_protocol::Issued>>, Error> {
         rules::own_releases(ctx, peer, codes)
+    }
+
+    fn bundled(ctx: &ExecCtx, peer: &Peer, bundled: Bundled) -> Result<(), Error> {
+        rules::hear(ctx)?;
+        coming::bundled(ctx, peer, bundled)
     }
 }
 
@@ -82,7 +87,9 @@ impl Program for Release {
         GOING.left.table(),
         GOING.waited.table(),
         AUTO.table(),
-        WAITING.table(),
+        COMING.table(),
+        BUNDLES.table(),
+        BUNDLED_TO.table(),
         HELD_FOR.table(),
         HEARD.table(),
         LANDS.table(),
@@ -195,6 +202,14 @@ impl Program for Release {
                 code,
                 delivery,
             } => rules::origin_told(ctx, arrival, code, delivery),
+            Op::Bundle { channel, note } => bundles::bundle(ctx, channel, note),
+            Op::SendBundle { channel } => bundles::send_bundle(ctx, channel),
+            Op::AskForVotes { link, channel } => coming::ask_for_votes(ctx, link, channel),
+            Op::NotAsked {
+                link,
+                channel,
+                refused,
+            } => coming::not_asked(ctx, link, channel, refused),
         }
     }
 
@@ -224,6 +239,7 @@ impl Program for Release {
             }
             Query::Origins { link, codes } => Ok(Reply::Origins(rules::origins(ctx, link, codes)?)),
             Query::Followable { page } => Ok(Reply::Followable(rules::followable(ctx, &page)?)),
+            Query::Coming { page } => Ok(Reply::Coming(coming::coming(ctx, &page)?)),
             Query::Latest { page, asker } => Ok(Reply::Latest(rules::latest(ctx, &page, asker)?)),
         }
     }

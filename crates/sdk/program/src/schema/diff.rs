@@ -167,11 +167,6 @@ pub fn sent(
     Ok(walk.found)
 }
 
-pub fn takes(runs: &BorshSchemaContainer, op: &str) -> bool {
-    let ops = named(runs).ok().and_then(|is| variants(runs, is.op));
-    ops.is_some_and(|(_, ops)| ops.iter().any(|(_, name, _)| name == op))
-}
-
 // Each request a caller built against `view` can send that `runs` reads or answers otherwise, with the
 // first difference it meets. A query `routes` leaves out may be answered by any reply.
 pub fn met(

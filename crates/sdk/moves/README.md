@@ -98,7 +98,7 @@ rows, which the change that takes it out has to show. In the same way
 `crates/sdk/founding/retired-tables.txt` says what became of the rows of each table a program stops
 declaring: writing the interfaces again fails until it does.
 
-**A walk is what makes an update one that cannot be taken back.** The Apps page offers to undo an update
+**A walk is what makes an update one that cannot be taken back.** The Software page offers to undo an update
 only where the newer code names no walk the one before it did not (`program::schema::judge::no_way_back`,
 over `Program::WALKS`), since the older code finds empty what the walk took out. Whatever rewrites older
 rows is therefore a `Move`, never code of a program's own beside them: nothing would name that, and the
@@ -163,7 +163,7 @@ as meant. The networks that run it are at any version of either, so the walk its
 - What the walk sends has a name of its own. A request that changes what it means takes a new name, and
   the old one goes on meaning what it did. An older receiver then refuses what it does not know, and the
   row stays where it was; one that knew the name by another meaning would take the row and lose it.
-- The new name is also what orders the two. The Apps page and release read from the code that the giver
+- The new name is also what orders the two. The Software page and release read from the code that the giver
   calls what only the receiver's new code has, and schedule the giver to land after it (programs'
   `ScheduleAfter`). A meaning changed under an old name shows in no code, so nothing orders it.
 - A row is deleted here in the frame whose message the receiver applied, or once its answer came. A page

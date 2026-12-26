@@ -228,10 +228,6 @@ pub fn since(read: Read, whose: &str) -> Result<Option<u64>, String> {
     version.map_err(|refusal| refusal.sentence)
 }
 
-pub fn takes(runs: Read, op: &str) -> bool {
-    interface(runs, "the code").is_ok_and(|runs| diff::takes(&runs, op))
-}
-
 pub fn stops(callee: &Callee, needs: Option<&Stated>, lacks_a_stated_program: bool) -> bool {
     match (callee, needs) {
         (_, None) => true,

@@ -213,7 +213,7 @@ fn closed_upgrades_leave_the_cursor_on_the_next_examined_vote() {
     };
     let later = change(4, 13);
     vote_at(&store, 5, change(3, 9)).unwrap();
-    vote_at(&store, 5, later.clone()).unwrap();
+    votes_at(&store, 2, 5, later.clone()).unwrap();
     let first = waiting(&store, 8, None);
     assert!(first.items.is_empty());
     let second = waiting(&store, 8, Some(first.next.unwrap()));

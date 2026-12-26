@@ -2,10 +2,9 @@
 //! tells it (README).
 use program::Ask;
 use release_contract::{Contract as Release, Op, PageRequest, PageResponse, Query, ROLE, Reply};
-use schedule_view::{Step, Undone};
 use serde::{Deserialize, Serialize};
 use view::host::{all_pages, malformed};
-use view::methods::{Call, NamedQuery, NamedSubmit, decode, encode};
+use view::methods::{Call, NamedQuery, decode, encode};
 use view::prelude::*;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -72,19 +71,4 @@ impl Releaser {
 pub async fn here(host: &Host) -> Result<Option<Releaser>, Error> {
     let roles = schedule_view::roles(host).await?;
     Ok(Releaser::among(&roles))
-}
-
-pub async fn send(host: Host, bulks: bool, calls: Vec<Call>) -> Vec<Undone> {
-    let go_as_one = bulks && calls.len() > 1;
-    if go_as_one {
-        let steps = calls.into_iter();
-        let steps = steps.map(|call| Step::Own(schedule_view::step(&call.target, call.body)));
-        let sent = schedule_view::send_whole(&host, steps.collect(), Vec::new()).await;
-        return sent.err().into_iter().collect();
-    }
-    let mut undone = Vec::new();
-    for call in calls {
-        undone.extend(Undone::of(&host.ask::<NamedSubmit>(call).await));
-    }
-    undone
 }

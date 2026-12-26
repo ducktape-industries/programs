@@ -12,12 +12,14 @@ use valset_contract::protocol::{
     Start, Upgrade, after_opening, opening,
 };
 
-use crate::announced::announce;
+use crate::announced::{announce, once_they_begin};
 use crate::{Begin, CoreUpdate, Genesis, Motion, Op, Open, PROGRAM, Runs, rules, turns};
 
 /// Set while a `CoreUpdate` is the last decision, so that no `Core` left open replaces its binaries.
 pub(crate) const UPDATED: Item<bool> = Item::new("protocol/updated");
 pub(crate) const DECISIONS: Item<u64> = Item::new("protocol/decisions");
+/// How many decisions there were as newer rules were last decided, that one counted.
+pub(crate) const RULES_DECIDED: Item<u64> = Item::new("protocol/rules-decided");
 
 pub(crate) fn found(ctx: &ExecCtx, params: &[u8]) -> Result<(), Error> {
     let founded =
@@ -317,7 +319,8 @@ pub(crate) fn adopt(ctx: &ExecCtx, upgrade: Upgrade) -> Result<(), Error> {
     LATEST.put(ctx, &upgrade.next.from);
     UPDATED.remove(ctx);
     decided(ctx)?;
-    crate::asked::go_on(ctx, upgrade.next.from)
+    RULES_DECIDED.put(ctx, &decisions(ctx)?);
+    once_they_begin(ctx, upgrade.next.from)
 }
 
 pub(crate) fn asked(update: &Open<CoreUpdate>) -> Result<CoreUpdate, Error> {

@@ -1,0 +1,14 @@
+[package]
+name = "updating"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+abi.workspace = true
+borsh.workspace = true
+crosspond-contract = { path = "../../system/crosspond/contract" }
+halo-contract = { path = "../../system/halo/contract" }
+programs-contract = { path = "../../system/programs/contract" }
+valset-contract = { path = "../../system/valset/contract" }

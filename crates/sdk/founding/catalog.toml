@@ -15,8 +15,8 @@ summary = "the roster of programs and its changes"
 
 [[programs]]
 id = "valset"
-title = "Validators"
-summary = "who validates and who resides"
+title = "Operations"
+summary = "the votes that are open, and the network's settings"
 
 [[programs]]
 id = "identity"
@@ -221,8 +221,8 @@ summary = "blocks, frames and programs"
 
 [[programs]]
 id = "ducktape-industries/updates"
-title = "Apps"
-summary = "every app this network can run: adding one, and updating what runs"
+title = "Software"
+summary = "what this network runs, from its nodes to each app, and the vote that brings what is new"
 
 [[programs]]
 id = "ducktape-industries/canvas"

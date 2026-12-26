@@ -1,28 +1,22 @@
-//! Whose updates this network takes: each network release can follow, how it is followed, the votes
-//! open for that, and what a press on it sends (README).
+//! Whose updates this network takes: each network release can follow, how it is followed, and what a
+//! press on it sends (README).
 use futures::future::try_join_all;
 use release_contract::{Follow, LinkId, Op, STABLE};
 use releaser::Releaser;
-use schedule_view::{Reader, Step, Waits, Way, known};
-use valset_contract::{Motion, Waiting};
-use view::block_clock::BlockClock;
-use view::methods::NamedSubmit;
+use schedule_view::{Reader, Way, known};
+use valset_contract::{Motion, Part};
 use view::prelude::*;
+use vote_view::open;
 
-use crate::by_vote::Ballot;
+use crate::votes::of_a_role;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Following {
     pub networks: Vec<Network>,
     pub way: Option<Way>,
     pub installer: Option<Installer>,
-    pub needed: u64,
     pub releaser: Releaser,
     account: Option<u64>,
-    voices: Vec<Vec<u8>>,
-    bulks: bool,
-    ballots: Vec<Ballot>,
-    waits: Waits,
 }
 
 /// release's own account, whether it asks to put new code under what runs, and whether it may.
@@ -63,17 +57,12 @@ pub enum Act {
     TurnOff,
 }
 
-/// What is left of an act for the reader to press.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// What a press comes to: an op of release's own from whoever holds its name, or a vote to start.
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Press {
-    Goes,
-    Voted,
+    Sends(Op),
+    Asks(Motion),
     NotTheirs,
-}
-
-enum Part {
-    Own(Op),
-    Vote(Motion),
 }
 
 impl Network {
@@ -135,58 +124,6 @@ impl Following {
     }
 
     pub fn press(&self, network: &Network, act: Act) -> Press {
-        let Some(parts) = self.parts(network, act) else {
-            return Press::NotTheirs;
-        };
-        let mut left = parts.iter().filter(|part| !self.is_in(part));
-        match left.next() {
-            Some(_) => Press::Goes,
-            None => Press::Voted,
-        }
-    }
-
-    pub fn votes(&self, network: &Network, act: Act) -> Option<u64> {
-        let parts = self.parts(network, act)?;
-        let votes = parts.iter().filter_map(|part| match part {
-            Part::Own(_) => None,
-            Part::Vote(motion) => Some(self.ballot(motion)),
-        });
-        let votes = votes.map(|ballot| ballot.map_or(0, |ballot| ballot.voters.len() as u64));
-        let votes: Vec<u64> = votes.collect();
-        let is_open = votes.iter().any(|votes| *votes > 0);
-        votes.into_iter().min().filter(|_| is_open)
-    }
-
-    fn is_in(&self, part: &Part) -> bool {
-        match part {
-            Part::Own(_) => false,
-            Part::Vote(motion) => self
-                .ballot(motion)
-                .is_some_and(|ballot| self.have_my_votes(ballot)),
-        }
-    }
-
-    fn have_my_votes(&self, ballot: &Ballot) -> bool {
-        let mut voices = self.voices.iter();
-        voices.all(|voice| ballot.voters.contains(voice))
-    }
-
-    fn ballot(&self, motion: &Motion) -> Option<&Ballot> {
-        let means = whoever_it_tells(motion);
-        let is_for_it = |ballot: &&Ballot| {
-            let open = abi::decode::<Motion>(&ballot.motion);
-            open.is_ok_and(|open| whoever_it_tells(&open) == means)
-        };
-        let open = self.ballots.iter().filter(is_for_it);
-        open.max_by_key(|ballot| ballot.voters.len())
-    }
-
-    fn parts(&self, network: &Network, act: Act) -> Option<Vec<Part>> {
-        let way = self.way?;
-        let part = |op: Op| match way {
-            Way::Held => Part::Own(op),
-            Way::Vote => Part::Vote(votes_for(release_contract::ROLE, abi::encode(&op))),
-        };
         let link = network.link;
         let Some(followed) = &network.followed else {
             let follow = Op::Follow {
@@ -195,7 +132,10 @@ impl Following {
                 auto: false,
                 ring: self.account,
             };
-            return (act == Act::Follow).then(|| vec![part(follow)]);
+            return match act {
+                Act::Follow => self.by_its_holder(follow),
+                Act::Unfollow | Act::TurnOn | Act::TurnOff => Press::NotTheirs,
+            };
         };
         let channel = followed.channel.clone();
         let settings = |auto| Op::Settings {
@@ -205,62 +145,65 @@ impl Following {
             ring: followed.ring.or(self.account),
         };
         match act {
-            Act::Follow => None,
-            Act::Unfollow => Some(vec![part(Op::Unfollow { link, channel })]),
-            Act::TurnOff => Some(vec![part(settings(false))]),
-            Act::TurnOn => {
-                let installer = self.installer.as_ref()?;
-                let lets_it = programs_contract::Op::LetUpdate {
-                    account: installer.account,
-                    may: true,
-                };
-                let lets_it = votes_for(abi::role::PROGRAMS, abi::encode(&lets_it));
-                let lets_it = (!installer.may).then_some(lets_it);
-                let sets_it = votes_for(release_contract::ROLE, abi::encode(&settings(true)));
-                let has_asked = followed.auto && installer.asks;
-                let sets_it = (!has_asked).then_some(sets_it);
-                let has_a_vote = !self.voices.is_empty();
-                let votes = sets_it.into_iter().chain(lets_it).map(Part::Vote);
-                has_a_vote.then(|| votes.collect())
-            }
+            Act::Follow => Press::NotTheirs,
+            Act::Unfollow => self.by_its_holder(Op::Unfollow { link, channel }),
+            Act::TurnOff => self.by_its_holder(settings(false)),
+            Act::TurnOn => self.by_vote(&settings(true), followed.auto),
         }
     }
 
-    fn left(&self, network: &Network, act: Act) -> Vec<Part> {
-        let parts = self.parts(network, act).unwrap_or_default().into_iter();
-        let left = parts.filter_map(|part| {
-            let Part::Vote(motion) = part else {
-                return Some(part);
-            };
-            let Some(ballot) = self.ballot(&motion) else {
-                return Some(Part::Vote(motion));
-            };
-            let joins = || abi::decode(&ballot.motion).ok().map(Part::Vote);
-            (!self.have_my_votes(ballot)).then(joins).flatten()
-        });
-        left.collect()
+    fn by_its_holder(&self, op: Op) -> Press {
+        match self.way {
+            Some(Way::Held) => Press::Sends(op),
+            Some(Way::Vote) => Press::Asks(by_release(&op).motion()),
+            None => Press::NotTheirs,
+        }
+    }
+
+    /// Release asks for the right to install by itself as its channel is set to, and the same vote
+    /// gives it, in that order: programs refuses the right while release does not ask.
+    fn by_vote(&self, sets_it: &Op, is_set: bool) -> Press {
+        let (Some(installer), Some(_)) = (&self.installer, self.account) else {
+            return Press::NotTheirs;
+        };
+        let lets_it = programs_contract::Op::LetUpdate {
+            account: installer.account,
+            may: true,
+        };
+        let has_asked = is_set & installer.asks;
+        let sets_it = (!has_asked).then(|| by_release(sets_it));
+        let lets_it =
+            (!installer.may).then(|| of_a_role(abi::role::PROGRAMS, abi::encode(&lets_it)));
+        let parts = sets_it.into_iter().chain(lets_it).collect();
+        updating::motion_of(parts).map_or(Press::NotTheirs, Press::Asks)
     }
 }
 
-fn votes_for(role: &str, op: Vec<u8>) -> Motion {
-    Motion::Role {
-        role: role.to_owned(),
-        op,
-    }
+fn by_release(op: &Op) -> Part {
+    of_a_role(release_contract::ROLE, abi::encode(op))
 }
 
-fn whoever_it_tells(motion: &Motion) -> Motion {
-    let release = match motion {
-        Motion::Role { role, op } if role == release_contract::ROLE => abi::decode::<Op>(op),
-        _ => return motion.clone(),
+/// Whether an open vote is for what `motion` is for, whomever either has release tell of what comes.
+pub fn is_the_same(vote: &open::Vote, motion: &Motion) -> bool {
+    let told = |motions: Vec<Motion>| -> Vec<Motion> {
+        let motions = motions.into_iter();
+        motions.map(whoever_it_tells).collect()
     };
-    let Ok(mut op) = release else {
-        return motion.clone();
+    told(vote.motions()) == told(open::motions(motion))
+}
+
+fn whoever_it_tells(motion: Motion) -> Motion {
+    let release = match &motion {
+        Motion::Role { role, op } if role == release_contract::ROLE => abi::decode::<Op>(op).ok(),
+        _ => None,
+    };
+    let Some(mut op) = release else {
+        return motion;
     };
     if let Op::Follow { ring, .. } | Op::Settings { ring, .. } = &mut op {
         *ring = None;
     }
-    votes_for(release_contract::ROLE, abi::encode(&op))
+    by_release(&op).motion()
 }
 
 pub fn title(network: &str, channel: &str) -> String {
@@ -268,6 +211,37 @@ pub fn title(network: &str, channel: &str) -> String {
         STABLE => network.to_owned(),
         channel => format!("{network}, {channel}"),
     }
+}
+
+pub fn words(act: Act, network: &str) -> String {
+    match act {
+        Act::Follow => format!("Follow {network}"),
+        Act::Unfollow => format!("Unfollow {network}"),
+        Act::TurnOn => format!("Install updates from {network} automatically"),
+        Act::TurnOff => format!("Install updates from {network} by hand"),
+    }
+}
+
+/// What an op of release does to whom the network follows, none for one that does nothing to it.
+pub async fn said(host: &Host, op: &[u8]) -> Option<String> {
+    let op = abi::decode::<Op>(op).ok()?;
+    let (act, link, channel) = match op {
+        Op::Follow { link, channel, .. } => (Act::Follow, link, channel),
+        Op::Unfollow { link, channel } => (Act::Unfollow, link, channel),
+        Op::Settings {
+            link,
+            channel,
+            auto,
+            ..
+        } => match auto {
+            true => (Act::TurnOn, link, channel),
+            false => (Act::TurnOff, link, channel),
+        },
+        _ => return None,
+    };
+    let name = name(host, link).await;
+    let name = name.unwrap_or_else(|_| format!("link {link}"));
+    Some(words(act, &title(&name, &channel)))
 }
 
 pub async fn name(host: &Host, link: LinkId) -> Result<String, Error> {
@@ -287,21 +261,6 @@ async fn installer(host: &Host, program: String) -> Result<Option<Installer>, Er
         asks: may.is_some(),
         may: may == Some(true),
     }))
-}
-
-fn ballots(open: Vec<Waiting>) -> Vec<Ballot> {
-    let ballots = open.into_iter().filter_map(|waiting| {
-        let motion = waiting.motion.read()?;
-        let Motion::Role { role, .. } = &motion else {
-            return None;
-        };
-        let is_about_it = [release_contract::ROLE, abi::role::PROGRAMS].contains(&role.as_str());
-        is_about_it.then(|| Ballot {
-            motion: abi::encode(&motion),
-            voters: waiting.voters,
-        })
-    });
-    ballots.collect()
 }
 
 pub async fn read(host: Host, reader: Reader) -> Result<Option<Following>, Error> {
@@ -343,65 +302,19 @@ pub async fn read(host: Host, reader: Reader) -> Result<Option<Following>, Error
             false => Ok(None),
         }
     };
-    let (is_held, installer, open, voices, clock, protocol) = futures::try_join!(
+    let (is_held, installer) = futures::try_join!(
         schedule_view::holds_name(host, &reader, &releaser.program),
         installer,
-        schedule_view::motions(host),
-        schedule_view::voices(host, &reader),
-        BlockClock::read(host),
-        schedule_view::protocol(host),
     )?;
     Ok(Some(Following {
         networks,
-        way: match (is_held, voices.is_empty()) {
+        way: match (is_held, reader.account) {
             (true, _) => Some(Way::Held),
-            (false, false) => Some(Way::Vote),
-            (false, true) => None,
+            (false, Some(_)) => Some(Way::Vote),
+            (false, None) => None,
         },
         installer,
-        needed: open.needed,
         releaser,
         account: reader.account,
-        voices,
-        bulks: protocol.bulks(clock.height),
-        waits: open.waits,
-        ballots: ballots(open.waiting),
     }))
-}
-
-pub async fn send(host: Host, following: Following, network: Network, act: Act) -> Vec<String> {
-    let parts = following.left(&network, act);
-    let goes_as_one = following.bulks && parts.len() > 1;
-    if goes_as_one {
-        let steps = parts.into_iter().map(|part| match part {
-            Part::Own(op) => {
-                let told = following.releaser.call(&op);
-                Step::Own(schedule_view::step(&told.target, told.body))
-            }
-            Part::Vote(motion) => Step::Vote(following.waits.vote(motion)),
-        });
-        let sent = schedule_view::send_whole(&host, steps.collect(), Vec::new()).await;
-        let undone = sent.err().into_iter();
-        let said = undone.flat_map(|undone| {
-            let untaken = undone.untaken.into_iter().map(|(_, why)| why);
-            [undone.why].into_iter().chain(untaken)
-        });
-        return said.collect();
-    }
-    for part in parts {
-        let refused = match part {
-            Part::Own(op) => {
-                let told = following.releaser.call(&op);
-                design::failure(&host.ask::<NamedSubmit>(told).await)
-            }
-            Part::Vote(motion) => {
-                let cast = schedule_view::cast(&host, following.waits.vote(motion)).await;
-                cast.err().map(|undone| undone.why)
-            }
-        };
-        if let Some(why) = refused {
-            return vec![why];
-        }
-    }
-    Vec::new()
 }

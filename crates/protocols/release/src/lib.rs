@@ -31,6 +31,9 @@ pub enum Op {
     Released(Released) = 2,
     /// Which release of the receiving network's own each of these codes is.
     Origins { codes: Vec<BlobId> } = 3,
+    /// What the channel carries now goes together, and nothing more of it is on its way. Sent after
+    /// the releases it is about.
+    Bundled(Bundled) = 4,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -45,6 +48,8 @@ pub enum Answer {
     Arrival(Arrival) = 2,
     /// For each code asked, in order, the last release of each channel that carried it.
     Origins(Vec<Vec<Issued>>) = 3,
+    /// The receiving network knows that the channel's releases are all told.
+    Bundled = 4,
 }
 
 /// A release by its channel and its number there.
@@ -63,6 +68,13 @@ pub struct Released {
     pub note: String,
     pub source: Option<String>,
     pub tag: Option<String>,
+}
+
+/// All that a channel carries as the word is sent, as one update, with what it brings in words.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Bundled {
+    pub channel: String,
+    pub note: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -158,6 +170,7 @@ pub trait Release {
     fn unfollow(ctx: &ExecCtx, peer: &Peer, channel: String) -> Result<(), Error>;
     fn released(ctx: &ExecCtx, peer: &Peer, released: Released) -> Result<Arrival, Error>;
     fn origins(ctx: &ExecCtx, peer: &Peer, codes: Vec<BlobId>) -> Result<Vec<Vec<Issued>>, Error>;
+    fn bundled(ctx: &ExecCtx, peer: &Peer, bundled: Bundled) -> Result<(), Error>;
 }
 
 pub fn take<M: Release>(ctx: &ExecCtx, peer: &Peer, op: Op) -> Result<Answer, Error> {
@@ -166,6 +179,7 @@ pub fn take<M: Release>(ctx: &ExecCtx, peer: &Peer, op: Op) -> Result<Answer, Er
         Op::Unfollow { channel } => M::unfollow(ctx, peer, channel).map(|()| Answer::Unfollowed),
         Op::Released(released) => M::released(ctx, peer, released).map(Answer::Arrival),
         Op::Origins { codes } => M::origins(ctx, peer, codes).map(Answer::Origins),
+        Op::Bundled(bundled) => M::bundled(ctx, peer, bundled).map(|()| Answer::Bundled),
     }
 }
 

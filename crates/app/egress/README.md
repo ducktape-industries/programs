@@ -86,7 +86,7 @@ A registered service can name `catalog:` instead of an HTTP base URL. A whole
 `POST /` with a JSON object (`after`: previous `next` id, `limit`: positive page
 size, both optional) reads one page from the elected halo's upstream node. No URL,
 headers or credentials go to that node. The `catalog` host call reads the same
-release shelf as Apps, independent of the chain roster. The result names the
+release shelf as Software, independent of the chain roster. The result names the
 serving halo key, its `offered` entries (id, title, summary and `needs`) and
 `next`, null at the end. The normal store page size applies by default, bounded
 by halo's page size. A refused read fails the request; it is not an empty page.

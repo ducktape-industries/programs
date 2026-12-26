@@ -1,84 +1,78 @@
-//! Network settings: what has one value for the whole network, and the validators' votes that change
-//! it (README).
+//! Operations: the votes that are open on a network, and Network settings, what has one value for the
+//! whole of it and what starts a vote to change one (README).
 use logo_view::Logo;
 use schedule_view::Reader;
 use serde::{Deserialize, Serialize};
 use valset_contract::{Contract as Valset, Motion, Op};
-use view::methods::catalog::CORE;
-use view::methods::{
-    BlobBody, ChainHeads, HostRoute, HostSession, NewBlob, PutBlobs, Session, Submit, Submitted,
-};
+use view::methods::{ChainHeads, HostRoute, HostSession, NamedSubmit, Session, Submit, Submitted};
 use view::prelude::*;
 
-mod by_vote;
-mod core;
 mod following;
 mod network;
-mod releases;
-mod request;
-mod schedule;
 mod setting;
-mod software;
-mod turning;
 mod ui;
 mod values;
 mod votes;
 mod web;
-mod who;
 mod words;
 
 #[cfg(test)]
 mod tests;
 
-use following::{Act, Following};
+use following::{Act, Following, Press};
 use network::Network;
-use releases::Arrival;
-use schedule::Schedule;
-use setting::{Place, Setting};
-use software::Software;
+use setting::Setting;
 use values::{Entries, Wrong};
-use votes::Vote;
 use web::Web;
 
-const CHANGED: &str = "What this network runs changed meanwhile, so nothing was sent. Press again.";
 const VOTE_ROUTE: &str = "vote/";
+const SETTINGS_ROUTE: &str = "settings";
 const NODES_ROUTE: &str = "here";
+const IS_OPEN: &str = "A vote for exactly this is open already.";
+const OVER: &str = "This vote is over";
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum Screen {
+    #[default]
+    Votes,
+    Settings,
+}
+
+/// What a screen shows beside its list: a vote by its id, or a setting.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Place {
+    Vote(String),
+    Setting(Setting),
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Busy {
-    Voting,
     Asking,
     TakingBack,
-    Fetching,
-    Bringing { done: usize, of: usize },
     Following { link: u64, act: Act },
 }
 
 struct Said {
-    place: Place,
+    place: Option<Place>,
     problems: Vec<String>,
 }
 
-struct Bringing {
-    left: Vec<String>,
-    of: usize,
-    op: Op,
-}
-
 #[derive(Default, Serialize, Deserialize)]
-pub struct NetworkSettings {
-    picked: Option<Place>,
+#[serde(default)]
+pub struct Operations {
+    setting: Option<Setting>,
+    #[serde(skip)]
+    screen: Screen,
+    #[serde(skip)]
+    vote: Option<String>,
+    #[serde(skip)]
     opened: bool,
     #[serde(skip)]
     network: Reread<Network>,
     #[serde(skip)]
-    software: Reread<Software>,
-    #[serde(skip)]
     following: Reread<Option<Following>>,
     #[serde(skip)]
     web: Reread<Option<Web>>,
-    #[serde(skip)]
-    schedule: Reread<Schedule>,
     #[serde(skip)]
     has_a_logo: Reread<bool>,
     #[serde(skip)]
@@ -98,8 +92,6 @@ pub struct NetworkSettings {
     #[serde(skip)]
     wrong: Option<Wrong>,
     #[serde(skip)]
-    proposes_another: bool,
-    #[serde(skip)]
     busy: Option<Busy>,
     #[serde(skip)]
     acting: Option<Task<()>>,
@@ -111,12 +103,16 @@ pub struct NetworkSettings {
     answers: design::Answers,
 }
 
-impl View for NetworkSettings {
-    const NAME: &'static str = "Network settings";
-    const DESCRIPTION: &'static str = "What has one value for the whole network: its software, who joins and reads, how it runs and how it looks, and the validators' votes that change it.";
-    const ICON: &'static str = "icons/settings.svg";
+impl View for Operations {
+    const NAME: &'static str = "Operations";
+    const DESCRIPTION: &'static str = "The votes that are open on this network, what each would change and who agreed, and the settings that have one value for the whole of it.";
+    const ICON: &'static str = "icons/vote.svg";
     const TINT: Tint = Tint::Blue;
-    const DOORLESS: bool = true;
+    const PLACES: &'static [view::Place] = &[view::Place {
+        route: SETTINGS_ROUTE,
+        icon: "icons/settings.svg",
+        name: ui::SETTINGS,
+    }];
     const CAPABILITIES: &'static [Capability] = &[
         Capability::Chain,
         Capability::Program,
@@ -152,39 +148,28 @@ impl View for NetworkSettings {
     }
 }
 
-impl NetworkSettings {
+impl Operations {
     fn read_again(&mut self, cx: &mut Context<Self>) {
         self.read_network(cx);
-        self.read_software(cx);
+        if self.screen == Screen::Settings {
+            self.read_the_settings_of_others(cx);
+        }
+    }
+
+    /// What release, egress and profile keep, which only the settings show.
+    fn read_the_settings_of_others(&mut self, cx: &mut Context<Self>) {
         self.read_following(cx);
         self.read_web(cx);
-        self.read_schedule(cx);
         self.read_whether_it_has_a_logo(cx);
     }
 
     fn read_network(&mut self, cx: &mut Context<Self>) {
-        cx.reread_then(
+        cx.reread(
             self,
             |view| &mut view.network,
             |view, reading| network::read(reading.host(), view.reader.clone()),
             Self::read_network,
-            Self::pick_the_setting_a_vote_is_for,
         );
-    }
-
-    fn read_software(&mut self, cx: &mut Context<Self>) {
-        cx.reread(
-            self,
-            |view| &mut view.software,
-            |view, reading| software::read(reading.host(), view.reader.clone()),
-            Self::read_software,
-        );
-    }
-
-    fn read_software_anew(&mut self, cx: &mut Context<Self>) {
-        self.software = Reread::default();
-        self.read_software(cx);
-        cx.notify();
     }
 
     fn read_following(&mut self, cx: &mut Context<Self>) {
@@ -205,35 +190,20 @@ impl NetworkSettings {
         );
     }
 
-    fn read_schedule(&mut self, cx: &mut Context<Self>) {
-        cx.reread(
-            self,
-            |view| &mut view.schedule,
-            |_, reading| schedule::read(reading.host()),
-            Self::read_schedule,
-        );
-    }
-
     fn read_whether_it_has_a_logo(&mut self, cx: &mut Context<Self>) {
         cx.reread(
             self,
             |view| &mut view.has_a_logo,
-            |_, reading| {
-                let host = reading.host();
-                async move { releases::runs(&host, profile_contract::PROGRAM).await }
-            },
+            |_, reading| has_a_logo(reading.host()),
             Self::read_whether_it_has_a_logo,
         );
     }
 
     fn head_moved(&mut self, height: u64, cx: &mut Context<Self>) {
         let next = self.network.ready().and_then(Network::next_block);
-        let lands = self.schedule.ready().and_then(Schedule::next_block);
-        let has_passed = next.into_iter().chain(lands).any(|at| height >= at);
+        let has_passed = next.is_some_and(|at| height >= at);
         if has_passed {
             self.network.ask_anew();
-            self.software.ask_anew();
-            self.schedule.ask_anew();
             self.read_again(cx);
         }
     }
@@ -242,7 +212,9 @@ impl NetworkSettings {
         let somebody_else = self.whose.changes(&session);
         if somebody_else {
             *self = Self {
-                picked: self.picked.take(),
+                screen: self.screen,
+                setting: self.setting,
+                vote: self.vote.take(),
                 opened: self.opened,
                 offers_nodes: self.offers_nodes,
                 logo: self.logo.take(),
@@ -265,23 +237,32 @@ impl NetworkSettings {
     }
 
     fn route_to(&mut self, route: &str, cx: &mut Context<Self>) {
-        if route == NODES_ROUTE {
-            self.offers_nodes = true;
-            self.opened = false;
-            return cx.notify();
-        }
         if let Some(vote) = route.strip_prefix(VOTE_ROUTE) {
-            self.picked = Some(Place::Vote(vote.to_owned()));
-            self.opened = true;
-            self.pick_the_setting_a_vote_is_for(cx);
-            cx.notify();
+            self.show(Screen::Votes, cx);
+            return self.select(Place::Vote(vote.to_owned()), cx);
+        }
+        match route {
+            SETTINGS_ROUTE => self.show(Screen::Settings, cx),
+            NODES_ROUTE => {
+                self.offers_nodes = true;
+                self.show(Screen::Settings, cx);
+            }
+            _ => {}
         }
     }
 
+    fn show(&mut self, screen: Screen, cx: &mut Context<Self>) {
+        let comes_to_the_settings = screen != self.screen && screen == Screen::Settings;
+        self.screen = screen;
+        self.opened = false;
+        if comes_to_the_settings {
+            self.read_the_settings_of_others(cx);
+        }
+        cx.notify();
+    }
+
     fn nodes_link(&self) -> Option<String> {
-        let chain: ducklink::ChainId = self.chain.parse().ok()?;
-        let (chain, nodes) = (chain.authority(), halo_contract::PROGRAM);
-        Some(format!("duck://{chain}/{nodes}/{NODES_ROUTE}"))
+        ducklink::mint(&self.chain, halo_contract::PROGRAM, &[NODES_ROUTE])
     }
 
     fn go_to_nodes(&mut self, cx: &mut Context<Self>) {
@@ -290,18 +271,6 @@ impl NetworkSettings {
         };
         self.offers_nodes = false;
         cx.host().open_link(&link);
-        cx.notify();
-    }
-
-    fn pick_the_setting_a_vote_is_for(&mut self, cx: &mut Context<Self>) {
-        let Some(Place::Vote(id)) = &self.picked else {
-            return cx.notify();
-        };
-        let network = self.network.ready();
-        let vote = network.and_then(|network| network.vote(id));
-        if let Some(vote) = vote {
-            self.picked = Some(self.place_of(vote));
-        }
         cx.notify();
     }
 
@@ -314,26 +283,25 @@ impl NetworkSettings {
         }
     }
 
-    fn place_of(&self, vote: &Vote) -> Place {
-        let setting = vote.setting().filter(|setting| self.is_listed(*setting));
-        setting.map_or_else(|| Place::Vote(vote.id.clone()), Place::Setting)
-    }
-
-    fn votes_at<'a>(&self, network: &'a Network, place: &Place) -> Vec<&'a Vote> {
-        let votes = network.votes.iter();
-        votes.filter(|vote| self.place_of(vote) == *place).collect()
-    }
-
-    fn place(&self) -> Place {
-        let picked = self.picked.clone().filter(|place| match place {
-            Place::Setting(setting) => self.is_listed(*setting),
-            Place::Vote(_) | Place::Coming { .. } => true,
-        });
-        picked.unwrap_or(Place::Setting(Setting::Software))
+    /// The picked row's, else the first one's; none where no vote is open and none was picked.
+    fn place(&self) -> Option<Place> {
+        match self.screen {
+            Screen::Votes => {
+                let network = self.network.ready();
+                let first = network.and_then(|network| network.votes.first());
+                let first = first.map(|vote| vote.open.id.clone());
+                self.vote.clone().or(first).map(Place::Vote)
+            }
+            Screen::Settings => {
+                let picked = self.setting.filter(|setting| self.is_listed(*setting));
+                Some(Place::Setting(picked.unwrap_or(Setting::Door)))
+            }
+        }
     }
 
     fn said(&self, place: &Place) -> &[String] {
-        let said = self.said.as_ref().filter(|said| said.place == *place);
+        let said = self.said.as_ref();
+        let said = said.filter(|said| said.place.as_ref() == Some(place));
         said.map_or(&[], |said| &said.problems)
     }
 
@@ -344,23 +312,21 @@ impl NetworkSettings {
                 let network = self.network.ready();
                 let vote = network.and_then(|network| Some((network, network.vote(id)?)));
                 vote.map_or_else(
-                    || "This vote is over".to_owned(),
-                    |(network, vote)| words::title(network, vote),
+                    || OVER.to_owned(),
+                    |(network, vote)| words::title(&words::lines(network, vote)),
                 )
-            }
-            Place::Coming { at, program } => {
-                let schedule = self.schedule.ready();
-                let change = schedule.and_then(|schedule| schedule.change(*at, program));
-                change.map_or_else(|| program.clone(), |change| schedule::words(&change.change))
             }
         }
     }
 
     fn point(&mut self, place: Place, cx: &mut Context<Self>) {
-        if self.picked.as_ref() != Some(&place) {
+        if self.place().as_ref() != Some(&place) {
             self.clear_the_entry();
         }
-        self.picked = Some(place);
+        match place {
+            Place::Vote(id) => self.vote = Some(id),
+            Place::Setting(setting) => self.setting = Some(setting),
+        }
         cx.notify();
     }
 
@@ -372,7 +338,6 @@ impl NetworkSettings {
     fn clear_the_entry(&mut self) {
         self.entries = Entries::default();
         self.wrong = None;
-        self.proposes_another = false;
     }
 
     fn back(&mut self, cx: &mut Context<Self>) {
@@ -380,182 +345,89 @@ impl NetworkSettings {
         cx.notify();
     }
 
-    fn propose_another(&mut self, setting: Setting, window: &mut Window, cx: &mut Context<Self>) {
-        self.proposes_another = true;
-        if let Some(field) = values::first_field(setting) {
-            gives_the_keys(field, window);
-        }
-        cx.notify();
-    }
-
-    fn propose_what_is_entered(
+    fn ask_for_what_is_entered(
         &mut self,
         setting: Setting,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         self.wrong = None;
-        match values::entered(setting, &self.entries) {
-            Ok(Some(motion)) => self.vote(vec![motion], cx),
-            Ok(None) => (),
-            Err(wrong) => {
-                self.said = Some(Said {
-                    place: self.place(),
-                    problems: vec![wrong.why.clone()],
-                });
-                gives_the_keys(wrong.field, window);
-                self.wrong = Some(wrong);
-                cx.notify();
-            }
+        let network = self.network.ready();
+        let is_open = |motion: &Motion| network.is_some_and(|network| network.is_open(motion));
+        let wrong = match values::entered(setting, &self.entries) {
+            Ok(Some(motion)) if is_open(&motion) => Wrong {
+                field: values::first_field(setting).unwrap_or_default(),
+                why: IS_OPEN.to_owned(),
+            },
+            Ok(Some(motion)) => return self.ask(motion, String::new(), cx),
+            Ok(None) => return,
+            Err(wrong) => wrong,
+        };
+        self.said = Some(Said {
+            place: self.place(),
+            problems: vec![wrong.why.clone()],
+        });
+        if !window.touch() {
+            window.focus(wrong.field);
         }
+        self.wrong = Some(wrong);
+        cx.notify();
     }
 
-    fn vote(&mut self, motions: Vec<Motion>, cx: &mut Context<Self>) {
-        let host = cx.host();
-        let shown = self.network.ready().map(|network| network.waits.clone());
-        let waits = shown.unwrap_or_default();
-        let work = async move {
-            for motion in motions {
-                if let Some(why) = cast(&host, waits.vote(motion)).await {
-                    return vec![why];
-                }
-            }
-            Vec::new()
-        };
-        self.act(Busy::Voting, async move { Ok(work.await) }, cx);
-    }
-
-    fn take_back(&mut self, motions: Vec<Motion>, cx: &mut Context<Self>) {
-        let host = cx.host();
-        let work = async move {
-            for motion in motions {
-                let sent = host.ask::<Submit<Valset>>(Op::Unvote(motion)).await;
-                if let Some(why) = refused(&host, sent).await {
-                    return vec![why];
-                }
-            }
-            Vec::new()
-        };
-        self.act(Busy::TakingBack, async move { Ok(work.await) }, cx);
-    }
-
-    fn follow(&mut self, network: following::Network, act: Act, cx: &mut Context<Self>) {
-        let Some(following) = self.following.ready().cloned().flatten() else {
-            return;
-        };
-        let link = network.link;
-        let work = following::send(cx.host(), following, network, act);
-        let busy = Busy::Following { link, act };
-        self.act(busy, async move { Ok(work.await) }, cx);
-    }
-
-    fn fetch(&mut self, arrival: Arrival, cx: &mut Context<Self>) {
-        let work = releases::fetch(cx.host(), arrival);
-        self.act(Busy::Fetching, work, cx);
-    }
-
-    fn ask(&mut self, motion: Motion, cx: &mut Context<Self>) {
-        let host = cx.host();
-        let note = String::new();
-        let work = async move {
-            let sent = host.ask::<Submit<Valset>>(Op::Ask { motion, note }).await;
-            Ok(refused(&host, sent).await.into_iter().collect())
-        };
+    /// Has valset ask each validator's person: no press of this page is a vote.
+    fn ask(&mut self, motion: Motion, note: String, cx: &mut Context<Self>) {
+        let work = submits(cx.host(), Op::Ask { motion, note });
         self.act(Busy::Asking, work, cx);
     }
 
-    fn ask_for_the_software(&mut self, cx: &mut Context<Self>) {
-        let Some(shown) = self.software.ready().cloned() else {
-            return;
-        };
-        if self.busy.is_some() {
-            return;
-        }
-        self.begin(Busy::Asking);
-        let (host, reader) = (cx.host(), self.reader.clone());
-        let work = async move {
-            let now = software::read(host, reader).await?;
-            let goes = |software: &Software| software.asks().map(|vote| vote.goes.clone());
-            Ok((goes(&now) == goes(&shown)).then_some(now))
-        };
-        let looks = cx.land(work, |view, answer: Result<Option<Software>, Error>, cx| {
-            let software = match answer {
-                Ok(Some(software)) => software,
-                Ok(None) => return view.ends(vec![CHANGED.to_owned()], cx),
-                Err(refusal) => return view.ends(vec![design::sentence(&refusal)], cx),
-            };
-            let Some(op) = software.ask() else {
-                return view.ends(vec![CHANGED.to_owned()], cx);
-            };
-            let left = software.brings();
-            let of = left.len();
-            view.bring(Bringing { left, of, op }, cx);
-        });
-        self.acting = Some(looks);
-        cx.notify();
+    fn take_back(&mut self, motion: Motion, cx: &mut Context<Self>) {
+        let work = submits(cx.host(), Op::Unvote(motion));
+        self.act(Busy::TakingBack, work, cx);
     }
 
-    fn bring(&mut self, mut bringing: Bringing, cx: &mut Context<Self>) {
-        cx.notify();
-        let host = cx.host();
-        if bringing.left.is_empty() {
-            self.busy = Some(Busy::Asking);
-            let asks = async move {
-                let sent = host.ask::<Submit<Valset>>(bringing.op).await;
-                Ok(refused(&host, sent).await.into_iter().collect())
-            };
-            let asks = cx.land(asks, |view, answer: Result<Vec<String>, Error>, cx| {
-                let refused = |refusal| vec![design::sentence(&refusal)];
-                view.ends(answer.unwrap_or_else(refused), cx);
-            });
-            self.acting = Some(asks);
+    fn follow(&mut self, network: &following::Network, act: Act, cx: &mut Context<Self>) {
+        let Some(following) = self.following.ready().and_then(Option::as_ref) else {
             return;
+        };
+        let link = network.link;
+        let busy = Busy::Following { link, act };
+        match following.press(network, act) {
+            Press::Sends(op) => {
+                let (host, told) = (cx.host(), following.releaser.call(&op));
+                let work = async move {
+                    let sent = host.ask::<NamedSubmit>(told).await;
+                    Ok(design::failure(&sent).into_iter().collect())
+                };
+                self.act(busy, work, cx);
+            }
+            Press::Asks(motion) => {
+                let note = String::new();
+                let work = submits(cx.host(), Op::Ask { motion, note });
+                self.act(busy, work, cx);
+            }
+            Press::NotTheirs => {}
         }
-        let of = bringing.of;
-        let done = of - bringing.left.len();
-        self.busy = Some(Busy::Bringing { done, of });
-        let body = BlobBody::Offered {
-            blob: bringing.left.remove(0),
-            len: 0,
-        };
-        let binary = NewBlob {
-            kind: CORE.to_owned(),
-            body,
-        };
-        let blobs = vec![binary];
-        let work = host.put(PutBlobs { blobs });
-        let brings = cx.land(work, move |view, held, cx| match held {
-            Ok(_) => view.bring(bringing, cx),
-            Err(refusal) => view.ends(vec![design::sentence(&refusal)], cx),
-        });
-        self.acting = Some(brings);
-    }
-
-    fn begin(&mut self, busy: Busy) {
-        self.picked = Some(self.place());
-        self.busy = Some(busy);
-        self.said = None;
     }
 
     fn done(&self, act: Busy) -> String {
-        let about = self.title(&self.place());
+        let about = self.place().map(|place| self.title(&place));
+        let about = about.unwrap_or_default();
         match act {
-            Busy::Voting => format!("Your vote is in: {about}"),
-            Busy::Asking | Busy::Bringing { .. } => format!("Asked for approval: {about}"),
+            Busy::Asking => format!("The validators are asked: {about}"),
             Busy::TakingBack => format!("Your vote is taken back: {about}"),
-            Busy::Fetching => "The new version is being brought here".to_owned(),
             Busy::Following { link, act } => {
                 let following = self.following.ready().and_then(Option::as_ref);
-                let mut networks = following
-                    .into_iter()
-                    .flat_map(|following| &following.networks);
+                let mut networks = following.into_iter().flat_map(|each| &each.networks);
                 let network = networks.find(|network| network.link == link);
                 let name = network.map(following::Network::title).unwrap_or_default();
-                match act {
-                    Act::Follow => format!("Sent: follow {name}"),
-                    Act::Unfollow => format!("Sent: unfollow {name}"),
-                    Act::TurnOn => format!("Sent: install updates from {name} automatically"),
-                    Act::TurnOff => format!("Sent: install updates from {name} by hand"),
+                let does = following::words(act, &name);
+                let is_asked = following.is_some_and(|following| {
+                    let press = network.map(|network| following.press(network, act));
+                    matches!(press, Some(Press::Asks(_)))
+                });
+                match is_asked {
+                    true => format!("The validators are asked: {does}"),
+                    false => format!("Sent: {does}"),
                 }
             }
         }
@@ -585,7 +457,9 @@ impl NetworkSettings {
         if self.busy.is_some() {
             return;
         }
-        self.begin(busy);
+        self.pins_the_place();
+        self.busy = Some(busy);
+        self.said = None;
         let acting = cx.land(work, |view, answer: Result<Vec<String>, Error>, cx| {
             let problems = answer.unwrap_or_else(|refusal| vec![design::sentence(&refusal)]);
             view.ends(problems, cx);
@@ -593,12 +467,20 @@ impl NetworkSettings {
         self.acting = Some(acting);
         cx.notify();
     }
+
+    /// What the reader acts on stays before them, whatever the lists do meanwhile.
+    fn pins_the_place(&mut self) {
+        match self.place() {
+            Some(Place::Vote(id)) => self.vote = Some(id),
+            Some(Place::Setting(setting)) => self.setting = Some(setting),
+            None => {}
+        }
+    }
 }
 
-fn gives_the_keys(field: &'static str, window: &mut Window) {
-    if !window.touch() {
-        window.focus(field);
-    }
+async fn submits(host: Host, op: Op) -> Result<Vec<String>, Error> {
+    let sent = host.ask::<Submit<Valset>>(op).await;
+    Ok(refused(&host, sent).await.into_iter().collect())
 }
 
 async fn refused(host: &Host, sent: Result<Submitted, Error>) -> Option<String> {
@@ -606,14 +488,10 @@ async fn refused(host: &Host, sent: Result<Submitted, Error>) -> Option<String> 
     design::ended(&ended)
 }
 
-async fn cast(host: &Host, vote: Op) -> Option<String> {
-    let is_for_a_role = vote_view::is_role_vote(valset_contract::PROGRAM, &abi::encode(&vote));
-    let sent = host.ask::<Submit<Valset>>(vote.clone()).await;
-    if !is_for_a_role {
-        return refused(host, sent).await;
-    }
-    let voted = vote_view::submitted(host, vote, sent).await;
-    voted.err().map(|undone| undone.why)
+async fn has_a_logo(host: Host) -> Result<bool, Error> {
+    let live = programs_contract::ask::Program(profile_contract::PROGRAM.to_owned());
+    let (_, live) = host.query(live).await?;
+    Ok(live.is_some())
 }
 
-export_view!(NetworkSettings);
+export_view!(Operations);

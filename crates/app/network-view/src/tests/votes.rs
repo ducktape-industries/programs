@@ -1,104 +1,339 @@
-//! Votes that belong to no one setting, votes a link opens, and the changes that already passed and
-//! wait for their block.
+//! The votes that are open: what each would change, who asked for it and who agreed, and what its
+//! reader can do about it, whatever became of it meanwhile.
 use abi::open::Open;
-use programs::{Change, Pending, Programs};
-use valset::{Motion, Op, Setting as Voted, Valset, Waiting};
-use view::methods::{ChainHeads, Head, LinkPlace};
+use programs::{Change, Entry, Step};
+use valset::protocol::{Activation, Upgrade};
+use valset::{Asked, Motion, Op, Part, Setting as Voted, Waiting, WebUpdate};
+use view::methods::LinkPlace;
 use view::testing::TestAppContext;
 
 use super::host::*;
 
-const LANDS_AT: u64 = HEIGHT + 300;
-
-fn promotes() -> Motion {
-    Motion::Promote { key: node_key(7) }
-}
+const YOURS: &str = "This waits for your approval.";
+const OVER: &str = "This vote is over";
+const NONE: &str = "No vote is open";
+const KEVIN: u64 = 2;
+const MINA: u64 = 3;
+const ORTHORY: u64 = 4;
 
 fn two_seconds() -> Motion {
     Motion::Setting(Voted::BlockTime { millis: 2000 })
 }
 
-fn removes_files() -> Pending {
-    Pending {
-        height: LANDS_AT,
-        change: Change::Remove("files".into()),
-        by: None,
+fn sets(program: &str, expected: Option<u8>) -> Step {
+    Step {
+        change: Change::Set(Entry {
+            program: program.into(),
+            code: blob(program.len() as u8),
+            params: Vec::new(),
+        }),
+        expected: expected.map(blob),
+        after: Vec::new(),
     }
 }
 
-fn takes_back_files() -> Motion {
-    let cancel = programs::Op::Cancel {
-        height: LANDS_AT,
-        program: "files".into(),
+fn schedules(changes: Vec<Step>) -> Part {
+    let together = programs::Op::ScheduleTogether {
+        blocks: 60,
+        changes,
     };
-    Motion::Role {
-        role: abi::role::PROGRAMS.into(),
-        op: abi::encode(&cancel),
+    part(abi::role::PROGRAMS, abi::encode(&together))
+}
+
+fn named(act: &str, motion: &Motion) -> String {
+    format!("network-{act}-{}", id(motion))
+}
+
+/// Kevin asked for `motion` and agreed to it, and the others he asked have not answered.
+fn asked_by_kevin(motion: &Motion, note: &str) -> Net {
+    Net {
+        waiting: vec![waits(motion, vec![node_key(1)])],
+        asked: vec![Asked {
+            note: note.into(),
+            ..request(motion, KEVIN, &[READER, MINA, ORTHORY, 5])
+        }],
+        ..Net::default()
+    }
+}
+
+/// What the page says under `head`, line by line.
+fn under(cx: &TestAppContext, head: &str) -> Vec<String> {
+    let texts = cx.texts().into_iter();
+    texts.skip_while(|text| text != head).skip(1).collect()
+}
+
+#[test]
+fn an_open_vote_says_what_changes_who_asked_and_where_the_reader_answers() {
+    let motion = two_seconds();
+    let mut cx = open(asked_by_kevin(
+        &motion,
+        "Two seconds is easier on the disks.",
+    ));
+    reads(
+        &cx,
+        &[
+            "Operations",
+            "Asked by Kevin",
+            "1 of 4 agreed",
+            "Block time: 2 seconds",
+            "Now: 1 second",
+            "Nothing changes until 4 of the 5 validators agree. Leaving it alone keeps the network as it is.",
+            YOURS,
+            "Kevin says",
+            "Two seconds is easier on the disks.",
+        ],
+    );
+    has_none(&cx, &[&named("ask", &motion), &named("take-back", &motion)]);
+    press(&mut cx, &format!("vote-approve-{}", id(&motion)));
+    assert!(visited(&cx).ends_with("ducktape-industries/approvals"));
+    assert!(sent(&cx).is_empty(), "a vote is answered in Approvals");
+}
+
+#[test]
+fn each_validator_stands_with_its_answer() {
+    let motion = two_seconds();
+    let cx = open(Net {
+        asked: vec![Asked {
+            declined: vec![MINA],
+            ..request(&motion, KEVIN, &[READER, ORTHORY])
+        }],
+        ..asked_by_kevin(&motion, "")
+    });
+    let answers = [
+        ["Kevin", "node-2", "Agreed"],
+        ["Mina", "node-3", "Declined"],
+        ["Orthory", "node-4", "Asked"],
+        ["Sam", "node-5", "Not asked"],
+        ["tech (you)", "node-1", "Asked"],
+    ];
+    let listed = [vec!["5"], answers.concat()].concat();
+    assert_eq!(under(&cx, "Validators"), listed);
+    assert!(!cx.has_text("Kevin says"), "{:?}", cx.texts());
+}
+
+#[test]
+fn a_vote_for_many_things_names_each_and_its_title_leaves_none_unsaid() {
+    let web = Part::Web(WebUpdate {
+        previous: None,
+        archive: blob(8),
+    });
+    let lets_it = halo_contract::Op::ChangeOptional {
+        program: "ducktape-industries/egress".into(),
+        add: vec![abi::role::halo::Capability::Http],
+        remove: Vec::new(),
+    };
+    let motion = Motion::Together(vec![
+        new_core(),
+        web,
+        schedules(vec![
+            sets("ducktape-industries/chat", Some(1)),
+            sets("ducktape-industries/files", Some(1)),
+            sets("ducktape-industries/pages", Some(1)),
+            sets("ducktape-industries/sketch", None),
+        ]),
+        part(abi::role::HALO, abi::encode(&lets_it)),
+    ]);
+    let cx = open(asked_by_kevin(&motion, ""));
+    let title =
+        "Update Core and Halo, the web app and 3 programs and add sketch, with 1 other change";
+    reads(
+        &cx,
+        &[
+            title,
+            "What it changes",
+            "New version of Core and Halo",
+            "New version of the web app",
+            "New version of chat",
+            "New version of files",
+            "New version of pages",
+            "sketch is added",
+        ],
+    );
+    let allows = "Let ducktape-industries/egress, on a node whose owner also allows it, ";
+    let texts = cx.texts();
+    for starts in [
+        "Built from duck://sealpond-1f0c9e2a/@ducktape-industries/forge/core at ",
+        allows,
+    ] {
+        let is_said = texts.iter().any(|text| text.starts_with(starts));
+        assert!(is_said, "{starts}: {texts:?}");
     }
 }
 
 #[test]
-fn a_vote_for_no_setting_stands_by_itself_and_is_agreed_with() {
-    let motion = promotes();
-    let mut cx = open(Net {
-        waiting: vec![waits(&motion, vec![node_key(1)])],
-        ..Net::default()
+fn a_vote_for_a_program_or_two_names_them() {
+    for (steps, title) in [
+        (
+            vec![sets("ducktape-industries/chat", Some(1))],
+            "Update chat",
+        ),
+        (
+            vec![
+                sets("ducktape-industries/chat", Some(1)),
+                sets("ducktape-industries/files", Some(1)),
+            ],
+            "Update chat and files",
+        ),
+        (vec![sets("ducktape-industries/sketch", None)], "Add sketch"),
+    ] {
+        let cx = open(asked_by_kevin(&schedules(steps).motion(), ""));
+        reads(&cx, &[title]);
+    }
+}
+
+#[test]
+fn a_vote_never_calls_a_removal_a_rename_or_a_role_an_update() {
+    let step = |change| Step {
+        change,
+        expected: Some(blob(1)),
+        after: Vec::new(),
+    };
+    let renamed = Change::Rename {
+        from: "ducktape-industries/chat".into(),
+        to: "ducktape-industries/talk".into(),
+    };
+    let seated = Change::Publish {
+        entry: Entry {
+            program: "ducktape-industries/files".into(),
+            code: blob(9),
+            params: Vec::new(),
+        },
+        roles: vec!["storage".into()],
+    };
+    let changes = vec![
+        step(Change::Remove("ducktape-industries/sketch".into())),
+        step(renamed),
+        step(seated),
+    ];
+    let cx = open(asked_by_kevin(&schedules(changes).motion(), ""));
+    reads(
+        &cx,
+        &[
+            "Update files, with 3 other changes",
+            "sketch is removed",
+            "chat is renamed to talk",
+            "New version of files",
+            "files fills the role storage",
+        ],
+    );
+}
+
+#[test]
+fn a_vote_about_a_computer_names_it_and_whose_it_is() {
+    let promotes = Motion::Promote { key: node_key(4) };
+    let cx = open(Net {
+        validators: 4,
+        needed: 3,
+        ..asked_by_kevin(&promotes, "")
     });
     reads(
         &cx,
-        &["Waiting for votes", "A vote by itself", "1 of 4 votes"],
+        &[
+            "node-5 (Sam) becomes a validator",
+            "It then votes with the others.",
+        ],
     );
-    press(&mut cx, &format!("vote-{}", id(&motion)));
-    press(&mut cx, &format!("network-agree-{}", id(&motion)));
-    assert_eq!(sent(&cx), [joined(motion)]);
-    reads(&cx, &["2 of 4 votes"]);
 }
 
 #[test]
-fn a_vote_others_passed_meanwhile_is_found_done_and_opens_nothing_anew() {
-    let motion = Motion::Door { open: true };
-    let (mut cx, held) = on_chain(Net {
-        waiting: vec![waits(&motion, vec![node_key(1)])],
-        ..Net::default()
-    });
-    press(&mut cx, "new-computers");
-    let passed = Net {
-        door: Some(true),
-        ..Net::default()
-    };
-    *held.borrow_mut() = passed;
-    press(&mut cx, &format!("network-agree-{}", id(&motion)));
-    assert_eq!(sent(&cx), [joined(motion)]);
-    assert!(held.borrow().waiting.is_empty());
-    reads(&cx, &["Open to anyone"]);
-    assert!(!cx.has_text("Waiting for votes"), "{:?}", cx.texts());
+fn a_change_only_its_program_can_name_is_told_in_that_programs_words() {
+    let fold = part(abi::role::PROGRAMS, abi::encode(&programs::Op::Fold));
+    let cx = open(asked_by_kevin(&fold.motion(), ""));
+    reads(&cx, &["Files is looked at"]);
+    let unknown = part("weather", vec![1]);
+    let cx = open(asked_by_kevin(&unknown.motion(), ""));
+    reads(
+        &cx,
+        &[
+            "A change of what weather does",
+            "This page cannot say what it is.",
+        ],
+    );
 }
 
 #[test]
-fn a_valset_older_than_a_vote_that_names_a_block_is_sent_none_or_it_could_never_be_updated() {
-    let motion = promotes();
+fn a_vote_somebody_cast_with_nobody_asked_is_asked_for_by_a_press() {
+    let motion = two_seconds();
     let mut cx = open(Net {
         waiting: vec![waits(&motion, vec![node_key(1)])],
-        reads_a_block_in_a_vote: false,
         ..Net::default()
     });
-    press(&mut cx, &format!("vote-{}", id(&motion)));
-    press(&mut cx, &format!("network-agree-{}", id(&motion)));
-    assert_eq!(sent(&cx), [Op::Vote(motion)]);
+    reads(&cx, &["Started by Kevin", "1 of 4 agreed"]);
+    press(&mut cx, &named("ask", &motion));
+    assert_eq!(sent(&cx), [ask(motion.clone())]);
+    reads(&cx, &[YOURS, "Asked by tech"]);
+    has_none(&cx, &[&named("ask", &motion)]);
 }
 
 #[test]
-fn a_vote_for_a_programs_change_is_told_in_that_programs_words() {
-    let motion = takes_back_files();
-    let cx = open(Net {
+fn everyone_who_was_asked_is_asked_again_once_nobody_is_left_to_answer() {
+    let motion = two_seconds();
+    let note = "Two seconds is easier on the disks.";
+    let declined = |waits_on: &[u64]| Net {
+        asked: vec![Asked {
+            note: note.into(),
+            declined: vec![MINA],
+            ..request(&motion, KEVIN, waits_on)
+        }],
+        ..asked_by_kevin(&motion, note)
+    };
+    has_none(&open(declined(&[ORTHORY])), &[&named("ask", &motion)]);
+    let mut cx = open(declined(&[]));
+    reads(&cx, &["Ask them again"]);
+    press(&mut cx, &named("ask", &motion));
+    let again = Op::Ask {
+        motion: motion.clone(),
+        note: note.into(),
+    };
+    assert_eq!(sent(&cx), [again]);
+}
+
+#[test]
+fn a_reader_takes_back_their_own_vote_and_nobody_elses() {
+    let motion = two_seconds();
+    let mut cx = open(Net {
+        waiting: vec![waits(&motion, vec![node_key(0), node_key(1)])],
+        asked: vec![request(&motion, KEVIN, &[MINA, ORTHORY, 5])],
+        ..Net::default()
+    });
+    reads(&cx, &["2 of 4 agreed"]);
+    press(&mut cx, &named("take-back", &motion));
+    assert_eq!(sent(&cx), [Op::Unvote(motion.clone())]);
+    reads(&cx, &["1 of 4 agreed", "Declined"]);
+    has_none(&cx, &[&named("take-back", &motion)]);
+}
+
+#[test]
+fn a_vote_that_speaks_for_the_voters_own_computer_gives_its_command_and_asks_nobody() {
+    let motion = Motion::UpgradeVouched(Upgrade {
+        previous: Activation {
+            version: 2,
+            from: 0,
+        },
+        next: Activation {
+            version: RUNNING,
+            from: 193,
+        },
+    });
+    let mut cx = open(Net {
         waiting: vec![waits(&motion, vec![node_key(1)])],
+        protocol: 2,
         ..Net::default()
     });
-    reads(&cx, &["Files stays as it is"]);
+    let command = format!(
+        "ducktape vote protocol upgrade --previous-version 2 --previous-from 0 --next-version {RUNNING} --next-from 193"
+    );
+    let rules = format!("The rules of version {RUNNING} begin");
+    reads(
+        &cx,
+        &[&rules, "At block 193. This cannot be undone.", &command],
+    );
+    has_none(&cx, &[&named("ask", &motion)]);
+    assert_eq!(copied(&mut cx, &named("command", &motion)), command);
 }
 
 #[test]
-fn a_vote_of_a_later_kind_is_shown_and_not_voted_on() {
+fn a_vote_of_a_later_kind_is_shown_with_what_to_update_and_nothing_to_press_on_it() {
     let later = Open::<Motion>::carried(vec![200, 1, 2]);
     let mut cx = open(Net {
         waiting: vec![Open::of(&Waiting {
@@ -107,39 +342,107 @@ fn a_vote_of_a_later_kind_is_shown_and_not_voted_on() {
         })],
         ..Net::default()
     });
-    reads(&cx, &["A vote this page cannot read"]);
-    press(
-        &mut cx,
-        &format!("vote-{}", crate::votes::id(later.bytes())),
-    );
-    let too_old = "This page is from before this vote, so it cannot say what it does. Update Validators in Apps before you vote on it.";
-    reads(&cx, &[too_old]);
-    let agree = format!("network-agree-{}", crate::votes::id(later.bytes()));
-    has_none(&cx, &[&agree]);
+    let too_old = "This page is from before this vote, so it cannot say what it does. Update Operations in Software before you approve it.";
+    reads(&cx, &["A vote this page cannot read", too_old]);
+    let ask = format!("network-ask-{}", vote_view::open::id(later.bytes()));
+    has_none(&cx, &[&ask]);
+    press(&mut cx, "network-to-software");
+    assert!(visited(&cx).ends_with("ducktape-industries/updates"));
 }
 
 #[test]
-fn a_notice_opens_the_setting_its_vote_changes() {
-    let motion = two_seconds();
+fn a_vote_that_waits_for_new_rules_says_when_its_people_are_asked() {
+    let motion = new_core().motion();
     let cx = open(Net {
-        waiting: vec![waits(&motion, vec![node_key(1)])],
-        route: Some(format!("vote/{}", id(&motion))),
+        asked: vec![request(&motion, KEVIN, &[])],
         ..Net::default()
     });
-    let agree = format!("network-agree-{}", id(&motion));
-    assert!(cx.find(&agree).is_some(), "{:?}", cx.texts());
+    reads(
+        &cx,
+        &[
+            "Update Core and Halo",
+            "The validators are asked once the network's new rules begin.",
+        ],
+    );
+    has_none(&cx, &[&named("ask", &motion)]);
 }
 
 #[test]
-fn a_notice_of_a_vote_that_is_over_says_so() {
+fn what_waits_for_the_reader_comes_first() {
+    let (theirs, others) = (two_seconds(), Motion::Door { open: true });
+    let cx = open(Net {
+        waiting: vec![
+            waits(&others, vec![node_key(1), node_key(2), node_key(3)]),
+            waits(&theirs, vec![node_key(1)]),
+        ],
+        asked: vec![
+            request(&others, KEVIN, &[5]),
+            request(&theirs, KEVIN, &[READER]),
+        ],
+        ..Net::default()
+    });
+    let rows = cx.texts().into_iter();
+    let rows = rows.filter(|text| text.ends_with("anyone") | text.ends_with("2 seconds"));
+    let rows: Vec<String> = rows.take(2).collect();
+    assert_eq!(
+        rows,
+        ["Block time: 2 seconds", "New computers: Open to anyone"]
+    );
+    reads(&cx, &[YOURS]);
+}
+
+#[test]
+fn a_vote_that_passes_goes_from_an_open_page() {
+    let motion = two_seconds();
+    let (mut cx, held) = on_chain(asked_by_kevin(&motion, ""));
+    approve(&mut cx, &held, &motion, &[0, 2]);
+    reads(&cx, &["3 of 4 agreed"]);
+    assert!(!cx.has_text(YOURS), "{:?}", cx.texts());
+    approve(&mut cx, &held, &motion, &[3]);
+    reads(&cx, &[NONE]);
+    press(&mut cx, "network-to-software");
+    assert!(visited(&cx).ends_with("ducktape-industries/updates"));
+}
+
+#[test]
+fn a_notice_opens_its_vote_which_says_so_once_it_is_over() {
+    let (first, other) = (two_seconds(), Motion::Door { open: true });
+    for touch in [false, true] {
+        let (mut cx, held) = on_chain(Net {
+            waiting: vec![
+                waits(&first, vec![node_key(1), node_key(2)]),
+                waits(&other, vec![node_key(1)]),
+            ],
+            touch,
+            route: Some(format!("vote/{}", id(&other))),
+            ..Net::default()
+        });
+        reads(&cx, &["New computers: Open to anyone", "Now: By invite"]);
+        approve(&mut cx, &held, &other, &[0, 2, 3]);
+        reads(&cx, &[OVER, "It passed, or it was taken back."]);
+    }
+}
+
+#[test]
+fn a_notice_of_a_vote_long_over_says_so_with_no_other_open() {
     for touch in [false, true] {
         let cx = open(Net {
             touch,
             route: Some(format!("vote/{}", id(&two_seconds()))),
             ..Net::default()
         });
-        reads(&cx, &["This vote is over"]);
+        reads(&cx, &[OVER]);
     }
+}
+
+#[test]
+fn each_screen_leads_to_the_other() {
+    let mut cx = open(Net::default());
+    reads(&cx, &["Operations", NONE]);
+    press(&mut cx, "network-to-settings");
+    reads(&cx, &["Network settings", "Block time"]);
+    press(&mut cx, "network-to-votes");
+    reads(&cx, &["Operations", NONE]);
 }
 
 #[test]
@@ -149,6 +452,7 @@ fn the_route_of_an_older_app_to_its_own_computer_offers_nodes() {
         route: Some("here".into()),
         ..Net::default()
     });
+    reads(&cx, &["Network settings"]);
     let opened = |cx: &TestAppContext| cx.host().visited(LinkPlace::Here);
     assert!(
         opened(&cx).is_empty(),
@@ -157,83 +461,4 @@ fn the_route_of_an_older_app_to_its_own_computer_offers_nodes() {
     press(&mut cx, "network-to-nodes");
     assert_eq!(opened(&cx), ["duck://wasabi-725bcad1/halo/here"]);
     has_none(&cx, &["network-to-nodes"]);
-}
-
-#[test]
-fn a_change_that_waits_for_its_block_is_shown_and_taken_back() {
-    let (mut cx, held) = on_chain(Net {
-        scheduled: vec![removes_files()],
-        ..Net::alone()
-    });
-    reads(
-        &cx,
-        &["Coming changes", "Made by The validators", "3:45 PM"],
-    );
-    press(&mut cx, &format!("coming-{LANDS_AT}-files"));
-    reads(&cx, &["Until it lands, the validators can take it back."]);
-    press(&mut cx, "network-agree-coming-files");
-    assert_eq!(sent(&cx), [Op::Vote(takes_back_files())]);
-    assert!(held.borrow().scheduled.is_empty());
-    cx.host().stand::<Programs>().moved();
-    cx.run_until_parked();
-    assert!(!cx.has_text("Coming changes"), "{:?}", cx.texts());
-}
-
-#[test]
-fn a_change_that_waits_for_its_block_goes_from_an_open_page_as_that_block_comes() {
-    let (mut cx, held) = on_chain(Net {
-        scheduled: vec![removes_files()],
-        ..Net::alone()
-    });
-    held.borrow_mut().scheduled.clear();
-    let head_comes = |cx: &mut TestAppContext, height: u64| {
-        cx.host().stream::<ChainHeads>().send(Head {
-            height,
-            ..Head::default()
-        });
-        cx.run_until_parked();
-    };
-    head_comes(&mut cx, LANDS_AT - 1);
-    reads(&cx, &["Coming changes"]);
-    head_comes(&mut cx, LANDS_AT);
-    assert!(!cx.has_text("Coming changes"), "{:?}", cx.texts());
-}
-
-#[test]
-fn a_change_whose_block_has_come_waits_until_the_network_is_ready_and_is_still_taken_back() {
-    let mut cx = open(Net {
-        scheduled: vec![Pending {
-            height: HEIGHT,
-            ..removes_files()
-        }],
-        ..Net::alone()
-    });
-    reads(&cx, &["Coming changes", "Getting ready"]);
-    press(&mut cx, &format!("coming-{HEIGHT}-files"));
-    reads(&cx, &["Once the network is ready for it"]);
-    press(&mut cx, "network-agree-coming-files");
-    let cancel = programs::Op::Cancel {
-        height: HEIGHT,
-        program: "files".into(),
-    };
-    let motion = Motion::Role {
-        role: abi::role::PROGRAMS.into(),
-        op: abi::encode(&cancel),
-    };
-    assert_eq!(sent(&cx), [Op::Vote(motion)]);
-}
-
-#[test]
-fn taking_a_change_back_is_proposed_where_others_vote_too() {
-    let mut cx = open(Net {
-        scheduled: vec![removes_files()],
-        ..Net::default()
-    });
-    press(&mut cx, &format!("coming-{LANDS_AT}-files"));
-    reads(&cx, &["Propose taking it back"]);
-    press(&mut cx, "network-agree-coming-files");
-    assert_eq!(sent(&cx), [Op::Vote(takes_back_files())]);
-    cx.host().stand::<Valset>().moved();
-    cx.run_until_parked();
-    reads(&cx, &["1 of 4 votes"]);
 }

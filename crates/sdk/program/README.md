@@ -185,7 +185,7 @@ A program takes them up with `const ANSWERS: Option<Answers<Query, Reply>> = Som
 `export!` and `export_awaiting!` write the same relation into the wasm as the custom section `ducktape.answers`: a line per query, its name and then the names of the replies that answer it, separated by spaces.
 The names end the line where the answer is no `Reply` of its own.
 
-The deploy check (`schema-diff --met`), the Apps page and release (`schema::judge::meets`) read the section to tell which requests of a program's callers meet a change of its replies.
+The deploy check (`schema-diff --met`), the Software page and release (`schema::judge::meets`) read the section to tell which requests of a program's callers meet a change of its replies.
 So a program may gain a query with a reply of its own while callers built before it run on, and may not answer a query they know by a reply they do not.
 A program that leaves `ANSWERS` out is answered for as before, and there every query counts as one that any reply may answer.
 

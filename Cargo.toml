@@ -204,7 +204,7 @@ opt-level = 3
 opt-level = 3
 [profile.release.package.explorer-view]
 opt-level = 3
-[profile.release.package.apps-view]
+[profile.release.package.software-view]
 opt-level = 3
 [profile.release.package.approvals-view]
 opt-level = 3

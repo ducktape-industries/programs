@@ -1,5 +1,5 @@
 name = "app_catalog"
-description = "Read one page of the release offers shown by Apps on the node behind the answering halo. Compare ids and needs with programs roster and scheduled; offers can include installed apps and can differ on other nodes. What another network shared with this one is not here: release answers it (arrivals). Only the founder adds apps in Apps."
+description = "Read one page of the release offers shown by Software on the node behind the answering halo. Compare ids and needs with programs roster and scheduled; offers can include installed apps and can differ on other nodes. What another network shared with this one is not here: release answers it (arrivals). Only the founder adds apps in Software."
 
 [input]
 after = { type = "string", optional = true, description = "The previous page's next id, absent on the first page." }

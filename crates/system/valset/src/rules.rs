@@ -20,10 +20,12 @@ use scheduler_contract::run_apart;
 use store::{Item, Map, PageRequest, PageResponse, Set};
 
 use crate::schedule::next_epoch;
+use crate::stands::{admissible, can_pass};
+use crate::together::{sends_on, takes_the_place_of};
 use crate::voters::{manager_of, voters_among};
 use crate::{
     Ballot, Decision, Genesis, INVITE_NAMESPACE, Invite, Membership, Motion, Op, Outcome, PROGRAM,
-    Pending, QueryPolicy, Role, Runs, Setting, Voted, Waiting, ready, turns,
+    Pending, QueryPolicy, Role, Runs, Setting, Voted, Waiting, WebUpdate, ready, turns,
 };
 
 pub(crate) const MEMBERS: Map<Vec<u8>, Membership> = Map::new("m/");
@@ -38,6 +40,8 @@ pub(crate) const VOTES: Map<Vec<u8>, Vec<Vec<u8>>> = Map::new("votes/");
 pub(crate) const SENT: Map<u64, Motion> = Map::new("sent/");
 pub(crate) const DECIDED: Map<Vec<u8>, Decision> = Map::new("decided/");
 pub(crate) const DROPPED: Set<Vec<u8>> = Set::new("dropped/");
+/// The time of the last block that moved a motion.
+pub(crate) const MOVED: Map<Vec<u8>, u64> = Map::new("moved/");
 pub(crate) const HALOLESS: Set<Vec<u8>> = Set::new("haloless/");
 pub(crate) const SPEAKS: Map<Vec<u8>, Vec<String>> = Map::new("speaks/");
 pub(crate) const RUNS: Map<Vec<u8>, Open<Runs>> = Map::new("runs/");
@@ -131,7 +135,14 @@ pub(crate) fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
         Op::WithdrawInvite { nonce } => withdraw_invite(ctx, &signer?, &nonce),
         Op::Ask { motion, note } => crate::asked::ask(ctx, motion, note),
         Op::Decline(motion) => crate::asked::decline(ctx, &motion),
-        Op::Carry { .. } | Op::Lapse | Op::Tell | Op::TellAsked { .. } => Err(not_its_own()),
+        Op::CarryOn => crate::upgrade::carry_on(ctx),
+        Op::Carry { .. }
+        | Op::Lapse
+        | Op::Tell
+        | Op::TellAsked { .. }
+        | Op::ReplaceAsked { .. }
+        | Op::CarryTogether(_)
+        | Op::Begun => Err(not_its_own()),
     }?;
     if moves_votes {
         crate::notices::tell_apart(ctx);
@@ -377,6 +388,7 @@ fn vote(ctx: &ExecCtx, signer: Vec<u8>, motion: Motion) -> Result<(), Error> {
     if matches!(motion, Motion::UpgradeVouched(_)) {
         ready::to_vouch_for_one(&voices)?;
     }
+    leave_others(ctx, &motion, &voices)?;
     let record = abi::encode(&motion);
     let mut voters = VOTES.get(ctx, &record)?.unwrap_or_default();
     voters.retain(|held| validators.contains(held));
@@ -394,19 +406,63 @@ fn vote(ctx: &ExecCtx, signer: Vec<u8>, motion: Motion) -> Result<(), Error> {
             crate::schedule::lapses(ctx, &motion)?;
         }
         VOTES.put(ctx, &record, &voters);
+        moved(ctx, &work);
         counted(ctx, &voters, needed);
         return Unhindered(ctx).ending(Ending::later(&work, None));
     }
     VOTES.remove(ctx, &record);
-    let ending = match motion {
-        Motion::Role { .. } => Ending::later(&work, None),
-        _ => Ending::Now,
+    let ending = match goes_on(&motion) {
+        true => Ending::later(&work, None),
+        false => Ending::Now,
     };
     Unhindered(ctx).ending(ending)?;
     enact(ctx, motion)?;
     recount(ctx, validators.len())?;
     ctx.set_return_data(abi::encode(&Voted::Enacted));
     Ok(())
+}
+
+/// Whether a motion, once it passed, waits for the answers of the programs its ops go to.
+fn goes_on(motion: &Motion) -> bool {
+    match motion {
+        Motion::Role { .. } => true,
+        Motion::Together(parts) => sends_on(parts),
+        _ => false,
+    }
+}
+
+/// A validator stands by its latest word: its votes for what the motion it votes for now takes the
+/// place of are taken back.
+fn leave_others(ctx: &ExecCtx, motion: &Motion, voices: &[Vec<u8>]) -> Result<(), Error> {
+    for (record, cast) in VOTES.all(ctx)? {
+        let other = motion_of(&record)?;
+        let voted_there = cast.iter().any(|voter| voices.contains(voter));
+        let leaves = voted_there && takes_the_place_of(ctx, motion, &other);
+        if !leaves {
+            continue;
+        }
+        let mut left = cast;
+        left.retain(|voter| !voices.contains(voter));
+        keep_votes(ctx, &other, &left)?;
+        moved(ctx, &named(ctx, &other));
+        crate::asked::unvoted(ctx, &other)?;
+    }
+    Ok(())
+}
+
+fn others_are_over(ctx: &ExecCtx, passed: &Motion) -> Result<(), Error> {
+    for (record, _) in VOTES.all(ctx)? {
+        let other = motion_of(&record)?;
+        if takes_the_place_of(ctx, passed, &other) {
+            let said = "another motion passed that changes all this one does";
+            dropped(ctx, &other, WorkEnd::withdrawn(said))?;
+        }
+    }
+    Ok(())
+}
+
+fn moved(ctx: &ExecCtx, work: &Vec<u8>) {
+    MOVED.put(ctx, work, &ctx.env().time);
 }
 
 fn vote_since(ctx: &ExecCtx, signer: Vec<u8>, motion: Motion, since: u64) -> Result<(), Error> {
@@ -416,7 +472,7 @@ fn vote_since(ctx: &ExecCtx, signer: Vec<u8>, motion: Motion, since: u64) -> Res
     };
     own_voices(ctx, &validators(ctx)?, &signer, ask_for_the_vote)?;
     let work = named(ctx, &motion);
-    let is_on_its_way = passed.outcome == Outcome::Sent;
+    let is_on_its_way = passed.outcome.is_on_its_way();
     let goes_on = is_on_its_way || matches!(ctx.awaited(&work), Ok(true));
     let ending = match goes_on {
         true => Ending::later(&work, None),
@@ -439,6 +495,7 @@ fn unvote(ctx: &ExecCtx, signer: Vec<u8>, motion: Motion) -> Result<(), Error> {
     left.retain(|voter| !voices.contains(voter));
     left.retain(|voter| validators.contains(voter));
     keep_votes(ctx, &motion, &left)?;
+    moved(ctx, &named(ctx, &motion));
     crate::asked::unvoted(ctx, &motion)?;
     counted(ctx, &left, quorum(validators.len()));
     Ok(())
@@ -493,7 +550,7 @@ fn keep_votes(ctx: &ExecCtx, motion: &Motion, voters: &Vec<Vec<u8>>) -> Result<(
     }
 }
 
-fn dropped(ctx: &ExecCtx, motion: &Motion, end: WorkEnd) -> Result<(), Error> {
+pub(crate) fn dropped(ctx: &ExecCtx, motion: &Motion, end: WorkEnd) -> Result<(), Error> {
     let record = abi::encode(motion);
     if !VOTES.has(ctx, &record) {
         return Ok(());
@@ -520,10 +577,12 @@ pub(crate) fn lapse(ctx: &ExecCtx) -> Result<(), Error> {
 
 fn lapsed(ctx: &ExecCtx) -> Result<(), Error> {
     let schedule = crate::schedule::Schedule::read(ctx)?;
-    let env = ctx.env();
     for (record, _) in VOTES.all(ctx)? {
         let motion = motion_of(&record)?;
-        if let Err(refusal) = schedule.permits(&env.chain_id, env.height, &motion) {
+        if crate::asked::goes_on(ctx, &motion)? {
+            continue;
+        }
+        if let Err(refusal) = can_pass(ctx, &schedule, &motion) {
             let why = format!("the motion can no longer pass: {}", refusal.message);
             dropped(ctx, &motion, WorkEnd::failed(why))?;
         }
@@ -614,13 +673,31 @@ pub(crate) async fn carry(ctx: &Ctx, role: String, op: Vec<u8>) -> Result<(), Er
     Ok(())
 }
 
+pub(crate) fn left_out(refusal: &Error) -> Outcome {
+    Outcome::Refused {
+        code: refusal.code.clone(),
+        why: refusal.message.clone(),
+    }
+}
+
 fn refused(ctx: &ExecCtx, motion: Motion, refusal: &Error) -> Result<(), Error> {
     let why = refusal.message.clone();
     let code = refusal.code.clone();
     let said = format!("the motion passed, and its op was refused: {why}");
     Unhindered(ctx).end(&named(ctx, &motion), WorkEnd::failed(said))?;
     let refused = Some(why.clone());
-    became(ctx, &motion, Outcome::Refused { code, why })?;
+    let outcome = Outcome::Refused { code, why };
+    let outcome = match decision(ctx, &motion)?.map(|passed| passed.outcome) {
+        Some(Outcome::Each(parts)) => {
+            let parts = parts.into_iter().map(|part| match part {
+                Outcome::Sent => outcome.clone(),
+                answered => answered,
+            });
+            Outcome::Each(parts.collect())
+        }
+        _ => outcome,
+    };
+    became(ctx, &motion, outcome)?;
     tell_approvals(ctx, &motion, |role, op| approvals_contract::Op::Decided {
         role,
         op,
@@ -638,23 +715,27 @@ pub(crate) fn answered(
         return Ok(());
     };
     SENT.remove(ctx, &message);
+    crate::asked::carried(ctx, &motion);
     match answer {
         ::program::Outcome::Applied { .. } => Ok(()),
         ::program::Outcome::Rejected(refusal) => refused(ctx, motion, refusal),
     }
 }
 
-fn decide(ctx: &ExecCtx, motion: &Motion, outcome: Outcome) {
+pub(crate) fn decide(ctx: &ExecCtx, motion: &Motion, outcome: Outcome) {
     let height = ctx.env().height;
     let work = named(ctx, motion);
+    moved(ctx, &work);
     DECIDED.put(ctx, &work, &Decision { height, outcome });
     DROPPED.remove(ctx, &work);
 }
 
-fn became(ctx: &ExecCtx, motion: &Motion, outcome: Outcome) -> Result<(), Error> {
+pub(crate) fn became(ctx: &ExecCtx, motion: &Motion, outcome: Outcome) -> Result<(), Error> {
     let passed = decision(ctx, motion)?;
     let height = passed.map_or(ctx.env().height, |passed| passed.height);
-    DECIDED.put(ctx, &named(ctx, motion), &Decision { height, outcome });
+    let work = named(ctx, motion);
+    moved(ctx, &work);
+    DECIDED.put(ctx, &work, &Decision { height, outcome });
     Ok(())
 }
 
@@ -733,7 +814,6 @@ pub(crate) fn waiting<T>(
 ) -> Result<(u64, PageResponse<T>), Error> {
     let validators = validators(ctx)?;
     let schedule = crate::schedule::Schedule::read(ctx)?;
-    let env = ctx.env();
     let prefix = VOTES.key(&());
     let listing = page.listing(ctx, prefix.clone())?;
     let scan = listing.scan_ahead(&prefix);
@@ -741,7 +821,7 @@ pub(crate) fn waiting<T>(
     for (record, mut voters) in VOTES.scan(ctx, scan)? {
         let motion = motion_of(&record)?;
         voters.retain(|voter| validators.contains(voter));
-        let row = match schedule.permits(&env.chain_id, env.height, &motion) {
+        let row = match can_pass(ctx, &schedule, &motion) {
             Ok(()) => told(&record, voters),
             Err(_) => None,
         };
@@ -758,11 +838,6 @@ pub(crate) fn waiting<T>(
         next,
     };
     Ok((quorum(validators.len()) as u64, page))
-}
-
-fn admissible(ctx: &QueryCtx, motion: &Motion) -> Result<(), Error> {
-    scheduled(ctx, motion)?;
-    fits_here(ctx, motion)
 }
 
 /// Whether a motion fits the network beside its protocol schedule.
@@ -789,7 +864,12 @@ pub(crate) fn fits_here(ctx: &QueryCtx, motion: &Motion) -> Result<(), Error> {
             crate::schedule::held(ctx, &update.platforms)
         }
         Motion::Web { archive } => crate::serving::admits(ctx, archive),
+        Motion::WebUpdate(update) => {
+            crate::serving::follows(ctx, update)?;
+            crate::serving::admits(ctx, &update.archive)
+        }
         Motion::Setting(setting) => moves(ctx, setting),
+        Motion::Together(parts) => crate::together::fits(ctx, parts),
     }
 }
 
@@ -803,14 +883,16 @@ fn enact(ctx: &ExecCtx, motion: Motion) -> Result<(), Error> {
     let passed = motion.clone();
     put_in_force(ctx, motion)?;
     crate::asked::passed(ctx, &passed)?;
-    if matches!(passed, Motion::Role { .. }) {
+    others_are_over(ctx, &passed)?;
+    let decides_itself = matches!(passed, Motion::Role { .. } | Motion::Together(_));
+    if decides_itself {
         return Ok(());
     }
     decide(ctx, &passed, Outcome::Applied);
     Unhindered(ctx).end(&work, WorkEnd::done("the motion passed and was enacted"))
 }
 
-fn put_in_force(ctx: &ExecCtx, motion: Motion) -> Result<(), Error> {
+pub(crate) fn put_in_force(ctx: &ExecCtx, motion: Motion) -> Result<(), Error> {
     match motion {
         Motion::Promote { key } => reseat(ctx, key, Role::Validator),
         Motion::Demote { key } => reseat(ctx, key, Role::Resident),
@@ -840,7 +922,11 @@ fn put_in_force(ctx: &ExecCtx, motion: Motion) -> Result<(), Error> {
             crate::schedule::choose(ctx, core, None)?;
             lapsed(ctx)
         }
-        Motion::Web { archive } => crate::serving::adopt(ctx, archive),
+        Motion::Web { archive } | Motion::WebUpdate(WebUpdate { archive, .. }) => {
+            crate::serving::adopt(ctx, archive)?;
+            lapsed(ctx)
+        }
+        Motion::Together(parts) => crate::together::enact(ctx, parts),
         Motion::Setting(setting) => {
             let from = next_epoch(ctx, read_from(&setting))?;
             match setting {

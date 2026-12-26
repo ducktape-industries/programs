@@ -1,38 +1,49 @@
-//! How Network settings reads on screen: the list beside the picked setting's pane; on a phone, and
-//! where the two do not fit, the list on its page and each setting on one of its own.
+//! How the two screens read: a list beside the picked row's pane; on a phone, and where the two do
+//! not fit, the list on its page and each row on one of its own.
 use view::design::{Ladder, Nav};
 use view::prelude::*;
 use view::{Div, FontWeight, Stateful};
 
-use crate::NetworkSettings;
+use self::list::State;
 use crate::network::Network;
+use crate::{Operations, Place, Screen};
 
-mod coming;
-mod computers;
 mod following;
 mod list;
-mod request;
-mod software;
-mod source;
+mod operations;
+mod settings;
 mod value;
 mod vote;
 mod web;
 
-const TITLE: &str = "Network settings";
-const PAGE: &str = "network-setting-page";
-pub const BACK: &str = "network-setting-page-back";
+const VOTES: &str = "Operations";
+pub const SETTINGS: &str = "Network settings";
+const PAGE: &str = "network-page";
+const PANE_PAGE: &str = "network-pane-page";
+pub const BACK: &str = "network-pane-page-back";
 const TO_NODES: &str = "This computer in Nodes";
 
 #[derive(Clone, Copy)]
 struct On<'a> {
-    view: &'a NetworkSettings,
+    view: &'a Operations,
     network: &'a Network,
     ladder: &'a Ladder,
     theme: &'a Theme,
 }
 
+/// What a pane shows: how its subject stands beside its title, its sections, and the rows under them.
+struct Pane {
+    state: Option<State>,
+    sections: Vec<Div>,
+    rows: Vec<Stateful<Div>>,
+}
+
 fn group() -> Div {
     div().flex().flex_col().gap(design::space::SM)
+}
+
+fn verbs() -> Div {
+    div().flex().flex_wrap().gap(design::space::SM)
 }
 
 fn danger(words: impl Into<SharedString>, on: On) -> Div {
@@ -42,60 +53,28 @@ fn danger(words: impl Into<SharedString>, on: On) -> Div {
         .child(words.into())
 }
 
-fn warning(words: impl Into<SharedString>, on: On) -> Div {
-    div()
-        .text_type(on.ladder.secondary)
-        .text_color(on.theme.warning)
-        .child(words.into())
-}
-
 fn quiet(words: impl Into<SharedString>, on: On) -> Div {
     design::quiet(words, on.theme)
 }
 
-fn command(
-    on: On,
-    id: impl Into<SharedString>,
-    line: impl Into<String>,
-    cx: &Context<NetworkSettings>,
-) -> Div {
-    design::value_to_copy(id, "this command", line, on.ladder, on.theme)
-        .mono()
-        .copies(&on.view.answers, |view| &mut view.answers, cx)
-}
-
 #[derive(Clone, Copy)]
 enum Elsewhere {
-    Apps,
-    Approvals,
+    Software,
     Nodes,
 }
 
 fn opens(on: On, place: Elsewhere) -> Option<Div> {
-    use design::Kind::{Outline, Primary};
-    let (id, label, kind, program) = match place {
-        Elsewhere::Apps => (
-            "network-to-apps",
-            "Open Apps",
-            Outline,
+    let (id, label, program) = match place {
+        Elsewhere::Software => (
+            "network-to-software",
+            "Open Software",
             updates_contract::PROGRAM,
         ),
-        Elsewhere::Approvals => (
-            "network-to-approvals",
-            "Open Approvals",
-            Primary,
-            approvals_contract::PROGRAM,
-        ),
-        Elsewhere::Nodes => (
-            "network-to-the-nodes",
-            "Open Nodes",
-            Outline,
-            halo_contract::PROGRAM,
-        ),
+        Elsewhere::Nodes => ("network-to-the-nodes", "Open Nodes", halo_contract::PROGRAM),
     };
     let link = ducklink::mint(&on.view.chain, program, &[])?;
-    let open = design::open_button(id, label, link, on.ladder, on.theme).kind(kind);
-    Some(div().flex().child(open))
+    let open = design::open_button(id, label, link, on.ladder, on.theme);
+    Some(div().flex().child(open.kind(design::Kind::Outline)))
 }
 
 fn heading(words: impl Into<SharedString>, on: On) -> Stateful<Div> {
@@ -124,13 +103,13 @@ fn reading() -> &'static str {
 fn waits_for<'a, T>(
     read: &'a Reread<T>,
     on: On,
-    read_again: fn(&mut NetworkSettings, &mut Context<NetworkSettings>),
-    cx: &mut Context<NetworkSettings>,
+    read_again: fn(&mut Operations, &mut Context<Operations>),
+    cx: &mut Context<Operations>,
 ) -> Result<&'a T, Div> {
     match (read.ready(), read.failed()) {
         (Some(read), _) => Ok(read),
         (None, Some(refusal)) => {
-            let retry = cx.listener(move |view: &mut NetworkSettings, _: &ClickEvent, _, cx| {
+            let retry = cx.listener(move |view: &mut Operations, _: &ClickEvent, _, cx| {
                 read_again(view, cx);
             });
             let why = format!("This could not be read: {}", design::sentence(refusal));
@@ -147,7 +126,9 @@ fn waits_for<'a, T>(
 fn caption(on: On) -> String {
     let network = on.network;
     let validators = network.validators.len() as u64;
+    let is_short = on.ladder.touch;
     let vote = match (network.votes_here(), network.is_the_readers()) {
+        _ if is_short => None,
         (false, _) => None,
         (true, true) if validators == 1 => Some("you hold its vote"),
         (true, _) => Some("you hold a validator vote"),
@@ -160,10 +141,15 @@ fn caption(on: On) -> String {
     said.into_iter().flatten().collect::<Vec<_>>().join(" · ")
 }
 
-fn back(
-    cx: &mut Context<NetworkSettings>,
-) -> impl Fn(&ClickEvent, &mut Window, &mut App) + 'static {
-    cx.listener(|view: &mut NetworkSettings, _: &ClickEvent, window, cx| {
+fn title(view: &Operations) -> &'static str {
+    match view.screen {
+        Screen::Votes => VOTES,
+        Screen::Settings => SETTINGS,
+    }
+}
+
+fn back(cx: &mut Context<Operations>) -> impl Fn(&ClickEvent, &mut Window, &mut App) + 'static {
+    cx.listener(|view: &mut Operations, _: &ClickEvent, window, cx| {
         view.back(cx);
         if !window.touch() {
             window.focus(list::ID);
@@ -171,24 +157,33 @@ fn back(
     })
 }
 
-fn shown(on: On, one_page: bool, cx: &mut Context<NetworkSettings>) -> AnyElement {
-    let On {
-        view,
-        ladder,
-        theme,
-        ..
-    } = on;
-    let place = view.place();
-    let on_its_page = one_page && view.opened;
-    if on_its_page {
-        let nav = Nav::back(1, back(cx));
-        return design::page(PAGE, view.title(&place), nav, ladder, theme)
-            .caption(TITLE)
-            .child(list::pane(on, &place, cx))
-            .into_any_element();
-    }
+/// The way to the other screen: a pane brought in front by hand stands where it stood, so neither
+/// screen may be one a reader can only leave by a link.
+fn other_screen(
+    view: &Operations,
+    ladder: &Ladder,
+    theme: &Theme,
+    cx: &mut Context<Operations>,
+) -> AnyElement {
+    let (id, label, screen) = match view.screen {
+        Screen::Votes => ("network-to-settings", SETTINGS, Screen::Settings),
+        Screen::Settings => ("network-to-votes", VOTES, Screen::Votes),
+    };
+    let pressed = cx.listener(move |view: &mut Operations, _: &ClickEvent, _, cx| {
+        view.show(screen, cx);
+    });
+    let verb = design::button(id, label, ladder, theme, pressed);
+    verb.kind(design::Kind::Outline).small().into_any_element()
+}
+
+fn page(
+    view: &Operations,
+    ladder: &Ladder,
+    theme: &Theme,
+    cx: &mut Context<Operations>,
+) -> design::Page {
     let to_nodes = view.offers_nodes.then(|| {
-        let press = cx.listener(|view: &mut NetworkSettings, _: &ClickEvent, _, cx| {
+        let press = cx.listener(|view: &mut Operations, _: &ClickEvent, _, cx| {
             view.go_to_nodes(cx);
         });
         design::button("network-to-nodes", TO_NODES, ladder, theme, press)
@@ -196,14 +191,80 @@ fn shown(on: On, one_page: bool, cx: &mut Context<NetworkSettings>) -> AnyElemen
             .leads_to(view.nodes_link())
             .small()
     });
-    let page = design::page("network-page", TITLE, Nav::Child, ladder, theme)
-        .caption(caption(on))
-        .when_some(to_nodes, |page, to_nodes| page.trailing(to_nodes));
-    if one_page {
-        let side = list::side(on, None, cx).flex_1();
-        return page.child(side).into_any_element();
+    let other = other_screen(view, ladder, theme, cx);
+    design::page(PAGE, title(view), Nav::Child, ladder, theme)
+        .when_some(to_nodes, |page, to_nodes| page.trailing(to_nodes))
+        .trailing(other)
+}
+
+fn side(on: On, chosen: Option<&Place>, cx: &mut Context<Operations>) -> Stateful<Div> {
+    match on.view.screen {
+        Screen::Votes => operations::side(on, chosen, cx),
+        Screen::Settings => settings::side(on, chosen, cx),
     }
-    let side = list::side(on, Some(&place), cx)
+}
+
+fn pane(on: On, place: &Place, cx: &mut Context<Operations>) -> Stateful<Div> {
+    let shown = match place {
+        Place::Vote(id) => operations::pane(on, id, cx),
+        Place::Setting(setting) => settings::pane(on, *setting, cx),
+    };
+    let On { ladder, theme, .. } = on;
+    let title = design::row_title(on.view.title(place), ladder, theme)
+        .id("network-pane-title")
+        .role(Role::Heading)
+        .aria_level(2)
+        .font_weight(FontWeight::MEDIUM);
+    let status = shown
+        .state
+        .map(|state| state.shown("network-pane-state", on));
+    let line = design::status_line(title, status, None, None, ladder, theme);
+    let said = on.view.said(place).iter().enumerate();
+    let said = said.map(|(at, why)| {
+        let line = danger(why.clone(), on).id(format!("network-problem-{at}"));
+        div().child(design::alerted(line))
+    });
+    let mut sections = shown.sections.into_iter();
+    let top = design::section(theme)
+        .child(line)
+        .children(sections.next())
+        .children(said);
+    div()
+        .id("network-pane")
+        .flex()
+        .flex_col()
+        .flex_1()
+        .min_w(px(0.))
+        .overflow_y_scroll()
+        .child(top)
+        .children(sections.map(|section| design::section(theme).child(section)))
+        .children(shown.rows)
+}
+
+fn shown(on: On, one_page: bool, cx: &mut Context<Operations>) -> AnyElement {
+    let On {
+        view,
+        ladder,
+        theme,
+        ..
+    } = on;
+    let page = |cx: &mut Context<Operations>| page(view, ladder, theme, cx).caption(caption(on));
+    let Some(place) = view.place() else {
+        return page(cx).child(operations::none_open(on)).into_any_element();
+    };
+    let on_its_page = one_page & view.opened;
+    if on_its_page {
+        let nav = Nav::back(1, back(cx));
+        return design::page(PANE_PAGE, view.title(&place), nav, ladder, theme)
+            .caption(title(view))
+            .child(pane(on, &place, cx))
+            .into_any_element();
+    }
+    if one_page {
+        let side = side(on, None, cx).flex_1();
+        return page(cx).child(side).into_any_element();
+    }
+    let side = side(on, Some(&place), cx)
         .w(design::widths::SIDE)
         .flex_none()
         .border_r_1()
@@ -213,30 +274,29 @@ fn shown(on: On, one_page: bool, cx: &mut Context<NetworkSettings>) -> AnyElemen
         .flex_1()
         .min_h(px(0.))
         .child(side)
-        .child(list::pane(on, &place, cx));
-    page.child(body).into_any_element()
+        .child(pane(on, &place, cx));
+    page(cx).child(body).into_any_element()
 }
 
 fn not_read(
-    view: &NetworkSettings,
+    view: &Operations,
     ladder: &Ladder,
     theme: &Theme,
-    cx: &mut Context<NetworkSettings>,
+    cx: &mut Context<Operations>,
 ) -> AnyElement {
-    let page = design::page("network-page", TITLE, Nav::Child, ladder, theme);
+    let page = page(view, ladder, theme, cx);
     let Some(refusal) = view.network.failed() else {
         let waiting = design::waiting("network-reading", reading(), theme);
         let waiting = div().p(design::space::BLOCK).child(waiting);
         return page.child(waiting).into_any_element();
     };
-    let retry =
-        cx.listener(|view: &mut NetworkSettings, _: &ClickEvent, _, cx| view.read_again(cx));
+    let retry = cx.listener(|view: &mut Operations, _: &ClickEvent, _, cx| view.read_again(cx));
     let words = design::sentence(refusal);
     page.child(design::refused("network", words, ladder, theme, retry))
         .into_any_element()
 }
 
-impl Render for NetworkSettings {
+impl Render for Operations {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *cx.global::<Theme>();
         let ladder = &window.ladder();
@@ -256,7 +316,7 @@ impl Render for NetworkSettings {
         };
         let deeper = one_page && network.is_some() && self.opened;
         div()
-            .id("network-settings")
+            .id("operations")
             .relative()
             .size_full()
             .bg(theme.background)

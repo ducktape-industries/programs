@@ -174,10 +174,14 @@ pub(crate) fn judge() -> Op {
 pub(crate) fn judge_refused() -> Op {
     Op::JudgeRefused {
         arrival: 1,
-        refused: scheduler_contract::RunRefused {
-            entry: 4_410,
-            refusal: abi::Refusal::new("exhausted", "the run ran out of fuel"),
-        },
+        refused: refused(),
+    }
+}
+
+fn refused() -> scheduler_contract::RunRefused {
+    scheduler_contract::RunRefused {
+        entry: 4_410,
+        refusal: abi::Refusal::new("exhausted", "the run ran out of fuel"),
     }
 }
 
@@ -242,5 +246,39 @@ pub fn words() -> Query {
             cause: Cause::Direct,
             height: 4_200_000,
         })),
+    }
+}
+
+pub(crate) fn bundle() -> Op {
+    Op::Bundle {
+        channel: "stable".into(),
+        note: "Rooms open faster, and a draft is kept in each thread.".into(),
+    }
+}
+
+pub(crate) fn send_bundle() -> Op {
+    Op::SendBundle {
+        channel: "stable".into(),
+    }
+}
+
+pub(crate) fn ask_for_votes() -> Op {
+    Op::AskForVotes {
+        link: 1,
+        channel: "stable".into(),
+    }
+}
+
+pub fn not_asked() -> Op {
+    Op::NotAsked {
+        link: 1,
+        channel: "stable".into(),
+        refused: refused(),
+    }
+}
+
+pub(crate) fn coming() -> Query {
+    Query::Coming {
+        page: PageRequest::default(),
     }
 }

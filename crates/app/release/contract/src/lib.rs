@@ -2,6 +2,8 @@
 //! it keeps, for whoever speaks to it without its code.
 pub mod examples;
 
+use std::collections::BTreeSet;
+
 pub use ::program::{AccountNumber, ProgramId};
 pub use abi::BlobId;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
@@ -84,6 +86,24 @@ pub struct Answered {
     pub n: u64,
     pub height: u64,
     pub taken: Result<Took, String>,
+}
+
+/// What a followed channel brings next, gathered until every release of it is here and its publisher
+/// said that they go together: the validators are then asked for one vote for all of it.
+#[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Coming {
+    pub link: LinkId,
+    pub channel: String,
+    /// The arrivals still being fetched or judged.
+    pub on_the_way: BTreeSet<u64>,
+    /// The arrivals that wait for the vote.
+    pub waiting: BTreeSet<u64>,
+    /// What the publisher said of them all as it said that they go together; null while it may send more.
+    pub says: Option<String>,
+    /// The arrivals the validators were last asked for.
+    pub asked: BTreeSet<u64>,
+    /// Why they could not be asked.
+    pub refused: Option<String>,
 }
 
 /// One blob a release names, and how fetching it stands.
@@ -202,7 +222,7 @@ pub mod op {
             source: Option<String>,
             tag: Option<String>,
         } = 0,
-        #[tool_op(ends = later, description = "Follow channel (stable where the publisher names no other) of the network over link: release asks that network's release to send it, and takes follows and releases only through crosspond/release there, never from a plain Send. Each program or view release is fetched as it comes. auto: Set each at once (live params kept), save one held for review, which needs the vote to let release's account update what runs (programs LetUpdate); off, each waits for a person's own Set and ring is told once that updates wait, and a channel that is automatic already stays so (Settings turns it off). Updates that go in by themselves take two votes, this one and then LetUpdate { account: <release's account>, may: true } of programs: whoever votes is asked for the second as the first counts, and sent without the vote this op's refusal ends with the request for it, ready to send. ring: the account told of what waits and what stopped, null for nobody. The vote or release's holder; the vote alone where auto turns a channel automatic, since what it sends is then installed with nobody here looking. Follows then says what became of it: following, or refused with that network's reason, as one where no program fills crosspond/release refuses it.", example = crate::examples::follow)]
+        #[tool_op(ends = later, description = "Follow channel (stable where the publisher names no other) of the network over link: release asks that network's release to send it, and takes follows and releases only through crosspond/release there, never from a plain Send. Each program or view release is fetched as it comes. auto: Set each at once (live params kept), save one held for review, which needs the vote to let release's account update what runs (programs LetUpdate); off, the validators are asked for one vote for all that came once its publisher said that it goes together (Bundle), and a channel that is automatic already stays so (Settings turns it off). Updates that go in by themselves take two votes, this one and then LetUpdate { account: <release's account>, may: true } of programs: whoever votes is asked for the second as the first counts, and sent without the vote this op's refusal ends with the request for it, ready to send. ring: the account told of what waits and what stopped, null for nobody. The vote or release's holder; the vote alone where auto turns a channel automatic, since what it sends is then installed with nobody here looking. Follows then says what became of it: following, or refused with that network's reason, as one where no program fills crosspond/release refuses it.", example = crate::examples::follow)]
         Follow {
             link: LinkId,
             channel: String,
@@ -224,7 +244,7 @@ pub mod op {
             link: LinkId,
             channel: String,
         } = 4,
-        #[tool_op(ends = later, description = "Apply arrived release arrival as auto-apply would, where release may Set its name itself: its channel is auto and the vote let release's account update what runs (programs LetUpdate), or the name's holder lists release. Else it is left ready for a person's own Set. One announced, or whose fetch failed or was withdrawn, has its bytes fetched by a new request first; one whose Set programs refused or that did not land, or that was ready before release might Set its name itself, is judged and Set again from the bytes held; one that has its bytes and waits only to hear which release the code it replaces is goes in without hearing it; one held for review (Review) is Set as it is, the go being the review's answer. One whose bytes arrived and are judged in the next block (Held) keeps the go for that. One told to go already takes a second go as said and does nothing more: both end as it does. One that landed is done. The account its channel rings, or the vote or release's holder.", example = crate::examples::go)]
+        #[tool_op(ends = later, description = "Apply arrived release arrival as auto-apply would, where release may Set its name itself: its channel is auto and the vote let release's account update what runs (programs LetUpdate). Else it is left ready for the validators' vote. One announced, or whose fetch failed or was withdrawn, has its bytes fetched by a new request first; one whose Set programs refused or that did not land, or that was ready before release might Set its name itself, is judged and Set again from the bytes held; one that has its bytes and waits only to hear which release the code it replaces is goes in without hearing it; one held for review (Review) is Set as it is, the go being the review's answer. One whose bytes arrived and are judged in the next block (Held) keeps the go for that. One told to go already takes a second go as said and does nothing more: both end as it does. One that landed is done. The account its channel rings, or the vote or release's holder.", example = crate::examples::go)]
         Go { arrival: u64 } = 5,
         #[tool_op(ends = at_once, description = "Withdraw the requests for arrived release arrival's bytes while they are fetched; one withdrawn already stays so. The account its channel rings, or the vote or release's holder.", example = crate::examples::withdraw)]
         Withdraw { arrival: u64 } = 6,
@@ -309,6 +329,34 @@ pub mod op {
             description = "The next page of what release's rows from earlier builds need. An upgrade starts it and release books each next page itself, so nobody has to send it; sent while a page is booked, it moves one more. Writes nothing once every move is done. Anyone."
         )]
         CarryOn = 20,
+        #[tool_op(
+            ends = at_once,
+            description = "Say that what channel carries now goes together and that no more of it is on its way, with note, what all of it brings in plain words: each following network then asks its validators for one vote for the update, as every release of it has arrived there. Say it after the last Publish, also of a single release: until then a follower fetches what came and asks nobody. Said again with nothing new published and the same note, it is done already. Whoever published the channel's newest release, or the vote or release's holder; refused not_found where the channel carries nothing.",
+            example = crate::examples::bundle
+        )]
+        Bundle { channel: String, note: String } = 21,
+        #[tool_op(
+            ends = at_once,
+            description = "Tell the next page of the networks that follow channel that what it carries goes together, from where the last page ended, and book the page after it; nothing once every follower was told, while a release of the channel is still told to them, or once something newer was published. release books each page itself; anyone may run one sooner.",
+            example = crate::examples::send_bundle
+        )]
+        SendBundle { channel: String } = 22,
+        #[tool_op(
+            ends = at_once,
+            description = "Release's own next step once everything a followed channel brings is here and goes together: compose one update of what waits and fits, and have valset ask the validators for their votes for it. release books it with the scheduler for the next block, in a run of its own; one that is refused is kept with the reason (NotAsked). Only release sends it.",
+            example = crate::examples::ask_for_votes
+        )]
+        AskForVotes { link: LinkId, channel: String } = 23,
+        #[tool_op(
+            ends = at_once,
+            description = "From the scheduler only, right after an AskForVotes for channel over link was refused: keeps why, for whoever reads Coming.",
+            example = crate::examples::not_asked
+        )]
+        NotAsked {
+            link: LinkId,
+            channel: String,
+            refused: scheduler_contract::RunRefused,
+        } = 24,
     }
 }
 
@@ -381,6 +429,9 @@ pub enum Query {
     #[ask(Reply::Origins(Vec<Option<Origin>>))]
     #[tool_query(description = "For each code asked, in order, what the network over link says of it: which release of each of its channels it is, that it never released it, or why it did not say. Null where release has no answer yet, or never asked. release asks about the code an arrival would replace, since a code that came with the founding or by hand carries no number, and an automatic channel replaces only what it knows to be older.", example = crate::examples::origins)]
     Origins { link: LinkId, codes: Vec<BlobId> } = 12,
+    #[ask(Reply::Coming(PageResponse<Coming>))]
+    #[tool_query(description = "A page of what each followed channel brings next: the arrivals still on the way, those that wait for the validators' vote, what its publisher said of them all (null while it may still send more), the arrivals the validators were last asked to vote for (what they were asked, and who has yet to answer, is the Asked query of the validators' program), and why they could not be asked.", example = crate::examples::coming)]
+    Coming { page: PageRequest } = 13,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -398,6 +449,7 @@ pub enum Reply {
     Words(Option<Box<notifications_contract::Words>>),
     Followable(PageResponse<LinkId>),
     Origins(Vec<Option<Origin>>),
+    Coming(PageResponse<Coming>),
 }
 
 pub struct Contract;

@@ -1,14 +1,16 @@
-//! What the page reads of the whole network at once: its validators and whom they answer to, what
-//! each setting stands at, and every vote that waits (README).
+//! What both screens read of the whole network at once: its validators and whom they answer to, what
+//! each setting stands at, and every vote that is open (README).
 use futures::future::try_join_all;
-use schedule_view::{Protocol, Reader, Waits, known};
-use valset_contract::{Limits, NextBlockTime, NextLimits, NextPreparationMemory, QueryPolicy, ask};
+use schedule_view::{Protocol, Reader, known};
+use valset_contract::{
+    Limits, Motion, NextBlockTime, NextLimits, NextPreparationMemory, QueryPolicy, ask,
+};
 use view::block_clock::BlockClock;
 use view::methods::ChainStatus;
 use view::prelude::*;
+use vote_view::who::{self, Who};
 
 use crate::votes::{self, Vote};
-use crate::who::{self, Who};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Network {
@@ -20,7 +22,6 @@ pub struct Network {
     pub computers: u64,
     pub needed: u64,
     pub votes: Vec<Vote>,
-    pub waits: Waits,
     pub values: Values,
 }
 
@@ -81,12 +82,20 @@ impl Network {
     }
 
     pub fn vote(&self, id: &str) -> Option<&Vote> {
-        self.votes.iter().find(|vote| vote.id == id)
+        self.votes.iter().find(|vote| vote.open.id == id)
     }
 
-    pub fn who(&self, key: &[u8]) -> Option<&Who> {
+    /// Whether a vote for exactly this is open.
+    pub fn is_open(&self, motion: &Motion) -> bool {
+        self.vote(&vote_view::open::id(&abi::encode(motion)))
+            .is_some()
+    }
+
+    /// Who voted for it first, for a vote nobody was asked to approve.
+    pub fn started(&self, vote: &Vote) -> Option<&Who> {
+        let first = vote.open.voters.first()?;
         let mut validators = self.validators.iter();
-        let validator = validators.find(|validator| validator.key == key)?;
+        let validator = validators.find(|validator| validator.key == *first)?;
         Some(&validator.who)
     }
 }
@@ -100,22 +109,17 @@ async fn validator(host: &Host, key: Vec<u8>) -> Result<Validator, Error> {
 
 async fn validators(host: &Host) -> Result<Vec<Validator>, Error> {
     let keys = host.query(ask::Validators).await?;
-    try_join_all(keys.into_iter().map(|key| validator(host, key))).await
-}
-
-struct Open {
-    needed: u64,
-    votes: Vec<Vote>,
-    waits: Waits,
-}
-
-async fn open(host: &Host) -> Result<Open, Error> {
-    let open = schedule_view::motions(host).await?;
-    Ok(Open {
-        needed: open.needed,
-        votes: votes::read(host, open.waiting).await?,
-        waits: open.waits,
-    })
+    let read = keys.into_iter().map(|key| validator(host, key));
+    let mut validators = try_join_all(read).await?;
+    validators.sort_by_cached_key(|validator| {
+        let who = &validator.who;
+        (
+            who.person().to_owned(),
+            who.name.clone(),
+            validator.key.clone(),
+        )
+    });
+    Ok(validators)
 }
 
 async fn values(host: &Host, block_ms: u64) -> Result<Values, Error> {
@@ -147,11 +151,13 @@ pub async fn read(host: Host, reader: Reader) -> Result<Network, Error> {
     let (validators, members, open, protocol, voices, values) = futures::try_join!(
         validators(&host),
         host.query(ask::Members),
-        open(&host),
+        votes::read(&host),
         schedule_view::protocol(&host),
         schedule_view::voices(&host, &reader),
         values(&host, network.block_time_ms),
     )?;
+    let (needed, mut votes) = open;
+    votes.sort_by_key(|vote| !vote.open.waits_on(reader.account));
     Ok(Network {
         clock,
         epoch_length: network.epoch_length,
@@ -159,9 +165,8 @@ pub async fn read(host: Host, reader: Reader) -> Result<Network, Error> {
         voices,
         validators,
         computers: members.len() as u64,
-        needed: open.needed,
-        votes: open.votes,
-        waits: open.waits,
+        needed,
+        votes,
         values,
     })
 }

@@ -1,0 +1,156 @@
+//! One vote for everything new: what is ticked goes together, and what stays out of it says why.
+use super::*;
+
+const START: &str = "apps-update-checked";
+const TICK_CROSSPOND: &str = "apps-tick-ducktape-industries/crosspond";
+const NOTHING_LEFT: &str = "Nothing new is left to start a vote for.";
+
+#[test]
+fn everything_new_goes_to_one_vote_with_what_the_reader_says_of_it() {
+    for touch in [false, true] {
+        let (mut cx, chain) = on_chain(Network {
+            touch,
+            ..Network::default()
+        });
+        press(&mut cx, "apps-update-all");
+        assert!(started(&cx).is_empty());
+        reads(&cx, &["Everything new", "Who decides", "Eddy"]);
+        types(&mut cx, "apps-says", " Accounts reaches every network. ");
+        press(&mut cx, START);
+        let says = "Accounts reaches every network.".to_owned();
+        assert_eq!(started(&cx), [(vote(both()), says)]);
+        reads(&cx, &[NOTHING_LEFT, "In a vote", "0 of 1 agreed"]);
+        has_none(&cx, &[START, "apps-says", "apps-tick-identity"]);
+
+        agreed(&mut cx, &chain);
+        comes(&mut cx, &chain, LANDS);
+        assert!(!cx.has_text("In a vote"), "{:?}", cx.texts());
+        reads(&cx, &["Nothing new"]);
+    }
+}
+
+#[test]
+fn what_is_unticked_stays_out_unless_something_ticked_needs_it() {
+    let mut cx = network(Network {
+        runs: vec![("identity", 5), (CROSSPOND, 6), (CHAT, 8)],
+        ..Network::default()
+    });
+    press(&mut cx, "apps-update-all");
+    press(&mut cx, TICK_CROSSPOND);
+    reads(
+        &cx,
+        &[&format!("{CROSSPOND_SAYS} · something ticked needs it")],
+    );
+    press(&mut cx, "apps-tick-identity");
+    reads(&cx, &[CROSSPOND_SAYS, ACCOUNTS_SAYS]);
+    press(&mut cx, START);
+    let changes: Vec<_> = asked(&cx).iter().map(changed).collect();
+    assert_eq!(changes, [named(&[CHAT])]);
+}
+
+#[test]
+fn an_app_that_does_not_fit_stays_behind_and_the_rest_go() {
+    let mut cx = network(Network {
+        crosspond_offered: LIVE,
+        runs: vec![("valset", 4), ("identity", 5), (CROSSPOND, 6)],
+        offers: new_valset(),
+        ..Network::default()
+    });
+    press(&mut cx, "apps-update-all");
+    reads(
+        &cx,
+        &["Crosspond has to be updated first. No update of it has come yet."],
+    );
+    press(&mut cx, START);
+    assert_eq!(asked(&cx), [vote(vec![to("valset", NEW_VALSET, 4)])]);
+}
+
+#[test]
+fn an_app_that_needs_newer_rules_says_where_they_begin_and_the_rest_go() {
+    let mut cx = network(Network {
+        accounts_offered: NEEDS_NEWER,
+        ..Network::default()
+    });
+    press(&mut cx, "apps-update-all");
+    reads(
+        &cx,
+        &[
+            "It needs newer rules than this network runs. Begin them under Core, after any new version that waits there.",
+        ],
+    );
+    press(&mut cx, START);
+    let crosspond = to(CROSSPOND, NEW_CROSSPOND, 6);
+    assert_eq!(asked(&cx), [vote(vec![crosspond])]);
+}
+
+#[test]
+fn an_app_that_goes_after_the_new_programs_is_left_for_the_next_vote() {
+    let (mut cx, chain) = on_chain(Network {
+        runs: vec![("programs", 4), ("identity", 5), (CROSSPOND, 6), (CHAT, 8)],
+        ..Network::default()
+    });
+    press(&mut cx, "apps-update-all");
+    reads(&cx, &["It goes once Programs has changed."]);
+    press(&mut cx, START);
+    let first = named(&["programs", "identity", CROSSPOND]);
+    assert_eq!(asked(&cx).iter().map(changed).collect::<Vec<_>>(), [first]);
+    agreed(&mut cx, &chain);
+    comes(&mut cx, &chain, LANDS);
+
+    press(&mut cx, "apps-check-all");
+    press(&mut cx, START);
+    assert_eq!(asked(&cx).last().map(changed), Some(named(&[CHAT])));
+}
+
+#[test]
+fn one_new_version_alone_has_no_vote_on_all() {
+    let cx = network(Network {
+        crosspond_offered: LIVE,
+        ..Network::default()
+    });
+    reads(&cx, &["1 new version"]);
+    has_none(&cx, &["apps-update-all"]);
+}
+
+#[test]
+fn what_runs_that_changed_since_it_was_shown_is_judged_again_before_anyone_is_asked() {
+    let (mut cx, chain) = on_chain(Network::default());
+    press(&mut cx, "apps-update-all");
+    chain.borrow_mut().becomes(programs::Entry {
+        code: blob(NEEDS_RANK),
+        ..entry("files", 7)
+    });
+    press(&mut cx, START);
+    assert!(started(&cx).is_empty());
+    reads(
+        &cx,
+        &["What this network runs changed since the check, so nothing was sent. Press again."],
+    );
+    cx.host().landed();
+    cx.run_until_parked();
+    press(&mut cx, "apps-check-all");
+    assert!(cx.find(START).is_some(), "{:?}", cx.texts());
+}
+
+#[test]
+fn a_vote_whose_press_was_spent_starts_by_the_next() {
+    let (mut cx, chain) = on_chain(Network::default());
+    press(&mut cx, "apps-update-all");
+    cx.host().spends_the_press();
+    press(&mut cx, START);
+    reads(&cx, &[PRESS_AGAIN]);
+    assert!(chain.borrow().asked.is_empty());
+    press(&mut cx, START);
+    assert_eq!(chain.borrow().asked.len(), 1);
+}
+
+#[test]
+fn updates_that_come_with_the_node_say_nobody_knows_them_to_be_newer() {
+    let cx = network(Network::default());
+    reads(
+        &cx,
+        &[
+            "These updates come with the ducktape this node runs. Nobody can say they are newer than what this network runs: if that ducktape is an old one, so are they.",
+        ],
+    );
+}

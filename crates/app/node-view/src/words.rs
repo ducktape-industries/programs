@@ -51,7 +51,7 @@ pub(crate) const NO_NETWORK: &str =
 pub(crate) const NOT_VOTING: &str =
     "This node isn't voting right now, so it can't see the validators' votes.";
 
-pub(crate) const WHOLE_NETWORK: &str = "What the whole network agrees on, like who may join and its software version, is in Network settings.";
+pub(crate) const WHOLE_NETWORK: &str = "What the whole network agrees on, like who may join and how often it makes a block, is in Network settings.";
 pub(crate) const ENACTS_NOW: &str =
     "Your vote reaches the quorum: this happens now, and a vote can't be taken back.";
 pub(crate) const VOTE_AND_ENACT: &str = "Vote and enact";
@@ -108,7 +108,8 @@ pub(crate) const VOTING_IT_IN: &str = "The place works. Voting it onto the list.
 pub(crate) const KEPT_SECRET: &str = "Stays as it was unless you fill it in again.";
 pub(crate) const FREES_NOTHING: &str =
     "This one takes the disk of a validator, so that validator frees none of it.";
-pub(crate) const NO_KIND: &str = "No app here runs a storage yet. Add one in Apps, then come back.";
+pub(crate) const NO_KIND: &str =
+    "No app here runs a storage yet. Add one in Software, then come back.";
 pub(crate) const READING_KINDS: &str = "Reading the kinds of storage";
 pub(crate) const FILL_IT_IN: &str = "The form is ready to fill in.";
 pub(crate) const NO_NODE_FOR_IT: &str =
@@ -189,7 +190,7 @@ pub(crate) fn update_first(programs: &[String]) -> String {
         _ => ("read", "them"),
     };
     format!(
-        "{names} still {reads} files in a way that stops working once a storage keeps them. Update {them} in Apps, then add the storage."
+        "{names} still {reads} files in a way that stops working once a storage keeps them. Update {them} in Software, then add the storage."
     )
 }
 

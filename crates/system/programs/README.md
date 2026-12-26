@@ -155,9 +155,9 @@ change needs is said once, by one of two (`Needed`): whoever judged it with the 
 did, its own code.
 
 `Op::ScheduleAfter { scheduled, expected, after }` is how a change is scheduled that was judged with
-others (by the Apps page, by release): `after` names the programs without whose new code it cannot do its
-work, and none where it can. It is not for this program to find them, since it judges no interface. The
-change comes behind every change that waits for one of them, at its height or before, and so lands in a
+others (by the Software page, by release), alone or as a step of `ScheduleTogether`: `after` names the
+programs without whose new code it cannot do its work, and none where it can. It is not for this
+program to find them, since it judges no interface. The change comes behind every change that waits for one of them, at its height or before, and so lands in a
 block after the last of those did; once one of them ends without landing, this one ends in `Unlanded`
 with that as its reason, and what needs it ends with it. A named program with no change waiting is taken
 to run what is needed. Changes that need each other, or that share a program or a role at one height,
@@ -171,15 +171,29 @@ it and not that the old code will not do, so where one of those is refused it la
 kernel older than `Version::Told` everything that is due lands at once, whatever it needs, so nothing is
 kept there.
 
+`Op::ScheduleTogether { blocks, changes }` schedules several such changes with one op, each with its
+own `expected` and `after`, all for the block that lies `blocks` after the one that carries it. It is
+the op of one vote for several updates: votes take as long as they take, so it names no height, and
+in the meantime another vote may have changed one of the programs. Only the validators' vote sends it.
+An account sends `ScheduleAfter` for each change and hears at once of one it may not make, where this op
+would list it as left out. So a change that could not be
+taken alone, since its program no longer runs `expected` or for any other reason, is left out, and
+with it each that names a change left out in `after`; the others are scheduled. `Unlanded` lists one left
+out in the block that carries the op, with its reason. No end is announced for it, since it was never
+scheduled: a change of the same program that waits for the same block still comes. The op returns the names of all of them, for whoever sends something more that
+only the new code needs. An op that changes one name twice is refused whole, and so is one whose
+changes would each be taken alone and cannot stand beside each other, since nobody judged which of
+them should go.
+
 The code a name ran before its last change of code is what that change is taken back to, and it stays
 held as said above (`src/held.rs`), since whoever put it up may let go of it once it runs.
 `Query::Before { names }` answers it with the block and time of that change. Once a Set of it lands the
-row names the code it took back, with `undone`: whoever offers updates (the Apps page, `release` on an
+row names the code it took back, with `undone`: whoever offers updates (the Software page, `release` on an
 automatic channel) brings that code in no more unless a person asks. The next other code to land clears
 the mark. A change of params ends the row, since the older code never ran with them, and so does one
 that gives the program a role, since the role stays with it and the older code never filled it. A
 removal or a rename ends it too, since a renamed program takes along only what it runs. Whether the older code can
-read what the newer one wrote is not judged here: the Apps page judges it before the press, over what
+read what the newer one wrote is not judged here: the Software page judges it before the press, over what
 the two codes state.
 
 No other program has a part in this. A kernel that runs a protocol version older than

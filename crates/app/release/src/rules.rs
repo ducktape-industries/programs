@@ -8,7 +8,7 @@ use ::program::{
     wrong_state,
 };
 use ::program::{answers, requires};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use awaits_contract::{Ending, Ends as _, Unhindered, WorkWent};
 use borsh::BorshDeserialize;
@@ -26,17 +26,18 @@ use release_protocol::{Answer, Arrival as Taken, Code, Issued, Params, Released,
 use scheduler_contract::{RunRefused, When, again_next_block, run_apart};
 use store::{PageRequest, PageResponse};
 use subscriptions_contract::Announcement;
-use valset_contract::protocol::{Activation, Binary, Core, Platform};
-use valset_contract::{Adopted, CoreUpdate, Later, Motion, Open, web};
+use valset_contract::protocol::{Activation, Core};
+use valset_contract::{Adopted, Motion, web};
 
+use crate::composing::Met;
 use crate::state::{
     ANSWERS, ARRIVALS, ASKING, AUTO, Brought, CAUGHT_UP_TO, FOLLOWS, GOING, HEARD, HEARS, HELD_FOR,
     ISSUED, LANDS, LATEST, NEWEST, NEXT_ARRIVAL, NEXT_IN, NOTES, ORIGINS, PENDING, PUBLISHED,
-    Pending, SENT_TO, SOURCES, SUBSCRIBERS, TOLD_GO, WAITING, Waiting,
+    Pending, SENT_TO, SOURCES, SUBSCRIBERS, TOLD_GO, Waiting,
 };
 use crate::{
     Answered, Arrival, Fetch, Follow, Following, Newest, Note, OBJECT, Op, Origin, Published,
-    STABLE, Source, State, Took, UPDATES,
+    STABLE, Source, State, Took, UPDATES, bundles, coming,
 };
 
 pub(crate) const PAGE: u64 = crosspond_contract::MAX_PAGE as u64;
@@ -45,7 +46,7 @@ pub(crate) const TAG_OF_ANNOUNCED: &[u8] = &[15];
 
 const TO_BE_LET: &str = "Updates from a network this one follows then go in by themselves, with nobody here looking at each one first. Until this passes they come and wait, though they were set to go in by themselves.";
 
-fn channel_name(channel: &str) -> Result<(), Error> {
+pub(crate) fn channel_name(channel: &str) -> Result<(), Error> {
     if is_name(channel) {
         return Ok(());
     }
@@ -54,12 +55,12 @@ fn channel_name(channel: &str) -> Result<(), Error> {
     )))
 }
 
-fn release_holder(ctx: &QueryCtx, what: &str) -> Result<(), Error> {
+pub(crate) fn release_holder(ctx: &QueryCtx, what: &str) -> Result<(), Error> {
     let release = ctx.env().program.clone();
     programs_contract::by_the_vote_or_the_holder_of(ctx, &release, what)
 }
 
-fn own_account(ctx: &QueryCtx) -> Result<AccountNumber, Error> {
+pub(crate) fn own_account(ctx: &QueryCtx) -> Result<AccountNumber, Error> {
     use identity_contract::{Query, Reply};
     let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
     let asked = Query::OfProgram {
@@ -76,7 +77,7 @@ fn crosspond(ctx: &QueryCtx) -> Result<ProgramId, Error> {
     Ok(ctx.env().role(abi::role::CROSSPOND)?.clone())
 }
 
-fn open(ctx: &QueryCtx, link: LinkId) -> Result<bool, Error> {
+pub(crate) fn open(ctx: &QueryCtx, link: LinkId) -> Result<bool, Error> {
     use crosspond_contract::{Query, Reply};
     let crosspond = crosspond(ctx)?;
     match ctx.query::<Query, Reply>(&crosspond, &Query::Link { link })? {
@@ -465,13 +466,9 @@ pub(crate) fn send(ctx: &ExecCtx, channel: String, n: u64) -> Result<(), Error> 
     let Some(published) = PUBLISHED.get(ctx, &key)? else {
         return Err(not_found(format!("no release {n} of {channel}")));
     };
-    let mut range = SUBSCRIBERS.prefix_of(&channel).limit(PAGE);
-    if let Some(after) = after {
-        range = range.after(SUBSCRIBERS.key(&(channel.clone(), after)));
-    }
-    let links = SUBSCRIBERS.scan(ctx, range)?;
+    let links = followers_after(ctx, &channel, after)?;
     let account = own_account(ctx)?;
-    for (_, link) in &links {
+    for link in &links {
         match open(ctx, *link)? {
             true => offer_and_tell(ctx, *link, &published, account)?,
             false => unsubscribe(ctx, &channel, *link),
@@ -479,15 +476,30 @@ pub(crate) fn send(ctx: &ExecCtx, channel: String, n: u64) -> Result<(), Error> 
     }
     let full = links.len() as u64 == PAGE;
     match links.last() {
-        Some((_, last)) if full => {
+        Some(last) if full => {
             SENT_TO.put(ctx, &key, &Some(*last));
             again_next_block(ctx, &Op::Send { channel, n })
         }
         _ => {
             SENT_TO.remove(ctx, &key);
-            Ok(())
+            bundles::send_bundle(ctx, channel)
         }
     }
+}
+
+/// The next page of the networks that follow a channel, after the last one of the page before.
+pub(crate) fn followers_after(
+    ctx: &QueryCtx,
+    channel: &str,
+    after: Option<LinkId>,
+) -> Result<Vec<LinkId>, Error> {
+    let channel = channel.to_owned();
+    let mut range = SUBSCRIBERS.prefix_of(&channel).limit(PAGE);
+    if let Some(after) = after {
+        range = range.after(SUBSCRIBERS.key(&(channel, after)));
+    }
+    let links = SUBSCRIBERS.scan(ctx, range)?.into_iter();
+    Ok(links.map(|(_, link)| link).collect())
 }
 
 pub(crate) fn catch_up(ctx: &ExecCtx, channel: String, link: LinkId) -> Result<(), Error> {
@@ -518,12 +530,12 @@ pub(crate) fn catch_up(ctx: &ExecCtx, channel: String, link: LinkId) -> Result<(
         }
         _ => {
             CAUGHT_UP_TO.remove(ctx, &key);
-            Ok(())
+            bundles::tell_newest(ctx, link, &channel, account)
         }
     }
 }
 
-fn from_their_release(peer: &Peer, what: &str) -> Result<(), Error> {
+pub(crate) fn from_their_release(peer: &Peer, what: &str) -> Result<(), Error> {
     if peer.speaks_for_its_network {
         return Ok(());
     }
@@ -577,7 +589,6 @@ pub(crate) fn follow(ctx: &ExecCtx, following: Subscribing) -> Result<(), Error>
         state: Following::Asking,
     };
     keep_follow(ctx, &follow)?;
-    tell_what_waits(ctx, link, &channel)?;
     Unhindered(ctx).ending(Ending::later(&(link, channel.clone()), None))?;
     ask(
         ctx,
@@ -750,7 +761,7 @@ pub(crate) fn unfollow(ctx: &ExecCtx, link: LinkId, channel: String) -> Result<(
     FOLLOWS.remove(ctx, &key);
     follow_ended(ctx, &follow, WorkWent::Withdrawn, "taken back".to_owned())?;
     keep_automatic(ctx, &key, false)?;
-    tell_what_waits(ctx, link, &channel)?;
+    coming::unfollowed(ctx, &key)?;
     if !open(ctx, link)? {
         return Ok(());
     }
@@ -780,8 +791,7 @@ pub(crate) fn settings(
     release_holder(ctx, "sets how a followed channel applies")?;
     follow.auto = auto;
     follow.ring = ring;
-    keep_follow(ctx, &follow)?;
-    tell_what_waits(ctx, link, &key.1)
+    keep_follow(ctx, &follow)
 }
 
 pub(crate) fn source(
@@ -847,11 +857,15 @@ fn names_of(ctx: &QueryCtx, name: &str) -> Result<Vec<ProgramId>, Error> {
     Ok(programs_contract::standing_under(ctx, name, where_a_set_lands(ctx))?.names)
 }
 
-fn where_a_set_lands(ctx: &QueryCtx) -> u64 {
+pub(crate) fn where_a_set_lands(ctx: &QueryCtx) -> u64 {
     ctx.env().height + NOTICE
 }
 
-fn standing_of(ctx: &QueryCtx, what: &What, at_height: u64) -> Result<Option<Standing>, Error> {
+pub(crate) fn standing_of(
+    ctx: &QueryCtx,
+    what: &What,
+    at_height: u64,
+) -> Result<Option<Standing>, Error> {
     let (What::Program { name, .. } | What::View { name, .. }) = what else {
         return Ok(None);
     };
@@ -859,7 +873,7 @@ fn standing_of(ctx: &QueryCtx, what: &What, at_height: u64) -> Result<Option<Sta
     Ok(Some(standing))
 }
 
-fn code_under(
+pub(crate) fn code_under(
     ctx: &QueryCtx,
     what: &What,
     standing: Option<&Standing>,
@@ -878,12 +892,12 @@ fn code_under(
     })
 }
 
-fn served_web(ctx: &QueryCtx) -> Result<Option<crate::BlobId>, Error> {
+pub(crate) fn served_web(ctx: &QueryCtx) -> Result<Option<crate::BlobId>, Error> {
     let served = of_valset(ctx, valset_contract::ask::Web)?;
     Ok(served.map(|web| web.archive))
 }
 
-fn of_valset<A>(ctx: &QueryCtx, asked: A) -> Result<A::Reply, Error>
+pub(crate) fn of_valset<A>(ctx: &QueryCtx, asked: A) -> Result<A::Reply, Error>
 where
     A: ::program::Ask,
     A::Program: Interface<Query = valset_contract::Query, Reply = valset_contract::Reply>,
@@ -897,7 +911,7 @@ where
     })
 }
 
-fn in_force(ctx: &QueryCtx) -> Result<Option<Activation>, Error> {
+pub(crate) fn in_force(ctx: &QueryCtx) -> Result<Option<Activation>, Error> {
     let height = ctx.env().height;
     of_valset(ctx, valset_contract::ask::ProtocolAt { height })
 }
@@ -1028,11 +1042,8 @@ pub(crate) fn released(ctx: &ExecCtx, peer: &Peer, released: Released) -> Result
             ask_what_it_replaces(ctx, &arrived, replaces)?;
         }
     }
-    let waits_unfetched = by_vote && !is_automatic(ctx, &arrived);
-    match waits_unfetched {
-        true => move_to(ctx, &mut arrived, State::Announced)?,
-        false => request_bytes(ctx, &mut arrived)?,
-    }
+    coming::begins(ctx, &key)?;
+    request_bytes(ctx, &mut arrived)?;
     Ok(Taken::Announced)
 }
 
@@ -1056,11 +1067,15 @@ fn keep_origin(ctx: &ExecCtx, link: LinkId, code: crate::BlobId, origin: Origin)
     ORIGINS.put(ctx, &(link, abi::encode(&code)), &origin);
 }
 
-fn origin_of(ctx: &QueryCtx, link: LinkId, code: crate::BlobId) -> Result<Option<Origin>, Error> {
+pub(crate) fn origin_of(
+    ctx: &QueryCtx,
+    link: LinkId,
+    code: crate::BlobId,
+) -> Result<Option<Origin>, Error> {
     ORIGINS.get(ctx, &(link, abi::encode(&code)))
 }
 
-fn ask_what_it_replaces(
+pub(crate) fn ask_what_it_replaces(
     ctx: &ExecCtx,
     arrived: &Arrival,
     code: crate::BlobId,
@@ -1160,7 +1175,7 @@ pub(crate) fn origins(
         .collect()
 }
 
-fn may_be_older(arrived: &Arrival, origin: Origin) -> Option<judge::Reason> {
+pub(crate) fn may_be_older(arrived: &Arrival, origin: Origin) -> Option<judge::Reason> {
     let released = &arrived.released;
     let number = origin.on(&released.channel);
     let came_before = number.is_some_and(|n| n < released.n);
@@ -1185,7 +1200,7 @@ fn may_be_older(arrived: &Arrival, origin: Origin) -> Option<judge::Reason> {
     }
 }
 
-fn was_undone(
+pub(crate) fn was_undone(
     ctx: &QueryCtx,
     what: &What,
     standing: Option<&Standing>,
@@ -1201,11 +1216,11 @@ fn was_undone(
         .then(|| judge::Reason::says("It was undone here, so it does not go in again by itself.")))
 }
 
-fn is_the_votes(what: &What) -> bool {
+pub(crate) fn is_the_votes(what: &What) -> bool {
     matches!(what, What::Core { .. } | What::Web { .. })
 }
 
-fn arrival(ctx: &QueryCtx, n: u64) -> Result<Arrival, Error> {
+pub(crate) fn arrival(ctx: &QueryCtx, n: u64) -> Result<Arrival, Error> {
     ARRIVALS
         .get(ctx, &n)?
         .ok_or_else(|| not_found(format!("no arrived release {n}")))
@@ -1215,7 +1230,7 @@ fn follow_of(ctx: &QueryCtx, arrived: &Arrival) -> Result<Option<Follow>, Error>
     follow_at(ctx, &came_from(arrived))
 }
 
-fn came_from(arrived: &Arrival) -> (LinkId, String) {
+pub(crate) fn came_from(arrived: &Arrival) -> (LinkId, String) {
     (arrived.link, arrived.released.channel.clone())
 }
 
@@ -1299,6 +1314,7 @@ pub(crate) fn replied(ctx: &ExecCtx, id: &MessageId, outcome: &Outcome) -> Resul
         (Pending::Judge { arrival: n }, Outcome::Rejected(refused)) => {
             not_judged(ctx, n, refused.message.clone())
         }
+        (Pending::Ask { link, channel }, outcome) => coming::asked(ctx, (link, channel), outcome),
     }
 }
 
@@ -1560,11 +1576,21 @@ fn did_not_land(
 }
 
 fn judge_callers(ctx: &ExecCtx, moved: impl Iterator<Item = ProgramId>) -> Result<(), Error> {
+    let mut asked_again = BTreeSet::new();
     for callee in moved {
         for held in HELD_FOR.scan(ctx, HELD_FOR.prefix_of(&callee).limit(PAGE))? {
             HELD_FOR.remove(ctx, &held);
-            judge_next_block(ctx, held.1)?;
+            let arrived = arrival(ctx, held.1)?;
+            match coming::waits_for_the_vote(&arrived) {
+                true => {
+                    asked_again.insert(came_from(&arrived));
+                }
+                false => judge_next_block(ctx, held.1)?,
+            }
         }
+    }
+    for key in asked_again {
+        coming::ask_once_whole(ctx, key)?;
     }
     Ok(())
 }
@@ -1573,6 +1599,7 @@ fn vote_adopted(ctx: &ExecCtx, adopted: &Adopted) -> Result<(), Error> {
     let subject = match adopted {
         Adopted::Web(_) => "web",
         Adopted::Core(_) => "core",
+        Adopted::Rules(_) => return coming::rules_began(ctx),
     };
     let Some(newest) = LATEST.get(ctx, &subject.to_owned())? else {
         return Ok(());
@@ -1581,6 +1608,7 @@ fn vote_adopted(ctx: &ExecCtx, adopted: &Adopted) -> Result<(), Error> {
     let is_it = match adopted {
         Adopted::Web(served) => carries(&arrived, Some(served.archive)),
         Adopted::Core(core) => brings(core, &arrived.released.what),
+        Adopted::Rules(_) => false,
     };
     match is_it {
         true => landed(ctx, &mut arrived),
@@ -1747,8 +1775,7 @@ fn place(ctx: &ExecCtx, mut arrived: Arrival) -> Result<(), Error> {
         return Ok(());
     }
     if is_the_votes(&arrived.released.what) {
-        waits_for_a_set(ctx, &mut arrived)?;
-        return ask_for_votes(ctx, &arrived.released);
+        return waits_for_a_set(ctx, &mut arrived);
     }
     let is_told_and_may = told_go && set_of(ctx, standing, &arrived)?.is_some();
     match (is_told_and_may, is_automatic(ctx, &arrived)) {
@@ -1784,41 +1811,6 @@ fn install_unasked(
         }
         None => move_to(ctx, &mut arrived, State::Requesting),
     }
-}
-
-/// Has valset ask whoever votes here for the core that came (valset README, "Asking for a vote").
-/// A refusal leaves it waiting for a vote with its account told.
-fn ask_for_votes(ctx: &ExecCtx, released: &Released) -> Result<(), Error> {
-    let What::Core {
-        protocol,
-        platforms,
-    } = &released.what
-    else {
-        return Ok(());
-    };
-    let goes_back = in_force(ctx)?.is_some_and(|now| *protocol < now.version);
-    if goes_back {
-        return Ok(());
-    }
-    let binary = |code: &Code| Binary {
-        blob: code.blob,
-        len: code.len,
-    };
-    let platforms = platforms.iter().map(|platform| Platform {
-        name: platform.name.clone(),
-        node: binary(&platform.node),
-        halo: binary(&platform.halo),
-    });
-    let motion = Motion::CoreUpdate(Open::of(&CoreUpdate {
-        previous: of_valset(ctx, valset_contract::ask::Decisions)?,
-        platforms: platforms.collect(),
-        source: Later(None),
-    }));
-    let note = released.note.clone();
-    let valset = ctx.env().role(abi::role::VALIDATORS)?.clone();
-    let ask = valset_contract::Op::Ask { motion, note };
-    ctx.emit(valset, &ask, Wanted::Wanted);
-    Ok(())
 }
 
 /// Why a release is held for review, each reason with the callee it is about, and over what code.
@@ -1870,22 +1862,32 @@ fn review(
         let released_interface = section(ctx, code.blob, SCHEMA_SECTION);
         let breaks = judge::breaks(live_interface, released_interface, "the released code");
         reasons.extend(breaks.into_iter().map(|why| (None, why)));
-        reasons.extend(callees(ctx, code.blob)?);
+        let met = met(ctx, code.blob, &BTreeMap::new())?.into_iter();
+        reasons.extend(met.filter_map(|met| Some((met.callee, met.now?))));
     }
     Ok((!reasons.is_empty()).then_some(Unfit { reasons, over }))
 }
 
-fn callees(
+/// How new code meets each program it calls, one it does not reach here left out. `brought` is the
+/// code an update puts in the place of others at the same time.
+pub(crate) fn met(
     ctx: &QueryCtx,
     code: crate::BlobId,
-) -> Result<Vec<(Option<ProgramId>, judge::Reason)>, Error> {
+    brought: &BTreeMap<ProgramId, crate::BlobId>,
+) -> Result<Vec<Met>, Error> {
+    let unmet = |why| Met {
+        callee: None,
+        now: Some(why),
+        then: None,
+    };
+    let unchecked = |why| Ok(vec![unmet(judge::Reason::unchecked(why))]);
     let calls = match judge::calls(section(ctx, code, CALLS_SECTION), "the released code") {
         Ok(calls) => calls,
-        Err(why) => return Ok(vec![(None, judge::Reason::unchecked(why))]),
+        Err(why) => return unchecked(why),
     };
     let needs = match judge::needs(section(ctx, code, requires::SECTION), "the released code") {
         Ok(needs) => needs,
-        Err(why) => return Ok(vec![(None, judge::Reason::unchecked(why))]),
+        Err(why) => return unchecked(why),
     };
     let filled_by = |role: &str| ctx.env().roles.get(role).map(ToString::to_string);
     let callees: Vec<_> = calls
@@ -1910,7 +1912,7 @@ fn callees(
         let callee = match callee {
             Ok(callee) => callee,
             Err(why) => {
-                found.extend(stops.then_some((None, why)));
+                found.extend(stops.then(|| unmet(why)));
                 continue;
             }
         };
@@ -1918,18 +1920,24 @@ fn callees(
         let runs = standing.and_then(|standing| standing.program.as_ref());
         let judged = stops | runs.is_some();
         if judged {
-            let runs = runs.map(|entry| runs_of(ctx, entry.code));
-            let unmet = judge::meets(&callee, built_against, runs);
             let runs_as = standing.and_then(|standing| standing.names.first());
             let runs_as = runs_as.unwrap_or(&callee);
-            let reason = unmet.map(|unmet| (Some(runs_as.clone()), unmet.reason(runs_as)));
-            found.extend(reason);
+            let meets = |code: Option<crate::BlobId>| {
+                let runs = code.map(|code| runs_of(ctx, code));
+                let unmet = judge::meets(&callee, built_against, runs);
+                unmet.map(|unmet| unmet.reason(runs_as))
+            };
+            found.push(Met {
+                callee: Some(runs_as.clone()),
+                now: meets(runs.map(|entry| entry.code)),
+                then: brought.get(runs_as).map(|code| meets(Some(*code))),
+            });
         }
     }
     Ok(found)
 }
 
-fn comes_after(ctx: &QueryCtx, code: crate::BlobId) -> Result<Vec<ProgramId>, Error> {
+pub(crate) fn comes_after(ctx: &QueryCtx, code: crate::BlobId) -> Result<Vec<ProgramId>, Error> {
     let calls = judge::calls(section(ctx, code, CALLS_SECTION), "the released code");
     let needs = judge::needs(section(ctx, code, requires::SECTION), "the released code");
     let (Ok(calls), Ok(needs)) = (calls, needs) else {
@@ -1967,15 +1975,36 @@ fn runs_of(ctx: &QueryCtx, code: crate::BlobId) -> judge::Runs {
     }
 }
 
-fn section(ctx: &QueryCtx, code: crate::BlobId, name: &str) -> judge::Read {
+pub(crate) fn section(ctx: &QueryCtx, code: crate::BlobId, name: &str) -> judge::Read {
     ::program::section::read(ctx, code, name).map_err(|error| error.message)
 }
 
-/// The change that brings what arrived, and the code it takes the place of.
-fn change_to(standing: Option<&Standing>, arrived: &Arrival) -> Option<(Change, crate::BlobId)> {
+fn set_of(
+    ctx: &QueryCtx,
+    standing: Option<&Standing>,
+    arrived: &Arrival,
+) -> Result<Option<(Change, crate::BlobId)>, Error> {
+    let Some((change, over)) = change_of(ctx, standing, &arrived.released.what) else {
+        return Ok(None);
+    };
+    let may = may_set(ctx, arrived, change.program())?;
+    Ok(may.then_some((change, over)))
+}
+
+/// The change that puts a release's code under what runs, and the code it goes over; none where it
+/// changes more than code, which a person has to choose.
+pub(crate) fn change_of(
+    ctx: &QueryCtx,
+    standing: Option<&Standing>,
+    what: &What,
+) -> Option<(Change, crate::BlobId)> {
+    let gives_a_role = !takes_on(ctx, what).is_empty();
+    if gives_a_role {
+        return None;
+    }
     let runs = standing.and_then(|standing| standing.program.as_ref());
     let lists = standing.and_then(|standing| standing.view.as_ref());
-    match &arrived.released.what {
+    match what {
         What::Program {
             code,
             params: Params::Kept,
@@ -1998,20 +2027,6 @@ fn change_to(standing: Option<&Standing>, arrived: &Arrival) -> Option<(Change, 
     }
 }
 
-fn set_of(
-    ctx: &QueryCtx,
-    standing: Option<&Standing>,
-    arrived: &Arrival,
-) -> Result<Option<(Change, crate::BlobId)>, Error> {
-    let gives_a_role = !takes_on(ctx, &arrived.released.what).is_empty();
-    let change = change_to(standing, arrived).filter(|_| !gives_a_role);
-    let Some((change, over)) = change else {
-        return Ok(None);
-    };
-    let may = may_set(ctx, arrived, change.program())?;
-    Ok(may.then_some((change, over)))
-}
-
 fn takes_on(ctx: &QueryCtx, what: &What) -> Vec<String> {
     let What::Program { code, .. } = what else {
         return Vec::new();
@@ -2025,8 +2040,7 @@ fn takes_on(ctx: &QueryCtx, what: &What) -> Vec<String> {
 
 fn may_set(ctx: &QueryCtx, arrived: &Arrival, name: &str) -> Result<bool, Error> {
     let own = own_account(ctx)?;
-    let is_let_to = is_automatic(ctx, arrived) || programs_contract::holder_lists(ctx, name, own)?;
-    Ok(is_let_to && programs_contract::may_set(ctx, name, own)?)
+    Ok(is_automatic(ctx, arrived) && programs_contract::may_set(ctx, name, own)?)
 }
 
 fn is_releases_to_set(ctx: &QueryCtx, arrived: &Arrival) -> Result<bool, Error> {
@@ -2144,7 +2158,7 @@ fn someone_elses_set(ctx: &QueryCtx, arrived: &Arrival) -> Result<Option<String>
     let gives = takes_on(ctx, &arrived.released.what);
     if !gives.is_empty() {
         return Ok(Some(format!(
-            "arrived release {} is fetched and ready, and no go gives a program a role: this code of {name} takes on {}, which only the validators' vote gives. Update {name} on the Apps page, which asks for that vote",
+            "arrived release {} is fetched and ready, and no go gives a program a role: this code of {name} takes on {}, which only the validators' vote gives. Update {name} on the Software page, which asks for that vote",
             arrived.n,
             gives.join(" and ")
         )));
@@ -2153,7 +2167,7 @@ fn someone_elses_set(ctx: &QueryCtx, arrived: &Arrival) -> Result<Option<String>
         return Ok(None);
     };
     let standing = standing_of(ctx, &arrived.released.what, where_a_set_lands(ctx))?;
-    let ask = match change_to(standing.as_ref(), arrived) {
+    let ask = match change_of(ctx, standing.as_ref(), &arrived.released.what) {
         Some((change, over)) => ask_for_the_set(ctx, &holder, change, over)?,
         None => format!(
             "The rest and expected are as {name} runs now, which Program of programs answers, and only {holder} may send it"
@@ -2327,7 +2341,7 @@ pub(crate) fn withdraw(ctx: &ExecCtx, n: u64) -> Result<(), Error> {
     move_to(ctx, &mut arrived, State::Withdrawn)
 }
 
-fn puts_code_alone(what: &What) -> bool {
+pub(crate) fn puts_code_alone(what: &What) -> bool {
     matches!(
         what,
         What::View { .. }
@@ -2338,13 +2352,9 @@ fn puts_code_alone(what: &What) -> bool {
     )
 }
 
-fn waits_with_the_rest(arrived: &Arrival) -> bool {
-    arrived.state == State::ReadyToSet && puts_code_alone(&arrived.released.what)
-}
-
 fn own_strength(arrived: &Arrival, is_automatic: bool) -> Option<Strength> {
     match &arrived.state {
-        State::ReadyToSet if waits_with_the_rest(arrived) => None,
+        State::ReadyToSet if coming::waits_for_the_vote(arrived) => None,
         State::Announced
         | State::Failed { .. }
         | State::ReadyToSet
@@ -2356,7 +2366,7 @@ fn own_strength(arrived: &Arrival, is_automatic: bool) -> Option<Strength> {
     }
 }
 
-fn move_to(ctx: &ExecCtx, arrived: &mut Arrival, state: State) -> Result<(), Error> {
+pub(crate) fn move_to(ctx: &ExecCtx, arrived: &mut Arrival, state: State) -> Result<(), Error> {
     arrived.state = state;
     arrived.revision += 1;
     ARRIVALS.put(ctx, &arrived.n, arrived);
@@ -2373,26 +2383,7 @@ fn move_to(ctx: &ExecCtx, arrived: &mut Arrival, state: State) -> Result<(), Err
     };
     tell(ctx, told)?;
     over(ctx, arrived)?;
-    count_waiting(ctx, arrived)
-}
-
-fn count_waiting(ctx: &ExecCtx, arrived: &Arrival) -> Result<(), Error> {
-    let key = came_from(arrived);
-    let mut waiting = WAITING.get(ctx, &key)?.unwrap_or_default();
-    let had_some = !waiting.arrivals.is_empty();
-    let is_counted_otherwise = match waits_with_the_rest(arrived) {
-        true => waiting.arrivals.insert(arrived.n),
-        false => waiting.arrivals.remove(&arrived.n),
-    };
-    if !is_counted_otherwise {
-        return Ok(());
-    }
-    let has_some = !waiting.arrivals.is_empty();
-    WAITING.put(ctx, &key, &waiting);
-    match has_some == had_some {
-        true => Ok(()),
-        false => tell_what_waits(ctx, key.0, &key.1),
-    }
+    coming::moved(ctx, arrived)
 }
 
 struct Telling {
@@ -2440,22 +2431,35 @@ fn tell(ctx: &ExecCtx, told: Telling) -> Result<(), Error> {
     Ok(())
 }
 
-fn tell_what_waits(ctx: &ExecCtx, link: LinkId, channel: &str) -> Result<(), Error> {
-    let key = (link, channel.to_owned());
-    let Some(mut waiting) = WAITING.get(ctx, &key)? else {
+/// Ends the notice an earlier build kept of how many releases of a channel wait: the validators are
+/// asked for their votes in its place.
+pub(crate) fn tell_no_more(ctx: &ExecCtx, waiting: &Waiting) -> Result<(), Error> {
+    let Some(one) = waiting.arrivals.first() else {
         return Ok(());
     };
-    waiting.revision += 1;
-    WAITING.put(ctx, &key, &waiting);
-    let ring = FOLLOWS.get(ctx, &key)?.and_then(|follow| follow.ring);
+    let (link, channel) = came_from(&arrival(ctx, *one)?);
     let told = Telling {
         object: Object::new(UPDATES, format!("{link}-{channel}"))?,
-        revision: waiting.revision,
-        recipient: ring,
-        reads: waiting_reads(&waiting),
-        strength: Some(Strength::Alert),
+        revision: waiting.revision + 1,
+        recipient: None,
+        reads: None,
+        strength: None,
     };
     tell(ctx, told)
+}
+
+/// Counts what earlier builds kept waiting, and fetches what they left unfetched for a go.
+pub(crate) fn gather_kept(ctx: &ExecCtx, page: &PageRequest) -> Result<Option<Vec<u8>>, Error> {
+    let page = LATEST.range(ctx, page)?;
+    for (_, n) in page.items {
+        let mut arrived = arrival(ctx, n)?;
+        let is_unfetched = arrived.state == State::Announced;
+        match is_unfetched && still_sends(ctx, &came_from(&arrived))? {
+            true => request_bytes(ctx, &mut arrived)?,
+            false => coming::moved(ctx, &arrived)?,
+        }
+    }
+    Ok(page.next)
 }
 
 /// Release shows its arrivals nowhere itself, so its notices open nothing and are filed nowhere.
@@ -2464,7 +2468,6 @@ pub(crate) fn words(ctx: &QueryCtx, change: &Told) -> Result<Option<Words>, Erro
     let object = &change.source.object;
     let said = match object.kind() {
         OBJECT => arrival_words(ctx, object.id())?,
-        UPDATES => waiting_words(ctx, object.id())?,
         _ => None,
     };
     Ok(said.map(|(title, body)| Words {
@@ -2475,27 +2478,6 @@ pub(crate) fn words(ctx: &QueryCtx, change: &Told) -> Result<Option<Words>, Erro
         leave: None,
         waits: false,
     }))
-}
-
-fn waiting_words(ctx: &QueryCtx, id: &str) -> Result<Option<(String, String)>, Error> {
-    let named = id.split_once('-').and_then(|(link, channel)| {
-        let link = link.parse::<LinkId>().ok()?;
-        Some((link, channel.to_owned()))
-    });
-    let Some(key) = named else {
-        return Ok(None);
-    };
-    let waiting = WAITING.get(ctx, &key)?.unwrap_or_default();
-    Ok(waiting_reads(&waiting))
-}
-
-fn waiting_reads(waiting: &Waiting) -> Option<(String, String)> {
-    let (title, fetched) = match waiting.arrivals.len() {
-        0 => return None,
-        1 => ("1 app update waits for you".to_owned(), "It is"),
-        many => (format!("{many} app updates wait for you"), "They are"),
-    };
-    Some((title, format!("{fetched} fetched and can be installed now")))
 }
 
 fn arrival_words(ctx: &QueryCtx, id: &str) -> Result<Option<(String, String)>, Error> {
@@ -2529,7 +2511,9 @@ fn reads(arrived: &Arrival) -> Option<(String, String)> {
         State::ReadyToSet if by_vote => {
             "It is fetched and waits for the validators' vote".to_owned()
         }
-        State::ReadyToSet => "It is fetched and waits for you to install it".to_owned(),
+        State::ReadyToSet => {
+            "It is fetched, and changes more than code: it waits for you to choose it".to_owned()
+        }
         State::Failed { why } => {
             format!("It could not be fetched, and your go tries it again: {why}")
         }

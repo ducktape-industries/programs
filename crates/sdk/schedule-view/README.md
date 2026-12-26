@@ -1,8 +1,8 @@
 # schedule-view
 
-How a view changes what a network runs, for the pages that do it: Apps (apps-view), which adds an app,
-updates what runs and takes a change back, and Network settings (network-view), which votes the core
-and takes back any change. Whose a name is to change, and sending changes that way.
+What a view asks before it changes what a network runs: whose a name is to change, what the node offers
+to add, which roles are filled, which protocol the network runs, and the votes that wait. Software
+(crates/app/software-view) reads all of it; other pages read the parts they show.
 
 `whose` asks programs `Owner` for the name's holder, then `Namespace` for a free name's namespace:
 
@@ -23,8 +23,9 @@ rather than changing its code. `known` turns the refusal of a program older than
 `motions` reads every vote that waits for more voices, a page at a time (valset `Waiting`), with how
 many one needs and the `Waits` a vote is cast beside: a page keeps them with the list it shows, and
 each vote it sends joins the motion that waited there or opens it (vote-view). A valset from before
-`Waiting` is asked `Ballots`, which tells every kind of vote that valset knows, so the Apps page opens
-on a network that has yet to update it.
+`Waiting` is asked `Ballots`, which tells every kind of vote that valset knows. `cast` sends one vote by
+the reader's key, for the pages that place things on computers, and answers how it stands or why it did
+not land (vote-view).
 
 `offered` reads the connected node's whole catalog (`chain.catalog`), a page at a time, and `adds`
 is the change that adds an app as the catalog offers it: an app that takes a role is `Publish`ed with
@@ -35,17 +36,6 @@ an app that no program fills (`roles` reads who fills each), since programs give
 whom it was published for, over whoever filled it. `lacks` says whether an app that needs another has
 to bring it: a need for an app that fills roles is met by whichever programs fill them.
 
-`send` sends one programs op by the reader's account, or as the reader's vote for
-`Role { programs, op }`, and answers how the vote stands or why the op did not land (vote-view). Which block a change lands
-at is the caller's.
-
-Several ops go out by `send_as_one`, one `op.bulk` the person confirms once and the network takes
-whole or not at all: the changes, the votes the caller sends with them (what an update newly needs
-halo to allow), and the steps that follow. `send_whole` does the same for steps that are no change
-to what runs, each the reader's own op or their vote (`Step`), and `cast` sends one vote alone. A
-vote is taken as a step once valset counts it, even where programs then refuses the change it passed
-(vote-view), so the caller gives the steps that follow the ops, of which the last ends the bulk and
-refuses it then (crates/app/updates `Whole`). A set that was not kept answers `Undone`: the frame's
-refusal, and each change or vote not taken, by its place in the set, with its own reason. A network
-runs a bulk from protocol `abi::version::Version::Bulk`; `protocol` reads the versions a network
-recorded from valset (`ProtocolStart`, `Upgrades`), and `Protocol::bulks` says it of one height.
+A network runs several ops as one, whole or not at all, from protocol `abi::version::Version::Bulk`:
+`protocol` reads the versions a network recorded from valset (`ProtocolStart`, `Upgrades`), and
+`Protocol::bulks` says it of one height.

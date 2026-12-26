@@ -1,0 +1,518 @@
+//! The page where the network runs release: what the networks it follows sent, brought here and put to
+//! the vote by the reader's own press.
+use super::*;
+
+const NOTE: &str = "Drafts are kept for each thread.";
+const BOTH_NOTES: &str =
+    "Accounts: Drafts are kept for each thread.\nCrosspond: Drafts are kept for each thread.";
+const BROUGHT_FIRST: &str = "Its new code has to come here before anyone can vote for it.";
+const RELEASED_THERE: u8 = 41;
+pub(super) const RELEASE_RUNS: u8 = 8;
+
+impl Default for Releases {
+    fn default() -> Self {
+        Self {
+            program: release::PROGRAM,
+            follows: vec![by_hand()],
+            may_update: false,
+            arrivals: Vec::new(),
+            coming: Vec::new(),
+            origins: None,
+            ring: READER,
+        }
+    }
+}
+
+fn by_hand() -> release::Follow {
+    release::Follow {
+        link: SEALPOND,
+        channel: release::STABLE.into(),
+        auto: false,
+        ring: Some(READER),
+        state: release::Following::Following,
+    }
+}
+
+fn automatic() -> release::Follow {
+    release::Follow {
+        auto: true,
+        ..by_hand()
+    }
+}
+
+pub(super) fn on_release(releases: Releases) -> Network {
+    Network {
+        runs: vec![
+            ("identity", 5),
+            (CROSSPOND, 6),
+            ("files", 7),
+            (release::PROGRAM, RELEASE_RUNS),
+        ],
+        accounts_offered: NEEDS_NEWER,
+        crosspond_offered: NEEDS_NEWER,
+        releases: Some(releases),
+        ..Network::default()
+    }
+}
+
+fn code_sent(byte: u8) -> release::Code {
+    release::Code {
+        blob: blob(byte),
+        len: 3,
+    }
+}
+
+pub(super) fn new_code(app: &str, byte: u8) -> release::What {
+    release::What::Program {
+        name: app.into(),
+        code: code_sent(byte),
+        params: release::Params::Kept,
+    }
+}
+
+pub(super) fn arrival(n: u64, what: release::What, state: release::State) -> release::Arrival {
+    release::Arrival {
+        n,
+        link: SEALPOND,
+        released: release::Released {
+            channel: release::STABLE.into(),
+            n: 40 + n,
+            what,
+            note: NOTE.into(),
+            source: None,
+            tag: None,
+        },
+        height: 9,
+        fetches: Vec::new(),
+        state,
+        revision: 1,
+    }
+}
+
+/// A release that is here, with what its publisher says of it.
+pub(super) fn noted(n: u64, what: release::What, note: &str) -> release::Arrival {
+    let mut arrival = arrival(n, what, release::State::ReadyToSet);
+    arrival.released.note = note.into();
+    arrival
+}
+
+pub(super) fn web_app() -> release::What {
+    release::What::Web {
+        code: code_sent(WEB),
+    }
+}
+
+pub(super) fn two_came() -> Releases {
+    let was_held = release::State::Review {
+        why: "! op::Carry: a field moved".into(),
+        over: blob(LIVE),
+    };
+    let accounts = new_code("identity", IDENTITY);
+    let crosspond = new_code(CROSSPOND, NEW_CROSSPOND);
+    Releases {
+        arrivals: vec![
+            arrival(1, accounts, release::State::ReadyToSet),
+            arrival(2, crosspond, was_held),
+        ],
+        ..Releases::default()
+    }
+}
+
+fn over_accounts_that_are(origin: release::Origin) -> Network {
+    Network {
+        ran: vec![("identity", RELEASED_THERE, LIVE)],
+        ..on_release(Releases {
+            origins: Some(vec![(blob(RELEASED_THERE), origin)]),
+            ..two_came()
+        })
+    }
+}
+
+pub(super) fn released_on(channel: &str, n: u64) -> release::Origin {
+    let channel = channel.into();
+    release::Origin::Released(vec![release::Issued { channel, n }])
+}
+
+pub(super) fn told(cx: &TestAppContext) -> Vec<release::Op> {
+    cx.host().requests::<Submit<Release>>()
+}
+
+fn failed() -> release::State {
+    release::State::Failed {
+        why: "the link was away".into(),
+    }
+}
+
+#[test]
+fn what_a_followed_network_sent_goes_to_the_vote_in_its_own_words_and_release_is_told_nothing() {
+    let (mut cx, chain) = on_chain(on_release(two_came()));
+    reads(&cx, &["4 apps run · 2 to add", "2 new versions"]);
+    press(&mut cx, "apps-update-all");
+    reads(&cx, &[NOTE]);
+    press(&mut cx, "apps-update-checked");
+    assert_eq!(started(&cx), [(vote(both()), BOTH_NOTES.to_owned())]);
+    assert!(put(&cx).is_empty());
+
+    agreed(&mut cx, &chain);
+    press(&mut cx, "app-identity");
+    reads(&cx, &["Updates around 3:41 PM"]);
+    press(&mut cx, "apps-take-back");
+    let back = takes_back(&[CROSSPOND, "identity"]);
+    assert_eq!(asked(&cx).last(), Some(&back));
+    assert!(told(&cx).is_empty());
+}
+
+#[test]
+fn an_update_its_network_cannot_call_newer_says_so_wherever_its_vote_starts() {
+    let another = released_on("beta", 3);
+    let may_be_older = |what: &str| {
+        format!(
+            "{what} may be older than what runs here: the network that sent it does not say it ever released that on this channel. An older version may not read what a newer one wrote."
+        )
+    };
+    for origin in [release::Origin::Never, another] {
+        let mut cx = network(over_accounts_that_are(origin));
+        press(&mut cx, "app-identity");
+        reads(&cx, &[&may_be_older("This")]);
+        press(&mut cx, "apps-update-all");
+        reads(&cx, &[&may_be_older("Accounts")]);
+        press(&mut cx, "apps-update-checked");
+        let accounts = Step {
+            expected: Some(blob(RELEASED_THERE)),
+            ..after(&[CROSSPOND], to("identity", IDENTITY, 5))
+        };
+        let crosspond = to(CROSSPOND, NEW_CROSSPOND, 6);
+        assert_eq!(asked(&cx), [vote(vec![accounts, crosspond])]);
+    }
+}
+
+#[test]
+fn an_update_that_takes_on_a_role_says_so_and_whoever_approves_it_reads_it() {
+    let accounts = new_code("identity", TAKES_ON_A_ROLE);
+    let mut cx = network(on_release(Releases {
+        arrivals: vec![arrival(1, accounts, release::State::ReadyToSet)],
+        ..Releases::default()
+    }));
+    press(&mut cx, "app-identity");
+    let takes_on = "Accounts takes on the notifications role too. No app here fills it yet.";
+    reads(&cx, &[takes_on]);
+    press(&mut cx, "apps-update");
+    assert_eq!(notes(&cx), [format!("Accounts: {NOTE}\n{takes_on}")]);
+    let motions = asked(&cx);
+    let goes: Vec<Change> = motions
+        .iter()
+        .flat_map(steps)
+        .map(|step| step.change)
+        .collect();
+    let [Change::Publish { entry, roles }] = goes.as_slice() else {
+        panic!("{goes:?}");
+    };
+    assert_eq!(entry.code, blob(TAKES_ON_A_ROLE));
+    assert_eq!(roles, &["identity", NEW_ROLE]);
+}
+
+#[test]
+fn a_release_older_than_the_code_that_runs_is_no_new_version() {
+    let later = released_on(release::STABLE, 60);
+    let cx = network(over_accounts_that_are(later));
+    reads(&cx, &["1 new version"]);
+}
+
+#[test]
+fn what_is_not_here_yet_is_brought_by_a_press_of_its_own_and_the_rest_can_go() {
+    let accounts = new_code("identity", IDENTITY);
+    let crosspond = new_code(CROSSPOND, NEW_CROSSPOND);
+    let mut cx = network(on_release(Releases {
+        arrivals: vec![
+            arrival(1, accounts, failed()),
+            arrival(2, crosspond, release::State::ReadyToSet),
+        ],
+        ..Releases::default()
+    }));
+    press(&mut cx, "app-identity");
+    reads(
+        &cx,
+        &[
+            "2 new versions",
+            "Update failed",
+            "Bringing it here failed: the link was away",
+            "Try again",
+        ],
+    );
+    has_none(&cx, &["apps-update", "apps-update-all"]);
+    press(&mut cx, "apps-fetch");
+    assert_eq!(told(&cx), [release::Op::Go { arrival: 1 }]);
+    reads(&cx, &["Fetching"]);
+
+    press(&mut cx, "app-ducktape-industries/crosspond");
+    press(&mut cx, "apps-update");
+    let crosspond = to(CROSSPOND, NEW_CROSSPOND, 6);
+    assert_eq!(asked(&cx), [vote(vec![crosspond])]);
+}
+
+fn with_files(params: release::Params, state: release::State) -> Network {
+    let files = release::What::Program {
+        name: "files".into(),
+        code: code_sent(NEEDS_RANK),
+        params,
+    };
+    let mut came = two_came();
+    came.arrivals.push(arrival(3, files, state));
+    on_release(came)
+}
+
+#[test]
+fn what_the_one_vote_leaves_out_is_named_with_why() {
+    let away = with_files(release::Params::Kept, release::State::Announced);
+    let otherwise = with_files(release::Params::Changed, release::State::ReadyToSet);
+    for (network_of, says) in [
+        (away, "Not here yet: Files."),
+        (
+            otherwise,
+            "Files, whose own settings change too: whoever holds the name does that.",
+        ),
+    ] {
+        let mut cx = network(network_of);
+        press(&mut cx, "apps-update-all");
+        reads(&cx, &["Not in it", says]);
+        press(&mut cx, "apps-update-checked");
+        assert_eq!(asked(&cx), [vote(both())]);
+    }
+}
+
+fn a_web_app_and_a_core_came(state: &release::State) -> Network {
+    let core = release::What::Core {
+        protocol: RUNNING + 1,
+        platforms: Vec::new(),
+    };
+    Network {
+        serves: Serves::NoneVoted,
+        ..on_release(Releases {
+            arrivals: vec![
+                arrival(1, core, state.clone()),
+                arrival(2, web_app(), state.clone()),
+            ],
+            ..Releases::default()
+        })
+    }
+}
+
+#[test]
+fn a_web_app_that_came_goes_to_the_vote_and_a_core_is_no_app() {
+    let mut cx = network(a_web_app_and_a_core_came(&release::State::ReadyToSet));
+    reads(&cx, &["5 apps run · 2 to add", "1 new version"]);
+    has_none(&cx, &["app-core"]);
+    press(&mut cx, "app-web");
+    reads(&cx, &[NOTE]);
+    press(&mut cx, "apps-update");
+    let web = Motion::WebUpdate(WebUpdate {
+        previous: None,
+        archive: blob(WEB),
+    });
+    assert_eq!(started(&cx), [(web, format!("Web app: {NOTE}"))]);
+    assert!(told(&cx).is_empty());
+    assert!(put(&cx).is_empty());
+}
+
+#[test]
+fn a_web_app_that_is_not_here_yet_is_brought_first_and_not_put_to_the_vote() {
+    let mut cx = network(a_web_app_and_a_core_came(&release::State::Announced));
+    press(&mut cx, "app-web");
+    reads(&cx, &[BROUGHT_FIRST, "Bring it here"]);
+    press(&mut cx, "apps-fetch");
+    assert_eq!(told(&cx), [release::Op::Go { arrival: 2 }]);
+    assert!(started(&cx).is_empty());
+    reads(&cx, &["Its new code is being brought here."]);
+    has_none(&cx, &["apps-update", "apps-fetch"]);
+}
+
+#[test]
+fn an_update_says_who_sent_it_what_it_changes_and_why_it_was_not_installed_by_itself() {
+    let mut cx = network(on_release(two_came()));
+    press(&mut cx, "app-ducktape-industries/crosspond");
+    reads(
+        &cx,
+        &[
+            NOTE,
+            "sealpond · release 42",
+            "It was not installed by itself, because the new code may not fit what runs here.",
+        ],
+    );
+    assert!(cx.find("apps-update").is_some(), "{:?}", cx.texts());
+    press(&mut cx, "apps-code");
+    reads(
+        &cx,
+        &[
+            &code(LIVE),
+            &code(NEW_CROSSPOND),
+            "! op::Carry: a field moved",
+        ],
+    );
+}
+
+#[test]
+fn a_release_that_changes_an_apps_own_settings_is_not_put_to_the_vote_from_here() {
+    let changed = release::What::Program {
+        name: "identity".into(),
+        code: code_sent(IDENTITY),
+        params: release::Params::Changed,
+    };
+    let mut cx = network(on_release(Releases {
+        arrivals: vec![arrival(1, changed, release::State::ReadyToSet)],
+        ..Releases::default()
+    }));
+    press(&mut cx, "app-identity");
+    reads(
+        &cx,
+        &[
+            "It also changes the app's own settings, which this page does not do. Whoever holds the app's name puts it on.",
+        ],
+    );
+    has_none(&cx, &["apps-update", "apps-update-all"]);
+}
+
+#[test]
+fn a_reader_release_does_not_tell_has_nothing_brought() {
+    let accounts = new_code("identity", IDENTITY);
+    let mut cx = network(on_release(Releases {
+        arrivals: vec![arrival(1, accounts, failed())],
+        ring: 15,
+        ..Releases::default()
+    }));
+    press(&mut cx, "app-identity");
+    reads(
+        &cx,
+        &[
+            "Whoever this network tells of its updates has it brought here, or the validators' vote does.",
+        ],
+    );
+    has_none(&cx, &["apps-fetch", "apps-update"]);
+}
+
+#[test]
+fn a_network_that_follows_none_is_offered_nothing_new_by_its_nodes_pack() {
+    let mut cx = network(on_release(Releases {
+        follows: Vec::new(),
+        ..Releases::default()
+    }));
+    reads(
+        &cx,
+        &[
+            "4 apps run · 2 to add",
+            "All 8",
+            "Running 6",
+            "To add 2",
+            "This network takes its updates from networks it follows. It follows none yet, so none come.",
+        ],
+    );
+    let settings = "duck://duckpond-725bcad1/valset/settings";
+    assert_eq!(opens(&mut cx, "apps-follow"), settings);
+    press(&mut cx, "app-identity");
+    reads(&cx, &["Running"]);
+    has_none(&cx, &["apps-update", "apps-update-all"]);
+}
+
+#[test]
+fn what_a_network_sent_is_offered_no_more_once_it_is_unfollowed() {
+    let (mut cx, chain) = on_chain(on_release(two_came()));
+    reads(&cx, &["2 new versions"]);
+    chain.borrow_mut().release().follows.clear();
+    cx.host().stand::<Release>().moved();
+    cx.run_until_parked();
+    has_none(&cx, &["apps-update-all"]);
+    assert!(!cx.has_text("2 new versions"), "{:?}", cx.texts());
+}
+
+#[test]
+fn the_vote_for_what_came_removes_the_old_page_too() {
+    let mut cx = network(Network {
+        lists_the_old_page: true,
+        ..on_release(two_came())
+    });
+    reads(&cx, &["3 new versions"]);
+    press(&mut cx, "apps-update-all");
+    press(&mut cx, "apps-update-checked");
+    let goes = named(&["identity", CROSSPOND, OLD_PAGE]);
+    assert_eq!(asked(&cx).iter().map(changed).collect::<Vec<_>>(), [goes]);
+}
+
+#[test]
+fn an_update_not_here_yet_goes_on_by_itself_only_where_its_network_is_automatic() {
+    let by_itself = "Its new code comes here first. It is then put on by itself.";
+    for (follow, says) in [(by_hand(), BROUGHT_FIRST), (automatic(), by_itself)] {
+        let withdrawn = new_code("identity", IDENTITY);
+        let mut cx = network(on_release(Releases {
+            may_update: follow.auto,
+            follows: vec![follow],
+            arrivals: vec![arrival(1, withdrawn, release::State::Withdrawn)],
+            ..Releases::default()
+        }));
+        press(&mut cx, "app-identity");
+        reads(&cx, &[says]);
+    }
+}
+
+#[test]
+fn what_a_followed_network_still_sends_is_told_and_why_nobody_could_be_asked() {
+    let coming = |on_the_way: &[u64], waiting: &[u64]| release::Coming {
+        link: SEALPOND,
+        channel: release::STABLE.into(),
+        on_the_way: on_the_way.iter().copied().collect(),
+        waiting: waiting.iter().copied().collect(),
+        says: None,
+        asked: [].into(),
+        refused: None,
+    };
+    let refused = release::Coming {
+        refused: Some("valset is behind".into()),
+        ..coming(&[], &[1, 2])
+    };
+    for (coming, says) in [
+        (coming(&[3], &[1, 2]), "1 update from sealpond on the way."),
+        (
+            coming(&[], &[1, 2]),
+            "sealpond is still sending. 2 updates came so far.",
+        ),
+        (
+            refused,
+            "The validators could not be asked for what sealpond sent: valset is behind",
+        ),
+    ] {
+        let cx = network(on_release(Releases {
+            coming: vec![coming],
+            ..two_came()
+        }));
+        reads(&cx, &[says]);
+    }
+}
+
+#[test]
+fn what_came_for_an_app_by_the_name_it_had_before_its_rename_updates_that_app() {
+    const RUNS_AS: &str = "mallard/crosspond";
+    let mut cx = network(Network {
+        runs: vec![
+            ("identity", 5),
+            (RUNS_AS, 6),
+            ("files", 7),
+            (release::PROGRAM, RELEASE_RUNS),
+        ],
+        renames: Some(vec![(CROSSPOND, RUNS_AS)]),
+        ..on_release(two_came())
+    });
+    reads(&cx, &["2 new versions", "Crosspond"]);
+    has_none(&cx, &["app-ducktape-industries/crosspond"]);
+    press(&mut cx, "app-mallard/crosspond");
+    reads(&cx, &["sealpond · release 42"]);
+    press(&mut cx, "apps-update");
+    assert_eq!(asked(&cx), [vote(vec![to(RUNS_AS, NEW_CROSSPOND, 6)])]);
+    assert!(told(&cx).is_empty());
+}
+
+#[test]
+fn a_programs_too_old_to_say_what_was_renamed_renamed_nothing() {
+    let cx = network(Network {
+        renames: None,
+        ..on_release(two_came())
+    });
+    reads(&cx, &["2 new versions"]);
+}

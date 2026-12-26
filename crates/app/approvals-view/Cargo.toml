@@ -31,6 +31,8 @@ identity = { path = "../../system/identity" }
 programs = { path = "../../system/programs" }
 # the program a test request's op names
 chat = { path = "../chat" }
+# a vote a test request came from
+valset = { path = "../../system/valset" }
 # the interface a test's op is read by, as a deployed program carries it
 program = { path = "../../sdk/program" }
 

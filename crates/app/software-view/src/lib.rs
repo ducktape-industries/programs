@@ -1,0 +1,572 @@
+//! Software: what this network runs, from the node itself to each app, beside the newest version of
+//! each, and the vote that brings what is new. Anyone sees it and starts a vote; only the validators'
+//! approval changes anything (README).
+use std::collections::BTreeSet;
+
+use hosting_view::{Door, Hosted, Press, Row};
+use schedule_view::Reader;
+use serde::{Deserialize, Serialize};
+use view::Task;
+use view::methods::{ChainHeads, HaloAt, HostSession, Session};
+use view::prelude::*;
+
+mod acts;
+pub mod adding;
+mod asking;
+pub mod channel;
+mod core;
+mod linked;
+mod names;
+pub mod nodes;
+mod old_page;
+pub mod pack;
+mod picked;
+mod place;
+mod senders;
+mod shelf;
+mod ui;
+mod undo;
+mod web_app;
+
+#[cfg(test)]
+mod tests;
+
+use crate::core::Core;
+use acts::{Bringing, Busy, Said, Went};
+use channel::Sent;
+use nodes::Nodes;
+use pack::{Checked, Pack};
+use picked::{Picked, Shown};
+use place::{Group, Place};
+use senders::Senders;
+use shelf::{Catalog, Offering, Parts, Plan, Roster, Shelf};
+use ui::NONE_MATCH;
+
+const CHANGED: &str =
+    "What this network runs changed since the check, so nothing was sent. Press again.";
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Filter {
+    #[default]
+    All,
+    Running,
+    ToAdd,
+}
+
+fn is_out<T>(read: &Loadable<T>) -> bool {
+    matches!(read, Loadable::Loading(_) | Loadable::Reloading(..))
+}
+
+fn has_nothing_yet<T>(read: &Loadable<T>) -> bool {
+    matches!(read, Loadable::Loading(_))
+}
+
+#[derive(Default, Serialize, Deserialize)]
+pub struct Software {
+    shelf: Option<Shelf>,
+    #[serde(skip)]
+    catalog: Reread<Catalog>,
+    #[serde(skip)]
+    roster: Reread<Roster>,
+    #[serde(skip)]
+    sent: Reread<Option<Sent>>,
+    #[serde(skip)]
+    plan: Reread<Plan>,
+    #[serde(skip)]
+    senders: Reread<Option<Senders>>,
+    #[serde(skip)]
+    core: Reread<Core>,
+    #[serde(skip)]
+    coming: Reread<Vec<release_contract::Coming>>,
+    selected: Option<Place>,
+    filter: Filter,
+    opened: bool,
+    #[serde(skip)]
+    code_is_open: bool,
+    #[serde(skip)]
+    search: TextField,
+    #[serde(skip)]
+    nodes: Reread<Nodes>,
+    #[serde(skip)]
+    picked: Reread<Picked>,
+    #[serde(skip)]
+    here: Reread<Door>,
+    #[serde(skip)]
+    is_connected: bool,
+    #[serde(skip)]
+    whose: view::Whose,
+    #[serde(skip)]
+    reader: Reader,
+    #[serde(skip)]
+    chain: String,
+    #[serde(skip)]
+    answers: design::Answers,
+    #[serde(skip)]
+    checked: Option<Checked>,
+    /// What of everything new the reader leaves out of the one vote.
+    #[serde(skip)]
+    left_out: BTreeSet<Place>,
+    #[serde(skip)]
+    says: TextField,
+    #[serde(skip)]
+    busy: Option<Busy>,
+    #[serde(skip)]
+    bringing: Option<Bringing>,
+    #[serde(skip)]
+    pressed: Option<(String, Press)>,
+    // ended with its account: what is left of it is never signed by the next
+    #[serde(skip)]
+    acting: Option<Task<()>>,
+    #[serde(skip)]
+    said: Option<Said>,
+    #[serde(skip)]
+    results: design::Results,
+    #[serde(skip)]
+    told: design::Told,
+}
+
+impl View for Software {
+    const NAME: &'static str = "Software";
+    const DESCRIPTION: &'static str = "What this network runs, the node and its apps, beside the newest version of each: starting the vote that updates them, adding an app, taking a change back before it lands, and undoing the last one.";
+    const ICON: &'static str = "icons/package.svg";
+    const TINT: Tint = Tint::Green;
+    const GROUP: &'static str = "Monitor";
+    const CAPABILITIES: &'static [Capability] = &[
+        Capability::Chain,
+        Capability::Program,
+        Capability::Op,
+        Capability::Host,
+        Capability::Blob,
+        Capability::Link,
+        Capability::Clipboard,
+    ];
+    const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(320.);
+
+    fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
+        cx.follow::<HostSession>((), |view, session, cx| match session {
+            Ok(session) => view.session_changed(session, cx),
+            Err(refusal) => cx.log_refused("the session", &refusal),
+        })
+        .detach();
+        cx.follow::<ChainHeads>((), |view, head, cx| match head {
+            Ok(head) => view.head_moved(head.height, cx),
+            Err(refusal) => cx.log_refused("the chain's heads", &refusal),
+        })
+        .detach();
+        self.read_again(cx);
+    }
+}
+
+impl Software {
+    fn read_again(&mut self, cx: &mut Context<Self>) {
+        self.reread_catalog(cx);
+        self.reread_the_network(cx);
+    }
+
+    fn reread_the_network(&mut self, cx: &mut Context<Self>) {
+        self.reread_roster(cx);
+        self.reread_sent(cx);
+        self.reread_nodes(cx);
+        self.reread_core(cx);
+        self.read_here(cx);
+    }
+
+    fn read_core_anew(&mut self, cx: &mut Context<Self>) {
+        self.core = Reread::default();
+        self.reread_core(cx);
+    }
+
+    fn reread_core(&mut self, cx: &mut Context<Self>) {
+        cx.reread(
+            self,
+            |view| &mut view.core,
+            |view, reading| core::read(reading.host(), view.reader.clone()),
+            Self::reread_core,
+        );
+    }
+
+    fn reread_catalog(&mut self, cx: &mut Context<Self>) {
+        cx.reread_then(
+            self,
+            |view| &mut view.catalog,
+            |_, reading| shelf::catalog(reading.host()),
+            Self::reread_catalog,
+            Self::reread_what_is_made_of_it,
+        );
+    }
+
+    fn reread_roster(&mut self, cx: &mut Context<Self>) {
+        cx.reread_then(
+            self,
+            |view| &mut view.roster,
+            |_, reading| shelf::roster(reading.host()),
+            Self::reread_roster,
+            Self::reread_what_is_made_of_it,
+        );
+    }
+
+    fn reread_sent(&mut self, cx: &mut Context<Self>) {
+        cx.reread_then(
+            self,
+            |view| &mut view.sent,
+            |view, reading| channel::read(reading.host(), view.reader.account),
+            Self::reread_sent,
+            Self::reread_what_is_made_of_it,
+        );
+    }
+
+    fn reread_what_is_made_of_it(&mut self, cx: &mut Context<Self>) {
+        self.reread_plan(cx);
+        self.reread_senders(cx);
+        self.reread_coming(cx);
+    }
+
+    fn reread_coming(&mut self, cx: &mut Context<Self>) {
+        let Some(releaser) = self.roster.ready().and_then(Roster::releaser) else {
+            return;
+        };
+        cx.reread(
+            self,
+            |view| &mut view.coming,
+            |_, reading| channel::coming(reading.host(), releaser),
+            Self::reread_coming,
+        );
+    }
+
+    fn parts(&self) -> Option<Parts> {
+        let is_out = [
+            is_out(&self.catalog),
+            is_out(&self.roster),
+            is_out(&self.sent),
+        ];
+        let roster = self.roster.ready().filter(|_| !is_out.contains(&true))?;
+        let sent = match self.sent.ready() {
+            Some(sent) => sent.clone(),
+            None => roster.releaser().map(Sent::unread),
+        };
+        Some(Parts {
+            catalog: self.catalog.ready().cloned().unwrap_or_default(),
+            roster: roster.clone(),
+            sent,
+        })
+    }
+
+    fn reread_plan(&mut self, cx: &mut Context<Self>) {
+        let Some(parts) = self.parts() else {
+            return;
+        };
+        cx.reread_then(
+            self,
+            |view| &mut view.plan,
+            |_, reading| parts.plan(reading.host()),
+            Self::reread_plan,
+            Self::lay_out,
+        );
+    }
+
+    fn reread_senders(&mut self, cx: &mut Context<Self>) {
+        let Some(parts) = self.parts() else {
+            return;
+        };
+        let is_read = self.sent.ready().is_some();
+        let sent = parts.sent.filter(|_| is_read);
+        cx.reread_then(
+            self,
+            |view| &mut view.senders,
+            |_, reading| {
+                let host = reading.host();
+                async move {
+                    match sent {
+                        Some(sent) => senders::read(&host, sent).await,
+                        None => Ok(None),
+                    }
+                }
+            },
+            Self::reread_senders,
+            Self::lay_out,
+        );
+    }
+
+    fn laid_out(&self) -> Option<Shelf> {
+        let parts = self.parts()?;
+        let is_out = is_out(&self.plan) || is_out(&self.senders);
+        if is_out {
+            return None;
+        }
+        let offering = match (self.catalog.failed(), parts.catalog.apps.is_empty()) {
+            (Some(refusal), _) => Offering::Unread(refusal.clone()),
+            (None, true) => Offering::Nothing,
+            (None, false) => Offering::Apps,
+        };
+        let sent_unread = self.sent.failed().filter(|_| parts.sent.is_some());
+        let sent_unread = sent_unread.cloned();
+        let plan = match (self.plan.ready(), self.plan.failed()) {
+            (Some(plan), _) => plan.clone(),
+            (None, Some(refusal)) => parts.unplanned(refusal.clone()),
+            (None, None) => return None,
+        };
+        Some(Shelf {
+            pack: plan.pack,
+            channels: plan.channels,
+            senders: self.senders.ready().cloned().flatten(),
+            offering,
+            sent_unread,
+            senders_unread: self.senders.failed().cloned(),
+        })
+    }
+
+    fn lay_out(&mut self, cx: &mut Context<Self>) {
+        let Some(shelf) = self.laid_out() else {
+            return;
+        };
+        let is_another = self.shelf.as_ref() != Some(&shelf);
+        if is_another {
+            self.shelf = Some(shelf);
+            self.drop_a_stale_check();
+            cx.notify();
+        }
+        self.read_picked(cx);
+    }
+
+    fn reread_nodes(&mut self, cx: &mut Context<Self>) {
+        cx.reread_then(
+            self,
+            |view| &mut view.nodes,
+            |_, reading| nodes::read(reading.host()),
+            Self::reread_nodes,
+            Self::read_picked,
+        );
+    }
+
+    fn read_picked(&mut self, cx: &mut Context<Self>) {
+        let pack = self.pack().cloned();
+        let Some((app, pack)) = self.app().zip(pack) else {
+            return;
+        };
+        cx.reread(
+            self,
+            |view| &mut view.picked,
+            |view, reading| picked::read(reading.host(), view.reader.clone(), pack, app),
+            Self::read_picked,
+        );
+    }
+
+    fn reread_picked(&mut self, cx: &mut Context<Self>) {
+        self.picked = Reread::default();
+        self.read_picked(cx);
+    }
+
+    fn read_here(&mut self, cx: &mut Context<Self>) {
+        cx.reread(
+            self,
+            |view| &mut view.here,
+            |_, reading| hosting_view::door(reading.host(), HaloAt::Node),
+            Self::read_here,
+        );
+    }
+
+    fn head_moved(&mut self, height: u64, cx: &mut Context<Self>) {
+        let next = self.pack().and_then(Pack::next_block);
+        let begins = self.core.ready().and_then(|core| core.standing.begins);
+        let mut next = next.into_iter().chain(begins);
+        let has_passed = next.any(|at| height >= at);
+        if has_passed {
+            self.roster.ask_anew();
+            self.sent.ask_anew();
+            self.plan.ask_anew();
+            self.senders.ask_anew();
+            self.core.ask_anew();
+            self.reread_the_network(cx);
+        }
+    }
+
+    fn session_changed(&mut self, session: Session, cx: &mut Context<Self>) {
+        let somebody_else = self.whose.changes(&session);
+        if somebody_else {
+            *self = Self {
+                selected: self.selected.take(),
+                filter: self.filter,
+                opened: self.opened,
+                code_is_open: self.code_is_open,
+                search: std::mem::take(&mut self.search),
+                catalog: std::mem::take(&mut self.catalog),
+                roster: std::mem::take(&mut self.roster),
+                here: std::mem::take(&mut self.here),
+                is_connected: self.is_connected,
+                whose: std::mem::take(&mut self.whose),
+                ..Self::default()
+            };
+            cx.notify();
+        }
+        let is_back = session.connected && !self.is_connected;
+        self.is_connected = session.connected;
+        let reader = Reader::of(&session);
+        self.chain = session.chain_id;
+        if somebody_else || reader != self.reader {
+            self.reader = reader;
+            self.checked = None;
+            self.read_again(cx);
+        } else if is_back {
+            self.reread_catalog(cx);
+        }
+    }
+
+    fn pack(&self) -> Option<&Pack> {
+        Some(&self.shelf.as_ref()?.pack)
+    }
+
+    fn lacks(&self, app: &str) -> Option<&Row> {
+        self.nodes.ready()?.lacks.get(app)
+    }
+
+    fn needs_a_node(&self, app: &str) -> bool {
+        let nodes = self.nodes.ready();
+        nodes.is_some_and(|nodes| nodes.on_no_node.iter().any(|name| name == app))
+    }
+
+    fn group(&self, shelf: &Shelf, app: &str) -> Group {
+        let is_view = shelf.pack.offer(app).is_some_and(|offer| offer.view);
+        let is_new = shelf.is_update(app) || shelf.changes_otherwise(app);
+        match (is_new, shelf.runs(app), is_view) {
+            (true, ..) => Group::Updates,
+            (false, true, _) if self.lacks(app).is_some() => Group::NotAllowed,
+            (false, true, _) => Group::Running,
+            (false, false, false) => Group::ToAdd,
+            (false, false, true) => Group::Views,
+        }
+    }
+
+    fn grouped(&self, shelf: &Shelf) -> Vec<(Group, Vec<Place>)> {
+        let of = |group: Group| {
+            let rows = shelf.rows().into_iter();
+            let rows = rows.filter(|row| self.group(shelf, row) == group);
+            let rows = rows.map(|row| Place::App(row.to_owned()));
+            (group, rows.collect())
+        };
+        let apps = [
+            Group::Updates,
+            Group::NotAllowed,
+            Group::Running,
+            Group::ToAdd,
+            Group::Views,
+        ];
+        let nodes = (Group::Nodes, vec![Place::Core, Place::Halo]);
+        [nodes].into_iter().chain(apps.map(of)).collect()
+    }
+
+    fn query(&self) -> String {
+        self.search.text().trim().to_lowercase()
+    }
+
+    fn listed(&self, shelf: &Shelf) -> Vec<(Group, Vec<Place>)> {
+        let query = self.query();
+        let filter = match shelf.offers_apps() {
+            true => self.filter,
+            false => Filter::All,
+        };
+        let is_listed = |place: &Place| {
+            if !query.is_empty() {
+                let words = ui::searched(shelf, place);
+                return words.to_lowercase().contains(&query);
+            }
+            let runs = place.app().is_none_or(|app| shelf.runs(app));
+            match filter {
+                Filter::All => true,
+                Filter::Running => runs,
+                Filter::ToAdd => !runs,
+            }
+        };
+        let groups = self.grouped(shelf).into_iter();
+        let groups = groups.map(|(group, places)| {
+            let places: Vec<Place> = places.into_iter().filter(is_listed).collect();
+            (group, places)
+        });
+        groups.filter(|(_, places)| !places.is_empty()).collect()
+    }
+
+    fn found(&self, shelf: &Shelf) -> Option<design::Said> {
+        if self.query().is_empty() {
+            return None;
+        }
+        let found: usize = self.listed(shelf).iter().map(|(_, apps)| apps.len()).sum();
+        let words = match found {
+            0 => NONE_MATCH.to_owned(),
+            1 => "1 row matches".to_owned(),
+            found => format!("{} rows match", design::grouped(found as u64)),
+        };
+        Some(design::Said::polite(words))
+    }
+
+    fn place(&self) -> Place {
+        let is_listed = |place: &&Place| match (place, &self.shelf) {
+            (Place::App(app), Some(shelf)) => shelf.rows().contains(&app.as_str()),
+            (Place::App(_), None) => false,
+            (Place::Core | Place::Halo | Place::All, _) => true,
+        };
+        let selected = self.selected.as_ref().filter(is_listed);
+        selected.cloned().unwrap_or(Place::Core)
+    }
+
+    fn app(&self) -> Option<String> {
+        self.shelf.as_ref()?;
+        self.place().app().map(str::to_owned)
+    }
+
+    fn shown(&self, app: &str) -> Option<&Result<Shown, String>> {
+        let picked = self.picked.ready()?;
+        (picked.app == app).then_some(&picked.read)
+    }
+
+    fn hosted(&self, app: &str) -> Option<&Hosted> {
+        self.shown(app)?.as_ref().ok()?.hosted.as_ref()
+    }
+
+    fn drop_a_stale_check(&mut self) -> bool {
+        let Some(checked) = &self.checked else {
+            return false;
+        };
+        let stands = self.pack().is_some_and(|pack| pack.still_judged(checked));
+        if !stands {
+            self.checked = None;
+        }
+        !stands
+    }
+
+    /// The core as a part of the one vote for everything new: there while the network could take it up
+    /// and the reader left it in.
+    fn core_goes(&self) -> Option<&Core> {
+        let core = self.core.ready()?;
+        let is_left_out = self.left_out.contains(&Place::Core);
+        (!is_left_out && core.update().is_some()).then_some(core)
+    }
+
+    fn select(&mut self, place: Place, cx: &mut Context<Self>) {
+        self.opened = true;
+        self.code_is_open = false;
+        self.selected = Some(place);
+        self.read_picked(cx);
+        cx.notify();
+    }
+
+    fn point(&mut self, place: Place, cx: &mut Context<Self>) {
+        self.selected = Some(place);
+        cx.notify();
+    }
+
+    fn set_filter(&mut self, filter: Filter, cx: &mut Context<Self>) {
+        self.filter = filter;
+        cx.notify();
+    }
+
+    fn toggle_code(&mut self, cx: &mut Context<Self>) {
+        self.code_is_open = !self.code_is_open;
+        cx.notify();
+    }
+
+    fn back(&mut self, cx: &mut Context<Self>) {
+        self.opened = false;
+        cx.notify();
+    }
+}
+
+export_view!(Software);

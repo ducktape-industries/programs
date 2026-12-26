@@ -49,6 +49,17 @@ pub(crate) fn schedule_after() -> Op {
     }
 }
 
+pub(crate) fn schedule_together() -> Op {
+    Op::ScheduleTogether {
+        blocks: crate::NOTICE,
+        changes: vec![crate::Step {
+            change: set_chat(),
+            expected: Some(abi::BlobId::Sha256([1; 32])),
+            after: vec!["identity".to_owned()],
+        }],
+    }
+}
+
 pub(crate) fn before() -> Query {
     Query::Before {
         names: vec![chat()],

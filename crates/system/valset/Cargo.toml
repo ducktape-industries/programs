@@ -11,11 +11,14 @@ awaits-contract = { path = "../awaits/contract" }
 identity-contract = { path = "../identity/contract" }
 # the notifications role's interface: whom a waiting vote is told to
 notifications-contract = { path = "../../app/attribution/contract" }
+# the programs role's interface: which programs an op of the vote's changes, and which it left out
+programs-contract = { path = "../programs/contract" }
 abi = { workspace = true }
 describe = { path = "../../sdk/describe" }
 borsh = { workspace = true }
 ducklink = { workspace = true }
 program = { path = "../../sdk/program" }
+moves = { path = "../../sdk/moves" }
 scheduler-contract = { path = "../scheduler/contract" }
 store = { path = "../../sdk/store" }
 subscriptions-contract = { path = "../../app/subscriptions/contract" }

@@ -27,6 +27,8 @@ impl Program for Valset {
     const ENDS: &'static str = crate::tools::ENDS;
     const ANSWERS: Option<::program::answers::Answers<Query, Reply>> = Some(Query::ANSWERS);
     const TABLES: &'static [::program::schema::Table] = crate::kept::TABLES;
+    const WALKS: &'static [&'static str] =
+        &moves::names::<{ crate::upgrade::MOVES.len() }>(crate::upgrade::MOVES);
 
     fn calls() -> Option<::program::schema::Calls> {
         ::program::calls!()
@@ -37,7 +39,13 @@ impl Program for Valset {
     }
 
     fn init(ctx: &ExecCtx, params: &[u8]) -> Result<(), Error> {
+        moves::founded(ctx, crate::upgrade::MOVES);
         crate::schedule::found(ctx, params)
+    }
+
+    fn upgraded(ctx: &ExecCtx, from: ::program::BlobId) -> Result<(), Error> {
+        moves::upgraded(ctx, crate::upgrade::MOVES, from);
+        crate::upgrade::carry_on(ctx)
     }
 
     fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
@@ -199,6 +207,16 @@ impl Program for Valset {
             Query::LinkEnds(ask) => Reply::LinkEnds(::store::ends::answer(ctx, ask, |path| {
                 Ok(crate::announced::end(path))
             })?),
+            Query::LinkPreviews(ask) => {
+                Reply::LinkPreviews(::store::labels::answer(ctx, ask, |path| {
+                    crate::links::label(ctx, path)
+                })?)
+            }
+            Query::LinkStandings(ask) => {
+                Reply::LinkStandings(::store::standings::answer(ctx, ask, |path| {
+                    crate::links::standing(ctx, path)
+                })?)
+            }
         })
     }
 }
@@ -211,7 +229,20 @@ impl Awaiting for Valset {
             Op::Lapse if from_itself => lapse(&ctx),
             Op::Tell if from_itself => tell(&ctx),
             Op::TellAsked { after } if from_itself => crate::asked::tell(&ctx, after),
-            Op::Carry { .. } | Op::Lapse | Op::Tell | Op::TellAsked { .. } => Err(not_its_own()),
+            Op::ReplaceAsked {
+                motion,
+                since,
+                after,
+            } if from_itself => crate::asked::replace_next(&ctx, &motion, since, after),
+            Op::CarryTogether(parts) if from_itself => crate::together::carry(&ctx, parts).await,
+            Op::Begun if from_itself => crate::announced::begun(&ctx),
+            Op::Carry { .. }
+            | Op::Lapse
+            | Op::Tell
+            | Op::TellAsked { .. }
+            | Op::ReplaceAsked { .. }
+            | Op::CarryTogether(_)
+            | Op::Begun => Err(not_its_own()),
             op => execute(&ctx, op),
         }
     }

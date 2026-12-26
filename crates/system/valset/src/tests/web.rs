@@ -1,4 +1,5 @@
 use super::*;
+use crate::WebUpdate;
 use crate::web::{KIND, Web};
 use abi::BlobId;
 use store::ends::{LinkEnds, WaitEnd};
@@ -53,7 +54,7 @@ fn the_vote_puts_up_a_web_app_and_goes_back_to_the_one_before_it() {
 }
 
 #[test]
-fn a_wait_ends_where_the_web_app_and_the_core_the_vote_takes_up_are_announced() {
+fn a_wait_ends_where_what_the_vote_takes_up_and_the_rules_that_begin_are_announced() {
     let store = founded();
     let end = |path: &[&str]| {
         let asked = Query::LinkEnds(LinkEnds {
@@ -65,7 +66,7 @@ fn a_wait_ends_where_the_web_app_and_the_core_the_vote_takes_up_are_announced() 
         };
         page.items.remove(0).1.map(|end| end.read().unwrap())
     };
-    for adopted in ["web", "core"] {
+    for adopted in ["web", "core", "rules"] {
         assert_eq!(end(&[adopted]), Some(WaitEnd::Comes), "{adopted}");
     }
     let never: [&[&str]; 3] = [&[], &["door"], &["web", "app"]];
@@ -116,4 +117,27 @@ fn a_waiting_web_app_is_on_the_ballots_and_not_among_the_motions_older_readers_p
     assert_eq!(ballots.len(), 1);
     assert_eq!(abi::encode(&ballots[0].motion), abi::encode(&up(1)));
     assert_eq!(web(&store), None);
+}
+
+#[test]
+fn a_vote_for_a_web_app_in_place_of_another_is_void_once_the_network_serves_a_third() {
+    let store = founded();
+    for n in 1..=3 {
+        put(&store, n, KIND);
+    }
+    let in_place_of = |previous: Option<u8>, n: u8| {
+        Motion::WebUpdate(WebUpdate {
+            previous: previous.map(archive),
+            archive: archive(n),
+        })
+    };
+    pass(&store, &[1, 2], in_place_of(None, 1));
+    let stale = refused(&store, 1, Op::Vote(in_place_of(None, 2)));
+    assert_eq!(stale, code::WRONG_STATE);
+    vote(&store, 1, in_place_of(Some(1), 2)).unwrap();
+    pass(&store, &[1, 2], up(3));
+    let late = refused(&store, 2, Op::Vote(in_place_of(Some(1), 2)));
+    assert_eq!(late, code::WRONG_STATE);
+    assert_eq!(web(&store).unwrap().archive, archive(3));
+    assert!(motions(&store, 3).1.is_empty());
 }

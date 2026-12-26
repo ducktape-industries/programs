@@ -402,10 +402,11 @@ fn origin(
 ) -> Option<Div> {
     let link = shown.asked.from.as_deref()?;
     let toggle = cx.listener(|view: &mut Requests, _: &ClickEvent, _, cx| view.toggle_origin(cx));
+    let caption = words::came_from(view.standings.answer(link));
     let drawn = LinkCard {
         link,
         label: Some(origin_said(view, link)),
-        caption: words::CAME_FROM,
+        caption: &caption,
         standing: None,
         unfolded: card.unfolds_origin,
         whole: false,

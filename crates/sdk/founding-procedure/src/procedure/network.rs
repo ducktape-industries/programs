@@ -247,7 +247,7 @@ pub async fn passed(
                     format!("'{about}' 투표는 통과됐지만 받아들여지지 않았습니다: {why}"),
                 ));
             }
-            Some(valset::Outcome::Sent) | None => {
+            Some(valset::Outcome::Sent | valset::Outcome::Each(_)) | None => {
                 return Err(tongue.say(
                     format!(
                         "The validators' vote to {about} passed, but it has not been answered yet."

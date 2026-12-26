@@ -1,15 +1,25 @@
-//! The public web's switch: whether a node here answers egress's `http`, and the votes that turn it
+//! The public web's switch: whether a node here answers egress's `http`, and the vote that turns it
 //! off, or on with what egress's running code asks halo for (README).
+use abi::role;
 use abi::role::halo::Capability as Grant;
 use egress_contract::{self as egress, PageRequest, Servers};
 use hosting_view::Row;
-use valset_contract::Motion;
+use valset_contract::{Motion, Part};
 use view::prelude::*;
+
+use crate::votes::of_a_role;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Web {
     pub state: State,
-    pub turn: Vec<Motion>,
+    pub turn: Option<Turn>,
+}
+
+/// The vote that turns it, and what it lets egress do on the computers that run it, a line for each:
+/// whoever approves the vote gives that too.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Turn {
+    pub motion: Motion,
     pub allows: Vec<String>,
 }
 
@@ -97,25 +107,26 @@ impl Found {
             State::Off if !self.named => Some(switched(Servers::Anyone)),
             State::Off | State::NeedsUpdate | State::PageTooOld => None,
         };
+        let allowed = rows
+            .iter()
+            .map(|row| of_a_role(role::HALO, abi::encode(row)));
+        let allows = rows.iter().filter_map(halo_contract::allows);
+        let allows = allows.map(|allows| format!("{allows}."));
+        let motion = updating::motion_of(allowed.chain(switches).collect());
         Web {
             state,
-            allows: rows.iter().filter_map(hosting_view::allows).collect(),
-            turn: rows
-                .iter()
-                .map(hosting_view::motion)
-                .chain(switches)
-                .collect(),
+            turn: motion.map(|motion| Turn {
+                motion,
+                allows: allows.collect(),
+            }),
         }
     }
 }
 
-fn switched(servers: Servers) -> Motion {
+fn switched(servers: Servers) -> Part {
     let op = egress::Op::Servers {
         service: egress::HTTP.into(),
         servers,
     };
-    Motion::Role {
-        role: abi::role::EGRESS.into(),
-        op: abi::encode(&op),
-    }
+    of_a_role(role::EGRESS, abi::encode(&op))
 }

@@ -1,6 +1,8 @@
 //! The votes people are asked for through the approvals role: one choice for each person whose
 //! validators have not voted, settled in the frame their vote lands in and withdrawn once the motion
 //! passes or can pass no more (README, "Asking for a vote").
+use std::collections::BTreeSet;
+
 use ::program::{
     AccountNumber, BlobId, Error, ExecCtx, Principal, ProgramId, QueryCtx, Reply, wrong_state,
 };
@@ -8,47 +10,24 @@ use approvals_contract::{Op as Approvals, Target};
 use awaits_contract::{Ending, Ends as _, Unhindered, WorkEnd};
 use identity_contract::CallsAccount as _;
 use scheduler_contract::run_apart;
-use store::{Map, PageRequest};
+use store::{Map, PageRequest, Set};
 use valset_contract::request_key;
 
-use crate::notices::{managed, proposed, tell_apart};
-use crate::rules::{self, VOTES, fits_here, named, quorum, scheduled, validators};
-use crate::schedule::{self, Schedule};
-use crate::{Asked, CoreUpdate, Motion, Op, Open};
+use crate::notices::{carried_out, managed, proposed, tell_apart};
+use crate::rules::{self, MOVED, VOTES, named, quorum, validators};
+use crate::schedule;
+use crate::stands::{Stands, stands, stands_whole};
+use crate::together::{code_brought, takes_the_place_of, things};
+use crate::{Asked, CoreUpdate, Motion, OBJECT, Op, Open, Part};
 
 pub(crate) const ASKED: Map<Vec<u8>, Asked> = Map::new("asked/");
-/// The one motion of each of these kinds that people are asked for.
-pub(crate) const NEWEST: Map<String, Vec<u8>> = Map::new("asked-newest/");
+/// Every motion people are asked for, under each thing it changes (`things`).
+pub(crate) const UNDER: Set<Place> = Set::new("asked-under/");
+
+type Place = (String, Vec<u8>);
 
 const PAGE: u64 = 20;
-
-fn of_one_at_a_time(motion: &Motion) -> Option<String> {
-    let kind = match motion {
-        Motion::CoreUpdate(_) => "core",
-        Motion::Begin(_) => "rules",
-        _ => return None,
-    };
-    Some(kind.to_owned())
-}
-
-/// Whether people can approve a motion in this block.
-enum Stands {
-    Now,
-    /// From the block the last decision on what the nodes run is active.
-    From(u64),
-    Over(Error),
-}
-
-fn stands(ctx: &QueryCtx, motion: &Motion) -> Result<Stands, Error> {
-    if let Err(refusal) = fits_here(ctx, motion) {
-        return Ok(Stands::Over(refusal));
-    }
-    let Err(refusal) = scheduled(ctx, motion) else {
-        return Ok(Stands::Now);
-    };
-    let from = Schedule::read(ctx)?.permits_from(ctx.env().height, motion);
-    Ok(from.map_or(Stands::Over(refusal), Stands::From))
-}
+const RESTARTS: &str = "Each computer then restarts into the new version by itself, and the network may pause for a moment. Its rules stay the same, so another vote can take it back to the version before.";
 
 fn seat(ctx: &QueryCtx) -> Option<ProgramId> {
     ctx.env().role(abi::role::APPROVALS).ok().cloned()
@@ -73,24 +52,17 @@ pub(crate) fn is_asked(ctx: &QueryCtx, motion: &[u8]) -> bool {
 pub(crate) fn ask(ctx: &ExecCtx, motion: Motion, note: String) -> Result<(), Error> {
     let by = ctx.sender_account()?;
     ctx.env().role(abi::role::APPROVALS)?;
-    let stands = stands(ctx, &motion)?;
+    let stands = stands_whole(ctx, &motion)?;
     match stands {
         Stands::Now => {}
-        Stands::From(block) => schedule::book(ctx, block, &Op::TellAsked { after: None })?,
+        Stands::From(block, _) => schedule::book(ctx, block, &Op::TellAsked { after: None })?,
         Stands::Over(refusal) => return Err(refusal),
     }
     let id = named(ctx, &motion);
-    hold_files(ctx, &id, &motion)?;
+    hold(ctx, &id, files(&motion)?)?;
     withdraw(ctx, &id, at_once)?;
-    if let Some(kind) = of_one_at_a_time(&motion) {
-        if let Some(before) = NEWEST.get(ctx, &kind)?.filter(|before| *before != id) {
-            take_back(ctx, &before, at_once)?;
-            let replaced =
-                "one motion of this kind is asked for at a time, and another took its place";
-            given_up(ctx, &before, replaced)?;
-        }
-        NEWEST.put(ctx, &kind, &id);
-    }
+    replace(ctx, &motion, None, at_once)?;
+    stand_under(ctx, &id, &motion);
     let asked = Asked {
         motion: Open::of(&motion),
         by,
@@ -105,6 +77,7 @@ pub(crate) fn ask(ctx: &ExecCtx, motion: Motion, note: String) -> Result<(), Err
             "nobody is left to ask: each validator whose node key is on an account someone manages has voted, and any other votes with its node's own key (ducktape vote)",
         ));
     }
+    MOVED.put(ctx, &id, &ctx.env().time);
     tell_apart(ctx);
     Unhindered(ctx).ending(Ending::later(&id, None))
 }
@@ -112,6 +85,100 @@ pub(crate) fn ask(ctx: &ExecCtx, motion: Motion, note: String) -> Result<(), Err
 /// Whoever asked for the motion, or voted for it, hears that nothing is left to wait for.
 fn given_up(ctx: &ExecCtx, id: &Vec<u8>, why: &str) -> Result<(), Error> {
     Unhindered(ctx).end(id, WorkEnd::failed(why))
+}
+
+fn stand_under(ctx: &ExecCtx, id: &[u8], motion: &Motion) {
+    for thing in things(ctx, motion) {
+        UNDER.insert(ctx, &(thing, id.to_vec()));
+    }
+}
+
+/// Puts a page of what an earlier build was asked for under the things it changes, so the next ask or
+/// vote finds it (`upgrade`). A motion this build does not read has no place in what it replaces.
+pub(crate) fn index(ctx: &ExecCtx, after: Option<Vec<u8>>) -> Result<Option<Vec<u8>>, Error> {
+    let page = ASKED.range(
+        ctx,
+        &PageRequest {
+            after,
+            limit: Some(PAGE),
+        },
+    )?;
+    for (id, asked) in &page.items {
+        if let Ok(motion) = rules::motion_of(asked.motion.bytes()) {
+            stand_under(ctx, id, &motion);
+        }
+    }
+    Ok(page.next)
+}
+
+/// Where a walk of `replace` goes on, and the time its motion was asked for or passed at.
+struct Walked {
+    after: Place,
+    since: u64,
+}
+
+/// Takes back what a motion takes the place of: a page of what is asked for that changes a thing it
+/// changes, the first in the frame that asks for it or passes it, each other in a run of its own. By then
+/// one may have been asked for or voted for since, which is a later word than the motion's and stays.
+fn replace(
+    ctx: &ExecCtx,
+    motion: &Motion,
+    walked: Option<Walked>,
+    send: fn(&ExecCtx, &Approvals),
+) -> Result<(), Error> {
+    let mut left = PAGE;
+    for thing in things(ctx, motion) {
+        let mut range = UNDER.prefix_of(&thing).limit(left);
+        match &walked {
+            Some(walked) if walked.after.0 > thing => continue,
+            Some(walked) if walked.after.0 == thing => {
+                range = range.after(UNDER.key(&walked.after));
+            }
+            _ => {}
+        }
+        for place in UNDER.scan(ctx, range)? {
+            left -= 1;
+            let id = &place.1;
+            let moved = MOVED.get(ctx, id)?.unwrap_or_default();
+            let is_a_later_word = walked.as_ref().is_some_and(|walked| moved >= walked.since);
+            if !is_a_later_word && is_replaced(ctx, id, motion)? {
+                take_back(ctx, id, send)?;
+                given_up(
+                    ctx,
+                    id,
+                    "another motion took its place, which changes all this one does",
+                )?;
+            }
+            if left == 0 {
+                let since = walked.map_or(ctx.env().time, |walked| walked.since);
+                let next = Op::ReplaceAsked {
+                    motion: motion.clone(),
+                    since,
+                    after: place,
+                };
+                run_apart(ctx, ctx.env().program.clone(), abi::encode(&next));
+                return Ok(());
+            }
+        }
+    }
+    Ok(())
+}
+
+fn is_replaced(ctx: &QueryCtx, id: &Vec<u8>, by: &Motion) -> Result<bool, Error> {
+    let Some(asked) = ASKED.get(ctx, id)? else {
+        return Ok(false);
+    };
+    let other = rules::motion_of(asked.motion.bytes())?;
+    Ok(takes_the_place_of(ctx, by, &other))
+}
+
+pub(crate) fn replace_next(
+    ctx: &ExecCtx,
+    motion: &Motion,
+    since: u64,
+    after: Place,
+) -> Result<(), Error> {
+    replace(ctx, motion, Some(Walked { after, since }), at_once)
 }
 
 fn ask_who_is_left(
@@ -123,7 +190,7 @@ fn ask_who_is_left(
 ) -> Result<Vec<AccountNumber>, Error> {
     let left = match stands {
         Stands::Now => still_to_vote(ctx, motion, &asked.declined)?,
-        Stands::From(_) | Stands::Over(_) => Vec::new(),
+        Stands::From(..) | Stands::Over(_) => Vec::new(),
     };
     let gone = asked.waits_on.iter().filter(|who| !left.contains(who));
     for who in gone {
@@ -161,16 +228,34 @@ fn still_to_vote(
 fn request(ctx: &QueryCtx, id: &[u8], motion: &Motion, why: &str, who: AccountNumber) -> Approvals {
     let since = ctx.env().height.saturating_sub(1);
     let motion = motion.clone();
-    Approvals::Ask {
-        target: Target::Choice {
-            program: ctx.env().program.clone(),
-            key: request_key(id, who),
-            decline: abi::encode(&Op::Decline(motion.clone())),
-            approve: abi::encode(&Op::VoteSince { motion, since }),
+    let target = Target::Choice {
+        program: ctx.env().program.clone(),
+        key: request_key(id, who),
+        decline: abi::encode(&Op::Decline(motion.clone())),
+        approve: abi::encode(&Op::VoteSince { motion, since }),
+    };
+    let why = why.to_owned();
+    let signers = vec![who];
+    match link_to(ctx, id) {
+        Some(from) => Approvals::AskFrom {
+            target,
+            why,
+            signers,
+            from,
         },
-        why: why.to_owned(),
-        signers: vec![who],
+        None => Approvals::Ask {
+            target,
+            why,
+            signers,
+        },
     }
+}
+
+/// The link of a vote, none where the network's id is of no form a link can name.
+fn link_to(ctx: &QueryCtx, id: &[u8]) -> Option<String> {
+    let env = ctx.env();
+    let network = String::from_utf8_lossy(&env.chain_id);
+    ducklink::mint(&network, &env.program, &[OBJECT, &abi::hex(id)])
 }
 
 fn withdrawal(id: &[u8], who: AccountNumber) -> Approvals {
@@ -182,22 +267,34 @@ fn files_line(id: &[u8]) -> Vec<u8> {
     [b"asked/", id, b"/"].concat()
 }
 
-/// Holds the files a motion puts in force for as long as people are asked for it, however soon whoever
-/// brought them lets go.
-fn hold_files(ctx: &ExecCtx, id: &[u8], motion: &Motion) -> Result<(), Error> {
-    let files: Vec<BlobId> = match motion {
-        Motion::Core(core) => schedule::files(&core.platforms).collect(),
-        Motion::CoreUpdate(update) => {
-            schedule::files(&schedule::asked(update)?.platforms).collect()
-        }
-        Motion::Web { archive } => vec![*archive],
-        _ => Vec::new(),
-    };
+/// Holds files a motion puts in force, however soon whoever brought them lets go: for as long as people
+/// are asked for it, and as it passes until the programs its ops go to have answered.
+fn hold(ctx: &ExecCtx, id: &[u8], files: impl IntoIterator<Item = BlobId>) -> Result<(), Error> {
     for file in files {
         let line = [files_line(id), abi::encode(&file)].concat();
         ctx.blob_hold_on(file, line)?;
     }
     Ok(())
+}
+
+fn files(motion: &Motion) -> Result<BTreeSet<BlobId>, Error> {
+    Ok(match motion {
+        Motion::Core(core) => schedule::files(&core.platforms).collect(),
+        Motion::CoreUpdate(update) => {
+            schedule::files(&schedule::asked(update)?.platforms).collect()
+        }
+        Motion::Web { archive } => BTreeSet::from([*archive]),
+        Motion::WebUpdate(update) => BTreeSet::from([update.archive]),
+        Motion::Role { role, op } => code_brought(role, op).into_iter().collect(),
+        Motion::Together(parts) => {
+            let mut held = BTreeSet::new();
+            for part in parts {
+                held.extend(files(&part.motion())?);
+            }
+            held
+        }
+        _ => BTreeSet::new(),
+    })
 }
 
 fn withdraw(
@@ -212,8 +309,8 @@ fn withdraw(
         send(ctx, &withdrawal(id, *who));
     }
     ASKED.remove(ctx, id);
-    if let Some(kind) = of_one_at_a_time(&rules::motion_of(asked.motion.bytes())?) {
-        NEWEST.remove(ctx, &kind);
+    for thing in things(ctx, &rules::motion_of(asked.motion.bytes())?) {
+        UNDER.remove(ctx, &(thing, id.clone()));
     }
     Ok(Some(asked))
 }
@@ -235,13 +332,17 @@ pub(crate) fn tell(ctx: &ExecCtx, after: Option<Vec<u8>>) -> Result<(), Error> {
     )?;
     for (id, asked) in page.items {
         let motion = rules::motion_of(asked.motion.bytes())?;
+        if let Some(anew) = on_newer_rules(ctx, &motion)? {
+            go_on(ctx, &id, asked, &motion, &anew)?;
+            continue;
+        }
         let stands = stands(ctx, &motion)?;
         match stands {
             Stands::Over(refusal) => {
                 take_back(ctx, &id, at_once)?;
                 given_up(ctx, &id, &refusal.message)?;
             }
-            Stands::Now | Stands::From(_) => {
+            Stands::Now | Stands::From(..) => {
                 let declined = asked.declined.clone();
                 ask_who_is_left(ctx, &id, asked, &motion, &stands)?;
                 if passes_only_with(ctx, &declined, &motion)? {
@@ -289,46 +390,105 @@ pub(crate) fn tell_from_the_first(ctx: &ExecCtx) {
     }
 }
 
+/// Takes a passed motion's requests back, and holds what its ops bring until they are carried: their
+/// programs are asked in later runs, and what they take they hold themselves.
 pub(crate) fn passed(ctx: &ExecCtx, motion: &Motion) -> Result<(), Error> {
-    take_back(ctx, &named(ctx, motion), apart)
+    let id = named(ctx, motion);
+    let decision = rules::decision(ctx, motion)?;
+    let is_on_its_way = decision.is_some_and(|passed| passed.outcome.is_on_its_way());
+    if is_on_its_way {
+        let mut files = files(motion)?;
+        files.retain(|file| ctx.blob_stat(*file).is_some());
+        hold(ctx, &id, files)?;
+    }
+    replace(ctx, motion, None, apart)?;
+    match is_on_its_way {
+        true => withdraw(ctx, &id, apart).map(drop),
+        false => take_back(ctx, &id, apart),
+    }
 }
 
-/// Puts a core that was asked for beside the decision just made in place of the one before it, and asks
-/// again once that decision is active.
-pub(crate) fn go_on(ctx: &ExecCtx, active_from: u64) -> Result<(), Error> {
-    let Some(before) = NEWEST.get(ctx, &"core".to_owned())? else {
-        return Ok(());
-    };
-    let Some(asked) = withdraw(ctx, &before, apart)? else {
-        return Ok(());
-    };
-    let Motion::CoreUpdate(update) = rules::motion_of(asked.motion.bytes())? else {
-        return Ok(());
-    };
-    let update = schedule::asked(&update)?;
-    let decisions = schedule::decisions(ctx)?;
-    let stood_until_now = update.previous + 1 == decisions;
-    if !stood_until_now {
-        ctx.blob_release_lines(files_line(&before));
-        return given_up(ctx, &before, "something else was decided meanwhile");
+/// Lets go of what a passed motion's ops brought, now that every program they went to has answered.
+pub(crate) fn carried(ctx: &ExecCtx, motion: &Motion) {
+    let id = named(ctx, motion);
+    let is_asked_for_anew = ASKED.has(ctx, &id);
+    if !is_asked_for_anew {
+        ctx.blob_release_lines(files_line(&id));
     }
-    let renumbered = "something else was decided first: its voters are asked again, under the new number of decisions, once that is active";
-    given_up(ctx, &before, renumbered)?;
-    let motion = Motion::CoreUpdate(Open::of(&CoreUpdate {
-        previous: decisions,
-        ..update
-    }));
-    let id = named(ctx, &motion);
-    hold_files(ctx, &id, &motion)?;
-    ctx.blob_release_lines(files_line(&before));
-    let asked = Asked {
-        motion: Open::of(&motion),
-        waits_on: Vec::new(),
-        ..asked
+}
+
+/// The motion with its core put on the decision just made, where that was one for newer rules and the
+/// core it names stood until then.
+fn on_newer_rules(ctx: &QueryCtx, motion: &Motion) -> Result<Option<Motion>, Error> {
+    let on = |update: &Open<CoreUpdate>| -> Result<Option<Open<CoreUpdate>>, Error> {
+        let update = schedule::asked(update)?;
+        let decisions = schedule::decisions(ctx)?;
+        let last_was_rules = schedule::RULES_DECIDED.get(ctx)? == Some(decisions);
+        let stood_until_now = last_was_rules && update.previous + 1 == decisions;
+        Ok(stood_until_now.then(|| {
+            Open::of(&CoreUpdate {
+                previous: decisions,
+                ..update
+            })
+        }))
     };
-    NEWEST.put(ctx, &"core".to_owned(), &id);
-    ASKED.put(ctx, &id, &asked);
-    schedule::book(ctx, active_from, &Op::TellAsked { after: None })
+    match motion {
+        Motion::CoreUpdate(update) => Ok(on(update)?.map(Motion::CoreUpdate)),
+        Motion::Together(parts) => {
+            let mut parts = parts.clone();
+            let core = parts.iter_mut().find_map(|part| match part {
+                Part::Core(update) => Some(update),
+                _ => None,
+            });
+            let Some(core) = core else {
+                return Ok(None);
+            };
+            let Some(update) = on(core)? else {
+                return Ok(None);
+            };
+            *core = update;
+            Ok(Some(Motion::Together(parts)))
+        }
+        _ => Ok(None),
+    }
+}
+
+/// Whether a motion newer rules made void is asked for anew on them (`go_on`).
+pub(crate) fn goes_on(ctx: &QueryCtx, motion: &Motion) -> Result<bool, Error> {
+    Ok(is_asked(ctx, &abi::encode(motion)) && on_newer_rules(ctx, motion)?.is_some())
+}
+
+/// Asks for what was asked for before newer rules were decided anew on that decision, once it is active.
+fn go_on(
+    ctx: &ExecCtx,
+    before: &Vec<u8>,
+    asked: Asked,
+    was: &Motion,
+    motion: &Motion,
+) -> Result<(), Error> {
+    withdraw(ctx, before, at_once)?;
+    let anew = "newer rules were decided, and it is asked for anew on them";
+    rules::dropped(ctx, was, WorkEnd::withdrawn(anew))?;
+    given_up(ctx, before, anew)?;
+    let id = named(ctx, motion);
+    let somebody_asked_since = ASKED.has(ctx, &id);
+    if !somebody_asked_since {
+        hold(ctx, &id, files(motion)?)?;
+        stand_under(ctx, &id, motion);
+        let stands = stands(ctx, motion)?;
+        if let Stands::From(block, _) = &stands {
+            schedule::book(ctx, *block, &Op::TellAsked { after: None })?;
+        }
+        let asked = Asked {
+            motion: Open::of(motion),
+            waits_on: Vec::new(),
+            ..asked
+        };
+        ask_who_is_left(ctx, &id, asked, motion, &stands)?;
+        MOVED.put(ctx, &id, &ctx.env().time);
+    }
+    ctx.blob_release_lines(files_line(before));
+    Ok(())
 }
 
 pub(crate) fn voted(ctx: &ExecCtx, motion: &Motion) -> Result<(), Error> {
@@ -386,7 +546,15 @@ fn words(ctx: &QueryCtx, motion: &Motion, asked: &Asked) -> Result<String, Error
     let (asks, then, otherwise) = match motion {
         Motion::CoreUpdate(_) => (
             "to update the software this network runs".to_owned(),
-            "Each computer then restarts into the new version by itself, and the network may pause for a moment. Its rules stay the same, so another vote can take it back to the version before.",
+            RESTARTS,
+            "If you decline, nothing changes.",
+        ),
+        Motion::Together(parts) => (
+            format!("to {}", carried_out(parts)),
+            match parts.iter().any(|part| matches!(part, Part::Core(_))) {
+                true => RESTARTS,
+                false => "Each then changes over by itself.",
+            },
             "If you decline, nothing changes.",
         ),
         Motion::Begin(_) => (

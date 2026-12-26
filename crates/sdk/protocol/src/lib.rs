@@ -319,6 +319,16 @@ pub fn common<P: Protocol>(ctx: &QueryCtx, link: LinkId) -> Result<Option<Versio
     Ok(newest.copied())
 }
 
+/// Whether the version both ends speak has a word for `op`, for a reader that waits until the other end
+/// says it: one that has no such word never will.
+pub fn can_say<P: Protocol>(ctx: &QueryCtx, link: LinkId, op: &P) -> Result<bool, Error> {
+    let Some(version) = common::<P>(ctx, link)? else {
+        return Ok(false);
+    };
+    let record = written_in::<P>(&version)?;
+    Ok(fits(record, OP, &abi::encode(op)).is_ok())
+}
+
 /// A send of an op in its protocol over a link, for an account of this network, told back with
 /// `told` (the sending program's own op prefix) once the other network acks it, carrying the card
 /// of each account of this network in `about`.

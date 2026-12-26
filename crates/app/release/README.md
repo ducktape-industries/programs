@@ -1,8 +1,9 @@
 # release
 
-A network publishes prebuilt program, view, core and web app releases in named channels, and the
-networks that follow a channel take each release and install it, at a person's press or by
-themselves. Only metadata travels as release's ops; the bytes a release names cross a link once,
+A network publishes prebuilt program, view, core and web app releases in named channels. A network
+that follows a channel fetches each release, and once its publisher said that what it sent goes
+together it asks its validators for one vote for all of it, or installs each release by itself where
+that vote let it. Only metadata travels as release's ops; the bytes a release names cross a link once,
 when the following network asks for them, by crosspond's `Offer` and `Request`. release fills the
 protocol role `crosspond/release` by implementing the `release-protocol` crate's trait `Release`
 (crosspond README, "Protocol roles and carrying blobs").
@@ -33,6 +34,18 @@ The same release published again, by whoever, is published once: `Publish` answe
 One that carries the newest release's code with another note, params, source or tag is refused, naming who
 published that code and when, since nothing tells a follower of a note alone.
 
+`Bundle { channel, note }` is what a publisher says after its last `Publish`: that what the channel
+carries now goes together, with `note`, what all of it brings in plain words. Programs are published
+one by one, so without it a follower would ask its validators again for each one that comes; until it
+hears the word it asks for nothing. Whoever published the channel's newest release says it, so an
+account that may publish one program ends its own publishing. `SendBundle` tells it to the followers a
+page a block, as `Send` does. The word (`Bundled`) names no release: it is about every one that came
+before it, and crosspond hands over what one network sends another in the order it was sent. So release
+keeps that order: the word waits while a release of the channel is still told to its followers, whose last
+page sends it on, and it goes to nobody once something newer was published, whose own word is still to
+come. A link still being caught up is passed over by those pages and hears the word at the end of its
+`CatchUp`.
+
 A release is told to every following link, in the newest version of the protocol both ends speak or,
 for a kind of release that version has no word for, in the oldest that has. A network that speaks no
 version so new refuses it, and `Answers` keeps that reason; it is told the channel's newest of each
@@ -62,11 +75,10 @@ go and is under way or landed, and `Withdraw` of one withdrawn are done already 
 `auto` says who installs. A follow starts with it off: whoever could publish there could otherwise
 put code on every network that follows it with nobody here looking.
 
-- With `auto` off, a program or view release is fetched as it arrives and then waits for a person,
-  who Sets the held code with their own right (or puts it to the vote they hold), not release's.
-  Whatever page they use may Set all that wait at one press, as Update all in apps-view does.
-  release holds no right over any name while
-  no channel is `auto`, and never uses the one it has for an `auto` channel on what came by another.
+- With `auto` off every release is fetched as it arrives and then waits for the validators' vote,
+  which release has valset ask for ("One vote for all that came"). release holds no right over any
+  name while no channel is `auto`, and never uses the one it has for an `auto` channel on what came by
+  another.
 - With `auto` on release Sets each itself, by the right the validators' vote gives its account
   (programs `LetUpdate`): to put new code under what runs already, at least `NOTICE` blocks ahead,
   and nothing else. release asks programs for it as its first channel is turned `auto`, and gives it
@@ -89,22 +101,21 @@ Each arrived release is walked through one state machine:
 
 ```mermaid
 stateDiagram-v2
-    [*] --> Requesting: a program or view, or auto on
-    [*] --> Announced: core or web, auto off
-    Announced --> Requesting: Go
+    [*] --> Requesting: its bytes are asked for
     Requesting --> Held: every blob received, and what the code it replaces is heard
     Requesting --> Failed: a fetch failed, or its bytes could not be kept
     Requesting --> Withdrawn: Withdraw
     Failed --> Requesting: Go
     Withdrawn --> Requesting: Go
-    Held --> ReadyToSet: auto off and no go, a name release may not Set itself, params changed, a role to take on, or core or web
+    Held --> ReadyToSet: auto off, a name release may not Set itself, params changed, a role to take on, or core or web
+    ReadyToSet --> Requesting: auto off, and nothing says yet what the code it now replaces is
     Held --> Requesting: auto on, and nothing says yet what the code it now replaces is
     Held --> Review: it breaks the live code's interface, meets a callee's otherwise, may be older, or was undone here
     Held --> Scheduled: programs took release's Set
     Held --> SetRefused: it could not be judged, or programs refused it
     Held --> Superseded: a newer release came before it was judged
     Review --> SetRefused: it could not be judged again
-    ReadyToSet --> Scheduled: a person Set it
+    ReadyToSet --> Scheduled: the vote passed, or a person Set it
     Requesting --> Held: Go, while only what it replaces is still to be heard
     ReadyToSet --> Held: Go, where release may Set the name itself
     Review --> Scheduled: Go
@@ -146,11 +157,12 @@ stateDiagram-v2
   reason, since older code may not read what newer code wrote, and a `Go` is a person's word that it is
   to go in. So does one whose code a person took back here, as programs' `Before` says (`undone`). A go
   never waits for the answer, and one said while only the answer is missing puts the release in. With
-  `auto` off nothing is decided by it here: the page that Sets what waits reads the `Origins` query and
-  says it. A core and a web app are the vote's and are not asked about. The network asked answers from
+  `auto` off it is asked about as the release is to be put in the vote, and one that may be older or was
+  taken back is left out of it. A core and a web app say themselves what they replace, and are not asked
+  about. The network asked answers from
   the codes it published by channel (`ISSUED`), and refuses while its walk over what earlier builds
   published is under way, since no answer yet is not the same as never.
-- Every program release release is to Set is judged first, with the program SDK's
+- Every program release release is to Set or to ask the vote for is judged first, with the program SDK's
   `program::schema::diff`, the comparisons the deploy schema check makes:
   - against the program's own code: release reads the `ducktape.schema` section of both, and a
     Breaking difference (`differences`: its code reads the other's old bytes otherwise) holds it. An
@@ -188,8 +200,8 @@ stateDiagram-v2
   for a program it calls, whose own release had not arrived yet, is judged again (`Judge`) as a
   change to that program is scheduled, lands or ends, whoever made it, so an
   `auto` channel's releases install whatever order they arrive in, and a person's `Go` that met such a
-  reason is carried out once the reason is gone, without another. A release that waits for a person
-  is not judged here: whoever Sets it judges all they are about to Set together. A view,
+  reason is carried out once the reason is gone, without another. Releases that wait for the vote are
+  judged together as the validators are asked. A view,
   core or web release has no interface of its own and is not compared.
 - That the bytes are here and what becomes of them are two facts, and crosspond tells the first
   once. As the last blob arrives release keeps them, moves the arrival to `Held` and books `Judge`
@@ -202,26 +214,16 @@ stateDiagram-v2
 - release Sets a program release whose publisher kept params over the code that will run there with
   its params kept byte for byte (`ScheduleAfter`, `NOTICE` blocks ahead, expecting that code), and a
   view release as `SetView`, each only where it may Set that name itself: the release came by an `auto`
-  channel and the vote let release update what runs, or the name's holder lists release (`Owner`: one
-  of its `Accounts`, or a member of its `Group`), and the program does not send as other accounts,
+  channel, the vote let release update what runs, and the program does not send as other accounts,
   which stays the vote's alone (`programs_contract::may_set`). An arrival that is
   `Held` is not superseded as a newer one comes: its judging, or programs' answer to a Set in flight,
   ends it.
-- What release does not Set ends `ReadyToSet`: every release with `auto` off that nobody said `Go`
-  to, one whose publisher changed params, a name release may not Set, code that fills a role
-  (`Stated::fills`) no program here fills, and every core and web release. A role is a power, and
-  release's Set keeps the roles as they are, so a person installs that one, its role with it, whatever
-  `auto` says; one another program fills stays with it and holds nothing up.
-  Core takes the validators' vote on valset's `Motion::CoreUpdate` naming the arrival's platforms
-  (valset README, Protocol decisions), and web the vote on `Motion::Web` naming its
-  archive (valset README, The web app), whatever `auto` says: the page runs with the keys of whoever
-  opens it. With `auto` off neither is fetched before a `Go`, since their bytes are large and a vote
-  follows anyway.
-- As a core's bytes are here release has valset ask whoever votes for it (valset `Ask`, with the release's
-  note), so an operator approves a new core and starts nothing. release casts no vote and tells the ring
-  account of the arrival all the same: where valset refuses the ask, as one too old to know it does or one
-  with nobody to ask, that account is who brings it to a vote. A core that executes a version older than the
-  network's is not asked for, since it could not follow the network.
+- What release does not Set ends `ReadyToSet` and waits for the validators: every release with `auto`
+  off, one whose publisher changed params, a name release may not Set, code that fills a role
+  (`Stated::fills`) no program here fills, and every core and web release, whatever `auto` says: the
+  page runs with the keys of whoever opens it. A role is a power, and
+  release's Set keeps the roles as they are, so a person installs that one, its role with it; one
+  another program fills stays with it and holds nothing up.
 - Which change waits, landed or ended belongs to programs, and which web app and core the network
   took up to valset, so release asks neither at a block of its own: it subscribes to both at the
   subscriptions role and hears each move (`Announced`), its own Set's as a person's. A change that
@@ -242,25 +244,21 @@ stateDiagram-v2
   scheduled with `ScheduleTold`.
 - `Go` of an arrival release already holds (`SetRefused`, `NotLanded`, `ReadyToSet`) judges and Sets
   the held bytes again; one it does not hold is fetched first. Where release may not Set the name
-  itself, as on a channel by hand where the name's holder does not list it, the fetched release waits
-  as `ReadyToSet`, and a `Go` is refused, whoever says it, naming whose Set it is and handing over the
-  very op, ready for them to sign, or as a vote where the vote holds the name. One whose code takes on a
-  role waits so too, and its `Go` is refused naming the role and the Apps page, which asks for the
-  validators' vote that gives it. Code that programs refused because it needs a protocol version
+  itself, as on every channel by hand, the fetched release waits as `ReadyToSet` for the vote, and a `Go`
+  is refused, whoever says it, naming whose Set it is and handing over the very op, ready for them to
+  sign, or as a vote where the vote holds the name. One whose code takes on a role waits so too, and its
+  `Go` is refused naming the role and the Software page, which asks for the validators' vote that gives
+  it. Code that programs refused because it needs a protocol version
   the validators had not voted (`ducktape.since`) is Set by a `Go` after that vote.
 - release retries nothing. What the ring account must act on is told to it through the
   notifications role. Whether a release is installed is release's fact and whether somebody was told
   is that role's, so each report goes in a run of its own in the next block
   (`scheduler_contract::run_apart`), and one that is refused, or that spends all its fuel, undoes
-  nothing here. The program and view releases of a
-  channel that wait to be installed
-  (`ReadyToSet`) are one notice, object `updates/<link>-<channel>`: it alerts as the first of them
-  waits, says how many wait whenever it is read, and goes with the last, or with the follow. So a
-  first follow, whose releases all come at once, tells once. Everything else is told of its own
-  arrival, object `arrival/<n>`, since each asks for something else: `Announced`, `Failed`,
-  `SetRefused`, `NotLanded`, `Review`, and the `ReadyToSet` of a core, of a web app and of a program
-  whose publisher changed its params alert; `Scheduled` and `Landed` are present where the channel is
-  `auto`, since otherwise whoever pressed knows. None rings: nobody is
+  nothing here. A release that waits for the vote is told by the request the validators' program sends
+  each of them, never here. Everything else is told of its own arrival, object `arrival/<n>`, since each
+  asks for something else: `Failed`, `SetRefused`, `NotLanded`, `Review`, and the `ReadyToSet` of a
+  program whose publisher changed its params, which no request holds, alert; `Scheduled` and `Landed` are
+  present where the channel is `auto`, since otherwise whoever voted knows. None rings: nobody is
   waiting on the other end. `Words { change }` words each for the role by where things stand now; it
   opens nothing, since release shows its arrivals nowhere itself. The report's detail is the same
   words, as an agent hears them.
@@ -271,11 +269,56 @@ stateDiagram-v2
 - Only crosspond knows whether a request has ended, so an arrival that ends while one is
   unanswered sends `Cancel` and takes a refusal for a request that ended already.
 
+### One vote for all that came
+
+A person who runs a network approves an update once. So release keeps, for each channel it follows, what
+the channel brings next (`COMING`, read with `Coming`), and asks for one vote once all of it is here:
+
+```mermaid
+stateDiagram-v2
+    [*] --> Gathering: a release arrives
+    Gathering --> Gathering: another arrives, or one is fetched and judged
+    Gathering --> Asked: the publisher's word is here and nothing is on its way
+    Asked --> Gathering: a newer release arrives
+    Asked --> Asked: a program one was left out for moves, or newer rules begin, and it fits now
+```
+
+- `on_the_way` holds the arrivals still fetched or judged and `waiting` those that are `ReadyToSet` for
+  the vote. `says` is the publisher's word, null until it is heard and again as a newer release arrives.
+  A publisher that speaks no version of the protocol with that word counts as having said it, so what it
+  sends is asked for as it comes.
+- The asking is a run of release's own, booked for the next block (`AskForVotes`), so whatever refuses
+  there undoes no arrival. `NotAsked`, and valset's own refusal, are kept as `refused`, which `Coming`
+  answers.
+- `composed` judges what waits as the one update it makes. Each program is judged as above, over the code
+  that will run where the vote's changes land, and against each program it calls twice: as that program
+  runs, and as this update would leave it. What does not fit is left out, then what needs it, until all
+  that stays fits together. Left out too is a release that may be older, one taken back here, one that
+  needs newer rules, one whose publisher changed params, one that takes on a role, and a core that is
+  older than the rules in force: each needs a person to choose it, on the page that shows updates.
+- The motion is written by `updating::Update` (`crates/sdk/updating`), which that page uses too, so a vote
+  asked for here and one asked for there for the same update are one vote. The judging of the page is its
+  own, since it reads through a view and handles adding and undoing as well; both rest on
+  `program::schema::judge`.
+- Code that states a grant the halo program does not give it yet brings that grant into the same vote,
+  and the request says so in words, a line each. A grant too new for this release to name leaves all of
+  that program's grants out: nobody can agree to what is not said.
+- Each release is asked for once: `asked` keeps the arrivals the last ask held, and another ask goes out
+  only where the update holds one it did not, since it reaches whoever declined the last one too. So an
+  update of the same releases stays as it was asked when newer rules begin: valset puts its core on them by
+  itself and remembers who declined. A newer update takes the place of the one asked for before where it
+  changes all that one does (valset README, "Several at once").
+- A release left out for a program it calls is judged again as that program moves (`HELD_FOR`), and one
+  that needed newer rules as those begin, which valset announces. A change a person took back is not
+  asked for again: that was their choice.
+- Nobody's vote is cast here: valset refuses to ask where nobody can be asked, and anyone may ask for the
+  vote themselves from the page.
+
 ## How a call ends
 
 `Go` and `GoLatest` answer as the Sets are scheduled, and end once every release they moved landed,
-was refused, or was taken back or replaced. One a person must still Set (`ReadyToSet`, `Review`) is
-not over: the Set that lands it ends it. Said again for one under way, they end as it does; a `Go` for
+was refused, or was taken back or replaced. One that waits for the vote or a person (`ReadyToSet`,
+`Review`) is not over: the change that lands it ends it. Said again for one under way, they end as it does; a `Go` for
 one that landed is over at once. `Follow` ends as the other network answers that it is
 followed, or refuses, or as the follow is taken back.
 
@@ -283,32 +326,39 @@ followed, or refuses, or as the follow is taken back.
 
 - `Publish`: the validators' vote, or for a program or view the account holding its name
   (programs `Owner`); for core and web, the account holding release's own name.
+- `Bundle`: whoever published the channel's newest release, the validators' vote, or the account
+  holding release's own name.
 - `Follow`, `Unfollow`, `Settings`, `Source`: the validators' vote or the holder of release's name;
   the vote alone where `Follow` or `Settings` turns a channel `auto`.
-- `Go { arrival }` (fetch an announced, failed or withdrawn release, then Set it where release may Set
+- `Go { arrival }` (fetch a failed or withdrawn release, then Set it where release may Set
   its name itself, or Set one held for review, or one still to hear what it replaces, as it is),
   `Withdraw { arrival }`: the account its channel rings, or the vote or the holder of release's name.
 - `GoLatest { after }` (update all): anyone; it says go only to the newest arrivals that wait for
   one (as `Go` takes, but never one in `Review`) and whose go the sender gives, a
   page of subjects at a time, and returns the subject to resume after.
-- `Send`, `CatchUp`: anyone; release books each page itself, and a page past the last does nothing.
+- `Send`, `SendBundle`, `CatchUp`: anyone; release books each page itself, and a page past the last does nothing.
 - `Announced`: the subscriptions role alone, with what programs or valset announced.
 - `Judge { arrival }`: release alone, as an arrival's bytes are held or a program it was held for
   moves. `JudgeRefused`: the scheduler alone, as such a run is refused.
+- `AskForVotes`: release alone, once what a channel brings is whole. `NotAsked`: the scheduler alone, as
+  such a run is refused.
 - `Hear { after }`: release alone, as another program fills the subscriptions, programs or validators
   role.
 - `SetEnded` (deprecated): programs alone, once a Set scheduled with `ScheduleTold` ended.
 - `Settle { arrival }` (deprecated): anyone, at any block; it only reads.
 - `Answered`, `Taken`, `OriginTold`, `Carried`: crosspond alone, when a sent op is acked or a requested
   blob's fetch ends.
-- `CarryOn`: anyone: the next page of what an upgrade began (`crates/sdk/moves`), the index of the codes
-  published before by channel (`ISSUED`), which answers another network's `Origins`.
+- `CarryOn`: anyone: the next page of what an upgrade began (`crates/sdk/moves`): the index of the codes
+  published before by channel (`ISSUED`), which answers another network's `Origins`, what each channel
+  brings (`COMING`) from the arrivals kept, and the end of the notices an earlier build kept of how many
+  waited. What waited then is asked for with the publisher's next word.
 
 ## Queries
 
 `Published` and `Release` read what this network published, `Subscribers` the links following a
 channel, `Answers` what each made of its releases, `Followable` the links a follow can go over,
-`Follows` the channels followed here, `Sources` where each subject takes its releases
+`Follows` the channels followed here, `Coming` what each of them brings next and why nobody could be asked, `Sources` where
+each subject takes its releases
 from, `Arrival` and `Arrivals` what arrived, `Latest { page, asker }` each subject's newest arrival (where the update
 of each program, view, core or web app stands, which a page that shows updates reads) with whether
 it waits for a go and

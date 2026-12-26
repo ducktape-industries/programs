@@ -1,11 +1,14 @@
-//! Each setting's value as the list shows it, and how it is changed: by one validator alone, by
-//! several, once new rules begin, or not from here.
-use valset::{Motion, Op, QueryPolicy, Setting as Voted};
+//! Each setting's value as the list shows it, the vote a press or an entry starts, and what comes of
+//! it once enough validators agree, or why none can be started.
+use valset::{Motion, NextBlockTime, Op, QueryPolicy, Setting as Voted};
+use view::methods::{ChainHeads, Head};
 
 use super::host::*;
 
+const START: &str = "network-start";
 const CHANGES_AT: &str = "Changes at 3:40 PM";
-const IF_NOT: &str = "If you do not want it, leave it: it stays as it is until 4 validators agree.";
+const IN_A_VOTE: &str = "In a vote";
+const YOURS: &str = "This waits for your approval.";
 
 fn seconds(millis: u64) -> Motion {
     Motion::Setting(Voted::BlockTime { millis })
@@ -19,17 +22,9 @@ fn waiting(motion: &Motion, voters: &[usize]) -> Net {
     }
 }
 
-fn agree(motion: &Motion) -> String {
-    format!("network-agree-{}", id(motion))
-}
-
-fn take_back(motion: &Motion) -> String {
-    format!("network-take-back-{}", id(motion))
-}
-
 #[test]
 fn every_setting_stands_in_the_list_with_its_value() {
-    let cx = open(Net {
+    let cx = settings(Net {
         has_a_logo: true,
         web: Some(Web::on()),
         releases: Some(Releases::follows_sealpond()),
@@ -38,11 +33,8 @@ fn every_setting_stands_in_the_list_with_its_value() {
     reads(
         &cx,
         &[
+            "Network settings",
             "5 validators · 11 computers · you hold a validator vote",
-            "Software version",
-            "Up to date",
-            "Updates from",
-            "sealpond",
             "New computers",
             "By invite",
             "Computer limit",
@@ -57,109 +49,135 @@ fn every_setting_stands_in_the_list_with_its_value() {
             "1,024 MB",
             "Web access",
             "On",
+            "Updates from",
+            "sealpond",
             "Logo",
         ],
     );
-    assert!(!cx.has_text("Waiting for votes"), "{:?}", cx.texts());
+    assert!(!cx.has_text(IN_A_VOTE), "{:?}", cx.texts());
 }
 
 #[test]
 fn what_the_network_does_not_run_has_no_row() {
-    let cx = open(Net::default());
+    let cx = settings(Net::default());
     has_none(&cx, &["updates-from", "web-access", "logo"]);
     assert!(cx.find("block-time").is_some(), "{:?}", cx.texts());
 }
 
 #[test]
-fn the_only_validator_changes_a_setting_by_one_press() {
-    let mut cx = open(Net::alone());
-    reads(&cx, &["1 validator · 3 computers · you hold its vote"]);
+fn a_press_starts_a_vote_and_the_setting_changes_once_enough_validators_agree() {
+    let motion = seconds(500);
+    let (mut cx, held) = settings_on_chain(Net::default());
     press(&mut cx, "block-time");
-    let texts = cx.texts();
-    let enough = "You are the only validator here, so your press is enough.";
-    assert!(
-        texts.iter().any(|text| text.starts_with(enough)),
-        "{texts:?}"
+    let soon = "It changes for everyone at once, around 3:40 PM at the earliest.";
+    reads(&cx, &[soon, "Start the vote"]);
+    enter(&mut cx, "network-seconds", "0.5");
+    press(&mut cx, START);
+    assert_eq!(sent(&cx), [ask(motion.clone())]);
+    reads(
+        &cx,
+        &[
+            IN_A_VOTE,
+            "Block time: 0.5 seconds",
+            "0 of 4 agreed",
+            YOURS,
+            "1 second",
+        ],
     );
-    enter(&mut cx, "network-seconds", "2");
-    reads(&cx, &["Change"]);
-    press(&mut cx, "network-propose");
-    assert_eq!(sent(&cx), [Op::Vote(seconds(2000))]);
+    press(&mut cx, &format!("vote-approve-{}", id(&motion)));
+    assert!(visited(&cx).ends_with("ducktape-industries/approvals"));
+    approve(&mut cx, &held, &motion, &[0]);
+    reads(
+        &cx,
+        &[
+            "1 of 4 agreed",
+            "It happens by itself once enough validators agree.",
+        ],
+    );
+    assert!(!cx.has_text(YOURS), "{:?}", cx.texts());
+    approve(&mut cx, &held, &motion, &[1, 2, 3]);
     reads(
         &cx,
         &[
             CHANGES_AT,
+            "Now",
             "1 second",
             "From 3:40 PM",
-            "2 seconds",
+            "0.5 seconds",
             "The validators agreed. It changes for everyone at once.",
         ],
     );
+    assert!(!cx.has_text(IN_A_VOTE), "{:?}", cx.texts());
+    assert_eq!(sent(&cx).len(), 1, "no press of the page is a vote");
 }
 
+/// No row changes as it takes effect, so the page asks again as its block comes.
 #[test]
-fn a_change_is_proposed_agreed_with_and_taken_back() {
-    let mut cx = open(Net::default());
-    press(&mut cx, "block-time");
-    reads(&cx, &["Propose"]);
-    enter(&mut cx, "network-seconds", "0.5");
-    press(&mut cx, "network-propose");
-    let motion = seconds(500);
-    reads(
-        &cx,
-        &[
-            "Waiting for votes",
-            "1 of 4 votes",
-            "0.5 seconds instead of 1 second",
-            "Agreed",
-            "You. 3 more needed",
-            "The other validators were told, and agree on this page.",
-        ],
-    );
-    has_none(&cx, &[&agree(&motion), "network-propose"]);
-    press(&mut cx, &take_back(&motion));
-    assert_eq!(sent(&cx), [Op::Vote(motion.clone()), Op::Unvote(motion)]);
-    assert!(!cx.has_text("Waiting for votes"), "{:?}", cx.texts());
-    assert!(cx.find("network-propose").is_some(), "{:?}", cx.texts());
-}
-
-#[test]
-fn another_validator_agrees_and_the_last_vote_it_needs_changes_it() {
-    let motion = seconds(2000);
-    for (voters, says) in [
-        (vec![1], IF_NOT),
-        (vec![1, 2, 3], "Yours is the last vote it needs."),
-    ] {
-        let mut cx = open(waiting(&motion, &voters));
-        press(&mut cx, "block-time");
-        let texts = cx.texts();
-        assert!(texts.iter().any(|text| text.contains(says)), "{texts:?}");
-        assert!(
-            texts.iter().any(|text| text.starts_with("Kevin")),
-            "{texts:?}"
-        );
-        press(&mut cx, &agree(&motion));
-        assert_eq!(sent(&cx), [joined(motion.clone())]);
-        let passes = voters.len() == 3;
-        assert_eq!(cx.has_text(CHANGES_AT), passes, "{:?}", cx.texts());
-        assert_eq!(cx.has_text("2 of 4 votes"), !passes, "{:?}", cx.texts());
+fn a_value_that_waits_for_its_block_stands_on_an_open_page_as_that_block_comes() {
+    let next = NextBlockTime {
+        millis: 2000,
+        from: EPOCH,
+    };
+    let (mut cx, held) = settings_on_chain(Net {
+        block_time: Some((None, Some(next))),
+        ..Net::default()
+    });
+    held.borrow_mut().block_time = Some((Some(2000), None));
+    for (height, reads_as) in [(EPOCH - 1, CHANGES_AT), (EPOCH, "2 seconds")] {
+        cx.host().stream::<ChainHeads>().send(Head {
+            height,
+            ..Head::default()
+        });
+        cx.run_until_parked();
+        reads(&cx, &[reads_as]);
     }
 }
 
 #[test]
-fn an_open_vote_keeps_no_one_from_proposing_another_value() {
-    let mut cx = open(waiting(&seconds(60_000), &[1]));
+fn the_only_validator_approves_what_they_started_too() {
+    let (mut cx, held) = settings_on_chain(Net::alone());
+    reads(&cx, &["1 validator · 3 computers · you hold its vote"]);
+    press(&mut cx, "new-computers");
+    press(&mut cx, "network-door-open");
+    let motion = Motion::Door { open: true };
+    assert_eq!(sent(&cx), [ask(motion.clone())]);
+    reads(&cx, &["By invite", "0 of 1 agreed", YOURS]);
+    approve(&mut cx, &held, &motion, &[0]);
+    reads(&cx, &["Open to anyone"]);
+}
+
+#[test]
+fn a_vote_that_is_open_leads_to_its_own_page_and_keeps_no_one_from_proposing_another_value() {
+    let minute = seconds(60_000);
+    let mut cx = settings(waiting(&minute, &[1]));
     press(&mut cx, "block-time");
-    has_none(&cx, &["network-propose"]);
-    press(&mut cx, "network-another");
+    reads(&cx, &["Block time: 60 seconds", "Propose something else"]);
+    press(&mut cx, &format!("vote-see-{}", id(&minute)));
+    let page = format!("duck://wasabi-725bcad1/valset/vote/{}", id(&minute));
+    assert_eq!(visited(&cx), page);
     enter(&mut cx, "network-seconds", "2");
-    press(&mut cx, "network-propose");
-    assert_eq!(sent(&cx), [Op::Vote(seconds(2000))]);
-    reads(&cx, &["60 seconds", "2 seconds"]);
+    press(&mut cx, START);
+    assert_eq!(sent(&cx), [ask(seconds(2000))]);
+    reads(&cx, &["Block time: 60 seconds", "Block time: 2 seconds"]);
+}
+
+#[test]
+fn what_is_in_a_vote_already_is_not_asked_for_again() {
+    let mut cx = settings(waiting(&seconds(2000), &[1]));
+    press(&mut cx, "block-time");
+    enter(&mut cx, "network-seconds", "2");
+    press(&mut cx, START);
+    reads(&cx, &["A vote for exactly this is open already."]);
+    let mut cx = settings(waiting(&Motion::Door { open: true }, &[1]));
+    press(&mut cx, "new-computers");
+    has_none(&cx, &["network-door-open"]);
+    assert!(!cx.has_text("Propose something else"), "{:?}", cx.texts());
+    assert!(sent(&cx).is_empty());
 }
 
 #[test]
 fn who_joins_and_who_reads_are_each_turned_by_a_press() {
+    let reading = |policy| Motion::Queries { policy };
     let turns = [
         (
             "new-computers",
@@ -176,96 +194,96 @@ fn who_joins_and_who_reads_are_each_turned_by_a_press() {
         (
             "reading",
             "network-reading-turn",
-            Motion::Queries {
-                policy: QueryPolicy::Open,
-            },
+            reading(QueryPolicy::Open),
             "Anyone",
         ),
         (
             "reading",
             "network-reading-turn",
-            Motion::Queries {
-                policy: QueryPolicy::Signed,
-            },
+            reading(QueryPolicy::Signed),
             "With a key",
         ),
     ];
-    let mut cx = open(Net::alone());
-    let mut votes = Vec::new();
+    let (mut cx, held) = settings_on_chain(Net::alone());
+    let mut asked = Vec::new();
     for (row, id, motion, reads_now) in turns {
         press(&mut cx, row);
         press(&mut cx, id);
-        votes.push(Op::Vote(motion));
-        assert_eq!(sent(&cx), votes);
+        approve(&mut cx, &held, &motion, &[0]);
+        asked.push(ask(motion));
+        assert_eq!(sent(&cx), asked);
         reads(&cx, &[reads_now]);
     }
 }
 
 #[test]
 fn the_most_computers_and_the_work_limits_take_what_is_entered() {
-    let mut cx = open(Net::alone());
+    let mut cx = settings(Net::alone());
     press(&mut cx, "computer-limit");
     enter(&mut cx, "network-members", "40");
-    press(&mut cx, "network-propose");
+    press(&mut cx, START);
     press(&mut cx, "work-limits");
     has_none(&cx, &["network-no-limits"]);
     enter(&mut cx, "network-run-work", "900");
     enter(&mut cx, "network-run-memory", "128");
     enter(&mut cx, "network-block-work", "1,000");
-    press(&mut cx, "network-propose");
+    press(&mut cx, START);
     let limits = valset::Limits {
         fuel: 900_000_000,
         memory_bytes: 128 << 20,
         block_fuel: 1_000_000_000,
     };
-    let votes = [
+    let asked = [
         Voted::MemberCap { members: 40 },
         Voted::Limits(Some(limits)),
     ];
-    assert_eq!(
-        sent(&cx),
-        votes.map(|setting| Op::Vote(Motion::Setting(setting)))
+    let asked: Vec<Op> = asked.map(|setting| ask(Motion::Setting(setting))).into();
+    assert_eq!(sent(&cx), asked);
+    reads(
+        &cx,
+        &["Work limits: 900 million and 128 MB a run, 1,000 million a block"],
     );
 }
 
 #[test]
 fn the_memory_for_preparing_an_update_waits_for_its_rules_and_then_takes_an_entry() {
-    let mut cx = open(Net::alone());
+    let mut cx = settings(Net::alone());
     press(&mut cx, "preparing-updates");
-    has_none(&cx, &["network-propose"]);
-    reads(&cx, &["1,024 MB", "Who decides"]);
-    let mut cx = open(Net {
+    has_none(&cx, &[START]);
+    reads(&cx, &["1,024 MB"]);
+    let mut cx = settings(Net {
         protocol: PREPARED,
         ..Net::alone()
     });
     press(&mut cx, "preparing-updates");
     for entry in ["0", "a lot"] {
         enter(&mut cx, "network-preparing-memory", entry);
-        press(&mut cx, "network-propose");
+        press(&mut cx, START);
         reads(&cx, &["Memory takes a whole number, 1 or more."]);
     }
     enter(&mut cx, "network-preparing-memory", "2,048");
-    press(&mut cx, "network-propose");
+    press(&mut cx, START);
     let bytes = 2048 << 20;
     let motion = Motion::Setting(Voted::PreparationMemory { bytes });
-    assert_eq!(sent(&cx), [Op::Vote(motion)]);
-    reads(&cx, &["2,048 MB"]);
+    assert_eq!(sent(&cx), [ask(motion)]);
+    reads(&cx, &["Preparing updates: 2,048 MB"]);
 }
 
 #[test]
 fn limits_that_stand_can_be_taken_away() {
-    let mut cx = open(Net {
+    let mut cx = settings(Net {
         limits: Some((Some(valset::Limits::LEAST), None)),
         ..Net::alone()
     });
     press(&mut cx, "work-limits");
     press(&mut cx, "network-no-limits");
-    assert_eq!(sent(&cx), [Op::Vote(Motion::Setting(Voted::Limits(None)))]);
+    assert_eq!(sent(&cx), [ask(Motion::Setting(Voted::Limits(None)))]);
+    reads(&cx, &["Work limits: None"]);
 }
 
 #[test]
 fn what_cannot_be_read_as_a_value_is_said_and_not_sent() {
-    let mut cx = open(Net::alone());
+    let mut cx = settings(Net::alone());
     for (row, id, text, says) in [
         (
             "block-time",
@@ -288,7 +306,7 @@ fn what_cannot_be_read_as_a_value_is_said_and_not_sent() {
     ] {
         press(&mut cx, row);
         enter(&mut cx, id, text);
-        press(&mut cx, "network-propose");
+        press(&mut cx, START);
         reads(&cx, &[says]);
     }
     assert!(sent(&cx).is_empty());
@@ -296,28 +314,25 @@ fn what_cannot_be_read_as_a_value_is_said_and_not_sent() {
 
 #[test]
 fn a_setting_whose_rules_have_not_begun_says_what_it_waits_for() {
-    let mut cx = open(Net {
+    let mut cx = settings(Net {
         protocol: RUNNING,
         ..Net::default()
     });
+    let waits = "It stays as it was set when this network began. Changing it needs the newer rules that Core in Software begins.";
     for row in ["computer-limit", "block-time", "work-limits"] {
         press(&mut cx, row);
-        reads(
-            &cx,
-            &[
-                "It stays as it was set when this network began. Changing it needs the new rules that wait in Software version.",
-                "Who decides",
-            ],
-        );
-        has_none(&cx, &["network-propose"]);
+        reads(&cx, &[waits]);
+        has_none(&cx, &[START]);
     }
+    press(&mut cx, "network-to-software");
+    assert!(visited(&cx).ends_with("ducktape-industries/updates"));
     press(&mut cx, "new-computers");
     assert!(cx.find("network-door-open").is_some(), "{:?}", cx.texts());
 }
 
 #[test]
 fn a_valset_too_old_to_say_leaves_what_it_can_say() {
-    let mut cx = open(Net {
+    let mut cx = settings(Net {
         door: None,
         cap: None,
         block_time: None,
@@ -327,7 +342,7 @@ fn a_valset_too_old_to_say_leaves_what_it_can_say() {
     });
     reads(&cx, &["With a key", "Not known"]);
     press(&mut cx, "block-time");
-    let first = "The Validators app this network runs is from before this could be changed. Update Validators in Apps first.";
+    let first = "The part of this network that counts its votes is from before this could be changed. Update Operations in Software first.";
     reads(&cx, &[first]);
     press(&mut cx, "new-computers");
     for id in ["network-door-open", "network-door-shut"] {
@@ -336,51 +351,50 @@ fn a_valset_too_old_to_say_leaves_what_it_can_say() {
 }
 
 #[test]
-fn a_reader_without_a_vote_reads_who_decides() {
-    let motion = seconds(2000);
-    let mut cx = open(Net {
+fn whoever_has_an_account_starts_a_vote_and_a_reader_without_one_is_told_who_can() {
+    let mut cx = settings(Net {
         voices: 0,
-        ..waiting(&motion, &[1])
+        ..Net::default()
     });
     reads(&cx, &["5 validators · 11 computers"]);
-    press(&mut cx, "block-time");
-    has_none(
-        &cx,
-        &[&agree(&motion), &take_back(&motion), "network-another"],
-    );
-    press(&mut cx, "computer-limit");
-    reads(
-        &cx,
-        &[
-            "The validators decide this together: Eddy, Kevin, Mina, Orthory and Sam. 4 of the 5 validators have to agree. To change it, ask one of them.",
-        ],
-    );
-    has_none(&cx, &["network-propose"]);
+    press(&mut cx, "new-computers");
+    press(&mut cx, "network-door-open");
+    assert_eq!(sent(&cx), [ask(Motion::Door { open: true })]);
+    assert!(!cx.has_text(YOURS), "{:?}", cx.texts());
+    let mut cx = settings(Net {
+        voices: 0,
+        account: None,
+        ..Net::default()
+    });
+    for row in ["new-computers", "block-time"] {
+        press(&mut cx, row);
+        reads(
+            &cx,
+            &["Only someone with an account here can start a vote."],
+        );
+        has_none(&cx, &["network-door-open", "network-seconds", START]);
+    }
 }
 
 #[test]
 fn a_phone_opens_a_setting_on_a_page_of_its_own() {
-    let mut cx = open(Net {
+    let mut cx = settings(Net {
         touch: true,
         ..Net::alone()
     });
-    has_none(&cx, &["network-setting-page"]);
+    has_none(&cx, &["network-pane-page"]);
     press(&mut cx, "new-computers");
-    assert!(
-        cx.find("network-setting-page").is_some(),
-        "{:?}",
-        cx.texts()
-    );
+    assert!(cx.find("network-pane-page").is_some(), "{:?}", cx.texts());
     press(&mut cx, "network-door-open");
-    assert_eq!(sent(&cx), [Op::Vote(Motion::Door { open: true })]);
+    assert_eq!(sent(&cx), [ask(Motion::Door { open: true })]);
 }
 
 #[test]
 fn a_page_already_open_follows_what_others_change() {
-    let (mut cx, held) = on_chain(Net::default());
+    let (mut cx, held) = settings_on_chain(Net::default());
     press(&mut cx, "block-time");
     held.borrow_mut().waiting = vec![waits(&seconds(2000), vec![node_key(1)])];
     cx.host().stand::<valset::Valset>().moved();
     cx.run_until_parked();
-    reads(&cx, &["1 of 4 votes", "2 seconds instead of 1 second"]);
+    reads(&cx, &["1 of 4 agreed", "Block time: 2 seconds"]);
 }

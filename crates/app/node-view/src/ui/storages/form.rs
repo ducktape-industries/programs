@@ -213,9 +213,9 @@ pub(super) fn render(
         if view.kinds().is_empty() {
             let none = words::NO_KIND.to_owned();
             let none = parts::unread("nodes-storage-no-kind", none, theme);
-            let apps = parts::opens(view, Elsewhere::Apps, ladder, theme);
+            let software = parts::opens(view, Elsewhere::Software, ladder, theme);
             let cancel = cancel(ladder, theme, cx).into_any_element();
-            let verbs = apps.map(IntoElement::into_any_element).into_iter();
+            let verbs = software.map(IntoElement::into_any_element).into_iter();
             return section
                 .child(none)
                 .child(super::verbs(verbs.chain([cancel])));

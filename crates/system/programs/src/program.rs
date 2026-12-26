@@ -10,9 +10,9 @@ use crate::rules::{
     Listed, at, before, cancel, carried, fold, held_namespace, holder_of, hooks_at, init,
     landed_page, lands, let_update, lets_update, listed_views, name_label, needs, own,
     own_namespace, preparations, prepared, program_at, renames_at, roles_at, running,
-    schedule_after, schedule_over, schedule_over_in, schedule_told, scheduled_page, section_in,
-    sections, signers, sources, standing, told, unlanded_page, upgraded, views_at, waiting,
-    written,
+    schedule_after, schedule_over, schedule_over_in, schedule_together, schedule_told,
+    scheduled_page, section_in, sections, signers, sources, standing, told, unlanded_page,
+    upgraded, views_at, waiting, written,
 };
 use crate::{Genesis, Op, Open, PROGRAM, Query, Reply};
 
@@ -73,6 +73,7 @@ impl Program for Programs {
                 expected,
                 after,
             } => schedule_after(ctx, scheduled, expected, after),
+            Op::ScheduleTogether { blocks, changes } => schedule_together(ctx, blocks, changes),
         }
     }
 

@@ -1,16 +1,18 @@
 //! Where a request came from: its card on the request, in a chat's card and in the lists, what a
 //! press on it opens, and the lines of a why under its headline.
 use approvals::Approval;
+use store::standings::{On, Stage, Standing};
 use view::methods::{BlobSection, HostRoute, LinkPlace, LinkVisit, Sectioned};
-use view::prelude::Role;
+use view::prelude::{Query as Asks, Role};
 use view::testing::TestAppContext;
 
 use super::titled::titled;
-use super::{Book, ORTHORY, archive, asked, hosting, one, opened, press, shows, sign_in};
+use super::{Book, ORTHORY, archive, asked, hosting, one, opened, page, press, shows, sign_in};
 use crate::{Requests, words};
 
 const LAUNCH: &str = "duck://example-0a1b2c3d/@ducktape-industries/chat/launch/42";
 const TIDY: &str = "duck://example-0a1b2c3d/@ducktape-industries/chat/tidy/7";
+const VOTE: &str = "duck://example-0a1b2c3d/valset/vote/ab12";
 const ELSEWHERE: &str = "duck://other-99aabbcc/@ducktape-industries/pages/12";
 const OF_ANOTHER_OWNER: &str = "duck://example-0a1b2c3d/@mallory/task/5";
 const WHY: &str = "Archive the old build room\nNobody has written there since the launch.\nYou can open it again at any time.";
@@ -57,6 +59,47 @@ fn a_request_says_where_it_came_from_and_one_press_opens_it() {
     tells_its_lines(&cx);
     press(&mut cx, "approval-origin-open");
     assert_eq!(cx.host().visited(LinkPlace::Beside), [LAUNCH]);
+}
+
+#[test]
+fn a_request_for_a_vote_says_how_many_agreed_beside_where_it_came_from() {
+    let book = Book::of(vec![archiving(3, "builds", WHY)]).came_from(3, VOTE);
+    let mut cx = hosting(&book);
+    cx.host().handle::<BlobSection>(|_| {
+        let schema = ::program::schema::interface::<::valset::Valset>();
+        Ok(Some(Sectioned {
+            section: Some(abi::encode(&schema)),
+        }))
+    });
+    cx.host().handle::<Asks<::valset::Valset>>(|query| {
+        let agreed = Standing {
+            stage: Stage::Waiting {
+                on: On::Words("1 of 3 agreed".to_owned()),
+            },
+            since: 7,
+        };
+        Ok(match query {
+            ::valset::Query::LinkPreviews(asked) => {
+                let named = |path| (path, Some("New version of Core and Halo".to_owned()));
+                let labels = asked.paths.into_iter().map(named).collect();
+                ::valset::Reply::LinkPreviews(page(labels))
+            }
+            ::valset::Query::LinkStandings(asked) => {
+                let stood = |path| (path, Some(agreed.clone()));
+                let standings = asked.paths.into_iter().map(stood).collect();
+                ::valset::Reply::LinkStandings(page(standings))
+            }
+            other => panic!("unexpected valset query: {other:?}"),
+        })
+    });
+    cx.open::<Requests>();
+    sign_in(&cx, ORTHORY);
+    cx.host().stream::<HostRoute>().send("3".to_owned());
+    cx.run_until_parked();
+    let texts = cx.texts();
+    assert!(cx.has_text("New version of Core and Halo"), "{texts:?}");
+    let said = "Where this came from · 1 of 3 agreed";
+    assert!(cx.has_text(said), "{texts:?}");
 }
 
 #[test]

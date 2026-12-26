@@ -719,6 +719,11 @@
               9,
               "ScheduleAfter",
               "Op__ScheduleAfter"
+            ],
+            [
+              10,
+              "ScheduleTogether",
+              "Op__ScheduleTogether"
             ]
           ]
         }
@@ -867,6 +872,25 @@
               [
                 "expected",
                 "Option<BlobId>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__ScheduleTogether",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "blocks",
+                "u64"
+              ],
+              [
+                "changes",
+                "Vec<Step>"
               ]
             ]
           }
@@ -2654,6 +2678,10 @@
               [
                 "ScheduleTold",
                 "u64"
+              ],
+              [
+                "ScheduleTogether",
+                "Vec<String>"
               ]
             ]
           }
@@ -2922,6 +2950,29 @@
               [
                 "reads_for",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Step",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "change",
+                "Change"
+              ],
+              [
+                "expected",
+                "Option<BlobId>"
+              ],
+              [
+                "after",
+                "Vec<String>"
               ]
             ]
           }
@@ -3307,6 +3358,19 @@
       {
         "sequence": {
           "elements": "Standing",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Step>",
+      {
+        "sequence": {
+          "elements": "Step",
           "length_range": {
             "end": 4294967295,
             "start": 0

@@ -1,0 +1,253 @@
+//! What of the releases that wait fits, judged as the one update they make: each beside the code the
+//! others bring, over what will run where their changes land. What does not fit is left out with all
+//! that needs it, and waits.
+use std::collections::{BTreeMap, BTreeSet};
+
+use ::program::requires::StatedHalo;
+use ::program::schema::{SECTION as SCHEMA_SECTION, judge};
+use ::program::{BlobId, Error, ExecCtx, ProgramId, QueryCtx, requires, since, unexpected_reply};
+use programs_contract::{Change, Step};
+use release_protocol::{Code, Platform as Released, What};
+use updating::Update;
+use valset_contract::protocol::{Binary, Platform};
+use valset_contract::{CoreUpdate, Later, WebUpdate};
+
+use crate::Arrival;
+use crate::rules::{
+    change_of, comes_after, in_force, may_be_older, met, of_valset, origin_of, section, served_web,
+    standing_of, was_undone, where_a_set_lands,
+};
+use crate::state::HELD_FOR;
+
+/// A program or view whose release fits by itself, and how it meets each program it calls.
+struct Proposed {
+    arrival: u64,
+    change: Change,
+    over: BlobId,
+    met: Vec<Met>,
+}
+
+/// How new code meets a program it calls: by the code that runs, and by the code this update would
+/// put in its place, where it brings some.
+pub(crate) struct Met {
+    pub(crate) callee: Option<ProgramId>,
+    pub(crate) now: Option<judge::Reason>,
+    pub(crate) then: Option<Option<judge::Reason>>,
+}
+
+impl Met {
+    fn is_fit_beside(&self, stays: &BTreeSet<ProgramId>) -> bool {
+        let is_replaced = self
+            .callee
+            .as_ref()
+            .is_some_and(|name| stays.contains(name));
+        match &self.then {
+            Some(then) if is_replaced => then.is_none(),
+            _ => self.now.is_none(),
+        }
+    }
+
+    fn fits_only_then(&self) -> bool {
+        self.now.is_some() & matches!(self.then, Some(None))
+    }
+}
+
+/// The update that waits, and the arrivals it holds.
+pub(crate) struct Composed {
+    pub(crate) update: Update,
+    pub(crate) holds: BTreeSet<u64>,
+}
+
+pub(crate) fn composed(ctx: &ExecCtx, waiting: &[Arrival]) -> Result<Composed, Error> {
+    let mut update = Update::default();
+    let mut holds = BTreeSet::new();
+    let mut proposed = BTreeMap::new();
+    for arrived in waiting {
+        match &arrived.released.what {
+            What::Core {
+                protocol,
+                platforms,
+            } => {
+                update.core = core(ctx, *protocol, platforms)?;
+                holds.extend(update.core.as_ref().map(|_| arrived.n));
+            }
+            What::Web { code } => {
+                holds.insert(arrived.n);
+                update.web = Some(WebUpdate {
+                    previous: served_web(ctx)?,
+                    archive: code.blob,
+                });
+            }
+            What::Program { .. } | What::View { .. } => {
+                let fits_alone = proposes(ctx, arrived)?;
+                proposed.extend(
+                    fits_alone.map(|proposed| (proposed.change.program().to_owned(), proposed)),
+                );
+            }
+        }
+    }
+    let brought = proposed.iter().filter_map(|(name, proposed)| {
+        let runs = matches!(proposed.change, Change::Set(_));
+        let code = proposed.change.code().filter(|_| runs);
+        Some((name.clone(), code?))
+    });
+    let brought: BTreeMap<ProgramId, BlobId> = brought.collect();
+    for (name, code) in &brought {
+        if let Some(proposed) = proposed.get_mut(name) {
+            proposed.met = met(ctx, *code, &brought)?;
+        }
+    }
+    let stays = staying(&proposed);
+    for (name, proposed) in proposed {
+        if !stays.contains(&name) {
+            waits_for_its_callees(ctx, &proposed);
+            continue;
+        }
+        if let Some(code) = brought.get(&name) {
+            let powers = powers(ctx, &name, *code)?;
+            if !powers.is_empty() {
+                update.powers.insert(name.clone(), powers);
+            }
+        }
+        holds.insert(proposed.arrival);
+        update.programs.insert(name, step(ctx, proposed)?);
+    }
+    Ok(Composed { update, holds })
+}
+
+fn core(
+    ctx: &QueryCtx,
+    protocol: u64,
+    platforms: &[Released],
+) -> Result<Option<CoreUpdate>, Error> {
+    let goes_back = in_force(ctx)?.is_some_and(|now| protocol < now.version);
+    if goes_back {
+        return Ok(None);
+    }
+    let binary = |code: &Code| Binary {
+        blob: code.blob,
+        len: code.len,
+    };
+    let platforms = platforms.iter().map(|platform| Platform {
+        name: platform.name.clone(),
+        node: binary(&platform.node),
+        halo: binary(&platform.halo),
+    });
+    Ok(Some(CoreUpdate {
+        previous: of_valset(ctx, valset_contract::ask::Decisions)?,
+        platforms: platforms.collect(),
+        source: Later(None),
+    }))
+}
+
+/// The change a release makes, unless something about it alone keeps it out of what is asked for:
+/// it may be older than what runs, was undone here, breaks what its callers were built against, needs
+/// newer rules, or is not the network's to put on without a person choosing it.
+fn proposes(ctx: &QueryCtx, arrived: &Arrival) -> Result<Option<Proposed>, Error> {
+    let what = &arrived.released.what;
+    let standing = standing_of(ctx, what, where_a_set_lands(ctx))?;
+    let Some((change, over)) = change_of(ctx, standing.as_ref(), what) else {
+        return Ok(None);
+    };
+    let origin = origin_of(ctx, arrived.link, over)?;
+    let may_be_older = origin.is_none_or(|origin| may_be_older(arrived, origin).is_some());
+    let was_undone = was_undone(ctx, what, standing.as_ref())?.is_some();
+    let does_not_run = match what {
+        What::Program { code, .. } => !runs_over(ctx, code.blob, over)?,
+        _ => false,
+    };
+    let is_kept_out = may_be_older | was_undone | does_not_run;
+    Ok((!is_kept_out).then_some(Proposed {
+        arrival: arrived.n,
+        change,
+        over,
+        met: Vec::new(),
+    }))
+}
+
+fn runs_over(ctx: &QueryCtx, code: BlobId, over: BlobId) -> Result<bool, Error> {
+    let live = section(ctx, over, SCHEMA_SECTION);
+    let released = section(ctx, code, SCHEMA_SECTION);
+    let breaks = judge::breaks(live, released, "the released code").is_some();
+    let version = in_force(ctx)?.map(|now| now.version);
+    let since = judge::since(section(ctx, code, since::SECTION), "the released code");
+    let runs_by_these_rules = since.is_ok_and(|since| since <= version.or(since));
+    Ok(!breaks & runs_by_these_rules)
+}
+
+/// The programs whose changes fit once every one that does not is left out.
+fn staying(proposed: &BTreeMap<ProgramId, Proposed>) -> BTreeSet<ProgramId> {
+    let mut stays: BTreeSet<ProgramId> = proposed.keys().cloned().collect();
+    loop {
+        let does_not_fit = proposed.iter().find(|(name, proposed)| {
+            let mut met = proposed.met.iter();
+            stays.contains(*name) && !met.all(|met| met.is_fit_beside(&stays))
+        });
+        let Some((name, _)) = does_not_fit else {
+            return stays;
+        };
+        stays.remove(name);
+    }
+}
+
+fn waits_for_its_callees(ctx: &ExecCtx, proposed: &Proposed) {
+    let unmet = proposed.met.iter().filter(|met| met.now.is_some());
+    for callee in unmet.filter_map(|met| met.callee.clone()) {
+        HELD_FOR.insert(ctx, &(callee, proposed.arrival));
+    }
+}
+
+fn step(ctx: &QueryCtx, proposed: Proposed) -> Result<Step, Error> {
+    let Proposed {
+        change, over, met, ..
+    } = proposed;
+    let of_this_update = met.iter().filter(|met| met.fits_only_then());
+    let mut after: BTreeSet<ProgramId> = of_this_update
+        .filter_map(|met| met.callee.clone())
+        .collect();
+    if let Change::Set(entry) = &change {
+        after.extend(comes_after(ctx, entry.code)?);
+    }
+    Ok(Step {
+        change,
+        expected: Some(over),
+        after: after.into_iter().collect(),
+    })
+}
+
+/// The ops that let new code do on nodes what it states and its program may not do there yet; none
+/// where one of them says something nobody here can put in words.
+fn powers(ctx: &QueryCtx, name: &str, code: BlobId) -> Result<Vec<halo_contract::Op>, Error> {
+    let stated = judge::needs(section(ctx, code, requires::SECTION), "the released code");
+    let stated = stated.ok().flatten().and_then(|stated| stated.halo);
+    let env = ctx.env();
+    let (Some(stated), Ok(halo)) = (stated, env.role(abi::role::HALO)) else {
+        return Ok(Vec::new());
+    };
+    let lacking = lacking(ctx, halo, name, stated)?;
+    let all_said = lacking.iter().all(|op| halo_contract::allows(op).is_some());
+    Ok(match all_said {
+        true => lacking,
+        false => Vec::new(),
+    })
+}
+
+fn lacking(
+    ctx: &QueryCtx,
+    halo: &ProgramId,
+    name: &str,
+    stated: StatedHalo,
+) -> Result<Vec<halo_contract::Op>, Error> {
+    use halo_contract::{Query, Reply};
+    let program = name.to_owned();
+    let row = match ctx.query(halo.clone(), &Query::Grants { program })? {
+        Reply::Grants(row) => row,
+        other => return Err(unexpected_reply(halo, "Grants", &other)),
+    };
+    let program = name.to_owned();
+    let optional = match ctx.query(halo.clone(), &Query::Optional { program })? {
+        Reply::Optional(optional) => optional,
+        other => return Err(unexpected_reply(halo, "Optional", &other)),
+    };
+    Ok(halo_contract::lacking(name, stated, row, Some(optional)))
+}

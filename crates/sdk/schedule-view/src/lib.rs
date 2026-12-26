@@ -1,12 +1,12 @@
-//! How a view changes what a network runs: whose a name is to change (its holder's, the
-//! validators' vote's where the reader has a voice, or neither), and sending changes that way, one
-//! alone or several as one frame (README).
-use programs_contract::{Change, Contract as Programs, Holder};
+//! What a view asks before it changes what a network runs: whose a name is to change (its holder's,
+//! the validators' vote's where the reader has a voice, or neither), what the node offers to add, and
+//! the votes that wait (README).
+use programs_contract::{Change, Holder};
 use serde::{Deserialize, Serialize};
 use valset_contract::protocol::{Activation, Adoption, Start};
-use valset_contract::{Contract as Valset, Motion, Open, PageRequest, Waiting};
+use valset_contract::{Contract as Valset, Open, PageRequest, Waiting};
 use view::methods::catalog::{CatalogAsk, Offered};
-use view::methods::{BulkStep, ChainCatalog, OpBulk, Session, Submit};
+use view::methods::{ChainCatalog, Session, Submit};
 use view::prelude::*;
 use vote_view::RoleVote;
 pub use vote_view::{Undone, Waits};
@@ -319,82 +319,7 @@ impl Protocol {
     }
 }
 
-pub fn vote(op: &programs_contract::Op) -> Motion {
-    Motion::Role {
-        role: abi::role::PROGRAMS.into(),
-        op: abi::encode(op),
-    }
-}
-
-pub async fn send(
-    host: &Host,
-    op: programs_contract::Op,
-    way: Way,
-    waits: &Waits,
-) -> Result<RoleVote, Undone> {
-    match way {
-        Way::Held => match Undone::of(&host.ask::<Submit<Programs>>(op).await) {
-            Some(undone) => Err(undone),
-            None => Ok(RoleVote::Applied),
-        },
-        Way::Vote => cast(host, waits.vote(vote(&op))).await,
-    }
-}
-
 pub async fn cast(host: &Host, vote: valset_contract::Op) -> Result<RoleVote, Undone> {
     let sent = host.ask::<Submit<Valset>>(vote.clone()).await;
     vote_view::submitted(host, vote, sent).await
-}
-
-/// A step of a bulk that has to be taken: the reader's own op, or their vote.
-pub enum Step {
-    Own(BulkStep),
-    Vote(valset_contract::Op),
-}
-
-pub fn step(target: &str, body: Vec<u8>) -> BulkStep {
-    BulkStep {
-        target: target.to_owned(),
-        body,
-        fills: Vec::new(),
-    }
-}
-
-pub async fn send_as_one(
-    host: &Host,
-    changes: &[(programs_contract::Op, Way)],
-    votes: Vec<Motion>,
-    beside: Vec<BulkStep>,
-    waits: &Waits,
-) -> Result<Vec<RoleVote>, Undone> {
-    let changes = changes.iter().map(|(op, way)| match way {
-        Way::Held => Step::Own(step(programs_contract::PROGRAM, abi::encode(op))),
-        Way::Vote => Step::Vote(waits.vote(vote(op))),
-    });
-    let votes = votes.into_iter().map(|motion| waits.vote(motion));
-    let steps = changes.chain(votes.map(Step::Vote)).collect();
-    send_whole(host, steps, beside).await
-}
-
-pub async fn send_whole(
-    host: &Host,
-    steps: Vec<Step>,
-    beside: Vec<BulkStep>,
-) -> Result<Vec<RoleVote>, Undone> {
-    let votes = steps.iter().map(|each| match each {
-        Step::Own(_) => None,
-        Step::Vote(vote) => Some(vote.clone()),
-    });
-    let votes = votes.collect();
-    let steps = steps.into_iter().map(|each| match each {
-        Step::Own(own) => own,
-        Step::Vote(vote) => step(valset_contract::PROGRAM, abi::encode(&vote)),
-    });
-    let steps: Vec<BulkStep> = steps.chain(beside).collect();
-    let Some(first) = steps.first().map(|step| step.target.clone()) else {
-        return Ok(Vec::new());
-    };
-    let sent = steps.len();
-    let answer = host.ask::<OpBulk>(steps).await;
-    vote_view::bulked(host, &first, votes, sent, answer).await
 }

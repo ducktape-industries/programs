@@ -388,10 +388,10 @@ fn a_program_that_would_lose_the_files_is_named_and_updated_before_a_storage_is_
     let add = cx.interactivity("nodes-storage-add");
     assert!(add.aria.disabled == Some(true) && add.on_click.is_none());
     connected_to(&mut cx, "wasabi#725bcad1");
-    click(&mut cx, "nodes-to-apps");
+    click(&mut cx, "nodes-to-software");
     let visits = cx.host().requests::<LinkVisit>();
-    let apps = "duck://wasabi-725bcad1/@ducktape-industries/updates";
-    assert_eq!(visits.last().unwrap().link, apps);
+    let software = "duck://wasabi-725bcad1/@ducktape-industries/updates";
+    assert_eq!(visits.last().unwrap().link, software);
 }
 
 #[test]

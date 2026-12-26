@@ -1,6 +1,9 @@
 //! The `release` program: a network publishes prebuilt program, view, core and web releases in named
 //! channels, and the networks that follow a channel take each release, fetch its bytes once and
 //! apply it themselves or ring the account they named (README: the release's state machine).
+mod bundles;
+mod coming;
+mod composing;
 mod program;
 mod rules;
 mod state;
@@ -90,6 +93,24 @@ pub fn describe(op: &Op) -> describe::Description {
         Op::Judge { arrival } => (format!("Judge arrived release {arrival}"), Vec::new()),
         Op::JudgeRefused { arrival, .. } => (
             format!("Arrived release {arrival} could not be judged"),
+            Vec::new(),
+        ),
+        Op::Bundle { channel, note } => (
+            format!("Say that what {channel} carries goes together"),
+            vec![field("note", Value::text(note.clone()))],
+        ),
+        Op::SendBundle { channel } => (
+            format!("Tell the next followers of {channel} that it goes together"),
+            Vec::new(),
+        ),
+        Op::AskForVotes { link, channel } => (
+            format!("Ask the validators to vote for what {channel} brought over link {link}"),
+            Vec::new(),
+        ),
+        Op::NotAsked { link, channel, .. } => (
+            format!(
+                "The validators could not be asked for what {channel} brought over link {link}"
+            ),
             Vec::new(),
         ),
         Op::CarryOn => (

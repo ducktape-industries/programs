@@ -1,5 +1,6 @@
 //! The view's words: the route that opens a request, its link, and how its parts are named.
 use approvals_contract::Answered;
+use store::standings::{On, Stage, Standing};
 use view::accounts::Names;
 use view::design::Tone;
 use view::schema::Unread;
@@ -59,6 +60,22 @@ pub const UNRECORDED: &str = "ran, not recorded";
 pub const TODAY: &str = "Today";
 pub const PICK: &str = "Nothing picked";
 pub const PICK_HINT: &str = "Pick a request to read it, or tick several to answer them together.";
+
+/// What the origin's card says under its name, with how the origin stands where its own program says it
+/// in words: a vote, how many agreed.
+pub fn came_from(standing: Option<&Standing>) -> String {
+    let stands = standing.and_then(|standing| match &standing.stage {
+        Stage::Unstarted { word } | Stage::Over { word, .. } => Some(word),
+        Stage::Waiting {
+            on: On::Words(words),
+        } => Some(words),
+        Stage::Waiting { .. } | Stage::UnderWay => None,
+    });
+    match stands {
+        Some(stands) => format!("{CAME_FROM} · {stands}"),
+        None => CAME_FROM.to_owned(),
+    }
+}
 
 pub fn route_of(route: &str) -> Option<u64> {
     route.trim_matches('/').parse().ok()

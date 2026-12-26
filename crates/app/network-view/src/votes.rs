@@ -1,77 +1,117 @@
-//! Every vote that waits: the setting it would change, or that it stands by itself, and what the
-//! program it is for says of it (README).
+//! Every open vote as what it carries out: each part, the setting it changes, and what can be said of
+//! it only by asking the network whose computer it names, which network it follows, or what the
+//! program it is for calls it (README).
 use abi::role;
 use abi::version::Version;
 use egress_contract as egress;
 use futures::future::try_join_all;
-use sha2::{Digest, Sha256};
+use programs_contract::{Does, Doing, Op as Programs};
 use valset_contract::protocol::Upgrade;
-use valset_contract::{Motion, Setting as Voted, Waiting};
-use view::methods::{Description, ProgramDescribe};
+use valset_contract::{Motion, Part, Setting as Voted};
+use view::methods::ProgramDescribe;
 use view::prelude::*;
+use vote_view::{open, who};
 
+use crate::following;
 use crate::setting::Setting;
+use crate::words;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Vote {
-    pub id: String,
-    pub motion: Option<Motion>,
-    pub voters: Vec<Vec<u8>>,
-    pub said: Option<String>,
+    pub open: open::Vote,
+    pub parts: Vec<Carried>,
 }
 
-pub fn id(motion: &[u8]) -> String {
-    abi::hex(&Sha256::digest(motion))
+/// One motion a vote carries out. `said` is empty where its words need nothing of the network but
+/// what this page shows anyway (`words::lines`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Carried {
+    pub motion: Motion,
+    pub said: Vec<Line>,
+}
+
+/// One thing a vote does, as a line of its page.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Line {
+    pub what: What,
+    pub title: String,
+    pub detail: String,
+}
+
+/// What a line is about, by which a vote of many is named (`words::title`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum What {
+    Nodes,
+    WebApp,
+    Version(String),
+    Added(String),
+    Setting,
+    Other,
+}
+
+impl Line {
+    pub fn of(what: What, title: impl Into<String>, detail: impl Into<String>) -> Self {
+        Self {
+            what,
+            title: title.into(),
+            detail: detail.into(),
+        }
+    }
 }
 
 impl Vote {
-    pub fn setting(&self) -> Option<Setting> {
-        setting(self.motion.as_ref()?)
+    pub fn is_for(&self, setting: Setting) -> bool {
+        let mut parts = self.parts.iter();
+        parts.any(|part| setting_of(&part.motion) == Some(setting))
     }
 
-    pub fn has_every_vote_of(&self, voices: &[Vec<u8>]) -> bool {
-        voices.iter().all(|voice| self.voters.contains(voice))
-    }
-
-    pub fn has_a_vote_of(&self, voices: &[Vec<u8>]) -> bool {
-        voices.iter().any(|voice| self.voters.contains(voice))
-    }
-}
-
-pub fn vouches(motion: &Motion) -> Option<Upgrade> {
-    match motion {
-        Motion::UpgradeVouched(change) => Some(*change),
-        Motion::Upgrade(change) => {
-            (change.previous.version < Version::Running as u64).then_some(*change)
-        }
-        _ => None,
+    /// The rules a vote begins where it speaks for what the voter's own computer runs, so that
+    /// nobody can answer it from a request.
+    pub fn vouches(&self) -> Option<Upgrade> {
+        self.parts.iter().find_map(|part| match &part.motion {
+            Motion::UpgradeVouched(change) => Some(*change),
+            Motion::Upgrade(change) => {
+                (change.previous.version < Version::Running as u64).then_some(*change)
+            }
+            _ => None,
+        })
     }
 }
 
-fn setting(motion: &Motion) -> Option<Setting> {
+/// A part that stands by itself: the op a role's program is sent.
+pub fn of_a_role(role: &str, op: Vec<u8>) -> Part {
+    Part::Role {
+        role: role.to_owned(),
+        op,
+        with: Vec::new(),
+    }
+}
+
+fn setting_of(motion: &Motion) -> Option<Setting> {
     Some(match motion {
-        Motion::Core(_)
-        | Motion::CoreUpdate(_)
-        | Motion::Upgrade(_)
-        | Motion::UpgradeVouched(_)
-        | Motion::Begin(_)
-        | Motion::ImportProtocol(_) => Setting::Software,
         Motion::Door { .. } => Setting::Door,
         Motion::Queries { .. } => Setting::Reading,
         Motion::Setting(Voted::MemberCap { .. }) => Setting::MostMembers,
         Motion::Setting(Voted::BlockTime { .. }) => Setting::BlockTime,
         Motion::Setting(Voted::Limits(_)) => Setting::Limits,
         Motion::Setting(Voted::PreparationMemory { .. }) => Setting::Preparing,
-        Motion::Role { role, op } => return of_a_role(role, op),
-        Motion::Promote { .. }
+        Motion::Role { role, op } => return set_by(role, op),
+        Motion::Core(_)
+        | Motion::CoreUpdate(_)
+        | Motion::Upgrade(_)
+        | Motion::UpgradeVouched(_)
+        | Motion::Begin(_)
+        | Motion::ImportProtocol(_)
+        | Motion::Promote { .. }
         | Motion::Demote { .. }
         | Motion::Remove { .. }
-        | Motion::Web { .. } => return None,
+        | Motion::Web { .. }
+        | Motion::WebUpdate(_)
+        | Motion::Together(_) => return None,
     })
 }
 
-fn of_a_role(role: &str, op: &[u8]) -> Option<Setting> {
-    use programs_contract::Op as Programs;
+fn set_by(role: &str, op: &[u8]) -> Option<Setting> {
     use release_contract::Op as Release;
     match role {
         role::PROGRAMS => {
@@ -86,51 +126,167 @@ fn of_a_role(role: &str, op: &[u8]) -> Option<Setting> {
             );
             follows.then_some(Setting::Following)
         }
-        role::EGRESS => {
-            let op = abi::decode::<egress::Op>(op).ok()?;
-            let is_the_web =
-                matches!(op, egress::Op::Servers { service, .. } if service == egress::HTTP);
-            is_the_web.then_some(Setting::Web)
+        role::EGRESS => turns_the_web(op).map(|_| Setting::Web),
+        _ => None,
+    }
+}
+
+/// Whether an op of egress turns the public web on or off, none where it does neither.
+fn turns_the_web(op: &[u8]) -> Option<bool> {
+    let op = abi::decode::<egress::Op>(op).ok()?;
+    match op {
+        egress::Op::Servers { service, servers } if service == egress::HTTP => {
+            Some(servers != egress::Servers::Nobody)
         }
         _ => None,
     }
 }
 
-fn in_words(said: &Description) -> String {
+/// A change of a program, with a line more for the roles it fills from then on, since a role is a power.
+fn changed(doing: Doing<'_>) -> Vec<Line> {
+    let name = design::program_name(doing.program).to_owned();
+    let code = doing.code;
+    let code = code.map(|code| design::short_hex(&abi::hex(code.digest())));
+    let code = code.map(|code| format!("Code {code}")).unwrap_or_default();
+    let (what, title) = match doing.does {
+        Does::Adds => (What::Added(name.clone()), format!("{name} is added")),
+        Does::Updates => (
+            What::Version(name.clone()),
+            format!("New version of {name}"),
+        ),
+        Does::Removes => (What::Other, format!("{name} is removed")),
+        Does::RenamesTo(to) => {
+            let to = design::program_name(to);
+            (What::Other, format!("{name} is renamed to {to}"))
+        }
+        Does::Hooks => (What::Other, format!("{name} is told of every op")),
+        Does::Unhooks => (What::Other, format!("{name} is no longer told of every op")),
+    };
+    let fills = doing.fills.map(|roles| match roles {
+        [] => format!("{name} fills no role"),
+        [role] => format!("{name} fills the role {role}"),
+        roles => format!("{name} fills the roles {}", words::joined(roles)),
+    });
+    let fills = fills.map(|fills| Line::of(What::Other, fills, ""));
+    std::iter::once(Line::of(what, title, code))
+        .chain(fills)
+        .collect()
+}
+
+async fn by_programs(host: &Host, op: &Programs) -> Vec<Line> {
+    match op {
+        Programs::Cancel { program, .. } => {
+            let name = design::program_name(program);
+            let title = format!("The change of {name} that waits is taken back");
+            vec![Line::of(What::Other, title, "It keeps what it runs now.")]
+        }
+        Programs::LetUpdate { account, may } => {
+            let name = who::name(host, *account).await;
+            let name = name.unwrap_or_else(|_| format!("account {account}"));
+            let title = match may {
+                true => format!("{name} may install new versions here by itself"),
+                false => format!("{name} may no longer install new versions here by itself"),
+            };
+            vec![Line::of(What::Other, title, "")]
+        }
+        op => op.doings().into_iter().flat_map(changed).collect(),
+    }
+}
+
+/// An op in the words of the program that takes it, by the code it runs.
+async fn as_it_says(host: &Host, roles: &abi::Roles, role: &str, op: &[u8]) -> Line {
+    let program = roles.get(role).cloned();
+    let described = match program {
+        Some(program) => host.ask::<ProgramDescribe>((program, op.to_vec())).await,
+        None => Ok(None),
+    };
+    let Some(said) = described.ok().flatten() else {
+        let title = format!("A change of what {role} does");
+        return Line::of(What::Other, title, "This page cannot say what it is.");
+    };
     let fields = said.fields.iter().map(|field| {
         let value = view::described::text(&field.value);
         format!("{} {value}", field.label)
     });
-    let parts: Vec<String> = std::iter::once(said.title.clone()).chain(fields).collect();
-    parts.join(" · ")
+    let fields: Vec<String> = fields.collect();
+    Line::of(What::Other, said.title.clone(), fields.join(" · "))
 }
 
-async fn described(host: &Host, roles: &abi::Roles, motion: Option<&Motion>) -> Option<String> {
-    let Motion::Role { role, op } = motion? else {
-        return None;
+async fn by_a_role(host: &Host, roles: &abi::Roles, role: &str, op: &[u8]) -> Vec<Line> {
+    let own = match role {
+        role::PROGRAMS => match abi::decode::<Programs>(op) {
+            Ok(op) => by_programs(host, &op).await,
+            Err(_) => Vec::new(),
+        },
+        release_contract::ROLE => {
+            let said = following::said(host, op).await;
+            let line = said.map(|said| Line::of(What::Setting, said, ""));
+            line.into_iter().collect()
+        }
+        role::EGRESS => {
+            let turned = turns_the_web(op).map(|is_on| match is_on {
+                true => "Web access: On",
+                false => "Web access: Off",
+            });
+            let line = turned.map(|turned| Line::of(What::Setting, turned, ""));
+            line.into_iter().collect()
+        }
+        role::HALO => {
+            let op = abi::decode::<halo_contract::Op>(op).ok();
+            let allows = op.as_ref().and_then(halo_contract::allows);
+            let line = allows.map(|allows| Line::of(What::Other, allows, ""));
+            line.into_iter().collect()
+        }
+        _ => Vec::new(),
     };
-    let program = roles.get(role)?.clone();
-    let described = host.ask::<ProgramDescribe>((program, op.clone())).await;
-    described.ok().flatten().as_ref().map(in_words)
+    match own.is_empty() {
+        true => vec![as_it_says(host, roles, role, op).await],
+        false => own,
+    }
 }
 
-pub async fn read(host: &Host, waiting: Vec<Waiting>) -> Result<Vec<Vote>, Error> {
-    let motions: Vec<Option<Motion>> = waiting.iter().map(|vote| vote.motion.read()).collect();
-    let is_for_a_role = |motion: &Option<Motion>| matches!(motion, Some(Motion::Role { .. }));
-    let roles = match motions.iter().any(is_for_a_role) {
+async fn said(host: &Host, roles: &abi::Roles, motion: &Motion) -> Result<Vec<Line>, Error> {
+    let other = |title: String, detail: &str| Ok(vec![Line::of(What::Other, title, detail)]);
+    match motion {
+        Motion::Promote { key } => {
+            let who = who::read(host, key).await?.in_full();
+            other(
+                format!("{who} becomes a validator"),
+                "It then votes with the others.",
+            )
+        }
+        Motion::Demote { key } => {
+            let who = who::read(host, key).await?.in_full();
+            other(
+                format!("{who} stops being a validator"),
+                "It stays in the network as an ordinary computer.",
+            )
+        }
+        Motion::Remove { key } => {
+            let who = who::read(host, key).await?.in_full();
+            other(format!("{who} is removed from the network"), "")
+        }
+        Motion::Role { role, op } => Ok(by_a_role(host, roles, role, op).await),
+        _ => Ok(Vec::new()),
+    }
+}
+
+/// How many votes pass one, and every vote that is open.
+pub async fn read(host: &Host) -> Result<(u64, Vec<Vote>), Error> {
+    let stands = open::read(host).await?;
+    let mut motions = stands.votes.iter().flat_map(open::Vote::motions);
+    let roles = match motions.any(|motion| matches!(motion, Motion::Role { .. })) {
         true => host.query(programs_contract::ask::Roles).await?,
         false => abi::Roles::default(),
     };
-    let votes = waiting.into_iter().zip(motions).map(|(waiting, motion)| {
-        let roles = &roles;
-        async move {
-            Ok::<_, Error>(Vote {
-                id: id(waiting.motion.bytes()),
-                said: described(host, roles, motion.as_ref()).await,
-                motion,
-                voters: waiting.voters,
-            })
-        }
+    let roles = &roles;
+    let votes = stands.votes.into_iter().map(|vote| async move {
+        let parts = vote.motions().into_iter().map(|motion| async move {
+            let said = said(host, roles, &motion).await?;
+            Ok::<_, Error>(Carried { motion, said })
+        });
+        let parts = try_join_all(parts).await?;
+        Ok::<_, Error>(Vote { parts, open: vote })
     });
-    try_join_all(votes).await
+    Ok((stands.needed, try_join_all(votes).await?))
 }

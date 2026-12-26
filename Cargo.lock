@@ -331,35 +331,7 @@ dependencies = [
  "serde",
  "serde_json",
  "store",
- "view",
-]
-
-[[package]]
-name = "apps-view"
-version = "0.1.0"
-dependencies = [
- "abi",
- "borsh",
- "crosspond",
- "crosspond-contract",
- "ducklink",
- "futures",
- "halo",
- "halo-contract",
- "hosting-view",
- "identity",
- "program",
- "programs",
- "programs-contract",
- "release",
- "release-contract",
- "releaser",
- "schedule-view",
- "serde",
- "updates",
- "updates-contract",
  "valset",
- "valset-contract",
  "view",
 ]
 
@@ -6793,12 +6765,12 @@ name = "network-view"
 version = "0.1.0"
 dependencies = [
  "abi",
- "approvals-contract",
  "crosspond",
  "crosspond-contract",
  "ducklink",
  "egress-contract",
  "futures",
+ "halo",
  "halo-contract",
  "hosting-view",
  "identity",
@@ -6816,8 +6788,8 @@ dependencies = [
  "schedule-view",
  "serde",
  "serde_json",
- "sha2 0.10.9",
  "updates-contract",
+ "updating",
  "valset",
  "valset-contract",
  "view",
@@ -8726,6 +8698,7 @@ dependencies = [
  "crosspond-rig",
  "describe",
  "ducklink",
+ "halo-contract",
  "identity-contract",
  "moves",
  "notifications-contract",
@@ -8740,6 +8713,7 @@ dependencies = [
  "store",
  "subscriptions",
  "subscriptions-contract",
+ "updating",
  "valset-contract",
 ]
 
@@ -9908,6 +9882,36 @@ checksum = "c3d1e2c7f27f8d4cb10542a02c49005dbd6e93095799d6f3be745fae9f8fedd4"
 dependencies = [
  "libc",
  "windows-sys",
+]
+
+[[package]]
+name = "software-view"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "borsh",
+ "crosspond",
+ "crosspond-contract",
+ "ducklink",
+ "futures",
+ "halo",
+ "halo-contract",
+ "hosting-view",
+ "identity",
+ "program",
+ "programs",
+ "programs-contract",
+ "release",
+ "release-contract",
+ "releaser",
+ "schedule-view",
+ "serde",
+ "serde_json",
+ "updating",
+ "valset",
+ "valset-contract",
+ "view",
+ "vote-view",
 ]
 
 [[package]]
@@ -11264,6 +11268,7 @@ dependencies = [
  "program",
  "programs-contract",
  "updates-contract",
+ "valset-contract",
 ]
 
 [[package]]
@@ -11289,6 +11294,18 @@ version = "0.1.0"
 dependencies = [
  "program",
  "updates",
+]
+
+[[package]]
+name = "updating"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "borsh",
+ "crosspond-contract",
+ "halo-contract",
+ "programs-contract",
+ "valset-contract",
 ]
 
 [[package]]
@@ -11335,9 +11352,11 @@ dependencies = [
  "ducklink",
  "halo",
  "identity-contract",
+ "moves",
  "notifications-contract",
  "program",
  "programs",
+ "programs-contract",
  "scheduler",
  "scheduler-contract",
  "store",
@@ -11488,7 +11507,12 @@ name = "vote-view"
 version = "0.1.0"
 dependencies = [
  "abi",
+ "approvals-contract",
+ "ducklink",
+ "futures",
+ "identity-contract",
  "serde",
+ "sha2 0.10.9",
  "valset-contract",
  "view",
 ]

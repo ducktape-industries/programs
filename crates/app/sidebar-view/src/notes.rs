@@ -56,7 +56,7 @@ const STAYS_HERE: Note = Note {
     id: "desk-stays-here",
     says: "Your Desk stays on this device",
     more: Some(Cow::Borrowed(
-        "Files on this network is missing or too old to share it with your other devices. Get the newest one in Apps.",
+        "Files on this network is missing or too old to share it with your other devices. Get the newest one in Software.",
     )),
     act: None,
 };

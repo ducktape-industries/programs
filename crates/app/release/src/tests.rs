@@ -32,6 +32,7 @@ use crate::{
 
 mod chain;
 mod linked;
+mod together;
 mod two_writers;
 
 const HOLDER: AccountNumber = 21;
@@ -60,7 +61,7 @@ const UNCALLED: BlobId = BlobId::Sha256([2; 32]);
 const NEEDS_ROLE_GONE: BlobId = BlobId::Sha256([15; 32]);
 const NEEDS_GONE: BlobId = BlobId::Sha256([13; 32]);
 const DOES_WITHOUT_GONE: BlobId = BlobId::Sha256([14; 32]);
-const FILLS_THE_BOARDS_ROLE: BlobId = BlobId::Sha256([16; 32]);
+const FILLS_THE_BOARDS_ROLE: BlobId = BlobId::Sha256([18; 32]);
 const FILLS_A_NEW_ROLE: BlobId = BlobId::Sha256([17; 32]);
 const GONE: &str = "ducktape-industries/gone";
 const BOARD_ROLE: &str = "board";
@@ -82,6 +83,8 @@ thread_local! {
     static HELD_BY_THE_VOTE: Cell<bool> = const { Cell::new(false) };
     static CLOSED_LINKS: RefCell<Vec<u64>> = const { RefCell::new(Vec::new()) };
     static VOTED_CORE: RefCell<Option<Core>> = const { RefCell::new(None) };
+    static RULES: Cell<u64> = const { Cell::new(IN_FORCE) };
+    static DECIDED: Cell<u64> = const { Cell::new(DECISIONS) };
 }
 const LEN: u64 = 5;
 const IN_FORCE: u64 = 4;
@@ -277,11 +280,11 @@ fn validators_answer(query: &valset_contract::Query) -> Result<valset_contract::
             before: None,
         })),
         Query::ProtocolAt { .. } => Reply::ProtocolAt(Some(Activation {
-            version: IN_FORCE,
+            version: RULES.get(),
             from: 1,
         })),
         Query::Core { version: IN_FORCE } => Reply::Core(VOTED_CORE.with_borrow(Clone::clone)),
-        Query::Decisions => Reply::Decisions(DECISIONS),
+        Query::Decisions => Reply::Decisions(DECIDED.get()),
         other => return Err(Error::new(code::UNSUPPORTED, format!("{other:?}"))),
     })
 }
@@ -456,13 +459,17 @@ fn hears() -> [String; 3] {
     [SUBSCRIPTIONS.to_owned(), programs, valset]
 }
 
+fn run_alone(host: &MockHost, env: Env, op: Op) -> Result<(), Error> {
+    host.attempt(|| Release::execute(&host.exec(env), op))
+}
+
 fn run(host: &MockHost, env: Env, op: Op) -> Result<(), Error> {
     let own = Env {
         roles: env.roles.clone(),
         ..own_run()
     };
     let sent_before = host.borrow().emissions.len();
-    host.attempt(|| Release::execute(&host.exec(env), op))?;
+    run_alone(host, env, op)?;
     let sent = host.borrow().emissions.clone();
     for (seq, message) in sent.iter().enumerate().skip(sent_before) {
         let Some(booked) = booking(message).filter(|booked| booked.target == PROGRAM) else {
@@ -792,10 +799,6 @@ fn worded(host: &MockHost, arrival: u64) -> Option<Words> {
     words_of(host, crate::OBJECT, &arrival.to_string())
 }
 
-fn waiting_words(host: &MockHost) -> Option<Words> {
-    words_of(host, crate::UPDATES, &format!("{LINK}-{STABLE}"))
-}
-
 fn words_of(host: &MockHost, kind: &str, id: &str) -> Option<Words> {
     let Query::Words { mut change } = crate::examples::words() else {
         panic!("the example asks a change's words");
@@ -814,14 +817,17 @@ fn publish_in(
     by: AccountNumber,
     blob: BlobId,
 ) -> Result<(), Error> {
-    let op = Op::Publish {
+    run(host, signed(by), publishes(channel, blob))
+}
+
+fn publishes(channel: &str, blob: BlobId) -> Op {
+    Op::Publish {
         channel: channel.into(),
         what: chat(blob, Params::Kept),
         note: "Chat keeps a draft per thread.".into(),
         source: None,
         tag: None,
-    };
-    run(host, signed(by), op)
+    }
 }
 
 fn fetched(host: &MockHost) {
@@ -1101,7 +1107,6 @@ fn code_whose_publisher_changed_params_waits_for_the_ring_account() {
         told(&sent_to(&emitted, ATTRIBUTION)),
         [(RING, Some(Strength::Alert))]
     );
-    assert_eq!(waiting_words(&host), None);
 }
 
 #[test]
@@ -1150,7 +1155,7 @@ fn a_program_takes_its_releases_from_one_followed_channel() {
 }
 
 #[test]
-fn the_ring_account_says_go_for_a_fetched_release() {
+fn with_auto_off_a_go_installs_nothing_that_is_here_even_where_the_names_holder_lists_release() {
     let host = host();
     follow(&host, STABLE, false);
     arrive(
@@ -1162,11 +1167,9 @@ fn the_ring_account_says_go_for_a_fetched_release() {
     fetched(&host);
     assert_eq!(arrival(&host, 1).state, State::ReadyToSet);
     host.take_emitted();
-    let refused = run(&host, signed(STRANGER), Op::Go { arrival: 1 }).unwrap_err();
-    assert_eq!(refused.code, code::UNAUTHORIZED);
-    run(&host, signed(RING), Op::Go { arrival: 1 }).unwrap();
-    assert_eq!(arrival(&host, 1).state, State::Held);
-    assert_eq!(set_sent(&host), Some(new_code(CHAT, NEW)));
+    let answer = run(&host, signed(RING), Op::Go { arrival: 1 }).unwrap_err();
+    assert_eq!(answer.code, code::WRONG_STATE);
+    assert_eq!(set_sent(&host), None);
 }
 
 #[test]
@@ -1217,35 +1220,22 @@ fn stands(host: &MockHost, n: u64) -> State {
 }
 
 #[test]
-fn with_auto_off_each_release_is_fetched_and_waits_and_one_notice_tells_however_many() {
+fn with_auto_off_each_release_is_fetched_and_waits_and_no_notice_tells_of_it() {
     let host = host();
     follow(&host, STABLE, false);
-    let kept = released(STABLE, chat(NEW, Params::Kept));
-    arrive(&host, &peer(THEIRS), kept).unwrap();
-    assert_eq!(waiting_words(&host), None);
-    fetched(&host);
-    assert_eq!(stands(&host, 1), State::ReadyToSet);
-    let emitted = host.take_emitted();
-    assert!(sent_to(&emitted, "programs").is_empty());
-    assert_eq!(
-        told(&sent_to(&emitted, ATTRIBUTION)),
-        [(RING, Some(Strength::Alert))]
-    );
-    let one = waiting_words(&host).unwrap();
-    assert_eq!(one.title, "1 app update waits for you");
-    assert_eq!(one.body, "It is fetched and can be installed now");
-    arrive(&host, &peer(THEIRS), released(STABLE, board(NEW))).unwrap();
-    fetched_at(&host, 2, NEW);
-    assert_eq!(stands(&host, 2), State::ReadyToSet);
-    let second = told(&sent_to(&host.take_emitted(), ATTRIBUTION));
-    assert!(second.is_empty(), "{second:?}");
-    let two = waiting_words(&host).unwrap();
-    assert_eq!(two.title, "2 app updates wait for you");
-    assert_eq!(two.body, "They are fetched and can be installed now");
+    let brings = [chat(NEW, Params::Kept), web(NEW)];
+    for (n, what) in (1..).zip(brings) {
+        arrive(&host, &peer(THEIRS), released(STABLE, what)).unwrap();
+        fetched_at(&host, n, NEW);
+        assert_eq!(stands(&host, n), State::ReadyToSet);
+        let emitted = host.take_emitted();
+        assert!(sent_to(&emitted, "programs").is_empty());
+        assert!(told(&sent_to(&emitted, ATTRIBUTION)).is_empty());
+    }
 }
 
 #[test]
-fn a_waiting_release_a_person_sets_reads_scheduled_and_landed_and_its_notice_goes() {
+fn a_waiting_release_a_person_sets_reads_scheduled_and_landed() {
     let host = host();
     follow(&host, STABLE, false);
     let kept = released(STABLE, chat(NEW, Params::Kept));
@@ -1254,19 +1244,13 @@ fn a_waiting_release_a_person_sets_reads_scheduled_and_landed_and_its_notice_goe
     host.take_emitted();
     let at = chat_is_scheduled(&host, NEW, HOLDER);
     assert_eq!(stands(&host, 1), State::Scheduled { at });
-    assert_eq!(waiting_words(&host), None);
     host.take_emitted();
     let taken_back = Why::Cancelled { by: Some(HOLDER) };
     chat_ends(&host, (at, NEW), Some(taken_back));
     assert_eq!(stands(&host, 1), State::ReadyToSet);
-    assert_eq!(
-        told(&sent_to(&host.take_emitted(), ATTRIBUTION)),
-        [(RING, Some(Strength::Alert))]
-    );
     let at = chat_is_scheduled(&host, NEW, HOLDER);
     chat_ends(&host, (at, NEW), None);
     assert_eq!(stands(&host, 1), State::Landed);
-    assert_eq!(waiting_words(&host), None);
     let reports = sent_to(&host.take_emitted(), ATTRIBUTION);
     assert!(!reports.is_empty() && told(&reports).is_empty());
 }
@@ -1295,21 +1279,43 @@ fn an_older_pages_settle_reads_anew_where_an_arrival_stands() {
 }
 
 #[test]
-fn what_waits_is_told_no_more_once_its_channel_is_unfollowed() {
+fn what_an_earlier_build_kept_waiting_is_counted_and_its_notice_ends() {
     let host = host();
     follow(&host, STABLE, false);
     let kept = released(STABLE, chat(NEW, Params::Kept));
     arrive(&host, &peer(THEIRS), kept).unwrap();
     fetched(&host);
-    host.take_emitted();
-    let unfollow = Op::Unfollow {
-        link: LINK,
-        channel: STABLE.into(),
+    let rows = host.exec(base());
+    let key = (LINK, STABLE.to_owned());
+    crate::state::COMING.remove(&rows, &key);
+    let mut unfetched = arrival(&host, 1);
+    unfetched.n = 2;
+    unfetched.released.what = web(WEB_APP);
+    unfetched.state = State::Announced;
+    unfetched.fetches[0].held = false;
+    crate::state::ARRIVALS.put(&rows, &2, &unfetched);
+    crate::state::LATEST.put(&rows, &"web".to_owned(), &2);
+    let waited = crate::state::Waiting {
+        arrivals: [1].into(),
+        revision: 4,
     };
-    run(&host, signed(HOLDER), unfollow).unwrap();
+    let row = [crate::state::WAITED.as_bytes(), b"3-stable"].concat();
+    host.borrow_mut().state.insert(row, abi::encode(&waited));
+    host.take_emitted();
+    moves::walked(|| host.exec(base()), crate::upgrade::MOVES);
+    let coming = crate::state::COMING.get(&rows, &key).unwrap().unwrap();
+    assert_eq!(coming.waiting, [1].into());
+    assert_eq!(coming.on_the_way, [2].into());
     let reports = sent_to(&host.take_emitted(), ATTRIBUTION);
-    assert_eq!(reports.len(), 1);
-    assert!(told(&reports).is_empty());
+    let ended = reports.iter().any(|(_, payload)| {
+        let notifications_contract::Op::ReportWorded { report, .. } = decoded(payload).unwrap()
+        else {
+            return false;
+        };
+        let is_of_them_all = report.object.kind() == crate::UPDATES;
+        is_of_them_all && report.revision == 5 && report.relations.is_empty()
+    });
+    assert!(ended, "{reports:?}");
 }
 
 #[test]
@@ -1323,7 +1329,6 @@ fn a_failed_fetch_is_told_with_its_own_reason_until_a_go_fetches_it_again() {
     let refused = Error::new(code::WRONG_STATE, "the link is closed");
     replied(&host, *seq, Outcome::Rejected(refused));
     assert!(matches!(stands(&host, 1), State::Failed { .. }));
-    assert_eq!(waiting_words(&host), None);
     let failed = worded(&host, 1).unwrap();
     assert!(failed.body.contains("the link is closed"), "{failed:?}");
     host.take_emitted();
@@ -1360,16 +1365,18 @@ fn a_release_whose_interface_breaks_the_live_codes_is_rung_for_review_and_not_se
 fn a_releases_notice_says_what_waits_and_is_filed_nowhere_since_release_shows_no_page() {
     let host = host();
     follow(&host, STABLE, false);
-    arrive(&host, &peer(THEIRS), released(STABLE, web(NEW))).unwrap();
+    let changed = released(STABLE, chat(NEW, Params::Changed));
+    arrive(&host, &peer(THEIRS), changed).unwrap();
+    fetched(&host);
     let words = worded(&host, 1).unwrap();
-    assert_eq!(words.title, "A new release of the web app");
+    assert_eq!(words.title, format!("A new release of {CHAT}"));
     assert_eq!(
         words.body,
-        "It waits for your go, and is fetched once you give it"
+        "It is fetched, and changes more than code: it waits for you to choose it"
     );
     let sent = sent_to(&host.take_emitted(), ATTRIBUTION);
-    let notifications_contract::Op::ReportWorded { report, .. } = decoded(&sent[0].1).unwrap()
-    else {
+    let last = &sent.last().unwrap().1;
+    let notifications_contract::Op::ReportWorded { report, .. } = decoded(last).unwrap() else {
         panic!("a release is told in words");
     };
     assert_eq!(
@@ -1408,7 +1415,10 @@ fn a_go_on_what_the_validators_vote_on_is_over_once_its_files_are_here() {
     let host = host();
     follow(&host, STABLE, false);
     arrive(&host, &peer(THEIRS), released(STABLE, web(NEW))).unwrap();
-    assert_eq!(arrival(&host, 1).state, State::Announced);
+    let requests = sent_to(&host.take_emitted(), CROSSPOND);
+    let (seq, _) = requests.first().expect("a request for its bytes");
+    let refused = Error::new(code::WRONG_STATE, "the link is closed");
+    replied(&host, *seq, Outcome::Rejected(refused));
     run(&host, signed(RING), Op::Go { arrival: 1 }).unwrap();
     fetched(&host);
     assert_eq!(arrival(&host, 1).state, State::ReadyToSet);
@@ -1589,6 +1599,11 @@ fn only_the_subscriptions_role_hands_release_an_activity_and_only_release_takes_
             refused,
         },
         Op::Hear { after: None },
+        Op::AskForVotes {
+            link: LINK,
+            channel: STABLE.into(),
+        },
+        crate::examples::not_asked(),
     ];
     for op in its_own {
         let forged = run(&host, signed(HOLDER), op).unwrap_err();
@@ -1677,13 +1692,13 @@ fn a_web_app_the_vote_put_up_waits_no_more_whoever_asked_for_the_vote() {
     let host = host();
     follow(&host, STABLE, false);
     arrive(&host, &peer(THEIRS), released(STABLE, web(NEW))).unwrap();
-    assert_eq!(stands(&host, 1), State::Announced);
+    assert_eq!(stands(&host, 1), State::Requesting);
     let serves = |archive| {
         let before = Some(SERVED);
         hears_adopted(&host, &Adopted::Web(Web { archive, before }));
     };
     serves(OTHER);
-    assert_eq!(stands(&host, 1), State::Announced);
+    assert_eq!(stands(&host, 1), State::Requesting);
     host.take_emitted();
     serves(NEW);
     assert_eq!(stands(&host, 1), State::Landed);
@@ -1723,26 +1738,24 @@ fn a_core_the_vote_chose_waits_no_more_and_another_one_leaves_it_waiting() {
     follow(&host, STABLE, false);
     let sent = released(STABLE, core(IN_FORCE, NEW, OTHER));
     arrive(&host, &peer(THEIRS), sent).unwrap();
-    assert_eq!(stands(&host, 1), State::Announced);
+    assert_eq!(stands(&host, 1), State::Requesting);
     let runs = |node, halo| {
         hears_adopted(&host, &Adopted::Core(voted(node, halo)));
         stands(&host, 1)
     };
-    assert_eq!(runs(NEW, LIVE), State::Announced);
+    assert_eq!(runs(NEW, LIVE), State::Requesting);
     assert_eq!(runs(NEW, OTHER), State::Landed);
 }
 
-fn asked_for_after_its_files_came(protocol: u64) -> Vec<valset_contract::Op> {
-    let host = host();
-    follow(&host, STABLE, true);
+fn a_core_comes(host: &MockHost, protocol: u64) {
     let sent = released(STABLE, core(protocol, NEW, LIVE));
-    arrive(&host, &peer(THEIRS), sent).unwrap();
+    arrive(host, &peer(THEIRS), sent).unwrap();
     let requests = sent_to(&host.take_emitted(), CROSSPOND);
     let requests = requests.into_iter().zip([(77, NEW), (78, LIVE)]);
     for ((seq, _), (request, blob)) in requests {
         let output = abi::encode(&request);
-        replied(&host, seq, Outcome::Applied { output });
-        assert_eq!(stands(&host, 1), State::Requesting);
+        replied(host, seq, Outcome::Applied { output });
+        assert_eq!(stands(host, 1), State::Requesting);
         let state = Carrying::Received;
         let carried = Carried {
             request,
@@ -1750,14 +1763,18 @@ fn asked_for_after_its_files_came(protocol: u64) -> Vec<valset_contract::Op> {
             state,
         };
         let arrival = 1;
-        run(&host, from_crosspond(), Op::Carried { arrival, carried }).unwrap();
+        run(host, from_crosspond(), Op::Carried { arrival, carried }).unwrap();
     }
-    assert_eq!(stands(&host, 1), State::ReadyToSet);
-    let emitted = host.take_emitted();
-    let tells = told(&sent_to(&emitted, ATTRIBUTION));
-    assert_eq!(tells, [(RING, Some(Strength::Alert))]);
-    let asked = sent_to(&emitted, "valset").into_iter();
-    asked.map(|(_, op)| decoded(&op).unwrap()).collect()
+    assert_eq!(stands(host, 1), State::ReadyToSet);
+}
+
+fn asked_for_after_its_files_came(protocol: u64) -> Vec<valset_contract::Op> {
+    let host = host();
+    follow(&host, STABLE, true);
+    a_core_comes(&host, protocol);
+    assert!(told(&sent_to(&host.take_emitted(), ATTRIBUTION)).is_empty());
+    together::hears_they_go_together(&host, "");
+    together::asked_of_the_validators(&host)
 }
 
 #[test]
@@ -1796,13 +1813,13 @@ fn release_needs_no_program_by_name_and_its_notices_name_no_page() {
     let host = host();
     follow(&host, STABLE, false);
     arrive(&host, &peer(THEIRS), released(STABLE, web(NEW))).unwrap();
-    let requests_nothing = worded(&host, 1).unwrap();
-    let kept = released(STABLE, chat(NEW, Params::Kept));
-    arrive(&host, &peer(THEIRS), kept).unwrap();
+    fetched(&host);
+    let waits_for_the_vote = worded(&host, 1).unwrap();
+    let changed = released(STABLE, chat(NEW, Params::Changed));
+    arrive(&host, &peer(THEIRS), changed).unwrap();
     fetched_at(&host, 2, NEW);
-    let one_waits = worded(&host, 2).unwrap();
-    let they_wait = waiting_words(&host).unwrap();
-    for words in [requests_nothing, one_waits, they_wait] {
+    let waits_for_a_person = worded(&host, 2).unwrap();
+    for words in [waits_for_the_vote, waits_for_a_person] {
         assert!(!words.body.contains("Apps"), "{}", words.body);
     }
 }
@@ -1825,16 +1842,15 @@ fn bytes_that_cannot_be_kept_fail_the_arrival_and_say_so() {
 fn latest_answers_each_subjects_newest_arrival() {
     let host = host();
     follow(&host, STABLE, false);
-    let arrivals = [
-        (chat(NEW, Params::Kept), NEW),
-        (board(NEW), NEW),
-        (chat(BREAKS, Params::Kept), BREAKS),
-    ];
-    for (n, (what, blob)) in (1..).zip(arrivals) {
+    let arrivals = [chat(NEW, Params::Kept), board(NEW)];
+    for (n, what) in (1..).zip(arrivals) {
         arrive(&host, &peer(THEIRS), released(STABLE, what)).unwrap();
-        fetched_at(&host, n, blob);
+        fetched_at(&host, n, NEW);
         host.take_emitted();
     }
+    let newer = released(STABLE, chat(BREAKS, Params::Kept));
+    arrive(&host, &peer(THEIRS), newer).unwrap();
+    run(&host, signed(RING), Op::Withdraw { arrival: 3 }).unwrap();
     let newest = |asker| {
         let asked = Query::Latest {
             page: Default::default(),
@@ -1861,7 +1877,7 @@ fn latest_answers_each_subjects_newest_arrival() {
     let waiting = |gives| {
         vec![
             (2, State::ReadyToSet, false, gives),
-            (3, State::ReadyToSet, true, gives),
+            (3, State::Withdrawn, true, gives),
         ]
     };
     assert_eq!(newest(Some(RING)), waiting(true));
@@ -2012,25 +2028,25 @@ fn a_view_released_by_the_name_it_had_is_set_under_the_name_it_has() {
 fn go_latest_says_go_to_each_waiting_newest_arrival_the_sender_answers() {
     let host = host();
     follow(&host, STABLE, false);
-    let kept = released(STABLE, chat(NEW, Params::Kept));
-    arrive(&host, &peer(THEIRS), kept).unwrap();
-    fetched(&host);
-    arrive(&host, &peer(THEIRS), released(STABLE, web(NEW))).unwrap();
+    for (arrival, what) in (1..).zip([chat(NEW, Params::Kept), web(NEW)]) {
+        arrive(&host, &peer(THEIRS), released(STABLE, what)).unwrap();
+        run(&host, signed(RING), Op::Withdraw { arrival }).unwrap();
+    }
     host.take_emitted();
     run(&host, signed(STRANGER), Op::GoLatest { after: None }).unwrap();
     assert_eq!(
         abi::decode::<Option<String>>(&host.take_output()).unwrap(),
         None
     );
-    assert_eq!(stands(&host, 1), State::ReadyToSet);
-    assert_eq!(stands(&host, 2), State::Announced);
+    assert_eq!(stands(&host, 1), State::Withdrawn);
+    assert_eq!(stands(&host, 2), State::Withdrawn);
     assert!(host.take_emitted().is_empty());
     run(&host, signed(RING), Op::GoLatest { after: None }).unwrap();
     assert_eq!(
         abi::decode::<Option<String>>(&host.take_output()).unwrap(),
         None
     );
-    assert_eq!(stands(&host, 1), State::Held);
+    assert_eq!(stands(&host, 1), State::Requesting);
     assert_eq!(stands(&host, 2), State::Requesting);
 }
 
@@ -2649,12 +2665,14 @@ fn a_go_puts_a_release_in_that_has_yet_to_hear_what_it_replaces() {
 #[test]
 fn a_go_held_for_a_callee_is_carried_out_once_that_callees_own_update_is_scheduled() {
     let host = host();
-    follow(&host, STABLE, false);
+    UNDONE.set(Some(CALLS_NEWER_BOARD_ROLE));
+    follow(&host, STABLE, true);
     let caller = released(STABLE, chat(CALLS_NEWER_BOARD_ROLE, Params::Kept));
     arrive(&host, &peer(THEIRS), caller).unwrap();
-    fetched_as(&host, CALLS_NEWER_BOARD_ROLE);
-    assert_eq!(stands(&host, 1), State::ReadyToSet);
+    run(&host, signed(RING), Op::Withdraw { arrival: 1 }).unwrap();
+    host.take_emitted();
     run(&host, signed(RING), Op::Go { arrival: 1 }).unwrap();
+    fetched_as(&host, CALLS_NEWER_BOARD_ROLE);
     assert!(matches!(stands(&host, 1), State::Review { .. }));
     host.take_emitted();
     BOARD_CODE.set(Some(BREAKS));
@@ -2914,24 +2932,6 @@ fn a_web_app_is_told_to_each_follower_in_a_version_that_has_a_word_for_it() {
 }
 
 #[test]
-fn a_web_app_is_fetched_only_at_its_accounts_go_with_auto_off() {
-    let host = host();
-    follow(&host, STABLE, false);
-    arrive(&host, &peer(THEIRS), released(STABLE, web(NEW))).unwrap();
-    assert_eq!(stands(&host, 1), State::Announced);
-    let emitted = host.take_emitted();
-    assert!(sent_to(&emitted, CROSSPOND).is_empty());
-    assert_eq!(
-        told(&sent_to(&emitted, ATTRIBUTION)),
-        [(RING, Some(Strength::Alert))]
-    );
-    run(&host, signed(RING), Op::Go { arrival: 1 }).unwrap();
-    fetched(&host);
-    assert_eq!(stands(&host, 1), State::ReadyToSet);
-    assert_eq!(waiting_words(&host), None);
-}
-
-#[test]
 fn a_web_app_waits_for_the_validators_vote_with_auto_on() {
     let host = host();
     follow(&host, STABLE, true);
@@ -2940,8 +2940,5 @@ fn a_web_app_waits_for_the_validators_vote_with_auto_on() {
     assert_eq!(arrival(&host, 1).state, State::ReadyToSet);
     let emitted = host.take_emitted();
     assert!(sent_to(&emitted, "programs").is_empty());
-    assert_eq!(
-        told(&sent_to(&emitted, ATTRIBUTION)),
-        [(RING, Some(Strength::Alert))]
-    );
+    assert!(told(&sent_to(&emitted, ATTRIBUTION)).is_empty());
 }

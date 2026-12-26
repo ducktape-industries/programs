@@ -1,5 +1,5 @@
 //! What an older network is updated by and to first: one page that manages every app, and this pack's
-//! programs with all it needs or calls, which that older programs judges (crates/app/apps-view/README.md).
+//! programs with all it needs or calls, which that older programs judges (crates/app/software-view/README.md).
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 
@@ -54,7 +54,7 @@ fn programs_and_all_it_calls_fill_only_roles_an_older_programs_takes() {
 #[test]
 fn one_app_offered_manages_every_app_and_a_network_whose_page_only_adds_can_add_it() {
     let offered = offers(founding::CATALOG).unwrap();
-    let titled = offered.iter().filter(|offer| offer.title == "Apps");
+    let titled = offered.iter().filter(|offer| offer.title == "Software");
     let titled: Vec<&str> = titled.map(|offer| offer.id.as_str()).collect();
     assert_eq!(titled, [updates::PROGRAM]);
     let page_that_only_adds = "ducktape-industries/apps";

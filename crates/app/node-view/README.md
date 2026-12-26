@@ -8,8 +8,9 @@ with Back (the phone's own Back too), which takes the keys and gives them back t
 header names the view, how many validators are in sync, the residents and the block.
 
 The view rides halo, the program of a network's computers, and is about computers alone. What the whole
-network agrees on, the votes that wait and the changes programs has scheduled are in Network settings
-(crates/app/network-view), which valset carries, and the network's pane says so.
+network agrees on is in Network settings, a screen of Operations (crates/app/network-view), which valset
+carries and which shows the votes that are open, and the network's pane says so. What the computers run
+and what is new for them is in Software (crates/app/software-view).
 
 ## The list
 

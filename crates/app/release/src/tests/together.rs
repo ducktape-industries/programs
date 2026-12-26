@@ -1,0 +1,409 @@
+//! What a channel brings asked for as one vote: the publisher's word that it goes together, what the
+//! follower waits for, what it asks, and what it leaves out.
+use halo_contract::{Capability, Grants};
+use release_protocol::Bundled;
+use valset_contract::{Part, WebUpdate};
+
+use super::*;
+
+const LIVE_OLDER: BlobId = BlobId::Sha256([19; 32]);
+const CALLS_THIS_CHAT: BlobId = BlobId::Sha256([20; 32]);
+const CALLS_OUT: BlobId = BlobId::Sha256([21; 32]);
+const OF_NEWER_RULES: BlobId = BlobId::Sha256([22; 32]);
+
+fn halo_role(_: Env, request: &[u8]) -> Result<Vec<u8>, Error> {
+    use halo_contract::{Query, Reply};
+    let reply = match decoded::<Query>(request)? {
+        Query::Grants { .. } => Reply::Grants(Some(Grants::default())),
+        Query::Optional { .. } => Reply::Optional(Vec::new()),
+        other => return Err(Error::new(code::UNSUPPORTED, format!("{other:?}"))),
+    };
+    Ok(abi::encode(&reply))
+}
+
+/// chat and board run, each as an older code of the publisher's stable channel.
+fn follows() -> MockHost {
+    let host = host();
+    let ours = ::program::schema::interface::<Release>();
+    let calls_this = vec![(Callee::Program(CHAT.into()), &ours)];
+    let older = before_its_last_query(&ours);
+    let on_nodes = requires::Stated {
+        halo: Some(requires::StatedHalo {
+            grants: vec![Capability::Http],
+            targets: Vec::new(),
+            optional: Vec::new(),
+        }),
+        ..requires::Stated::default()
+    };
+    let mut newer_rules = module_declaring(&ours, Some(Vec::new()), None);
+    let since = abi::encode(&(IN_FORCE + 1));
+    custom(&mut newer_rules, ::program::since::SECTION, &since);
+    let bodies = [
+        (LIVE_OLDER, module_declaring(&older, Some(Vec::new()), None)),
+        (
+            CALLS_THIS_CHAT,
+            module_declaring(&ours, Some(calls_this), None),
+        ),
+        (
+            CALLS_OUT,
+            module_declaring(&ours, Some(Vec::new()), Some(on_nodes)),
+        ),
+        (OF_NEWER_RULES, newer_rules),
+    ];
+    for (blob, body) in bodies {
+        let kind = programs::CODE_KIND.to_owned();
+        host.borrow_mut()
+            .blobs
+            .insert(blob, abi::Blob { kind, body });
+    }
+    host.borrow_mut()
+        .siblings
+        .insert("halo".into(), Box::new(halo_role));
+    follow(&host, STABLE, false);
+    was_released(&host.exec(base()), LINK, STABLE, LIVE_OLDER);
+    LIVE_CODE.set(LIVE_OLDER);
+    BOARD_CODE.set(Some(LIVE));
+    RULES.set(IN_FORCE);
+    host
+}
+
+fn arrives(host: &MockHost, n: u64, what: What, blob: BlobId) {
+    let release = Released {
+        n,
+        ..released(STABLE, what)
+    };
+    assert_eq!(arrive(host, &peer(THEIRS), release), Ok(Taken::Announced));
+    fetched_at(host, n, blob);
+}
+
+fn hears_the_word(host: &MockHost, note: &str) {
+    let bundled = Bundled {
+        channel: STABLE.into(),
+        note: note.into(),
+    };
+    let from = peer(THEIRS);
+    host.attempt(|| {
+        <Release as release_protocol::Release>::bundled(&host.exec(delivered()), &from, bundled)
+    })
+    .unwrap();
+}
+
+pub(super) fn hears_they_go_together(host: &MockHost, note: &str) {
+    host.take_emitted();
+    hears_the_word(host, note);
+    for (_, payload) in booked(host) {
+        run(host, own_run(), decoded(&payload).unwrap()).unwrap();
+    }
+}
+
+pub(super) fn asked_of_the_validators(host: &MockHost) -> Vec<valset_contract::Op> {
+    let asked = sent_to(&host.take_emitted(), "valset").into_iter();
+    asked.map(|(_, op)| decoded(&op).unwrap()).collect()
+}
+
+fn the_one_ask(host: &MockHost) -> (Motion, String) {
+    match asked_of_the_validators(host).as_slice() {
+        [valset_contract::Op::Ask { motion, note }] => (motion.clone(), note.clone()),
+        other => panic!("one ask: {other:?}"),
+    }
+}
+
+fn steps(role: &str, op: &[u8]) -> Vec<programs::Step> {
+    assert_eq!(role, abi::role::PROGRAMS);
+    match decoded(op).unwrap() {
+        programs::Op::ScheduleTogether { blocks, changes } => {
+            assert_eq!(blocks, programs::NOTICE);
+            changes
+        }
+        other => panic!("{other:?}"),
+    }
+}
+
+fn step(program: &str, code: BlobId, over: BlobId, after: &[&str]) -> programs::Step {
+    programs::Step {
+        change: sets(program, code),
+        expected: Some(over),
+        after: after.iter().map(|name| (*name).to_owned()).collect(),
+    }
+}
+
+fn programs_asked_for(motion: &Motion) -> Vec<programs::Step> {
+    match motion {
+        Motion::Role { role, op } => steps(role, op),
+        other => panic!("an op to programs alone: {other:?}"),
+    }
+}
+
+fn coming(host: &MockHost) -> crate::Coming {
+    let asked = Query::Coming {
+        page: Default::default(),
+    };
+    match Release::query(&host.query(base()), asked).unwrap() {
+        Reply::Coming(page) => page.items.into_iter().next().unwrap(),
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn all_a_channel_brought_is_one_vote_with_each_program_after_the_one_it_needs() {
+    let host = follows();
+    arrives(&host, 1, board(CALLS_THIS_CHAT), CALLS_THIS_CHAT);
+    arrives(&host, 2, chat(NEW, Params::Kept), NEW);
+    arrives(&host, 3, web(WEB_APP), WEB_APP);
+    assert_eq!(asked_of_the_validators(&host), []);
+    hears_they_go_together(&host, "Rooms open faster.");
+    let (motion, note) = the_one_ask(&host);
+    assert_eq!(note, "Rooms open faster.");
+    let Motion::Together(parts) = motion else {
+        panic!("several things are one motion: {motion:?}");
+    };
+    let [Part::Web(served), Part::Role { role, op, .. }] = parts.as_slice() else {
+        panic!("the web app and the programs: {parts:?}");
+    };
+    let web = WebUpdate {
+        previous: Some(SERVED),
+        archive: WEB_APP,
+    };
+    assert_eq!(*served, web);
+    let both = [
+        step(BOARD, CALLS_THIS_CHAT, LIVE, &[CHAT]),
+        step(CHAT, NEW, LIVE_OLDER, &[]),
+    ];
+    assert_eq!(steps(role, op), both);
+}
+
+#[test]
+fn the_word_that_comes_before_the_bytes_is_kept_until_the_last_of_them_is_here() {
+    let host = follows();
+    arrives(&host, 1, chat(NEW, Params::Kept), NEW);
+    let last = released(STABLE, board(NEW));
+    arrive(&host, &peer(THEIRS), last).unwrap();
+    hears_the_word(&host, "Rooms open faster.");
+    assert_eq!(coming(&host).on_the_way, [2].into());
+    fetched_at(&host, 2, NEW);
+    let (motion, _) = the_one_ask(&host);
+    assert_eq!(programs_asked_for(&motion).len(), 2);
+}
+
+#[test]
+fn a_release_after_the_word_waits_for_the_next_word_and_the_same_vote_is_not_asked_twice() {
+    let host = follows();
+    arrives(&host, 1, chat(NEW, Params::Kept), NEW);
+    hears_they_go_together(&host, "");
+    let (first, _) = the_one_ask(&host);
+    assert_eq!(programs_asked_for(&first).len(), 1);
+    hears_they_go_together(&host, "Said again.");
+    assert_eq!(asked_of_the_validators(&host), []);
+    arrives(&host, 2, board(NEW), NEW);
+    assert_eq!(asked_of_the_validators(&host), []);
+    assert_eq!(coming(&host).says, None);
+    hears_they_go_together(&host, "");
+    let (second, _) = the_one_ask(&host);
+    assert_eq!(programs_asked_for(&second).len(), 2);
+}
+
+#[test]
+fn a_publisher_from_before_that_word_has_its_releases_asked_for_as_they_come() {
+    let host = follows();
+    let by_hand = Op::Follow {
+        link: OLDER_LINK,
+        channel: STABLE.into(),
+        auto: false,
+        ring: Some(RING),
+    };
+    run(&host, signed(HOLDER), by_hand).unwrap();
+    let older = Origin::Released(vec![release_of(STABLE, 0)]);
+    let live = (OLDER_LINK, abi::encode(&LIVE_OLDER));
+    crate::state::ORIGINS.put(&host.exec(base()), &live, &older);
+    host.take_emitted();
+    let release = released(STABLE, chat(NEW, Params::Kept));
+    arrive(&host, &over(OLDER_LINK), release).unwrap();
+    fetched(&host);
+    let (motion, _) = the_one_ask(&host);
+    let only = [step(CHAT, NEW, LIVE_OLDER, &[])];
+    assert_eq!(programs_asked_for(&motion), only);
+}
+
+#[test]
+fn a_release_kept_out_takes_the_ones_that_need_it_with_it_until_that_program_changes() {
+    let host = follows();
+    UNDONE.set(Some(NEW));
+    arrives(&host, 1, board(CALLS_THIS_CHAT), CALLS_THIS_CHAT);
+    arrives(&host, 2, chat(NEW, Params::Kept), NEW);
+    hears_they_go_together(&host, "");
+    assert_eq!(asked_of_the_validators(&host), []);
+    assert_eq!(coming(&host).waiting, [1, 2].into());
+    chat_is_scheduled(&host, LIVE, HOLDER);
+    let (motion, _) = the_one_ask(&host);
+    let asked = programs_asked_for(&motion);
+    let names: Vec<&str> = asked.iter().map(|step| step.change.program()).collect();
+    assert_eq!(names, [BOARD]);
+}
+
+#[test]
+fn code_that_needs_newer_rules_is_asked_for_as_those_begin() {
+    let host = follows();
+    arrives(&host, 1, chat(OF_NEWER_RULES, Params::Kept), OF_NEWER_RULES);
+    hears_they_go_together(&host, "");
+    assert_eq!(asked_of_the_validators(&host), []);
+    RULES.set(IN_FORCE + 1);
+    let begun = Activation {
+        version: IN_FORCE + 1,
+        from: 1,
+    };
+    hears_adopted(&host, &Adopted::Rules(begun));
+    let (motion, _) = the_one_ask(&host);
+    let only = [step(CHAT, OF_NEWER_RULES, LIVE_OLDER, &[])];
+    assert_eq!(programs_asked_for(&motion), only);
+}
+
+#[test]
+fn an_update_that_holds_nothing_new_is_not_asked_for_again_as_newer_rules_begin() {
+    let host = follows();
+    a_core_comes(&host, IN_FORCE + 1);
+    arrives(&host, 2, chat(NEW, Params::Kept), NEW);
+    hears_they_go_together(&host, "");
+    assert!(matches!(the_one_ask(&host).0, Motion::Together(_)));
+    assert_eq!(coming(&host).asked, [1, 2].into());
+    RULES.set(IN_FORCE + 1);
+    DECIDED.set(DECISIONS + 1);
+    let begun = Activation {
+        version: IN_FORCE + 1,
+        from: 1,
+    };
+    hears_adopted(&host, &Adopted::Rules(begun));
+    assert_eq!(asked_of_the_validators(&host), []);
+}
+
+#[test]
+fn what_new_code_may_do_on_nodes_goes_with_it_and_the_request_says_it() {
+    let host = follows();
+    arrives(&host, 1, chat(CALLS_OUT, Params::Kept), CALLS_OUT);
+    hears_they_go_together(&host, "Links show a picture.");
+    let (motion, note) = the_one_ask(&host);
+    let says = format!("Let {CHAT} run on nodes and there call out to the web.");
+    assert_eq!(note, format!("Links show a picture.\n{says}"));
+    let Motion::Together(parts) = motion else {
+        panic!("the program and what it may do: {motion:?}");
+    };
+    assert_eq!(parts.len(), 2);
+    assert_eq!(parts[1].goes_with(), [CHAT]);
+}
+
+#[test]
+fn an_ask_that_was_refused_says_why_and_is_made_again_with_the_next_word() {
+    let host = follows();
+    arrives(&host, 1, chat(NEW, Params::Kept), NEW);
+    hears_they_go_together(&host, "");
+    let sent = sent_to(&host.take_emitted(), "valset");
+    let nobody = Error::new(code::UNSUPPORTED, "nothing fills the approvals role");
+    replied(&host, sent[0].0, Outcome::Rejected(nobody));
+    let refused = coming(&host);
+    assert_eq!(refused.asked, [].into());
+    let why = refused.refused.unwrap();
+    assert!(why.contains("approvals"), "{why}");
+    hears_they_go_together(&host, "");
+    assert_eq!(asked_of_the_validators(&host).len(), 1);
+    assert_eq!(coming(&host).refused, None);
+}
+
+#[test]
+fn nothing_is_asked_for_a_channel_followed_no_more() {
+    let host = follows();
+    let last = released(STABLE, chat(NEW, Params::Kept));
+    arrive(&host, &peer(THEIRS), last).unwrap();
+    hears_the_word(&host, "");
+    let unfollow = Op::Unfollow {
+        link: LINK,
+        channel: STABLE.into(),
+    };
+    run(&host, signed(HOLDER), unfollow).unwrap();
+    fetched(&host);
+    assert_eq!(stands(&host, 1), State::ReadyToSet);
+    assert_eq!(asked_of_the_validators(&host), []);
+}
+
+fn words_told(host: &MockHost) -> usize {
+    let sent = sent_to(&host.take_emitted(), CROSSPOND).into_iter();
+    let sent = sent.map(|(_, payload)| decoded(&payload).unwrap());
+    let word = |op: &crosspond_contract::Op| match op {
+        crosspond_contract::Op::SendAbout { op, .. } => {
+            let envelope: protocol::Envelope = decoded(op).unwrap();
+            let told: release_protocol::Op = decoded(&envelope.op).unwrap();
+            matches!(told, release_protocol::Op::Bundled(_))
+        }
+        _ => false,
+    };
+    sent.filter(word).count()
+}
+
+fn bundle(note: &str) -> Op {
+    Op::Bundle {
+        channel: STABLE.into(),
+        note: note.into(),
+    }
+}
+
+#[test]
+fn whoever_published_last_says_once_that_the_channel_goes_together_and_each_follower_hears_it() {
+    let host = host();
+    followed(&host, &peer(THEIRS)).unwrap();
+    let nothing_yet = run(&host, signed(HOLDER), bundle("Faster.")).unwrap_err();
+    assert_eq!(nothing_yet.code, code::NOT_FOUND);
+    publish(&host, HOLDER, PUBLISHED).unwrap();
+    assert_eq!(words_told(&host), 0);
+    let stranger = run(&host, signed(STRANGER), bundle("Faster.")).unwrap_err();
+    assert_eq!(stranger.code, code::UNAUTHORIZED);
+    run(&host, signed(HOLDER), bundle("Faster.")).unwrap();
+    assert_eq!(words_told(&host), 1);
+    run(&host, signed(HOLDER), bundle("Faster.")).unwrap();
+    assert_eq!(words_told(&host), 0);
+}
+
+#[test]
+fn the_word_reaches_no_follower_before_every_release_it_is_about() {
+    let host = host();
+    let page = crate::rules::PAGE;
+    for link in 100..=100 + page {
+        followed(&host, &over(link)).unwrap();
+    }
+    let goes_on_telling = Op::Send {
+        channel: STABLE.into(),
+        n: 1,
+    };
+    let sends_the_word = || Op::SendBundle {
+        channel: STABLE.into(),
+    };
+    let words_told_by = |env: Env, op: Op| {
+        host.take_emitted();
+        run_alone(&host, env, op).unwrap();
+        words_told(&host)
+    };
+    let a_release = publishes(STABLE, PUBLISHED);
+    assert_eq!(words_told_by(signed(HOLDER), a_release), 0);
+    let too_early = words_told_by(signed(HOLDER), bundle("Faster."));
+    assert_eq!(too_early, 0, "one was not told the release yet");
+    assert_eq!(words_told_by(signed(STRANGER), sends_the_word()), 0);
+    assert_eq!(words_told_by(own_run(), goes_on_telling), page as usize);
+    assert_eq!(words_told_by(own_run(), sends_the_word()), 1);
+    let again = words_told_by(signed(HOLDER), bundle("Faster by far."));
+    assert_eq!(again, page as usize);
+    let one_more = 3;
+    crate::state::NEXT_IN.put(&host.exec(base()), &STABLE.to_owned(), &one_more);
+    let late = words_told_by(own_run(), sends_the_word());
+    assert_eq!(late, 0, "it is not about what came since");
+}
+
+#[test]
+fn a_network_that_follows_later_hears_the_word_last_unless_more_was_published_since() {
+    let host = host();
+    publish(&host, HOLDER, PUBLISHED).unwrap();
+    run(&host, signed(HOLDER), bundle("Faster.")).unwrap();
+    host.take_emitted();
+    followed(&host, &peer(THEIRS)).unwrap();
+    assert_eq!(words_told(&host), 1);
+    let one_more = 3;
+    crate::state::NEXT_IN.put(&host.exec(base()), &STABLE.to_owned(), &one_more);
+    followed(&host, &peer(THEIRS)).unwrap();
+    assert_eq!(words_told(&host), 0);
+}

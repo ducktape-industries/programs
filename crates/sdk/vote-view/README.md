@@ -3,9 +3,8 @@
 Views that submit a validators' role vote read just that frame with `chain.tx` (no payload).
 A preconfirmation is not the result, and an answer in doubt is none: until the block carries the frame, a change of the program it
 wrote to wakes the reader (`Host::landed_by`), and once no block can carry it any more the reader asks
-a last time. That program is the voter's for a vote, whichever fills the validators' role, and the
-first step's for a bulk, which is taken whole or not at all. A read that got no answer (the
-connection went) says nothing of the frame: it is asked again at the next block. An app that holds a
+a last time. That program is the voter's, whichever fills the validators' role. A read that got no
+answer (the connection went) says nothing of the frame: it is asked again at the next block. An app that holds a
 write until its block (`op.held`) answers when it landed, so there the first ask finds it. An older app
 does not, and a frame its block refused wrote nothing: the reader finds that refusal only at that last
 ask.
@@ -20,18 +19,8 @@ valset that has no such query, is "not confirmed", never success. The reader nev
 `submitted` answers one sentence for every vote that did not go through; `taken` tells one the
 network refused from one it may still carry out, for a view that would take back what it set for it.
 
-`bulked` reads several votes a view sent as one `op.bulk` the same way: the frame's receipt nests
-one receipt per step, and the bulk is done only when each vote in it was counted or its op applied.
-It answers the votes only counted, whose ops wait for the other validators.
-A vote whose op was refused is still a step the network took, so a sender that wants every
-change or none ends its bulk with an op that refuses (crates/app/updates `Whole`).
-
-A refused bulk's receipt nests every step that ran, so what was refused is read there, never guessed
-from the frame's one sentence, which only the step it stopped at wrote. `Undone` carries that
-sentence and each change not taken with its own reason: the change the bulk stopped at, or, where
-the step that ends the bulk refused it, each change refused and each vote only counted.
-Its `needs_press` says that the host refused the op only because the press it came of was spent: the
-view asks for another press and shows no failure.
+`Undone` is why what a view sent was not kept. Its `needs_press` says that the host refused the op only
+because the press it came of was spent: the view asks for another press and shows no failure.
 
 `Waits` is the list of motions that waited as the person was shown it, and `Waits::vote` makes the vote
 for one motion beside it. A motion that waited there is joined with the block the list was read at, so
@@ -41,3 +30,22 @@ it shows and does not read it again at the press: once the motion passed, a new 
 motion and the press would open it again. A valset from before `VoteSince` cannot read one, and the
 vote that updates that valset is itself one people join, so `Waits::read` asks the running valset to
 word such a vote (`program.describe`); where it cannot, every vote goes without a block.
+
+## The votes that are open
+
+`open::read` is every vote a network's validators have before them, for the pages that show votes
+(crates/app/network-view, crates/app/software-view): what valset counts votes for (`Waiting`) and what it
+asked people to approve (`Asked`), each once, by its motion's bytes. A `Vote` says who cast one, and its
+`Request` who asked, what they said it brings, whom it still waits on and who declined. One nobody voted
+for and everybody declined is left out: valset keeps it only so that it can be asked again. A motion of a
+kind the view was built before stands in the list all the same, and reads as none (`Vote::read`).
+
+`ui` is what a page says of them where it offers something to vote on, so that a vote reads the same
+wherever a person meets it: under a press that starts one, that it changes nothing yet and who is asked
+(`starts`), and for the open one how many agreed, whether it waits for the reader, and the ways to
+Approvals and to the page that shows it whole (`open`). Nobody votes on a page: a validator's person
+answers a request in Approvals.
+
+`who::read` is a validator as a person knows it: its account's name, its manager's, and the account a
+request to vote for it goes to. `command` is what a validator's owner runs where a vote speaks for their own
+computer, which nobody can answer from a request.

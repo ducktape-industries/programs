@@ -5,15 +5,19 @@
 mod announced;
 mod asked;
 mod kept;
+mod links;
 mod notices;
 mod program;
 mod ready;
 mod rules;
 mod schedule;
 mod serving;
+mod stands;
 #[cfg(test)]
 mod tests;
+mod together;
 mod turns;
+mod upgrade;
 
 pub use program::Valset;
 pub use valset_contract::*;
@@ -92,6 +96,10 @@ pub fn describe(op: &Op) -> describe::Description {
         }
         Op::Decline(motion) => voted("Decline to vote", motion),
         Op::TellAsked { .. } => ("Ask who still has to vote".into(), vec![]),
+        Op::CarryTogether(parts) => voted("Send on what passed", &Motion::Together(parts.clone())),
+        Op::Begun => ("Tell that newer rules began".into(), vec![]),
+        Op::ReplaceAsked { motion, .. } => voted("Take back the requests it replaces", motion),
+        Op::CarryOn => ("Move valset's older rows on by a page".into(), vec![]),
     };
     describe::Description { title, fields }
 }
@@ -155,9 +163,16 @@ fn voted(act: &str, motion: &Motion) -> (String, Vec<describe::Field>) {
             format!("adopt the binaries of protocol {}", core.version),
             binaries(&core.platforms),
         ),
-        Motion::Web { archive } => (
-            "serve this web app".into(),
-            vec![field("archive", Value::Hash(archive.digest().to_vec()))],
+        Motion::Web { archive } => ("serve this web app".into(), vec![served(archive)]),
+        Motion::WebUpdate(update) => {
+            let instead = update.previous.as_ref().map(served);
+            let previous = instead.map_or(Value::text("none"), |field| field.value);
+            let fields = vec![served(&update.archive), field("in place of", previous)];
+            ("serve this web app".into(), fields)
+        }
+        Motion::Together(parts) => (
+            format!("{} changes at once", parts.len()),
+            parts.iter().flat_map(|part| of_part(act, part)).collect(),
         ),
         Motion::Setting(Setting::Limits(Some(limits))) => (
             "limit what a run and a block may spend".to_owned(),
@@ -211,6 +226,20 @@ fn voted(act: &str, motion: &Motion) -> (String, Vec<describe::Field>) {
         ),
     };
     (format!("{act} · {verb}"), fields)
+}
+
+fn served(archive: &abi::BlobId) -> describe::Field {
+    describe::field("archive", describe::Value::Hash(archive.digest().to_vec()))
+}
+
+fn of_part(act: &str, part: &Part) -> Vec<describe::Field> {
+    use describe::{Value, field};
+    let (_, mut fields) = voted(act, &part.motion());
+    if let Part::Role { with, .. } = part {
+        let with = with.iter().cloned().map(Value::Program);
+        fields.extend(with.map(|program| field("goes with", program)));
+    }
+    fields
 }
 
 fn previous(previous: protocol::Activation) -> [describe::Field; 2] {

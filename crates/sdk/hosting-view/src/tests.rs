@@ -1,11 +1,11 @@
 //! The rows a vote gives halo for a program: what its code states and the kept row lacks. And what
 //! is never run from a page that cannot name all of it.
 use halo::Capability::{Http, Lane, Process, Secrets, Submit};
-use halo::{Capability, Grants, Op};
+use halo::{Capability, Grants, Op, allows, lacking};
 use program::requires::StatedHalo;
 
 use crate::ui::never_run;
-use crate::{Hosted, Mine, Press, Row, allows, lacking, motion};
+use crate::{Hosted, Mine, Press, Row, motion};
 
 const MODEL: &str = "ducktape-industries/model";
 

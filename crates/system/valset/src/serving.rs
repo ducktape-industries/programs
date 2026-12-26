@@ -1,7 +1,7 @@
 //! The web app the network serves, put up by the validators' vote and held with the one before it.
 use ::program::{BlobId, Error, ExecCtx, QueryCtx, wrong_state};
-use valset_contract::Adopted;
 use valset_contract::web::{WEB, Web, held_archive};
+use valset_contract::{Adopted, WebUpdate};
 
 use crate::announced::announce;
 
@@ -17,6 +17,17 @@ pub(crate) fn admits(ctx: &QueryCtx, archive: &BlobId) -> Result<(), Error> {
         return Err(wrong_state("the network serves this web app already"));
     }
     held_archive(ctx, *archive)
+}
+
+/// Whether the network still serves the web app an update takes the place of.
+pub(crate) fn follows(ctx: &QueryCtx, update: &WebUpdate) -> Result<(), Error> {
+    let served = WEB.get(ctx)?.map(|web| web.archive);
+    if served != update.previous {
+        return Err(wrong_state(
+            "the network took up another web app since this vote opened: read Web and vote anew",
+        ));
+    }
+    Ok(())
 }
 
 pub(crate) fn adopt(ctx: &ExecCtx, archive: BlobId) -> Result<(), Error> {

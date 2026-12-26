@@ -137,7 +137,9 @@ gathered.
 
 What a request came from (`LinkOrigins`, or `Numbered` where a list read it first) is the kit's link card (`design::link_card`): what its
 program calls the thing, which one press opens in a pane, and a chevron that unfolds the thing in
-place, so a signer reads the message or task before they approve without leaving the request. Where
+place, so a signer reads the message or task before they approve without leaving the request. Under its
+name stands how it stands where its program says that in words (`LinkStandings`), so a request for a vote
+says how many validators agreed, as valset counts them. Where
 no program here can name it, a thing on another network or one its program does not know, the card
 and the gathered list say the link itself, its network and program first, and its row says only who
 asked. A request asked with no origin, a program's own choice or one from before approvals kept them,

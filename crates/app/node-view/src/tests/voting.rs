@@ -221,7 +221,8 @@ fn what_the_whole_network_agrees_on_is_said_to_be_elsewhere() {
     connected_to(&mut cx, "wasabi#725bcad1");
     click(&mut cx, "nodes-to-network-settings");
     let visits = cx.host().requests::<view::methods::LinkVisit>();
-    assert_eq!(visits.last().unwrap().link, "duck://wasabi-725bcad1/valset");
+    let settings = "duck://wasabi-725bcad1/valset/settings";
+    assert_eq!(visits.last().unwrap().link, settings);
 }
 
 #[test]

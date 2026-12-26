@@ -34,9 +34,10 @@ pub struct Wrong {
     pub why: String,
 }
 
-/// How a value would read once a vote passes, beside how it reads now.
+/// How a setting would read once a vote passes, beside how it reads now.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Change {
+    pub setting: Setting,
     pub now: String,
     pub proposed: String,
 }
@@ -103,7 +104,7 @@ pub fn stands(network: &Network, setting: Setting) -> Option<String> {
         Setting::BlockTime => values.block_time.map(|time| seconds(time.now)),
         Setting::Limits => values.limits.map(|kept| limits(kept.now)),
         Setting::Preparing => values.preparing.map(|kept| megabytes(kept.now)),
-        Setting::Software | Setting::Following | Setting::Web | Setting::Logo => None,
+        Setting::Following | Setting::Web | Setting::Logo => None,
     }
 }
 
@@ -142,6 +143,7 @@ pub fn change(network: &Network, motion: &Motion) -> Option<Change> {
         _ => return None,
     };
     Some(Change {
+        setting,
         now: stands(network, setting).unwrap_or_else(|| "Not known".to_owned()),
         proposed,
     })

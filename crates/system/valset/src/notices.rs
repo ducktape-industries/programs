@@ -10,6 +10,7 @@ use identity_contract::CallsAccount as _;
 use notifications_contract::{
     Actor, Change, Object, Reason, Relation, Report, Strength, Words, WordsAsk, for_the_seat,
 };
+use programs_contract::{Does, Doing, Op as Programs};
 use scheduler_contract::run_apart;
 use store::{Item, Map};
 
@@ -18,8 +19,10 @@ use crate::rules::{
     MEMBERS, VOTES, block_time, member_cap, motion_of, preparation_memory, validators,
 };
 use crate::schedule::Schedule;
+use crate::stands::can_pass;
+use crate::together::programs_op;
 use crate::voters::{account_of, manager_of};
-use crate::{Motion, OBJECT, Op, QueryPolicy, Setting};
+use crate::{Motion, OBJECT, Op, Part, QueryPolicy, Setting};
 
 pub(crate) const TOLD: Map<Vec<u8>, Told> = Map::new("told/");
 pub(crate) const REPORTS: Item<u64> = Item::new("reports");
@@ -104,11 +107,10 @@ fn still_to_vote(ctx: &QueryCtx) -> Result<Vec<Waits>, Error> {
     }
     let managed = managed(ctx)?;
     let schedule = Schedule::read(ctx)?;
-    let env = ctx.env();
     let mut waiting = Vec::new();
     for (motion, voters) in votes {
         let read = motion_of(&motion)?;
-        let can_pass = schedule.permits(&env.chain_id, env.height, &read);
+        let can_pass = can_pass(ctx, &schedule, &read);
         let to = managed.still_to_vote(&voters);
         let hears_by_a_request = is_asked(ctx, &motion);
         let calls_for_someone = can_pass.is_ok() && !to.is_empty() && !hears_by_a_request;
@@ -168,9 +170,7 @@ pub(crate) fn words(ctx: &QueryCtx, change: &Change) -> Result<Option<Words>, Er
         return Ok(None);
     };
     let motion = motion_of(&told.motion)?;
-    let env = ctx.env();
-    let can_pass = Schedule::read(ctx)?.permits(&env.chain_id, env.height, &motion);
-    if can_pass.is_err() {
+    if can_pass(ctx, &Schedule::read(ctx)?, &motion).is_err() {
         return Ok(None);
     }
     let votes = VOTES.get(ctx, &told.motion)?.unwrap_or_default();
@@ -235,7 +235,8 @@ pub(crate) fn proposed(ctx: &QueryCtx, motion: &Motion) -> Result<Proposed, Erro
         Motion::Core(_) | Motion::CoreUpdate(_) => {
             called("a new version of the network's software")
         }
-        Motion::Web { .. } => called("a new web app"),
+        Motion::Web { .. } | Motion::WebUpdate(_) => called("a new web app"),
+        Motion::Together(parts) => (format!("one vote to {}", carried_out(parts)), None),
         Motion::Setting(Setting::Limits(Some(_))) => called("new work limits"),
         Motion::Setting(Setting::Limits(None)) => called("running without work limits"),
         Motion::Setting(Setting::MemberCap { members }) => {
@@ -259,6 +260,80 @@ pub(crate) fn proposed(ctx: &QueryCtx, motion: &Motion) -> Result<Proposed, Erro
         }
     };
     Ok(Proposed { called, instead })
+}
+
+/// What a motion of several parts does, as `update the web app and remove the program acme/app`. Anyone
+/// may ask for one with any note, so each kind of change is said here, and a role's op that changes no
+/// program counts as a setting of that role's program.
+pub(crate) fn carried_out(parts: &[Part]) -> String {
+    let mut updated = Vec::new();
+    let mut settings: BTreeMap<&str, usize> = BTreeMap::new();
+    let mut ops = Vec::new();
+    for part in parts {
+        match part {
+            Part::Core(_) => updated.push("the software its computers run".to_owned()),
+            Part::Web(_) => updated.push("the web app".to_owned()),
+            Part::Role { role, op, .. } => match programs_op(role, op) {
+                Some(op) if !op.changes().is_empty() => ops.push(op),
+                _ => *settings.entry(role).or_default() += 1,
+            },
+        }
+    }
+    let doings: Vec<Doing<'_>> = ops.iter().flat_map(Programs::doings).collect();
+    let does = |does: Does<'_>| {
+        let such = doings.iter().filter(move |doing| doing.does == does);
+        such.map(|doing| doing.program).collect::<Vec<&str>>()
+    };
+    updated.extend(called(&does(Does::Updates)));
+    let updates = (!updated.is_empty()).then(|| format!("update {}", listed(&updated)));
+    let to_each = [
+        (Does::Adds, "add", ""),
+        (Does::Removes, "remove", ""),
+        (Does::Hooks, "tell", " of every op"),
+        (Does::Unhooks, "stop telling", " of every op"),
+    ];
+    let to_each = to_each.into_iter().filter_map(|(kind, before, after)| {
+        let programs = called(&does(kind))?;
+        Some(format!("{before} {programs}{after}"))
+    });
+    let renames = doings.iter().filter_map(|doing| match doing.does {
+        Does::RenamesTo(to) => Some(format!("rename the program {} to {to}", doing.program)),
+        _ => None,
+    });
+    let fills = doings.iter().filter_map(|doing| {
+        let program = doing.program;
+        Some(match doing.fills? {
+            [] => format!("leave the program {program} with no role"),
+            [role] => format!("let the program {program} fill the role {role}"),
+            roles => format!("let the program {program} fill the roles {}", listed(roles)),
+        })
+    });
+    let settings = settings.into_iter().map(|(role, count)| match count {
+        1 => format!("change a setting of the {role} program"),
+        several => format!("change {several} settings of the {role} program"),
+    });
+    let does = updates.into_iter().chain(to_each).chain(renames);
+    let mut does: Vec<String> = does.chain(fills).chain(settings).collect();
+    if let [_, .., last] = does.as_mut_slice() {
+        last.insert_str(0, "and ");
+    }
+    does.join(", ")
+}
+
+fn called(programs: &[&str]) -> Option<String> {
+    match programs {
+        [] => None,
+        [one] => Some(format!("the program {one}")),
+        several => Some(format!("{} programs", several.len())),
+    }
+}
+
+fn listed(words: &[String]) -> String {
+    match words.split_last() {
+        Some((last, [])) => last.clone(),
+        Some((last, others)) => format!("{} and {last}", others.join(", ")),
+        None => String::new(),
+    }
 }
 
 pub(crate) fn seconds(millis: u64) -> String {

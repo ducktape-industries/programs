@@ -16,11 +16,11 @@ abi.workspace = true
 ducklink.workspace = true
 futures.workspace = true
 serde.workspace = true
-# a vote's own name in a link: the hash of its motion's bytes, as valset takes it
-sha2.workspace = true
 view = { path = "../../sdk/view" }
 vote-view = { path = "../../sdk/vote-view" }
 schedule-view = { path = "../../sdk/schedule-view" }
+# several changes as the one motion they are voted on
+updating = { path = "../../sdk/updating" }
 # what egress's code asks of a node before the web can be on
 hosting-view = { path = "../../sdk/hosting-view" }
 logo-view = { path = "../../sdk/logo-view" }
@@ -28,9 +28,7 @@ valset-contract = { path = "../../system/valset/contract" }
 programs-contract = { path = "../../system/programs/contract" }
 identity-contract = { path = "../../system/identity/contract" }
 halo-contract = { path = "../../system/halo/contract" }
-# the page a person approves a vote on
-approvals-contract = { path = "../approvals/contract" }
-# the page an app is updated on
+# the page new versions are put to a vote on
 updates-contract = { path = "../updates/contract" }
 egress-contract = { path = "../egress/contract" }
 # the networks updates come from
@@ -41,6 +39,7 @@ profile-contract = { path = "../profile/contract" }
 
 [dev-dependencies]
 valset = { path = "../../system/valset" }
+halo = { path = "../../system/halo" }
 programs = { path = "../../system/programs" }
 identity = { path = "../../system/identity" }
 release = { path = "../release" }

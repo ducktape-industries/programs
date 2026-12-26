@@ -1,19 +1,18 @@
 //! The pane of a setting that holds a value: how it stands, the votes open for it, and the entry or
-//! the press that proposes another.
-use valset_contract::{Limits, Motion, QueryPolicy, Setting as Voted};
+//! the press that starts one.
+use valset_contract::{Motion, QueryPolicy, Setting as Voted};
 use view::Div;
 use view::accesskit::Invalid;
 use view::design::Kind;
 use view::prelude::*;
 
-use super::vote::{self, Begins};
-use super::{Elsewhere, On, fact, group, heading, opens, quiet};
-use crate::setting::{Place, Setting};
+use super::{Elsewhere, On, around, fact, group, heading, opens, quiet, vote};
+use crate::setting::Setting;
 use crate::values::{self, Votable};
-use crate::{Busy, NetworkSettings};
+use crate::{Busy, Operations};
 
-const AFTER_RULES: &str = "It stays as it was set when this network began. Changing it needs the new rules that wait in Software version.";
-const AFTER_VALSET: &str = "The Validators app this network runs is from before this could be changed. Update Validators in Apps first.";
+const AFTER_RULES: &str = "It stays as it was set when this network began. Changing it needs the newer rules that Core in Software begins.";
+const AFTER_VALSET: &str = "The part of this network that counts its votes is from before this could be changed. Update Operations in Software first.";
 const AGREED: &str = "The validators agreed. It changes for everyone at once.";
 
 fn about(setting: Setting) -> &'static str {
@@ -36,78 +35,46 @@ fn about(setting: Setting) -> &'static str {
         Setting::Preparing => {
             "Before new code of an app starts here, the validators’ computers prepare it. This is the most memory one may take for that. Code that needs more never starts, and the app stays as it is."
         }
-        Setting::Software | Setting::Following | Setting::Web | Setting::Logo => "",
+        Setting::Following | Setting::Web | Setting::Logo => "",
     }
 }
 
-fn press(
-    on: On,
-    id: &'static str,
-    label: String,
-    motion: Motion,
-    cx: &mut Context<NetworkSettings>,
-) -> impl IntoElement + use<> {
-    let pressed = cx.listener(move |view: &mut NetworkSettings, _: &ClickEvent, _, cx| {
-        view.vote(vec![motion.clone()], cx);
-    });
-    let busy = on.view.busy;
-    let verb = design::button(id, label, on.ladder, on.theme, pressed)
-        .kind(Kind::Primary)
-        .enabled(busy.is_none())
-        .busy(busy == Some(Busy::Voting));
-    verb.into_any_element()
-}
-
-fn turns(on: On, setting: Setting, cx: &mut Context<NetworkSettings>) -> Vec<AnyElement> {
-    let door = |open| Motion::Door { open };
-    let asks = match setting {
+/// The votes a press alone names, each with the press's id and label.
+fn turns(on: On, setting: Setting) -> Vec<(&'static str, &'static str, Motion)> {
+    let values = &on.network.values;
+    match setting {
         Setting::Door => {
             let opens = (
                 "network-door-open",
-                "letting anyone join",
-                "Let anyone join",
-                door(true),
+                "Start a vote to let anyone join",
+                Motion::Door { open: true },
             );
             let shuts = (
                 "network-door-shut",
-                "joining by invite",
-                "Join by invite only",
-                door(false),
+                "Start a vote to join by invite only",
+                Motion::Door { open: false },
             );
-            match on.network.values.door_is_open {
+            match values.door_is_open {
                 Some(true) => vec![shuts],
                 Some(false) => vec![opens],
                 None => vec![opens, shuts],
             }
         }
         Setting::Reading => {
-            let policy = match on.network.values.reading {
-                QueryPolicy::Signed => QueryPolicy::Open,
-                QueryPolicy::Open => QueryPolicy::Signed,
+            let (policy, label) = match values.reading {
+                QueryPolicy::Signed => (QueryPolicy::Open, "Start a vote to let anyone read"),
+                QueryPolicy::Open => (QueryPolicy::Signed, "Start a vote to read with a key only"),
             };
-            let (proposed, done) = match policy {
-                QueryPolicy::Open => ("letting anyone read", "Let anyone read"),
-                QueryPolicy::Signed => ("reading with a key", "Read with a key only"),
-            };
-            vec![(
-                "network-reading-turn",
-                proposed,
-                done,
-                Motion::Queries { policy },
-            )]
+            vec![("network-reading-turn", label, Motion::Queries { policy })]
+        }
+        Setting::Limits => {
+            let has_limits = values.limits.is_some_and(|limits| limits.now.is_some());
+            let none = Motion::Setting(Voted::Limits(None));
+            let lifts = ("network-no-limits", "Start a vote for no limits", none);
+            has_limits.then_some(lifts).into_iter().collect()
         }
         _ => Vec::new(),
-    };
-    let passes_alone = on.network.voices.len() as u64 >= on.network.needed;
-    let mut presses = Vec::new();
-    for (id, proposed, done, motion) in asks {
-        let label = match passes_alone {
-            true => done.to_owned(),
-            false => format!("Propose {proposed}"),
-        };
-        presses.push(press(on, id, label, motion, cx).into_any_element());
     }
-    presses
 }
 
 fn field(
@@ -115,13 +82,11 @@ fn field(
     id: &'static str,
     label: &'static str,
     entry: &TextField,
-    cx: &mut Context<NetworkSettings>,
+    cx: &mut Context<Operations>,
 ) -> Div {
-    let changed = cx.listener(
-        |_: &mut NetworkSettings, _: &view::wire::TextChange, _, cx| {
-            cx.notify();
-        },
-    );
+    let changed = cx.listener(|_: &mut Operations, _: &view::wire::TextChange, _, cx| {
+        cx.notify();
+    });
     let wrong = on.view.wrong.as_ref().filter(|wrong| wrong.field == id);
     let input = Input::new(id, entry, label)
         .on_change(changed)
@@ -141,7 +106,7 @@ fn field(
         .child(entry.child(field))
 }
 
-fn fields(on: On, setting: Setting, cx: &mut Context<NetworkSettings>) -> Vec<Div> {
+fn fields(on: On, setting: Setting, cx: &mut Context<Operations>) -> Vec<Div> {
     let entries = &on.view.entries;
     match setting {
         Setting::MostMembers => vec![field(
@@ -192,120 +157,93 @@ fn fields(on: On, setting: Setting, cx: &mut Context<NetworkSettings>) -> Vec<Di
     }
 }
 
-fn entered(on: On, setting: Setting, cx: &mut Context<NetworkSettings>) -> AnyElement {
-    let pressed = cx.listener(
-        move |view: &mut NetworkSettings, _: &ClickEvent, window, cx| {
-            view.propose_what_is_entered(setting, window, cx);
-        },
-    );
+fn asks_for_the_entry(on: On, setting: Setting, cx: &mut Context<Operations>) -> AnyElement {
+    let pressed = cx.listener(move |view: &mut Operations, _: &ClickEvent, window, cx| {
+        view.ask_for_what_is_entered(setting, window, cx);
+    });
     let busy = on.view.busy;
-    design::button(
-        "network-propose",
-        vote::verb(on),
-        on.ladder,
-        on.theme,
-        pressed,
-    )
-    .kind(Kind::Primary)
-    .enabled(busy.is_none())
-    .busy(busy == Some(Busy::Voting))
-    .into_any_element()
+    let label = "Start the vote";
+    design::button("network-start", label, on.ladder, on.theme, pressed)
+        .kind(Kind::Primary)
+        .enabled(busy.is_none())
+        .busy(busy == Some(Busy::Asking))
+        .into_any_element()
 }
 
-fn no_limits(on: On, setting: Setting, cx: &mut Context<NetworkSettings>) -> Option<AnyElement> {
-    let limits: Option<Limits> = on.network.values.limits.and_then(|limits| limits.now);
-    let has_limits = setting == Setting::Limits && limits.is_some();
-    let motion = Motion::Setting(Voted::Limits(None));
-    let pressed = cx.listener(move |view: &mut NetworkSettings, _: &ClickEvent, _, cx| {
-        view.vote(vec![motion.clone()], cx);
-    });
-    let label = match vote::verb(on) {
-        "Change" => "Take the limits away",
-        _ => "Propose no limits",
-    };
-    has_limits.then(|| {
-        design::button("network-no-limits", label, on.ladder, on.theme, pressed)
-            .kind(Kind::Outline)
-            .enabled(on.view.busy.is_none())
-            .into_any_element()
+/// When a change the validators agree on begins, for one that waits for an epoch to open.
+fn begins(on: On, setting: Setting) -> Option<Div> {
+    let waits = values::begins_with_an_epoch(setting);
+    let at = on.network.next_epoch().filter(|_| waits)?;
+    let at = around(on, at);
+    Some(quiet(
+        format!("It changes for everyone at once, {at} at the earliest."),
+        on,
+    ))
+}
+
+fn starts(on: On, setting: Setting, cx: &mut Context<Operations>) -> Option<Div> {
+    if on.view.reader.account.is_none() {
+        return Some(vote::starts(on, Vec::new()));
+    }
+    let fields = fields(on, setting, cx);
+    let mut presses = Vec::new();
+    if !fields.is_empty() {
+        presses.push(asks_for_the_entry(on, setting, cx));
+    }
+    let not_asked = turns(on, setting)
+        .into_iter()
+        .filter(|(.., motion)| !on.network.is_open(motion));
+    for (id, label, motion) in not_asked {
+        let kind = match fields.is_empty() {
+            true => Kind::Primary,
+            false => Kind::Outline,
+        };
+        let asked = (motion, String::new());
+        presses.push(vote::press(on, (id.to_owned(), label), kind, asked, cx));
+    }
+    let has_a_press = !presses.is_empty();
+    has_a_press.then(|| {
+        group()
+            .children(fields)
+            .children(begins(on, setting))
+            .child(vote::starts(on, presses))
     })
 }
 
-fn proposes(on: On, setting: Setting, cx: &mut Context<NetworkSettings>) -> Div {
-    let fields = fields(on, setting, cx);
-    let mut presses = turns(on, setting, cx);
-    if !fields.is_empty() {
-        presses.push(entered(on, setting, cx));
-    }
-    presses.extend(no_limits(on, setting, cx));
-    let row = div().flex().flex_wrap().gap(design::space::SM);
-    group()
-        .children(fields)
-        .child(quiet(vote::proposed(on, Begins::of(setting)), on))
-        .child(row.children(presses))
+fn coming(on: On, setting: Setting) -> Option<Div> {
+    let (next, at) = values::coming(on.network, setting)?;
+    let now = values::stands(on.network, setting).unwrap_or_default();
+    let from = format!("From {}", on.network.clock.at(at));
+    let facts = group()
+        .child(fact("Now", now, on))
+        .child(fact(from, next, on));
+    Some(facts.child(quiet(AGREED, on)))
 }
 
-fn another(on: On, setting: Setting, cx: &mut Context<NetworkSettings>) -> Option<Div> {
-    let takes_an_entry = matches!(
-        setting,
-        Setting::MostMembers | Setting::BlockTime | Setting::Limits | Setting::Preparing
-    );
-    if !takes_an_entry {
-        return None;
-    }
-    if on.view.proposes_another {
-        let head = heading("Propose something else", on);
-        return Some(group().child(head).child(proposes(on, setting, cx)));
-    }
-    let pressed = cx.listener(
-        move |view: &mut NetworkSettings, _: &ClickEvent, window, cx| {
-            view.propose_another(setting, window, cx);
-        },
-    );
-    let label = "Propose something else";
-    let verb =
-        design::button("network-another", label, on.ladder, on.theme, pressed).kind(Kind::Outline);
-    Some(div().flex().child(verb))
-}
-
-pub fn sections(on: On, setting: Setting, cx: &mut Context<NetworkSettings>) -> Vec<Div> {
-    let votes = on.view.votes_at(on.network, &Place::Setting(setting));
-    let votes_here = on.network.votes_here();
-    let about = quiet(about(setting), on);
-    let explained = |about: Div| group().child(heading("About", on)).child(about);
-    if !votes.is_empty() {
-        let mut blocks = Vec::new();
-        for vote in votes {
-            blocks.push(vote::block(on, vote, Begins::of(setting), cx));
-        }
-        let other = votes_here.then(|| another(on, setting, cx)).flatten();
-        blocks.extend(other);
-        blocks.push(explained(about));
-        return blocks;
-    }
+pub fn sections(on: On, setting: Setting, cx: &mut Context<Operations>) -> Vec<Div> {
+    let top = group()
+        .child(quiet(about(setting), on))
+        .children(coming(on, setting));
+    let votes: Vec<Div> = vote::open_for(on, setting)
+        .map(|open| vote::open(on, open))
+        .collect();
     let refuses = match values::votable(on.network, setting) {
         Votable::Yes => None,
-        Votable::AfterRules => Some((AFTER_RULES, None)),
-        Votable::AfterValset => Some((AFTER_VALSET, opens(on, Elsewhere::Apps))),
+        Votable::AfterRules => Some(AFTER_RULES),
+        Votable::AfterValset => Some(AFTER_VALSET),
     };
-    if let Some((why, elsewhere)) = refuses {
-        let body = group().child(about).child(quiet(why, on));
-        let body = body.children(elsewhere);
-        return vec![body, vote::who_decides(on)];
+    if let Some(why) = refuses {
+        let top = top.child(quiet(why, on));
+        let top = top.children(opens(on, Elsewhere::Software));
+        return [top].into_iter().chain(votes).collect();
     }
-    if let Some((next, at)) = values::coming(on.network, setting) {
-        let now = values::stands(on.network, setting).unwrap_or_default();
-        let from = format!("From {}", on.network.clock.at(at));
-        let facts = group()
-            .child(fact("Now", now, on))
-            .child(fact(from, next, on))
-            .child(quiet(AGREED, on));
-        let other = votes_here.then(|| another(on, setting, cx)).flatten();
-        let sections = [Some(facts), other, Some(explained(about))];
-        return sections.into_iter().flatten().collect();
+    let starts = starts(on, setting, cx);
+    if votes.is_empty() {
+        return vec![top.children(starts)];
     }
-    match votes_here {
-        true => vec![group().child(about).child(proposes(on, setting, cx))],
-        false => vec![about, vote::who_decides(on)],
-    }
+    let other = starts.map(|starts| {
+        let head = heading("Propose something else", on);
+        group().child(head).child(starts)
+    });
+    [top].into_iter().chain(votes).chain(other).collect()
 }

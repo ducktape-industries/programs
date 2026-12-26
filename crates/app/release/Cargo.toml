@@ -12,6 +12,7 @@ borsh = { workspace = true }
 crosspond-contract = { path = "../../system/crosspond/contract" }
 describe = { path = "../../sdk/describe" }
 ducklink = { workspace = true }
+halo-contract = { path = "../../system/halo/contract" }
 identity-contract = { path = "../../system/identity/contract" }
 moves = { path = "../../sdk/moves" }
 notifications-contract = { path = "../attribution/contract" }
@@ -22,6 +23,7 @@ release-protocol = { path = "../../protocols/release" }
 scheduler-contract = { path = "../../system/scheduler/contract" }
 store = { path = "../../sdk/store" }
 subscriptions-contract = { path = "../subscriptions/contract" }
+updating = { path = "../../sdk/updating" }
 valset-contract = { path = "../../system/valset/contract" }
 
 [dev-dependencies]

@@ -119,18 +119,30 @@ its vote.
   the rest: an op that moves a vote or a seat books a walk over what is asked for (`TellAsked`, valset
   alone), which reads the accounts anew. Any account may ask, so the walk goes a page a run, and no vote's own
   frame walks it.
-- One core is asked for at a time: `Ask` for a `CoreUpdate` takes the place of the one before, so nobody
-  approves a version a newer one replaced, and so does one `Begin` for another. A `CoreUpdate` is void once
-  something else is decided, so one that waits as an `Upgrade` or `Begin` passes goes on under the new number
-  of decisions, and its people are asked anew at the block that decision is active. An `Ask` sent while a
-  decision is still ahead waits for that block the same way.
+- One version of a thing is asked for at a time: an `Ask` takes back each earlier one that changes nothing
+  it does not change too ("Several at once"), so nobody approves a version a newer one replaced, and a
+  motion that passes takes them back the same way. Every ask stands under each thing it changes
+  (`asked-under/`), so what is replaced is found by the motion's own things, however many asks for a part of
+  them came in between. Anyone may add to those, so the frame that asks or passes looks at one page, and
+  `ReplaceAsked`, valset's own, at each further one in a run of its own; it leaves alone what was asked for
+  or voted for since, which is the later word. What was asked for under an earlier build is put there as
+  this one lands (`upgrade`), a page in that block and each further one a block later.
+- A `CoreUpdate` is void once something else is decided. Where that was newer rules (`Upgrade` or `Begin`),
+  each core people are asked for, alone or among other parts, goes on under the new number of decisions: the
+  walk that follows the vote puts it there (`go_on`), and its people are asked anew at the block that
+  decision is active. An `Ask` sent while a decision is still ahead waits for that
+  block the same way.
 - Whoever asks hears how it ended, as whoever votes does: `Ask` ends later (awaits), under the motion's own
   name, as the motion passes and its op has run. It ends as failed once the motion can pass no more, another
   takes its place, or those who declined are too many for it to pass without them. That last one leaves the
   motion open, and a new `Ask` waits anew.
-- A request can wait for days, and whoever brought a core's files, or the web app's, may let go of them the
-  day after. So valset holds what a motion puts in force on lines of its own (`hold_files`) for as long as
-  the motion is asked for, and lets go once it is in force, which holds the files for good, or over.
+- A request can wait for days, and whoever brought a core's files, the web app's or a program's code may let
+  go of them the day after. So valset holds what a motion puts in force on lines of its own (`hold`)
+  for as long as the motion is asked for, and lets go once it is over or in force, which holds the files for
+  good. The code an op of a `Role` brings is in force only once its program took the op, in a run after the
+  vote's frame, so it is held until every op of the motion was answered (`carried`). It finds a program's code in an op for the programs role by that role's contract.
+- A request names the vote it is for by its link (`from`, `vote/<the hex of the motion's sha256>`), so
+  whoever shows the request can ask valset how many agreed ("Links to a vote").
 - A motion asked for sends no notice of its own ("Who is told that a vote waits"): its request is the notice.
 
 `Asked` lists what is asked for, whom each waits on and who declined, each row `Open`, as `Waiting`'s are, so
@@ -138,6 +150,39 @@ a reader built before a kind of motion reads past it. `Ask` is refused where not
 role, for a motion `Vote` would refuse, and where nobody is left to ask: a validator whose node key sits on
 no managed account votes with that key (`ducktape vote`). A motion that vouches for the voter's own node
 (`UpgradeVouched`) is a poor thing to ask for, since whoever answers has not looked at that node.
+
+## Several at once
+
+An update of a network is rarely one thing: a new core, the web app and a dozen programs, some with a
+grant on the nodes. As a vote each, a person would approve twenty requests and could leave the network
+between two versions. `Together(parts)` is one motion for all of it: one vote, one count, one request. A
+`Part` is a `CoreUpdate`, a `WebUpdate` or an op for a role's program, the kinds another vote can take back.
+A seat, a setting or newer rules are none of them, so what cannot be undone is never one of ten things
+somebody approves at once, and no part holds parts.
+
+Votes take as long as they take, and in the meantime another motion may have passed for one of the parts.
+So each part is judged again as the vote passes, and one that can no longer be carried out is left out with
+its reason, while the rest goes on. The core and the web app are taken up in the block the vote passes in.
+The role parts are sent in a run of valset's own (`CarryTogether`), one after another in the order given.
+Several programs go in one part, as programs' `ScheduleTogether`, which leaves out what it cannot take and
+answers whom; a part that is there for one of those, such as a lane its new code needs, names it in `with`,
+and is not sent where that change was left out. `Decision` answers `Outcome::Each`, what became of each
+part in its order. Two parts that change the same thing are refused before anyone votes. A `Together` whose
+every part became void can pass no more, and is dropped like any other.
+
+What a motion changes has a name (`things`, `src/together.rs`): the core, the web app, the rules, each
+program an op for the programs role changes, and for any other motion itself. A part that is there for a
+program's change (`with`) is no thing of its own, so an update that brings that program with other grants
+still changes all the earlier one did. One motion takes the place of
+another where it changes all the other does:
+
+- a validator stands by its latest word, so its vote takes back its own votes for what the new motion
+  covers. Two votes of one person never pass two versions of a program, whichever comes last;
+- as a motion passes, every other open one it covers is over, whoever voted for it;
+- an `Ask` takes back the asks it covers, and so does a motion that passes.
+
+One that changes more is left alone: a vote for one program's fix does not withdraw the update that waits
+with nine others, and as that update passes, the program it no longer fits is the part left out.
 
 ## Protocol decisions
 
@@ -195,6 +240,10 @@ subscriptions role (`valset/core`, the contract's `Adopted`), and release ends t
 came in. `Motions` lists neither, as it lists no protocol vote, and `Ballots`,
 older than `CoreUpdate`, lists `Core` alone; `Waiting` lists every kind.
 
+Newer rules are announced as they begin, at `valset/rules` (`Adopted::Rules`): the vote that adopts them
+books an op of valset's own (`Begun`) for that block. A program that needs newer rules than the network has
+waits for them, so whoever holds such an update (release) hears that it can go on and need not ask.
+
 ## Whose turn it is to move
 
 A network stops when more than a third of its validators are away at once, so they become a new core in
@@ -244,15 +293,19 @@ archive the network serves already is refused before anyone votes. Enacting it k
 (`web/<archive>`), letting go of any older one. A vote for the one before goes back to it with no
 bytes to send. `Web` answers the record, and valset announces it at the subscriptions role
 (`valset/web`, the contract's `Adopted`) once the vote passed, so whoever waits for it need not ask.
-`LinkEnds { paths, page }` answers `Comes` for `web` and `core`, the two addresses it announces at, and null
+`LinkEnds { paths, page }` answers `Comes` for `web`, `core` and `rules`, the addresses it announces at, and null
 for any other path (the link_ends contract, `store::ends`).
+`WebUpdate { previous, archive }` is `Web` for a vote that may wait: it names the web app it takes the place
+of, so a vote opened before another web app was put up is void from then on, as a `CoreUpdate` is by its
+`previous`, and one passed late never brings an old page back. `Web` names none, and is how a person goes
+back on purpose.
 Nodes read it as the block that wrote it applies, take the archive from the network's blobs and
 serve it in place of the page they had.
 
 The page runs with the authority of whoever opens it, their keys included, so only this vote puts
 one up. A followed network's web app arrives through release (`crates/app/release`), which fetches
 the archive, and release's ring account asks the validators for the vote; a network that runs no
-release votes for its node's pack's on the Apps page (`crates/app/apps-view`). `web::FILE`
+release asks for its node's pack's on the Software page (`crates/app/software-view`). `web::FILE`
 names the archive in a pack, whose founding procedure casts this vote on a new network. `Motions`
 omits it, as it omits protocol votes; `Ballots` lists it.
 
@@ -272,6 +325,13 @@ beside its request. The words are read from here when a notice is shown (`Words`
 opens the vote in this program's own view. The network votes the same where nothing fills the
 notifications role, where what fills it refuses a report, and where the identity program refuses to say
 who manages whom: the telling is a run of its own, so a notice never costs a vote.
+
+### Links to a vote
+
+`vote/<the hex of its bytes' sha256>` is the link of a vote, whoever it is asked of. `LinkPreviews` answers
+what the motion changes, and `LinkStandings` how it stands: how many agreed of how many it takes, then
+whether it passed, with the time of the last block that moved it (`moved/`). A person asked for a vote reads
+there that two of three agreed already, on a page of another program that knows nothing of votes.
 
 `valset_contract::voters` is the one place that says which accounts cast these votes, read from
 `Validators` and identity: the manager of a validator's active agent, and a user who holds the node key

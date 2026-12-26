@@ -5,6 +5,5 @@ mod heard;
 mod host;
 mod screens;
 mod settings;
-mod software;
 mod votes;
 mod web;

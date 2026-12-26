@@ -11,3 +11,6 @@ describe = { path = "../../sdk/describe" }
 program = { path = "../../sdk/program" }
 # the changes still to land, as programs lists them
 programs-contract = { path = "../../system/programs/contract" }
+# the votes the page it carries starts and shows: a page is not held to the programs it asks, so its
+# program names them, and lands only where they are here
+valset-contract = { path = "../../system/valset/contract" }

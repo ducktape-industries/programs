@@ -1,7 +1,7 @@
 //! The part of an app that runs on a node, as a view shows it: what it asks for there, the nodes it
 //! runs on, and running it on a node of the reader's or stopping it (README).
 use futures::future::{join_all, try_join_all};
-use halo_contract::{Capability, Contract as Halo, Grants, PlacementId, asks_to};
+use halo_contract::{Capability, Contract as Halo, Grants, PlacementId, lacking, unheld};
 use program::requires::{self, StatedHalo};
 use schedule_view::{Reader, Waits};
 use valset_contract::Motion;
@@ -274,84 +274,6 @@ async fn optional(host: &Host, program: &str) -> Result<Option<Vec<Capability>>,
     }
 }
 
-fn lacking(
-    program: &str,
-    stated: StatedHalo,
-    row: Option<Grants>,
-    optional: Option<Vec<Capability>>,
-) -> Vec<halo_contract::Op> {
-    let unlisted = row.is_none();
-    let row = row.unwrap_or_default();
-    let held_or_offered = optional.map(|optional| {
-        let kept = row.grants.iter().chain(&stated.grants);
-        kept.copied().chain(optional).collect::<Vec<_>>()
-    });
-    let optional = held_or_offered
-        .map(|known| unheld(&known, stated.optional))
-        .filter(|add| !add.is_empty())
-        .map(|add| halo_contract::Op::ChangeOptional {
-            program: program.to_owned(),
-            add,
-            remove: Vec::new(),
-        });
-    let add = Grants {
-        grants: unheld(&row.grants, stated.grants),
-        targets: unheld(&row.targets, stated.targets),
-    };
-    let lacks_some = unlisted || add != Grants::default();
-    let grants = lacks_some.then(|| halo_contract::Op::ChangeGrants {
-        program: program.to_owned(),
-        add,
-        remove: Grants::default(),
-    });
-    grants.into_iter().chain(optional).collect()
-}
-
-fn unheld<T: PartialEq>(held: &[T], stated: Vec<T>) -> Vec<T> {
-    let mut lacking = Vec::new();
-    for each in stated {
-        let known = held.contains(&each) || lacking.contains(&each);
-        if !known {
-            lacking.push(each);
-        }
-    }
-    lacking
-}
-
-// What a vote for one of a row's ops lets the program do.
-pub fn allows(op: &halo_contract::Op) -> Option<String> {
-    let does = |grants: &[Capability]| {
-        let each = grants.iter().map(|grant| asks_to(*grant).to_lowercase());
-        each.collect::<Vec<_>>().join(", ")
-    };
-    match op {
-        halo_contract::Op::ChangeOptional { program, add, .. }
-        | halo_contract::Op::Optional {
-            program,
-            grants: add,
-        } => Some(format!(
-            "Let {program}, on a node whose owner also allows it, {}",
-            does(add)
-        )),
-        halo_contract::Op::ChangeGrants { program, add, .. }
-        | halo_contract::Op::Grants {
-            program,
-            grants: Some(add),
-        } => {
-            let there = match add.grants.is_empty() {
-                true => String::new(),
-                false => format!(" and there {}", does(&add.grants)),
-            };
-            let targets = match add.targets.is_empty() {
-                true => String::new(),
-                false => format!("; it writes to {} beside itself", add.targets.join(", ")),
-            };
-            Some(format!("Let {program} run on nodes{there}{targets}"))
-        }
-        _ => None,
-    }
-}
-
 pub fn motion(op: &halo_contract::Op) -> Motion {
     Motion::Role {
         role: abi::role::HALO.into(),
@@ -367,14 +289,8 @@ pub async fn vote(host: &Host, op: &halo_contract::Op, waits: &Waits) -> Result<
 pub async fn allow(
     host: &Host,
     rows: &[halo_contract::Op],
-    bulks: bool,
     waits: &Waits,
 ) -> Result<Vec<RoleVote>, Undone> {
-    let goes_as_one = bulks && rows.len() > 1;
-    if goes_as_one {
-        let votes = rows.iter().map(motion).collect();
-        return schedule_view::send_as_one(host, &[], votes, Vec::new(), waits).await;
-    }
     let mut counted = Vec::new();
     for row in rows {
         let vote = vote(host, row, waits).await?;

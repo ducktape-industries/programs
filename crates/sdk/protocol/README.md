@@ -65,6 +65,8 @@ version it does not speak.
 the op mentions). What crosspond proved of the versions the other end speaks (crosspond README,
 "Protocol roles and carrying blobs") says only how the op is written: in the newest version both ends
 speak (`common`), or, where none is known or that one has no word for the op, in the oldest that has.
-Versions only grow, so the oldest that has the op is the one the most networks read. An op over a link
+Versions only grow, so the oldest that has the op is the one the most networks read. A program that
+holds something back until the other end says a word asks `can_say` first: an end whose version has no
+such word never will. An op over a link
 that is closed or not confirmed yet is crosspond's to refuse, in the sender's own frame, so a program
 whose state must end whatever became of the link asks crosspond's `Link` first.

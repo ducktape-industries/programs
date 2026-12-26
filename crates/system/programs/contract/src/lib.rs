@@ -323,7 +323,54 @@ pub enum Change {
     },
 }
 
+/// What a change does to a program, told apart as a person tells it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Does<'a> {
+    Updates,
+    Adds,
+    Removes,
+    RenamesTo(&'a str),
+    /// The program then hears of every frame.
+    Hooks,
+    Unhooks,
+}
+
+/// A change by what it does, for whoever tells a person of it: each of these is to be said.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Doing<'a> {
+    pub program: &'a str,
+    pub does: Does<'a>,
+    /// All the roles the program fills from then on, where the change settles that.
+    pub fills: Option<&'a [String]>,
+    pub code: Option<abi::BlobId>,
+}
+
 impl Change {
+    /// What the change does to a name that runs code already, or runs none.
+    pub fn doing(&self, runs: bool) -> Doing<'_> {
+        let brings_code = match runs {
+            true => Does::Updates,
+            false => Does::Adds,
+        };
+        let does = match self {
+            Change::Set(_) | Change::Publish { .. } | Change::SetView(_) => brings_code,
+            Change::Remove(_) | Change::RemoveView(_) => Does::Removes,
+            Change::Rename { to, .. } => Does::RenamesTo(to),
+            Change::SetHook(_) => Does::Hooks,
+            Change::RemoveHook(_) => Does::Unhooks,
+        };
+        let fills = match self {
+            Change::Publish { roles, .. } => Some(roles.as_slice()),
+            _ => None,
+        };
+        Doing {
+            program: self.program(),
+            does,
+            fills: fills.filter(|roles| runs || !roles.is_empty()),
+            code: self.code(),
+        }
+    }
+
     /// What the change does, in words: `Set`, `Remove`, `Set view`, `Remove view`.
     pub fn verb(&self) -> &'static str {
         match self {
@@ -445,13 +492,70 @@ pub mod op {
         },
         #[tool_op(ends = at_once, description = "Let account put new code under every name that runs, whoever holds it, now and for each name added later: a Set of a running program or a SetView of a listed view that changes its code alone, at least 60 blocks ahead. It adds, removes, renames and hands on nothing, the name's holder still cancels its change, and a program that sends as other accounts stays the vote's alone. For a program that installs a followed network's updates by itself (release): while account may, only the vote changes the program that acts as it, whoever holds that name, save by such an update. may true sent by account itself asks for it, and by the validators' vote lets it, refused while account does not ask, so a vote that passes late lets nobody in, and while a change an account made to that program waits; may false takes it back: the vote, or account itself, which also ends its asking.", example = crate::examples::let_update)]
         LetUpdate { account: AccountNumber, may: bool },
-        #[tool_op(ends = later, description = "Schedule a change as ScheduleOver does whose code cannot do its work without the new code of other programs. It lands in a block after every change that waits for a program named in after, due at its height or before, has landed; once one of those ends without landing, this one ends in Unlanded too. A program named in after that has no such change is taken to run what this one needs. Changes that name each other take one turn: they are put in together, and one whose code is not ready yet lands later than the others. Send it for each of the changes judged together, all at one height, as the Apps page and release do, with an empty after for one judged to need none: of a change scheduled by another op nobody said what it needs, so its turn is read from its code, after the changes due with it that bring a program or a role the code requires, and it still lands where one of those does not. On a kernel older than the one that tells programs what landed, every change that is due lands at once and after orders nothing. Needs lists what waits for what.", example = crate::examples::schedule_after)]
+        #[tool_op(ends = later, description = "Schedule a change as ScheduleOver does whose code cannot do its work without the new code of other programs. It lands in a block after every change that waits for a program named in after, due at its height or before, has landed; once one of those ends without landing, this one ends in Unlanded too. A program named in after that has no such change is taken to run what this one needs. Changes that name each other take one turn: they are put in together, and one whose code is not ready yet lands later than the others. Send it for each of the changes judged together, all at one height, as the Software page and release do, with an empty after for one judged to need none: of a change scheduled by another op nobody said what it needs, so its turn is read from its code, after the changes due with it that bring a program or a role the code requires, and it still lands where one of those does not. On a kernel older than the one that tells programs what landed, every change that is due lands at once and after orders nothing. Needs lists what waits for what.", example = crate::examples::schedule_after)]
         ScheduleAfter {
             scheduled: Scheduled,
             expected: Option<abi::BlobId>,
             after: Vec<ProgramId>,
         },
+        #[tool_op(ends = at_once, description = "Schedule several changes that were judged together, all for the block that lies blocks after the one carrying this op, each as ScheduleAfter does: over the code expected, and behind the changes of the programs named in after. The one op of a vote for several updates, whose height can't go stale while votes come in: only the validators' vote sends it, as a Role op for programs, and an account sends ScheduleAfter for each change, which refuses what it cannot take. A change whose program no longer runs expected, or that would be refused on its own, is left out, and so is each that names a change left out in after; the rest are scheduled. Returns the names left out, and Unlanded says why for each; nothing of theirs was scheduled, so no change of theirs is announced as ended. Refused where a name is changed twice, where a change lands after itself, and where changes that would each be taken alone cannot stand together. Subscribe to a name (address_of) to hear how its change ends.", returns = Vec<ProgramId>, example = crate::examples::schedule_together)]
+        ScheduleTogether { blocks: u64, changes: Vec<Step> },
     }
+}
+
+impl Op {
+    /// The changes the op schedules; none for an op that schedules nothing.
+    #[allow(deprecated)]
+    pub fn changes(&self) -> Vec<&Change> {
+        match self {
+            Op::ScheduleOver { scheduled, .. } | Op::ScheduleAfter { scheduled, .. } => {
+                vec![&scheduled.change]
+            }
+            Op::ScheduleOverIn { change, .. } | Op::ScheduleTold { change, .. } => vec![change],
+            Op::ScheduleTogether { changes, .. } => {
+                changes.iter().map(|step| &step.change).collect()
+            }
+            Op::Cancel { .. }
+            | Op::Own { .. }
+            | Op::Fold
+            | Op::OwnNamespace { .. }
+            | Op::LetUpdate { .. } => Vec::new(),
+        }
+    }
+
+    /// What each of those changes does, by whether the op expects its name to run code.
+    #[allow(deprecated)]
+    pub fn doings(&self) -> Vec<Doing<'_>> {
+        let runs = |expected: &Option<abi::BlobId>| expected.is_some();
+        match self {
+            Op::ScheduleTogether { changes, .. } => {
+                let each = changes.iter();
+                each.map(|step| step.change.doing(runs(&step.expected)))
+                    .collect()
+            }
+            Op::ScheduleOver { expected, .. }
+            | Op::ScheduleAfter { expected, .. }
+            | Op::ScheduleOverIn { expected, .. }
+            | Op::ScheduleTold { expected, .. } => {
+                let changes = self.changes().into_iter();
+                changes.map(|change| change.doing(runs(expected))).collect()
+            }
+            Op::Cancel { .. }
+            | Op::Own { .. }
+            | Op::Fold
+            | Op::OwnNamespace { .. }
+            | Op::LetUpdate { .. } => Vec::new(),
+        }
+    }
+}
+
+/// One of the changes `Op::ScheduleTogether` schedules: `expected` is the code the name runs, and
+/// `after` the programs whose new code it cannot do its work without.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Step {
+    pub change: Change,
+    pub expected: Option<abi::BlobId>,
+    pub after: Vec<ProgramId>,
 }
 
 #[derive(
@@ -918,6 +1022,18 @@ pub fn describe(op: &Op) -> describe::Description {
             fields.extend(after.map(|program| field("after", program)));
             (title, fields)
         }
+        Op::ScheduleTogether { blocks, changes } => {
+            let mut fields = Vec::new();
+            for step in changes {
+                let when = field("in", Value::Text(format!("{blocks} blocks")));
+                fields.extend(change_fields(&step.change, when).1);
+                fields.push(field("expected", expected_value(step.expected)));
+                let after = step.after.iter().cloned().map(Value::Program);
+                fields.extend(after.map(|program| field("after", program)));
+            }
+            let title = format!("Schedule {} changes together", changes.len());
+            (title, fields)
+        }
         #[allow(deprecated)]
         Op::ScheduleTold {
             blocks,
@@ -997,7 +1113,8 @@ fn op_variants_only_append() {
             "OwnNamespace",
             "ScheduleTold",
             "LetUpdate",
-            "ScheduleAfter"
+            "ScheduleAfter",
+            "ScheduleTogether"
         ]
     );
 }

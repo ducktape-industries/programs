@@ -1,0 +1,388 @@
+//! Starting the vote for one app: what goes with it and in which order, what holds it back, and what
+//! its pane says until the change has landed.
+use super::*;
+
+const LATER: &str = "Chat goes after Programs: the Programs this network runs now may refuse a change made for the new one. Start a vote for Chat once Programs has changed.";
+const DOES_NOT_FIT: &str =
+    "The new code does not fit what runs here, so this app stays on the code it runs.";
+
+#[test]
+fn an_app_goes_to_the_vote_by_one_press_and_changes_by_itself_once_the_validators_agree() {
+    for touch in [false, true] {
+        let (mut cx, chain) = on_chain(Network {
+            touch,
+            ..Network::default()
+        });
+        has_none(&cx, &["apps-detail"]);
+        press(&mut cx, "app-ducktape-industries/crosspond");
+        press(&mut cx, "apps-update");
+        let asks = (vote(vec![to(CROSSPOND, NEW_CROSSPOND, 6)]), String::new());
+        assert_eq!(started(&cx), [asks]);
+        assert!(chain.borrow().waiting.is_empty());
+        reads(
+            &cx,
+            &[
+                "In a vote",
+                "0 of 1 agreed",
+                "This waits for your approval.",
+            ],
+        );
+        has_none(&cx, &["apps-update", "apps-update-checked"]);
+
+        agreed(&mut cx, &chain);
+        reads(
+            &cx,
+            &[
+                "Updates around 3:41 PM",
+                "Until then it runs as it does now.",
+                "Made by",
+                "The validators",
+            ],
+        );
+        comes(&mut cx, &chain, LANDS);
+        reads(&cx, &["Up to date"]);
+        has_none(&cx, &["apps-update", "apps-take-back"]);
+    }
+}
+
+#[test]
+fn what_has_to_go_with_an_app_is_shown_before_the_vote_starts() {
+    let (mut cx, chain) = on_chain(Network::default());
+    reads(
+        &cx,
+        &["3 apps run · 2 to add", "2 new versions", "Vote on all"],
+    );
+    press(&mut cx, "app-identity");
+    assert!(!cx.has_text(&code(IDENTITY)), "{:?}", cx.texts());
+    press(&mut cx, "apps-code");
+    reads(&cx, &[&code(LIVE), &code(IDENTITY)]);
+    press(&mut cx, "apps-update");
+    reads(
+        &cx,
+        &[
+            "Updates together",
+            CROSSPOND_SAYS,
+            "Start a vote for 2 apps",
+        ],
+    );
+    assert!(started(&cx).is_empty());
+
+    press(&mut cx, "apps-update-checked");
+    assert_eq!(asked(&cx), [vote(both())]);
+    reads(&cx, &["In a vote", "Together with"]);
+    agreed(&mut cx, &chain);
+    reads(
+        &cx,
+        &[
+            "Updates around 3:41 PM",
+            "These 2 apps change together then. Until then everything runs as it does now.",
+            "It changes once Crosspond has. If Crosspond stays on its old version, so does this.",
+        ],
+    );
+}
+
+#[test]
+fn new_code_built_before_an_app_it_calls_answered_one_more_query_goes_with_it() {
+    let mut cx = network(Network {
+        crosspond_offered: ANSWERS_MORE,
+        ..Network::default()
+    });
+    press(&mut cx, "app-identity");
+    press(&mut cx, "apps-update");
+    reads(&cx, &["Updates together", "Start a vote for 2 apps"]);
+}
+
+fn programs_first() -> Network {
+    Network {
+        runs: vec![("programs", 4), ("identity", 5), (CROSSPOND, 6), (CHAT, 8)],
+        ..Network::default()
+    }
+}
+
+#[test]
+fn an_app_the_programs_that_runs_may_refuse_is_voted_on_once_the_new_one_has_landed() {
+    let (mut cx, chain) = on_chain(programs_first());
+    press(&mut cx, "app-ducktape-industries/chat");
+    press(&mut cx, "apps-update");
+    reads(&cx, &["Updates first", "Start a vote for 3 apps", LATER]);
+    press(&mut cx, "apps-update-checked");
+    let programs = after(&["identity"], to("programs", NEW_PROGRAMS, 4));
+    let first = both().into_iter().chain([programs]);
+    assert_eq!(asked(&cx), [vote(first.collect())]);
+    agreed(&mut cx, &chain);
+    has_none(&cx, &["apps-update", "apps-update-checked"]);
+
+    comes(&mut cx, &chain, LANDS);
+    press(&mut cx, "apps-update");
+    let chat = Step {
+        change: Change::Publish {
+            entry: programs::Entry {
+                program: CHAT.into(),
+                code: blob(NEW_CHAT),
+                params: vec![8],
+            },
+            roles: vec!["chat".into(), MESSAGING.into()],
+        },
+        expected: Some(blob(LIVE)),
+        after: Vec::new(),
+    };
+    assert_eq!(asked(&cx).last(), Some(&vote(vec![chat])));
+    let takes_on = "Chat takes on the crosspond/messaging role too. No app here fills it yet. Every linked network that reaches it now will reach it there too.";
+    assert_eq!(notes(&cx).last().map(String::as_str), Some(takes_on));
+}
+
+#[test]
+fn an_app_checked_while_the_new_programs_is_landing_waits_for_it_with_no_press() {
+    let programs = to("programs", NEW_PROGRAMS, 4).change;
+    let mut cx = network(Network {
+        runs: vec![("programs", 4), (CHAT, 8)],
+        waiting: vec![to_come(programs, None)],
+        ..Network::default()
+    });
+    press(&mut cx, "app-ducktape-industries/chat");
+    press(&mut cx, "apps-update");
+    reads(&cx, &[LATER]);
+    has_none(&cx, &["apps-update", "apps-update-checked"]);
+    assert!(started(&cx).is_empty());
+}
+
+const ROOMS: u8 = 42;
+const TOWN: u8 = 43;
+
+fn rooms_and_town(rooms_needs: &[&str]) -> Vec<Offered> {
+    let needs = rooms_needs.iter().map(|need| (*need).to_owned());
+    let rooms = Offered {
+        roles: vec!["sessions".into()],
+        needs: needs.collect(),
+        ..offered("x/rooms", "Rooms", ROOMS)
+    };
+    let town = Offered {
+        needs: vec!["x/rooms".into()],
+        ..offered("x/town", "Town", TOWN)
+    };
+    vec![rooms, town]
+}
+
+#[test]
+fn a_vote_never_brings_an_app_for_a_role_the_network_fills_with_its_own() {
+    let mut cx = network(Network {
+        runs: vec![("x/town", 4)],
+        offers: rooms_and_town(&[]),
+        ..Network::default()
+    });
+    press(&mut cx, "app-x/town");
+    press(&mut cx, "apps-update");
+    reads(&cx, &["Start a vote for 2 apps"]);
+
+    let mut cx = network(Network {
+        runs: vec![("x/town", 4), ("their/rooms", 5)],
+        offers: rooms_and_town(&[]),
+        fills: vec![("sessions", "their/rooms")],
+        ..Network::default()
+    });
+    press(&mut cx, "app-x/town");
+    press(&mut cx, "apps-update");
+    assert_eq!(asked(&cx), [vote(vec![to("x/town", TOWN, 4)])]);
+    press(&mut cx, "app-x/rooms");
+    reads(
+        &cx,
+        &[
+            "their/rooms goes on filling the sessions role.",
+            "Start a vote to add Rooms",
+        ],
+    );
+}
+
+#[test]
+fn an_app_that_asks_a_role_another_takes_on_changes_after_it_though_that_one_needs_it_too() {
+    let mut cx = network(Network {
+        runs: vec![("x/rooms", 5)],
+        offers: rooms_and_town(&["x/town"]),
+        ..Network::default()
+    });
+    press(&mut cx, "app-x/rooms");
+    press(&mut cx, "apps-update");
+    press(&mut cx, "apps-update-checked");
+    let motions = asked(&cx);
+    let goes = motions.iter().flat_map(steps);
+    let goes: Vec<(String, Vec<String>)> = goes
+        .map(|step| (step.change.program().to_owned(), step.after))
+        .collect();
+    let rooms_first = [
+        ("x/rooms".to_owned(), Vec::new()),
+        ("x/town".to_owned(), vec!["x/rooms".to_owned()]),
+    ];
+    assert_eq!(goes, rooms_first);
+}
+
+#[test]
+fn new_code_that_does_not_fit_what_runs_says_why_and_offers_no_vote() {
+    let mut cx = network(Network {
+        crosspond_offered: LIVE,
+        ..Network::default()
+    });
+    press(&mut cx, "app-identity");
+    press(&mut cx, "apps-update");
+    reads(
+        &cx,
+        &[
+            "Does not fit",
+            DOES_NOT_FIT,
+            "Crosspond has to be updated first. No update of it has come yet.",
+            "Try again",
+        ],
+    );
+    has_none(&cx, &["apps-update", "apps-update-checked"]);
+    assert!(started(&cx).is_empty());
+}
+
+#[test]
+fn new_code_that_needs_what_the_network_does_not_run_offers_no_vote() {
+    let mut cx = network(Network {
+        accounts_offered: NEEDS_RANK,
+        ..Network::default()
+    });
+    press(&mut cx, "app-identity");
+    press(&mut cx, "apps-update");
+    reads(
+        &cx,
+        &["ducktape-industries/rank has to run here first. Nothing offers it here yet."],
+    );
+    has_none(&cx, &["apps-update-checked"]);
+}
+
+#[test]
+fn an_app_that_needs_newer_rules_leads_to_the_core_where_they_begin() {
+    let mut cx = network(Network {
+        accounts_offered: NEEDS_NEWER,
+        ..Network::default()
+    });
+    press(&mut cx, "app-identity");
+    press(&mut cx, "apps-update");
+    reads(
+        &cx,
+        &[
+            "It needs newer rules than this network runs. Begin them under Core, after any new version that waits there.",
+        ],
+    );
+    press(&mut cx, "apps-to-the-core");
+    assert!(cx.find("apps-core").is_some(), "{:?}", cx.texts());
+}
+
+#[test]
+fn a_check_that_outlasts_its_press_ends_at_the_button_and_the_next_press_starts_the_vote() {
+    for touch in [false, true] {
+        let (mut cx, chain) = on_chain(Network {
+            touch,
+            ..Network::default()
+        });
+        press(&mut cx, "app-ducktape-industries/crosspond");
+        cx.host().spends_the_press();
+        press(&mut cx, "apps-update");
+        reads(&cx, &[PRESS_AGAIN]);
+        assert!(chain.borrow().asked.is_empty());
+        let felt = cx.host().requests::<view::methods::HostHaptic>();
+        assert!(!felt.contains(&view::methods::Haptic::Failed), "{felt:?}");
+
+        press(&mut cx, "apps-update-checked");
+        assert_eq!(chain.borrow().asked.len(), 1);
+        assert!(!cx.has_text(PRESS_AGAIN), "{:?}", cx.texts());
+    }
+}
+
+#[test]
+fn what_was_refused_is_said_where_another_op_only_waits_for_a_press() {
+    let undone = |why: &str, needs_press| vote_view::Undone {
+        why: why.to_owned(),
+        needs_press,
+    };
+    let refused = Went::from(vec![undone("not yours", false), undone("", true)]);
+    assert!(matches!(refused, Went::Refused(why) if why == ["not yours"]));
+    let waits = Went::from(vec![undone("", true)]);
+    assert!(matches!(waits, Went::NeedsPress(None)));
+    assert!(matches!(Went::from(Vec::<String>::new()), Went::Through));
+}
+
+#[test]
+fn a_reader_with_no_account_sees_what_is_new_and_starts_no_vote() {
+    let mut cx = network(Network {
+        account: None,
+        ..Network::default()
+    });
+    reads(&cx, &["2 new versions"]);
+    press(&mut cx, "app-identity");
+    reads(
+        &cx,
+        &[
+            "New version",
+            "Only someone with an account here can start a vote.",
+        ],
+    );
+    has_none(&cx, &["apps-update"]);
+}
+
+#[test]
+fn an_open_vote_shows_how_far_it_is_and_leads_whoever_it_waits_for_to_their_request() {
+    let motion = vote(both());
+    let open = |account| Network {
+        account: Some(account),
+        needed: 3,
+        motions: vec![cast(&motion, &[1])],
+        asked: vec![request(&motion, String::new(), vec![READER])],
+        ..Network::default()
+    };
+    let approve = format!("vote-approve-{}", id(&motion));
+    let see = format!("vote-see-{}", id(&motion));
+
+    let mut cx = network(open(READER));
+    press(&mut cx, "app-identity");
+    reads(&cx, &["1 of 3 agreed", "This waits for your approval."]);
+    has_none(&cx, &["apps-update"]);
+    let vote_page = format!("duck://duckpond-725bcad1/valset/vote/{}", id(&motion));
+    assert_eq!(opens(&mut cx, &see), vote_page);
+    let approvals = opens(&mut cx, &approve);
+    assert!(
+        approvals.ends_with("ducktape-industries/approvals"),
+        "{approvals}"
+    );
+
+    let mut cx = network(open(7));
+    press(&mut cx, "app-identity");
+    reads(
+        &cx,
+        &[
+            "1 of 3 agreed",
+            "It happens by itself once enough validators agree.",
+        ],
+    );
+    has_none(&cx, &[&approve]);
+}
+
+#[test]
+fn a_change_whose_block_has_come_waits_is_not_offered_again_and_shows_once_it_lands() {
+    let due = |step: Step| Pending {
+        height: HEIGHT,
+        change: step.change,
+        by: None,
+    };
+    let (mut cx, chain) = on_chain(Network {
+        waiting: both().into_iter().map(due).collect(),
+        ..Network::default()
+    });
+    press(&mut cx, "app-identity");
+    reads(
+        &cx,
+        &["Updating", "Updates once the network is ready for it"],
+    );
+    has_none(
+        &cx,
+        &["apps-update-all", "apps-update", "apps-update-checked"],
+    );
+    assert!(cx.find("apps-take-back").is_some(), "{:?}", cx.texts());
+
+    chain.borrow_mut().lands();
+    cx.host().stand::<Programs>().moved();
+    cx.run_until_parked();
+    assert!(!cx.has_text("Updating"), "{:?}", cx.texts());
+    has_none(&cx, &["apps-update"]);
+}

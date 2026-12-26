@@ -619,3 +619,31 @@ fn a_voted_publish_is_held_to_live_sources_like_a_set() {
         }
     }
 }
+
+#[test]
+fn each_change_of_a_vote_for_several_is_held_to_live_sources() {
+    let (world, thread, older, _, _, expected) = fixture();
+    let change = programs::Change::Set(programs::Entry {
+        program: "worker".into(),
+        code: stamped(&world.chain, "notes", &older),
+        params: Vec::new(),
+    });
+    let several = programs::Op::ScheduleTogether {
+        blocks: programs::NOTICE,
+        changes: vec![programs::Step {
+            change,
+            expected: Some(expected),
+            after: Vec::new(),
+        }],
+    };
+    let part = json!({"role":{
+        "role":"programs", "op":abi::hex(&abi::encode(&several)), "with":[]
+    }});
+    let input = json!({"program":"valset", "op":{"vote":{"together":[part]}}});
+    turn(&world.chain, 13, &[("several", "network_call", input)]);
+    let refused = refusal(&world.chain, thread, "several");
+    assert!(
+        refused.contains("does not descend from live Sources"),
+        "{refused}"
+    );
+}

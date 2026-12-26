@@ -385,6 +385,45 @@
       }
     ],
     [
+      "Coming",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "link",
+                "u64"
+              ],
+              [
+                "channel",
+                "String"
+              ],
+              [
+                "on_the_way",
+                "BTreeSet<u64>"
+              ],
+              [
+                "waiting",
+                "BTreeSet<u64>"
+              ],
+              [
+                "says",
+                "Option<String>"
+              ],
+              [
+                "asked",
+                "BTreeSet<u64>"
+              ],
+              [
+                "refused",
+                "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Delivery",
       {
         "struct": {
@@ -1380,6 +1419,26 @@
               20,
               "CarryOn",
               "Op__CarryOn"
+            ],
+            [
+              21,
+              "Bundle",
+              "Op__Bundle"
+            ],
+            [
+              22,
+              "SendBundle",
+              "Op__SendBundle"
+            ],
+            [
+              23,
+              "AskForVotes",
+              "Op__AskForVotes"
+            ],
+            [
+              24,
+              "NotAsked",
+              "Op__NotAsked"
             ]
           ]
         }
@@ -1414,6 +1473,44 @@
               [
                 "delivery",
                 "Delivery"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__AskForVotes",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "link",
+                "u64"
+              ],
+              [
+                "channel",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Bundle",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "channel",
+                "String"
+              ],
+              [
+                "note",
+                "String"
               ]
             ]
           }
@@ -1573,6 +1670,29 @@
       }
     ],
     [
+      "Op__NotAsked",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "link",
+                "u64"
+              ],
+              [
+                "channel",
+                "String"
+              ],
+              [
+                "refused",
+                "RunRefused"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__OriginTold",
       {
         "struct": {
@@ -1639,6 +1759,21 @@
               [
                 "n",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__SendBundle",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "channel",
+                "String"
               ]
             ]
           }
@@ -2116,6 +2251,29 @@
       }
     ],
     [
+      "PageResponse<Coming>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<Coming>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "PageResponse<Follow>",
       {
         "struct": {
@@ -2286,8 +2444,32 @@
               2,
               "Judge",
               "Pending__Judge"
+            ],
+            [
+              3,
+              "Ask",
+              "Pending__Ask"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Pending__Ask",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "link",
+                "u64"
+              ],
+              [
+                "channel",
+                "String"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -2464,6 +2646,11 @@
               12,
               "Origins",
               "Query__Origins"
+            ],
+            [
+              13,
+              "Coming",
+              "Query__Coming"
             ]
           ]
         }
@@ -2505,6 +2692,21 @@
     ],
     [
       "Query__Arrivals",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Coming",
       {
         "struct": {
           "fields": {
@@ -2812,6 +3014,11 @@
               12,
               "Origins",
               "Reply__Origins"
+            ],
+            [
+              13,
+              "Coming",
+              "Reply__Coming"
             ]
           ]
         }
@@ -2848,6 +3055,18 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<Arrival>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Coming",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<Coming>"
             ]
           }
         }
@@ -3045,6 +3264,25 @@
               [
                 "refusal",
                 "Refusal"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Said",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "n",
+                "u64"
+              ],
+              [
+                "note",
+                "String"
               ]
             ]
           }
@@ -3422,8 +3660,16 @@
                 "()"
               ],
               [
-                "waiting/",
-                "Waiting"
+                "coming/",
+                "Coming"
+              ],
+              [
+                "bundles/",
+                "Said"
+              ],
+              [
+                "bundled_to/",
+                "Option<u64>"
               ],
               [
                 "held_for/",
@@ -3572,6 +3818,19 @@
       {
         "sequence": {
           "elements": "BlobId",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Coming>",
+      {
+        "sequence": {
+          "elements": "Coming",
           "length_range": {
             "end": 4294967295,
             "start": 0
@@ -3737,25 +3996,6 @@
       }
     ],
     [
-      "Waiting",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "arrivals",
-                "BTreeSet<u64>"
-              ],
-              [
-                "revision",
-                "u64"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Walks<ducktape-industries/release>",
       {
         "struct": {
@@ -3763,6 +4003,14 @@
             "named_fields": [
               [
                 "codes by channel",
+                "()"
+              ],
+              [
+                "what each channel brings",
+                "()"
+              ],
+              [
+                "notices of what waited",
                 "()"
               ]
             ]

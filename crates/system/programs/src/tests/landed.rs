@@ -18,7 +18,7 @@ use super::{
 };
 use crate::{
     Asked, Before, Change, ChangeEnded, ENDED_KIND, Entry, Holder, Landed, NOTICE, Op, Pending,
-    Programs, Query, Reply, SCHEDULED_KIND, Scheduled, Unlanded, View, Why,
+    Programs, Query, Reply, SCHEDULED_KIND, Scheduled, Step, Unlanded, View, Why,
 };
 
 const APP: &str = "acme/app";
@@ -1297,6 +1297,126 @@ fn a_change_never_lands_after_itself() {
     };
     let refused = Programs::execute(&store.exec(authority(1)), set).unwrap_err();
     assert_eq!(refused.message, format!("{APP} cannot land after itself"));
+}
+
+fn step(store: &MockHost, name: &str, code: BlobId, after: &[&str]) -> Step {
+    Step {
+        change: Change::Set(entry(name, code)),
+        expected: runs(store, 1, name),
+        after: after.iter().map(|name| (*name).to_owned()).collect(),
+    }
+}
+
+fn set_together(store: &MockHost, changes: Vec<Step>) -> Result<Vec<String>, Error> {
+    let set = Op::ScheduleTogether { blocks: 9, changes };
+    Programs::execute(&store.exec(authority(1)), set)?;
+    Ok(abi::decode(&store.borrow().output).unwrap())
+}
+
+#[test]
+fn several_changes_go_in_one_op_in_the_order_they_need() {
+    let (store, code) = founded_told();
+    let changes = vec![
+        step(&store, READER, code, &[APP]),
+        step(&store, APP, code, &["boot"]),
+        step(&store, "boot", code, &[]),
+    ];
+    assert_eq!(set_together(&store, changes).unwrap(), Vec::<String>::new());
+    assert_eq!(wanted(&store, 10, "boot"), Some(code));
+    assert_eq!(wanted(&store, 10, APP), None);
+    tell(&store, 10, all_landed());
+    assert_eq!(wanted(&store, 11, APP), Some(code));
+    tell(&store, 11, all_landed());
+    tell(&store, 12, all_landed());
+    assert_eq!(landed(&store, 12).len(), 3);
+}
+
+#[test]
+fn a_change_whose_program_moved_is_left_out_with_what_needs_it_and_the_rest_goes() {
+    let (store, code) = founded_told();
+    let moved = Step {
+        expected: Some(code),
+        ..step(&store, "boot", code, &[])
+    };
+    let changes = vec![
+        step(&store, READER, code, &[APP]),
+        moved,
+        step(&store, APP, code, &["boot"]),
+        step(&store, "acme/alone", code, &[]),
+    ];
+    let left_out = set_together(&store, changes).unwrap();
+    assert_eq!(left_out, [APP, READER, "boot"]);
+    assert_eq!(to_come(&store, 1), [(10, "acme/alone".to_owned())]);
+    let why: std::collections::BTreeMap<_, _> = unlanded(&store, 1)
+        .into_iter()
+        .map(|row| (row.program, row.why))
+        .collect();
+    let after = |name: &str| {
+        let why = format!("it lands after the change of {name}, which was left out");
+        Why::Refused(::program::kernel::refusal_from(::program::wrong_state(why)))
+    };
+    assert_eq!((&why[APP], &why[READER]), (&after("boot"), &after(APP)));
+    assert!(matches!(&why["boot"], Why::Refused(why) if why.sentence.contains("not the expected")));
+}
+
+#[test]
+fn one_left_out_is_no_end_of_the_change_that_waits_for_the_same_block() {
+    let (store, code) = founded_told();
+    schedule(&store, 10, Change::Set(entry("boot", code))).unwrap();
+    store.take_emissions();
+    let moved = Step {
+        change: set_with("boot", code, 1),
+        expected: None,
+        after: Vec::new(),
+    };
+    let set = Op::ScheduleTogether {
+        blocks: 9,
+        changes: vec![moved],
+    };
+    let vote = with_a_listener(authority(1));
+    Programs::execute(&store.exec(vote), set).unwrap();
+    let left_out: Vec<String> = abi::decode(&store.borrow().output).unwrap();
+    assert_eq!(left_out, ["boot"]);
+    assert_eq!(unlanded(&store, 1).len(), 1);
+    assert_eq!(to_come(&store, 1), [(10, "boot".to_owned())]);
+    assert_eq!(announced(&store), []);
+}
+
+#[test]
+fn an_account_schedules_no_several_changes_in_one_op() {
+    let (store, code) = founded_told();
+    let own = Op::Own {
+        program: "boot".into(),
+        holder: Holder::Account(CAROL),
+    };
+    Programs::execute(&store.exec(authority(1)), own).unwrap();
+    let carol = with_a_listener(Env {
+        sender: Some(::program::Principal::Account(CAROL)),
+        ..env(1, Origin::Signed(vec![CAROL as u8; 32]))
+    });
+    let changes = vec![
+        step(&store, "boot", code, &[]),
+        step(&store, APP, code, &[]),
+    ];
+    let set = Op::ScheduleTogether {
+        blocks: NOTICE,
+        changes,
+    };
+    let refused = store.refused(|| Programs::execute(&store.exec(carol), set));
+    assert_eq!(refused.code, code::UNAUTHORIZED);
+    assert!(to_come(&store, 1).is_empty() && unlanded(&store, 1).is_empty());
+}
+
+#[test]
+fn one_op_changes_a_program_once_and_none_after_itself() {
+    let (store, code) = founded_told();
+    let twice = vec![step(&store, APP, code, &[]), step(&store, APP, code, &[])];
+    let refused = set_together(&store, twice).unwrap_err();
+    assert_eq!(refused.message, format!("{APP} is changed twice in one op"));
+    let itself = vec![step(&store, APP, code, &[APP])];
+    let refused = set_together(&store, itself).unwrap_err();
+    assert_eq!(refused.message, format!("{APP} cannot land after itself"));
+    assert!(to_come(&store, 1).is_empty() && unlanded(&store, 1).is_empty());
 }
 
 fn boot_becomes(to: &str) -> Change {

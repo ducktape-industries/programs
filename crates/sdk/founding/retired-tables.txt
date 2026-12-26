@@ -23,6 +23,8 @@ ownership named-policy/ which policies name each program, asked by nobody since 
 ownership named-policy-walk how far the walk that filled named-policy/ had come: cleared by the walk "walk of that index let go"
 ownership named-default/ which defaults name each program, asked by nobody since a rename moves no row: cleared by the walk "index of programs defaults name let go"
 ownership named-default-walk how far the walk that filled named-default/ had come: cleared by the walk "walk of defaults let go"
+release waiting/ which updates of a followed channel waited for a press and the notice that told of them, asked by nobody since what a channel brings is asked for in one vote (coming/): the notices are ended and the rows cleared by the walk "notices of what waited"
 scheduler named/ which rows name each program, asked by nobody since a rename moves no row: cleared by the walk "index of programs named let go"
 scheduler named-walk how far the walk that filled named/ had come: cleared by the walk "walk of that index let go"
 task ks/ how what a task links had ended, kept to refuse a wait there, which the link's own program now answers (LinkEnds): cleared by the walk "ends task kept of what it links let go"
+valset asked-newest/ the newest ask of a few kinds, before every ask stood under each thing it changes (asked-under/): cleared by the walk "newest ask of a kind let go"

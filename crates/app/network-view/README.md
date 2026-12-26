@@ -1,25 +1,76 @@
 # network-view
 
-Network settings: everything a network has one value of, and that touches everyone on it when it
-changes. The view rides valset. Apps (crates/app/apps-view) changes one app, Nodes (crates/app/node-view)
-one computer, and this page the network itself.
+What the validators decide for a whole network, on two screens of one view that rides valset:
+**Operations**, the votes that are open now, and **Network settings**, everything the network has one
+value of. Software (crates/app/software-view) is what it runs and what is new for it, and Nodes
+(crates/app/node-view) its computers.
 
-It is carried by valset on purpose. The page shows the validators what they are asked to vote on, so only
+It is carried by valset on purpose. The page shows the validators what they are asked to agree to, so only
 the validators' vote may change the page. An app's name can be held by an account, and an account that
-could change this page could hide a change of its own from those who can take it back.
+could change this page could hide a vote from those who would refuse it.
 
-Everyone may read it. A reader whose key votes for no validator (valset `Voices`) sees who decides in
-place of a button. The app opens it from its own Settings, at the network.
+Nobody votes here. Anyone with an account starts a vote (valset `Ask`), and each validator's person
+answers a request in Approvals, wherever they are. A press on this page asks, and says so.
 
-## What is on it
+## The two screens
+
+The view's own door opens Operations, and `PLACES` names the settings as a place inside it (route
+`settings`), by which the app's own Settings opens them. Each screen's header leads to the other, a press inside
+the view, since a pane brought to the front by hand stands where it stood and only a link carries a route.
+Which setting was picked is kept. Which screen and which vote are not: a door pressed later
+never opens on a vote long over.
+
+| Route | Opens |
+| --- | --- |
+| `vote/<id>` | that vote; `id` is the sha256 of its motion's bytes in hex, as valset links it |
+| `settings` | the settings |
+| `here` | the settings, with a button that opens this computer in Nodes: older apps send it, and the app opens a link by a person's press only |
+
+Each list is one Tab stop: an arrow shows the next row beside it, and where the two do not fit, on a
+phone or in large letters, Enter opens it on a page of its own and Back returns to its row. A row is read
+by its name, its value and its note. What a press sent is told as it lands (`design::Results`), and an
+entry that is no value says why and gives its field the keys.
+
+What a reader started goes on while the app tells no account for a moment, and ends as another account or
+network comes (`view::Whose`). One whose answer never came is told as the last block that could carry it
+leaves it (`Host::ended`).
+
+## Operations
+
+A row for each open vote (vote-view `open::read`), those that wait for the reader first: what it does, who
+asked for it and how many agreed. A vote that ended is gone from the list, and a link to it says that it is
+over.
+
+What a vote does is said in the page's own words (`words.rs`), the ones Software uses, with the value it
+sets. What only the network can tell is asked of it as the page is read (`votes.rs`): a role program's op is
+worded by the program that fills the role (`program.describe` over the code it runs), never by words this
+view was built with. A scheduled change is said by what it does (programs' `Op::doings`, which valset's own
+request is worded by too): an update where the name runs, an app added where it does not, removed or renamed,
+with a line of its own for the roles the app fills from then on. A title always says how much more the vote
+does ("with 2 other changes"), and the pane has a line for each, because anyone may ask with a note that
+leaves something out. So the note stands under who wrote it.
+A vote of a kind the page is too old to read says that, and to update Operations before approving it.
+
+Beside that the pane says who agreed, who was asked, who declined and who was not asked, each validator by
+its person. It offers:
+
+- *Open Approvals*, where the request waits for the reader.
+- *Ask the validators*, for a vote cast before anyone was asked, and *Ask them again*, once somebody
+  declined and nobody is left to answer.
+- *Take back my vote* (`Unvote`), for the reader's own.
+- a command to run on each validator's own computer, for a vote that speaks for what that computer runs
+  (`Motion::UpgradeVouched`), which nobody answering a request has looked at.
+
+There is no press against a vote: valset has none, and leaving one alone keeps the network as it is, which
+the pane says.
+
+## Network settings
 
 `setting.rs` holds the settings, each with its group and the words under it, `values.rs` what each is now
 and what a vote would make it:
 
 | Group | Setting | What says it now | What changes it |
 | --- | --- | --- | --- |
-| Software | Software version | valset `Core`, `Running`, `Turns`, `Asked` | valset `Ask` for a `CoreUpdate` or `Begin` |
-| | Updates from | release `Follows`, `Followable` | release's own ops, below |
 | Who joins and reads | New computers | valset `Door` | `Door` |
 | | Computer limit | valset `MemberCap` | `MemberCap` |
 | | Reading | valset `QueryPolicy` | `Queries` |
@@ -27,184 +78,64 @@ and what a vote would make it:
 | | Work limits | valset `Limits` | `Limits` |
 | | Preparing updates | valset `PreparationMemory` | `PreparationMemory` |
 | | Web access | egress `Servers`, `ServingPage` | egress `Servers`, halo `Optional` |
+| New versions | Updates from | release `Follows`, `Followable` | release's own ops, below |
 | How it looks | Logo | profile `Entries` | profile's own ops (crates/sdk/logo-view) |
 
-Updates from, Web access and Logo stand only where the network runs release, egress and profile. A
-valset too old to answer `Door` gives both presses, open and shut. A setting whose rules have not begun
-(`MemberCap` and `BlockTime` with `Version::Growth`, `Limits` with `Version::Limits`,
-`PreparationMemory` with `Version::Prepared`) shows what holds now and that it waits for the new rules in Software version. Each program is read by itself, so one that
-refuses or is slow costs its own row alone.
+Updates from, Web access and Logo stand only where the network runs release, egress and profile, and are
+read only while the settings are shown. A valset too old to answer `Door` gives both presses, open and
+shut. A setting whose rules have not begun (`MemberCap` and `BlockTime` with `Version::Growth`, `Limits`
+with `Version::Limits`, `PreparationMemory` with `Version::Prepared`) shows what holds now and that it waits
+for the new rules, which are asked for in Software. Each program is read by itself, so one that refuses or
+is slow costs its own row alone.
 
-What a reader started goes on while the app tells no account for a moment, and ends as another account or
-network comes (`view::Whose`). A vote whose answer never came is told as the last block that could carry it
-leaves it (`Host::ended`).
+A setting with a vote open says *In a vote*, and its pane shows that vote above the entry, in the shape
+Software shows one in (vote-view `ui`). The entry stays, under *Propose something else*, else anyone's odd
+proposal would keep the others from making one: two values may stand in two votes, and each is asked for by
+itself. An entry for exactly what is open starts nothing and says that the vote is open, since asking again
+sends every request anew.
 
-The list is one Tab stop: an arrow shows the next setting beside it, and where the two do not fit, on a
-phone or in large letters, Enter opens it on a page of its own and Back returns to its row. A row is read
-by its name, its value and its note. What a press sent is told as it lands (`design::Results`), and an
-entry that is no value says why and gives its field the keys.
+### Web access
 
-## Votes and coming changes
-
-A setting with a vote open leaves its group and stands once, at the top, under Waiting for votes, with
-what it would become and how many votes are in. A vote for something that is no setting (a role program's
-op, a validator promoted, the web app) stands there as itself, in the words the program filling the role
-gives its op (`program.describe` over the code it runs), never in words this view was built with. A vote
-of a kind the page cannot read says so and offers no press. Valset has no vote against: leaving one alone
-keeps the network as it is, and the page says that in place of a button.
-
-A vote for a motion that waits names the block the page read the list at (vote-view `Waits`), so where
-others passed it meanwhile the press finds it done, and nothing opens anew. One the page opens itself
-names none.
-
-The buttons are Propose where other validators have to agree, Agree on a vote someone opened, Take back
-for one's own (`Unvote`), and Change where the reader is the only validator. A vote on the network's
-software has none of the first two: it is asked for ("Asking"). The words before the press say when the
-reader's vote is enough, so nothing asks twice. "Propose something else" stands beside an open vote for a
-number, else anyone's odd proposal would keep the others from making one.
-
-Below stand the changes programs has scheduled (`Scheduled`), who made each and when it lands, each with a
-press that votes its cancel. A change still listed after its block waits for a quorum of validators to
-prepare its code (programs' README, "New code is prepared first"), and reads Getting ready. An account that changes a program it holds asks nobody, so this is where the
-validators see it in time.
-
-A link `vote/<id>` opens one vote, `id` being the sha256 of the motion's bytes in hex. valset puts that
-link in the notice it sends a validator's people (its README, "Who is told that a vote waits"). A vote that
-is over says so. The route `here`, which older apps send to the view of valset for the connected
-computer, shows a button that opens it in Nodes, since the app opens a link by a person's press only.
-
-## Web access
-
-- On where a node serves `http` now (egress `ServingPage`); one button votes its `Servers` to `Nobody`.
+- On where a node serves `http` now (egress `ServingPage`); its press asks for `Servers` `Nobody`.
 - Needs a node where `Servers` names someone and halo offers egress `http`, but no node serves it,
   an owner's own node that takes no one else's requests among them.
-- Off otherwise, an old `Assign` list whose nodes no longer run egress among it. The button votes what
-  egress's running code states and halo's row lacks (`hosting_view::row`), then `Servers` `Anyone` where
-  it names no one, which replaces such a list. Where the running code does not state `http` either there
-  is no button: egress is updated first. Nor is there one where that code asks halo for a grant this page
-  cannot name, since a press votes for nothing it does not say.
+- Off otherwise, an old `Assign` list whose nodes no longer run egress among it. The press asks, in one
+  vote, for what egress's running code states and halo's row lacks (`hosting_view::row`) and for `Servers`
+  `Anyone` where it names no one, which replaces such a list. The request says each power that gives
+  egress, since approving it gives them. Where the running code does not state `http` either there is no
+  press: egress is updated first. Nor is there one where that code asks halo for a grant this page cannot
+  name, since nobody can agree to what is not said.
 
 It says beside that which three ways to the web it does not switch: a service someone registered, a
 computer an agent works on, and the server tools in an agent's own setup.
 
-## Software version
-
-The core every node and halo of the network runs. The connected node says what its release channel offers (`chain.core`), and offers nothing
-older than itself, since a core that cannot execute the network's protocol would stop it. The page
-sets that beside the binaries the validators voted (valset `Core`) and what each member's node says it
-runs (valset `Running`), and says how many computers run the newest in place of codes nobody reads. An
-update waits where the voted binaries are others, or none were voted and some validator runs another
-build.
-
-What moves the network is a `CoreUpdate`, which names the binaries and the source the release says they were
-built from (`chain.core_source`, passed over by an app or node that does not answer it, and where its commit
-is not the offer's), and no protocol version: the version stays. It carries the decision it was made on
-(valset `Decisions`, read with the rest), so one left open does nothing once the network decided otherwise.
-The page asks for the motion that is open or asked for already for the same binaries, whatever source it
-names, since two for one core would split the validators. Where it names none, or another than this page was
-given, a reader who has not voted yet sees that before approving, with both sources and the name of another
-validator who voted for it, to ask: the source is the word of whoever opened the vote, and
-`ducktape core check` holds the binaries against it. A core a followed network sent is asked for by release,
-whose record of it says no build inputs, so that request names no source and the pane does not hold it
-against it: it says which network and which release the files came from.
-
-### Asking
-
-No press of this pane is a vote. A core moves every computer of the network and new rules cannot be undone,
-so a validator's person decides them from a request in Approvals, which says what happens and is answered
-once, and which finds them on whatever device they hold. The page's own press is *Ask for approval*
-(valset `Ask`): valset asks each person who manages a validator still to vote (its README, "Asking for a
-vote"). Anyone with an account may press it, since asking decides nothing. A core that a followed network
-sent is asked for by release as its files arrive, so there the page has nothing left to press.
-
-While a request waits the pane names whom it waits on and who declined (valset `Asked`), and offers the
-reader it waits on *Open Approvals*. One's own vote stands beside it with *Take back my vote*. Where everyone
-who could be asked declined, the press asks them again.
-
-A vote on the software that the pane itself does not stand for, such as new rules beside a newer core or a
-core with other files, stands under Also waiting for votes and is taken the same way (`ui/request.rs`
-`Approval`): its request, *Ask for approval* and *Take back my vote*. No path of this pane offers *Agree*.
-
-Validators restart into a voted core one at a time (valset `Turns`), the first of them on trial, and the
-pane follows that: who tries it first, who restarts now, whose turn is still to come with how many
-computers that do not validate, and how many computers run it. `turning.rs` reads it and picks the one
-thing it can need, asked for as an update is:
-
-- *Ask to try this version again*, after the first went back to the version before, for the same core once
-  more. The pane says first that the network goes on as it was, and the button is a quiet one, since the same
-  files most likely fail again and a newer version shows up here by itself.
-- *Ask to let another go first*, while the first is away and seven or more validators can spare a second.
-  With fewer the pane says what is left: its owner, by name, starts its computer again, or the validators
-  vote it out (four to six).
-- *Ask to begin the new rules*, once a quorum of the validators executes a newer version than the network
-  runs and none is on trial. It asks for `Begin` with the version that quorum shares, so one validator that
-  is off holds nobody back, and it names no block, so a request answered days later still begins them. It
-  cannot be undone, so no request for a core holds it, and the pane says so beside the button.
-
-A network whose valset keeps no `Turns` shows neither of the first two, and the pane says how far it is as
-it did. *Ask to begin the new rules* shows there too, since it rests on what the validators run alone.
-
-An update of the core takes no app with it and waits for none. No version a core brings needs an app's
-update (core `abi::version`), so a network whose apps are its own or older takes a core like any other.
-The one app that can have to go first is valset, where the network's own does not know this vote or cannot
-ask for one yet (it answers no `Asked`): the page then says to update Validators in Apps.
-
-The press brings each platform's binaries onto the network one put at a time, each what the connected node
-offers (`BlobBody::Offered`, kind `core`), and asks after the last, since a motion is refused until its
-binaries are held. A binary the network holds is answered at once, so a press that stopped half way, or
-another person's, goes on from the binary it was at.
-
-A core a followed network sent (release `Latest`) stands in place of the node's offer: asked for once
-release holds its bytes, which a press brings where the channel waits for one (release `Go`). Its release says the protocol it
-runs, so one older than the network's is no update. release hears from valset that the vote took it up,
-so the page tells it nothing, and that core still stands there: the node offers none older than its own
-build, which can be older than the core the network just voted. Where no followed network sent one, or
-the network follows nobody, the node's offer stands, as on a network without release.
-
-Its pane says that computers restart by themselves once it is approved and that the network may pause for a
-moment meanwhile, and the request says the same.
-
-A network whose protocol is older than `Version::Running` does not hear what its nodes run, and nodes
-built before it take no voted core by themselves, so its first jump is an `UpgradeVouched` vote to the
-version the connected node executes, or an `Upgrade` where valset keeps no `Turns` yet. Such a vote speaks
-for the voter's own node, which nobody answering a request has looked at, so nothing is asked for here: the
-pane gives the command to run on each validator's computer (`ducktape vote protocol upgrade`), with the
-numbers of the open vote where there is one, since votes with other numbers do not count together. An open
-vote of this kind the pane does not stand for is under Also waiting for votes with its own command
-(`votes.rs` `vouches`). A computer left on an older version stops following the network from there, and
-the pane says so before the command.
-
-## Updates from
+### Updates from
 
 Where a program fills release's role and can follow another network, or follows one, this row says who
 is followed and which of them installs by itself (`following.rs`). That program is asked and told by the
 name it runs under (crates/sdk/releaser), called release here. Its pane has a line for each network release could
 follow (release `Followable`) or follows:
 
-- **Follow** takes the channel everybody is meant to follow (release `STABLE`), with automatic off. Its
-  updates then wait for a press.
-- **Automatic** is a switch for each network followed. On, a new release from it installs by itself.
+- **Follow** takes the channel everybody is meant to follow (release `STABLE`), with automatic off. What
+  it sends is then asked for in one vote as it comes (release's README, "What a channel sent together").
+- **Automatic** is a switch for each network followed. On, a new version of an app that fits installs by itself.
   It reads as on only where release also has the right to do that (programs `MayUpdate`), so a channel
-  release calls auto without it reads as off, and turning it on votes for the right, after having
-  release ask for it where it does not.
+  release calls auto without it reads as off, and turning it on asks for the right.
 - **Unfollow** stands in every state: while a vote waits, while the network's programs is too old for
   the switch, after the link closed.
 
-These are for whoever holds release's name (schedule-view `holds_name`), or else for the validators'
-vote. Anyone else reads the same lines with a word in place of the switch.
+Whoever holds release's name (schedule-view `holds_name`) does these at once. Anyone else with an account
+starts a vote for the same.
 
-Turning it on is the vote's alone, whoever holds release's name, since what the network sends is then
-installed with nobody here looking. It is two votes in one frame: release's `Settings`, by which
+Turning it on is always a vote, whoever holds release's name, since what the network sends is then
+installed with nobody here looking. It is one vote of two parts in this order: release's `Settings`, by which
 release asks programs for the right, then the one that gives it (`LetUpdate`), which programs refuses
-while release does not ask. So a vote that passes after the channel was turned off again gives
-nothing. Once release has the right, a second network takes the first of the two alone. Turning it off
-is `Settings` alone, and release gives the right back as the last automatic channel goes. So a holder
-with no voice may turn a network off and unfollow it, and reads By hand where it is off.
+while release does not ask. Once release has the right, a second network takes the first of the two alone.
+Turning it off is `Settings` alone, and release gives the right back as the last automatic channel goes.
 
 Votes count together only where they are the same bytes, and `Follow` and `Settings` name the
-account release tells of what waits. So the page joins an open vote that differs from the reader's
-in that account alone. A line says how many votes are in, and one's own vote rests only the act it
-was cast for.
+account release tells of what waits. So the page takes an open vote that differs from the reader's
+in that account alone as the one it would start, and rests that act.
 
 Where the network's programs or release is older than installing by itself, the switch rests, and says
-that updating that app in Apps brings it.
+that updating them in Software brings it.

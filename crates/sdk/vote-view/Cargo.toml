@@ -7,6 +7,15 @@ publish = false
 
 [dependencies]
 abi.workspace = true
+# mints the links to Approvals
+ducklink.workspace = true
+futures.workspace = true
 serde.workspace = true
+# a vote's own name in a link: the hash of its motion's bytes, as valset takes it
+sha2.workspace = true
+# who a validator's key belongs to, and who asked for a vote
+identity-contract = { path = "../../system/identity/contract" }
+# where a person answers a request to vote
+approvals-contract = { path = "../../app/approvals/contract" }
 valset-contract = { path = "../../system/valset/contract" }
 view = { path = "../view" }

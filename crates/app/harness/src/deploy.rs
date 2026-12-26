@@ -10,16 +10,28 @@ pub(crate) fn validate(
     payload: &[u8],
     rollback: bool,
 ) -> Result<(), Error> {
-    let Some((programs_role, change)) = scheduled(ctx, target, payload)? else {
+    let Some(programs_role) = ctx.env().roles.get(abi::role::PROGRAMS).cloned() else {
         return Ok(());
     };
+    for change in scheduled(ctx, target, payload)? {
+        descends(ctx, &programs_role, change, rollback)?;
+    }
+    Ok(())
+}
+
+fn descends(
+    ctx: &QueryCtx,
+    programs_role: &str,
+    change: programs_contract::Change,
+    rollback: bool,
+) -> Result<(), Error> {
     let candidate = match change {
         programs_contract::Change::Set(entry)
         | programs_contract::Change::Publish { entry, .. } => entry,
         _ => return Ok(()),
     };
     let asked = programs_contract::Query::Program(candidate.program.clone());
-    let programs_contract::Reply::Program { entry, .. } = ctx.query(&programs_role, &asked)? else {
+    let programs_contract::Reply::Program { entry, .. } = ctx.query(programs_role, &asked)? else {
         return Err(Error::new(
             code::CORRUPT,
             "programs Program returned another reply",
@@ -125,37 +137,40 @@ fn scheduled(
     ctx: &QueryCtx,
     target: &str,
     payload: &[u8],
-) -> Result<Option<(String, programs_contract::Change)>, Error> {
-    let roles = &ctx.env().roles;
-    let Some(programs_role) = roles.get(abi::role::PROGRAMS).cloned() else {
-        return Ok(None);
+) -> Result<Vec<programs_contract::Change>, Error> {
+    let env = ctx.env();
+    let is_role = |role: &str| {
+        let filled_by = env.roles.get(role);
+        filled_by.is_some_and(|program| program == target)
     };
-    let to_validators = roles
-        .get(abi::role::VALIDATORS)
-        .is_some_and(|program| program == target);
-    let op = if programs_role == target {
-        payload.to_vec()
-    } else if to_validators {
-        let motion = match abi::decode::<Validators>(payload) {
-            Ok(Validators::Vote(motion) | Validators::VoteSince { motion, .. }) => motion,
-            _ => return Ok(None),
-        };
-        match motion {
-            Motion::Role { role, op } if role == abi::role::PROGRAMS => op,
-            _ => return Ok(None),
+    if is_role(abi::role::PROGRAMS) {
+        return changes(payload);
+    }
+    if !is_role(abi::role::VALIDATORS) {
+        return Ok(Vec::new());
+    }
+    match abi::decode::<Validators>(payload) {
+        Ok(Validators::Vote(motion) | Validators::VoteSince { motion, .. }) => voted(&motion),
+        _ => Ok(Vec::new()),
+    }
+}
+
+fn voted(motion: &Motion) -> Result<Vec<programs_contract::Change>, Error> {
+    match motion {
+        Motion::Role { role, op } if role == abi::role::PROGRAMS => changes(op),
+        Motion::Together(parts) => {
+            let mut all = Vec::new();
+            for part in parts {
+                all.extend(voted(&part.motion())?);
+            }
+            Ok(all)
         }
-    } else {
-        return Ok(None);
-    };
-    let change = match abi::decode::<programs_contract::Op>(&op)
-        .map_err(|fault| ::program::invalid(fault.sentence))?
-    {
-        programs_contract::Op::ScheduleOver { scheduled, .. }
-        | programs_contract::Op::ScheduleAfter { scheduled, .. } => scheduled.change,
-        #[allow(deprecated)]
-        programs_contract::Op::ScheduleOverIn { change, .. }
-        | programs_contract::Op::ScheduleTold { change, .. } => change,
-        _ => return Ok(None),
-    };
-    Ok(Some((programs_role, change)))
+        _ => Ok(Vec::new()),
+    }
+}
+
+fn changes(op: &[u8]) -> Result<Vec<programs_contract::Change>, Error> {
+    let op = abi::decode::<programs_contract::Op>(op)
+        .map_err(|fault| ::program::invalid(fault.sentence))?;
+    Ok(op.changes().into_iter().cloned().collect())
 }

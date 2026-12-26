@@ -1,15 +1,21 @@
 //! The pane of Updates from: a row for each network this one can take updates from, with following it
 //! and the switch that installs what it sends by itself (README).
+use schedule_view::Way;
+use valset_contract::Motion;
 use view::Div;
 use view::prelude::*;
+use vote_view::ui::{NEEDS_AN_ACCOUNT, STARTING};
 
 use super::{On, group, quiet, vote, waits_for};
-use crate::following::{Act, Followed, Following, Network, Press, Stands};
-use crate::{Busy, NetworkSettings};
+use crate::following::{Act, Followed, Following, Network, Press, Stands, is_the_same};
+use crate::setting::Setting;
+use crate::{Busy, Operations};
 
 const NO_LONGER_LINKED: &str = "No longer linked, so nothing comes from here";
-const AFTER_AN_UPDATE: &str = "By itself once Programs and Release are updated in Apps";
-const ABOUT: &str = "New versions of this network’s software and apps come from the networks it follows. An automatic one installs what fits by itself; what does not fit waits in Apps.";
+const AFTER_AN_UPDATE: &str = "By itself once programs and release are updated in Software";
+const ABOUT: &str = "New versions of this network’s software and apps come from the networks it follows, and wait for a vote in Software. An automatic one installs new versions of apps that fit by itself.";
+const IN_A_VOTE: &str = "In a vote";
+const AUTOMATIC_IS_VOTED: &str = "Turning Automatic on starts a vote, since what comes is then installed with nobody here looking.";
 const NONE: &str = "This network can take no updates from another yet.";
 
 #[derive(Clone, Copy)]
@@ -19,18 +25,16 @@ struct Shown<'a> {
     network: &'a Network,
 }
 
-fn votes(shown: Shown, act: Act) -> Option<String> {
-    let votes = shown.following.votes(shown.network, act)?;
-    let (votes, needed) = (
-        design::grouped(votes),
-        design::grouped(shown.following.needed),
-    );
-    Some(match act {
-        Act::Unfollow => format!("Waiting for more votes to unfollow ({votes} of {needed})"),
-        Act::Follow | Act::TurnOn | Act::TurnOff => {
-            format!("Waiting for more votes ({votes} of {needed})")
-        }
-    })
+/// Whether a vote for just this is open.
+fn is_in_a_vote(shown: Shown, act: Act) -> bool {
+    let is_open = |motion: &Motion| {
+        let mut votes = shown.on.network.votes.iter();
+        votes.any(|vote| is_the_same(&vote.open, motion))
+    };
+    match shown.following.press(shown.network, act) {
+        Press::Asks(motion) => is_open(&motion),
+        Press::Sends(_) | Press::NotTheirs => false,
+    }
 }
 
 fn turn(shown: Shown) -> Act {
@@ -41,20 +45,18 @@ fn turn(shown: Shown) -> Act {
 }
 
 fn notes(shown: Shown) -> Vec<String> {
+    let in_a_vote = |act| is_in_a_vote(shown, act).then(|| IN_A_VOTE.to_owned());
     let Some(followed) = &shown.network.followed else {
-        return votes(shown, Act::Follow).into_iter().collect();
+        return in_a_vote(Act::Follow).into_iter().collect();
     };
     let stands = match &followed.stands {
         Stands::LinkClosed => Some(NO_LONGER_LINKED.to_owned()),
         Stands::Refused(why) => Some(format!("It does not send its updates here: {why}")),
         Stands::Sends => is_too_old(shown.following).then(|| AFTER_AN_UPDATE.to_owned()),
     };
-    let turning = votes(shown, turn(shown)).filter(|_| has_a_switch(followed));
-    let unfollowing = votes(shown, Act::Unfollow);
-    [stands, turning, unfollowing]
-        .into_iter()
-        .flatten()
-        .collect()
+    let turning = in_a_vote(turn(shown)).filter(|_| has_a_switch(followed));
+    let waits = turning.or_else(|| in_a_vote(Act::Unfollow));
+    [stands, waits].into_iter().flatten().collect()
 }
 
 fn has_a_switch(followed: &Followed) -> bool {
@@ -78,22 +80,21 @@ fn button(
     shown: Shown,
     act: Act,
     label: &'static str,
-    cx: &mut Context<NetworkSettings>,
+    cx: &mut Context<Operations>,
 ) -> Option<AnyElement> {
     let Shown {
         on,
         following,
         network,
     } = shown;
-    let press = following.press(network, act);
-    if press == Press::NotTheirs {
+    if following.press(network, act) == Press::NotTheirs {
         return None;
     }
     let link = network.link;
     let pressed = {
         let network = network.clone();
-        cx.listener(move |view: &mut NetworkSettings, _: &ClickEvent, _, cx| {
-            view.follow(network.clone(), act, cx);
+        cx.listener(move |view: &mut Operations, _: &ClickEvent, _, cx| {
+            view.follow(&network, act, cx);
         })
     };
     let busy = on.view.busy;
@@ -106,7 +107,7 @@ fn button(
         pressed,
     )
     .named(format!("{label} {}", network.title()))
-    .enabled(press == Press::Goes && busy.is_none())
+    .enabled(busy.is_none() & !is_in_a_vote(shown, act))
     .busy(busy == Some(Busy::Following { link, act }));
     Some(button.into_any_element())
 }
@@ -116,7 +117,7 @@ fn word(on: On, word: &'static str) -> AnyElement {
     word.into_any_element()
 }
 
-fn switch(shown: Shown, cx: &mut Context<NetworkSettings>) -> AnyElement {
+fn switch(shown: Shown, cx: &mut Context<Operations>) -> AnyElement {
     let Shown {
         on,
         following,
@@ -124,7 +125,7 @@ fn switch(shown: Shown, cx: &mut Context<NetworkSettings>) -> AnyElement {
     } = shown;
     let act = turn(shown);
     let is_on = act == Act::TurnOff;
-    let press = following.press(network, act);
+    let is_theirs = following.press(network, act) != Press::NotTheirs;
     if !is_switched(shown) {
         return match is_on {
             true => word(on, "Automatic"),
@@ -133,17 +134,17 @@ fn switch(shown: Shown, cx: &mut Context<NetworkSettings>) -> AnyElement {
     }
     let turned = {
         let network = network.clone();
-        cx.listener(move |view: &mut NetworkSettings, _: &ClickEvent, _, cx| {
-            view.follow(network.clone(), act, cx);
+        cx.listener(move |view: &mut Operations, _: &ClickEvent, _, cx| {
+            view.follow(&network, act, cx);
         })
     };
     let label = format!("Install updates from {} automatically", network.title());
     let id = ElementId::Name(format!("automatic-{}", network.key()).into());
-    let enabled = press == Press::Goes && on.view.busy.is_none();
+    let enabled = is_theirs & on.view.busy.is_none() & !is_in_a_vote(shown, act);
     design::switch(id, label, is_on, enabled, on.ladder, on.theme, turned).into_any_element()
 }
 
-fn controls(shown: Shown, cx: &mut Context<NetworkSettings>) -> Vec<AnyElement> {
+fn controls(shown: Shown, cx: &mut Context<Operations>) -> Vec<AnyElement> {
     let Some(followed) = &shown.network.followed else {
         let follow = button(shown, Act::Follow, "Follow", cx);
         let theme = shown.on.theme;
@@ -159,7 +160,7 @@ fn controls(shown: Shown, cx: &mut Context<NetworkSettings>) -> Vec<AnyElement> 
     unfollow.into_iter().chain(switch).collect()
 }
 
-fn row(shown: Shown, cx: &mut Context<NetworkSettings>) -> Div {
+fn row(shown: Shown, cx: &mut Context<Operations>) -> Div {
     let On { ladder, theme, .. } = shown.on;
     let title = design::row_title(shown.network.title(), ladder, theme);
     let notes = notes(shown).into_iter().map(|words| {
@@ -179,8 +180,8 @@ fn row(shown: Shown, cx: &mut Context<NetworkSettings>) -> Div {
         .children(controls(shown, cx))
 }
 
-pub fn sections(on: On, cx: &mut Context<NetworkSettings>) -> Vec<Div> {
-    let following = match waits_for(&on.view.following, on, NetworkSettings::read_following, cx) {
+pub fn sections(on: On, cx: &mut Context<Operations>) -> Vec<Div> {
+    let following = match waits_for(&on.view.following, on, Operations::read_following, cx) {
         Ok(Some(following)) => following,
         Ok(None) => return vec![quiet(NONE, on)],
         Err(waits) => return vec![waits],
@@ -205,8 +206,12 @@ pub fn sections(on: On, cx: &mut Context<NetworkSettings>) -> Vec<Div> {
         rows.push(row(shown(network), cx));
     }
     let about = group().child(quiet(ABOUT, on));
-    let body = about.children(head).children(rows);
-    let is_anothers = following.way.is_none();
-    let decides = is_anothers.then(|| vote::who_decides(on));
-    [body].into_iter().chain(decides).collect()
+    let starts = match following.way {
+        Some(Way::Held) => AUTOMATIC_IS_VOTED,
+        Some(Way::Vote) => STARTING,
+        None => NEEDS_AN_ACCOUNT,
+    };
+    let body = about.children(head).children(rows).child(quiet(starts, on));
+    let votes = vote::open_for(on, Setting::Following).map(|open| vote::open(on, open));
+    [body].into_iter().chain(votes).collect()
 }

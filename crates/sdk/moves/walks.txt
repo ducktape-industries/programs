@@ -109,6 +109,8 @@ pages: pages in the workspace
 pages: comments handed to conversations
 rank: offers into the pool
 release: codes by channel
+release: what each channel brings
+release: notices of what waited
 scheduler: index of programs named let go
 scheduler: walk of that index let go
 secrets: open asks apart
@@ -126,4 +128,6 @@ task: finished tasks listed for everyone
 task: each task's NOW lines listed
 task: tasks found by their words
 task: ends task kept of what it links let go
+valset: asks by what they change
+valset: newest ask of a kind let go
 workspace: reaches by who set them

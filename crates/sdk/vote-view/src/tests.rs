@@ -1,21 +1,13 @@
 use super::*;
 use valset_contract::{Decision, Outcome as Became};
 
-fn receipt(program: &str, outcome: Outcome, nested: Vec<Receipt>) -> Receipt {
+fn vote(outcome: Outcome) -> Receipt {
     Receipt {
-        program: program.into(),
+        program: valset_contract::PROGRAM.into(),
         outcome,
-        nested,
+        nested: vec![],
         events: vec![],
     }
-}
-
-fn applied() -> Outcome {
-    Outcome::Applied { output: vec![] }
-}
-
-fn vote(outcome: Outcome) -> Receipt {
-    receipt(valset_contract::PROGRAM, outcome, vec![])
 }
 
 fn voted(voted: Voted) -> Receipt {
@@ -77,6 +69,22 @@ fn passage_does_not_mean_the_change_took_effect() {
 }
 
 #[test]
+fn several_at_once_are_applied_once_each_is_and_say_why_one_was_left_out() {
+    let refused = || Became::Refused {
+        code: "denied".into(),
+        why: "room rules are not yours to edit".into(),
+    };
+    let of = |outcomes| decided(&decision(7, Became::Each(outcomes)), 7);
+    assert_eq!(
+        of(vec![Became::Applied, Became::Applied]),
+        RoleVote::Applied
+    );
+    assert_eq!(of(vec![refused(), Became::Sent]), RoleVote::Unknown);
+    let left_out = of(vec![Became::Applied, refused()]);
+    assert_eq!(left_out, RoleVote::ChangeRefused(refusal()));
+}
+
+#[test]
 fn a_vote_that_names_the_block_it_was_read_at_is_answered_by_what_others_passed_since() {
     let motion = || Motion::Role {
         role: "programs".into(),
@@ -114,58 +122,5 @@ fn an_unanswered_older_or_missing_decision_is_not_application() {
         vec![],
     ] {
         assert_eq!(decided(&answer, 7), RoleVote::Unknown);
-    }
-}
-
-fn enacted(change: Outcome) -> Receipt {
-    let output = abi::encode(&Voted::Enacted);
-    let change = receipt("programs", change, vec![]);
-    let reply = vote(applied());
-    let nested = vec![change, reply];
-    receipt(
-        valset_contract::PROGRAM,
-        Outcome::Applied { output },
-        nested,
-    )
-}
-
-fn counted() -> Receipt {
-    voted(Voted::Counted {
-        votes: 1,
-        needed: 2,
-    })
-}
-
-fn refused() -> Outcome {
-    Outcome::Rejected(refusal())
-}
-
-#[test]
-fn a_bulk_refused_by_the_step_that_ends_it_names_each_change_not_taken_with_its_own_reason() {
-    let steps = vec![
-        enacted(applied()),
-        enacted(refused()),
-        counted(),
-        receipt("updates", refused(), vec![]),
-    ];
-    let counted = RoleVote::Counted {
-        votes: 1,
-        needed: 2,
-    };
-    let refused = RoleVote::ChangeRefused(refusal());
-    assert_eq!(
-        undone(&steps, 3, 4),
-        [(1, refused.message()), (2, counted.message())]
-    );
-}
-
-#[test]
-fn a_bulk_that_stopped_at_a_change_names_that_change_alone() {
-    let by_vote = receipt(valset_contract::PROGRAM, refused(), vec![]);
-    let by_holder = receipt("programs", refused(), vec![]);
-    let vote = RoleVote::VoteRefused(refusal()).message();
-    for (stopped, why) in [(by_vote, vote), (by_holder, refusal().message)] {
-        let steps = [counted(), stopped];
-        assert_eq!(undone(&steps, 3, 4), [(1, why)]);
     }
 }

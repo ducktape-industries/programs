@@ -7,7 +7,8 @@ use program::{
 };
 
 use crate::{
-    Entry, Peer, Protocol, Version, baseline, common, enveloped, from_baseline, record, version_of,
+    Entry, Peer, Protocol, Version, baseline, can_say, common, enveloped, from_baseline, record,
+    version_of,
 };
 use echo::{Answer, Echo, Op};
 
@@ -289,6 +290,15 @@ fn an_op_is_written_in_the_oldest_version_that_has_it_where_none_is_known_to_be_
 fn an_op_the_version_in_common_has_no_word_for_is_written_in_the_oldest_that_has() {
     let shout = Op::Shout("hi".to_owned());
     assert_eq!(written(Some(&[FIRST]), &shout), SECOND);
+}
+
+#[test]
+fn a_word_is_waited_for_only_from_an_end_whose_version_has_it() {
+    let shout = Op::Shout("hi".to_owned());
+    let says = |heard: Option<Vec<Version>>| can_say::<Op>(&linked(heard), LINK, &shout).unwrap();
+    assert!(says(Some(vec![SECOND, FIRST])));
+    assert!(!says(Some(vec![FIRST])));
+    assert!(!says(None));
 }
 
 #[test]

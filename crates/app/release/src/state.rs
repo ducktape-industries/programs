@@ -9,8 +9,16 @@ use store::{Item, Map, Set};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
 use crate::{
-    AccountNumber, Answered, Arrival, BlobId, Follow, LinkId, Note, Origin, ProgramId, Published,
+    AccountNumber, Answered, Arrival, BlobId, Coming, Follow, LinkId, Note, Origin, ProgramId,
+    Published,
 };
+
+/// What a publisher said of all a channel carried up to its n-th release.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Said {
+    pub n: u64,
+    pub note: String,
+}
 
 pub const NEXT_IN: Map<String, u64> = Map::new("next/");
 pub const PUBLISHED: Map<(String, u64), Published> = Map::new("published/");
@@ -19,6 +27,8 @@ pub const SUBSCRIBERS: Set<(String, LinkId)> = Set::new("subscribers/");
 pub const ANSWERS: Map<(String, LinkId, String), Answered> = Map::new("answers/");
 pub const SENT_TO: Map<(String, u64), Option<LinkId>> = Map::new("sent/");
 pub const CAUGHT_UP_TO: Map<(String, LinkId), Option<String>> = Map::new("caught/");
+pub const BUNDLES: Map<String, Said> = Map::new("bundles/");
+pub const BUNDLED_TO: Map<String, Option<LinkId>> = Map::new("bundled_to/");
 
 pub const FOLLOWS: Map<(LinkId, String), Follow> = Map::new("follows/");
 pub const SOURCES: Map<String, (LinkId, String)> = Map::new("sources/");
@@ -29,7 +39,7 @@ pub const LATEST: Map<String, u64> = Map::new("latest/");
 pub const TOLD_GO: Set<u64> = Set::new("told_go/");
 pub const GOING: Several = Several::new("going/", "going_with/");
 pub const AUTO: Set<(LinkId, String)> = Set::new("auto/");
-pub const WAITING: Map<(LinkId, String), Waiting> = Map::new("waiting/");
+pub const COMING: Map<(LinkId, String), Coming> = Map::new("coming/");
 pub const HELD_FOR: Set<(ProgramId, u64)> = Set::new("held_for/");
 pub const LANDS: Map<(u64, ProgramId), Brought> = Map::new("lands/");
 pub const ASKING: Set<u64> = Set::new("asking/");
@@ -47,8 +57,11 @@ pub struct Brought {
     pub by: Option<AccountNumber>,
 }
 
-/// A followed channel's arrivals that wait for Update all, and the revision of their one notice.
-#[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+/// The table earlier builds counted a followed channel's waiting arrivals in, for one notice of them.
+pub const WAITED: &str = "waiting/";
+
+/// A row of `WAITED`: the arrivals, and the revision of their notice.
+#[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
 pub struct Waiting {
     pub arrivals: BTreeSet<u64>,
     pub revision: u64,
@@ -63,4 +76,6 @@ pub enum Pending {
     Set { arrival: u64 },
     /// The scheduler's booking of the run that judges an arrived release.
     Judge { arrival: u64 },
+    /// valset's asking the validators for one vote for what a followed channel brought.
+    Ask { link: LinkId, channel: String },
 }

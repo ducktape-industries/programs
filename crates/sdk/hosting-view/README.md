@@ -1,6 +1,6 @@
 # hosting-view
 
-The part of an app that runs on a node, for a view that offers it, as Apps does: what it asks for there, where it runs, and running it on a node of the reader's or stopping it.
+The part of an app that runs on a node, for a view that offers it, as Software does: what it asks for there, where it runs, and running it on a node of the reader's or stopping it.
 
 `read` asks halo, for one program:
 
@@ -53,15 +53,14 @@ row whole as it then stands, since a vote passes whatever it carries and halo re
 read: `program.describe` says which of them the halo that runs reads, and nothing else about its age is
 asked. So a network
 founded without the row gets it whole, one whose row is from before the code needed a grant gets that
-grant, and one voted while the other still waited is sent on the next try. `allow` sends them, one by one or
-as one op, and answers the votes still being counted: apps-view needs the one op, since a press lets one
-op of its page ask the person, and Nodes does not, since halo fills a role and its page asks no one. A
-halo older than `Optional` keeps no such grants, so none is missing there. apps-view sends the votes before the
-change that adds an app and in the frame of an update, and asks the same of the code that runs
-already, since no Set completes a row. `vote` sends one and `allow` several, beside the motions the
+grant, and one voted while the other still waited is sent on the next try. `allow` sends them one by one
+and answers the votes still being counted, for Nodes, whose page asks no one since halo fills a role. A
+halo older than `Optional` keeps no such grants, so none is missing there. software-view asks for them as
+parts of the vote that brings the code, and asks the same of the code that runs already, since no Set
+completes a row. `vote` sends one and `allow` several, beside the motions the
 page read (`Waits`, vote-view): one that waits there is joined, any other opened. `Row::votes` is what
 a view may send of them: all, or none
 where one grant among them is unknown to the build, for which `Row::unnamed` gives the words. A view
 that shows what a running program's grants let a person do reads `row` (what halo keeps, and what
 the code states and halo lacks) and
-votes the missing part from there, as Network settings does for egress's `http`.
+asks for the missing part from there, as Network settings does for egress's `http`.
