@@ -11,7 +11,8 @@ mod preview;
 pub use attachments::{Attaching, Upload, Waiting};
 pub(crate) use binding::{
     Around, Handle, Presses, attaches, chips, commits, dropped, editor, field_box, picks_a_name,
-    press, presses, quote_preview, text_and_files, to_channel, tool_control, with_tokens,
+    press, presses, quote_preview, text_and_files, to_channel, tool_control,
+    under_what_was_refused, with_tokens,
 };
 pub use binding::{Click, Event, Outcome, Pieces, view};
 pub use draft::{Draft, MentionChoice, Send, focus};

@@ -565,7 +565,7 @@ fn said(
     let (levels, goes) = match &saying.stage {
         Stage::Opening => {
             let line = div().text_type(ladder.caption).text_color(theme.muted);
-            let line = line.id("opening").child(words::STARTING_MICROPHONE);
+            let line = line.id("opening").child(words::AWAITING_MICROPHONE);
             let line = design::spinner_after(line, theme);
             return strip.holds(vec![line.into_any_element()], None);
         }

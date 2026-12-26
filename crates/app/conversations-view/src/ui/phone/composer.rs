@@ -12,7 +12,7 @@ use super::parts::{self, NoticeKind};
 use crate::composer::{
     Around, Click, Draft, Handle, MentionChoice, Presses, Target, attaches, chips, commits,
     dropped, editor, editor_id, field_box, matching_choices, picks_a_name, press, presses,
-    text_and_files, to_channel, with_tokens,
+    text_and_files, to_channel, under_what_was_refused, with_tokens,
 };
 use crate::ui::{pill, voice};
 use crate::words;
@@ -181,7 +181,6 @@ fn composed(
     };
     let column = div()
         .relative()
-        .when(chat.fits_frame(), |column| column.flex_none())
         .flex()
         .flex_col()
         .when(!chat.full_width, |column| {
@@ -252,26 +251,29 @@ fn composed(
         .into_any_element(),
         false => held.into_any_element(),
     };
+    let refused = (!draft.note.is_empty()).then(|| {
+        let whole = press(true, "note-whole".into(), &editor_id, &handle, cx);
+        let dismiss = press(true, "note-dismiss".into(), &editor_id, &handle, cx);
+        let presses = (whole, dismiss);
+        refusal(&key, draft, presses, chat.layout.narrow(), theme, ladder)
+    });
     let column = column
         .child(held)
-        .children((!draft.note.is_empty()).then(|| {
-            let whole = press(true, "note-whole".into(), &editor_id, &handle, cx);
-            let dismiss = press(true, "note-dismiss".into(), &editor_id, &handle, cx);
-            let presses = (whole, dismiss);
-            refusal(&key, draft, presses, chat.layout.narrow(), theme, ladder)
-        }))
         .id(ElementId::Name(format!("{key}/drop").into()))
         .children(crate::heard::told_of_the_draft(draft, &key, cx));
-    match edits {
-        true => column.into_any_element(),
+    let column = match edits {
+        true => column,
         false => {
             let (edge, ground) = (theme.primary, theme.accent_soft);
             column
                 .on_file_drop(dropped(&handle, cx))
                 .file_drag_over(move |style| style.border_color(edge).bg(ground))
-                .into_any_element()
         }
-    }
+    };
+    under_what_was_refused(&key, refused)
+        .when(chat.fits_frame(), |band| band.flex_none())
+        .child(column)
+        .into_any_element()
 }
 
 fn picks_here(chat: &Conversation, key: &str) -> bool {
@@ -563,8 +565,6 @@ fn tool_button(
         .into_any_element()
 }
 
-// A refusal, floating over the band's top-left corner on one line; a tap on
-// it reads it whole, its cross lets it go.
 fn refusal(
     key: &str,
     draft: &Draft,
@@ -624,15 +624,11 @@ fn refusal(
         .child(said)
         .child(cross);
     div()
-        .absolute()
-        .bottom_full()
-        .left_0()
-        .right_0()
         .px(match narrow {
             true => design::space::SM,
             false => design::space::BLOCK,
         })
-        .pb(design::space::XS)
+        .py(design::space::XS)
         .flex()
         .child(notice)
         .into_any_element()

@@ -566,26 +566,33 @@ pub fn view<V: 'static, F: Fn(&mut V, Event, &mut Window, &mut Context<V>) + 'st
         .p(design::space::SM)
         .children(rows)
         .children(formats)
-        .children(notice)
         .children(crate::heard::told_of_the_draft(draft, key, cx));
-    match takes_files {
+    let column = match takes_files {
         true => column
             .on_file_drop(dropped(&handle, cx))
-            .file_drag_over(move |style| style.border_color(theme.primary).bg(theme.accent_soft))
-            .into_any_element(),
-        false => column.into_any_element(),
-    }
+            .file_drag_over(move |style| style.border_color(theme.primary).bg(theme.accent_soft)),
+        false => column,
+    };
+    under_what_was_refused(key, notice).child(column)
 }
 
-fn refusal(key: &str, note: &str, dismiss: Option<Click>, theme: &Theme) -> Stateful<Div> {
+pub(crate) fn under_what_was_refused(
+    key: &str,
+    refused: Option<impl IntoElement>,
+) -> Stateful<Div> {
+    let part = |name: &str| ElementId::Name(format!("{key}/{name}").into());
+    div()
+        .id(part("composer"))
+        .flex()
+        .flex_col()
+        .child(design::unfolded(part("refused"), refused).flex_none())
+}
+
+fn refusal(key: &str, note: &str, dismiss: Option<Click>, theme: &Theme) -> Div {
     let theme = *theme;
     let said = SharedString::from(note.to_owned());
     let notice = div()
         .id(ElementId::Name(format!("{key}/note").into()))
-        .absolute()
-        .bottom_full()
-        .left_0()
-        .mb(design::space::XXS)
         .max_w_full()
         .flex()
         .items_center()
@@ -608,10 +615,11 @@ fn refusal(key: &str, note: &str, dismiss: Option<Click>, theme: &Theme) -> Stat
                 .flex_none()
                 .child(design::icon("x", design::text::BODY)),
         );
-    match dismiss {
+    let notice = match dismiss {
         Some(dismiss) => notice.on_click(dismiss),
         None => notice,
-    }
+    };
+    div().flex().pb(design::space::XXS).child(notice)
 }
 
 pub(crate) fn field_box(

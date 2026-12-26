@@ -238,9 +238,12 @@ fn compose(
         return chat.with_close(notice, cx, ladder);
     }
     let editable = chat.session.connected;
-    let field = div()
-        .shadow_md()
-        .child(composer(target, &chat.composer_hint(room), editable, cx));
+    let field = div().shadow_md().bg(theme.background).child(composer(
+        target,
+        &chat.composer_hint(room),
+        editable,
+        cx,
+    ));
     let compose = div()
         .id("chat-room-compose")
         .when(chat.fits_frame(), |compose| compose.flex_none())

@@ -1,5 +1,6 @@
 //! A thread open below its message, told from the original by a press on its replies: its own
 //! ground, set in to the original's words, on a line from under the original's face.
+use super::menus::holds;
 use super::threads::{a_whole_page, room_of};
 use super::*;
 use conversations::frame::Given;
@@ -127,9 +128,15 @@ fn hiding_the_thread_takes_its_line_away() {
 fn a_hairline_stands_over_the_replies_and_over_the_reply_field() {
     let hairline = StyleRefinement::default().border_t_1().border_widths.top;
     for touch in [false, true] {
-        let Below { cx, .. } = opened_below(2, touch, true);
+        let Below { cx, view, .. } = opened_below(2, touch, true);
         let thread = cx.node("chat-thread-below-2");
-        let field = thread.children().last().expect("its reply field");
+        let reply = format!("draft-{}/2", room_of(&view));
+        let written = format!("{reply}/editor");
+        let mut parts = thread.children().iter();
+        let field = match touch {
+            true => cx.node(&format!("{reply}/drop")),
+            false => (parts.find(|part| holds(part, &written))).expect("its reply field"),
+        };
         for part in [thread, field] {
             let style = &cx.styles()[part.style().expect("a styled part")];
             assert_eq!(style.border_widths.top, hairline);

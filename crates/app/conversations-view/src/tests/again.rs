@@ -2,6 +2,7 @@
 //! and by a finger, in every composer: its bytes are put no second time, and it goes as a file of
 //! the message it is in now.
 use super::attachments::{on_a_phone, png};
+use super::menus::holds;
 use super::sealed::{on_a, opens};
 use super::seals::lands;
 use super::staged_pictures::{chips, under};
@@ -13,7 +14,10 @@ use conversations::message::Attachment;
 use conversations::{AttachedIn, Posting};
 use files::{BlobId, Change, Content};
 use std::collections::BTreeMap;
+use view::host::Error;
 use view::methods::{BlobGet, FilePick, FileShrink, OpPut, Picked, Putting};
+use view::wire::Node;
+use view::wire::gpui::Position;
 use view::{MouseButton, MouseDownEvent, Role, Toggled};
 
 const FIRST: [u8; 32] = [11; 32];
@@ -649,6 +653,50 @@ fn a_file_that_is_gone_says_so_where_it_is_offered_and_is_not_put_on() {
         cx.simulate_key_down("chat-attach-files", "enter");
         cx.run_until_parked();
         assert!(names(&view, &target).is_empty());
+    }
+}
+
+fn is_lifted(cx: &TestAppContext, node: &Node, key: &str) -> bool {
+    let position = node.style().and_then(|style| cx.styles()[style].position);
+    let mut within = node.children().iter().filter(|part| holds(part, key));
+    let is_itself = position == Some(Position::Absolute);
+    is_itself || within.any(|part| is_lifted(cx, part, key))
+}
+
+#[test]
+fn what_was_refused_of_a_draft_stands_over_its_field_and_takes_its_own_room() {
+    for touch in [false, true] {
+        for thread in [None, Some(2)] {
+            let files = [(picture(4, "tape.png"), FIRST)];
+            let (mut cx, view, _) = opened_on(carrying(&files), touch);
+            cx.host()
+                .handle::<FilePick>(|_| Err(Error::new("refused", "The files did not open")));
+            if let Some(root) = thread {
+                opens_the_thread_under(&mut cx, &view, root);
+            }
+            let target = under(&view, thread);
+            let part = |name: &str| format!("{}/{name}", target.key());
+            opens_the_picker(&mut cx, &target);
+            clicks(&mut cx, DEVICE);
+            assert!(!note(&view, &target).is_empty());
+            let composer = cx.node(&part("composer"));
+            let [refused, field] = composer.children() else {
+                panic!("a refusal and the field: {:?}", composer.children().len());
+            };
+            assert!(holds(refused, &part("note")));
+            assert!(holds(field, &part("editor")));
+            assert!(!is_lifted(&cx, composer, &part("note")));
+            let is_measured = !touch && thread.is_none();
+            if is_measured {
+                assert!(holds(cx.node("chat-room-composer"), &part("note")));
+            }
+            let dismiss = match touch {
+                true => part("note-dismiss"),
+                false => part("note"),
+            };
+            clicks(&mut cx, &dismiss);
+            assert!(cx.find(&part("note")).is_none());
+        }
     }
 }
 

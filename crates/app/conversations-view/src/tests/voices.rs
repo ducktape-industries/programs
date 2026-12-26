@@ -223,7 +223,7 @@ fn a_press_records_a_second_keeps_and_a_send_posts_the_voice_with_its_shape() {
         assert!(cx.find("chat-voice-1").is_none(), "nothing listens unasked");
         cx.simulate_click(&mic(touch));
         assert_eq!(asked_of_the_microphone(&cx, 1), [MicCommand::Take]);
-        assert!(cx.has_text(words::STARTING_MICROPHONE));
+        assert!(cx.has_text(words::AWAITING_MICROPHONE));
         records(&mut cx, 1, 24);
         assert!(cx.has_text("0:02"), "{:?}", cx.texts());
         cx.simulate_click(&format!("{}/keep", draft()));

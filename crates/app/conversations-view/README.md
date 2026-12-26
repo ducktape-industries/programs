@@ -863,7 +863,9 @@ text in one row that scrolls sideways, and the text is a column that stands at m
 scrolls inside it, so the messages above stay in sight however many files a draft holds: in a room,
 a thread below its message or alone, a frame, an edit and on a phone. The field and the files each
 keep their own height and are never squeezed (`composer::text_and_files`), so the text never runs
-under a staged file.
+under a staged file. What was refused of a draft stands over its field in the composer's own column
+(`composer::under_what_was_refused`), on a phone too: the messages make way for it, and none lies
+under it.
 
 A room's list runs on behind its composer, which floats over its foot, so the last rows scroll up from
 under it. A ground hides the rows where nothing of the composer does (`ui/timeline.rs`, `foot_ground`):
@@ -872,7 +874,9 @@ under the field, and over it too while an edit's box stands there.
 **A voice is said into the draft it was started in.** The microphone stands beside the paperclip; on a
 phone it takes the place of Send while there is nothing to send, and a press there answers for the
 draft as it is by then: one made on the frame before the words came sends them. A press opens it, and the strip under
-the text shows the level as it is heard, with a way to discard it and one to keep it. Kept, it is one
+the text shows the level as it is heard, with a way to discard it and one to keep it. Until something is
+heard the strip says that it waits for the microphone: that may be the device, or the person who has
+not said yet whether it may be used. Kept, it is one
 of the draft's files, drawn as the card it will be. A send while the microphone still listens keeps
 the voice and waits for it, so words and voice go in one post; if nothing was recorded the words
 stand in the draft as unsent, with Restore. One draft at a time holds the microphone. Leaving the conversation keeps what was
