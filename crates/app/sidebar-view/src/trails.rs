@@ -1,6 +1,6 @@
 //! Where each item Desk or a pane shows sits in Workspace, from hierarchy's trails in one live
-//! standing: a Desk row draws its nearest folder before its title, and a pane's title strip gets
-//! the whole trail (`slot.trails`), a folder by its name, an entry by its program's title
+//! standing: a Desk row draws its nearest folder before its title, and the panes' title strips get
+//! the whole trail of each (`slot.trails`), a folder by its name, an entry by its program's title
 //! and an app by the rail's name for it.
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -93,15 +93,12 @@ impl Sidebar {
             .collect()
     }
 
-    pub(crate) fn trails_of_panes(&self) -> SlotTrails {
-        let shown: BTreeSet<(&str, &str)> = (self.slot.panes())
-            .map(|pane| (pane.program.as_str(), pane.item.as_str()))
-            .collect();
-        let rows = (shown.into_iter())
+    pub(crate) fn trails_read(&self) -> SlotTrails {
+        let rows = (self.trail_items().into_iter())
             .map(|(program, item)| Trail {
-                program: program.to_owned(),
-                item: item.to_owned(),
-                within: self.within(program, item),
+                within: self.within(&program, &item),
+                program,
+                item,
             })
             .filter(|trail| !trail.within.is_empty())
             .collect();

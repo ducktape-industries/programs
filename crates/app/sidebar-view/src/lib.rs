@@ -352,7 +352,7 @@ impl Sidebar {
         self.follow_tidiers(cx);
         self.walk_pressed(cx);
         self.once_moved(Step::Findable, Self::offer_findable, cx);
-        self.once_moved(Step::Panes, Self::offer_trails, cx);
+        self.once_moved(Step::Strips, Self::offer_trails, cx);
         self.once_moved(Step::Acts, Self::offer_acts, cx);
     }
 
@@ -510,7 +510,7 @@ impl Sidebar {
     }
 
     fn offer_trails(&mut self, cx: &mut Context<Self>) {
-        let trails = self.trails_of_panes();
+        let trails = self.trails_read();
         if self.handed.trails.as_ref() != Some(&trails) {
             cx.host().notify::<SetSlotTrails>(trails.clone());
             self.handed.trails = Some(trails);

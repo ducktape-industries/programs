@@ -81,11 +81,12 @@ The app seats the view of the program in the `sidebar` role in its sidebar slot.
   icon and tint each one's view manifest names).
 - `slot.findable`: the view hands the host its rows, which Search shows under Items. An app itself is
   left out, on Desk or filed in Workspace: Search finds every app by itself.
-- `slot.trails` (level 85): the view hands the host, for each item a pane shows that sits within
+- `slot.trails` (level 85): the view hands the host, for each item Desk or a pane shows that sits within
   something in Workspace, the names of what it sits within, outermost first, and the host draws
-  them muted between the program's label and the item's title in the pane's title strip
+  them muted between the program's label and the item's title in the title strip of a pane that shows it
   (`Pages  Specs / Workspace / Title`): a folder by its name, an entry by its program's title
-  and an app itself by the rail's name for it. A trail is handed once every name in it is read. The view reads them from hierarchy's `trails` for
+  and an app itself by the rail's name for it. A trail is handed once every name in it is read,
+  and one of an item on Desk before any pane shows it, so a pane that turns to it changes its folders and its title at once. The view reads them from hierarchy's `trails` for
   every item Desk or a pane shows, in one live read. A Desk row is too narrow for the whole trail, so it draws only the nearest folder's name, muted
   and never cut, ahead of the title, and the title takes the width left. An Ungrouped item, or one
   filed at the top, shows its title alone. A host before it refuses it `unknown_request`, and its

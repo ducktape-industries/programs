@@ -501,7 +501,7 @@ stands in it. Only the app knows which windows and panes there are.
 | `slot.windows` | Every window and what each of its panes shows. |
 | `slot.showing_from` | Each item a pane comes to show, what it showed before, and which visit opened it. |
 | `slot.close` | Every pane that shows an item, closed. |
-| `slot.trails` | What each shown item sits within, for the app to draw before its title. |
+| `slot.trails` | What items sit within, for the app to draw before the title of one a pane shows. The rows replace the ones handed before. |
 | `slot.choices` | What the person chose about the app on this device, to be kept for their others. |
 | `slot.choices_taken` | What they chose on those. |
 

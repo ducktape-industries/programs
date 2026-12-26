@@ -2397,6 +2397,20 @@ fn desk_rows_name_their_nearest_folder_whole_and_the_panes_strips_the_whole_trai
         "a folder is its name, an entry its title (its item while untitled), and an Ungrouped pane has no row"
     );
 
+    shown.send(windows(1, 1, &[(1, "chat", "general")]));
+    cx.run_until_parked();
+    let handed = cx.host().requests::<SetSlotTrails>();
+    let ready: Vec<&str> = (handed.last().unwrap().rows.iter())
+        .map(|row| row.item.as_str())
+        .collect();
+    assert_eq!(
+        ready,
+        ["notes"],
+        "what is on Desk is handed though no pane shows it, for a pane that turns to it"
+    );
+    shown.send(windows(1, 1, &panes));
+    cx.run_until_parked();
+
     tree.refile("chat/notes", Parent::Top);
     node.moved();
     cx.run_until_parked();

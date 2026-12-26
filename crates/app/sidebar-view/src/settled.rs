@@ -16,7 +16,7 @@ pub(crate) enum Step {
     ReadPlaces,
     Titles,
     Findable,
-    Panes,
+    Strips,
     Acts,
 }
 
@@ -78,9 +78,17 @@ impl Sidebar {
             Step::ReadPlaces => vec![self.slot.rail.stamp()],
             Step::Titles => vec![open, levels, trails, titled],
             Step::Findable => vec![open, followed, levels, titles, titled],
-            Step::Panes => {
+            Step::Strips => {
                 let rail = self.slot.rail.stamp();
-                vec![windows, trails, titles, titled, self.untitled.stamp(), rail]
+                vec![
+                    open,
+                    windows,
+                    trails,
+                    titles,
+                    titled,
+                    self.untitled.stamp(),
+                    rail,
+                ]
             }
             Step::Acts => vec![open],
         };
