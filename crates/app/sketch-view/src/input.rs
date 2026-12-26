@@ -431,6 +431,13 @@ impl Sketches {
                     cx.notify();
                 }));
         } else {
+            paper = paper.on_hover(cx.listener(|v, is_over: &bool, _, cx| {
+                let hover = &mut v.editor.hand.hover;
+                if !is_over & hover.is_some() {
+                    *hover = None;
+                    cx.notify();
+                }
+            }));
             paper = paper.on_click(cx.listener(|v, event: &ClickEvent, w, cx| {
                 let ClickEvent::Keyboard(press) = event else {
                     return;

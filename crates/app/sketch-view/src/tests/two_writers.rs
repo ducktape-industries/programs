@@ -9,7 +9,7 @@ use sketch::Op;
 const OURS: u64 = 1;
 const THEIRS: u64 = 2;
 
-fn opened(held: &Held) -> (TestAppContext, Entity<Sketches>) {
+pub(super) fn opened(held: &Held) -> (TestAppContext, Entity<Sketches>) {
     let mut cx = handled(held);
     let editor = cx.open::<Sketches>();
     go(&mut cx, "7");
@@ -18,7 +18,7 @@ fn opened(held: &Held) -> (TestAppContext, Entity<Sketches>) {
     (cx, editor)
 }
 
-fn drawn() -> Held {
+pub(super) fn drawn() -> Held {
     let held = Held::default();
     let mut first = commit(THEIRS, "drawn", 1);
     say(&mut first, 1, "Monday");
@@ -57,7 +57,7 @@ fn they_too(cx: &mut TestAppContext, held: &Held, words: &str) {
     cx.run_until_parked();
 }
 
-fn key(cx: &mut TestAppContext, key: &str) {
+pub(super) fn key(cx: &mut TestAppContext, key: &str) {
     cx.simulate_focus("paper");
     match key {
         "enter" => cx.simulate_enter("paper"),
@@ -85,7 +85,7 @@ fn lands(cx: &mut TestAppContext, held: &Held, n: u64, words: &str) {
 }
 
 /// A press on the paper beside the field, which ends the typing.
-fn press_the_paper(cx: &mut TestAppContext) {
+pub(super) fn press_the_paper(cx: &mut TestAppContext) {
     cx.simulate_mouse_down(
         "paper",
         MouseDownEvent {
@@ -104,7 +104,7 @@ fn press_the_paper(cx: &mut TestAppContext) {
     cx.run_until_parked();
 }
 
-fn actions(cx: &TestAppContext) -> Vec<Vec<Action>> {
+pub(super) fn actions(cx: &TestAppContext) -> Vec<Vec<Action>> {
     let edits = sent(cx).into_iter().filter_map(|op| match op {
         Op::Edit { edit, .. } => {
             assert!(edit.guards.is_empty(), "{:?}", edit.guards);
@@ -115,7 +115,7 @@ fn actions(cx: &TestAppContext) -> Vec<Vec<Action>> {
     edits.collect()
 }
 
-fn words(since: u64, text: &str) -> Vec<Action> {
+pub(super) fn words(since: u64, text: &str) -> Vec<Action> {
     vec![Action::Set {
         object: 1,
         since,

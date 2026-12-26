@@ -3,6 +3,7 @@
 use crate::{drawing::ink, gesture::TOOLS, *};
 use design::{Further, Nav, WidthClass, space, widths};
 use sketch_contract::Color;
+use view::wire::{ElementIdWire, WidgetCommand};
 use view::{Div, Stateful};
 
 #[derive(Clone, Copy)]
@@ -11,6 +12,7 @@ struct Kit {
     l: design::Ladder,
     compact: bool,
     pick: Hsla,
+    is_drawing: bool,
 }
 type Cx<'a, 'b> = &'a mut Context<'b, Sketches>;
 #[derive(Clone, Copy)]
@@ -19,6 +21,21 @@ enum Press {
     Act(bool),
 }
 impl Kit {
+    fn over_the_paper<E: InteractiveElement>(&self, control: E) -> E {
+        match self.is_drawing {
+            true => control,
+            false => control.block_mouse_except_scroll(),
+        }
+    }
+    fn island(&self) -> Div {
+        self.over_the_paper(row())
+            .gap(space::XXS)
+            .p(space::XXS)
+            .bg(self.t.background)
+            .border_1()
+            .border_color(self.t.border)
+            .rounded(design::rem(5.))
+    }
     fn button(
         &self,
         id: impl Into<String>,
@@ -176,17 +193,8 @@ fn row() -> Div {
 fn column() -> Div {
     div().flex().flex_col().gap(space::SM)
 }
-fn island(t: &Theme) -> Div {
-    row()
-        .gap(space::XXS)
-        .p(space::XXS)
-        .bg(t.background)
-        .border_1()
-        .border_color(t.border)
-        .rounded(design::rem(5.))
-}
 fn slides(id: &'static str, tools: Div, k: &Kit) -> Stateful<Div> {
-    island(&k.t)
+    k.island()
         .id(id)
         .max_w_full()
         .overflow_x_scroll()
@@ -210,8 +218,9 @@ impl Render for Sketches {
         let name = board.unwrap_or_else(|| Self::NAME.to_owned());
         let back = cx.listener(|v: &mut Sketches, _: &ClickEvent, _, cx| v.leave_board(cx));
         let rename = self.editable().then(|| {
-            let start =
-                cx.listener(|v: &mut Sketches, _: &ClickEvent, _, cx| v.label(Label::Title, cx));
+            let start = cx.listener(|v: &mut Sketches, pressed: &ClickEvent, w, cx| {
+                v.presses(pressed, w, cx, |v, cx| v.label(Label::Title, cx))
+            });
             let glyph = design::icon("pencil", ladder.icon);
             design::icon_button("title", glyph, "Rename board", &ladder, &theme, start)
         });
@@ -240,6 +249,7 @@ impl Sketches {
             l: w.ladder(),
             compact,
             pick: ink(&t, Color::Blue),
+            is_drawing: self.editor.hand.gesture.is_some(),
         };
         let root = div().id("sketch").role(Role::Group).aria_label(Self::NAME);
         let root = self
@@ -384,7 +394,13 @@ impl Sketches {
         let typing = !self.editor.question.locked() && !self.editor.question.choosing;
         if self.editable() {
             match self.editor.panel {
-                Panel::Text(_) => w.focus("label"),
+                Panel::Text(ref typing) => {
+                    w.focus("label");
+                    if typing.is_a_name_as_it_stands() {
+                        let target = vec![ElementIdWire::Name("label".into())];
+                        w.dispatch(WidgetCommand::SelectAll { target });
+                    }
+                }
                 Panel::Ask if typing => w.focus("question"),
                 Panel::None => w.focus("paper"),
                 _ => {}
@@ -421,7 +437,7 @@ impl Sketches {
     }
     fn menu(&self, k: &Kit, cx: Cx) -> Div {
         let e = &self.editor;
-        let mut bar = island(&k.t);
+        let mut bar = k.island();
         if self.session.inline {
             bar = bar.child(k.button("finish", "Finish editing", true, cx, |v, _| {
                 let e = &mut v.editor;
@@ -439,11 +455,7 @@ impl Sketches {
         let renaming = typing.filter(|typing| matches!(typing.label, Label::Title));
         let shows_a_bar = renaming.is_some() || self.session.inline || !k.l.touch;
         if let Some(typing) = renaming {
-            bar = bar.child(div().w(widths::SIDE).child(design::field(
-                Textarea::new("label", &typing.words, "Board name"),
-                &k.l,
-                &k.t,
-            )));
+            bar = bar.child(Self::name_field(typing, k, cx));
         } else if self.session.inline || !k.l.touch {
             let name = e.head.as_ref().map(|h| title(&h.board)).unwrap_or_default();
             bar = bar.child(div().max_w(widths::SIDE).overflow_hidden().child(k.button(
@@ -464,7 +476,7 @@ impl Sketches {
             .gap(space::XXS)
             .children(shows_a_bar.then_some(bar));
         if !k.compact {
-            top = top.child(island(&k.t).child(self.actions(k, cx)));
+            top = top.child(k.island().child(self.actions(k, cx)));
         }
         top
     }
@@ -495,9 +507,9 @@ impl Sketches {
             .flex_col()
             .items_end()
             .gap(space::XXS)
-            .child(row().gap(space::XXS).children(share).children(ask));
+            .child(k.over_the_paper(row().gap(space::XXS).children(share).children(ask)));
         if !k.compact {
-            corner = corner.child(self.styles(k, cx));
+            corner = corner.child(k.over_the_paper(self.styles(k, cx)));
         }
         corner
     }
@@ -535,7 +547,8 @@ impl Sketches {
             )));
             return dock.child(toolbar);
         }
-        let zoom = island(&k.t)
+        let zoom = k
+            .island()
             .child(k.icon("zoom-out", "Zoom out (⌘-)", true, cx, |v, _| {
                 v.editor.lens.zoom(0.5)
             }))
@@ -594,8 +607,9 @@ impl Sketches {
         } else {
             field.text_center()
         };
+        let place = drawing::text_box(kind, e.lens.camera.screen(area.origin), area, s);
         Some(
-            drawing::text_box(kind, e.lens.camera.screen(area.origin), area, s)
+            k.over_the_paper(place)
                 .id("text-editor")
                 .role(Role::Group)
                 .aria_label("Edit text")
@@ -610,6 +624,27 @@ impl Sketches {
                 .into_any_element(),
         )
     }
+    fn name_field(typing: &Typing, k: &Kit, cx: Cx) -> Stateful<Div> {
+        let named = cx.listener(|v: &mut Self, _: &(), w, cx| {
+            v.finish_text(cx);
+            w.focus("paper");
+        });
+        let leaves = cx.listener(|v: &mut Self, key: &KeyDownEvent, w, cx| {
+            if key.keystroke.key.as_str() == "escape" {
+                v.close();
+                w.focus("paper");
+                cx.notify();
+            }
+        });
+        let field = Input::new("label", &typing.words, "Board name").on_submit(named);
+        div()
+            .id("board-name")
+            .role(Role::Group)
+            .aria_label("Renaming the board")
+            .on_key_down(leaves)
+            .w(widths::SIDE)
+            .child(design::field(field, &k.l, &k.t))
+    }
     fn elsewhere_line(&self, text: &str, k: &Kit, cx: Cx) -> Div {
         row()
             .flex_wrap()
@@ -619,7 +654,8 @@ impl Sketches {
     }
     fn notice(&self, k: &Kit, cx: Cx) -> Option<Stateful<Div>> {
         let e = &self.editor;
-        let mut strip = island(&k.t)
+        let mut strip = k
+            .island()
             .id("sketch-notice")
             .max_w_full()
             .max_h(widths::LABEL)

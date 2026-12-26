@@ -912,7 +912,7 @@ impl TestAppContext {
     /// does.
     pub fn simulate_mouse_down(&mut self, key: &str, event: gpui::MouseDownEvent) {
         let chain = self.chain(key);
-        let events = downs(self.root(), &chain, &event);
+        let events = downs(self.root(), &chain, &chain, &event);
         let pressed = focus::pressed(&chain);
         self.press(pressed);
         self.run(events);
@@ -924,15 +924,32 @@ impl TestAppContext {
         self.run(events);
     }
     pub fn simulate_press(&mut self, name: &str) {
-        let Some(chain) = button(self.root(), name) else {
-            panic!("no button {name:?} in {:?}", self.texts());
+        let chain = self.pressable(name);
+        let told = press_of(self.root(), &chain, &chain);
+        self.press_whole(told);
+    }
+    /// A hand's whole press of the button or field `name` where a view draws
+    /// it over `behind`, a node that is not around it: gpui gives a press to
+    /// everything under the pointer, so `behind` hears it too unless `name`,
+    /// or a node around it alone, keeps the mouse from what is behind.
+    pub fn simulate_press_over(&mut self, behind: &str, name: &str) {
+        let front = self.pressable(name);
+        let behind = self.chain(behind);
+        let both = front.iter().zip(&behind);
+        let shared = both.take_while(|(a, b)| std::ptr::eq(**a, **b)).count();
+        let under: Vec<&Node> = behind.iter().chain(&front[shared..]).copied().collect();
+        let hears = match press_stops_at(&front) < shared {
+            true => &under,
+            false => &front,
         };
-        let mut events = downs(self.root(), &chain, &gpui::MouseDownEvent::default());
-        let up = gpui::MouseUpEvent::default();
-        events.extend(ups(self.root(), &chain, up_stops_at(&chain), &up));
-        let click = clicked_by_hand(1, gpui::Modifiers::default());
-        events.extend(clicks(&chain, &click));
-        let pressed = focus::pressed(&chain);
+        let told = press_of(self.root(), hears, &under);
+        self.press_whole(told);
+    }
+    fn pressable(&self, name: &str) -> Vec<&Node> {
+        let found = button(self.root(), name).or_else(|| input(self.root(), name));
+        found.unwrap_or_else(|| panic!("no button or field {name:?} in {:?}", self.texts()))
+    }
+    fn press_whole(&mut self, (pressed, events): (Option<Focus>, Vec<Event>)) {
         self.by_key = false;
         self.press(pressed);
         for event in events {
@@ -1673,7 +1690,21 @@ fn along(
     captured.chain(bubbled).collect()
 }
 
-fn downs(root: &Node, chain: &[&Node], event: &gpui::MouseDownEvent) -> Vec<Event> {
+fn press_of(root: &Node, hears: &[&Node], under: &[&Node]) -> (Option<Focus>, Vec<Event>) {
+    let mut events = downs(root, hears, under, &gpui::MouseDownEvent::default());
+    let up = gpui::MouseUpEvent::default();
+    events.extend(ups(root, hears, up_stops_at(hears), &up));
+    let click = clicked_by_hand(1, gpui::Modifiers::default());
+    events.extend(clicks(hears, &click));
+    (focus::pressed(hears), events)
+}
+
+fn downs(
+    root: &Node,
+    chain: &[&Node],
+    under: &[&Node],
+    event: &gpui::MouseDownEvent,
+) -> Vec<Event> {
     let event = wire::interactivity::MouseDown::from(event);
     let mut events = along(
         &chain[press_stops_at(chain)..],
@@ -1686,7 +1717,7 @@ fn downs(root: &Node, chain: &[&Node], event: &gpui::MouseDownEvent) -> Vec<Even
             event,
         },
     );
-    let outside = outside(root, chain, |i| i.on_mouse_down_out);
+    let outside = outside(root, under, |i| i.on_mouse_down_out);
     events.extend(outside.map(|handler| Event::MouseDownOut { handler, event }));
     events
 }

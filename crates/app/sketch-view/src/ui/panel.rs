@@ -221,7 +221,7 @@ impl Sketches {
             Panel::Objects | Panel::Ends => self.objects(name, k, cx),
             Panel::Text(_) | Panel::None => column(),
         };
-        div()
+        k.over_the_paper(div())
             .id("properties")
             .role(Role::Group)
             .aria_label(name)

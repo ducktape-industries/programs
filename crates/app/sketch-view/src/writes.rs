@@ -2,7 +2,7 @@
 //! left in doubt ends at the change that carries it, or once its frame's last height has passed.
 use crate::{
     Batch, Creating, Label, Panel, Place, Route, Settling, Sketches, Status, Typing, pending::Step,
-    read, scene,
+    read, scene, title,
 };
 use sketch_contract::{Action, Area, Field, Op, Point, Receipt, Reversal, Value, ask};
 use view::prelude::*;
@@ -360,9 +360,9 @@ impl Sketches {
     pub(super) fn label(&mut self, label: Label, cx: &mut Context<Self>) {
         let e = &mut self.editor;
         let value = match label {
-            Label::Title => e.head.as_ref().map(|h| h.board.title.as_str()),
-            Label::Object(id) => e.paper.scene.objects.get(&id).map(|o| o.text()),
-            Label::New(_) => Some(""),
+            Label::Title => e.head.as_ref().map(|h| title(&h.board)),
+            Label::Object(id) => e.paper.scene.objects.get(&id).map(|o| o.text().to_owned()),
+            Label::New(_) => Some(String::new()),
         };
         if let Some(words) = value.map(TextField::new) {
             let since = match label {

@@ -2211,7 +2211,11 @@ the press began on. The host tells the nodes around the pressed one before that 
 a route a frame took away hears nothing more, so a view whose first listener
 takes away what is being pressed never hears it clicked: it decides what a
 press means once it comes up. A button drawn only while something is in hand is
-tested with `simulate_press`. A field's text is the host's: it takes a
+tested with `simulate_press`. A bar, a menu or a field drawn over something that is
+not around it (a toolbar over a drawing) is pressed with
+`simulate_press_over(behind, name)`: gpui gives a press to everything under the
+pointer, so what is behind hears it as well unless something around the control
+alone blocks the mouse. A field's text is the host's: it takes a
 frame's text when the field is new or its generation moved, and tells the
 view when what it took differs; `simulate_input` types into that text, and
 `simulate_select(name, range)` puts the caret in it or chooses its words, so an

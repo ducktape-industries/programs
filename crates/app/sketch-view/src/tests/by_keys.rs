@@ -238,8 +238,7 @@ fn a_refusal_is_told_at_once() {
     says(&cx, "Nothing chosen");
 }
 
-fn on_my_boards() -> TestAppContext {
-    let held = Held::default();
+pub(super) fn boards(ids: [u64; 2]) -> Vec<Board> {
     let board = |id| Board {
         id,
         title: format!("Board {id}"),
@@ -248,8 +247,17 @@ fn on_my_boards() -> TestAppContext {
         last: 0,
         change: 0,
     };
-    held.borrow_mut().boards = vec![board(8), board(9)];
-    let mut cx = handled(&held);
+    ids.map(board).to_vec()
+}
+
+fn on_my_boards() -> TestAppContext {
+    let held = Held::default();
+    held.borrow_mut().boards = boards([8, 9]);
+    on_the_boards_of(&held)
+}
+
+pub(super) fn on_the_boards_of(held: &Held) -> TestAppContext {
+    let mut cx = handled(held);
     cx.open::<Sketches>();
     go(&mut cx, "");
     seat(&mut cx, 1);

@@ -8,7 +8,7 @@ use view::{Modifiers, ScrollDelta, ScrollEvent};
 const PAPER: (f32, f32) = (1100., 760.);
 const GONE: &str = "the node is gone";
 
-fn boxes(count: u64) -> Vec<Snapshot> {
+pub(super) fn boxes(count: u64) -> Vec<Snapshot> {
     let one = |id: u64| {
         let (column, row) = ((id - 1) as i32 % 40, (id - 1) as i32 / 40);
         let words = Value::Text(format!("Step {id} of the plan"));
@@ -19,7 +19,7 @@ fn boxes(count: u64) -> Vec<Snapshot> {
 }
 
 /// A pane the paper of which has its size, on an empty board; board 7 holds `objects`.
-fn beside(objects: Vec<Snapshot>) -> (TestAppContext, Entity<Sketches>) {
+pub(super) fn beside(objects: Vec<Snapshot>) -> (TestAppContext, Entity<Sketches>) {
     let mut cx = TestAppContext::new();
     cx.host()
         .handle::<HostRandom>(|len| Ok(vec![1; len as usize]));
@@ -67,7 +67,7 @@ fn sent(cx: &TestAppContext) -> usize {
     cx.reports().iter().map(|tick| tick.bytes).sum()
 }
 
-fn moves_to(cx: &mut TestAppContext, position: view::Point<Pixels>) {
+pub(super) fn moves_to(cx: &mut TestAppContext, position: view::Point<Pixels>) {
     let event = MouseMoveEvent {
         position,
         ..Default::default()
@@ -75,7 +75,7 @@ fn moves_to(cx: &mut TestAppContext, position: view::Point<Pixels>) {
     cx.simulate_mouse_move("paper", event);
 }
 
-fn presses_at(cx: &mut TestAppContext, position: view::Point<Pixels>) {
+pub(super) fn presses_at(cx: &mut TestAppContext, position: view::Point<Pixels>) {
     let event = MouseDownEvent {
         button: MouseButton::Left,
         click_count: 1,
@@ -90,7 +90,11 @@ fn on_the_paper(cx: &mut TestAppContext, of: &Entity<Sketches>, p: Point) -> vie
     view::Point { x: px(x), y: px(y) }
 }
 
-fn at_the_start_of(cx: &mut TestAppContext, of: &Entity<Sketches>, id: u64) -> view::Point<Pixels> {
+pub(super) fn at_the_start_of(
+    cx: &mut TestAppContext,
+    of: &Entity<Sketches>,
+    id: u64,
+) -> view::Point<Pixels> {
     let area = cx.update(of, |v, _, _| v.editor.paper.scene.area(id).unwrap());
     on_the_paper(cx, of, area.origin)
 }

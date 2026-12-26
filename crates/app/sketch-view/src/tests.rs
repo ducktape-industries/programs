@@ -1,5 +1,6 @@
 //! Cross the two orderings of an answer and a replay with changes from a second author.
 mod by_keys;
+mod controls;
 mod kept;
 mod large;
 mod parts;

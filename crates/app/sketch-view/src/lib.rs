@@ -73,6 +73,9 @@ impl Typing {
     fn is_changed(&self) -> bool {
         self.was.as_deref() != Some(&*self.words.text())
     }
+    fn is_a_name_as_it_stands(&self) -> bool {
+        matches!(self.label, Label::Title) && !self.is_changed()
+    }
 }
 impl Panel {
     fn is_none(&self) -> bool {
@@ -359,9 +362,6 @@ impl Sketches {
     fn enter(&mut self, cx: &mut Context<Self>) {
         let sheet = self.editor.lens.sheet;
         self.put_by(cx);
-        if let Some(mine) = &mut self.mine {
-            mine.rest();
-        }
         if let Creating::Refused(_) = self.creating {
             self.creating = Creating::No;
         }
