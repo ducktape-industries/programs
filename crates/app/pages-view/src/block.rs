@@ -15,6 +15,26 @@ pub(crate) trait Shape {
     fn takes_the_caret(&self) -> bool;
     fn kept_widths(&self) -> &[u32];
     fn sized(&self, widths: Vec<u32>) -> Option<Kind>;
+    fn column(&self, at: usize) -> Column;
+    fn with_column(&self, at: usize, column: Column) -> Kind;
+    fn without_column(&self, at: usize) -> Kind;
+}
+
+/// How one column of a table is laid: its align, and its width once the columns were sized.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Column {
+    align: String,
+    width: Option<u32>,
+}
+
+fn put<Each: Clone>(columns: &[Each], at: usize, one: Each) -> Vec<Each> {
+    let (before, after) = columns.split_at(at.min(columns.len()));
+    [before, &[one], after].concat()
+}
+
+fn without<Each: Clone>(columns: &[Each], at: usize) -> Vec<Each> {
+    let (before, after) = columns.split_at(at.min(columns.len()));
+    [before, &after[after.len().min(1)..]].concat()
 }
 
 impl Shape for Kind {
@@ -85,6 +105,46 @@ impl Shape for Kind {
                 widths,
             }),
             _ => None,
+        }
+    }
+
+    fn column(&self, at: usize) -> Column {
+        let align = match self {
+            Kind::Table { aligns } | Kind::SizedTable { aligns, .. } => aligns.get(at),
+            _ => None,
+        };
+        Column {
+            align: align.cloned().unwrap_or_default(),
+            width: self.kept_widths().get(at).copied(),
+        }
+    }
+
+    fn with_column(&self, at: usize, column: Column) -> Kind {
+        match self {
+            Kind::Table { aligns } => Kind::Table {
+                aligns: put(aligns, at, column.align),
+            },
+            Kind::SizedTable { aligns, widths } => {
+                let width = column.width.or(widths.last().copied());
+                Kind::SizedTable {
+                    aligns: put(aligns, at, column.align),
+                    widths: put(widths, at, width.unwrap_or_default()),
+                }
+            }
+            other => other.clone(),
+        }
+    }
+
+    fn without_column(&self, at: usize) -> Kind {
+        match self {
+            Kind::Table { aligns } => Kind::Table {
+                aligns: without(aligns, at),
+            },
+            Kind::SizedTable { aligns, widths } => Kind::SizedTable {
+                aligns: without(aligns, at),
+                widths: without(widths, at),
+            },
+            other => other.clone(),
         }
     }
 }

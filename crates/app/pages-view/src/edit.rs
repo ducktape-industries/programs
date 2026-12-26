@@ -11,7 +11,7 @@ use view::wire::{self, ChangedBy, Mark, TextChange, TextMark, TextRange, WidgetC
 
 use crate::block::{Kind, Shape};
 use crate::columns::Sizing;
-use crate::doc::{Caret, Drawn, Row, taken};
+use crate::doc::{Ask, Caret, Drawn, Row, taken};
 use crate::find::Place;
 use crate::focus::Focus;
 use crate::inline::Inline;
@@ -34,7 +34,7 @@ impl Pages {
             .and_then(|doc| doc.row(id))
             .is_some_and(Row::is_answering);
         if !answers & !self.open_page.pointer.across() {
-            self.open_page.focus.types_in(id, id);
+            self.open_page.focus.types_in(Place::Block(id), id);
             self.open_page.selected.clear();
         }
         let Some(doc) = &mut self.doc else { return };
@@ -78,9 +78,10 @@ impl Pages {
             .and_then(|doc| doc.row(table))
             .is_some_and(|row| row.is_answering_in(cell));
         if !answers {
-            let line = self.line_block(Place::Cell(table, cell));
-            self.open_page.focus.types_in(table, line);
-            self.shows_the_cell(Place::Cell(table, cell));
+            let place = Place::Cell(table, cell);
+            let line = self.line_block(place);
+            self.open_page.focus.types_in(place, line);
+            self.shows_the_cell(place);
         }
         let Some(doc) = &mut self.doc else { return };
         let (moved, ask) = doc.cell_changed(table, cell, change);
@@ -300,8 +301,24 @@ impl Pages {
             self.focus_words(below, window);
             return cx.notify();
         }
-        let new = doc.add_row_below(table, cell);
+        let new = doc.reshape(table, cell, Ask::AddRow);
         self.lands_in(new, window, cx);
+    }
+
+    pub(crate) fn cell_in_hand(&self) -> Option<Place> {
+        let at = self.open_page.focus.cell()?;
+        let table = self.doc.as_ref()?.row(at.row())?;
+        table.line_holding(at.words())?;
+        Some(at)
+    }
+
+    pub(crate) fn reshape(&mut self, ask: Ask, window: &mut Window, cx: &mut Context<Self>) {
+        let held = self.cell_in_hand().zip(self.doc.as_mut());
+        let Some((Place::Cell(table, cell), doc)) = held else {
+            return;
+        };
+        let lands = doc.reshape(table, cell, ask);
+        self.lands_in(lands, window, cx);
     }
 
     fn rub_out_row(&mut self, from: Place, window: &mut Window, cx: &mut Context<Self>) {

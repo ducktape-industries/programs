@@ -15,7 +15,7 @@ use pages_contract::{
 };
 
 use crate::block::Shape;
-use crate::replay::{Home, News, Replay};
+use crate::replay::{Home, Missing, News, Replay};
 use crate::splices::splices_between;
 
 /// What a block says: its kind, its words with their marks, and its tick.
@@ -959,7 +959,7 @@ struct Hearing {
 impl Hearing {
     fn play(&mut self, news: News, now: &Tree) {
         let was = std::mem::replace(&mut self.was, now.clone());
-        let mut replay = Replay::over(was, now.clone(), news);
+        let mut replay = Replay::over(was, now.clone(), news, Missing::PutBack);
         let edits = std::mem::take(&mut self.edits);
         self.edits = edits.map(|edits| replay.play(edits));
         let next = replay.landed();
@@ -1452,7 +1452,7 @@ impl Sync {
         let typed = self.typed(wants);
         let expected = std::mem::take(&mut self.shadow);
         let news = News::between(&expected, &self.heard);
-        let mut replay = Replay::over(expected, Tree::clone(&self.heard), news);
+        let mut replay = Replay::over(expected, Tree::clone(&self.heard), news, Missing::PutBack);
         let acts = replay.play(self.acts());
         self.take_up(acts);
         let typed = replay.play(typed);

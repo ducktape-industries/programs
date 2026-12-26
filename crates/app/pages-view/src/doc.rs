@@ -1,9 +1,12 @@
 //! The page being edited: its blocks as rows, each over a host field, and the edits made between
 //! blocks (split, join, turn into, paste). It answers the asks the view sends the host; it never
 //! sends one itself.
+mod grid;
 mod numbers;
 mod past;
 mod tables;
+
+pub(crate) use tables::Ask;
 
 use std::cell::OnceCell;
 use std::collections::{BTreeMap, BTreeSet};

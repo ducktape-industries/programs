@@ -23,6 +23,7 @@ pub(crate) struct Words {
 pub(crate) struct Focus {
     row: Option<BlockId>,
     words: Option<BlockId>,
+    cell: Option<BlockId>,
     pressed_off: bool,
 }
 
@@ -43,6 +44,11 @@ impl Focus {
         (!self.pressed_off).then_some(Words { row, block })
     }
 
+    pub(crate) fn cell(self) -> Option<Place> {
+        let (table, cell) = self.row.zip(self.cell)?;
+        Some(Place::Cell(table, cell))
+    }
+
     pub(crate) fn in_hand(self, host_takes_in: bool) -> InHand {
         InHand {
             row: self.row,
@@ -52,10 +58,15 @@ impl Focus {
         }
     }
 
-    pub(crate) fn types_in(&mut self, row: BlockId, block: BlockId) {
+    pub(crate) fn types_in(&mut self, place: Place, block: BlockId) {
+        let cell = match place {
+            Place::Cell(_, cell) => Some(cell),
+            Place::Block(_) => None,
+        };
         *self = Self {
-            row: Some(row),
+            row: Some(place.row()),
             words: Some(block),
+            cell,
             pressed_off: false,
         };
     }
@@ -66,6 +77,7 @@ impl Focus {
 
     fn pressed(&mut self, on: Option<BlockId>) {
         self.pressed_off = on.is_none() || on != self.row;
+        self.cell = self.cell.filter(|_| on.is_none() | (on == self.row));
     }
 }
 
@@ -103,7 +115,7 @@ impl Pages {
         });
         let is_drawn = doc.is_some_and(|doc| doc.draws_a_field_of(place.words(), Some(row)));
         match has_field & is_drawn {
-            true => self.open_page.focus.types_in(row, block),
+            true => self.open_page.focus.types_in(place, block),
             false => self.open_page.focus = Focus::on(Some(row)),
         }
         if is_drawn {

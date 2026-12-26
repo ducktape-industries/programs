@@ -149,21 +149,32 @@ impl News {
     }
 }
 
+/// A block that an edit needs and someone else took out.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Missing {
+    /// It is put back: what its writer has just written in it is not lost
+    PutBack,
+    /// It stays out, with whatever was done in it: a step taken back covers nobody else's
+    LeftOut,
+}
+
 /// `was` is the page the edits were made on and `now` the page they are played on, both as the
 /// edits played so far leave them; the news still says how the words of `was` became those of `now`.
 pub(crate) struct Replay {
     was: Tree,
     now: Tree,
     news: News,
+    missing: Missing,
     made: Vec<BlockEdit>,
 }
 
 impl Replay {
-    pub(crate) fn over(was: Tree, now: Tree, news: News) -> Self {
+    pub(crate) fn over(was: Tree, now: Tree, news: News, missing: Missing) -> Self {
         Self {
             was,
             now,
             news,
+            missing,
             made: Vec::new(),
         }
     }
@@ -269,6 +280,7 @@ impl Replay {
                 self.news.words.insert(new, moved);
                 match is_put {
                     true => self.cut_homes(into, cut, new),
+                    false if self.stays_out(into) => {}
                     false => self.put(new),
                 }
                 if is_put & home.is_some() {
@@ -495,8 +507,12 @@ impl Replay {
         }
     }
 
+    fn stays_out(&self, block: BlockId) -> bool {
+        (self.missing == Missing::LeftOut) & !self.stands(block)
+    }
+
     fn bring_back(&mut self, block: BlockId) {
-        if self.home(block).is_some() {
+        if self.home(block).is_some() | self.stays_out(block) {
             return;
         }
         let mut whole = block;

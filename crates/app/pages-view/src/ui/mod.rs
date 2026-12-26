@@ -21,6 +21,7 @@ mod linking;
 mod offer;
 pub(crate) mod phone;
 mod reads;
+mod tables;
 pub(crate) mod tree;
 
 const SIDE_W: f32 = 340.;

@@ -8,12 +8,12 @@ use pages_contract::text::{self, transform};
 use pages_contract::{BlockEdit, BlockId, Splice};
 use view::wire::{ChangedBy, Edit, TextChange, WidgetCommand, changed_span};
 
-use super::{Doc, Drawn, answering};
+use super::{Doc, Drawn, answering, grid};
 use crate::block::Shape;
 use crate::blocks::{self, InHand};
 use crate::find::Place;
 use crate::hand;
-use crate::replay::{News, Replay};
+use crate::replay::{Missing, News, Replay};
 use crate::splices::splices_between;
 use crate::sync::{Landed, Says, Tree, Want, Wants, edited, reach};
 
@@ -386,11 +386,16 @@ impl Past {
     }
 
     fn cannot_tell(&self, holder: Holder) -> bool {
-        let behind: BTreeSet<Option<&str>> = (self.held(Way::Back, holder))
-            .map(|last| words_in(&last.before, holder.block))
-            .collect();
-        self.held(Way::Again, holder)
-            .any(|next| behind.contains(&words_in(&next.after, holder.block)))
+        let block = holder.block;
+        let passes =
+            |step: &Step, words: Option<&str>| words.is_some_and(|words| step.passes(block, words));
+        let behind: Vec<&Step> = self.held(Way::Back, holder).collect();
+        self.held(Way::Again, holder).any(|next| {
+            behind.iter().any(|last| {
+                passes(last, words_in(&next.after, block))
+                    | passes(next, words_in(&last.before, block))
+            })
+        })
     }
 
     fn what_the_field_left(&self, way: Way, block: BlockId) -> Option<[Laid; 2]> {
@@ -524,6 +529,27 @@ impl Doc {
         holders.collect()
     }
 
+    pub(crate) fn last_deleted_from(&self, table: BlockId) -> bool {
+        let Some(step) = self.past.done.last() else {
+            return false;
+        };
+        let around: BTreeMap<_, _> = (step.before.iter())
+            .map(|want| (want.id, want.parent))
+            .collect();
+        let stands: BTreeSet<_> = step.after.iter().map(|want| want.id).collect();
+        let mut gone = step.before.iter().filter(|want| !stands.contains(&want.id));
+        let is_from_it = gone.any(|want| {
+            let line = want.parent;
+            let holds_the_line = line.and_then(|line| around.get(&line).copied().flatten());
+            (line == Some(table)) | (holds_the_line == Some(table))
+        });
+        is_from_it && grid::fits(table, [&step.after, &step.before, &self.past.stood])
+    }
+
+    pub(crate) fn has_a_step(&self) -> bool {
+        !self.past.done.is_empty()
+    }
+
     pub(crate) fn record(&mut self, in_hand: InHand) -> Vec<Drawn> {
         let wants = self.wants();
         let typed = self.past.typed.take();
@@ -619,9 +645,12 @@ impl Doc {
             return None;
         }
         let now = blocks::wanted(&self.rows);
+        if !grid::all_fit([&from, &to, &now]) {
+            return None;
+        }
         let page = Tree::shown(&now);
         let news = News::between(&was, &page);
-        let mut replay = Replay::over(was, page.clone(), news);
+        let mut replay = Replay::over(was, page.clone(), news, Missing::LeftOut);
         let made = replay.play(edits);
         if made.is_empty() {
             return None;

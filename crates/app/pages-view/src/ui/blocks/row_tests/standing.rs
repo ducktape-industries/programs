@@ -67,7 +67,7 @@ fn opened(width: f32, touch: bool) -> (TestAppContext, Entity<Pages>) {
     })
 }
 
-fn hears(view: &mut Pages, seq: u64, change: pages::Change) {
+pub(super) fn hears(view: &mut Pages, seq: u64, change: pages::Change) {
     let event = pages::Event {
         seq,
         height: seq,
@@ -81,7 +81,7 @@ fn hears(view: &mut Pages, seq: u64, change: pages::Change) {
     assert!(heard.is_ok(), "{heard:?}");
 }
 
-fn writes_in(block: u64) -> pages::Change {
+pub(super) fn writes_in(block: u64) -> pages::Change {
     pages::Change::Text {
         block,
         rev: 2,

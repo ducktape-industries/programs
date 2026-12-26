@@ -9,6 +9,11 @@ use crate::linking::FIELD;
 use crate::sync::Tree;
 
 const PAPER: &str = "pages-paper";
+const UNDO: &str = "pages-bar-undo";
+const UNDO_DELETE: &str = "pages-table-undo-delete";
+const ADD_COLUMN: &str = "pages-table-add-column";
+const DELETE_ROW: &str = "pages-table-delete-row";
+const DELETE_COLUMN: &str = "pages-table-delete-column";
 
 type Line = (BlockId, Option<BlockId>, Kind, String, Vec<Style>);
 
@@ -26,7 +31,11 @@ fn page_of(net: &Net) -> Vec<Line> {
     lines_under(&net.tree(), None)
 }
 
-fn a_table(table: BlockId, after: BlockId, lines: [[&str; 2]; 2]) -> Vec<BlockEdit> {
+fn a_table<const N: usize>(
+    table: BlockId,
+    after: BlockId,
+    lines: [[&str; 2]; N],
+) -> Vec<BlockEdit> {
     let kind = Kind::Table {
         aligns: vec![String::new(); 2],
     };
@@ -59,6 +68,38 @@ fn a_table_between_two_lines() -> (Net, Desk) {
     (net, desk)
 }
 
+fn a_line_over_a_table<const N: usize>(lines: [[&str; 2]; N]) -> (Net, Desk) {
+    let mut blocks = vec![put(5, None, None, Kind::Paragraph, "one")];
+    blocks.extend(a_table(100, 5, lines));
+    let net = Net::holding(blocks);
+    let mut ada = Desk::of(&net, ADA);
+    ada.writes_in(5);
+    ada.types(5, "one two");
+    (net, ada)
+}
+
+fn a_week() -> (Net, Desk) {
+    a_line_over_a_table([["When", "What"], ["Tuesday", "keys"], ["Friday", "van"]])
+}
+
+fn a_cell(id: BlockId, row: BlockId, after: Option<BlockId>, words: &str) -> BlockEdit {
+    put(id, Some(row), after, Kind::Cell, words)
+}
+
+fn laid_as(kind: Kind) -> BlockEdit {
+    BlockEdit::SetKind { block: 100, kind }
+}
+
+fn plain(columns: usize) -> Kind {
+    let aligns = vec![String::new(); columns];
+    Kind::Table { aligns }
+}
+
+fn sized(columns: usize) -> Kind {
+    let (aligns, widths) = (vec![String::new(); columns], vec![1200; columns]);
+    Kind::SizedTable { aligns, widths }
+}
+
 fn on(words: &[&str]) -> (Net, Desk) {
     let net = Net::of(words);
     let desk = Desk::of(&net, ADA);
@@ -79,6 +120,23 @@ impl Desk {
     fn writes_in(&mut self, block: BlockId) {
         self.cx.simulate_focus(&field_id(block));
         self.cx.run_until_parked();
+    }
+
+    fn asks(&mut self, cell: BlockId, ask: &str) {
+        self.writes_in(cell);
+        self.cx.simulate_click(ask);
+        self.cx.run_until_parked();
+    }
+
+    fn passes_over_the_table(&mut self, net: &Net, why: &str) {
+        self.hears();
+        let mut stands = page_of(net);
+        self.writes_in(5);
+        self.undoes();
+        assert_eq!(stands[0].3, "one two", "{why}");
+        stands[0].3 = "one".into();
+        assert_eq!(page_of(net), stands, "{why}");
+        self.stands_as(net);
     }
 
     fn deletes(&mut self, first: BlockId, more: usize) {
@@ -206,6 +264,125 @@ fn what_somebody_else_wrote_in_joined_words_stays_when_they_part() {
 }
 
 #[test]
+fn what_somebody_else_took_out_meanwhile_stays_out_and_an_older_step_goes_back() {
+    let does: [fn(&mut Desk); 4] = [
+        |ada| ada.deletes(8, 0),
+        |ada| ada.types(7, "in "),
+        |ada| ada.presses_at(7, 3, "enter"),
+        |ada| ada.presses_at(8, 0, "backspace"),
+    ];
+    for (at, act) in does.into_iter().enumerate() {
+        let net = Net::holding(vec![
+            put(5, None, None, Kind::Paragraph, "one"),
+            put(6, None, Some(5), Kind::Toggle { open: true }, "more"),
+            put(7, Some(6), None, Kind::Paragraph, "in it"),
+            put(8, Some(6), Some(7), Kind::Paragraph, "last"),
+        ]);
+        let mut ada = Desk::of(&net, ADA);
+        ada.writes_in(5);
+        ada.types(5, "one two");
+        ada.writes_in(7 + BlockId::from(at == 3));
+        act(&mut ada);
+        assert_ne!(net.words(), ["one two", "more", "in it", "last"], "{at}");
+        net.edits(BO, vec![BlockEdit::Remove { block: 6 }]);
+        ada.hears();
+        ada.writes_in(5);
+        ada.undoes();
+        assert_eq!(net.words(), ["one"], "{at}");
+        ada.stands_as(&net);
+    }
+}
+
+#[test]
+fn words_cut_from_a_line_somebody_else_took_out_stay_as_they_were_typed() {
+    let (net, mut ada) = on(&["call the van"]);
+    ada.writes_in(5);
+    ada.presses_at(5, 5, "enter");
+    net.edits(BO, vec![BlockEdit::Remove { block: 5 }]);
+    ada.hears();
+    ada.undoes();
+    assert_eq!(net.words(), ["the van"]);
+    ada.stands_as(&net);
+}
+
+#[test]
+fn a_row_or_a_column_stays_out_of_a_table_somebody_laid_anew_meanwhile() {
+    let remove = |block| BlockEdit::Remove { block };
+    let cases = [
+        (
+            "a column went",
+            DELETE_ROW,
+            vec![remove(111), remove(131), laid_as(plain(1))],
+        ),
+        (
+            "a column came",
+            DELETE_ROW,
+            vec![
+                a_cell(113, 110, Some(111), "Who"),
+                a_cell(133, 130, Some(131), "Bo"),
+                laid_as(plain(3)),
+            ],
+        ),
+        (
+            "a row came",
+            DELETE_COLUMN,
+            vec![
+                put(140, Some(100), Some(130), Kind::Row, ""),
+                a_cell(142, 140, None, "boxes"),
+            ],
+        ),
+        ("it was sized", DELETE_COLUMN, vec![laid_as(sized(1))]),
+    ];
+    for (why, ask, edits) in cases {
+        let (net, mut ada) = a_week();
+        ada.asks(121, ask);
+        assert!(ada.cx.find(UNDO_DELETE).is_some(), "{why}");
+        net.edits(BO, edits);
+        ada.hears();
+        ada.writes_in(112);
+        assert!(ada.cx.find(ask).is_some(), "{why}");
+        assert!(ada.cx.find(UNDO_DELETE).is_none(), "{why}");
+        ada.passes_over_the_table(&net, why);
+    }
+}
+
+#[test]
+fn a_column_or_a_line_somebody_wrote_in_stays_as_they_left_it() {
+    let (net, mut ada) = a_week();
+    ada.asks(111, ADD_COLUMN);
+    let added = net.tree().children(Some(120))[1];
+    net.writes(added, 0, "Bo");
+    ada.passes_over_the_table(&net, "a cell of the added column");
+
+    let (net, mut ada) = a_line_over_a_table([["", ""]]);
+    ada.asks(111, DELETE_ROW);
+    assert_eq!(net.words(), ["one two", ""]);
+    net.writes(100, 0, "Bo");
+    ada.passes_over_the_table(&net, "the line an empty table left");
+}
+
+#[test]
+fn a_row_comes_back_beside_a_row_somebody_added_and_the_widths_they_gave() {
+    let (net, mut ada) = a_week();
+    ada.asks(121, DELETE_ROW);
+    let edits = vec![
+        put(140, Some(100), Some(130), Kind::Row, ""),
+        a_cell(141, 140, None, "Sunday"),
+        a_cell(142, 140, Some(141), "boxes"),
+        laid_as(sized(2)),
+    ];
+    net.edits(BO, edits);
+    ada.hears();
+    ada.asks(112, UNDO_DELETE);
+    let page = net.tree();
+    assert_eq!(page.children(Some(100)), [110, 120, 130, 140]);
+    assert_eq!(page.children(Some(120)), [121, 122]);
+    assert_eq!(page.nodes()[&121].text, "Tuesday");
+    assert_eq!(page.nodes()[&100].kind, sized(2));
+    ada.stands_as(&net);
+}
+
+#[test]
 fn a_mark_is_taken_off_before_the_words_typed_ahead_of_it() {
     let (net, mut ada) = on(&["the"]);
     ada.writes_in(5);
@@ -270,6 +447,29 @@ fn words_rubbed_out_again_go_back_and_come_again_one_by_one() {
     }
     ada.undoes();
     assert_eq!(net.words(), ["one two"]);
+    ada.stands_as(&net);
+}
+
+#[test]
+fn letters_rubbed_off_a_word_come_back_once_however_its_field_parts_the_word() {
+    let (net, mut ada) = on(&["", "two"]);
+    ada.writes_in(5);
+    ada.types(5, "가나");
+    ada.puts_the_caret(5, "가나".len());
+    ada.types(5, "가나다");
+    ada.types(5, "가나");
+    ada.undoes();
+    assert_eq!(net.words(), ["가나다", "two"]);
+    ada.undoes();
+    assert_eq!(net.words(), ["", "two"]);
+    ada.makes_again();
+    ada.makes_again();
+    assert_eq!(net.words(), ["가나", "two"]);
+    ada.deletes(6, 0);
+    for words in ["가나", "가나다", ""] {
+        ada.undoes();
+        assert_eq!(net.words(), [words, "two"]);
+    }
     ada.stands_as(&net);
 }
 
@@ -435,4 +635,26 @@ fn an_undo_in_an_address_or_a_comment_leaves_the_page_as_it_is() {
     ada.cx.run_until_parked();
     let comments = ada.cx.interactivity("pages-bubble-5");
     assert_eq!(comments.consumes_keys, crate::undo::keys());
+}
+
+#[test]
+fn under_a_finger_the_bar_takes_back_a_word_and_a_deleted_block() {
+    let (net, mut ada) = on(&["one", "two"]);
+    ada.cx.simulate_touch(true);
+    ada.cx.simulate_resize(390., 844.);
+    ada.cx.run_until_parked();
+    ada.writes_in(5);
+    let rests = |ada: &Desk| ada.cx.interactivity(UNDO).aria.disabled;
+    assert_eq!(rests(&ada), Some(true));
+    ada.types(5, "one more");
+    ada.presses_at(6, 0, "backspace");
+    assert_eq!(net.words(), ["one moretwo"]);
+    for left in [vec!["one more", "two"], vec!["one", "two"]] {
+        assert_ne!(rests(&ada), Some(true));
+        ada.cx.simulate_press(UNDO);
+        ada.cx.run_until_parked();
+        assert_eq!(net.words(), left);
+        ada.stands_as(&net);
+    }
+    assert_eq!(rests(&ada), Some(true));
 }

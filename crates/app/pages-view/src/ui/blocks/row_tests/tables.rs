@@ -1,6 +1,9 @@
+use super::standing::{hears, writes_in};
 use super::*;
+use crate::block::Shape;
 use crate::hand::field_id;
 use crate::words;
+use view::MouseDownEvent;
 
 const TABLE: u64 = 6;
 
@@ -171,8 +174,140 @@ fn a_block_picked_after_words_stands_under_them_and_the_caret_goes_on_past_it() 
     assert_eq!(written_in(&cx), words::kind(&Kind::Paragraph));
 }
 
+const WEEK: [&[&str]; 3] = [&["When", "What"], &["Tuesday", "keys"], &["Friday", "van"]];
+const ASKS: [&str; 4] = [
+    "pages-table-add-row",
+    "pages-table-add-column",
+    "pages-table-delete-row",
+    "pages-table-delete-column",
+];
+const UNDO: &str = "pages-table-undo-delete";
+
+fn asks(cx: &mut TestAppContext, ask: &str) {
+    cx.simulate_click(ask);
+    cx.run_until_parked();
+}
+
+fn said(rows: &[&[&str]]) -> Vec<Vec<String>> {
+    let words = |row: &&[&str]| row.iter().map(|cell| cell.to_string()).collect();
+    rows.iter().map(words).collect()
+}
+
 #[test]
-fn a_table_with_words_takes_no_other_kind_and_the_phones_bar_offers_none() {
+fn the_words_under_a_table_add_and_delete_beside_the_carets_cell() {
+    for (ask, stands, lands) in [
+        (
+            ASKS[0],
+            said(&[WEEK[0], WEEK[1], &["", ""], WEEK[2]]),
+            (2, 0, "When"),
+        ),
+        (
+            ASKS[1],
+            said(&[
+                &["When", "", "What"],
+                &["Tuesday", "", "keys"],
+                &["Friday", "", "van"],
+            ]),
+            (1, 1, ""),
+        ),
+        (ASKS[2], said(&[WEEK[0], WEEK[2]]), (1, 0, "When")),
+        (
+            ASKS[3],
+            said(&[&["What"], &["keys"], &["van"]]),
+            (1, 0, "What"),
+        ),
+    ] {
+        let (mut cx, pages) = opened(table_of(&WEEK));
+        cx.simulate_focus(&cell_of(2, 1, 0));
+        cx.run_until_parked();
+        asks(&mut cx, ask);
+        assert_eq!(holds(&mut cx, &pages), stands, "{ask}");
+        let (line, column, head) = lands;
+        assert_eq!(written_in(&cx), words::cell(line, column, head), "{ask}");
+    }
+}
+
+#[test]
+fn undo_stands_under_a_table_while_the_last_thing_done_was_a_deletion_there() {
+    for ask in &ASKS[2..] {
+        let (mut cx, pages) = opened(table_of(&WEEK));
+        cx.simulate_focus(&cell_of(2, 1, 1));
+        cx.run_until_parked();
+        assert!(cx.find(UNDO).is_none(), "nothing was deleted");
+        asks(&mut cx, ask);
+        asks(&mut cx, UNDO);
+        assert_eq!(holds(&mut cx, &pages), said(&WEEK), "{ask}");
+        assert!(cx.find(UNDO).is_none(), "{ask} is undone");
+        asks(&mut cx, ASKS[2]);
+        asks(&mut cx, ASKS[3]);
+        asks(&mut cx, UNDO);
+        asks(&mut cx, UNDO);
+        assert_eq!(holds(&mut cx, &pages), said(&WEEK), "both, the last first");
+        asks(&mut cx, ask);
+        asks(&mut cx, ASKS[0]);
+        assert!(cx.find(UNDO).is_none(), "a row was asked for since");
+    }
+}
+
+#[test]
+fn what_was_deleted_comes_back_beside_what_someone_else_did_to_the_table_meanwhile() {
+    const HEAD_ROW: u64 = 7;
+    const WHAT: u64 = 9;
+    for ask in &ASKS[2..] {
+        let (mut cx, pages) = opened(table_of(&WEEK));
+        cx.simulate_focus(&cell_of(2, 1, 0));
+        cx.run_until_parked();
+        asks(&mut cx, ask);
+        cx.update(&pages, |view, _, cx| {
+            hears(view, 2, writes_in(WHAT));
+            hears(view, 3, pages::Change::Removed { block: HEAD_ROW });
+            cx.notify();
+        });
+        cx.run_until_parked();
+        asks(&mut cx, UNDO);
+        assert_eq!(holds(&mut cx, &pages), said(&WEEK[1..]), "{ask}");
+        assert!(cx.find(UNDO).is_none(), "{ask} is undone");
+    }
+}
+
+#[test]
+fn the_only_row_or_column_is_emptied_first_and_an_empty_table_goes() {
+    let row: [&[&str]; 1] = [&["When", "What"]];
+    let column: [&[&str]; 2] = [&["When"], &["Tuesday"]];
+    for (lines, ask) in [(&row[..], ASKS[2]), (&column[..], ASKS[3])] {
+        let columns = lines[0].len();
+        let (mut cx, pages) = opened(table_of(lines));
+        cx.simulate_focus(&cell_of(columns, 0, 0));
+        cx.run_until_parked();
+        asks(&mut cx, ask);
+        let blank = vec![vec![String::new(); columns]; lines.len()];
+        assert_eq!(holds(&mut cx, &pages), blank);
+        asks(&mut cx, UNDO);
+        assert_eq!(holds(&mut cx, &pages), said(lines));
+        asks(&mut cx, ask);
+        asks(&mut cx, ask);
+        let stands = kinds(&mut cx, &pages);
+        assert!(!stands.iter().any(Kind::is_table), "{stands:?}");
+    }
+}
+
+#[test]
+fn a_tables_words_show_while_the_caret_is_in_it_and_keep_their_room_while_it_is_not() {
+    let (mut cx, _) = opened(table_of(&WEEK));
+    let foot = "pages-table-6-foot";
+    let room = drawn_height(&cx, foot);
+    assert!(ASKS.iter().all(|ask| cx.find(ask).is_none()));
+    cx.simulate_focus(&cell_of(2, 1, 0));
+    cx.run_until_parked();
+    assert!(ASKS.iter().all(|ask| cx.find(ask).is_some()));
+    assert_eq!(drawn_height(&cx, foot), room);
+    cx.simulate_mouse_down("pages-row-5", MouseDownEvent::default());
+    cx.run_until_parked();
+    assert!(ASKS.iter().all(|ask| cx.find(ask).is_none()));
+}
+
+#[test]
+fn a_table_with_words_takes_no_other_kind_and_the_phones_bar_offers_its_rows_and_columns() {
     let (mut cx, pages) = opened(table());
     let whole = holds(&mut cx, &pages);
     cx.update(&pages, |view, _, cx| {
@@ -185,14 +320,31 @@ fn a_table_with_words_takes_no_other_kind_and_the_phones_bar_offers_none() {
     cx.run_until_parked();
     cx.simulate_focus(&cell_of(2, 0, 0));
     presses(&mut cx, "enter");
-    for kind in ["pages-bar-list", "pages-bar-todo"] {
-        assert_eq!(cx.interactivity(kind).aria.disabled, Some(true), "{kind}");
+    for kind in ["pages-bar-list", "pages-bar-todo", "pages-table-6-foot"] {
+        assert!(cx.find(kind).is_none(), "{kind}");
     }
+    let bar = cx.node("pages-keyboard-bar").children();
+    let bar: Vec<_> = bar.iter().filter_map(Node::key).collect();
+    let [
+        "pages-bar-add",
+        "pages-bar-undo",
+        asks @ ..,
+        "pages-bar-comment",
+    ] = bar.as_slice()
+    else {
+        panic!("a bar of controls: {bar:?}");
+    };
+    assert_eq!(asks, ASKS);
 }
 
 fn drawn_width(cx: &TestAppContext, id: &str) -> f32 {
     let drawn = view::testing::drawn_px(cx.style(id).size.width);
     drawn.unwrap_or_else(|| panic!("{id} draws a width of its own"))
+}
+
+fn drawn_height(cx: &TestAppContext, id: &str) -> f32 {
+    let drawn = view::testing::drawn_px(cx.style(id).size.height);
+    drawn.unwrap_or_else(|| panic!("{id} draws a height of its own"))
 }
 
 fn columns_in(cx: &TestAppContext, line: usize) -> f32 {

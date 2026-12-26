@@ -8,6 +8,7 @@ use view::prelude::*;
 use view::wire::Mark;
 
 use crate::block::{Kind, Shape};
+use crate::doc::{Doc, Way};
 use crate::{Cx, Kit, Pages, Side, more, words};
 
 const DETENTS: [f32; 2] = [0.5, 1.0];
@@ -245,9 +246,6 @@ fn keyboard_bar(view: &Pages, row: BlockId, cx: Cx, k: &Kit) -> AnyElement {
     let marks = (view.doc.as_ref())
         .and_then(|doc| doc.row(row))
         .is_some_and(|row| row.block.kind.has_inline() & !row.selection().is_empty());
-    let is_a_table = (view.doc.as_ref())
-        .and_then(|doc| doc.row(row))
-        .is_some_and(|row| row.block.kind.is_table());
     let tool = |id: &'static str, glyph: &'static str, label: &'static str, press: Press| {
         design::icon_button(
             id,
@@ -257,7 +255,13 @@ fn keyboard_bar(view: &Pages, row: BlockId, cx: Cx, k: &Kit) -> AnyElement {
             &theme,
             move |event, window, app| press(event, window, app),
         )
+        .flex_1()
+        .min_w_0()
     };
+    let can_undo = view.doc.as_ref().is_some_and(Doc::has_a_step);
+    let undo: Press = Box::new(cx.listener(|view: &mut Pages, _: &ClickEvent, window, cx| {
+        view.take_back(Way::Back, window, cx)
+    }));
     let mark = |mark: Mark, cx: Cx| -> Press {
         Box::new(
             cx.listener(move |view: &mut Pages, _: &ClickEvent, window, cx| {
@@ -277,70 +281,67 @@ fn keyboard_bar(view: &Pages, row: BlockId, cx: Cx, k: &Kit) -> AnyElement {
     );
     let comment: Press =
         Box::new(cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| view.start_comment(cx)));
-    div()
+    let bar = div()
         .id("pages-keyboard-bar")
         .overflow_x_scroll()
         .flex_none()
         .h(k.ladder.control)
         .flex()
         .items_center()
-        .justify_between()
-        .px(space::SM)
         .border_t_1()
         .border_color(theme.border)
         .bg(theme.surface)
         .child(tool("pages-bar-add", "plus", words::ADD_BLOCK, add))
-        .child(
-            tool(
-                "pages-bar-bold",
-                "bold",
-                words::BOLD,
-                mark(Mark::Strong, cx),
-            )
-            .enabled(marks),
+        .child(tool("pages-bar-undo", "undo-2", words::UNDO, undo).enabled(can_undo));
+    let comment = tool(
+        "pages-bar-comment",
+        "message-square-plus",
+        words::COMMENT,
+        comment,
+    );
+    if let Some(asks) = super::tables::on_the_bar(view, cx, k) {
+        return bar.children(asks).child(comment).into_any_element();
+    }
+    bar.child(
+        tool(
+            "pages-bar-bold",
+            "bold",
+            words::BOLD,
+            mark(Mark::Strong, cx),
         )
-        .child(
-            tool(
-                "pages-bar-italic",
-                "italic",
-                words::ITALIC,
-                mark(Mark::Emphasis, cx),
-            )
-            .enabled(marks),
+        .enabled(marks),
+    )
+    .child(
+        tool(
+            "pages-bar-italic",
+            "italic",
+            words::ITALIC,
+            mark(Mark::Emphasis, cx),
         )
-        .child(tool("pages-bar-code", "code", words::CODE, mark(Mark::Code, cx)).enabled(marks))
-        .child(
-            tool(
-                "pages-bar-link",
-                "link",
-                words::LINK,
-                mark(Mark::Link(String::new()), cx),
-            )
-            .enabled(to_link.is_some()),
+        .enabled(marks),
+    )
+    .child(tool("pages-bar-code", "code", words::CODE, mark(Mark::Code, cx)).enabled(marks))
+    .child(
+        tool(
+            "pages-bar-link",
+            "link",
+            words::LINK,
+            mark(Mark::Link(String::new()), cx),
         )
-        .child(
-            tool(
-                "pages-bar-list",
-                "list",
-                words::LIST,
-                turn(Kind::Bullet { indent: 0 }, cx),
-            )
-            .enabled(!is_a_table),
-        )
-        .child(
-            tool(
-                "pages-bar-todo",
-                "square-check",
-                words::TODO,
-                turn(Kind::Todo { indent: 0 }, cx),
-            )
-            .enabled(!is_a_table),
-        )
-        .child(tool(
-            "pages-bar-comment",
-            "message-square-plus",
-            words::COMMENT,
-            comment,
-        ))
-        .into_any_element()
+        .enabled(to_link.is_some()),
+    )
+    .child(tool(
+        "pages-bar-list",
+        "list",
+        words::LIST,
+        turn(Kind::Bullet { indent: 0 }, cx),
+    ))
+    .child(tool(
+        "pages-bar-todo",
+        "square-check",
+        words::TODO,
+        turn(Kind::Todo { indent: 0 }, cx),
+    ))
+    .child(comment)
+    .into_any_element()
 }

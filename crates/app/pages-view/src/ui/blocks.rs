@@ -1558,7 +1558,8 @@ fn table_line(
         .text_size(k.ladder.body.size)
         .children(cells)
         .children(dividers);
-    div()
+    let foot = last.then(|| super::tables::foot(view, id, cx, k)).flatten();
+    let drawn = div()
         .id(ElementId::Name(
             format!("pages-table-{id}-{line_id}").into(),
         ))
@@ -1572,8 +1573,11 @@ fn table_line(
         })
         .when(bar.is_some(), |line| line.flex_col().items_start())
         .child(grid)
-        .children(bar)
-        .into_any_element()
+        .children(bar);
+    match foot {
+        Some(foot) => div().child(drawn).child(foot).into_any_element(),
+        None => drawn.into_any_element(),
+    }
 }
 
 fn column_lines(widths: &[f32], k: &Kit) -> Vec<AnyElement> {
@@ -2314,11 +2318,11 @@ mod row_tests {
             block(6, parent, table, "", 3),
         ];
         let mut id = 7;
-        for (line, cells) in (1..).zip(lines) {
+        for (line, cells) in (2..).zip(lines) {
             let row = id;
             blocks.push(block(row, Some(6), pages::Kind::Row, "", line));
             id += 1;
-            for (column, text) in (1..).zip(cells.iter().copied()) {
+            for (column, text) in (2..).zip(cells.iter().copied()) {
                 blocks.push(block(id, Some(row), pages::Kind::Cell, text, column));
                 id += 1;
             }

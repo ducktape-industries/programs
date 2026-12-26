@@ -126,6 +126,12 @@ impl crate::Pages {
         let (table, Some(column)) = (at.row(), self.column_at(at)) else {
             return;
         };
+        let is_first_in_it = within & (self.open_page.focus.cell() != Some(at));
+        if is_first_in_it {
+            let line = self.line_block(at);
+            self.open_page.focus.types_in(at, line);
+            cx.notify();
+        }
         let is_shown = self.open_page.table_shows.get(&table) == Some(&column);
         if within & !is_pointed & !is_shown {
             self.shows_column(table, column);

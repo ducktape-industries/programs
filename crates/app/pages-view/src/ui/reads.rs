@@ -109,6 +109,7 @@ pub(super) struct Reads {
     acted_on: [Option<BlockId>; 6],
     discussed: Option<BlockId>,
     caret: Option<BlockId>,
+    table_in_hand: Option<(BlockId, bool)>,
     under_a_finger: Option<BlockId>,
     folding: Option<BlockId>,
     reveal: Option<(BlockId, u64)>,
@@ -170,6 +171,10 @@ impl Reads {
             ],
             discussed: open.talk.open,
             caret: open.focus.caret().map(|words| words.block),
+            table_in_hand: view.cell_in_hand().map(|cell| {
+                let table = cell.row();
+                (table, doc.last_deleted_from(table))
+            }),
             under_a_finger: open.in_hand.filter(|_| k.ladder.touch),
             folding: open.folding,
             reveal: open.reveal,
@@ -294,6 +299,10 @@ impl Reads {
     fn names_tables(&self, was: &Reads, lines: &mut Lines) {
         lines.whole(apart(&was.table_x, &self.table_x));
         lines.whole(apart(&was.table_shows, &self.table_shows));
+        if was.table_in_hand != self.table_in_hand {
+            let in_hand = was.table_in_hand.into_iter().chain(self.table_in_hand);
+            lines.whole(in_hand.map(|(table, _)| table));
+        }
         if was.sizing != self.sizing {
             let sized = was.sizing.iter().chain(&self.sizing);
             lines.whole(sized.map(|sizing| sizing.table));

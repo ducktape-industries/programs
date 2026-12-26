@@ -119,6 +119,14 @@ The view (`crates/app/pages-view`) is written, read and arranged without a point
   link's chip stand over theirs, and under it at the pane's top. None covers the line
   (`ui::popup_by`): the menu is no taller than the larger side of its line holds wherever that line
   is, and its rows scroll. It keeps the height of two rows even in a pane with less room than that.
+- **A table's rows and columns** are added and deleted beside the caret's cell by words, not by keys
+  alone (`ui/tables.rs`): under the table for a pointer, where their line is kept free so nothing
+  moves as they come and go, and on the bar over the keyboard for a finger, between its undo and the
+  comment. Under a pointer the page's undo stands with them, as "Undo delete", while the last thing
+  done was a deletion in that table that still fits it (`Doc::last_deleted_from`), so a slip is
+  taken back by a press too; under a finger the bar has it always. The only row or column is emptied
+  and stays, and a table nothing is written in goes. The words show while the caret is in a cell and
+  stay when a press takes it nowhere.
 - **A table's room** is the page's width without what a toggle around it and the comments beside it
   take, in every line alike (`table_room`), so its last column is whole.
 - **What stands under a table**, its comments' box and who works on it, stands under its last line
@@ -657,11 +665,16 @@ Letters typed one after another are a step for each word once the page holds the
 host joined while the field does.
 
 A step is taken back over what others wrote since, by the rules their edits are taken in with
-(`replay.rs`): their words stand, and a step that would change nothing any more is passed over. A
-block that comes back has the id it had, so its comments and the links to it go on. The blocks that
-came back are chosen and brought in view; otherwise the caret goes to the words that changed. What
-floats over the page with a field of its own, a link's address or a comment, keeps these keys to
-itself (`consumes_keys`).
+(`replay.rs`), but for one: a block they took out stays out, with whatever was done in it, where
+letters being typed in it would put it back (`Missing`). Their words stand, and a step that would
+change nothing any more is passed over. A cell's column is its place in its row and has no id, so
+what gives a table a row back, or gives or takes a column, goes back only while the table has the
+columns it had then, and for a column its rows and the words in the cells that go (`doc/grid.rs`);
+else that step is passed over too, since its words would stand under another column. A block that
+comes back has the id it had, so its comments and the links to it go on. The blocks that came back
+are chosen and brought in view; otherwise the caret goes to the words that changed. What floats over
+the page with a field of its own, a link's address or a comment, keeps these keys to itself
+(`consumes_keys`). A soft keyboard has no ⌘Z, so under a finger the bar over it has an Undo.
 
 ## What a tick does
 
