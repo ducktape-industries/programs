@@ -7,8 +7,8 @@ use programs_contract::{Change, NOTICE, Step};
 use schedule_view::{Way, Whose};
 use updating::Update;
 use view::host::needs_press;
+use view::methods::Submit;
 use view::methods::catalog::Offered;
-use view::methods::{PutBlobs, Submit};
 use view::prelude::*;
 use vote_view::Undone;
 
@@ -114,8 +114,11 @@ pub(crate) async fn add(host: Host, pack: Pack, shown: Shown) -> Result<Prepared
         Ok(changes) => changes,
         Err(problem) => return Ok(Prepared::refused(&problem)),
     };
-    let blobs = apps.iter().map(|(app, _)| pack::code_to_put(app)).collect();
-    host.put(PutBlobs { blobs }).await?;
+    let ids: Vec<String> = apps.iter().map(|(app, _)| app.id.clone()).collect();
+    let keeps = pack::keeps_from_adding(&host, &pack, &ids).await?;
+    if !keeps.is_empty() {
+        return Ok(Prepared::Ends(Went::Refused(keeps)));
+    }
     let added = apps.iter().map(|(app, _)| *app);
     let every_link = EveryLink::read(&mut Codes::of(&host), &pack, added).await?;
     if !shown.every_link.says_all_of(&every_link) {

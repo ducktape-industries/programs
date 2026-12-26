@@ -40,6 +40,7 @@ mod heard;
 mod linked;
 mod named;
 mod old_page;
+mod older;
 mod parts;
 mod releases;
 mod screens;
@@ -51,6 +52,8 @@ const CROSSPOND: &str = "ducktape-industries/crosspond";
 const CROSSPOND_SAYS: &str = "links to other networks";
 const ACCOUNTS_SAYS: &str = "accounts, keys and agents";
 const OLD_PAGE: &str = "ducktape-industries/apps";
+/// An app that is not here yet, whose name the reader holds.
+const OWN: &str = "ducktape-industries/own";
 const HEIGHT: u64 = NOTICE;
 /// The block at which what the validators agree to as a page opens takes effect.
 const LANDS: u64 = HEIGHT + NOTICE;
@@ -73,6 +76,7 @@ const CALLS_ANOTHER_CROSSPOND: u8 = 24;
 const ANOTHER_WEB: u8 = 25;
 const ANSWERS_MORE: u8 = 26;
 const TAKES_EVERY_LINK: u8 = 27;
+const NEW_OWN: u8 = 28;
 const NEW_ROLE: &str = "notifications";
 const RANK: &str = "ducktape-industries/rank";
 const CHAT: &str = "ducktape-industries/chat";
@@ -280,6 +284,8 @@ struct Network {
     motions: Vec<valset::Waiting>,
     asked: Vec<valset::Asked>,
     computers: Computers,
+    /// Those whose code that runs is from before a vote could be asked for or carry several changes.
+    older: Vec<&'static str>,
     waiting: Vec<Pending>,
     runs: Vec<(&'static str, u8)>,
     ran: Vec<(&'static str, u8, u8)>,
@@ -355,6 +361,7 @@ impl Default for Network {
             motions: Vec::new(),
             asked: Vec::new(),
             computers: Computers::default(),
+            older: Vec::new(),
             waiting: Vec::new(),
             runs: vec![("identity", 5), (CROSSPOND, 6), ("files", 7)],
             ran: Vec::new(),
@@ -384,6 +391,7 @@ struct Chain {
     motions: Vec<valset::Waiting>,
     asked: Vec<valset::Asked>,
     computers: Computers,
+    older: Vec<&'static str>,
     runs: Vec<programs::Entry>,
     before: Vec<programs::Before>,
     renames: Option<Vec<(&'static str, &'static str)>>,
@@ -441,6 +449,12 @@ impl Chain {
         });
     }
 
+    fn is_older(&self, program: &str) -> bool {
+        let mut runs = self.runs.iter();
+        let runs_the_old = runs.any(|runs| runs.program == program && runs.code == blob(LIVE));
+        runs_the_old && self.older.contains(&program)
+    }
+
     fn schedules(&mut self, blocks: u64, step: Step, by: Option<u64>) {
         let Step { change, after, .. } = step;
         let (program, height) = (change.program().to_owned(), self.height + blocks);
@@ -460,6 +474,7 @@ impl Chain {
     fn takes(&mut self, op: Op, by: Option<u64>) {
         match op {
             Op::ScheduleTogether { blocks, changes } => {
+                assert!(!self.is_older(programs::PROGRAM), "an op it has not got");
                 for step in changes {
                     self.schedules(blocks, step, by);
                 }
@@ -672,6 +687,17 @@ fn entry(program: &str, params: u8) -> programs::Entry {
 fn programs_answer(cx: &TestAppContext, chain: Held) {
     cx.host().handle::<Asked<Programs>>(move |query| {
         let chain = chain.borrow();
+        let is_known_to_all = matches!(
+            query,
+            programs::Query::Roster
+                | programs::Query::Scheduled { .. }
+                | programs::Query::Roles
+                | programs::Query::Owner(_)
+        );
+        let is_new_to_it = chain.is_older(programs::PROGRAM) && !is_known_to_all;
+        if is_new_to_it {
+            return Err(is_older_than_that(programs::PROGRAM));
+        }
         Ok(match query {
             programs::Query::Roster => programs::Reply::Roster {
                 height: chain.height,
@@ -711,7 +737,7 @@ fn programs_answer(cx: &TestAppContext, chain: Held) {
             programs::Query::Owner(name) => programs::Reply::Owner {
                 height: chain.height,
                 holder: Some(match name.as_str() {
-                    CROSSPOND => Holder::Account(READER),
+                    CROSSPOND | OWN => Holder::Account(READER),
                     _ => Holder::Vote,
                 }),
             },
@@ -811,6 +837,20 @@ fn release_answers(cx: &TestAppContext, chain: Held) {
 fn valset_answers(cx: &TestAppContext, chain: Held) {
     cx.host().handle::<Asked<Valset>>(move |query| {
         let chain = chain.borrow();
+        let is_known_to_all = matches!(
+            query,
+            valset::Query::Validators
+                | valset::Query::Members
+                | valset::Query::Voices { .. }
+                | valset::Query::Ballots { .. }
+                | valset::Query::Core { .. }
+                | valset::Query::ProtocolStart
+                | valset::Query::Upgrades { .. }
+        );
+        let is_new_to_it = chain.is_older(valset::PROGRAM) && !is_known_to_all;
+        if is_new_to_it {
+            return Err(is_older_than_that(valset::PROGRAM));
+        }
         if let Some(reply) = chain.computers.answers(&query) {
             return Ok(reply);
         }
@@ -819,6 +859,10 @@ fn valset_answers(cx: &TestAppContext, chain: Held) {
             valset::Query::Waiting { .. } => valset::Reply::Waiting {
                 needed: chain.needed,
                 page: one_page(chain.motions.iter().map(Open::of).collect()),
+            },
+            valset::Query::Ballots { .. } => valset::Reply::Motions {
+                needed: chain.needed,
+                page: one_page(chain.motions.iter().map(older::ballot).collect()),
             },
             valset::Query::Asked { .. } => {
                 valset::Reply::Asked(one_page(chain.asked.iter().map(Open::of).collect()))
@@ -942,6 +986,7 @@ fn on_chain(network: Network) -> (TestAppContext, Held) {
         motions: network.motions,
         asked: network.asked,
         computers: network.computers,
+        older: network.older,
         runs: runs.map(|(id, params)| entry(id, *params)).collect(),
         before: Vec::new(),
         renames: network.renames,

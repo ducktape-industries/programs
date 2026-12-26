@@ -124,3 +124,26 @@ fn an_unanswered_older_or_missing_decision_is_not_application() {
         assert_eq!(decided(&answer, 7), RoleVote::Unknown);
     }
 }
+
+#[test]
+fn votes_are_enough_only_by_as_many_different_validators() {
+    use crate::open::Counted;
+    use valset_contract::{Motion, Open, Waiting};
+
+    let motion = Motion::Door { open: true };
+    let counted = |voters: &[&[u8]]| Counted {
+        needed: 2,
+        waiting: vec![Waiting {
+            motion: Open::of(&motion),
+            voters: voters.iter().map(|voter| voter.to_vec()).collect(),
+        }],
+        read_at: None,
+    };
+    let own = [vec![1]];
+    let (by_the_reader, by_another) = (counted(&[&[1]]), counted(&[&[2]]));
+    assert!(by_the_reader.has_every_vote_of(&own, &motion));
+    assert!(!by_the_reader.passes_with(&own, &motion));
+    assert!(!by_another.has_every_vote_of(&own, &motion));
+    assert!(by_another.passes_with(&own, &motion));
+    assert!(!by_another.passes_with(&own, &Motion::Door { open: false }));
+}

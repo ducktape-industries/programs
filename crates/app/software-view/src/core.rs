@@ -134,7 +134,9 @@ impl Core {
             (Stands::Moving, _) => ("Updating", Tone::Warning),
             (Stands::Unbegun, _) => ("New rules waiting", Tone::Quiet),
             (Stands::Elsewhere, _) => ("Not from here", Tone::Quiet),
-            (Stands::Unread(_) | Stands::Unrecorded, _) => ("Not checked", Tone::Quiet),
+            (Stands::Unread(_) | Stands::Unrecorded | Stands::AfterTheValidators, _) => {
+                ("Not checked", Tone::Quiet)
+            }
             (Stands::Newest, _) if has_one_behind => {
                 return (self.how_far(computers), Tone::Quiet);
             }
@@ -164,6 +166,10 @@ pub async fn read(host: Host, reader: Reader) -> Result<Core, Error> {
         standing::read(&host, height, &protocol, &voices, &newest),
         open::read(&host),
     )?;
+    let is_recorded = standing.stands != Stands::Unrecorded;
+    if is_recorded && !open.asks {
+        standing = standing.after_the_validators();
+    }
     for by_vote in standing.votes_mut() {
         for vote in &open.votes {
             by_vote.takes(vote);

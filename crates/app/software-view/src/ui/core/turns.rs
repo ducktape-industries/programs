@@ -22,6 +22,7 @@ const UNBEGUN: &str = "This network runs the newest version, but its new rules h
 const MOVING: &str = "Each computer restarts into the new version by itself. The network may pause for a moment meanwhile.";
 const ELSEWHERE: &str = "This network is from before it could tell what its computers run. Update it from a computer whose own node already runs the newest version.";
 const BY_EACH: &str = "This network cannot tell yet what its computers run, so each of your validators votes for itself. Run this command on each one that already runs the newest version.";
+const AFTER_THE_VALIDATORS: &str = "The Validators app that runs here is from before it could say how this network's core stands. Update that first.";
 const UNRECORDED: &str = "This network has not recorded which version it runs, so its core cannot be updated from this page.";
 pub const RULES_BEGIN: &str = "Once the new rules begin, the network cannot go back. A computer still on an older version stops following it until it is updated.";
 const GOES_ON: &str = "The network goes on as before, on the version it had.";
@@ -40,6 +41,7 @@ fn stands_words(on: On, core: &Core) -> Option<String> {
             });
         }
         Stands::Elsewhere => ELSEWHERE,
+        Stands::AfterTheValidators => AFTER_THE_VALIDATORS,
         Stands::Unrecorded => UNRECORDED,
         Stands::Unread(Unread::TooOld) => TOO_OLD_TO_SAY,
         Stands::Unread(Unread::Refused(_)) | Stands::Waits => return None,

@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 
 use program::schema::judge::{self, NoWayBack, Reason};
 use program::schema::{CALLS_SECTION, SECTION};
+use schedule_view::Reader;
 use view::methods::catalog::Offered;
 use view::prelude::*;
 
@@ -169,12 +170,13 @@ async fn relies_on_the_newer(
 
 pub(crate) async fn undo(
     host: Host,
+    reader: Reader,
     pack: Pack,
     app: String,
     judged: Option<Box<Checked>>,
 ) -> Result<Prepared, Error> {
     let was_shown = pack.may_go_back(&app).cloned();
-    let mut pack = read_again(&host, pack).await?;
+    let mut pack = read_again(&host, &reader, pack).await?;
     let is_as_shown = pack.may_go_back(&app) == was_shown.as_ref();
     let can_be_sent = is_as_shown && !pack.is_to_change(&app);
     if !can_be_sent {

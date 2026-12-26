@@ -1,5 +1,5 @@
-//! The `updates` program: whether changes sent together are scheduled together. Its op ends a bulk
-//! and refuses where programs took only some of the bulk's changes, so core undoes them (README.md).
+//! The `updates` program: whether changes sent together are scheduled together. Its ops end a bulk
+//! and refuse where programs took only some of the bulk's changes, so core undoes them (README.md).
 mod program;
 mod rules;
 #[cfg(test)]
@@ -9,11 +9,20 @@ pub use program::Updates;
 pub use updates_contract::*;
 
 pub fn describe(op: &Op) -> describe::Description {
-    let Op::Whole { changes } = op;
-    let fields = changes
-        .iter()
-        .map(|named| describe::field(&named.program, describe::Value::count(named.height)))
-        .collect();
+    let fields = match op {
+        Op::Whole { changes } => {
+            let block = |named: &Named| describe::Value::count(named.height);
+            let changes = changes.iter();
+            let fields = changes.map(|named| describe::field(&named.program, block(named)));
+            fields.collect()
+        }
+        Op::WholeNow { changes, .. } => {
+            let code = |brought: &Brought| describe::Value::Hash(brought.code.digest().to_vec());
+            let changes = changes.iter();
+            let fields = changes.map(|brought| describe::field(&brought.program, code(brought)));
+            fields.collect()
+        }
+    };
     describe::Description {
         title: "Keep these changes together, or none of them".to_owned(),
         fields,

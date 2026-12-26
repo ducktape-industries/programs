@@ -3,7 +3,7 @@
 use ::program::{AccountNumber, Error, ExecCtx, QueryCtx, unexpected_reply, wrong_state};
 use programs_contract::{PageRequest, Pending, Query as ProgramsQuery, Reply as ProgramsReply};
 
-use crate::Named;
+use crate::{Brought, Named};
 
 const UNTAKEN: &str = "programs refused some of them, or votes for some are still being counted";
 
@@ -12,17 +12,50 @@ struct Waits {
     by: Option<AccountNumber>,
 }
 
+fn all_at(changes: &[Brought], height: u64) -> Vec<Named> {
+    let named = changes.iter().map(|brought| Named {
+        height,
+        program: brought.program.clone(),
+        code: brought.code,
+    });
+    named.collect()
+}
+
 pub(crate) fn whole(ctx: &ExecCtx, changes: Vec<Named>) -> Result<(), Error> {
+    all_or_none(&waiting(ctx)?, &changes)
+}
+
+/// The block that most of `changes` wait for is the one the rest are held to.
+pub(crate) fn whole_now(ctx: &ExecCtx, changes: &[Brought], passes: bool) -> Result<(), Error> {
     let waiting = waiting(ctx)?;
+    let is_one_of_them =
+        |waits: &&Waits| all_at(changes, waits.named.height).contains(&waits.named);
+    let blocks = waiting.iter().filter(is_one_of_them);
+    let blocks = blocks.map(|waits| waits.named.height);
+    let waits_there = |height: &u64| {
+        let named = all_at(changes, *height).into_iter();
+        named.filter(|named| stands(&waiting, named)).count()
+    };
+    match blocks.max_by_key(waits_there) {
+        Some(height) => all_or_none(&waiting, &all_at(changes, height)),
+        None if passes => Err(wrong_state(format!(
+            "none of the {} changes sent together is scheduled though the votes for them passed: programs refused them all",
+            changes.len()
+        ))),
+        None => Ok(()),
+    }
+}
+
+fn all_or_none(waiting: &[Waits], changes: &[Named]) -> Result<(), Error> {
     let (standing, missing): (Vec<&Named>, Vec<&Named>) =
-        changes.iter().partition(|named| stands(&waiting, named));
-    let all_or_none = standing.is_empty() || missing.is_empty();
-    if all_or_none {
+        changes.iter().partition(|named| stands(waiting, named));
+    let is_whole = standing.is_empty() || missing.is_empty();
+    if is_whole {
         return Ok(());
     }
     let elsewhere: Vec<String> = missing
         .iter()
-        .filter_map(|named| waits_elsewhere(&waiting, named))
+        .filter_map(|named| waits_elsewhere(waiting, named))
         .collect();
     let some_untaken = elsewhere.len() < missing.len();
     let untaken = some_untaken.then(|| UNTAKEN.to_owned());

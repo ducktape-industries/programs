@@ -2,7 +2,7 @@
 use ::program::tools::Tools;
 use ::program::{Error, ExecCtx, Program, QueryCtx};
 
-use crate::rules::{scheduled, whole};
+use crate::rules::{scheduled, whole, whole_now};
 use crate::{Op, PROGRAM, Query, Reply};
 
 pub struct Updates;
@@ -27,6 +27,7 @@ impl Program for Updates {
     fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
         match op {
             Op::Whole { changes } => whole(ctx, changes),
+            Op::WholeNow { changes, passes } => whole_now(ctx, &changes, passes),
         }
     }
 

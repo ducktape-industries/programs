@@ -5,8 +5,9 @@ version of it, and the vote that brings what is new. A page needs a program to r
 name is on every network that updates its apps from a page, so an update of it reaches them all.
 
 The page starts its votes with valset's `Ask` and has programs land what they bring, `ScheduleTogether`.
-Nothing holds a view to the programs it asks. This program therefore links both contracts, so the page
-lands only where both know what it sends.
+Nothing holds a view to the programs it asks. This program therefore links both contracts, so an update of
+the page lands only where both know what it sends. Where the page is added as a new name nothing judges it, so it
+asks an older network in the words that one knows (software-view's README).
 
 ## Whole and Scheduled
 
@@ -24,3 +25,14 @@ same change sent again as done, so no step refused anything.
 Both stay while a network can still run the page that sends them. Nothing here sends them now:
 `ScheduleTogether` is one op, and leaves out alone what cannot land. An agent asks the validators for it
 with valset's `Ask`.
+
+## WholeNow
+
+The page votes itself on a network whose valset or programs is from before those two ops, with a
+`ScheduleOverIn` for each change. That one counts its blocks from the vote that passes it, so nobody can name the
+block, and `WholeNow` names the changes by name and code alone: it applies where all of them wait for one
+block, and refuses where only some do, so core undoes the frame.
+
+None of them scheduled is told apart by `passes`, which the sender sets where their votes pass every one.
+Without it the votes are still being counted. With it programs refused them all, and since valset takes the
+refusal of what it passed, this op is where the sender hears of it.

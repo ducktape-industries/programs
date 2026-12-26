@@ -103,6 +103,20 @@ fn an_app_that_goes_after_the_new_programs_is_left_for_the_next_vote() {
 }
 
 #[test]
+fn what_waits_for_the_new_programs_brings_them_in_only_where_they_are_ticked() {
+    let mut cx = network(Network {
+        runs: vec![("programs", 4), ("identity", 5), (CROSSPOND, 6), (CHAT, 8)],
+        ..Network::default()
+    });
+    press(&mut cx, "apps-update-all");
+    for id in ["programs", "identity", CROSSPOND] {
+        press(&mut cx, &format!("apps-tick-{id}"));
+    }
+    reads(&cx, &["It goes once Programs has changed."]);
+    has_none(&cx, &[START]);
+}
+
+#[test]
 fn one_new_version_alone_has_no_vote_on_all() {
     let cx = network(Network {
         crosspond_offered: LIVE,
@@ -153,4 +167,25 @@ fn updates_that_come_with_the_node_say_nobody_knows_them_to_be_newer() {
             "These updates come with the ducktape this node runs. Nobody can say they are newer than what this network runs: if that ducktape is an old one, so are they.",
         ],
     );
+}
+
+#[test]
+fn every_vote_that_is_open_already_stands_beside_what_is_left() {
+    let crosspond = vote(vec![to(CROSSPOND, NEW_CROSSPOND, 6)]);
+    let valset = vote(vec![to("valset", NEW_VALSET, 4)]);
+    let rank = offered(RANK, "Rank", NEW_CHAT);
+    let mut cx = network(Network {
+        needed: 2,
+        motions: vec![cast(&crosspond, &[0]), cast(&valset, &[0])],
+        runs: vec![("valset", 4), (CROSSPOND, 6), (CHAT, 8), (RANK, 9)],
+        offers: [new_valset(), vec![rank]].concat(),
+        ..Network::default()
+    });
+    press(&mut cx, "apps-update-all");
+    let agreed = cx
+        .texts()
+        .iter()
+        .filter(|text| *text == "1 of 2 agreed")
+        .count();
+    assert_eq!(agreed, 2, "{:?}", cx.texts());
 }

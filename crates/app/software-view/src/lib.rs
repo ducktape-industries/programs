@@ -26,6 +26,7 @@ mod senders;
 mod shelf;
 mod ui;
 mod undo;
+mod voting;
 mod web_app;
 
 #[cfg(test)]
@@ -261,7 +262,7 @@ impl Software {
         cx.reread_then(
             self,
             |view| &mut view.plan,
-            |_, reading| parts.plan(reading.host()),
+            |view, reading| parts.plan(reading.host(), view.reader.clone()),
             Self::reread_plan,
             Self::lay_out,
         );
@@ -538,12 +539,14 @@ impl Software {
         !stands
     }
 
-    /// The core as a part of the one vote for everything new: there while the network could take it up
-    /// and the reader left it in.
+    /// The core as a part of the one vote for everything new: there while the network could take it up,
+    /// the reader left it in and valset asks for that vote.
     fn core_goes(&self) -> Option<&Core> {
         let core = self.core.ready()?;
         let is_left_out = self.left_out.contains(&Place::Core);
-        (!is_left_out && core.update().is_some()).then_some(core)
+        let is_asked_for = self.pack().is_none_or(|pack| pack.voting.here().is_none());
+        let goes = is_asked_for && !is_left_out && core.update().is_some();
+        goes.then_some(core)
     }
 
     fn select(&mut self, place: Place, cx: &mut Context<Self>) {

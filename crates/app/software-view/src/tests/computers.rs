@@ -22,6 +22,8 @@ const PEOPLE: [&str; 7] = ["Eddy", "Kevin", "Mina", "Orthory", "Sam", "Lee", "An
 #[derive(Clone)]
 pub struct Computers {
     pub validators: usize,
+    /// How many of them, from the first, the reader votes for.
+    pub voices: usize,
     pub nodes: Vec<Option<Runs>>,
     pub halos: Vec<halo::Running>,
     pub voted: Option<Core>,
@@ -36,6 +38,7 @@ impl Default for Computers {
     fn default() -> Self {
         Self {
             validators: 1,
+            voices: 1,
             nodes: vec![runs(Some(OLD_CORE), 1)],
             halos: Vec::new(),
             voted: Some(core(OLD_CORE)),
@@ -140,7 +143,7 @@ impl Computers {
         use valset::{Query as Ask, Reply};
         let keys = |count: usize| (0..count).map(node_key);
         Some(match query {
-            Ask::Voices { .. } => Reply::Voices(vec![node_key(0)]),
+            Ask::Voices { .. } => Reply::Voices(keys(self.voices).collect()),
             Ask::Validators => Reply::Validators(keys(self.validators).collect()),
             Ask::Members => {
                 let members = keys(self.nodes.len()).map(|key| valset::Member {

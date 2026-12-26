@@ -4,6 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use release_contract::LinkId;
 use releaser::Releaser;
+use schedule_view::Reader;
 use serde::{Deserialize, Serialize};
 use view::methods::catalog::Offered;
 use view::prelude::*;
@@ -94,13 +95,13 @@ impl Parts {
         (roster, offers, Some(brought.channels))
     }
 
-    pub async fn plan(self, host: Host) -> Result<Plan, Error> {
+    pub async fn plan(self, host: Host, reader: Reader) -> Result<Plan, Error> {
         let origins = match &self.sent {
             Some(sent) => sent.origins(&host, &self.roster).await,
             None => Origins::new(),
         };
         let (roster, offers, channels) = self.offers(&origins);
-        let pack = pack::read(&host, roster, offers).await?;
+        let pack = pack::read(&host, &reader, roster, offers).await?;
         Ok(Plan {
             channels: channels.map(|channels| channels.beside(&pack)),
             pack,
@@ -303,12 +304,12 @@ pub async fn roster(host: Host) -> Result<Roster, Error> {
     })
 }
 
-pub async fn read_again(host: &Host, shown: Pack) -> Result<Pack, Error> {
+pub async fn read_again(host: &Host, reader: &Reader, shown: Pack) -> Result<Pack, Error> {
     let roster = roster(host.clone()).await?;
     let offers = Offers {
         apps: shown.as_the_node_offers(),
         brought: shown.brought,
         turned_back: shown.turned_back,
     };
-    pack::read(host, roster, offers).await
+    pack::read(host, reader, roster, offers).await
 }

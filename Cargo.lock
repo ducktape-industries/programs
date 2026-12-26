@@ -9907,6 +9907,7 @@ dependencies = [
  "schedule-view",
  "serde",
  "serde_json",
+ "updates-contract",
  "updating",
  "valset",
  "valset-contract",

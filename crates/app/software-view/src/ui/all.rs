@@ -46,6 +46,11 @@ fn ticked(on: On, place: &Place) -> Tick {
     }
 }
 
+fn goes_after(on: On, first: &str) -> Tick {
+    let first = on.shelf.title(first);
+    Tick::Stays(format!("It goes once {first} has changed."))
+}
+
 fn tick(on: On, checked: Option<&Checked>, app: &str) -> Tick {
     let place = Place::App(app.to_owned());
     let Some(checked) = checked else {
@@ -55,8 +60,7 @@ fn tick(on: On, checked: Option<&Checked>, app: &str) -> Tick {
         return Tick::Stays(why.says.clone());
     }
     if let Some(first) = checked.later.get(app) {
-        let first = on.shelf.title(first);
-        return Tick::Stays(format!("It goes once {first} has changed."));
+        return goes_after(on, first);
     }
     let goes = checked.apps.iter().any(|id| id == app);
     match (ticked(on, &place), goes) {
@@ -81,6 +85,8 @@ fn app(on: On, checked: Option<&Checked>, id: &str) -> Item {
 }
 
 fn items(on: On, core: Option<&Core>, checked: Option<&Checked>) -> Vec<Item> {
+    let here = on.shelf.pack.voting.here();
+    let first = here.and_then(|here| here.first.first());
     let core = core.filter(|core| core.update().is_some()).map(|core| {
         let brings = core.what_it_brings();
         Item {
@@ -90,7 +96,7 @@ fn items(on: On, core: Option<&Core>, checked: Option<&Checked>) -> Vec<Item> {
                 true => "The node and what runs the apps' work on it".to_owned(),
                 false => brings,
             },
-            tick: ticked(on, &Place::Core),
+            tick: first.map_or_else(|| ticked(on, &Place::Core), |first| goes_after(on, first)),
         }
     });
     let outdated = on.shelf.outdated();
@@ -181,11 +187,17 @@ fn not_in_it(on: On, core: Option<&Core>) -> Vec<String> {
     says.into_iter().flatten().collect()
 }
 
-/// The votes already open for something new here, each once.
+/// The votes already open for something new here, each once. Those a press here cast apart pass only
+/// together, so the one of them with the fewest votes speaks for them.
 fn open<'a>(on: On<'a>, core: Option<&'a Core>) -> Vec<&'a Vote> {
     let rows = on.shelf.rows().into_iter();
     let votes = rows.filter(|id| on.shelf.packed(id) == Some(Stands::InAVote));
     let votes = votes.filter_map(|id| on.shelf.pack.vote_for(id));
+    let voting = &on.shelf.pack.voting;
+    let (cast_here, asked): (Vec<&Vote>, Vec<&Vote>) =
+        votes.partition(|vote| voting.is_cast_here(vote));
+    let least = cast_here.into_iter().min_by_key(|vote| vote.voters.len());
+    let votes = asked.into_iter().chain(least);
     let core = core.and_then(Core::vote);
     let mut seen = BTreeSet::new();
     let each = core.into_iter().chain(votes);
@@ -276,7 +288,9 @@ pub fn pane(on: On, by: Named, cx: &mut Context<Software>) -> Stateful<Div> {
             false => again(on, cx),
         },
     };
-    page.child(design::section(on.theme).child(decides).child(says(on, cx)))
+    let is_read = on.shelf.pack.voting.here().is_none();
+    let says = is_read.then(|| says(on, cx));
+    page.child(design::section(on.theme).child(decides).children(says))
         .children(asks)
         .children(not_in_it)
         .child(design::section(on.theme).child(last))

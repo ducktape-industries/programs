@@ -111,6 +111,48 @@ fn a_change_that_waits_already_for_another_block_refuses_the_set_saying_whose_an
     assert_eq!(whole(all_already.collect(), sent()), Ok(()));
 }
 
+fn whole_now(waiting: Vec<Pending>, passes: bool) -> Result<(), Error> {
+    let brought = |program: &str, code: u8| Brought {
+        program: program.into(),
+        code: BlobId::Sha256([code; 32]),
+    };
+    let changes = vec![brought("identity", 7), brought("valset", 8)];
+    let host = host(waiting);
+    let op = Op::WholeNow { changes, passes };
+    host.attempt(|| Updates::execute(&host.exec(MockHost::env(PROGRAM)), op))
+}
+
+#[test]
+fn votes_that_name_no_block_are_kept_where_all_they_bring_waits_for_one() {
+    let at = |height, program: &str, code| Pending {
+        height,
+        ..waits(program, code)
+    };
+    for passes in [true, false] {
+        let both = vec![
+            at(200, "chat", 3),
+            at(190, "identity", 7),
+            at(190, "valset", 8),
+        ];
+        assert_eq!(whole_now(both, passes), Ok(()));
+        let one = whole_now(vec![at(190, "identity", 7)], passes).unwrap_err();
+        assert!(one.message.contains("every one but valset"), "{one:?}");
+        let apart = vec![at(190, "identity", 7), at(191, "valset", 8)];
+        let apart = whole_now(apart, passes).unwrap_err();
+        assert!(apart.message.contains("scheduled"), "{apart:?}");
+    }
+}
+
+#[test]
+fn votes_that_passed_and_brought_nothing_are_refused_and_votes_still_counted_are_kept() {
+    let elsewhere = || vec![waits("chat", 3)];
+    assert_eq!(whole_now(elsewhere(), false), Ok(()));
+    let refused = whole_now(elsewhere(), true).unwrap_err();
+    assert_eq!(refused.code, code::WRONG_STATE);
+    let says_whose = refused.message.contains("programs refused them all");
+    assert!(says_whose, "{refused:?}");
+}
+
 #[test]
 fn scheduled_answers_the_changes_that_stand_a_view_among_them() {
     let view = Pending {

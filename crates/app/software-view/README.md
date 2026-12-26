@@ -7,12 +7,15 @@ how it stands; the pane beside it says the rest and holds the one press there is
 where the two do not fit (`design::one_page`), the list is a page and each row opens one of its own.
 
 Everyone on the network reads it, and anyone with an account may start a vote. Nothing here approves one: only the
-validators' approval changes what runs, and each of their people gives it from a request in Approvals.
+validators' approval changes what runs, and each of their people gives it from a request in Approvals
+(on a network too old to ask them, by a press here: "A network from before a vote could be asked for").
 The open votes themselves are the Operations page (crates/app/network-view).
 
 The view rides the updates program (crates/app/updates), which the founding and the catalog name as
 `ducktape-industries/updates` and title Software. A network that added its apps from a page of this name
-before gets this one as an update of it, so nobody has to add it.
+before gets this one as an update of it, so nobody has to add it. One whose old page could only add apps adds
+it there. Nothing judges a new name, so this page can land on any network, and reads what an older one
+answers.
 
 ## Starting a vote
 
@@ -42,12 +45,39 @@ code may newly do on the computers it runs on
 Taking back one's own change, and adding an app under a name one holds, ask no validator, and are sent as they
 are.
 
+### A network from before a vote could be asked for
+
+A page sends only what the programs that runs takes, or its press does nothing: a vote passes whether or not
+programs can read what it carries. Two questions the page asks anyway tell which network is older
+(`voting.rs`): a valset that does not know `Asked` came before `Ask`, and a programs that does not know
+`Needs` came before `ScheduleTogether`. What their code says of itself is not asked (`program.describe`),
+since a node that cannot fetch it would make a new network look old.
+
+Those two go first there, with what must change together with them, and everything else is left for the vote
+after (`Pack::goes_first`, `Checked::later`). A reader who votes for a validator (valset `Voices`) casts that
+validator's votes by the press itself (`voting::cast`):
+
+- a set is taken apart into one `Vote` for each thing in it, a programs `ScheduleOverIn` that names no
+  block, so every validator's page makes the same bytes and their votes count together;
+- they go as one `$bulk`, leaving out what the reader voted for already, and end with updates `WholeNow`, so
+  that a part of a set is never scheduled without the rest;
+- a vote the reader has not cast is not shown as open, so the same press stands there for each of them.
+
+Where valset is new enough and only programs is not, that holds for what brings a set of changes. A core, a
+change taken back and what an app may do on a node are asked for by valset as ever (`Voting::casts`), and the
+core stays out of the vote for everything new.
+
+A reader without a voice is told that one of the validators' people starts it. Before protocol
+`Version::Bulk` one press sends one vote, so what goes only together waits, and its pane sends the validators
+to begin newer rules (`RULES_FIRST`). Once the first set has landed the page is as on any network.
+
 ## Everything new
 
 "Vote on all" opens a pane that lists all that is new, the core first, each with a tick. It is judged as
 the pane opens and again at each tick, since leaving one out can keep another from fitting. What does not
-fit has no tick and says why; what something ticked cannot go without is ticked for good. "Start the vote"
-puts what is ticked in one vote, and after it passes programs lands the apps in the order they need.
+fit has no tick and says why; what something ticked cannot go without is ticked for good. What goes only once
+others have landed has no tick either, and does not bring them in. "Start the vote" puts what is ticked in one
+vote, and after it passes programs lands the apps in the order they need.
 Apps that wait for others are named to programs with them (`Step::after`), and one whose code or whose
 base is not what was judged by then is left out alone, with those that need it (programs' README,
 `ScheduleTogether`).
@@ -70,6 +100,11 @@ on filling it.
 - Anywhere else all of it is one vote, with what its code does on a node beside it, because whoever
   approves the app gives it that too.
 - A new name with no namespace has to name its owner, which only a founding can, so its pane says that.
+
+Neither valset nor programs holds a new name to what it calls, so an app built for newer ones than run
+here would land and answer nothing. The press judges it first as an update is judged ("Whether new code
+fits"), and where something here has to be updated before it, says what and sends nothing
+(`pack::keeps_from_adding`).
 
 Once it is scheduled its pane says when it starts, with what starts beside it, and offers Take back until
 then. A holder the node refuses to answer for shows in the app's pane, not over the list.
@@ -279,7 +314,7 @@ where the archive the network serves (valset `Web`) is another, or where the net
 page served before that one, which valset names too, is no update where only the pack carries it: a network
 that voted for a newer page by hand would else be offered the way back as news until its nodes run a newer
 ducktape. Of any other page nothing says which is newer, so the pane says that it comes with the ducktape
-this node runs. An app or a node too old for it lists no row for it, and the rest updates as it did.
+this node runs. An app, a node or a valset too old for it lists no row for it, and the rest updates as it did.
 
 ## Core and Halo
 
@@ -322,6 +357,9 @@ before it take no voted core by themselves. Its first jump is an `UpgradeVouched
 voter's own node, so nothing is asked for here: the pane gives the command to run on each validator's
 computer, with the numbers of the open vote where there is one, since votes with other numbers do not count
 together.
+
+A valset from before a vote could be asked for takes no vote this pane would start and answers little of what
+it shows, so the pane says to update Validators first (`Stands::AfterTheValidators`).
 
 A core is judged beside no app: no version it brings needs an app's update (core `abi::version`).
 
@@ -380,6 +418,9 @@ are programs' answers, and those stand: the node says when one moved, and the pa
 each press and as a block a change waits for passes. What is planned is made of the first three, so it
 starts once none of those is on its way, and the page changes once both are in: an app that has just landed
 is not shown as one to update between two reads.
+
+A question that a program does not know yet costs nothing here: what it would have told is left out
+(`vote_view::known`), since an update of that program is what the page is there to bring.
 
 What was read stays as it was where a later read of it is refused. One that was never read costs its own part
 of the page, which a line over the list, or the pane it belongs to, says with a Try again of its own. Without

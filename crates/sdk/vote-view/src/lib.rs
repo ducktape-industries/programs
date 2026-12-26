@@ -16,6 +16,15 @@ pub mod who;
 #[cfg(test)]
 mod tests;
 
+/// What a program answered, none where it is from before the question.
+pub fn known<T>(answer: Result<T, Error>) -> Result<Option<T>, Error> {
+    match answer {
+        Ok(answer) => Ok(Some(answer)),
+        Err(refused) if refused.code == abi::reason::INVALID_INPUT => Ok(None),
+        Err(refused) => Err(refused),
+    }
+}
+
 /// Why what was sent was not kept, and whether it only needs a press.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Undone {

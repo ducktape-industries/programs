@@ -9,7 +9,7 @@ use program::schema::judge::{self, NoWayBack, Reason, Unmet};
 use program::schema::{CALLS_SECTION, SECTION};
 use program::{answers, requires, since};
 use programs_contract::{Change, Op, Pending, Step};
-use schedule_view::{Reader, Whose};
+use schedule_view::{Reader, Whose, known};
 use serde::{Deserialize, Serialize};
 use valset_contract::{Motion, WebUpdate};
 use view::block_clock::BlockClock;
@@ -21,6 +21,8 @@ use vote_view::who;
 
 use crate::linked::EveryLink;
 use crate::shelf::Roster;
+use crate::ui::joined;
+use crate::voting::{self, RULES_FIRST, Voting};
 use crate::web_app::Web;
 use crate::{linked, names, nodes, old_page, undo, web_app};
 
@@ -95,7 +97,9 @@ pub struct Pack {
     pub otherwise: Vec<Otherwise>,
     /// The name of each account that scheduled one of them.
     pub makers: BTreeMap<u64, String>,
+    /// The open votes, but for those that wait for the reader's own press here.
     pub votes: Vec<Voted>,
+    pub voting: Voting,
     pub needed: u64,
     pub bulks: bool,
     /// The protocol version in force.
@@ -592,6 +596,42 @@ impl Pack {
         Some(Change::Publish { entry, roles })
     }
 
+    /// What has to land before any other of `goes`, and which of them wait for it: nothing where all of
+    /// them go beside it.
+    fn goes_first(&self, goes: &Set) -> (Vec<String>, Vec<String>) {
+        let goes = goes.iter().map(|at| &self.offered[*at]);
+        if let Some(here) = self.voting.here() {
+            let held = goes.filter(|app| !self.goes_with_the_first(&app.id));
+            let held: Vec<&Offered> = held.collect();
+            if held.is_empty() {
+                return (Vec::new(), Vec::new());
+            }
+            let later = held.iter().filter(|app| !here.first.contains(&app.id));
+            return (
+                here.first.clone(),
+                later.map(|app| app.id.clone()).collect(),
+            );
+        }
+        let new = goes.filter(|app| self.names_something_new(app));
+        let new: Vec<String> = new.map(|app| app.id.clone()).collect();
+        let programs = programs_contract::PROGRAM;
+        let programs_goes_first = !new.is_empty() && self.runs_another(programs);
+        let first = programs_goes_first.then(|| programs.to_owned());
+        (first.into_iter().collect(), new)
+    }
+
+    fn has(&self, set: &Set, id: &str) -> bool {
+        set.iter().any(|at| self.offered[*at].id == id)
+    }
+
+    /// Whether `id` goes beside what has to land first, since nothing calls it.
+    fn goes_with_the_first(&self, id: &str) -> bool {
+        match self.voting {
+            Voting::Asks => self.stands_alone(id),
+            Voting::Here(_) => id == old_page::ID,
+        }
+    }
+
     /// Whether the network runs another code of `id` than the one offered, scheduled or not.
     fn runs_another(&self, id: &str) -> bool {
         let runs = self.runs.get(id);
@@ -857,37 +897,42 @@ impl Pack {
 pub(crate) type Set = BTreeSet<usize>;
 
 pub async fn check(host: &Host, pack: &Pack, asked: Asked) -> Result<Checked, Error> {
-    let mut judge = Judge {
-        pack,
-        codes: Codes::of(host),
-        unfit: Unfit::new(),
-    };
+    let mut judge = Judge::of(host, pack);
     let mut now: Vec<String> = asked.ids().to_vec();
     let mut later = BTreeMap::new();
     let mut goes = judge.fitting(&now).await?;
-    let new: Vec<usize> = goes
-        .iter()
-        .filter(|at| pack.names_something_new(&pack.offered[**at]))
-        .copied()
-        .collect();
-    let programs_goes_first = !new.is_empty() && pack.runs_another(programs_contract::PROGRAM);
-    if programs_goes_first {
-        let alone = now.iter().filter(|id| pack.stands_alone(id)).cloned();
-        let programs = programs_contract::PROGRAM.to_owned();
-        let first: Vec<String> = alone.chain([programs]).collect();
-        let set = judge.fitting(&first).await?;
-        if judge.unfit.contains_key(programs_contract::PROGRAM) {
-            for at in new {
-                judge.waits_for(&pack.offered[at].id, programs_contract::PROGRAM);
+    let (first, waiting) = pack.goes_first(&goes);
+    if !first.is_empty() {
+        let (beside, held): (Vec<String>, Vec<String>) = now
+            .iter()
+            .cloned()
+            .partition(|id| pack.goes_with_the_first(id));
+        let with_the_first = [beside.as_slice(), &first].concat();
+        let set = judge.fitting(&with_the_first).await?;
+        let cannot_go = |id: &&String| judge.unfit.contains_key(*id) || !pack.runs_another(id);
+        let stuck = first.iter().find(cannot_go);
+        if let Some(stuck) = stuck {
+            for app in &waiting {
+                judge.waits_for(app, stuck);
             }
             goes = judge.fitting(&now).await?;
         } else {
             let after = goes.iter().filter(|at| !set.contains(*at));
             let after = after.map(|at| pack.offered[*at].id.clone());
-            let after = after.filter(|id| !pack.stands_alone(id));
-            later.extend(after.map(|app| (app, programs_contract::PROGRAM.to_owned())));
-            (goes, now) = (set, first);
+            let after = after.filter(|id| !pack.goes_with_the_first(id));
+            later.extend(after.map(|app| (app, first[0].clone())));
+            let is_alone = matches!(asked, Asked::App(_));
+            let is_wanted = is_alone || held.iter().any(|id| pack.has(&set, id));
+            (goes, now) = match is_wanted {
+                true => (set, with_the_first),
+                false => (judge.fitting(&beside).await?, beside),
+            };
         }
+    }
+    let sends_one_at_a_time = pack.voting.here().is_some() && !pack.bulks;
+    let is_too_many = sends_one_at_a_time && goes.len() > 1;
+    if is_too_many {
+        judge.needs_one_press_for_several(std::mem::take(&mut goes));
     }
     let every_link = EveryLink::read(&mut judge.codes, pack, pack.at(&goes)).await?;
     if let Some(crosspond) = pack.filler(abi::role::CROSSPOND) {
@@ -925,6 +970,31 @@ pub async fn check(host: &Host, pack: &Pack, asked: Asked) -> Result<Checked, Er
     })
 }
 
+/// Puts the codes of `adds` on the network and says why they cannot run on it yet, if they cannot: a
+/// new name is held to what it calls as an update is.
+pub async fn keeps_from_adding(
+    host: &Host,
+    pack: &Pack,
+    adds: &[String],
+) -> Result<Vec<String>, Error> {
+    let mut judge = Judge::of(host, pack);
+    let set = judge.fitting(adds).await?;
+    let unfit = adds
+        .iter()
+        .filter_map(|id| Some((id, judge.unfit.get(id)?)));
+    let unfit = unfit.flat_map(|(id, why)| why.iter().map(move |why| pack.why(id, &why.says)));
+    let mut keeps: Vec<String> = unfit.collect();
+    let set = set.iter().map(|at| pack.offered[*at].id.as_str());
+    let first = set.filter(|id| pack.runs.contains_key(*id));
+    let first: Vec<&str> = first.map(|id| pack.title(id)).collect();
+    let has = if first.len() == 1 { "has" } else { "have" };
+    if !first.is_empty() {
+        let first = joined(&first);
+        keeps.push(format!("{first} {has} to be updated first."));
+    }
+    Ok(keeps)
+}
+
 struct Judge<'a> {
     pack: &'a Pack,
     codes: Codes<'a>,
@@ -948,7 +1018,15 @@ struct Found {
     why: Reason,
 }
 
-impl Judge<'_> {
+impl<'a> Judge<'a> {
+    fn of(host: &'a Host, pack: &'a Pack) -> Self {
+        Self {
+            pack,
+            codes: Codes::of(host),
+            unfit: Unfit::new(),
+        }
+    }
+
     /// What of `asked` fits, with what it cannot go without. An app that does not fit is left out
     /// with everything that needs it, and the rest is judged again without it.
     async fn fitting(&mut self, asked: &[String]) -> Result<Set, Error> {
@@ -983,11 +1061,26 @@ impl Judge<'_> {
     fn waits_for(&mut self, app: &str, first: &str) {
         let title = self.pack.title(first);
         let mut says = format!("{title} has to be updated first.");
-        if self.unfit.contains_key(first) {
-            says = format!("{says} {STAYS_BEHIND_TOO}");
+        let then = match (self.unfit.contains_key(first), self.pack.offer(first)) {
+            (true, _) => Some(STAYS_BEHIND_TOO),
+            (false, None) => Some(NO_UPDATE_YET),
+            (false, Some(_)) => None,
+        };
+        if let Some(then) = then {
+            says = format!("{says} {then}");
         }
         let why = Reason::says(says);
         self.unfit.entry(app.to_owned()).or_default().push(why);
+    }
+
+    fn needs_one_press_for_several(&mut self, set: Set) {
+        for at in set {
+            let app = self.pack.offered[at].id.clone();
+            self.unfit
+                .entry(app)
+                .or_default()
+                .push(Reason::says(RULES_FIRST));
+        }
     }
 
     async fn for_good(&mut self, set: &Set) -> BTreeMap<String, NoWayBack> {
@@ -1069,7 +1162,7 @@ impl Judge<'_> {
     }
 }
 
-pub fn code_to_put(app: &Offered) -> NewBlob {
+fn code_to_put(app: &Offered) -> NewBlob {
     let kind = match web_app::is(app) {
         true => web_app::KIND,
         false => programs_contract::CODE_KIND,
@@ -1293,17 +1386,23 @@ async fn makers(host: &Host, pending: &[Pending]) -> Result<BTreeMap<u64, String
     Ok(try_join_all(named).await?.into_iter().collect())
 }
 
-async fn orders_kept(host: &Host) -> BTreeMap<(u64, String), Vec<String>> {
-    let needs = host
-        .query_all(|page| programs_contract::ask::Needs { page })
-        .await;
-    let needs = needs.unwrap_or_default().into_iter();
-    needs
-        .map(|needs| ((needs.height, needs.program), needs.after))
-        .collect()
+/// None where programs is from before it took several changes as one, each after others.
+async fn orders_kept(host: &Host) -> Result<Option<BTreeMap<(u64, String), Vec<String>>>, Error> {
+    let needs = host.query_all(|page| programs_contract::ask::Needs { page });
+    let Some(needs) = known(needs.await)? else {
+        return Ok(None);
+    };
+    let orders = needs.into_iter();
+    let orders = orders.map(|needs| ((needs.height, needs.program), needs.after));
+    Ok(Some(orders.collect()))
 }
 
-pub async fn read(host: &Host, roster: Roster, offers: Offers) -> Result<Pack, Error> {
+pub async fn read(
+    host: &Host,
+    reader: &Reader,
+    roster: Roster,
+    offers: Offers,
+) -> Result<Pack, Error> {
     let Roster {
         height,
         mut runs,
@@ -1316,23 +1415,30 @@ pub async fn read(host: &Host, roster: Roster, offers: Offers) -> Result<Pack, E
         turned_back,
     } = offers;
     let protocol = schedule_view::protocol(host).await?;
-    let offered = old_page::replaced(offered, &runs);
+    let mut offered = old_page::replaced(offered, &runs);
     let mut web = None;
-    if let Some(app) = offered.iter().find(|app| web_app::is(app)) {
-        let served = web_app::served(host).await?;
+    if let Some(at) = offered.iter().position(web_app::is) {
         let brought = brought.as_ref();
         let is_brought = brought.is_some_and(|brought| brought.contains(web_app::ID));
-        let goes_up = served.goes_up(&app.code, is_brought);
-        web = Some(Web {
-            goes: goes_up.then(|| app.code.clone()),
-        });
-        runs.insert(web_app::ID.to_owned(), served.runs);
+        match web_app::served(host).await? {
+            Some(served) => {
+                let code = &offered[at].code;
+                let goes = served.goes_up(code, is_brought).then(|| code.clone());
+                web = Some(Web { goes });
+                runs.insert(web_app::ID.to_owned(), served.runs);
+            }
+            None => {
+                offered.remove(at);
+            }
+        }
     }
     let (offered, names_in_the_pack) = names::as_run_here(offered, &runs, &renames);
     let pending = host
         .query_all(|page| programs_contract::ask::Scheduled { page })
         .await?;
-    let ordered = orders_kept(host).await;
+    let ordered = orders_kept(host).await?;
+    let takes_sets = ordered.is_some();
+    let ordered = ordered.unwrap_or_default();
     let makers = makers(host, &pending).await?;
     let otherwise = pending.iter().filter_map(|pending| {
         let brings_no_code = becomes(&pending.change).is_none();
@@ -1359,6 +1465,9 @@ pub async fn read(host: &Host, roster: Roster, offers: Offers) -> Result<Pack, E
         })
         .collect();
     let open = open::read(host).await?;
+    let voting = voting::read(host, reader, open.asks, takes_sets).await?;
+    let votes = open.votes.into_iter();
+    let votes = votes.filter(|vote| !voting.waits_for_the_reader(vote));
     let mut pack = Pack {
         height,
         clock: BlockClock::read(host).await?,
@@ -1369,7 +1478,8 @@ pub async fn read(host: &Host, roster: Roster, offers: Offers) -> Result<Pack, E
         landing,
         otherwise,
         makers,
-        votes: open.votes.into_iter().map(Voted::of).collect(),
+        votes: votes.map(Voted::of).collect(),
+        voting,
         needed: open.needed,
         bulks: protocol.bulks(height),
         protocol: protocol.in_force(height).unwrap_or(abi::began::FIRST),

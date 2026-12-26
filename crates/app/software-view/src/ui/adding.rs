@@ -21,13 +21,14 @@ fn has(adds: &[(String, Whose)], whose: Whose) -> bool {
     adds.iter().any(|(_, each)| *each == whose)
 }
 
-fn who(adds: &[(String, Whose)]) -> (&'static str, &'static str) {
+fn who(on: On, adds: &[(String, Whose)]) -> (&'static str, &'static str) {
     if has(adds, Whose::AtFounding) {
         return ("Nobody now", "a new name comes only at founding");
     }
-    match is_the_readers(adds) {
-        true => ("You", "you hold its name"),
-        false => ("The validators", "by a vote anyone here can start"),
+    match (is_the_readers(adds), on.shelf.pack.voting.here()) {
+        (true, _) => ("You", "you hold its name"),
+        (false, None) => ("The validators", "by a vote anyone here can start"),
+        (false, Some(_)) => ("The validators", "each by a press on this page"),
     }
 }
 
@@ -68,7 +69,7 @@ fn figures(on: On, app: &Offered, shown: Option<&Shown>) -> Div {
     if let Some(shown) = shown {
         let names = titles(on, &shown.adds);
         let count = many(names.len(), "app", "apps");
-        let (whom, why) = who(&shown.adds);
+        let (whom, why) = who(on, &shown.adds);
         let runs = format!("In {}", shelf.pack.clock.takes(programs_contract::NOTICE));
         let known = [
             figure("app-adds", "Adds", count.into()).note(joined(&names)),

@@ -40,11 +40,17 @@ asked people to approve (`Asked`), each once, by its motion's bytes. A `Vote` sa
 for and everybody declined is left out: valset keeps it only so that it can be asked again. A motion of a
 kind the view was built before stands in the list all the same, and reads as none (`Vote::read`).
 
+`counted` is only what valset counts votes for, a page at a time. A valset from before `Waiting` is asked
+`Ballots`, which tells every kind of vote that valset knows. One from before `Asked` has asked nobody, and
+`Open::asks` says so to a page that would start a vote there. `known` turns the refusal of a program older
+than a question into none.
+
 `ui` is what a page says of them where it offers something to vote on, so that a vote reads the same
 wherever a person meets it: under a press that starts one, that it changes nothing yet and who is asked
 (`starts`), and for the open one how many agreed, whether it waits for the reader, and the ways to
 Approvals and to the page that shows it whole (`open`). Nobody votes on a page: a validator's person
-answers a request in Approvals.
+answers a request in Approvals. Only where valset cannot ask them does Software cast their votes
+(crates/app/software-view, `voting.rs`).
 
 `who::read` is a validator as a person knows it: its account's name, its manager's, and the account a
 request to vote for it goes to. `command` is what a validator's owner runs where a vote speaks for their own

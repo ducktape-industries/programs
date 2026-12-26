@@ -18,12 +18,11 @@ to add, which roles are filled, which protocol the network runs, and the votes t
   since programs refuses a new id that names no owner, by vote too.
 
 `holds_name` says only whether the reader holds a name, for a page that sends that program's own ops
-rather than changing its code. `known` turns the refusal of a program older than a question into none.
+rather than changing its code.
 
-`motions` reads every vote that waits for more voices, a page at a time (valset `Waiting`), with how
+`motions` reads every vote that waits for more voices (vote-view `open::counted`), with how
 many one needs and the `Waits` a vote is cast beside: a page keeps them with the list it shows, and
-each vote it sends joins the motion that waited there or opens it (vote-view). A valset from before
-`Waiting` is asked `Ballots`, which tells every kind of vote that valset knows. `cast` sends one vote by
+each vote it sends joins the motion that waited there or opens it (vote-view). `cast` sends one vote by
 the reader's key, for the pages that place things on computers, and answers how it stands or why it did
 not land (vote-view).
 

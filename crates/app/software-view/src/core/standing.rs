@@ -74,6 +74,17 @@ pub struct Standing {
 }
 
 impl Standing {
+    /// Where the computers stand, with no vote that the valset that runs could not take.
+    pub fn after_the_validators(self) -> Self {
+        Self {
+            stands: Stands::AfterTheValidators,
+            turning: None,
+            by_each: None,
+            update: None,
+            ..self
+        }
+    }
+
     pub fn votes_mut(&mut self) -> impl Iterator<Item = &mut ByVote> {
         let press = self.turning.as_mut();
         let press = press.and_then(|turning| turning.press.as_mut());
@@ -91,6 +102,8 @@ pub enum Stands {
     Moving,
     /// The network is older than its nodes can say, and no press on this page can take it further.
     Elsewhere,
+    /// The valset that runs is from before it could ask for a core, so it is updated first.
+    AfterTheValidators,
     /// The network recorded no protocol, so there is nothing to vote beside.
     Unrecorded,
     Unread(Unread),
@@ -199,19 +212,25 @@ pub async fn read(
     let Some((start, latest)) = recorded else {
         return Ok(unrecorded());
     };
-    let asked = valset_contract::ask::Core {
-        version: latest.version,
+    let version = latest.version;
+    let voted = async { known(host.query(valset_contract::ask::Core { version }).await) };
+    let turns = async { known(host.query(valset_contract::ask::Turns).await) };
+    let decisions = async { known(host.query(valset_contract::ask::Decisions).await) };
+    let running = async {
+        let running = host.query_all(|page| valset_contract::ask::Running { page });
+        known(running.await)
     };
     let (voted, validators, members, turns, decisions, running, halos) = futures::try_join!(
-        host.query(asked),
+        voted,
         host.query(valset_contract::ask::Validators),
         host.query(valset_contract::ask::Members),
-        host.query(valset_contract::ask::Turns),
-        host.query(valset_contract::ask::Decisions),
-        host.query_all(|page| valset_contract::ask::Running { page }),
+        turns,
+        decisions,
+        running,
         halos(host),
     )?;
-    let turns = turns.and_then(|turns| turns.read());
+    let running = running.unwrap_or_default();
+    let turns = turns.flatten().and_then(|turns| turns.read());
     let told = |key: &Vec<u8>| {
         let told = running.iter().find(|told| told.key == *key)?;
         told.runs.read()
@@ -220,9 +239,9 @@ pub async fn read(
         height,
         latest,
         nodes_tell: latest.version >= Version::Running as u64,
-        decisions,
+        decisions: decisions.unwrap_or_default(),
         epoch_length: start.founding().epoch_length,
-        voted: voted.map(|core| named(&core.platforms)),
+        voted: voted.flatten().map(|core| named(&core.platforms)),
         validators: validators.iter().map(told).collect(),
     };
     let (stands, goes) = network.stands(voices, newest);

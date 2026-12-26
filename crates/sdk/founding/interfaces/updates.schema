@@ -46,6 +46,25 @@
       }
     ],
     [
+      "Brought",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "code",
+                "BlobId"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Interface<Op, Query, Reply, Returns<Op>>",
       {
         "struct": {
@@ -109,6 +128,11 @@
               0,
               "Whole",
               "Op__Whole"
+            ],
+            [
+              1,
+              "WholeNow",
+              "Op__WholeNow"
             ]
           ]
         }
@@ -123,6 +147,25 @@
               [
                 "changes",
                 "Vec<Named>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__WholeNow",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "changes",
+                "Vec<Brought>"
+              ],
+              [
+                "passes",
+                "bool"
               ]
             ]
           }
@@ -210,6 +253,19 @@
       }
     ],
     [
+      "Vec<Brought>",
+      {
+        "sequence": {
+          "elements": "Brought",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<Named>",
       {
         "sequence": {
@@ -246,6 +302,12 @@
           },
           "length_width": 0
         }
+      }
+    ],
+    [
+      "bool",
+      {
+        "primitive": 1
       }
     ],
     [

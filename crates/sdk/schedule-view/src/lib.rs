@@ -4,12 +4,13 @@
 use programs_contract::{Change, Holder};
 use serde::{Deserialize, Serialize};
 use valset_contract::protocol::{Activation, Adoption, Start};
-use valset_contract::{Contract as Valset, Open, PageRequest, Waiting};
+use valset_contract::{Contract as Valset, Waiting};
 use view::methods::catalog::{CatalogAsk, Offered};
 use view::methods::{ChainCatalog, Session, Submit};
 use view::prelude::*;
 use vote_view::RoleVote;
-pub use vote_view::{Undone, Waits};
+use vote_view::open::{self, Counted};
+pub use vote_view::{Undone, Waits, known};
 
 #[cfg(test)]
 mod tests;
@@ -140,58 +141,23 @@ pub struct Motions {
 }
 
 pub async fn motions(host: &Host) -> Result<Motions, Error> {
-    let (mut waiting, mut after) = (Vec::new(), None);
-    let mut read_at = u64::MAX;
-    loop {
-        let page = PageRequest {
-            after,
-            ..PageRequest::every()
-        };
-        let asked = valset_contract::ask::Waiting { page };
-        let Some((needed, page)) = known(host.query(asked).await)? else {
-            return ballots(host).await;
-        };
-        read_at = read_at.min(page.height);
-        waiting.extend(page.items.iter().filter_map(|row| row.read()));
-        match page.next {
-            Some(next) => after = Some(next),
-            None => {
-                let motions = waiting.iter().filter_map(|row| row.motion.read()).collect();
-                return Ok(Motions {
-                    needed,
-                    waits: Waits::read(host, read_at, motions).await,
-                    waiting,
-                });
-            }
+    let Counted {
+        needed,
+        waiting,
+        read_at,
+    } = open::counted(host).await?;
+    let waits = match read_at {
+        Some(read_at) => {
+            let motions = waiting.iter().filter_map(|row| row.motion.read());
+            Waits::read(host, read_at, motions.collect()).await
         }
-    }
-}
-
-async fn ballots(host: &Host) -> Result<Motions, Error> {
-    let (mut waiting, mut after) = (Vec::new(), None);
-    loop {
-        let page = PageRequest {
-            after,
-            ..PageRequest::every()
-        };
-        let (needed, page) = host.query(valset_contract::ask::Ballots { page }).await?;
-        waiting.extend(page.items.into_iter().filter_map(|pending| {
-            Some(Waiting {
-                motion: Open::of(&abi::decode(&abi::encode(&pending.motion)).ok()?),
-                voters: pending.voters,
-            })
-        }));
-        match page.next {
-            Some(next) => after = Some(next),
-            None => {
-                return Ok(Motions {
-                    needed,
-                    waiting,
-                    waits: Waits::default(),
-                });
-            }
-        }
-    }
+        None => Waits::default(),
+    };
+    Ok(Motions {
+        needed,
+        waiting,
+        waits,
+    })
 }
 
 pub async fn whose(
@@ -252,14 +218,6 @@ pub async fn updates_every_name(host: &Host, name: &str) -> Result<bool, Error> 
     };
     let may = host.query(programs_contract::ask::MayUpdate { account });
     Ok(known(may.await)?.flatten() == Some(true))
-}
-
-pub fn known<T>(answer: Result<T, Error>) -> Result<Option<T>, Error> {
-    match answer {
-        Ok(answer) => Ok(Some(answer)),
-        Err(refused) if refused.code == abi::reason::INVALID_INPUT => Ok(None),
-        Err(refused) => Err(refused),
-    }
 }
 
 async fn holds(host: &Host, reader: &Reader, holder: &Holder) -> Result<bool, Error> {

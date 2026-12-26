@@ -18,7 +18,7 @@ use crate::core::{self, Core};
 use crate::pack::{self, Asked, Checked, Pack, TakeBack};
 use crate::place::Place;
 use crate::shelf::{Roster, Shelf, read_again};
-use crate::{CHANGED, Software, adding, linked, ui, undo};
+use crate::{CHANGED, Software, adding, linked, ui, undo, voting};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Busy {
@@ -230,7 +230,7 @@ impl Software {
         let says = says.collect::<Vec<_>>().join("\n");
         let (host, reader) = (cx.host(), self.reader.clone());
         let prepares = async move {
-            let pack = read_again(&host, pack).await?;
+            let pack = read_again(&host, &reader, pack).await?;
             if !pack.still_judged(&checked) {
                 return Ok(Prepared::refused(CHANGED));
             }
@@ -272,7 +272,7 @@ impl Software {
         };
         let (host, reader) = (cx.host(), self.reader.clone());
         let prepares = async move {
-            let pack = read_again(&host, pack).await?;
+            let pack = read_again(&host, &reader, pack).await?;
             let cancels = match pack.take_back(&reader, &app) {
                 None => return Ok(Prepared::Ends(Went::Through)),
                 Some(TakeBack::Own(cancels)) => {
@@ -308,7 +308,7 @@ impl Software {
             }) => judged,
             _ => None,
         };
-        let prepares = undo::undo(cx.host(), pack, app, judged);
+        let prepares = undo::undo(cx.host(), self.reader.clone(), pack, app, judged);
         self.ask(Busy::Undoing, prepares, cx);
     }
 
@@ -456,7 +456,14 @@ impl Software {
         });
         cx.notify();
         let Some(blob) = ask.brings.pop() else {
-            let asks = async move { Ok(asks(&host, ask).await) };
+            let pack = self.pack();
+            let here = pack.and_then(|pack| Some((pack.voting.casts(act.0)?.clone(), pack.bulks)));
+            let asks = async move {
+                match here {
+                    Some((here, bulks)) => voting::cast(&host, &here, bulks, &ask.motion).await,
+                    None => Ok(asks(&host, ask).await),
+                }
+            };
             let asking = cx.land(asks, move |view, answer: Result<Went, Error>, cx| {
                 view.ends(act, went(answer), true, cx);
             });

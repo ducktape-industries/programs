@@ -14,15 +14,24 @@ pub struct Named {
     pub code: BlobId,
 }
 
+/// A change by what it puts under a name, for a sender who cannot know its block yet.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Brought {
+    pub program: ProgramId,
+    pub code: BlobId,
+}
+
 #[derive(
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
 #[tool_about(
-    "Carries the Software page, where anyone reads what this network runs beside the newest version of it, from the core of its nodes to each app, and starts the one vote that brings what is new, adds an app or takes a change back. An agent does the same with programs ScheduleTogether, asked of the validators by valset Ask. Whole and Scheduled are kept for pages that still send a set of changes as one $bulk. The program keeps nothing of its own and asks programs what is scheduled."
+    "Carries the Software page, where anyone reads what this network runs beside the newest version of it, from the core of its nodes to each app, and starts the one vote that brings what is new, adds an app or takes a change back. An agent does the same with programs ScheduleTogether, asked of the validators by valset Ask. WholeNow closes the votes of a network from before those two; Whole and Scheduled are kept for pages that still send a set of changes as one $bulk. The program keeps nothing of its own and asks programs what is scheduled."
 )]
 pub enum Op {
     #[tool_op(ends = at_once, description = "Kept for pages that send their changes as one $bulk; programs ScheduleTogether, sent by the validators' vote, takes several changes in one op and is the one to ask for. Refuse unless every change named is scheduled for its block with its code, or none is. Put it last in a $bulk that schedules or cancels them: a validators' vote counts as a step even where programs refuses the change it passed, and this refusal makes core undo the whole bulk. Where every vote of the bulk is only counted so far none is scheduled, and it applies. Where one passes and another is still being counted it refuses, so vote together only for changes that hold the same votes. It refuses too where one of them waits already for another block, naming who scheduled it and for which: programs takes the very same change sent again as done and leaves it at the block it was first given. Writes nothing. Anyone.", example = crate::examples::whole)]
     Whole { changes: Vec<Named> },
+    #[tool_op(ends = at_once, description = "What Whole does for votes that schedule each change some blocks after the one that passes it (programs ScheduleOverIn), whose block nobody can name before. For a network whose valset or programs is from before Ask and ScheduleTogether; anywhere else ask for one ScheduleTogether. Put it last in a $bulk that votes for each change: it refuses unless all of them are scheduled for one block, and core then undoes the whole bulk. Say passes where the sender's votes pass every one, and it refuses too where none is scheduled, since programs then refused them all; without it none scheduled is fine, as the votes are still being counted. Writes nothing. Anyone.", example = crate::examples::whole_now)]
+    WholeNow { changes: Vec<Brought>, passes: bool },
 }
 
 #[derive(
@@ -50,7 +59,7 @@ pub enum Reply {
 
 #[test]
 fn every_enum_only_appends() {
-    assert_eq!(describe::variants::<Op>(), ["Whole"]);
+    assert_eq!(describe::variants::<Op>(), ["Whole", "WholeNow"]);
     assert_eq!(describe::variants::<Query>(), ["Scheduled"]);
     assert_eq!(describe::variants::<Reply>(), ["Scheduled"]);
 }

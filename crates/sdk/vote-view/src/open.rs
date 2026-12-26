@@ -1,20 +1,31 @@
 //! The votes a network's validators have open: what each is for, who cast one, who asked for it and
 //! whose answer it waits on (README).
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use futures::future::try_join_all;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use valset_contract::{Asked, Motion, PageRequest, Waiting};
+use valset_contract::{Asked, Motion, Open as Carried, PageRequest, Waiting};
 use view::prelude::*;
 
-use crate::who;
+use crate::{known, who};
 
-/// How many votes pass one, and every vote that is open.
+/// How many votes pass one, whether valset asks the validators' people to approve one (`Ask`), and
+/// every vote that is open.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Open {
     pub needed: u64,
+    pub asks: bool,
     pub votes: Vec<Vote>,
+}
+
+/// The motions valset counts votes for, how many pass one, and the last block they were read at: none
+/// where valset is from before a vote could name one.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Counted {
+    pub needed: u64,
+    pub waiting: Vec<Waiting>,
+    pub read_at: Option<u64>,
 }
 
 /// `id` is what a link to it names: the sha256 of `motion`, the bytes the votes are counted by.
@@ -91,18 +102,79 @@ impl Vote {
     }
 }
 
-async fn waiting(host: &Host) -> Result<(u64, Vec<Waiting>), Error> {
+impl Counted {
+    /// Whether every one of `voices` voted for `motion`.
+    pub fn has_every_vote_of(&self, voices: &[Vec<u8>], motion: &Motion) -> bool {
+        let voters = self.voters(motion);
+        voices.iter().all(|voice| voters.contains(voice))
+    }
+
+    /// Whether `motion` passes once `voices` have voted for it too.
+    pub fn passes_with(&self, voices: &[Vec<u8>], motion: &Motion) -> bool {
+        let voters = self.voters(motion).iter().chain(voices);
+        let voters: BTreeSet<&Vec<u8>> = voters.collect();
+        voters.len() as u64 >= self.needed
+    }
+
+    fn voters(&self, motion: &Motion) -> &[Vec<u8>] {
+        let motion = abi::encode(motion);
+        let mut waiting = self.waiting.iter();
+        let waiting = waiting.find(|waiting| waiting.motion.bytes() == motion);
+        waiting.map_or(&[], |waiting| &waiting.voters)
+    }
+}
+
+pub async fn counted(host: &Host) -> Result<Counted, Error> {
+    let (mut waiting, mut after) = (Vec::new(), None);
+    let mut read_at = u64::MAX;
+    loop {
+        let page = PageRequest {
+            after,
+            ..PageRequest::every()
+        };
+        let asked = valset_contract::ask::Waiting { page };
+        let Some((needed, page)) = known(host.query(asked).await)? else {
+            return ballots(host).await;
+        };
+        read_at = read_at.min(page.height);
+        waiting.extend(page.items.iter().filter_map(|row| row.read()));
+        match page.next {
+            Some(next) => after = Some(next),
+            None => {
+                return Ok(Counted {
+                    needed,
+                    waiting,
+                    read_at: Some(read_at),
+                });
+            }
+        }
+    }
+}
+
+/// The same of a valset from before `Waiting`, which tells every kind of vote it knows.
+async fn ballots(host: &Host) -> Result<Counted, Error> {
     let (mut waiting, mut after) = (Vec::new(), None);
     loop {
         let page = PageRequest {
             after,
             ..PageRequest::every()
         };
-        let (needed, page) = host.query(valset_contract::ask::Waiting { page }).await?;
-        waiting.extend(page.items.iter().filter_map(|row| row.read()));
+        let (needed, page) = host.query(valset_contract::ask::Ballots { page }).await?;
+        waiting.extend(page.items.into_iter().filter_map(|pending| {
+            Some(Waiting {
+                motion: Carried::of(&abi::decode(&abi::encode(&pending.motion)).ok()?),
+                voters: pending.voters,
+            })
+        }));
         match page.next {
             Some(next) => after = Some(next),
-            None => return Ok((needed, waiting)),
+            None => {
+                return Ok(Counted {
+                    needed,
+                    waiting,
+                    read_at: None,
+                });
+            }
         }
     }
 }
@@ -127,8 +199,12 @@ async fn request(host: &Host, asked: &Asked) -> Result<Request, Error> {
 
 /// Every open vote, the one with the most votes first.
 pub async fn read(host: &Host) -> Result<Open, Error> {
-    let asked = host.query_all(|page| valset_contract::ask::Asked { page });
-    let ((needed, waiting), asked) = futures::try_join!(waiting(host), asked)?;
+    let asked = async {
+        let asked = host.query_all(|page| valset_contract::ask::Asked { page });
+        known(asked.await)
+    };
+    let (counted, asked) = futures::try_join!(counted(host), asked)?;
+    let asks = asked.is_some();
     let mut votes: BTreeMap<Vec<u8>, Vote> = BTreeMap::new();
     let vote = |motion: &[u8]| Vote {
         id: id(motion),
@@ -136,12 +212,13 @@ pub async fn read(host: &Host) -> Result<Open, Error> {
         voters: Vec::new(),
         request: None,
     };
-    for waiting in waiting {
+    for waiting in counted.waiting {
         let motion = waiting.motion.bytes();
         let voted = votes.entry(motion.to_vec()).or_insert_with(|| vote(motion));
         voted.voters = waiting.voters;
     }
-    for asked in asked.iter().filter_map(|row| row.read()) {
+    let asked = asked.iter().flatten();
+    for asked in asked.filter_map(|row| row.read()) {
         let motion = asked.motion.bytes();
         let request = request(host, &asked).await?;
         let voted = votes.entry(motion.to_vec()).or_insert_with(|| vote(motion));
@@ -149,5 +226,9 @@ pub async fn read(host: &Host) -> Result<Open, Error> {
     }
     let mut votes: Vec<Vote> = votes.into_values().filter(Vote::is_open).collect();
     votes.sort_by_key(|vote| (std::cmp::Reverse(vote.voters.len()), vote.id.clone()));
-    Ok(Open { needed, votes })
+    Ok(Open {
+        needed: counted.needed,
+        asks,
+        votes,
+    })
 }

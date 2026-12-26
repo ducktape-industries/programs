@@ -1,6 +1,6 @@
 //! A working value of each op and query, as `#[tool_op]` and `#[tool_query]` name them: what an
 //! agent edits rather than build one from the schema.
-use crate::{BlobId, Named, Op, Query};
+use crate::{BlobId, Brought, Named, Op, Query};
 
 fn two_changes() -> Vec<Named> {
     ["identity", "valset"]
@@ -16,6 +16,17 @@ fn two_changes() -> Vec<Named> {
 pub(crate) fn whole() -> Op {
     Op::Whole {
         changes: two_changes(),
+    }
+}
+
+pub(crate) fn whole_now() -> Op {
+    let brought = |named: Named| Brought {
+        program: named.program,
+        code: named.code,
+    };
+    Op::WholeNow {
+        changes: two_changes().into_iter().map(brought).collect(),
+        passes: true,
     }
 }
 

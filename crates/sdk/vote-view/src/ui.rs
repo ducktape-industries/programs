@@ -24,9 +24,10 @@ fn group() -> Div {
     div().flex().flex_col().gap(design::space::SM)
 }
 
-fn heading(words: SharedString, ladder: &Ladder) -> Stateful<Div> {
+fn heading(words: SharedString, vote: &Vote, ladder: &Ladder) -> Stateful<Div> {
+    let id = format!("vote-head-{words}-{}", vote.id);
     div()
-        .id(ElementId::Name(format!("vote-head-{words}").into()))
+        .id(ElementId::Name(id.into()))
         .role(Role::Heading)
         .aria_level(3)
         .text_type(ladder.body)
@@ -90,7 +91,7 @@ pub fn open(
         .children(sees);
     let agreed = agreed(vote.voters.len(), needed);
     group()
-        .child(heading(title.into(), ladder))
+        .child(heading(title.into(), vote, ladder))
         .child(design::fact("Votes", agreed, ladder, theme))
         .child(design::quiet(words, theme))
         .child(verbs)

@@ -37,6 +37,8 @@ crosspond-contract = { path = "../../system/crosspond/contract" }
 programs-contract = { path = "../../system/programs/contract" }
 valset-contract = { path = "../../system/valset/contract" }
 release-contract = { path = "../release/contract" }
+# closes the votes of a network from before valset could ask for one
+updates-contract = { path = "../updates/contract" }
 serde.workspace = true
 
 [dev-dependencies]

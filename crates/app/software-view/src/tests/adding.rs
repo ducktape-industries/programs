@@ -4,6 +4,7 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use ::program::requires;
+use ::program::schema::{CALLS_SECTION, Calls};
 use abi::open::Open;
 use halo::Capability;
 use halo_contract::Contract as Halo;
@@ -38,6 +39,15 @@ const CODE: [u8; 32] = [7; 32];
 
 fn code() -> String {
     schedule_view::code_id(&abi::BlobId::Sha256(CODE))
+}
+
+/// What the code of every app holds: `states`, and that it calls nothing.
+fn section(name: &str, states: Option<&requires::Stated>) -> Option<Vec<u8>> {
+    match name {
+        requires::SECTION => states.map(requires::write),
+        CALLS_SECTION => Some(borsh::to_vec(&Calls::default()).unwrap()),
+        _ => None,
+    }
 }
 
 fn offered(id: &str, needs: &[&str], roles: &[&str], view: bool) -> Offered {
@@ -334,10 +344,8 @@ fn on_chain(network: Network) -> (TestAppContext, Held) {
     hosting(&cx, network.hosting);
     let states = network.states;
     cx.host().handle::<BlobSection>(move |asked| {
-        let states = states.as_ref().filter(|_| asked.name == requires::SECTION);
-        Ok(Some(Sectioned {
-            section: states.map(requires::write),
-        }))
+        let section = section(&asked.name, states.as_ref());
+        Ok(Some(Sectioned { section }))
     });
     cx.host().handle::<ChainDoor>(|_| {
         Ok(Some(HaloDoor {
@@ -833,7 +841,7 @@ fn an_app_added_with_a_role_it_takes_from_every_linked_network_says_so_before_an
 #[test]
 fn what_only_the_press_could_read_of_an_added_app_is_shown_before_a_second_one_asks() {
     let network = rank_takes_letters_from_every_link();
-    let stated = requires::write(network.states.as_ref().unwrap());
+    let states = network.states.clone();
     let mut cx = opened(network);
     let is_here = Rc::new(Cell::new(false));
     let arrives = is_here.clone();
@@ -842,7 +850,7 @@ fn what_only_the_press_could_read_of_an_added_app_is_shown_before_a_second_one_a
         Ok(Putting::Held(vec![CODE; put.blobs.len()]))
     });
     cx.host().handle::<BlobSection>(move |asked| {
-        let section = (asked.name == requires::SECTION).then(|| stated.clone());
+        let section = section(&asked.name, states.as_ref());
         Ok(is_here.get().then_some(Sectioned { section }))
     });
     press(&mut cx, "app-ducktape-industries/rank");
@@ -862,8 +870,7 @@ fn an_app_whose_code_is_not_read_once_it_is_put_asks_for_no_vote() {
     press(&mut cx, "app-ducktape-industries/rank");
     press(&mut cx, "apps-add");
     assert!(started(&cx).is_empty());
-    let why = "rank could not be checked: the new code could not be read";
-    assert!(says(&cx, why), "{:?}", cx.texts());
+    reads(&cx, &["rank: Its code could not be checked."]);
 }
 
 fn with_its_note(update: &Update) -> (Motion, String) {
