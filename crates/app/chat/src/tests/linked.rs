@@ -15,6 +15,7 @@ use protocol::{Delivered, Envelope, Protocol as _, Version};
 
 use crate::{Op, PageRequest, Peer, PostPolicy, Principal, Query, Reply, SentWrite};
 
+mod taken_out;
 mod waiting;
 
 fn copy_id(link: crate::LinkId, id: &str) -> String {

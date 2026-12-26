@@ -1,14 +1,14 @@
-//! Writes from another network that attach files: a write waits only for its own files and for a
-//! message it names that still waits here, each chunk is fetched once per link, the files are put in
-//! files here, and the write lands naming this network's copy; a file not fetched stays as named.
-//! The packet a waiting write came in is answered (crosspond's Later, Settle) as the write lands.
+//! Writes from another network that attach files: a write waits for its own files and for a message
+//! it names that waits here, then lands naming the copies chat put in files for its message alone,
+//! which chat takes out once that message names them no more; a file not fetched stays as named.
 use std::collections::BTreeMap;
 
 use ::program::{
     Cause, Error, ExecCtx, MessageId, Outcome, Principal, QueryCtx, Reply as Answer, unauthorized,
 };
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use conversations_contract::message::Attachment;
+use conversations_contract::access::Writing;
+use conversations_contract::message::{Attachment, every_block};
 use conversations_contract::{Block, Carried};
 use crosspond_contract as role;
 use messaging_protocol::File;
@@ -21,7 +21,7 @@ type Room = String;
 type Line = String;
 type Fetch = (LinkId, [u8; 32]);
 type Source = (LinkId, String, [u8; 32]);
-type Kept = (String, [u8; 32]);
+type Place = (Room, Line, u64);
 
 #[derive(BorshSerialize, BorshDeserialize, BorshSchema, Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Stage {
@@ -41,17 +41,32 @@ pub(crate) struct Arriving {
     pub(crate) stage: Stage,
 }
 
+/// The file chat put here for one message in place of the one its writer's network named.
+#[derive(BorshSerialize, BorshDeserialize, BorshSchema, Clone, Debug, PartialEq, Eq)]
+pub(crate) struct LinkedCopy {
+    pub(crate) path: String,
+    pub(crate) snapshot: [u8; 32],
+    /// Whether the message named it when it was last written, so far as chat could read the write.
+    pub(crate) named: bool,
+}
+
 pub(crate) const LINES: Map<(Room, Line), (u64, u64)> = Map::new("arriving-line/");
 pub(crate) const ARRIVING: Map<(Room, Line, u64), Arriving> = Map::new("arriving/");
 pub(crate) const PLACED: Map<(Room, String), Line> = Map::new("arriving-placed/");
 pub(crate) const WAITING: Set<(Fetch, Room, Line, u64)> = Set::new("arriving-wait/");
-pub(crate) const PUTTING: Map<u64, (Room, Line, u64)> = Map::new("arriving-put/");
-pub(crate) const LANDED: Map<Source, Kept> = Map::new("arriving-landed/");
-pub(crate) const ANSWERS: Map<(Room, Line, u64), u64> = Map::new("arriving-answers/");
-pub(crate) const RELAYED: Map<u64, u64> = Map::new("arriving-relayed/");
+pub(crate) const PUTTING: Map<u64, Place> = Map::new("arriving-put/");
+pub(crate) const LANDING: Map<u64, Place> = Map::new("arriving-landing/");
+pub(crate) const COPIES: Map<(String, Source), LinkedCopy> = Map::new("arriving-copy/");
+pub(crate) const COPIES_ALL_SHARED: Map<Source, (String, [u8; 32])> = Map::new("arriving-landed/");
+pub(crate) const ANSWERS: Map<Place, u64> = Map::new("arriving-answers/");
+pub(crate) const LAST: Map<(Room, String), u64> = Map::new("arriving-last/");
 
-fn landed_key(link: LinkId, file: &File) -> Source {
+fn source(link: LinkId, file: &File) -> Source {
     (link, file.path.clone(), file.snapshot)
+}
+
+fn copy_of(message_id: &str, link: LinkId, file: &File) -> (String, Source) {
+    (message_id.to_owned(), source(link, file))
 }
 
 fn posted(write: &Carried) -> Option<&str> {
@@ -78,17 +93,20 @@ fn line_of(ctx: &QueryCtx, room: &str, write: &Carried) -> Result<Line, Error> {
         | Carried::Delete { message_id }
         | Carried::React { message_id, .. } => (message_id, Some(message_id)),
     };
-    if let Some(named) = named {
-        let placed = PLACED.get(ctx, &(room.to_owned(), named.clone()))?;
-        if let Some(line) = placed {
-            return Ok(line);
-        }
-        let waits = LINES.has(ctx, &(room.to_owned(), named.clone()));
-        if waits {
-            return Ok(named.clone());
-        }
+    let named_waits_in = match named {
+        Some(named) => line_about(ctx, room, named)?,
+        None => None,
+    };
+    Ok(named_waits_in.unwrap_or_else(|| own.clone()))
+}
+
+fn line_about(ctx: &QueryCtx, room: &str, message_id: &str) -> Result<Option<Line>, Error> {
+    let message = (room.to_owned(), message_id.to_owned());
+    if let Some(line) = PLACED.get(ctx, &message)? {
+        return Ok(Some(line));
     }
-    Ok(own.clone())
+    let its_own = LINES.has(ctx, &message);
+    Ok(its_own.then_some(message.1))
 }
 
 pub(crate) fn arrive(
@@ -104,10 +122,9 @@ pub(crate) fn arrive(
     let key = (room.clone(), line.clone());
     let (first, next) = LINES.get(ctx, &key)?.unwrap_or((0, 0));
     let line_is_empty = first == next;
-    let all_landed = files
-        .iter()
-        .all(|file| LANDED.has(ctx, &landed_key(link, file)));
-    let lands_now = line_is_empty && all_landed;
+    let message_id = message_of(&write).to_owned();
+    let all_put = (files.iter()).all(|file| COPIES.has(ctx, &copy_of(&message_id, link, file)));
+    let lands_now = line_is_empty && all_put;
     if lands_now {
         let write = relocated(ctx, link, write)?;
         relay(ctx, &room, author, write, Answer::None);
@@ -115,7 +132,7 @@ pub(crate) fn arrive(
     }
     let mut missing = Vec::new();
     for file in &files {
-        if LANDED.has(ctx, &landed_key(link, file)) {
+        if COPIES.has(ctx, &copy_of(&message_id, link, file)) {
             continue;
         }
         for chunk in &file.chunks {
@@ -156,6 +173,7 @@ pub(crate) fn arrive(
         let crosspond = ctx.env().role(abi::role::CROSSPOND)?.clone();
         ctx.emit(crosspond, &role::Op::Later { message }, Answer::None);
     }
+    LAST.put(ctx, &(room.clone(), message_id), &next);
     LINES.put(ctx, &key, &(first, next + 1));
     advance(ctx, &room, &line)
 }
@@ -242,7 +260,6 @@ fn advance(ctx: &ExecCtx, room: &str, line: &str) -> Result<(), Error> {
             return Ok(());
         };
         if first == next {
-            LINES.remove(ctx, &key);
             return Ok(());
         }
         let at = (key.0.clone(), key.1.clone(), first);
@@ -265,17 +282,11 @@ fn advance(ctx: &ExecCtx, room: &str, line: &str) -> Result<(), Error> {
             }
             Stage::Ready => {}
         }
-        let own = posted(&head.write).map(str::to_owned);
+        head.stage = Stage::Ready;
+        ARRIVING.put(ctx, &at, &head);
         let write = relocated(ctx, head.link, head.write)?;
         let ran = relay(ctx, room, &head.author, write, Answer::Wanted);
-        if let Some(message) = ANSWERS.get(ctx, &at)? {
-            RELAYED.put(ctx, &ran.seq, &message);
-            ANSWERS.remove(ctx, &at);
-        }
-        ARRIVING.remove(ctx, &at);
-        if let Some(own) = own {
-            PLACED.remove(ctx, &(key.0.clone(), own));
-        }
+        LANDING.put(ctx, &ran.seq, &at);
         LINES.put(ctx, &key, &(first + 1, next));
     }
 }
@@ -289,13 +300,13 @@ fn file_name(file: &File) -> &str {
 }
 
 fn puttable(ctx: &QueryCtx, head: &Arriving) -> Vec<File> {
+    let message_id = message_of(&head.write);
     let mut puts: Vec<File> = Vec::new();
     for file in &head.files {
-        let identity = landed_key(head.link, file);
-        let landed = LANDED.has(ctx, &identity);
+        let already_put = COPIES.has(ctx, &copy_of(message_id, head.link, file));
         let lost = (file.chunks.iter()).any(|chunk| head.lost.contains(&chunk.sha256));
-        let twice = (puts.iter()).any(|put| landed_key(head.link, put) == identity);
-        let skipped = landed || lost || twice;
+        let twice = (puts.iter()).any(|put| source(head.link, put) == source(head.link, file));
+        let skipped = already_put || lost || twice;
         if !skipped {
             puts.push(file.clone());
         }
@@ -315,7 +326,7 @@ fn message_of(write: &Carried) -> &str {
 }
 
 fn own_path(ctx: &QueryCtx, room: &str, message_id: &str, link: LinkId, file: &File) -> String {
-    let identity = ctx.sha256(abi::encode(&landed_key(link, file)));
+    let identity = ctx.sha256(abi::encode(&source(link, file)));
     let folder = abi::hex(&identity[..8]);
     let name = file_name(file);
     format!("/{}/{room}/{message_id}/{folder}/{name}", crate::FILES_ROOT)
@@ -345,14 +356,18 @@ fn put(ctx: &ExecCtx, room: &str, head: &Arriving, puts: &[File]) -> MessageId {
 }
 
 pub(crate) fn replied(ctx: &ExecCtx, id: &MessageId, outcome: &Outcome) -> Result<(), Error> {
-    if let Some(message) = RELAYED.get(ctx, &id.seq)? {
-        RELAYED.remove(ctx, &id.seq);
-        return settled(ctx, message, outcome);
+    if let Some(at) = PUTTING.get(ctx, &id.seq)? {
+        PUTTING.remove(ctx, &id.seq);
+        return put_or_refused(ctx, at, outcome);
     }
-    let Some(at) = PUTTING.get(ctx, &id.seq)? else {
-        return Ok(());
-    };
-    PUTTING.remove(ctx, &id.seq);
+    if let Some(at) = LANDING.get(ctx, &id.seq)? {
+        LANDING.remove(ctx, &id.seq);
+        return landed_or_refused(ctx, at, outcome);
+    }
+    Ok(())
+}
+
+fn put_or_refused(ctx: &ExecCtx, at: Place, outcome: &Outcome) -> Result<(), Error> {
     let (room, line, _) = at.clone();
     let Some(mut head) = ARRIVING.get(ctx, &at)? else {
         return advance(ctx, &room, &line);
@@ -360,15 +375,147 @@ pub(crate) fn replied(ctx: &ExecCtx, id: &MessageId, outcome: &Outcome) -> Resul
     if let Outcome::Applied { output } = outcome
         && let Ok(BlobId::Sha256(snapshot)) = abi::decode::<BlobId>(output)
     {
-        let message_id = message_of(&head.write).to_owned();
+        let message_id = message_of(&head.write);
         for file in puttable(ctx, &head) {
-            let path = own_path(ctx, &room, &message_id, head.link, &file);
-            LANDED.put(ctx, &landed_key(head.link, &file), &(path, snapshot));
+            let copy = LinkedCopy {
+                path: own_path(ctx, &room, message_id, head.link, &file),
+                snapshot,
+                named: false,
+            };
+            COPIES.put(ctx, &copy_of(message_id, head.link, &file), &copy);
         }
     }
     head.stage = Stage::Ready;
     ARRIVING.put(ctx, &at, &head);
     advance(ctx, &room, &line)
+}
+
+fn landed_or_refused(ctx: &ExecCtx, at: Place, outcome: &Outcome) -> Result<(), Error> {
+    if let Some(message) = ANSWERS.get(ctx, &at)? {
+        ANSWERS.remove(ctx, &at);
+        settled(ctx, message, outcome)?;
+    }
+    let Some(arrived) = ARRIVING.get(ctx, &at)? else {
+        return Ok(());
+    };
+    ARRIVING.remove(ctx, &at);
+    let (room, line, seq) = at;
+    let message_id = message_of(&arrived.write);
+    take_out_unnamed(ctx, &room, message_id)?;
+    let message = (room.clone(), message_id.to_owned());
+    if LAST.get(ctx, &message)?.is_none_or(|last| last == seq) {
+        LAST.remove(ctx, &message);
+        PLACED.remove(ctx, &message);
+    }
+    let key = (room, line);
+    if LINES.get(ctx, &key)? == Some((seq + 1, seq + 1)) {
+        LINES.remove(ctx, &key);
+    }
+    Ok(())
+}
+
+pub(crate) fn written(
+    ctx: &ExecCtx,
+    room: &str,
+    message_id: &str,
+    writing: Option<&Writing>,
+) -> Result<(), Error> {
+    let copies = COPIES.scan(ctx, COPIES.prefix_of(&message_id.to_owned()))?;
+    if copies.is_empty() {
+        return Ok(());
+    }
+    let blocks = match writing {
+        Some(Writing::Posted { blocks, .. } | Writing::Edited { blocks, .. }) => blocks.read(),
+        Some(Writing::Deleted) => Some(Vec::new()),
+        Some(Writing::Reacted { .. }) => return Ok(()),
+        None => None,
+    };
+    for (key, copy) in copies {
+        let named = (blocks.as_ref()).is_none_or(|blocks| names(blocks, &copy.path));
+        COPIES.put(ctx, &key, &LinkedCopy { named, ..copy });
+    }
+    take_out_unnamed(ctx, room, message_id)
+}
+
+fn names(blocks: &[Block], path: &str) -> bool {
+    every_block(blocks).any(|block| match block {
+        Block::Attachment(file) => file.path == path,
+        _ => false,
+    })
+}
+
+fn take_out_unnamed(ctx: &ExecCtx, room: &str, message_id: &str) -> Result<(), Error> {
+    let mut unnamed = COPIES.scan(ctx, COPIES.prefix_of(&message_id.to_owned()))?;
+    unnamed.retain(|(_, copy)| !copy.named);
+    if unnamed.is_empty() {
+        return Ok(());
+    }
+    let still_to_name = still_to_name(ctx, room, message_id)?;
+    for (key, copy) in unnamed {
+        if still_to_name.contains(&key.1) {
+            continue;
+        }
+        COPIES.remove(ctx, &key);
+        let as_chat_put_it = Some(BlobId::Sha256(copy.snapshot));
+        let commit = files_contract::Op::Commit {
+            base: as_chat_put_it,
+            message: format!("{message_id} attaches this file no more"),
+            changes: vec![files_contract::Change::Remove { path: copy.path }],
+        };
+        ctx.emit(files_contract::PROGRAM, &commit, Answer::Wanted);
+    }
+    Ok(())
+}
+
+fn still_to_name(ctx: &QueryCtx, room: &str, message_id: &str) -> Result<Vec<Source>, Error> {
+    let Some(line) = line_about(ctx, room, message_id)? else {
+        return Ok(Vec::new());
+    };
+    let in_line = ARRIVING.prefix_of(&(room.to_owned(), line));
+    let waiting = ARRIVING.scan(ctx, in_line)?;
+    Ok((waiting.iter())
+        .filter(|(_, arriving)| message_of(&arriving.write) == message_id)
+        .flat_map(|(_, arriving)| (arriving.files.iter()).map(|file| source(arriving.link, file)))
+        .collect())
+}
+
+pub(crate) fn give_each_message_its_copies(
+    ctx: &ExecCtx,
+    after: Option<Vec<u8>>,
+    limit: u64,
+) -> Result<Option<Vec<u8>>, Error> {
+    let page = COPIES_ALL_SHARED.batch(ctx, after.as_deref(), limit)?;
+    for (source, (path, snapshot)) in page.rows {
+        COPIES_ALL_SHARED.remove(ctx, &source);
+        let Some((room, message_id)) = put_for(&path) else {
+            continue;
+        };
+        let asked = conversations_contract::Query::MessageById {
+            message_id: message_id.to_owned(),
+        };
+        let named = match ctx.query(conversations_contract::PROGRAM, &asked) {
+            Ok(conversations_contract::Reply::Message(Some(message))) => {
+                names(&message.blocks, &path)
+            }
+            _ => true,
+        };
+        let copy = LinkedCopy {
+            path: path.clone(),
+            snapshot,
+            named,
+        };
+        COPIES.put(ctx, &(message_id.to_owned(), source), &copy);
+        take_out_unnamed(ctx, room, message_id)?;
+    }
+    Ok(page.next)
+}
+
+fn put_for(path: &str) -> Option<(&str, &str)> {
+    let beneath = path.strip_prefix(&format!("/{}/", crate::FILES_ROOT))?;
+    let (room, beneath) = beneath.split_once('/')?;
+    let (folder, _name) = beneath.rsplit_once('/')?;
+    let (message_id, _identity) = folder.rsplit_once('/')?;
+    Some((room, message_id))
 }
 
 fn settled(ctx: &ExecCtx, message: u64, outcome: &Outcome) -> Result<(), Error> {
@@ -389,37 +536,47 @@ fn relocated(ctx: &QueryCtx, link: LinkId, write: Carried) -> Result<Carried, Er
             message_id,
             blocks,
         } => Carried::Post {
+            blocks: moved(ctx, link, &message_id, blocks)?,
             thread,
             message_id,
-            blocks: moved(ctx, link, blocks)?,
         },
         Carried::Edit {
             message_id,
             blocks,
             base_rev,
         } => Carried::Edit {
+            blocks: moved(ctx, link, &message_id, blocks)?,
             message_id,
-            blocks: moved(ctx, link, blocks)?,
             base_rev,
         },
         other => other,
     })
 }
 
-fn moved(ctx: &QueryCtx, link: LinkId, blocks: Vec<Block>) -> Result<Vec<Block>, Error> {
+fn moved(
+    ctx: &QueryCtx,
+    link: LinkId,
+    message_id: &str,
+    blocks: Vec<Block>,
+) -> Result<Vec<Block>, Error> {
     (blocks.into_iter())
-        .map(|block| moved_block(ctx, link, block))
+        .map(|block| moved_block(ctx, link, message_id, block))
         .collect()
 }
 
-fn moved_block(ctx: &QueryCtx, link: LinkId, block: Block) -> Result<Block, Error> {
+fn moved_block(
+    ctx: &QueryCtx,
+    link: LinkId,
+    message_id: &str,
+    block: Block,
+) -> Result<Block, Error> {
     Ok(match block {
         Block::Attachment(file) => {
             let there = (link, file.path.clone(), file.snapshot);
-            match LANDED.get(ctx, &there)? {
-                Some((path, snapshot)) => Block::Attachment(Attachment {
-                    path,
-                    snapshot,
+            match COPIES.get(ctx, &(message_id.to_owned(), there))? {
+                Some(copy) => Block::Attachment(Attachment {
+                    path: copy.path,
+                    snapshot: copy.snapshot,
                     ..file
                 }),
                 None => Block::Attachment(file),
@@ -427,7 +584,7 @@ fn moved_block(ctx: &QueryCtx, link: LinkId, block: Block) -> Result<Block, Erro
         }
         Block::Details { summary, blocks } => Block::Details {
             summary,
-            blocks: moved(ctx, link, blocks)?,
+            blocks: moved(ctx, link, message_id, blocks)?,
         },
         other => other,
     })

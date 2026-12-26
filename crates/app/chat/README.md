@@ -366,11 +366,23 @@ back as `Op::Fetched` with the link, which chat takes only from crosspond) for e
 here, once per link however many writes wait on it. When every chunk of a write's files is held,
 chat puts the files in files here in one commit, each at /chat/ then the room, the message's id
 here, a folder named by the file's identity there (its link, path and snapshot) and its name, so
-two files of one name never share a path; it keeps, per link, which file there is which file here,
-and the write lands with each attachment naming this network's path and snapshot, then the next
-write in its line goes on. A file whose fetch failed, or whose commit was refused, stays named as
-its sender named it, so a reader shows it missing. A fetch holds only its own write and the writes
-naming that message, and ends at the latest as its link closes.
+two files of one name never share a path. The write lands with each attachment naming this
+network's path and snapshot, then the next write in its line goes on. A file whose fetch failed, or
+whose commit was refused, stays named as its sender named it, so a reader shows it missing. A fetch
+holds only its own write and the writes naming that message, and ends at the latest as its link
+closes.
+
+Each message has copies of its own, also of a file another message here attaches: the network keeps
+the bytes once, so nothing is fetched or kept twice, and no message's file goes with another's. chat
+put these files, so chat takes them out. It keeps for each message which file there is which file
+here, and whether the message named it when it was last written, as conversations told it
+(`Op::Written`); a write chat cannot read, from a conversations newer than it, counts as naming them
+all. A file goes once the message names it no more, since it was deleted or edited here
+or there or its write was refused in the end, and no write still waiting about that message attaches
+it. It goes in a commit of its own over the snapshot chat put it at, so files refuses to remove one
+that somebody wrote over since, and that one stays. The copies carry no `source.message`, by which
+conversations removes what a person's app put for a message: on a network whose files keep a root
+for chat, only whoever put a file there may remove it.
 
 The packet a waiting write came in is not answered while the write waits: chat says so with
 crosspond's `Later` as it puts the write in its line, and sends `Settle` once conversations took

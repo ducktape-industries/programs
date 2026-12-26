@@ -52,6 +52,11 @@ pub(crate) const MOVES: &[Move] = &[
         Ok(moves::clear(ctx, SEATING, after, 50))
     })
     .out_of(SEATING),
+    Move::new("a copy of a linked file for each message", |ctx, after| {
+        crate::arriving::give_each_message_its_copies(ctx, after, 100)
+    })
+    .into(&[crate::arriving::COPIES.table()])
+    .out_of(&[crate::arriving::COPIES_ALL_SHARED.prefix()]),
 ];
 
 pub(crate) fn upgraded(ctx: &ExecCtx) -> Result<(), Error> {

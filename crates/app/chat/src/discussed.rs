@@ -377,7 +377,9 @@ pub(crate) fn written(ctx: &ExecCtx, written: Written) -> Result<(), Error> {
     if written.kind != ROOM || !CHANNELS.has(ctx, &written.id) {
         return Ok(());
     }
-    let Some(writing) = written.writing.read() else {
+    let writing = written.writing.read();
+    crate::arriving::written(ctx, &written.id, &written.message_id, writing.as_ref())?;
+    let Some(writing) = writing else {
         return Ok(());
     };
     let room = crate::state::channel(ctx, &written.id)?;

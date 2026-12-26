@@ -42,17 +42,6 @@
       }
     ],
     [
-      "(String, [u8; 32])",
-      {
-        "tuple": {
-          "elements": [
-            "String",
-            "[u8; 32]"
-          ]
-        }
-      }
-    ],
-    [
       "(String, u64)",
       {
         "tuple": {
@@ -1599,6 +1588,29 @@
               [
                 "seq",
                 "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "LinkedCopy",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "path",
+                "String"
+              ],
+              [
+                "snapshot",
+                "[u8; 32]"
+              ],
+              [
+                "named",
+                "bool"
               ]
             ]
           }
@@ -6482,15 +6494,19 @@
                 "(String, String, u64)"
               ],
               [
-                "arriving-landed/",
-                "(String, [u8; 32])"
+                "arriving-landing/",
+                "(String, String, u64)"
+              ],
+              [
+                "arriving-copy/",
+                "LinkedCopy"
               ],
               [
                 "arriving-answers/",
                 "u64"
               ],
               [
-                "arriving-relayed/",
+                "arriving-last/",
                 "u64"
               ],
               [
@@ -7078,6 +7094,10 @@
               ],
               [
                 "seating walks let go",
+                "()"
+              ],
+              [
+                "a copy of a linked file for each message",
                 "()"
               ]
             ]

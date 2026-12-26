@@ -1,0 +1,385 @@
+//! The files chat puts here for messages from another network, beside files itself on a network
+//! founded with chat's root: each message has its own, which goes once that message names it no more
+//! and stays while it, or a write still waiting to land on it, does.
+use std::cell::{Cell, RefCell};
+
+use abi::open::Open;
+use conversations::{Carried, Writing};
+use files::paths::{Owner, Root};
+
+use super::*;
+use crate::BlobId;
+use crate::arriving::{COPIES, COPIES_ALL_SHARED};
+
+const DUSK: &[u8] = b"the pond at dusk";
+
+thread_local! {
+    static CHAT_HAS_A_ROOT: Cell<bool> = const { Cell::new(true) };
+    static TOLD: RefCell<Option<Open<Writing>>> = const { RefCell::new(None) };
+}
+
+struct NewerConversations;
+
+impl ::program::Program for NewerConversations {
+    const NAME: &'static str = conversations::PROGRAM;
+    type Op = conversations::Op;
+    type Query = conversations::Query;
+    type Reply = conversations::Reply;
+
+    fn execute(ctx: &::program::ExecCtx, op: conversations::Op) -> Result<(), Error> {
+        let conversations::Op::Relay {
+            resource,
+            author,
+            write: Carried::Post { message_id, .. },
+        } = op
+        else {
+            return Ok(());
+        };
+        let writing = TOLD.with(|told| told.borrow().clone().unwrap());
+        let written = Op::Written(conversations::Written {
+            kind: resource.kind,
+            id: resource.id,
+            seq: 1,
+            message_id,
+            author,
+            writing,
+        });
+        ctx.emit(crate::PROGRAM, &written, ::program::Reply::None);
+        Ok(())
+    }
+
+    fn query(
+        _: &::program::QueryCtx,
+        query: conversations::Query,
+    ) -> Result<conversations::Reply, Error> {
+        let conversations::Query::KeptAs { program } = query else {
+            return Err(::program::invalid("the newer conversations answers KeptAs"));
+        };
+        Ok(conversations::Reply::KeptAs(program))
+    }
+}
+
+struct Roster;
+
+impl ::program::Program for Roster {
+    const NAME: &'static str = programs::PROGRAM;
+    type Op = programs::Op;
+    type Query = programs::Query;
+    type Reply = programs::Reply;
+
+    fn execute(_: &::program::ExecCtx, _: programs::Op) -> Result<(), Error> {
+        Err(::program::invalid("the roster stand-in takes no op"))
+    }
+
+    fn query(ctx: &::program::QueryCtx, query: programs::Query) -> Result<programs::Reply, Error> {
+        let programs::Query::Program(program) = query else {
+            return Err(::program::invalid("the roster stand-in answers Program"));
+        };
+        let chats = Root {
+            name: crate::FILES_ROOT.into(),
+            depth: 2,
+            owner: Some(Owner::Program(crate::PROGRAM.into())),
+        };
+        let roots: Vec<Root> = CHAT_HAS_A_ROOT
+            .with(Cell::get)
+            .then_some(chats)
+            .into_iter()
+            .collect();
+        let params = match program == files::PROGRAM {
+            true => abi::encode(&roots),
+            false => Vec::new(),
+        };
+        Ok(programs::Reply::Program {
+            height: ctx.env().height,
+            entry: Some(programs::Entry {
+                program,
+                code: BlobId::Sha256([0; 32]),
+                params,
+            }),
+        })
+    }
+}
+
+fn beside_files() -> MockChain {
+    let mut chain = chain();
+    chain.seat::<files::Files>(files::PROGRAM);
+    chain.seat::<Roster>(programs::PROGRAM);
+    chain.register(files::PROGRAM, 904);
+    chain.register(ownership::PROGRAM, 905);
+    chain
+}
+
+fn attach(id: &str, (block, file): &(Block, File)) -> Wire {
+    posting("general", id, vec![block.clone()], vec![file.clone()])
+}
+
+fn edit(id: &str, blocks: Vec<Block>, files: Vec<File>) -> Wire {
+    Wire::Edit {
+        room: "general".into(),
+        message: Named::There(id.into()),
+        blocks,
+        base_rev: None,
+        files,
+    }
+}
+
+fn edit_to_text(id: &str, text: &str) -> Wire {
+    edit(id, vec![Block::paragraph(text)], Vec::new())
+}
+
+fn delete(id: &str) -> Wire {
+    Wire::Delete {
+        room: "general".into(),
+        message: Named::There(id.into()),
+    }
+}
+
+fn received(chain: &MockChain, file: &File, bytes: &[u8]) {
+    chain.put_blob(files::CHUNK, bytes.to_vec()).unwrap();
+    fetched(chain, &file.chunks[0], role::Carrying::Received).unwrap();
+}
+
+fn here(chain: &MockChain, id: &str) -> Vec<Attachment> {
+    attachments(&by_id(chain, &copy_id(LINK, id)))
+}
+
+fn standing(chain: &MockChain) -> Vec<String> {
+    let asked = files::Query::Find {
+        prefix: "/chat/".into(),
+        at: None,
+        page: files::PageRequest {
+            after: None,
+            limit: None,
+        },
+    };
+    let files::Reply::Listing { entries, .. } = chain.query(files::PROGRAM, &asked).unwrap() else {
+        panic!("Find answers a listing");
+    };
+    (entries.items.into_iter())
+        .filter(|entry| matches!(entry.node, files::Node::File { .. }))
+        .map(|entry| entry.path)
+        .collect()
+}
+
+fn paths(attached: &[Attachment]) -> Vec<String> {
+    attached.iter().map(|file| file.path.clone()).collect()
+}
+
+#[test]
+fn a_message_deleted_there_or_here_takes_its_file_out_here() {
+    let chain = beside_files();
+    let picture = their_file();
+    spoken(&chain, &attach("p1", &picture)).unwrap();
+    received(&chain, &picture.1, PICTURE);
+    assert_eq!(standing(&chain), paths(&here(&chain, "p1")));
+    assert_eq!(standing(&chain).len(), 1);
+    spoken(&chain, &delete("p1")).unwrap();
+    assert!(by_id(&chain, &copy_id(LINK, "p1")).deleted);
+    assert!(standing(&chain).is_empty());
+
+    spoken(&chain, &attach("p2", &picture)).unwrap();
+    received(&chain, &picture.1, PICTURE);
+    assert_eq!(standing(&chain).len(), 1);
+    let by_the_rooms_owner = Op::DeleteMessage {
+        channel_id: "general".into(),
+        seq: by_id(&chain, &copy_id(LINK, "p2")).seq,
+    };
+    chain
+        .submit(signed(ADA), crate::PROGRAM, &by_the_rooms_owner)
+        .unwrap();
+    assert!(standing(&chain).is_empty());
+}
+
+#[test]
+fn a_file_two_messages_attach_stays_for_the_one_left() {
+    let chain = beside_files();
+    let picture = their_file();
+    spoken(&chain, &attach("p1", &picture)).unwrap();
+    received(&chain, &picture.1, PICTURE);
+    spoken(&chain, &attach("p2", &picture)).unwrap();
+    let left = paths(&here(&chain, "p2"));
+    assert!(copied_under(&left[0], "general", &copy_id(LINK, "p2")));
+    assert_eq!(standing(&chain).len(), 2);
+    spoken(&chain, &delete("p1")).unwrap();
+    assert_eq!(standing(&chain), left);
+}
+
+#[test]
+fn an_edit_takes_out_what_it_drops_and_puts_back_what_a_later_one_names_again() {
+    let chain = beside_files();
+    let picture = their_file();
+    let (block, file) = picture.clone();
+    spoken(&chain, &attach("p1", &picture)).unwrap();
+    received(&chain, &file, PICTURE);
+    let path = paths(&here(&chain, "p1"));
+
+    let folded = Block::Details {
+        summary: vec![Span::plain("the picture")],
+        blocks: vec![block.clone()],
+    };
+    spoken(&chain, &edit("p1", vec![folded], vec![file.clone()])).unwrap();
+    assert_eq!(standing(&chain), path);
+
+    spoken(&chain, &edit_to_text("p1", "no picture")).unwrap();
+    assert!(standing(&chain).is_empty());
+
+    spoken(&chain, &edit("p1", vec![block], vec![file.clone()])).unwrap();
+    received(&chain, &file, PICTURE);
+    assert_eq!(paths(&here(&chain, "p1")), path);
+    assert_eq!(standing(&chain), path);
+}
+
+#[test]
+fn a_file_dropped_and_named_again_by_writes_that_waited_together_stays() {
+    let chain = beside_files();
+    let picture = their_file();
+    let (block, file) = picture.clone();
+    spoken(&chain, &attach("p1", &picture)).unwrap();
+    spoken(&chain, &edit_to_text("p1", "no picture")).unwrap();
+    let again = edit("p1", vec![block], vec![file.clone()]);
+    spoken(&chain, &again).unwrap();
+    received(&chain, &file, PICTURE);
+    let named = paths(&here(&chain, "p1"));
+    assert!(copied_under(&named[0], "general", &copy_id(LINK, "p1")));
+    assert_eq!(standing(&chain), named);
+    spoken(&chain, &edit_to_text("p1", "no picture after all")).unwrap();
+    assert!(standing(&chain).is_empty());
+}
+
+#[test]
+fn a_write_refused_in_the_end_leaves_no_file() {
+    let chain = beside_files();
+    let picture = their_file();
+    spoken(&chain, &attach("p1", &picture)).unwrap();
+    let archive = Op::SetChannelArchived {
+        channel_id: "general".into(),
+        archived: true,
+    };
+    chain.submit(signed(ADA), crate::PROGRAM, &archive).unwrap();
+    received(&chain, &picture.1, PICTURE);
+    assert!(!held(&chain, &copy_id(LINK, "p1")));
+    assert!(standing(&chain).is_empty());
+}
+
+#[test]
+fn a_file_stays_where_chat_cannot_read_what_became_of_its_message() {
+    let posted = Writing::Posted {
+        thread: None,
+        blocks: Open::carried(vec![1, 0, 0, 0, 250, 7]),
+        notice: false,
+        mentions: Vec::new(),
+    };
+    for told in [posted.into(), Open::carried(vec![250, 7])] {
+        TOLD.with(|kept| kept.replace(Some(told)));
+        let mut chain = beside_files();
+        let picture = their_file();
+        spoken(&chain, &attach("p1", &picture)).unwrap();
+        chain.seat::<NewerConversations>(conversations::PROGRAM);
+        received(&chain, &picture.1, PICTURE);
+        assert_eq!(standing(&chain).len(), 1);
+    }
+}
+
+#[test]
+fn a_write_about_a_message_lands_after_those_that_came_before_it_about_that_message() {
+    let chain = beside_files();
+    let picture = their_file();
+    let (dusk_block, dusk) = file_at("/chat/lobby/r1/dusk.png", [0x34; 32], DUSK);
+    spoken(&chain, &attach("p1", &picture)).unwrap();
+    let reply = Wire::Post {
+        room: "general".into(),
+        message_id: "r1".into(),
+        thread: Some(Named::There("p1".into())),
+        blocks: vec![Block::paragraph("nice")],
+        files: Vec::new(),
+    };
+    spoken(&chain, &reply).unwrap();
+    spoken(&chain, &edit("r1", vec![dusk_block], vec![dusk.clone()])).unwrap();
+    received(&chain, &picture.1, PICTURE);
+    assert!(held(&chain, &copy_id(LINK, "r1")));
+
+    spoken(&chain, &edit_to_text("r1", "the last word")).unwrap();
+    received(&chain, &dusk, DUSK);
+    let last = by_id(&chain, &copy_id(LINK, "r1"));
+    assert_eq!(last.blocks, [Block::paragraph("the last word")]);
+    assert_eq!(standing(&chain), paths(&here(&chain, "p1")));
+}
+
+#[test]
+fn however_many_writes_wait_on_one_file_they_all_land_with_it() {
+    let chain = beside_files();
+    let picture = their_file();
+    spoken(&chain, &attach("p1", &picture)).unwrap();
+    let many = 2 * ::program::MAX_DEPTH;
+    for at in 0..many {
+        spoken(&chain, &edit_to_text("p1", &format!("edit {at}"))).unwrap();
+    }
+    received(&chain, &picture.1, PICTURE);
+    let last = by_id(&chain, &copy_id(LINK, "p1"));
+    assert_eq!(
+        last.blocks,
+        [Block::paragraph(format!("edit {}", many - 1))]
+    );
+    assert!(standing(&chain).is_empty());
+}
+
+#[test]
+fn a_file_someone_wrote_over_is_left_to_them() {
+    CHAT_HAS_A_ROOT.with(|root| root.set(false));
+    let chain = beside_files();
+    let picture = their_file();
+    spoken(&chain, &attach("p1", &picture)).unwrap();
+    received(&chain, &picture.1, PICTURE);
+    let copy = here(&chain, "p1").remove(0);
+    let chunk = chain.put_blob(files::CHUNK, DUSK.to_vec()).unwrap();
+    let over = files::Op::Commit {
+        base: Some(BlobId::Sha256(copy.snapshot)),
+        message: "mine now".into(),
+        changes: vec![files::Change::Put {
+            path: copy.path.clone(),
+            exec: false,
+            meta: BTreeMap::new(),
+            content: files::Content::Chunks {
+                size: DUSK.len() as u64,
+                chunks: vec![chunk],
+            },
+        }],
+    };
+    chain.submit(signed(ADA), files::PROGRAM, &over).unwrap();
+    spoken(&chain, &delete("p1")).unwrap();
+    assert!(by_id(&chain, &copy_id(LINK, "p1")).deleted);
+    assert_eq!(standing(&chain), [copy.path]);
+}
+
+fn kept_as_earlier_builds_did(chain: &MockChain) {
+    let ctx = chain.host(crate::PROGRAM).exec(chain.env(crate::PROGRAM));
+    for (key, copy) in COPIES.all(&ctx).unwrap() {
+        COPIES.remove(&ctx, &key);
+        COPIES_ALL_SHARED.put(&ctx, &key.1, &(copy.path, copy.snapshot));
+    }
+}
+
+#[test]
+fn an_upgrade_takes_out_the_files_deleted_messages_left_and_gives_the_rest_to_theirs() {
+    let chain = beside_files();
+    let picture = their_file();
+    let dusk = file_at("/chat/lobby/p2/dusk.png", [0x34; 32], DUSK);
+    spoken(&chain, &attach("p1", &picture)).unwrap();
+    received(&chain, &picture.1, PICTURE);
+    spoken(&chain, &attach("p2", &dusk)).unwrap();
+    received(&chain, &dusk.1, DUSK);
+    kept_as_earlier_builds_did(&chain);
+    spoken(&chain, &delete("p1")).unwrap();
+    assert_eq!(standing(&chain).len(), 2);
+
+    let older = BlobId::Sha256([1; 32]);
+    chain.upgrade(crate::PROGRAM, older).unwrap();
+    for _ in 0..12 {
+        chain
+            .submit(signed(ADA), crate::PROGRAM, &Op::CarryOn)
+            .unwrap();
+    }
+    assert_eq!(standing(&chain), paths(&here(&chain, "p2")));
+    spoken(&chain, &delete("p2")).unwrap();
+    assert!(standing(&chain).is_empty());
+}
