@@ -37,6 +37,13 @@ fn frames(number: u64, cx: &mut Context<OpenAccount>) -> Paged<Frame, OpenAccoun
     frames.stays()
 }
 
+pub(crate) fn place_of(frame: &Frame) -> TxPlace {
+    TxPlace {
+        height: frame.height,
+        position: frame.position,
+    }
+}
+
 impl OpenAccount {
     pub(crate) fn open(number: u64, cx: &mut Context<Self>) -> Self {
         let mut page = Self {
@@ -141,6 +148,10 @@ impl OpenAccount {
             || (self.days.drawn().is_some() && day(was) != day(now))
     }
 
+    pub(crate) fn newest(&self) -> impl Iterator<Item = &Frame> {
+        self.acted.rows().iter().take(NEWEST)
+    }
+
     pub(crate) fn tx_at(&self, place: TxPlace) -> Option<&TxRow> {
         self.rows.ready()?.iter().find(|tx| tx.place() == place)
     }
@@ -158,13 +169,7 @@ impl OpenAccount {
         if !(is_read & is_drawn_as_rows) {
             return;
         }
-        let newest = self.acted.rows().iter().take(NEWEST);
-        let places: Vec<TxPlace> = newest
-            .map(|frame| TxPlace {
-                height: frame.height,
-                position: frame.position,
-            })
-            .collect();
+        let places: Vec<TxPlace> = self.newest().map(place_of).collect();
         if self.rows_of.as_ref() == Some(&places) {
             return;
         }

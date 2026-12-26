@@ -76,6 +76,10 @@ asleep, it reads the year again. Only
 today's square moves: it pops when its depth changes, never for each
 transaction. A network whose activity has no `Days` shows none of it.
 
+The list under the squares is activity's own record, on a desktop and a phone. A node drops old
+blocks and activity keeps every frame, so what a transaction did, which the phone asks the node, is
+said on the rows whose block it still holds, and the others name the program they went to.
+
 ## By the keys and by ear
 
 Under a pointer the desktop's pages stand where a list and its page fit (`LEAST_LIST`), and the phone's

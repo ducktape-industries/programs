@@ -589,6 +589,53 @@ fn an_accounts_activity_rows_say_what_each_transaction_did() {
 }
 
 #[test]
+fn an_accounts_activity_lists_what_the_node_no_longer_holds() {
+    for held in [None, Some(0)] {
+        let mut cx = opened_over("account/3", |cx| {
+            cx.host().handle::<ChainTx>(move |ask| {
+                let is_held = |at: &Located| Some(at.position) == held;
+                Ok(located(&chain(12), ask).filter(is_held))
+            });
+        });
+        let says = format!("{held:?} held: {:?}", cx.texts());
+        assert!(cx.find("explorer-no-activity").is_none(), "{says}");
+        assert!(cx.find("explorer-tx-11-0").is_some(), "{says}");
+        shows(&cx, "Block 11");
+        click(&mut cx, "explorer-tx-11-1");
+        shows(
+            &cx,
+            "This node keeps no transaction at position 1 of block 11.",
+        );
+    }
+}
+
+#[test]
+fn a_transactions_line_names_its_program_without_the_programs_owner() {
+    for (target, name) in [
+        ("ducktape-industries/chat", "chat"),
+        ("$programs", "programs"),
+    ] {
+        let sent = move || {
+            let mut blocks = chain(12);
+            for tx in blocks.iter_mut().flat_map(|block| &mut block.txs) {
+                tx.target = target.to_owned();
+            }
+            blocks
+        };
+        for (is_held, says) in [(true, format!("{name} ")), (false, name.to_owned())] {
+            let cx = opened_over("account/3", |cx| {
+                serve(cx, sent);
+                index(cx, sent);
+                if !is_held {
+                    cx.host().handle::<ChainTx>(|_| Ok(None));
+                }
+            });
+            assert!(cx.texts().contains(&says), "{target}: {:?}", cx.texts());
+        }
+    }
+}
+
+#[test]
 fn the_programs_page_says_reading_until_the_role_answers() {
     let mut cx = TestAppContext::new();
     quiet_host(&cx);

@@ -6,7 +6,7 @@ use view::faces::Wearer;
 use view::prelude::*;
 use view::{Div, Rems, Stateful};
 
-use crate::account::OpenAccount;
+use crate::account::{OpenAccount, place_of};
 use crate::decode::{grouped, plural};
 use crate::state::landed;
 use crate::ui::accounts::key_id;
@@ -16,8 +16,8 @@ use crate::{Cx, Explorer, Route};
 
 use super::Look;
 use super::parts::{
-    Fact, Who, aside, column, copy_link, empty, ends_with, facts, list_row, over, quiet, refused,
-    scroller, section, tail, title_and_caption, tx_line,
+    Fact, Who, aside, column, copy_link, empty, ends_with, facts, frame_line, list_row, over,
+    quiet, refused, scroller, section, tail, title_and_caption, tx_line,
 };
 
 const DAY_SIDE: f32 = 17.;
@@ -232,15 +232,12 @@ fn activity(view: &Explorer, page: &OpenAccount, cx: Cx, k: &Look) -> Vec<AnyEle
         recorded.map(|recorded| aside(recorded, k)),
         k,
     );
-    let rows = match landed(&page.acted) {
-        Ok(acted) if acted.rows().is_empty() => Ok(&[][..]),
-        Ok(_) => match &page.rows {
-            Loadable::Ready(rows) | Loadable::Reloading(rows, _) => Ok(rows.as_slice()),
-            Loadable::Failed(refusal) => Err(Some(refusal.clone())),
-            Loadable::Idle | Loadable::Loading(_) => Err(None),
-        },
-        Err(refusal) => Err(refusal),
-    };
+    let landed = landed(&page.acted).and_then(|acted| match &page.rows {
+        _ if acted.rows().is_empty() => Ok(false),
+        Loadable::Ready(_) | Loadable::Reloading(_, _) => Ok(true),
+        Loadable::Failed(refusal) => Err(Some(refusal.clone())),
+        Loadable::Idle | Loadable::Loading(_) => Err(None),
+    });
     let room = days::Room {
         side: DAY_SIDE,
         beside: (space::BLOCK * 2.).to_pixels(k.rem),
@@ -249,12 +246,15 @@ fn activity(view: &Explorer, page: &OpenAccount, cx: Cx, k: &Look) -> Vec<AnyEle
         let days = days::days(of, view.now(), room, &k.ladder, &k.theme, cx)?;
         Some(days.flex_none().px(space::BLOCK).py(space::MD))
     });
-    let list = match rows {
-        Ok([]) => quiet("explorer-no-activity", words::NO_ACTIVITY, k),
-        Ok(rows) => column(
+    let list = match landed {
+        Ok(false) => quiet("explorer-no-activity", words::NO_ACTIVITY, k),
+        Ok(true) => column(
             "explorer-activity-list",
-            rows.iter()
-                .map(|tx| tx_line(view, tx, Who::Block, cx, k))
+            page.newest()
+                .map(|frame| match page.tx_at(place_of(frame)) {
+                    Some(tx) => tx_line(view, tx, Who::Block, cx, k),
+                    None => frame_line(view, frame, cx, k),
+                })
                 .collect(),
         )
         .into_any_element(),

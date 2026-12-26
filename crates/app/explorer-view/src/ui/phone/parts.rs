@@ -8,11 +8,13 @@
 //! The Expo line numbers below are mobile dev 266633c.
 use std::ops::Range;
 
+use activity_contract::Frame;
 use view::design::{Face, mono, space};
 use view::faces::Wearer;
 use view::prelude::*;
 use view::{Div, FontWeight, Stateful};
 
+use crate::account::place_of;
 use crate::actions::COPY_LINK;
 use crate::chain::{Line, lines};
 use crate::decode::{ago, clip, date, grouped, short, sized};
@@ -620,51 +622,98 @@ fn reading_line(index: usize, k: &Look) -> Stateful<Div> {
         .child(design::spinner("spinner", words::READING_TX, &k.theme))
 }
 
+fn line_name(program: &str) -> &str {
+    design::program_name(abi::shown_name(program))
+}
+
+struct Ran<'a> {
+    place: TxPlace,
+    target: &'a str,
+    applied: Option<bool>,
+    signer: &'a [u8],
+    time: u64,
+}
+
 pub(super) fn tx_line(view: &Explorer, tx: &TxRow, who: Who, cx: Cx, k: &Look) -> Stateful<Div> {
-    let (height, position) = (tx.height, tx.index);
-    let applied = tx.applied;
-    let label = match applied {
-        Some(applied) => {
-            activity_contract::view::label(&tx.target, applied, &grouped(height), position)
-        }
-        None => format!(
-            "{}, block {} · {position}",
-            abi::shown_name(&tx.target),
-            grouped(height)
-        ),
-    };
     let line = || match k.ladder.narrow {
         true => div().flex().flex_col().min_w_0(),
         false => div().flex().items_baseline().min_w_0(),
     };
     let joined = if k.ladder.narrow { "" } else { " · " };
+    let did = clip(&title_of(tx));
     let title = line()
         .text_type(k.ladder.body)
         .child(
-            mono(format!("{} ", abi::shown_name(&tx.target)))
+            mono(format!("{} ", line_name(&tx.target)))
                 .flex_none()
                 .text_size(TARGET_TEXT)
                 .text_color(k.theme.muted),
         )
-        .child(div().min_w_0().truncate().child(clip(&title_of(tx))));
+        .child(div().min_w_0().truncate().child(did.clone()));
     let place = line()
         .text_type(k.ladder.caption)
         .text_color(k.theme.muted)
         .child(mono(short(&tx.hash)).flex_none())
         .child(div().min_w_0().truncate().child(match who {
             Who::Signer => format!("{joined}{}", signer_words(view, &tx.signer)),
-            Who::Block => format!("{joined}block {}", grouped(height)),
+            Who::Block => format!("{joined}block {}", grouped(tx.height)),
         }));
-    let row = tx_row(format!("explorer-tx-{height}-{position}"), k);
+    let ran = Ran {
+        place: tx.place(),
+        target: &tx.target,
+        applied: tx.applied,
+        signer: &tx.signer,
+        time: tx.time,
+    };
+    ran_line(view, &ran, &did, title_and_caption(title, place), cx, k)
+}
+
+pub(super) fn frame_line(view: &Explorer, frame: &Frame, cx: Cx, k: &Look) -> Stateful<Div> {
+    let to = line_name(&frame.target);
+    let title = div()
+        .text_type(k.ladder.body)
+        .min_w_0()
+        .truncate()
+        .child(to.to_owned());
+    let place = caption(words::block(frame.height), k);
+    let ran = Ran {
+        place: place_of(frame),
+        target: &frame.target,
+        applied: Some(frame.applied),
+        signer: &frame.signer,
+        time: frame.time,
+    };
+    ran_line(view, &ran, to, title_and_caption(title, place), cx, k)
+}
+
+fn ran_line(
+    view: &Explorer,
+    ran: &Ran<'_>,
+    did: &str,
+    words: Div,
+    cx: Cx,
+    k: &Look,
+) -> Stateful<Div> {
+    let TxPlace { height, position } = ran.place;
+    let label = match ran.applied {
+        Some(applied) => {
+            activity_contract::view::label(ran.target, applied, &grouped(height), position)
+        }
+        None => format!(
+            "{}, block {} · {position}",
+            abi::shown_name(ran.target),
+            grouped(height)
+        ),
+    };
     let says = format!(
-        "{}, by {}, {}",
-        clip(&title_of(tx)),
-        signer_words(view, &tx.signer),
-        design::ago_in_words(view.now(), tx.time)
+        "{did}, by {}, {}",
+        signer_words(view, ran.signer),
+        design::ago_in_words(view.now(), ran.time)
     );
+    let row = tx_row(format!("explorer-tx-{height}-{position}"), k);
     let row = opens(row, label, Route::Tx { height, position }, cx, k)
         .aria_description(says)
-        .child(mark(applied, k));
-    let age = tail(ago(view.now(), tx.time), k);
-    ends_with(row, title_and_caption(title, place), age, k).child(chevron(k))
+        .child(mark(ran.applied, k));
+    let age = tail(ago(view.now(), ran.time), k);
+    ends_with(row, words, age, k).child(chevron(k))
 }
