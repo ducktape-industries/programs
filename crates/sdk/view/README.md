@@ -483,7 +483,10 @@ the present shape, so a view runs on an app from before the change with nothing 
   a frame whose `hover`, `group_hover` or file drag-over style sets `display`
   (`flex()`, `block()`, `hidden()`), and a view's test fails the same way.
   Show and hide by the pointer with `invisible()` and `visible()`, which only
-  painting reads; the node keeps its box either way. What is `invisible()` is
+  painting reads; the node keeps its box either way. In a row, say its size
+  too: one that is `absolute()` with a width and a height of its own has what it
+  holds built once the pointer shows it, and one without is built with every
+  row, whoever points where. What is `invisible()` is
   not there for whoever has no pointer: with all it holds it is neither heard
   nor stopped at by Tab, as CSS's `visibility: hidden` is. So what it holds is
   reached another way too, by the row's menu or by a button that is drawn.

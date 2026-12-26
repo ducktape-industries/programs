@@ -5,6 +5,8 @@ use view::prelude::*;
 use view::{Div, Stateful};
 
 const STRIP_BUTTON_HEIGHT: f32 = 24.;
+/// How tall a message's action strip is, its border with it.
+pub(crate) const STRIP_HEIGHT: f32 = STRIP_BUTTON_HEIGHT + 2.;
 const REACTION_HEIGHT: f32 = 24.;
 const REPLIES_HEIGHT: f32 = 24.;
 const REACTORS_WIDTH: f32 = 280.;
@@ -20,7 +22,7 @@ pub(super) fn action_button(
 ) -> impl IntoElement {
     let control = div()
         .id(id)
-        .w(design::size::ROW)
+        .flex_1()
         .h(px(STRIP_BUTTON_HEIGHT))
         .flex()
         .items_center()

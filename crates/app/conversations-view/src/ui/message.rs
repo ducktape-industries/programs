@@ -26,6 +26,7 @@ use crate::words;
 use crate::worn::Beside;
 use cells::Cells;
 pub(crate) use cells::controls;
+pub(super) use controls::STRIP_HEIGHT;
 use controls::{Face, action_button, reaction_button, replies_button};
 use fence_view::{Fence, Key, Source};
 use rich::{rich_line, said_line};
@@ -593,13 +594,16 @@ fn accessory(
 }
 
 fn cell(control_id: &str, enabled: bool, control: impl IntoElement) -> AnyElement {
+    grid_cell(control_id, enabled, control).into_any_element()
+}
+
+fn grid_cell(control_id: &str, enabled: bool, control: impl IntoElement) -> Stateful<Div> {
     div()
         .id(format!("{control_id}-cell"))
         .max_w_full()
         .role(view::Role::GridCell)
         .when(!enabled, |cell| cell.aria_disabled(true))
         .child(control)
-        .into_any_element()
 }
 
 fn avatar(
@@ -684,7 +688,9 @@ fn action_strip(
             .hover(|style| style.visible()),
     };
     let cell = |button: AnyElement, key: &str, enabled: bool| match shows {
-        StripShows::Always => cell(&format!("chat-message-{id}-{key}"), enabled, button),
+        StripShows::Always => grid_cell(&format!("chat-message-{id}-{key}"), enabled, button)
+            .flex_1()
+            .into_any_element(),
         StripShows::UnderPointer => button,
     };
     let thread = chat.offered(pane, seq).thread.then(|| {
@@ -717,71 +723,75 @@ fn action_strip(
         false => words::SAVE_MESSAGE,
     };
     let more = cells.on(&Control::More);
-    actions
-        .children(thread)
-        .child(cell(
-            action_button(
-                format!("chat-message-{id}-thumbs-up"),
-                "👍",
-                "React with 👍",
-                theme,
-                reacts,
-                thumbs,
-                acts(pane, seq, Control::ThumbsUp, cx),
-            )
-            .into_any_element(),
-            "thumbs-up",
+    let thumbs_up = cell(
+        action_button(
+            format!("chat-message-{id}-thumbs-up"),
+            "👍",
+            "React with 👍",
+            theme,
             reacts,
-        ))
-        .child(cell(
-            action_button(
-                format!("chat-message-{id}-react"),
-                design::icon("face-slightly-smiling-plus", design::POINTER.icon_row),
-                "Manage reactions",
-                theme,
-                reacts,
-                react,
-                acts(pane, seq, Control::React, cx),
-            )
-            .into_any_element(),
-            "react",
+            thumbs,
+            acts(pane, seq, Control::ThumbsUp, cx),
+        )
+        .into_any_element(),
+        "thumbs-up",
+        reacts,
+    );
+    let react = cell(
+        action_button(
+            format!("chat-message-{id}-react"),
+            design::icon("face-slightly-smiling-plus", design::POINTER.icon_row),
+            "Manage reactions",
+            theme,
             reacts,
-        ))
-        .when(saves, |actions| {
-            actions.child(cell(
-                action_button(
-                    format!("chat-message-{id}-save"),
-                    design::swapped_icon(
-                        design::icon("bookmark", design::POINTER.icon_row),
-                        design::icon("bookmark-check", design::POINTER.icon_row),
-                        is_saved,
-                        design::POINTER.icon_row,
-                    ),
-                    says,
-                    theme,
-                    true,
-                    save,
-                    acts(pane, seq, Control::Save, cx),
-                )
-                .into_any_element(),
-                "save",
-                true,
-            ))
-        })
-        .child(cell(
+            react,
+            acts(pane, seq, Control::React, cx),
+        )
+        .into_any_element(),
+        "react",
+        reacts,
+    );
+    let save = saves.then(|| {
+        cell(
             action_button(
-                format!("chat-message-{id}-more"),
-                design::icon("ellipsis", design::POINTER.icon_row),
-                "More message actions",
+                format!("chat-message-{id}-save"),
+                design::swapped_icon(
+                    design::icon("bookmark", design::POINTER.icon_row),
+                    design::icon("bookmark-check", design::POINTER.icon_row),
+                    is_saved,
+                    design::POINTER.icon_row,
+                ),
+                says,
                 theme,
                 true,
-                more,
-                acts(pane, seq, Control::More, cx),
+                save,
+                acts(pane, seq, Control::Save, cx),
             )
             .into_any_element(),
-            "more",
+            "save",
             true,
-        ))
+        )
+    });
+    let more = cell(
+        action_button(
+            format!("chat-message-{id}-more"),
+            design::icon("ellipsis", design::POINTER.icon_row),
+            "More message actions",
+            theme,
+            true,
+            more,
+            acts(pane, seq, Control::More, cx),
+        )
+        .into_any_element(),
+        "more",
+        true,
+    );
+    let buttons = [thread, Some(thumbs_up), Some(react), save, Some(more)];
+    let buttons: Vec<_> = buttons.into_iter().flatten().collect();
+    actions
+        .w(design::size::ROW * buttons.len() as f32)
+        .h(px(STRIP_HEIGHT))
+        .children(buttons)
         .into_any_element()
 }
 

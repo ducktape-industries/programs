@@ -61,6 +61,19 @@ fn a_press_by_hand_on_a_message_leaves_nothing_lit_and_no_actions_standing() {
     }
 }
 
+/// So the app builds the buttons as the pointer shows them, and not with every row.
+#[test]
+fn the_actions_only_the_pointer_shows_say_their_own_size() {
+    let (cx, _, _) = opened();
+    for message in ["m1", "m2", "m3"] {
+        let strip = cx.style(&format!("chat-message-{message}-actions"));
+        let shows = format!("{:?} {:?}", strip.visibility, strip.position);
+        assert_eq!(shows, "Some(Hidden) Some(Absolute)", "{message}");
+        let size = &strip.size;
+        assert!(size.width.is_some() && size.height.is_some(), "{message}");
+    }
+}
+
 #[test]
 fn shift_takes_from_the_message_pressed_last_until_a_press_elsewhere() {
     let (mut cx, view, _) = opened();

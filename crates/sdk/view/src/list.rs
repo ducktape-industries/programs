@@ -844,8 +844,7 @@ const INITIAL_ROWS: usize = 24;
 pub(crate) const MARGIN_ROWS: usize = 12;
 const SHORTEST_ROW: f32 = 24.;
 
-/// How far a fast wheel or a fling goes before the rows it comes to are sent. The host's list
-/// scrolls no further than the rows it has measured, and what a turn has over is lost.
+/// How far a fast wheel or a fling goes before the rows it comes to are sent.
 const AHEAD_OF_THE_WHEEL: f32 = 600.;
 
 fn margin_rows(overdraw: Pixels) -> usize {

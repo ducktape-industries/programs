@@ -10,7 +10,7 @@ const MENU_INSET: f32 = design::spacing::XS as f32;
 const RULE: f32 = 1.;
 const ICON_W: f32 = 20.;
 const MARGIN: f32 = design::spacing::SM as f32;
-const STRIP_CLEAR: f32 = 26. + design::spacing::XS as f32;
+const STRIP_CLEAR: f32 = super::message::STRIP_HEIGHT + design::spacing::XS as f32;
 type Press = Box<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>;
 
 pub mod card;
