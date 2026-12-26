@@ -83,8 +83,8 @@ The app seats the view of the program in the `sidebar` role in its sidebar slot.
   left out, on Desk or filed in Workspace: Search finds every app by itself.
 - `slot.trails` (level 85): the view hands the host, for each item Desk or a pane shows that sits within
   something in Workspace, the names of what it sits within, outermost first, and the host draws
-  them muted between the program's label and the item's title in the title strip of a pane that shows it
-  (`Pages  Specs / Workspace / Title`): a folder by its name, an entry by its program's title
+  them muted after the item's title in the title strip of a pane that shows it
+  (`Pages  Title  Specs / Workspace`): a folder by its name, an entry by its program's title
   and an app itself by the rail's name for it. A trail is handed once every name in it is read,
   and one of an item on Desk before any pane shows it, so a pane that turns to it changes its folders and its title at once. The view reads them from hierarchy's `trails` for
   every item Desk or a pane shows, in one live read. A Desk row is too narrow for the whole trail, so it draws only the nearest folder's name, muted
