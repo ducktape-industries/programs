@@ -7,7 +7,7 @@ use pages_contract::{TITLE, text};
 use view::accounts::{Found, Names, Principal};
 use view::methods::{ClipboardRead, ClipboardWrite};
 use view::prelude::*;
-use view::wire::{self, Mark, TextChange, TextMark, TextRange, WidgetCommand};
+use view::wire::{self, ChangedBy, Mark, TextChange, TextMark, TextRange, WidgetCommand};
 
 use crate::block::{Kind, Shape};
 use crate::columns::Sizing;
@@ -27,6 +27,9 @@ impl Pages {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if !self.is_told_by_its_field(id, change) {
+            return;
+        }
         let answers = (self.doc.as_ref())
             .and_then(|doc| doc.row(id))
             .is_some_and(Row::is_answering);
@@ -68,6 +71,9 @@ impl Pages {
         change: &TextChange,
         cx: &mut Context<Self>,
     ) {
+        if !self.is_told_by_its_field(cell, change) {
+            return;
+        }
         let answers = (self.doc.as_ref())
             .and_then(|doc| doc.row(table))
             .is_some_and(|row| row.is_answering_in(cell));
@@ -85,12 +91,16 @@ impl Pages {
         cx.notify();
     }
 
+    fn is_told_by_its_field(&self, block: u64, change: &TextChange) -> bool {
+        (self.doc.as_ref()).is_some_and(|doc| doc.is_told_by_its_field(block, change))
+    }
+
     fn typed(&mut self, id: u64, change: &TextChange) {
         let Some(row) = self.doc.as_ref().and_then(|doc| doc.row(id)) else {
             return;
         };
         let caret = row.selection().start;
-        let composing = change.preedit.is_some();
+        let is_typed_now = change.preedit.is_none() & (change.by != Some(ChangedBy::History));
         let text = &row.block.inline.text;
         if let Some(menu) = &mut self.open_page.menu {
             let still = (menu.row == id) & (caret > menu.from) & (menu.from <= text.len());
@@ -115,7 +125,7 @@ impl Pages {
             Some("[") if before(2) == Some("[[") => Some((MenuKind::Pages, 2)),
             _ => None,
         };
-        if let Some((kind, len)) = kind.filter(|_| !composing) {
+        if let Some((kind, len)) = kind.filter(|_| is_typed_now) {
             self.open_page.menu = Some(Menu {
                 row: id,
                 kind,
@@ -466,6 +476,7 @@ impl Pages {
                 let at = typed.start;
                 let row = doc.row_mut(menu.row).expect("the menu's row");
                 let ask = row.hand().put(joined, taken(at, typed.end), Some(at));
+                self.notes_the_step();
                 self.land(Caret { row: menu.row, at }, Vec::from_iter(ask), window);
                 return self.sub_page_from(menu.row, cx);
             }
@@ -651,7 +662,7 @@ impl Pages {
         order[..first].last().copied()
     }
 
-    fn aim_at_selected(&mut self) {
+    pub(crate) fn aim_at_selected(&mut self) {
         let Some(head) = self.open_page.selected.head() else {
             return;
         };
@@ -806,7 +817,12 @@ impl Pages {
         self.selects(span, window, cx);
     }
 
-    fn selects(&mut self, chosen: Selection, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn selects(
+        &mut self,
+        chosen: Selection,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if chosen == self.open_page.selected {
             return;
         }
@@ -875,6 +891,7 @@ impl Pages {
             false => doc.add_after(last_id, Kind::Paragraph),
         };
         let Some(row) = row else { return };
+        self.notes_the_step();
         self.land(Caret { row, at: 0 }, Vec::new(), window);
         cx.notify();
     }
@@ -890,6 +907,7 @@ impl Pages {
         let Some(new) = doc.add_after(after, Kind::Paragraph) else {
             return;
         };
+        self.notes_the_step();
         self.open_page.menu = Some(Menu {
             row: new,
             kind: MenuKind::TurnInto,

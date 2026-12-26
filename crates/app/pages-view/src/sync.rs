@@ -703,7 +703,7 @@ fn told_by<'a>(base: &'a Tree, wants: &Wants) -> Cow<'a, Tree> {
 
 /// Every edit that turns `base` into the page wanted, each made on the page the ones before it
 /// leave, and that page: those blocks alone that `wants` says, where it says some alone.
-fn reach(base: &Tree, wants: &Wants, seq: u64) -> (Vec<BlockEdit>, Tree) {
+pub(crate) fn reach(base: &Tree, wants: &Wants, seq: u64) -> (Vec<BlockEdit>, Tree) {
     let wanted = wants.blocks();
     let (mut edits, mut reached) = diff(&told_by(base, wants), wanted, seq);
     loop {
@@ -885,7 +885,7 @@ pub(crate) enum Fate {
     Unknown,
 }
 
-fn edited(edit: &BlockEdit) -> Vec<BlockId> {
+pub(crate) fn edited(edit: &BlockEdit) -> Vec<BlockId> {
     match edit {
         BlockEdit::Insert { block, .. }
         | BlockEdit::EditText { block, .. }
@@ -1201,18 +1201,21 @@ impl Sync {
         self.reshaped();
     }
 
-    /// `act` was made of a block of the page, which showed `wants` until then. A block nobody but
-    /// this view holds is cut and joined in what it is sent as.
-    pub(crate) fn act(&mut self, wants: &Wants, act: BlockEdit) {
-        let (BlockEdit::Split { block, .. } | BlockEdit::Join { block, .. }) = &act else {
-            return;
+    pub(crate) fn act(&mut self, wants: &Wants, made: &[BlockEdit]) {
+        let mut acts = made.iter().filter(|edit| is_an_act(edit)).peekable();
+        let nothing_was = acts.peek().is_none();
+        let is_held = |act: &BlockEdit| match act {
+            BlockEdit::Split { block, .. } | BlockEdit::Join { block, .. } => {
+                self.acted().nodes.contains_key(block)
+            }
+            _ => true,
         };
-        if !self.acted().nodes.contains_key(block) {
+        if nothing_was | !acts.all(is_held) {
             return;
         }
         let mut edits = self.acts();
         edits.extend(self.typed(wants));
-        edits.push(act);
+        edits.extend(made.iter().cloned());
         self.acts = Steps::acts_on(&self.shadow, edits);
         self.reshaped();
     }
@@ -1594,14 +1597,14 @@ mod tests {
     fn a_cut_and_a_join_are_sent_as_pressed_and_what_was_typed_after_them_goes_next() {
         let mut sync = two_lines();
         let before = [line(5, None, "one "), line(6, Some(5), "two three")];
-        sync.act(&page(&before), cut(6, 4, 9));
+        sync.act(&page(&before), &[cut(6, 4, 9)]);
         let after_the_cut = [
             line(5, None, "one "),
             line(6, Some(5), "two "),
             line(9, Some(6), "three"),
         ];
         let join = BlockEdit::Join { block: 6, into: 5 };
-        sync.act(&page(&after_the_cut), join.clone());
+        sync.act(&page(&after_the_cut), std::slice::from_ref(&join));
         let screen = [line(5, None, "one two !"), line(9, Some(5), "three")];
         let sent = sync.send(&page(&screen), 7);
         assert_eq!(sent, Some(vec![cut_as_heard(6, 4, 9, 3), join]));
@@ -1635,7 +1638,7 @@ mod tests {
     fn a_cut_of_words_no_one_heard_yet_waits_until_they_land() {
         let mut sync = two_lines();
         let typed_first = [line(5, None, "one "), line(6, Some(5), "two new three")];
-        sync.act(&page(&typed_first), cut(6, 4, 9));
+        sync.act(&page(&typed_first), &[cut(6, 4, 9)]);
         let screen = [
             line(5, None, "one "),
             line(6, Some(5), "two "),
@@ -1654,7 +1657,7 @@ mod tests {
     fn a_cut_whose_edit_was_lost_is_sent_again_where_the_words_now_are() {
         let mut sync = two_lines();
         let before = [line(5, None, "one "), line(6, Some(5), "two three")];
-        sync.act(&page(&before), cut(6, 4, 9));
+        sync.act(&page(&before), &[cut(6, 4, 9)]);
         let screen = [
             line(5, None, "one "),
             line(6, Some(5), "two "),
@@ -1686,7 +1689,7 @@ mod tests {
             line(8, Some(5), "a b"),
             line(6, Some(8), "two three"),
         ];
-        sync.act(&page(&before), cut(8, 2, 9));
+        sync.act(&page(&before), &[cut(8, 2, 9)]);
         assert_eq!(sync.acts(), []);
         let screen = [
             line(5, None, "one "),

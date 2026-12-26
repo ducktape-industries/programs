@@ -119,12 +119,35 @@ struct HostField {
     view_revision: u64,
     cursor: wire::TextRange,
     edits: Vec<(u64, wire::Edit)>,
+    steps: undo::Steps,
 }
 
 impl HostField {
     fn edits_after(&self, revision: u64) -> impl Iterator<Item = wire::Edit> + '_ {
         let after = self.edits.iter().filter(move |(at, _)| *at > revision);
         after.map(|(_, edit)| *edit)
+    }
+
+    fn puts(&mut self, made: &[wire::TakenEdit]) -> Option<wire::Edit> {
+        let edits = undo::one_by_one(made);
+        for (edit, made) in edits.iter().zip(made.iter().rev()) {
+            self.tokens = tokens_beside(*edit, &self.tokens);
+            let token = made.token.clone().map(|id| wire::TextToken {
+                range: wire::TextRange {
+                    start: edit.range.start,
+                    end: edit.range.start + edit.len,
+                },
+                id,
+            });
+            self.tokens.extend(token);
+        }
+        self.tokens.sort_by_key(|token| token.range.start);
+        let read = std::mem::take(&mut self.text);
+        self.text = wire::put_in(&read, made)
+            .unwrap_or_else(|| panic!("an edit off the field's text {read:?}: {made:?}"));
+        self.marks = wire::carry_marks(&self.marks, edits.iter().copied());
+        let edit = edits.into_iter().reduce(wire::Edit::then);
+        edit.filter(|_| self.text != read)
     }
 
     fn change(
@@ -486,6 +509,7 @@ impl TestAppContext {
                         view_revision: *revision,
                         cursor: *cursor,
                         edits: Vec::new(),
+                        steps: undo::Steps::default(),
                     };
                     shown.push((super::authored_path(chain), frame, *cursor, *on_change));
                 }
@@ -1113,17 +1137,19 @@ impl TestAppContext {
             .fields
             .get_mut(&super::authored_path(&chain))
             .expect("the host holds every field of its tree");
-        let edit = wire::changed_span(&held.text, text).map(|(range, text)| wire::Edit {
+        let typed = wire::changed_span(&held.text, text).map(|(range, text)| wire::TakenEdit {
             range,
-            len: text.len() as u32,
+            text: text.to_owned(),
+            token: None,
         });
-        held.text = text.to_owned();
-        if let Some(edit) = edit {
-            held.tokens = tokens_beside(edit, &held.tokens);
-        }
-        held.marks = wire::carry_marks(&held.marks, edit);
+        let typed: Vec<wire::TakenEdit> = typed.into_iter().collect();
         let caret = wire::TextRange::caret(text.len());
-        let change = held.change(&mut self.text_revision, edit, caret, wire::ChangedBy::Hand);
+        let change = held.makes(
+            &mut self.text_revision,
+            &typed,
+            caret,
+            wire::ChangedBy::Hand,
+        );
         let event = Event::Text { handler, change };
         self.run(vec![event]);
     }
@@ -1179,7 +1205,7 @@ impl TestAppContext {
             }
             let since: Vec<wire::Edit> = held.edits_after(revision).collect();
             let taken = command.comes_to(&held.text, &since);
-            let edits: Vec<wire::Edit> = taken.iter().rev().map(wire::TakenEdit::edit).collect();
+            let edits = undo::one_by_one(&taken);
             let place = |at: u32| edits.iter().fold(at, |at, edit| edit.map(at));
             let caret = match cursor {
                 Some((range, cursor)) => {
@@ -1190,34 +1216,30 @@ impl TestAppContext {
                     end: place(held.cursor.end),
                 },
             };
-            for (edit, made) in edits.iter().zip(taken.iter().rev()) {
-                held.tokens = tokens_beside(*edit, &held.tokens);
-                held.tokens
-                    .extend(made.token.clone().map(|id| wire::TextToken {
-                        range: wire::TextRange {
-                            start: edit.range.start,
-                            end: edit.range.start + edit.len,
-                        },
-                        id,
-                    }));
-            }
-            held.tokens.sort_by_key(|token| token.range.start);
-            let read = std::mem::take(&mut held.text);
-            held.text = wire::put_in(&read, &taken)
-                .unwrap_or_else(|| panic!("an edit off the field's text: {command:?}"));
-            held.marks = wire::carry_marks(&held.marks, edits.iter().copied());
-            let end = held.text.len() as u32;
+            let words = wire::put_in(&held.text, &taken);
+            let end = words.as_ref().map_or(0, |words| words.len() as u32);
             let caret = wire::TextRange {
                 start: caret.start.min(end),
                 end: caret.end.min(end),
             };
-            let edit = edits.into_iter().reduce(wire::Edit::then);
-            let edit = edit.filter(|_| held.text != read);
-            let is_silent = edit.is_none() & (caret == held.cursor);
-            if is_silent {
+            let is_the_same = words.as_ref() == Some(&held.text);
+            if is_the_same & (caret == held.cursor) {
+                held.ends_its_typing();
+                held.puts(&taken);
                 continue;
             }
-            let change = held.change(&mut self.text_revision, edit, caret, wire::ChangedBy::View);
+            let revision = &mut self.text_revision;
+            let change = match cursor {
+                Some(_) => {
+                    held.ends_its_typing();
+                    held.makes(revision, &taken, caret, wire::ChangedBy::View)
+                }
+                None => {
+                    held.takes_in(&taken);
+                    let edit = held.puts(&taken);
+                    held.change(revision, edit, caret, wire::ChangedBy::View)
+                }
+            };
             events.push(Event::Text {
                 handler: *handler,
                 change,
@@ -1254,6 +1276,7 @@ impl TestAppContext {
             panic!("words chosen in no field that hears changes: {target:?}");
         };
         let held = self.fields.get_mut(target)?;
+        held.ends_its_typing();
         let chosen = chosen(&held.text);
         let change = held.change(&mut self.text_revision, None, chosen, wire::ChangedBy::Hand);
         Some(Event::Text {
@@ -1898,6 +1921,8 @@ fn range_events(node: &Node, range: std::ops::Range<usize>, row: gpui::Pixels) -
         _ => unreachable!("a list"),
     }
 }
+
+mod undo;
 
 #[cfg(test)]
 mod tests;

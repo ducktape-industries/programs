@@ -102,6 +102,29 @@ fn a_refused_sub_page_leaves_neither_and_both_go_again_with_the_next_edit() {
 }
 
 #[test]
+fn letters_taken_back_leave_the_link_to_a_page_not_made_yet() {
+    let (mut cx, pages, chain) = at_plans();
+    chain.takes_edits_of(&cx.host(), 15);
+    cx.host().never::<OpBulk>();
+    picks_sub_page(&mut cx);
+    cx.simulate_focus(&paragraph());
+    types(&mut cx, "Plans");
+    cx.simulate_undo();
+    cx.run_until_parked();
+    assert_eq!(cx.field_text(&paragraph()).as_deref(), Some(""));
+    let last = cx.update(&pages, |view, _, _| {
+        let rows = &view.doc.as_ref().expect("the page is open").rows;
+        rows.last()
+            .expect("the link's row")
+            .block
+            .inline
+            .text
+            .clone()
+    });
+    assert_eq!(last, words::UNTITLED);
+}
+
+#[test]
 fn a_network_that_runs_no_bulk_yet_makes_the_sub_page_then_links_it() {
     let (mut cx, pages, chain) = at_plans();
     chain.takes_edits_of(&cx.host(), 15);

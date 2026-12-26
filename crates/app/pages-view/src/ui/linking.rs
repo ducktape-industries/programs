@@ -50,6 +50,7 @@ pub(super) fn bar(view: &Pages, cx: Cx, k: &Kit) -> Option<Stateful<Div>> {
         .items_center()
         .gap(space::XS)
         .p(space::XS)
+        .consumes_keys(crate::undo::keys())
         .role(Role::Group)
         .aria_label(words::LINK)
         .child(design::beside(field))

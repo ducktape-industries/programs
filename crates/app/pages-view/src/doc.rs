@@ -2,6 +2,7 @@
 //! blocks (split, join, turn into, paste). It answers the asks the view sends the host; it never
 //! sends one itself.
 mod numbers;
+mod past;
 mod tables;
 
 use std::cell::OnceCell;
@@ -11,7 +12,7 @@ use std::rc::Rc;
 use pages_contract::{BlockEdit, BlockId, Change, Event, Splice, TITLE, markdown};
 use view::TextField;
 use view::unsent::Parts;
-use view::wire::{Mark, TextChange, WidgetCommand};
+use view::wire::{ChangedBy, Mark, TextChange, WidgetCommand};
 
 use crate::block::{Block, Kind, Shape};
 use crate::blocks::{self, Drawing, InHand, Rewording};
@@ -23,6 +24,8 @@ use crate::pieces::Pieces;
 use crate::sync::{Gap, Landed, Says, Showed, Sync, Tree, Wants};
 use crate::todos;
 use crate::unsent::{Key, Saving};
+
+pub(crate) use past::{Lands, Way};
 
 /// One block on screen: its kind, its words and their field, its table's lines and the blocks inside
 /// it.
@@ -88,6 +91,7 @@ pub(crate) struct Doc {
     todos: OnceCell<Todos>,
     lists_before_the_change: Option<Vec<numbers::Strand>>,
     stood_before: BTreeMap<BlockId, BlockId>,
+    past: past::Past,
 }
 
 /// How many of a page's to-dos are done, of how many.
@@ -401,13 +405,14 @@ impl Doc {
             let blank = doc.fresh(Block::new(Kind::Paragraph, Inline::default()));
             doc.rows.push(blank);
             doc.reshaped();
+            doc.begins_its_past();
         }
         doc
     }
 
     /// `page` with the blocks of `shown` on the screen, whatever of them was sent.
     pub(crate) fn showing(page: pages_contract::Page, shown: &Tree, sync: Sync, next: u64) -> Self {
-        Doc {
+        let mut doc = Doc {
             page,
             rows: blocks::rows_of(shown),
             next,
@@ -429,7 +434,10 @@ impl Doc {
             todos: OnceCell::new(),
             lists_before_the_change: None,
             stood_before: BTreeMap::new(),
-        }
+            past: past::Past::default(),
+        };
+        doc.begins_its_past();
+        doc
     }
 
     pub(crate) fn markdown(&self) -> String {
@@ -562,9 +570,15 @@ impl Doc {
         let wants = self.wants();
         let showed = self.sync.showed();
         let landed = self.sync.hear(event, me, &wants)?;
+        let mut is_drawn_anew = landed.is_some();
         let mut drawn = self.draw(landed, &showed, in_hand);
         if self.sync.flight.is_none() {
-            drawn.lands_at(self.show_hidden_words(&flew, in_hand));
+            let (shown, lands) = self.show_hidden_words(&flew, in_hand);
+            is_drawn_anew |= shown;
+            drawn.lands_at(lands);
+        }
+        if is_drawn_anew {
+            self.past_hears(&drawn.edits);
         }
         Ok(drawn)
     }
@@ -581,7 +595,8 @@ impl Doc {
         self.page = page;
         let landed = self.sync.read_again(sync, &wants);
         let mut drawn = self.draw(landed, &showed, in_hand);
-        drawn.lands_at(self.show_hidden_words(&flew, in_hand));
+        drawn.lands_at(self.show_hidden_words(&flew, in_hand).1);
+        self.past_hears(&drawn.edits);
         drawn
     }
 
@@ -705,21 +720,22 @@ impl Doc {
         &mut self,
         landed: &BTreeSet<BlockId>,
         in_hand: InHand,
-    ) -> Option<(Caret, WidgetCommand)> {
-        let mut lands = None;
+    ) -> (bool, Option<(Caret, WidgetCommand)>) {
+        let (mut has_shown, mut lands) = (false, None);
         for id in landed {
             let hides = |row: &&Row| !row.takes_text() & !row.block.inline.text.is_empty();
             if self.row(*id).filter(hides).is_none() {
                 continue;
             }
             let shown = self.show_below(*id);
+            has_shown |= shown.is_some();
             let follows = in_hand.holds(*id);
             let shown = shown.and_then(|shown| self.row(shown));
             if let Some(shown) = shown.filter(|_| follows) {
                 lands = Some(shown.caret_at_the_end());
             }
         }
-        lands
+        (has_shown, lands)
     }
 
     fn show_below(&mut self, id: BlockId) -> Option<BlockId> {
@@ -735,7 +751,8 @@ impl Doc {
 
     fn act(&mut self, act: BlockEdit) {
         let wants = self.wants();
-        self.sync.act(&wants, act);
+        self.past.acted(&act);
+        self.sync.act(&wants, &[act]);
     }
 
     fn cut(&mut self, id: BlockId, at: usize, new: &Row) {
@@ -1037,10 +1054,14 @@ impl Doc {
         id: u64,
         change: &TextChange,
     ) -> (bool, Option<WidgetCommand>) {
-        match self.row_mut(id) {
-            Some(row) => row.hand().changed(change),
-            None => (false, None),
+        let Some(row) = self.row_mut(id) else {
+            return (false, None);
+        };
+        let (moved, ask) = row.hand().changed(change);
+        if moved {
+            self.was_typed(id, change);
         }
+        (moved, ask)
     }
 
     pub(crate) fn cell_changed(
@@ -1049,13 +1070,16 @@ impl Doc {
         cell: u64,
         change: &TextChange,
     ) -> (bool, Option<WidgetCommand>) {
-        let Some((_, cell, words)) = self.cell_mut(table, cell) else {
+        let Some((_, held, words)) = self.cell_mut(table, cell) else {
             return (false, None);
         };
-        let mut hand = cell.hand(words);
+        let mut hand = held.hand(words);
         let (moved, ask) = hand.changed(change);
         let one_line = hand.one_line();
-        (moved, ask.or(one_line))
+        if moved {
+            self.was_typed(cell, change);
+        }
+        (moved, one_line.or(ask))
     }
 
     fn fresh(&mut self, block: Block) -> Row {
@@ -1606,7 +1630,8 @@ impl Doc {
         id: u64,
         change: &TextChange,
     ) -> Option<(Caret, Vec<WidgetCommand>)> {
-        let typed_space = inserted(change) == Some(" ");
+        let is_replayed = change.by == Some(ChangedBy::History);
+        let typed_space = !is_replayed & (inserted(change) == Some(" "));
         let composing = change.preedit.is_some();
         let row = self.row(id)?;
         let plain = row.block.kind == Kind::Paragraph;
@@ -1746,6 +1771,7 @@ mod tests {
             todos: std::cell::OnceCell::new(),
             lists_before_the_change: None,
             stood_before: BTreeMap::new(),
+            past: past::Past::default(),
         }
     }
 

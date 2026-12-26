@@ -43,6 +43,11 @@ impl Asked {
         }
     }
 
+    pub(crate) fn is_the_writers(&self) -> bool {
+        let rest = self.rest.iter().any(|waiting| waiting.way == Way::Replace);
+        rest | (self.way() == Way::Replace)
+    }
+
     fn landing(&self) -> Vec<TakenEdit> {
         self.command.comes_to(&self.host, &self.since)
     }
@@ -188,6 +193,29 @@ pub(crate) fn selection(field: &TextField, asked: Option<&Asked>) -> Range<usize
     in_the_words(held.start)..in_the_words(held.end)
 }
 
+pub(crate) fn goes_to(field: &TextField, asked: Option<&Asked>) -> Range<usize> {
+    let Some(asked) = asked else {
+        return field.selection();
+    };
+    let WidgetCommand::Replace { cursor, .. } = &asked.command else {
+        return selection(field, Some(asked));
+    };
+    let rest = || asked.rest.iter().map(|waiting| &waiting.splice);
+    let typed =
+        |at: u32| (asked.since.iter()).fold(at as usize, |at, edit| typed_over(at, Some(*edit)));
+    let in_the_words = |at| carried(typed(at), rest());
+    in_the_words(cursor.start)..in_the_words(cursor.end)
+}
+
+pub(crate) fn chooses(field: &TextField, block: BlockId, chosen: Range<usize>) -> WidgetCommand {
+    let at = chosen.start;
+    let mut asks = field.replace(field_id(block), at..at, "", None, at);
+    if let WidgetCommand::Replace { cursor, .. } = &mut asks {
+        *cursor = chosen.into();
+    }
+    asks
+}
+
 fn typed_over(at: usize, edit: Option<Edit>) -> usize {
     let Some(edit) = edit else { return at };
     let (start, end) = (edit.range.start as usize, edit.range.end as usize);
@@ -265,23 +293,16 @@ impl Hand<'_> {
         }
     }
 
-    /// A line break in the words becomes a space, as in a cell, which has one line.
     pub(crate) fn one_line(&mut self) -> Option<WidgetCommand> {
-        let breaks = self.inline.text.match_indices('\n');
-        let spaces = breaks.map(|(at, _)| Splice {
-            at: at as u32,
-            delete: 1,
-            insert: " ".to_owned(),
-        });
-        let edits: Vec<Splice> = spaces.collect();
-        if edits.is_empty() {
+        if !self.inline.text.contains('\n') {
             return None;
         }
-        let inline = Inline {
+        let chosen = selection(self.field, self.asked.as_ref());
+        self.reseed(Inline {
             text: self.inline.text.replace('\n', " "),
             ..self.inline.clone()
-        };
-        self.put(inline, edits, None)
+        });
+        Some(chooses(self.field, self.id, chosen))
     }
 
     fn take(&mut self, edits: &[Splice]) {

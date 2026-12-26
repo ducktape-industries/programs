@@ -87,7 +87,7 @@ impl Net {
         ran.map(|_| self.0.take_output())
     }
 
-    fn edits(&self, by: u64, edits: Vec<BlockEdit>) {
+    pub(super) fn edits(&self, by: u64, edits: Vec<BlockEdit>) {
         let edit = Op::Edit {
             page: SHARED,
             tag: 1,
@@ -97,7 +97,7 @@ impl Net {
     }
 
     /// Someone at no screen writes `insert` in the block as it stands; its revision after.
-    fn writes(&self, block: BlockId, at: u32, insert: &str) -> u64 {
+    pub(super) fn writes(&self, block: BlockId, at: u32, insert: &str) -> u64 {
         let rev = self.tree().nodes()[&block].rev;
         let edits = vec![Splice {
             at,
@@ -135,7 +135,7 @@ impl Net {
         }
     }
 
-    fn words(&self) -> Vec<String> {
+    pub(super) fn words(&self) -> Vec<String> {
         texts_under(&self.tree(), None)
     }
 }
@@ -177,15 +177,15 @@ impl Desk {
         Desk { cx, pages, holds }
     }
 
-    fn both(net: &Net) -> [Desk; 2] {
+    pub(super) fn both(net: &Net) -> [Desk; 2] {
         [Desk::of(net, ADA), Desk::of(net, BO)]
     }
 
-    fn holds(&self) {
+    pub(super) fn holds(&self) {
         self.holds.set(true);
     }
 
-    fn sends(&mut self) {
+    pub(super) fn sends(&mut self) {
         self.holds.set(false);
         self.cx.host().answer_held::<Send>();
         self.cx.run_until_parked();
@@ -206,12 +206,12 @@ impl Desk {
         self.cx.run_until_parked();
     }
 
-    fn presses_at(&mut self, block: BlockId, at: usize, key: &str) {
+    pub(super) fn presses_at(&mut self, block: BlockId, at: usize, key: &str) {
         self.puts_the_caret(block, at);
         self.presses(block, key);
     }
 
-    fn puts_the_caret(&mut self, block: BlockId, at: usize) {
+    pub(super) fn puts_the_caret(&mut self, block: BlockId, at: usize) {
         self.chooses(block, at..at);
     }
 
@@ -226,7 +226,7 @@ impl Desk {
         self.cx.run_until_parked();
     }
 
-    fn reads<T>(&mut self, read: impl FnOnce(&crate::doc::Doc) -> T) -> T {
+    pub(super) fn reads<T>(&mut self, read: impl FnOnce(&crate::doc::Doc) -> T) -> T {
         self.cx.update(&self.pages, |view, _, _| {
             read(view.doc.as_ref().expect("the page is open"))
         })
@@ -236,13 +236,13 @@ impl Desk {
         self.reads(|doc| doc.order())
     }
 
-    fn words(&mut self) -> Vec<String> {
+    pub(super) fn words(&mut self) -> Vec<String> {
         let order = self.order().into_iter().skip(1);
         let drawn = |id| self.cx.field_text(&field_id(id)).unwrap_or_default();
         order.map(drawn).collect()
     }
 
-    fn types_in(&self) -> Option<&str> {
+    pub(super) fn types_in(&self) -> Option<&str> {
         self.cx.focused().and_then(Node::key)
     }
 
@@ -262,7 +262,7 @@ impl Desk {
         }
     }
 
-    fn stands_as(&mut self, net: &Net) {
+    pub(super) fn stands_as(&mut self, net: &Net) {
         self.fields_hold_the_pages_words();
         let (saving, wanted) = self.reads(|doc| (doc.saving.clone(), blocks::wanted(&doc.rows)));
         assert_eq!(saving, Saving::Saved);
@@ -270,7 +270,7 @@ impl Desk {
     }
 }
 
-fn settle(net: &Net, desks: &mut [Desk; 2]) {
+pub(super) fn settle(net: &Net, desks: &mut [Desk; 2]) {
     for _ in 0..6 {
         for desk in desks.iter_mut() {
             desk.sends();

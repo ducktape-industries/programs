@@ -25,7 +25,7 @@ fn held(net: &Net) -> Vec<(Kind, String)> {
 }
 
 impl Desk {
-    fn writes_between(&self) -> (String, String) {
+    pub(super) fn writes_between(&self) -> (String, String) {
         let Some(Node::Field { value, cursor, .. }) = self.cx.focused() else {
             panic!("the keyboard is in a block's words");
         };

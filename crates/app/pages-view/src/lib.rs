@@ -44,6 +44,7 @@ mod sync;
 mod todos;
 mod tree;
 mod ui;
+mod undo;
 mod unsent;
 mod visited;
 mod words;

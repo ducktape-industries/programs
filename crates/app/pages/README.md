@@ -571,8 +571,9 @@ can be undone stay; the page holds the asked words at once and what is typed bef
 answers is carried over them. Each place somebody else wrote at goes in as theirs
 (`TextField::take_in`), so the reader's undo takes back what the reader wrote and nothing of theirs;
 an app from before that is asked with one `replace`, which undo there takes back. What the view
-edits for the reader (a cut line, a paste) is always a `replace`. A field the host may not have, one
-nobody has typed in or drawn elsewhere than before, is made anew over the words. A table's cells are
+edits for the reader (a cut line, a paste) is a `replace`, a step of the undo that field keeps. A
+field the host may not have, one nobody has typed in or drawn elsewhere than before, is made anew
+over the words, and so is one whose own undo is not to go on (below). A table's cells are
 held as blocks are, by their own block's id, so a line put above leaves the reader's keys in their
 cell. Where the block the reader types in is joined into another or drawn in another place, the
 caret goes with its words.
@@ -632,6 +633,34 @@ the `CreatePage` and the `Edit` go as one `op.bulk` (`crates/app/pages-view/src/
 a refusal is the edit's, and a link taken out before it was saved makes no page. A network that runs no bulk yet
 (`view::bulk`) takes the two in turn. Where the `Edit` is refused there after the page was made, the page stands under
 its parent, and the next edit links that page: its number is the view's own, so `already_exists` is the page made before.
+
+### Taking back what was done
+
+⌘Z takes back the newest thing this writer did to the page, whatever it was: letters typed, blocks
+deleted or moved, a line cut or joined, a paste, a mark, a tick, a block turned into another kind.
+⌘⇧Z makes it again. `crates/app/pages-view/src/doc/past.rs` keeps the steps for as long as the page
+is open, up to 500 of them. Every edit a person makes goes through `Pages::edited`, and a step is
+what the page showed before it and after it, so a new kind of edit is taken back with nothing more
+written for it. An edit made elsewhere, by an agent or on another screen, is no step here.
+
+A field has an undo of its own, which the host keeps and a view can neither read nor hear the key of
+until nothing is left in it. So one field at a time may hold the newest steps, the ones its undo
+knows: what was typed in it, and what a `replace` put in it. The page keeps the same steps beside
+it. A change the field says came of its undo is matched with them by its words, and the block's
+kind, which the field knows nothing of, goes with them. As a step is made anywhere else, in more
+than that one block, or in that field by what its undo does not know (a mark), the field is made
+anew, so its undo is empty and the key comes up to the page. It is made anew too once its words
+would no longer tell a step taken back from one made again (`Past::cannot_tell`): `- ` typed, made a
+bullet and taken back leaves an empty line both ways. Text and blocks go back in one order that way.
+Letters typed one after another are a step for each word once the page holds them, and as many as the
+host joined while the field does.
+
+A step is taken back over what others wrote since, by the rules their edits are taken in with
+(`replay.rs`): their words stand, and a step that would change nothing any more is passed over. A
+block that comes back has the id it had, so its comments and the links to it go on. The blocks that
+came back are chosen and brought in view; otherwise the caret goes to the words that changed. What
+floats over the page with a field of its own, a link's address or a comment, keeps these keys to
+itself (`consumes_keys`).
 
 ## What a tick does
 

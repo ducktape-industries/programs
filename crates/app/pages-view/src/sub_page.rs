@@ -46,6 +46,7 @@ impl Pages {
         doc.saving = Saving::Edited;
         self.unmade.insert(page);
         self.unfolded.insert(key.1);
+        self.notes_the_step_on(key);
         self.save_page(key, cx);
     }
 

@@ -163,7 +163,7 @@ impl Pages {
         self.doc.as_ref().is_some_and(|doc| doc.key() == key)
     }
 
-    fn in_hand(&self, key: Key) -> InHand {
+    pub(crate) fn in_hand(&self, key: Key) -> InHand {
         match self.is_open(key) {
             true => self.open_page.focus.in_hand(self.host_takes_in),
             false => InHand::default(),
@@ -193,6 +193,7 @@ impl Pages {
             doc.count_on();
             doc.saving = Saving::Edited;
         }
+        self.notes_the_step();
         self.save(cx);
     }
 

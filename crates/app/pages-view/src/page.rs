@@ -444,6 +444,7 @@ mod tests {
     mod tree_keys;
     mod tree_steps;
     mod two_writers;
+    mod undone;
     mod visits;
 
     const FRAME: [u8; 32] = [9; 32];

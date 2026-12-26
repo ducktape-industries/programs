@@ -40,6 +40,7 @@ pub(crate) fn bubble(view: &Pages, block: BlockId, cx: Cx, k: &Kit) -> Option<An
         .border_color(theme.border)
         .overflow_hidden()
         .block_mouse_except_scroll()
+        .consumes_keys(crate::undo::keys())
         .role(Role::Group)
         .aria_label(words::COMMENTS);
     let hears = view.host_frames_hear && !view.open_page.talk.stopped;

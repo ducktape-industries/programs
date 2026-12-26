@@ -129,6 +129,7 @@ pub(crate) fn paper(view: &Pages, cx: Cx, k: &Kit) -> Stateful<Div> {
         .focusable()
         .size_full()
         .on_key_down(keys)
+        .consumes_keys(crate::undo::keys())
         .capture_any_mouse_down(pressed)
         .capture_any_mouse_up(released)
         .child(rows)
@@ -342,6 +343,9 @@ fn rem(px: f64) -> view::Rems {
 }
 
 fn selection_key(view: &mut Pages, event: &KeyDownEvent, window: &mut Window, cx: Cx) {
+    if let Some(way) = crate::undo::asked_by(event) {
+        return view.take_back(way, window, cx);
+    }
     if window.key_from_inside() {
         return;
     }
