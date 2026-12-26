@@ -141,6 +141,7 @@ fn kinds(message: &Message) -> Vec<String> {
             Block::Summary { .. } => "summary",
             Block::Image { .. } => "image",
             Block::Kept { .. } => "kept",
+            Block::Undrawn { .. } => "undrawn",
             Block::Unknown => "unknown",
         };
         kind.to_owned()

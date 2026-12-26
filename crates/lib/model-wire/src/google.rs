@@ -738,15 +738,18 @@ impl Fold {
             .said
             .values()
             .any(|block| matches!(block, Block::ToolUse { .. }));
-        let said = candidate["finishMessage"].as_str().unwrap_or(reason);
+        let said = match candidate["finishMessage"].as_str() {
+            Some(message) => format!("{reason}: {message}"),
+            None => reason.to_owned(),
+        };
         let refuses = REFUSALS.contains(&reason);
         match (reason, calls, refuses) {
             ("STOP", true, _) => self.reply(Stop::ToolUse, None),
             ("STOP", false, _) => self.reply(Stop::EndTurn, None),
             ("MAX_TOKENS" | "CONTINUATION", _, _) => self.reply(Stop::MaxTokens, None),
-            (_, _, true) => self.reply(Stop::Refusal, Some(said.to_owned())),
+            (_, _, true) => self.reply(Stop::Refusal, Some(said)),
             _ => {
-                let message = format!("the model's reply ended with {reason}: {said}");
+                let message = format!("the model's reply ended with {said}");
                 Event::Failed(Failure::new(Class::Provider, message))
             }
         }

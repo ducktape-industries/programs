@@ -195,6 +195,15 @@ fn an_incomplete_reply_stops_at_max_tokens_and_a_failure_reads_by_its_code() {
         panic!("an incomplete reply still answers");
     };
     assert_eq!(reply.stop, Stop::MaxTokens);
+    let filtered = json!({
+        "type": "response.incomplete",
+        "response": { "model": MODEL, "status": "incomplete", "incomplete_details": { "reason": "content_filter" }, "usage": usage(10, 0, 5) },
+    });
+    let Some(Event::Reply(reply)) = folded(&[created(), filtered]).pop() else {
+        panic!("a filtered reply still answers");
+    };
+    assert_eq!(reply.stop, Stop::Refusal);
+    assert_eq!(reply.stop_details.as_deref(), Some("content_filter"));
     let failed = |code: &str| {
         json!({
             "type": "response.failed",
@@ -206,6 +215,7 @@ fn an_incomplete_reply_stops_at_max_tokens_and_a_failure_reads_by_its_code() {
         ("rate_limit_exceeded", Class::Limited),
         ("server_error", Class::Overloaded),
         ("invalid_prompt", Class::Refused),
+        ("image_content_policy_violation", Class::Pictures),
     ];
     for (code, class) in classes {
         let Some(Event::Failed(failure)) = folded(&[created(), failed(code)]).pop() else {

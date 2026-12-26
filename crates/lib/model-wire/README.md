@@ -94,8 +94,9 @@ How the vocabulary grows, and what each side does with a word it was not built f
   harness asks again with words in its place. `refused` says the words asked were turned down, so
   asking them again is answered the same: a summary whose answer finished with none in it, or a refusal in
   which the provider names the words (Anthropic: an `invalid_request_error` that opens with the path
-  of a message, `messages.3.content`, or names its content filtering policy; OpenAI: `invalid_prompt`, or
-  a 400 whose `param` is in `input`; Google names nothing that tells them apart). harness drops from a
+  of a message, `messages.3.content`, or names its content filtering policy; OpenAI: `invalid_prompt`,
+  `moderation_blocked`, any error of type `image_generation_user_error`, or a 400 whose `param` is in
+  `input`; Google names nothing that tells them apart). harness drops from a
   context what a summary of this class would have covered, so an adapter gives it only where the provider said so:
   a refusal it does not know (an unpaid account, a timeout) stays `provider`.
 
@@ -150,8 +151,14 @@ its `priority`; a key's `/v1/models` and Anthropic's list rank nothing, so their
 `media` the item's `output_format` as a media type (`image/<format>`, svg as `image/svg+xml`;
 png when the item names none). The model node keeps it before it says it: it puts the image as files chunk blobs (1 MiB,
 kind `chunk`) and says `Block::Kept { media, chunks, size, revised_prompt }`, `chunks` their
-sha256 ids in hex, so a reply harness reads names the image and never carries it. No adapter
-sends either back to a provider (codex, anthropic and `fit` leave them out of history), and the
+sha256 ids in hex, so a reply harness reads names the image and never carries it. A call that ends
+with no `result` reads as `Block::Undrawn { class, message }`: from the item's `error`, its `code`,
+`message` and `moderation_details` (the stage it was stopped at and the categories) as OpenAI wrote them,
+`class` `refused` where they turn the words down; an item with no `error`, which OpenAI fills for a
+moderation stop and only when it has the details, says its `status` and that no reason came. The model may
+say something beside it, which stays a text block of its own. A call that has a `result` drew it,
+whatever its `status`: OpenAI leaves some at `generating`. No adapter
+sends any of the three back to a provider (codex, anthropic and `fit` leave them out of history), and the
 Anthropic adapter, which has no image tool, leaves `ImageGeneration` out of its request.
 
 ## Google
@@ -180,7 +187,8 @@ carry none (another model's, another account's) gets Google's documented skip va
 to the same account. A call with no `id` from Google gets one of ours (`google::MADE_ID`), which
 is never sent back.
 The reply ends at the chunk that carries `finishReason`: `STOP` (a tool use where a call came),
-`MAX_TOKENS`, a safety or recitation reason (a refusal with Google's words), else a failure.
+`MAX_TOKENS`, a safety or recitation reason (a refusal whose `stop_details` are the reason and
+Google's `finishMessage`), else a failure in the same words.
 Usage: input is `promptTokenCount` less `cachedContentTokenCount` (Gemini's implicit cache) plus
 `toolUsePromptTokenCount`, output is `candidatesTokenCount` plus `thoughtsTokenCount`.
 A refusal reads `error.status`: `RESOURCE_EXHAUSTED` is limited until `RetryInfo.retryDelay`,

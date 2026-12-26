@@ -280,6 +280,13 @@ fn another_accounts_call_goes_with_the_skip_signature_and_without_its_seal() {
 fn a_safety_stop_is_a_refusal_and_a_cut_stream_is_dropped() {
     let refused = reply(&folded(&[chunk(json!([]), Some("SAFETY"))]));
     assert_eq!(refused.stop, Stop::Refusal);
+    assert_eq!(refused.stop_details.as_deref(), Some("SAFETY"));
+    let mut worded = chunk(json!([]), Some("IMAGE_SAFETY"));
+    worded["candidates"][0]["finishMessage"] = json!("Unable to show the generated image.");
+    assert_eq!(
+        reply(&folded(&[worded])).stop_details.as_deref(),
+        Some("IMAGE_SAFETY: Unable to show the generated image.")
+    );
     let cut = folded(&[chunk(json!([{ "text": "half" }]), None)]);
     let Some(Event::Failed(failure)) = cut.last() else {
         panic!("no failure");

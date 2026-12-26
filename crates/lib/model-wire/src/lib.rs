@@ -242,7 +242,8 @@ pub enum Shown {
 
 // an assistant's block; `sealed` and `citations` hold what the provider issued and takes back
 // verbatim, which nothing on harness's side reads; `Image` is a drawn image as the provider sent
-// it, `Kept` that image as the files chunk blobs the model node put, which is how the node says it
+// it, `Kept` that image as the files chunk blobs the model node put, which is how the node says it,
+// and `Undrawn` a drawing that came to nothing, `message` why in the provider's code and words
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Block {
@@ -289,6 +290,10 @@ pub enum Block {
         size: u64,
         #[serde(default)]
         revised_prompt: String,
+    },
+    Undrawn {
+        class: Class,
+        message: String,
     },
     #[serde(other)]
     Unknown,

@@ -3,13 +3,15 @@
 //! draw one image, as harness, committing the kept chunks.
 use std::collections::BTreeMap;
 
-use ::program::{BlobId, Error, ExecCtx, HashKind, invalid, not_found};
+use ::program::{BlobId, Error, ExecCtx, HashKind, invalid, not_found, wrong_state};
 use abi::role::halo::http::{self, Response};
 use base64::Engine;
 use files_contract::{Change, Content, EntryInfo, Node};
 use identity_contract::AccountNumber;
 use model_wire::adapt::{self, Provider};
-use model_wire::{Block, ImageMask, Message, Offered, ServerTool, Target, UserBlock};
+use model_wire::{
+    Block, Class, Failure, ImageMask, Message, Offered, ServerTool, Stop, Target, UserBlock,
+};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -17,7 +19,6 @@ use super::files::{resolved, snapshot, snapshot_schema, stat, with_file, with_fi
 use super::{Run, Seat, Tool, blob, held_for, object};
 use crate::Wire;
 use crate::pictures::{self, Picture};
-use crate::wire::Answered;
 
 #[derive(Deserialize)]
 pub(crate) struct ViewArgs {
@@ -202,8 +203,9 @@ fn asked(ctx: &ExecCtx, seat: &Seat, args: GenerateArgs, given: Given) -> Result
         delivery: delivery.clone(),
     };
     let line = held_for(seat.thread, seat.call);
-    let then = move |ctx: &ExecCtx, output: &[u8]| {
-        let model = turn_model(provider, output, args.model.as_deref())?;
+    let then = move |ctx: &ExecCtx, answer: Result<Vec<u8>, Error>| {
+        let output = answer.map_err(|error| unanswered(&service, error))?;
+        let model = turn_model(provider, &output, args.model.as_deref())?;
         drawing(ctx, service, model, (line, delivery), args, given)
     };
     Ok(Run::Model {
@@ -273,16 +275,12 @@ fn turn_model(
     let service = provider.word();
     let response = abi::decode::<Response>(output).map_err(::program::kernel::error_from)?;
     if response.status != 200 {
-        let said = String::from_utf8_lossy(&response.body);
-        return Err(invalid(format!(
-            "no image was drawn: {service} answered its models with status {}: {said}",
-            response.status
-        )));
+        let failure = crate::wire::harness::failure(&response);
+        return Err(stopped(service, response.status, &failure));
     }
     let offered: Vec<Offered> = serde_json::from_slice(&response.body).map_err(|error| {
-        invalid(format!(
-            "no image was drawn: {service}'s list of models does not read: {error}"
-        ))
+        let why = format!("{service}'s list of models does not read: {error}");
+        undrawn(service, Class::Wire, &why)
     })?;
     adapt::image_turn_model(provider, &offered, asked_model)
         .map_err(|why| invalid(format!("no image was drawn: {why}")))
@@ -376,7 +374,10 @@ fn drawing(
         body: vec![part],
         delivery,
     };
-    let then = move |ctx: &ExecCtx, output: &[u8]| committed(ctx, output, service, model);
+    let then = move |ctx: &ExecCtx, answer: Result<Vec<u8>, Error>| {
+        let output = answer.map_err(|error| unanswered(&service, error))?;
+        committed(ctx, &output, service, model)
+    };
     Ok(Run::Model {
         request,
         then: Box::new(then),
@@ -390,22 +391,59 @@ struct Drawn {
     revised_prompt: String,
 }
 
-// the image the turn's reply carries, else why there is none
-fn drawn(response: &Response) -> Result<Drawn, Error> {
-    let reply = crate::wire::harness::whole(response).map_err(|answered| {
-        let why = match answered {
-            Answered::Failed(text) | Answered::Pictures(text) | Answered::TooLarge(text) => text,
-            Answered::Overflow => "the prompt does not fit the model's window".to_owned(),
-            Answered::Reply(_) => "the model's reply reads as no failure".to_owned(),
-        };
-        invalid(format!("no image was drawn: {why}"))
-    })?;
-    image_of(reply.said)
+// the pool says itself whether no account draws or the way to one was lost
+fn unanswered(service: &str, error: Error) -> Error {
+    let message = format!(
+        "no image was drawn: no answer came back from {service}: {}",
+        error.message
+    );
+    Error::new(error.code, message)
 }
 
-fn image_of(said: Vec<Block>) -> Result<Drawn, Error> {
+// invalid input where the same request would be turned down again, else a wrong state
+fn undrawn(service: &str, class: Class, why: &str) -> Error {
+    match class {
+        Class::Refused | Class::Pictures | Class::Overflow => invalid(format!(
+            "no image was drawn: {service} refused the request: {why}"
+        )),
+        Class::Dropped => wrong_state(format!(
+            "no image was drawn: the connection to {service} broke off: {why}"
+        )),
+        Class::Wire => wrong_state(format!("no image was drawn: {why}")),
+        Class::Provider | Class::Overloaded | Class::Limited | Class::Unknown => wrong_state(
+            format!("no image was drawn: {service} failed to draw it: {why}"),
+        ),
+    }
+}
+
+// either ask, for the models or for the drawing, that ended in a failure
+fn stopped(service: &str, status: u16, failure: &Failure) -> Error {
+    let why = &failure.message;
+    match (status, failure.class) {
+        (401..=403, Class::Provider) => wrong_state(format!(
+            "no image was drawn: {service} turned the account away: {why}"
+        )),
+        (400 | 404 | 422, Class::Provider) => undrawn(service, Class::Refused, why),
+        (_, class) => undrawn(service, class, why),
+    }
+}
+
+// the image the turn's reply carries, else why there is none
+fn drawn(response: &Response, service: &str) -> Result<Drawn, Error> {
+    let reply = crate::wire::harness::whole(response)
+        .map_err(|failure| stopped(service, response.status, &failure))?;
+    image_of(reply, service)
+}
+
+fn image_of(reply: model_wire::Reply, service: &str) -> Result<Drawn, Error> {
     let mut words = Vec::new();
-    for block in said {
+    let mut failed = None;
+    let mut told: Vec<String> = Vec::new();
+    if reply.stop == Stop::Refusal {
+        failed = Some(Class::Refused);
+        told.extend(reply.stop_details);
+    }
+    for block in reply.said {
         match block {
             Block::Kept {
                 media,
@@ -427,17 +465,34 @@ fn image_of(said: Vec<Block>) -> Result<Drawn, Error> {
                     "no image was drawn: the model node answered the image's bytes, not the chunks it keeps",
                 ));
             }
+            Block::Kept { .. } | Block::Image { .. } => {
+                failed.get_or_insert(Class::Provider);
+                told.push("the image came back empty, with no reason given".to_owned());
+            }
+            Block::Undrawn { class, message } => {
+                failed = match failed {
+                    Some(Class::Refused) => failed,
+                    _ => Some(class),
+                };
+                told.push(message);
+            }
             Block::Text { text, .. } if !text.trim().is_empty() => words.push(text),
             _ => {}
         }
     }
-    Err(invalid(match words.is_empty() {
-        true => "no image was drawn: the model answered with no image".to_owned(),
-        false => format!(
-            "no image was drawn: the model answered only {:?}",
-            words.join("\n")
-        ),
-    }))
+    if !words.is_empty() {
+        told.push(format!("the model said {:?}", words.join("\n")));
+    }
+    if told.is_empty() {
+        told.push("it gave no reason".to_owned());
+    }
+    let why = told.join("; ");
+    Err(match failed {
+        Some(class) => undrawn(service, class, &why),
+        None => invalid(format!(
+            "no image was drawn: the model answered without drawing: {why}"
+        )),
+    })
 }
 
 fn chunk_id(chunk: &str) -> Result<BlobId, Error> {
@@ -452,7 +507,7 @@ fn chunk_id(chunk: &str) -> Result<BlobId, Error> {
 
 fn committed(ctx: &ExecCtx, output: &[u8], provider: String, model: String) -> Result<Run, Error> {
     let response = abi::decode::<Response>(output).map_err(::program::kernel::error_from)?;
-    let drawn = drawn(&response)?;
+    let drawn = drawn(&response, &provider)?;
     let size = drawn.size;
     let Some(first) = drawn.chunks.first() else {
         return Err(invalid("the image the model drew is empty"));

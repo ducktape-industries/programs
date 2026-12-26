@@ -179,7 +179,7 @@ fn fitted(block: &Block, lane: &Lane, reader: &Reader, uses: &ServerUses) -> Opt
             text: text.clone(),
             sealed: None,
         }),
-        Block::Image { .. } | Block::Kept { .. } | Block::Unknown => None,
+        Block::Image { .. } | Block::Kept { .. } | Block::Undrawn { .. } | Block::Unknown => None,
     }
 }
 

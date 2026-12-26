@@ -333,6 +333,7 @@ fn assistant(input: &mut Vec<Value>, blocks: &[Block]) {
             | Block::ServerToolUse { .. }
             | Block::Image { .. }
             | Block::Kept { .. }
+            | Block::Undrawn { .. }
             | Block::Unknown => None,
         };
         input.extend(item);
@@ -341,6 +342,34 @@ fn assistant(input: &mut Vec<Value>, blocks: &[Block]) {
 
 fn text_of(value: &Value, key: &str) -> String {
     value[key].as_str().unwrap_or_default().to_owned()
+}
+
+fn image_media(item: &Value) -> String {
+    media_of(item["output_format"].as_str().unwrap_or(FORMAT_UNASKED))
+}
+
+// a call with a picture drew it whatever its status says, which stays `generating` on some
+fn image_call(item: &Value) -> Block {
+    let data = text_of(item, "result");
+    if !data.is_empty() {
+        return Block::Image {
+            media: image_media(item),
+            data,
+            revised_prompt: text_of(item, "revised_prompt"),
+        };
+    }
+    let error = &item["error"];
+    if error.is_object() {
+        return Block::Undrawn {
+            class: class_said(error),
+            message: words_of(error),
+        };
+    }
+    let status = item["status"].as_str().unwrap_or("missing");
+    Block::Undrawn {
+        class: Class::Provider,
+        message: format!("the image call's status is {status}, with no reason given"),
+    }
 }
 
 fn read_item(item: &Value) -> Option<Block> {
@@ -372,11 +401,7 @@ fn read_item(item: &Value) -> Option<Block> {
         "web_search_call" => Some(Block::ServerToolResult {
             sealed: item.to_string(),
         }),
-        "image_generation_call" => Some(Block::Image {
-            media: media_of(item["output_format"].as_str().unwrap_or(FORMAT_UNASKED)),
-            data: text_of(item, "result"),
-            revised_prompt: text_of(item, "revised_prompt"),
-        }),
+        "image_generation_call" => Some(image_call(item)),
         "function_call" => Some(Block::ToolUse {
             id: text_of(item, "call_id"),
             name: text_of(item, "name"),
@@ -459,6 +484,11 @@ fn opened_item(item: &Value) -> Option<Block> {
         Block::Reasoning { .. } => Block::Reasoning {
             text: String::new(),
             sealed: None,
+        },
+        Block::Image { .. } | Block::Undrawn { .. } => Block::Image {
+            media: image_media(item),
+            data: String::new(),
+            revised_prompt: String::new(),
         },
         other => other,
     })
@@ -609,7 +639,7 @@ impl Fold {
         std::mem::take(&mut self.done).into_values().collect()
     }
 
-    fn reply(&mut self, response: &Value, stop: Stop) -> Event {
+    fn reply(&mut self, response: &Value, stop: Stop, stop_details: Option<&str>) -> Event {
         let said = self.said();
         let model = match text_of(response, "model") {
             model if model.is_empty() => self.model.clone(),
@@ -629,7 +659,7 @@ impl Fold {
             usage,
             prompt,
             context: None,
-            stop_details: None,
+            stop_details: stop_details.map(str::to_owned),
         })
     }
 
@@ -643,13 +673,13 @@ impl Fold {
             (false, true) => Stop::Refusal,
             (false, false) => Stop::EndTurn,
         };
-        self.reply(response, stop)
+        self.reply(response, stop, None)
     }
 
     fn incomplete(&mut self, response: &Value) -> Event {
         match response["incomplete_details"]["reason"].as_str() {
-            Some("max_output_tokens") => self.reply(response, Stop::MaxTokens),
-            Some("content_filter") => self.reply(response, Stop::Refusal),
+            Some("max_output_tokens") => self.reply(response, Stop::MaxTokens, None),
+            Some(reason @ "content_filter") => self.reply(response, Stop::Refusal, Some(reason)),
             reason => {
                 let message = format!(
                     "the model's reply ended incomplete: {}",
@@ -680,26 +710,48 @@ fn class_of(code: &str) -> Class {
         "context_length_exceeded" => Class::Overflow,
         "rate_limit_exceeded" | "usage_limit_reached" => Class::Limited,
         "server_error" | "server_is_overloaded" | "slow_down" => Class::Overloaded,
-        "invalid_image" | "image_too_large" => Class::Pictures,
+        "invalid_image" | "image_too_large" | "image_content_policy_violation" => Class::Pictures,
         _ => Class::Provider,
     }
 }
 
-const REFUSED_PROMPT: &str = "invalid_prompt";
+const REFUSED_WORDS: [&str; 2] = ["invalid_prompt", "moderation_blocked"];
+const REFUSED_DRAWING: &str = "image_generation_user_error";
+
+fn code_of(error: &Value) -> &str {
+    let code = error["code"].as_str().or_else(|| error["type"].as_str());
+    code.unwrap_or("error")
+}
+
+fn refuses_the_words(error: &Value) -> bool {
+    REFUSED_WORDS.contains(&code_of(error)) || error["type"] == REFUSED_DRAWING
+}
+
+fn class_said(error: &Value) -> Class {
+    match class_of(code_of(error)) {
+        Class::Provider if crate::blames_a_pdf(&text_of(error, "message")) => Class::Pictures,
+        Class::Provider if refuses_the_words(error) => Class::Refused,
+        class => class,
+    }
+}
+
+fn moderation_of(error: &Value) -> String {
+    let details = &error["moderation_details"];
+    match details.is_object() {
+        true => format!(" (moderation_details {details})"),
+        false => String::new(),
+    }
+}
+
+fn words_of(error: &Value) -> String {
+    let (code, message) = (code_of(error), text_of(error, "message"));
+    format!("{code}: {message}{}", moderation_of(error))
+}
 
 fn failed(error: &Value) -> Failure {
-    let code = error["code"]
-        .as_str()
-        .or_else(|| error["type"].as_str())
-        .unwrap_or("error");
-    let message = error["message"].as_str().unwrap_or_default();
-    let words = format!("the model's reply failed as it streamed, {code}: {message}");
-    let class = match class_of(code) {
-        Class::Provider if crate::blames_a_pdf(message) => Class::Pictures,
-        Class::Provider if code == REFUSED_PROMPT => Class::Refused,
-        class => class,
-    };
-    Failure::new(class, words)
+    let words = words_of(error);
+    let message = format!("the model's reply failed as it streamed, {words}");
+    Failure::new(class_said(error), message)
 }
 
 struct Period {
@@ -807,7 +859,10 @@ pub fn refused(status: u16, headers: &[(String, String)], body: &[u8], now: u64)
         .flat_map(|fields| fields.keys().map(String::as_str))
         .collect();
     let message = match (code, said) {
-        (Some(code), Some(said)) => format!("the model answered {status}, {code}: {said}"),
+        (Some(code), Some(said)) => {
+            let moderation = moderation_of(error);
+            format!("the model answered {status}, {code}: {said}{moderation}")
+        }
         (None, Some(said)) => format!("the model answered {status}: {said}"),
         (Some(code), None) => format!("the model answered {status}, {code}"),
         _ if !keys.is_empty() => {
@@ -822,7 +877,7 @@ pub fn refused(status: u16, headers: &[(String, String)], body: &[u8], now: u64)
     let names_the_input = error["param"]
         .as_str()
         .is_some_and(|param| param.starts_with("input"));
-    let blames_the_words = names_the_input || code == Some(REFUSED_PROMPT);
+    let blames_the_words = names_the_input || refuses_the_words(error);
     let class = match (status, code) {
         (_, Some(code)) if class_of(code) != Class::Provider => class_of(code),
         (413, _) => Class::Pictures,

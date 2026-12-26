@@ -1356,7 +1356,7 @@ async fn performed(
                     .await;
                 let_go::asks_no_more(ctx, &waiter);
                 ctx.blob_release_lines(tools::held_for(id, call));
-                next = answer.and_then(|output| then(ctx, &output));
+                next = then(ctx, answer);
                 continue;
             }
             Ok(Run::Write(writes)) => (writes, After::Render(render), None),

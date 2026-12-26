@@ -2017,8 +2017,17 @@ output_format, output_compression) go to that tool as given, each optional. The 
 and `mask` are files paths read as the agent at the call's `snapshot` before anything is asked, each
 sent as the file holds it: the references as images ahead of the prompt, the mask as the tool's
 `input_image_mask`; one that is not a png, jpeg, gif or webp fails the call naming it. A list that
-is refused or offers no drawing model fails the call naming the service; a failed turn, or a reply
-with no image, fails it in the model's words. The model node keeps the drawn image as files chunk
+offers no drawing model fails the call naming the service. A call whose ask, for the models or for
+the drawing, ends with no image says which way it came to nothing, then the provider's own code and
+words, then what the model said: the provider refused the request (a `Failure` of class `refused`,
+`pictures` or `overflow`, a 400, 404 or 422, an `Undrawn` block of class `refused`, a reply that
+stopped with `refusal`), it turned the account away (401 to 403), it failed to draw it (any other
+failure or `Undrawn` block, a timeout among them), the connection broke off (class `dropped`), the
+model answered without drawing, or no answer came back at all, in the words of
+`ducktape-industries/model`: no ready account draws, or the node or its connection was lost. It is
+`invalid_input` where the same request would be turned down again, and `wrong_state` or the pool's
+own code otherwise.
+The model node keeps the drawn image as files chunk
 blobs, held as its bundle before it answers, and the reply's `Kept` block names them (model-wire
 README); harness commits those chunks as the agent at
 `/shared/images/<UTC date>/<first chunk id, 16 hex>.<the reply's media subtype>`, and the result is

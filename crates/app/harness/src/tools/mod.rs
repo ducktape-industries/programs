@@ -105,7 +105,7 @@ pub(crate) enum Run {
     },
     Model {
         request: model_contract::Op,
-        then: Following,
+        then: AfterAnswer,
     },
 }
 

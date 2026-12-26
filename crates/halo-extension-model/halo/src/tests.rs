@@ -586,7 +586,11 @@ fn a_drawn_image_is_asked_as_chunk_blobs_and_said_as_their_ids_and_every_other_b
         text: "here".to_owned(),
         citations: Vec::new(),
     };
-    let reply = drawn(vec![picture(data), words.clone()]);
+    let undrawn = model_wire::Block::Undrawn {
+        class: model_wire::Class::Refused,
+        message: "moderation_blocked: no".to_owned(),
+    };
+    let reply = drawn(vec![undrawn.clone(), picture(data), words.clone()]);
     let drawing = kept::drawing(&reply).unwrap();
     let asked: Vec<(&str, usize)> = (drawing.ask.blobs.iter())
         .map(|(kind, bytes)| (kind.as_str(), bytes.len()))
@@ -601,7 +605,7 @@ fn a_drawn_image_is_asked_as_chunk_blobs_and_said_as_their_ids_and_every_other_b
         size: png.len() as u64,
         revised_prompt: "a duck".to_owned(),
     };
-    assert_eq!(said, drawn(vec![image, words]));
+    assert_eq!(said, drawn(vec![undrawn, image, words]));
     let opened = model_wire::Event::Block {
         index: 0,
         block: picture(String::new()),

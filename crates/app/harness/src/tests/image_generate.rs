@@ -31,8 +31,12 @@ fn the_open_ask(chain: &MockChain, thread: u64) -> Called {
 }
 
 fn called_with(world: &World, call: &str, input: Value) -> u64 {
-    let chain = &world.chain;
     codex_held(world);
+    called_holding(world, call, input)
+}
+
+fn called_holding(world: &World, call: &str, input: Value) -> u64 {
+    let chain = &world.chain;
     let thread = world.opened("draw", "draw a duck", Some(WINDOW));
     chain.at(3, 0);
     model_says(
@@ -190,31 +194,169 @@ fn the_png_a_drawing_turn_answers_is_committed_as_the_agent() {
     assert_eq!(owner, Some(files::Party::Account(world.agent)));
 }
 
+fn openai_streams(events: &[Value]) -> Vec<Event> {
+    let mut fold = codex::Fold::new("gpt-test");
+    let mut heard: Vec<Event> = events
+        .iter()
+        .flat_map(|event| fold.event(&event.to_string()))
+        .collect();
+    heard.extend(fold.end());
+    heard
+}
+
+fn openai_replies(items: &[Value]) -> Vec<Event> {
+    let mut events = Vec::new();
+    for (index, item) in items.iter().enumerate() {
+        for kind in ["response.output_item.added", "response.output_item.done"] {
+            events.push(json!({ "type": kind, "output_index": index, "item": item }));
+        }
+    }
+    events.push(json!({ "type": "response.completed", "response": { "model": "gpt-test" } }));
+    openai_streams(&events)
+}
+
+fn an_undrawn_call(error: Value) -> Value {
+    json!({ "type": "image_generation_call", "id": "ig_1", "status": "failed", "result": null, "error": error })
+}
+
+fn the_model_says(text: &str) -> Value {
+    json!({ "type": "message", "content": [{ "type": "output_text", "text": text }] })
+}
+
+fn why_undrawn(answer: Answer) -> String {
+    let world = world();
+    let (thread, drawing) = asked_to_draw(&world, "draw", a_duck());
+    failed_on(&world, thread, &drawing, answer)
+}
+
+fn why_unlisted(answer: Answer) -> String {
+    let world = world();
+    let (thread, listing) = asked_for_models(&world, "draw", a_duck());
+    failed_on(&world, thread, &listing, answer)
+}
+
+fn failed_on(world: &World, thread: u64, ask: &Called, answer: Answer) -> String {
+    answer_raw(&world.chain, ask, answer);
+    let (text, failed) = result_of(&world.chain, thread, "draw");
+    assert!(failed, "{text}");
+    text
+}
+
 #[test]
-fn a_drawing_turn_that_fails_or_draws_nothing_fails_the_call_with_why() {
-    let failed = Event::Failed(Failure::new(Class::Limited, "the Codex quota ran out"));
-    let words = drawn(vec![Block::Text {
-        text: "I can't draw that".into(),
-        citations: Vec::new(),
+fn a_drawing_that_comes_to_nothing_says_which_way_in_the_providers_words_then_the_models() {
+    let stopped = json!({
+        "type": "image_generation_user_error",
+        "code": "moderation_blocked",
+        "message": "Your request was rejected by the safety system.",
+    });
+    let broken = json!({ "type": "server_error", "code": null, "message": "try later" });
+    let words = the_model_says("The image tool refused the request.");
+    let mut googles = drawn(Vec::new());
+    if let Event::Reply(reply) = &mut googles {
+        reply.stop = Stop::Refusal;
+        reply.stop_details = Some("IMAGE_SAFETY: Unable to show the generated image.".into());
+    }
+    let cut = json!({ "type": "response.created", "response": { "model": "gpt-test" } });
+    let failed = json!({ "type": "response.failed", "response": { "error": stopped } });
+    let limited = Event::Failed(Failure::new(Class::Limited, "the Codex quota ran out"));
+    let emptied = drawn(vec![Block::Kept {
+        media: "image/png".into(),
+        chunks: Vec::new(),
+        size: 0,
+        revised_prompt: String::new(),
     }]);
     let inline = drawn(vec![Block::Image {
         media: "image/png".into(),
         data: "iVBORw0KGgo=".into(),
         revised_prompt: String::new(),
     }]);
-    for (event, why) in [
-        (failed, "the Codex quota ran out"),
-        (words, "I can't draw that"),
-        (inline, "not the chunks it keeps"),
+    for (events, why) in [
+        (
+            openai_replies(&[an_undrawn_call(Value::Null), words.clone()]),
+            "wrong_state: no image was drawn: openai failed to draw it: the image call's status is failed, with no reason given; the model said \"The image tool refused the request.\"",
+        ),
+        (
+            openai_replies(&[an_undrawn_call(stopped.clone()), words.clone()]),
+            "invalid_input: no image was drawn: openai refused the request: moderation_blocked: Your request was rejected by the safety system.; the model said \"The image tool refused the request.\"",
+        ),
+        (
+            openai_replies(&[an_undrawn_call(broken)]),
+            "wrong_state: no image was drawn: openai failed to draw it: server_error: try later",
+        ),
+        (
+            openai_streams(&[failed]),
+            "invalid_input: no image was drawn: openai refused the request: the model's reply failed as it streamed, moderation_blocked: Your request was rejected by the safety system.",
+        ),
+        (
+            vec![googles],
+            "invalid_input: no image was drawn: openai refused the request: IMAGE_SAFETY: Unable to show the generated image.",
+        ),
+        (
+            openai_replies(&[words]),
+            "invalid_input: no image was drawn: the model answered without drawing: the model said \"The image tool refused the request.\"",
+        ),
+        (
+            openai_replies(&[]),
+            "invalid_input: no image was drawn: the model answered without drawing: it gave no reason",
+        ),
+        (
+            openai_streams(&[cut]),
+            "wrong_state: no image was drawn: the connection to openai broke off: the model's reply ended after 1 events, before the model finished it",
+        ),
+        (
+            vec![limited],
+            "wrong_state: no image was drawn: openai failed to draw it: the Codex quota ran out",
+        ),
+        (
+            vec![emptied],
+            "wrong_state: no image was drawn: openai failed to draw it: the image came back empty, with no reason given",
+        ),
+        (
+            vec![inline],
+            "invalid_input: no image was drawn: the model node answered the image's bytes, not the chunks it keeps",
+        ),
     ] {
-        let world = world();
-        let chain = &world.chain;
-        let (thread, row) = asked_to_draw(&world, "draw", a_duck());
-        answer_raw(chain, &row, Answer::Output(streamed(&[event])));
-        let (text, failed) = result_of(chain, thread, "draw");
-        assert!(failed, "{text}");
-        assert!(text.contains(why), "{text}");
+        assert_eq!(why_undrawn(Answer::Output(streamed(&events))), why);
     }
+}
+
+#[test]
+fn an_error_to_either_ask_says_whether_the_request_the_account_or_the_provider_is_why() {
+    let refused = "invalid_input: no image was drawn: openai refused the request: ";
+    let account = "wrong_state: no image was drawn: openai turned the account away: ";
+    let failed = "wrong_state: no image was drawn: openai failed to draw it: ";
+    for (status, class, why) in [
+        (400, "provider", refused),
+        (403, "provider", account),
+        (408, "provider", failed),
+        (503, "overloaded", failed),
+    ] {
+        let message = format!("the model answered {status}");
+        let failure = json!({ "class": class, "message": message });
+        let answer = || Answer::Output(response(status, failure.clone()));
+        let said = format!("{why}{message}");
+        assert_eq!(why_unlisted(answer()), said);
+        assert_eq!(why_undrawn(answer()), said);
+    }
+}
+
+#[test]
+fn a_drawing_no_answer_came_back_for_says_the_connection_or_the_accounts_are_why() {
+    let text = why_undrawn(Answer::Failed("the connection closed".into()));
+    let unanswered = "no image was drawn: no answer came back from openai: ";
+    assert!(text.contains(unanswered), "{text}");
+    assert!(text.ends_with("the connection closed"), "{text}");
+    let world = world();
+    let input = json!({ "prompt": "a duck", "provider": SERVICE });
+    let thread = called_holding(&world, "draw", input);
+    let (text, failed) = result_of(&world.chain, thread, "draw");
+    assert!(failed, "{text}");
+    assert_eq!(
+        text,
+        format!(
+            "not_found: {unanswered}no ready openai account supports image generation on a node model is placed on"
+        )
+    );
 }
 
 #[test]
@@ -227,22 +369,9 @@ fn a_drawing_service_that_ranks_no_model_fails_the_call_naming_it() {
             { "id": "gpt-4o", "name": "gpt-4o" },
         ]),
     );
-    let refused = response(503, json!({ "error": "down" }));
-    let unchosen = format!("{SERVICE} ranks none of its models to draw with");
-    for (answer, why) in [
-        (empty, unchosen.clone()),
-        (unranked, unchosen),
-        (
-            refused,
-            format!("{SERVICE} answered its models with status 503"),
-        ),
-    ] {
-        let world = world();
-        let chain = &world.chain;
-        let (thread, listing) = asked_for_models(&world, "draw", a_duck());
-        answer_raw(chain, &listing, Answer::Output(answer));
-        let (text, failed) = result_of(chain, thread, "draw");
-        assert!(failed, "{text}");
+    for answer in [empty, unranked] {
+        let text = why_unlisted(Answer::Output(answer));
+        let why = format!("{SERVICE} ranks none of its models to draw with");
         assert!(text.contains(&why), "{text}");
     }
 }

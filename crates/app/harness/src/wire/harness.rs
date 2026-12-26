@@ -242,7 +242,11 @@ fn said(block: Block) -> Option<Said> {
         }
         Block::ServerToolUse { id, name, input } => Some(Said::ServerToolUse { id, name, input }),
         Block::ServerToolResult { sealed } => Some(Said::ServerToolResult(sealed)),
-        Block::Summary { .. } | Block::Image { .. } | Block::Kept { .. } | Block::Unknown => None,
+        Block::Summary { .. }
+        | Block::Image { .. }
+        | Block::Kept { .. }
+        | Block::Undrawn { .. }
+        | Block::Unknown => None,
     }
 }
 
@@ -345,7 +349,7 @@ pub(crate) fn own_summary(block: &str, by: Option<(String, Option<String>)>) -> 
     summary_message(lane, &summary.text, summary.sealed)
 }
 
-fn failure(response: &Response) -> Failure {
+pub(crate) fn failure(response: &Response) -> Failure {
     serde_json::from_slice(&response.body).unwrap_or_else(|_| {
         let words = format!("the model answered {}", response.status);
         Failure::new(Class::Provider, words)
@@ -453,25 +457,27 @@ pub(crate) fn fold(partial: &mut Partial, data: &str) {
         Event::End { index } => ended(partial, index),
         Event::Reply(reply) => took(partial, reply),
         Event::Unknown => {}
-        Event::Failed(failure) => {
-            partial.flow = match failure.class {
-                Class::Overflow => Flow::Overflowed,
-                Class::Wire => Flow::Broken {
-                    reason: failure.message,
-                },
-                Class::Dropped
-                | Class::Provider
-                | Class::Overloaded
-                | Class::Limited
-                | Class::Refused
-                | Class::Unknown => Flow::Failed {
-                    text: failure.message,
-                },
-                Class::Pictures => Flow::Pictures {
-                    text: failure.message,
-                },
-            }
-        }
+        Event::Failed(failure) => partial.flow = stopped(failure),
+    }
+}
+
+fn stopped(failure: Failure) -> Flow {
+    match failure.class {
+        Class::Overflow => Flow::Overflowed,
+        Class::Wire => Flow::Broken {
+            reason: failure.message,
+        },
+        Class::Dropped
+        | Class::Provider
+        | Class::Overloaded
+        | Class::Limited
+        | Class::Refused
+        | Class::Unknown => Flow::Failed {
+            text: failure.message,
+        },
+        Class::Pictures => Flow::Pictures {
+            text: failure.message,
+        },
     }
 }
 
@@ -490,35 +496,39 @@ fn took(partial: &mut Partial, reply: model_wire::Reply) {
 }
 
 // a turn's answer delivered whole: the reply its stream ends in, which is the authority on the
-// turn, else why there is none, a refusal read as `answered` reads it and a failed or unreadable
-// event as `fold` reads it
-pub(crate) fn whole(response: &Response) -> Result<model_wire::Reply, Answered> {
+// turn, else the failure that says why there is none
+pub(crate) fn whole(response: &Response) -> Result<model_wire::Reply, Failure> {
     if response.status != 200 {
-        return Err(answered(response));
+        return Err(failure(response));
     }
-    let mut partial = Partial::new(crate::Wire::Harness);
     let body = String::from_utf8_lossy(&response.body);
     let events = body.split("\n\n");
+    let mut read = 0;
     for data in events.filter_map(|event| model_wire::event_data(event.as_bytes())) {
         match serde_json::from_str::<Event>(&data) {
             Ok(Event::Reply(reply)) => return Ok(reply),
-            Ok(Event::Block { .. } | Event::Delta { .. } | Event::End { .. } | Event::Unknown) => {}
-            Ok(Event::Failed(_)) | Err(_) => {
-                fold(&mut partial, &data);
-                break;
+            Ok(Event::Failed(failure)) => return Err(failure),
+            Ok(Event::Block { .. } | Event::Delta { .. } | Event::End { .. } | Event::Unknown) => {
+                read += 1;
+            }
+            Err(error) => {
+                let message = format!("event {read} is not the harness wire: {error}");
+                return Err(Failure::new(Class::Wire, message));
             }
         }
     }
-    Err(super::folded(partial))
+    let message =
+        format!("the model's reply ended after {read} events, before the model finished it");
+    Err(Failure::new(Class::Dropped, message))
 }
 
 pub(crate) fn whole_turn(response: &Response) -> Answered {
-    let reply = match whole(response) {
-        Ok(reply) => reply,
-        Err(answered) => return answered,
-    };
     let mut partial = Partial::new(crate::Wire::Harness);
-    took(&mut partial, reply);
+    match whole(response) {
+        Ok(reply) => took(&mut partial, reply),
+        Err(_) if response.status != 200 => return answered(response),
+        Err(failure) => partial.flow = stopped(failure),
+    }
     super::folded(partial)
 }
 
