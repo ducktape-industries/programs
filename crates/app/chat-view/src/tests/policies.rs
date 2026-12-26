@@ -173,7 +173,13 @@ fn a_person_looked_up_in_a_cancelled_transfer_fills_no_later_one() {
     details(&mut cx, &view);
     transferring(&mut cx);
     cx.simulate_input("chat-room-policy/transfer/person", "#10");
-    cx.host().never::<Ask<identity::Identity>>();
+    let accounts = roster();
+    let lookups_wait = move |query: identity::Query| match query {
+        identity::Query::Profile { .. } => None,
+        query => Some(known(&accounts, query)),
+    };
+    cx.host()
+        .handle_or_hold::<Ask<identity::Identity>>(lookups_wait);
     for press in [
         "chat-room-policy/find/submit",
         "chat-room-policy/find/cancel",

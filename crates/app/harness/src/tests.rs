@@ -568,6 +568,7 @@ fn world_seating(id: &str, roles: ::program::Roles) -> World {
     };
     chain.init("valset", &genesis).unwrap();
     chain.init(::subscriptions::PROGRAM, &()).unwrap();
+    chain.init(files::PROGRAM, &()).unwrap();
     chain.init(id, &()).unwrap();
     let person = |key, name: &str| {
         let create = identity::Op::Create {

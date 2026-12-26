@@ -13,7 +13,6 @@ activity named-walk how far the walk that filled n/ had come: cleared by the wal
 blobs indexed how far the walk over bundles by putter had come: cleared by the walk "walk of bundles by putter let go"
 conversations answered/ each author's threads by their newest answer, asked by nobody: cleared by the walk "threads by their newest answer let go"
 conversations mls-swept how far a sweep of sealed groups had come, which nothing makes now: cleared by the walk "threads by their newest answer let go"
-chat arriving-landed/ the copy here of each file a linked network named, one for every message that named it, before each message had its own (arriving-copy/): given to the message each was put for by the walk "a copy of a linked file for each message"
 chat arriving-relayed/ the packet each waiting write came in, by the message that handed the write to conversations: put as that message was sent and removed as its answer came, in the same frame, so no network holds a row between blocks
 conversations posted/ the newest post of each writer, which wrote/ answers: cleared by the walk "newest post of each writer let go"
 crosspond served/ which requests of a linked network were served, asked by nobody since a request is served as often as it is asked: cleared by the walk "requests served let go"

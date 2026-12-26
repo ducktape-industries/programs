@@ -112,6 +112,10 @@ impl Files {
             let drawn = self.folder.ready().map_or(1, |shown| shown.pages);
             self.listed = (path.clone(), drawn);
         }
+        let shows_a_press = self.out.awaits_a_read(&path);
+        if shows_a_press {
+            self.folder.ask_anew();
+        }
         let pages = self.listed.1;
         let read = path.clone();
         cx.reread_showing_then(
@@ -168,6 +172,10 @@ impl Files {
         if is_another {
             let aside = self.left.as_mut().map(|left| &mut left.file);
             turns_to(&mut self.file, aside, |stood| stood.path == path);
+        }
+        let shows_a_press = self.out.awaits_a_read(&path);
+        if shows_a_press {
+            self.file.ask_anew();
         }
         let kept = self.file.ready().and_then(Opened::kept_drawn);
         let read = path.clone();

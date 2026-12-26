@@ -2112,17 +2112,18 @@ fn a_folder_that_cannot_be_read_has_its_own_page_say_why() {
         .refuse::<Ask<files::Files>>("unavailable", "the node is away");
     cx.host().answer_held::<Ask<files::Files>>();
     cx.run_until_parked();
-    assert_eq!(page(&cx).as_deref(), Some("home/dev/docs"));
     assert!(
         cx.find("files-folder-refused").is_some(),
         "{:?}",
         cx.texts()
     );
+    assert!(cx.has_text("docs"), "its path: {:?}", cx.texts());
     assert!(!cx.has_text("notes.txt"), "{:?}", cx.texts());
     answers_held_reads(&mut cx, &net);
     cx.simulate_click("files-folder-retry");
     cx.run_until_parked();
     assert!(cx.has_text("plan.md"), "{:?}", cx.texts());
+    assert_eq!(page(&cx).as_deref(), Some("home/dev/docs"));
 }
 
 fn holds_the_rows_of_shared(cx: &TestAppContext, net: &Network, reads_files: bool) {

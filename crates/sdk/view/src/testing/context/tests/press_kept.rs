@@ -14,7 +14,10 @@ impl Strip {
         what: &'static str,
         cx: &mut Context<Self>,
     ) -> impl Fn(&E, &mut Window, &mut crate::App) + 'static + use<E> {
-        cx.listener(move |strip: &mut Self, _: &E, _, _| strip.heard.push(what.to_owned()))
+        cx.listener(move |strip: &mut Self, _: &E, _, cx| {
+            strip.heard.push(what.to_owned());
+            cx.notify();
+        })
     }
 }
 
@@ -49,9 +52,10 @@ fn a_press_whose_click_is_consumed_comes_up_only_for_who_hears_it_first() {
     let mut cx = TestAppContext::new();
     let strip = cx.open::<Strip>();
     cx.simulate_press("keeps");
-    cx.update(&strip, |strip, _, _| {
+    cx.update(&strip, |strip, _, cx| {
         assert_eq!(strip.heard, ["the up before it", "the click"]);
         strip.heard.clear();
+        cx.notify();
     });
     cx.simulate_press("lets out");
     cx.update(&strip, |strip, _, _| {

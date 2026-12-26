@@ -77,6 +77,7 @@ const OWN: &[Table] = &[
     crate::arriving::PUTTING.table(),
     crate::arriving::LANDING.table(),
     crate::arriving::COPIES.table(),
+    crate::arriving::COPIES_ALL_SHARED.table(),
     crate::arriving::ANSWERS.table(),
     crate::arriving::LAST.table(),
     crate::held::REACTIONS.table(),

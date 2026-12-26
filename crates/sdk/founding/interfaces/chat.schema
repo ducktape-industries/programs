@@ -42,6 +42,17 @@
       }
     ],
     [
+      "(String, [u8; 32])",
+      {
+        "tuple": {
+          "elements": [
+            "String",
+            "[u8; 32]"
+          ]
+        }
+      }
+    ],
+    [
       "(String, u64)",
       {
         "tuple": {
@@ -6500,6 +6511,10 @@
               [
                 "arriving-copy/",
                 "LinkedCopy"
+              ],
+              [
+                "arriving-landed/",
+                "(String, [u8; 32])"
               ],
               [
                 "arriving-answers/",

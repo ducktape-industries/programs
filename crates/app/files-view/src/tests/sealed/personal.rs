@@ -285,10 +285,6 @@ fn a_folder_an_app_keeps_settings_in_is_listed_as_sealed_and_says_what_it_is() {
         ..net.session()
     });
     laptop.run_until_parked();
-    press(&mut laptop, "files/place/everything");
-    for entry in ["home", "dev", "Personal-sidebar"] {
-        press(&mut laptop, &format!("files/entry/{entry}"));
-    }
     assert!(
         laptop.has_text(words::ANOTHERS_FOLDER),
         "{:?}",

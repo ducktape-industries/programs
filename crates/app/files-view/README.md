@@ -104,7 +104,9 @@ back, or it would lie over the next page's path as it fades.
 An op that landed has not moved the page yet: the read that shows what it did is still to come. So a
 press on a page (Limit who can edit, or an act of a sealed folder's card) is out until a read that
 began after it landed has answered (`Out`), and until then its button alone is busy and the page's
-other acts are off. A card's page also hears nothing meanwhile (`Files::act`), or it would show each
+other acts are off. That read asks the program itself (`ask_anew`): the answers a page has standing are
+as they were until the node says that they moved, which it may say after it says that the op landed. A
+card's page also hears nothing meanwhile (`Files::act`), or it would show each
 step of an act that takes several. Starting a new personal folder lands when this device holds the
 new folder's key (`Sharing::shared_started`), not when the old one is closed.
 

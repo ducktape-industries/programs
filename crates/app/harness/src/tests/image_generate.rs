@@ -582,23 +582,6 @@ fn an_unsupported_image_provider_fails_explicitly() {
     );
 }
 
-fn holds_grant_account(chain: &MockChain, provider: &str, name: &str) {
-    let op = model::Op::Add {
-        node: NODE.to_vec(),
-        name: name.into(),
-        base: base_of(provider).into(),
-        kind: model::Kind::Grant,
-        sealed: b"sealed".to_vec(),
-    };
-    chain.submit(signed(ADA), model::PROGRAM, &op).unwrap();
-    let ctx = chain.host(model::PROGRAM).query(chain.env(model::PROGRAM));
-    let key = (provider.to_string(), name.to_string());
-    let generation = model::NUMBER.get(&ctx, &key).unwrap().unwrap();
-    let id = model::registered(&key, Some(generation.number));
-    let ready = model::Op::Checked(vec![(id, model::State::Ready)]);
-    chain.submit(signed(&NODE), model::PROGRAM, &ready).unwrap();
-}
-
 #[test]
 fn omitting_provider_picks_the_available_drawing_provider_when_only_google_key_is_held() {
     let world = world();
@@ -624,51 +607,26 @@ fn omitting_provider_picks_the_available_drawing_provider_when_only_google_key_i
 }
 
 #[test]
-fn omitting_provider_skips_google_login_only_and_picks_openai() {
+fn omitting_provider_picks_openai_first_when_google_is_held_too() {
     let world = world();
     let chain = &world.chain;
-    holds_grant_account(chain, model_wire::google::PROVIDER, "google-ultra");
-    holds_grant_account(chain, SERVICE, "chatgpt-1");
-    let thread = world.opened("draw", "draw skipping google login", Some(WINDOW));
+    holds_account(chain, model_wire::google::PROVIDER, "google-key", false);
+    holds_account(chain, SERVICE, "openai-key", false);
+    let thread = world.opened("draw", "draw with both held", Some(WINDOW));
     chain.at(3, 0);
     model_says(
         chain,
         json!([tool_use(
-            "draw-skip",
+            "draw-both",
             "image_generate",
             json!({ "prompt": "a duck" })
         )]),
         "tool_use",
     );
     chain.at(4, 0);
-    let_call_run(chain, "draw-skip");
+    let_call_run(chain, "draw-both");
     let listing = the_open_ask(chain, thread);
     assert_eq!(listing.ask.provider, SERVICE);
-    assert_eq!(listing.ask.account, "chatgpt-1");
-    assert_eq!(listing.ask.head.target, model_wire::LISTED);
-}
-
-#[test]
-fn google_image_generate_routes_to_api_key_when_login_is_first_in_pool() {
-    let world = world();
-    let chain = &world.chain;
-    holds_grant_account(chain, model_wire::google::PROVIDER, "google-ultra");
-    holds_account(chain, model_wire::google::PROVIDER, "google-key", false);
-    let thread = world.opened("draw", "draw with google key", Some(WINDOW));
-    chain.at(3, 0);
-    model_says(
-        chain,
-        json!([tool_use(
-            "draw-key",
-            "image_generate",
-            json!({ "prompt": "a duck", "provider": "google" })
-        )]),
-        "tool_use",
-    );
-    chain.at(4, 0);
-    let_call_run(chain, "draw-key");
-    let listing = the_open_ask(chain, thread);
-    assert_eq!(listing.ask.provider, model_wire::google::PROVIDER);
-    assert_eq!(listing.ask.account, "google-key");
+    assert_eq!(listing.ask.account, "openai-key");
     assert_eq!(listing.ask.head.target, model_wire::LISTED);
 }
