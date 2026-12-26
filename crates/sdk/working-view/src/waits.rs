@@ -77,22 +77,9 @@ impl Waits {
     }
 
     pub fn ticked(&mut self, height: u64, time: u64) -> bool {
-        let Some(said) = self.clock else {
-            return false;
-        };
-        let tip = BlockClock {
-            height,
-            time,
-            ..said
-        };
-        let corrects = self
-            .blocks
-            .iter()
-            .any(|block| tip.corrects_by_a_minute_or_a_day(&said, *block));
-        if corrects {
-            self.clock = Some(tip);
-        }
-        corrects
+        let blocks = self.blocks.iter().copied();
+        let clock = self.clock.as_mut();
+        clock.is_some_and(|clock| clock.heard(height, time, blocks))
     }
 
     pub(crate) fn time_of(&self, block: u64) -> String {

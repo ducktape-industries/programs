@@ -3,6 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use futures::future::try_join_all;
+use identity_contract::Reference;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use valset_contract::{Asked, Motion, Open as Carried, PageRequest, Waiting};
@@ -29,12 +30,15 @@ pub struct Counted {
 }
 
 /// `id` is what a link to it names: the sha256 of `motion`, the bytes the votes are counted by.
+/// `unasked` are the validators still to vote whose key is on no account, so nobody is asked for theirs.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Vote {
     pub id: String,
     pub motion: Vec<u8>,
     pub voters: Vec<Vec<u8>>,
     pub request: Option<Request>,
+    #[serde(default)]
+    pub unasked: Vec<Vec<u8>>,
 }
 
 /// Who asked the validators' people to approve it, what they said it brings, and how each answered.
@@ -197,6 +201,20 @@ async fn request(host: &Host, asked: &Asked) -> Result<Request, Error> {
     })
 }
 
+/// The validators whose key is on no account: none where identity keeps from the reader whose a key is.
+async fn on_no_account(host: &Host) -> Result<Vec<Vec<u8>>, Error> {
+    let validators = host.query(valset_contract::ask::Validators).await?;
+    let references = validators.iter().cloned().map(Reference::Key).collect();
+    let held = identity_contract::ask::Resolve { references };
+    let held = match host.query(held).await {
+        Err(refused) if refused.code == abi::reason::UNAUTHORIZED => None,
+        answer => known(answer)?,
+    };
+    let each = validators.into_iter().zip(held.into_iter().flatten());
+    let on_none = each.filter(|(_, account)| account.is_none());
+    Ok(on_none.map(|(key, _)| key).collect())
+}
+
 /// Every open vote, the one with the most votes first.
 pub async fn read(host: &Host) -> Result<Open, Error> {
     let asked = async {
@@ -211,6 +229,7 @@ pub async fn read(host: &Host) -> Result<Open, Error> {
         motion: motion.to_vec(),
         voters: Vec::new(),
         request: None,
+        unasked: Vec::new(),
     };
     for waiting in counted.waiting {
         let motion = waiting.motion.bytes();
@@ -226,6 +245,13 @@ pub async fn read(host: &Host) -> Result<Open, Error> {
     }
     let mut votes: Vec<Vote> = votes.into_values().filter(Vote::is_open).collect();
     votes.sort_by_key(|vote| (std::cmp::Reverse(vote.voters.len()), vote.id.clone()));
+    if !votes.is_empty() {
+        let unasked = on_no_account(host).await?;
+        for vote in &mut votes {
+            let left = unasked.iter().filter(|key| !vote.voters.contains(key));
+            vote.unasked = left.cloned().collect();
+        }
+    }
     Ok(Open {
         needed: counted.needed,
         asks,

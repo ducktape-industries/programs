@@ -119,8 +119,8 @@ storages are left, after `Unlist`, so no file is deleted on the word of the one 
 
 ## This node
 
-A `host.route` of `here` opens this pane, as soon as the node's status has landed; any other route
-leaves the pick as it is. The app's Settings opens Nodes so, as its This node section.
+A `host.route` of `here` opens this pane, as soon as the node's status has landed; `node/<a key in hex>`
+opens that computer's (vote-view's `ui::unasked` links there), and any other route leaves the pick as it is. The app's Settings opens Nodes so, as its This node section.
 
 Disk, Blob store, Program state and Growth, then Storage and Network. Storage reads
 `chain.storage`: the filesystem's total, free and available bytes and the workspace's allocated
@@ -153,6 +153,27 @@ pressed on. No press is offered before the votes are read, and where valset refu
 says why. A vote whose answer never came is in doubt until the last block that could carry it has passed,
 and is then told as that block leaves it (`Host::ended`). A role vote, as a storage's are, shows the
 operation's own result, a refusal included even when the vote passed.
+
+### Whose votes nobody is asked for
+
+valset asks for a vote at the person who manages the account a validator's key is on. A computer that joined
+by invite has its key on none, so nobody is asked, and a vote that needs it stands still. Its page says so
+to everyone and gives a reader with an account the steps to take its votes on (`taking.rs`), whoever they
+are: what proves that the computer is theirs is what its own key signs there.
+
+1. Take on its votes makes an agent account the reader manages, named after the computer (identity
+   `CreateAgent`). One they made for it before is taken up again, so a page left halfway goes on.
+2. The page shows the command to run on that computer (`ducktape wallet consent --node-key --account N`)
+   and a field for what it prints: the node's consent to come onto that account. Text around it and broken
+   lines are read past. What another computer signed, or for another account, is told on the field and
+   sent nowhere.
+3. The second press puts the key on the account (identity `AddKey`), then has valset ask for the votes that
+   are open already (`TellAsked`), as an op of its own: a valset from before a voter could send it refuses
+   it, the votes are taken on all the same, and the page says that they are asked from the next vote on.
+
+For a resident a reader who votes is told beside Promote that nobody will be asked for its votes until
+someone takes them on. A computer whose key is on an account already has no such steps, whoever that
+account is.
 
 `chain.traffic` cannot be asked for one peer, so `peers.rs` reads its peers to the last page at every
 head, for the paths the list shows, and its lanes to the last page as the view opens and while any

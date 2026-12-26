@@ -11526,6 +11526,7 @@ dependencies = [
  "approvals-contract",
  "ducklink",
  "futures",
+ "halo-contract",
  "identity-contract",
  "serde",
  "sha2 0.10.9",

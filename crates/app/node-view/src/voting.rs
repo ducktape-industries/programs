@@ -125,6 +125,7 @@ impl Nodes {
         }
         if self.storages.reader != session.account {
             self.storages.reader = session.account;
+            self.taking = None;
             cx.notify();
         }
         let signer = design::unhex(&session.signer).filter(|key| !key.is_empty());

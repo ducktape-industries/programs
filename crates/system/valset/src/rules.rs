@@ -117,7 +117,11 @@ pub(crate) fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
         .map_err(|refused| asked_of_the_voters(ctx, &op, refused));
     let moves_votes = matches!(
         op,
-        Op::Leave | Op::Vote(_) | Op::VoteSince { .. } | Op::Unvote(_)
+        Op::Leave
+            | Op::Vote(_)
+            | Op::VoteSince { .. }
+            | Op::Unvote(_)
+            | Op::TellAsked { after: None }
     );
     match op {
         Op::Enroll {
@@ -135,11 +139,12 @@ pub(crate) fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
         Op::WithdrawInvite { nonce } => withdraw_invite(ctx, &signer?, &nonce),
         Op::Ask { motion, note } => crate::asked::ask(ctx, motion, note),
         Op::Decline(motion) => crate::asked::decline(ctx, &motion),
+        Op::TellAsked { after: None } => votes_for_someone(ctx, &signer?),
         Op::CarryOn => crate::upgrade::carry_on(ctx),
         Op::Carry { .. }
         | Op::Lapse
         | Op::Tell
-        | Op::TellAsked { .. }
+        | Op::TellAsked { after: Some(_) }
         | Op::ReplaceAsked { .. }
         | Op::CarryTogether(_)
         | Op::TellPassed { .. }
@@ -482,6 +487,10 @@ fn vote_since(ctx: &ExecCtx, signer: Vec<u8>, motion: Motion, since: u64) -> Res
     Unhindered(ctx).ending(ending)?;
     ctx.set_return_data(abi::encode(&Voted::Enacted));
     Ok(())
+}
+
+fn votes_for_someone(ctx: &ExecCtx, signer: &[u8]) -> Result<(), Error> {
+    own_voices(ctx, &validators(ctx)?, signer, ask_for_the_vote).map(drop)
 }
 
 fn unvote(ctx: &ExecCtx, signer: Vec<u8>, motion: Motion) -> Result<(), Error> {

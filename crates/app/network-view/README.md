@@ -58,8 +58,10 @@ does ("with 2 other changes"), and the pane has a line for each, because anyone 
 leaves something out. So the note stands under who wrote it.
 A vote of a kind the page is too old to read says that, and to update Operations before approving it.
 
-Beside that the pane says who agreed, who was asked, who declined and who was not asked, each validator by
-its person. It offers:
+Beside that the pane says who agreed, who was asked, who declined, who was not asked and whom nobody can
+be asked for, each validator by its person. A validator whose key is on no account has no person to ask: the
+pane says so in a line of its own and leads to that computer's page in Nodes, where whoever runs it takes
+its votes on (vote-view `ui::unasked`). It offers:
 
 - *Open Approvals*, where the request waits for the reader.
 - *Ask the validators*, for a vote cast before anyone was asked, and *Ask them again*, once somebody
@@ -87,6 +89,9 @@ and what a vote would make it:
 | | Web access | egress `Servers`, `ServingPage` | egress `Servers`, halo `Optional` |
 | New versions | Updates from | release `Follows`, `Followable` | release's own ops, below |
 | How it looks | Logo | profile `Entries` | profile's own ops (crates/sdk/logo-view) |
+
+A block a setting changes in is said as the time it comes, which each head corrects once it is a minute off
+(`BlockClock::heard`).
 
 Updates from, Web access and Logo stand only where the network runs release, egress and profile, and are
 read only while the settings are shown. A valset too old to answer `Door` gives both presses, open and

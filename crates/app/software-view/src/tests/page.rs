@@ -1147,6 +1147,11 @@ fn agreed(cx: &mut TestAppContext, chain: &Held) {
     cx.run_until_parked();
 }
 
+/// When block `at` comes, on a network whose blocks keep their pace.
+fn comes_at(at: u64) -> u64 {
+    NOW_AT_3_40_PM + at.saturating_sub(HEIGHT) * 1_000
+}
+
 /// Block `at` comes, with every change that takes effect by then.
 fn comes(cx: &mut TestAppContext, chain: &Held, at: u64) {
     let mut held = chain.borrow_mut();
@@ -1156,6 +1161,7 @@ fn comes(cx: &mut TestAppContext, chain: &Held, at: u64) {
     cx.host().landed();
     cx.host().stream::<ChainHeads>().send(Head {
         height: at,
+        time: comes_at(at),
         ..Head::default()
     });
     cx.run_until_parked();

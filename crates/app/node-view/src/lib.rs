@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use view::accounts::{Accounts, Holder, Principal};
 use view::methods;
 use view::prelude::*;
+use vote_view::ui::COMPUTER;
 
 mod health;
 mod motions;
@@ -16,6 +17,7 @@ mod row;
 mod storage;
 mod storages;
 mod stowed;
+mod taking;
 mod tip;
 mod traffic;
 mod ui;
@@ -28,6 +30,7 @@ use peers::Peers;
 use queries::Node;
 use storage::{Shown, Storage};
 use stowed::Stowed;
+use taking::Taking;
 use tip::Tip;
 use traffic::Traffic;
 use view::design::Pages;
@@ -54,6 +57,8 @@ pub struct Nodes {
     pub(crate) accounts: Accounts,
     #[serde(skip)]
     pub(crate) voting: Voting,
+    #[serde(skip)]
+    pub(crate) taking: Option<Taking>,
     #[serde(skip)]
     pub(crate) peers: Told<Peers>,
     #[serde(skip)]
@@ -218,6 +223,12 @@ impl Nodes {
     }
 
     pub(crate) fn route_to(&mut self, route: &str, cx: &mut Context<Self>) {
+        let member = route.strip_prefix(COMPUTER);
+        let member = member.and_then(|key| design::unhex(key.strip_prefix('/')?));
+        if let Some(key) = member {
+            self.here = false;
+            return self.choose(Pick::Member(key), cx);
+        }
         self.here = route == "here";
         self.pick_here(cx);
     }

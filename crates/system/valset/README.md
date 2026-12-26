@@ -75,6 +75,21 @@ it by command and no op does. With `ducktape` on both (https://ducktape.industri
 It joins as a resident, which follows the network and does not vote. A vote (`Motion::Promote`) makes it a
 validator: two or three of those still stop when one is away, four go on.
 
+A validator's person is asked for its vote through the account that manages the account its key is on
+("Asking for a vote"), and a computer that joined by invite is on none: nobody is asked for its votes, and
+only `ducktape vote` on that computer casts one. So its person takes them on. The Nodes page does it once
+the computer is a validator (crates/app/node-view, "Whose votes nobody is asked for"); by hand, before the
+promotion too:
+
+1. identity `CreateAgent` makes an account they manage, one for each computer.
+2. On that computer, `ducktape --workspace <the node's folder> wallet consent --node-key --account <that
+   account>` prints the node's own consent to come onto it.
+3. identity `AddKey` with that consent, from the person's account.
+4. Where votes are open already, valset `TellAsked` with no `after`, which asks them for each.
+
+A computer claimed in halo first has its key on an account that halo manages and nobody signs as. No step
+here moves it, so its votes are cast by `ducktape vote` on that computer.
+
 Without an invite, a vote opens the door (`Motion::Door`), the new computer runs the same command
 without `--invite`, and a second vote closes it. While it is open any computer that reaches the network
 joins, so no vote opens it on a network that answers its own accounts and computers alone. Ask for each vote with `Ask`. An account for the other person is another matter: identity's
@@ -144,9 +159,10 @@ its vote.
   the motion passes, as another vote for the same validator lands, and as the motion can pass no more.
 - Who declined, or took their vote back, is asked again only by a new `Ask`, which takes back what still
   waits for the motion and asks everyone left under its own words. A validator seated meanwhile is asked with
-  the rest: an op that moves a vote or a seat books a walk over what is asked for (`TellAsked`, valset
-  alone), which reads the accounts anew. Any account may ask, so the walk goes a page a run, and no vote's own
-  frame walks it.
+  the rest: an op that moves a vote or a seat books a walk over what is asked for (`TellAsked`), which reads
+  the accounts anew. Any account may ask, so the walk goes a page a run, and no vote's own frame walks it.
+  identity tells valset nothing as a validator's key comes onto an account, so whoever took its votes on
+  sends `TellAsked` with no `after`, and is asked for what is open too. Every other page is valset's own.
 - One version of a thing is asked for at a time: an `Ask` takes back each earlier one that changes nothing
   it does not change too ("Several at once"), so nobody approves a version a newer one replaced, and a
   motion that passes takes them back the same way. Every ask stands under each thing it changes

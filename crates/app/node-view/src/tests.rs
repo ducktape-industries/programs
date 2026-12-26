@@ -20,6 +20,7 @@ mod rows;
 mod screens;
 mod sections;
 mod storages;
+mod taking;
 mod voting;
 
 const THIS: [u8; 2] = [0xab, 0xcd];

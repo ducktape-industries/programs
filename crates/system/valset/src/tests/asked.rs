@@ -521,6 +521,30 @@ fn a_seat_given_meanwhile_is_asked_too() {
 }
 
 #[test]
+fn who_takes_a_validators_votes_on_is_asked_for_what_is_open_once_they_say_so() {
+    let chain = network();
+    asks(&chain, &opens());
+    let carol = 15;
+    let carols = 22;
+    chain.profile(profile(carol, Kind::User));
+    chain.hold(key(carols), carol);
+    let taken_on = Op::TellAsked { after: None };
+    let too_early = sends(&chain, carols, &taken_on).unwrap_err();
+    assert_eq!(too_early.code, code::UNAUTHORIZED);
+    chain.profile(managed(16, carol));
+    chain.hold(key(NOBODYS), 16);
+    assert_eq!(asked(&chain)[0].waits_on, [ADA, BOB]);
+    sends(&chain, carols, &taken_on).unwrap();
+    assert_eq!(asked(&chain)[0].waits_on, [ADA, BOB, carol]);
+    let hers = request(&chain, carol);
+    sends(&chain, carols, &taken_on).unwrap();
+    assert_eq!(request(&chain, carol), hers, "said twice, it asks once");
+    approves(&chain, carols, &hers);
+    let voters = motions(&chain).remove(0).read().unwrap().voters;
+    assert_eq!(voters, [key(NOBODYS)]);
+}
+
+#[test]
 fn an_ask_that_reaches_nobody_or_could_not_be_voted_for_is_refused() {
     let chain = network();
     let closed_already = Motion::Door { open: false };

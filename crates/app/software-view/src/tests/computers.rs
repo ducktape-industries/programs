@@ -215,14 +215,24 @@ fn person(number: u64) -> identity::Profile {
     }
 }
 
+/// The eighth computer's key and any after it are on no account.
+fn account_of(key: &[u8]) -> Option<u64> {
+    let number = u64::from(key[0]);
+    (number <= 7).then_some(100 + number)
+}
+
 /// `release` is the program in release's role, where the network runs one.
 pub fn identity_answers(cx: &TestAppContext, release: Option<&'static str>) {
     cx.host().handle::<Query<Identity>>(move |query| {
         use identity::{Query as Ask, Reply};
         Ok(match query {
-            Ask::OfKey { key } => {
-                let number = u64::from(key[0]);
-                Reply::Number(Some(100 + number).filter(|_| number <= 7))
+            Ask::OfKey { key } => Reply::Number(account_of(&key)),
+            Ask::Resolve { references } => {
+                let of = |reference: &identity::Reference| match reference {
+                    identity::Reference::Key(key) => account_of(key),
+                    other => panic!("unexpected reference: {other:?}"),
+                };
+                Reply::Resolved(references.iter().map(of).collect())
             }
             Ask::OfProgram { program } => {
                 let is_release = release == Some(program.as_str());

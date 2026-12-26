@@ -292,7 +292,9 @@ fn nobody_else_sends_a_passed_op_on_tells_of_a_vote_or_ends_one() {
         },
         Op::Lapse,
         Op::Tell,
-        Op::TellAsked { after: None },
+        Op::TellAsked {
+            after: Some(vec![1]),
+        },
     ] {
         let forged = chain.submit(Origin::Signed(key(1)), crate::PROGRAM, &op);
         assert_eq!(forged.unwrap_err().code, code::UNAUTHORIZED);

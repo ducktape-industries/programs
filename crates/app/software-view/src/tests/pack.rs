@@ -101,6 +101,7 @@ fn vote(motion: &Motion) -> Voted {
         motion,
         voters: Vec::new(),
         request: None,
+        unasked: Vec::new(),
     })
 }
 
@@ -266,7 +267,7 @@ fn a_change_to_come_that_brings_no_code_is_told_and_taken_back_too() {
     };
     assert_eq!(pack.coming("identity"), Some(coming));
     assert_eq!(pack.made_by(coming), "Mina");
-    assert_eq!(pack.next_block(), Some(at));
+    assert_eq!(pack.blocks_to_come().min(), Some(at));
     let back = TakeBack::Asks(vec![cancel("identity", at)]);
     assert_eq!(pack.take_back(&Reader::default(), "identity"), Some(back));
 }

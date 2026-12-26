@@ -5,7 +5,7 @@ use view::design::Kind;
 use view::prelude::*;
 use view::{Div, Stateful};
 use vote_view::open::Person;
-use vote_view::ui::{YOURS, agreed, approves};
+use vote_view::ui::{YOURS, agreed, approves, unasked};
 
 use super::list::{self, Row, State};
 use super::{Elsewhere, On, Pane, fact, group, heading, opens, quiet, verbs, vote};
@@ -153,6 +153,7 @@ fn about(on: On, vote: &Vote, lines: &[Line], cx: &mut Context<Operations>) -> D
     let waits_for_rules = vote.open.voters.is_empty()
         & request.is_some_and(|each| is_answered(&each.waits_on) & is_answered(&each.declined));
     let command = by_each(on, vote, cx);
+    let nobody = unasked(&vote.open, vote::shown(on)).filter(|_| command.is_none());
     let asks = match command.is_some() {
         true => None,
         false => asks(on, vote, &motion, cx),
@@ -166,6 +167,7 @@ fn about(on: On, vote: &Vote, lines: &[Line], cx: &mut Context<Operations>) -> D
                 .children(asks)
                 .children(takes_back(on, vote, &motion, cx)),
         )
+        .children(nobody)
 }
 
 /// What whoever asked wrote for the ones who approve: anyone may ask, so it stands as their words.
@@ -208,6 +210,9 @@ fn answer(vote: &Vote, validator: &Validator) -> &'static str {
     }
     if request.is_some_and(|request| is_among(&request.declined)) {
         return "Declined";
+    }
+    if vote.open.unasked.contains(&validator.key) {
+        return "Nobody to ask";
     }
     match request.is_some_and(|request| is_among(&request.waits_on)) {
         true => "Asked",

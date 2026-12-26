@@ -86,6 +86,23 @@ fn what_has_to_go_with_an_app_is_shown_before_the_vote_starts() {
 }
 
 #[test]
+fn a_time_an_app_changes_at_moves_with_blocks_that_come_late() {
+    let (mut cx, chain) = on_chain(Network::default());
+    press(&mut cx, "app-ducktape-industries/crosspond");
+    press(&mut cx, "apps-update");
+    agreed(&mut cx, &chain);
+    reads(&cx, &["Updates around 3:41 PM"]);
+    let five_minutes = 5 * 60_000;
+    cx.host().stream::<ChainHeads>().send(Head {
+        height: HEIGHT + 1,
+        time: comes_at(HEIGHT + 1) + five_minutes,
+        ..Head::default()
+    });
+    cx.run_until_parked();
+    reads(&cx, &["Updates around 3:46 PM"]);
+}
+
+#[test]
 fn new_code_built_before_an_app_it_calls_answered_one_more_query_goes_with_it() {
     let mut cx = network(Network {
         crosspond_offered: ANSWERS_MORE,
@@ -392,6 +409,30 @@ fn a_reader_with_no_account_sees_what_is_new_and_starts_no_vote() {
         ],
     );
     has_none(&cx, &["apps-update"]);
+}
+
+#[test]
+fn an_open_vote_says_whose_answers_nobody_is_asked_for_and_leads_to_nodes() {
+    let motion = vote(both());
+    let mut cx = network(Network {
+        needed: 7,
+        motions: vec![cast(&motion, &[1])],
+        asked: vec![request(&motion, String::new(), vec![READER])],
+        computers: Computers {
+            validators: 9,
+            ..Computers::default()
+        },
+        ..Network::default()
+    });
+    press(&mut cx, "app-identity");
+    let left = [7, 8].map(|at| design::short_hex(&abi::hex(&computers::node_key(at))));
+    let said = format!(
+        "Nobody is asked for the votes of {}: those computers are on no account. Whoever runs one can take its votes on in Nodes.",
+        left.join(", ")
+    );
+    reads(&cx, &[&said]);
+    let nodes = opens(&mut cx, &format!("vote-unasked-{}", id(&motion)));
+    assert_eq!(nodes, "duck://duckpond-725bcad1/halo");
 }
 
 #[test]

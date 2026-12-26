@@ -81,7 +81,8 @@ impl Network {
         valset_contract::protocol::opening(self.clock.height, self.epoch_length)
     }
 
-    pub fn next_block(&self) -> Option<u64> {
+    /// The blocks what is decided takes effect in, each said as a time.
+    pub fn blocks_to_come(&self) -> impl Iterator<Item = u64> {
         let next = self.values.block_time.and_then(|time| time.next);
         let next = next.map(|next| next.from);
         let limits = self.values.limits.and_then(|limits| limits.next);
@@ -90,7 +91,7 @@ impl Network {
         let preparing = preparing.map(|next| next.from);
         let begins = self.protocol.latest().map(|latest| latest.from);
         let coming = [next, limits, preparing, begins].into_iter().flatten();
-        coming.filter(|at| *at > self.clock.height).min()
+        coming.filter(move |at| *at > self.clock.height)
     }
 
     pub fn vote(&self, id: &str) -> Option<&Vote> {

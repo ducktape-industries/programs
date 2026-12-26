@@ -52,6 +52,21 @@ pub(crate) const NOT_VOTING: &str =
     "This node isn't voting right now, so it can't see the validators' votes.";
 
 pub(crate) const WHOLE_NETWORK: &str = "What the whole network agrees on, like who may join and how often it makes a block, is in Network settings.";
+pub(crate) const NOBODY_ASKED: &str = "Nobody is asked for its votes";
+pub(crate) const NOBODY_ASKED_WHY: &str = "This computer votes for the network, but its key is on no account, so a vote that needs it reaches nobody. Whoever has an account here and can run a command on it can take its votes on.";
+pub(crate) const NOBODY_ASKED_ONCE_SEATED: &str = "Its key is on no account. Once it is a validator, nobody is asked for its votes until someone takes them on, on this page.";
+pub(crate) const TAKE_ON: &str = "Take on its votes";
+pub(crate) const RUN_THERE: &str = "Run this on that computer, with the same --workspace its node runs with, if it has one. Then paste what it prints.";
+pub(crate) const THIS_COMMAND: &str = "this command";
+pub(crate) const PRINTED: &str = "What it printed";
+pub(crate) const NOT_WHAT_IT_PRINTS: &str =
+    "This is not what the command prints. Copy all of it, from { to }.";
+pub(crate) const MADE_UNREAD: &str =
+    "An account was made for it, but its number can’t be read. Press again to go on with it.";
+pub(crate) const TAKEN: &str =
+    "You vote for this computer now. Approvals asks you for each vote that is open.";
+pub(crate) const TAKEN_FROM_THE_NEXT: &str =
+    "You vote for this computer now. Approvals asks you from the next vote on.";
 pub(crate) const ENACTS_NOW: &str =
     "Your vote reaches the quorum: this happens now, and a vote can't be taken back.";
 pub(crate) const VOTE_AND_ENACT: &str = "Vote and enact";
@@ -367,4 +382,12 @@ impl EpochPlace {
 
 pub(crate) fn operator_unread(refusal: &Error) -> String {
     format!("operator unreadable: {}", design::sentence(refusal))
+}
+
+pub(crate) fn another_computers(key: &str) -> String {
+    format!("Another computer signed this, {key}. Run the command on the one this page is about.")
+}
+
+pub(crate) fn for_another_account(account: u64) -> String {
+    format!("This is for account {account}. Run the command as it stands here.")
 }

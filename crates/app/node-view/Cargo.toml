@@ -30,6 +30,8 @@ blobs-contract = { path = "../../system/blobs/contract" }
 storage-words = { path = "../../lib/storage-words" }
 delivery.workspace = true
 serde.workspace = true
+# what a computer prints as its own consent to come onto an account
+serde_json.workspace = true
 futures.workspace = true
 
 [dev-dependencies]
@@ -38,7 +40,6 @@ programs = { path = "../../system/programs" }
 valset = { path = "../../system/valset" }
 # `examples/node-live.rs`: the view in the real app over the fake node
 rig = { path = "../../sdk/rig" }
-serde_json.workspace = true
 # a storage's node, whose key a secret setting is opened with
 ed25519-dalek = { workspace = true }
 

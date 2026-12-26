@@ -117,6 +117,7 @@ pub async fn read(host: &Host, id: &str) -> Result<Option<Passed>, Error> {
         motion: kept.motion.bytes().to_vec(),
         voters: Vec::new(),
         request: None,
+        unasked: Vec::new(),
     };
     let asked_by = match kept.asked_by {
         Some(account) => Some(who::name(host, account).await?),

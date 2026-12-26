@@ -590,9 +590,10 @@ impl Pack {
         block > self.height
     }
 
-    pub fn next_block(&self) -> Option<u64> {
+    /// The blocks what is decided lands in, each said as a time.
+    pub fn blocks_to_come(&self) -> impl Iterator<Item = u64> {
         let to_come = self.all_to_come().map(|coming| coming.at);
-        to_come.filter(|at| self.is_ahead(*at)).min()
+        to_come.filter(move |at| self.is_ahead(*at))
     }
 
     pub fn change(&self, app: &Offered) -> Option<Change> {

@@ -7,7 +7,7 @@ use view::prelude::*;
 use view::{Div, Stateful};
 
 use super::parts::{self, Cell};
-use super::peer;
+use super::{peer, taking};
 use crate::queries::Node;
 use crate::storage::{Observed, Storage};
 use crate::traffic::{Cursor, Shown, Traffic};
@@ -54,7 +54,9 @@ fn summary(
             theme,
         )),
     };
-    block.children(peer::motions(view, node, ladder, theme, cx))
+    block
+        .children(taking::block(view, node, ladder, theme, cx))
+        .children(peer::motions(view, node, ladder, theme, cx))
 }
 
 fn unreported(

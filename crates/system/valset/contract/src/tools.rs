@@ -125,7 +125,7 @@ impl Described for Ops {
             ),
             told(
                 "TellAsked",
-                "Sent by valset itself, a page a run, as a vote or a seat moves and as a decision people wait for is active: asks who has still to vote for each motion Ask asked for, and takes back each request nobody has to answer any more. Refused from anyone else.",
+                "Ask who has still to vote for each motion Ask asked for, and take back each request nobody has to answer any more. valset sends it itself, a page a run, as a vote or a seat moves and as a decision people wait for is active. Send it with after null once you took a validator's votes on (identity's AddKey put its node key on an account you manage), so that each vote already open is asked of you too. Refused from whoever votes for no validator, and with an after from anyone but valset.",
                 Op::TellAsked { after: None },
             ),
             told(

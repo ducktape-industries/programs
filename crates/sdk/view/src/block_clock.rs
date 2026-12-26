@@ -53,7 +53,23 @@ impl BlockClock {
         design::plural(minutes.max(1), "minute", "minutes")
     }
 
-    pub fn corrects_by_a_minute_or_a_day(&self, said: &BlockClock, block: u64) -> bool {
+    /// The newest block came: it is the tip from here on once that moves by a minute, or to another day,
+    /// when one of the `blocks` a view says a time of comes. Answers whether it did, so whether to draw.
+    pub fn heard(&mut self, height: u64, time: u64, blocks: impl IntoIterator<Item = u64>) -> bool {
+        let tip = BlockClock {
+            height,
+            time,
+            ..*self
+        };
+        let mut blocks = blocks.into_iter();
+        let corrects = blocks.any(|block| tip.corrects_by_a_minute_or_a_day(self, block));
+        if corrects {
+            *self = tip;
+        }
+        corrects
+    }
+
+    fn corrects_by_a_minute_or_a_day(&self, said: &BlockClock, block: u64) -> bool {
         let off = self.comes(block).abs_diff(said.comes(block)) >= MINUTE_MS;
         let turned = design::day(self.time) != design::day(said.time);
         off || turned
@@ -110,5 +126,16 @@ mod tests {
         assert!(a_minute_late.corrects_by_a_minute_or_a_day(&said, 1_000));
         let the_next_day = tip(86_500, NOON + 86_400_000);
         assert!(the_next_day.corrects_by_a_minute_or_a_day(&said, 200_000));
+    }
+
+    #[test]
+    fn a_tip_is_kept_as_what_the_next_is_measured_against_only_where_it_corrects() {
+        let mut clock = tip(100, NOON);
+        assert!(!clock.heard(200, NOON + 159_000, [1_000]));
+        assert_eq!(clock, tip(100, NOON));
+        assert!(!clock.heard(200, NOON + 160_000, []), "no time is said");
+        assert!(clock.heard(200, NOON + 160_000, [1_000]));
+        assert_eq!(clock, tip(200, NOON + 160_000));
+        assert!(!clock.heard(300, NOON + 260_000, [1_000]), "on pace again");
     }
 }

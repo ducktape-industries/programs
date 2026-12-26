@@ -1,7 +1,6 @@
 //! Each setting's value as the list shows it, the vote a press or an entry starts, and what comes of
 //! it once enough validators agree, or why none can be started.
 use valset::{Motion, NextBlockTime, Op, QueryPolicy, Setting as Voted};
-use view::methods::{ChainHeads, Head};
 
 use super::host::*;
 
@@ -124,13 +123,24 @@ fn a_value_that_waits_for_its_block_stands_on_an_open_page_as_that_block_comes()
     });
     held.borrow_mut().block_time = Some((Some(2000), None));
     for (height, reads_as) in [(EPOCH - 1, CHANGES_AT), (EPOCH, "2 seconds")] {
-        cx.host().stream::<ChainHeads>().send(Head {
-            height,
-            ..Head::default()
-        });
-        cx.run_until_parked();
+        comes(&mut cx, height, 0);
         reads(&cx, &[reads_as]);
     }
+}
+
+#[test]
+fn a_time_a_setting_changes_at_moves_with_blocks_that_come_late() {
+    let next = NextBlockTime {
+        millis: 2000,
+        from: EPOCH,
+    };
+    let mut cx = settings(Net {
+        block_time: Some((None, Some(next))),
+        ..Net::default()
+    });
+    let five_minutes = 5 * 60_000;
+    comes(&mut cx, HEIGHT + 1, five_minutes);
+    reads(&cx, &["Changes at 3:45 PM"]);
 }
 
 #[test]

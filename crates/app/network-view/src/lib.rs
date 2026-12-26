@@ -4,7 +4,9 @@ use logo_view::Logo;
 use schedule_view::Reader;
 use serde::{Deserialize, Serialize};
 use valset_contract::{Contract as Valset, Motion, Op};
-use view::methods::{ChainHeads, HostRoute, HostSession, NamedSubmit, Session, Submit, Submitted};
+use view::methods::{
+    ChainHeads, Head, HostRoute, HostSession, NamedSubmit, Session, Submit, Submitted,
+};
 use view::prelude::*;
 
 mod following;
@@ -142,7 +144,7 @@ impl View for Operations {
         })
         .detach();
         cx.follow::<ChainHeads>((), |view, head, cx| match head {
-            Ok(head) => view.head_moved(head.height, cx),
+            Ok(head) => view.head_moved(&head, cx),
             Err(refusal) => cx.log_refused("the chain's heads", &refusal),
         })
         .detach();
@@ -201,12 +203,18 @@ impl Operations {
         );
     }
 
-    fn head_moved(&mut self, height: u64, cx: &mut Context<Self>) {
-        let next = self.network.ready().and_then(Network::next_block);
-        let has_passed = next.is_some_and(|at| height >= at);
+    fn head_moved(&mut self, head: &Head, cx: &mut Context<Self>) {
+        let Some(network) = self.network.ready_mut() else {
+            return;
+        };
+        let to_come: Vec<u64> = network.blocks_to_come().collect();
+        let has_passed = to_come.iter().any(|at| head.height >= *at);
         if has_passed {
             self.network.ask_anew();
-            self.read_again(cx);
+            return self.read_again(cx);
+        }
+        if network.clock.heard(head.height, head.time, to_come) {
+            cx.notify();
         }
     }
 

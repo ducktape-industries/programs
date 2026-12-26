@@ -16,6 +16,7 @@ mod peer;
 mod processing;
 mod pulse;
 mod storages;
+mod taking;
 
 pub(crate) fn render(
     view: &Nodes,
@@ -164,14 +165,23 @@ fn pane(
     theme: &Theme,
     cx: &mut Context<Nodes>,
 ) -> AnyElement {
-    let member = match pick {
+    let key = match pick {
         Pick::Network => return network::render(view, ladder, theme, cx).into_any_element(),
-        Pick::Member(key) => view
-            .nodes
-            .ready()
-            .and_then(|nodes| nodes.iter().find(|node| node.key == *key))
-            .cloned(),
+        Pick::Member(key) => key,
     };
+    if view.nodes.is_loading() {
+        return design::section(theme)
+            .child(design::waiting(
+                "nodes-pane-loading",
+                words::READING_MEMBERS,
+                theme,
+            ))
+            .into_any_element();
+    }
+    let members = view.nodes.ready();
+    let member = members
+        .and_then(|nodes| nodes.iter().find(|node| node.key == *key))
+        .cloned();
     match member {
         Some(member) if view.tip().is_this(&member) => {
             node::render(member, ladder, theme, cx).into_any_element()

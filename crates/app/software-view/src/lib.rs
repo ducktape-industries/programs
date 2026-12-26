@@ -7,7 +7,7 @@ use hosting_view::{Door, Hosted, Press, Row};
 use schedule_view::Reader;
 use serde::{Deserialize, Serialize};
 use view::Task;
-use view::methods::{ChainHeads, HaloAt, HostSession, HostVisible, Session};
+use view::methods::{ChainHeads, HaloAt, Head, HostSession, HostVisible, Session};
 use view::prelude::*;
 
 mod acts;
@@ -160,7 +160,7 @@ impl View for Software {
         })
         .detach();
         cx.follow::<ChainHeads>((), |view, head, cx| match head {
-            Ok(head) => view.head_moved(head.height, cx),
+            Ok(head) => view.head_moved(&head, cx),
             Err(refusal) => cx.log_refused("the chain's heads", &refusal),
         })
         .detach();
@@ -394,16 +394,16 @@ impl Software {
         self.core.ready()?.by_command(self.height)
     }
 
-    fn head_moved(&mut self, height: u64, cx: &mut Context<Self>) {
+    fn head_moved(&mut self, head: &Head, cx: &mut Context<Self>) {
         let said = self.by_command();
-        self.height = height;
+        self.height = head.height;
         if self.by_command() != said {
             cx.notify();
         }
-        let next = self.pack().and_then(Pack::next_block);
+        let to_come = self.pack().into_iter().flat_map(Pack::blocks_to_come);
         let begins = self.core.ready().and_then(|core| core.standing.begins);
-        let mut next = next.into_iter().chain(begins);
-        let has_passed = next.any(|at| height >= at);
+        let to_come: Vec<u64> = to_come.chain(begins).collect();
+        let has_passed = to_come.iter().any(|at| head.height >= *at);
         if has_passed {
             self.roster.ask_anew();
             self.sent.ask_anew();
@@ -411,6 +411,12 @@ impl Software {
             self.senders.ask_anew();
             self.core.ask_anew();
             self.reread_the_network(cx);
+            return;
+        }
+        let clock = self.plan.ready_mut().map(|plan| &mut plan.pack.clock);
+        let corrects = clock.is_some_and(|clock| clock.heard(head.height, head.time, to_come));
+        if corrects {
+            self.lay_out(cx);
         }
     }
 

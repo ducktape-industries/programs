@@ -106,6 +106,41 @@ fn each_validator_stands_with_its_answer() {
 }
 
 #[test]
+fn a_vote_says_whose_answer_nobody_is_asked_for_and_leads_to_that_computer() {
+    let motion = two_seconds();
+    let mut cx = open(Net {
+        validators: 6,
+        ..asked_by_kevin(&motion, "")
+    });
+    let key = abi::hex(&node_key(5));
+    let short = view::design::short_hex(&key);
+    let said = format!(
+        "Nobody is asked for the vote of {short}: that computer is on no account. Whoever runs it can take its votes on in Nodes."
+    );
+    reads(&cx, &[&said]);
+    let answers = under(&cx, "Validators");
+    assert!(answers.contains(&"Nobody to ask".to_owned()), "{answers:?}");
+    press(&mut cx, &format!("vote-unasked-{}", id(&motion)));
+    assert!(visited(&cx).ends_with(&format!("/halo/node/{key}")));
+}
+
+#[test]
+fn a_reader_not_told_whose_a_computer_is_is_not_told_that_nobody_is_asked() {
+    let motion = two_seconds();
+    let cx = open(Net {
+        tells_whose: false,
+        ..asked_by_kevin(&motion, "")
+    });
+    let answers = under(&cx, "Validators");
+    assert!(answers.contains(&"Agreed".to_owned()), "{answers:?}");
+    assert!(
+        !answers.contains(&"Nobody to ask".to_owned()),
+        "{answers:?}"
+    );
+    has_none(&cx, &[&format!("vote-unasked-{}", id(&motion))]);
+}
+
+#[test]
 fn a_vote_for_many_things_names_each_and_its_title_leaves_none_unsaid() {
     let web = Part::Web(WebUpdate {
         previous: None,

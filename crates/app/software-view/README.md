@@ -483,8 +483,8 @@ uses. A release too old to answer leaves the codes as they are, and the host's l
 the web app have no such row: their checksums are read with `Checksums`.
 
 When a change lands is said as a time of day, which `view::block_clock` counts from the newest block and the
-blocks still to go. It is worked out as the page reads the network and not followed block by block, so the
-page redraws only where something it shows changed. A change's block is the first it can land in: programs
+blocks still to go. Each head corrects it once it is a minute off (`BlockClock::heard`), so the page redraws
+only where something it shows changed, and blocks that come late move the time. A change's block is the first it can land in: programs
 keeps it scheduled past that block while the network has not prepared its code, or while an earlier change
 of the same app still waits (programs' README). Such a change stays on the page, is not offered again and can
 still be taken back, and the pane says "once the network is ready for it" in place of a time. One sent to

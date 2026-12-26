@@ -61,7 +61,9 @@ pub enum Op {
     },
     /// The sender turns down the request to vote for the motion.
     Decline(Motion),
-    /// valset's own: brings a page of what `Ask` asked up to who has still to vote, and books the next.
+    /// Brings what `Ask` asked up to who has still to vote, a page a run. valset sends it as a vote or a
+    /// seat moves; whoever took a validator's votes on sends it with no `after`, since identity tells
+    /// valset nothing of it.
     TellAsked {
         after: Option<Vec<u8>>,
     },

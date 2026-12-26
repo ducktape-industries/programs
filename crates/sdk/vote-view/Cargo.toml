@@ -18,4 +18,6 @@ identity-contract = { path = "../../system/identity/contract" }
 # where a person answers a request to vote
 approvals-contract = { path = "../../app/approvals/contract" }
 valset-contract = { path = "../../system/valset/contract" }
+# whose page in Nodes says how to take on the votes nobody is asked for
+halo-contract = { path = "../../system/halo/contract" }
 view = { path = "../view" }

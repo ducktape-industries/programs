@@ -4,7 +4,7 @@ use view::design::{Kind, Ladder};
 use view::prelude::*;
 use view::{Div, Stateful};
 
-use super::parts;
+use super::{parts, taking};
 use crate::Nodes;
 use crate::queries::Node;
 use crate::row::Status;
@@ -90,6 +90,7 @@ fn drawn(
         .child(head(view, node, ladder, theme, cx))
         .child(design::figures(cells, ladder))
         .child(design::quiet(words::ELSEWHERE, theme).id("nodes-peer-elsewhere"))
+        .children(taking::block(view, node, ladder, theme, cx))
         .children(motions(view, node, ladder, theme, cx))
 }
 

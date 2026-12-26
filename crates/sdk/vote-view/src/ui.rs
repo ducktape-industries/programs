@@ -10,6 +10,8 @@ pub const STARTING: &str = "Starting a vote changes nothing yet. Each validator'
 pub const NEEDS_AN_ACCOUNT: &str = "Only someone with an account here can start a vote.";
 pub const YOURS: &str = "This waits for your approval.";
 const OTHERS: &str = "It happens by itself once enough validators agree.";
+/// Before a computer's key in hex, the path of its own page in Nodes, which rides the halo program.
+pub const COMPUTER: &str = "node";
 
 /// Whom a page is drawn for, on which network, and how.
 #[derive(Clone, Copy)]
@@ -65,6 +67,43 @@ pub fn approves(vote: &Vote, shown: Shown) -> Option<Div> {
     Some(div().child(open.kind(Kind::Primary)))
 }
 
+fn whom_nobody_asks(unasked: &[Vec<u8>]) -> Option<String> {
+    let named = unasked.iter();
+    let named = named.map(|key| design::short_hex(&abi::hex(key)));
+    let named: Vec<String> = named.collect();
+    Some(match named.as_slice() {
+        [] => return None,
+        [one] => format!(
+            "Nobody is asked for the vote of {one}: that computer is on no account. Whoever runs it can take its votes on in Nodes."
+        ),
+        several => format!(
+            "Nobody is asked for the votes of {}: those computers are on no account. Whoever runs one can take its votes on in Nodes.",
+            several.join(", ")
+        ),
+    })
+}
+
+/// The validators nobody is asked for, and the way to where a person takes their votes on.
+pub fn unasked(vote: &Vote, shown: Shown) -> Option<Div> {
+    let Shown {
+        chain,
+        ladder,
+        theme,
+        ..
+    } = shown;
+    let words = whom_nobody_asks(&vote.unasked)?;
+    let link = match vote.unasked.as_slice() {
+        [one] => ducklink::mint(chain, halo_contract::PROGRAM, &[COMPUTER, &abi::hex(one)]),
+        _ => ducklink::mint(chain, halo_contract::PROGRAM, &[]),
+    };
+    let opens = link.map(|link| {
+        let id = ElementId::Name(format!("vote-unasked-{}", vote.id).into());
+        let open = design::open_button(id, "Open Nodes", link, ladder, theme);
+        div().child(open.kind(Kind::Outline))
+    });
+    Some(group().child(design::quiet(words, theme)).children(opens))
+}
+
 /// An open vote: how many agreed, whose answer it waits on, and the `page` that shows it whole.
 pub fn open(
     title: impl Into<SharedString>,
@@ -95,4 +134,5 @@ pub fn open(
         .child(design::fact("Votes", agreed, ladder, theme))
         .child(design::quiet(words, theme))
         .child(verbs)
+        .children(unasked(vote, shown))
 }

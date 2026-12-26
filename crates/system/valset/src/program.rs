@@ -253,7 +253,7 @@ impl Awaiting for Valset {
             Op::Carry { .. }
             | Op::Lapse
             | Op::Tell
-            | Op::TellAsked { .. }
+            | Op::TellAsked { after: Some(_) }
             | Op::ReplaceAsked { .. }
             | Op::CarryTogether(_)
             | Op::TellPassed { .. }
