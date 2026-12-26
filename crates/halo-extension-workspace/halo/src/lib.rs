@@ -98,7 +98,14 @@ async fn routed(
             old,
             new,
             all,
-        } => files::edit(ctx, shell, path, &old, &new, all.unwrap_or(false)).await,
+        } => {
+            let edit = files::Edit {
+                old: &old,
+                new: &new,
+                all: all.unwrap_or(false),
+            };
+            files::edit(ctx, shell, path, &edit).await
+        }
         Tool::Grep {
             pattern,
             path,

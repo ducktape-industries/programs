@@ -168,17 +168,52 @@ fn hunks(sent: &[&str], fresh: &[&str]) -> Vec<Hunk> {
     hunks
 }
 
+const SHOWN_AROUND: usize = 120;
+const BEGINS_AS_BEFORE: &str = "(the line begins as before) … ";
+const ENDS_AS_BEFORE: &str = " … (and ends as before)";
+
+fn narrowed(gone: &str, added: &str) -> (String, String) {
+    let same = |(old, new): &(char, char)| old == new;
+    let width = |(old, _): (char, char)| old.len_utf8();
+    let both = gone.chars().zip(added.chars());
+    let lead: usize = both.take_while(same).map(width).sum();
+    let both = (gone[lead..].chars().rev()).zip(added[lead..].chars().rev());
+    let tail: usize = both.take_while(same).map(width).sum();
+    (around(gone, lead, tail), around(added, lead, tail))
+}
+
+fn around(line: &str, lead: usize, tail: usize) -> String {
+    let mut before = line[..lead].char_indices().rev();
+    let from = before.nth(SHOWN_AROUND - 1).map_or(0, |(at, _)| at);
+    let changed_to = line.len() - tail;
+    let mut after = line[changed_to..].char_indices();
+    let to = (after.nth(SHOWN_AROUND)).map_or(line.len(), |(at, _)| changed_to + at);
+    let (begins, from) = match from > BEGINS_AS_BEFORE.len() {
+        true => (BEGINS_AS_BEFORE, from),
+        false => ("", 0),
+    };
+    let (ends, to) = match line.len() - to > ENDS_AS_BEFORE.len() {
+        true => (ENDS_AS_BEFORE, to),
+        false => ("", line.len()),
+    };
+    format!("{begins}{}{ends}", &line[from..to])
+}
+
 fn said(sent: &[&str], fresh: &[&str], hunk: &Hunk) -> PromptHunk {
-    let lines =
-        |lines: &[&str]| -> Vec<String> { lines.iter().map(|line| (*line).to_owned()).collect() };
-    let gone: Vec<String> = lines(&sent[hunk.gone.0..hunk.gone.1]);
+    let gone = &sent[hunk.gone.0..hunk.gone.1];
+    let added = &fresh[hunk.added.0..hunk.added.1];
+    let (gone, added): (Vec<String>, Vec<String>) = match gone.len() == added.len() {
+        true => (gone.iter().zip(added))
+            .map(|(gone, added)| narrowed(gone, added))
+            .unzip(),
+        false => {
+            let whole = |lines: &[&str]| lines.iter().map(|line| (*line).to_owned()).collect();
+            (whole(gone), whole(added))
+        }
+    };
     let after = match gone.is_empty() {
         true => (hunk.gone.0.checked_sub(1)).map(|before| sent[before].to_owned()),
         false => None,
     };
-    PromptHunk {
-        gone,
-        added: lines(&fresh[hunk.added.0..hunk.added.1]),
-        after,
-    }
+    PromptHunk { gone, added, after }
 }

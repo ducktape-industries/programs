@@ -192,6 +192,32 @@ fn smaller_destination_compacts_with_source_first() {
 }
 
 #[test]
+fn compacting_on_the_settings_it_has_goes_on_where_asking_for_no_change_does_nothing() {
+    let world = world();
+    let chain = &world.chain;
+    let thread = world.opened("m1", "first", Some(WINDOW));
+    chain.at(3, 0);
+    super::kept::done(chain);
+    let same = |compact| {
+        let change = Op::ChangeModel {
+            thread,
+            expected: settings(MODEL),
+            destination: settings(MODEL),
+            compact,
+        };
+        chain.submit(signed(ADA), PROGRAM, &change).unwrap();
+        let asked = Query::ModelChange { thread };
+        let Reply::ModelChange(change) = chain.query(PROGRAM, &asked).unwrap() else {
+            panic!("ModelChange answers a change or none")
+        };
+        change
+    };
+    assert_eq!(same(false), None);
+    let compacting = same(true).expect("compacting is a change by itself");
+    assert_eq!(compacting.destination, settings(MODEL));
+}
+
+#[test]
 fn request_during_active_model_waits_for_that_actual_answer() {
     let world = world();
     let chain = &world.chain;

@@ -95,8 +95,7 @@ pub(crate) fn owed_in(input: &str) -> Vec<u64> {
     serde_json::from_value(owed).unwrap_or_default()
 }
 
-// a notice asks no answer, and a sealed place or one that takes no posts is not one to answer in
-pub(crate) fn owed_for(ctx: &QueryCtx, row: &MsgRow) -> Result<bool, Error> {
+pub(crate) fn owed_for(ctx: &QueryCtx, agent: AccountNumber, row: &MsgRow) -> Result<bool, Error> {
     if row.notice().is_some() {
         return Ok(false);
     }
@@ -120,7 +119,8 @@ pub(crate) fn owed_for(ctx: &QueryCtx, row: &MsgRow) -> Result<bool, Error> {
     let asked = ::conversations_contract::Query::Access { resource };
     match crate::place_names::ask(ctx, &asked)? {
         ::conversations_contract::Reply::Access(access) => Ok(access.is_none_or(|access| {
-            !matches!(access.posting, ::conversations_contract::Posting::Closed)
+            let is_open = !matches!(access.posting, ::conversations_contract::Posting::Closed);
+            is_open & access.readers.admit(agent)
         })),
         other => Err(::program::unexpected_reply(
             ::conversations_contract::PROGRAM,

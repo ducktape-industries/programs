@@ -878,6 +878,10 @@ fn written_at(
         }
     }
     let own: Vec<&Place> = places.iter().collect();
+    let taking = match *posting {
+        true => taking_the_thread(ctx, row, channel, *thread)?,
+        false => String::new(),
+    };
     let who_speaks_there = match current(ctx, row.agent)?.filter(|speaks| speaks.id != row.id) {
         Some(speaks) => format!(
             "Conversation {} speaks there. {}",
@@ -887,7 +891,7 @@ fn written_at(
         None => "The agent's canonical conversation speaks wherever no other is bound".to_owned(),
     };
     Err(wrong_state(format!(
-        "conversation {} is bound to {}: it posts, listens and waits there alone, not in chat channel {channel}, and besides posts only in the channels its agent's also_posts_in names. {who_speaks_there}",
+        "conversation {} is bound to {}: it posts, listens and waits there alone, not in chat channel {channel}, and besides posts only in the channels its agent's also_posts_in names. {who_speaks_there}{taking}",
         row.id,
         crate::agents::listed(&own)
     )))
@@ -896,6 +900,50 @@ fn written_at(
 fn handing(from: u64, to: u64) -> String {
     let hand = serde_json::json!({ "hand": { "from": from, "to": to, "text": "what to do, or to say and where" } });
     format!("Hand it what it should do or say with harness: {hand}")
+}
+
+fn in_words_of_an_op(place: &Place) -> serde_json::Value {
+    let resource = |resource: &conversations_contract::Resource| serde_json::json!({ "program": resource.program, "kind": resource.kind, "id": resource.id });
+    match place {
+        Place::Channel { channel } => serde_json::json!({ "channel": { "channel": channel } }),
+        Place::Thread { channel, root } => {
+            serde_json::json!({ "thread": { "channel": channel, "root": root } })
+        }
+        Place::Resource { resource: of, root } => {
+            serde_json::json!({ "resource": { "resource": resource(of), "root": root } })
+        }
+        Place::Part { at, root } => {
+            let anchor: Vec<serde_json::Value> = (at.anchor.iter())
+                .map(|part| serde_json::json!({ "kind": part.kind, "id": part.id }))
+                .collect();
+            let at = serde_json::json!({ "resource": resource(&at.resource), "anchor": anchor });
+            serde_json::json!({ "part": { "at": at, "root": root } })
+        }
+    }
+}
+
+fn taking_the_thread(
+    ctx: &QueryCtx,
+    row: &ThreadRow,
+    channel: &str,
+    thread: Option<u64>,
+) -> Result<String, Error> {
+    let Some(seq) = thread else {
+        return Ok(String::new());
+    };
+    let binds_nowhere = binding(ctx, row)?.is_none();
+    if binds_nowhere {
+        return Ok(String::new());
+    }
+    let place = Place::at(channel, Some(root_of(ctx, row.agent, channel, seq)?))?;
+    if BOUND.has(ctx, &(row.agent, place.key())) {
+        return Ok(String::new());
+    }
+    let bind =
+        serde_json::json!({ "bind": { "thread": row.id, "place": in_words_of_an_op(&place) } });
+    Ok(format!(
+        " Or, where this thread is yours to answer, take it alone, and it is heard and answered here from then on: {bind}"
+    ))
 }
 
 fn carries_on_in_place(
@@ -951,10 +999,11 @@ fn held_elsewhere(
         .find(|place| place.key() == key)
         .map_or(key, Place::words);
     Err(wrong_state(format!(
-        "{place} is bound to conversation {} of agent {}: only that conversation posts there. {}",
+        "{place} is bound to conversation {} of agent {}: only that conversation posts there. {}{}",
         bound.id,
         row.agent,
-        handing(row.id, bound.id)
+        handing(row.id, bound.id),
+        taking_the_thread(ctx, row, channel, thread)?
     )))
 }
 

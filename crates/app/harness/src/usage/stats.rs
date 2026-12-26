@@ -11,10 +11,11 @@ use program::{Error, ExecCtx, QueryCtx, Range};
 
 use scheduler_contract::Schedule as _;
 use std::collections::BTreeMap;
-use store::{Item, Map};
+use store::{Budget, Item, Map};
 
 pub const HOUR: u64 = 3_600_000;
 pub const DAY: u64 = 86_400_000;
+const FUEL_OF_A_ROW: u64 = 400_000;
 const HOURLY: u8 = 0;
 const DAILY: u8 = 1;
 type StatKey = (u64, (u8, u8), u64, FacetName);
@@ -239,6 +240,9 @@ pub(crate) fn asked(
     if sums.iter().any(|sum| sum.from > sum.to) {
         return Err(program::invalid("usage stats start after their end"));
     }
+    for sum in sums {
+        super::begun(ctx, sum.from)?;
+    }
     let listing = page.listing(ctx, PageRequest::scope_of(&sums))?;
     let rows = listing.slice(sums)?.try_map(|asked| {
         let (start, _) = whole_hours(asked.from, asked.to);
@@ -262,9 +266,21 @@ fn sums(
     from: u64,
     to: u64,
 ) -> Result<BTreeMap<UsageFacet, UsageStat>, Error> {
+    summed(ctx, agent, family, (from, to), &mut Budget::of_a_page())
+}
+
+fn summed(
+    ctx: &QueryCtx,
+    agent: u64,
+    family: u8,
+    (from, to): (u64, u64),
+    budget: &mut Budget,
+) -> Result<BTreeMap<UsageFacet, UsageStat>, Error> {
     let mut sums = BTreeMap::<UsageFacet, UsageStat>::new();
     for (span, from, to) in spans(from, to) {
-        for (_, facet, stat) in scan(ctx, agent, span, family, from, to)? {
+        let rows = scan(ctx, agent, span, family, from, to)?;
+        budget.spend(FUEL_OF_A_ROW * rows.len() as u64);
+        for (_, facet, stat) in rows {
             sums.entry(facet).or_default().merge(&stat);
         }
     }
@@ -327,12 +343,18 @@ pub(crate) fn read(
             if start > buckets {
                 return Err(program::invalid("cursor past the end of this listing"));
             }
-            let stop = start.saturating_add(listing.limit()).min(buckets);
+            let asked_to = start.saturating_add(listing.limit()).min(buckets);
+            let mut stop = start;
+            let mut budget = Budget::of_a_page();
             let mut rows = Vec::new();
-            for bucket in start..stop {
+            for bucket in start..asked_to {
+                if budget.is_spent() {
+                    break;
+                }
+                stop = bucket + 1;
                 let at = first.saturating_add(bucket.saturating_mul(step));
                 let until = at.saturating_add(step).min(end);
-                for (facet, stat) in sums(ctx, agent, family, at, until)? {
+                for (facet, stat) in summed(ctx, agent, family, (at, until), &mut budget)? {
                     rows.push(UsageStatRow {
                         start: at,
                         facet,

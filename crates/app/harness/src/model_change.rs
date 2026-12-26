@@ -63,7 +63,8 @@ pub(crate) fn request(
         };
     }
     let current = MODEL_KEPT.get(ctx, &id)?;
-    if current.as_ref() == Some(&destination) {
+    let changes_nothing = current.as_ref() == Some(&destination) && !compact;
+    if changes_nothing {
         return Ok(());
     }
     if current.as_ref() != Some(&expected) {

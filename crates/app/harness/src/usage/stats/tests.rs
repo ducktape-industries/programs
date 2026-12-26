@@ -230,6 +230,49 @@ fn a_range_sums_its_edge_hours_and_whole_days_once_each() {
 }
 
 #[test]
+fn a_page_of_buckets_ends_once_their_rows_spend_what_a_page_may_and_the_next_goes_on() {
+    let host = MockHost::default();
+    let ctx = host.exec(MockHost::env(crate::PROGRAM));
+    for hour in 0..3 {
+        for conversation in 0..2_000 {
+            let (family, name) = named(&UsageFacet::Conversation { conversation });
+            let key = (21, (HOURLY, family.family()), hour * HOUR, name);
+            STATS.put(&ctx, &key, &UsageStat::default());
+        }
+    }
+    let page = |after| {
+        let page = PageRequest::resume(after, 10);
+        let facets = UsageFacets::Conversations;
+        let read = read(&ctx, 21, 0, 3 * HOUR, facets, Some(HOUR), &page);
+        read.unwrap().rows
+    };
+    let hours = |rows: &[UsageStatRow]| -> Vec<u64> {
+        let mut hours: Vec<u64> = rows.iter().map(|row| row.start / HOUR).collect();
+        hours.dedup();
+        hours
+    };
+    let first = page(None);
+    assert_eq!(hours(&first.items), [0, 1]);
+    let rest = page(first.next);
+    assert_eq!((hours(&rest.items), rest.next), (vec![2], None));
+}
+
+#[test]
+fn a_sum_of_hours_that_have_not_come_is_refused_as_the_calls_of_them_are() {
+    let host = MockHost::default();
+    let ctx = host.exec(MockHost::env(crate::PROGRAM));
+    let from = ctx.env().time + 2 * HOUR;
+    let ahead = UsageSum {
+        agent: 21,
+        facet: UsageFacet::Whole,
+        from,
+        to: from + HOUR,
+    };
+    let refused = asked(&ctx, &[ahead], &PageRequest::every()).unwrap_err();
+    assert!(refused.message.contains("has not come"), "{refused:?}");
+}
+
+#[test]
 fn a_tool_that_finishes_moves_its_counts_to_its_outcome_and_reason() {
     let host = MockHost::default();
     let ctx = host.exec(MockHost::env(crate::PROGRAM));

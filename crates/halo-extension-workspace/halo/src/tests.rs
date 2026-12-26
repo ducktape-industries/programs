@@ -2,8 +2,8 @@
 //! follows, and a background command and a stop against a fake host.
 use abi::BlobId;
 use abi::role::halo::{
-    self, Capability, Ended, Event, FOLLOW, FollowAsk, Found, Heads, PLACEMENT, Placement,
-    ProcessAsk, QueryAsk, Rows, SUBMIT, Started, Waited,
+    self, Capability, Contents, Ended, Event, FOLLOW, FollowAsk, Found, Heads, Lock, LockAsk,
+    PLACEMENT, Placement, ProcessAsk, QueryAsk, Rows, SUBMIT, Started, Waited, WorkdirAsk,
 };
 use contract::{Answer, Calling, Delivery, Op, Told, Tool, Want, stream};
 use halo_queue::Call;
@@ -555,6 +555,7 @@ fn a_command_is_stopped_as_the_chain_puts_a_row_to_stop_it_and_at_a_load_while_t
 const NODE: [u8; 32] = [7; 32];
 const AGENT: u64 = 21;
 const HELD: u64 = 8;
+const ANSWERS_LATER: &str = "egress";
 
 const CALLS: Map<u64, (Call, u64)> = Map::new("queue/call/");
 const ASSIGNED: Set<(Vec<u8>, u64)> = Set::new("queue/assigned/");
@@ -583,6 +584,8 @@ struct Computer {
     read: Vec<QueryAsk>,
     said: Vec<Op>,
     runs_on: Option<u64>,
+    file: Option<String>,
+    locks: Vec<Vec<u8>>,
 }
 
 impl Computer {
@@ -638,8 +641,43 @@ impl Computer {
         answer
     }
 
-    fn answered(&mut self, asked: &Called) -> Vec<u8> {
-        match asked.target.as_str() {
+    fn filed(&mut self, ask: WorkdirAsk) -> Result<Vec<u8>, program::Error> {
+        let at = |path: String| format!("/w/21/{path}");
+        match ask {
+            WorkdirAsk::ReadWithin { path, .. } => {
+                let text = self.file.clone();
+                let bytes = text.ok_or_else(|| program::not_found("no file"))?;
+                Ok(abi::encode(&Contents {
+                    path: at(path),
+                    bytes: bytes.into_bytes(),
+                }))
+            }
+            WorkdirAsk::WriteWithin { path, bytes, .. } => {
+                self.file = Some(String::from_utf8(bytes).unwrap());
+                Ok(abi::encode(&at(path)))
+            }
+            other => panic!("{other:?}"),
+        }
+    }
+
+    fn locked(&mut self, ask: LockAsk) -> Vec<u8> {
+        match ask {
+            LockAsk::Take { name } if self.locks.contains(&name) => abi::encode(&Lock::Busy),
+            LockAsk::Take { name } => {
+                self.locks.push(name);
+                abi::encode(&Lock::Taken)
+            }
+            LockAsk::Release { name } => {
+                self.locks.retain(|held| *held != name);
+                abi::encode(&())
+            }
+        }
+    }
+
+    fn answered(&mut self, asked: &Called) -> Result<Vec<u8>, program::Error> {
+        let answer = match asked.target.as_str() {
+            halo::WORKDIR => self.filed(abi::decode(&asked.payload).unwrap())?,
+            halo::LOCK => self.locked(abi::decode(&asked.payload).unwrap()),
             halo::PROCESS_TAKES => abi::encode(&Vec::<u8>::new()),
             halo::PROCESS => self.processed(abi::decode(&asked.payload).unwrap()),
             halo::SUBMIT => {
@@ -653,19 +691,30 @@ impl Computer {
             }
             halo::LAND => {
                 let (_, op): (String, Vec<u8>) = abi::decode(&asked.payload).unwrap();
-                self.said.push(abi::decode(&op).unwrap());
-                abi::encode(&contract::CarriedAnswer::Answered("7".into()))
+                let op: Op = abi::decode(&op).unwrap();
+                let waits = matches!(&op, Op::Act { program, .. } if program == ANSWERS_LATER);
+                self.said.push(op);
+                match waits {
+                    true => Vec::new(),
+                    false => abi::encode(&contract::CarriedAnswer::Answered("7".into())),
+                }
             }
             other => panic!("workspace asked {other}"),
-        }
+        };
+        Ok(answer)
     }
 
     fn is_handed(&mut self, id: u64) {
+        self.is_handed_each(&[id]);
+    }
+
+    fn is_handed_each(&mut self, ids: &[u64]) {
+        let assigned = |id: &u64| (ASSIGNED.key(&(NODE.to_vec(), *id)), Some(Vec::new()));
         self.hears(&Event::Changed {
             id: halo_queue::FOLLOWED,
             since: 10,
             height: 12,
-            writes: vec![(ASSIGNED.key(&(NODE.to_vec(), id)), Some(Vec::new()))],
+            writes: ids.iter().map(assigned).collect(),
         });
     }
 
@@ -716,7 +765,7 @@ impl Computer {
             };
             let asked = calls.remove(next);
             let answer = self.answered(&asked);
-            step = resume(parked, env(), asked.ticket, Ok(answer));
+            step = resume(parked, env(), asked.ticket, answer);
         }
     }
 }
@@ -820,6 +869,108 @@ fn a_commands_query_goes_by_act_where_its_calls_maker_gave_no_reads() {
         panic!("{:?}", computer.said);
     };
     assert_eq!(*first, act);
+}
+
+#[test]
+fn an_op_that_lands_unanswered_is_told_to_its_command_as_under_way() {
+    let bash = Tool::Bash {
+        command: "ducktape call egress '\"ask\"'".into(),
+        background: false,
+    };
+    let asked = json!({ "call": { "program": ANSWERS_LATER, "op": "ask" } });
+    let mut computer = Computer {
+        calls: vec![call(4, 11, bash, Delivery::Whole)],
+        kept: vec![(
+            workspace::CARRIES.key(&4u64),
+            abi::encode(&b"carry".to_vec()),
+        )],
+        asks: vec![("ab".into(), asked)],
+        ..Computer::default()
+    };
+    computer.is_handed(4);
+    let answers = (computer.asked.drain(..)).filter_map(|asked| match asked {
+        ProcessAsk::Answer { answer, .. } => Some(answer),
+        _ => None,
+    });
+    let [answer] = &answers.collect::<Vec<_>>()[..] else {
+        panic!("one ask is answered once");
+    };
+    let said: serde_json::Value = serde_json::from_slice(answer).unwrap();
+    let under_way = said["answered"]["under_way"].as_str();
+    assert!(
+        under_way.is_some_and(|said| said.contains("later block")),
+        "{said}"
+    );
+}
+
+fn statuses(said: &[Op]) -> Vec<(u64, u16)> {
+    let status = |op: &Op| match op {
+        Op::Answer {
+            id,
+            answer: Answer::Output(output),
+        } => {
+            let response: halo::http::Response = abi::decode(output).unwrap();
+            (*id, response.status)
+        }
+        other => panic!("{other:?}"),
+    };
+    let mut statuses: Vec<_> = said.iter().map(status).collect();
+    statuses.sort_unstable();
+    statuses
+}
+
+fn edit(path: &str, old: &str, new: &str) -> Tool {
+    Tool::Edit {
+        path: path.into(),
+        old: old.into(),
+        new: new.into(),
+        all: None,
+    }
+}
+
+fn write(path: &str, content: &str) -> Tool {
+    Tool::Write {
+        path: path.into(),
+        content: content.into(),
+    }
+}
+
+#[test]
+fn of_two_calls_changing_one_file_at_once_the_second_is_refused_and_lands_sent_again() {
+    let one = || edit("notes.md", "one", "1");
+    for (first, second, once, both) in [
+        (one(), edit("notes.md", "two", "2"), "1 two", "1 2"),
+        (one(), write("./notes.md", "whole"), "1 two", "whole"),
+        (write("a/../notes.md", "one!"), one(), "one!", "1!"),
+        (write("notes.md", "a"), write("notes.md", "b"), "a", "b"),
+    ] {
+        let mut computer = Computer {
+            calls: vec![
+                call(4, 11, first, Delivery::Whole),
+                call(5, 11, second, Delivery::Whole),
+            ],
+            file: Some("one two".into()),
+            ..Computer::default()
+        };
+        computer.is_handed_each(&[4, 5]);
+        assert_eq!(statuses(&computer.said), [(4, 200), (5, 409)]);
+        assert_eq!(computer.file.as_deref(), Some(once));
+        computer.said.clear();
+        computer.is_handed(5);
+        assert_eq!(statuses(&computer.said), [(5, 200)]);
+        assert_eq!(computer.file.as_deref(), Some(both));
+    }
+}
+
+#[test]
+fn a_file_that_is_not_there_is_written_with_no_lock() {
+    let mut computer = Computer {
+        calls: vec![call(4, 11, write("notes.md", "new"), Delivery::Whole)],
+        ..Computer::default()
+    };
+    computer.is_handed(4);
+    assert_eq!(statuses(&computer.said), [(4, 200)]);
+    assert_eq!(computer.file.as_deref(), Some("new"));
 }
 
 #[test]

@@ -1,7 +1,9 @@
-//! `read`, `write` and `edit`: a file's text with line numbers as Claude Code's Read gives it, an
-//! image as its own bytes, a PDF as its text page by page or one page drawn; a write or an edit
-//! lands whole.
-use abi::role::halo::{Contents, Ended};
+//! `read`, `write` and `edit`: a text numbered as Claude Code's Read gives it, an image as its bytes,
+//! a PDF as its text or one page drawn. A change lands whole, and of two calls changing one file at
+//! once the second is refused, since an edit writes back the text it read.
+use std::path::{Component, Path, PathBuf};
+
+use abi::role::halo::{Contents, Ended, Lock, LockAsk};
 use contract::{Edited, Written};
 use program::Ctx;
 
@@ -197,10 +199,59 @@ pub(crate) async fn write(
     path: String,
     content: String,
 ) -> Result<Whole, Refused> {
+    let there = read_file(ctx, shell, path.clone()).await;
+    let written = written(ctx, shell, path, content);
+    match there {
+        Ok(Contents { path, .. }) => alone(ctx, &path, written).await,
+        Err(_) => written.await,
+    }
+}
+
+async fn written(
+    ctx: &Ctx,
+    shell: &Shell,
+    path: String,
+    content: String,
+) -> Result<Whole, Refused> {
     let size = content.len() as u64;
     let write = shell.write(path, content.into_bytes());
     let path: String = hosted::workdir(ctx, &write).await?;
     Ok(Whole::json(&Written { path, size }))
+}
+
+fn without_dots(path: &str) -> PathBuf {
+    let mut plain = PathBuf::new();
+    for part in Path::new(path).components() {
+        match part {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                plain.pop();
+            }
+            part => plain.push(part),
+        }
+    }
+    plain
+}
+
+async fn alone(
+    ctx: &Ctx,
+    path: &str,
+    change: impl Future<Output = Result<Whole, Refused>>,
+) -> Result<Whole, Refused> {
+    let name = without_dots(path).display().to_string().into_bytes();
+    let take = LockAsk::Take { name: name.clone() };
+    let lock: Result<Lock, Refused> = hosted::lock(ctx, &take).await;
+    if let Ok(Lock::Busy) = lock {
+        return Err(Refused::new(
+            409,
+            format!(
+                "another call is changing {path}, so this one changed nothing: send it again once that one has answered"
+            ),
+        ));
+    }
+    let changed = change.await;
+    let _: Result<(), Refused> = hosted::lock(ctx, &LockAsk::Release { name }).await;
+    changed
 }
 
 pub(crate) fn edited(
@@ -232,13 +283,27 @@ pub(crate) fn edited(
     Ok((text.replace(old, new), replaced))
 }
 
+pub(crate) struct Edit<'a> {
+    pub(crate) old: &'a str,
+    pub(crate) new: &'a str,
+    pub(crate) all: bool,
+}
+
 pub(crate) async fn edit(
     ctx: &Ctx,
     shell: &Shell,
     path: String,
-    old: &str,
-    new: &str,
-    all: bool,
+    edit: &Edit<'_>,
+) -> Result<Whole, Refused> {
+    let Contents { path, .. } = read_file(ctx, shell, path).await?;
+    alone(ctx, &path, landed(ctx, shell, path.clone(), edit)).await
+}
+
+async fn landed(
+    ctx: &Ctx,
+    shell: &Shell,
+    path: String,
+    &Edit { old, new, all }: &Edit<'_>,
 ) -> Result<Whole, Refused> {
     let Contents { path, bytes } = read_file(ctx, shell, path).await?;
     let text = utf8(&path, bytes)?;

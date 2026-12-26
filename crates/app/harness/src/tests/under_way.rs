@@ -12,7 +12,7 @@ use super::*;
 use crate::UnderWay;
 use crate::schema::tests::module;
 
-const YARD: &str = "acme/yard";
+pub(super) const YARD: &str = "acme/yard";
 const OWED: store::Map<String, Ticket> = store::Map::new("owed/");
 
 #[derive(Debug, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -23,16 +23,19 @@ pub(super) enum YardOp {
     Launch { ship: String },
     Scrap { ship: String },
     Refuse,
+    Discuss,
 }
 
 #[derive(Debug, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub(super) enum YardQuery {
     LinkStandings(store::standings::LinkStandings),
+    Discussable { kind: String, id: String },
 }
 
 #[derive(Debug, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub(super) enum YardReply {
     LinkStandings(store::standings::Standings),
+    Discussable(Option<::conversations::Access>),
 }
 
 pub(super) struct Yard;
@@ -67,11 +70,30 @@ impl Program for Yard {
             }
             YardOp::Scrap { ship } => ctx.end(&ship, WorkEnd::failed(format!("{ship} sank"))),
             YardOp::Refuse => Err(invalid("the yard is shut")),
+            YardOp::Discuss => {
+                let hooks = ::conversations::Hooks {
+                    discussable: ::conversations::Tags { query: 1, reply: 1 },
+                    may_post: None,
+                    told: None,
+                    link: None,
+                    hand: None,
+                    label: None,
+                };
+                let register = ::conversations::Op::Register { hooks };
+                ctx.emit(::conversations::PROGRAM, &register, ::program::Reply::None);
+                Ok(())
+            }
         }
     }
 
     fn query(ctx: &QueryCtx, query: YardQuery) -> Result<YardReply, Error> {
-        let YardQuery::LinkStandings(ask) = query;
+        let ask = match query {
+            YardQuery::LinkStandings(ask) => ask,
+            YardQuery::Discussable { .. } => {
+                let open = ::conversations::Access::OPEN;
+                return Ok(YardReply::Discussable(Some(open)));
+            }
+        };
         let page = store::standings::answer(ctx, ask, |path| {
             let on = match path.first().map(String::as_str) {
                 Some("waits-on-a-link") => On::Link("duck://example-0a1b2c3d/dock".into()),
@@ -94,6 +116,19 @@ pub(super) fn yard_code() -> Vec<u8> {
 pub(super) fn yard() -> World {
     let mut world = super::schedule::schemed_beside(vec![(YARD, yard_code())]);
     world.chain.seat::<Yard>(YARD);
+    world
+}
+
+pub(super) fn discussed_yard() -> World {
+    let world = yard();
+    let register = abi::kernel::identity::Ask::RegisterProgram {
+        program: YARD.into(),
+    };
+    let chain = &world.chain;
+    chain
+        .kernel(identity::PROGRAM, abi::kernel::Ask::Identity(register))
+        .unwrap();
+    chain.submit(signed(ADA), YARD, &YardOp::Discuss).unwrap();
     world
 }
 

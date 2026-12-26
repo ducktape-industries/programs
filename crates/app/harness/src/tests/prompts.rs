@@ -302,6 +302,23 @@ fn revise_commits_the_repassed_text_as_the_agent_that_sends_it() {
 }
 
 #[test]
+fn revise_reads_its_source_at_any_place_named_by_its_key() {
+    let mut world = networked();
+    with_programs_listed(&mut world);
+    the_agent_writes(&world, CONFIG);
+    let chain = &world.chain;
+    let said = "Keep notes in /shared/notes from now on.";
+    world.post(ADA, "general", "s1", said);
+    let mut call = revise_call(CONFIG, seq_of(chain, "s1"));
+    let place = format!("/{} room general", chat::PROGRAM);
+    call["op"]["revise"]["source"]["channel"] = json!(place);
+    let thread = world.opened("m1", "move the notes", Some(WINDOW));
+    super::schedule::turn(&world, 3, &[("rev", "network_call", call)]);
+    repassed(chain, 5, "Keep notes in /shared/notes.");
+    super::schedule::succeeded(chain, thread, "rev");
+}
+
+#[test]
 fn a_revise_of_a_file_a_person_wrote_meanwhile_is_refused_and_leaves_his_words() {
     let mut world = networked();
     with_programs_listed(&mut world);

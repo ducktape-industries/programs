@@ -1,9 +1,9 @@
 //! The host calls the tools make: the computer's commands (`process`) in the agent's env, its files
-//! (`workdir`) as far as that env reaches, screen and input, this placement (`placement`) and the
-//! node's own ops (`submit`), each failure a refusal.
+//! (`workdir`) as far as that env reaches, a lock on one of them (`lock`), screen and input, this
+//! placement (`placement`) and the node's own ops (`submit`), each failure a refusal.
 use abi::role::halo::{
-    Env, Isolation, LAND, Opened, PLACEMENT, PROCESS, PROCESS_TAKES, Placement, ProcessAsk, SUBMIT,
-    Scope, WORKDIR, WorkdirAsk,
+    Env, Isolation, LAND, LOCK, LockAsk, Opened, PLACEMENT, PROCESS, PROCESS_TAKES, Placement,
+    ProcessAsk, SUBMIT, Scope, WORKDIR, WorkdirAsk,
 };
 use borsh::BorshDeserialize;
 use contract::{Op, Reach};
@@ -261,6 +261,10 @@ pub(crate) async fn workdir<T: BorshDeserialize>(
     ask: &WorkdirAsk,
 ) -> Result<T, Refused> {
     awaited(ctx, WORKDIR, abi::encode(ask), "workdir answer").await
+}
+
+pub(crate) async fn lock<T: BorshDeserialize>(ctx: &Ctx, ask: &LockAsk) -> Result<T, Refused> {
+    awaited(ctx, LOCK, abi::encode(ask), "lock answer").await
 }
 
 pub(crate) async fn placement(ctx: &Ctx) -> Result<Placement, Error> {

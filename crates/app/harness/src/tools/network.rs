@@ -247,6 +247,7 @@ fn node_answer(output: &[u8]) -> Result<Vec<u8>, Error> {
 }
 
 const YOUR_OWN: &str = "these are your own acts and nobody else's: whoever you were asked about by name has another number, which network_accounts finds";
+const SIGNED_NONE: &str = "an account is listed here by the ops signed with a key of its own, and an agent signs none: what one did stands in its conversations (harness Sessions lists them, Frames reads one), and the newest act of every account in subscriptions Newest";
 
 fn did(
     ctx: &ExecCtx,
@@ -254,6 +255,7 @@ fn did(
     account: AccountNumber,
     page: PageRequest,
 ) -> Result<Value, Error> {
+    let from_the_newest = page.after.is_none();
     let asked = activity_contract::Query::Sent { account, page };
     let sent = match ctx.query(activity_contract::PROGRAM, &asked)? {
         activity_contract::Reply::Sent(sent) => sent,
@@ -274,8 +276,16 @@ fn did(
     let who = principal(ctx, &Principal::Account(account));
     let who = is_the_agent(agent, account, &who);
     let mut answer = json!({ "account": who, "frames": frames, "next": next(&sent.next) });
-    if account == agent {
-        answer["note"] = json!(YOUR_OWN);
+    let signed_none = from_the_newest & sent.items.is_empty() & sent.next.is_none();
+    let notes: Vec<&str> = [
+        (account == agent).then_some(YOUR_OWN),
+        signed_none.then_some(SIGNED_NONE),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+    if !notes.is_empty() {
+        answer["note"] = json!(notes.join("; "));
     }
     Ok(answer)
 }
@@ -311,7 +321,7 @@ impl Tool for Activity {
     const NAME: &'static str = "network_activity";
     const DOING: &'static str = "reading what was done";
     const ICON: &'static str = "rotate-ccw-clock";
-    const DESCRIPTION: &'static str = "What an account did on the network, newest first, one page at a time: each op it sent, by its block, its place there, its time in UTC and the program it went to, and whether it applied. It tells programs and blocks, not what was said or made there: what people and agents are at, in words, is with the programs that keep it (tasks, rooms, changes, files), and the newest act of every account in one list is the subscriptions program's newest. With height and position (of an op it listed), why that one did not apply instead: its code and message, or null where it applied or the node kept no reason for it; the nodes alone know that, so it is answered only where one is open as egress's service node. What your own calls did, and why one was refused, is in your conversation's frames (harness Frames).";
+    const DESCRIPTION: &'static str = "What an account did on the network, newest first, one page at a time: each op it sent, by its block, its place there, its time in UTC and the program it went to, and whether it applied. It tells programs and blocks, not what was said or made there: what people and agents are at, in words, is with the programs that keep it (tasks, rooms, changes, files), and the newest act of every account in one list is the subscriptions program's newest. With height and position (of an op it listed), why that one did not apply instead: its code and message, or null where it applied or the node kept no reason for it; the nodes alone know that, so it is answered only where one is open as egress's service node. It lists what an account signed itself, so an agent's list is empty: what an agent's calls did, and why one was refused, is in its conversations' frames (harness Frames).";
     const WRITES: bool = true;
     const KIND: Option<crate::ToolKind> = Some(crate::ToolKind::Looks);
     type Args = ActivityArgs;

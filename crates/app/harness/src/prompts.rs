@@ -38,7 +38,7 @@ fn source_message(
     source: &PromptSource,
 ) -> Result<conversations_contract::MsgRow, Error> {
     let asked = conversations_contract::Query::MessagesAroundAt {
-        at: conversations_contract::Address::of(chat_contract::room(&source.channel)),
+        at: crate::rooms::address_of(&source.channel)?,
         seq: source.seq,
         page: store::PageRequest {
             after: None,
@@ -350,7 +350,7 @@ pub(crate) async fn revise(
     }
     crate::network_context::manifest_reads(ctx, &path, &written)?;
     let commit_message = format!(
-        "revise {path}\n\nsource: chat {}/{} by {:?}\nreason: {reason}\nnote: {note}",
+        "revise {path}\n\nsource: {}/{} by {:?}\nreason: {reason}\nnote: {note}",
         source.channel, source.seq, message.author
     );
     let at = put_as(

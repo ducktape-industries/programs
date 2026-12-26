@@ -378,6 +378,29 @@ fn an_agent_is_refused_a_write_of_its_own_settings_that_would_stop_it() {
 }
 
 #[test]
+fn files_edit_of_a_link_edits_the_file_it_opens_as_and_leaves_the_link() {
+    let world = world();
+    let chain = &world.chain;
+    commit(chain, ADA, "/shared/june.md", "June");
+    let thread = world.opened("link", "mend the newest report", Some(WINDOW));
+    let link = json!({ "path": "/shared/latest.md", "link_to": "/shared/june.md" });
+    let mend = json!({ "replace": "June", "with": "June, mended" });
+    let edit = json!({ "path": "/shared/latest.md", "edits": [mend] });
+    for (height, call, tool, input) in [
+        (3, "link", "files_write", link),
+        (5, "edit", "files_edit", edit),
+    ] {
+        sent(chain, height, call, tool, input);
+        let_call_run(chain, call);
+        let (text, failed) = result_of(chain, thread, call);
+        assert!(!failed, "{call}: {text}");
+    }
+    assert_eq!(content_of(chain, "/shared/june.md"), b"June, mended");
+    let opens = stat(chain, "/shared/latest.md").unwrap();
+    assert_eq!(opens.path, "/shared/june.md");
+}
+
+#[test]
 fn files_write_makes_a_path_open_as_another_one_that_is_there() {
     let world = world();
     let chain = &world.chain;

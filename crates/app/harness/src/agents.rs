@@ -434,6 +434,7 @@ pub(crate) async fn close_bound(
     }
     for id in crate::conversations::bound_in_resource(ctx, &resource)? {
         match its_own {
+            true if crate::given::goes_on_after(ctx, id, &resource)? => {}
             true => shut(ctx, id).await?,
             false => close(ctx, id).await?,
         }
@@ -1333,7 +1334,7 @@ fn take(
     };
     let bound = review.or(at_its_place);
     let owes = match row {
-        Some(row) => crate::owed::owed_for(ctx, row)?,
+        Some(row) => crate::owed::owed_for(ctx, agent.number, row)?,
         None => false,
     };
     let owed = match owes {

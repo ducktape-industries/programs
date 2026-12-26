@@ -8,20 +8,12 @@ use serde_json::{Value, json};
 
 use super::{ReadTool, Run, Seat, Tool, object, write};
 use crate::state::{FRAMES, TOPICS};
-use crate::{Frame, Op, PROGRAM, Place};
+use crate::{Body, Frame, Op, PROGRAM, Place};
 
 fn frame(ctx: &QueryCtx, thread: u64, seq: u64) -> Result<Frame, Error> {
     FRAMES
         .get(ctx, &(thread, seq))?
         .ok_or_else(|| not_found(format!("this thread has no frame {seq}")))
-}
-
-fn frames(ctx: &QueryCtx, thread: u64, only: Option<u64>) -> Result<Vec<Frame>, Error> {
-    if let Some(seq) = only {
-        return Ok(vec![frame(ctx, thread, seq)?]);
-    }
-    let whole = FRAMES.scan(ctx, FRAMES.prefix_of(&thread))?;
-    Ok(whole.into_iter().map(|(_, frame)| frame).collect())
 }
 
 fn frame_schema(what: &str) -> Value {
@@ -33,9 +25,17 @@ pub(crate) struct SearchArgs {
     pattern: String,
     frame: Option<u64>,
     around: Option<u64>,
+    limit: Option<u64>,
+    cursor: Option<String>,
 }
 
 pub(crate) struct Search;
+
+const LISTED: u64 = 20;
+const LINE_SHOWN: usize = 500;
+const MATCHES_SHOWN: usize = 20;
+const TEXT_A_PAGE: usize = 1 << 20;
+const READS_ITS_RECORD: [&str; 2] = [Search::NAME, Read::NAME];
 
 struct Line<'a> {
     number: usize,
@@ -64,36 +64,99 @@ fn excerpt(line: &str, at: usize, len: usize, around: u64) -> String {
     line[start..end].to_owned()
 }
 
-fn hits(ctx: &QueryCtx, frame: &Frame, pattern: &str, around: Option<u64>) -> Vec<Value> {
-    let text = crate::reading::text(ctx, &frame.body);
-    lines(&text)
-        .filter_map(|line| {
-            let found: Vec<usize> = line.text.match_indices(pattern).map(|(at, _)| at).collect();
-            if found.is_empty() {
-                return None;
+fn matched(frame: u64, line: &Line, pattern: &str, around: Option<u64>) -> Option<Value> {
+    let found: Vec<usize> = line.text.match_indices(pattern).map(|(at, _)| at).collect();
+    let first = *found.first()?;
+    let shown = &found[..found.len().min(MATCHES_SHOWN)];
+    let offsets: Vec<usize> = shown.iter().map(|at| line.start + at).collect();
+    let mut hit = json!({ "frame": frame, "line": line.number, "offsets": offsets });
+    if shown.len() < found.len() {
+        hit["matches"] = json!(found.len());
+    }
+    if let Some(around) = around {
+        let excerpts: Vec<String> = shown
+            .iter()
+            .map(|at| excerpt(line.text, *at, pattern.len(), around))
+            .collect();
+        hit["excerpts"] = json!(excerpts);
+        return Some(hit);
+    }
+    if line.text.len() <= LINE_SHOWN {
+        hit["text"] = json!(line.text);
+        return Some(hit);
+    }
+    let end = line.text.floor_char_boundary(first + LINE_SHOWN);
+    hit["text"] = json!(&line.text[first..end]);
+    hit["line_bytes"] = json!(line.text.len());
+    Some(hit)
+}
+
+fn answers_its_record(body: &Body) -> bool {
+    let (Body::Result { tool, .. }
+    | Body::Arrived { tool, .. }
+    | Body::Read { tool, .. }
+    | Body::Refused { tool, .. }) = body
+    else {
+        return false;
+    };
+    READS_ITS_RECORD.contains(&tool.as_str())
+}
+
+fn begins_at(cursor: &str) -> Result<(u64, usize), Error> {
+    let at = cursor.split_once(':');
+    at.and_then(|(frame, line)| Some((frame.parse().ok()?, line.parse().ok()?)))
+        .ok_or_else(|| invalid("a cursor is the `next` of a page"))
+}
+
+fn search(ctx: &QueryCtx, thread: u64, args: &SearchArgs) -> Result<Value, Error> {
+    let (first, last) = match args.frame {
+        Some(seq) => (seq, frame(ctx, thread, seq)?.seq),
+        None => (1, crate::agents::thread(ctx, thread)?.frames),
+    };
+    let (from, from_line) = match args.cursor.as_deref().filter(|cursor| !cursor.is_empty()) {
+        Some(cursor) => begins_at(cursor)?,
+        None => (first, 1),
+    };
+    let limit = index(args.limit.unwrap_or(LISTED).max(1));
+    let mut hits = Vec::new();
+    let mut read = 0;
+    for seq in from.max(first)..=last {
+        if read >= TEXT_A_PAGE {
+            return Ok(json!({ "hits": hits, "next": format!("{seq}:1") }));
+        }
+        let Some(frame) = FRAMES.get(ctx, &(thread, seq))? else {
+            continue;
+        };
+        let passed_over = args.frame.is_none() & answers_its_record(&frame.body);
+        if passed_over {
+            continue;
+        }
+        let text = crate::reading::text(ctx, &frame.body);
+        read += text.len();
+        let skipped = if seq == from {
+            from_line.saturating_sub(1)
+        } else {
+            0
+        };
+        for line in lines(&text).skip(skipped) {
+            let Some(hit) = matched(seq, &line, &args.pattern, args.around) else {
+                continue;
+            };
+            if hits.len() == limit {
+                let next = format!("{seq}:{}", line.number);
+                return Ok(json!({ "hits": hits, "next": next }));
             }
-            let offsets: Vec<usize> = found.iter().map(|at| line.start + at).collect();
-            let mut hit = json!({ "frame": frame.seq, "line": line.number, "offsets": offsets });
-            match around {
-                None => hit["text"] = json!(line.text),
-                Some(around) => {
-                    let excerpts: Vec<String> = found
-                        .iter()
-                        .map(|at| excerpt(line.text, *at, pattern.len(), around))
-                        .collect();
-                    hit["excerpts"] = json!(excerpts);
-                }
-            }
-            Some(hit)
-        })
-        .collect()
+            hits.push(hit);
+        }
+    }
+    Ok(json!({ "hits": hits, "next": null }))
 }
 
 impl ReadTool for Search {
     const NAME: &'static str = "thread_search";
     const DOING: &'static str = "searching its own record";
     const ICON: &'static str = "search";
-    const DESCRIPTION: &'static str = "Find a literal string in this thread's transcript, everything said in it kept whole: what a summary covers, and an input left out of your context because it alone does not fit it. Each matching line comes with its frame, its line number and the byte offsets of the matches, to read around with thread_read.";
+    const DESCRIPTION: &'static str = "Find a literal string in this thread's transcript, everything said in it kept whole: what a summary covers, and an input left out of your context because it alone does not fit it. Each matching line comes with its frame, its line number and the byte offsets of its first 20 matches, to read around with thread_read (matches then counts them all); one longer than 500 bytes is cut to the 500 from its first match, line_bytes then naming its length. A page holds at most limit lines (20 if omitted), oldest first, and reads at most 1 MiB of the transcript, so it may hold few or none and still have next: go on with cursor while next is there. What thread_search and thread_read answered before is passed over, since it repeats the transcript, unless frame names it.";
     type Args = SearchArgs;
 
     fn schema() -> Value {
@@ -101,7 +164,9 @@ impl ReadTool for Search {
             json!({
                 "pattern": { "type": "string", "description": "the literal text to find" },
                 "frame": frame_schema("search only this frame; the whole thread if omitted"),
-                "around": { "type": "integer", "minimum": 0, "description": "how many bytes on each side of each match to show; the whole line if omitted" },
+                "around": { "type": "integer", "minimum": 0, "description": "how many bytes on each side of each match to show, instead of the line" },
+                "limit": { "type": "integer", "minimum": 1, "description": format!("at most this many lines; {LISTED} if omitted") },
+                "cursor": super::cursor_schema(),
             }),
             &["pattern"],
         )
@@ -111,11 +176,7 @@ impl ReadTool for Search {
         if args.pattern.is_empty() {
             return Err(invalid("a pattern is some text to find"));
         }
-        let found: Vec<Value> = frames(ctx, seat.thread, args.frame)?
-            .iter()
-            .flat_map(|frame| hits(ctx, frame, &args.pattern, args.around))
-            .collect();
-        Ok(json!({ "hits": found }))
+        search(ctx, seat.thread, &args)
     }
 }
 

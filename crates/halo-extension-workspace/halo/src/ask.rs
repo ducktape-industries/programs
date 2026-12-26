@@ -1,6 +1,6 @@
 //! An ask a workspace command made through `ducktape`, answered to the command that waits on it: an
-//! op sent as the call's agent through the call's carry, a query asked under the call's reads of the
-//! program that made it, off the block path, or a copied file put as a blob the agent puts.
+//! op sent as the call's agent through its carry (under way where it lands unanswered), a query under
+//! the reads of the program that made the call, off the block path, or a file put as the agent's blob.
 use abi::role::halo::{AskedPut, LAND, QUERY, QueryAsk};
 use contract::{CarriedAnswer, CarriedQuery, CarriedRequest, Op};
 use program::Ctx;
@@ -45,6 +45,8 @@ pub(crate) fn blob_id(blob: &abi::BlobId) -> Value {
         abi::BlobId::Sha1(_) => json!({ "sha1": digest }),
     }
 }
+
+const UNDER_WAY: &str = "The op was sent, and its program answers it in a later block, which no command hears: the program that made this command's call keeps the answer (harness, in its query carried). Send the op with network_call where the answer should come to the conversation.";
 
 fn unsaid(error: program::Error) -> String {
     Refused::of(error).error
@@ -101,11 +103,12 @@ async fn read_by_caller(
         program: asking.requester.to_owned(),
         query: [reads, &abi::encode(&read)].concat(),
     };
-    told(ctx.call_raw(QUERY, abi::encode(&asked)).await)
+    let answer = ctx.call_raw(QUERY, abi::encode(&asked)).await;
+    told(&answer.map_err(unsaid)?)
 }
 
-fn told(answer: Result<Vec<u8>, program::Error>) -> Result<Value, String> {
-    let carried = abi::decode(&answer.map_err(unsaid)?).map_err(|fault| fault.sentence)?;
+fn told(answer: &[u8]) -> Result<Value, String> {
+    let carried = abi::decode(answer).map_err(|fault| fault.sentence)?;
     match carried {
         CarriedAnswer::Answered(text) => {
             serde_json::from_str(&text).map_err(|fault| fault.to_string())
@@ -128,7 +131,12 @@ async fn acted(
         ask: ask.to_owned(),
     };
     let asked = (ctx.env().program.clone(), abi::encode(&act));
-    told(ctx.call_raw(LAND, abi::encode(&asked)).await)
+    let landed = ctx.call_raw(LAND, abi::encode(&asked)).await;
+    let landed = landed.map_err(unsaid)?;
+    match landed.is_empty() {
+        true => Ok(json!({ "under_way": UNDER_WAY })),
+        false => told(&landed),
+    }
 }
 
 async fn put(ctx: &Ctx, asking: &Asking<'_>, ask: &str, kind: String) -> Result<Value, String> {

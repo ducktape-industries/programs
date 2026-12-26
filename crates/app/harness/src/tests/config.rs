@@ -360,6 +360,36 @@ fn a_changed_system_prompt_is_told_as_the_lines_that_changed() {
     assert_eq!(crate::kept_system::changes(&sent, &sent), None);
 }
 
+#[test]
+fn a_long_line_that_changed_in_a_word_is_told_by_that_word_and_a_little_around_it() {
+    let line = |asked: &str| {
+        format!(
+            "{} Queries: held, {asked}. {}",
+            "é".repeat(400),
+            "z".repeat(400)
+        )
+    };
+    let told = crate::kept_system::changes(&[line("said")], &[line("says")]);
+    let Some(crate::HarnessNotice::SystemChanged { hunks }) = told else {
+        panic!("{told:?}")
+    };
+    let [hunk] = &hunks[..] else {
+        panic!("{hunks:?}")
+    };
+    for (told, asked) in [(&hunk.gone[0], "said"), (&hunk.added[0], "says")] {
+        assert!(
+            told.contains(&format!("Queries: held, {asked}. zzz")),
+            "{told}"
+        );
+        assert!(
+            told.starts_with("(the line begins as before) … é"),
+            "{told}"
+        );
+        assert!(told.ends_with("z … (and ends as before)"), "{told}");
+        assert!(told.chars().count() < 320, "{told}");
+    }
+}
+
 fn askable(
     chain: &MockChain,
     account: AccountNumber,

@@ -615,7 +615,7 @@ fn made(
     let only_says_it_started =
         written.answer == super::Answer::Result && steps.iter().any(Checked::streams);
     Ok(FileTool {
-        doing: (written.doing).unwrap_or_else(|| super::spelled(&written.name)),
+        doing: (written.doing).unwrap_or_else(|| undescribed(&written.name, &steps)),
         icon: written.icon,
         name: written.name,
         description: written.description,
@@ -628,6 +628,50 @@ fn made(
             false => written.answer,
         },
     })
+}
+
+fn undescribed(name: &str, steps: &[Checked]) -> String {
+    let on_the_computer = |step: &Checked| match step.sends {
+        Sends::Workspace { .. } => match step.program.as_str() {
+            "bash" => Some("running a command"),
+            "stop" => Some("stopping a command"),
+            "read" => Some("reading a file"),
+            "write" => Some("writing a file"),
+            "edit" => Some("editing a file"),
+            "grep" | "glob" => Some("searching files"),
+            "screenshot" => Some("looking at the screen"),
+            _ => Some("using the computer"),
+        },
+        Sends::Compute { .. } => Some("running a build"),
+        Sends::Query(_) | Sends::Op(_) | Sends::Service { .. } => None,
+    };
+    match steps.iter().find_map(on_the_computer) {
+        Some(words) => words.to_owned(),
+        None => format!("using {}", super::spelled(name)),
+    }
+}
+
+const ABOUT_SHOWN: usize = 80;
+
+fn about(name: &str, asked: &workspace::Tool) -> String {
+    let of = match asked {
+        workspace::Tool::Bash { command, .. } => command.clone(),
+        workspace::Tool::Stop { id } => format!("command {id}"),
+        workspace::Tool::Read { path, .. }
+        | workspace::Tool::Write { path, .. }
+        | workspace::Tool::Edit { path, .. } => path.clone(),
+        workspace::Tool::Grep { pattern, .. } | workspace::Tool::Glob { pattern, .. } => {
+            pattern.clone()
+        }
+        _ => return format!("workspace {name}"),
+    };
+    let on_one_line = of.split_whitespace().collect::<Vec<_>>().join(" ");
+    let shown: String = on_one_line.chars().take(ABOUT_SHOWN).collect();
+    let cut = match shown.len() < on_one_line.len() {
+        true => "…",
+        false => "",
+    };
+    format!("workspace {name}: {shown}{cut}")
 }
 
 fn service_sends(
@@ -1381,7 +1425,7 @@ fn walk(ctx: &ExecCtx, mut walk: Walk) -> Result<Run, Error> {
                     tool: asked,
                     every: None,
                 };
-                let about = format!("workspace {tool}");
+                let about = about(&tool, &call.tool);
                 let in_background = matches!(
                     call.tool,
                     workspace::Tool::Bash {

@@ -148,6 +148,48 @@ fn a_post_into_a_place_bound_to_another_conversation_is_refused_naming_it() {
 }
 
 #[test]
+fn a_conversation_bound_nowhere_is_offered_no_thread_to_take() {
+    let world = schemed();
+    let chain = &world.chain;
+    let canonical = world.opened("m1", "hello", Some(WINDOW));
+    channel(&world, "ops");
+    world.post(ADA, "ops", "o1", "a thread");
+    let ops = opened_at(&world, "ops");
+    turn(
+        &world,
+        3,
+        &[("p1", "network_call", post("p1", "ops", Some(1)))],
+    );
+    let words = refused(chain, canonical, "p1");
+    assert!(words.contains(&format!("conversation {ops} ")), "{words}");
+    assert!(!words.contains("\"bind\""), "{words}");
+}
+
+#[test]
+fn a_bound_conversation_takes_the_thread_its_refused_post_was_for() {
+    let world = schemed();
+    let chain = &world.chain;
+    world.opened("m1", "hello", Some(WINDOW));
+    chain.at(3, 0);
+    let hi = json!([{ "type": "text", "text": "Hi." }]);
+    model_says(chain, hi, "end_turn");
+    channel(&world, "ops");
+    let ops = opened_at(&world, "ops");
+    world.post(ADA, "ops", "o1", &format!("<@{}> say so", world.agent));
+    let into_it = |id: &str| post(id, "general", Some(1));
+    turn(&world, 4, &[("p1", "network_call", into_it("p1"))]);
+    let words = refused(chain, ops, "p1");
+    let thread = json!({ "thread": { "channel": "general", "root": 1 } });
+    let bind = json!({ "bind": { "thread": ops, "place": thread } });
+    assert!(words.contains(&bind.to_string()), "{words}");
+    let taken = json!({ "program": PROGRAM, "op": bind });
+    turn(&world, 6, &[("b1", "network_call", taken)]);
+    succeeded(chain, ops, "b1");
+    turn(&world, 8, &[("p2", "network_call", into_it("p2"))]);
+    succeeded(chain, ops, "p2");
+}
+
+#[test]
 fn a_conversation_bound_to_a_channel_is_refused_in_a_thread_bound_to_another() {
     let world = schemed();
     let chain = &world.chain;

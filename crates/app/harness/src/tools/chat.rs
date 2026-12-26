@@ -238,7 +238,7 @@ impl Tool for Channels {
     const NAME: &'static str = "chat_channels";
     const DOING: &'static str = "reading chat";
     const ICON: &'static str = "messages-square";
-    const DESCRIPTION: &'static str = "List the network's chat channels: id, name, owner, whether you (or account) hold a member seat there, and whether only members post. Only the owner and seated members post in a members-only room. The app shows a direct room only to its two seated peers, but what is written there is public on chain, as every message is: never put a secret in a chat message. Only a sealed room hides one, and only two people seal a room. With name, only the rooms so named; with member, only those where you (or account) hold a seat, or don't.";
+    const DESCRIPTION: &'static str = "List the network's chat channels: id, name, owner, whether you (or account) hold a member seat there, and whether only members post. Only the owner and seated members post in a members-only room. The app shows a direct room only to its two seated peers, but what is written there is public on chain, as every message is: never put a secret in a chat message. Only a sealed room hides one: the two people of a direct room or the people of a members-only room seal theirs, and one an agent sits in is never sealed. With name, only the rooms so named; with member, only those where you (or account) hold a seat, or don't.";
     type Args = ChannelsArgs;
 
     fn schema() -> Value {
@@ -298,7 +298,7 @@ impl Tool for Members {
     const NAME: &'static str = "chat_members";
     const DOING: &'static str = "reading chat";
     const ICON: &'static str = "messages-square";
-    const DESCRIPTION: &'static str = "Who is in a chat channel: its owner, who posts there seated or not, and a page of its seated members, limit of them (the normal chat page if omitted), and `next` reads on. A direct room's members are its two peers. Only they see it in the app, but its text is public on chain: never put a secret in a chat message. Only a sealed room hides one, and only two people seal a room.";
+    const DESCRIPTION: &'static str = "Who is in a chat channel: its owner, who posts there seated or not, and a page of its seated members, limit of them (the normal chat page if omitted), and `next` reads on. A direct room's members are its two peers. Only they see it in the app, but its text is public on chain: never put a secret in a chat message. Only a sealed room hides one: the two people of a direct room or the people of a members-only room seal theirs, and one an agent sits in is never sealed.";
     type Args = MembersArgs;
 
     fn schema() -> Value {

@@ -2858,6 +2858,51 @@ fn a_result_that_alone_overflows_the_window_is_left_out_and_the_model_searches_a
 }
 
 #[test]
+fn a_thread_search_goes_on_from_its_cursor_cuts_a_long_line_and_passes_over_its_own_results() {
+    let world = world();
+    let chain = &world.chain;
+    let long = format!("{} mark-3 {}", "x".repeat(600), "y".repeat(600));
+    let thread = world.opened("m1", "list the marks", Some(WINDOW));
+    chain.at(3, 0);
+    let listed = format!("The marks:\nmark-1\nmark-2\n{long}");
+    let answer = json!([{ "type": "text", "text": listed }]);
+    model_says(chain, answer, "end_turn");
+    let turn = frames(chain, thread)
+        .iter()
+        .position(|body| matches!(body, Body::Turn { .. }))
+        .unwrap();
+    world.mention("m2", "find them again");
+    let searched = |height: u64, call: &str, asked: Value| -> Value {
+        chain.at(height, 0);
+        let calls = json!([tool_use(call, "thread_search", asked)]);
+        model_says(chain, calls, "tool_use");
+        chain.at(height + 1, 0);
+        let_call_run(chain, call);
+        let (text, failed) = result_of(chain, thread, call);
+        assert!(!failed, "{text}");
+        serde_json::from_str(&text).unwrap()
+    };
+    let asked = json!({ "pattern": "mark-", "frame": turn + 1, "limit": 2 });
+    let first = searched(4, "toolu_a", asked.clone());
+    let texts: Vec<&Value> = (first["hits"].as_array().unwrap().iter())
+        .map(|hit| &hit["text"])
+        .collect();
+    assert_eq!(texts, ["mark-1", "mark-2"]);
+    let mut on = asked;
+    on["cursor"] = first["next"].clone();
+    let rest = searched(6, "toolu_b", on);
+    let [last] = &rest["hits"].as_array().unwrap()[..] else {
+        panic!("{rest}")
+    };
+    let text = last["text"].as_str().unwrap();
+    assert!(text.starts_with("mark-3 y"), "{text}");
+    assert_eq!((text.len(), &last["line_bytes"]), (500, &json!(long.len())));
+    assert_eq!(rest["next"], Value::Null);
+    let whole = searched(8, "toolu_c", json!({ "pattern": "mark-3" }));
+    assert_eq!(whole["hits"].as_array().unwrap().len(), 2, "{whole}");
+}
+
+#[test]
 fn a_thread_search_finds_what_a_summary_covers_and_reads_whole_lines_on_a_char_boundary() {
     let world = world();
     let chain = &world.chain;

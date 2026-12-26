@@ -319,7 +319,11 @@ fn an_agent_works_on_while_a_command_its_turn_left_runs_and_is_said_to_do_that()
     model_says(chain, building, "end_turn");
     assert_rests(chain, thread);
     assert_eq!(at_work(), [thread], "its command still runs");
-    assert_eq!(says(), [(0, "bash".to_owned())], "and that is what it does");
+    assert_eq!(
+        says(),
+        [(0, "using bash".to_owned())],
+        "and that is what it does"
+    );
 
     event(chain, &row, 0, ENDED);
     assert_eq!(at_work(), [thread], "its model hears the end");

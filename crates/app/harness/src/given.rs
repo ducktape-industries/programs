@@ -3,6 +3,7 @@
 //! to wake it is told so once, unless the program says the work is held by something else, and again
 //! only after the conversation hears something new.
 use ::program::{Error, ExecCtx, QueryCtx, unauthorized};
+use conversations_contract::Resource;
 use identity_contract::AccountNumber;
 use serde_json::json;
 use store::standings::{On, QUERY, Stage, Standings};
@@ -41,7 +42,7 @@ pub(crate) fn ended(ctx: &ExecCtx, place: &str) -> Result<(), Error> {
 
 pub(crate) fn taken_back(
     ctx: &ExecCtx,
-    resource: ::conversations_contract::Resource,
+    resource: Resource,
     agent: AccountNumber,
     by: AccountNumber,
 ) -> Result<(), Error> {
@@ -107,10 +108,34 @@ pub(crate) fn heard(ctx: &ExecCtx, conversation: u64, body: &Body) {
     }
 }
 
+pub(crate) fn carries_work(ctx: &QueryCtx, id: u64) -> Result<bool, Error> {
+    Ok(!GIVEN.scan(ctx, GIVEN.prefix_of(&id).limit(1))?.is_empty())
+}
+
+pub(crate) fn goes_on_after(ctx: &QueryCtx, id: u64, closed: &Resource) -> Result<bool, Error> {
+    if carries_work(ctx, id)? {
+        return Ok(true);
+    }
+    let row = thread(ctx, id)?;
+    let bound = crate::conversations::binding(ctx, &row)?;
+    let places = bound
+        .into_iter()
+        .chain(crate::conversations::also(ctx, id)?);
+    let mut others = places.filter(|place| {
+        let at = place.resource();
+        at.program == closed.program && at != *closed
+    });
+    Ok(
+        others.any(|place| match held_by(ctx, row.agent, &place.key()) {
+            Some(Stage::Unstarted { .. } | Stage::UnderWay | Stage::Waiting { .. }) => true,
+            Some(Stage::Over { .. }) | None => false,
+        }),
+    )
+}
+
 pub(crate) fn carries_untold(ctx: &QueryCtx, id: u64) -> Result<bool, Error> {
     let told = TOLD.has(ctx, &id);
-    let carries_given_work = !GIVEN.scan(ctx, GIVEN.prefix_of(&id).limit(1))?.is_empty();
-    Ok(carries_given_work && !told)
+    Ok(carries_work(ctx, id)? && !told)
 }
 
 pub(crate) fn rested(ctx: &ExecCtx, id: u64) -> Result<(), Error> {

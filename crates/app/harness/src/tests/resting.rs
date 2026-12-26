@@ -280,6 +280,36 @@ fn a_conversation_never_given_work_is_never_told_it_rests() {
 }
 
 #[test]
+fn a_conversation_with_two_works_stays_open_until_neither_is_left() {
+    use super::under_way::{YARD, discussed_yard};
+    let world = discussed_yard();
+    let chain = &world.chain;
+    let ship = |id: &str| ::conversations::Resource::new(YARD, "ship", id);
+    let at = |id: &str| Place::Resource {
+        resource: ship(id),
+        root: None,
+    };
+    let open = Op::OpenThread {
+        agent: world.agent,
+        place: at("adrift"),
+    };
+    let opened = chain.submit(signed(ADA), PROGRAM, &open).unwrap();
+    let thread: u64 = abi::decode(&opened).unwrap();
+    let its_own = ::program::Origin::Program(YARD.into());
+    let hand = Op::BindFor {
+        account: world.agent,
+        thread,
+        place: at("waits-on-one"),
+    };
+    chain.submit(its_own.clone(), PROGRAM, &hand).unwrap();
+    for (id, closes) in [("adrift", false), ("waits-on-one", true)] {
+        let close = Op::CloseBound { resource: ship(id) };
+        chain.submit(its_own.clone(), PROGRAM, &close).unwrap();
+        assert_eq!(thread_row(chain, thread).closed, closes, "{id}");
+    }
+}
+
+#[test]
 fn the_program_closing_its_resource_lets_the_given_work_go() {
     let world = world();
     let chain = &world.chain;

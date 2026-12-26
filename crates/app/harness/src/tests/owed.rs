@@ -388,9 +388,8 @@ fn work_opened_at_a_part_takes_what_its_opener_owes_at_that_part() {
     assert_eq!(held_by(chain, &[line]), vec![Some(99)]);
 }
 
-fn owing_in_a_room_it_does_not_read(world: &World) -> u64 {
+fn said_in_a_room_of_ada_and_another(world: &World) -> (AccountNumber, ::conversations::MsgRow) {
     let chain = &world.chain;
-    let thread = world.opened_owing("m1", "fix the build", Some(WINDOW));
     let named = identity::Op::CreateAgent {
         name: "Vale".into(),
     };
@@ -412,13 +411,20 @@ fn owing_in_a_room_it_does_not_read(world: &World) -> u64 {
     else {
         panic!("conversations answers a room's messages")
     };
+    (vale, said.items[0].clone())
+}
+
+fn owing_in_a_room_it_does_not_read(world: &World) -> u64 {
+    let chain = &world.chain;
+    let thread = world.opened_owing("m1", "fix the build", Some(WINDOW));
+    let (_, said) = said_in_a_room_of_ada_and_another(world);
     let [line] = owed_lines(chain, world.agent)[..] else {
         panic!("one record")
     };
     let id = harness();
     let ctx = chain.host(&id).exec(chain.env(&id));
     let mut record = crate::owed::RECORDS.get(&ctx, &line).unwrap().unwrap();
-    record.message_id = said.items[0].message_id.clone();
+    record.message_id = said.message_id;
     crate::owed::RECORDS.put(&ctx, &line, &record);
     thread
 }
@@ -427,6 +433,17 @@ fn stopped(chain: &MockChain, thread: u64) -> bool {
     told(chain, thread)
         .iter()
         .any(|body| body.text().contains("the agent stopped"))
+}
+
+#[test]
+fn a_message_is_owed_only_by_an_agent_that_reads_where_it_was_said() {
+    let world = world();
+    let (vale, said) = said_in_a_room_of_ada_and_another(&world);
+    let id = harness();
+    let ctx = world.chain.host(&id).query(world.chain.env(&id));
+    let owes = |agent| crate::owed::owed_for(&ctx, agent, &said).unwrap();
+    assert!(owes(vale));
+    assert!(!owes(world.agent));
 }
 
 #[test]

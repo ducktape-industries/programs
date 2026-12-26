@@ -772,6 +772,10 @@ fn turn_while_calling(tool: &str, file: &str) -> crate::TurnNow {
     chain.at(3, 0);
     let input = json!({ "repo": "notes", "number": 1, "expected_from": "a", "expected_into": "b" });
     model_says(chain, json!([tool_use("f1", tool, input)]), "tool_use");
+    turn_now(chain, thread)
+}
+
+fn turn_now(chain: &MockChain, thread: u64) -> crate::TurnNow {
     let asked = Query::TurnsNow {
         conversations: vec![thread],
     };
@@ -790,6 +794,17 @@ fn a_tool_file_says_what_an_agent_does_and_its_picture_and_reads_as_its_name_wit
     assert_eq!(said.latest, "merging a change");
     assert_eq!(said.icon.0.as_deref(), Some("git-merge"));
     let silent = turn_while_calling("forge_merge", MERGE);
-    assert_eq!(silent.latest, "forge merge");
+    assert_eq!(silent.latest, "using forge merge");
     assert_eq!(silent.icon.0, None);
+}
+
+#[test]
+fn a_workspace_tool_file_without_words_says_what_its_step_does_on_the_computer() {
+    let world = workspaced(world());
+    let chain = &world.chain;
+    let thread = world.opened("m1", "read it", Some(WINDOW));
+    chain.at(3, 0);
+    let read = tool_use("r1", "read", json!({ "path": "/etc/hosts" }));
+    model_says(chain, json!([read]), "tool_use");
+    assert_eq!(turn_now(chain, thread).latest, "reading a file");
 }

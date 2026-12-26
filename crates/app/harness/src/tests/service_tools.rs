@@ -1146,7 +1146,9 @@ fn a_streamed_workspace_step_is_paced_by_its_every_and_wakes_with_the_end_worksp
     as_workspace(chain, &said(1, ended));
     let [woke]: [String; 1] = told(chain, thread).try_into().unwrap();
     assert!(
-        woke.starts_with("harness call tool=bash call=b1 about=\"workspace bash\" ended\n"),
+        woke.starts_with(
+            "harness call tool=bash call=b1 about=\"workspace bash: cargo test\" ended\n"
+        ),
         "{woke}"
     );
     assert!(woke.contains(r#""stdout":"ok""#), "{woke}");
@@ -1227,7 +1229,7 @@ fn a_background_command_wakes_its_conversation_where_it_starts_and_once_it_ends(
     as_workspace(chain, &said(1, "event: ended\ndata: {\"exit_code\": 0}"));
     let woke = told(chain, thread);
     assert_eq!(woke.len(), 2, "{woke:?}");
-    let ended = "harness call tool=later call=b1 about=\"workspace bash\" ended\n";
+    let ended = "harness call tool=later call=b1 about=\"workspace bash: make\" ended\n";
     assert!(woke[1].starts_with(ended), "{woke:?}");
 }
 
@@ -1262,7 +1264,7 @@ fn a_streamed_workspace_step_a_swap_cut_off_hears_an_end_that_sends_no_beat() {
     as_workspace(chain, &lost);
     let [woke]: [String; 1] = told(chain, thread).try_into().unwrap();
     assert!(
-        woke.starts_with("harness call tool=bash call=b1 about=\"workspace bash\""),
+        woke.starts_with("harness call tool=bash call=b1 about=\"workspace bash: cargo test\""),
         "{woke}"
     );
     assert!(woke.contains("the node restarted"), "{woke}");

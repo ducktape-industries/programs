@@ -124,6 +124,8 @@ node stops it.
 
 A command (`bash`) run for a call with a `carry` may send ops and ask queries as the call's agent. An op
 goes by `Act`, in a block: workspace appends its `Carried` to the caller's `carry` and calls the caller.
+An op whose program answers it in a later block, as egress does, leaves that `Act` unanswered as it lands,
+and the command is told `under_way` in place of the answer, which only the caller then hears.
 A query of a call with `reads` takes no block: the placement appends a `CarriedQuery` to the caller's
 `reads`, asks the caller that through its node's query door, signed by the node's key, and reads the
 answer as a `CarriedAnswer`. Both prefixes are the caller's own bytes, so workspace knows nothing of what

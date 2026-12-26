@@ -24,7 +24,8 @@ fn node_says(chain: &MockChain, row: &RequestRow, status: u16, body: Vec<u8>) {
     answer(chain, &row, Answer::Output(abi::encode(&response)));
 }
 
-// what the activity program answers: one op, at a height and a place that say which page was asked
+const SIGNS_NONE: u64 = 40;
+
 struct Kept;
 
 impl ::program::Program for Kept {
@@ -44,10 +45,15 @@ impl ::program::Program for Kept {
             program: "chat".into(),
             applied: false,
         };
+        let signs_none = account == SIGNS_NONE;
+        let (items, next) = match signs_none {
+            true => (Vec::new(), None),
+            false => (vec![abi::open::Open::of(&sent)], Some(vec![1, 2])),
+        };
         Ok(activity::Reply::Sent(store::PageResponse {
             height: 9,
-            items: vec![abi::open::Open::of(&sent)],
-            next: Some(vec![1, 2]),
+            items,
+            next,
         }))
     }
 }
@@ -86,6 +92,7 @@ fn network_activity_lists_what_an_account_did_with_no_node_to_ask() {
         ("continued", json!({ "account": 39, "cursor": "0304" })),
         ("why", json!({ "account": 39, "height": 9, "position": 1 })),
         ("own", json!({ "account": world.agent })),
+        ("none", json!({ "account": SIGNS_NONE })),
     ];
     let thread = asked(&world, &calls);
     let page = |id: &str| {
@@ -107,6 +114,10 @@ fn network_activity_lists_what_an_account_did_with_no_node_to_ask() {
     let said = |key: &str| own[key].as_str().unwrap().to_owned();
     assert!(said("account").starts_with("you, "), "{own}");
     assert!(said("note").contains("nobody else's"), "{own}");
+    let none = page("none");
+    assert_eq!(none["frames"], json!([]));
+    let note = none["note"].as_str().unwrap();
+    assert!(note.contains("an agent signs none"), "{none}");
     let (why, failed) = result_of(&world.chain, thread, "why");
     assert!(
         failed && why.contains("egress's service node") && why.contains("ask them"),

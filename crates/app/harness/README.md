@@ -243,7 +243,7 @@ call.
 ```toml
 name = "forge_merge"                  # the file's own name, 1 to 64 letters, digits, _ and -
 description = "Squash-merge a forge change into its target branch, refusing if either side moved since it was read."
-doing = "merging a change"            # optional: what an agent is doing while it runs, as people read it beside the agent; its name as words without it
+doing = "merging a change"            # optional: what an agent is doing while it runs, as people read it beside the agent; without it what its workspace or compute step does (running a command), else "using" and its name as words
 icon = "git-merge"                    # optional: the picture of the tool where people see an agent at work, by its Lucide 1.x file name; a name Lucide does not have draws nothing, and a file without one shows the kind of its steps (a magnifier, a pencil, a terminal)
 
 [input]                               # each field is a property of the tool's input, required unless `optional = true`
@@ -785,7 +785,7 @@ Each turn harness records names the files snapshot it read. A conversation keeps
 (opening files, prompt, manual, program list, tool-file notes) and the tools (harness's own and the tool
 files') its first call after each summary sent, so its cached context stays valid. When the blocks read
 differently at a later call, harness adds a post from the network naming the lines changed since the
-last such post (`src/kept_system.rs`); when the tools do, it adds the ones defined anew or differently
+last such post, of a long line only what changed with a little around it (`src/kept_system.rs`); when the tools do, it adds the ones defined anew or differently
 and the names of the ones withdrawn since it last told (`src/kept_tools.rs`), beside an input alone,
 since a model takes a change after one: a turn that goes on from a server tool's use carries none, and
 the next input does. The call after the next summary sends both as they read then, and a tool change told
@@ -1330,7 +1330,9 @@ answers. `CloseBound { resource }` closes every
 open conversation bound to a resource's conversation or a thread in it. Sent by the
 program the resource names (the kernel's origin of the frame), as it finishes the resource
 (task, as a task is done), it closes them whatever the bound agents' lists say, with no
-access need and no write of their claimed rows; from anyone else each closes under
+access need and no write of their claimed rows, but one with other work of that program stays
+open for it: work given it (`given.rs`), or another resource it is bound to whose standing
+(`LinkStandings`) the program does not say is over; from anyone else each closes under
 `Close`'s own check. A refusal of any refuses them all.
 `CloseQuiet { agent, before, limit }` closes an agent's quiet conversations in one call: each
 open one opened bound to a place (never its canonical one, nor one kept outside harness) whose
@@ -1758,8 +1760,9 @@ itself too long, the next one covers less. When nothing the model already answer
 left to summarize and the request is still too long, harness leaves the largest new
 input out of the model's view, one at a time, and puts a note in its place naming its
 frame and size. The transcript keeps every frame whole, and the model reaches it with
-`thread_search` (a literal string, over the whole thread or one frame: each matching
-line, its frame, line number and offsets) and `thread_read` (a frame, whole or a byte
+`thread_search` (a literal string, over the whole thread or one frame, a page of matching
+lines at a time: each line, a long one cut from its first match, its frame, line number and
+offsets; what these two answered before is passed over) and `thread_read` (a frame, whole or a byte
 range), so neither a left-out input nor what a summary or a note covers is lost to it. A failed
 model call is told to the thread as a notice and not repeated until new input arrives.
 
@@ -1842,7 +1845,8 @@ agent's signs elsewhere (`connect`, or `ducktape` in a shell).
 
 A message that passes an agent its turn is owed an answer where it was said, and harness records
 it (`records/`): one record for the agent, held by the conversation that heard it. A notice, a
-sealed place or one that takes no posts holds none, since the agent could never answer there.
+sealed place, one that takes no posts or one the agent does not read holds none, since the agent
+could never answer there.
 harness shows the record's id as the conversation hears the message (`heard owed=N …`). Any post of the agent answers by where it is: in the message's
 thread (the one a top-level message opens included), or at the room's top level for a message said
 there, it closes every record of the agent at that place up to that post; a place with no threads
@@ -1920,8 +1924,9 @@ wrote them: who may write one is its files write list's to say, as for any file,
 writes its own prompt with `files_write` where its list admits it. Any write reaches each
 conversation that reads the file the same way, whoever made it: before its next turn as the lines
 that changed (`kept_system.rs`, `network_context.rs`), and whole after its next summary.
-`Revise { path, source, reason, model_of }` is one way to write one: harness reads the source chat
-message itself (as the sender reads it), the context's `revise.md` whole and the file, asks the
+`Revise { path, source, reason, model_of }` is one way to write one: harness reads the source
+message itself (as the sender reads it: `channel` is a chat room's id, or any other place's key,
+`/<program> <kind> <id>`), the context's `revise.md` whole and the file, asks the
 model of `model_of` (else the sender) afresh, the rule its system prompt and none of the asking
 conversation in it, and commits the answer's text before its `=== note ===` line as the new body,
 the front matter byte for byte, as the sending agent on the snapshot it read (stale otherwise), so
@@ -2058,8 +2063,8 @@ these in place of the rows it holds of them and drops the ones asked that are no
 
 `WorkingTurns { conversations }` answers, for each conversation asked that has called a tool
 this turn, in conversation order, how many tools it has called and what the last one does: the words the tool gives itself (a built-in
-tool's `DOING`, which every one must say, a tool file's `doing`), or its name as words when it gives
-none, so a network's own tools read as well as harness's and no reader holds a table of them; a
+tool's `DOING`, which every one must say, a tool file's `doing`), or, when a tool file gives none, what
+its workspace or compute step does, else its name as words, so a network's own tools read as well as harness's and no reader holds a table of them; a
 `network_query` or `network_call` says which program it reads or changes. harness
 writes them where a call is first made (`activity-turn/`) and clears them with the turn's calls,
 so a reader shows the running tool and the count without reading the turn's tools. One
@@ -2262,8 +2267,9 @@ counts: the old record is taken out and the new one added, once the record is co
 `[from, to)`: without `step`, one row per facet over the range (whole days read from the day rows,
 the edges from the hour rows), the most tokens then the most calls first; with `step` (a whole
 number of hours), one row per facet and bucket of `step` from the hour of `from`, oldest first, each
-bucket read as a range is and a page holding at most its limit of buckets, so its work follows the
-limit however long the range.
+bucket read as a range is and a page holding at most its limit of buckets, fewer once their rows spend
+what a page may (`store::Budget`, each at `FUEL_OF_A_ROW`: 5,093 live rows fit one question and about
+6,000 did not), so its work is bounded however long the range or busy the agent.
 `complete` says the records saved before the stats began are in them and the usage index is done.
 `UsageSums { sums, spreads, page }` answers sums named one by one, each an agent, one facet and a range,
 as `UsageStats` answers that facet over it, or zeros where it has no records, so a reader that holds
