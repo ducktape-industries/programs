@@ -1,5 +1,5 @@
 //! Driver-owned host requests and cancellable streams.
-use crate::asks::{Asked, Asks, QUERY, of_the_host};
+use crate::asks::{Alike, Asked, Asks, QUERY, of_the_host, to_the_byte};
 use crate::drawing::Drawing;
 use futures::future::Either;
 use std::cell::{Cell, RefCell};
@@ -14,6 +14,7 @@ use ::store::PageRequest;
 use futures::{Stream, StreamExt};
 use std::rc::Rc;
 
+use crate::standing::says_the_same;
 use crate::wire::Request;
 
 const LASTS_AND_IS_SMALL: [&str; 1] = [methods::BlobManifest::KIND];
@@ -289,9 +290,10 @@ impl Host {
     pub(crate) fn answer(
         &self,
         payload: Vec<u8>,
+        alike: Alike,
     ) -> impl Future<Output = Result<Vec<u8>, Error>> + 'static + use<> {
         match &self.asks {
-            Some(asks) => Either::Left(asks.answer(self, payload)),
+            Some(asks) => Either::Left(asks.answer(self, payload, alike)),
             None => Either::Right(self.request(QUERY, &payload)),
         }
     }
@@ -439,6 +441,14 @@ impl Host {
         &self,
         request: D::Request,
     ) -> impl Future<Output = Result<D::Reply, Error>> + 'static + use<D> {
+        self.ask_alike::<D>(request, to_the_byte)
+    }
+    #[track_caller]
+    fn ask_alike<D: Method>(
+        &self,
+        request: D::Request,
+        alike: Alike,
+    ) -> impl Future<Output = Result<D::Reply, Error>> + 'static + use<D> {
         let payload = D::encode_request(&request);
         let is_a_question = D::KIND == QUERY;
         let standing = self.asks.as_ref().filter(|_| is_a_question);
@@ -447,7 +457,7 @@ impl Host {
         let known = kept_as.as_ref().and_then(|asked| self.known(asked));
         let answer = match (known, standing) {
             (Some(said), _) => Either::Left(Either::Left(std::future::ready(Ok(said)))),
-            (None, Some(asks)) => Either::Left(Either::Right(asks.answer(self, payload))),
+            (None, Some(asks)) => Either::Left(Either::Right(asks.answer(self, payload, alike))),
             (None, None) => {
                 let response = self.request(D::KIND, &payload);
                 self.remember(response.id, &request);
@@ -492,7 +502,7 @@ impl Host {
         &self,
         ask: A,
     ) -> impl Future<Output = Result<A::Reply, Error>> + 'static + use<A> {
-        let reply = self.ask::<methods::Query<A::Program>>(ask.into());
+        let reply = self.ask_alike::<methods::Query<A::Program>>(ask.into(), says_the_same::<A>);
         async move { A::answer(reply.await?).ok_or_else(unexpected_reply_variant) }
     }
     pub fn query_all<A>(

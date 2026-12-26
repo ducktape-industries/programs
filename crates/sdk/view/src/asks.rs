@@ -27,6 +27,14 @@ type Said = Rc<Vec<u8>>;
 pub(crate) const QUERY: &str = "program.query";
 const WATCH: &str = "program.watch";
 
+/// Whether two answers to one question say the same. The node says one again when its bytes differ,
+/// and an answer may name the block it was read at ([`crate::standing::says_the_same`]).
+pub(crate) type Alike = fn(&[u8], &[u8]) -> bool;
+
+pub(crate) fn to_the_byte(before: &[u8], now: &[u8]) -> bool {
+    before == now
+}
+
 pub(crate) fn of_the_host(method: &str, asked: Vec<u8>) -> Asked {
     crate::wire::encode(&Call {
         target: method.to_owned(),
@@ -45,8 +53,12 @@ impl Reading {
         self.host.clone()
     }
 
-    pub(crate) fn ask_raw(&self, call: Vec<u8>) -> impl Future<Output = Answer> + 'static + use<> {
-        self.host.answer(call)
+    pub(crate) fn ask_raw(
+        &self,
+        call: Vec<u8>,
+        alike: Alike,
+    ) -> impl Future<Output = Answer> + 'static + use<> {
+        self.host.answer(call, alike)
     }
 }
 
@@ -90,6 +102,7 @@ enum Latest {
 }
 
 struct Question {
+    alike: Alike,
     run: u64,
     latest: Latest,
     /// Which of the answers its reader was given `latest` is: another answer has another number.
@@ -445,9 +458,10 @@ impl Asks {
         &self,
         host: &Host,
         asked: Asked,
+        alike: Alike,
     ) -> impl Future<Output = Answer> + 'static + use<> {
         let host = host.standing_nothing();
-        self.stand(&host, &asked);
+        self.stand(&host, &asked, alike);
         let asks = self.clone();
         async move {
             let standing = poll_fn(|cx| asks.poll_latest(&asked, cx.waker())).await;
@@ -479,7 +493,7 @@ impl Asks {
         }
     }
 
-    fn stand(&self, host: &Host, asked: &Asked) {
+    fn stand(&self, host: &Host, asked: &Asked, alike: Alike) {
         let mut held = self.held.borrow_mut();
         let run = held.run;
         if let Some(question) = held.asked.get_mut(asked) {
@@ -498,6 +512,7 @@ impl Asks {
         let hearing = heard(Rc::downgrade(&self.held), host.clone(), asked.clone());
         let number = held.next_number();
         let question = Question {
+            alike,
             run,
             latest,
             number,
@@ -529,6 +544,7 @@ impl Asks {
         let number = known.unwrap_or_else(|| {
             let number = held.next_number();
             let question = Question {
+                alike: to_the_byte,
                 run,
                 latest: Latest::Lasts(said.clone()),
                 number,
@@ -615,8 +631,10 @@ fn hear(asks: &Weak<RefCell<Held>>, asked: &Asked, latest: Latest) {
         return;
     }
     let same = match (&question.latest, &latest) {
-        (Latest::Answered(before), Latest::Answered(now)) => before == now,
-        (Latest::Remembered(before), Latest::Answered(Ok(now))) => before == now,
+        (Latest::Answered(Ok(before)) | Latest::Remembered(before), Latest::Answered(Ok(now))) => {
+            (question.alike)(before, now)
+        }
+        (Latest::Answered(Err(before)), Latest::Answered(Err(now))) => before == now,
         _ => false,
     };
     if same {

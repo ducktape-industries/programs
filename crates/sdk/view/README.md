@@ -1208,6 +1208,8 @@ nobody. So a view never looks at a key to learn what moved. It lets its question
 (`program.watch`): the node keeps what each answer was read from, whichever programs' rows those
 are, answers the question again at a block that writes any of it, and says so only when the answer's
 bytes differ. A program declares nothing for this, and moving a table changes nothing for any view.
+An answer whose bytes differ only by the block it was read at says what it said before
+(`Ask::says_the_same`), so nothing below runs or draws for it.
 
 - `cx.reread(self, |view| &mut view.slot, |view, reading| work, Self::read)` reads `work` into a
   `Reread<T>` slot. Each question `work` asks of `reading.host()` stands, `query`, `query_all`
@@ -1293,18 +1295,19 @@ test, `cx.reports().len()` counts how often it waited, and is the same for one r
 A question that stands costs the node a run at each block that writes what it was read from, and the
 view a tick when its answer moves, so ask what is drawn and no more: a listing that carries a field
 nobody draws moves whenever that field does, and a slot is best filled with what the screen says of a
-row, not the row it was said from. The node sends an answer again when its bytes differ, so a program
-answers a listing readers follow with `store::PageRows`, which says no height: a `PageResponse` says
-the block it was read at and comes whole each time a row it was read from is written. A slot that
-holds one is still drawn only when the listing moved, since two are equal when they list the same rows
-and end at the same cursor. What `then` does after an answer runs at every landing, so it notifies
-only when it changed something drawn.
+row, not the row it was said from. A `PageResponse` says the block it was read at, and so does a field
+named `height` of a reply that answers by its fields. Two answers that differ by that alone say the
+same: no read runs again for the second, no `watch` or `keep` hears it, nothing is drawn. The node
+judges by bytes, so it still sends the second, whole, each time a row it was read from is written:
+a program answers a long listing readers follow with `store::PageRows`, which says no height. What
+`then` does after an answer runs at every landing, so it notifies only when it changed something drawn.
 
 A node or a host that stands no question refuses `program.watch`; the same calls then ask again after
 each block that writes the program asked, so a view is written once. A question the program refused
-outright is asked again after each block that program writes, until it is answered: nothing is known of
-what its answer would be read from. It is asked once more as its blocks begin to be followed, for what
-was written in between. A reader the node refuses the program's blocks too is not asked for again.
+stands like one it answered, on what the refusal was read from. A node from before that says it stands
+for nothing, and it is asked again after each block that program writes, until it is answered, and once
+more as those blocks begin to be followed, for what was written in between. A reader the node refuses
+the program's blocks too is not asked for again.
 
 In tests `host.stand::<P>()` makes the fake node stand the questions of `P`, each answered from the
 `Query<P>` handler; `.moved()` runs them again and says the answers whose bytes changed, as the node

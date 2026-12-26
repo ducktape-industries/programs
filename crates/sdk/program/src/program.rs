@@ -152,7 +152,8 @@ pub trait Program {
 /// on the enum, and on each variant the reply that answers it,
 /// `#[ask(Reply::List(PageResponse<Row>))]` (or a reply's named fields,
 /// `#[ask(Reply::Thread { root: Option<Row>, replies: PageResponse<Row> })]`,
-/// answered as their tuple). One answered in bytes that are no reply says
+/// answered as their tuple, where a field named `height` is the block the
+/// answer was read at). One answered in bytes that are no reply says
 /// `bytes`, one answered as the query a field carries says `as field`, and
 /// neither is asked alone. Each other variant becomes a type of the same
 /// name and fields in a `pub mod ask` beside
@@ -164,6 +165,9 @@ pub trait Ask: Into<<Self::Program as Interface>::Query> {
     /// The answer, out of the program's reply; `None` when it answers
     /// another question.
     fn answer(reply: <Self::Program as Interface>::Reply) -> Option<Self::Reply>;
+    /// Whether two answers say the same: the block each was read at is no part
+    /// of what it says.
+    fn says_the_same(before: &Self::Reply, now: &Self::Reply) -> bool;
 }
 
 /// What a caller speaks to a program: its name and the borsh types of its

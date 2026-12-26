@@ -121,10 +121,10 @@ pub(crate) async fn random(host: Host) -> Result<u64, Error> {
 }
 
 pub(crate) async fn picture(host: Host, path: String) -> Result<Option<Picture>, Error> {
-    let (_, entry) = host
-        .query(files_contract::ask::Stat { path, at: None })
-        .await?;
-    let Some(files_contract::Node::File { file, .. }) = entry.map(|entry| entry.node) else {
+    let paths = vec![path];
+    let entries = host.query(files_contract::ask::Entries { paths }).await?;
+    let entry = entries.into_iter().flatten().next();
+    let Some(files_contract::NodeRow::File { file, .. }) = entry.map(|entry| entry.node) else {
         return Ok(None);
     };
     let held = file_reads::whole(&host, &file).await?;

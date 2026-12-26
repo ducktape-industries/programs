@@ -45,7 +45,8 @@ measured empty block can have zero throughput.
 
 Finalized-head events refresh node status, validator observations, every member's path, storage, the
 latest history window, while this node's pane is open its traffic, and while the network lists a
-storage what this node let go of. Historical windows stay put.
+storage what this node let go of. A window that follows the tip asks for the blocks it does not hold,
+since those it holds are final. Historical windows stay put.
 A live facts read finishes before a newer head is fetched, keeping the last completed range visible
 while updating. An explicit range change cancels that read rather than waiting for it. What each head
 reads again has no Refresh of its own: a press would change nothing.

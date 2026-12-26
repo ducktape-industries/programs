@@ -27,6 +27,9 @@ pub fn derive_ask(input: TokenStream) -> TokenStream {
         .into()
 }
 
+/// The field of a reply that is the block it was read at (`program::Ask::says_the_same`).
+const READ_AT: &str = "height";
+
 enum Answer {
     One(Path, Box<Type>),
     Fields(Path, Vec<(Ident, Type)>),
@@ -225,18 +228,23 @@ fn asks(input: &DeriveInput) -> syn::Result<Tokens> {
                 }
             });
         }
-        let (reply, arm) = match answer {
+        let (reply, arm, same) = match answer {
             Answer::One(variant, ty) => (
                 quote!(#ty),
                 quote!(#variant(answer) => ::core::option::Option::Some(answer)),
+                quote!(before == now),
             ),
             Answer::Fields(variant, fields) => {
                 let names = fields.iter().map(|(name, _)| name);
                 let tys = fields.iter().map(|(_, ty)| ty);
                 let answered = names.clone();
+                let says = (fields.iter().enumerate())
+                    .filter(|(_, (name, _))| *name != READ_AT)
+                    .map(|(at, _)| syn::Index::from(at));
                 (
                     quote!((#(#tys,)*)),
                     quote!(#variant { #(#names),* } => ::core::option::Option::Some((#(#answered,)*))),
+                    quote!(true #(&& before.#says == now.#says)*),
                 )
             }
             Answer::Bytes | Answer::As(_) => continue,
@@ -259,6 +267,9 @@ fn asks(input: &DeriveInput) -> syn::Result<Tokens> {
                         #arm,
                         _ => ::core::option::Option::None,
                     }
+                }
+                fn says_the_same(before: &Self::Reply, now: &Self::Reply) -> bool {
+                    #same
                 }
             }
         });

@@ -276,18 +276,22 @@ fn holds_the_picture(cx: &TestAppContext, object: [u8; 32]) {
     let host = cx.host();
     host.handle::<view::methods::BlobGet>(move |_| Ok(Some(png.clone())));
     host.handle::<view::methods::Query<files::Files>>(move |query| match query {
-        files::Query::Stat { path, .. } => Ok(files::Reply::Stat {
-            snapshot: None,
-            entry: Some(files::EntryInfo {
-                path,
-                node: files::Node::File {
-                    file: files::BlobId::Sha256(object),
-                    size: 3,
-                    exec: false,
-                },
-                meta: Default::default(),
-            }),
-        }),
+        files::Query::Entries { paths } => {
+            let entry = |path| {
+                Some(files::EntryRow {
+                    path,
+                    node: files::NodeRow::File {
+                        file: files::BlobId::Sha256(object),
+                        size: 3,
+                        exec: false,
+                    },
+                    meta: Default::default(),
+                })
+            };
+            Ok(files::Reply::Entries(
+                paths.into_iter().map(entry).collect(),
+            ))
+        }
         files::Query::Spans { .. } => Ok(files::Reply::Spans(Some(files::Spans {
             size: 3,
             meta: Default::default(),

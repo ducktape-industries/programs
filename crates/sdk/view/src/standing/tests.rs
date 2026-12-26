@@ -1251,3 +1251,87 @@ fn a_listing_read_at_another_block_draws_again_only_when_its_rows_moved() {
     assert!(cx.has_text("milk, tea"), "{:?}", cx.texts());
     assert_eq!(cx.renders(), renders + 1);
 }
+
+#[derive(Default, Serialize, Deserialize)]
+struct Named {
+    #[serde(skip)]
+    all: Reread<Vec<String>>,
+    #[serde(skip)]
+    reads: u32,
+    #[serde(skip)]
+    told: Vec<Vec<String>>,
+    #[serde(skip)]
+    follows: Option<(Standing, crate::Task<()>)>,
+}
+
+impl View for Named {
+    const NAME: &'static str = "Named";
+    const CAPABILITIES: &'static [Capability] = &[Capability::Program];
+    fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
+        self.read(cx);
+        let page = PageRequest::first(9);
+        let watched = cx.watch(ask::Kinds { page }, |view, kinds, _| {
+            view.told.push(kinds.expect("the kinds").items);
+        });
+        let kept = cx.keep(
+            |view, reading| {
+                view.reads += 1;
+                let kinds = reading.host().query(ask::Kinds {
+                    page: PageRequest::first(8),
+                });
+                async move { Ok(kinds.await?.items) }
+            },
+            |view, kinds: Result<Vec<String>, Error>, _| {
+                view.told.push(kinds.expect("the kinds"));
+            },
+        );
+        self.follows = Some((watched, kept));
+    }
+}
+
+impl Named {
+    fn read(&mut self, cx: &mut Context<Self>) {
+        self.reads += 1;
+        cx.reread(
+            self,
+            |view| &mut view.all,
+            |_, reading| {
+                let host = reading.host();
+                async move { host.query_all(|page| ask::Kinds { page }).await }
+            },
+            Self::read,
+        );
+    }
+}
+
+impl Render for Named {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let all = self.all.ready().map(|kinds| kinds.join(", "));
+        crate::div().child(all.unwrap_or_default())
+    }
+}
+
+#[test]
+fn an_answer_that_says_only_another_block_is_read_again_by_nothing() {
+    let counts = counts(&[("tea", 5)]);
+    let mut cx = counted(&counts);
+    let node = cx.host().stand::<Tally>();
+    let view = cx.open::<Named>();
+    cx.run_until_parked();
+    let tea = vec!["tea".to_owned()];
+    view.read(|view| assert_eq!(view.told, [tea.clone(), tea.clone()]));
+    let (reads, renders, before) = (view.read(|view| view.reads), cx.renders(), asked(&cx));
+    for height in 9..12 {
+        counts.height.set(height);
+        let told = node.moved();
+        assert_eq!(told.len(), 3, "each question is told of the block");
+        cx.run_until_parked();
+    }
+    view.read(|view| assert_eq!((view.reads, view.told.len()), (reads, 2)));
+    assert_eq!((cx.renders(), asked(&cx)), (renders, before));
+    counts.set("milk", 1);
+    node.moved();
+    cx.run_until_parked();
+    assert!(cx.has_text("milk, tea"), "{:?}", cx.texts());
+    view.read(|view| assert_eq!((view.reads, view.told.len()), (reads + 2, 4)));
+}

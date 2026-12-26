@@ -60,7 +60,7 @@ pub struct Lobby {
     pub failure: Option<Failure>,
 }
 
-#[derive(Debug, BorshSerialize, BorshDeserialize, BorshSchema)]
+#[derive(Debug, PartialEq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub enum Reply {
     Court(Court),
     Lobby(Lobby),

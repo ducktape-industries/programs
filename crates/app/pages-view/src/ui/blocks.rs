@@ -2759,18 +2759,22 @@ mod row_tests {
         host.never::<view::methods::Query<identity::Identity>>();
         host.never::<view::methods::Query<chat::Chat>>();
         host.handle::<view::methods::Query<files::Files>>(|query| match query {
-            files::Query::Stat { path, .. } => Ok(files::Reply::Stat {
-                snapshot: None,
-                entry: Some(files::EntryInfo {
-                    path,
-                    node: files::Node::File {
-                        file: files::BlobId::Sha256(OBJECT),
-                        size: 3,
-                        exec: false,
-                    },
-                    meta: Default::default(),
-                }),
-            }),
+            files::Query::Entries { paths } => {
+                let entry = |path| {
+                    Some(files::EntryRow {
+                        path,
+                        node: files::NodeRow::File {
+                            file: files::BlobId::Sha256(OBJECT),
+                            size: 3,
+                            exec: false,
+                        },
+                        meta: Default::default(),
+                    })
+                };
+                Ok(files::Reply::Entries(
+                    paths.into_iter().map(entry).collect(),
+                ))
+            }
             files::Query::Spans { .. } => Ok(files::Reply::Spans(Some(files::Spans {
                 size: 3,
                 meta: Default::default(),
@@ -2818,7 +2822,7 @@ mod row_tests {
         let read = host.requests::<view::methods::Query<files::Files>>();
         assert!(read.iter().all(|query| matches!(
             query,
-            files::Query::Stat { .. } | files::Query::Spans { .. }
+            files::Query::Entries { .. } | files::Query::Spans { .. }
         )));
         assert_eq!(
             cx.style("pages-image-5").size.width,

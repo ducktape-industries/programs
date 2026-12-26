@@ -2,7 +2,7 @@
 //! read, the first and every one a block moved, until the view lets go; `cx.watch` is one question.
 use std::future::Future;
 
-use crate::asks::{Asks, Landed, Reading};
+use crate::asks::{Asks, Landed, Reading, to_the_byte};
 use crate::host::{Error, malformed, unexpected_reply_variant};
 use crate::methods::{Method, Query};
 use crate::{Context, Task};
@@ -39,6 +39,18 @@ pub(crate) fn answered<A: program::Ask>(bytes: &[u8]) -> Result<A::Reply, Error>
     A::answer(reply).ok_or_else(unexpected_reply_variant)
 }
 
+/// Two answers of one length are read, since the block one was read at takes as many bytes whichever
+/// it is.
+pub(crate) fn says_the_same<A: program::Ask>(before: &[u8], now: &[u8]) -> bool {
+    if to_the_byte(before, now) {
+        return true;
+    }
+    let read = |bytes: &[u8]| answered::<A>(bytes).ok();
+    (before.len() == now.len())
+        && (read(before).zip(read(now)))
+            .is_some_and(|(before, now)| A::says_the_same(&before, &now))
+}
+
 impl<V: 'static> Context<'_, V> {
     pub fn watch<A>(
         &mut self,
@@ -52,7 +64,7 @@ impl<V: 'static> Context<'_, V> {
         let asked = asked(ask);
         let (payload, mut each) = (asked.clone(), each);
         let heard = self.keep(
-            move |_, reading| reading.ask_raw(payload.clone()),
+            move |_, reading| reading.ask_raw(payload.clone(), says_the_same::<A>),
             move |view, answer: Result<Vec<u8>, Error>, cx| {
                 each(view, answer.and_then(|bytes| answered::<A>(&bytes)), cx);
             },

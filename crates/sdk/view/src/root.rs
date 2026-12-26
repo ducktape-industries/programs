@@ -1,7 +1,8 @@
 //! A serializable root view and small loading conveniences.
-use crate::asks::{Asks, Landed, Reading};
+use crate::asks::{Alike, Asks, Landed, Reading};
 use crate::host::Error;
 use crate::methods::Method;
+use crate::standing::says_the_same;
 use crate::{Context, IntoElement, Task, Window};
 use futures::StreamExt;
 use serde::de::DeserializeOwned;
@@ -550,25 +551,26 @@ impl<V: 'static> Context<'_, V> {
         }
         slot.superseded();
         let read = move |bytes: Vec<u8>| Ok(read(crate::standing::answered::<A>(&bytes)?));
-        self.stand_on(view, Rc::new(at), question, Rc::new(read), Rc::new(then));
+        let asked = (question, says_the_same::<A> as Alike);
+        self.stand_on(view, Rc::new(at), asked, Rc::new(read), Rc::new(then));
     }
 
     fn stand_on<T: PartialEq + 'static>(
         &mut self,
         view: &mut V,
         at: At<V, T>,
-        question: Vec<u8>,
+        (question, alike): (Vec<u8>, Alike),
         read: Rc<dyn Fn(Vec<u8>) -> Result<T, Error>>,
         then: Then<V>,
     ) {
         let (slot, held) = (at.clone(), at.clone());
         let (asked, made, landed) = (question.clone(), read.clone(), then.clone());
-        let again = question.clone();
+        let again = (question.clone(), alike);
         self.reread_then(
             view,
             move |view| slot(view),
             move |_, reading| {
-                let answer = reading.ask_raw(asked);
+                let answer = reading.ask_raw(asked, alike);
                 async move { made(answer.await?) }
             },
             move |view, cx| cx.stand_on(view, at, again, read, then),

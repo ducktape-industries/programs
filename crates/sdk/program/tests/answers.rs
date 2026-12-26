@@ -23,12 +23,15 @@ pub enum Query {
     Unread(u64),
     #[ask(Reply::Latest { id: u64 })]
     Last { id: u64 },
+    #[ask(Reply::Recent { height: u64, ids: Vec<u64> })]
+    Recent,
 }
 
 #[derive(Debug, PartialEq, BorshDeserialize, BorshSerialize)]
 pub enum Reply {
     Count(u64),
     Latest { id: u64 },
+    Recent { height: u64, ids: Vec<u64> },
 }
 
 impl Program for Inbox {
@@ -52,6 +55,16 @@ program::respond! {
         0 => Err(program::not_found("no messages")),
         id => Ok((id,)),
     },
+    Recent(_ctx, _) => Ok((9, vec![4, 3])),
+}
+
+#[test]
+fn an_answer_read_at_another_block_says_the_same() {
+    let same = ask::Recent::says_the_same;
+    assert!(same(&(9, vec![4, 3]), &(10, vec![4, 3])));
+    assert!(!same(&(9, vec![4, 3]), &(10, vec![5, 4])));
+    assert!(ask::Total::says_the_same(&5, &5));
+    assert!(!ask::Total::says_the_same(&5, &6));
 }
 
 #[test]

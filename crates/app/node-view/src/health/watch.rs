@@ -28,7 +28,7 @@ impl History {
             |history| &mut history.data,
             move |history, _| {
                 history.asked = Some(range);
-                series(host, range, cadence_ms, history.data.ready().is_some())
+                series(host, range, cadence_ms, history.data.ready().cloned())
             },
             Self::read,
             |history, _| history.keep_a_block_selected(),
@@ -133,15 +133,22 @@ impl History {
     }
 }
 
+/// A window that moved on keeps the blocks it holds, which are final, and asks for those after them,
+/// and for the newest it holds once more: the next block's interval is counted from it.
 async fn series(
     host: Host,
     range: Range,
     cadence_ms: u64,
-    is_shown: bool,
+    shown: Option<Series>,
 ) -> Result<Series, Error> {
+    let is_shown = shown.is_some();
+    let mut points = shown.map_or_else(Vec::new, |series| series.points);
+    points.retain(|point| (range.first..=range.last).contains(&point.height));
+    let newest = points.last().map(|point| point.height);
+    let first = newest.map_or(range.first, |newest| newest + 1);
     let facts = host.ask::<ChainFacts>(FactsAsk {
         before: range.last.checked_add(1),
-        limit: range.limit,
+        limit: newest.map_or(range.limit, |newest| (range.last - newest) as u32 + 1),
     });
     let processing = host.ask::<ChainSlowBlocks>(SlowBlocksAsk {
         since: range.first,
@@ -152,10 +159,8 @@ async fn series(
     if let Some(refusal) = facts.as_ref().err().filter(|_| is_shown) {
         log_refused(&host, "the blocks of the node's health", refusal);
     }
-    let points = samples(&facts?.blocks)
-        .into_iter()
-        .filter(|point| (range.first..=range.last).contains(&point.height))
-        .collect();
+    let read = samples(&facts?.blocks).into_iter();
+    points.extend(read.filter(|point| (first..=range.last).contains(&point.height)));
     Ok(Series {
         range,
         cadence_ms,

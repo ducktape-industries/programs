@@ -232,6 +232,12 @@ fn successful_live_reads_progress_even_when_each_answer_arrives_after_the_next_h
             cx.host().requests::<ChainFacts>().len() as u64,
             height - 4200
         );
+        let asked = cx.host().requests::<ChainFacts>().pop().unwrap();
+        let unread = match height {
+            4201 => 101,
+            _ => 2,
+        };
+        assert_eq!(asked.limit, unread, "only the blocks the window lacks");
         cx.host().handle::<ChainFacts>(|page| Ok(facts(page)));
         cx.host().answer_held::<ChainFacts>();
         cx.host().never::<ChainFacts>();
