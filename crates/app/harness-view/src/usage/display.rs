@@ -1360,6 +1360,7 @@ fn call_row(
         false => Vec::new(),
     };
     let lines = [time.clone(), kind.clone(), figure.clone(), of.clone()];
+    let named = design::heard([time.clone(), kind.clone()]);
     let heard = design::heard(lines.into_iter().chain(facts.iter().cloned()));
     let surface = theme.surface;
     let line = div()
@@ -1408,7 +1409,7 @@ fn call_row(
         .kind(design::Kind::Quiet);
         row.child(div().flex().child(made.button(at, 1, conversation)))
     });
-    made.row(at, row)
+    made.row(at, named, row)
 }
 
 fn come_to(at: usize, cx: &Context<Agents>) -> Sensor {

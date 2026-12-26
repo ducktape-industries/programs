@@ -16,6 +16,11 @@ fn named(cx: &TestAppContext, key: &str) -> String {
     label.expect("a name").to_owned()
 }
 
+fn described(cx: &TestAppContext, key: &str) -> String {
+    let description = cx.interactivity(key).aria.description.as_deref();
+    description.expect("a description").to_owned()
+}
+
 fn keys(cx: &mut TestAppContext, list: &str, pressed: &[&str]) {
     for key in pressed {
         cx.simulate_key_down(list, key);
@@ -39,12 +44,18 @@ fn politely(words: &str) -> Option<(view::Role, String)> {
 }
 
 #[test]
-fn a_repository_says_all_its_row_shows() {
+fn a_repository_is_called_by_its_name_and_tells_the_rest_its_row_shows() {
     let (cx, _) = booted("default");
-    let row = named(&cx, "forge-repo-project-open");
-    assert!(row.starts_with("project. "), "{row}");
-    assert!(row.contains("Default head main"), "{row}");
-    assert!(row.contains("owner Ada"), "{row}");
+    for key in [
+        "forge-repo-project",
+        "forge-repo-project-open-cell",
+        "forge-repo-project-open",
+    ] {
+        assert_eq!(named(&cx, key), "project", "{key}");
+    }
+    let rest = described(&cx, "forge-repo-project-open");
+    assert!(rest.contains("Default head main"), "{rest}");
+    assert!(rest.contains("owner Ada"), "{rest}");
 }
 
 #[test]
@@ -346,8 +357,9 @@ fn phone_open(mode: &'static str) -> TestAppContext {
 #[test]
 fn on_a_phone_a_row_says_all_it_shows_and_a_picker_what_it_picks() {
     let mut cx = phone_tests::phone("default");
-    let repo = named(&cx, "forge-repo-project");
-    assert!(repo.starts_with("project. "), "{repo}");
+    assert_eq!(named(&cx, "forge-repo-project"), "project");
+    let rest = described(&cx, "forge-repo-project");
+    assert!(rest.contains("owner Ada"), "{rest}");
     press(&mut cx, "forge-repo-project");
     assert_eq!(named(&cx, "forge-ref-picker"), "Branch or tag: main");
     press(&mut cx, "forge-tab-changes");

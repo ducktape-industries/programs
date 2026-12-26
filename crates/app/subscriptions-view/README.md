@@ -59,8 +59,9 @@ only some may read it (a post in a direct room). Then the others see the last on
   until then says that it is reading. A line that comes later takes its place at once, and its head waits unseen for
   the name (`Accounts::once_named`), which would push aside what stands after it.
 - **Keys and a screen reader.** Everyone at rest is one Tab stop (`src/walk.rs`): the arrows, Home and End go from row
-  to row, each heard as all it shows, and Enter opens what was done. The cards of an agent at several things, and the
-  faces of those asleep, are one stop each whose arrows pick. Nothing here is told by itself: who begins, ends or acts
+  to row, each named by who, where and when, with the words of what was done as its description, and Enter opens what
+  was done. The cards of an agent at several things, and the faces of those asleep, are one stop each whose arrows
+  pick. Nothing here is told by itself: who begins, ends or acts
   would never let a reader speak.
 - **How long ago** is counted from the time of the activity's block, which subscriptions keeps with it, to the
   chain's newest block (`chain.heads`). A head draws the screen again only when a line would read otherwise, and

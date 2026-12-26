@@ -129,12 +129,14 @@ fn repo_row(
     let press = div()
         .id(id(format!("forge-repo-{name}-open")))
         .size_full()
-        .aria_label(repo_said(info, &owner));
+        .aria_label(name.clone())
+        .aria_description(repo_said(info, &owner));
     let press = div()
         .id(id(format!("forge-repo-{name}-open-cell")))
         .absolute()
         .inset_0()
         .role(Role::GridCell)
+        .aria_label(name.clone())
         .child(items.cell(index, 0, press, Role::Button));
     design::table_row(id(format!("forge-repo-{name}")), ladder, theme)
         .when_some(forge.whole_link(&name), |row, address| {
@@ -150,6 +152,7 @@ fn repo_row(
             |row| row.bg(theme.surface),
         )
         .role(Role::Row)
+        .aria_label(name)
         .child(press)
         .child(repo_title(forge, info, (items, index), theme, ladder, cx))
         .child(repo_facts(
@@ -176,8 +179,6 @@ pub(crate) fn repo_said(card: &RepoCard, owner: &str) -> String {
     let newest = head
         .map(|head| words::commit_line(&head.summary, &String::from_utf8_lossy(&head.author.name)));
     design::heard([
-        card.name.clone(),
-        head.and_then(|head| head.about.clone()).unwrap_or_default(),
         checks.unwrap_or_default(),
         newest.unwrap_or_else(|| words::NO_COMMITS_YET.to_owned()),
         format!(
@@ -188,6 +189,7 @@ pub(crate) fn repo_said(card: &RepoCard, owner: &str) -> String {
         format!("owner {owner}"),
         design::plural(card.branches, "branch", "branches"),
         design::plural(card.open_changes, "open change", "open changes"),
+        head.and_then(|head| head.about.clone()).unwrap_or_default(),
     ])
 }
 

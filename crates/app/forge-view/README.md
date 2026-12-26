@@ -87,7 +87,9 @@ Its row stays in the list either way.
 Every list is one Tab stop, walked by the arrows: `list.rs` and `components::grid` on a desk,
 `parts::Row` with `parts::option` on a phone. A row says all it draws, by one function a kind for both:
 `repo_said`, `change_said`, `commit_said` and, in `words.rs`, `file_said`, `check_said`, `ref_said`,
-`line_said` and `code_line`. What a row starts to draw goes into its function too. A comment has no bound,
+`line_said` and `code_line`. What a row starts to draw goes into its function too. What a person hears
+of a row before the next is its name, so `repo_said` describes a repository's row, called by the
+repository's name alone, with what its README opens with last. A comment has no bound,
 so it is never in a name: the line it stands on, and its row in the details, describe it. A diff
 draws a comment in rows of one width, and it is heard in the lines it was written in (`Head::said`).
 

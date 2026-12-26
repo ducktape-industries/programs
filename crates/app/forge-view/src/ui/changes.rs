@@ -578,9 +578,10 @@ pub(crate) fn people_picker(
     let people = people.map(|(at, (person, number))| {
         let name = forge.names().spoken(person);
         let click = made.click(at, 0);
-        let person = button(id(format!("{key}-{number}")), name, ladder, theme, click)
+        let key_of_person = id(format!("{key}-{number}"));
+        let person = button(key_of_person, name.clone(), ladder, theme, click)
             .selected(chosen.contains(person));
-        made.row(at, div().id(id(format!("{key}-row-{number}"))))
+        made.row(at, name, div().id(id(format!("{key}-row-{number}"))))
             .child(made.button(at, 0, person))
             .into_any_element()
     });

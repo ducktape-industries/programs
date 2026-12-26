@@ -334,6 +334,7 @@ impl Now {
             .hover(move |style| style.bg(hovered))
             .role(Role::Button)
             .aria_label(spoken(spoken_of, line, cx))
+            .aria_description(did.words.clone())
             .resource(did.link.clone())
             .on_click(opens(&did.link, cx))
             .child(face)
@@ -375,7 +376,7 @@ fn spoken(who: &str, line: &Line, app: &App) -> String {
     let ago = at.and_then(|at| app.timed(move |now| design::ago_in_words(now, at)));
     let head = [Some(who.to_owned()), Some(line.place.clone()), ago];
     let head: Vec<String> = head.into_iter().flatten().collect();
-    format!("{}: {}", head.join(", "), line.did.words)
+    head.join(", ")
 }
 
 fn opens(

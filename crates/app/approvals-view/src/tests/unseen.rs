@@ -26,6 +26,14 @@ fn described(cx: &TestAppContext, key: &str) -> String {
     description.expect("a description").to_owned()
 }
 
+fn cells(cx: &TestAppContext, row: &str) -> Vec<Option<String>> {
+    let cells = cx.node(row).children().iter();
+    let names = cells.map(|cell| cell.interactivity()?.aria.label.as_ref());
+    names
+        .map(|name| name.map(|name| name.to_string()))
+        .collect()
+}
+
 fn keys(cx: &mut TestAppContext, list: &str, pressed: &[&str]) {
     for key in pressed {
         cx.simulate_key_down(list, key);
@@ -106,6 +114,12 @@ fn a_long_operation_is_no_part_of_its_rows_name_and_is_told_last() {
     let rest = described(&cx, "approval-waiting-5");
     assert!(rest.starts_with("Asked by tech. Rename a room"), "{rest}");
     assert!(rest.ends_with(name.trim()), "{rest}");
+    let headline = "Rename the release room";
+    assert_eq!(named(&cx, "approval-row-5"), headline);
+    for cell in cells(&cx, "approval-row-5") {
+        let cell = cell.expect("a cell without a name is called by all it draws");
+        assert!(cell.ends_with(headline), "{cell}");
+    }
 }
 
 #[test]

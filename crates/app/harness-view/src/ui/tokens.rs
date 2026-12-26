@@ -600,6 +600,7 @@ impl State {
                 hours: Hours::of(its.into_iter(), used.span, picked),
                 is_open,
             };
+            let name = line.name.clone();
             let row = div()
                 .id(format!("{}-row", line_id(agent)))
                 .flex()
@@ -607,7 +608,7 @@ impl State {
                 .motion(design::reorders())
                 .child(line.drawn(at, &made, look, cx))
                 .children(is_open.then(|| self.unfolded(at, agent, &made, look, cx)));
-            rows.push(made.row(at, row));
+            rows.push(made.row(at, name, row));
         }
         Some(section.child(list.flex().flex_col().children(rows)))
     }
@@ -769,7 +770,8 @@ impl State {
             price(row.price.cache_write),
         );
         let heard = design::heard([model.clone(), words.clone(), read_at.clone()]);
-        let named = worded(sizes.now, theme.foreground, model).font_weight(FontWeight::MEDIUM);
+        let named = worded(sizes.now, theme.foreground, model.clone());
+        let named = named.font_weight(FontWeight::MEDIUM);
         let said = div()
             .id(price_id(row))
             .flex()
@@ -788,7 +790,8 @@ impl State {
             None => (said, Role::Label),
         };
         let row = div().id(format!("{}-row", price_id(row)));
-        made.row(at, row.child(made.press(at, 0, said, role).w_full()))
+        let row = row.child(made.press(at, 0, said, role).w_full());
+        made.row(at, model, row)
     }
 
     pub(super) fn about_the_price(&self, look: &Look, cx: &mut Context<State>) -> Option<Div> {

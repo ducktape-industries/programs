@@ -22,6 +22,11 @@ fn heard(cx: &TestAppContext, key: &str) -> String {
     label.expect("a name").to_owned()
 }
 
+fn described(cx: &TestAppContext, key: &str) -> String {
+    let description = cx.interactivity(key).aria.description.as_deref();
+    description.expect("a description").to_owned()
+}
+
 pub(super) fn keys(cx: &mut TestAppContext, list: &str, pressed: &[&str]) {
     for key in pressed {
         cx.simulate_key_down(list, key);
@@ -53,15 +58,17 @@ fn the_list_is_one_stop_of_the_keys_and_the_arrows_open_its_tasks() {
 }
 
 #[test]
-fn a_row_says_all_that_it_shows_with_its_status_and_who_is_at_it() {
+fn a_row_is_named_by_its_task_with_its_status_and_who_is_at_it_and_tells_its_now_last() {
     let cx = opened_with(false, false);
-    let row = heard(&cx, "task-1111");
-    let says = "Op cards. Under way. tech, at work: committing code. reading the schema. Updated ";
-    assert!(row.starts_with(says), "{row}");
+    let name = "Op cards. Under way. tech, at work: committing code";
+    assert_eq!(heard(&cx, "task-1111"), name);
+    let rest = described(&cx, "task-1111");
+    assert!(rest.starts_with("Updated "), "{rest}");
+    assert!(rest.ends_with(". reading the schema"), "{rest}");
     let cx = seen_by(None, false);
-    let row = heard(&cx, "task-1720");
-    let says = "Payment words. Waiting. tech. eddy’s answer. Updated ";
-    assert!(row.starts_with(says), "{row}");
+    assert_eq!(heard(&cx, "task-1720"), "Payment words. Waiting. tech");
+    let rest = described(&cx, "task-1720");
+    assert!(rest.ends_with(". eddy’s answer"), "{rest}");
 }
 
 #[test]

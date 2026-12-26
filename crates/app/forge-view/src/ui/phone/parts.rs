@@ -216,6 +216,7 @@ pub(crate) struct Row {
     chevron: bool,
     chosen: bool,
     said: String,
+    told: Option<String>,
 }
 
 /// What a [`Row`]'s title is.
@@ -259,11 +260,17 @@ impl Row {
             chevron: false,
             chosen: false,
             said,
+            told: None,
         }
     }
 
     pub(crate) fn says(mut self, said: String) -> Row {
         self.said = said;
+        self
+    }
+
+    pub(crate) fn tells(mut self, told: String) -> Row {
+        self.told = Some(told);
         self
     }
 
@@ -365,17 +372,18 @@ pub(crate) fn rows_list(
     list
 }
 
-/// Row `index` as an option of a list, called what the row says and
-/// selected where it is the chosen one.
+/// Row `index` as an option of a list, called what the row says, described by
+/// what it tells and selected where it is the chosen one.
 pub(crate) fn option(
     (items, index): (&design::Items, usize),
     row: Row,
     ladder: &Ladder,
     theme: &Theme,
 ) -> Stateful<Div> {
-    let (said, chosen) = (row.said.clone(), row.chosen);
+    let (said, told, chosen) = (row.said.clone(), row.told.clone(), row.chosen);
     let row = row.press(ladder, theme);
     let row = row.aria_label(said).aria_selected(chosen);
+    let row = row.when_some(told, |row, told| row.aria_description(told));
     items.item(index, row, Role::ListBoxOption)
 }
 

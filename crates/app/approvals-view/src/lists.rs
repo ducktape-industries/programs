@@ -543,7 +543,7 @@ fn waiting_row(
         .children(stopped)
         .child(ui::by_in_a_row(wearer, from, ladder, theme));
     let words = design::pressed(words, ladder)
-        .aria_label(said)
+        .aria_label(said.clone())
         .aria_description(rest)
         .when(opened, |words| words.aria_current(AriaCurrent::True));
     let place = usize::from(tick.is_some());
@@ -563,7 +563,7 @@ fn waiting_row(
         .when(opened, |row| row.bg(theme.accent_soft))
         .children(tick.map(|tick| tick.when(!ladder.touch, |tick| tick.mt(space::SM))))
         .child(design::beside(made.press(at, place, words, Role::Button)));
-    made.row(at, row)
+    made.row(at, said, row)
 }
 
 fn two_lines(words: Div, ladder: &Ladder) -> Div {
@@ -821,14 +821,14 @@ fn answered_row(
         )
         .child(ui::by(wearer, &format!(" · {when}"), ladder, theme));
     let row = design::pressed_row(row, ladder)
-        .aria_label(named)
+        .aria_label(named.clone())
         .aria_description(rest)
         .when(opened, |row| row.aria_current(AriaCurrent::True));
     let place = div()
         .id(format!("approval-answered-row-{n}-at-{height}"))
         .when_some(alone(view, n, group), |row, address| row.resource(address));
     let place = place.w_full().child(made.press(at, 0, row, Role::Button));
-    made.row(at, place)
+    made.row(at, named, place)
 }
 
 fn more_row(ladder: &Ladder, theme: &Theme) -> Stateful<Div> {

@@ -271,6 +271,13 @@ fn says(cx: &TestAppContext, account: u64) -> Vec<String> {
     texts_in(cx, &format!("now-{account}"))
 }
 
+fn told(cx: &TestAppContext, key: &str) -> String {
+    let aria = cx.interactivity(key).aria.clone();
+    aria.description
+        .map(|description| description.to_string())
+        .unwrap_or_default()
+}
+
 fn label(cx: &TestAppContext, key: &str) -> String {
     let aria = cx.interactivity(key).aria.clone();
     aria.label
@@ -850,12 +857,13 @@ fn nobody_at_work_shows_the_agents_asleep_in_a_row_and_people_under_it() {
     assert!(cx.has_text("Everyone is asleep"), "{:?}", cx.texts());
     assert_eq!(at_rest(&cx), [READER, CLO]);
     let said = label(&cx, "now-asleep-said");
-    let is_whose = said.starts_with("account 21, ") & said.ends_with(": said 121");
-    assert!(is_whose, "{said}");
+    assert!(said.starts_with("account 21, "), "{said}");
+    assert_eq!(told(&cx, "now-asleep-said"), "said 121");
     cx.simulate_click(&format!("now-asleep-{BEN}"));
     cx.run_until_parked();
-    let reviewed = "account 56, Forge: Reviewed programs #7 · Faster lists · open";
-    assert_eq!(label(&cx, "now-asleep-said"), reviewed);
+    assert_eq!(label(&cx, "now-asleep-said"), "account 56, Forge");
+    let reviewed = "Reviewed programs #7 · Faster lists · open";
+    assert_eq!(told(&cx, "now-asleep-said"), reviewed);
 
     cx.simulate_resize(180., 800.);
     cx.run_until_parked();
@@ -969,14 +977,15 @@ fn an_answer_under_ones_own_post_is_told_as_that_post_until_another_answers() {
 fn a_press_on_a_line_opens_what_was_done() {
     let mut cx = opened(&at_rest_under(a_busy_network()));
     let line = format!("now-{CLO}");
-    assert_eq!(label(&cx, &line), "account 18, Tasks: Done: Ship the film");
+    assert_eq!(label(&cx, &line), "account 18, Tasks");
+    assert_eq!(told(&cx, &line), "Done: Ship the film");
     cx.simulate_click(&line);
     cx.run_until_parked();
     assert_eq!(cx.host().visited(LinkPlace::Here), [THE_FILM]);
 }
 
 #[test]
-fn the_list_is_one_tab_stop_its_arrows_walk_and_a_line_is_heard_whole() {
+fn the_list_is_one_tab_stop_its_arrows_walk_and_a_line_is_called_by_who_and_tells_what() {
     let mut cx = opened(&at_rest_under(a_busy_network()));
     at(&mut cx, 3_700);
     let [first, second] = [READER, ADA].map(|account| format!("now-{account}"));
@@ -996,8 +1005,9 @@ fn the_list_is_one_tab_stop_its_arrows_walk_and_a_line_is_heard_whole() {
     assert_eq!(on, Some(second.as_str()));
     assert_eq!(stops(&cx), [ADA], "Tab comes back to where the reader was");
     let heard = label(&cx, &second);
-    let is_whole = heard.starts_with("account 21, ") & heard.ends_with(", 1 hour ago: said 121");
-    assert!(is_whole, "{heard}");
+    let is_who = heard.starts_with("account 21, ") & heard.ends_with(", 1 hour ago");
+    assert!(is_who, "{heard}");
+    assert_eq!(told(&cx, &second), "said 121");
 }
 
 #[test]

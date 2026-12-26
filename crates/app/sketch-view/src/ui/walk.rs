@@ -95,9 +95,9 @@ impl Kit {
             .cursor_pointer()
             .hover(move |style| style.bg(hovered))
             .when(made.is_lit(at), |shown| shown.bg(hovered))
-            .aria_label(said);
+            .aria_label(said.clone());
         let shown = design::pressed(holds(shown), &self.l);
-        made.row(at, row.child(made.press(at, 0, shown, Role::Button)))
+        made.row(at, said, row.child(made.press(at, 0, shown, Role::Button)))
     }
 
     pub(super) fn named(&self, name: String) -> Div {

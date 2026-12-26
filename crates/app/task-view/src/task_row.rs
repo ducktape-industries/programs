@@ -25,25 +25,27 @@ pub(crate) struct Drawn {
     pub(crate) kept: Kept,
 }
 
-fn heard(shown: &Shown, hands: &[AtIt]) -> String {
+fn named(shown: &Shown, hands: &[AtIt]) -> String {
+    let who = shown.who.clone().unwrap_or_default();
+    let does = hands::says(hands).map(|does| format!("{who}, at work: {does}"));
+    design::heard([
+        shown.row.title.clone(),
+        status_word(shown.row.status).to_owned(),
+        does.unwrap_or(who),
+    ])
+}
+
+fn described(shown: &Shown) -> String {
     let said = match &shown.says {
         Says::Now(said) | Says::Waits(said) | Says::Stopped(said) => said.clone(),
     };
-    let who = shown.who.clone().unwrap_or_default();
-    let does = hands::says(hands).map(|does| format!("{who}, at work: {does}"));
     let updated = shown.row.updated;
     let updated = format!(
         "Updated {} {}",
         design::day(updated),
         design::clock(updated)
     );
-    design::heard([
-        shown.row.title.clone(),
-        status_word(shown.row.status).to_owned(),
-        does.unwrap_or(who),
-        said,
-        updated,
-    ])
+    design::heard([updated, said])
 }
 
 pub(crate) fn row(drawn: &Drawn, hands: &[AtIt], items: &Items, look: &Look) -> Stateful<Div> {
@@ -88,7 +90,8 @@ pub(crate) fn row(drawn: &Drawn, hands: &[AtIt], items: &Items, look: &Look) -> 
     (items.item(drawn.place, element, Role::ListBoxOption))
         .aria_selected(shown.picked)
         .motion(design::appears_in_turn(drawn.turn, design::reorders()))
-        .aria_label(heard(shown, hands))
+        .aria_label(named(shown, hands))
+        .aria_description(described(shown))
 }
 
 fn lead(shown: &Shown, hands: &[AtIt], look: &Look) -> Div {

@@ -266,7 +266,7 @@ fn repo_row(card: &RepoCard, forge: &Forge, ladder: &Ladder, theme: &Theme) -> R
                 ),
         )
         .chevron()
-        .says(crate::ui::repos::repo_said(card, &owner))
+        .tells(crate::ui::repos::repo_said(card, &owner))
 }
 
 pub(super) fn new_repository(

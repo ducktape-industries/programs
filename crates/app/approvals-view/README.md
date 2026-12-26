@@ -45,10 +45,10 @@ a hand. Until then one sign says that the lists are being read.
 
 Each list is one Tab stop (`design::rows`): the arrows walk its rows and, in Waiting, step between a
 row's tick and the row, and Enter or Space does what a click there does. A screen
-reader names a row by its request's headline, in History with the answer, as a person who sees it
-reads that first. All else the row draws is its description (`design::heard`), so whatever a row
-comes to show is said too: why it was refused, who asked, where it came from and when, and the
-operation last, since it can be long.
+reader names a row, and the press in it, by its request's headline, in History with the answer, as a
+person who sees it reads that first. All else the row draws describes the press (`design::heard`), so
+whatever a row comes to show is said too: why it was refused, who asked, where it came from and when,
+and the operation last, since it can be long.
 Back, Done and Clear give the keys to the list the person came from, on the row they stood on.
 
 A row of either list carries no op, so the view reads what each request suggests and the link it came

@@ -142,6 +142,7 @@ impl Now {
             .cursor_pointer()
             .role(Role::Button)
             .aria_label(heard)
+            .aria_description(line.did.words.clone())
             .focusable()
             .on_click(opens(&line.did.link, cx))
             .child(said);

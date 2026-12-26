@@ -129,8 +129,16 @@ impl Rows {
         self.by_keys && at == self.row
     }
 
-    pub fn row(&self, at: usize, element: Stateful<Div>) -> Stateful<Div> {
-        element.role(Role::Row).aria_row_index(at + 1)
+    /// `name` is what a person who sees the row reads first. The app names a row that has no name of
+    /// its own by every word it draws, however long.
+    pub fn row(
+        &self,
+        at: usize,
+        name: impl Into<SharedString>,
+        element: Stateful<Div>,
+    ) -> Stateful<Div> {
+        let row = element.role(Role::Row).aria_row_index(at + 1);
+        row.aria_label(name)
     }
 
     pub fn press(
@@ -178,10 +186,13 @@ impl Rows {
         role: Role,
     ) -> Stateful<Div> {
         let is_met = (at, press) == (self.row, self.press);
+        let mut element = item(element, role, is_met);
+        let name = element.interactivity().interactions().aria.label.clone();
         div()
             .id(format!("cell-{press}"))
             .role(Role::GridCell)
-            .child(item(element, role, is_met))
+            .when_some(name, |cell, name| cell.aria_label(name))
+            .child(element)
     }
 
     pub fn button<F>(&self, at: usize, press: usize, button: Button<F>) -> Stateful<Div>
@@ -334,6 +345,9 @@ mod tests {
     use super::*;
     use crate::design::{ladder, tick_box};
     use crate::testing::TestAppContext;
+    use crate::wire;
+
+    const AS_LONG_AS_IT_IS: &str = "what somebody wrote of the boat, which has no end";
 
     #[derive(Default, Serialize, Deserialize)]
     struct Boats {
@@ -381,13 +395,18 @@ mod tests {
                 let click = made.click(at, 0);
                 let id = format!("tick-{name}");
                 let tick = tick_box(id, label, on, is_idle, &ladder, &theme, click);
-                let open = div().id(format!("open-{name}")).child(name.clone());
+                let open = div()
+                    .id(format!("open-{name}"))
+                    .aria_label(format!("Open {name}"))
+                    .aria_description(AS_LONG_AS_IT_IS)
+                    .child(name.clone())
+                    .child(AS_LONG_AS_IT_IS);
                 let row = div()
                     .id(format!("row-{name}"))
                     .when(made.is_lit(at), |row| row.bg(theme.hover))
                     .child(made.made(at, 0, tick, Role::CheckBox))
                     .child(made.press(at, 1, open, Role::Button));
-                made.row(at, row)
+                made.row(at, name.clone(), row)
             });
             let drawn: Vec<_> = drawn.collect();
             let after = div()
@@ -425,6 +444,20 @@ mod tests {
 
     fn is_met(cx: &TestAppContext, key: &str) -> bool {
         cx.interactivity(key).aria.active_descendant
+    }
+
+    #[test]
+    fn a_row_and_its_cells_are_named_and_not_by_all_they_draw() {
+        let (cx, _) = boats();
+        let name = |node: &wire::Node| {
+            let label = node.interactivity()?.aria.label.as_ref()?;
+            Some(label.to_string())
+        };
+        let row = cx.node("row-Heron");
+        assert_eq!(name(row).as_deref(), Some("Heron"));
+        let cells: Vec<_> = row.children().iter().map(name).collect();
+        let named = ["Tick Heron", "Open Heron"].map(|name| Some(name.to_owned()));
+        assert_eq!(cells, named);
     }
 
     #[test]
