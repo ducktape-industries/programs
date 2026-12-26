@@ -3,7 +3,7 @@
 //! claimed (letters carry the asking and the blob), and an older relay's Spoken and Carry asks
 //! answered.
 use abi::prove::Found;
-use abi::{BLOCK_BYTES, Blob};
+use abi::{BLOCK_BYTES, Blob, BlobId};
 use crosspond::placed;
 use crosspond_contract::{
     Asking, EveryLink, LinkId, Op, Query, Reply, Rows, Version, is_protocol_role, older, spoken_key,
@@ -11,6 +11,7 @@ use crosspond_contract::{
 use program::{Ctx, Error};
 
 use crate::hosted;
+use crate::owed::{another_run_holds, bringing};
 use crate::relay::{Sought, prove};
 use crate::wire::{Speech, Stream, Told};
 
@@ -130,19 +131,40 @@ async fn carried(ctx: &Ctx) -> Result<(), Error> {
         let _ = hosted::land(ctx, &Op::Claim { request: *last }).await;
     }
     let mut coming = !placed::open(ctx, &crosspond)?.is_empty();
+    let mut here = Vec::new();
     for request in placed::claims(ctx, &crosspond, &key)? {
         let Some(carriage) = placed::carriage(ctx, &crosspond, request)? else {
             continue;
         };
-        match hosted::holds(ctx, &carriage).await? {
-            true => hosted::land(ctx, &Op::Received { request }).await?,
+        let is_here = hosted::holds(ctx, &carriage).await?;
+        let ends_here = is_here && !another_run_holds(ctx, bringing(request)).await?;
+        match ends_here {
+            true => here.push((request, carriage.blob)),
             false => coming = true,
         }
     }
+    received(ctx, here).await?;
     match coming {
         true => Err(hosted::not_yet("a blob asked of a link is still to come")),
         false => Ok(()),
     }
+}
+
+async fn received(ctx: &Ctx, here: Vec<(u64, BlobId)>) -> Result<(), Error> {
+    let mut landings = Vec::new();
+    for (request, blob) in here {
+        landings.push((blob, hosted::landing(ctx, &Op::Received { request })?));
+    }
+    let mut taken = Vec::new();
+    let mut ended = Ok(());
+    for (blob, landing) in landings {
+        match landing.await {
+            Ok(_) => taken.push(blob),
+            Err(refused) => ended = Err(refused),
+        }
+    }
+    hosted::taken(ctx, taken).await?;
+    ended
 }
 
 pub fn part_bytes() -> usize {

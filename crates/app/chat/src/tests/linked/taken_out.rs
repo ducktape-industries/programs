@@ -1,6 +1,6 @@
 //! The files chat puts here for messages from another network, beside files itself on a network
-//! founded with chat's root: each message has its own, which goes once that message names it no more
-//! and stays while it, or a write still waiting to land on it, does.
+//! founded with chat's root: each message has its own, which stays, and its bytes with it, while
+//! that message or a write still waiting to land on it names it, and goes after.
 use std::cell::{Cell, RefCell};
 
 use abi::open::Open;
@@ -137,6 +137,20 @@ fn delete(id: &str) -> Wire {
 fn received(chain: &MockChain, file: &File, bytes: &[u8]) {
     chain.put_blob(files::CHUNK, bytes.to_vec()).unwrap();
     fetched(chain, &file.chunks[0], role::Carrying::Received).unwrap();
+}
+
+fn chunk(file: &File) -> BlobId {
+    BlobId::Sha256(file.chunks[0].sha256)
+}
+
+fn received_and_let_go(chain: &MockChain, file: &File, bytes: &[u8]) {
+    received(chain, file, bytes);
+    chain.end_custody_as_its_putter_does(&chunk(file));
+}
+
+fn attach_both(id: &str, both: &[(Block, File)]) -> Wire {
+    let (blocks, files) = both.iter().cloned().unzip();
+    posting("general", id, blocks, files)
 }
 
 fn here(chain: &MockChain, id: &str) -> Vec<Attachment> {
@@ -349,6 +363,64 @@ fn a_file_someone_wrote_over_is_left_to_them() {
     spoken(&chain, &delete("p1")).unwrap();
     assert!(by_id(&chain, &copy_id(LINK, "p1")).deleted);
     assert_eq!(standing(&chain), [copy.path]);
+}
+
+#[test]
+fn what_came_for_a_write_stays_until_all_of_it_came_and_goes_with_its_message() {
+    let chain = beside_files();
+    let both = [
+        their_file(),
+        file_at("/chat/lobby/p1/dusk.png", [0x34; 32], DUSK),
+    ];
+    let [(_, picture), (_, dusk)] = &both;
+    spoken(&chain, &attach_both("p1", &both)).unwrap();
+    received_and_let_go(&chain, picture, PICTURE);
+    assert!(standing(&chain).is_empty());
+    assert!(chain.keeps_blob(&chunk(picture)));
+    received_and_let_go(&chain, dusk, DUSK);
+    assert_eq!(standing(&chain).len(), 2);
+
+    spoken(&chain, &delete("p1")).unwrap();
+    assert!(standing(&chain).is_empty());
+    assert!(!chain.keeps_blob(&chunk(picture)));
+    assert!(!chain.keeps_blob(&chunk(dusk)));
+}
+
+#[test]
+fn what_was_here_for_another_message_stays_for_a_write_that_waits_for_the_rest() {
+    let chain = beside_files();
+    let both = [
+        their_file(),
+        file_at("/chat/lobby/p2/dusk.png", [0x34; 32], DUSK),
+    ];
+    let [(_, picture), (_, dusk)] = &both;
+    spoken(&chain, &attach("p1", &both[0])).unwrap();
+    received_and_let_go(&chain, picture, PICTURE);
+    spoken(&chain, &attach_both("p2", &both)).unwrap();
+    spoken(&chain, &delete("p1")).unwrap();
+    assert!(standing(&chain).is_empty());
+    received_and_let_go(&chain, dusk, DUSK);
+    assert_eq!(standing(&chain).len(), 2);
+    let named = paths(&here(&chain, "p2"));
+    assert!(named.iter().all(|path| standing(&chain).contains(path)));
+}
+
+#[test]
+fn what_came_of_a_file_whose_rest_was_lost_goes_as_the_write_lands() {
+    let chain = beside_files();
+    let (block, mut file) = their_file();
+    let lost = chunk_of(DUSK);
+    file.size += lost.len;
+    file.chunks.push(lost.clone());
+    let attaching = posting("general", "p1", vec![block], vec![file.clone()]);
+    spoken(&chain, &attaching).unwrap();
+    received_and_let_go(&chain, &file, PICTURE);
+    assert!(chain.keeps_blob(&chunk(&file)));
+    let why = "the other network holds it no more".to_owned();
+    fetched(&chain, &lost, role::Carrying::Failed { why }).unwrap();
+    assert!(held(&chain, &copy_id(LINK, "p1")));
+    assert!(standing(&chain).is_empty());
+    assert!(!chain.keeps_blob(&chunk(&file)));
 }
 
 fn kept_as_earlier_builds_did(chain: &MockChain) {

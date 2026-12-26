@@ -440,17 +440,25 @@ pub(crate) async fn another_letter_brings(
 
 async fn one_is_coming(ctx: &Ctx, requests: impl Iterator<Item = u64>) -> Result<bool, Error> {
     for request in requests {
-        let mut coming = coming(request);
-        if !coming.take(ctx).await? {
+        if another_run_holds(ctx, coming(request)).await? {
             return Ok(true);
         }
-        coming.leave(ctx).await?;
     }
     Ok(false)
 }
 
+pub(crate) async fn another_run_holds(ctx: &Ctx, mut hold: Hold) -> Result<bool, Error> {
+    let free = hold.take(ctx).await?;
+    hold.leave(ctx).await?;
+    Ok(!free)
+}
+
 pub(crate) fn coming(request: u64) -> Hold {
     Hold::on(format!("coming/{request}"))
+}
+
+pub(crate) fn bringing(request: u64) -> Hold {
+    Hold::on(format!("bringing/{request}"))
 }
 
 pub(crate) fn blob_asked(rows: &Rows) -> Option<u64> {

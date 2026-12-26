@@ -58,7 +58,9 @@ logically readable is refused with `Env::unheld(what, id)`: put it with the prog
 the blobs role, wait until a quorum of validators holds it, send again. A program that looks for
 a blob itself refuses with the same words. Reusing a line replaces its old hold; repeating
 the same id on that line is idempotent. Prefix release removes only this program's
-lines. Attachment does not transfer or retire an upload bundle's independent custody.
+lines. Attachment does not transfer or retire an upload bundle's independent custody. In a test
+`MockChain::end_custody_as_its_putter_does` ends that custody of a blob `put_blob` put, and
+`keeps_blob` says whether anything still keeps it.
 `blob_unread(kind)` says for good that no block of the program reads the bodies of that kind it
 holds. A network with a storage then keeps them there, and its validators need not: a query, or
 `Ctx::query_outside` from a block, reads one as before, and an op that reads one is refused.

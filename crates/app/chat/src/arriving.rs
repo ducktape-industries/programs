@@ -1,6 +1,6 @@
-//! Writes from another network that attach files: a write waits for its own files and for a message
-//! it names that waits here, then lands naming the copies chat put in files for its message alone,
-//! which chat takes out once that message names them no more; a file not fetched stays as named.
+//! Writes from another network that attach files: each waits for its files, holding what is here of
+//! them, and for a message it names that waits here, then lands naming copies chat put in files for
+//! its message alone and takes out once it names them no more; a file not fetched stays as named.
 use std::collections::BTreeMap;
 
 use ::program::{
@@ -130,6 +130,7 @@ pub(crate) fn arrive(
         relay(ctx, &room, author, write, Answer::None);
         return Ok(());
     }
+    let at = (room.clone(), line.clone(), next);
     let mut missing = Vec::new();
     for file in &files {
         if COPIES.has(ctx, &copy_of(&message_id, link, file)) {
@@ -139,9 +140,11 @@ pub(crate) fn arrive(
             let held = ctx
                 .blob_stat(BlobId::Sha256(chunk.sha256))
                 .is_some_and(|header| header.len == chunk.len);
-            let counted = missing.contains(&chunk.sha256);
-            let skipped = held || counted;
-            if skipped {
+            if held {
+                hold(ctx, &at, chunk.sha256)?;
+                continue;
+            }
+            if missing.contains(&chunk.sha256) {
                 continue;
             }
             let asked_over_link = WAITING.prefix_of(&(link, chunk.sha256)).limit(1);
@@ -166,7 +169,6 @@ pub(crate) fn arrive(
         lost: Vec::new(),
         stage: Stage::Fetching,
     };
-    let at = (room.clone(), line.clone(), next);
     ARRIVING.put(ctx, &at, &arriving);
     if let Some(message) = packet_run_here(ctx) {
         ANSWERS.put(ctx, &at, &message);
@@ -237,7 +239,9 @@ pub(crate) fn fetched(
         let at = (room.clone(), line.clone(), seq);
         if let Some(mut arriving) = ARRIVING.get(ctx, &at)? {
             arriving.missing.retain(|chunk| *chunk != sha256);
-            if !received {
+            if received {
+                hold(ctx, &at, sha256)?;
+            } else {
                 arriving.lost.push(sha256);
             }
             ARRIVING.put(ctx, &at, &arriving);
@@ -251,6 +255,12 @@ pub(crate) fn fetched(
         advance(ctx, &room, &line)?;
     }
     Ok(())
+}
+
+fn hold(ctx: &ExecCtx, at: &Place, chunk: [u8; 32]) -> Result<(), Error> {
+    ctx.blob_unread(files_contract::CHUNK);
+    let line = [ARRIVING.key(at), chunk.to_vec()].concat();
+    ctx.blob_hold_on(BlobId::Sha256(chunk), line)
 }
 
 fn advance(ctx: &ExecCtx, room: &str, line: &str) -> Result<(), Error> {
@@ -399,6 +409,7 @@ fn landed_or_refused(ctx: &ExecCtx, at: Place, outcome: &Outcome) -> Result<(), 
         return Ok(());
     };
     ARRIVING.remove(ctx, &at);
+    ctx.blob_release_lines(ARRIVING.key(&at));
     let (room, line, seq) = at;
     let message_id = message_of(&arrived.write);
     take_out_unnamed(ctx, &room, message_id)?;

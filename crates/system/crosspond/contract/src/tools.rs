@@ -466,7 +466,7 @@ impl Described for Ops {
             ),
             op(
                 "Request",
-                "Ask a link's network for a blob it offered for a protocol role, by its id and length, and answer the request's number. One halo of this network claims it, fetches the bytes once and ends it Received once blobs holds them, or Failed; told, when given, is the asking program's own op prefix it is sent with a Carried when it ends, and the request's row goes once it applies that; without told, or when it refuses, the row stays until Cancel. It ends as the bytes come or cannot. Only the program bound to the role.",
+                "Ask a link's network for a blob it offered for a protocol role, by its id and length, and answer the request's number. One halo of this network claims it, fetches the bytes once and ends it Received once blobs holds them, or Failed; told, when given, is the asking program's own op prefix it is sent with a Carried when it ends, and the request's row goes once it applies that. Hold the blob on a line of your own (blob_hold_on) in that op, since the halo that brought it lets go of it once a program holds it; without told, or when it refuses, the row stays until Cancel. It ends as the bytes come or cannot. Only the program bound to the role.",
                 Op::Request {
                     link: LINK,
                     port: "crosspond/release".into(),

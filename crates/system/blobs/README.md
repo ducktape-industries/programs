@@ -17,7 +17,8 @@ program's lines alone keep it, and once they let go every node drops it. A liste
 program holds keeps its bundles, and another account's bundles are left as they are. The
 putter sends Taken once the program it uploaded for holds what it put: compute's placed code
 does for a run's kept chunks, which files holds, and for its outputs, which compute holds while the
-folder the run kept to stands, or the CI program does whose check it ran; harness does for the
+folder the run kept to stands, or the CI program does whose check it ran; crosspond's relay does for
+the blobs it brought over a link, which the program that asked holds; harness does for the
 chunks an agent's own commit to files names, and ends the other bundles an agent put once the
 conversation that sent them closed, and the app for a view's `op.put` once an op of that
 view naming the digests applies, so no view ends custody itself. A program that names a blob holds

@@ -8,13 +8,13 @@ use crosspond_contract::{
     Carriage, Carrying, Letters as Formats, Link, LinkId, Op, Place, Relay, Row, Rows, StateProof,
     Taken, Version, Way, closed_key, older, reads_key,
 };
-use program::awaiting::all;
+use program::awaiting::{Call, all};
 use program::{Ctx, Error, code};
 
 use crate::carried::offered;
 use crate::owed::{
-    Counted, Letters, Owed, another_letter_brings, asks_anything, blob_asked, coming, heard,
-    reported, stands, told_anew, wanted,
+    Counted, Letters, Owed, another_letter_brings, asks_anything, blob_asked, bringing, coming,
+    heard, reported, stands, told_anew, wanted,
 };
 use crate::relay::{
     Run, Sought, Trusting, Went, catch_up, our_link, pictures, proven, reach, relays_of, rotated,
@@ -166,11 +166,34 @@ async fn stands_anew(ctx: &Ctx, crosspond: &str, link: LinkId) -> Result<bool, E
     Ok(unheard)
 }
 
-async fn read_whole(ctx: &Ctx, link: LinkId, reading: Reading) -> Result<(), Error> {
+async fn read_whole(ctx: &Ctx, link: LinkId, mut reading: Reading) -> Result<(), Error> {
+    let brought = std::mem::take(&mut reading.brought);
+    let both: [Run; 2] = [
+        Box::pin(judged(ctx, link, reading)),
+        Box::pin(settled(ctx, brought)),
+    ];
+    all(both).await.into_iter().collect()
+}
+
+async fn settled(ctx: &Ctx, brought: Vec<Brought>) -> Result<(), Error> {
+    let mut taken = Vec::new();
+    let mut ended = Ok(());
+    for brought in brought {
+        match brought.settled(ctx).await {
+            Ok(received) => taken.extend(received),
+            Err(refused) => ended = Err(refused),
+        }
+    }
+    hosted::taken(ctx, taken).await?;
+    ended
+}
+
+async fn judged(ctx: &Ctx, link: LinkId, reading: Reading) -> Result<(), Error> {
     let Reading {
         refused,
         sent,
         last,
+        ..
     } = reading;
     let mut hold = Hold::on(format!("judging/{link}"));
     if !hold.take(ctx).await? {
@@ -990,9 +1013,17 @@ struct Reading {
     refused: Option<String>,
     sent: Vec<Op>,
     last: Option<Op>,
+    brought: Vec<Brought>,
 }
 
 impl Took {
+    async fn end(&mut self, ctx: &Ctx, done: Bringing) {
+        match done.end(ctx).await {
+            Ok(brought) => self.reading.brought.extend(brought),
+            Err(error) => self.ran("Blob", Err(error)),
+        }
+    }
+
     fn ran(&mut self, what: &str, ran: Result<(), Error>) {
         if let Err(error) = ran {
             self.reading.refused.get_or_insert(refusal(what, &error));
@@ -1087,10 +1118,12 @@ async fn take(
                 brings_blobs = true;
                 let next = Bringing::start(ctx, link, request, kind).await;
                 if let Some(done) = bringing.take() {
-                    let landed = done.end(ctx).await;
-                    took.ran("Blob", landed);
+                    took.end(ctx, done).await;
                 }
-                bringing = next?;
+                bringing = next.unwrap_or_else(|error| {
+                    took.ran("Blob", Err(error));
+                    None
+                });
             }
             Letter::Part(part) => {
                 if let Some(brought) = bringing.as_mut() {
@@ -1100,8 +1133,7 @@ async fn take(
         }
     }
     if let Some(done) = bringing {
-        let landed = done.end(ctx).await;
-        took.ran("Blob", landed);
+        took.end(ctx, done).await;
     }
     took.records
         .truncate(usize::try_from(crosspond_contract::MAX_PAGE).unwrap_or(usize::MAX));
@@ -1127,7 +1159,7 @@ async fn unserved(
 ) -> Result<(), Error> {
     match another_letter_brings(ctx, link, ours).await? {
         true => Ok(()),
-        false => ended(ctx, link, request, Op::Failed { request, why }).await,
+        false => failed(ctx, link, request, why).await,
     }
 }
 
@@ -1139,9 +1171,9 @@ fn awaited(ctx: &Ctx, link: LinkId, request: u64) -> Result<Option<Carriage>, Er
     }))
 }
 
-async fn ended(ctx: &Ctx, link: LinkId, request: u64, end: Op) -> Result<(), Error> {
+async fn failed(ctx: &Ctx, link: LinkId, request: u64, why: String) -> Result<(), Error> {
     match awaited(ctx, link, request)? {
-        Some(_) => hosted::submit(ctx, &end).await,
+        Some(_) => hosted::submit(ctx, &Op::Failed { request, why }).await,
         None => Ok(()),
     }
 }
@@ -1174,7 +1206,7 @@ impl Bringing {
         if hosted::holds(ctx, &carriage).await? {
             return Ok(None);
         }
-        let mut brought_once = Hold::on(format!("bringing/{request}"));
+        let mut brought_once = bringing(request);
         if !brought_once.take(ctx).await? {
             return Ok(None);
         }
@@ -1202,13 +1234,19 @@ impl Bringing {
         Ok(())
     }
 
-    async fn end(self, ctx: &Ctx) -> Result<(), Error> {
-        let ended = match self.brought(ctx).await {
-            Ok(end) => ended(ctx, self.carriage.link, self.request, end).await,
-            Err(cut) => Err(cut),
+    async fn end(mut self, ctx: &Ctx) -> Result<Option<Brought>, Error> {
+        let put = self.put(ctx).await;
+        let Ok(Some(bundle)) = put else {
+            self.let_go(ctx).await?;
+            return put.map(|_| None);
         };
-        self.let_go(ctx).await?;
-        ended
+        self.coming.leave(ctx).await?;
+        let request = self.request;
+        Ok(Some(Brought {
+            received: hosted::landing(ctx, &Op::Received { request })?,
+            bringing: self,
+            bundle,
+        }))
     }
 
     async fn let_go(mut self, ctx: &Ctx) -> Result<(), Error> {
@@ -1216,28 +1254,64 @@ impl Bringing {
         self.brought_once.leave(ctx).await
     }
 
-    async fn brought(&self, ctx: &Ctx) -> Result<Op, Error> {
-        let request = self.request;
-        let failed = |why: String| Op::Failed { request, why };
+    async fn put(&mut self, ctx: &Ctx) -> Result<Option<u64>, Error> {
+        let (link, request) = (self.carriage.link, self.request);
+        if awaited(ctx, link, request)?.is_none() {
+            return Ok(None);
+        }
+        if let Some(why) = self.is_not_what_was_asked(ctx)? {
+            return failed(ctx, link, request, why).await.map(|()| None);
+        }
+        let body = std::mem::take(&mut self.body);
+        hosted::put(ctx, self.kind.clone(), body).await.map(Some)
+    }
+
+    fn is_not_what_was_asked(&self, ctx: &Ctx) -> Result<Option<String>, Error> {
         let len = self.carriage.len;
         if self.over {
-            return Ok(failed(format!(
+            return Ok(Some(format!(
                 "the relay's letter passed the {len} bytes the carriage asks"
             )));
         }
         if self.body.len() as u64 != len {
             return Err(program::wrong_state(format!(
-                "request {request} was cut at {} of {len} bytes, and is asked for again",
+                "request {} was cut at {} of {len} bytes, and is asked for again",
+                self.request,
                 self.body.len()
             )));
         }
         let framed = [blob::header(&self.kind, len).as_slice(), &self.body].concat();
         let is_the_one_asked = BlobId::Sha256(ctx.sha256(framed)) == self.carriage.blob;
-        if !is_the_one_asked {
-            return Ok(failed("the relay served bytes of another blob".to_owned()));
-        }
-        hosted::put(ctx, self.kind.clone(), self.body.clone()).await?;
-        Ok(Op::Received { request })
+        Ok((!is_the_one_asked).then(|| "the relay served bytes of another blob".to_owned()))
+    }
+}
+
+/// A blob a letter brought and this node put: `received` is sent, and as it lands or is refused
+/// the bundle is let go of.
+struct Brought {
+    bringing: Bringing,
+    bundle: u64,
+    received: Call,
+}
+
+impl Brought {
+    async fn settled(self, ctx: &Ctx) -> Result<Option<BlobId>, Error> {
+        let Bringing {
+            request,
+            kind,
+            carriage,
+            mut brought_once,
+            ..
+        } = self.bringing;
+        let ended = match self.received.await {
+            Ok(_) => Ok(Some(carriage.blob)),
+            Err(refused) => match awaited(ctx, carriage.link, request)? {
+                Some(_) => Err(refused),
+                None => (hosted::release(ctx, self.bundle, kind).await).map(|()| None),
+            },
+        };
+        brought_once.leave(ctx).await?;
+        ended
     }
 }
 

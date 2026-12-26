@@ -4,6 +4,7 @@ use abi::BlobId;
 use abi::prove::{Changes, Prove};
 use abi::role::halo::{
     LAND, LOCK, Lock, PLACEMENT, PROVE, PROVE_CHANGES, Placement, QUERY, QueryAsk, Row, Rows,
+    SUBMIT,
 };
 use blob::contract::Holding;
 use crosspond_contract::{Carriage, Carrying, Op, Relay, Taken, carriage_key};
@@ -199,7 +200,7 @@ fn calls_until_a_proof_or_the_end<P: Awaiting>(
                 abi::encode(&blob::contract::Reply::Held(blobs_holds.clone()))
             }
             LOCK => abi::encode(&Lock::Taken),
-            LAND => Vec::new(),
+            LAND | SUBMIT => Vec::new(),
             _ => return (made, Ok(())),
         };
         step = resume(parked, env(), called.ticket, Ok(answer));
@@ -211,7 +212,7 @@ fn targets(made: &[(String, Vec<u8>)]) -> Vec<&str> {
 }
 
 #[test]
-fn a_claimed_blob_is_received_once_blobs_holds_it_at_the_length_asked() {
+fn a_claimed_blob_is_received_once_blobs_holds_it_at_the_length_asked_and_then_let_go_of() {
     let not_yet = Err("not_yet".to_owned());
     for still_to_come in [None, held(LEN + 1)] {
         let (asked, ended) = calls_until_a_proof_or_the_end::<Carries>(still_to_come);
@@ -220,10 +221,19 @@ fn a_claimed_blob_is_received_once_blobs_holds_it_at_the_length_asked() {
     }
     let (brought, ended) = calls_until_a_proof_or_the_end::<Carries>(held(LEN));
     assert_eq!(ended, Ok(()));
-    assert_eq!(targets(&brought), [LOCK, PLACEMENT, QUERY, LAND, LOCK]);
-    let landed: (String, Vec<u8>) = abi::decode(&brought[3].1).unwrap();
+    let looks_whether_a_letter_ends_it = [LOCK, LOCK];
+    let made = [
+        [LOCK, PLACEMENT, QUERY].as_slice(),
+        &looks_whether_a_letter_ends_it,
+        &[LAND, SUBMIT, LOCK],
+    ];
+    assert_eq!(targets(&brought), made.concat());
+    let landed: (String, Vec<u8>) = abi::decode(&brought[5].1).unwrap();
     let received = Op::Received { request: REQUEST };
     assert_eq!(landed, ("crosspond".to_owned(), abi::encode(&received)));
+    let sent: (String, Vec<u8>) = abi::decode(&brought[6].1).unwrap();
+    let taken = blob::contract::Op::Taken { blobs: vec![CODE] };
+    assert_eq!(sent, ("blobs".to_owned(), abi::encode(&taken)));
 }
 
 #[test]

@@ -321,6 +321,7 @@ pub struct MockChain {
     owing: RefCell<Owing>,
     clock: Cell<(u64, u64)>,
     held: RefCell<Blobs>,
+    let_go: RefCell<BTreeSet<BlobId>>,
     shared: RefCell<Blobs>,
     reads: RefCell<BTreeMap<Ticket, OpenRead>>,
     preparations: RefCell<BTreeMap<Ticket, OpenPreparation>>,
@@ -355,6 +356,7 @@ impl MockChain {
             owing: RefCell::default(),
             clock: Cell::new((1, 0)),
             held: RefCell::default(),
+            let_go: RefCell::default(),
             shared: RefCell::default(),
             reads: RefCell::default(),
             preparations: RefCell::default(),
@@ -384,8 +386,20 @@ impl MockChain {
         let id = crate::blob_id(HashKind::Sha256, kind, &body)?;
         let kind = kind.to_owned();
         self.held.borrow_mut().insert(id, Blob { kind, body });
+        self.let_go.borrow_mut().remove(&id);
         self.gather_blobs();
         Ok(id)
+    }
+
+    pub fn end_custody_as_its_putter_does(&self, id: &BlobId) {
+        self.held.borrow_mut().remove(id);
+        self.let_go.borrow_mut().insert(*id);
+        self.gather_blobs();
+    }
+
+    pub fn keeps_blob(&self, id: &BlobId) -> bool {
+        self.share_blobs();
+        self.shared.borrow().contains_key(id)
     }
 
     pub fn drop_blob(&self, id: &BlobId) {
@@ -1668,7 +1682,9 @@ impl MockChain {
             let mut seats = self.seats.values();
             seats.all(|seat| seat.host.borrow().blobs.is(&shared))
         };
-        if !alike {
+        let programs_alone_keep_some = !self.let_go.borrow().is_empty();
+        let stale = !alike || programs_alone_keep_some;
+        if stale {
             self.gather_blobs();
         }
     }
@@ -1683,6 +1699,13 @@ impl MockChain {
             }
             every.extend(blobs.iter().map(|(id, blob)| (*id, blob.clone())));
             gathered = Some(blobs);
+        }
+        for id in self.let_go.borrow().iter() {
+            let mut seats = self.seats.values();
+            let a_program_holds_it = seats.any(|seat| seat.host.borrow().put_or_held_on_a_line(id));
+            if !a_program_holds_it {
+                every.remove(id);
+            }
         }
         for seat in self.seats.values() {
             seat.host.borrow_mut().blobs = every.clone();

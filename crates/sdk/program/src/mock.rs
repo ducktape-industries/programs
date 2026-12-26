@@ -936,6 +936,11 @@ impl MockState {
         }
     }
 
+    pub(crate) fn put_or_held_on_a_line(&self, id: &BlobId) -> bool {
+        let put = (self.holders.get(id)).is_some_and(|holders| !holders.is_empty());
+        put || self.lines.values().any(|held| held == id)
+    }
+
     fn let_go(&mut self, id: &BlobId) {
         let unheld = self.holders.get(id).is_some_and(BTreeSet::is_empty);
         let on_a_line = self.lines.values().any(|held| held == id);

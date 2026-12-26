@@ -2,15 +2,18 @@
 //! (`prove`, `prove.from`), the set changes its node kept (`prove.changes`), other programs' answers
 //! (`query`), the rows it hears of (`follow`), the node's own ops (`submit`, `land`), its node, locks
 //! and blobs.
+use abi::BlobId;
 use abi::prove::{Changes, Prove, ProveChanges, Proved};
 use abi::role;
 use abi::role::halo::{
-    BLOBS, BlobsAsk, Coordinator, FOLLOW, FollowAsk, KeptPeer, LAND, LANE as LANE_TARGET, LOCK,
-    LaneAsk, Lock, LockAsk, MAX_PAGE, PLACEMENT, PROVE, PROVE_CHANGES, PROVE_FROM, Placement,
-    QUERY, QueryAsk, SUBMIT, StreamId,
+    BLOBS_PUT, BlobsAsk, BlobsPut, Coordinator, FOLLOW, FollowAsk, KeptPeer, LAND,
+    LANE as LANE_TARGET, LOCK, LaneAsk, Lock, LockAsk, MAX_PAGE, PLACEMENT, PROVE, PROVE_CHANGES,
+    PROVE_FROM, Placement, QUERY, QueryAsk, SUBMIT, StreamId,
 };
+use blob::contract::Op as Blobs;
 use borsh::{BorshDeserialize, BorshSerialize};
 use crosspond_contract::{Carriage, Coordinators, Op};
+use program::awaiting::Call;
 use program::{Ctx, Error};
 
 use crate::LANE;
@@ -106,8 +109,14 @@ pub(crate) async fn land(ctx: &Ctx, op: &Op) -> Result<(), Error> {
 }
 
 pub(crate) async fn landed(ctx: &Ctx, op: &Op) -> Result<Vec<u8>, Error> {
+    landing(ctx, op)?.await
+}
+
+pub(crate) fn landing(ctx: &Ctx, op: &Op) -> Result<Call, Error> {
     let asked = (crosspond(ctx)?, abi::encode(op));
-    ctx.call_raw(LAND, abi::encode(&asked)).await
+    let mut sent = ctx.call_raw(LAND, abi::encode(&asked));
+    sent.ticket()?;
+    Ok(sent)
 }
 
 pub(crate) async fn keep(
@@ -208,9 +217,32 @@ pub(crate) async fn alone(
     ran
 }
 
-pub(crate) async fn put(ctx: &Ctx, kind: String, body: Vec<u8>) -> Result<(), Error> {
+pub(crate) async fn put(ctx: &Ctx, kind: String, body: Vec<u8>) -> Result<u64, Error> {
     let ask = BlobsAsk {
         blobs: vec![(kind, body)],
     };
-    ctx.call_raw(BLOBS, abi::encode(&ask)).await.map(drop)
+    let put: BlobsPut = decoded(&ctx.call_raw(BLOBS_PUT, abi::encode(&ask)).await?)?;
+    let bundled = put.bundle;
+    bundled.ok_or_else(|| program::wrong_state("the node put a blob in no bundle"))
+}
+
+pub(crate) async fn taken(ctx: &Ctx, blobs: Vec<BlobId>) -> Result<(), Error> {
+    match blobs.is_empty() {
+        true => Ok(()),
+        false => of_blobs(ctx, &Blobs::Taken { blobs }).await,
+    }
+}
+
+pub(crate) async fn release(ctx: &Ctx, bundle: u64, kind: String) -> Result<(), Error> {
+    let its_own = Blobs::Release {
+        from: bundle,
+        to: bundle + 1,
+        kind,
+    };
+    of_blobs(ctx, &its_own).await
+}
+
+async fn of_blobs(ctx: &Ctx, op: &Blobs) -> Result<(), Error> {
+    let asked = (ctx.env().role(role::BLOBS)?.clone(), abi::encode(op));
+    ctx.call_raw(SUBMIT, abi::encode(&asked)).await.map(drop)
 }

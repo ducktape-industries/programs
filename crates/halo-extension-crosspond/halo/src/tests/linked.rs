@@ -7,11 +7,12 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use abi::prove::{Changes, Prove};
 use abi::role::{self, halo};
 use abi::{BlobId, NetworkId};
+use blob::contract::Op as Blobs;
 use borsh::{BorshDeserialize, BorshSerialize};
 use crosspond::Crosspond;
 use crosspond_contract::{
-    CertificateKind, EveryLink, Link, LinkId, Op, Place, Query, Relay, Reply, Status, Taken,
-    Version, older,
+    Carrying, CertificateKind, EveryLink, Link, LinkId, Op, Place, Query, Relay, Reply, Status,
+    Taken, Version, older,
 };
 use crosspond_rig::{Clocked, Context, Network, Runner as _, Writes, seat_keys};
 use program::awaiting::{Step, Suspended, resume, start};
@@ -38,11 +39,16 @@ enum Note {
     Carried(crosspond_contract::Carried),
     Later(String),
     Settle(u64),
+    CarriedAndNotHeld(crosspond_contract::Carried),
+    LetsGo,
 }
 
 struct Board;
 
 const POSTS: store::Item<Vec<String>> = store::Item::new("posts");
+const CAME: &[u8] = b"came/";
+const TOLD_CARRIED: u8 = 1;
+const TOLD_CARRIED_AND_NOT_HELD: u8 = 4;
 
 impl Program for Board {
     const NAME: &'static str = BOARD;
@@ -53,7 +59,18 @@ impl Program for Board {
     fn execute(ctx: &ExecCtx, note: Note) -> Result<(), Error> {
         let line = match note {
             Note::Post(text) => text,
-            Note::Carried(carried) => format!("carried {:?}", carried.state),
+            Note::Carried(carried) => {
+                if let Carrying::Received = carried.state {
+                    let line = [CAME, &abi::encode(&carried.blob)].concat();
+                    ctx.blob_hold_on(carried.blob, line)?;
+                }
+                format!("carried {:?}", carried.state)
+            }
+            Note::CarriedAndNotHeld(carried) => format!("carried {:?}", carried.state),
+            Note::LetsGo => {
+                ctx.blob_release_lines(CAME);
+                return Ok(());
+            }
             Note::Later(text) => {
                 let Cause::Message(id) = &ctx.env().cause else {
                     panic!("a packet runs as a message of crosspond's");
@@ -162,6 +179,7 @@ struct Side {
     proven: u64,
     height: u64,
     blobs: Kept<BTreeMap<BlobId, Kept<Blob>>>,
+    bundles: Vec<BlobId>,
     locks: BTreeMap<(Vec<u8>, Vec<u8>), usize>,
     holding: BTreeMap<Vec<u8>, usize>,
     refuses: fn(&Op) -> bool,
@@ -186,6 +204,10 @@ impl Side {
     }
 
     fn runs(&mut self, node: Vec<u8>, program: String, op: &[u8]) -> Result<Vec<u8>, Error> {
+        if program == BLOBS {
+            self.ends_custody(abi::decode(op).unwrap());
+            return Ok(Vec::new());
+        }
         let landing: Op = abi::decode(op).unwrap();
         let ran = match (self.refuses)(&landing) {
             true => Err(program::wrong_state("this network refuses it")),
@@ -411,12 +433,16 @@ impl Side {
     }
 
     fn asks(&self, over: LinkId, blob: BlobId, len: usize) -> u64 {
+        self.asks_told(TOLD_CARRIED, over, blob, len)
+    }
+
+    fn asks_told(&self, note: u8, over: LinkId, blob: BlobId, len: usize) -> u64 {
         let ask = Op::Request {
             link: over,
             port: PACKS.into(),
             blob,
             len: len as u64,
-            told: Some(vec![1]),
+            told: Some(vec![note]),
         };
         self.by_board(&ask).unwrap();
         let state = self.state();
@@ -431,7 +457,50 @@ impl Side {
             body: body.to_vec(),
         };
         self.blobs.insert(id, blob);
+        self.bundles.push(id);
         id
+    }
+
+    fn ends_custody(&mut self, op: Blobs) {
+        match op {
+            Blobs::Taken { blobs } => {
+                for id in blobs {
+                    let Some(blob) = self.blobs.get(&id).cloned() else {
+                        continue;
+                    };
+                    self.chain.end_custody_as_its_putter_does(&id);
+                    match self.chain.keeps_blob(&id) {
+                        true => drop(self.blobs.remove(&id)),
+                        false => drop(self.chain.put_blob(&blob.kind, blob.body.clone())),
+                    }
+                }
+            }
+            Blobs::Release { from, to, .. } => {
+                for bundle in from..to {
+                    let id = self.bundles[usize::try_from(bundle).unwrap()];
+                    self.chain.end_custody_as_its_putter_does(&id);
+                    self.blobs.remove(&id);
+                }
+            }
+            other => panic!("a relay ends its custody, and sent blobs {other:?}"),
+        }
+    }
+
+    fn cancels(&self, request: u64) {
+        self.by_board(&Op::Cancel { request }).unwrap();
+    }
+
+    fn lets_go_of_what_came(&self) {
+        let user = Origin::Signed(USER.to_vec());
+        self.chain.submit(user, BOARD, &Note::LetsGo).unwrap();
+    }
+
+    fn keeps(&self, blob: &BlobId) -> Custody {
+        match (self.blobs.contains_key(blob), self.chain.keeps_blob(blob)) {
+            (true, _) => Custody::Bundle,
+            (false, true) => Custody::Asker,
+            (false, false) => Custody::Nobody,
+        }
     }
 
     fn offers(&mut self, body: &[u8]) -> BlobId {
@@ -467,6 +536,14 @@ impl Side {
         });
         abi::encode(&blob::contract::Reply::Held(holding))
     }
+}
+
+/// Who has this network keep a blob: a bundle its relay put, else the program that asked, else none.
+#[derive(Debug, PartialEq, Eq)]
+enum Custody {
+    Bundle,
+    Asker,
+    Nobody,
 }
 
 fn places(op: &Op) -> Vec<Place> {
@@ -569,6 +646,7 @@ struct Rig {
     breaks: BTreeSet<usize>,
     keeps_none: BTreeSet<usize>,
     keeps_later: BTreeSet<usize>,
+    signs_for_crosspond_alone: BTreeSet<usize>,
     serves_once: BTreeSet<usize>,
     hears_later: BTreeSet<usize>,
     on_their_way: Vec<Arriving>,
@@ -600,6 +678,7 @@ impl Rig {
             breaks: BTreeSet::new(),
             keeps_none: BTreeSet::new(),
             keeps_later: BTreeSet::new(),
+            signs_for_crosspond_alone: BTreeSet::new(),
             serves_once: BTreeSet::new(),
             hears_later: BTreeSet::new(),
             on_their_way: Vec::new(),
@@ -633,6 +712,7 @@ impl Rig {
             proven: 0,
             height: 1,
             blobs: Kept::default(),
+            bundles: Vec::new(),
             locks: BTreeMap::new(),
             holding: BTreeMap::new(),
             refuses: |_| false,
@@ -935,6 +1015,10 @@ impl Rig {
             }
             halo::SUBMIT => {
                 let (program, op): (String, Vec<u8>) = abi::decode(payload).unwrap();
+                let reaches = program == CROSSPOND || !self.signs_for_crosspond_alone.contains(&of);
+                if !reaches {
+                    return Some(Err(program::unauthorized("its grants name no such target")));
+                }
                 match self.pools.contains(&of) {
                     true => side.pool.push((node, program, op)),
                     false => drop(side.runs(node, program, &op)),
@@ -1013,17 +1097,18 @@ impl Rig {
                     (program, _) => side.chain.query_bytes(program, &asked.query),
                 }
             }
-            halo::BLOBS if self.keeps_later.contains(&of) => return None,
-            halo::BLOBS if self.keeps_none.contains(&of) => {
+            halo::BLOBS_PUT if self.keeps_later.contains(&of) => return None,
+            halo::BLOBS_PUT if self.keeps_none.contains(&of) => {
                 Err(program::wrong_state("the node keeps no blob"))
             }
-            halo::BLOBS => {
+            halo::BLOBS_PUT => {
                 let ask: halo::BlobsAsk = abi::decode(payload).unwrap();
-                let put: Vec<BlobId> = ask
-                    .blobs
-                    .iter()
-                    .map(|(kind, body)| side.holds(kind, body))
-                    .collect();
+                let bundle = side.bundles.len() as u64;
+                let put = ask.blobs.iter().map(|(kind, body)| side.holds(kind, body));
+                let put = halo::BlobsPut {
+                    blobs: put.collect(),
+                    bundle: Some(bundle),
+                };
                 Ok(abi::encode(&put))
             }
             halo::LANE => return self.lane(at, abi::decode(payload).unwrap()),
@@ -2729,6 +2814,138 @@ fn a_blob_its_node_could_not_keep_is_asked_for_again() {
         rig.keeps_none.clear();
         rig.rounds(3).await;
         assert_eq!(rig.sides[HERE].received(), 1);
+    });
+}
+
+const PACK: &[u8] = b"a pack its asker keeps";
+
+#[test]
+fn a_blob_a_letter_brought_is_kept_by_its_asker_alone() {
+    run(async |mut rig: Rig| {
+        rig.settles().await;
+        let blob = rig.sides[THERE].offers(PACK);
+        rig.sides[HERE].asks(LINK, blob, PACK.len());
+        rig.rounds(3).await;
+        assert_eq!(rig.sides[HERE].received(), 1);
+        assert_eq!(rig.sides[HERE].keeps(&blob), Custody::Asker);
+        rig.sides[HERE].lets_go_of_what_came();
+        assert_eq!(rig.sides[HERE].keeps(&blob), Custody::Nobody);
+        assert_eq!(rig.sides[THERE].keeps(&blob), Custody::Bundle);
+        rig.unrefused();
+    });
+}
+
+#[test]
+fn a_blob_this_node_had_put_before_a_restart_is_kept_by_its_asker_alone() {
+    run(async |mut rig: Rig| {
+        rig.settles().await;
+        let blob = rig.sides[HERE].holds("pack", PACK);
+        rig.forgets_what_was_said();
+        rig.sides[HERE].asks(LINK, blob, PACK.len());
+        rig.beats(3).await;
+        assert_eq!(rig.sides[HERE].received(), 1);
+        assert!(!rig.wrote.iter().any(asks_for_blobs));
+        assert_eq!(rig.sides[HERE].keeps(&blob), Custody::Asker);
+        rig.unrefused();
+    });
+}
+
+#[test]
+fn a_blob_its_asker_does_not_hold_stays() {
+    run(async |mut rig: Rig| {
+        rig.settles().await;
+        let blob = rig.sides[THERE].offers(PACK);
+        rig.sides[HERE].asks_told(TOLD_CARRIED_AND_NOT_HELD, LINK, blob, PACK.len());
+        rig.rounds(3).await;
+        assert_eq!(rig.sides[HERE].received(), 1);
+        assert_eq!(rig.sides[HERE].keeps(&blob), Custody::Bundle);
+        rig.unrefused();
+    });
+}
+
+#[test]
+fn a_blob_whose_request_is_cancelled_as_it_is_put_is_let_go() {
+    run(async |mut rig: Rig| {
+        rig.settles().await;
+        rig.failed.clear();
+        let blob = rig.sides[THERE].offers(PACK);
+        rig.keeps_later.insert(HERE);
+        let request = rig.sides[HERE].asks(LINK, blob, PACK.len());
+        rig.beats(2).await;
+        rig.sides[HERE].cancels(request);
+        rig.keeps_later.clear();
+        rig.pump().await;
+        assert_eq!(rig.sides[HERE].bundles, [blob]);
+        assert_eq!(rig.sides[HERE].keeps(&blob), Custody::Nobody);
+        assert_eq!(rig.sides[HERE].posts(), ["carried Cancelled"]);
+        assert!(rig.failed.is_empty(), "{:?}", rig.failed);
+    });
+}
+
+#[test]
+fn a_blob_whose_request_is_cancelled_on_its_way_is_not_put() {
+    run(async |mut rig: Rig| {
+        rig.settles().await;
+        rig.failed.clear();
+        let blob = rig.sides[THERE].offers(PACK);
+        rig.loses.insert(THERE);
+        let request = rig.sides[HERE].asks(LINK, blob, PACK.len());
+        rig.beats(2).await;
+        rig.loses.clear();
+        let coming = rig.opens(THERE, HERE).await;
+        rig.brings(coming, request, PACK, 7);
+        rig.pump().await;
+        rig.sides[HERE].cancels(request);
+        rig.says(coming, &Letter::Part(PACK[7..].to_vec()));
+        rig.other(coming).finished = true;
+        rig.pump().await;
+        assert!(rig.sides[HERE].bundles.is_empty());
+        assert!(rig.failed.is_empty(), "{:?}", rig.failed);
+    });
+}
+
+#[test]
+fn the_letter_that_brought_a_blob_alone_ends_its_request() {
+    run(async |mut rig: Rig| {
+        rig.settles().await;
+        let blob = rig.sides[THERE].offers(PACK);
+        rig.loses.insert(THERE);
+        let request = rig.sides[HERE].asks(LINK, blob, PACK.len());
+        rig.beats(2).await;
+        rig.loses.clear();
+        rig.pools.insert(HERE);
+        let coming = rig.opens(THERE, HERE).await;
+        rig.brings(coming, request, PACK, PACK.len());
+        rig.other(coming).finished = true;
+        rig.pump().await;
+        assert_eq!(rig.sides[HERE].bundles, [blob]);
+        rig.head(HERE).await;
+        rig.one_block_lands(HERE).await;
+        assert_eq!(rig.sides[HERE].received(), 1);
+        rig.blocks_land(HERE).await;
+        assert_eq!(rig.sides[HERE].keeps(&blob), Custody::Asker);
+        rig.unrefused();
+    });
+}
+
+#[test]
+fn a_node_that_may_not_sign_to_blobs_brings_them_as_before() {
+    run(async |mut rig: Rig| {
+        rig.settles().await;
+        rig.failed.clear();
+        rig.signs_for_crosspond_alone.insert(HERE);
+        let there = &mut rig.sides[THERE];
+        let blobs = [there.offers(PACK), there.offers(b"another pack")];
+        rig.sides[HERE].asks(LINK, blobs[0], PACK.len());
+        rig.rounds(3).await;
+        rig.sides[HERE].asks(LINK, blobs[1], b"another pack".len());
+        rig.rounds(3).await;
+        assert_eq!(rig.sides[HERE].received(), 2);
+        let refused = |(_, error): &(usize, Error)| error.code == program::code::UNAUTHORIZED;
+        assert!(rig.failed.iter().all(refused), "{:?}", rig.failed);
+        for blob in &blobs {
+            assert_eq!(rig.sides[HERE].keeps(blob), Custody::Bundle);
+        }
     });
 }
 

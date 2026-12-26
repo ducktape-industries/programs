@@ -363,7 +363,10 @@ reply's thread root, or the message an edit, a delete or a reaction names). Such
 that message's line, behind the writes that came before it about the same message (the `arriving`
 module); a write about any other message never waits on it. chat asks crosspond (`Request`, told
 back as `Op::Fetched` with the link, which chat takes only from crosspond) for each chunk not held
-here, once per link however many writes wait on it. When every chunk of a write's files is held,
+here, once per link however many writes wait on it. From then until the write has landed or been
+refused chat holds each chunk of its files that is here, one that just came and one that was here
+already: the relay lets go of what it brought once a program holds it, and a file of another message
+that had the same chunk may go meanwhile. When every chunk of a write's files is held,
 chat puts the files in files here in one commit, each at /chat/ then the room, the message's id
 here, a folder named by the file's identity there (its link, path and snapshot) and its name, so
 two files of one name never share a path. The write lands with each attachment naming this
