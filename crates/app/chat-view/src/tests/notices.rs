@@ -474,7 +474,6 @@ fn opening_before_kept_reads_land_preserves_the_unopened_thread() {
     seat(&mut cx);
     cx.simulate_click("chat-sidebar-channel-general");
     cx.run_until_parked();
-    super::frame::shown(&mut cx, "general", 3);
     assert!(cx.host().requests::<TellShown>().is_empty());
     cx.host().handle::<StoreGet>(|_| Ok(None));
     cx.host().answer_held::<StoreGet>();

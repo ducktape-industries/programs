@@ -1,13 +1,14 @@
 //! The reader's Fold long messages setting, one for all of the account's devices (`kept`): while it
 //! is on, conversations-view draws a long message shut until the reader opens it
 //! (`conversations_contract::frame::Given::fold`).
+use serde::{Deserialize, Serialize};
 use view::design::Ladder;
 use view::prelude::*;
 use view::{Div, Stateful};
 
 use crate::{Chat, words};
 
-#[derive(Default)]
+#[derive(Serialize, Deserialize, Default)]
 pub(crate) struct Folds {
     pub(crate) on: bool,
 }

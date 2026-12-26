@@ -116,7 +116,9 @@ Chat's NOTIFIER (`notifier.rs`) is exported from the same module.
   conversations-view draws alone. Fold long messages is the same gear's other switch
   (`fold`, shared the same way; `folds.rs`), and Full-width messages (Beta) its third
   (`full_width.rs`), shared among the account's phones as `full-width` and among its desktops as
-  `full-width-on-desktops`: each kind of screen offers and hands on its own.
+  `full-width-on-desktops`: each kind of screen offers and hands on its own. A room a window opens
+  with waits until these are read here, or cannot be (`Chat::choices_are_out`), so it is never drawn
+  as they are by default first.
 - On the phone a page over the room (its thread, its details) covers the room's page rather than
   replacing it (`ui/phone/mod.rs`): the room and its thread stay drawn, hidden, under the pages
   above them, so each frame keeps its one seat for as long as its page is in the stack, and Back

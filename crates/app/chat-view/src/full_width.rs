@@ -2,13 +2,14 @@
 //! (`kept`): each offers its own and, while it is on, conversations-view gives a message's words the
 //! whole width there (`conversations_contract::frame::Given::full_width`). A desktop's room then drops
 //! the reader's rooms from its name too (`rooms_board.rs`).
+use serde::{Deserialize, Serialize};
 use view::design::Ladder;
 use view::prelude::*;
 use view::{Div, Stateful};
 
 use crate::{Chat, words};
 
-#[derive(Default)]
+#[derive(Serialize, Deserialize, Default)]
 pub(crate) struct FullWidth {
     pub(crate) on_phones: bool,
     pub(crate) on_desktops: bool,

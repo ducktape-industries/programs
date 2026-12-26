@@ -23,6 +23,7 @@ pub(super) fn screen(
         theme,
     );
     let page = match chat.info(&room.id) {
+        Some(_) if chat.choices_are_out() => page,
         Some(info) => {
             let room = format!("#{}", info.channel.name);
             match chat.draws_full_width(cx) {

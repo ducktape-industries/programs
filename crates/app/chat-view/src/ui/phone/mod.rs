@@ -66,7 +66,7 @@ pub fn render(chat: &Chat, ladder: &Ladder, cx: &mut Context<Chat>) -> AnyElemen
 }
 
 fn page(chat: &Chat) -> Page {
-    match chat.session.connected {
+    match chat.session.connected || !chat.session_heard {
         true => *chat.pages().top(),
         false => Page::Rooms,
     }

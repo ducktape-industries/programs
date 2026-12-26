@@ -14,9 +14,9 @@ use view::design::{Pages, SidePane};
 pub struct Chat {
     #[serde(skip)]
     pub(crate) huddles: crate::huddles::Huddles,
-    #[serde(skip)]
+    #[serde(default)]
     pub(crate) folds: crate::folds::Folds,
-    #[serde(skip)]
+    #[serde(default)]
     pub(crate) full_width: crate::full_width::FullWidth,
     #[serde(skip)]
     pub(crate) laid: crate::laid::Laid,
@@ -110,6 +110,11 @@ pub struct Chat {
     pub(crate) folded: BTreeSet<u64>,
     #[serde(skip)]
     pub(crate) shared: files_sealed::settings::Shared,
+    // what the reader chose has been read on this device, or there was nothing to ask: it stays so
+    // while the settings are read again, and in the newer view that takes this one's place, so a
+    // room once drawn is never taken away for them
+    #[serde(default)]
+    pub(crate) choices_read: bool,
     #[serde(skip)]
     pub(crate) opens_panes: bool,
     /// The row the arrows are on in the sidebar's list; the first until

@@ -1,6 +1,9 @@
 //! Full-width messages is off until the reader turns it on in Chat settings, is kept in the settings
 //! the account's devices share, one for its phones and one for its desktops, and reaches the room
 //! conversations-view draws as `Given::full_width`.
+use files_sealed::settings::{self, Declared, Kind, Values, Write};
+use view::methods::{self, HostRoute, StoreGet};
+
 use super::folds::kept;
 use super::phone::phone;
 use super::*;
@@ -47,6 +50,69 @@ fn a_phones_room_is_given_it_once_the_reader_turns_it_on_and_no_more_once_off() 
         cx.run_until_parked();
         assert_eq!(drawn_full_width(&mut cx), on);
     }
+}
+
+fn is_framed(cx: &TestAppContext) -> bool {
+    matches!(cx.find("chat-room-frame"), Some(wire::Node::Embed { .. }))
+}
+
+#[test]
+fn a_room_opened_first_waits_for_what_the_reader_chose_and_is_drawn_as_that_from_the_start() {
+    for (is_touch, key) in [(false, ON_DESKTOPS), (true, ON_PHONES)] {
+        let declared = Declared::new(vec![settings::field(key, Kind::Flag)]).unwrap();
+        let mut values = Values::default();
+        let on = (key.to_owned(), Some(settings::encode(&true)));
+        values.keep(&declared, Write::Edit, [on]).unwrap();
+        let values = methods::encode(&values);
+        let mut cx = TestAppContext::new();
+        configure(&mut cx);
+        cx.host().never::<StoreGet>();
+        cx.open::<Chat>();
+        cx.simulate_touch(is_touch);
+        cx.host().stream::<HostRoute>().send("general".to_owned());
+        cx.run_until_parked();
+        assert!(!is_framed(&cx), "who reads is not said yet");
+        assert!(!cx.has_text("Channels"), "nor is the list drawn on the way");
+        seat(&mut cx);
+        assert!(!is_framed(&cx), "what they chose is still being read");
+        assert!(cx.find("chat-room-header").is_none());
+        assert_eq!(
+            cx.find("chat-room-page").is_some(),
+            is_touch,
+            "a phone's way back"
+        );
+        cx.host().handle::<StoreGet>(move |key| {
+            Ok((key == "files-settings/values").then(|| values.clone()))
+        });
+        cx.host().answer_held::<StoreGet>();
+        cx.run_until_parked();
+        assert!(super::frame::given(&cx).full_width);
+
+        let stood = cx.snapshot().unwrap();
+        let mut newer = TestAppContext::new();
+        configure(&mut newer);
+        newer.host().never::<StoreGet>();
+        newer.restore::<Chat>(&stood).unwrap();
+        newer.simulate_touch(is_touch);
+        newer.run_until_parked();
+        let is_full_width = super::frame::given(&newer).full_width;
+        assert!(
+            is_full_width,
+            "a newer view goes on with the room as it was"
+        );
+    }
+}
+
+#[test]
+fn a_room_is_drawn_where_nothing_the_reader_chose_can_be_read() {
+    let mut cx = TestAppContext::new();
+    configure(&mut cx);
+    cx.host()
+        .refuse::<StoreGet>("unavailable", "The store is shut.");
+    cx.open::<Chat>();
+    cx.host().stream::<HostRoute>().send("general".to_owned());
+    seat(&mut cx);
+    assert!(!super::frame::given(&cx).full_width);
 }
 
 #[test]

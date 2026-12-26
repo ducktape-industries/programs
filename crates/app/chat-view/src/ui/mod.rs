@@ -78,6 +78,8 @@ pub fn render(chat: &Chat, ladder: &Ladder, cx: &mut Context<Chat>) -> impl Into
     let theme = *cx.global::<Theme>();
     let fits = chat.fits_content();
     let is_told_here = chat.browse.is_none() && !is_side_over(chat, cx);
+    let draws_a_room = chat.room.is_some() && !chat.inbox_open;
+    let is_waited_for = draws_a_room && chat.choices_are_out();
     let screen = div()
         .id("chat-root")
         .relative()
@@ -89,10 +91,11 @@ pub fn render(chat: &Chat, ladder: &Ladder, cx: &mut Context<Chat>) -> impl Into
         .text_size(design::text::BODY)
         .role(Role::Group)
         .aria_label(words::CHAT)
-        // until the host hands a session, the panes draw their placeholders
-        .child(if chat.session.connected || !chat.session_heard {
-            connected(chat, cx, &theme, ladder).into_any_element()
-        } else {
+        // until the host hands a session, the room list draws its placeholders
+        .children((!is_waited_for).then(|| {
+            if chat.session.connected || !chat.session_heard {
+                return connected(chat, cx, &theme, ladder).into_any_element();
+            }
             empty_state(
                 "chat-disconnected",
                 "wifi-off",
@@ -102,7 +105,7 @@ pub fn render(chat: &Chat, ladder: &Ladder, cx: &mut Context<Chat>) -> impl Into
                 &theme,
             )
             .into_any_element()
-        })
+        }))
         .children(crate::policies::sheet(chat, ladder, &theme))
         .children(dialogs::channel_create(chat, cx, &theme, ladder))
         .children(dialogs::dm_pick(chat, cx, &theme, ladder))

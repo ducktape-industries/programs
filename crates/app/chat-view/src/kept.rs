@@ -60,6 +60,11 @@ impl Sharing for Chat {
         }
         cx.notify();
     }
+
+    fn shared_loaded(&mut self, cx: &mut Context<Self>) {
+        self.choices_read = true;
+        cx.notify();
+    }
 }
 
 pub(crate) fn reads_key(signer: &str) -> String {
@@ -69,6 +74,13 @@ pub(crate) fn reads_key(signer: &str) -> String {
 impl Chat {
     fn reads_key(&self) -> Option<String> {
         (!self.session.signer.is_empty()).then(|| reads_key(&self.session.signer))
+    }
+
+    /// Whether how the reader would have a room drawn is still being read: whether words take the
+    /// whole width, where threads open, whether long messages fold. A room waits for it, so it is
+    /// drawn once, never as it is by default first.
+    pub(crate) fn choices_are_out(&self) -> bool {
+        !self.choices_read && (!self.session_heard || self.session.connected)
     }
 
     pub(crate) fn load_kept(&mut self, cx: &mut Context<Self>) {

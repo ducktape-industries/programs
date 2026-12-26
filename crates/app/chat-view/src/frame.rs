@@ -229,6 +229,9 @@ impl Chat {
         root: Option<u64>,
         cx: &mut Context<Self>,
     ) -> Option<view::Embed> {
+        if self.choices_are_out() {
+            return None;
+        }
         let given = self.given(id, root, cx);
         self.framed(key, (id, root), given, cx)
     }

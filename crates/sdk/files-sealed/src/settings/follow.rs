@@ -28,10 +28,13 @@ const STARTED_AGAIN: &str = "files-settings/started-again";
 
 pub type Edits = Vec<(Write, Vec<(String, Value)>)>;
 
-async fn kept(host: &Host) -> Result<Values, Error> {
-    let values = view::store::get::<Values>(host, KEPT).await?;
-    let joining = view::store::get::<Joining>(host, JOINING).await?;
-    Ok(values.unwrap_or_default().with(joining.unwrap_or_default()))
+fn kept(host: &Host) -> impl Future<Output = Result<Values, Error>> + 'static + use<> {
+    let values = view::store::get::<Values>(host, KEPT);
+    let joining = view::store::get::<Joining>(host, JOINING);
+    async move {
+        let values = values.await?.unwrap_or_default();
+        Ok(values.with(joining.await?.unwrap_or_default()))
+    }
 }
 
 fn keep(host: &Host, values: &Values) {
@@ -216,6 +219,11 @@ pub struct Shared {
 impl Shared {
     pub fn loaded(&self) -> bool {
         self.loaded
+    }
+
+    /// Whether what this device keeps of them was asked for and is still out.
+    pub fn loading(&self) -> bool {
+        self.opening > 0 && !self.loaded
     }
 
     pub fn settled(&self) -> bool {
@@ -471,12 +479,9 @@ impl Shared {
                 view.shared().folder = Some(((account, program), standing));
             }
         }
-        let host = cx.host();
-        let read = async move {
-            let values = kept(&host).await?;
-            let started_again = view::store::get::<bool>(&host, STARTED_AGAIN).await?;
-            Ok::<_, Error>((values, started_again))
-        };
+        let values = kept(&cx.host());
+        let started_again = view::store::get::<bool>(&cx.host(), STARTED_AGAIN);
+        let read = async move { Ok::<_, Error>((values.await?, started_again.await?)) };
         cx.land(read, move |view: &mut V, kept, cx| {
             let shared = view.shared();
             if shared.opening != opening {

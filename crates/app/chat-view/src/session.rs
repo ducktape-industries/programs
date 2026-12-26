@@ -82,6 +82,7 @@ impl Chat {
         if self.channels.rests() {
             self.follow_device(cx);
             self.load_kept(cx);
+            self.choices_read |= !self.shared.loading();
             self.read_channels(cx);
             self.read_room(cx);
         }
