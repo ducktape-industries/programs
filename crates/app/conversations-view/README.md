@@ -188,7 +188,8 @@ What the two say to each other is `conversations_contract::frame`, each in borsh
 
 - `Given { entry }`: how far the reader had read on entry, not itself a report of reading. The unread
   line stands over the first message after it that the reader did not write (`ReadTo`), and beside a
-  thread whose newest reply shows and is the reader's own stands no dot.
+  thread whose newest reply shows and is the reader's own stands no dot, nor beside the one the
+  embedder shows next to this room while its reader follows it there (`Given { followed_beside }`).
   The embedder supplies the entry line. The app's notification centre keeps read positions.
 - `Given { close_only: true, .. }`: the embedder listens only for `CLOSE` (a notice with an
   empty body). The conversation puts a close button just right of its main composer, not the
@@ -206,6 +207,9 @@ What the two say to each other is `conversations_contract::frame`, each in borsh
   route or the number.
 - `Given { root_row }`: the message the frame's thread stands under, as the frame that asked for the
   thread draws it (`ThreadOpen { root_row }`, whose bytes the embedder hands on and reads nothing of).
+  With the row come the faces of the accounts it names and the day it is (`handed.rs`), so the thread's
+  first drawing has the author's name and says Today where the asker did. Bytes from before that hold
+  the row alone.
   The thread shows it at once, over "Reading replies", or "No replies" where it has none, until its own
   read answers; that a thread could not be read is then all it says. Left empty, or of another place or
   thread, the thread holds its placeholders until it is read. It and the route come in either order.
@@ -216,7 +220,8 @@ What the two say to each other is `conversations_contract::frame`, each in borsh
   the newest.
 - `Given { hidden: true, .. }`: the embedder keeps the frame in its tree out of sight. The view
   leaves its conversation (`sight.rs`): what it received stays, no question about it stands, a
-  gallery closes and what plays stops. Shown again, it opens the place a route named meanwhile,
+  gallery closes and what plays stops. It draws nothing meanwhile: the host shows that last drawing
+  for a moment as the frame comes back. Shown again, it opens the place a route named meanwhile,
   or the conversation it left, where it stood. The host's own `host.visible` does not say this: a
   frame under a hidden box keeps the answer it had. An embedder that only covers a frame it still
   counts as open leaves this false, and the conversation stays live under the cover.
@@ -270,6 +275,11 @@ What the two say to each other is `conversations_contract::frame`, each in borsh
   `host.shown` and tells the embedder, which need not return them to the host. It is never answered.
   On hosts offering `host.read_parts`, each reply button follows the position and outstanding
   notifications of its thread. Neither mounting a button nor subscribing marks a message read.
+- `THREAD_FOLLOWED` (`ThreadFollowed { at, root, followed }`): a frame of one thread tells as its reader
+  begins to read each reply as it comes, and as they no longer do: they look at the frame, its replies
+  are read and its list stands at their end. The embedder hands the thread to the room beside it
+  (`Given { followed_beside }`), and a reply that comes there lights no dot on that room's button while
+  the frame is only about to say it was read. It is never answered.
 - `LANDED` (`Landed { at, seq }`): told once, while an embedder hears, after a route names a
   message of a room or a reply of a thread, `at` then naming that thread, and the view shows it or
   could not read it. Where a room's message stands in a thread, `THREAD_OPEN` was answered before.

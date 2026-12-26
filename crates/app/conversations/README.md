@@ -905,13 +905,15 @@ message after it that they did not write; `THREAD_OPEN` asks the embedder to
 open a thread, on the reply `seq` names where one was pressed or linked
 (`ThreadOpen { at, root, seq, landing, reply, root_row }`, `landing` where no press asked and the message the
 route named stands in that thread, `reply` where the press asked to write one, `root_row` the message
-the thread stands under as the view draws it, in bytes the embedder reads nothing of and hands to that
+the thread stands under as the view draws it, with who it names and the day it is, in bytes the embedder reads nothing of and hands to that
 thread's frame as `Given { root_row }`, which shows it while it reads the replies), answered
 `ThreadOpened::Opened` when it did and `Below` when the view should open it under its message; `Given { visit }` numbers the visit shown,
 and the view stands the reader again where they stood at it; `Given { write }` (`ToWrite { press, at }`)
 names where the person last pressed to write and numbers that press, and the frame at that place gives
 its composer the keyboard once for each; `SHOWN` tells what is on screen
-(`Shown { at, read_to, threads }`) and is never answered; `LANDED` (`Landed { at, seq }`) tells the
+(`Shown { at, read_to, threads }`) and is never answered; `THREAD_FOLLOWED` (`ThreadFollowed { at, root, followed }`)
+tells that the reader of a frame of one thread reads each reply as it comes, or no longer does, and
+`Given { followed_beside }` hands that thread to the room beside it, which lights no dot for it; `LANDED` (`Landed { at, seq }`) tells the
 embedder once that the view shows the landing its route named in a room or a thread, or could not read
 it, so the embedder
 drops it from the address, and a route to that room or thread alone then leaves the view where it
@@ -921,7 +923,7 @@ as the screen reaches, each whole under a key of its own, read again from the to
 place in the embedder's order of the oldest entry it read, meets the newest place the view read, and with
 `said_to`, whom the embedder knows a message there was put to though its words name nobody;
 `Given { hidden }` says the embedder keeps the frame in its tree out of sight, and the view stands no
-question until it is shown again; `Given { full_width }` gives words the whole width of its pane;
+question and draws nothing until it is shown again; `Given { full_width }` gives words the whole width of its pane;
 `Given { story }` says the conversation is one agent's own work told to one reader, so the view draws
 that work as a story; `Given { said_alone }` leaves out the notices nobody replied to and folds what agents say
 to one another to a line, so what was said to people stands alone; a row's `Piece::Said` is words of the row's

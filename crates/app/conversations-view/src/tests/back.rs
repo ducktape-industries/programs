@@ -90,8 +90,18 @@ fn reading_thread_1(
     given: Given,
     route_first: bool,
 ) -> (TestAppContext, Entity<Conversation>) {
+    reading_thread_1_with(talk, given, route_first, |_| {})
+}
+
+fn reading_thread_1_with(
+    talk: &Talk,
+    given: Given,
+    route_first: bool,
+    prepare: impl FnOnce(&mut TestAppContext),
+) -> (TestAppContext, Entity<Conversation>) {
     let mut cx = TestAppContext::new();
     configure(&mut cx, talk);
+    prepare(&mut cx);
     let view = cx.open::<Conversation>();
     cx.host().stream::<HostSession>().send(session());
     cx.host().stream::<HostVisible>().send(true);
@@ -178,6 +188,53 @@ fn a_thread_opened_from_its_message_shows_it_at_once_and_its_replies_under_it_on
         assert_eq!(risen, None, "read with the thread, and new to nobody");
         let latest = cx.find("chat-thread-jump-latest-button");
         assert!(latest.is_none(), "it opens at its newest reply");
+    }
+}
+
+#[test]
+fn a_thread_first_drawn_says_who_wrote_its_message_and_on_which_day_as_the_room_it_opened_from() {
+    const NOON: u64 = 86_400_000 * 400 + 43_200_000;
+    for wrote in [NOON, NOON - 86_400_000] {
+        let talk = two_threads();
+        let page = Address::of(a_page());
+        talk.rows.borrow_mut()[0].time = wrote;
+        talk.rows.borrow_mut()[0].root_key = page.root_key();
+        let mut asked_by = None;
+        let (mut room, view, _) = open_on(talk.clone(), |cx| {
+            roster(cx, vec![person(7, "eddy"), person(8, "ada")]);
+            let opened = conversations::frame::ThreadOpened::Opened;
+            asked_by = Some(super::frame::thread_opened_by(cx, opened));
+        });
+        let asked = asked_by.expect("the frame's ask is answered");
+        framed(&mut room, Given::default());
+        go(&mut room, &page);
+        room.host()
+            .stream::<view::methods::ChainHeads>()
+            .send(view::methods::Head {
+                time: NOON,
+                ..Default::default()
+            });
+        room.run_until_parked();
+        room.update(&view, |chat, _, cx| {
+            cx.notify();
+            chat.open_thread(InThread::under(1), cx);
+        });
+        room.run_until_parked();
+        let given = Given {
+            root_row: asked.borrow()[0].root_row.clone(),
+            ..Given::default()
+        };
+        let (thread, _view) = reading_thread_1_with(&talk, given, true, |cx| {
+            cx.host().never::<Ask<Identity>>();
+        });
+        let day = match wrote == NOON {
+            true => words::TODAY,
+            false => words::YESTERDAY,
+        };
+        for said in ["hello", "eddy", day] {
+            assert!(room.has_text(said), "the room, {said}: {:?}", room.texts());
+            assert!(thread.has_text(said), "{said}: {:?}", thread.texts());
+        }
     }
 }
 
@@ -309,6 +366,15 @@ fn a_frame_kept_out_of_sight_stands_no_question_and_shown_again_only_what_change
     assert!(cx.has_text("first of one"), "{:?}", cx.texts());
     assert!(cx.has_text("said meanwhile"));
     assert_eq!(crossed(&talk), [1, 7], "the root counts a reply more");
+}
+
+#[test]
+fn a_frame_kept_out_of_sight_says_nothing_so_none_of_it_shows_as_it_comes_back() {
+    let (mut cx, _view, _) = in_a_thread_frame();
+    hidden(&mut cx, true);
+    assert_eq!(cx.texts(), Vec::<String>::new());
+    hidden(&mut cx, false);
+    assert!(cx.has_text("second of one"), "{:?}", cx.texts());
 }
 
 #[test]

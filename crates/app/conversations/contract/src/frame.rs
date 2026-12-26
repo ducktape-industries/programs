@@ -26,6 +26,8 @@ pub const THREAD_OPEN: &str = "conversations.thread.open";
 
 pub const SHOWN: &str = "conversations.shown";
 
+pub const THREAD_FOLLOWED: &str = "conversations.thread.followed";
+
 pub const ROWS: &str = "conversations.rows";
 
 pub const SEALED_OPEN: &str = "conversations.sealed.open";
@@ -68,6 +70,7 @@ pub struct Given {
     pub write: Option<ToWrite>,
     pub root_row: Vec<u8>,
     pub in_a_card: bool,
+    pub followed_beside: Option<u64>,
 }
 
 impl BorshDeserialize for Given {
@@ -98,6 +101,7 @@ impl BorshDeserialize for Given {
         let write = Option::<ToWrite>::deserialize(&mut rest).ok().flatten();
         let root_row = Vec::<u8>::deserialize(&mut rest).unwrap_or_default();
         let in_a_card = bool::deserialize(&mut rest).unwrap_or_default();
+        let followed_beside = Option::<u64>::deserialize(&mut rest).ok().flatten();
         Ok(Given {
             entry,
             rows,
@@ -122,6 +126,7 @@ impl BorshDeserialize for Given {
             write,
             root_row,
             in_a_card,
+            followed_beside,
         })
     }
 }
@@ -340,6 +345,15 @@ pub struct Shown {
     pub threads: Vec<(u64, u64)>,
 }
 
+/// Whether the reader of a frame of one thread reads each reply as it comes: its newest stands on a
+/// screen they look at. The embedder tells the room beside it (`Given::followed_beside`).
+#[derive(BorshSerialize, BorshDeserialize, Clone, Debug, PartialEq, Eq)]
+pub struct ThreadFollowed {
+    pub at: Address,
+    pub root: u64,
+    pub followed: bool,
+}
+
 #[derive(BorshSerialize, BorshDeserialize, Clone, Debug, PartialEq, Eq)]
 pub struct RowsAsk {
     pub since: Option<u64>,
@@ -513,14 +527,18 @@ mod tests {
             write: None,
             root_row: Vec::new(),
             in_a_card: false,
+            followed_beside: None,
         };
         let handed = Given {
             root_row: vec![1, 2, 3],
             in_a_card: true,
+            followed_beside: Some(2),
             ..now.clone()
         };
         assert_eq!(decode::<Given>(&encode(&handed)), Some(handed));
         let mut previous = encode(&now);
+        previous.pop();
+        assert_eq!(decode::<Given>(&previous), Some(now.clone()));
         previous.pop();
         assert_eq!(decode::<Given>(&previous), Some(now.clone()));
         previous.truncate(previous.len() - 4);
@@ -615,6 +633,7 @@ mod tests {
             write: None,
             root_row: vec![1, 2, 3],
             in_a_card: true,
+            followed_beside: Some(2),
         });
         assert_eq!(decode::<Option<u64>>(&now), Some(Some(2)));
     }
@@ -651,6 +670,12 @@ mod tests {
         assert_eq!(decode::<PostAsk>(&encode(&post)), Some(post));
         let refused = Posted::Refused("no".into());
         assert_eq!(decode::<Posted>(&encode(&refused)), Some(refused));
+        let followed = ThreadFollowed {
+            at: Address::of(crate::Resource::new("chat", "room", "general")),
+            root: 2,
+            followed: true,
+        };
+        assert_eq!(decode::<ThreadFollowed>(&encode(&followed)), Some(followed));
     }
 
     #[test]

@@ -292,6 +292,7 @@ impl Chat {
 
 impl Room {
     fn puts_beside(&mut self, thread: Option<u64>, landing: Option<u64>) {
+        self.thread_followed &= self.thread == thread;
         self.thread = thread;
         self.thread_root = Vec::new();
         self.thread_landing_untaken = landing;

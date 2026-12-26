@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
-use conversations_contract::frame::{Given, SHOWN, Shown};
+use conversations_contract::frame::{Given, SHOWN, Shown, THREAD_FOLLOWED, ThreadFollowed};
 use view::methods::{
     FrameAsking, FrameTell, Framing, PartRead, ReadPart, ReadPlace, TellShown, WatchReadParts,
 };
@@ -18,6 +18,8 @@ pub(crate) struct Reads {
     pub(crate) visible: bool,
     pub(crate) hears: bool,
     pub(crate) whole: bool,
+    followed_beside: Option<u64>,
+    followed_here: Option<(String, u64)>,
     scoped: bool,
     window: WindowReads,
 }
@@ -121,7 +123,8 @@ impl Conversation {
         let me = self.me();
         let newest = replies.last().filter(|_| holds_the_newest);
         let newest_is_the_readers = newest.is_some_and(|reply| me.as_ref() == Some(&reply.from));
-        !newest_is_the_readers && self.reads.unread(root)
+        let is_followed_beside = self.reads.followed_beside == Some(root);
+        !newest_is_the_readers && !is_followed_beside && self.reads.unread(root)
     }
 
     pub(crate) fn follow_frame(&mut self, cx: &mut Context<Self>) {
@@ -150,6 +153,7 @@ impl Conversation {
         self.take_handed_root(&given.root_row);
         self.reads.hears = framing.hears && !given.close_only;
         self.reads.whole = given.whole;
+        self.reads.followed_beside = given.followed_beside;
         self.reads.boundary = given.entry.unwrap_or(0);
         self.folds.on = given.fold;
         self.asked_full_width = given.full_width;
@@ -405,5 +409,36 @@ impl Conversation {
         };
         let kind = SHOWN.to_owned();
         cx.host().notify::<FrameTell>(FrameAsking { kind, body });
+    }
+
+    pub(crate) fn settle_followed(&mut self, cx: &mut Context<Self>) {
+        let now = self.thread_followed_here();
+        if self.reads.followed_here == now {
+            return;
+        }
+        let before = std::mem::replace(&mut self.reads.followed_here, now.clone());
+        let ends = before.map(|thread| (thread, false));
+        let begins = now.map(|thread| (thread, true));
+        for ((place, root), followed) in ends.into_iter().chain(begins) {
+            let told = ThreadFollowed {
+                at: crate::place::address(&place),
+                root,
+                followed,
+            };
+            cx.host().notify::<FrameTell>(FrameAsking {
+                kind: THREAD_FOLLOWED.to_owned(),
+                body: conversations_contract::frame::encode(&told),
+            });
+        }
+    }
+
+    fn thread_followed_here(&self) -> Option<(String, u64)> {
+        let root = self.alone()?;
+        let place = &self.room.as_ref()?.id;
+        let is_looked_at = self.reads.hears && self.reads.visible;
+        let is_read = self.thread(root)?.replies.ready().is_some();
+        let stands_at_its_end = !self.latest_offered(Pane::Thread(root));
+        let is_followed = is_looked_at && is_read && stands_at_its_end;
+        is_followed.then(|| (place.clone(), root))
     }
 }

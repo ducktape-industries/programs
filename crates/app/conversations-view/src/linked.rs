@@ -345,12 +345,12 @@ impl Conversation {
         links
     }
 
-    /// A thread moved by itself: the links its messages write are followed, and its rows laid.
     pub(crate) fn thread_moved(&mut self, thread: &view::Entity<Thread>, cx: &mut Context<Self>) {
         let held = (self.room.as_ref()).is_some_and(|room| room.threads.hold(thread));
         if held {
             let root = thread.get().root;
             self.settle_shown_links(cx);
+            self.settle_followed(cx);
             self.lay(crate::Pane::Thread(root), cx);
         }
     }

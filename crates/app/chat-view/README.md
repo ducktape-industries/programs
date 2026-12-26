@@ -200,7 +200,8 @@ Chat's NOTIFIER (`notifier.rs`) is exported from the same module.
 `conversations_contract::frame::Given`: the read entry, `fold`, the picked filter `tag`, the
 `accessories` revision of a linked room, `inline` when chat itself is embedded inline, the room's `intro`,
 `posts` when chat sends the room's posts (a DM or a sealed room), `whole` for a direct room,
-whose threads are read with it at its foot, and `rooms`, which moves as the list lands with rooms
+whose threads are read with it at its foot, `followed_beside`, the thread beside the room while its
+reader follows it there, and `rooms`, which moves as the list lands with rooms
 other than the frame was told of (`Chat::settle_rooms_named`). A post in a room or a folder renamed
 moves nothing: what a `#` offers is asked for as a person starts one (`ROOMS_OFFERED`). It hands
 `full_width` too, as the reader set it for this kind of screen. It answers each ask the
@@ -256,6 +257,9 @@ frame sends:
   landed (`offered.rs`), so the menu never changes order under the reader. A chat from before it
   answers nothing that decodes, and the frame offers what `ROOMS` answered.
 - `SHOWN` (a tell): informational only. Chat does not return it to the host.
+- `THREAD_FOLLOWED` (a tell): whether the reader of the thread beside the room reads each reply as it
+  comes. Chat keeps it with that thread (`Room::thread_followed`) until another stands there or none,
+  and hands the room's frame its root (`Given { followed_beside }`), which then lights no dot for it.
 
 ## Channel description and agent instructions
 Channel details show Description separately from Agent instructions on desktop and phone,

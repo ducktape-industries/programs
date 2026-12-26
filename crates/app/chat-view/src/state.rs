@@ -174,6 +174,8 @@ pub struct Room {
     pub(crate) thread: Option<u64>,
     #[serde(skip)]
     pub(crate) thread_root: Vec<u8>,
+    #[serde(default)]
+    pub(crate) thread_followed: bool,
     /// the message a link opened the room on: conversations-view lands on it
     #[serde(default)]
     pub(crate) landing: Option<u64>,

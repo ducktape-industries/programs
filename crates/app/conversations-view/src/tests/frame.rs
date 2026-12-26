@@ -3,8 +3,8 @@
 use super::*;
 use conversations::frame::{
     Given, LANDED, Landed, NamedRoom, NamedRooms, Piece, ROOMS, ROOMS_OFFERED, ROWS, Row, Rows,
-    RowsAsk, SEALED_OPEN, SHOWN, SealedOpen, SealedOpened, Shown, THREAD_OPEN, ThreadOpen,
-    ThreadOpened, ToWrite,
+    RowsAsk, SEALED_OPEN, SHOWN, SealedOpen, SealedOpened, Shown, THREAD_FOLLOWED, THREAD_OPEN,
+    ThreadFollowed, ThreadOpen, ThreadOpened, ToWrite,
 };
 use view::methods::{FrameAsk, FrameAsking, FrameLayout, FrameTell, Framing, FramingGiven};
 
@@ -116,6 +116,38 @@ fn a_frame_at_a_thread_draws_that_thread_alone_and_tells_its_replies_read() {
         .expect("the frame told what it shows");
     assert_eq!(last.read_to, None);
     assert_eq!(last.threads, vec![(2, 4)]);
+}
+
+#[test]
+fn a_frame_of_one_thread_tells_while_its_reader_reads_each_reply_as_it_comes() {
+    let mut told_to = None;
+    let (mut cx, _view, _) = open_on(one_reply_under_2(), |cx| told_to = Some(told(cx)));
+    let told = told_to.expect("the frame's tell is answered");
+    let followed = || -> Vec<bool> {
+        let asked = told.borrow();
+        let told = asked.iter().filter(|asking| asking.kind == THREAD_FOLLOWED);
+        told.map(|asking| {
+            let told: ThreadFollowed =
+                conversations::frame::decode(&asking.body).expect("it decodes");
+            assert_eq!((told.at, told.root), (at(), 2));
+            told.followed
+        })
+        .collect()
+    };
+    framed(&mut cx, None, true);
+    assert!(followed().is_empty(), "a room follows no thread");
+    let thread = crate::place::in_thread(&place(), Some(2));
+    let route = conversations::link::path(&thread, None).join("/");
+    cx.host().stream::<HostRoute>().send(route);
+    cx.run_until_parked();
+    assert_eq!(followed(), [true], "it opens at its newest reply");
+    super::threads::list_of_shows(&mut cx, "chat-thread-messages", 0..1);
+    assert_eq!(followed(), [true, false], "its reader went up");
+    super::threads::list_rests_at_its_end(&mut cx, "chat-thread-messages", 0..99);
+    assert_eq!(followed(), [true, false, true]);
+    cx.host().stream::<HostVisible>().send(false);
+    cx.run_until_parked();
+    assert_eq!(followed().last(), Some(&false), "nobody looks at it");
 }
 
 #[test]
@@ -290,9 +322,13 @@ fn a_hearing_embedder_is_asked_to_open_a_thread_and_one_it_opens_stays_shut_belo
             seq: None,
             landing: false,
             reply: false,
-            root_row: conversations::frame::encode(&talk.root(2).expect("the message it is under")),
+            root_row: Vec::new(),
         };
-        assert_eq!(*asked.borrow(), [by_its_root]);
+        assert_eq!(places_of(&asked), [by_its_root]);
+        let handed = asked.borrow()[0].root_row.clone();
+        let handed: crate::handed::Handed =
+            conversations::frame::decode(&handed).expect("the message it is under");
+        assert_eq!(Some(handed.row), talk.root(2));
         let shown = view.read(|chat| {
             chat.room
                 .as_ref()

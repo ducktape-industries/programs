@@ -22,6 +22,7 @@ mod fences;
 mod find;
 mod folds;
 mod forming;
+mod handed;
 mod heard;
 mod hosted;
 mod in_place;
@@ -192,6 +193,7 @@ impl Conversation {
         self.settle_delete(cx);
         self.settle_speakers(cx);
         self.settle_reads(cx);
+        self.settle_followed(cx);
         self.enter_rows();
         self.settle_sealed(cx);
         self.settle_proof(cx);

@@ -1,6 +1,6 @@
-//! A frame its embedder keeps out of sight (`Given::hidden`): it leaves its conversation, so no
-//! question about it stands and nothing in it plays, and shown again it opens the place a route
-//! named meanwhile, or the one it left.
+//! A frame its embedder keeps out of sight (`Given::hidden`): it leaves its conversation, stands no
+//! question, plays nothing and draws nothing, for the host shows its last drawing as it comes back.
+//! Shown again, it opens the place a route named meanwhile, or the one it left.
 use serde::{Deserialize, Serialize};
 use view::prelude::*;
 
@@ -27,6 +27,10 @@ pub(crate) enum Opens {
 }
 
 impl Conversation {
+    pub(crate) fn is_out_of_sight(&self) -> bool {
+        matches!(self.sight, Sight::Hidden(_))
+    }
+
     pub(crate) fn sighted(&mut self, hidden: bool, cx: &mut Context<Self>) {
         match (std::mem::take(&mut self.sight), hidden) {
             (Sight::Shown, true) => self.sight = Sight::Hidden(self.leave_sight()),

@@ -298,6 +298,50 @@ fn the_readers_own_reply_lights_no_dot_beside_the_thread_it_stands_in() {
     }
 }
 
+fn beside_the_thread(cx: &mut TestAppContext, followed: Option<u64>) {
+    let given = Given {
+        followed_beside: followed,
+        ..Given::default()
+    };
+    cx.host().stream::<FramingGiven>().send(Framing {
+        given: conversations::frame::encode(&given),
+        hears: true,
+        ..Framing::default()
+    });
+    cx.run_until_parked();
+}
+
+#[test]
+fn a_room_lights_no_dot_for_a_reply_its_reader_reads_in_the_frame_beside_it() {
+    for phone in [false, true] {
+        let (mut cx, _view, talk) = open_on(with_replies(), |cx| {
+            let _ = cx.host().stream::<WatchReadParts>();
+        });
+        cx.simulate_touch(phone);
+        threaded(&mut cx);
+        beside_the_thread(&mut cx, Some(2));
+        let dots = |cx: &TestAppContext| {
+            [1, 2].map(|root| cx.find(&format!("chat-unread-replies-{root}")).is_some())
+        };
+        reads_up_to(&mut cx, [3, 4, 6]);
+        assert_eq!(dots(&cx), [true, false]);
+        for (seq, author) in [(7, 7), (8, 8)] {
+            talk.replies.borrow_mut().push(MsgRow {
+                thread: Some(2),
+                ..row(seq, author, "said in the thread beside the room")
+            });
+            moved(&mut cx);
+            assert_eq!(
+                dots(&cx),
+                [true, false],
+                "by {author}, told read by nobody yet"
+            );
+        }
+        beside_the_thread(&mut cx, None);
+        assert_eq!(dots(&cx), [true, true], "its reader no longer follows it");
+    }
+}
+
 #[test]
 fn a_dot_stands_for_the_replies_below_the_readers_own_that_the_thread_does_not_hold() {
     let (mut cx, view, talk) = open_on(with_replies(), |cx| {

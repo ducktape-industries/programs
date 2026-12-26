@@ -256,7 +256,8 @@ fn no_room(
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
-    let said = match chat.knows_its_place {
+    let is_at_no_place = chat.knows_its_place & !chat.is_out_of_sight();
+    let said = match is_at_no_place {
         true => empty_state(
             "chat-no-conversation",
             "messages-square",

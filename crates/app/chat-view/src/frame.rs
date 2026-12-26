@@ -7,7 +7,8 @@ use conversations_contract::Address;
 use conversations_contract::frame::{
     self, ACCESSORIES, ACCESSORY_ACT, Accessories, AccessoriesAsk, Accessory, AccessoryAct, Given,
     LANDED, Landed, NamedRoom, NamedRooms, POST, Piece, PostAsk, Posted, ROOMS, ROOMS_OFFERED,
-    RoomsAsk, SEALED_OPEN, SealedOpen, SealedOpened, Slot, THREAD_OPEN, ThreadOpen, ThreadOpened,
+    RoomsAsk, SEALED_OPEN, SealedOpen, SealedOpened, Slot, THREAD_FOLLOWED, THREAD_OPEN,
+    ThreadFollowed, ThreadOpen, ThreadOpened,
 };
 use view::methods::{FrameAnswer, FrameAnswering};
 use view::prelude::*;
@@ -175,6 +176,8 @@ impl Chat {
             root_row: (room.filter(|room| root.is_some() && room.thread == root))
                 .map_or_else(Vec::new, |room| room.thread_root.clone()),
             in_a_card: self.inline,
+            followed_beside: (room.filter(|room| root.is_none() && room.thread_followed))
+                .and_then(|_| self.thread_beside()),
         }
     }
 
@@ -295,6 +298,12 @@ impl Chat {
             }
             return;
         }
+        if asked.kind == THREAD_FOLLOWED {
+            if let Some(told) = frame::decode::<ThreadFollowed>(body) {
+                self.thread_followed(told, cx);
+            }
+            return;
+        }
         let Some(ask) = asked.ask else {
             return;
         };
@@ -329,6 +338,16 @@ impl Chat {
             Some(None) => {}
             None => answer(host, ask, Vec::new(), cx),
         }
+    }
+
+    fn thread_followed(&mut self, told: ThreadFollowed, cx: &mut Context<Self>) {
+        let id = place_of(&told.at);
+        let room = self.room.as_mut().filter(|room| room.id == id);
+        let Some(room) = room.filter(|room| room.thread == Some(told.root)) else {
+            return;
+        };
+        room.thread_followed = told.followed;
+        cx.notify();
     }
 
     fn thread_asked(

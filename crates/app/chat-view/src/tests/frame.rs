@@ -3,7 +3,8 @@
 use super::*;
 use conversations::frame::{
     self as talk, Given, NamedRooms, POST, PostAsk, Posted, ROOMS, ROOMS_OFFERED, RoomsAsk,
-    SEALED_OPEN, SHOWN, SealedOpen, SealedOpened, Shown, THREAD_OPEN, ThreadOpen, ThreadOpened,
+    SEALED_OPEN, SHOWN, SealedOpen, SealedOpened, Shown, THREAD_FOLLOWED, THREAD_OPEN,
+    ThreadFollowed, ThreadOpen, ThreadOpened,
 };
 use view::methods::{FrameAnswer, FrameAnswering};
 
@@ -240,6 +241,48 @@ fn a_thread_beside_the_room_is_handed_the_message_the_room_opened_it_from() {
         given_to(&cx, THREAD).root_row.is_empty(),
         "of another thread"
     );
+}
+
+fn followed(cx: &mut TestAppContext, root: u64, followed: bool) {
+    let told = ThreadFollowed {
+        at: at("general", None),
+        root,
+        followed,
+    };
+    cx.simulate_frame_ask(THREAD, None, THREAD_FOLLOWED, talk::encode(&told));
+    cx.run_until_parked();
+}
+
+#[test]
+fn the_room_is_told_which_thread_its_reader_follows_beside_it_until_they_close_it() {
+    let (mut cx, view) = opened();
+    thread_beside(&mut cx, 2);
+    assert_eq!(
+        given(&cx).followed_beside,
+        None,
+        "its frame told nothing yet"
+    );
+    followed(&mut cx, 2, true);
+    assert_eq!(given(&cx).followed_beside, Some(2));
+    assert_eq!(given_to(&cx, THREAD).followed_beside, None);
+    thread_beside(&mut cx, 2);
+    assert_eq!(given(&cx).followed_beside, Some(2), "it was open already");
+    followed(&mut cx, 2, false);
+    assert_eq!(given(&cx).followed_beside, None, "its reader went up in it");
+    followed(&mut cx, 2, true);
+    thread_beside(&mut cx, 3);
+    assert_eq!(given(&cx).followed_beside, None, "another stands there now");
+    followed(&mut cx, 2, true);
+    assert_eq!(
+        given(&cx).followed_beside,
+        None,
+        "the one that went tells late"
+    );
+    followed(&mut cx, 3, true);
+    assert_eq!(given(&cx).followed_beside, Some(3));
+    cx.update(&view, |chat, _, cx| chat.close_thread_beside(cx));
+    cx.run_until_parked();
+    assert_eq!(given(&cx).followed_beside, None);
 }
 
 fn holds_the_keys(cx: &TestAppContext) -> Option<&str> {

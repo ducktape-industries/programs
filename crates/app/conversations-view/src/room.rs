@@ -1035,8 +1035,7 @@ impl Conversation {
         let may_stand_beside = self.alone() != Some(root) && self.inline_post().is_none();
         let asks = self.reads.hears && may_stand_beside;
         let root_row = match asks {
-            true => (self.shown(Pane::Timeline).row(root))
-                .map_or_else(Vec::new, conversations_contract::frame::encode),
+            true => self.hands_root(root),
             false => Vec::new(),
         };
         let gets_a_field = self.may_write();
@@ -1150,20 +1149,6 @@ impl Conversation {
             });
         });
         thread.as_mut().replies = Loadable::Loading(handle);
-    }
-
-    pub(crate) fn take_handed_root(&mut self, handed: &[u8]) {
-        self.root_handed = conversations_contract::frame::decode(handed);
-        let Some((room, row)) = self.room.as_ref().zip(self.root_handed.as_ref()) else {
-            return;
-        };
-        let Some(mut thread) = room.threads.get_mut(row.seq).filter(|_| room.is_of(row)) else {
-            return;
-        };
-        let waits_for_it = thread.replies.is_loading() & thread.root_row.is_none();
-        if waits_for_it {
-            thread.answered(Some(row.clone()));
-        }
     }
 
     // What a thread's read answers lands on the thread that asked, whichever room is shown by then;
@@ -1792,7 +1777,7 @@ impl Thread {
 }
 
 impl Room {
-    fn is_of(&self, row: &MsgRow) -> bool {
+    pub(crate) fn is_of(&self, row: &MsgRow) -> bool {
         row.root_key == crate::place::address(&self.id).root_key()
     }
 
