@@ -9,6 +9,7 @@ use view::{Div, Stateful};
 
 use crate::facts::lined;
 use crate::measures::OpenedLook;
+use crate::out::Out;
 use crate::typed::{self, Field};
 use crate::{Head, Tasks, Word};
 
@@ -21,7 +22,7 @@ pub(crate) enum Change {
 
 pub(crate) struct Changing {
     change: Change,
-    _ends: Task<()>,
+    out: Out,
 }
 
 /// One act on a task, as its line in the details says it.
@@ -161,19 +162,49 @@ impl Tasks {
             host.ended(::task_contract::PROGRAM, answer).await
         };
         let ends = cx.hear(sent, move |view: &mut Tasks, ended, cx| {
-            view.changing.remove(&task);
-            if let Some(refused) = design::ended(&ended) {
-                view.refusals.insert(task, refused);
+            match design::ended(&ended) {
+                Some(refused) => {
+                    view.changing.remove(&task);
+                    view.refusals.insert(task, refused);
+                }
+                None => view.change_landed(task, cx),
             }
             cx.notify();
         });
         self.refusals.remove(&task);
         let changing = Changing {
             change,
-            _ends: ends,
+            out: Out::Sent { _ends: ends },
         };
         self.changing.insert(task, changing);
         cx.notify();
+    }
+
+    fn change_landed(&mut self, task: u32, cx: &mut Context<Self>) {
+        if let Some(changing) = self.changing.get_mut(&task) {
+            changing.out.lands();
+        }
+        self.read_head_again(task, cx);
+    }
+
+    pub(crate) fn change_awaits_a_read(&self, task: u32) -> bool {
+        let changing = self.changing.get(&task);
+        changing.is_some_and(|changing| changing.out.awaits_a_read())
+    }
+
+    pub(crate) fn change_begins_a_read(&mut self, task: u32) {
+        if let Some(changing) = self.changing.get_mut(&task) {
+            changing.out.begins_a_read();
+        }
+    }
+
+    pub(crate) fn change_was_read(&mut self, task: u32) -> bool {
+        let changing = self.changing.get(&task);
+        let is_over = changing.is_some_and(|changing| changing.out.is_read());
+        if is_over {
+            self.changing.remove(&task);
+        }
+        is_over
     }
 }
 
@@ -185,10 +216,10 @@ fn line(
     cx: &mut Context<Tasks>,
 ) -> Stateful<Div> {
     let OpenedLook { ladder, theme, .. } = look;
-    let out = view.changing(task);
-    let is_under_way = matches!(act.does, Does::Sets(word) if out == Some(Change::Status(word)));
+    let change = view.changing(task);
+    let is_under_way = matches!(act.does, Does::Sets(word) if change == Some(Change::Status(word)));
     let waits = match act.does {
-        Does::Sets(_) => out.is_some(),
+        Does::Sets(_) => change.is_some(),
         Does::Types(field) => view.is_sending(task, field),
         Does::Card => false,
     };
@@ -288,9 +319,9 @@ pub(crate) fn reopen(
     let pressed = cx.listener(move |view: &mut Tasks, _: &ClickEvent, _, cx| {
         view.put_in(task, Word::Todo, cx);
     });
-    let out = view.changing(task);
-    let is_under_way = out == Some(Change::Status(Word::Todo));
+    let change = view.changing(task);
+    let is_under_way = change == Some(Change::Status(Word::Todo));
     design::button("task-open-again", REOPEN.said, ladder, theme, pressed)
-        .enabled(out.is_none() || is_under_way)
+        .enabled(change.is_none() || is_under_way)
         .busy(is_under_way)
 }

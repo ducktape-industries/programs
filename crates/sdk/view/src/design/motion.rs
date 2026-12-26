@@ -489,6 +489,10 @@ pub fn unfolded(id: impl Into<ElementId>, held: Option<impl IntoElement>) -> Sta
     div().id(id).w_full().motion(folds()).children(held)
 }
 
+pub fn comes_once_open() -> Motion {
+    joins(fades_from(0., CROSS_IN))
+}
+
 pub fn ripples(colour: Hsla, rests: Motion) -> Motion {
     let ripple = Ripple {
         style: StyleRefinement {

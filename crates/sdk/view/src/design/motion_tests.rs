@@ -429,6 +429,15 @@ fn a_line_that_gives_way_rolls_out_as_the_next_rolls_in() {
     assert_eq!(ends, [(Some(1.), Some(0.)), (Some(0.), None)]);
 }
 
+#[test]
+fn what_is_met_whole_is_seen_once_nearly_all_of_its_place_is_open() {
+    let enter = comes_once_open().enter.expect("it comes in");
+    let faded = enter.pose.style.and_then(|style| style.opacity);
+    assert!(enter.joining && faded == Some(0.));
+    assert!(share_gone(&FOLD, enter.timing.delay_ms as f32) > 0.75);
+    assert!(enter.timing.delay_ms + enter.timing.duration_ms <= FOLD.duration_ms);
+}
+
 const SETTLED_DECAY: f32 = 7.;
 const LEAST_CONTRAST_OF_A_MARK: f32 = 3.;
 

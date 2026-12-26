@@ -8,6 +8,7 @@ use crate::{Div, Rems};
 const GLYPH: &str = "copy";
 const GLYPH_SIDE: Rems = rem(14.);
 const OUTSIDE_THE_LINE: Rems = rem(2.);
+const BESIDE_THE_WORDS: Rems = rem(4.);
 
 pub struct ValueToCopy<'a> {
     id: SharedString,
@@ -102,6 +103,7 @@ impl ValueToCopy<'_> {
             .gap(space::XS)
             .min_w_0()
             .min_h(self.ladder.hit)
+            .px(BESIDE_THE_WORDS)
             .cursor_pointer()
             .when_some(hover, |whole, hover| {
                 whole.hover(move |style| style.bg(hover))
@@ -119,6 +121,7 @@ impl ValueToCopy<'_> {
             .flex()
             .min_w_0()
             .my(-reach)
+            .mx(-BESIDE_THE_WORDS)
             .child(pressed(whole, self.ladder))
     }
 }

@@ -174,7 +174,7 @@ impl List {
         let what_came_of_it = section == Section::Finished;
         Shown {
             says: match what_came_of_it {
-                true => Says::Now(row.now.clone()),
+                true => self.says_now(row),
                 false => waits::says(self, row),
             },
             who: row.owner.map(|owner| self.who(Some(owner))),
@@ -210,6 +210,10 @@ impl List {
 
     pub(crate) fn who(&self, account: Option<u64>) -> String {
         words::who(&self.faces, account)
+    }
+
+    pub(crate) fn says_now(&self, row: &Row) -> Says {
+        Says::Now(words::on_one_line(&self.faces, &row.now))
     }
 
     fn rows(&self) -> impl Iterator<Item = &Row> {

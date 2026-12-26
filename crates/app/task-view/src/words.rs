@@ -2,6 +2,7 @@
 //! link names.
 use std::convert::Infallible;
 
+use conversations_contract::{document, parse_message};
 use view::App;
 use view::accounts::Principal;
 use view::design;
@@ -14,6 +15,10 @@ const A_DAY: u64 = 86_400_000;
 pub(crate) fn who(faces: &Faces, account: Option<u64>) -> String {
     let named = |number| faces.names().member(&Principal::Account(number));
     account.map_or_else(|| "no one".to_owned(), named)
+}
+
+pub(crate) fn on_one_line(faces: &Faces, written: &str) -> String {
+    document::one_line(&parse_message(written), faces.names())
 }
 
 pub(crate) fn ago(now: u64, then: u64) -> String {

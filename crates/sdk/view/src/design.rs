@@ -141,10 +141,11 @@ use morphs::{morphed, stem};
 pub use motion::{
     ARRIVE, CARRY, CHANGE, CROSS_IN, DRAWN_OUT, DROP, FOLD, GROW, KICK, LATCH, LEAVE, POP, PULSE,
     READ_UNSEEN_MS, SHUTS, SINK, STAGGER_MS, STROKE, TAP, TURN, WAKES, along, appears,
-    appears_in_turn, arrives, arrives_from, carried, changes, comes_from, drop_mark, eases,
-    fades_from, fades_in, fold_mark, folds, goes_on, grows_in_turn, joins, keeps_its_room, pops_in,
-    pulses, reorders, ripples, rolled_line, rolled_words, rolls_from, shows_if_it_lasts, sinks,
-    slides, slides_in, sprung, stands, stands_as_tall, swells, turns, unfolded,
+    appears_in_turn, arrives, arrives_from, carried, changes, comes_from, comes_once_open,
+    drop_mark, eases, fades_from, fades_in, fold_mark, folds, goes_on, grows_in_turn, joins,
+    keeps_its_room, pops_in, pulses, reorders, ripples, rolled_line, rolled_words, rolls_from,
+    shows_if_it_lasts, sinks, slides, slides_in, sprung, stands, stands_as_tall, swells, turns,
+    unfolded,
 };
 use motion::{COMES_OUT, CROSS_OUT, LEADS, TRAILS, TURNS_OVER, faded, gives};
 pub use moves::{LIT, Moved, Moves, a_step_a_shade, clears_from, lit};

@@ -18,6 +18,7 @@ mod making;
 mod measures;
 mod notifier;
 mod opened;
+mod out;
 mod panes;
 mod read;
 mod record;

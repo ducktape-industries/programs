@@ -58,6 +58,38 @@ fn the_list_says_how_many_stand_at_each_status_and_folds_the_older_ones_at_its_e
 }
 
 #[test]
+fn a_now_is_read_in_the_list_and_the_record_without_the_signs_it_is_written_with() {
+    const WRITTEN: &str = "**The export button** stands in `Details`";
+    let mut cx = opened_with(false, false);
+    cx.host()
+        .handle::<Asked<::task::Task>>(|query| match query {
+            Query::NewestInStatus { status, .. } => {
+                let written = |row: TaskRow| TaskRow {
+                    now: WRITTEN.into(),
+                    ..row
+                };
+                let rows = listed().into_iter().map(written);
+                Ok(in_status(rows.collect(), status))
+            }
+            Query::NewestSteps { .. } => {
+                let now = step(1, What::Now(WRITTEN.into()), 21, 90 * DAY);
+                Ok(Reply::Steps(page(vec![now])))
+            }
+            query => answer(query, false),
+        });
+    cx.host().stand::<::task::Task>().moved();
+    cx.run_until_parked();
+    let read = ["The export button stands in Details"];
+    has(&cx, &read);
+    cx.simulate_resize(390., 844.);
+    route(&mut cx, "1111");
+    details(&mut cx);
+    lacks(&cx, &read);
+    press(&mut cx, "task-record");
+    has(&cx, &read);
+}
+
+#[test]
 fn a_rule_stands_between_two_sections_and_none_under_the_pages_head() {
     let cx = opened_with(false, false);
     let rule = |section: &str| cx.style(section).border_widths.top;

@@ -4,10 +4,11 @@
 use view::design::{Kind, rem, space};
 use view::methods::Submit;
 use view::prelude::*;
-use view::{Div, TextField};
+use view::{Div, Stateful, TextField};
 
 use crate::Tasks;
 use crate::measures::OpenedLook;
+use crate::out::Out;
 
 const BRIEF_TALL: f64 = 160.;
 
@@ -52,7 +53,7 @@ impl Field {
     }
 }
 
-/// A field from its opening until what was typed in it lands.
+/// A field from its opening until what was sent from it is over.
 pub(crate) struct Typing {
     opened_on: String,
     over: Option<u64>,
@@ -62,7 +63,7 @@ pub(crate) struct Typing {
 
 enum Stands {
     Typed { refused: Option<String> },
-    Sent { _ends: Task<()> },
+    Sent(Out),
 }
 
 impl Typing {
@@ -71,14 +72,27 @@ impl Typing {
     }
 
     fn is_sent(&self) -> bool {
-        matches!(self.stands, Stands::Sent { .. })
+        matches!(self.stands, Stands::Sent(_))
     }
 
     fn refused(&self) -> Option<&String> {
         match &self.stands {
             Stands::Typed { refused } => refused.as_ref(),
-            Stands::Sent { .. } => None,
+            Stands::Sent(_) => None,
         }
+    }
+
+    fn awaits_a_read(&self) -> bool {
+        matches!(&self.stands, Stands::Sent(out) if out.awaits_a_read())
+    }
+
+    fn is_read(&self) -> bool {
+        matches!(&self.stands, Stands::Sent(out) if out.is_read())
+    }
+
+    fn may_be_sent(&self, field: Field) -> bool {
+        let may_be_cleared = field == Field::Brief && !self.opened_on.trim().is_empty();
+        may_be_cleared || !self.text.text().trim().is_empty()
     }
 }
 
@@ -129,17 +143,12 @@ impl Tasks {
     fn send_typed(&mut self, task: u32, field: Field, window: &mut Window, cx: &mut Context<Self>) {
         let key = (task, field);
         let typed = self.typed.get(&key).filter(|typed| !typed.is_sent());
-        let Some(typed) = typed else {
+        let Some(typed) = typed.filter(|typed| typed.may_be_sent(field)) else {
             return;
         };
         let text = typed.text.text().trim().to_owned();
         if text == typed.opened_on.trim() {
             return self.let_typed_go(task, field, window, cx);
-        }
-        let may_be_cleared = field == Field::Brief;
-        let says_nothing = text.is_empty() && !may_be_cleared;
-        if says_nothing {
-            return;
         }
         let op = op(task, field, typed.over, text);
         let host = cx.host();
@@ -150,17 +159,57 @@ impl Tasks {
         let ends = cx.hear(sent, move |view: &mut Tasks, ended, cx| {
             let refused = design::ended(&ended);
             if refused.is_none() {
-                view.typed.remove(&key);
+                view.typing_landed(task, field, cx);
             } else if let Some(typed) = view.typed.get_mut(&key) {
                 typed.stands = Stands::Typed { refused };
             }
             cx.notify();
         });
         if let Some(typed) = self.typed.get_mut(&key) {
-            typed.stands = Stands::Sent { _ends: ends };
+            typed.stands = Stands::Sent(Out::Sent { _ends: ends });
         }
         window.focus(field.line());
         cx.notify();
+    }
+
+    fn typing_landed(&mut self, task: u32, field: Field, cx: &mut Context<Self>) {
+        if let Some(out) = self.typing_out(task, field) {
+            out.lands();
+        }
+        match field {
+            Field::Title => self.read_head_again(task, cx),
+            Field::Brief => self.read_brief_again(task, cx),
+            Field::Link => {
+                self.typed.remove(&(task, field));
+            }
+        }
+    }
+
+    fn typing_out(&mut self, task: u32, field: Field) -> Option<&mut Out> {
+        match &mut self.typed.get_mut(&(task, field))?.stands {
+            Stands::Sent(out) => Some(out),
+            Stands::Typed { .. } => None,
+        }
+    }
+
+    pub(crate) fn typing_awaits_a_read(&self, task: u32, field: Field) -> bool {
+        let typed = self.typed.get(&(task, field));
+        typed.is_some_and(Typing::awaits_a_read)
+    }
+
+    pub(crate) fn typing_begins_a_read(&mut self, task: u32, field: Field) {
+        if let Some(out) = self.typing_out(task, field) {
+            out.begins_a_read();
+        }
+    }
+
+    pub(crate) fn typing_was_read(&mut self, task: u32, field: Field) -> bool {
+        let key = (task, field);
+        let is_over = self.typed.get(&key).is_some_and(Typing::is_read);
+        if is_over {
+            self.typed.remove(&key);
+        }
+        is_over
     }
 
     fn let_typed_go(
@@ -201,7 +250,7 @@ pub(crate) fn field(
     field: Field,
     look: &OpenedLook,
     cx: &mut Context<Tasks>,
-) -> Option<Div> {
+) -> Option<Stateful<Div>> {
     let OpenedLook {
         sizes,
         ladder,
@@ -219,8 +268,8 @@ pub(crate) fn field(
     let typed = match field {
         Field::Brief => {
             let input = Textarea::new(id, text, field.named()).disabled(is_sent);
-            let input = design::field(input, ladder, theme);
-            div().h(rem(BRIEF_TALL)).flex().flex_col().child(input)
+            let input = design::field_box(input, ladder, theme);
+            div().child(input.w_full().h(rem(BRIEF_TALL)))
         }
         Field::Title | Field::Link => {
             let submit = cx.listener(move |view: &mut Tasks, _: &(), window, cx| {
@@ -243,6 +292,8 @@ pub(crate) fn field(
     });
     Some(
         div()
+            .id(format!("{id}-form"))
+            .motion(design::comes_once_open())
             .flex()
             .flex_col()
             .gap(space::SM)
@@ -251,7 +302,9 @@ pub(crate) fn field(
             .children(refused)
             .child(design::form_verbs(
                 cancel.kind(Kind::Quiet).enabled(!is_sent),
-                send.kind(Kind::Primary).busy(is_sent),
+                send.kind(Kind::Primary)
+                    .enabled(typing.may_be_sent(field))
+                    .busy(is_sent),
             )),
     )
 }

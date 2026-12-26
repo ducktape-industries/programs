@@ -6,7 +6,7 @@ use working_view::asks::{Ask, Asked, AskedHand, Pressed, icon_of};
 
 use crate::list::{List, Says};
 use crate::read::read_yours;
-use crate::words::{change_named, is_within_the_task};
+use crate::words::{change_named, is_within_the_task, on_one_line};
 use crate::{Row, Tasks, Wait, Word};
 
 pub(crate) const NOTHING_SAID: &str = "Nothing says what it waits for.";
@@ -98,7 +98,7 @@ pub(crate) fn says(view: &List, row: &Row) -> Says {
             let place = Place::of(&wait.link, &view.labels);
             Says::Waits(waits_for(wait, |account| view.who(Some(account)), &place))
         }
-        _ => Says::Now(row.now.clone()),
+        _ => view.says_now(row),
     }
 }
 
@@ -163,7 +163,7 @@ impl List {
         Ask {
             id: row.id.to_string(),
             title: row.title.clone(),
-            said: row.now.clone(),
+            said: on_one_line(&self.faces, &row.now),
             icon: place.icon,
             place: place.said(),
             opens: (self.around.chain.as_deref()).and_then(|chain| crate::task_link(chain, row.id)),

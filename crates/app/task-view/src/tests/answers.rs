@@ -24,11 +24,11 @@ fn refusing(cx: &TestAppContext, away: impl Fn(&Query) -> bool + 'static) -> Rc<
     is_away
 }
 
-fn takes_no_press(cx: &TestAppContext, id: &str) -> bool {
+pub(super) fn takes_no_press(cx: &TestAppContext, id: &str) -> bool {
     cx.interactivity(id).on_click.is_none()
 }
 
-fn is_busy(cx: &TestAppContext, id: &str) -> bool {
+pub(super) fn is_busy(cx: &TestAppContext, id: &str) -> bool {
     takes_no_press(cx, id) && cx.interactivity(id).aria.busy
 }
 

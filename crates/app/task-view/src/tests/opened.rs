@@ -1,6 +1,7 @@
 //! The task opened: its flow with the rows the task answers in it, its details beside the flow or in its
 //! place with the record folded, and the route that lands on a message of it.
 use conversations::frame::{LANDED, Landed, Piece, THREAD_OPEN, ThreadOpened};
+use view::wire::ListCommand;
 
 use super::*;
 
@@ -188,7 +189,7 @@ fn the_details_say_who_how_and_which_number_and_hold_the_record_a_page_at_a_time
         &cx,
         &[
             "Asked by",
-            "Done by",
+            "Who does it",
             "Status",
             "Under way",
             "Opened",
@@ -214,6 +215,41 @@ fn the_details_say_who_how_and_which_number_and_hold_the_record_a_page_at_a_time
     lacks(&cx, &["chief opened the task"]);
     press(&mut cx, "more-record");
     has(&cx, &["chief opened the task", "tech said where it stands"]);
+}
+
+fn asked_of_the_details(cx: &TestAppContext) -> Vec<ListCommand> {
+    let Node::List { commands, .. } = cx.node("task-details-lines") else {
+        panic!("the details are a list");
+    };
+    commands.clone()
+}
+
+#[test]
+fn a_record_opened_at_the_screens_end_brings_its_first_lines_into_sight() {
+    let mut cx = on_a_phone("1111");
+    details(&mut cx);
+    cx.host()
+        .handle_or_hold::<Asked<::task::Task>>(|query| match query {
+            Query::NewestSteps { .. } => None,
+            query => Some(answer(query, false)),
+        });
+    press(&mut cx, "task-record");
+    cx.host()
+        .handle::<Asked<::task::Task>>(|query| answer(query, false));
+    cx.host().answer_held::<Asked<::task::Task>>();
+    let mut asked = Vec::new();
+    loop {
+        let report = cx.tick(Vec::new());
+        asked.extend(asked_of_the_details(&cx));
+        if !report.busy && report.requests == 0 {
+            break;
+        }
+    }
+    has(&cx, &["tech noted"]);
+    assert!(
+        asked.contains(&ListCommand::ScrollToRevealItem(3)),
+        "{asked:?}"
+    );
 }
 
 #[test]

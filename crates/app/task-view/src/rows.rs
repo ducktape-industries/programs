@@ -24,6 +24,7 @@ pub(crate) struct Entry {
     pub(crate) did: String,
     pub(crate) whom: Option<(u64, &'static str)>,
     pub(crate) said: Option<String>,
+    pub(crate) is_markdown: bool,
     pub(crate) link: Option<String>,
     pub(crate) tone: Tone,
 }
@@ -139,6 +140,7 @@ fn one(step: &Step, told: &Told) -> Entry {
         did,
         whom: whom(&step.what),
         said: said.or_else(|| gist(told.of(&step.what)?)),
+        is_markdown: matches!(step.what, What::Now(_) | What::Note(_)),
         link: link_of(&step.what).cloned(),
         tone,
     }
@@ -177,6 +179,7 @@ fn checks(steps: &[&Step], link: &str, commit: &str) -> Entry {
         did,
         whom: None,
         said: (!names.is_empty()).then(|| names.join(", ")),
+        is_markdown: false,
         link: Some(link.to_owned()),
         tone,
     }

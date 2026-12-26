@@ -275,7 +275,7 @@ pub(crate) fn row(
     cx: &mut Context<Tasks>,
 ) -> AnyElement {
     let OpenedLook { ladder, theme, .. } = look;
-    let line = facts::fact("Done by", look);
+    let line = facts::fact(WHO, look);
     let line = match task.owner {
         Some(owner) => line.child(facts::who(view, owner, look)),
         None => line.child(div().flex_1().child(NO_ONE)),

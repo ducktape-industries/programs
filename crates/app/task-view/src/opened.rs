@@ -13,6 +13,7 @@ use crate::flow::{Flow, Landing};
 use crate::read::{links_page, people_page, read_brief, read_head, read_speakers};
 use crate::record::Record;
 use crate::sessions::{self, Sessions};
+use crate::typed::Field;
 use crate::{Head, PAGE, Said, Tasks};
 
 #[derive(Default)]
@@ -101,15 +102,35 @@ impl Tasks {
         let Some(task) = self.opened else {
             return;
         };
-        cx.reread(
+        let change = self.change_awaits_a_read(task);
+        let title = self.typing_awaits_a_read(task, Field::Title);
+        if change | title {
+            self.open.head.ask_anew();
+        }
+        cx.reread_then(
             self,
             |view| &mut view.open.head,
-            move |_, reading| {
+            move |view, reading| {
+                view.change_begins_a_read(task);
+                view.typing_begins_a_read(task, Field::Title);
                 let read = read_head(reading.host(), task);
                 async move { Ok(read.await?.map(Rc::new)) }
             },
             Self::read_head,
+            move |view, cx| {
+                let change = view.change_was_read(task);
+                let title = view.typing_was_read(task, Field::Title);
+                if change | title {
+                    cx.notify();
+                }
+            },
         );
+    }
+
+    pub(crate) fn read_head_again(&mut self, task: u32, cx: &mut Context<Self>) {
+        if self.opened == Some(task) {
+            self.read_head(cx);
+        }
     }
 
     fn read_speakers(&mut self, cx: &mut Context<Self>) {
@@ -128,12 +149,30 @@ impl Tasks {
         let Some(task) = self.opened else {
             return;
         };
-        cx.reread(
+        let brief = self.typing_awaits_a_read(task, Field::Brief);
+        if brief {
+            self.open.brief.ask_anew();
+        }
+        cx.reread_then(
             self,
             |view| &mut view.open.brief,
-            move |_, reading| read_brief(reading.host(), task),
+            move |view, reading| {
+                view.typing_begins_a_read(task, Field::Brief);
+                read_brief(reading.host(), task)
+            },
             Self::read_brief,
+            move |view, cx| {
+                if view.typing_was_read(task, Field::Brief) {
+                    cx.notify();
+                }
+            },
         );
+    }
+
+    pub(crate) fn read_brief_again(&mut self, task: u32, cx: &mut Context<Self>) {
+        if self.opened == Some(task) {
+            self.read_brief(cx);
+        }
     }
 
     pub(crate) fn show_linked(&mut self, cx: &mut Context<Self>) {

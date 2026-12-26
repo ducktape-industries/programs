@@ -19,7 +19,7 @@ error = { path = "../../sdk/error" }
 scene-view = { path = "../../sdk/scene-view" }
 task-contract = { path = "../task/contract" }
 identity-contract = { path = "../../system/identity/contract" }
-conversations-contract = { path = "../conversations/contract" }
+conversations-contract = { path = "../conversations/contract", features = ["document"] }
 # names the program whose message a task was asked for in
 chat-contract = { path = "../chat/contract" }
 forge-contract = { path = "../forge/contract" }
