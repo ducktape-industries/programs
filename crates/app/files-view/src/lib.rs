@@ -62,7 +62,6 @@ impl View for Files {
         Capability::Artifact,
         Capability::Lane,
         Capability::Sound,
-        Capability::Link,
         Capability::Text,
     ];
     const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(480.);

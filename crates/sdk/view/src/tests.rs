@@ -872,6 +872,19 @@ fn a_view_that_lays_out_spotlight_asks_for_that_alone_and_an_older_app_shows_it_
     }
 }
 
+const fn asking(capabilities: &'static [wire::methods::Capability]) -> crate::Manifested {
+    let mut manifested = manifested(design::rem(300.), None);
+    manifested.capabilities = capabilities;
+    manifested
+}
+
+#[test]
+#[should_panic(expected = "CAPABILITIES names each capability once")]
+fn a_view_that_names_a_capability_twice_is_not_built() {
+    use wire::methods::Capability::{Clock, Link};
+    asking(&[Link, Clock, Link]).bytes::<512>();
+}
+
 const fn placing(places: &'static [crate::Place]) -> crate::Manifested {
     let mut manifested = manifested(design::rem(300.), None);
     manifested.places = places;

@@ -714,6 +714,13 @@ fn a_program_whose_view_asks_nothing_counts_none_and_says_so() {
 }
 
 #[test]
+fn a_program_whose_view_names_a_capability_twice_opens_with_one_row_for_it() {
+    let cx = opened_over("program/chat", every_view_names_link_twice);
+    shows(&cx, "2 capabilities");
+    assert!(cx.find("explorer-capability-link").is_some());
+}
+
+#[test]
 fn a_program_page_opens_the_programs_transactions() {
     let mut cx = opened("program/chat");
     shows(&cx, "Transactions");

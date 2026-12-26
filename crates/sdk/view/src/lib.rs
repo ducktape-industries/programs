@@ -266,6 +266,21 @@ impl Manifested {
         false
     }
 
+    const fn names_a_capability_twice(&self) -> bool {
+        let mut i = 0;
+        while i < self.capabilities.len() {
+            let mut later = i + 1;
+            while later < self.capabilities.len() {
+                if self.capabilities[i] as u8 == self.capabilities[later] as u8 {
+                    return true;
+                }
+                later += 1;
+            }
+            i += 1;
+        }
+        false
+    }
+
     /// The length of [`Manifested::bytes`].
     pub const fn encoded_len(&self) -> usize {
         let mut len = MANIFEST_HEADER.len()
@@ -350,6 +365,10 @@ impl Manifested {
         assert!(
             wire::manifest::is_icon(self.icon),
             "ICON is empty or the path of an asset the app bundles (icons/hammer.svg)"
+        );
+        assert!(
+            !self.names_a_capability_twice(),
+            "CAPABILITIES names each capability once"
         );
         assert!(
             !self.declares_spotlight() || (self.capabilities.len() == 1 && self.doorless),

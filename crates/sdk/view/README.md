@@ -1855,7 +1855,9 @@ fetches the view's code for a program opened on this device, or whose index name
 `export_view!(View)` (`src/lib.rs`) writes the five wasm exports and the
 manifest section `ducktape.view.manifest` from the trait's consts
 (`view-wire/src/manifest.rs`: header, `NAME`, `DESCRIPTION`,
-`CAPABILITIES`, `MIN_WINDOW_WIDTH` in px at `design::ROOT`, in decimal, `WIRE_LEVEL` in decimal (a view
+`CAPABILITIES`, each named once, or the build fails (`Manifest` reads a view built before that rule,
+which may name one twice, as naming it once), `MIN_WINDOW_WIDTH` in px at `design::ROOT`, in decimal,
+`WIRE_LEVEL` in decimal (a view
 built before wire levels wrote `WIRE_ID` there), an empty line (older views
 listed their targets there; a host reads it past), `ICON`, `TINT`,
 `WINDOW_WIDTH` in px at `design::ROOT`, in decimal, or empty for none, an empty

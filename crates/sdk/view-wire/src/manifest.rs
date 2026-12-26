@@ -47,7 +47,7 @@ pub struct Manifest {
     pub wire_id: String,
     pub name: String,
     pub description: String,
-    #[serde(deserialize_with = "crate::codec::kinds")]
+    #[serde(deserialize_with = "capabilities_each_once")]
     pub capabilities: Vec<Capability>,
     pub min_width: u32,
     // Line 7, read past and meaning nothing: a view addresses any
@@ -60,6 +60,23 @@ pub struct Manifest {
     /// The width, in logical px, a desk window holding the view opens at;
     /// none for the app's own share of the desk.
     pub width: Option<u32>,
+}
+
+fn capabilities_each_once<'de, D>(deserializer: D) -> Result<Vec<Capability>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    crate::codec::kinds(deserializer).map(each_once)
+}
+
+fn each_once(named: Vec<Capability>) -> Vec<Capability> {
+    let mut once = Vec::with_capacity(named.len());
+    for capability in named {
+        if !once.contains(&capability) {
+            once.push(capability);
+        }
+    }
+    once
 }
 
 /// The colour a view asks its tile in, where a list of programs shows it: a
@@ -504,7 +521,7 @@ impl Manifest {
             wire_id,
             name,
             description,
-            capabilities,
+            capabilities: each_once(capabilities),
             min_width,
             targets,
             icon,
@@ -636,6 +653,20 @@ mod tests {
                 "accepted malformed manifest: {invalid}"
             );
         }
+    }
+
+    #[test]
+    fn a_manifest_that_names_a_capability_twice_reads_as_naming_it_once() {
+        let text = "ducktape.view.manifest\nApp\n\nlink,clock,link,\n480\n7\n\n\nnone\n";
+        let read = Manifest::parse(text).unwrap();
+        let once = [Capability::Link, Capability::Clock];
+        assert_eq!(read.capabilities, once);
+        let twice = Manifest {
+            capabilities: vec![Capability::Link, Capability::Clock, Capability::Link],
+            ..read
+        };
+        let told: Manifest = crate::decode(&crate::encode(&twice)).unwrap();
+        assert_eq!(told.capabilities, once);
     }
 
     #[test]

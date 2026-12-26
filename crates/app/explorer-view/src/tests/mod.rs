@@ -428,19 +428,35 @@ pub(crate) fn node(cx: &mut TestAppContext, tip: Rc<RefCell<u64>>) {
     manifests(cx);
 }
 
+fn manifest(name: &str, capabilities: Vec<Capability>) -> view::wire::manifest::Manifest {
+    view::wire::manifest::Manifest {
+        wire_id: "0123abcd".into(),
+        name: name.into(),
+        description: format!("{name}, as the suite plays it."),
+        capabilities,
+        min_width: 480,
+        targets: vec!["chat".into()],
+        icon: "icons/chat.svg".into(),
+        tint: Tint::Blue,
+        width: None,
+    }
+}
+
+fn every_view_names_link_twice(cx: &TestAppContext) {
+    cx.host().handle::<BlobManifest>(|_| {
+        let named = vec![Capability::Link, Capability::Clock, Capability::Link];
+        Ok(Some(Manifested {
+            size: 2_400_000,
+            view: Some(CarriedView {
+                size: 1_900_000,
+                manifest: Some(manifest("Chat", named)),
+            }),
+        }))
+    });
+}
+
 pub(crate) fn manifests(cx: &TestAppContext) {
     cx.host().handle::<BlobManifest>(|id| {
-        let manifest = |name: &str, capabilities: Vec<Capability>| view::wire::manifest::Manifest {
-            wire_id: "0123abcd".into(),
-            name: name.into(),
-            description: format!("{name}, as the suite plays it."),
-            capabilities,
-            min_width: 480,
-            targets: vec!["chat".into()],
-            icon: "icons/chat.svg".into(),
-            tint: Tint::Blue,
-            width: None,
-        };
         Ok(match id.as_str() {
             CHAT_CODE => Some(Manifested {
                 size: 2_400_000,

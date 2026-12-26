@@ -104,6 +104,18 @@ fn a_view_only_entry_opens_its_page() {
 }
 
 #[test]
+fn a_program_whose_view_names_a_capability_twice_opens_with_one_row_for_it() {
+    let (mut cx, _) = ready();
+    every_view_names_link_twice(&cx);
+    cx.simulate_click("explorer-tab-programs");
+    cx.run_until_parked();
+    cx.simulate_click("explorer-program-chat");
+    cx.run_until_parked();
+    assert!(cx.has_text("2 capabilities"), "{:?}", cx.texts());
+    assert!(cx.find("explorer-capability-link").is_some());
+}
+
+#[test]
 fn unknown_code_and_an_unreadable_manifest_are_said_as_such() {
     let (mut cx, _) = ready();
     cx.host().handle::<BlobManifest>(|id| {
