@@ -572,8 +572,9 @@ the present shape, so a view runs on an app from before the change with nothing 
 - Of scrollers inside each other the innermost with room that way moves, and at its
   end the wheel goes on in the next one around it. So a box in the flow, as a thread
   open in a list's row is, leaves the wheel to what it stands in:
-  `block_mouse_except_scroll` keeps the press and the hover from what is behind it,
-  and `occlude` the wheel as well, for what floats over the rest (a menu, a card). A
+  `block_mouse_except_scroll` keeps the press, the hover and a file let go there from
+  what is behind it, the box it stands in too, and `occlude` the wheel as well, for
+  what floats over the rest (a menu, a card). `simulate_file_drop` holds a test to it. A
   test's frame that has an `occlude` in the flow fails (`src/testing/wheel.rs`), with
   nothing in the frame that scrolls too: a view shown in another's page has that
   page's scroller around it, and its own tests cannot see it.

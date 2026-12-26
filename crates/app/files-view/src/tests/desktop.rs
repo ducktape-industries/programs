@@ -1387,7 +1387,7 @@ fn files_dropped_on_a_folder_open_its_upload_and_are_committed_there() {
     let mut cx = desktop(&net);
     open_home(&mut cx);
     let dropped = dragged_in(&net, &[("dot.png", &PNG), ("notes.txt", b"again")]);
-    cx.simulate_file_drop("files-folder", dropped);
+    cx.simulate_file_drop("files/entry/notes.txt", dropped);
     cx.run_until_parked();
     assert_eq!(submit_says(&cx).as_deref(), Some("Upload"));
     assert!(cx.has_text("dot.png"), "{:?}", cx.texts());

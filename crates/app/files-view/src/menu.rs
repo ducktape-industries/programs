@@ -72,7 +72,10 @@ impl Files {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.items(&on).is_empty() {
+        let is_a_rows =
+            matches!(on, On::Folder(_)) & at.is_some_and(|at| self.menu_at() == Some(at));
+        let opens = !is_a_rows && !self.items(&on).is_empty();
+        if !opens {
             return;
         }
         if at.is_some() {
@@ -83,6 +86,13 @@ impl Files {
         }
         self.show_sheet(Some(Sheet::Menu(Menu { on, at, active: 0 })), cx);
         cx.notify();
+    }
+
+    fn menu_at(&self) -> Option<Point<Pixels>> {
+        match &self.sheet {
+            Some(Sheet::Menu(menu)) => menu.at,
+            _ => None,
+        }
     }
 
     pub(crate) fn place_menu(

@@ -59,9 +59,7 @@ pub(super) fn pointed(element: Stateful<Div>, on: On, cx: Cx) -> Stateful<Div> {
 }
 
 pub(super) fn row(row: Stateful<Div>, path: &str, view: &Files, cx: Cx) -> Stateful<Div> {
-    carries(row, path, view)
-        .map(|row| offers(row, On::Entry(path.to_owned()), view, cx))
-        .block_mouse_except_scroll()
+    carries(row, path, view).map(|row| offers(row, On::Entry(path.to_owned()), view, cx))
 }
 
 /// A row of what is at `path`, carried out of the list by its address.

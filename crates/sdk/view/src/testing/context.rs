@@ -1010,7 +1010,11 @@ impl TestAppContext {
         self.run(vec![Event::FileDropExit { handler }]);
     }
     pub fn simulate_file_drop(&mut self, key: &str, files: Vec<crate::methods::Picked>) {
-        let handler = route(&self.chain(key), key, "file drop", |i| i.on_file_drop);
+        let chain = self.chain(key);
+        let mut under = chain[press_stops_at(&chain)..].iter().rev();
+        let handler = under
+            .find_map(|node| node.interactivity().and_then(|i| i.on_file_drop))
+            .unwrap_or_else(|| panic!("files let go over {key:?} reach nothing that takes them"));
         self.run(vec![Event::FileDrop { handler, files }]);
     }
     fn along_chain(

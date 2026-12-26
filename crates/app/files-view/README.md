@@ -66,6 +66,10 @@ Files dropped on a folder from the computer open the form Upload files opens, wi
 anything leaves. The folder takes them where it offers that write (`Files::made_in`), and lights
 while they are held over it. Any other is left without the listener, so it does not light either.
 
+A full folder is rows from top to bottom, so a row keeps no part of the mouse from the folder around
+it (`block_mouse_except_scroll` would leave a drop nowhere to land). The one press both hear is the
+right one, and there the row's menu is the answer (`Files::open_menu`).
+
 ## A new file and its list are one act
 
 A new file or folder with a list of its own is one `op.bulk`: the commit, then the list on the
