@@ -116,7 +116,8 @@ that id. `schema::judge` lets code go live beside an absent callee it does not n
 `schema::diff` compares two interfaces. `differences`, `decoded` and `sent` say
 where a new interface reads old bytes otherwise (pack's `schema-diff` prints them), `met`
 what each request of a caller built against one meets in the other (what it sends and the other
-can't read, and what it may be answered and can't read itself), and
+can't read, and what it may be answered and can't read itself; an op that now says what it returns is
+met by no caller built before it did, which reads no return), and
 `agrees` says whether the variants a client sends (`Direction::Sends`) or reads
 (`Direction::Reads`) of its own enum agree, at the same tag and name and with the same shape,
 with an enum another program's section declares. A variant only one side has is never a

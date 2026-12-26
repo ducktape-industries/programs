@@ -628,6 +628,7 @@ impl Walk<'_> {
         let (old, new) = (returning(self.old, was), returning(self.new, is));
         match (old.get(op), new.get(op)) {
             (None, None) => {}
+            (None, Some(_)) if self.reading => {}
             (Some(was), Some(is)) => self.types(&format!("returns::{op}"), was, is),
             (None, Some(of)) => {
                 let what = format!("op {op} now says it returns {of}");

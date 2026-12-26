@@ -145,7 +145,8 @@ stateDiagram-v2
     by `judge::meets`, it meets one that runs here otherwise: an op or
     query it sends that the callee reads otherwise, or may answer by a reply it does not read
     (the callee's `ducktape.answers` section says which replies answer which query), so a callee
-    that only gained queries, each with a reply of its own, holds nothing. A callee that runs
+    that only gained queries, each with a reply of its own, or that now says what an op returns,
+    holds nothing. A callee that runs
     nowhere here, or a role nothing fills, holds the release only where
     its code needs it (`judge::stops`): its `ducktape.requires` section names the programs and the
     roles it cannot run without, so harness, which calls rank and does not need it, is Set on a

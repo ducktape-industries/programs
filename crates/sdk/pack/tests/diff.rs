@@ -233,6 +233,18 @@ fn a_retired_op_takes_its_return_with_it_and_a_live_op_that_drops_its_return_bre
 }
 
 #[test]
+fn an_op_that_now_says_what_it_returns_is_met_by_no_caller_built_before_it_did() {
+    let silent = returning::<appended::Op, returns::Nothing>();
+    let says = returning::<appended::Op, returns::Deleted>();
+    assert_eq!(
+        diff(&silent, &says),
+        ["+ returns: op Delete now says it returns u64"]
+    );
+    assert_eq!(met(&silent, &says, &[]), Vec::<String>::new());
+    assert_eq!(met(&says, &silent, &[]), ["op Delete"]);
+}
+
+#[test]
 fn a_reader_of_replies_meets_a_type_shared_with_ops_where_its_replies_hold_it() {
     let old = of::<before::Op, before::Query, before::Op>();
     let new = of::<appended::Op, before::Query, appended::Op>();
