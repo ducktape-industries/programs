@@ -426,8 +426,13 @@ pub struct Page {
     body: Vec<AnyElement>,
 }
 
-/// What a press on a page's title opens, in words, and the press.
-type Opens = (SharedString, EventListener<ClickEvent>);
+/// What a press on a page's title opens, in words, the press, and where that is a menu whether it
+/// is open.
+struct Opens {
+    says: SharedString,
+    press: EventListener<ClickEvent>,
+    menu: Option<bool>,
+}
 
 const TITLE_ROOM: Rems = rem(60.);
 const TITLE_WAY: Pixels = px(60.);
@@ -476,7 +481,24 @@ impl Page {
         says: impl Into<SharedString>,
         press: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
     ) -> Self {
-        self.opens = Some((says.into(), Box::new(press)));
+        self.opens = Some(Opens {
+            says: says.into(),
+            press: Box::new(press),
+            menu: None,
+        });
+        self
+    }
+    pub fn drops(
+        mut self,
+        says: impl Into<SharedString>,
+        is_open: bool,
+        press: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.opens = Some(Opens {
+            says: says.into(),
+            press: Box::new(press),
+            menu: Some(is_open),
+        });
         self
     }
     /// What stands on the title's own line, right after it: a dot on a page
@@ -641,23 +663,32 @@ fn titled(
     theme: &Theme,
 ) -> Stateful<Div> {
     let key = page_part_key(id, "heading");
-    let Some((says, press)) = opens else {
+    let Some(Opens { says, press, menu }) = opens else {
         let heading = heading(key, title, 1, theme);
         return super::one_line(heading.min_w_0(), ladder);
     };
     let raised = theme.surface_raised;
-    let words = super::one_line(div(), ladder).child(title.clone());
+    let words = super::one_line(div().min_w_0(), ladder).child(title.clone());
+    let drops =
+        menu.map(|is_open| super::drop_mark(is_open, ladder.icon_row).text_color(theme.muted));
     let button = div()
         .id(page_part_key(id, "open"))
         .min_w_0()
         .min_h(ladder.hit)
         .flex()
         .items_center()
+        .gap(space::XS)
         .cursor_pointer()
         .hover(move |style| style.bg(raised))
-        .child(words);
+        .child(words)
+        .children(drops);
     let button = super::pressed(button, ladder)
         .role(Role::Button)
+        .when_some(menu, |button, is_open| {
+            button
+                .aria_has_popup(crate::accesskit::HasPopup::Menu)
+                .aria_expanded(is_open)
+        })
         .aria_label(super::heard([title.to_string()]))
         .aria_description(says)
         .focusable()
@@ -969,6 +1000,31 @@ mod tests {
             let target = styles[button.style().expect("styled")].min_size.height;
             assert_eq!(target, Some(ladder.hit.into()));
             assert_eq!(format!("{node:?}").matches("T-7 · Op cards").count(), 1);
+        }
+    }
+
+    #[test]
+    fn a_title_that_drops_a_menu_says_so_and_whether_it_is_open() {
+        fn keyed<'a>(node: &'a crate::wire::Node, key: &str) -> Option<&'a crate::wire::Node> {
+            if node.key() == Some(key) {
+                return Some(node);
+            }
+            node.children().iter().find_map(|child| keyed(child, key))
+        }
+        let theme = Theme::light();
+        for (is_open, mark) in [(false, "chevron-down"), (true, "chevron-up")] {
+            let (node, _, _) = crate::testing::lower(|_: &mut Context<()>| {
+                page("plan", "Van plan", Nav::Child, &super::super::TOUCH, &theme).drops(
+                    "Page actions",
+                    is_open,
+                    |_, _, _| {},
+                )
+            });
+            let button = keyed(&node, "plan-open").expect("the title is a button");
+            let held = button.interactivity().expect("it is pressed");
+            assert_eq!(held.aria.expanded, Some(is_open));
+            assert_eq!(held.aria.has_popup, Some(crate::accesskit::HasPopup::Menu));
+            assert!(format!("{button:?}").contains(mark), "{button:?}");
         }
     }
 

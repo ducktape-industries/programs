@@ -2002,6 +2002,7 @@ mod row_tests {
     mod by_hand;
     mod by_keys;
     mod comment_box;
+    mod page_menu;
     mod panel_heads;
     mod standing;
     mod tables;
@@ -2255,7 +2256,7 @@ mod row_tests {
     }
 
     #[test]
-    fn the_header_draws_history_under_a_pointer_and_a_finger() {
+    fn the_header_leads_to_history_under_a_pointer_and_a_finger() {
         let mut cx = TestAppContext::new();
         let host = cx.host();
         host.never::<view::methods::Query<pages::Pages>>();
@@ -2276,7 +2277,13 @@ mod row_tests {
         cx.simulate_touch(true);
         cx.simulate_resize(390., 844.);
         cx.run_until_parked();
-        assert!(cx.find("pages-history").is_some());
+        assert!(
+            cx.find("pages-history").is_none(),
+            "its title's menu has it"
+        );
+        cx.simulate_click("pages-page-open");
+        cx.run_until_parked();
+        assert!(cx.find(crate::more::HISTORY_ITEM).is_some());
     }
 
     fn table_of(lines: &[&[&str]]) -> Tree {

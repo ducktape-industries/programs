@@ -1,6 +1,6 @@
-//! Pages under a finger: the pages as the root screen, a page over it with Back, the toolbar over
-//! the keyboard while a block is being written in (a block, bold, italic, code, link, a list, a
-//! to-do, a comment), and the page's discussions and history in sheets.
+//! Pages under a finger: the pages and their search as the root screen, a page over it with Back, the
+//! toolbar over the keyboard while a block is being written in, and in sheets the page's discussions,
+//! its history and the menu its title opens.
 use pages_contract::BlockId;
 use view::design::{self, Nav, space};
 use view::faces::Wearer;
@@ -8,7 +8,7 @@ use view::prelude::*;
 use view::wire::Mark;
 
 use crate::block::{Kind, Shape};
-use crate::{Cx, Kit, Pages, Side, words};
+use crate::{Cx, Kit, Pages, Side, more, words};
 
 const DETENTS: [f32; 2] = [0.5, 1.0];
 
@@ -64,17 +64,79 @@ pub(crate) fn render(view: &Pages, ladder: design::Ladder, cx: Cx) -> AnyElement
         .text_type(k.ladder.body)
         .child(screen)
         .children(sheet)
+        .children(page_menu(view, cx, k))
         .children(view.aloud(cx))
         .when_some(back, |root, back| root.on_back(back))
         .into_any_element()
 }
 
+fn page_menu(view: &Pages, cx: Cx, k: &Kit) -> Option<AnyElement> {
+    view.doc.as_ref()?;
+    view.open_page.page_menu?;
+    let row = |id: &'static str, label: &'static str, glyph: &'static str, press: Press| {
+        design::sheet_row(id, label, &k.ladder, &k.theme, press).icon(glyph)
+    };
+    let dismiss = cx.listener(|view: &mut Pages, _: &(), _, cx| view.put_page_menu_away(cx));
+    let find: Press = Box::new(
+        cx.listener(|view: &mut Pages, _: &ClickEvent, window, cx| view.pick_find(window, cx)),
+    );
+    let history: Press = Box::new(cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| {
+        view.put_page_menu_away(cx);
+        view.show_history(cx);
+    }));
+    let copy: Press = Box::new(cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| {
+        view.copy_markdown_from(more::COPY_ITEM, cx)
+    }));
+    let copied = view.open_page.answers.of(more::COPY_ITEM, cx);
+    let place = view.shows_my_place().map(|shown| {
+        let turn: Press =
+            Box::new(cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| view.turn_my_place(cx)));
+        let (label, glyph) = super::my_place(shown);
+        row(more::PLACE_ITEM, label, glyph, turn)
+    });
+    let remove = view.may_remove().then(|| {
+        let asks: Press = Box::new(cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| {
+            view.put_page_menu_away(cx);
+            view.open_page.asks_to_remove = true;
+        }));
+        let is_on_its_way = view.is_removing();
+        row(more::REMOVE_ITEM, words::DELETE_PAGE, "trash", asks)
+            .danger()
+            .busy(is_on_its_way)
+    });
+    let rows = div()
+        .flex()
+        .flex_col()
+        .pb(space::BLOCK)
+        .child(row(more::FIND_ITEM, words::FIND_IN_PAGE, "search", find))
+        .child(row(
+            more::HISTORY_ITEM,
+            words::HISTORY,
+            "rotate-ccw-clock",
+            history,
+        ))
+        .child(row(more::COPY_ITEM, words::COPY_MARKDOWN, "copy", copy).done(words::COPIED, copied))
+        .children(place)
+        .children(remove);
+    let sheet = design::sheet(more::SHEET, words::PAGE_ACTIONS, &k.ladder, &k.theme)
+        .detents(DETENTS)
+        .on_dismiss(dismiss)
+        .child(rows);
+    Some(sheet.into_any_element())
+}
+
 fn places(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
     let theme = k.theme;
-    let mut list =
-        |id: &str, named, mine| super::tree::list(view, id.into(), named, mine, true, cx, k);
-    let shared = list("pages-shared-list", words::SHARED, false);
-    let mine = list("pages-mine-list", words::MINE, true);
+    let mut place = |id: &str, named, mine| {
+        if view.searching() {
+            return super::tree::hits(view, format!("{id}-hits"), mine, cx, k);
+        }
+        let list = super::tree::list(view, format!("{id}-list"), named, mine, true, cx, k);
+        let list = list.unwrap_or_else(|| super::tree::unlisted(view, id, mine, k));
+        list.into_any_element()
+    };
+    let shared = place("pages-shared", words::SHARED, false);
+    let mine = place("pages-mine", words::MINE, true);
     let new = cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| {
         view.new_page(pages_contract::Place::Shared, cx)
     });
@@ -104,20 +166,21 @@ fn places(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
         .min_h_0()
         .overflow_y_scroll()
         .children(room)
+        .child(super::search_field(view, cx, k))
         .child(design::section_head(
             "pages-shared",
             words::SHARED,
             &k.ladder,
             &theme,
         ))
-        .child(shared.unwrap_or_else(|| super::tree::unlisted(view, "pages-shared", false, k)))
+        .child(shared)
         .child(design::section_head(
             "pages-mine",
             words::MINE,
             &k.ladder,
             &theme,
         ))
-        .child(mine.unwrap_or_else(|| super::tree::unlisted(view, "pages-mine", true, k)));
+        .child(mine);
     page.child(design::carried_within(view, list, cx).flex_1())
         .child(design::carried_said(view, cx))
         .children(super::note(view, cx, k))
@@ -131,40 +194,18 @@ fn page(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
     };
     let title = doc.title().unwrap_or_else(|| words::UNTITLED.to_owned());
     let back = cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| view.step_back(cx));
-    let history = cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| view.show_history(cx));
+    let acts = cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| view.open_page_menu(cx));
     let discussion =
         cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| view.show_side(Side::Discussion, cx));
     let nav = match view.visits.pops(1) {
         true => Nav::back_to(1, words::PAGES.to_owned(), back),
         false => Nav::back(1, back),
     };
-    let place = view.shows_my_place().map(|shown| {
-        let turn = cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| view.turn_my_place(cx));
-        let (label, glyph) = super::my_place(shown);
-        design::icon_button(
-            "pages-my-place",
-            design::icon(glyph, k.ladder.icon),
-            label,
-            &k.ladder,
-            &theme,
-            turn,
-        )
-    });
+    let is_open = view.open_page.page_menu.is_some();
     let page = design::page("pages-page", title, nav, &k.ladder, &theme)
-        .goes_on(super::title_key(doc.page.id));
-    let page = match place {
-        Some(place) => page.trailing(place),
-        None => page,
-    };
+        .goes_on(super::title_key(doc.page.id))
+        .drops(words::PAGE_ACTIONS, is_open, acts);
     page.trailing(design::icon_button(
-        "pages-history",
-        design::icon("rotate-ccw-clock", k.ladder.icon),
-        words::HISTORY,
-        &k.ladder,
-        &theme,
-        history,
-    ))
-    .trailing(design::icon_button(
         "pages-discussion",
         design::icon("messages-square", k.ladder.icon),
         words::DISCUSSION,
@@ -172,6 +213,7 @@ fn page(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
         &theme,
         discussion,
     ))
+    .children(super::removing(view, cx, k))
     .children(super::note(view, cx, k))
     .children(super::find::bar(view, cx, k))
     .child(

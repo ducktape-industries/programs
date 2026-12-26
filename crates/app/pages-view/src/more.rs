@@ -1,6 +1,6 @@
-//! The open page's ⋯ menu, where the header keeps Find in page, Copy as markdown and whether the
-//! others on a page see where this person is: it opens under its button once the button says where it
-//! is, holds the keys while open, and gives them back to the button, or to the find bar it opened.
+//! The open page's menu: Find in page, Copy as markdown and whether others see where this person is.
+//! The desktop's opens under its ⋯ once that button says where it is, holds the keys while open and
+//! gives them back, or to the find bar; the phone's is a sheet its title opens, with History and Delete.
 use view::Point;
 use view::prelude::*;
 
@@ -13,6 +13,9 @@ pub(crate) const MENU: &str = "pages-more-menu";
 pub(crate) const FIND_ITEM: &str = "pages-more-menu/find";
 pub(crate) const COPY_ITEM: &str = "pages-more-menu/copy-markdown";
 pub(crate) const PLACE_ITEM: &str = "pages-more-menu/my-place";
+pub(crate) const HISTORY_ITEM: &str = "pages-more-menu/history";
+pub(crate) const REMOVE_ITEM: &str = "pages-more-menu/remove";
+pub(crate) const SHEET: &str = "pages-more-sheet";
 
 /// The ⋯ menu while open: where it hangs once its button said, and the item the keys are on.
 #[derive(Clone, Copy, Debug, Default)]
@@ -57,8 +60,13 @@ impl Pages {
         }
     }
 
-    pub(crate) fn pick_find(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn put_page_menu_away(&mut self, cx: &mut Context<Self>) {
         self.open_page.page_menu = None;
+        cx.notify();
+    }
+
+    pub(crate) fn pick_find(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.put_page_menu_away(cx);
         self.find_open(window, cx);
     }
 
@@ -69,9 +77,13 @@ impl Pages {
 
     pub(crate) fn copy_markdown(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.close_page_menu(window, cx);
+        self.copy_markdown_from(BUTTON, cx);
+    }
+
+    pub(crate) fn copy_markdown_from(&mut self, control: &'static str, cx: &mut Context<Self>) {
         if let Some(doc) = &self.doc {
             let markdown = doc.markdown();
-            design::copies(markdown, BUTTON, |view| &mut view.open_page.answers, cx);
+            design::copies(markdown, control, |view| &mut view.open_page.answers, cx);
         }
     }
 }

@@ -428,6 +428,26 @@ mod tests {
     }
 
     #[test]
+    fn the_phones_list_is_searched_in_the_field_over_it() {
+        let mut cx = TestAppContext::new();
+        answer(&cx, Arc::default());
+        cx.open::<Pages>();
+        cx.simulate_touch(true);
+        cx.simulate_resize(390., 844.);
+        cx.run_until_parked();
+        cx.simulate_input("pages-search", "listening");
+        cx.run_until_parked();
+        assert!(cx.find("pages-hit-2").is_some(), "{:?}", cx.texts());
+        cx.simulate_click("pages-shared-hits-more");
+        cx.run_until_parked();
+        assert!(cx.find("pages-hit-1").is_some(), "{:?}", cx.texts());
+        cx.simulate_input("pages-search", "");
+        cx.run_until_parked();
+        assert!(cx.find("pages-hit-2").is_none());
+        assert!(cx.has_text(crate::words::NONE_YET), "{:?}", cx.texts());
+    }
+
+    #[test]
     fn a_page_of_no_hits_that_goes_on_is_read_past() {
         let mut cx = TestAppContext::new();
         answer(&cx, Arc::default());
