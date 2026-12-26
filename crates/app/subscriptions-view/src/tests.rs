@@ -607,6 +607,32 @@ fn the_only_card_of_an_agent_is_named_and_a_press_on_it_opens_its_thing() {
 }
 
 #[test]
+fn a_press_on_the_face_or_the_name_of_who_works_opens_the_agent() {
+    let ada = format!("duck://testnet-0a1b2c3d/identity/{ADA}");
+    for part in ["face", "name"] {
+        for mut cx in [
+            opened(&ada_at_three_things()),
+            on_a_phone(&ada_at_three_things()),
+        ] {
+            let part = format!("now-{part}-{ADA}");
+            let carried = cx.interactivity(&part).resource.as_deref();
+            assert_eq!(carried, Some(ada.as_str()), "{part}");
+            cx.simulate_click(&part);
+            cx.run_until_parked();
+            assert_eq!(cx.host().visited(LinkPlace::Here), [ada.as_str()], "{part}");
+        }
+    }
+}
+
+#[test]
+fn a_title_that_opens_its_thing_says_so_under_a_pointer_as_a_line_does() {
+    let cx = opened(&ada_at_three_things());
+    let title = format!("now-title-{ADA}");
+    assert!(cx.interactivity(&title).on_click.is_some());
+    assert!(cx.interactivity(&title).hover.is_some());
+}
+
+#[test]
 fn the_pick_stays_with_its_thing_and_goes_to_the_oldest_once_that_ends() {
     let net = ada_at_three_things();
     let mut cx = opened(&net);

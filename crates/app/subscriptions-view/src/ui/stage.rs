@@ -129,7 +129,16 @@ impl Now {
             .role(Role::Group)
             .aria_label(format!("{who}, at work"))
             .text_color(theme.foreground)
-            .child(self.face_at_work(agent, came.turned_before_the_reader, look))
+            .child(
+                self.opens_the_agent(
+                    format!("now-face-{agent}"),
+                    agent,
+                    self.face_at_work(agent, came.turned_before_the_reader, look),
+                    look,
+                    cx,
+                )
+                .flex_none(),
+            )
             .child(design::beside(div()).child(picked).child(lines))
     }
 
@@ -153,6 +162,35 @@ impl Now {
         }
     }
 
+    /// The face or the name of who works: a press on either opens the agent, as in a room.
+    fn opens_the_agent(
+        &self,
+        id: String,
+        agent: u64,
+        part: impl IntoElement,
+        look: &Look,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let part = div().id(id).child(part);
+        let number = agent.to_string();
+        let link = self
+            .reader
+            .as_ref()
+            .and_then(|(chain, _)| ducklink::mint(chain, identity_contract::PROGRAM, &[&number]));
+        let Some(link) = link else {
+            return part;
+        };
+        let who = self.accounts.names().spoken(&Principal::Account(agent));
+        let part = part
+            .resource(link.clone())
+            .cursor_pointer()
+            .role(Role::Button)
+            .aria_label(format!("Open {who}"))
+            .focusable()
+            .on_click(opens(&link, cx));
+        design::pressed(part, &look.ladder)
+    }
+
     fn who_works(
         &self,
         hands: &Hands<'_>,
@@ -169,6 +207,10 @@ impl Now {
             .text_type(measures.name)
             .font_weight(FontWeight::SEMIBOLD)
             .child(name);
+        let name = self
+            .opens_the_agent(format!("now-name-{agent}"), agent, name, look, cx)
+            .min_w_0()
+            .hover(|style| style.text_decoration_1());
         let small = div()
             .text_type(measures.small)
             .text_color(theme.muted)
@@ -281,8 +323,15 @@ impl Now {
         };
         match &work.link {
             Some(link) => {
-                let picked = picked.resource(link.clone()).cursor_pointer();
-                let picked = picked.role(Role::Button).focusable();
+                let hovered = look.theme.surface;
+                let picked = picked
+                    .mx(-space::SM)
+                    .px(space::SM)
+                    .hover(move |style| style.bg(hovered))
+                    .resource(link.clone())
+                    .cursor_pointer()
+                    .role(Role::Button)
+                    .focusable();
                 design::pressed_row(picked.on_click(opens(link, cx)), &look.ladder)
             }
             None => picked,

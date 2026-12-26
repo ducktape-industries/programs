@@ -18,6 +18,7 @@ only some may read it (a post in a direct room). Then the others see the last on
   the picked one. The icon is the one the tool says for itself, else one for the kind of act. Work that no thing names
   stands in quotes with who asked and in which room. Agents stand in the order they began and one that joins stands
   last, so nobody changes place because another came.
+  A press on the face or the name opens the agent, as in a room.
 - **The hand** (`src/hands.rs`). The oldest thing is picked until the reader picks another or it ends; nothing else
   changes the pick. A pointer over the cards, a finger along them or the arrows pick, and a press on the picked card, on
   what it does, on the title or on a line opens the thing. A press on `3 things at once` lays the cards out in lines,

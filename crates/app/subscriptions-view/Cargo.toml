@@ -26,6 +26,8 @@ identity-contract = { path = "../../system/identity/contract" }
 scene-view = { path = "../../sdk/scene-view" }
 # the code whose view names a program
 programs-contract = { path = "../../system/programs/contract" }
+# the link that opens an agent, from its face or its name
+ducklink.workspace = true
 futures.workspace = true
 serde.workspace = true
 

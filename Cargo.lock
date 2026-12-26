@@ -10316,6 +10316,7 @@ version = "0.1.0"
 dependencies = [
  "abi",
  "conversations-contract",
+ "ducklink",
  "futures",
  "harness-contract",
  "identity-contract",
