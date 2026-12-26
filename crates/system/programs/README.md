@@ -1009,8 +1009,21 @@ write rewrites the nearest one at or above the path it touches, so that row's
 policy decides the write and everything beneath it; with no row above, anyone
 writes. A file or link put over a folder replaces it, so it answers to every
 guard beneath it as a Remove does, and those guards go with it. A file created
-beneath a chat message claims its own row, so it is its uploader's as their
-message is. A program that moves an owned row to another
+beneath a chat message has a row of its own, so it is its uploader's as their
+message is: claimed, or, where the file's meta names the program that takes it
+out with its message, recorded with `Adopt` (below).
+
+A claim links the new row to its creator's default policy. **A row whose writers
+that default does not say is written unclaimed**, and in the same run the program
+sends the ownership role `Adopt` with the row's key, its owner, its kind and the
+rule: `Rule::List` names the list, whom it lets write and whose policy it is, and
+every row adopted on a list of that name shares the one policy. The guard judges
+the run before what it sent is delivered, and leaves a key with no record alone,
+so the record is there by the end of the transaction, and a refused `Adopt` takes
+the row back with it. Use it only for what the op's own sender asked: files adopts
+a file for the program its uploader's put names.
+
+A program that moves an owned row to another
 key (a renamed path) writes the new key unclaimed, sends the ownership role
 `Moved { from_key, to_key }` in its own message, as its own account, which
 moves the record with its owner and policy, and then deletes the old key
@@ -1024,7 +1037,8 @@ own key with its owner and policy, and the giver then deletes its keys, which no
 record guards any more (chat's history, through conversations' `Move`).
 
 Rows a program kept before the ownership role was seated have no record, and
-the guard leaves a key with no record alone. A program written now has none.
+the guard leaves a key with no record alone. A program written now has no such
+rows, and adopts only what it writes unclaimed itself (above).
 chat, files and forge, which ran before that role, each keep a one-time open op
 until no network needs it, `AdoptOwners { kind, after, limit }`, that records them:
 anyone sends it, it answers where the next batch starts and sends

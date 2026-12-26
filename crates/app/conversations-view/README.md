@@ -855,8 +855,8 @@ A post goes to `conversations_contract::Op::Post` at the open address, a reply a
 (`place::in_thread`). The composer's hint is "Message <title>" in a room and "Add a comment"
 elsewhere. Pictures and files are committed to files before the post names them: a chat room's
 under its room folder (`chat_contract::room_of`), any other place's under its `at/` path, each naming the
-message it was put for in its meta. conversations takes a message's own files out of files when the
-message is deleted or an edit drops one (its README, Attachments); the view removes only a file
+message it was put for in its meta, and conversations as the program that may take it out again.
+conversations takes a message's own files out of files when the message is deleted or an edit drops one (its README, Attachments); the view removes only a file
 taken out of a draft, which no message names yet, at the snapshot it was put at. Once its own
 post, edit or delete lands, the view asks `Refused` for that message and says in the room's notice
 what conversations could not have done: no one was told, or a file is still there.

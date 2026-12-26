@@ -341,16 +341,23 @@ fn guard(
     step: &Step,
 ) -> Result<(), Error> {
     match step {
-        Step::Put { segments, .. } | Step::Symlink { segments, .. } => {
+        Step::Put { segments, meta, .. } => {
             crate::guards::replace(ctx, segments)?;
-            if by.is_some() {
-                crate::guards::claim_carried(ctx, roots, segments)?;
+            if let Some(by) = by {
+                let taken_out_by = crate::guards::taken_out_by(meta);
+                crate::guards::claim_carried(ctx, roots, by, segments, taken_out_by)?;
+            }
+        }
+        Step::Symlink { segments, .. } => {
+            crate::guards::replace(ctx, segments)?;
+            if let Some(by) = by {
+                crate::guards::claim_carried(ctx, roots, by, segments, None)?;
             }
         }
         Step::Mkdir(segments) => {
             crate::guards::touch(ctx, segments)?;
-            if by.is_some() {
-                crate::guards::claim_carried(ctx, roots, segments)?;
+            if let Some(by) = by {
+                crate::guards::claim_carried(ctx, roots, by, segments, None)?;
             }
         }
         Step::Remove(segments) => crate::guards::remove(ctx, segments)?,

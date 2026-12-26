@@ -202,7 +202,7 @@ pub enum Op {
         scope: Scope,
         policy: Option<PolicyId>,
     },
-    #[tool_op(ends = at_once, description = "One-time, from a program: record owners for the owned rows it kept before the guard, each linked by its rule (Open: the owner's open policy; OwnerOnly: their built-in Only me; List: one policy per access list it converts, owned by the party it names). A row recorded already is left as it is unless the program itself holds it, so a second run changes nothing.", example = crate::examples::adopt)]
+    #[tool_op(ends = at_once, description = "From a program: record owners for owned rows of its own that no claim recorded, those it kept before the guard or wrote with no claim since the owner's default policy would not say who writes them, each linked by its rule (Open: the owner's open policy; OwnerOnly: their built-in Only me; List: one policy per list, by the name the program gives it, owned by the party it names). A row recorded already is left as it is unless the program itself holds it, so a second run changes nothing.", example = crate::examples::adopt)]
     Adopt { items: Vec<Adopted> },
     #[tool_op(ends = at_once, description = "From a program, in its own message as its own account: move the record of one of its owned keys to a key that has none.", example = crate::examples::moved)]
     Moved { from_key: Vec<u8>, to_key: Vec<u8> } = 9,
@@ -428,8 +428,8 @@ pub struct Adopted {
     pub rule: Rule,
 }
 
-// Who may write the row today, as a policy: anyone (the owner's open policy), its owner alone
-// (their "Only me (as before)"), or the list set at `at` by `by` (one policy per list).
+// Who may write the row, as a policy: anyone (the owner's open policy), its owner alone (their
+// "Only me"), or the list the program knows as `at`, owned by `by` (one policy per list).
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub enum Rule {
     Open,

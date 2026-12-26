@@ -36,6 +36,10 @@ pub const FILE: &str = "file";
 
 pub const PUT_FOR: &str = "source.message";
 
+/// In a file's meta, the program its uploader lets take it out again: where a program's root keeps
+/// the file to whoever put it, that program may write it too.
+pub const TAKEN_OUT_BY: &str = "source.taken-out-by";
+
 pub fn chunk_len(size: u64, index: u64) -> u64 {
     let start = index.saturating_mul(CHUNK_SIZE);
     size.saturating_sub(start).min(CHUNK_SIZE)
@@ -56,7 +60,7 @@ pub fn chunk_lengths(size: u64, chunks: usize) -> Vec<u64> {
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
 pub enum Op {
-    #[tool_op(ends = at_once, description = "Make one snapshot of changes: Put (a file's chunks, each a 1 MiB blob of kind chunk put through the node's blob upload first, the last shorter), Mkdir, Remove, Move, Symlink. Put, Mkdir, Move and Symlink make the folders above their path that are not there. With base the snapshot you read (LastChange answers one for a path), it is refused as stale if a path it touches changed since; with base null it only makes what is not there, so a rewrite, a Remove or a Move names a base. Each path is written where the policy of its nearest guard, on it or a folder above it, admits you (Guard), by anyone where there is none, and where a program fills the access role only as its write list there admits you too. SetOwnership is retired. Refused whole when a Put brings a new file larger than the network's limit (FileLimit), naming the file. Returns the new snapshot's id.", returns = BlobId, example = examples::commit)]
+    #[tool_op(ends = at_once, description = "Make one snapshot of changes: Put (a file's chunks, each a 1 MiB blob of kind chunk put through the node's blob upload first, the last shorter), Mkdir, Remove, Move, Symlink. Put, Mkdir, Move and Symlink make the folders above their path that are not there. With base the snapshot you read (LastChange answers one for a path), it is refused as stale if a path it touches changed since; with base null it only makes what is not there, so a rewrite, a Remove or a Move names a base. Each path is written where the policy of its nearest guard, on it or a folder above it, admits you (Guard), by anyone where there is none, and where a program fills the access role only as its write list there admits you too. What an account puts beneath a program's root is its own alone to write, and the program's that its Put's meta names in source.taken-out-by, if any. SetOwnership is retired. Refused whole when a Put brings a new file larger than the network's limit (FileLimit), naming the file. Returns the new snapshot's id.", returns = BlobId, example = examples::commit)]
     Commit {
         base: Option<BlobId>,
         message: String,

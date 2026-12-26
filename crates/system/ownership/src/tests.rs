@@ -617,7 +617,7 @@ fn a_program_records_owners_from_before_the_guard_once_and_on_todays_rule() {
     let (second, _) = adopted(&chain, "n/room-2");
     assert_eq!(first.policy, second.policy, "one policy per list");
     assert_eq!(second.owner, BOB);
-    assert_eq!(listed.name, "adopter room (as before)");
+    assert_eq!(listed.name, "adopter: room");
     let again = vec![item("n/mine", BOB, Rule::Open)];
     send(&chain, &Adopting::Adopt(again)).unwrap();
     assert_eq!(adopted(&chain, "n/mine").0, mine);
@@ -792,7 +792,7 @@ fn a_record_left_on_its_owners_open_policy_moves_to_todays_rule_and_no_other_rec
     let listed = adopted(&chain, "n/listed").1;
     assert_eq!(
         (listed.name.as_str(), &listed.write),
-        ("adopter room (as before)", &Writers::Listed(vec![BOB]))
+        ("adopter: room", &Writers::Listed(vec![BOB]))
     );
     assert_eq!(others.map(|key| adopted(&chain, key).0), untouched);
     let write = Adopting::Write("n/fallback".into());

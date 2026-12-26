@@ -47,13 +47,20 @@ dropped again, is as it was: a second device may ask for what the first did. `Gu
 names the guard that decides a path and its key in ownership, `guarded/<path>` and two zero
 bytes: `Effective` with that key answers who writes there, and `Relink` with it puts the path under
 another policy of its owner's. A guard on a folder does not reach the paths beneath it that keep one
-of their own, which `GuardedBeneath { path, page }` names. A file beneath a
-chat message (`/chat/<channel>/<message>/…`) is guarded for its creator as it is written, as the
-message reads it where it stands. Where a program fills the access role, the nearest list there
-must admit the writer too: the path's owner sets one with
+of their own, which `GuardedBeneath { path, page }` names. On a network whose files keep a root for a
+program (`Root`, as a founding gives chat), what an account puts beneath it, such as a file beneath a
+chat message (`/chat/<channel>/<message>/…`), is guarded for its creator as it is written, as the
+message reads it where it stands. A file is put there for a message that may go again without its
+creator, so its meta may name the program that takes it out (`TAKEN_OUT_BY`, `source.taken-out-by`):
+that program writes it too, by one policy of the creator's for all they put so, which files has
+ownership record as it writes the guard (`Adopt`), in place of the creator's default policy. A name
+no program can have, and one on a file elsewhere, lets nobody in. The folders a put makes on the way
+are kept to no one, since others' files go beneath them. Where a program fills the access role, the
+nearest list there must admit the writer too: the path's owner sets one with
 `access_contract::Op::Set` (`program::Ownership`: `Owner`, its creator alone; `Listed`, its
 creator and the parties listed, each a `Party::Account` by number or a `Party::Program`
-by id; `Anyone`), none admits anyone but beneath a chat message, its creator's alone, and the
+by id; `Anyone`), none admits anyone but on what an account put beneath a program's root, its
+creator's and the program's its meta names to take it out, and the
 owner of a folder above a path may also remove it. With no program in that role those lists
 decide nothing. harness's `files_set_list` guards the path and, where the role is filled, sets
 its list, or lets in and takes off the writers it names and leaves the others as they are.

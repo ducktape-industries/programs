@@ -425,8 +425,11 @@ and it leaves files with that message: a delete or an edit, whoever sends it, re
 each file the message names no more, where the file there is still the one the message attached and
 its meta names that message. A file put for anything else, saved over since or gone already is left
 alone, and so is the copy chat put here of a file a message from another network attaches, which
-carries no such meta: chat removes it itself. The message's own change stands even where files
-refuses the removal (a write list over the folder), and the refusal is kept (below).
+carries no such meta: chat removes it itself. conversations removes them as itself, whoever sent the
+change, so where files keep a file to its uploader (a network whose files keep a root for chat) the
+uploader names it in the file's meta as the program to take it out (files' `TAKEN_OUT_BY`), which
+the composer does. The message's own change stands even where files refuses the removal (a write list
+over the folder, or a file put before the composer named anyone), and the refusal is kept (below).
 
 ## What a voice says
 

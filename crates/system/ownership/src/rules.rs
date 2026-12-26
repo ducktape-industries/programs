@@ -176,8 +176,8 @@ pub(crate) fn guard(ctx: &ExecCtx, guard: Guard) -> Result<(), Error> {
                     dropped.push((at, record));
                 }
             }
-            // no record and no claim: a shared key, or one from before the guard, whose owner is
-            // the migration's to record
+            // no record and no claim: a shared key, or one whose owner its program is to record
+            // (`Adopt`)
             (_, _, None) => {}
         }
     }
@@ -1067,7 +1067,7 @@ fn converted(
     if let Some(id) = CONVERTED.get(ctx, &row)? {
         return Ok(id);
     }
-    let name = format!("{program} {} (as before)", row.1);
+    let name = format!("{program}: {}", row.1);
     let id = made(ctx, by, name, write)?;
     CONVERTED.put(ctx, &row, &id);
     Ok(id)

@@ -100,7 +100,7 @@ impl ::program::Program for Roster {
     }
 }
 
-fn beside_files() -> MockChain {
+pub(super) fn beside_files() -> MockChain {
     let mut chain = chain();
     chain.seat::<files::Files>(files::PROGRAM);
     chain.seat::<Roster>(programs::PROGRAM);
@@ -157,7 +157,7 @@ fn here(chain: &MockChain, id: &str) -> Vec<Attachment> {
     attachments(&by_id(chain, &copy_id(LINK, id)))
 }
 
-fn standing(chain: &MockChain) -> Vec<String> {
+pub(super) fn standing(chain: &MockChain) -> Vec<String> {
     let asked = files::Query::Find {
         prefix: "/chat/".into(),
         at: None,

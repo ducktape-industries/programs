@@ -341,6 +341,10 @@ pub fn meta(
         ),
         ("source.channel".to_owned(), folder(channel)),
         (files_contract::PUT_FOR.to_owned(), message.to_owned()),
+        (
+            files_contract::TAKEN_OUT_BY.to_owned(),
+            conversations_contract::PROGRAM.to_owned(),
+        ),
         ("name".to_owned(), file.original.clone()),
         ("content-type".to_owned(), file.content_type.clone()),
     ]);
@@ -440,6 +444,19 @@ mod tests {
         for unnamed in ["", "a/b", ".", ".."] {
             assert_eq!(named(unnamed, &[]), "file", "{unnamed:?}");
         }
+    }
+
+    #[test]
+    fn a_put_names_its_message_and_the_program_that_takes_it_out_with_it() {
+        let mut draft = Draft::default();
+        draft.attach(picked("plan.txt", 1), None);
+        let said = meta("general", "message-1", Some(7), &draft.attachments[0]);
+        let of = |key: &str| said.get(key).map(String::as_str);
+        assert_eq!(of(files_contract::PUT_FOR), Some("message-1"));
+        assert_eq!(
+            of(files_contract::TAKEN_OUT_BY),
+            Some(conversations::PROGRAM)
+        );
     }
 
     #[test]

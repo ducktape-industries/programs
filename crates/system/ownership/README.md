@@ -5,10 +5,12 @@ once per run that wrote owned keys (the kernel's `ownership::Ask::Guard`, which 
 `Program::kernel`, never an `Op`); it records each new
 key's owner and the policy its owner's defaults choose, and admits a change or delete
 only where the key's policy admits the actor. Its owners' ops: `Create`, `CreateFor`, `Edit`,
-`Amend`, `Regrant`, `Retire`, `Switch`, `Relink`, `AmendItem`, `Transfer`, `SetDefault`; and, one-time,
-`Adopt`, which a program sends to record owners for the owned rows it kept before the
-guard (its `AdoptOwners`), each on the policy matching what the access program enforces
-for it today; and `Offer`, `Withdraw` and `Take`, by which a program hands the records of its
+`Amend`, `Regrant`, `Retire`, `Switch`, `Relink`, `AmendItem`, `Transfer`, `SetDefault`; and
+`Adopt`, which a program sends to record owners for owned rows of its own that no claim
+recorded: those it kept before the guard, each on the policy matching what the access program
+enforces for it today (its one-time `AdoptOwners`), and those it writes with no claim (a plain
+`set`) since who writes them is not the owner's default to say, each on one policy per list it
+names; and `Offer`, `Withdraw` and `Take`, by which a program hands the records of its
 keys to another as it hands their rows
 
 ## An item's key

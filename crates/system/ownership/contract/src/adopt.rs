@@ -1,6 +1,7 @@
-//! One-time (J-011 ⑥): what a program sends the ownership role to record owners for the owned rows
-//! it kept before the role was seated, each linked to the policy that matches what the access
-//! program enforces for it today. Goes once duckpond has run every program's `AdoptOwners`.
+//! What a program sends the ownership role to record owners for owned rows no claim recorded
+//! (`adopt`), and, for the rows it kept before the role was seated, the policy that matches what the
+//! access program enforces for each today (`writers_of`, `rule_of`), which each program's one-time
+//! `AdoptOwners` sends.
 use crate::{Adopted, Op, Party, Rule, Writers};
 use ::program::{Error, ExecCtx, Principal, QueryCtx, Reply, Resource};
 use access_contract::{Ownership as Listing, Writers as Today, list_on, writers};

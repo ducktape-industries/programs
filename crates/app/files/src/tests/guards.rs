@@ -55,11 +55,20 @@ pub(super) fn run(chain: &MockChain, key: &[u8], op: &Op) -> Result<(), String> 
 }
 
 pub(super) fn write(chain: &MockChain, key: &[u8], path: &str) -> Result<(), String> {
+    write_with(chain, key, path, BTreeMap::new())
+}
+
+fn write_with(
+    chain: &MockChain,
+    key: &[u8],
+    path: &str,
+    meta: BTreeMap<String, String>,
+) -> Result<(), String> {
     let chunk = chain.put_blob(CHUNK, key.to_vec()).unwrap();
     let put = Change::Put {
         path: path.into(),
         exec: false,
-        meta: BTreeMap::new(),
+        meta,
         content: Content::Chunks {
             size: key.len() as u64,
             chunks: vec![chunk],
@@ -92,6 +101,10 @@ pub(super) fn record(chain: &MockChain, path: &str) -> Option<ownership::Record>
 }
 
 fn policy_name(chain: &MockChain, path: &str) -> String {
+    policy(chain, path).name
+}
+
+fn policy(chain: &MockChain, path: &str) -> ownership::Policy {
     let query = ownership::Query::Effective {
         program: PROGRAM.into(),
         key: guard_key(path),
@@ -100,7 +113,7 @@ fn policy_name(chain: &MockChain, path: &str) -> String {
     else {
         panic!("{path} keeps a policy");
     };
-    policy.name
+    policy
 }
 
 pub(super) fn only_me(chain: &MockChain, key: &[u8], path: &str) -> ownership::PolicyId {
@@ -383,6 +396,74 @@ fn a_file_beneath_a_chat_message_is_its_uploaders() {
     let owned = record(&chain, "/chat/general/m1/pic.png").expect("the upload claimed its guard");
     assert_eq!(owned.owner, ownership::Party::Account(1));
     assert_eq!(owned.kind.as_deref(), Some("files.path"));
+}
+
+fn taken_out_by(program: &str) -> BTreeMap<String, String> {
+    BTreeMap::from([(TAKEN_OUT_BY.to_owned(), program.to_owned())])
+}
+
+#[test]
+fn a_file_beneath_a_chat_message_is_also_the_programs_its_uploader_named_to_take_it_out() {
+    let chain = chain();
+    chain.register("talk", 902);
+    let one = "/chat/general/m1/pic.png";
+    let two = "/chat/at/@pages/page/1/m2/pic.png";
+    for path in [one, two] {
+        write_with(&chain, ADA, path, taken_out_by("talk")).unwrap();
+        let owned = record(&chain, path).expect("the upload is recorded");
+        assert_eq!(owned.owner, ownership::Party::Account(1));
+        assert_eq!(owned.kind.as_deref(), Some("files.path"));
+        assert_eq!(guarded(&chain, path).as_deref(), Some(path));
+    }
+    let talk = ownership::Party::Program("talk".into());
+    let written = policy(&chain, one);
+    assert_eq!(written.owner, ownership::Party::Account(1));
+    assert_eq!(written.write, ownership::Writers::Listed(vec![talk]));
+    assert_eq!(
+        written.id,
+        policy(&chain, two).id,
+        "one policy, not one a file"
+    );
+    assert_eq!(write(&chain, BO, one).unwrap_err(), code::UNAUTHORIZED);
+
+    let Reply::Head(Some(head)) = chain.query(PROGRAM, &Query::Head).unwrap() else {
+        panic!("a head");
+    };
+    let out = Op::Commit {
+        base: Some(head.id),
+        message: "the message is gone".into(),
+        changes: vec![Change::Remove { path: one.into() }],
+    };
+    let talk = Origin::Program("talk".into());
+    chain.submit(talk, PROGRAM, &out).unwrap();
+    assert_eq!(record(&chain, one), None);
+    assert!(record(&chain, two).is_some());
+    write(&chain, ADA, two).unwrap();
+}
+
+#[test]
+fn a_name_no_program_can_have_lets_nobody_in() {
+    let chain = chain();
+    let path = "/chat/general/m1/pic.png";
+    write_with(&chain, ADA, path, taken_out_by("no program")).unwrap();
+    assert_eq!(policy_name(&chain, path), ownership::ONLY_ME);
+}
+
+#[test]
+fn whom_a_file_names_to_take_it_out_changes_nothing_outside_a_programs_root() {
+    let chain = chain();
+    write_with(&chain, ADA, "/docs/a", taken_out_by("talk")).unwrap();
+    assert_eq!(record(&chain, "/docs/a"), None);
+    write(&chain, BO, "/docs/a").unwrap();
+}
+
+#[test]
+fn a_folder_someone_elses_file_made_beneath_a_programs_root_takes_everyones_files() {
+    let chain = chain();
+    write(&chain, ADA, "/chat/at/@pages/page/1/m1/pic.png").unwrap();
+    write(&chain, BO, "/chat/at/@pages/page/1/m2/pic.png").unwrap();
+    let over = write(&chain, BO, "/chat/at/@pages/page/1/m1/pic.png");
+    assert_eq!(over.unwrap_err(), code::UNAUTHORIZED);
 }
 
 #[test]

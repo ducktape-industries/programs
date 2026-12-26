@@ -1,18 +1,23 @@
 //! Guarded paths, kind `files.path`: a row only where an owner narrowed who writes a path and
 //! everything beneath it. Each write rewrites the nearest row at or above the path it touches, so
 //! the kernel's guard decides it by that row's policy; with no row at or above, anyone writes.
+//! What an account makes beneath a program's root has a row as it is made: the account's own, and,
+//! for a file whose meta names the program that takes it out, that program's to write too.
+use std::collections::BTreeMap;
+
 use ::program::{
     Error, ExecCtx, Party, QueryCtx, Range, Reply, not_found, unauthorized, wrong_state,
 };
 
 use identity_contract::AsksAccount as _;
+use ownership_contract::{Adopted, Rule, Writers};
 
 use crate::gate::resource;
 use crate::paths::{Roots, change_path, join, segments};
 use crate::queries::NO_PATH_OF_FILES;
 use crate::sight::Sight;
 use crate::state::{GUARDED, PathGuard};
-use crate::{Op, PROGRAM, PageRequest, PageRows};
+use crate::{AccountNumber, Op, PROGRAM, PageRequest, PageRows, TAKEN_OUT_BY};
 
 pub(crate) fn nearest(
     ctx: &QueryCtx,
@@ -82,17 +87,44 @@ pub(crate) fn beneath(
     Ok(listing.page(seen, last.filter(|_| more)).into())
 }
 
+pub(crate) fn taken_out_by(meta: &BTreeMap<String, String>) -> Option<&str> {
+    let program = meta.get(TAKEN_OUT_BY)?.as_str();
+    ::program::is_id(program).then_some(program)
+}
+
 pub(crate) fn claim_carried(
     ctx: &ExecCtx,
     roots: &Roots,
+    by: AccountNumber,
     segments: &[String],
+    taken_out_by: Option<&str>,
 ) -> Result<(), Error> {
     let path = join(segments);
-    let unclaimed = roots.carried(segments) && !GUARDED.has(ctx, &path);
-    if unclaimed {
-        GUARDED.put(ctx, &path, &PathGuard { rev: 0 });
+    if !roots.carried(segments) || GUARDED.has(ctx, &path) {
+        return Ok(());
     }
-    Ok(())
+    let is_ownership_kept = ctx.env().role(abi::role::OWNERSHIP).is_ok();
+    let Some(program) = taken_out_by.filter(|_| is_ownership_kept) else {
+        GUARDED.put(ctx, &path, &PathGuard { rev: 0 });
+        return Ok(());
+    };
+    // written with no claim, so the record is the one `Adopt` makes and not the account's default
+    let key = GUARDED.key(&path);
+    ctx.set(key.clone(), abi::encode(&PathGuard { rev: 0 }));
+    let owner = ownership_contract::Party::Account(by);
+    let program = ownership_contract::Party::Program(program.to_owned());
+    let rule = Rule::List {
+        at: format!("what {owner} put for {program} to take out"),
+        write: Writers::Listed(vec![program]),
+        by: owner.clone(),
+    };
+    let claim = Adopted {
+        key,
+        owner,
+        kind: GUARDED.kind().map(str::to_owned),
+        rule,
+    };
+    ownership_contract::adopt(ctx, vec![claim])
 }
 
 pub(crate) fn replace(ctx: &ExecCtx, segments: &[String]) -> Result<(), Error> {

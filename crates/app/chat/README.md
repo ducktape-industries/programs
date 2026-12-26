@@ -385,7 +385,8 @@ or there or its write was refused in the end, and no write still waiting about t
 it. It goes in a commit of its own over the snapshot chat put it at, so files refuses to remove one
 that somebody wrote over since, and that one stays. The copies carry no `source.message`, by which
 conversations removes what a person's app put for a message: on a network whose files keep a root
-for chat, only whoever put a file there may remove it.
+for chat, only whoever put a file there may remove it, or a program its meta names to take it out.
+These copies name none, since chat put them itself.
 
 The packet a waiting write came in is not answered while the write waits: chat says so with
 crosspond's `Later` as it puts the write in its line, and sends `Settle` once conversations took
