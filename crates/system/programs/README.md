@@ -76,7 +76,10 @@ draws; and what that name ran or drew just before, so a `Set` back to it is take
 lets go of both, and a renamed one takes along what it runs, not what it ran before. So whoever put
 the code may end its own claim on it, by blobs' `Taken` or by removing the folder a build was kept
 to, once the change is scheduled. A founding's codes stand on no bundle and no line until a change
-puts another under their name.
+puts another under their name. What ran or waited before this program first held anything is held as
+its `upgraded` is called. A network below the protocol version that calls it (`Version::Upgraded`)
+may take this code, but there those codes stand on their putters' bundles alone until that version
+begins, and no putter may end its claim on one before.
 
 `Query::Sections { page }` lists running programs' code ids and custom-section
 layouts at the query height. Its `PageResponse` is bounded by default and
@@ -491,13 +494,14 @@ The third, `<program>.delivered`, the `ducktape.delivered` section, is the shape
 crosspond's own code records it too, and the schema check compares the two
 before either is Set (crosspond README, "Protocol roles and carrying blobs").
 
-Code that names a host op younger than protocol 2 carries the version it needs
-as the `ducktape.since` section, which `pack` writes from marks the SDK leaves in
-the code (SDK README, `since`). A change is refused when the validators role's
+Code that names a host op younger than protocol 2, or is wrong until its
+upgrade has run (`Upgrade::ctx`), carries the version it needs as the
+`ducktape.since` section, which `pack` writes from marks the SDK leaves in the
+code (SDK README, `since`). A change is refused when the validators role's
 `ProtocolAt` says its landing block runs an older version, so a followed release
-is not Set before the network's nodes have the host ops it names. A signature
-scheme is no need: code meets it in what a signer sends, and below its version
-the kernel refuses it there.
+is not Set before the network's nodes have the host ops it names and call its
+upgrade. A signature scheme is no need: code meets it in what a signer sends, and
+below its version the kernel refuses it there.
 
 **What a program calls is what its `Cargo.toml` links.** `impl Program` says `fn calls() ->
 Option<Calls> { program::calls!() }`, which reads the crate's manifest: each `[dependencies]`

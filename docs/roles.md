@@ -384,9 +384,11 @@ What new code needs of the rows the old code kept lands with it. In the block a
 running program's code is swapped, before any frame and before the kernel asks the
 new code a role's questions, the kernel calls `Program::upgraded` as itself, on a
 chain at protocol version `Version::Upgraded` or later and only where the code
-exports it. A chain that takes such code before that version is told as the
-version begins: every program that runs is called once then, so the order of the
-vote and the `Set`s does not matter. There a
+exports it. Code that is wrong until then says it needs that version
+(`ducktape.since`), and programs refuses to schedule it on a chain below it. As the
+version begins every program that runs is called once, so one whose code came
+earlier is told too. That call goes to the code that ran the block before, ahead of
+any change landing in that block, so code meant to hear it lands a block earlier. There a
 program makes the registrations its `init` makes and moves the first page of its
 older rows. The roles it sees are those of the block before, so what it asks of a role
 that a program landing beside it fills waits until that program has landed (`moves::land`). It

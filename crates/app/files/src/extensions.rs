@@ -1,7 +1,7 @@
 //! The extension index: each head file whose name has an extension, by extension and then newest
 //! created first, kept by every commit and filled for the files before it by an upgrade's walk;
-//! `FindByExtension` answers a page of it, of the rows whose path has a file in the head.
-use ::program::{BlobId, Error, ExecCtx, QueryCtx, Range, invalid};
+//! `FindByExtension` answers a page of it, of the rows whose path has a file in the head, once filled.
+use ::program::{BlobId, Error, ExecCtx, QueryCtx, Range, invalid, wrong_state};
 
 use crate::objects::{At, Folders, folder};
 use crate::paths::{join, segments};
@@ -341,6 +341,12 @@ pub(crate) fn find(
     let Some(head) = HEAD.get(ctx)? else {
         return Ok((None, listing.reply(Vec::<(Vec<u8>, EntryInfo)>::new())));
     };
+    let filled = EXTENSION_WALK.get(ctx)? == Some(ExtensionWalk::Done);
+    if !filled {
+        return Err(wrong_state(
+            "the files committed before this index are not all in it yet: the walk an upgrade starts brings them, a page a block, and CarryOn starts it where no upgrade has",
+        ));
+    }
     let rows = BY_EXTENSION
         .scan(ctx, listing.scan_ahead(&under))?
         .into_iter()

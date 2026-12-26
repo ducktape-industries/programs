@@ -5,11 +5,12 @@
 
 use std::fmt::Debug;
 
-use abi::BlobId;
 use abi::hook::Record;
 use borsh::{BorshDeserialize, BorshSerialize};
 
-use crate::{Cause, Error, ExecCtx, MessageId, Need, Outcome, QueryCtx, Resource, code, decoded};
+use crate::{
+    Cause, Error, ExecCtx, MessageId, Need, Outcome, QueryCtx, Resource, Upgrade, code, decoded,
+};
 
 /// A program: its name on the node, the types it speaks and what it does
 /// with each op and query. A read-only program names `()` as its `Op`. The
@@ -105,7 +106,7 @@ pub trait Program {
         Ok(())
     }
 
-    fn upgraded(_ctx: &ExecCtx, _from: BlobId) -> Result<(), Error> {
+    fn upgraded(_upgrade: Upgrade) -> Result<(), Error> {
         Ok(())
     }
 
@@ -311,7 +312,7 @@ pub mod exports {
         Program, access, carried, carried_access, execute, hook, hooks, kernel_answered, query,
         resource,
     };
-    use crate::{ExecCtx, QueryCtx};
+    use crate::{ExecCtx, QueryCtx, Upgrade};
 
     pub fn alloc(len: u32) -> u32 {
         let mut buffer = Vec::<u8>::with_capacity(len as usize);
@@ -341,7 +342,7 @@ pub mod exports {
             ProgramCall::Hooks(records) => hooks::<M>(&ExecCtx::new(env), records),
             ProgramCall::Session(call) => M::session(&ExecCtx::new(env), call),
             ProgramCall::Renamed { from, to } => M::renamed(&ExecCtx::new(env), &from, &to),
-            ProgramCall::Upgraded { from } => M::upgraded(&ExecCtx::new(env), from),
+            ProgramCall::Upgraded { from } => M::upgraded(Upgrade::new(ExecCtx::new(env), from)),
             ProgramCall::Carrier(act) => M::carrier(&ExecCtx::new(env), act),
             ProgramCall::Read(read) => carried::<M>(&QueryCtx::new(env), read),
             ProgramCall::CarrierAccess(act) => carried_access::<M>(&QueryCtx::new(env), &act),

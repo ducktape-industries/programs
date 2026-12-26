@@ -4,7 +4,7 @@ use ::program::{MockHost, code};
 
 use super::{ada, ask, commit, head, host, put};
 use crate::extensions::FILES_A_RUN;
-use crate::state::{BY_EXTENSION, COUNT, DATED_TO, EXTENSION_OF, newest_first};
+use crate::state::{BY_EXTENSION, COUNT, DATED_TO, EXTENSION_OF, EXTENSION_WALK, newest_first};
 use crate::*;
 
 fn pages(host: &MockHost, extension: &str, limit: u64) -> Vec<Vec<String>> {
@@ -50,6 +50,18 @@ fn forget_the_index(host: &MockHost) {
     for (path, row) in EXTENSION_OF.all(&exec).unwrap() {
         EXTENSION_OF.remove(&exec, &path);
         BY_EXTENSION.remove(&exec, &(row.extension, newest_first(row.created), path));
+    }
+    EXTENSION_WALK.remove(&exec);
+}
+
+fn refused(host: &MockHost, extension: &str) {
+    let (extension, page) = (extension.to_owned(), PageRequest::default());
+    let find = Query::FindByExtension {
+        extension: extension.clone(),
+        page: page.clone(),
+    };
+    for query in [find, Query::WithExtension { extension, page }] {
+        assert_eq!(ask(host, query).unwrap_err().code, code::WRONG_STATE);
     }
 }
 
@@ -196,8 +208,10 @@ fn the_walk_indexes_the_files_committed_before_the_index_by_when_each_was_create
     );
     change(&host, vec![put(&host, "/x/old.grida", "rewritten")]);
     forget_the_index(&host);
-    assert!(found(&host, "grida").is_empty());
-    walk(&host);
+    refused(&host, "grida");
+    while step(&host) {
+        refused(&host, "grida");
+    }
     assert_eq!(found(&host, "grida"), ["/y/new.grida", "/x/old.grida"]);
     assert_eq!(found(&host, "md"), ["/y/z/notes.md"]);
     assert!(!step(&host), "a done walk books nothing");

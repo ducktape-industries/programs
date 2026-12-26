@@ -111,7 +111,8 @@ is answered no more and its rows go with its lines, and a move carries them, dat
 new path. `FindByExtension { extension,
 page }` answers a page of that index, the files of one extension newest created first (files
 created before files recorded its commits last, in path order), leaving out paths in a
-sealed folder the reader may not read; it reads the head only. An upgrade's walk
+sealed folder the reader may not read; it reads the head only, and it and `WithExtension` refuse until
+the files that predate the index are all in it. An upgrade's walk
 fills the index with the files that predate it, no more than 200 files a run (`FILES_A_RUN`,
 `src/extensions.rs`), and a network founded with it has nothing to
 fill: first one folder of the head a step in path order

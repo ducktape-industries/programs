@@ -117,6 +117,8 @@ fn host() -> MockHost {
     let host = MockHost::default();
     host.identity(vec![profile(1, "ada"), profile(2, "bo")]);
     host.sibling::<Roster>(programs::PROGRAM, &MockHost::default());
+    let walked = crate::state::ExtensionWalk::Done;
+    crate::state::EXTENSION_WALK.put(&host.exec(ada()), &walked);
     host
 }
 

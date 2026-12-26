@@ -197,9 +197,9 @@ fn an_upgrade_in_the_block_that_fills_the_role_walks_in_the_block_after() {
         roles: MockHost::roles(),
         ..after.clone()
     };
-    Forge::upgraded(&host.exec(landing), older).unwrap();
+    Forge::upgraded(program::Upgrade::new(host.exec(landing), older)).unwrap();
     assert!(!walks());
-    Forge::upgraded(&host.exec(after), older).unwrap();
+    Forge::upgraded(program::Upgrade::new(host.exec(after), older)).unwrap();
     assert!(walks());
 }
 

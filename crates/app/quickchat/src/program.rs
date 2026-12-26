@@ -42,8 +42,8 @@ impl Program for Quickchat {
         Ok(())
     }
 
-    fn upgraded(ctx: &ExecCtx, _from: ::program::BlobId) -> Result<(), Error> {
-        register(ctx);
+    fn upgraded(upgrade: ::program::Upgrade) -> Result<(), Error> {
+        register(upgrade.ctx());
         Ok(())
     }
 

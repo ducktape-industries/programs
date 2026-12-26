@@ -627,7 +627,7 @@ fn a_repository_held_as_deltas_is_cloned_and_compared_once_an_upgrade_linked_it(
     drop(forge);
     let earlier = held_blob(&sandbox, "program", b"an earlier build");
     within_a_default_run(&sandbox, Pieces::Full, || {
-        Forge::upgraded(&sandbox.exec(2), earlier).unwrap()
+        Forge::upgraded(::program::Upgrade::new(sandbox.exec(2), earlier)).unwrap()
     });
     for height in 3..COMMITS as u64 {
         if grown.named().all(linked) {

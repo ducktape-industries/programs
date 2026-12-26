@@ -93,7 +93,8 @@ The `protocol` crate writes the entry.
 
 `since` is the protocol version a program's code runs since. The SDK makes every
 host call through `ask!`, which marks the code with the version `abi::began`
-gives its op, and the linker drops the mark with the call. `pack` refuses code
+gives its op, and the linker drops the mark with the call. An `upgraded` that
+cannot wait is marked the same way, by `Upgrade::ctx`. `pack` refuses code
 that kept no mark, and writes the newest as the `ducktape.since` section
 (`SECTION`, a borsh `u64`), left out where every version runs the code. The
 programs program refuses to schedule the code on a network whose voted version
@@ -169,7 +170,7 @@ makes starts a stack of its own.
 
 ## When a program's code is upgraded
 
-`Program::upgraded(ctx, from)` runs once on the new code in the block a `Set` lands it, called by the
+`Program::upgraded(upgrade)` runs once on the new code in the block a `Set` lands it, called by the
 kernel before any frame of that block, so nobody meets new code over rows it cannot read. Code
 that landed before its network voted the protocol version that calls it (`Version::Upgraded`) is
 called as that version begins. By default it
@@ -179,6 +180,16 @@ runs no `init`) and to start what its older rows need, a page a run, with
 what either asks of a role goes through `moves::land`, which waits where a program landing beside it
 is the one that fills it, until that program has landed. Refusing there keeps the old code and everything it kept: refuse
 only where the new code cannot run at all.
+
+`Upgrade` hands out the context in two ways, and `Upgrade::from` is the code that ran before:
+
+- `ctx` marks the code as needing `Version::Upgraded`, so a network that runs an older version refuses
+  to schedule it and says why. A program takes it where its new code is wrong until `upgraded` has
+  run: it registers itself there, or it cannot find what its older rows hold until they are moved.
+  Below that version nobody calls it, and that would last until someone who knows sent the ops.
+- `may_wait` leaves no mark. A program takes it where its new code answers right over the older rows,
+  or refuses, saying so, the one thing it cannot do yet. A network on an older version may take that
+  code, and its walks start as the version begins.
 
 ## Saying what answers a query
 

@@ -1,6 +1,6 @@
-//! The protocol version a program's code runs since. Each host op the code can ask leaves the version
-//! it began at (`abi::began`) in the module's data, where the linker keeps it only while the code
-//! that asks is kept, and pack writes the newest as [`SECTION`] where not every version has it.
+//! The protocol version a program's code runs since. Each host op the code can ask, and an upgrade it
+//! does anything in, leaves the version it began at in the module's data, where the linker keeps it
+//! only while the code that asks is kept; pack writes the newest as [`SECTION`] where some lack it.
 use abi::began::{LATER, began};
 use abi::{CryptoOp, HostOp};
 
@@ -112,7 +112,7 @@ pub const fn marked(version: u64) -> [u8; MARKED] {
     bytes
 }
 
-fn leave<const VERSION: u64>() {
+pub(crate) fn leave<const VERSION: u64>() {
     let mark: &'static [u8; MARKED] = const { &Mark::<VERSION>::BYTES };
     core::hint::black_box(mark);
 }

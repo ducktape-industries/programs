@@ -287,7 +287,7 @@ pub mod exports {
 
     use super::{Awaiting, Step, Suspended, resume, start};
     use crate::{
-        Error, ExecCtx, QueryCtx, access, carried, carried_access, code, hook, hooks,
+        Error, ExecCtx, QueryCtx, Upgrade, access, carried, carried_access, code, hook, hooks,
         kernel_answered, query, resource,
     };
 
@@ -328,7 +328,7 @@ pub mod exports {
             ProgramCall::Hooks(records) => hooks::<A>(&ExecCtx::new(env), records),
             ProgramCall::Session(call) => A::session(&ExecCtx::new(env), call),
             ProgramCall::Renamed { from, to } => A::renamed(&ExecCtx::new(env), &from, &to),
-            ProgramCall::Upgraded { from } => A::upgraded(&ExecCtx::new(env), from),
+            ProgramCall::Upgraded { from } => A::upgraded(Upgrade::new(ExecCtx::new(env), from)),
             ProgramCall::Carrier(act) => A::carrier(&ExecCtx::new(env), act),
             ProgramCall::Read(read) => carried::<A>(&QueryCtx::new(env), read),
             ProgramCall::CarrierAccess(act) => carried_access::<A>(&QueryCtx::new(env), &act),

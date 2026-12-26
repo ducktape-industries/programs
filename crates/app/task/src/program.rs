@@ -4,7 +4,6 @@
 use ::program::requires::Requires;
 use ::program::tools::Tools;
 use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
-use abi::BlobId;
 use abi::open::Open;
 
 use crate::brief::{brief, set_brief, write_brief};
@@ -62,8 +61,9 @@ impl Program for Task {
         crate::state::NAMES.follow(ctx, from, to)
     }
 
-    fn upgraded(ctx: &ExecCtx, from: BlobId) -> Result<(), Error> {
-        moves::upgraded(ctx, crate::upgrade::MOVES, from);
+    fn upgraded(upgrade: ::program::Upgrade) -> Result<(), Error> {
+        let ctx = upgrade.ctx();
+        moves::upgraded(ctx, crate::upgrade::MOVES, upgrade.from);
         crate::upgrade::upgraded(ctx)
     }
 

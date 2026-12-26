@@ -98,8 +98,9 @@ impl Program for Rank {
         Ok(())
     }
 
-    fn upgraded(ctx: &ExecCtx, from: ::program::BlobId) -> Result<(), Error> {
-        moves::upgraded(ctx, upgrade::MOVES, from);
+    fn upgraded(upgrade: ::program::Upgrade) -> Result<(), Error> {
+        let ctx = upgrade.ctx();
+        moves::upgraded(ctx, upgrade::MOVES, upgrade.from);
         upgrade::carry_on(ctx)
     }
 

@@ -38,8 +38,9 @@ impl Program for Sessions {
         Ok(())
     }
 
-    fn upgraded(ctx: &ExecCtx, from: ::program::BlobId) -> Result<(), Error> {
-        moves::upgraded(ctx, upgrade::MOVES, from);
+    fn upgraded(upgrade: ::program::Upgrade) -> Result<(), Error> {
+        let ctx = upgrade.may_wait();
+        moves::upgraded(ctx, upgrade::MOVES, upgrade.from);
         upgrade::carry_on(ctx)
     }
 

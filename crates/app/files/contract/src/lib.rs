@@ -524,7 +524,7 @@ pub enum Query {
         limit: u32,
     },
     #[ask(Reply::Listing { snapshot: Option<BlobId>, entries: PageResponse<EntryInfo> })]
-    #[tool_query(description = "Every head file whose name ends in a dot and extension (the text after its last dot, never a name's first character), newest created first a page at a time, read from an index every commit keeps rather than a walk of the tree. A file is created by the commit that first put it at its path; rewriting or moving it keeps that, and files created before files recorded its commits come last, in path order. Paths in a sealed folder the reader may not read are left out, so a page may hold fewer than its limit and still go on. An extension that is empty or holds a dot or a slash is refused.", example = examples::find_by_extension)]
+    #[tool_query(description = "Every head file whose name ends in a dot and extension (the text after its last dot, never a name's first character), newest created first a page at a time, read from an index every commit keeps rather than a walk of the tree. A file is created by the commit that first put it at its path; rewriting or moving it keeps that, and files created before files recorded its commits come last, in path order. Paths in a sealed folder the reader may not read are left out, so a page may hold fewer than its limit and still go on. An extension that is empty or holds a dot or a slash is refused, and so is every one until the walk an upgrade starts (CarryOn goes on with it) has put the files that predate the index in it.", example = examples::find_by_extension)]
     FindByExtension {
         extension: String,
         page: PageRequest,
@@ -591,7 +591,7 @@ pub enum Query {
     #[tool_query(description = "The entries of a directory at the head, a page at a time, read as List reads them. It names no snapshot, and a directory in it only by how many entries it holds, so the answer changes only when what stands right in the directory does: the query to keep standing while a folder is open. A page goes on by name, whatever was committed since the page before it.", example = examples::folder)]
     Folder { path: String, page: PageRequest },
     #[ask(Reply::Rows(PageRows<EntryRow>))]
-    #[tool_query(description = "Every head file whose name ends in a dot and extension, newest created first a page at a time, as FindByExtension finds them. It names no snapshot, so the answer changes only when one of those files does.", example = examples::with_extension)]
+    #[tool_query(description = "Every head file whose name ends in a dot and extension, newest created first a page at a time, as FindByExtension finds them, refused while that is. It names no snapshot, so the answer changes only when one of those files does.", example = examples::with_extension)]
     WithExtension {
         extension: String,
         page: PageRequest,

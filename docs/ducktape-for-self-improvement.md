@@ -542,7 +542,7 @@ ducktape --node <your node> blob put forge.wasm --kind program --wait
 4. Put it on your own network. The id `blob put` prints must be the same id.
 5. Then §9 from step 2: read what runs here, `schema-diff` against it, schedule, check, keep the way back.
 
-Whether your nodes can run it is not yours to work out. Code says which protocol version its host calls need (its `ducktape.since` section, which packing writes from the code itself), and the programs role refuses to schedule it on a network that runs an older one, naming both. Vote that version first, or build the program from its source commit on an SDK your network runs (§8).
+Whether your nodes can run it is not yours to work out. Code says which protocol version its host calls and its upgrade need (its `ducktape.since` section, which packing writes from the code itself), and the programs role refuses to schedule it on a network that runs an older one, naming both. Vote that version first, or build the program from its source commit on an SDK your network runs (§8).
 
 **A linked network takes yours by itself.** Where two networks are linked, `ducktape-industries/release` carries the releases: yours publishes a version in a channel, theirs follows the channel, and what comes together is asked for there in one vote, which each validator's person answers in Approvals, or, with Automatic turned on for your network, is set with nobody asked ([its README](../crates/app/release/README.md), "Following"). By itself it sets one only when all of these hold, and otherwise asks a person there:
 

@@ -936,7 +936,11 @@ fn new_code_opens_the_vault_lane_and_so_does_a_node_that_finds_none() {
         assert_eq!(to_halo.unwrap().payload, abi::encode(&open));
     };
     let before = ::program::BlobId::Sha256([0; 32]);
-    Secrets::upgraded(&host.exec(MockHost::env(PROGRAM)), before).unwrap();
+    Secrets::upgraded(::program::Upgrade::new(
+        host.exec(MockHost::env(PROGRAM)),
+        before,
+    ))
+    .unwrap();
     opened(&host);
     by(&host, STRANGER, Op::Register).unwrap();
     opened(&host);

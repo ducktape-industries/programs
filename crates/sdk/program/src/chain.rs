@@ -597,7 +597,7 @@ impl MockChain {
             access: Rc::new(|ctx, payload| crate::access::<M>(&ctx, payload)),
             resource: Rc::new(|ctx, key| crate::resource::<M>(&ctx, key)),
             renamed: Rc::new(|ctx, from, to| M::renamed(&ctx, from, to)),
-            upgraded: Rc::new(|ctx, from| M::upgraded(&ctx, from)),
+            upgraded: Rc::new(|ctx, from| M::upgraded(crate::Upgrade::new(ctx, from))),
             tables: M::TABLES,
         };
         let book = self.book.clone();

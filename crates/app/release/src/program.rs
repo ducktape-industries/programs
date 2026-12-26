@@ -134,8 +134,9 @@ impl Program for Release {
         Ok(())
     }
 
-    fn upgraded(ctx: &ExecCtx, from: ::program::BlobId) -> Result<(), Error> {
-        moves::upgraded(ctx, crate::upgrade::MOVES, from);
+    fn upgraded(upgrade: ::program::Upgrade) -> Result<(), Error> {
+        let ctx = upgrade.ctx();
+        moves::upgraded(ctx, crate::upgrade::MOVES, upgrade.from);
         rules::hear(ctx)?;
         crate::upgrade::carry_on(ctx)
     }

@@ -2,7 +2,7 @@
 //! its rule.
 
 use ::program::tools::Tools;
-use ::program::{BlobId, Error, ExecCtx, MessageId, Need, Outcome, Program, QueryCtx, decoded};
+use ::program::{Error, ExecCtx, MessageId, Need, Outcome, Program, QueryCtx, decoded};
 use abi::{carrier, kernel};
 
 use crate::readers::Shown;
@@ -40,8 +40,8 @@ impl Program for Programs {
         init(ctx, decoded::<Genesis>(PROGRAM, "Genesis", params)?)
     }
 
-    fn upgraded(ctx: &ExecCtx, _from: BlobId) -> Result<(), Error> {
-        upgraded(ctx)
+    fn upgraded(upgrade: ::program::Upgrade) -> Result<(), Error> {
+        upgraded(upgrade.may_wait())
     }
 
     fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {

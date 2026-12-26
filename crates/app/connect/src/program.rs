@@ -55,8 +55,8 @@ impl Program for Connect {
         open_lanes(ctx)
     }
 
-    fn upgraded(ctx: &ExecCtx, _from: ::program::BlobId) -> Result<(), Error> {
-        open_lanes(ctx)
+    fn upgraded(upgrade: ::program::Upgrade) -> Result<(), Error> {
+        open_lanes(upgrade.may_wait())
     }
 
     fn query(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {

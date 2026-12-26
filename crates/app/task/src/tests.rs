@@ -513,7 +513,7 @@ fn only_the_holder_of_tasks_name_turns_threads_in_its_conversations() {
 
 fn upgraded(host: &MockHost) {
     let before = ::program::BlobId::Sha256([0; 32]);
-    host.attempt(|| Task::upgraded(&host.exec(env()), before))
+    host.attempt(|| Task::upgraded(::program::Upgrade::new(host.exec(env()), before)))
         .unwrap();
 }
 
@@ -3344,7 +3344,7 @@ fn an_upgrade_tells_conversations_all_it_may_ask_as_a_founding_does() {
     let founding = registered(&host);
     assert_eq!(founding.len(), 3);
     let old = ::program::blob_id(abi::HashKind::Sha256, "program", b"old").unwrap();
-    <Task as Program>::upgraded(&host.exec(env()), old).unwrap();
+    <Task as Program>::upgraded(::program::Upgrade::new(host.exec(env()), old)).unwrap();
     assert_eq!(registered(&host), founding);
 }
 
@@ -3543,11 +3543,8 @@ fn an_upgrade_files_the_tasks_an_earlier_build_kept_and_books_its_own_next_run()
     }
     host.take_emissions();
     assert!(ids(ask(&host, newest_in(Status::Todo))).is_empty());
-    <Task as Program>::upgraded(
-        &ctx,
-        ::program::blob_id(abi::HashKind::Sha256, "program", b"old").unwrap(),
-    )
-    .unwrap();
+    let from = ::program::blob_id(abi::HashKind::Sha256, "program", b"old").unwrap();
+    <Task as Program>::upgraded(::program::Upgrade::new(ctx, from)).unwrap();
     assert_eq!(ids(ask(&host, newest_in(Status::Todo))), [1106, 1105, 1104]);
     let scheduler = MockHost::role(abi::role::SCHEDULER);
     let booked = host

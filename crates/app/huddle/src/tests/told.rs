@@ -241,7 +241,11 @@ fn a_network_that_seats_no_program_at_the_role_is_told_nothing() {
 fn huddle_registers_the_name_hook_as_its_code_lands() {
     let host = MockHost::default();
     let before = ::program::BlobId::Sha256([0; 32]);
-    Huddle::upgraded(&host.exec(MockHost::env(PROGRAM)), before).unwrap();
+    Huddle::upgraded(::program::Upgrade::new(
+        host.exec(MockHost::env(PROGRAM)),
+        before,
+    ))
+    .unwrap();
     let mut sent = host
         .take_emissions()
         .into_iter()

@@ -69,7 +69,11 @@ fn pages_registers_where_it_goes_live_and_hands_only_while_it_holds_notes() {
     host.take_emitted();
     let signed = MockHost::env(PROGRAM).signed([ADA as u8; 32], Some(ADA));
     let before = ::program::BlobId::Sha256([0; 32]);
-    Pages::upgraded(&host.exec(MockHost::env(PROGRAM)), before).unwrap();
+    Pages::upgraded(::program::Upgrade::new(
+        host.exec(MockHost::env(PROGRAM)),
+        before,
+    ))
+    .unwrap();
     assert_eq!(registered(&host), vec![true]);
     let made = Op::CreatePage {
         page: PAGE + 1,

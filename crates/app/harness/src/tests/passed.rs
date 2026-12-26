@@ -111,7 +111,8 @@ fn a_harness_landing_in_the_block_that_fills_subscriptions_hears_from_the_block_
         .collect();
     let landing = chain.host(&id).exec(::program::Env { roles, ..now });
     let older = ::program::blob_id(abi::HashKind::Sha256, "program", b"older").unwrap();
-    <Harness as ::program::Program>::upgraded(&landing, older).unwrap();
+    let upgrade = ::program::Upgrade::new(landing, older);
+    <Harness as ::program::Program>::upgraded(upgrade).unwrap();
     let sent = chain.host(&id).take_emissions();
     let [booked] = &sent[..] else {
         panic!("landing beside the role books one run and sends nothing else")

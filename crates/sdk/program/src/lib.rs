@@ -26,6 +26,7 @@ pub mod since;
 pub mod source;
 mod system;
 pub mod tools;
+mod upgrade;
 pub mod view;
 pub mod view_sign;
 
@@ -65,3 +66,4 @@ pub use refuse::{
     already_exists, capacity, corrupt, decoded, invalid, not_found, stale, unauthorized,
     unexpected_reply, wrong_state,
 };
+pub use upgrade::Upgrade;

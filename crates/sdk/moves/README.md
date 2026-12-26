@@ -8,9 +8,10 @@ one page of the first walk that isn't done and, while any is left, books the pro
 op for the next block through the scheduler role. So a program calls it twice:
 
 - `Program::upgraded` calls it as new code lands, right after `upgraded`, which says which walks begin
-  again (below): the first page moves in that block, before any frame. A page or a booking it refuses undoes the upgrade, and the old code goes on. On a network
-  that took the code before the protocol version that calls it, that version's first block is where
-  the walks start, and until then the program answers over the older rows.
+  again (below): the first page moves in that block, before any frame. A page or a booking it refuses
+  undoes the upgrade, and the old code goes on. On a network below the protocol version that calls it,
+  code that takes `Upgrade::ctx` is refused; code that takes `Upgrade::may_wait` lands, answers over
+  the older rows and walks from that version's first block.
 - its `CarryOn` op calls it for each page after. Anyone may send it, which only moves the next page
   sooner. A booked page that is refused is not booked again: the next `CarryOn`, or the next
   upgrade, goes on from the place kept.

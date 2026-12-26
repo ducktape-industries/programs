@@ -117,7 +117,8 @@ fn an_upgrade_holds_what_a_build_that_held_nothing_left_running_and_waiting() {
     store.borrow_mut().lines.clear();
     assert_eq!(named.map(|code| holds(&store, code)), [false, false]);
 
-    Programs::upgraded(&store.exec(env(5, Origin::Root)), runs).unwrap();
+    let landing = store.exec(env(5, Origin::Root));
+    Programs::upgraded(::program::Upgrade::new(landing, runs)).unwrap();
     assert_eq!(named.map(|code| holds(&store, code)), [true, true]);
     fold_to(&store, 9);
     assert_eq!(named.map(|code| holds(&store, code)), [true, true]);

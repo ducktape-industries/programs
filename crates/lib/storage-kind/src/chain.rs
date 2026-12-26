@@ -14,8 +14,8 @@ use program::requires::{Halo, Requires};
 use program::schema::{Calls, Table};
 use program::tools::Tools;
 use program::{
-    BlobId, Error, ExecCtx, Program, QueryCtx, Reply as Answered, invalid, not_found, stale,
-    unauthorized, unexpected_reply, wrong_state,
+    Error, ExecCtx, Program, QueryCtx, Reply as Answered, invalid, not_found, stale, unauthorized,
+    unexpected_reply, wrong_state,
 };
 use storage_words::{Form, Op, Place, Query, Reply, Setting, State};
 use store::Map;
@@ -66,8 +66,8 @@ impl<K: Kind> Program for Keeps<K> {
         offered::<K>(ctx)
     }
 
-    fn upgraded(ctx: &ExecCtx, _: BlobId) -> Result<(), Error> {
-        offered::<K>(ctx)
+    fn upgraded(upgrade: program::Upgrade) -> Result<(), Error> {
+        offered::<K>(upgrade.may_wait())
     }
 
     fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {

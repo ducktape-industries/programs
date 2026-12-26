@@ -40,8 +40,8 @@ impl Program for Huddle {
         Ok(())
     }
 
-    fn upgraded(ctx: &ExecCtx, _from: ::program::BlobId) -> Result<(), Error> {
-        crate::told::discuss(ctx);
+    fn upgraded(upgrade: ::program::Upgrade) -> Result<(), Error> {
+        crate::told::discuss(upgrade.ctx());
         Ok(())
     }
 
