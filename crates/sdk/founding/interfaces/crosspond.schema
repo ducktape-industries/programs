@@ -808,6 +808,25 @@
       }
     ],
     [
+      "EveryLink",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "told",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Genesis",
       {
         "struct": {
@@ -3328,6 +3347,26 @@
       }
     ],
     [
+      "Option<EveryLink>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "EveryLink"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<Genesis>",
       {
         "enum": {
@@ -4079,6 +4118,11 @@
               41,
               "Links",
               "Query__Links"
+            ],
+            [
+              42,
+              "EveryLink",
+              "Query__EveryLink"
             ]
           ]
         }
@@ -4165,6 +4209,21 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Query__EveryLink",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "role",
+                "String"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -4984,6 +5043,11 @@
               39,
               "Links",
               "Reply__Links"
+            ],
+            [
+              40,
+              "EveryLink",
+              "Reply__EveryLink"
             ]
           ]
         }
@@ -5051,6 +5115,18 @@
           "fields": {
             "unnamed_fields": [
               "Option<Door>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__EveryLink",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<EveryLink>"
             ]
           }
         }
@@ -6367,6 +6443,10 @@
               [
                 "telling/",
                 "u64"
+              ],
+              [
+                "every-link/",
+                "EveryLink"
               ],
               [
                 "moves/",

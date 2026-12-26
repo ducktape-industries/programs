@@ -11,6 +11,7 @@ use super::update::taking_back;
 use super::words::{joined, many, when};
 use super::{On, group, heading, unread, verb, vote, went};
 use crate::adding::{is_the_readers, listed_with, needs_by_another_name};
+use crate::linked::every_link_words;
 use crate::picked::Shown;
 use crate::{Busy, Software};
 
@@ -141,9 +142,13 @@ fn act(on: On, app: &Offered, shown: &Shown, cx: &mut Context<Software>) -> Div 
             vote::start(on, id, Kind::Primary, Busy::Adding, Software::add, cx)
         }
     };
+    let reached = shown.adds.iter();
+    let reached =
+        reached.filter_map(|(id, _)| every_link_words(&on.shelf.pack, &shown.every_link, id));
     group()
         .children(went(on, &[Busy::Adding]))
         .children(stays_with_another(on, shown))
+        .children(reached.map(|words| design::quiet(words, theme)))
         .child(press)
 }
 

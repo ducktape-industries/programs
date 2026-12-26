@@ -479,6 +479,9 @@ fn opened(ctx: &ExecCtx, opening: Opening) -> Result<LinkId, Error> {
         pair(ctx, row.network, peer, &row.trusted.validators, id)?;
     }
     keep(ctx, id, &row, ctx.env().time)?;
+    if row.peer.is_some() {
+        carriage::paired(ctx, id)?;
+    }
     Ok(id)
 }
 
@@ -532,6 +535,7 @@ pub(crate) fn join(ctx: &ExecCtx, joining: Joining) -> Result<(), Error> {
     JOINED.put(ctx, &id, &door.roles);
     carriage::joined(ctx, id, &door.roles);
     RELAYS.put(ctx, &id, &relays);
+    carriage::paired(ctx, id)?;
     let welcomed = door.welcome.and_then(|Welcome { role, op }| {
         let program = ctx.env().roles.get(&role)?.clone();
         Some((program, op))
@@ -574,7 +578,8 @@ pub(crate) fn confirm(
         trust(ctx, id, &mut row, checked);
     }
     put_link(ctx, id, &row)?;
-    pin(ctx, id, &row)
+    pin(ctx, id, &row)?;
+    carriage::paired(ctx, id)
 }
 
 pub(crate) fn door(ctx: &ExecCtx, door: Option<Door>) -> Result<(), Error> {
@@ -786,8 +791,9 @@ pub(crate) async fn send_for(
             sending.port, env.origin
         )));
     }
-    let via = Some(sending.port.clone());
-    sent(ctx, sending, account, via).await
+    let (to, via) = (sending.to, sending.port.clone());
+    sent(ctx, sending, account, Some(via.clone())).await?;
+    carriage::waits_for_the_first_sent(ctx, to, &via)
 }
 
 async fn commit(

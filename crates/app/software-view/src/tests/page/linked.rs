@@ -107,3 +107,79 @@ fn an_app_stays_where_crosspond_is_too_old_to_say_which_networks_reach_it() {
     reads(&cx, &["Crosspond has to be updated first."]);
     assert!(started(&cx).is_empty());
 }
+
+#[test]
+fn an_update_that_takes_a_role_from_every_linked_network_says_so_before_the_press() {
+    const EVERY_LINK: &str = "Every linked network will reach Crosspond by the crosspond/messaging role, and so will each one linked later.";
+    let offered = || Network {
+        runs: vec![("identity", 5), (CROSSPOND, 6)],
+        crosspond_offered: TAKES_EVERY_LINK,
+        fills: vec![(MESSAGING, CROSSPOND)],
+        ..Network::default()
+    };
+    let mut cx = network(offered());
+    press(&mut cx, "app-ducktape-industries/crosspond");
+    reads(&cx, &[EVERY_LINK]);
+    press(&mut cx, "apps-update");
+    assert_eq!(notes(&cx), [EVERY_LINK]);
+
+    let mut cx = network(Network {
+        otherwise: undo::brings_the_code_by_the_press,
+        ..offered()
+    });
+    press(&mut cx, "app-ducktape-industries/crosspond");
+    assert!(!cx.has_text(EVERY_LINK));
+    press(&mut cx, "apps-update");
+    assert!(started(&cx).is_empty(), "the code came by this press");
+    reads(&cx, &[EVERY_LINK]);
+    press(&mut cx, "apps-update-checked");
+    assert_eq!(notes(&cx), [EVERY_LINK]);
+
+    let mut cx = network(Network {
+        fills: vec![(MESSAGING, "files")],
+        ..offered()
+    });
+    press(&mut cx, "app-ducktape-industries/crosspond");
+    assert!(
+        !cx.has_text(EVERY_LINK),
+        "another program stays in the role"
+    );
+}
+
+#[test]
+fn a_role_an_app_takes_from_every_linked_network_is_opened_by_no_port_and_waits_for_no_crosspond() {
+    let mut cx = network(Network {
+        runs: vec![("identity", 5), (CROSSPOND, 6), (RANK, 8)],
+        fills: vec![(abi::role::CROSSPOND, CROSSPOND)],
+        offers: vec![Offered {
+            roles: vec![MESSAGING.into()],
+            ..offered(RANK, "Rank", TAKES_EVERY_LINK)
+        }],
+        otherwise: |cx| {
+            cx.host()
+                .handle::<Asked<Crosspond>>(|_| Err(is_older_than_that(crosspond::PROGRAM)));
+        },
+        ..Network::default()
+    });
+    press(&mut cx, "app-ducktape-industries/rank");
+    reads(
+        &cx,
+        &[
+            "Rank takes on the crosspond/messaging role too. No app here fills it yet.",
+            "Every linked network will reach Rank by the crosspond/messaging role, and so will each one linked later.",
+        ],
+    );
+    press(&mut cx, "apps-update");
+    let step = to(RANK, TAKES_EVERY_LINK, 8);
+    let Change::Set(entry) = step.change else {
+        unreachable!("a change of its code");
+    };
+    let published = Step {
+        change: Change::Publish {
+            entry,
+            roles: vec![MESSAGING.into()],
+        },
+        ..step
+    };
+    assert_eq!(asked(&cx), [vote(vec![published])]);
+}

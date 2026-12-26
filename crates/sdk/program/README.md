@@ -125,8 +125,9 @@ fills a role (a network may fill it with another program that honours the contra
 as the `ducktape.requires` section of every program, an empty one where it needs nothing: by role
 what it reaches through a role, whichever program fills it, and by id only a program it calls by
 that id. The same section states the roles the program itself fills (`Stated::fills`): those of
-`Program::FILLS`, then each protocol role `Program::CROSSPOND` speaks. A protocol role is stated there
-alone, and a `FILLS` that names one does not compile. A reader built before a kind of statement
+`Program::FILLS`, then each protocol role `Program::CROSSPOND` speaks, and those of them it takes from
+every linked network (`Stated::every_link`, from the entry's `every_link`), which crosspond opens with
+no port. A protocol role is stated there alone, and a `FILLS` that names one does not compile. A reader built before a kind of statement
 passes over it. `schema::judge` lets code go live beside an absent callee it does not need
 (`stops`), and says of one that does not meet it whether that callee has to come first (`Unmet`: it runs nowhere, or runs an
 interface the one built against `grew` from) or is the newer of the two. Each finding is a `Reason`:

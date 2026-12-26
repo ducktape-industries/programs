@@ -25,6 +25,9 @@ pub(crate) fn set(ctx: &ExecCtx, name: String, value: Value) -> Result<(), Error
     }
     if let Value::Blob { id, .. } = &value {
         crate::linked::crosses(id)?;
+        if let Some(held) = ctx.blob_stat(*id) {
+            crate::linked::fits(held.len)?;
+        }
         ctx.blob_hold_on(*id, blob_line(&name))?;
     }
     let entry = Entry {

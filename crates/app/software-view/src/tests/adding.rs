@@ -1,6 +1,6 @@
 //! Adding an app over a fake host: the needs added with it, what it does on a node, who adds it by
 //! themselves and what is one vote, and taking it back before it starts.
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use ::program::requires;
@@ -795,6 +795,75 @@ fn asked_to_add_rank(hosting: Hosting) -> (Motion, String) {
     let mut started = started(&cx);
     assert_eq!(started.len(), 1, "one vote for all of it");
     started.remove(0)
+}
+
+const LETTERS: &str = "crosspond/letters";
+const REACHES_RANK: &str = "Every linked network will reach rank by the crosspond/letters role, and so will each one linked later.";
+
+fn rank_takes_letters_from_every_link() -> Network {
+    Network {
+        states: Some(requires::Stated {
+            every_link: vec![requires::StatedEveryLink {
+                role: LETTERS.into(),
+                told: vec![1],
+            }],
+            ..requires::Stated::default()
+        }),
+        offers: || vec![offered(RANK, &[], &[LETTERS], false)],
+        ..Network::default()
+    }
+}
+
+fn its_note_says_who_reaches_rank(cx: &TestAppContext) {
+    let notes = started(cx).into_iter().map(|(_, note)| note);
+    let notes: Vec<String> = notes.collect();
+    let says = format!("This adds rank to the network.\n{REACHES_RANK}");
+    assert_eq!(notes, [says]);
+}
+
+#[test]
+fn an_app_added_with_a_role_it_takes_from_every_linked_network_says_so_before_and_in_its_note() {
+    let mut cx = opened(rank_takes_letters_from_every_link());
+    press(&mut cx, "app-ducktape-industries/rank");
+    reads(&cx, &[REACHES_RANK]);
+    press(&mut cx, "apps-add");
+    its_note_says_who_reaches_rank(&cx);
+}
+
+#[test]
+fn what_only_the_press_could_read_of_an_added_app_is_shown_before_a_second_one_asks() {
+    let network = rank_takes_letters_from_every_link();
+    let stated = requires::write(network.states.as_ref().unwrap());
+    let mut cx = opened(network);
+    let is_here = Rc::new(Cell::new(false));
+    let arrives = is_here.clone();
+    cx.host().ends::<OpPut>(move |put| {
+        arrives.set(true);
+        Ok(Putting::Held(vec![CODE; put.blobs.len()]))
+    });
+    cx.host().handle::<BlobSection>(move |asked| {
+        let section = (asked.name == requires::SECTION).then(|| stated.clone());
+        Ok(is_here.get().then_some(Sectioned { section }))
+    });
+    press(&mut cx, "app-ducktape-industries/rank");
+    assert!(!says(&cx, REACHES_RANK), "{:?}", cx.texts());
+    press(&mut cx, "apps-add");
+    assert!(started(&cx).is_empty(), "the code came by this press");
+    let again = "Everything is ready. Press once more to go on.";
+    reads(&cx, &[REACHES_RANK, again]);
+    press(&mut cx, "apps-add");
+    its_note_says_who_reaches_rank(&cx);
+}
+
+#[test]
+fn an_app_whose_code_is_not_read_once_it_is_put_asks_for_no_vote() {
+    let mut cx = opened(rank_takes_letters_from_every_link());
+    cx.host().handle::<BlobSection>(|_| Ok(None));
+    press(&mut cx, "app-ducktape-industries/rank");
+    press(&mut cx, "apps-add");
+    assert!(started(&cx).is_empty());
+    let why = "rank could not be checked: the new code could not be read";
+    assert!(says(&cx, why), "{:?}", cx.texts());
 }
 
 fn with_its_note(update: &Update) -> (Motion, String) {

@@ -32,6 +32,7 @@ mod delegation;
 mod deliver;
 mod described;
 mod ends;
+mod every_link;
 mod followed;
 mod founding;
 mod genesis;
@@ -129,6 +130,7 @@ pub(super) enum Note {
     Carried(crate::Carried),
     Goes(String),
     Over(String),
+    Linked(Option<LinkId>),
 }
 
 pub(super) type Posts = Vec<(Option<Principal>, String)>;
@@ -152,6 +154,7 @@ impl Program for Board {
             }
             Note::Welcomed(link) => format!("welcomed {link}"),
             Note::Carried(carried) => format!("carried {}", carried.request),
+            Note::Linked(link) => format!("linked {link:?}"),
             Note::Later(text) => {
                 let ::program::Cause::Message(id) = &ctx.env().cause else {
                     panic!("a packet runs as a message of crosspond's");
@@ -251,6 +254,52 @@ impl Awaiting for Silent {
         }
         Ok(())
     }
+}
+
+/// The roster of a network whose programs all run one code.
+struct Roster;
+
+const CODE: Item<abi::BlobId> = Item::new("code");
+
+impl Program for Roster {
+    const NAME: &'static str = role::PROGRAMS;
+    type Op = abi::BlobId;
+    type Query = programs_contract::Query;
+    type Reply = programs_contract::Reply;
+
+    fn execute(ctx: &ExecCtx, code: abi::BlobId) -> Result<(), Error> {
+        CODE.put(ctx, &code);
+        Ok(())
+    }
+
+    fn query(ctx: &QueryCtx, asked: Self::Query) -> Result<Self::Reply, Error> {
+        let programs_contract::Query::Program(program) = asked else {
+            panic!("crosspond asks what a program runs: {asked:?}");
+        };
+        let entry = CODE.get(ctx)?.map(|code| programs_contract::Entry {
+            program,
+            code,
+            params: Vec::new(),
+        });
+        Ok(Self::Reply::Program { height: 0, entry })
+    }
+}
+
+pub(super) fn every_program_carries(chain: &mut MockChain, section: &str, said: &[u8]) {
+    use ::program::section::{CUSTOM, MODULE};
+    let name = section.as_bytes();
+    let sizes = [name.len() + said.len() + 1, name.len()];
+    let [body, named] = sizes.map(|size| {
+        let one_byte = u8::try_from(size).ok().filter(|size| *size < 0x80);
+        one_byte.expect("a section whose size is one byte")
+    });
+    let code = [MODULE, &[CUSTOM, body, named], name, said].concat();
+    let code = chain.put_blob("program", code).unwrap();
+    let roster = MockHost::role(role::PROGRAMS);
+    chain.seat::<Roster>(&roster);
+    chain
+        .submit(Origin::Signed(USER.to_vec()), &roster, &code)
+        .unwrap();
 }
 
 pub(super) fn answer_next(chain: &MockChain) {

@@ -1,7 +1,7 @@
 //! A network's logo where a page shows it: reading it, and what its owners do to replace or remove it.
 mod render;
 
-use profile_contract::{BlobId, Contract as Profile, Value};
+use profile_contract::{BlobId, Contract as Profile, LARGEST_LOGO, Value};
 use view::Ended;
 use view::prelude::*;
 
@@ -135,6 +135,11 @@ impl Logo {
         let media = view::file_preview::content_type(&file.name);
         if !media.starts_with("image/") {
             self.edit = Edit::Failed("Choose an image file.".into());
+            cx.notify();
+            return;
+        }
+        if file.size > LARGEST_LOGO {
+            self.edit = Edit::Failed("Choose an image of at most 1 MB.".into());
             cx.notify();
             return;
         }

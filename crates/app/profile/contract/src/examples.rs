@@ -52,6 +52,10 @@ pub(crate) fn carried() -> Op {
     }
 }
 
+pub(crate) fn linked() -> Op {
+    Op::Linked { link: Some(1) }
+}
+
 pub(crate) fn linked_logos() -> Query {
     Query::LinkedLogos { links: vec![1] }
 }

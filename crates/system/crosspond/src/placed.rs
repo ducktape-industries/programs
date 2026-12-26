@@ -13,15 +13,15 @@ use crate::{Op, Place, Rows, light};
 
 use crate::queries::{Owed, Relays, Waits, link_of, owed_page, page, waits};
 use crate::state::{
-    AWAITED, BEGINNING, CARRIAGES, CLAIMS, CLOSED, DOOR, FORMATS, GENESIS, HALOS, HEARD, HEARING,
-    HOME, JOINED, LETTERS, LINKS, LOWS, LinkRow, MEETING, MEETS, NAMED, OFFERS, OPEN_TO, OPENED,
-    OUTBOX, PAIRED, PEER_READS, PERIODS, PORTS, READS, RECEIPTS, RECORDING, RELAYS, REPEATED,
-    REPORTED, SETTLED_AT, SINCE, SPOKE, SPOKEN, STANDS, STANDS_FROM, STOOD, TAKEN, UNCLAIMED,
-    UNTOLD, WRITTEN, WROTE, Wrote,
+    AWAITED, BEGINNING, CARRIAGES, CLAIMS, CLOSED, DOOR, EVERY_LINK, FORMATS, GENESIS, HALOS,
+    HEARD, HEARING, HOME, JOINED, LETTERS, LINKS, LOWS, LinkRow, MEETING, MEETS, NAMED, OFFERS,
+    OPEN_TO, OPENED, OUTBOX, PAIRED, PEER_READS, PERIODS, PORTS, READS, RECEIPTS, RECORDING,
+    RELAYS, REPEATED, REPORTED, SETTLED_AT, SINCE, SPOKE, SPOKEN, STANDS, STANDS_FROM, STOOD,
+    TAKEN, UNCLAIMED, UNTOLD, WRITTEN, WROTE, Wrote,
 };
 use crate::{
-    AccountNumber, Beginning, Carriage, Carrying, Door, Genesis, Header, Link, LinkId, MAX_PAGE,
-    NetworkId, Opened, Relay, Row, Taken, Version,
+    AccountNumber, Beginning, Carriage, Carrying, Door, EveryLink, Genesis, Header, Link, LinkId,
+    MAX_PAGE, NetworkId, Opened, Relay, Row, Taken, Version,
 };
 
 pub fn introduction_key() -> Vec<u8> {
@@ -385,6 +385,10 @@ pub fn spoken(ctx: &QueryCtx, program: &str, role: &str) -> Result<Option<Vec<Ve
     SPOKEN.row_of(ctx, program, &role.to_owned())
 }
 
+pub fn every_link(ctx: &QueryCtx, program: &str, role: &str) -> Result<Option<EveryLink>, Error> {
+    EVERY_LINK.row_of(ctx, program, &role.to_owned())
+}
+
 pub fn spoken_roles(ctx: &QueryCtx, program: &str) -> Result<Vec<String>, Error> {
     let mut roles = Vec::new();
     let mut after: Option<String> = None;
@@ -420,7 +424,9 @@ pub fn hears(
     let ported = ported.is_some_and(|links| links.contains(&link));
     let joined = JOINED.row_of(ctx, program, &link)?;
     let joined = joined.is_some_and(|roles| roles.iter().any(|joined| joined == role));
-    Ok(waits || ported || joined)
+    let to_all = every_link(ctx, program, role)?;
+    let to_all = to_all.is_some_and(|open| crate::queries::fills(ctx, role, &open));
+    Ok(waits || ported || joined || to_all)
 }
 
 pub fn hearing(ctx: &QueryCtx, program: &str, link: LinkId) -> Result<Vec<String>, Error> {

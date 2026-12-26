@@ -426,6 +426,11 @@
               5,
               "Carried",
               "Op__Carried"
+            ],
+            [
+              6,
+              "Linked",
+              "Op__Linked"
             ]
           ]
         }
@@ -500,6 +505,21 @@
             "named_fields": [
               [
                 "after",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Linked",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "link",
                 "Option<u64>"
               ]
             ]

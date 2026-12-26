@@ -10,6 +10,7 @@ use view::prelude::*;
 
 use crate::channel::{Channels, Origins, Release, Sent, Update};
 use crate::pack::{Asked, Before, Checked, Offers, Pack, Runs, Stands};
+use crate::picked::Shown;
 use crate::senders::Senders;
 use crate::{names, pack, web_app};
 
@@ -188,13 +189,16 @@ impl Shelf {
         self.released(id).is_some_and(|update| update.may_be_older)
     }
 
-    pub fn is_all_that_was_asked(&self, checked: &Checked, was_shown_for_good: bool) -> bool {
+    pub fn is_all_that_was_asked(&self, checked: &Checked, shown: Option<&Shown>) -> bool {
         let was_told = matches!(checked.asked, Asked::App(_));
+        let shown = shown.filter(|_| was_told);
         let is_news = |id: &String| self.may_be_older(id) || !self.pack.takes_on(id).is_empty();
         let brings_news = checked.apps.iter().any(is_news);
-        let was_told_for_good = was_told && was_shown_for_good;
+        let was_told_for_good = shown.is_some_and(|shown| shown.for_good.is_some());
         let stays_for_good = !checked.for_good.is_empty() && !was_told_for_good;
-        let has_news = stays_for_good || (brings_news && !was_told);
+        let told = shown.map(|shown| shown.every_link.clone());
+        let opens_untold = !told.unwrap_or_default().says_all_of(&checked.every_link);
+        let has_news = stays_for_good || opens_untold || (brings_news && !was_told);
         self.pack.is_all_that_was_asked(checked) && !has_news
     }
 

@@ -10,7 +10,9 @@ use program::{
 };
 
 pub use program;
-pub use program::crosspond::{Delivered, Entry, PROTOCOL_ROLES, Version, is_protocol_role};
+pub use program::crosspond::{
+    Delivered, Entry, EveryLink, PROTOCOL_ROLES, Version, is_protocol_role,
+};
 
 #[cfg(not(target_arch = "wasm32"))]
 pub mod versions;
@@ -262,7 +264,8 @@ pub fn take<P: Protocol>(
 
 /// The entry of a program that implements the protocols named by their crates, which compiles only
 /// for a program with each one's trait: `const CROSSPOND: Option<Entry> =
-/// Some(protocol::entry!(Release: release_protocol));`.
+/// Some(protocol::entry!(Release: release_protocol));`. One that takes a role from every linked
+/// network says so over it: `Entry { every_link: &[..], ..protocol::entry!(..) }`.
 #[macro_export]
 macro_rules! entry {
     ($program:ty: $($protocol:ident),+ $(,)?) => {
@@ -297,6 +300,7 @@ macro_rules! entry {
                 }
                 run
             },
+            every_link: &[],
         }
     };
 }

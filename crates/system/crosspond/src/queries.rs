@@ -5,14 +5,15 @@ use std::collections::{BTreeMap, BTreeSet};
 use ::program::{Error, QueryCtx, invalid, unexpected_reply, wrong_state};
 
 use crate::state::{
-    AWAITED, CARDS, CARRIAGES, CLAIMS, DOOR, GENESIS, HALOS, HEARD, HEARING, HOLDER, HOME, JOINED,
-    LINKED, LINKS, LOWS, LinkRow, OFFERED, OFFERS, OUTBOX, PEER_READS, PEOPLE, PERIODS, PORTS,
-    RECEIPTS, RECORDING, RECORDS, RELAYS, SINCE, SPOKEN, STATUSES, STUCK, TO, UNCLAIMED,
-    UNRECORDED, UNSPOKEN, UNWRITTEN,
+    AWAITED, CARDS, CARRIAGES, CLAIMS, DOOR, EVERY_LINK, GENESIS, HALOS, HEARD, HEARING, HOLDER,
+    HOME, JOINED, LINKED, LINKS, LOWS, LinkRow, OFFERED, OFFERS, OUTBOX, PEER_READS, PEOPLE,
+    PERIODS, PORTS, RECEIPTS, RECORDING, RECORDS, RELAYS, SINCE, SPOKEN, STATUSES, STUCK, TO,
+    UNCLAIMED, UNRECORDED, UNSPOKEN, UNWRITTEN,
 };
 use crate::{
-    AccountNumber, Anchor, Cards, Carriage, Crossing, Door, Genesis, Hears, Holder, Link, LinkId,
-    Listed, MAX_PAGE, NetworkId, Packet, Receipt, Relay, Status, TrustPeriod, Version, Way,
+    AccountNumber, Anchor, Cards, Carriage, Crossing, Door, EveryLink, Genesis, Hears, Holder,
+    Link, LinkId, Listed, MAX_PAGE, NetworkId, Packet, Receipt, Relay, Status, TrustPeriod,
+    Version, Way,
 };
 use abi::BlobId;
 use abi::open::Open;
@@ -59,6 +60,25 @@ pub(crate) fn speaking(ctx: &QueryCtx, role: &str) -> Result<Option<Vec<Version>
         abi::decode(&section).map_err(::program::kernel::error_from)?;
     let versions = ::program::crosspond::versions_in(spoken, role);
     Ok((!versions.is_empty()).then_some(versions))
+}
+
+pub(crate) fn every_link(ctx: &QueryCtx, role: &str) -> Result<Option<EveryLink>, Error> {
+    let Some(section) = section_of_role(ctx, role, ::program::requires::SECTION)? else {
+        return Ok(None);
+    };
+    let program = ctx.env().role(role)?.clone();
+    let stated = ::program::requires::read(&section)?.every_link;
+    let told = (stated.into_iter()).find_map(|open| (open.role == role).then_some(open.told));
+    Ok(told.map(|told| EveryLink { program, told }))
+}
+
+pub(crate) fn fills(ctx: &QueryCtx, role: &str, open: &EveryLink) -> bool {
+    ctx.env().roles.get(role) == Some(&open.program)
+}
+
+pub(crate) fn open_to_every_link(ctx: &QueryCtx) -> Result<Vec<(String, EveryLink)>, Error> {
+    let kept = EVERY_LINK.all(ctx)?.into_iter();
+    Ok(kept.filter(|(role, open)| fills(ctx, role, open)).collect())
 }
 
 pub(crate) fn record(
@@ -327,12 +347,15 @@ pub(crate) fn links(
         .and_then(|_| batch.rows.last())
         .map(|(link, _)| *link);
     let (silent, ported) = (crate::hosts::silent(ctx)?, PORTS.all(ctx)?);
+    let every_link = open_to_every_link(ctx)?;
     let mut links = Vec::new();
     for (link, row) in batch.rows {
         let named = ported.iter().filter(|(_, from)| from.contains(&link));
         let joined = JOINED.get(ctx, &link)?.unwrap_or_default();
+        let to_all = every_link.iter().filter(|_| !row.closed);
         let roles: BTreeSet<String> = (named.map(|(role, _)| role.clone()))
             .chain(joined)
+            .chain(to_all.map(|(role, _)| role.clone()))
             .collect();
         let silent = silent.clone().filter(|_| !row.closed);
         links.push(Listed {

@@ -35,8 +35,13 @@ impl Program for Profile {
     };
     const TABLES: &'static [::program::schema::Table] = crate::state::TABLES;
 
-    const CROSSPOND: Option<::program::crosspond::Entry> =
-        Some(protocol::entry!(Profile: profile_protocol));
+    const CROSSPOND: Option<::program::crosspond::Entry> = Some(protocol::Entry {
+        every_link: &[protocol::EveryLink {
+            role: linked::PORT,
+            told: linked::told_of_links,
+        }],
+        ..protocol::entry!(Profile: profile_protocol)
+    });
 
     fn calls() -> Option<::program::schema::Calls> {
         ::program::calls!()
@@ -69,6 +74,7 @@ impl Program for Profile {
                 revision,
                 carried,
             } => linked::carried(ctx, link, revision, carried),
+            Op::Linked { link } => linked::linked(ctx, link),
         }
     }
 

@@ -51,6 +51,14 @@ pub fn describe(op: &Op) -> describe::Description {
             vec![],
         ),
         Op::Carried { link, .. } => (format!("Bytes of link {link}'s logo"), vec![]),
+        Op::Linked { link: Some(link) } => (
+            format!("Exchange logos with link {link}, whose other end is known"),
+            vec![],
+        ),
+        Op::Linked { link: None } => (
+            "Exchange logos with every linked network".to_owned(),
+            vec![],
+        ),
     };
     describe::Description { title, fields }
 }

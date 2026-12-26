@@ -865,6 +865,8 @@ pub enum Query {
         after: Option<LinkId>,
         limit: Option<u32>,
     } = 41,
+    #[ask(Reply::EveryLink(Option<EveryLink>))]
+    EveryLink { role: String } = 42,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -939,10 +941,20 @@ pub enum Reply {
         links: Vec<Listed>,
         next: Option<LinkId>,
     } = 39,
+    EveryLink(Option<EveryLink>) = 40,
+}
+
+/// A protocol role that `program`, which fills it, takes from every linked network by its own code
+/// (`program::crosspond::EveryLink`), and `told`, the op of its own it hears of a link by.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct EveryLink {
+    pub program: program::ProgramId,
+    pub told: Vec<u8>,
 }
 
 /// A link as a list of links names it: `roles` are those this network takes packets for over it,
-/// whether a port names the link or it joined while the door named the role.
+/// whether a port names the link, it joined while the door named the role, or the role's program takes
+/// it from every link.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Listed {
     pub link: LinkId,

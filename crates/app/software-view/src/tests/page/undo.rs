@@ -137,7 +137,7 @@ fn an_update_a_running_app_needs_is_undone_only_after_that_apps() {
     }
 }
 
-fn brings_the_code_by_the_press(cx: &TestAppContext) {
+pub(super) fn brings_the_code_by_the_press(cx: &TestAppContext) {
     let is_here = Rc::new(Cell::new(false));
     let arrives = is_here.clone();
     cx.host().ends::<OpPut>(move |put| {
@@ -145,7 +145,8 @@ fn brings_the_code_by_the_press(cx: &TestAppContext) {
         holds(put)
     });
     cx.host().handle::<BlobSection>(move |ask| {
-        let is_away = ask.id == code(MOVES_RECORDS) && !is_here.get();
+        let comes = [MOVES_RECORDS, TAKES_EVERY_LINK].map(code);
+        let is_away = comes.contains(&ask.id) && !is_here.get();
         Ok((!is_away).then(|| Sectioned {
             section: section(&ask.id, &ask.name, &[], &[]),
         }))

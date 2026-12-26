@@ -13,7 +13,7 @@ use super::undo::goes_back_to;
 use super::unread::Part;
 use super::words::{UNTIL_THEN, joined, when};
 use super::{On, danger, group, heading, unread, verb, vote, warning, went};
-use crate::linked::takes_on_words;
+use crate::linked;
 use crate::pack::{Asked, BEGIN_NEWER_RULES, Checked, Stands, TakeBack};
 use crate::undo::why_not;
 use crate::{Busy, Place, Software, has_nothing_yet, old_page, web_app};
@@ -291,8 +291,13 @@ fn for_good_words(on: On, checked: Option<&Checked>, app: Option<&str>) -> Vec<S
 pub fn notes(on: On, checked: Option<&Checked>, apps: &[&str], app: Option<&str>) -> Vec<Div> {
     let pack = &on.shelf.pack;
     let older = may_be_older_words(on, apps, app).map(|words| warning(words, on));
-    let takes_on = apps.iter().filter_map(|app| takes_on_words(pack, app));
-    let quiet = takes_on.chain(for_good_words(on, checked, app));
+    let gives = apps.iter().flat_map(|app| {
+        let shown = on.view.shown(app).and_then(|read| read.as_ref().ok());
+        let judged = checked.map(|checked| &checked.every_link);
+        let every_link = judged.or(shown.map(|shown| &shown.every_link));
+        linked::words(pack, &every_link.cloned().unwrap_or_default(), app)
+    });
+    let quiet = gives.chain(for_good_words(on, checked, app));
     let quiet = quiet.map(|words| design::quiet(words, on.theme));
     older.into_iter().chain(quiet).collect()
 }

@@ -185,11 +185,9 @@ impl Software {
         }
         let shown = place.app().and_then(|app| self.shown(app));
         let shown = shown.and_then(|shown| shown.as_ref().ok());
-        let was_shown_for_good = shown.is_some_and(|shown| shown.for_good.is_some());
         let checked = self.checked.as_ref().zip(self.shelf.as_ref());
-        let goes = checked.is_some_and(|(checked, shelf)| {
-            shelf.is_all_that_was_asked(checked, was_shown_for_good)
-        });
+        let goes =
+            checked.is_some_and(|(checked, shelf)| shelf.is_all_that_was_asked(checked, shown));
         let was_pressed = place.app().is_some();
         if goes && was_pressed {
             self.update(cx);
@@ -226,9 +224,9 @@ impl Software {
         };
         let is_about_all = self.place() == Place::All;
         let core = self.core_goes().filter(|_| is_about_all).cloned();
-        let takes_on = checked.apps.iter();
-        let takes_on = takes_on.filter_map(|app| linked::takes_on_words(&pack, app));
-        let says = [self.says(&checked)].into_iter().chain(takes_on);
+        let gives = checked.apps.iter();
+        let gives = gives.flat_map(|app| linked::words(&pack, &checked.every_link, app));
+        let says = [self.says(&checked)].into_iter().chain(gives);
         let says = says.collect::<Vec<_>>().join("\n");
         let (host, reader) = (cx.host(), self.reader.clone());
         let prepares = async move {
@@ -338,7 +336,7 @@ impl Software {
         let Some((shown, pack)) = shown.zip(self.pack().cloned()) else {
             return;
         };
-        let prepares = adding::add(cx.host(), pack, shown.adds);
+        let prepares = adding::add(cx.host(), pack, shown);
         self.ask(Busy::Adding, prepares, cx);
     }
 

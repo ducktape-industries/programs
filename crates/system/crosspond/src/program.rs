@@ -6,8 +6,8 @@ use abi::role::halo::Capability;
 
 use crate::admit::Joining;
 use crate::queries::{
-    cards, carriage, claimed, door as door_of, genesis, heard, hears, holder, home, link_row,
-    link_told, linked, links, low, offered, offers, open_carriages, outbound,
+    cards, carriage, claimed, door as door_of, every_link, genesis, heard, hears, holder, home,
+    link_row, link_told, linked, links, low, offered, offers, open_carriages, outbound,
     peer_reads as peer_reads_of, ported, ports, receipted, receipts, record, relays, speaking,
     spoken, status, takes, to, trust_period, waiting,
 };
@@ -183,6 +183,7 @@ impl Program for Crosspond {
             Query::Meeting => Ok(Reply::Meeting(crate::state::MEETING.get(ctx)?)),
             Query::Meets { link } => Ok(Reply::Meeting(crate::state::MEETS.get(ctx, &link)?)),
             Query::Letters { link } => Ok(Reply::Letters(crate::state::LETTERS.get(ctx, &link)?)),
+            Query::EveryLink { role } => Ok(Reply::EveryLink(every_link(ctx, &role)?)),
         }
     }
 }

@@ -10,7 +10,7 @@ use borsh::schema::BorshSchemaContainer;
 use crosspond::Crosspond;
 use halo::{Capability, Contract as Halo, Grants};
 use program::answers;
-use program::requires::{self, Stated, StatedHalo};
+use program::requires::{self, Stated, StatedEveryLink, StatedHalo};
 use program::schema::{CALLS_SECTION, Callee, Calls, Table, table};
 use program::since;
 use programs::{Change, Holder, NOTICE, Op, PageResponse, Pending, Programs, Step};
@@ -72,6 +72,7 @@ const NAMES_NO_WALK: u8 = 23;
 const CALLS_ANOTHER_CROSSPOND: u8 = 24;
 const ANOTHER_WEB: u8 = 25;
 const ANSWERS_MORE: u8 = 26;
+const TAKES_EVERY_LINK: u8 = 27;
 const NEW_ROLE: &str = "notifications";
 const RANK: &str = "ducktape-industries/rank";
 const CHAT: &str = "ducktape-industries/chat";
@@ -210,6 +211,13 @@ fn section(
                 optional: Vec::new(),
             }),
             fills: takes_on.then(|| NEW_ROLE.to_owned()).into_iter().collect(),
+            every_link: (code_asked == code(TAKES_EVERY_LINK))
+                .then(|| StatedEveryLink {
+                    role: MESSAGING.to_owned(),
+                    told: Vec::new(),
+                })
+                .into_iter()
+                .collect(),
             ..Stated::default()
         }));
     }

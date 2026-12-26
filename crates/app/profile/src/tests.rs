@@ -275,6 +275,26 @@ fn a_logo_no_linked_network_could_ask_for_is_refused_and_writes_nothing() {
 }
 
 #[test]
+fn a_logo_larger_than_linked_networks_keep_is_refused_and_writes_nothing() {
+    let host = host_of(Some(OWNERS_GROUP));
+    let largest = usize::try_from(LARGEST_LOGO).unwrap();
+    let held = |byte: u8, len: usize| {
+        let id = BlobId::Sha256([byte; 32]);
+        let blob = Blob {
+            kind: "part".into(),
+            body: vec![1; len],
+        };
+        host.borrow_mut().blobs.insert(id, blob);
+        id
+    };
+    let (fits, larger) = (held(8, largest), held(9, largest + 1));
+    let refusal = set(&host, EDDY, "logo", image(larger)).unwrap_err();
+    assert_eq!(refusal.code, code::INVALID_INPUT);
+    assert_eq!(entries(&host, &["logo"]), [("logo".to_owned(), None)]);
+    set(&host, EDDY, "logo", image(fits)).unwrap();
+}
+
+#[test]
 fn a_blob_the_network_does_not_hold_is_refused_and_writes_nothing() {
     let host = host_of(Some(OWNERS_GROUP));
     let unheld = BlobId::Sha256([9; 32]);
@@ -423,6 +443,9 @@ fn each_shape_encodes_to_its_pinned_bytes() {
     let exchange = Op::Exchange { after: Some(3) };
     let exchange_bytes = [&[3u8, 1][..], &link[..]].concat();
     assert_eq!(abi::encode(&exchange), exchange_bytes);
+    let linked = Op::Linked { link: Some(3) };
+    let linked_bytes = [&[6u8, 1][..], &link[..]].concat();
+    assert_eq!(abi::encode(&linked), linked_bytes);
     let logos = Query::LinkedLogos { links: vec![3] };
     let logos_bytes = [&[4u8][..], &1u32.to_le_bytes()[..], &link[..]].concat();
     assert_eq!(abi::encode(&logos), logos_bytes);
@@ -467,8 +490,13 @@ fn each_shape_encodes_to_its_pinned_bytes() {
 }
 
 #[test]
-fn the_profile_states_it_fills_the_role_the_vote_reaches_it_by_and_the_linked_networks_one() {
+fn the_profile_states_it_fills_its_own_role_and_the_linked_networks_one_which_it_takes_from_all() {
     let linked = <profile_protocol::Op as protocol::Protocol>::ROLE;
     let stated = ::program::requires::of::<Profile>();
     assert_eq!(stated.fills, [ROLE, linked]);
+    let every_link = ::program::requires::StatedEveryLink {
+        role: linked.to_owned(),
+        told: vec![6],
+    };
+    assert_eq!(stated.every_link, [every_link]);
 }

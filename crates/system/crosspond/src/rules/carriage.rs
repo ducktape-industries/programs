@@ -1,9 +1,9 @@
 //! Protocol roles across links: the versions each protocol role speaks here with the height they
-//! changed at, those a link proved it speaks, and the blobs a protocol role's program offers or asks for over a
-//! link, each request claimed by one halo here and ended Received, Failed or
-//! Cancelled: the row goes once the program that asked takes the news, or cancels it. Beside them,
-//! what this network's halos keep of the letters they write and read: the letter written last, the
-//! newest format they read and why a way is stuck.
+//! changed at, the roles their programs take from every link, those a link proved it speaks, and the
+//! blobs a protocol role's program offers or asks for over a link, each request claimed by one halo
+//! here and ended Received, Failed or Cancelled: the row goes once the program that asked takes the
+//! news, or cancels it. Beside them, what this network's halos keep of the letters they write and
+//! read: the letter written last, the newest format they read and why a way is stuck.
 use ::program::{
     Error, ExecCtx, Origin, Outcome, ProgramId, QueryCtx, Reply as Wanted, code, invalid,
     not_found, stale, unauthorized, wrong_state,
@@ -14,13 +14,15 @@ use awaits_contract::WorkEnd;
 use super::ends::{Work, ends, starts};
 use super::{not_yet, open_link, open_or_untold, peer_of};
 use crate::hosts;
-use crate::queries::speaking;
+use crate::queries::{every_link, fills, open_to_every_link, speaking};
 use crate::state::{
-    ASKED, ASKED_WHOLE, CARRIAGES, CLAIMS, FORMATS, HEARD, HEARING, Heard, JOINED, NEXT_CARRIAGE,
-    OFFERS, PORTS, REPEATED, SAID, SPOKE, SPOKEN, STUCK, TELLING, UNCLAIMED, UNSPOKEN, UNWRITTEN,
-    WRITTEN, WRITTEN_AT, WROTE, Wrote, written_now,
+    ASKED, ASKED_WHOLE, CARRIAGES, CLAIMS, EVERY_LINK, FORMATS, HEARD, HEARING, Heard, JOINED,
+    NEXT_CARRIAGE, OFFERS, PORTS, REPEATED, SAID, SPOKE, SPOKEN, STUCK, TELLING, UNCLAIMED,
+    UNSPOKEN, UNWRITTEN, WRITTEN, WRITTEN_AT, WROTE, Wrote, written_now,
 };
-use crate::{Carriage, Carried, Carrying, LinkId, Relay, Stood, Version, Way, is_protocol_role};
+use crate::{
+    Carriage, Carried, Carrying, EveryLink, LinkId, Relay, Stood, Version, Way, is_protocol_role,
+};
 use abi::BlobId;
 
 pub(super) fn protocol_role(role: &str) -> Result<(), Error> {
@@ -157,8 +159,36 @@ fn carriage(ctx: &QueryCtx, request: u64) -> Result<Carriage, Error> {
         .ok_or_else(|| not_found(format!("no request {request}")))
 }
 
+fn tell_of_links(ctx: &ExecCtx, open: &EveryLink, link: Option<LinkId>) {
+    let op = [open.told.clone(), abi::encode(&link)].concat();
+    ctx.emit_raw(open.program.clone(), op, Wanted::Wanted);
+}
+
+fn taken_from_every_link(ctx: &ExecCtx, role: &str) -> Result<(), Error> {
+    let (now, key) = (every_link(ctx, role)?, role.to_owned());
+    if now == EVERY_LINK.get(ctx, &key)? {
+        return Ok(());
+    }
+    match now {
+        Some(open) => {
+            EVERY_LINK.put(ctx, &key, &open);
+            tell_of_links(ctx, &open, None);
+        }
+        None => EVERY_LINK.remove(ctx, &key),
+    }
+    Ok(())
+}
+
+pub(super) fn paired(ctx: &ExecCtx, link: LinkId) -> Result<(), Error> {
+    for (_, open) in open_to_every_link(ctx)? {
+        tell_of_links(ctx, &open, Some(link));
+    }
+    Ok(())
+}
+
 pub(crate) fn spoken(ctx: &ExecCtx, role: String) -> Result<(), Error> {
     protocol_role(&role)?;
+    taken_from_every_link(ctx, &role)?;
     let held = SPOKEN.get(ctx, &role)?;
     let now = match (speaking(ctx, &role)?, &held) {
         (Some(versions), _) => Some(versions),
@@ -231,7 +261,27 @@ pub(crate) fn open_to(ctx: &QueryCtx, link: LinkId, role: &str) -> Result<bool, 
     let ported = PORTS
         .get(ctx, &role.to_owned())?
         .is_some_and(|links| links.contains(&link));
-    Ok(ported || joined_to(ctx, link, role)?)
+    let named = ported || joined_to(ctx, link, role)?;
+    Ok(named || to_every_link(ctx, role)?.is_some())
+}
+
+fn to_every_link(ctx: &QueryCtx, role: &str) -> Result<Option<EveryLink>, Error> {
+    let kept = EVERY_LINK.get(ctx, &role.to_owned())?;
+    Ok(kept.filter(|open| fills(ctx, role, open)))
+}
+
+pub(super) fn waits_for_the_first_sent(
+    ctx: &ExecCtx,
+    link: LinkId,
+    role: &str,
+) -> Result<(), Error> {
+    let key = (link, role.to_owned());
+    let answered = HEARD.has(ctx, &key) || UNSPOKEN.has(ctx, &key);
+    let asks = !answered && to_every_link(ctx, role)?.is_some();
+    if asks {
+        HEARING.insert(ctx, &key);
+    }
+    Ok(())
 }
 
 fn joined_to(ctx: &QueryCtx, link: LinkId, role: &str) -> Result<bool, Error> {
@@ -254,6 +304,13 @@ pub(crate) fn ported(
 ) -> Result<(), Error> {
     if !is_protocol_role(role) {
         return Ok(());
+    }
+    let shuts_out = after.is_empty() || before.iter().any(|link| !after.contains(link));
+    let to_all = to_every_link(ctx, role)?.filter(|_| shuts_out);
+    if let Some(EveryLink { program, .. }) = to_all {
+        return Err(wrong_state(format!(
+            "{program} takes {role} from every linked network by its own code, so a port shuts no link out of it: only other code or another program in the role does, or closing the link"
+        )));
     }
     for link in before.iter().filter(|link| !after.contains(link)) {
         if !joined_to(ctx, *link, role)? {

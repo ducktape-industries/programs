@@ -14,8 +14,10 @@ use vote_view::Undone;
 
 use crate::Went;
 use crate::asking::Prepared;
+use crate::linked::{EveryLink, every_link_words};
 use crate::nodes;
-use crate::pack::{self, Pack};
+use crate::pack::{self, Codes, Pack};
+use crate::picked::Shown;
 use crate::ui::joined;
 
 pub fn with_needs<'a>(pack: &'a Pack, id: &str) -> Vec<&'a Offered> {
@@ -96,12 +98,12 @@ async fn schedules(host: &Host, changes: Vec<Change>) -> Went {
     Went::Through
 }
 
-pub(crate) async fn add(
-    host: Host,
-    pack: Pack,
-    adds: Vec<(String, Whose)>,
-) -> Result<Prepared, Error> {
+/// Puts the codes of what the pane showed (`shown`), then adds it or prepares its vote. Code that only
+/// this press brought may take a role from every linked network, which the pane could not say yet: it
+/// says so then, and the next press adds the app.
+pub(crate) async fn add(host: Host, pack: Pack, shown: Shown) -> Result<Prepared, Error> {
     let host = host.past(needs_press);
+    let adds = shown.adds;
     let apps: Vec<(&Offered, Whose)> = adds
         .iter()
         .filter_map(|(id, whose)| Some((pack.offer(id)?, *whose)))
@@ -114,6 +116,11 @@ pub(crate) async fn add(
     };
     let blobs = apps.iter().map(|(app, _)| pack::code_to_put(app)).collect();
     host.put(PutBlobs { blobs }).await?;
+    let added = apps.iter().map(|(app, _)| *app);
+    let every_link = EveryLink::read(&mut Codes::of(&host), &pack, added).await?;
+    if !shown.every_link.says_all_of(&every_link) {
+        return Ok(Prepared::Ends(Went::NeedsPress(None)));
+    }
     let programs = apps.iter().filter(|(app, _)| !app.view);
     let codes = programs.map(|(app, _)| (app.id.clone(), app.code.clone()));
     let lacks = nodes::lacking(&host, codes.collect()).await?;
@@ -139,5 +146,8 @@ pub(crate) async fn add(
     };
     let titles: Vec<&str> = apps.iter().map(|(app, _)| app.title.as_str()).collect();
     let says = format!("This adds {} to the network.", joined(&titles));
-    Ok(Prepared::of(&update, &says))
+    let reached = apps.iter();
+    let reached = reached.filter_map(|(app, _)| every_link_words(&pack, &every_link, &app.id));
+    let says: Vec<String> = [says].into_iter().chain(reached).collect();
+    Ok(Prepared::of(&update, &says.join("\n")))
 }

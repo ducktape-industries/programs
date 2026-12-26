@@ -62,7 +62,7 @@ pub async fn update(host: &Host, pack: &Pack, checked: &Checked) -> Result<Updat
             continue;
         };
         update.programs.insert(offer.id.clone(), step);
-        let doors = linked::opens(host, pack, &offer.id).await?;
+        let doors = linked::opens(host, pack, &offer.id, &checked.every_link).await?;
         if let Some(doors) = doors.filter(|doors| !doors.is_empty()) {
             update.doors.insert(offer.id.clone(), doors);
         }

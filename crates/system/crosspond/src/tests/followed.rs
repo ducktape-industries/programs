@@ -7,7 +7,7 @@ use crate::placed::{
 
 const LINK: LinkId = 7;
 
-const WAKE_NO_RELAY: [&str; 50] = [
+const WAKE_NO_RELAY: [&str; 51] = [
     "asked-whole",
     "asked/",
     "beginning",
@@ -17,6 +17,7 @@ const WAKE_NO_RELAY: [&str; 50] = [
     "cards/",
     "carriages/",
     "door",
+    "every-link/",
     "given-to/",
     "given/",
     "goes-on/",

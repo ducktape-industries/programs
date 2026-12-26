@@ -150,6 +150,16 @@ impl Network {
         rows.borrow_mut().state.insert(key, roles);
     }
 
+    fn taken_from_every_link(&self) {
+        let key = store::Map::<String, ()>::new("every-link/").key(&PORT.to_owned());
+        let open = crosspond_contract::EveryLink {
+            program: PROGRAM.into(),
+            told: crate::linked::told_of_links(),
+        };
+        let rows = self.0.host(CROSSPOND);
+        rows.borrow_mut().state.insert(key, abi::encode(&open));
+    }
+
     fn by_owner(&self, op: &Op) -> Vec<u8> {
         let owner = Origin::Signed(OWNER_KEY.to_vec());
         self.0.submit(owner, PROGRAM, op).unwrap()
@@ -323,6 +333,80 @@ fn one_exchange_brings_each_network_the_others_logo() {
     here.exchange();
     there.exchange();
     assert_eq!((here.sent(LINK).len(), there.sent(LINK).len()), (1, 0));
+}
+
+#[test]
+fn a_link_nobody_opened_a_port_for_exchanges_logos_as_its_other_end_is_known() {
+    let (here, there) = (founded(), founded());
+    let (duck, tee) = (here.picture(b"duck"), there.picture(b"tee"));
+    here.shows(duck);
+    there.shows(tee);
+    for network in [&here, &there] {
+        network.taken_from_every_link();
+    }
+    for network in [&here, &there] {
+        network.open(LINK);
+        assert_eq!(network.sent(LINK).len(), 1);
+    }
+    let ours = sent_logo(&here.sent(LINK)[0]);
+    let answer = there.told(ours.clone()).unwrap();
+    here.answered(ours.revision, Ok(abi::encode(&Answer::Entry(answer))));
+    there.fetches(1, b"duck");
+    here.fetches(1, b"tee");
+    assert_eq!((here.shown(), there.shown()), (Some(tee), Some(duck)));
+}
+
+#[test]
+fn the_networks_linked_before_are_told_as_the_role_comes_to_be_taken_from_all() {
+    let here = founded();
+    here.open(LINK);
+    here.opening(UNCONFIRMED, None);
+    let duck = here.picture(b"duck");
+    here.shows(duck);
+    assert!(here.sent(LINK).is_empty());
+    here.taken_from_every_link();
+    let crosspond = || Origin::Program(CROSSPOND.into());
+    for _ in 0..2 {
+        let linked = Op::Linked { link: None };
+        here.0.submit(crosspond(), PROGRAM, &linked).unwrap();
+    }
+    assert_eq!(here.sent(LINK).len(), 1);
+    assert!(here.sent(UNCONFIRMED).is_empty());
+}
+
+#[test]
+fn a_logo_larger_than_a_network_keeps_is_not_taken_and_one_shown_before_is_told_as_none() {
+    let here = linked();
+    let larger = Told::Blob(Picture {
+        len: LARGEST_LOGO + 1,
+        ..elsewhere(b"tee")
+    });
+    let theirs = shown(1, Some(larger));
+    let refused = here.told(theirs.clone()).unwrap_err();
+    assert_eq!(refused.code, code::INVALID_INPUT);
+    here.answered(0, Ok(abi::encode(&Answer::Entry(theirs))));
+    assert_eq!(here.theirs(), None);
+    let bytes = vec![1; usize::try_from(LARGEST_LOGO).unwrap() + 1];
+    let entry = Entry {
+        value: image(here.picture(&bytes)),
+        set_by: EDDY,
+        height: 1,
+    };
+    let stored = crate::state::ENTRIES.key(&LOGO.to_owned());
+    let rows = here.0.host(PROGRAM);
+    rows.borrow_mut().state.insert(stored, abi::encode(&entry));
+    here.exchange();
+    assert_eq!(sent_logo(&here.sent(LINK)[0]).value, None);
+}
+
+#[test]
+fn a_picture_that_did_not_come_is_asked_for_again_as_its_network_tells_it_again() {
+    let here = linked();
+    here.told(logo(1, b"tee")).unwrap();
+    here.fails(1);
+    here.told(logo(1, b"tee")).unwrap();
+    here.fetches(2, b"tee");
+    assert_eq!(here.shown(), Some(elsewhere(b"tee").blob));
 }
 
 #[test]
@@ -530,7 +614,7 @@ fn a_logo_by_a_sha1_id_is_told_as_none_and_one_told_here_is_refused() {
 }
 
 #[test]
-fn only_crosspond_says_what_came_of_a_telling_or_a_fetch() {
+fn only_crosspond_says_who_is_linked_and_what_came_of_a_telling_or_a_fetch() {
     let host = host_of(Some(OWNERS_GROUP));
     let mut env = env().signed(b"key".to_vec(), Some(EDDY));
     env.roles = env
@@ -558,6 +642,7 @@ fn only_crosspond_says_what_came_of_a_telling_or_a_fetch() {
                 state: crosspond_contract::Carrying::Received,
             },
         },
+        Op::Linked { link: None },
     ] {
         let run = |ctx: &ExecCtx| Profile::execute(ctx, op.clone());
         let refused = host.attempt(|| run(&host.exec(env.clone()))).unwrap_err();

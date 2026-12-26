@@ -1,6 +1,6 @@
 //! What a program's code states of its place on a network: the id its screen and its callers ask for,
-//! what it cannot run without, what its node code is granted, and the roles it fills (a protocol's by
-//! `Program::CROSSPOND`, any other by `Program::FILLS`).
+//! what it cannot run without, what its node code is granted, the roles it fills (a protocol's by
+//! `Program::CROSSPOND`, any other by `Program::FILLS`) and those it takes from every linked network.
 use abi::role::halo::Capability;
 use borsh::{BorshDeserialize, BorshSerialize};
 
@@ -13,6 +13,7 @@ const PROGRAM: &str = "program";
 const ROLE: &str = "role";
 const HALO: &str = "halo";
 const FILLS: &str = "fills";
+const EVERY_LINK: &str = "every link";
 
 #[derive(Clone, Copy, Debug)]
 pub struct Requires {
@@ -43,6 +44,14 @@ pub struct Stated {
     pub roles: Vec<String>,
     pub halo: Option<StatedHalo>,
     pub fills: Vec<String>,
+    pub every_link: Vec<StatedEveryLink>,
+}
+
+/// A protocol role the program takes from every linked network, and the op prefix it is told a link by.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
+pub struct StatedEveryLink {
+    pub role: String,
+    pub told: Vec<u8>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
@@ -70,6 +79,14 @@ pub fn of<P: Program>() -> Stated {
             optional: halo.optional.to_vec(),
         }),
         fills: owned(P::FILLS).into_iter().chain(protocols).collect(),
+        every_link: (P::CROSSPOND
+            .map_or(&[][..], |entry| entry.every_link)
+            .iter())
+        .map(|open| StatedEveryLink {
+            role: open.role.to_owned(),
+            told: (open.told)(),
+        })
+        .collect(),
     }
 }
 
@@ -108,7 +125,9 @@ pub fn write(stated: &Stated) -> Vec<u8> {
     let roles = (stated.roles.iter()).map(|role| (ROLE, abi::encode(role)));
     let halo = (stated.halo.iter()).map(|halo| (HALO, abi::encode(halo)));
     let fills = (stated.fills.iter()).map(|role| (FILLS, abi::encode(role)));
-    let statements = id.chain(programs).chain(roles).chain(halo).chain(fills);
+    let every_link = (stated.every_link.iter()).map(|open| (EVERY_LINK, abi::encode(open)));
+    let place = id.chain(programs).chain(roles).chain(halo);
+    let statements = place.chain(fills).chain(every_link);
     abi::encode(&statements.collect::<Vec<(&str, Vec<u8>)>>())
 }
 
@@ -124,6 +143,10 @@ pub fn read(section: &[u8]) -> Result<Stated, Error> {
             ROLE => (stated.roles).push(abi::decode(&bytes).map_err(|_| unread("role"))?),
             HALO => stated.halo = Some(abi::decode(&bytes).map_err(|_| unread("halo"))?),
             FILLS => (stated.fills).push(abi::decode(&bytes).map_err(|_| unread("role it fills"))?),
+            EVERY_LINK => {
+                let open = abi::decode(&bytes).map_err(|_| unread("role open to every link"))?;
+                stated.every_link.push(open);
+            }
             _ => {}
         }
     }
@@ -145,6 +168,10 @@ mod tests {
                 optional: vec![Capability::Screen],
             }),
             fills: vec!["bells".into()],
+            every_link: vec![StatedEveryLink {
+                role: "crosspond/bells".into(),
+                told: vec![3],
+            }],
         }
     }
 

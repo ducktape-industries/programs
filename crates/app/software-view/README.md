@@ -35,7 +35,8 @@ The pane shows no failure for that: it says that everything is ready, and the ne
 
 The note is what whoever approves reads: the reader's own words where they typed some, else the note each
 release came with. Two things are added whatever was typed, because approving gives them: each role an app
-takes on that nothing here fills yet, and each thing new code may newly do on the computers it runs on
+takes on that nothing here fills yet, each it comes to take from every linked network, and each thing new
+code may newly do on the computers it runs on
 (`Update::note`).
 
 Taking back one's own change, and adding an app under a name one holds, ask no validator, and are sent as they
@@ -207,6 +208,14 @@ crosspond's `Port`) to every link the app takes packets from by the roles it fil
 the roles a network that joins gets (`Door`) where those let it reach the app: the network has said already
 who may reach that app. Where the crosspond that runs here is too old to say who does, the app waits until
 crosspond is updated.
+
+An app may take such a role from every linked network by its own code (`Stated::every_link`), and then
+crosspond opens it once the app fills it: the vote opens nothing for it and the app waits for no crosspond.
+That is a power whoever approves gives too, so it is said wherever new code brings it, with a role the
+app fills already as well (`linked.rs` `EveryLink`): in the pane as it opens, and in the note. Code that
+is here only once a press put it is read then, and what it says is shown before a second press asks for
+the vote. An app that is added says it the same way, and where its code cannot be read once it is put,
+no vote is asked for.
 
 ## Taking a change back
 

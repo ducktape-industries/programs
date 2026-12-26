@@ -1,5 +1,6 @@
 //! The logos of linked networks: this network's logo told to each one's profile and theirs taken,
-//! over the `crosspond/profile` role, each picture's bytes asked for once and held here.
+//! over the `crosspond/profile` role, which this program takes from every link, each picture's bytes
+//! asked for once and held here.
 use ::program::{
     AccountNumber, Error, ExecCtx, ProgramId, QueryCtx, Reply as Wanted, invalid, not_found,
     unauthorized, unexpected_reply,
@@ -9,9 +10,11 @@ use profile_protocol::{Answer, Entry as Shown, Value as Told};
 use protocol::{Peer, Protocol};
 
 use crate::state::{ENTRIES, LINKED, LOGO_REVISION, TOLD};
-use crate::{BlobId, Bytes, Carried, Delivery, LOGO, LinkId, LinkedLogo, Op, Picture, Value};
+use crate::{
+    BlobId, Bytes, Carried, Delivery, LARGEST_LOGO, LOGO, LinkId, LinkedLogo, Op, Picture, Value,
+};
 
-const PORT: &str = <profile_protocol::Op as Protocol>::ROLE;
+pub(crate) const PORT: &str = <profile_protocol::Op as Protocol>::ROLE;
 
 /// A logo as it is told: its revision and the picture, none for none.
 struct Logo {
@@ -25,6 +28,7 @@ impl Logo {
             None => None,
             Some(Told::Blob(picture)) if picture.media.starts_with("image/") => {
                 crosses(&picture.blob)?;
+                fits(picture.len)?;
                 Some(picture)
             }
             Some(Told::Blob(other)) => {
@@ -60,15 +64,28 @@ pub(crate) fn exchange(ctx: &ExecCtx, after: Option<LinkId>) -> Result<Vec<LinkI
     let (links, next) = links(ctx, after)?;
     let mut unconfirmed = Vec::new();
     for link in links {
-        if !tell(ctx, link)? {
+        if !exchange_with(ctx, link)? {
             unconfirmed.push(link);
         }
-        ask_again(ctx, link)?;
     }
     if next.is_some() {
         book(ctx, &Op::Exchange { after: next })?;
     }
     Ok(unconfirmed)
+}
+
+fn exchange_with(ctx: &ExecCtx, link: LinkId) -> Result<bool, Error> {
+    let confirmed = tell(ctx, link)?;
+    ask_again(ctx, link)?;
+    Ok(confirmed)
+}
+
+pub(crate) fn linked(ctx: &ExecCtx, link: Option<LinkId>) -> Result<(), Error> {
+    from_crosspond(ctx)?;
+    match link {
+        Some(link) => exchange_with(ctx, link).map(drop),
+        None => exchange(ctx, None).map(drop),
+    }
 }
 
 pub(crate) fn told(ctx: &ExecCtx, peer: &Peer, theirs: Shown) -> Result<Shown, Error> {
@@ -82,6 +99,7 @@ pub(crate) fn told(ctx: &ExecCtx, peer: &Peer, theirs: Shown) -> Result<Shown, E
         return Ok(Shown::untaken(theirs.name));
     }
     learn(ctx, peer.link, Logo::read(theirs)?)?;
+    ask_again(ctx, peer.link)?;
     let ours = shown_here(ctx)?;
     offer(ctx, peer.link, &ours, true)?;
     Ok(ours.entry())
@@ -163,6 +181,15 @@ pub(crate) fn crosses(blob: &BlobId) -> Result<(), Error> {
     }
 }
 
+pub(crate) fn fits(len: u64) -> Result<(), Error> {
+    if len <= LARGEST_LOGO {
+        return Ok(());
+    }
+    Err(invalid(format!(
+        "a logo holds at most {LARGEST_LOGO} bytes, since every linked network keeps a copy, and this one holds {len}"
+    )))
+}
+
 pub(crate) fn picture_line(link: LinkId) -> Vec<u8> {
     [format!("linked/{link}").as_bytes(), &[0]].concat()
 }
@@ -216,6 +243,9 @@ fn shown_here(ctx: &QueryCtx) -> Result<Logo, Error> {
     let held = ctx
         .blob_stat(blob)
         .ok_or_else(|| not_found(format!("{blob:?}, this network's logo, is not held here")))?;
+    if fits(held.len).is_err() {
+        return Ok(none);
+    }
     let picture = Picture {
         blob,
         len: held.len,
@@ -406,6 +436,11 @@ fn answered_told(link: LinkId, revision: u64) -> Vec<u8> {
         delivery,
     };
     prefix(&whole, tail)
+}
+
+pub(crate) fn told_of_links() -> Vec<u8> {
+    let link: Option<LinkId> = None;
+    prefix(&Op::Linked { link }, abi::encode(&link).len())
 }
 
 fn carried_told(link: LinkId, revision: u64) -> Vec<u8> {

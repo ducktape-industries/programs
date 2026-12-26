@@ -1,11 +1,12 @@
 //! Protocol roles and blobs across links, from this node: each protocol role's versions kept as its
-//! program speaks them, each blob asked of a link claimed (letters carry the asking and the blob),
-//! and an older relay's Spoken and Carry asks answered.
+//! program speaks them and whether it takes the role from every link, each blob asked of a link
+//! claimed (letters carry the asking and the blob), and an older relay's Spoken and Carry asks
+//! answered.
 use abi::prove::Found;
 use abi::{BLOCK_BYTES, Blob};
 use crosspond::placed;
 use crosspond_contract::{
-    Asking, LinkId, Op, Query, Reply, Rows, Version, is_protocol_role, older, spoken_key,
+    Asking, EveryLink, LinkId, Op, Query, Reply, Rows, Version, is_protocol_role, older, spoken_key,
 };
 use program::{Ctx, Error};
 
@@ -34,7 +35,9 @@ async fn spoken_as_now(ctx: &Ctx) -> Result<(), Error> {
         let speaking = speaking(ctx, &crosspond, &role).await?;
         let dated = placed::written_at(ctx, &crosspond, &spoken_key(&role))?.is_some();
         let undated = held.is_some() && !dated;
-        let changed = undated || respoken(held.as_deref(), speaking.as_deref());
+        let open = placed::every_link(ctx, &crosspond, &role)?;
+        let reopened = open != every_link(ctx, &crosspond, &role).await?;
+        let changed = undated || reopened || respoken(held.as_deref(), speaking.as_deref());
         if changed {
             hosted::submit(ctx, &Op::Spoken { role }).await?;
         }
@@ -77,6 +80,16 @@ pub(crate) async fn speaking(
     match hosted::asked::<Query, Reply>(ctx, crosspond, &asked).await? {
         Reply::Spoken(versions) => Ok(versions),
         other => Err(program::unexpected_reply(crosspond, "Speaking", &other)),
+    }
+}
+
+async fn every_link(ctx: &Ctx, crosspond: &str, role: &str) -> Result<Option<EveryLink>, Error> {
+    let asked = Query::EveryLink {
+        role: role.to_owned(),
+    };
+    match hosted::asked::<Query, Reply>(ctx, crosspond, &asked).await? {
+        Reply::EveryLink(open) => Ok(open),
+        other => Err(program::unexpected_reply(crosspond, "EveryLink", &other)),
     }
 }
 

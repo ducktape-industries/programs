@@ -1,6 +1,6 @@
 use super::*;
 use logo_view::{Digest, LOGO};
-use profile_contract::{BlobId, Contract as Profile};
+use profile_contract::{BlobId, Contract as Profile, LARGEST_LOGO};
 use std::cell::Cell;
 use std::rc::Rc;
 use view::testing::{FakeHost, TestAppContext, TestNotifier};
@@ -357,4 +357,15 @@ fn the_logo_is_named_and_what_became_of_it_is_said() {
     cx.simulate_click("change");
     cx.run_until_parked();
     assert!(says(&cx, "Choose an image file."), "{:?}", cx.heard());
+    cx.host().handle::<FilePick>(|_| {
+        Ok(vec![Picked {
+            name: "logo.png".into(),
+            file: 7,
+            size: LARGEST_LOGO + 1,
+        }])
+    });
+    cx.simulate_click("change");
+    cx.run_until_parked();
+    let larger = "Choose an image of at most 1 MB.";
+    assert!(says(&cx, larger), "{:?}", cx.heard());
 }

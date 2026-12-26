@@ -3,7 +3,7 @@ use ::program::{BlobId, HashKind};
 use super::*;
 use crate::state::{HEARD, HEARING, Heard, SAID, SPOKEN, TAKEN, WRITTEN_AT};
 
-const PROTOCOL: &str = "crosspond/board";
+pub(super) const PROTOCOL: &str = "crosspond/board";
 const ELSEWHERE: &str = "crosspond/elsewhere";
 const FIRST: Version = [1; 32];
 const SECOND: Version = [2; 32];
@@ -18,12 +18,16 @@ fn halo(key: &[u8]) -> Relay {
     }
 }
 
-fn linked() -> MockChain {
+pub(super) fn unlinked() -> MockChain {
     let roles: Roles = (roles().iter())
         .map(|(role, program)| (role.to_owned(), program.clone()))
         .chain([(PROTOCOL.to_owned(), BOARD.to_owned())])
         .collect();
-    let chain = chain_with(roles);
+    chain_with(roles)
+}
+
+fn linked() -> MockChain {
+    let chain = unlinked();
     open(&chain, &[1, 2, 3, 4]);
     for node in [FETCHER, OTHER_HALO] {
         rig::place(&chain, node);

@@ -142,7 +142,7 @@ impl Described for Ops {
             ),
             op(
                 "Port",
-                "Set the links whose packets may run on the program bound to role here, kept sorted and once each; from is the whole list, so read Ported first and keep the links it names; an empty from closes the port. The validators' vote, or the holder it named.",
+                "Set the links whose packets may run on the program bound to role here, kept sorted and once each; from is the whole list, so read Ported first and keep the links it names; an empty from closes the port. A protocol role whose program takes it from every link (EveryLink) needs no port, and one that would shut a link out of it is refused wrong_state: only other code or another program in the role does that. The validators' vote, or the holder it named.",
                 Op::Port {
                     role: "chat".into(),
                     from: vec![LINK],
@@ -422,14 +422,14 @@ impl Described for Ops {
             ),
             op(
                 "Spoken",
-                "Keep the versions of a protocol role (crosspond/<name>) this network speaks, read from the ducktape.protocols section of the code of the program bound to that role now; with no such program or section the kept row goes. Anyone: what it keeps is read from the code, never from the frame. This network's halos land it when the code changes.",
+                "Keep the versions of a protocol role (crosspond/<name>) this network speaks, read from the ducktape.protocols section of the code of the program bound to that role now, and whether that code takes the role from every link (EveryLink); with no such program or section the kept rows go. A role that comes to be open to every link is told to its program at once, which can then reach them all. Anyone: what it keeps is read from the code, never from the frame. This network's halos land it when the code changes.",
                 Op::Spoken {
                     role: "crosspond/release".into(),
                 },
             ),
             op(
                 "Heard",
-                "Take the versions of a protocol role the other end of a link speaks: its Spoken row, proven under its crosspond root at height, by the header the link holds or the one the frame carries. Kept with that height, only for a role open to that link (a Port names the link for it, or it joined while the door named it), one this network asks it for with Learn or already keeps, and each version whose record this network does not hold then waits for it (Recorded); a proof below the height kept is refused stale, so an older proof never rolls the versions back. Anyone; a proof that does not hold refuses the frame. The other network's relay lands it here each time its Spoken row changes.",
+                "Take the versions of a protocol role the other end of a link speaks: its Spoken row, proven under its crosspond root at height, by the header the link holds or the one the frame carries. Kept with that height, only for a role open to that link (a Port names the link for it, it joined while the door named it, or the role's program takes it from every link), one this network asks it for with Learn or already keeps, and each version whose record this network does not hold then waits for it (Recorded); a proof below the height kept is refused stale, so an older proof never rolls the versions back. Anyone; a proof that does not hold refuses the frame. The other network's relay lands it here each time its Spoken row changes.",
                 Op::Heard {
                     link: LINK,
                     role: "crosspond/release".into(),
@@ -808,7 +808,7 @@ impl Described for Queries {
             ),
             query(
                 "Links",
-                "Every link by handle after `after`, closed ones too, at most `limit` (64 if omitted or larger): the other network's id and name, whether the link is closed, refused (why its last letters did not get through, as Link says it) and roles, each role this network takes packets for over it, whether a port names the link or it joined while the door named the role; next is the link to go on after. Link answers one link's whole row.",
+                "Every link by handle after `after`, closed ones too, at most `limit` (64 if omitted or larger): the other network's id and name, whether the link is closed, refused (why its last letters did not get through, as Link says it) and roles, each role this network takes packets for over it, whether a port names the link, it joined while the door named the role or the role's program takes it from every link; next is the link to go on after. Link answers one link's whole row.",
                 Query::Links {
                     after: None,
                     limit: Some(8),
@@ -841,7 +841,7 @@ impl Described for Queries {
             answered_as(
                 "Linked",
                 "Takes",
-                "The open links this network takes packets for role from, whether a Port names the link for it or the link joined while the door did: whom a program filling the role can tell something. The links after `after`, at most `limit` (64 if omitted or larger): a page can hold fewer while next names the link to go on after, and none only at the end. Answered as Linked.",
+                "The open links this network takes packets for role from, whether a Port names the link for it, the link joined while the door did or the role's program takes it from every link: whom a program filling the role can tell something. The links after `after`, at most `limit` (64 if omitted or larger): a page can hold fewer while next names the link to go on after, and none only at the end. Answered as Linked.",
                 Query::Takes {
                     role: "crosspond/profile".into(),
                     after: None,
@@ -1024,6 +1024,13 @@ impl Described for Queries {
                 Query::Record {
                     role: "crosspond/release".into(),
                     version: [3; 32],
+                },
+            ),
+            query(
+                "EveryLink",
+                "Whether the program bound to a protocol role now says in its code that it takes the role from every linked network, with no Port and no door naming it: that program, and told, the op of its own crosspond sends it with a link once the link's other end is known; null where each network opens the role itself. Links lists such a role on every open link.",
+                Query::EveryLink {
+                    role: "crosspond/profile".into(),
                 },
             ),
         ]

@@ -11,6 +11,10 @@ pub use store::{PageRequest, PageResponse};
 
 pub const PROGRAM: &str = "ducktape-industries/profile";
 
+/// The most bytes a logo holds, set here or told by a linked network, whose picture each network
+/// keeps for every one that links with it.
+pub const LARGEST_LOGO: u64 = 1024 * 1024;
+
 /// What an entry holds: a text, or a blob the profile holds with its media type.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub enum Value {
@@ -67,7 +71,8 @@ pub enum Bytes {
     Here,
     /// Asked of the other network.
     Asked,
-    /// They did not come; the next Exchange asks again.
+    /// They did not come; they are asked for again as the other network tells its logo again, or by
+    /// the next Exchange.
     Failed { why: String },
 }
 
@@ -80,11 +85,11 @@ pub enum Bytes {
 pub enum Op {
     #[tool_op(ends = at_once, description = "Refused: the group that owns the network is ownership's one fact (its NameOwners, the validators' vote), and the profile asks it.", example = crate::examples::set_owners)]
     SetOwners { group: GroupId },
-    #[tool_op(ends = at_once, description = "Set one entry: a name the profile takes (kinds lists them) and a value of its kind. To take one away send Clear, never Set with an empty value. A blob value names a blob the network holds, which the profile then holds on that entry's line, letting go of the one it replaces; its id is a sha256 one, the only kind a linked network can ask for. A member of the owners group alone; a name the profile does not take, a value of another kind, a blob by a sha1 id and a blob the network does not hold are refused. Of two that set it the later stands; one that names the value it holds writes nothing.", example = crate::examples::set)]
+    #[tool_op(ends = at_once, description = "Set one entry: a name the profile takes (kinds lists them) and a value of its kind. To take one away send Clear, never Set with an empty value. A blob value names a blob the network holds, which the profile then holds on that entry's line, letting go of the one it replaces; its id is a sha256 one, the only kind a linked network can ask for, and it holds at most LARGEST_LOGO (1 MiB) bytes, since each linked network keeps a copy. A member of the owners group alone; a name the profile does not take, a value of another kind, a blob by a sha1 id, one of more bytes and one the network does not hold are refused. Of two that set it the later stands; one that names the value it holds writes nothing.", example = crate::examples::set)]
     Set { name: String, value: Value },
     #[tool_op(ends = at_once, description = "Clear one entry, letting go of its blob. A member of the owners group alone; a name the profile does not take is refused, and an entry with no value writes nothing.", example = crate::examples::clear)]
     Clear { name: String },
-    #[tool_op(ends = at_once, description = "Exchange with the linked networks crosspond takes this role from (its Takes: a link a Port names for crosspond/profile, or one that joined while the door did): tells each the logo shown here, whose answer brings the logo shown there, and asks again for a picture that did not come. Anyone sends it, once a program fills crosspond/profile at the link's other end; one send from either end serves both, and a later change of either logo is told by itself. A network that has the logo already is told nothing. Works a page of links after after, booking the next page itself. A network where no program fills the role refuses what it is told, and the next Exchange tells it again. Returns the page's links whose other end has not confirmed them yet, over which nothing is sent: send it again once crosspond Link names their peer.", returns = Vec<LinkId>, example = crate::examples::exchange)]
+    #[tool_op(ends = at_once, description = "Exchange with every linked network again: tells each that lacks it the logo shown here, whose answer brings the logo shown there, and asks again for a picture that did not come. Nobody has to send it: the logos are exchanged as a link's other end is known, as this program comes to fill crosspond/profile at either end (Linked) and as either logo changes. Anyone may, to try again at once what did not go through. A network that has the logo already is told nothing. Works a page of links after after, booking the next page itself. A network where no program fills the role refuses what it is told, and is exchanged with once one does. Returns the page's links whose other end has not confirmed them yet, over which nothing is sent: send it again once crosspond Link names their peer.", returns = Vec<LinkId>, example = crate::examples::exchange)]
     Exchange { after: Option<LinkId> },
     #[tool_op(ends = at_once, description = "What the network over link answered to this one's logo at revision: its own logo, or why it took none. Only crosspond sends it, once the packet's ack lands or the packet can no longer be delivered.", example = crate::examples::answered)]
     Answered {
@@ -98,6 +103,8 @@ pub enum Op {
         revision: u64,
         carried: Carried,
     },
+    #[tool_op(ends = at_once, description = "Exchange logos with the network over link, whose other end is known from now on, or with every linked network for null, as this program comes to take crosspond/profile from every link. Only crosspond sends it, by what this program's code says of the role (its EveryLink).", example = crate::examples::linked)]
+    Linked { link: Option<LinkId> },
 }
 
 #[derive(
@@ -149,7 +156,8 @@ fn op_variants_only_append() {
             "Clear",
             "Exchange",
             "Answered",
-            "Carried"
+            "Carried",
+            "Linked"
         ]
     );
 }

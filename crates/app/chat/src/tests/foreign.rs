@@ -94,6 +94,7 @@ impl Program for Heard {
             | role::Query::Hears { .. }
             | role::Query::Record { .. }
             | role::Query::Hosts { .. }
+            | role::Query::EveryLink { .. }
             | role::Query::Takes { .. } => {
                 return Err(Error::new(code::UNSUPPORTED, "not here"));
             }

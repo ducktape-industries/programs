@@ -1,6 +1,6 @@
 //! The one door a program opens to other networks: the entry crosspond's deliveries take in
-//! place of the program's own `Op`, and the protocol versions the program speaks there with the
-//! record each version is the sha256 of.
+//! place of the program's own `Op`, the protocol versions the program speaks there with the record
+//! each version is the sha256 of, and the roles it takes from every linked network.
 use borsh::schema::BorshSchemaContainer;
 
 use crate::{AccountNumber, Env, Error, ExecCtx, Origin, Principal, Program};
@@ -23,12 +23,24 @@ pub fn is_protocol_role(role: &str) -> bool {
 }
 
 /// What a program takes from other networks: each protocol role with the versions it speaks,
-/// oldest first, their records, and the function a delivery's bytes run by.
+/// oldest first, their records, the function a delivery's bytes run by, and the roles it takes from
+/// every linked network, none for a program each network says itself whom to hear.
 #[derive(Clone, Copy)]
 pub struct Entry {
     pub speaks: &'static [(&'static str, &'static [Version])],
     pub records: fn() -> Records,
     pub run: Run,
+    pub every_link: &'static [EveryLink],
+}
+
+/// A protocol role whose packets ask nothing of the network they reach, so its program takes them
+/// from every linked network with no port. crosspond sends the program `told`, the bytes of its own op
+/// up to a last field `Option<LinkId>`: a link once its other end is known, or none for every link once
+/// the role comes to be open so.
+#[derive(Clone, Copy)]
+pub struct EveryLink {
+    pub role: &'static str,
+    pub told: fn() -> Vec<u8>,
 }
 
 /// A packet crosspond hands a protocol role: the role it came through there (none: a plain Send),
@@ -198,6 +210,10 @@ mod tests {
             speaks: &[("crosspond/door", &[[1; 32], [2; 32]])],
             records: recorded,
             run: ran,
+            every_link: &[EveryLink {
+                role: "crosspond/door",
+                told: || vec![7],
+            }],
         });
 
         fn execute(ctx: &ExecCtx, op: u64) -> Result<(), Error> {
@@ -236,9 +252,14 @@ mod tests {
     }
 
     #[test]
-    fn a_program_states_it_fills_each_protocol_role_its_entry_speaks() {
+    fn a_program_states_each_protocol_role_its_entry_speaks_and_takes_from_every_link() {
         let stated = crate::requires::of::<Door>();
         assert_eq!(stated.fills, ["door", "crosspond/door"]);
+        let every_link = crate::requires::StatedEveryLink {
+            role: "crosspond/door".to_owned(),
+            told: vec![7],
+        };
+        assert_eq!(stated.every_link, [every_link]);
     }
 
     #[test]

@@ -1,6 +1,6 @@
 //! What only the picked app's pane shows, read once it is picked: whose each name is that adding it
-//! would add, the part of it that runs on a node, whether its update can be undone, and the checksums
-//! its codes came with (README).
+//! would add, the part of it that runs on a node, whether its update can be undone, which roles it
+//! comes to take from every linked network, and the checksums its codes came with (README).
 use hosting_view::Hosted;
 use program::schema::judge::NoWayBack;
 use releaser::Checksums;
@@ -8,6 +8,7 @@ use schedule_view::{Reader, Whose};
 use view::prelude::*;
 
 use crate::adding;
+use crate::linked::EveryLink;
 use crate::pack::Codes;
 use crate::shelf::Shelf;
 use crate::undo::{self, Undo};
@@ -24,6 +25,7 @@ pub struct Shown {
     pub hosted: Option<Hosted>,
     pub undo: Option<Undo>,
     pub for_good: Option<NoWayBack>,
+    pub every_link: EveryLink,
     pub checksums: Option<Checksums>,
 }
 
@@ -37,11 +39,13 @@ pub async fn read(host: Host, reader: Reader, shelf: Shelf, app: String) -> Resu
 
 async fn shown(host: &Host, reader: &Reader, shelf: &Shelf, app: &str) -> Result<Shown, Error> {
     let pack = &shelf.pack;
+    let new = match pack.runs.contains_key(app) {
+        true => Vec::new(),
+        false => adding::to_add(pack, app),
+    };
     let mut adds = Vec::new();
-    if !pack.runs.contains_key(app) {
-        for each in adding::to_add(pack, app) {
-            adds.push((each.id.clone(), pack.whose(host, reader, each).await?));
-        }
+    for each in &new {
+        adds.push((each.id.clone(), pack.whose(host, reader, each).await?));
     }
     let program = pack.offer(app).filter(|offer| !offer.view);
     let runs = pack.runs.get(app).map(|runs| runs.code.clone());
@@ -52,15 +56,20 @@ async fn shown(host: &Host, reader: &Reader, shelf: &Shelf, app: &str) -> Result
         }
         None => None,
     };
+    let mut codes = Codes::of(host);
     let for_good = match pack.offer(app) {
-        Some(offer) => undo::is_for_good(&mut Codes::of(host), pack, offer).await,
+        Some(offer) => undo::is_for_good(&mut codes, pack, offer).await,
         None => None,
     };
+    let updates = pack.offer(app).filter(|_| new.is_empty());
+    let every_link = EveryLink::read(&mut codes, pack, updates.into_iter().chain(new)).await;
+    let every_link = every_link.unwrap_or_default();
     Ok(Shown {
         adds,
         hosted,
         undo: undo::shown(host, pack, app).await,
         for_good,
+        every_link,
         checksums: checksums(host, shelf, app).await,
     })
 }

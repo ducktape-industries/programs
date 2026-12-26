@@ -475,7 +475,9 @@ README) hears such a frame at once and of its block only what differs.
 one door a program opens to other networks: the protocols it implements, by
 their roles (`crosspond/<name>`) and versions, and the entry crosspond's
 deliveries run in place of the program's own `Op` (`protocol::entry!` writes
-it). The roles and versions are the part
+it). A role the entry names in `every_link` is open to every linked network once the
+program fills it, with no port (crosspond README); the code states it in its
+`ducktape.requires` section. The roles and versions are the part
 `<program>.protocols`, the `ducktape.protocols` section; crosspond reads it to say what
 the role speaks (`Speaking`). A change that gives a protocol role to a
 program whose code names no version of it there is refused: a program

@@ -19,6 +19,7 @@ use view::prelude::*;
 use vote_view::open::{self, Vote};
 use vote_view::who;
 
+use crate::linked::EveryLink;
 use crate::shelf::Roster;
 use crate::web_app::Web;
 use crate::{linked, names, nodes, old_page, undo, web_app};
@@ -161,6 +162,7 @@ pub struct Checked {
     pub allows: BTreeMap<String, Row>,
     pub after: BTreeMap<String, Vec<String>>,
     pub for_good: BTreeMap<String, NoWayBack>,
+    pub every_link: EveryLink,
 }
 
 impl Checked {
@@ -275,7 +277,7 @@ impl Pack {
     }
 
     /// What a vote for `id` finds running: it takes the place of a change an account scheduled.
-    fn replaced(&self, id: &str) -> Option<&str> {
+    pub(crate) fn replaced(&self, id: &str) -> Option<&str> {
         self.code_once_landed(id, |landing| landing.by.is_none())
     }
 
@@ -676,6 +678,10 @@ impl Pack {
         stand.filter_map(|id| self.offer(id)).collect()
     }
 
+    fn at<'a>(&'a self, set: &'a Set) -> impl Iterator<Item = &'a Offered> {
+        set.iter().map(|at| &self.offered[*at])
+    }
+
     pub fn is_all_that_was_asked(&self, checked: &Checked) -> bool {
         let is_joined = |id: &String| !checked.asked.ids().contains(id);
         let says_more = [
@@ -883,8 +889,9 @@ pub async fn check(host: &Host, pack: &Pack, asked: Asked) -> Result<Checked, Er
             (goes, now) = (set, first);
         }
     }
+    let every_link = EveryLink::read(&mut judge.codes, pack, pack.at(&goes)).await?;
     if let Some(crosspond) = pack.filler(abi::role::CROSSPOND) {
-        let unsaid = judge.networks_unsaid(host, &goes).await?;
+        let unsaid = judge.networks_unsaid(host, &goes, &every_link).await?;
         for app in &unsaid {
             judge.waits_for(app, crosspond);
         }
@@ -914,6 +921,7 @@ pub async fn check(host: &Host, pack: &Pack, asked: Asked) -> Result<Checked, Er
         unfit: judge.unfit,
         after,
         for_good,
+        every_link,
     })
 }
 
@@ -955,11 +963,17 @@ impl Judge<'_> {
         }
     }
 
-    async fn networks_unsaid(&self, host: &Host, set: &Set) -> Result<Vec<String>, Error> {
+    async fn networks_unsaid(
+        &self,
+        host: &Host,
+        set: &Set,
+        every_link: &EveryLink,
+    ) -> Result<Vec<String>, Error> {
         let mut unsaid = Vec::new();
         for at in set {
             let app = &self.pack.offered[*at].id;
-            if linked::opens(host, self.pack, app).await?.is_none() {
+            let opens = linked::opens(host, self.pack, app, every_link).await?;
+            if opens.is_none() {
                 unsaid.push(app.clone());
             }
         }

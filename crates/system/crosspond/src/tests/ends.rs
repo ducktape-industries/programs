@@ -50,48 +50,8 @@ impl Awaiting for Caller {
     }
 }
 
-/// The roster of a network whose programs all run one code, which says when its ops end.
-struct Roster;
-
-const CODE: Item<abi::BlobId> = Item::new("code");
-
-impl Program for Roster {
-    const NAME: &'static str = role::PROGRAMS;
-    type Op = abi::BlobId;
-    type Query = programs_contract::Query;
-    type Reply = programs_contract::Reply;
-
-    fn execute(ctx: &ExecCtx, code: abi::BlobId) -> Result<(), Error> {
-        CODE.put(ctx, &code);
-        Ok(())
-    }
-
-    fn query(ctx: &QueryCtx, asked: Self::Query) -> Result<Self::Reply, Error> {
-        let programs_contract::Query::Program(program) = asked else {
-            panic!("crosspond asks what a program runs: {asked:?}");
-        };
-        let entry = CODE.get(ctx)?.map(|code| programs_contract::Entry {
-            program,
-            code,
-            params: Vec::new(),
-        });
-        Ok(Self::Reply::Program { height: 0, entry })
-    }
-}
-
 fn every_program_says_its_ends(chain: &mut MockChain) {
-    use ::program::section::{CUSTOM, MODULE};
-    let name = ::program::ends::SECTION.as_bytes();
-    let said = b"Goes later\n";
-    let sizes = [name.len() + said.len() + 1, name.len()];
-    let [body, named] = sizes.map(|size| u8::try_from(size).unwrap());
-    let code = [MODULE, &[CUSTOM, body, named], name, said].concat();
-    let code = chain.put_blob("program", code).unwrap();
-    let roster = MockHost::role(role::PROGRAMS);
-    chain.seat::<Roster>(&roster);
-    chain
-        .submit(Origin::Signed(USER.to_vec()), &roster, &code)
-        .unwrap();
+    every_program_carries(chain, ::program::ends::SECTION, b"Goes later\n");
 }
 
 fn next_block(chain: &MockChain) {

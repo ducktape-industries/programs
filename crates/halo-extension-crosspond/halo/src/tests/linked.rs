@@ -10,7 +10,8 @@ use abi::{BlobId, NetworkId};
 use borsh::{BorshDeserialize, BorshSerialize};
 use crosspond::Crosspond;
 use crosspond_contract::{
-    CertificateKind, Link, LinkId, Op, Place, Query, Relay, Reply, Status, Taken, Version, older,
+    CertificateKind, EveryLink, Link, LinkId, Op, Place, Query, Relay, Reply, Status, Taken,
+    Version, older,
 };
 use crosspond_rig::{Clocked, Context, Network, Runner as _, Writes, seat_keys};
 use program::awaiting::{Step, Suspended, resume, start};
@@ -170,6 +171,7 @@ struct Side {
     older: Option<Older>,
     predates_letters: bool,
     speaks: BTreeMap<String, Vec<Version>>,
+    every_link: BTreeMap<String, EveryLink>,
 }
 
 impl Side {
@@ -623,6 +625,7 @@ impl Rig {
             older: None,
             predates_letters: false,
             speaks: BTreeMap::new(),
+            every_link: BTreeMap::new(),
         };
         side.halos(&[0x40 + number; 32]);
         self.sides.push(side);
@@ -980,6 +983,9 @@ impl Rig {
                 let of_its_code = match abi::decode(&asked.query) {
                     Ok(Query::Speaking { role }) => {
                         Some(Reply::Spoken(side.speaks.get(&role).cloned()))
+                    }
+                    Ok(Query::EveryLink { role }) => {
+                        Some(Reply::EveryLink(side.every_link.get(&role).cloned()))
                     }
                     Ok(Query::Record { .. }) => Some(Reply::Record(None)),
                     _ => None,
@@ -1810,6 +1816,27 @@ fn a_role_the_other_end_does_not_hear_is_told_with_no_reason_left_there() {
         assert_eq!(rig.sides[THERE].link(LINK).refused, None);
         rig.stays_silent().await;
         rig.unrefused();
+    });
+}
+
+#[test]
+fn a_role_its_program_comes_to_take_from_every_link_is_written_down_by_a_halo() {
+    run(async |mut rig: Rig| {
+        rig.settles().await;
+        rig.sides[HERE].refuses = |op| matches!(op, Op::Spoken { .. });
+        rig.sides[HERE].speaks(PACKS, vec![[5; 32]]);
+        rig.beats(3).await;
+        rig.unrefused();
+        let open = EveryLink {
+            program: BOARD.into(),
+            told: vec![1],
+        };
+        rig.sides[HERE].every_link.insert(PACKS.into(), open);
+        rig.sides[HERE].speaks(PACKS, vec![[5; 32], [6; 32]]);
+        rig.beats(3).await;
+        let written = Op::Spoken { role: PACKS.into() };
+        let refused = &rig.sides[HERE].refused;
+        assert!(refused.iter().any(|(op, _)| *op == written), "{refused:?}");
     });
 }
 

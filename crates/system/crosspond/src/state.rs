@@ -6,9 +6,10 @@
 //! with, the links its founding offered, the packet
 //! shape this network reads and each peer proved it reads, the cards committed beside packets, and
 //! the cards taken from each link that wait for their pictures, the protocol versions each
-//! protocol role speaks here, those an earlier build kept as told and those each link proved it speaks
-//! at the height proven, the roles still to hear and those a link answered it speaks none of, the blobs offered over each link, and
-//! each blob requested from a link with the halo that claimed it, the requests served, how long each link trusts its set,
+//! protocol role speaks here, the roles their programs take from every link, those an earlier build
+//! kept as told and those each link proved it speaks at the height proven, the roles still to hear and
+//! those a link answered it speaks none of, the blobs offered over each link, and each blob requested
+//! from a link with the halo that claimed it, the requests served, how long each link trusts its set,
 //! the coordinators this network's nodes meet at and those each link proved its own meet at, and
 //! where each end of each link stands: this end's own and the other end's as it proved it, and the
 //! letter formats each link's other end said it knows and the newest this end told it, and each
@@ -163,6 +164,7 @@ pub(crate) const PEOPLE: Map<(LinkId, u64), crate::People> = Map::new("people/")
 pub(crate) const AWAITED: Map<(LinkId, abi::AccountNumber), Open<crate::Crossing>> =
     Map::new("awaited-pictures/");
 pub(crate) const SPOKEN: Map<String, Vec<Version>> = Map::new("spoken/");
+pub(crate) const EVERY_LINK: Map<String, crate::EveryLink> = Map::new("every-link/");
 pub(crate) const SAID: Map<(LinkId, String), Vec<Version>> = Map::new("said/");
 pub(crate) const HEARD: Map<(LinkId, String), Heard> = Map::new("heard/");
 pub(crate) const HEARING: Set<(LinkId, String)> = Set::new("hearing/");

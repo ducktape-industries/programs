@@ -12,18 +12,18 @@ The screen is `logo-view` (crates/sdk/logo-view), which Network settings (crates
 
 A profile takes the names `kinds()` lists (lib.rs), each with the kind of value it takes:
 
-- `logo`: a blob whose media type starts with `image/`, by its sha256 id: a linked network can ask for a blob by no other, so `Set` refuses a sha1 one. One stored before is told as no logo.
+- `logo`: a blob whose media type starts with `image/`, of at most 1 MB (`LARGEST_LOGO`), by its sha256 id. Every linked network keeps a copy of it, without anybody there having asked for it, so `Set` refuses a larger one and a network takes no larger one from another. A linked network can ask for a blob by no other id, so `Set` refuses a sha1 one. One stored before either rule is told as no logo.
 - `bio`: a text.
 
 A new kind of information is a new name added at the end of that table. A name is never renamed, given another kind or removed, and `Value` (a text, or a blob with its media type) and `Kind` never gain a variant.
 
 ## Linked networks
 
-The profile also fills the `crosspond/profile` role (`crates/protocols/profile`), over each open link crosspond takes the role from (`Takes`: one its port names, or one that joined while the door named the role), and tells each linked network its logo there. `Entry` carries one entry of the sender's by its name and its answer the receiver's under the same name, so one packet settles both. A profile sends and takes only `logo` today. One told a name it does not take answers with no value and drops it, so a new kind of information crosses as a new name, with no new version of the wire.
+The profile also fills the `crosspond/profile` role (`crates/protocols/profile`), over every open link (`Takes`), and tells each linked network its logo there. A logo asks nothing of the network it reaches, so the program's code takes the role from every link (`every_link` of its entry; crosspond's README, "Protocol roles and carrying blobs") and no port or door has to name it. `Entry` carries one entry of the sender's by its name and its answer the receiver's under the same name, so one packet settles both. A profile sends and takes only `logo` today. One told a name it does not take answers with no value and drops it, so a new kind of information crosses as a new name, with no new version of the wire.
 
-An entry is told with the revision its network counts it by, and one no newer than the one kept changes nothing. The picture's bytes come by crosspond's `Offer` and `Request`; `shown` stays the picture before until they are here, and a picture that did not come is asked for again by the next `Exchange`. An entry is taken only from the program filling the role there (`Peer::speaks_for_its_network`, which crosspond answers), since any account of the other network can `Send` to the port.
+An entry is told with the revision its network counts it by, and one no newer than the one kept changes nothing. The picture's bytes come by crosspond's `Offer` and `Request`; `shown` stays the picture before until they are here, and a picture that did not come is asked for again as its network next tells the logo, or by the next `Exchange`. An entry is taken only from the program filling the role there (`Peer::speaks_for_its_network`, which crosspond answers), since any account of the other network can `Send` to the port.
 
-After the role is given to the program and the role open to the link on both ends, send `Exchange` once. A later change of either logo is told by itself. The people of a linked network are identity's, and crosspond brings their changed cards (its README, "Cards").
+Nobody starts it. crosspond sends the program `Linked` as it comes to take the role and as each link's other end is known, and the logo is told then; one packet brings each network the other's. Of two networks that come to it on different days the later one's telling is the one taken. A later change of either logo is told by itself. The people of a linked network are identity's, and crosspond brings their changed cards (its README, "Cards").
 
 ## Compatibility
 
@@ -45,9 +45,10 @@ The profile carries no version number. What keeps every app and every network re
 ## Ops
 
 - `SetOwners { group }`: refused. The group that owns the network is ownership's one fact, named by the validators' vote with ownership's `NameOwners`, and the profile asks it at each write. While ownership names none, the group the vote named here before still writes it; where none was, no one does, and the refusal says which vote is missing.
-- `Set { name, value }`, a member of the owners group: sets one entry; of two that set it the later stands, and one that names the value it holds writes nothing. A name the profile does not take, or a value not of its kind, is refused. A blob value names a blob the network holds, which the profile holds on the entry's line, letting go of the blob that line held; a blob the network does not hold is refused.
+- `Set { name, value }`, a member of the owners group: sets one entry, a logo of at most 1 MB; of two that set it the later stands, and one that names the value it holds writes nothing. A name the profile does not take, or a value not of its kind, is refused. A blob value names a blob the network holds, which the profile holds on the entry's line, letting go of the blob that line held; a blob the network does not hold is refused.
 - `Clear { name }`, a member of the owners group: removes one entry and lets go of the blob on its line. A name the profile does not take is refused, and an entry with no value writes nothing.
-- `Exchange { after }`, anyone: tells each link the logo it lacks, asks again for a picture that did not come, and answers the page's links whose other end has not confirmed them, over which nothing is sent. A network that refused the logo and never took one, as one where no program fills the role, is told it again.
+- `Linked { link }`, crosspond alone: tells that link the logo it lacks, or every link where it names none.
+- `Exchange { after }`, anyone: does by hand what `Linked` does, for a network that refused before: tells each link the logo it lacks, asks again for a picture that did not come, and answers the page's links whose other end has not confirmed them, over which nothing is sent. A network that refused the logo and never took one, as one where no program fills the role, is told it again.
 - `Answered` and `Carried`, crosspond alone: how a told logo was answered, and how a picture's request ended.
 
 ## Queries
