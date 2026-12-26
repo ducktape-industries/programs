@@ -85,6 +85,29 @@ fn ended(how: &str) -> Announcement {
     }
 }
 
+fn forge_says(host: &MockHost, end: WaitEnd) {
+    let answers = move |env: Env, asked: &[u8]| match abi::decode(asked) {
+        Ok(forge::Query::LinkEnds(ask)) => {
+            let said = ending(ask, Some(end.clone()));
+            Ok(abi::encode(&forge::Reply::LinkEnds(said)))
+        }
+        _ => forge_answers(env, asked),
+    };
+    host.borrow_mut()
+        .siblings
+        .insert(forge::PROGRAM.into(), Box::new(answers));
+}
+
+fn settled_in_programs(below: &[&str], closed: bool) -> Announcement {
+    let tail = [&["programs"][..], below].concat();
+    let at = ducklink::path(forge::PROGRAM, &tail).unwrap();
+    Announcement {
+        settles: true,
+        closed,
+        ..activity(&at, "settled", Some(REVIEWER))
+    }
+}
+
 fn refusal(host: &MockHost, id: TaskId, link: &str, awaited: Option<u64>) -> Error {
     let before = task(host, id);
     let refused = await_on(host, id, link, awaited).unwrap_err();
@@ -108,6 +131,71 @@ fn a_wait_on_a_check_wakes_its_task_as_the_check_ends_passed_or_failed() {
         assert_eq!(wait_state(&host, id), None);
         assert_eq!(task(&host, id).status, Status::Active);
     }
+}
+
+#[test]
+fn a_wait_on_a_commit_ends_as_its_last_check_does_and_says_how_each_went() {
+    let host = host_numbered_from(1104);
+    let head = head();
+    let commit = format!("duck://net-725bcad1/forge/programs/commit/{head}");
+    let ended = |context| settled_in_programs(&["commit", &head, "check", context], true);
+    let id = open_linking(&host, &commit);
+    await_on(&host, id, &commit, None).unwrap();
+    host.take_emitted();
+    announce(&host, ended("lint")).unwrap();
+    assert!(woke(&host).0.is_empty(), "the other check still goes");
+    assert_eq!(wait_state(&host, id), Some(WaitState::Waiting));
+    assert_eq!(task(&host, id).status, Status::Waiting);
+    let text = format!("on {head} in programs: lint failed, tests passed");
+    let whole = format!("which ended its wait ({text})");
+    forge_says(&host, WaitEnd::Came { text });
+    announce(&host, ended("tests")).unwrap();
+    let words = told_in_words(&host);
+    assert!(words.contains(&whole), "{words}");
+    answer_tell(&host, Outcome::Applied { output: vec![] });
+    assert_eq!(wait_state(&host, id), None);
+    assert_eq!(task(&host, id).status, Status::Active);
+}
+
+#[test]
+fn a_wait_on_a_commit_ends_for_a_person_too_only_once_its_last_check_has() {
+    let host = host_numbered_from(1104);
+    let head = head();
+    let commit = format!("duck://net-725bcad1/forge/programs/commit/{head}");
+    let ended = |context| settled_in_programs(&["commit", &head, "check", context], true);
+    let id = open_linking(&host, &commit);
+    let theirs = Op::Assign {
+        task: id,
+        owner: Some(ORTHORY),
+    };
+    send(&host, TECH, theirs).unwrap();
+    await_on(&host, id, &commit, None).unwrap();
+    announce(&host, ended("lint")).unwrap();
+    assert_eq!(wait_state(&host, id), Some(WaitState::Waiting));
+    let text = "every check passed".to_owned();
+    forge_says(&host, WaitEnd::Came { text });
+    announce(&host, ended("tests")).unwrap();
+    assert_eq!(wait_state(&host, id), None);
+    assert_eq!(task(&host, id).status, Status::Active);
+}
+
+#[test]
+fn a_wait_on_a_repository_ends_as_a_ref_moves_and_not_as_a_check_or_a_change_is_over() {
+    let host = host_numbered_from(1104);
+    let repository = "duck://net-725bcad1/forge/programs";
+    let id = open_linking(&host, repository);
+    await_on(&host, id, repository, None).unwrap();
+    host.take_emitted();
+    let head = head();
+    let over: [&[&str]; 2] = [&["commit", &head, "check", "tests"], &["change", "1500"]];
+    for below in over {
+        announce(&host, settled_in_programs(below, true)).unwrap();
+        assert!(woke(&host).0.is_empty(), "{below:?}");
+        assert_eq!(wait_state(&host, id), Some(WaitState::Waiting));
+    }
+    let moved = settled_in_programs(&["ref", "refs", "heads", "main"], false);
+    announce(&host, moved).unwrap();
+    assert_eq!(woke(&host).0, [TECH]);
 }
 
 #[test]

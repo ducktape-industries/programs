@@ -72,6 +72,7 @@ fn a_commit_is_announced_once_at_every_path_it_names_with_the_commit_row() {
     }
     assert_eq!(heard.kind, "changed");
     assert!(heard.settles, "a commit ends a wait on its paths");
+    assert!(!heard.closed, "and on a folder above them");
     assert_eq!(heard.event, abi::encode(&row));
     let id = MessageId {
         program: PROGRAM.into(),

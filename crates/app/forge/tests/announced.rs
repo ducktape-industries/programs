@@ -195,6 +195,8 @@ fn each_event_is_announced_at_its_own_path_saying_whether_it_ends_or_asks() {
     let (ended, opened, ends_and_asks) = ((true, false), (false, false), (true, true));
     let expected = [ended, ended, opened, ends_and_asks, ends_and_asks];
     assert_eq!(flags, expected);
+    let over: Vec<bool> = said.iter().map(|it| it.closed).collect();
+    assert_eq!(over, [false, false, false, true, true], "a ref moves again");
 }
 
 #[test]
@@ -456,29 +458,37 @@ fn an_end_is_to_come_at_each_address_forge_announces_at_until_it_was_announced()
         assert_eq!(end(&sandbox, tail), Some(WaitEnd::Comes), "{tail:?}");
     }
 
-    let status = |state| {
+    let status = |context: &str, state| {
         let status = Op::Status {
             repo: "project".into(),
             commit: head.clone(),
-            context: "ci/test".into(),
+            context: context.into(),
             state,
             url: None,
         };
         act(&sandbox, OWNER, &status).unwrap();
     };
-    status(forge::CheckState::Pending);
+    status("ci/test", forge::CheckState::Pending);
     for tail in [test, commit] {
         assert_eq!(end(&sandbox, tail), Some(WaitEnd::Comes), "{tail:?}");
     }
-    status(forge::CheckState::Failed);
+    status("ci/test", forge::CheckState::Failed);
     let text = format!("on {head} in project: ci/test failed");
     for tail in [test, commit] {
         let came = WaitEnd::Came { text: text.clone() };
         assert_eq!(end(&sandbox, tail), Some(came), "{tail:?}");
     }
     assert_eq!(end(&sandbox, lint), Some(WaitEnd::Comes), "one not begun");
-    status(forge::CheckState::Pending);
+    status("ci/test", forge::CheckState::Pending);
     assert_eq!(end(&sandbox, test), Some(WaitEnd::Comes), "it runs again");
+    status("ci/lint", forge::CheckState::Passed);
+    let one = sandbox.announced().pop().unwrap();
+    assert_eq!((one.settles, one.closed), (true, true), "a part is over");
+    let other_goes = end(&sandbox, commit);
+    assert_eq!(other_goes, Some(WaitEnd::Comes), "and not the whole");
+    status("ci/test", forge::CheckState::Passed);
+    let text = format!("on {head} in project: ci/lint passed, ci/test passed");
+    assert_eq!(end(&sandbox, commit), Some(WaitEnd::Came { text }));
 
     let close = Op::ChangeClose {
         repo: "project".into(),

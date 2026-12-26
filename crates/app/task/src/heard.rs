@@ -32,20 +32,57 @@ struct Heard {
     place: Option<Address>,
 }
 
+struct Direct {
+    link: String,
+    heard_at: String,
+}
+
 #[derive(Default)]
 pub(crate) struct Reached {
     at: Option<String>,
-    direct: Vec<String>,
+    direct: Vec<Direct>,
     related: Vec<String>,
     in_its_own_talk: bool,
 }
 
+/// How a wait on a link stands as something settles at the link or below it.
+pub(crate) enum Settled {
+    ThereItself,
+    /// A part of it is over, and its program says the rest is still to come.
+    InPart,
+    /// Its last part is over: what its program says it came to.
+    InWhole(String),
+}
+
 impl Reached {
     pub(crate) fn is_at(&self, ctx: &QueryCtx, id: TaskId, link: &str) -> Result<bool, Error> {
-        if self.direct.iter().any(|direct| direct == link) {
+        if self.direct.iter().any(|direct| direct.link == link) {
             return Ok(true);
         }
         Ok(self.in_its_own_talk && is_its_own_talk(ctx, id, link)?)
+    }
+
+    pub(crate) fn settled(
+        &self,
+        ctx: &QueryCtx,
+        activity: &Announcement,
+        link: &str,
+    ) -> Result<Settled, Error> {
+        let direct = self.direct.iter().filter(|direct| direct.link == link);
+        let mut settled = Settled::ThereItself;
+        for Direct { heard_at, .. } in direct {
+            let one_below_is_over = activity.closed && !activity.addresses.contains(heard_at);
+            let said = match one_below_is_over {
+                true => said_at(ctx, heard_at)?,
+                false => None,
+            };
+            settled = match said {
+                Some(Said::Ends(WaitEnd::Comes)) => Settled::InPart,
+                Some(Said::Ends(WaitEnd::Came { text })) => return Ok(Settled::InWhole(text)),
+                _ => return Ok(Settled::ThereItself),
+            };
+        }
+        Ok(settled)
     }
 }
 
@@ -154,16 +191,23 @@ fn heard_as(ctx: &QueryCtx, link: &str) -> Result<Heard, Error> {
 pub(crate) fn ends(ctx: &QueryCtx, link: &str) -> Result<Vec<(String, Said)>, Error> {
     let mut ends = Vec::new();
     for path in heard_as(ctx, link)?.paths {
-        let Some((program, tail)) = ducklink::parts(&path) else {
-            continue;
-        };
-        let said = match ctx.same_program(&program, &ctx.env().program)? {
-            true => end(ctx, &tail)?.map_or(Said::Never, Said::Ends),
-            false => store::ends::asked(ctx, &program, tail)?,
-        };
-        ends.push((path, said));
+        if let Some(said) = said_at(ctx, &path)? {
+            ends.push((path, said));
+        }
     }
     Ok(ends)
+}
+
+fn said_at(ctx: &QueryCtx, path: &str) -> Result<Option<Said>, Error> {
+    let Some((program, tail)) = ducklink::parts(path) else {
+        return Ok(None);
+    };
+    Ok(Some(
+        match ctx.same_program(&program, &ctx.env().program)? {
+            true => end(ctx, &tail)?.map_or(Said::Never, Said::Ends),
+            false => store::ends::asked(ctx, &program, tail)?,
+        },
+    ))
 }
 
 /// What ends a wait at one of task's own addresses, as `announce_status` announces it.
@@ -323,15 +367,13 @@ fn reach(
     for above in lineage(address).unwrap_or_default() {
         for (_, id, link) in LISTENED.scan(ctx, LISTENED.prefix_of(&above))? {
             let entry = reached.entry(id).or_default();
-            let links = match direct {
+            match direct {
                 true => {
                     entry.at.get_or_insert_with(|| address.to_owned());
-                    &mut entry.direct
+                    let heard_at = above.clone();
+                    entry.direct.push(Direct { link, heard_at });
                 }
-                false => &mut entry.related,
-            };
-            if !links.contains(&link) {
-                links.push(link);
+                false => entry.related.push(link),
             }
         }
     }
@@ -392,7 +434,8 @@ fn heard_on(
     }
     let first = activity.addresses.first().cloned();
     let address = reached.at.clone().or(first).unwrap_or_default();
-    let link = reached.direct.first().or(reached.related.first()).cloned();
+    let direct = reached.direct.first().map(|direct| &direct.link);
+    let link = direct.or(reached.related.first()).cloned();
     let happened = Happened::Announced {
         address: address.clone(),
         kind: activity.kind.clone(),

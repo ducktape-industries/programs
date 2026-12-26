@@ -1,24 +1,25 @@
-//! What a waiting task waits on: links, each over by an activity that settles it or by its account's act
-//! there, or messages of its own conversation, over by their account's next post anywhere in it. An
+//! What a waiting task waits on: links, each over by an activity that settles it whole or by its account's
+//! act there, or messages of its own conversation, over by their account's next post anywhere in it. An
 //! agent owner is told of each through harness Tell, and the last one over makes the task active.
 use ::program::{AccountNumber, Error, ExecCtx, MessageId, Outcome, QueryCtx, Reply as Wanted};
 use subscriptions_contract::Announcement;
 
 use crate::discussed::{is_agent, resource};
-use crate::heard::Reached;
+use crate::heard::{Reached, Settled};
 use crate::rules::{set_status_at, step, stored};
 use crate::state::{AWAITED, MORE_WAITS, TASKS, TELLING, TOLD_OF, WAITS};
 use crate::{
     Happened, PageRequest, PageResponse, Stamp, Status, TaskId, TaskRow, Wait, WaitState, What,
 };
 
-/// Whom an activity wakes, and the links of the waits it ends.
+/// Whom an activity wakes, the links of the waits it ends, and what the wholes among them came to.
 pub(crate) enum Woken {
     Nothing,
     Ends(Vec<String>),
     Tells {
         agent: AccountNumber,
         ended: Vec<String>,
+        wholes: Vec<String>,
     },
 }
 
@@ -64,13 +65,24 @@ pub(crate) fn woken(
     reached: &Reached,
 ) -> Result<Woken, Error> {
     let mut ended = Vec::new();
+    let mut wholes = Vec::new();
     for wait in all(ctx, task.id)? {
         let answered = wait.awaited.is_some() && wait.awaited == activity.by;
         let may_end = wait.state == WaitState::Waiting && (activity.settles || answered);
-        let ends = may_end && reached.is_at(ctx, task.id, &wait.link)?;
-        if ends {
-            ended.push(wait.link);
+        let reaches = may_end && reached.is_at(ctx, task.id, &wait.link)?;
+        if !reaches {
+            continue;
         }
+        let settled = match answered {
+            true => Settled::ThereItself,
+            false => reached.settled(ctx, activity, &wait.link)?,
+        };
+        match settled {
+            Settled::InPart => continue,
+            Settled::InWhole(whole) => wholes.push(whole),
+            Settled::ThereItself => {}
+        }
+        ended.push(wait.link);
     }
     let owner_acted = task.owner.is_some() && task.owner == activity.by;
     let asked = activity.asks && !owner_acted;
@@ -80,7 +92,11 @@ pub(crate) fn woken(
         _ => None,
     };
     Ok(match agent {
-        Some(agent) => Woken::Tells { agent, ended },
+        Some(agent) => Woken::Tells {
+            agent,
+            ended,
+            wholes,
+        },
         None if ended.is_empty() => Woken::Nothing,
         None => Woken::Ends(ended),
     })
@@ -94,21 +110,26 @@ pub(crate) fn wake(
     woken: Woken,
     at: Stamp,
 ) -> Result<(), Error> {
-    let (agent, ended) = match woken {
+    let (agent, ended, wholes) = match woken {
         Woken::Nothing => return Ok(()),
         Woken::Ends(ended) => return end(ctx, task.id, &ended, at),
-        Woken::Tells { agent, ended } => (agent, ended),
+        Woken::Tells {
+            agent,
+            ended,
+            wholes,
+        } => (agent, ended, wholes),
     };
     mark(ctx, task.id, &ended, WaitState::Telling)?;
     let left: Vec<String> = (all(ctx, task.id)?.into_iter())
         .filter(|wait| wait.state == WaitState::Waiting)
         .map(|wait| wait.link)
         .collect();
+    let whole: String = (wholes.iter()).map(|whole| format!(" ({whole})")).collect();
     let and = match (ended.is_empty(), left.is_empty()) {
         (true, _) => String::new(),
-        (false, true) => format!(", which ended its wait{}", answers_to(task, agent)),
+        (false, true) => format!(", which ended its wait{whole}{}", answers_to(task, agent)),
         (false, false) => format!(
-            ", which ended its wait there; it still waits on {}",
+            ", which ended its wait there{whole}; it still waits on {}",
             left.join(", ")
         ),
     };

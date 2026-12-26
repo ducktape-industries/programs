@@ -31,7 +31,7 @@ pub struct LinkEnds {
 /// What ends a wait at a path; a path where nothing ever does has none.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub enum WaitEnd {
-    /// Its program announces it, settling, at the path or below it, once it comes.
+    /// Its program announces it, settling, at the path or below it; ask again once a part below closes.
     Comes,
     /// It came: nothing more is announced as settling there. `text` says what it was.
     Came { text: String },
