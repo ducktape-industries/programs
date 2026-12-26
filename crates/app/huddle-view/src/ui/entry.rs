@@ -162,7 +162,9 @@ fn active(view: &Huddle, cx: &mut Context<Huddle>, ladder: &Ladder, theme: &Them
             .focusable()
             .cursor_pointer()
             .on_click(back)
-            .child(design::row_words(design::row_title(words, ladder, theme)))
+            .child(design::row_words(
+                view.once_named(design::row_title(words, ladder, theme), caller),
+            ))
             .child(design::chevron(ladder, theme))
     });
     Some(div().child(head).children(rows))
@@ -206,8 +208,11 @@ fn room_row(
     design::row(format!("huddle-public-{}", room.id), ladder, theme)
         .min_h(ladder.row_tall)
         .child(
-            design::row_words(design::row_title(title, ladder, theme))
-                .child(design::row_caption(caption, ladder, theme)),
+            view.once_named(
+                design::row_words(design::row_title(title, ladder, theme)),
+                room.creator,
+            )
+            .child(design::row_caption(caption, ladder, theme)),
         )
         .child(
             design::button(id, "Join", ladder, theme, join)
@@ -306,10 +311,9 @@ fn invitation(
     let id = &listed.id;
     design::row(format!("huddle-ring-{id}"), ladder, theme)
         .min_h(ladder.row_tall)
-        .child(design::row_words(design::row_title(
-            words::calling(&caller),
-            ladder,
-            theme,
+        .child(design::row_words(view.once_named(
+            design::row_title(words::calling(&caller), ladder, theme),
+            listed.call.caller,
         )))
         .child(
             div()

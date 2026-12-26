@@ -58,7 +58,7 @@ pub(super) fn screen(
                     theme,
                 ))
                 .child(
-                    div()
+                    view.once_named(div(), door.caller)
                         .id("huddle-door-title")
                         .text_type(ladder.title)
                         .font_weight(FontWeight::MEDIUM)

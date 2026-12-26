@@ -472,6 +472,124 @@ fn a_ring_is_a_card_on_the_check_and_answer_joins_at_once() {
     assert!(!line.cx.has_text("ada is calling"));
 }
 
+/// The words of `key` a person sees: what waits for a name is in the tree at no opacity.
+fn seen_in(cx: &TestAppContext, key: &str) -> Vec<String> {
+    fn walk(cx: &TestAppContext, node: &Node, seen: &mut Vec<String>) {
+        let style = node.style().map(|style| &cx.styles()[style]);
+        if style.is_some_and(|style| style.opacity == Some(0.)) {
+            return;
+        }
+        if let Node::Text(text) = node {
+            seen.push(text.content.clone());
+        }
+        for child in node.children() {
+            walk(cx, child, seen);
+        }
+    }
+    let mut seen = Vec::new();
+    walk(cx, cx.node(key), &mut seen);
+    seen
+}
+
+#[test]
+fn a_ring_says_who_calls_only_once_their_name_is_read_or_cannot_be() {
+    let ring = format!("huddle-ring-{ADAS}");
+    for (touch, key) in [(false, ring.as_str()), (true, "huddle-incoming-caller")] {
+        for refused in [false, true] {
+            let mut line = line(touch);
+            line.cx.host().never::<Ask<identity::Identity>>();
+            line.block(
+                ADA,
+                Op::Start {
+                    call: ADAS.into(),
+                    invited: vec![ME],
+                },
+            );
+            assert!(line.cx.has_text("account 2 is calling"), "not read yet");
+            let seen = seen_in(&line.cx, key);
+            assert!(
+                !seen.iter().any(|said| said.contains("calling")),
+                "{seen:?}"
+            );
+            let host = line.cx.host();
+            let calls = match refused {
+                true => {
+                    host.refuse::<Ask<identity::Identity>>("unavailable", "no node answered");
+                    "account 2 is calling"
+                }
+                false => {
+                    host.handle::<Ask<identity::Identity>>(|query| Ok(who_is_who(query)));
+                    "ada is calling"
+                }
+            };
+            host.answer_held::<Ask<identity::Identity>>();
+            line.cx.run_until_parked();
+            let seen = seen_in(&line.cx, key);
+            assert!(seen.iter().any(|said| said == calls), "{seen:?}");
+        }
+    }
+}
+
+#[test]
+fn a_way_back_into_a_call_says_whose_it_is_only_once_their_name_is_read_or_cannot_be() {
+    for (touch, refused) in [(false, false), (false, true), (true, false), (true, true)] {
+        let mut line = line(touch);
+        let saved = line.cx.snapshot().expect("a snapshot");
+        line.block(
+            ADA,
+            Op::Start {
+                call: ADAS.into(),
+                invited: vec![ME],
+            },
+        );
+        line.block(ME, Op::Join { call: ADAS.into() });
+        line.cx.host().never::<Ask<identity::Identity>>();
+        line.view = line.cx.restore::<Huddle>(&saved).expect("restored");
+        line.cx.host().stream::<HostSession>().send(Session {
+            connected: true,
+            chain_id: "lab#0a1b2c3d".into(),
+            signer: "0102".into(),
+            account: Some(ME),
+            endpoint: String::new(),
+        });
+        line.cx.run_until_parked();
+        line.cx.simulate_click(&format!("huddle-return-{ADAS}"));
+        line.cx.run_until_parked();
+        let named = |line: &Line| {
+            let join = line.cx.interactivity("huddle-join");
+            join.aria.label.as_ref().map(ToString::to_string)
+        };
+        let numbered = "Return to account 2's huddle";
+        assert_eq!(named(&line).as_deref(), Some(numbered), "it can be pressed");
+        let titled = match touch {
+            true => "huddle-check-heading",
+            false => "huddle-head-heading",
+        };
+        for key in ["huddle-join", titled] {
+            let seen = seen_in(&line.cx, key);
+            assert!(!seen.iter().any(|said| said == numbered), "{key}: {seen:?}");
+        }
+        let host = line.cx.host();
+        let back = match refused {
+            true => {
+                host.refuse::<Ask<identity::Identity>>("unavailable", "no node answered");
+                numbered
+            }
+            false => {
+                host.handle::<Ask<identity::Identity>>(|query| Ok(who_is_who(query)));
+                "Return to ada's huddle"
+            }
+        };
+        host.answer_held::<Ask<identity::Identity>>();
+        line.cx.run_until_parked();
+        assert_eq!(named(&line).as_deref(), Some(back));
+        for key in ["huddle-join", titled] {
+            let seen = seen_in(&line.cx, key);
+            assert!(seen.iter().any(|said| said == back), "{key}: {seen:?}");
+        }
+    }
+}
+
 /// Decline takes the ring away at once and tells the program.
 #[test]
 fn decline_takes_the_ring_away() {

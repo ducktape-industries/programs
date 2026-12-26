@@ -260,7 +260,7 @@ pub(crate) fn f(length: view::Rems) -> f32 {
 pub(crate) fn render(view: &Huddle, cx: &mut Context<Huddle>) -> AnyElement {
     let theme = *cx.global::<Theme>();
     let title = match (view.no_support(), &view.door) {
-        (false, None) => view.way_in(),
+        (false, None) => view.way_in_drawn(),
         _ => words::HUDDLE.to_owned(),
     };
     let screen = match (view.no_support(), view.screen, &view.door) {
@@ -909,11 +909,12 @@ fn join_button(view: &Huddle, cx: &mut Context<Huddle>, theme: &Theme) -> Statef
             .font_weight(FontWeight::MEDIUM)
             .cursor_pointer()
             .role(Role::Button)
+            .aria_label(view.way_in())
             .focusable()
             .on_click(
                 cx.listener(|view: &mut Huddle, _: &ClickEvent, window, cx| join(view, window, cx)),
             )
-            .child(div().min_w_0().truncate().child(view.way_in())),
+            .child(div().min_w_0().truncate().child(view.way_in_drawn())),
         theme,
     )
 }
@@ -1716,6 +1717,7 @@ fn float_strip(
             (view.name(who), speaking.then(|| speaking_mark(white())))
         }
     };
+    let named = div().min_w(px(0.)).truncate().child(name);
     let chip = div()
         .h(design::size::CONTROL)
         .min_w(px(0.))
@@ -1728,7 +1730,10 @@ fn float_strip(
         .text_color(white())
         .text_size(design::text::CAPTION)
         .children(mark)
-        .child(div().min_w(px(0.)).truncate().child(name));
+        .child(
+            main.into_iter()
+                .fold(named, |named, who| view.once_named(named, who)),
+        );
     let controls = div()
         .flex()
         .flex_none()

@@ -222,7 +222,7 @@ pub(super) fn knocks(
             .aria_label(words::asking_to_join(&name))
             .child(design::face(view.accounts.faces().of(who), px(28.), theme))
             .child(
-                div()
+                view.once_named(div(), who)
                     .flex_1()
                     .min_w(px(0.))
                     .text_size(design::text::SECONDARY)
@@ -321,7 +321,7 @@ pub(super) fn rings(view: &Huddle, cx: &mut Context<Huddle>, theme: &Theme) -> O
                             .flex()
                             .flex_col()
                             .child(
-                                div()
+                                view.once_named(div(), listed.call.caller)
                                     .text_size(design::text::BODY)
                                     .font_weight(FontWeight::MEDIUM)
                                     .truncate()

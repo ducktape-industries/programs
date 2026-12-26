@@ -1019,6 +1019,15 @@ impl Huddle {
         (!still_comes | never_comes).then(|| self.name(account))
     }
 
+    /// `line`, which says `account`'s name, unseen until that name is read or cannot be: nobody is shown
+    /// as a number first.
+    pub(crate) fn once_named<E: Styled>(&self, line: E, account: u64) -> E {
+        match self.name_read(account) {
+            Some(_) => line,
+            None => line.opacity(0.),
+        }
+    }
+
     pub(crate) fn read_invitable(&mut self, cx: &mut Context<Self>) {
         let read = |reading: &Reading, after| {
             let people = reading.host().query(identity_contract::ask::Among {

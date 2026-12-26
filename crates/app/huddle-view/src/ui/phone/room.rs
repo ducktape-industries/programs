@@ -199,7 +199,7 @@ fn knocks(
             ))
             .child(
                 // wraps: a long name keeps its words
-                design::beside(div())
+                design::beside(view.once_named(div(), who))
                     .text_type(ladder.secondary)
                     .font_weight(FontWeight::MEDIUM)
                     .child(words::asking_to_join(&name)),

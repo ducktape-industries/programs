@@ -131,6 +131,7 @@ pub(crate) fn agents(
             None => said,
         };
         let line = agent_line(format!("huddle-agent-{who}"), said, theme);
+        let line = view.once_named(line, *who);
         let transcript = heard
             .filter(|_| !compact)
             .map(|heard| transcript(view, *who, &heard.fragments, theme));
@@ -222,9 +223,10 @@ fn transcript(view: &Huddle, voice: u64, fragments: &[Fragment], theme: &Theme) 
                 true => words::SOMEONE.to_owned(),
                 false => names.join(", "),
             };
-            div()
+            let words = div()
                 .id(SharedString::from(format!("huddle-words-{voice}-{at}")))
-                .child(words::said_by(&speaker, &line.text))
+                .child(words::said_by(&speaker, &line.text));
+            (line.who.iter()).fold(words, |words, account| view.once_named(words, *account))
         });
     div()
         .id(SharedString::from(format!("huddle-words-{voice}")))
@@ -359,7 +361,7 @@ pub(crate) fn tile(
                 .bottom(design::space::SM)
                 .right(design::space::SM)
                 .flex()
-                .child(chip(&name, speaking, missing, ladder)),
+                .child(view.once_named(chip(&name, speaking, missing, ladder), who)),
         )
 }
 
@@ -537,7 +539,7 @@ pub(crate) fn here(view: &Huddle, ladder: &Ladder, theme: &Theme) -> Stateful<Di
     let seen: Vec<_> = (others.into_iter())
         .map(|who| {
             let face = design::face(faces.of(who), ladder.avatar, theme);
-            line(who.to_string(), face, view.name(who))
+            view.once_named(line(who.to_string(), face, view.name(who)), who)
         })
         .collect();
     let yours = match view.session.account {

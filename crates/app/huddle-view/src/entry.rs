@@ -101,6 +101,21 @@ impl Huddle {
         }
     }
 
+    /// [`way_in`](Self::way_in) as the check draws it: nothing while the name in it is being read.
+    pub(crate) fn way_in_drawn(&self) -> String {
+        let caller = match &self.entry.intent {
+            Some(Intent::Join {
+                held: Held::Yours(caller),
+                ..
+            }) => Some(*caller),
+            _ => None,
+        };
+        match caller.is_some_and(|caller| self.name_read(caller).is_none()) {
+            true => String::new(),
+            false => self.way_in(),
+        }
+    }
+
     /// The huddles to browse are drawn: who reads is known, and no link is on its way into a call.
     pub(crate) fn browses(&self) -> bool {
         let is_open = self.screen == Screen::Entry;
