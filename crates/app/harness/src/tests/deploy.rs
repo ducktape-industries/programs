@@ -24,6 +24,24 @@ impl ::program::Program for Validators {
     }
 }
 
+struct NoForge;
+
+impl ::program::Program for NoForge {
+    const NAME: &'static str = forge::PROGRAM;
+    type Op = forge::Op;
+    type Query = forge::Query;
+    type Reply = forge::Reply;
+    const TABLES: &'static [::program::schema::Table] = &[];
+
+    fn execute(_: &::program::ExecCtx, _: Self::Op) -> Result<(), ::program::Error> {
+        Err(::program::Error::new(code::UNKNOWN_PROGRAM, forge::PROGRAM))
+    }
+
+    fn query(_: &::program::QueryCtx, _: Self::Query) -> Result<Self::Reply, ::program::Error> {
+        Err(::program::Error::new(code::UNKNOWN_PROGRAM, forge::PROGRAM))
+    }
+}
+
 fn stamped(chain: &MockChain, repo: &str, commit: &str) -> BlobId {
     let source = abi::encode(&Source {
         repo: repo.into(),
@@ -202,8 +220,15 @@ fn an_agent_set_refuses_an_ancestor_and_accepts_equal_or_descendant_sources() {
 
 #[test]
 fn a_divergent_or_unresolvable_candidate_never_reaches_scheduled_state() {
-    for choice in ["divergent", "missing", "repository", "unstamped", "broken"] {
-        let (world, thread, _, _, next, expected) = fixture();
+    for (choice, told) in [
+        ("divergent", "into its branch, build that and send it"),
+        ("divergent copy", "into its branch, build that and send it"),
+        ("missing", "to a repository here, then send this again"),
+        ("missing copy", "to a repository here, then send this again"),
+        ("unstamped", "pack it from a committed checkout"),
+        ("broken", code::WRONG_STATE),
+    ] {
+        let (world, thread, _, _, _, expected) = fixture();
         turn(
             &world.chain,
             11,
@@ -222,7 +247,8 @@ fn a_divergent_or_unresolvable_candidate_never_reaches_scheduled_state() {
             .to_owned();
         let candidate = match choice {
             "missing" => stamped(&world.chain, "notes", &"f".repeat(40)),
-            "repository" => stamped(&world.chain, "elsewhere", &next),
+            "missing copy" => stamped(&world.chain, "elsewhere", &"f".repeat(40)),
+            "divergent copy" => stamped(&world.chain, "elsewhere", &other),
             "unstamped" => world
                 .chain
                 .put_blob(programs::CODE_KIND, module(&[]))
@@ -238,9 +264,23 @@ fn a_divergent_or_unresolvable_candidate_never_reaches_scheduled_state() {
             13,
             &[("set", "network_call", set(candidate, expected))],
         );
-        refusal(&world.chain, thread, "set");
+        let refused = refusal(&world.chain, thread, "set");
+        assert!(refused.contains(told), "{choice}: {refused}");
         assert_eq!(at(&world.chain, 1000), expected);
     }
+}
+
+#[test]
+fn a_copy_of_a_repository_under_a_name_of_its_own_continues_the_live_code() {
+    let (world, thread, _, _, next, expected) = fixture();
+    let candidate = stamped(&world.chain, "elsewhere", &next);
+    turn(
+        &world.chain,
+        11,
+        &[("set", "network_call", set(candidate, expected))],
+    );
+    answered(&world.chain, thread, "set");
+    assert_eq!(at(&world.chain, 1000), candidate);
 }
 
 fn relative(input: Value) -> Value {
@@ -371,15 +411,37 @@ fn live(world: &World, expected: BlobId, code: BlobId) -> BlobId {
 }
 
 #[test]
-fn live_source_in_a_repository_this_forge_does_not_hold_is_left_to_the_vote() {
-    let (world, thread, _, _, _, expected) = fixture();
-    let unheld = stamped(&world.chain, "unheld", &"a".repeat(40));
-    let unheld = live(&world, expected, unheld);
-    let candidate = stamped(&world.chain, "unheld", &"b".repeat(40));
+fn a_live_commit_this_forge_does_not_hold_is_left_to_the_vote_whatever_is_named_like_it() {
+    for (live_repo, candidate_repo) in [
+        ("unheld", "unheld"),
+        ("unheld", "elsewhere"),
+        ("unheld", "notes"),
+        ("notes", "notes"),
+        ("notes", "elsewhere"),
+    ] {
+        let (world, thread, _, _, next, expected) = fixture();
+        let unheld = stamped(&world.chain, live_repo, &"a".repeat(40));
+        let unheld = live(&world, expected, unheld);
+        let candidate = stamped(&world.chain, candidate_repo, &next);
+        turn(
+            &world.chain,
+            11,
+            &[("set", "network_call", set(candidate, unheld))],
+        );
+        answered(&world.chain, thread, "set");
+        assert_eq!(at(&world.chain, 1000), candidate);
+    }
+}
+
+#[test]
+fn a_network_that_runs_no_forge_leaves_the_lineage_to_the_vote() {
+    let (mut world, thread, _, _, next, expected) = fixture();
+    world.chain.seat::<NoForge>(forge::PROGRAM);
+    let candidate = stamped(&world.chain, "elsewhere", &next);
     turn(
         &world.chain,
         11,
-        &[("set", "network_call", set(candidate, unheld))],
+        &[("set", "network_call", set(candidate, expected))],
     );
     answered(&world.chain, thread, "set");
     assert_eq!(at(&world.chain, 1000), candidate);

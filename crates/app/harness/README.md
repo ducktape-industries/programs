@@ -520,9 +520,9 @@ conversation as each `note` and answered by its `ended` or `refused` event, from
 ## What an agent's call reaches
 
 Agent Sets and Publishes sent to the programs role, directly or as the validators' Vote{Role{programs, op}}, alone or as a part of a Together, or VoteSince of the same motion, are checked before forwarding the write.
-A replacement's stamped repository must match live Sources, and Forge must establish that the live commit is an ancestor of the candidate commit (equality is allowed).
+Forge must establish that the live commit is an ancestor of the candidate commit (equality is allowed). The commits alone say so, whatever repository each code names, since every repository reads the same objects: a copy of a repository, under a name of its own, continues it.
 network_call's `rollback` marks an explicit rollback: then a candidate built from an ancestor of the live commit passes too, while divergent or unprovable candidates are still refused; booked runs carry no rollback.
-A candidate with no stamp, live provenance that can't be read, or lineage Forge can't resolve refuses the replacement. A first Set has no live lineage to preserve, reusing the live code is unchanged, and unstamped live code (`Unstamped` in Sources) takes a stamped candidate, whose commit every later Set then descends from.
+A candidate with no stamp, live provenance that can't be read, or a candidate commit Forge doesn't hold where it holds the live one refuses the replacement, and the refusal says what to do first. Where Forge doesn't hold the live commit (a network founded with another network's builds) or doesn't run, nobody there can read the lineage, so whoever may Set the name decides alone. A first Set has no live lineage to preserve, reusing the live code is unchanged, and unstamped live code (`Unstamped` in Sources) takes a stamped candidate, whose commit every later Set then descends from.
 This applies to ScheduleOver, ScheduleAfter, ScheduleOverIn, ScheduleTold and each change of ScheduleTogether through network_call and schedule_run, including a fresh check when a booked call executes.
 The programs expected-code check still owns scheduling races; this guard changes neither the programs role nor valset, and a vote cast outside harness is checked by the node's `ducktape vote`.
 
