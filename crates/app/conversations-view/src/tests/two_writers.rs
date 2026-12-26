@@ -1,5 +1,6 @@
 //! One message edited from two places at once, in the box a person edits it in: an edit goes once, over
-//! what it was written over, and what is written as a conversation closes can still be taken away.
+//! what it was written over, its words stand in the box until it is there, and what is written as a
+//! conversation closes can still be taken away.
 use super::kept_drafts::{another_pane, hears_the_change};
 use super::seals::left_and_reopened;
 use super::*;
@@ -40,6 +41,11 @@ pub(super) fn saves(cx: &mut TestAppContext, touch: bool) {
         true => cx.simulate_click("send"),
         false => cx.simulate_click(&format!("{}/send", edit())),
     }
+    cx.run_until_parked();
+}
+
+fn presses_enter(cx: &mut TestAppContext) {
+    cx.simulate_field_key(&format!("{}/editor", edit()), "enter");
     cx.run_until_parked();
 }
 
@@ -119,6 +125,21 @@ fn refuses(cx: &TestAppContext) {
         .handle::<Submit<::conversations::Conversations>>(|_| {
             Err(Error::new("refused", "Not permitted"))
         });
+}
+
+fn holds_the_save(cx: &TestAppContext) {
+    cx.host().never::<Submit<::conversations::Conversations>>();
+}
+
+fn answers_the_save(cx: &mut TestAppContext, talk: &Talk) {
+    takes_edits(cx, talk);
+    cx.host()
+        .answer_held::<Submit<::conversations::Conversations>>();
+    cx.run_until_parked();
+}
+
+fn offers_to_restore(cx: &TestAppContext) -> bool {
+    cx.find(&format!("{}/restore", edit())).is_some()
 }
 
 fn hears_nothing_is_held(cx: &mut TestAppContext) {
@@ -202,7 +223,103 @@ fn saving_an_edit_box_left_as_it_opened_sends_nothing() {
 }
 
 #[test]
-fn the_words_of_an_edit_refused_as_its_message_is_gone_come_back() {
+fn an_edits_words_stand_in_its_box_until_it_is_there_and_go_with_it() {
+    for touch in [false, true] {
+        for is_shown_first in [false, true] {
+            let (mut cx, view, talk) = editing(touch, BEGAN);
+            holds_the_save(&cx);
+            let mine = BEGAN.replace("milk", "oat milk");
+            writes(&mut cx, &mine);
+            saves(&mut cx, touch);
+            assert!(is_editing(&view), "it is on its way");
+            assert_eq!(field(&cx).as_ref(), Some(&mine), "with its words");
+            match is_shown_first {
+                true => {
+                    theirs(&talk, &mine);
+                    moved(&mut cx);
+                }
+                false => answers_the_save(&mut cx, &talk),
+            }
+            assert!(!is_editing(&view), "shown first: {is_shown_first}");
+        }
+    }
+}
+
+#[test]
+fn what_is_written_while_an_edit_is_saved_stays_and_goes_over_what_was_saved() {
+    let (mut cx, view, talk) = editing(false, BEGAN);
+    holds_the_save(&cx);
+    let mine = BEGAN.replace("milk", "oat milk");
+    writes(&mut cx, &mine);
+    saves(&mut cx, false);
+    let more = mine.replace("salt", "sea salt");
+    writes(&mut cx, &more);
+    theirs(&talk, &mine);
+    moved(&mut cx);
+    assert!(is_editing(&view));
+    assert_eq!(field(&cx).as_ref(), Some(&more));
+    takes_edits(&cx, &talk);
+    saves(&mut cx, false);
+    assert_eq!(edits(&talk), [edit_over(&more, &mine)]);
+    assert!(!is_editing(&view));
+}
+
+#[test]
+fn words_put_back_while_an_edit_is_saved_stay_and_go_over_what_was_saved() {
+    let (mut cx, view, talk) = editing(false, BEGAN);
+    holds_the_save(&cx);
+    let mine = BEGAN.replace("milk", "oat milk");
+    writes(&mut cx, &mine);
+    presses_enter(&mut cx);
+    writes(&mut cx, BEGAN);
+    presses_enter(&mut cx);
+    assert!(is_editing(&view), "the save is on its way");
+    theirs(&talk, &mine);
+    moved(&mut cx);
+    assert!(is_editing(&view), "it says something else than was saved");
+    assert_eq!(field(&cx).as_deref(), Some(BEGAN));
+    takes_edits(&cx, &talk);
+    presses_enter(&mut cx);
+    assert_eq!(edits(&talk), [edit_over(BEGAN, &mine)]);
+    assert!(!is_editing(&view));
+}
+
+#[test]
+fn an_answer_to_a_save_leaves_the_box_opened_since_as_it_is() {
+    let (mut cx, view, talk) = editing(false, BEGAN);
+    holds_the_save(&cx);
+    let mine = BEGAN.replace("milk", "oat milk");
+    writes(&mut cx, &mine);
+    saves(&mut cx, false);
+    theirs(&talk, &mine);
+    moved(&mut cx);
+    assert!(!is_editing(&view));
+    begins(&mut cx, false);
+    let more = mine.replace("salt", "sea salt");
+    writes(&mut cx, &more);
+    answers_the_save(&mut cx, &talk);
+    assert!(is_editing(&view));
+    assert_eq!(field(&cx).as_ref(), Some(&more));
+}
+
+#[test]
+fn a_refused_edit_goes_again_from_its_box_as_its_words_stand_there() {
+    for touch in [false, true] {
+        let (mut cx, view, talk) = editing(touch, BEGAN);
+        refuses(&cx);
+        let mine = BEGAN.replace("milk", "oat milk");
+        writes(&mut cx, &mine);
+        saves(&mut cx, touch);
+        assert!(is_editing(&view));
+        takes_edits(&cx, &talk);
+        saves(&mut cx, touch);
+        assert_eq!(edits(&talk), [edit_over(&mine, BEGAN)]);
+        assert!(!is_editing(&view));
+    }
+}
+
+#[test]
+fn the_words_of_an_edit_refused_as_its_message_is_gone_stay_in_its_box() {
     for touch in [false, true] {
         let (mut cx, view, _talk) = editing(touch, BEGAN);
         cx.host()
@@ -217,9 +334,8 @@ fn the_words_of_an_edit_refused_as_its_message_is_gone_come_back() {
             texts.iter().any(|text| text.contains("is deleted")),
             "{texts:?}"
         );
-        cx.simulate_click(&format!("{}/restore", edit()));
-        cx.run_until_parked();
         assert_eq!(field(&cx).as_deref(), Some("Bring nothing"));
+        assert!(!offers_to_restore(&cx), "the box says them already");
     }
 }
 
@@ -338,6 +454,8 @@ fn an_open_box_keeps_its_words_as_another_pane_lets_go_of_the_ones_it_kept() {
     begins(&mut other, false);
     let mine = BEGAN.replace("salt", "pepper");
     writes(&mut other, &mine);
+    cancels(&mut one);
+    begins(&mut one, false);
     restores(&mut one);
     assert!(one.host().kept::<Vec<u8>>(&record).is_none());
     hears_the_change(&mut other, &record);

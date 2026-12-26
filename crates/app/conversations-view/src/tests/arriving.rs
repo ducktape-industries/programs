@@ -10,7 +10,7 @@ pub(super) fn general() -> Address {
     Address::of(chat::room("general"))
 }
 
-fn rises(cx: &TestAppContext, post: &str) -> Option<f32> {
+pub(super) fn rises(cx: &TestAppContext, post: &str) -> Option<f32> {
     let row = cx.interactivity(&format!("chat-message-{post}-row"));
     let motion = row.motion.as_ref()?;
     assert!(motion.repeat.is_none(), "{post} comes to rest");

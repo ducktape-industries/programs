@@ -85,6 +85,59 @@ fn a_node_that_stands_questions(cx: &mut TestAppContext) {
     });
 }
 
+fn reading_thread_1(
+    talk: &Talk,
+    given: Given,
+    route_first: bool,
+) -> (TestAppContext, Entity<Conversation>) {
+    let mut cx = TestAppContext::new();
+    configure(&mut cx, talk);
+    let view = cx.open::<Conversation>();
+    cx.host().stream::<HostSession>().send(session());
+    cx.host().stream::<HostVisible>().send(true);
+    let answering = talk.clone();
+    cx.host()
+        .handle_or_hold::<Ask<conversations::Conversations>>(move |query| {
+            let reads_replies = matches!(
+                query,
+                conversations::Query::Reread {
+                    read: conversations::Rows::Replies { .. },
+                    ..
+                }
+            );
+            (!reads_replies).then(|| Ok(answering.answer(query)))
+        });
+    if route_first {
+        go(&mut cx, &thread(1));
+    }
+    framed(&mut cx, given);
+    if !route_first {
+        go(&mut cx, &thread(1));
+    }
+    (cx, view)
+}
+
+fn answers_what_it_held(
+    cx: &mut TestAppContext,
+    answer: impl Fn(conversations::Query) -> Result<conversations::Reply, view::host::Error> + 'static,
+) {
+    cx.host()
+        .handle::<Ask<conversations::Conversations>>(answer);
+    cx.host().answer_held::<Ask<conversations::Conversations>>();
+    cx.run_until_parked();
+}
+
+fn handed(talk: &Talk, of: &Address) -> Given {
+    let root = MsgRow {
+        root_key: of.root_key(),
+        ..talk.root(1).expect("the thread's message")
+    };
+    Given {
+        root_row: conversations::frame::encode(&root),
+        ..Given::default()
+    }
+}
+
 fn standing(cx: &TestAppContext) -> (usize, usize) {
     let conversations = cx.host().stand::<conversations::Conversations>();
     let harness = cx.host().stand::<harness::Harness>();
@@ -106,6 +159,66 @@ fn a_thread_frame_reads_its_thread_alone_and_going_back_crosses_no_message_again
     go(&mut cx, &thread(1));
     assert!(cx.has_text("second of one"));
     assert_eq!(crossed(&talk), Vec::<u64>::new(), "all of it is held");
+}
+
+#[test]
+fn a_thread_opened_from_its_message_shows_it_at_once_and_its_replies_under_it_once_read() {
+    for route_first in [false, true] {
+        let talk = two_threads();
+        let given = handed(&talk, &Address::of(a_page()));
+        let (mut cx, _view) = reading_thread_1(&talk, given, route_first);
+        assert!(cx.has_text("hello"), "{:?}", cx.texts());
+        assert!(cx.has_text("Reading replies"), "{:?}", cx.texts());
+        assert!(cx.find("chat-replies-loading").is_none());
+        let answering = talk.clone();
+        answers_what_it_held(&mut cx, move |query| Ok(answering.answer(query)));
+        assert!(cx.has_text("hello"));
+        assert!(cx.has_text("second of one"));
+        let risen = super::arriving::rises(&cx, "m5");
+        assert_eq!(risen, None, "read with the thread, and new to nobody");
+        let latest = cx.find("chat-thread-jump-latest-button");
+        assert!(latest.is_none(), "it opens at its newest reply");
+    }
+}
+
+#[test]
+fn a_thread_opened_from_a_message_with_no_replies_says_so_at_once() {
+    let talk = Talk::new();
+    let given = handed(&talk, &Address::of(a_page()));
+    let (cx, _view) = reading_thread_1(&talk, given, true);
+    assert!(cx.has_text("hello"));
+    assert!(cx.has_text(words::NO_REPLIES), "{:?}", cx.texts());
+    assert!(!cx.has_text("Reading replies"));
+}
+
+#[test]
+fn a_thread_that_could_not_be_read_says_so_and_shows_nothing_as_read() {
+    let talk = two_threads();
+    let given = handed(&talk, &Address::of(a_page()));
+    let (mut cx, _view) = reading_thread_1(&talk, given, true);
+    let answering = talk.clone();
+    answers_what_it_held(&mut cx, move |query| match query {
+        conversations::Query::Reread { .. } => {
+            Err(view::host::Error::new("unavailable", "no node answered"))
+        }
+        query => Ok(answering.answer(query)),
+    });
+    assert!(!cx.has_text("hello"), "{:?}", cx.texts());
+    assert!(!cx.has_text("Reading replies"));
+    let texts = cx.texts();
+    let is_offered_again = texts.iter().any(|text| text.contains("no node answered"));
+    assert!(is_offered_again, "{texts:?}");
+}
+
+#[test]
+fn a_message_handed_for_another_conversation_is_not_shown_in_this_one() {
+    for route_first in [false, true] {
+        let talk = two_threads();
+        let given = handed(&talk, &super::arriving::general());
+        let (cx, _view) = reading_thread_1(&talk, given, route_first);
+        assert!(!cx.has_text("hello"), "{:?}", cx.texts());
+        assert!(cx.find("chat-replies-loading").is_some());
+    }
 }
 
 #[test]

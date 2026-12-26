@@ -53,6 +53,16 @@ impl Send {
     }
 }
 
+/// Where the last save of an edit's open box stands. A refused one is in `Draft::failed_send`, and its
+/// words stand in the box still.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) enum Save {
+    #[default]
+    Unasked,
+    OnItsWay(Send),
+    Refused,
+}
+
 /// A mention is an atomic span of the field whose token is what it means.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
@@ -98,6 +108,8 @@ pub struct Draft {
     pub edited: Option<String>,
     // the message as an edit's box opened over it
     pub over: String,
+    #[serde(skip)]
+    pub(crate) save: Save,
     // a send that waits for files still going up
     pub queued: Option<(Send, Target)>,
     pub waiting: Vec<super::Waiting>,
@@ -284,6 +296,7 @@ impl Draft {
         }
         text.push_str(remaining);
         self.says(text, tokens);
+        self.save = Save::Unasked;
     }
 
     pub(crate) fn says(&mut self, text: String, tokens: Vec<wire::TextToken>) {
@@ -437,7 +450,11 @@ impl Draft {
 
     pub fn can_send(&self) -> bool {
         let failed = self.attachments.iter().any(|file| file.failed().is_some());
-        !failed && self.holds_something()
+        !failed && !self.is_being_saved() && self.holds_something()
+    }
+
+    fn is_being_saved(&self) -> bool {
+        matches!(self.save, Save::OnItsWay(_))
     }
 
     pub(crate) fn holds_something(&self) -> bool {
@@ -623,6 +640,7 @@ impl Draft {
             self.hush();
             return (Vec::new(), Outcome::Action("leave".into()));
         }
+        let is_an_edit = Target::edits(target);
         let picked = self.field.selection();
         let picks_lines =
             (self.field.text().get(picked)).is_some_and(|picked| picked.contains('\n'));
@@ -655,10 +673,14 @@ impl Draft {
                 }
                 self.submitted = Some(Send {
                     body: self.body().trim().to_owned(),
-                    quote: self.quote.take(),
+                    quote: self.quote.clone(),
                     to_channel: self.to_channel,
                     over: None,
                 });
+                if is_an_edit {
+                    return (Vec::new(), Outcome::Action("send".into()));
+                }
+                self.quote = None;
                 // files alone: no text to clear
                 if len == 0 {
                     return (Vec::new(), Outcome::Action("send".into()));
@@ -817,12 +839,61 @@ impl Draft {
         }
     }
 
+    pub(crate) fn saves(&mut self, send: &Send) {
+        if self.save == Save::Refused {
+            self.failed_send = None;
+        }
+        self.save = Save::OnItsWay(send.clone());
+    }
+
+    pub(crate) fn unsettled_save(&self) -> Option<&Send> {
+        match &self.save {
+            Save::OnItsWay(send) => Some(send),
+            Save::Unasked | Save::Refused => self.failed_send.as_ref(),
+        }
+    }
+
+    pub(crate) fn saved_and_says_no_more(&mut self, send: &Send) -> bool {
+        let was_unsaved = self.failed_send.take_if(|unsaved| unsaved == send);
+        let is_from_this_box = match &self.save {
+            Save::Unasked => false,
+            Save::OnItsWay(asked) => asked == send,
+            Save::Refused => was_unsaved.is_some(),
+        };
+        self.hush();
+        if !is_from_this_box {
+            return false;
+        }
+        self.save = Save::Unasked;
+        self.over.clone_from(&send.body);
+        self.quote
+            .take_if(|quote| send.quote.as_ref() == Some(quote));
+        self.quote.is_none() && self.says_what_it_is_over()
+    }
+
+    pub(crate) fn not_saved(&mut self, send: Send) {
+        let is_from_this_box = self.unsettled_save() == Some(&send);
+        let holds_another = self.failed_send.is_some();
+        self.failed(send);
+        if is_from_this_box {
+            self.save = match holds_another {
+                true => Save::Unasked,
+                false => Save::Refused,
+            };
+        }
+    }
+
+    pub(crate) fn offers_what_was_not_sent(&self) -> bool {
+        self.failed_send.is_some() && self.save != Save::Refused
+    }
+
     fn says_what_it_is_over(&self) -> bool {
         self.body().trim() == self.over
     }
 
     pub(crate) fn is_left_as_opened(&self, key: &str) -> bool {
-        Target::edits(key) & self.quote.is_none() & self.says_what_it_is_over()
+        let is_open_to_leave = Target::edits(key) & !self.is_being_saved();
+        is_open_to_leave & self.quote.is_none() & self.says_what_it_is_over()
     }
 
     // the note a refusal left, let go: dismissed, a send that went through,

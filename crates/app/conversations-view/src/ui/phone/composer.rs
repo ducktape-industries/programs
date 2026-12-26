@@ -174,7 +174,7 @@ fn composed(
     );
     let tick =
         offers_channel.then(|| to_channel(draft, &key, editable, &editor_id, &handle, cx, ladder));
-    let restore = if draft.failed_send.is_some() {
+    let restore = if draft.offers_what_was_not_sent() {
         press(editable, "restore".into(), &editor_id, &handle, cx)
     } else {
         None

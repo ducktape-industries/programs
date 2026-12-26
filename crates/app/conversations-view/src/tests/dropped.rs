@@ -92,6 +92,21 @@ fn every_part_that_keeps_the_pointer_takes_files(
 }
 
 #[test]
+fn the_way_to_the_newest_keeps_the_pointer_from_the_row_behind_it() {
+    for touch in [false, true] {
+        let (mut cx, view) = on_a_page(with_a_reply(), touch);
+        cx.update(&view, |chat, _, cx| {
+            chat.room.as_mut().expect("the page is open").at_tail = false;
+            cx.notify();
+        });
+        cx.run_until_parked();
+        assert!(cx.find("chat-jump-latest-button").is_some());
+        let parts = that_keep_the_pointer(cx.root());
+        assert!(parts.iter().any(|key| key == "over-the-rows"), "{parts:?}");
+    }
+}
+
+#[test]
 fn a_part_of_a_pane_that_keeps_the_pointer_hands_files_to_the_pane() {
     let works = at_work();
     let (mut cx, view) = at_a_desk(true, with_a_reply(), |cx| {

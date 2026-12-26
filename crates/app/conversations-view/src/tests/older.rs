@@ -1259,6 +1259,46 @@ fn a_reader_going_down_from_a_reply_deep_in_its_thread_reads_on_to_the_newest_an
     );
 }
 
+fn answered_from_here(
+    reading: &mut Reading,
+    answer: impl Fn(Query) -> Option<Result<Reply, view::host::Error>> + 'static,
+) {
+    let host = reading.cx.host();
+    host.handle_or_hold::<Ask<::conversations::Conversations>>(answer);
+    host.answer_held::<Ask<::conversations::Conversations>>();
+}
+
+#[test]
+fn a_reader_far_up_stays_at_their_row_until_the_newest_they_pressed_for_are_read() {
+    let talk = talk_of(400, 0);
+    let answered = |refused: Option<view::host::Error>| {
+        let answering = talk.clone();
+        move |query: Query| {
+            let reads_rows = matches!(query, Query::Reread { .. });
+            let refused = refused.clone().filter(|_| reads_rows);
+            Some(refused.map_or_else(|| Ok(answers(&answering, query)), Err))
+        }
+    };
+    let mut reading = Reading::far_up(talk.clone(), 44., true);
+    let stood = reading.top();
+    let answering = talk.clone();
+    answered_from_here(&mut reading, move |query| {
+        let reads_rows = matches!(query, Query::Reread { .. });
+        (!reads_rows).then(|| Ok(answers(&answering, query)))
+    });
+    reading.cx.simulate_click("chat-jump-latest-button");
+    reading.holds("the newest are on their way", &stood);
+    let refused = view::host::Error::new("unavailable", "no node answered");
+    answered_from_here(&mut reading, answered(Some(refused)));
+    reading.holds("the newest could not be read", &stood);
+    answered_from_here(&mut reading, answered(None));
+    reading.cx.simulate_click("chat-jump-latest-button");
+    assert!(reading.reader.settles(&mut reading.cx, FRAMES) < FRAMES);
+    assert_eq!(rows_held(&reading.view, Pane::Timeline).last(), Some(&400));
+    let shown = reading.reader.reported.expect("where the list stands");
+    assert_eq!(shown.visible_end, shown.count, "at the newest message");
+}
+
 #[test]
 fn a_reader_deep_in_a_thread_goes_to_its_newest_reply_at_once() {
     let mut deep = DeepInAThread::on(100, 400);

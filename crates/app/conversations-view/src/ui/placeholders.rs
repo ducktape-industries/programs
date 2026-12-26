@@ -1,5 +1,5 @@
-//! Chat's placeholders while a read is out: the room list's rows and a pane's messages as the
-//! SDK's static shapes, laid out as the rows that replace them, on the desktop and the phone.
+//! A pane's messages while they are read, as the SDK's static shapes, laid out as the rows that
+//! replace them on the desktop and the phone: a room's at its foot, a thread's from its top.
 use view::design::placeholder::{self, CAPTION, ROWS, TITLE};
 use view::design::{Ladder, Type};
 use view::prelude::*;
@@ -8,9 +8,6 @@ use view::{Div, Stateful};
 use crate::words;
 use crate::{Conversation, Pane};
 
-// A pane's messages while they are read, as a message lays out (`message.rs` `card`): the
-// author's face, then the author's line over the body's, the newest at the foot; or where words take
-// the whole width, both lines from the edge of their column (`full.rs`).
 pub(crate) fn messages(chat: &Conversation, pane: Pane, theme: &Theme) -> Stateful<Div> {
     let fill = theme.surface_raised;
     let body = Type::size(design::text::BODY);
@@ -20,7 +17,7 @@ pub(crate) fn messages(chat: &Conversation, pane: Pane, theme: &Theme) -> Statef
         .min_h(px(0.))
         .flex()
         .flex_col()
-        .justify_end()
+        .when(pane == Pane::Timeline, |rows| rows.justify_end())
         .overflow_hidden()
         .children((0..ROWS).map(move |_| {
             if chat.full_width {
@@ -57,9 +54,6 @@ pub(crate) fn messages(chat: &Conversation, pane: Pane, theme: &Theme) -> Statef
         }))
 }
 
-// The phone's messages while they are read, as its rows lay out (`phone/message.rs`): the
-// author's face in its column, then the author's line over the body's, the newest at the foot; or
-// where words take the whole width, both lines from the row's edge (`phone/full.rs`).
 pub(crate) fn phone_messages(
     pane: Pane,
     full_width: bool,
@@ -74,7 +68,7 @@ pub(crate) fn phone_messages(
         .min_h(px(0.))
         .flex()
         .flex_col()
-        .justify_end()
+        .when(pane == Pane::Timeline, |rows| rows.justify_end())
         .overflow_hidden()
         .children((0..ROWS).map(move |_| {
             if full_width {

@@ -164,6 +164,8 @@ pub struct Room {
     /// the thread open in the pane beside the room (the phone's thread page), by its root
     #[serde(default)]
     pub(crate) thread: Option<u64>,
+    #[serde(skip)]
+    pub(crate) thread_root: Vec<u8>,
     /// the message a link opened the room on: conversations-view lands on it
     #[serde(default)]
     pub(crate) landing: Option<u64>,

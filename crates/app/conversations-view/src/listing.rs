@@ -199,9 +199,12 @@ fn listing(chat: &Conversation, pane: Pane, cx: &mut Context<Conversation>) -> L
     let intro = lead.then(|| chat.intro.clone()).flatten();
     let lead = usize::from(intro.is_some());
     let thread = pane.root().and_then(|root| room?.threads.get(root));
-    let replies = thread.as_ref().and_then(|thread| thread.replies.ready());
+    let is_read = (thread.as_ref()).is_some_and(|thread| thread.replies.ready().is_some());
+    let has_no_replies = thread
+        .as_ref()
+        .is_some_and(|thread| thread.has_no_replies());
     let root_rows = usize::from(chat.has_root_row(pane));
-    let bare = messages.len() <= root_rows && replies.is_some_and(|replies| replies.is_empty());
+    let bare = messages.len() <= root_rows && has_no_replies;
     let answering = chat.answering(pane);
     let is_over_the_field = crate::ui::strip::stands(chat);
     let activity = !is_over_the_field && crate::working::ends(chat, pane);
@@ -226,7 +229,7 @@ fn listing(chat: &Conversation, pane: Pane, cx: &mut Context<Conversation>) -> L
         Shape::Tail | Shape::Tagged => None,
     };
     let has_newer = thread.as_ref().is_some_and(|thread| thread.has_newer);
-    let whole = replies.is_some() && !has_newer;
+    let whole = is_read && !has_newer;
     stand_on_the_first_reply_as_older_ones_land_under_the_root(chat, pane, messages, &keys);
     stand_on_the_run_that_took_the_row_read(chat, pane, messages, (&keys, &original_indices));
     let state = list_state(chat, pane, (shape, whole), &keys, landing, cx);

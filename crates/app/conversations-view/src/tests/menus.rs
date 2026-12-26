@@ -58,6 +58,32 @@ fn a_menu_a_press_opens_hangs_at_the_press_through_the_menu_it_turns_into() {
 }
 
 #[test]
+fn what_a_menu_holds_comes_once_its_ground_has_opened() {
+    let content = |cx: &TestAppContext| cx.interactivity("chat-menu-content").motion.clone();
+    let (mut cx, _view, _) = opened();
+    cx.simulate_focus("chat-message-list");
+    cx.simulate_key_down("chat-message-list", "shift-f10");
+    cx.run_until_parked();
+    assert_eq!(content(&cx), None, "each row of a menu comes in its turn");
+    cx.simulate_click("chat-menu-add-reaction");
+    cx.run_until_parked();
+    assert!(content(&cx).is_some_and(|comes| comes.enter.is_some()));
+    for mode in [
+        crate::Mode::Reactions,
+        crate::Mode::Delete,
+        crate::Mode::Profile,
+    ] {
+        let (mut cx, view, _) = opened();
+        cx.update(&view, |chat, window, cx| {
+            chat.open_menu(Pane::Timeline, 1, mode, crate::Spot::Keys, window, cx);
+            cx.notify();
+        });
+        cx.run_until_parked();
+        assert!(content(&cx).is_some_and(|comes| comes.enter.is_some()));
+    }
+}
+
+#[test]
 fn a_reader_that_stands_on_a_message_opens_its_menu_from_there() {
     let (mut cx, _view, _) = opened();
     let asks = view::wire::Action::ShowContextMenu;

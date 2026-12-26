@@ -244,7 +244,8 @@ fn compose(
     let compose = div()
         .id("chat-room-compose")
         .when(chat.fits_frame(), |compose| compose.flex_none())
-        .p(design::space::MD)
+        .pt(design::space::MD)
+        .pb(timeline::UNDER_THE_FIELD)
         .px(super::full::edge_or(
             chat,
             Pane::Timeline,

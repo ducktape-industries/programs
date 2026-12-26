@@ -106,7 +106,7 @@ impl View for Chat {
             let landing = room.thread_landing_untaken;
             self.open(id.clone(), cx);
             if let Some(root) = thread {
-                self.open_thread_beside(id, root, landing, cx);
+                self.open_thread_beside(id, root, landing, Vec::new(), cx);
             }
         }
         cx.observe_self(Self::settle).detach();

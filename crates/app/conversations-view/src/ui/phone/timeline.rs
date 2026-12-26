@@ -8,6 +8,7 @@ use super::parts::{self, HAIRLINE, quiet, waiting};
 use super::{lifted, message};
 use crate::listing::{Listing, Stands, day_opened};
 use crate::message::ChatMessage;
+use crate::ui::dropped::keeps_the_pointer;
 use crate::ui::{dust, full};
 use crate::words;
 use crate::{Conversation, Pane};
@@ -130,7 +131,7 @@ fn drawn(
             )
         })
         .when(chat.latest_offered(pane), |frame| {
-            frame.child(latest(pane, cx, theme, ladder))
+            frame.child(latest(chat, pane, cx, theme, ladder))
         })
         .children(lifted::list_heard_after_its_rows(chat, pane, cx))
         .into_any_element()
@@ -452,6 +453,7 @@ fn replies(root: &ChatMessage, theme: &Theme, ladder: &Ladder) -> AnyElement {
 }
 
 fn latest(
+    chat: &Conversation,
     pane: Pane,
     cx: &mut Context<Conversation>,
     theme: &Theme,
@@ -465,16 +467,20 @@ fn latest(
         .bottom(design::space::LG)
         .flex()
         .justify_center()
-        .child(parts::small_button(
-            match pane {
-                Pane::Timeline => "chat-jump-latest-button",
-                Pane::Thread(_) => "chat-thread-jump-latest-button",
-            },
-            "arrow-down",
-            "Latest",
-            theme,
-            ladder,
-            open,
-        ))
+        .child(
+            keeps_the_pointer(chat, div().id("over-the-rows"), pane, cx).child(
+                parts::small_button(
+                    match pane {
+                        Pane::Timeline => "chat-jump-latest-button",
+                        Pane::Thread(_) => "chat-thread-jump-latest-button",
+                    },
+                    "arrow-down",
+                    "Latest",
+                    theme,
+                    ladder,
+                    open,
+                ),
+            ),
+        )
         .into_any_element()
 }

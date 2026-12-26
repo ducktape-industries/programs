@@ -279,7 +279,7 @@ pub(crate) fn told_of_the_files(chat: &Conversation, cx: &App) -> Vec<Stateful<D
 
 pub(crate) fn told_of_the_draft(draft: &Draft, key: &str, cx: &App) -> Vec<Stateful<Div>> {
     let refused = Some(&draft.note).filter(|note| !note.is_empty());
-    let unsent = draft.failed_send.as_ref().map(|_| words::UNSENT.to_owned());
+    let unsent = (draft.offers_what_was_not_sent()).then(|| words::UNSENT.to_owned());
     let files = || draft.attachments.iter().filter(|file| !file.sent);
     let not_up = files()
         .rev()

@@ -896,8 +896,10 @@ conversations-view (`crates/app/conversations-view`) draws one conversation, ope
 and a view that owns a place embeds it there. What the two hand each other is `frame`, in borsh:
 `Given { entry }` is where the embedder puts the unread line; `THREAD_OPEN` asks the embedder to
 open a thread, on the reply `seq` names where one was pressed or linked
-(`ThreadOpen { at, root, seq, landing, reply }`, `landing` where no press asked and the message the
-route named stands in that thread, `reply` where the press asked to write one), answered
+(`ThreadOpen { at, root, seq, landing, reply, root_row }`, `landing` where no press asked and the message the
+route named stands in that thread, `reply` where the press asked to write one, `root_row` the message
+the thread stands under as the view draws it, in bytes the embedder reads nothing of and hands to that
+thread's frame as `Given { root_row }`, which shows it while it reads the replies), answered
 `ThreadOpened::Opened` when it did and `Below` when the view should open it under its message; `Given { visit }` numbers the visit shown,
 and the view stands the reader again where they stood at it; `Given { write }` (`ToWrite { press, at }`)
 names where the person last pressed to write and numbers that press, and the frame at that place gives

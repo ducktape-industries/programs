@@ -85,6 +85,10 @@ fn a_message_with_replies_still_offers_open_thread_on_its_strip() {
 #[test]
 fn a_reply_is_written_from_the_press_on_while_the_replies_before_it_are_read() {
     let talk = Talk::new();
+    talk.replies.borrow_mut().push(MsgRow {
+        thread: Some(2),
+        ..row(4, 8, "the one reply")
+    });
     let answering = talk.clone();
     let posted = talk.clone();
     let (mut cx, _view) = a_whole_page(talk);

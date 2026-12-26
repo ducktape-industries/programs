@@ -777,6 +777,27 @@ fn in_the_column(cx: &TestAppContext, node: &Node, key: &str) -> bool {
 }
 
 #[test]
+fn no_row_shows_under_the_field_nor_beside_it_while_a_message_is_edited() {
+    let works = Works::default();
+    let (mut cx, view) = at_a_desk(false, Talk::new(), |cx| works.serve(cx));
+    let ground = |cx: &TestAppContext| cx.style("chat-foot-ground").size.height;
+    cx.update(&view, |chat, _, cx| {
+        chat.layout.composer = 96.;
+        cx.notify();
+    });
+    cx.run_until_parked();
+    let under_the_field = crate::ui::timeline::UNDER_THE_FIELD;
+    assert_eq!(ground(&cx), Some(under_the_field.into()));
+    cx.update(&view, |chat, window, cx| {
+        let (editing, at) = (crate::Mode::Editing, crate::Spot::Keys);
+        chat.open_menu(Pane::Timeline, 1, editing, at, window, cx);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    assert_eq!(ground(&cx), Some(view::px(96.).into()));
+}
+
+#[test]
 fn on_a_desktop_what_stands_between_the_list_and_the_field_stands_in_their_column() {
     for full_width in [true, false] {
         let works = Works::default();

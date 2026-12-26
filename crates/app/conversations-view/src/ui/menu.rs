@@ -82,10 +82,14 @@ pub fn floating(
         .border_color(theme.border)
         .bg(theme.background)
         .shadow_lg();
+    let comes_whole = made.is_none();
     let content = message_menu(chat, menu, made.as_ref(), cx, theme, ladder);
     let content = div()
         .id("chat-menu-content")
         .relative()
+        .when(comes_whole, |content| {
+            content.motion(design::comes_after(0))
+        })
         .when(size.is_some(), |content| {
             content.size_full().overflow_hidden()
         })

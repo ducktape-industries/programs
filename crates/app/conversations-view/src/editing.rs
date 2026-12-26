@@ -1,6 +1,6 @@
-//! An edit of a posted message on its way: once, over the message as its box opened. What someone
-//! else changed in it since is conversations' to put beside it. One no answer came for is there
-//! where writing it once more would change nothing.
+//! An edit of a posted message on its way: once, over the message as its box opened, its words in the
+//! box until it is there. It is there once its op says so, or where writing it once more would change
+//! nothing in the message; what someone else changed in it since is conversations' to put beside it.
 use conversations_contract::message::Attachment;
 use view::host::did_not_go;
 use view::methods::{Submit, Submitted};
@@ -44,24 +44,29 @@ impl Conversation {
         self.editing().is_some_and(|open| open.key() == key)
     }
 
-    pub(crate) fn settle_unsaved_edit(&mut self, cx: &mut Context<Self>) {
-        let there = self.unsaved_that_is_there();
-        let Some(mut draft) = there.and_then(|key| self.drafts.get_mut(&key)) else {
-            return;
-        };
-        draft.failed_send = None;
-        draft.hush();
-        cx.notify();
+    pub(crate) fn settle_shown_edit(&mut self, cx: &mut Context<Self>) {
+        if let Some((key, send)) = self.edit_that_is_there() {
+            self.saved(&key, &send);
+            cx.notify();
+        }
     }
 
-    fn unsaved_that_is_there(&self) -> Option<String> {
+    fn saved(&mut self, key: &str, send: &Send) {
+        let draft = self.drafts.get_mut(key);
+        let has_said_all = draft.is_some_and(|mut draft| draft.saved_and_says_no_more(send));
+        if has_said_all & self.is_editing(key) {
+            self.menu = None;
+        }
+    }
+
+    fn edit_that_is_there(&self) -> Option<(String, Send)> {
         let key = self.editing()?.key();
-        let send = self.drafts.get(&key)?.failed_send.clone()?;
+        let send = self.drafts.get(&key)?.unsettled_save()?.clone();
         let over = send.over.as_deref()?;
         let menu = self.menu.as_ref()?;
         let stands = self.as_opened(&self.edit_body(menu.pane, menu.seq)?);
         let is_there = both_edits::both(over, &stands, send.body.trim()) == stands;
-        (is_there & send.quote.is_none()).then_some(key)
+        (is_there & send.quote.is_none()).then_some((key, send))
     }
 
     pub(crate) fn save_edit(&mut self, target: Target, send: Send, cx: &mut Context<Self>) {
@@ -76,6 +81,7 @@ impl Conversation {
         let over = Some(draft.over.clone());
         let send = Send { over, ..send };
         let (files, _) = draft.take_files(&target);
+        draft.saves(&send);
         draft.in_flight.push(send.clone());
         let op = match unwritten {
             Some(why) => Err(why.to_owned()),
@@ -123,23 +129,19 @@ impl Conversation {
     fn edited(&mut self, edit: Edit, edited: Edited, cx: &mut Context<Self>) {
         cx.notify();
         let key = edit.target.key();
-        let is_open = self.is_editing(&key);
         let mut draft = self.drafts.entry(&key, cx);
         draft.complete_send(&edit.send);
         match edited {
             Edited::Landed => {
                 let message = draft.edited.clone();
                 draft.sent_files(&edit.files);
-                draft.hush();
                 drop(draft);
-                if is_open {
-                    self.menu = None;
-                }
+                self.saved(&key, &edit.send);
                 self.read_refused(message, cx);
             }
             Edited::Refused { said, did_not_go } => {
                 draft.note = said;
-                draft.failed(edit.send);
+                draft.not_saved(edit.send);
                 drop(draft);
                 if did_not_go {
                     cx.haptic(Haptic::Failed);

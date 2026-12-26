@@ -47,11 +47,17 @@ Embedded and sealed posts take the embedder’s outcome and fail in place the sa
 already counted as sent included; while the embedder says something under one (`Slot::Under`), that
 line stands in place of the dots. An own
 sealed post keeps its words as its row lands: they are held as the embedder's answer for it. Edits keep
-their own draft, and a refused edit offers Restore in its composer.
+their own draft: the words of a refused one stand in its box still, and a box opened later offers
+Restore.
 
-An edit goes once, over the message as its box opened (`editing.rs`, `EditOver`), and the box closes as
-it lands: what someone else changed since is conversations' to put beside it (its README, Editing), and
-the row shows what then stands. A box left as it opened closes and sends nothing.
+An edit goes once, over the message as its box opened (`editing.rs`, `EditOver`): what someone else
+changed since is conversations' to put beside it (its README, Editing), and the row shows what then
+stands. Its words stand in the box until it is there, as its op says or as the message shows it,
+whichever is heard first, and the box closes with it (`Draft::saved_and_says_no_more`). Words written meanwhile keep the
+box open and go over what was saved; a box opened again since is left as it is. A refused one is sent
+again by saving it again. A box left as it opened closes and sends nothing. While a save is on its way
+the box takes no other and Enter doesn't close it (`Draft::is_being_saved`): words put back as they
+were stay, and go over what was saved.
 
 What an edit was written over goes with its words (`Send::over`): in flight, handed to the host,
 refused or cut off as the view closed, they come back with it, and restored in a box opened later they
@@ -96,7 +102,8 @@ list, carry a Show older replies control. A thread opened on one of its replies 
 reply, a screenful before it (`RepliesBetween`) and one after (`RepliesFrom`), and reads the newer
 ones as its reader goes down, so an old reply opens as fast in a thread of thousands. Until it is
 read to its newest it offers Latest and draws no reply that comes meanwhile, and the reader's own
-reply takes it there. A thread that scrolls in its box hands the wheel on at either end to the list
+reply takes it there. Latest goes to the newest rows, of a room or a thread, once they are read: until
+then, and where they cannot be, the reader stays at the row they read. A thread that scrolls in its box hands the wheel on at either end to the list
 around it. A list that scrolls itself knows its reader is at its foot by where it stands.
 One laid out whole shows all its rows at once, so its foot says nothing of the reader: a message or a
 reply opened there reads on as the last row held comes into view in the page (`goes_on_below`,
@@ -169,6 +176,11 @@ What the two say to each other is `conversations_contract::frame`, each in borsh
   while its replies are read is written there. A number it took is kept with the view's state, so new
   code takes none again, and a frame at another place leaves it alone, whichever comes first, its
   route or the number.
+- `Given { root_row }`: the message the frame's thread stands under, as the frame that asked for the
+  thread draws it (`ThreadOpen { root_row }`, whose bytes the embedder hands on and reads nothing of).
+  The thread shows it at once, over "Reading replies", or "No replies" where it has none, until its own
+  read answers; that a thread could not be read is then all it says. Left empty, or of another place or
+  thread, the thread holds its placeholders until it is read. It and the route come in either order.
 - `Given { latest: true, .. }`: the embedder opens the conversation at its newest message each
   time it frames a place (a task's conversation does). Where this reader last stood there is not
   restored, though it is still kept for a pane that opens the place; a route that names a message
@@ -212,14 +224,15 @@ What the two say to each other is `conversations_contract::frame`, each in borsh
   notice does. A run ends at a row the embedder supplies, at the unread mark and at a new day. Unfolded in
   place, its messages stand beside a line, each shut to two lines of its words; the rest of them and its cards,
   files, quotes and Details stand behind its Show more (`folds.rs`).
-- `THREAD_OPEN` (`ThreadOpen { at, root, seq, landing, reply }`): asked when a press or a link opens a thread and an
+- `THREAD_OPEN` (`ThreadOpen { at, root, seq, landing, reply, root_row }`): asked when a press or a link opens a thread and an
   embedder hears the frame. `root` is the message the thread stands under, and `seq` the reply it
   lands on: the one pressed or linked, none where the thread was opened by its root. `landing` says
   no press asked for it: the message the frame's own route named turned out to stand in that
   thread, so the embedder that made that route a visit makes no second one. `reply` says the press
   asked to write (Reply in thread, Open thread on the strip, the swipe), so an embedder that opens the
   thread itself names it in `Given { write }`: until its frame has the keyboard, what is typed would
-  reach the message list, where bare letters edit and delete.
+  reach the message list, where bare letters edit and delete. `root_row` is the root as the timeline
+  here draws it, empty where it draws none, for the frame of that thread (`Given { root_row }`).
   `ThreadOpened::Opened` means the embedder opened the thread itself, and the timeline here stays
   where it is; `Below`, a refusal or no answer opens it below its root here.
 - `SHOWN` (`Shown { at, read_to, threads }`): each visible message advances its own part. A loaded
@@ -840,7 +853,7 @@ message, and over a thread, open below its message or alone, to the reply writte
 since a message paints its own ground. A part of a pane that keeps the pointer, as a message's
 strip and the message box over the messages do, hides the pane from what is dragged over it. So it
 is drawn through `keeps_the_pointer`, which hands the files to its pane, and
-`tests/dropped.rs` drops one on every such part. A place the reader may not write in takes none,
+`src/tests/dropped.rs` drops one on every such part. A place the reader may not write in takes none,
 and neither does a phone's pane while an edit stands where the new message was.
 
 The composer stands in the share of the pane a thread's replies leave: the replies open at most
@@ -851,6 +864,10 @@ scrolls inside it, so the messages above stay in sight however many files a draf
 a thread below its message or alone, a frame, an edit and on a phone. The field and the files each
 keep their own height and are never squeezed (`composer::text_and_files`), so the text never runs
 under a staged file.
+
+A room's list runs on behind its composer, which floats over its foot, so the last rows scroll up from
+under it. A ground hides the rows where nothing of the composer does (`ui/timeline.rs`, `foot_ground`):
+under the field, and over it too while an edit's box stands there.
 
 **A voice is said into the draft it was started in.** The microphone stands beside the paperclip; on a
 phone it takes the place of Send while there is nothing to send, and a press there answers for the

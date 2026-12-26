@@ -197,6 +197,8 @@ frame sends:
 - `THREAD_OPEN`: `Below`, or `Opened` after opening the pane beside the room, its frame's address
   naming the reply the ask names; asked with `reply`, chat hands the thread's frame a new
   `Given { write }` (`Chat::write_at`), and the room's frame one as its reader closes the thread.
+  The message the thread stands under comes with the ask as bytes chat reads nothing of
+  (`Room::thread_root`), and goes to that thread's frame alone (`Given { root_row }`).
   With `landing` no press asked: the message a link named stands in that thread, and chat opens it
   only while that link is the one it still lands on. `Below` on a reply lets the picked tag go, as a
   link to a message does: the thread opens under its root, which may not carry that tag.

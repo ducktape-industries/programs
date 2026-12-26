@@ -12,12 +12,16 @@ use crate::message::ChatMessage;
 use crate::shortcuts::{COPIES, TAKES_MORE, takes_to};
 use crate::state::{Cursor, Spot};
 use crate::tagged::Filter;
+use crate::threads_open::shade;
+use crate::ui::dropped::keeps_the_pointer;
 use crate::ui::room::selection_bar;
 use crate::ui::{full, message, quiet};
 use crate::words;
 use crate::{Conversation, Mode, Pane};
 use view::design::Ladder;
 use view::{Div, Rems, Stateful};
+
+pub(crate) const UNDER_THE_FIELD: Rems = design::space::MD;
 
 /// A pane's messages: the room's timeline or the open thread. Around the
 /// list: paging older, the copy range's bar, the way back to the latest
@@ -81,14 +85,19 @@ fn drawn(
     }
     let timeline = pane == Pane::Timeline;
     let selecting = timeline && chat.takes(pane);
-    let editing = super::menu::editing(chat, pane, cx);
-    let rows_under_the_list = selecting || editing.is_some();
-    let inset = match rows_under_the_list {
+    let editing = super::menu::editing(chat, pane, cx).map(|field| full::in_column(chat, field));
+    let inset = match selecting {
         true => px(0.),
         false => beneath,
     };
+    let foot = foot_ground(inset, editing.is_some(), theme, ladder);
+    let edited = design::unfolded("edited", editing)
+        .flex_none()
+        .relative()
+        .bottom(inset)
+        .bg(shade(chat.on_thread_shade(pane), theme).rest);
     content
-        .when(rows_under_the_list, |el| el.pb(beneath))
+        .when(selecting, |el| el.pb(beneath))
         .when_some(listing, |el, listing| {
             el.child(
                 div()
@@ -112,9 +121,30 @@ fn drawn(
             let bar = selection_bar(chat, cx, theme, ladder).into_any_element();
             el.child(full::in_column(chat, bar))
         })
-        .when_some(editing, |el, editing| {
-            el.child(full::in_column(chat, editing))
-        })
+        .children(foot)
+        .child(edited)
+}
+
+fn foot_ground(
+    inset: Pixels,
+    is_editing: bool,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Option<Stateful<Div>> {
+    if inset == px(0.) {
+        return None;
+    }
+    let ground = div()
+        .id("chat-foot-ground")
+        .absolute()
+        .left_0()
+        .right(design::bar_room(ladder.touch))
+        .bottom_0()
+        .bg(theme.background);
+    Some(match is_editing {
+        true => ground.h(inset),
+        false => ground.h(UNDER_THE_FIELD),
+    })
 }
 
 fn nothing_yet(
@@ -136,7 +166,10 @@ fn nothing_yet(
         Pane::Timeline => Some(&room.messages),
         Pane::Thread(_) => thread.as_ref().map(|thread| &thread.replies),
     };
-    let is_loading = rows.is_some_and(|rows| matches!(rows, Loadable::Loading(_)));
+    let has_none = thread
+        .as_ref()
+        .is_some_and(|thread| thread.has_no_replies());
+    let is_loading = !has_none && rows.is_some_and(|rows| matches!(rows, Loadable::Loading(_)));
     let is_on_its_way = is_loading || chat.has_yet_to_show_a_row(pane) || chat.opens_first(pane);
     if is_on_its_way {
         return Some(super::placeholders::messages(chat, pane, theme).into_any_element());
@@ -615,7 +648,7 @@ fn jump_to_latest(
         .flex()
         .justify_center()
         .child(
-            div()
+            keeps_the_pointer(chat, div().id("over-the-rows"), pane, cx)
                 .bg(theme.background)
                 .shadow_lg()
                 .child(super::button(button, "Latest", ladder, theme, latest)),

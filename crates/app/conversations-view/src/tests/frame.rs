@@ -249,11 +249,20 @@ pub(super) fn thread_opened_by(
     asked
 }
 
+pub(super) fn places_of(asked: &Rc<RefCell<Vec<ThreadOpen>>>) -> Vec<ThreadOpen> {
+    let asked = asked.borrow().clone();
+    let place = |open: ThreadOpen| ThreadOpen {
+        root_row: Vec::new(),
+        ..open
+    };
+    asked.into_iter().map(place).collect()
+}
+
 #[test]
 fn a_hearing_embedder_is_asked_to_open_a_thread_and_one_it_opens_stays_shut_below() {
     for (opened, below) in [(ThreadOpened::Opened, false), (ThreadOpened::Below, true)] {
         let mut asked_by = None;
-        let (mut cx, view, _) = opened_with(|cx| asked_by = Some(thread_opened_by(cx, opened)));
+        let (mut cx, view, talk) = opened_with(|cx| asked_by = Some(thread_opened_by(cx, opened)));
         let asked = asked_by.expect("the frame's ask is answered");
         let _ = told(&mut cx);
         framed(&mut cx, None, true);
@@ -268,6 +277,7 @@ fn a_hearing_embedder_is_asked_to_open_a_thread_and_one_it_opens_stays_shut_belo
             seq: None,
             landing: false,
             reply: false,
+            root_row: conversations::frame::encode(&talk.root(2).expect("the message it is under")),
         };
         assert_eq!(*asked.borrow(), [by_its_root]);
         let shown = view.read(|chat| {
@@ -1249,8 +1259,9 @@ fn a_link_to_a_message_in_a_thread_asks_for_it_as_a_landing_and_tells_the_landin
                 seq,
                 landing: true,
                 reply: false,
+                root_row: Vec::new(),
             };
-            assert_eq!(*asked.borrow(), [landing], "asked once, and by no press");
+            assert_eq!(places_of(&asked), [landing], "asked once, and by no press");
             let landed: Vec<Landed> = told.borrow().iter().filter_map(landed_told).collect();
             let of_the_room = Landed {
                 at: room,

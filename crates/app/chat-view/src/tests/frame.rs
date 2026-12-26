@@ -84,6 +84,7 @@ fn opens(root: u64) -> ThreadOpen {
         seq: None,
         landing: false,
         reply: false,
+        root_row: Vec::new(),
     }
 }
 
@@ -214,6 +215,31 @@ fn a_thread_opens_beside_the_room_until_the_reader_sets_them_below() {
         Some(ThreadOpened::Below)
     );
     assert_eq!(view.read(|chat| chat.thread_beside()), None);
+}
+
+#[test]
+fn a_thread_beside_the_room_is_handed_the_message_the_room_opened_it_from() {
+    let (mut cx, view) = opened();
+    for landing in [false, true] {
+        if landing {
+            cx.update(&view, |chat, _, cx| chat.open_at("general".into(), 2, cx));
+            cx.run_until_parked();
+        }
+        let row = vec![7, u8::from(landing)];
+        let from_its_message = ThreadOpen {
+            landing,
+            root_row: row.clone(),
+            ..opens(2)
+        };
+        ask_thread(&mut cx, from_its_message);
+        assert_eq!(given_to(&cx, THREAD).root_row, row, "as it was handed");
+        assert!(given(&cx).root_row.is_empty(), "the room shows it already");
+    }
+    thread_beside(&mut cx, 3);
+    assert!(
+        given_to(&cx, THREAD).root_row.is_empty(),
+        "of another thread"
+    );
 }
 
 fn holds_the_keys(cx: &TestAppContext) -> Option<&str> {

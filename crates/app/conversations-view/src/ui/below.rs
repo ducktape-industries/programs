@@ -178,7 +178,8 @@ fn body(
     let pane = crate::Pane::Thread(thread_state.root);
     let list = super::timeline::list(pane, px(0.), cx, theme, ladder);
     let mut body = vec![list.into_any_element()];
-    if thread_state.replies.is_loading() {
+    let reads_replies = thread_state.replies.is_loading() && !thread_state.has_no_replies();
+    if reads_replies {
         let loading = div()
             .px(design::space::BLOCK)
             .py(design::space::SM)

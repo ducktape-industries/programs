@@ -254,11 +254,7 @@ impl ListState {
     }
     pub fn scroll_to_end(&self) {
         let mut inner = self.0.inner.borrow_mut();
-        inner.anchor = Some(ListOffset {
-            item_ix: inner.item_count,
-            offset_in_item: px(0.),
-        });
-        inner.seen = None;
+        inner.goes_to_its_end();
         inner.ask_to_show(wire::ListCommand::ScrollToEnd);
     }
     pub fn scroll_to_reveal_item(&self, ix: usize) {
@@ -272,6 +268,9 @@ impl ListState {
         if inner.tail_mode != tail {
             inner.tail_mode = tail;
             inner.following_tail = tail;
+            if tail {
+                inner.goes_to_its_end();
+            }
             inner.push(wire::ListCommand::SetFollowMode { tail });
         }
     }
@@ -553,6 +552,15 @@ impl Inner {
         self.following_tail &= offset.item_ix >= self.item_count;
         self.anchor = Some(offset);
         self.asked_to_show = None;
+    }
+    fn goes_to_its_end(&mut self) {
+        let end = self.item_count;
+        self.hold(end.saturating_sub(INITIAL_ROWS)..end);
+        self.seen = None;
+        self.anchor = Some(ListOffset {
+            item_ix: end,
+            offset_in_item: px(0.),
+        });
     }
     /// The window takes in the row a reveal asked for since the last frame. In a list that scrolls
     /// itself a far row is gone to instead, and the reveal crosses as that scroll.
@@ -1160,6 +1168,20 @@ mod tests {
         assert_eq!(to(&mut cx, 100), 100..100 + INITIAL_ROWS);
         assert_eq!(to(&mut cx, 110), 100..110 + INITIAL_ROWS);
         assert_eq!(to(&mut cx, 1_999), 2_000 - INITIAL_ROWS..2_000);
+    }
+
+    #[test]
+    fn a_list_sent_to_its_end_brings_its_last_rows_in_the_frame_that_carries_it() {
+        let ways: [fn(&ListState); 2] = [ListState::scroll_to_end, |state| {
+            state.set_follow_mode(FollowMode::Tail)
+        }];
+        for goes in ways {
+            let (mut cx, view, state) = placed();
+            scrolled(&mut cx, 500, 120, 7.);
+            let said = told((&mut cx, &view), |_| goes(&state));
+            assert_eq!(said.len(), 1, "{said:?}");
+            assert_eq!(sent(&cx), 500 - INITIAL_ROWS..500, "{said:?}");
+        }
     }
 
     #[test]

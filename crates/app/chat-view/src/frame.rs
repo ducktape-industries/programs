@@ -172,6 +172,8 @@ impl Chat {
             visit: self.visit.shown(),
             said_alone: false,
             write: room.and_then(|room| room.to_write.clone()),
+            root_row: (room.filter(|room| root.is_some() && room.thread == root))
+                .map_or_else(Vec::new, |room| room.thread_root.clone()),
         }
     }
 
@@ -340,11 +342,12 @@ impl Chat {
             }
             false => {
                 let place = place_of(&open.at);
+                let (root, seq, row) = (open.root, open.seq, open.root_row);
                 match open.landing {
-                    true => self.landing_led_to_a_thread(place, open.root, open.seq, cx),
+                    true => self.landing_led_to_a_thread(place, root, seq, row, cx),
                     false => {
                         self.reader_opened_a_page_of_the_room();
-                        self.open_thread_beside(place, open.root, open.seq, cx);
+                        self.open_thread_beside(place, root, seq, row, cx);
                         self.thread_takes_the_keys(open.root, open.reply, window);
                     }
                 }

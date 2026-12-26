@@ -106,6 +106,7 @@ impl Conversation {
         self.closable = framing.hears && given.close_only;
         self.composer_keyboard = self.composer_keyboard.framed(given.compose);
         self.to_write.asked = given.write;
+        self.take_handed_root(&given.root_row);
         self.reads.hears = framing.hears && !given.close_only;
         self.reads.whole = given.whole;
         self.reads.boundary = given.entry.unwrap_or(0);

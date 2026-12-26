@@ -172,7 +172,7 @@ impl Conversation {
         self.find_fresh();
         self.retire_indexed(cx);
         self.seat_drafts(cx);
-        self.settle_unsaved_edit(cx);
+        self.settle_shown_edit(cx);
         self.settle_kept_drafts(cx);
         self.settle_keyboard(window, cx);
         self.settle_gates(cx);

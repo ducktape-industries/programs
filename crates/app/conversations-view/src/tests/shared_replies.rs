@@ -1,6 +1,6 @@
 //! A reply also posted to the channel stands in the timeline under its own number. Every control on
 //! it opens the whole thread it is in, on that reply, wherever the thread opens.
-use super::frame::{framed, thread_opened_by, told};
+use super::frame::{framed, places_of, thread_opened_by, told};
 use super::*;
 use conversations::frame::{ThreadOpen, ThreadOpened};
 use conversations::{Query, Reply};
@@ -179,8 +179,9 @@ fn an_embedder_is_asked_for_the_thread_on_the_reply_and_opens_it_beside_or_leave
                 seq: Some(shared_after(3)),
                 landing: false,
                 reply: false,
+                root_row: Vec::new(),
             };
-            assert_eq!(*asked.borrow(), [on_the_reply], "asked once");
+            assert_eq!(places_of(&asked), [on_the_reply], "asked once");
             match opened {
                 ThreadOpened::Below => the_whole_thread_is_open_on(&view, 3),
                 ThreadOpened::Opened => {

@@ -117,6 +117,8 @@ pub struct Conversation {
     #[serde(skip)]
     pub(crate) framing: Option<view::methods::Framing>,
     #[serde(skip)]
+    pub(crate) root_handed: Option<MsgRow>,
+    #[serde(skip)]
     pub(crate) inline: bool,
     #[serde(default)]
     pub(crate) routed: Option<(String, u64)>,
@@ -603,8 +605,8 @@ pub(crate) type Reactors = BTreeMap<u64, BTreeMap<String, SomeReactors>>;
 
 #[derive(Default, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ThreadScroll {
-    #[default]
     Reading,
+    #[default]
     AtEnd,
 }
 

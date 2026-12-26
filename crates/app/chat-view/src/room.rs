@@ -95,12 +95,14 @@ impl Chat {
         id: String,
         root: u64,
         landing: Option<u64>,
+        root_row: Vec<u8>,
         cx: &mut Context<Self>,
     ) {
         let Some(room) = self.room.as_mut().filter(|room| room.id == id) else {
             return;
         };
         room.puts_beside(Some(root), landing);
+        room.thread_root = root_row;
         self.details = None;
         cx.notify();
     }
@@ -110,6 +112,7 @@ impl Chat {
         id: String,
         root: u64,
         reply: Option<u64>,
+        root_row: Vec<u8>,
         cx: &mut Context<Self>,
     ) {
         let landing = Some(reply.unwrap_or(root));
@@ -119,7 +122,7 @@ impl Chat {
         };
         room.landing_untaken = None;
         self.visits.replaces();
-        self.open_thread_beside(id, root, reply, cx);
+        self.open_thread_beside(id, root, reply, root_row, cx);
     }
 
     pub(crate) fn reader_opened_a_page_of_the_room(&mut self) {
@@ -290,6 +293,7 @@ impl Chat {
 impl Room {
     fn puts_beside(&mut self, thread: Option<u64>, landing: Option<u64>) {
         self.thread = thread;
+        self.thread_root = Vec::new();
         self.thread_landing_untaken = landing;
         self.to_write = None;
     }
