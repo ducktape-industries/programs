@@ -84,6 +84,8 @@ a patch, and each step it was not let take (`handed::Done`).
 - Only `gemini-` models are taken, since others need data sharing. A patch past 262,144 bytes, or one
   of a file that is not UTF-8, is left out of the answer, which says so.
 - `agy` comes from Google's installer and updates itself: what runs on the node is what Google serves.
+  The node keeps one copy for every sign-in to start from, so a page opens without waiting for that
+  download, and fetches Google's newest over it after each page it opened.
 - Data sharing with Google is turned off and read back before a sign-in counts and before each run;
   where that fails, nothing is sent.
 - `agy` reads and edits files and runs no command, so nothing handed over can print the sign-in that

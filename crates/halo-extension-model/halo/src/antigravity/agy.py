@@ -1,9 +1,13 @@
 """What the node that holds a Google Antigravity account runs for it, in that account's folder alone:
-python3 -c <this> login | work | usage | jobs | clear <call> | forget. Antigravity's own program, `agy`, signs in, keeps the
-sign-in and does the work; this drives it by its documented commands and says how it went on the last
-line of stdout. The sign-in's code and the work itself are asked of model's placed code through
-`ducktape`, so neither stands in a command line. Nothing here prints what `agy` keeps of the sign-in."""
+python3 -c <this> login <folder> | work | usage | jobs | clear <call> | forget. Antigravity's own program, `agy`, signs in,
+keeps the sign-in and does the work; this drives it by its documented commands and says how it went on
+the last line of stdout. The sign-in's code and the work itself are asked of model's placed code through
+`ducktape`, so neither stands in a command line. Nothing here prints what `agy` keeps of the sign-in.
 
+The node keeps one copy of `agy` in a folder of its own: `program` answers that folder and `renew` puts
+Google's newest in it. A sign-in is let read the folder and starts from the copy in it at that moment."""
+
+import fcntl
 import glob
 import json
 import os
@@ -19,6 +23,9 @@ FOLDER = os.getcwd()
 HOME = FOLDER + "/home"
 AGY = FOLDER + "/bin/agy"
 JOBS = FOLDER + "/jobs/"
+PROGRAM = FOLDER + "/agy"
+NEXT = FOLDER + "/next"
+ONE_AT_A_TIME = FOLDER + "/fetching"
 INSTALLER = "https://antigravity.google/cli/install.sh"
 ENV = {"HOME": HOME, "TMPDIR": HOME + "/tmp", "PATH": "/usr/local/bin:/usr/bin:/bin", "LANG": "C.UTF-8"}
 RPC = "/exa.language_server_pb.LanguageServerService/"
@@ -51,15 +58,38 @@ def ask(what):
     return subprocess.Popen(["ducktape", "query", "model", asked], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
 
 
-def installed():
-    os.makedirs(HOME + "/tmp", exist_ok=True)
-    if os.path.exists(AGY):
-        return
+def newest():
+    shutil.rmtree(NEXT, ignore_errors=True)
+    os.makedirs(NEXT)
     with urllib.request.urlopen(INSTALLER) as answered:
         installer = answered.read().decode()
-    done = subprocess.run(["bash", "-s", "--", "--dir", FOLDER + "/bin"], input=installer, env=ENV, cwd=HOME, capture_output=True, text=True)
-    if done.returncode or not os.path.exists(AGY):
+    env = {**ENV, "HOME": NEXT, "TMPDIR": NEXT}
+    done = subprocess.run(["bash", "-s", "--", "--dir", NEXT], input=installer, env=env, cwd=NEXT, capture_output=True, text=True)
+    if done.returncode or not os.path.exists(NEXT + "/agy"):
         raise Ended("failed", "Antigravity could not be installed on this node: " + words(done.stdout, done.stderr))
+    os.replace(NEXT + "/agy", PROGRAM)
+    shutil.rmtree(NEXT)
+
+
+def program():
+    with open(ONE_AT_A_TIME, "w") as turn:
+        if not os.path.exists(PROGRAM):
+            fcntl.flock(turn, fcntl.LOCK_EX)
+            if not os.path.exists(PROGRAM):
+                newest()
+    return {"program": FOLDER}
+
+
+def renew():
+    if not os.path.exists(PROGRAM):
+        return {"ready": None}
+    with open(ONE_AT_A_TIME, "w") as turn:
+        try:
+            fcntl.flock(turn, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return {"ready": None}
+        newest()
+    return {"ready": None}
 
 
 def emptied():
@@ -117,7 +147,9 @@ def sharing_off():
 
 def login():
     try:
-        installed()
+        os.makedirs(HOME + "/tmp")
+        os.makedirs(os.path.dirname(AGY))
+        shutil.copy(sys.argv[2] + "/agy", AGY)
         signing = subprocess.Popen([AGY, "login", "--no-browser"], cwd=HOME, env=ENV, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         said, page = [], None
         for line in signing.stdout:
@@ -275,7 +307,7 @@ def forget():
 
 if __name__ == "__main__":
     try:
-        said = {"login": login, "work": work, "usage": usage, "jobs": jobs, "clear": clear, "forget": forget}[sys.argv[1]]()
+        said = {"program": program, "renew": renew, "login": login, "work": work, "usage": usage, "jobs": jobs, "clear": clear, "forget": forget}[sys.argv[1]]()
     except Ended as ended:
         said = ended.said
     except Exception as broke:

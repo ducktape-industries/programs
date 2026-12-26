@@ -1185,6 +1185,29 @@ fn an_account_handed_work_is_signed_in_to_on_its_node_and_a_wrong_code_opens_a_n
     assert!(registered, "{ops:?}");
 }
 
+#[test]
+fn a_node_that_takes_long_to_open_its_page_is_waited_for_in_words_and_its_page_is_shown() {
+    let (mut cx, _) = seated(Vec::new());
+    cx.host()
+        .handle::<HostRandom>(|count| Ok(vec![4; count as usize]));
+    cx.host().never::<CallLane>();
+    tap(&mut cx, "accounts-add");
+    open_picker(&mut cx, "account-provider");
+    tap(&mut cx, "account-provider-antigravity");
+    cx.simulate_input("account-label", "Eddy's Ultra");
+    cx.run_until_parked();
+    let waits = crate::ui::OPENING;
+    assert!(!shows(&cx, waits), "{:?}", cx.texts());
+    tap(&mut cx, "account-add");
+    assert!(shows(&cx, waits), "{:?}", cx.texts());
+    cx.host()
+        .handle::<CallLane>(|_| Ok(borsh::to_vec(&opened_on_the_node("late")).unwrap()));
+    cx.host().answer_held::<CallLane>();
+    cx.run_until_parked();
+    assert!(!shows(&cx, waits), "{:?}", cx.texts());
+    assert!(cx.find("account-open").is_some(), "{:?}", cx.texts());
+}
+
 fn opened_on_the_node(seat: &str) -> model::sign_in::Answer {
     model::sign_in::Answer::Opened {
         url: format!("https://accounts.google.com/{seat}"),

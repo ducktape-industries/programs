@@ -12,6 +12,7 @@ use crate::taking;
 
 mod renewal;
 mod seats;
+mod signing_in;
 
 fn attempt(call: u64) -> Attempt {
     let account = model::registered(&("anthropic".to_owned(), "a".to_owned()), Some(7));

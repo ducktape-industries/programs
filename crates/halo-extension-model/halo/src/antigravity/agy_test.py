@@ -79,3 +79,27 @@ permissions = agy.settings("/tree")["permissions"]
 assert "allow" not in permissions
 assert "command(*)" in permissions["deny"]
 assert "write_file(/tree/.agents)" in permissions["deny"]
+
+
+INSTALLER = FOLDER + "/install.sh"
+with open(INSTALLER, "w") as installer:
+    installer.write('echo x >> "%s/fetches"; wc -l < "%s/fetches" > "$2/agy"' % (FOLDER, FOLDER))
+node = FOLDER + "/node"
+os.mkdir(node)
+agy.INSTALLER = "file://" + INSTALLER
+agy.FOLDER, agy.PROGRAM, agy.NEXT, agy.ONE_AT_A_TIME = node, node + "/agy", node + "/next", node + "/fetching"
+
+
+def kept():
+    with open(agy.program()["program"] + "/agy") as program:
+        return int(program.read())
+
+
+assert [kept(), kept()] == [1, 1], "a second sign-in fetched the program again"
+agy.renew()
+assert kept() == 2, "the newest program did not take its place"
+with open(agy.ONE_AT_A_TIME, "w") as turn:
+    agy.fcntl.flock(turn, agy.fcntl.LOCK_EX)
+    agy.renew()
+    assert kept() == 2, "two fetches ran at once, or a sign-in waited for one"
+assert sorted(os.listdir(node)) == ["agy", "fetching"], os.listdir(node)

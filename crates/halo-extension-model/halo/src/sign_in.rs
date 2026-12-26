@@ -278,15 +278,18 @@ async fn sealed_here(ctx: &Ctx, node: &[u8], account: &Account) -> Result<Vec<u8
     hosted::sealed(ctx, recipient.to_vec(), plain).await
 }
 
-async fn answered(ctx: &Ctx, node: &[u8], stream: StreamId) -> Result<Answer, Error> {
+async fn given(ctx: &Ctx, stream: StreamId) -> Result<Given, Error> {
     let asked = hosted::lane_read(ctx, stream).await?;
     let request = abi::decode::<Request>(&asked)
         .map_err(program::kernel::error_from)
         .map_err(|why| invalid(format!("this is no sign-in ask: {}", why.message)))?;
     let opened = hosted::opened(ctx, request.sealed).await?;
-    let given = abi::decode::<Given>(&opened)
+    abi::decode::<Given>(&opened)
         .map_err(program::kernel::error_from)
-        .map_err(|why| invalid(format!("the sealed sign-in is none: {}", why.message)))?;
+        .map_err(|why| invalid(format!("the sealed sign-in is none: {}", why.message)))
+}
+
+async fn answered(ctx: &Ctx, node: &[u8], given: Given) -> Result<Answer, Error> {
     if let Given::Open { provider, way } = &given {
         let opened = match is_antigravity(provider, way) {
             Ok(()) => antigravity::opened(ctx).await?,
@@ -309,13 +312,18 @@ async fn answered(ctx: &Ctx, node: &[u8], stream: StreamId) -> Result<Answer, Er
 }
 
 pub(crate) async fn asked(ctx: &Ctx, node: &[u8], stream: StreamId) -> Result<(), Error> {
-    let answer = match answered(ctx, node, stream).await {
-        Ok(answer) => answer,
-        Err(why) => Answer::Failed(why.message),
+    let given = given(ctx, stream).await;
+    let opens_a_page = matches!(&given, Ok(Given::Open { provider, way }) if is_antigravity(provider, way).is_ok());
+    let answer = match given {
+        Ok(given) => answered(ctx, node, given).await,
+        Err(why) => Err(why),
     };
+    let answer = answer.unwrap_or_else(|why| Answer::Failed(why.message));
     let bytes = abi::encode(&answer);
     hosted::lane(ctx, &LaneAsk::Write { stream, bytes }).await?;
-    hosted::lane(ctx, &LaneAsk::Finish { stream })
-        .await
-        .map(drop)
+    hosted::lane(ctx, &LaneAsk::Finish { stream }).await?;
+    match opens_a_page {
+        true => antigravity::renewed(ctx).await,
+        false => Ok(()),
+    }
 }

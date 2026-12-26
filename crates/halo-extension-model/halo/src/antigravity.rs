@@ -1,10 +1,12 @@
 //! A Google Antigravity account on this node: a folder of its own (its seat, a name this node drew) that
 //! holds Antigravity's program, the sign-in that program keeps and the work it does, all run there by
-//! `agy.py` in an env that reaches no other folder. What is sealed as the account is the seat's name
-//! alone. Work is stopped once its row is gone from the chain, or was gone when this node came back; a
-//! seat is let go once the chain names its account no more.
+//! `agy.py` in an env that reaches no other seat. The node keeps one copy of that program, which every
+//! sign-in starts from, and puts Google's newest in its place after each page it opened. What is sealed
+//! as the account is the seat's name alone. Work is stopped once its row is gone from the chain, or was
+//! gone when this node came back; a seat is let go once the chain names its account no more.
 use abi::role::halo::{
-    Ended, Env, Event, FollowAsk, Isolation, Lock, ProcessAsk, Scope, Started, Stopped, Waited,
+    Ended, Env, Event, FollowAsk, Isolation, Lock, Opened, ProcessAsk, Scope, Started, Stopped,
+    Waited,
 };
 use contract::handed::{self, Done, Work};
 use contract::usage::{self as readings, FULL_IN_MILLIONTHS};
@@ -24,6 +26,7 @@ pub(crate) const FOLLOWED: u32 = 4;
 pub(crate) const LEAVING: u32 = 5;
 const AGY: &str = include_str!("antigravity/agy.py");
 const SEAT: u8 = 32;
+const PROGRAM: &str = "program";
 const RAN_OUT: &str = "The sign-in page ran out. Open it again for a new one.";
 const NAMES: [&str; 5] = ["name", "display_name", "id", "description", "window"];
 
@@ -31,6 +34,7 @@ const NAMES: [&str; 5] = ["name", "display_name", "id", "description", "window"]
 #[serde(rename_all = "snake_case")]
 enum Told {
     Ready(()),
+    Program(String),
     Done(Ran),
     Limits(String),
     Jobs(Vec<u64>),
@@ -58,19 +62,23 @@ fn drawn_here(seat: &str) -> Result<(), String> {
     }
 }
 
-fn env(seat: &str) -> Env {
+fn env(folder: &str) -> Env {
+    env_reading(folder, Vec::new())
+}
+
+fn env_reading(folder: &str, opened: Vec<Opened>) -> Env {
     Env {
         scope: Scope {
-            folder: format!("{}/{seat}", handed::PROVIDER),
-            opened: Vec::new(),
+            folder: format!("{}/{folder}", handed::PROVIDER),
+            opened,
         },
         isolation: Isolation::Folder,
     }
 }
 
-fn argv(verb: &str) -> Vec<String> {
-    let words = ["python3", "-c", AGY].into_iter().chain(verb.split(' '));
-    words.map(str::to_owned).collect()
+fn argv(asked: &[&str]) -> Vec<String> {
+    let words = ["python3", "-c", AGY].iter().chain(asked);
+    words.map(|word| (*word).to_owned()).collect()
 }
 
 fn signing(seat: &str) -> String {
@@ -94,7 +102,7 @@ fn told(ended: &Ended) -> Told {
 fn failure(told: Told) -> String {
     match told {
         Told::Failed(why) | Told::SignedOut(why) => why,
-        Told::Ready(()) | Told::Done(_) | Told::Limits(_) | Told::Jobs(_) => {
+        Told::Ready(()) | Told::Program(_) | Told::Done(_) | Told::Limits(_) | Told::Jobs(_) => {
             "Antigravity's run on this node ended out of turn".to_owned()
         }
     }
@@ -135,19 +143,19 @@ async fn answered(ctx: &Ctx, seat: &str, id: u64, ask: String, said: Value) -> R
     hosted::process(ctx, &answer).await
 }
 
-async fn started(ctx: &Ctx, seat: &str, name: String, verb: &str) -> Result<Started, Error> {
+async fn started(ctx: &Ctx, env: Env, name: String, asked: &[&str]) -> Result<Started, Error> {
     let start = ProcessAsk::AskingIn {
-        env: env(seat),
+        env,
         name,
-        argv: argv(verb),
+        argv: argv(asked),
     };
     hosted::process(ctx, &start).await
 }
 
-async fn ran(ctx: &Ctx, seat: &str, verb: &str) -> Result<Told, Error> {
+async fn ran(ctx: &Ctx, folder: &str, asked: &[&str]) -> Result<Told, Error> {
     let run = ProcessAsk::RunIn {
-        env: env(seat),
-        argv: argv(verb),
+        env: env(folder),
+        argv: argv(asked),
     };
     let ended: Ended = hosted::process(ctx, &run).await?;
     Ok(told(&ended))
@@ -155,8 +163,18 @@ async fn ran(ctx: &Ctx, seat: &str, verb: &str) -> Result<Told, Error> {
 
 /// Opens Google's sign-in page on this node, and leaves the program that opened it waiting for its code.
 pub(crate) async fn opened(ctx: &Ctx) -> Result<Result<(String, String), String>, Error> {
+    let folder = match ran(ctx, PROGRAM, &["program"]).await? {
+        Told::Program(folder) => folder,
+        told => return Ok(Err(failure(told))),
+    };
     let seat = abi::hex(&hosted::random(ctx, SEAT).await?);
-    let command = started(ctx, &seat, signing(&seat), "login").await?;
+    // The folder and not the file: a file put in its place meanwhile is read by the same leave.
+    let reading = Opened {
+        path: folder.clone(),
+        writable: false,
+    };
+    let env = env_reading(&seat, vec![reading]);
+    let command = started(ctx, env, signing(&seat), &["login", &folder]).await?;
     Ok(match next(ctx, &seat, command.id).await? {
         Next::Ended(told) => Err(failure(told)),
         Next::Asked { body, .. } => match body.get("opened").and_then(Value::as_str) {
@@ -164,6 +182,14 @@ pub(crate) async fn opened(ctx: &Ctx) -> Result<Result<(String, String), String>
             None => Err("Antigravity asked for something before it opened its page".to_owned()),
         },
     })
+}
+
+/// Fetches Google's newest program for the next sign-in on this node. Nobody waits for it.
+pub(crate) async fn renewed(ctx: &Ctx) -> Result<(), Error> {
+    match ran(ctx, PROGRAM, &["renew"]).await? {
+        Told::Ready(()) => Ok(()),
+        told => Err(invalid(failure(told))),
+    }
 }
 
 /// Gives the page's code to the sign-in this node opened, which is an account once data sharing reads off.
@@ -205,7 +231,7 @@ async fn forgotten(ctx: &Ctx, seat: &str) -> Result<(), Error> {
     for call in strays(ctx, seat, &[]).await? {
         stop(ctx, seat, call).await?;
     }
-    match ran(ctx, seat, "forget").await? {
+    match ran(ctx, seat, &["forget"]).await? {
         Told::Ready(()) => Ok(()),
         told => Err(invalid(failure(told))),
     }
@@ -245,7 +271,7 @@ pub(crate) async fn left(ctx: &Ctx) -> Result<(), Error> {
 
 pub(crate) async fn usage(ctx: &Ctx, seat: &str) -> Result<Vec<UsageWindow>, String> {
     drawn_here(seat)?;
-    match ran(ctx, seat, "usage").await {
+    match ran(ctx, seat, &["usage"]).await {
         Ok(Told::Limits(limits)) => windows(&limits),
         Ok(told) => Err(failure(told)),
         Err(error) => Err(error.message),
@@ -367,7 +393,7 @@ fn wanted(ctx: &Ctx, call: u64) -> Result<Option<Work>, Error> {
 }
 
 async fn worked(ctx: &Ctx, seat: &str, call: u64, work: &Work) -> Result<Told, Error> {
-    let command = started(ctx, seat, working(call, seat), "work").await?;
+    let command = started(ctx, env(seat), working(call, seat), &["work"]).await?;
     if wanted(ctx, call)?.is_none() {
         stop(ctx, seat, call).await?;
     }
@@ -446,7 +472,7 @@ async fn stop(ctx: &Ctx, seat: &str, call: u64) -> Result<bool, Error> {
 }
 
 async fn cleared(ctx: &Ctx, seat: &str, call: u64) -> Result<(), Error> {
-    match ran(ctx, seat, &format!("clear {call}")).await? {
+    match ran(ctx, seat, &["clear", &call.to_string()]).await? {
         Told::Ready(()) => Ok(()),
         told => Err(invalid(failure(told))),
     }
@@ -454,7 +480,7 @@ async fn cleared(ctx: &Ctx, seat: &str, call: u64) -> Result<(), Error> {
 
 /// The work this seat still has a folder for and no row stands for: its row went while this node was away.
 async fn strays(ctx: &Ctx, seat: &str, standing: &[u64]) -> Result<Vec<u64>, Error> {
-    match ran(ctx, seat, "jobs").await? {
+    match ran(ctx, seat, &["jobs"]).await? {
         Told::Jobs(mut jobs) => {
             jobs.retain(|call| !standing.contains(call));
             Ok(jobs)

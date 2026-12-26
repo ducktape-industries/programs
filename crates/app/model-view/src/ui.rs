@@ -6,8 +6,8 @@ use view::design::{Ladder, Nav, space, width};
 use view::prelude::*;
 use view::{Div, Entity, FontWeight, Stateful};
 
-use crate::accounts::{Adding, ModelNodes, Press};
-use crate::form::{Asks, Form};
+use crate::accounts::{Adding, ModelNodes, Press, Served};
+use crate::form::{Asks, Form, Sending};
 use crate::login::Shown;
 use crate::words::Told;
 use crate::{MENU, Models, Picked, RowMenu, key, login, registered, words};
@@ -20,6 +20,10 @@ const NAMED: &str =
 const UNNAMED: &str = "Everyone on the network sees this name, so leave the login's address out of it. Left empty, the account shows the key it was added under.";
 
 pub(crate) const SIGN_IN: &str = "Open the sign-in page and sign in, then paste here the code it shows, or the address it ended on.";
+
+pub(crate) const OPENING: &str = "The node is opening the sign-in page. The first time, it fetches the provider's program too, which can take a minute. Cancel ends the wait.";
+
+const ANSWERING: &str = "Waiting for the node that holds this account to answer.";
 
 const NO_NODE: &str = "An account is held by a node that runs Model, and none does yet. A node's owner turns it on in Nodes.";
 
@@ -481,6 +485,19 @@ fn problem(form: &Form, theme: &Theme) -> Option<AnyElement> {
     Some(line.into_any_element())
 }
 
+/// What the form waits for while a node works on it, for as long as it takes.
+fn awaited(form: &Form, draft: &Adding, served: &Served) -> Option<&'static str> {
+    if !matches!(form.sending, Some(Sending::Step { .. })) {
+        return None;
+    }
+    let offered = draft.offered(served);
+    let opens_there = offered.is_some_and(|offered| served.is_handed(&offered.provider));
+    Some(match opens_there && draft.login.is_none() {
+        true => OPENING,
+        false => ANSWERING,
+    })
+}
+
 fn framed(
     id: &'static str,
     title: String,
@@ -808,6 +825,8 @@ fn adding(
         let field = design::field(input, ladder, theme).label("API key");
         parts.push(field.into_any_element());
     }
+    let awaited = awaited(form, draft, &view.served);
+    let awaited = awaited.map(|words| caption(words, theme, ladder).into_any_element());
     match &draft.login {
         Some(login) => {
             parts.push(caption(SIGN_IN, theme, ladder).into_any_element());
@@ -831,6 +850,7 @@ fn adding(
             let field = design::field(input, ladder, theme).label("Code");
             parts.push(field.into_any_element());
             parts.extend(problem(form, theme));
+            parts.extend(awaited);
             let finish = pressing(Press::Finish, cx);
             let finish = design::button("account-finish", "Finish", ladder, theme, finish);
             let finish = finish.kind(design::Kind::Primary).busy(busy);
@@ -838,6 +858,7 @@ fn adding(
         }
         None => {
             parts.extend(problem(form, theme));
+            parts.extend(awaited);
             let add = pressing(Press::Add, cx);
             let goes_on = offered.is_some_and(|offered| offered.plan);
             let word = match (goes_on, &draft.again) {
