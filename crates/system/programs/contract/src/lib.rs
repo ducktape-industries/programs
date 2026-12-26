@@ -1,4 +1,5 @@
 //! The programs program's interface: which code runs at a height, its views, hooks and roles.
+mod as_one;
 pub mod examples;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod mock;
@@ -9,6 +10,7 @@ use ::program::{Principal, unauthorized};
 pub use abi::kernel::programs::{Entry, Genesis, Stored};
 pub use abi::open::Open;
 use abi::{ProgramId, Roles};
+pub use as_one::{all_needed, needing_each_other};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use core::fmt;
 use identity_contract::AsksAccount as _;
@@ -492,13 +494,13 @@ pub mod op {
         },
         #[tool_op(ends = at_once, description = "Let account put new code under every name that runs, whoever holds it, now and for each name added later: a Set of a running program or a SetView of a listed view that changes its code alone, at least 60 blocks ahead. It adds, removes, renames and hands on nothing, the name's holder still cancels its change, and a program that sends as other accounts stays the vote's alone. For a program that installs a followed network's updates by itself (release): while account may, only the vote changes the program that acts as it, whoever holds that name, save by such an update. may true sent by account itself asks for it, and by the validators' vote lets it, refused while account does not ask, so a vote that passes late lets nobody in, and while a change an account made to that program waits; may false takes it back: the vote, or account itself, which also ends its asking.", example = crate::examples::let_update)]
         LetUpdate { account: AccountNumber, may: bool },
-        #[tool_op(ends = later, description = "Schedule a change as ScheduleOver does whose code cannot do its work without the new code of other programs. It lands in a block after every change that waits for a program named in after, due at its height or before, has landed; once one of those ends without landing, this one ends in Unlanded too. A program named in after that has no such change is taken to run what this one needs. Changes that name each other take one turn: they are put in together, and one whose code is not ready yet lands later than the others. Send it for each of the changes judged together, all at one height, as the Software page and release do, with an empty after for one judged to need none: of a change scheduled by another op nobody said what it needs, so its turn is read from its code, after the changes due with it that bring a program or a role the code requires, and it still lands where one of those does not. On a kernel older than the one that tells programs what landed, every change that is due lands at once and after orders nothing. Needs lists what waits for what.", example = crate::examples::schedule_after)]
+        #[tool_op(ends = later, description = "Schedule a change as ScheduleOver does whose code cannot do its work without the new code of other programs. It lands in a block after the changes that wait for the programs named in after have landed, whatever heights those wait for; once one of those ends without landing, this one ends in Unlanded too. A change of such a program that is scheduled later, for a later height than this one, counts only if it names this one's program too. A program named in after that has no change waiting is taken to run what this one needs. Changes that need each other, by naming each other or through others, land as one: all in one block, at the latest of their heights, or none of them, and Unlanded then says for each which was refused and why. On a network whose rules do not know that yet they are put in together and each lands or is refused by itself. Send it for each of the changes judged together, all at one height, as the Software page and release do, with an empty after for one judged to need none; sent again for a change that waits, the last after stands. Of a change scheduled by another op nobody said what it needs, so its turn is read from its code, after the changes due with it that bring a program or a role the code requires, and it still lands where one of those does not. On a kernel older than the one that tells programs what landed, every change that is due lands at once and after orders nothing. Needs lists what waits for what.", example = crate::examples::schedule_after)]
         ScheduleAfter {
             scheduled: Scheduled,
             expected: Option<abi::BlobId>,
             after: Vec<ProgramId>,
         },
-        #[tool_op(ends = at_once, description = "Schedule several changes that were judged together, all for the block that lies blocks after the one carrying this op, each as ScheduleAfter does: over the code expected, and behind the changes of the programs named in after. The one op of a vote for several updates, whose height can't go stale while votes come in: only the validators' vote sends it, as a Role op for programs, and an account sends ScheduleAfter for each change, which refuses what it cannot take. A change whose program no longer runs expected, or that would be refused on its own, is left out, and so is each that names a change left out in after; the rest are scheduled. Returns the names left out, and Unlanded says why for each; nothing of theirs was scheduled, so no change of theirs is announced as ended. Refused where a name is changed twice, where a change lands after itself, and where changes that would each be taken alone cannot stand together. Subscribe to a name (address_of) to hear how its change ends.", returns = Vec<ProgramId>, example = crate::examples::schedule_together)]
+        #[tool_op(ends = at_once, description = "Schedule several changes that were judged together, all for the block that lies blocks after the one carrying this op, each as ScheduleAfter does: over the code expected, and behind the changes of the programs named in after, or as one with those that need it too. The one op of a vote for several updates, whose height can't go stale while votes come in: only the validators' vote sends it, as a Role op for programs, and an account sends ScheduleAfter for each change, which refuses what it cannot take. A change whose program no longer runs expected, or that would be refused on its own, is left out, and so is each that names a change left out in after; the rest are scheduled. Returns the names left out, and Unlanded says why for each; nothing of theirs was scheduled, so no change of theirs is announced as ended. Refused where a name is changed twice, where a change lands after itself, and where changes that would each be taken alone cannot stand together. Subscribe to a name (address_of) to hear how its change ends.", returns = Vec<ProgramId>, example = crate::examples::schedule_together)]
         ScheduleTogether { blocks: u64, changes: Vec<Step> },
     }
 }
@@ -669,11 +671,14 @@ pub enum Query {
     #[tool_query(description = "What ends a wait at each of the link paths given, for whoever is about to wait there, a page at a time: program/<name> always Comes, as the next change scheduled to that name lands, is refused or is cancelled. Null for a path where nothing ends a wait. An omitted limit answers one path.", example = crate::examples::link_ends)]
     LinkEnds(::store::ends::LinkEnds) = 27,
     #[ask(Reply::Needs(PageResponse<Needs>))]
-    #[tool_query(description = "The waiting changes whose scheduler said what each lands after (ScheduleAfter), by height, a page at a time, each with the programs it lands after, none where it was judged to need none.", example = crate::examples::needs)]
+    #[tool_query(description = "The waiting changes whose scheduler said what each needs (ScheduleAfter), by height, a page at a time, each with the programs whose new code it needs, none where it was judged to need none. It lands after their changes, or as one with those that need it too.", example = crate::examples::needs)]
     Needs { page: PageRequest } = 28,
     #[ask(Reply::Before(Vec<Option<Before>>))]
     #[tool_query(description = "For each of names, in order: the code that program or view ran before its last change of code, which the network keeps so a Set of it takes that change back; null where nothing is kept. undone: it is the code such a Set took back, so nothing offers it again.", example = crate::examples::before)]
     Before { names: Vec<ProgramId> } = 29,
+    #[ask(Reply::LandAsOne(bool))]
+    #[tool_query(description = "Whether changes that need each other's new code (ScheduleAfter) land as one now, all in one block or none of them. False while the rules of the network do not know that: each then lands or is refused by itself.", example = crate::examples::land_as_one)]
+    LandAsOne = 30,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -724,6 +729,7 @@ pub enum Reply {
     LinkEnds(::store::ends::Endings),
     Needs(PageResponse<Needs>),
     Before(Vec<Option<Before>>),
+    LandAsOne(bool),
 }
 
 // What a code says of itself in its `ducktape.requires` section.
@@ -734,7 +740,7 @@ pub struct Written {
     pub roles: Vec<String>,
 }
 
-/// A change that lands after others, and the programs whose changes those are.
+/// A waiting change, and the programs whose new code it was said to need.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Needs {
     pub program: ProgramId,
@@ -927,6 +933,14 @@ pub fn before(ctx: &QueryCtx, names: Vec<ProgramId>) -> Result<Vec<Option<Before
     match ctx.query::<Query, Reply>(programs.clone(), &Query::Before { names })? {
         Reply::Before(before) => Ok(before),
         other => Err(unexpected_reply(&programs, "Before", &other)),
+    }
+}
+
+pub fn land_as_one(ctx: &QueryCtx) -> Result<bool, Error> {
+    let programs = ctx.env().role(abi::role::PROGRAMS)?.clone();
+    match ctx.query::<Query, Reply>(programs.clone(), &Query::LandAsOne)? {
+        Reply::LandAsOne(as_one) => Ok(as_one),
+        other => Err(unexpected_reply(&programs, "LandAsOne", &other)),
     }
 }
 

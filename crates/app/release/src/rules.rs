@@ -19,7 +19,7 @@ use notifications_contract::{
 };
 use programs_contract::{
     Before, Change, ChangeEnded, ENDED_KIND, Entry, Holder, NOTICE, Pending as Due, SCHEDULED_KIND,
-    Scheduled, Standing, View, Why, name_at,
+    Scheduled, Standing, Step, View, Why, name_at,
 };
 use protocol::Peer;
 use release_protocol::{Answer, Arrival as Taken, Code, Issued, Params, Released, What};
@@ -38,7 +38,7 @@ use crate::state::{
 };
 use crate::{
     Answered, Arrival, Fetch, Follow, Following, Newest, Note, OBJECT, Op, Origin, Published, Ring,
-    STABLE, Source, State, Took, UPDATES, bundles, coming,
+    STABLE, Source, State, Took, UPDATES, bundles, coming, composing,
 };
 
 pub(crate) const PAGE: u64 = crosspond_contract::MAX_PAGE as u64;
@@ -1605,11 +1605,26 @@ fn judge_callers(ctx: &ExecCtx, moved: impl Iterator<Item = ProgramId>) -> Resul
     Ok(())
 }
 
+/// What is held for programs it calls may install beside them under newer rules, or by new code here.
+pub(crate) fn judge_the_held(ctx: &ExecCtx) -> Result<(), Error> {
+    let held = HELD_FOR.scan(ctx, HELD_FOR.prefix_of(&()).limit(PAGE))?;
+    let held: BTreeSet<u64> = held.into_iter().map(|(_, arrival)| arrival).collect();
+    for n in held {
+        if !coming::waits_for_the_vote(&arrival(ctx, n)?) {
+            judge_next_block(ctx, n)?;
+        }
+    }
+    Ok(())
+}
+
 fn vote_adopted(ctx: &ExecCtx, adopted: &Adopted) -> Result<(), Error> {
     let subject = match adopted {
         Adopted::Web(_) => "web",
         Adopted::Core(_) => "core",
-        Adopted::Rules(_) => return coming::rules_began(ctx),
+        Adopted::Rules(_) => {
+            coming::rules_began(ctx)?;
+            return judge_the_held(ctx);
+        }
     };
     let Some(newest) = LATEST.get(ctx, &subject.to_owned())? else {
         return Ok(());
@@ -1839,6 +1854,15 @@ fn apply_unless_held(
     let Some(Unfit { reasons, over }) = unfit else {
         return apply(ctx, standing, arrived, None);
     };
+    let waits_only_for_callees = reasons.iter().all(|(callee, _)| callee.is_some());
+    let programs_lands_them_as_one = programs_contract::land_as_one(ctx).unwrap_or(false);
+    let may_go = programs_lands_them_as_one && set_of(ctx, standing, &arrived)?.is_some();
+    if waits_only_for_callees && may_go {
+        let together = composing::fit_only_together(ctx, &arrived)?;
+        if !together.is_empty() {
+            return apply_together(ctx, together);
+        }
+    }
     let mut why = Vec::new();
     for (callee, reason) in reasons {
         if let Some(callee) = callee {
@@ -1876,6 +1900,21 @@ fn review(
         reasons.extend(met.filter_map(|met| Some((met.callee, met.now?))));
     }
     Ok((!reasons.is_empty()).then_some(Unfit { reasons, over }))
+}
+
+/// The releases for `callee` that are held here and that release may Set once they fit.
+pub(crate) fn held_under(ctx: &QueryCtx, callee: &str) -> Result<Vec<Arrival>, Error> {
+    let mut held = newest_under(ctx, callee)?;
+    held.retain(|arrived| {
+        matches!(arrived.state, State::Review { .. }) && installs_itself(ctx, arrived)
+    });
+    let mut may_go = Vec::new();
+    for arrived in held {
+        if is_releases_to_set(ctx, &arrived)? {
+            may_go.push(arrived);
+        }
+    }
+    Ok(may_go)
 }
 
 /// How new code meets each program it calls, one it does not reach here left out. `brought` is the
@@ -2087,6 +2126,33 @@ fn apply(
     }
     let id = ctx.emit(programs, &scheduled, Wanted::Wanted);
     PENDING.put(ctx, &id.seq, &Pending::Set { arrival: arrived.n });
+    Ok(())
+}
+
+/// Sets releases that need each other. None is Set without the rest: programs refusing one refuses
+/// this whole judging, which `JudgeRefused` then tells.
+fn apply_together(ctx: &ExecCtx, together: Vec<(Arrival, Step)>) -> Result<(), Error> {
+    let programs = ctx.env().role(abi::role::PROGRAMS)?.clone();
+    let height = where_a_set_lands(ctx);
+    let own = own_account(ctx)?;
+    for (mut arrived, step) in together {
+        TOLD_GO.remove(ctx, &arrived.n);
+        let due = Due {
+            height,
+            change: step.change.clone(),
+            by: Some(own),
+        };
+        let scheduled = programs_contract::Op::ScheduleAfter {
+            scheduled: Scheduled {
+                height,
+                change: step.change,
+            },
+            expected: step.expected,
+            after: step.after,
+        };
+        ctx.emit(programs.clone(), &scheduled, Wanted::None);
+        lands_at(ctx, &mut arrived, &due)?;
+    }
     Ok(())
 }
 

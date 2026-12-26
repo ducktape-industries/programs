@@ -8,7 +8,7 @@ use hosting_view::Row;
 use program::schema::judge::{self, NoWayBack, Reason, Unmet};
 use program::schema::{CALLS_SECTION, SECTION};
 use program::{answers, requires, since};
-use programs_contract::{Change, Op, Pending, Step};
+use programs_contract::{Change, Op, Pending, Step, Why};
 use schedule_view::{Reader, Whose, known};
 use serde::{Deserialize, Serialize};
 use valset_contract::{Motion, WebUpdate};
@@ -49,6 +49,13 @@ pub struct Landing {
     pub at: u64,
     pub by: Option<u64>,
     pub after: Vec<String>,
+}
+
+/// The newest change that would have put new code under an app and that the network refused.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Refused {
+    pub code: String,
+    pub why: String,
 }
 
 /// A change to come that puts no code under `app`: it leaves, gets another name or a hook.
@@ -94,6 +101,7 @@ pub struct Pack {
     pub runs: BTreeMap<String, Runs>,
     pub roles: Vec<(String, String)>,
     pub landing: Vec<Landing>,
+    pub refused: BTreeMap<String, Refused>,
     pub otherwise: Vec<Otherwise>,
     /// The name of each account that scheduled one of them.
     pub makers: BTreeMap<u64, String>,
@@ -104,6 +112,8 @@ pub struct Pack {
     pub bulks: bool,
     /// The protocol version in force.
     pub protocol: u64,
+    /// Whether apps that need each other change in one block or not at all.
+    pub land_as_one: bool,
     /// None where nothing offered is the web app.
     pub web: Option<Web>,
     pub brought: Option<BTreeSet<String>>,
@@ -412,6 +422,14 @@ impl Pack {
         }
     }
 
+    /// Why the version offered for `id` is not here though its change had its turn.
+    pub fn did_not_change(&self, id: &str) -> Option<&str> {
+        let refused = self.refused.get(id)?;
+        let is_offered_still = self.offers(id, &refused.code);
+        let is_the_last_word = is_offered_still && self.stands(id) == Stands::Differs;
+        is_the_last_word.then_some(refused.why.as_str())
+    }
+
     pub fn is_moving(&self, id: &str) -> bool {
         let stands = self.stands(id);
         matches!(stands, Stands::Lands(_) | Stands::InAVote)
@@ -553,9 +571,34 @@ impl Pack {
     pub fn waits_for(&self, app: &str) -> Vec<&str> {
         let still_waits =
             |first: &&String| self.landing.iter().any(|landing| landing.app == **first);
+        let needs_it_too = needing_each_other(&self.after_as_scheduled());
+        let needs_it_too = needs_it_too.into_iter().find(|set| set.contains(app));
+        let needs_it_too = needs_it_too.unwrap_or_default();
         let landing = self.landing.iter().find(|landing| landing.app == app);
         let after = landing.into_iter().flat_map(|landing| &landing.after);
+        let after = after.filter(|first| !needs_it_too.contains(*first));
         after.filter(still_waits).map(String::as_str).collect()
+    }
+
+    fn after_as_scheduled(&self) -> BTreeMap<String, Vec<String>> {
+        let landing = self.landing.iter();
+        let after = landing.map(|landing| (landing.app.clone(), landing.after.clone()));
+        after.collect()
+    }
+
+    /// The apps to change with `app` in one block or not at all.
+    pub fn lands_as_one(&self, app: &str) -> Option<BTreeSet<String>> {
+        let mut sets = self.as_one(&self.after_as_scheduled()).into_iter();
+        sets.find(|set| set.contains(app))
+    }
+
+    /// The sets that change in one block or not at all, by what each app goes `after`: none where
+    /// programs says it lands none so.
+    pub fn as_one(&self, after: &BTreeMap<String, Vec<String>>) -> Vec<BTreeSet<String>> {
+        match self.land_as_one {
+            true => needing_each_other(after),
+            false => Vec::new(),
+        }
     }
 
     pub fn is_ahead(&self, block: u64) -> bool {
@@ -1111,9 +1154,6 @@ impl<'a> Judge<'a> {
         let brought = set.iter().map(|at| &pack.offered[*at]);
         let needed = brought.filter(|other| app.needs.contains(&other.id));
         let new_here = needed.filter(|need| pack.names_something_new(need));
-        let waits_for_its_role =
-            |need: &Offered| pack.takes_on_a_role(app) && need.needs.contains(&app.id);
-        let new_here = new_here.filter(|need| !waits_for_its_role(need));
         let mut first: BTreeSet<String> = new_here.map(|need| need.id.clone()).collect();
         let called = match app.view {
             true => Ok(None),
@@ -1386,6 +1426,28 @@ async fn makers(host: &Host, pending: &[Pending]) -> Result<BTreeMap<u64, String
     Ok(try_join_all(named).await?.into_iter().collect())
 }
 
+fn needing_each_other(after: &BTreeMap<String, Vec<String>>) -> Vec<BTreeSet<String>> {
+    let needs = after.iter();
+    let needs = needs.map(|(app, after)| (app.clone(), after.iter().cloned().collect()));
+    programs_contract::needing_each_other(&needs.collect())
+}
+
+async fn refused(host: &Host) -> BTreeMap<String, Refused> {
+    let page = programs_contract::PageRequest::every();
+    let newest = host.query(programs_contract::ask::Unlanded { page }).await;
+    let newest = newest.map(|page| page.items).unwrap_or_default();
+    let refused = newest.into_iter().filter_map(|unlanded| {
+        let (app, code) = becomes(&unlanded.change)?;
+        let Why::Refused(refusal) = unlanded.why else {
+            return None;
+        };
+        let why = refusal.sentence;
+        Some((app, Refused { code, why }))
+    });
+    let newest_first: Vec<(String, Refused)> = refused.collect();
+    newest_first.into_iter().rev().collect()
+}
+
 /// None where programs is from before it took several changes as one, each after others.
 async fn orders_kept(host: &Host) -> Result<Option<BTreeMap<(u64, String), Vec<String>>>, Error> {
     let needs = host.query_all(|page| programs_contract::ask::Needs { page });
@@ -1439,6 +1501,7 @@ pub async fn read(
     let ordered = orders_kept(host).await?;
     let takes_sets = ordered.is_some();
     let ordered = ordered.unwrap_or_default();
+    let land_as_one = host.query(programs_contract::ask::LandAsOne).await;
     let makers = makers(host, &pending).await?;
     let otherwise = pending.iter().filter_map(|pending| {
         let brings_no_code = becomes(&pending.change).is_none();
@@ -1476,6 +1539,7 @@ pub async fn read(
         runs,
         roles,
         landing,
+        refused: refused(host).await,
         otherwise,
         makers,
         votes: votes.map(Voted::of).collect(),
@@ -1483,6 +1547,7 @@ pub async fn read(
         needed: open.needed,
         bulks: protocol.bulks(height),
         protocol: protocol.in_force(height).unwrap_or(abi::began::FIRST),
+        land_as_one: land_as_one.unwrap_or(false),
         web,
         brought,
         turned_back,

@@ -95,6 +95,12 @@ pub fn state(on: On, app: &str) -> (&'static str, Tone) {
     if shelf.changes_otherwise(app) {
         return ("Changing", Tone::Warning);
     }
+    if shelf.pack.did_not_change(app).is_some() {
+        return match shelf.runs(app) {
+            true => ("Not updated", Tone::Danger),
+            false => ("Not added", Tone::Danger),
+        };
+    }
     if let Some(stands) = shelf.packed(app) {
         return (packed(stands, app, goes_back), Tone::Warning);
     }

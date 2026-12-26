@@ -229,6 +229,8 @@ fn programs_answer(
                 programs::Reply::Scheduled(one_page(chain.waiting.clone()))
             }
             programs::Query::Needs { .. } => programs::Reply::Needs(one_page(chain.needs.clone())),
+            programs::Query::LandAsOne => programs::Reply::LandAsOne(false),
+            programs::Query::Unlanded { .. } => programs::Reply::Unlanded(one_page(Vec::new())),
             programs::Query::Before { names } => {
                 programs::Reply::Before(names.iter().map(|_| None).collect())
             }

@@ -78,7 +78,7 @@ the pane opens and again at each tick, since leaving one out can keep another fr
 fit has no tick and says why; what something ticked cannot go without is ticked for good. What goes only once
 others have landed has no tick either, and does not bring them in. "Start the vote" puts what is ticked in one
 vote, and after it passes programs lands the apps in the order they need.
-Apps that wait for others are named to programs with them (`Step::after`), and one whose code or whose
+What each app needs of the others is named to programs (`Step::after`), and one whose code or whose
 base is not what was judged by then is left out alone, with those that need it (programs' README,
 `ScheduleTogether`).
 
@@ -211,9 +211,22 @@ the pack's app of that name may never fit, and it must not keep a network from t
 
 An app whose new code calls another's new code, or needs an app the set adds, goes after it
 (`Checked::after`). So does an app that needs one here whose change gives it a role, since the one that
-needs it may ask that role as it lands; where the two need each other, the one that takes on the role goes
-first, as it ran without the other until now. Any others that need each other share one turn, and an app
-that needs none goes with none, so programs knows it was judged and reads no order off its code.
+needs it may ask that role as it lands. Every need is said, also where two need each other: which of them
+goes first, or that they go as one, is programs' to say by the rules of the block they land in. An app that
+needs none goes with none, so programs knows it was judged and reads no order off its code.
+
+Apps that need each other change all in one block or not at all (programs' README, "Changes that land as
+one"). The page says so of each such set before the vote starts and while its change is to come
+(`Pack::as_one`), only where programs says that it lands them so (`Query::LandAsOne`). What only one side needs stands as "It changes
+once Forge has".
+
+### One that was not updated
+
+Where the network refused the change that was to bring the version offered, the app's row says "Not
+updated", and its pane that it runs as it did, with the reason programs keeps (`Unlanded`,
+`Pack::did_not_change`). Of a set each app says it, with the one that was refused by its title. The vote can
+be started again there. The line is gone once another version is offered, a change is to come or a vote is
+open, and an app somebody took back never had it.
 
 ### The pack's programs goes first
 

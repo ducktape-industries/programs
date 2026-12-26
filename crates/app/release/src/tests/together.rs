@@ -1,5 +1,6 @@
 //! What a channel brings asked for as one vote: the publisher's word that it goes together, what the
 //! follower waits for, what it asks, and what it leaves out.
+use abi::version::Version;
 use halo_contract::{Capability, Grants};
 use release_protocol::Bundled;
 use valset_contract::{Part, WebUpdate};
@@ -10,6 +11,7 @@ const LIVE_OLDER: BlobId = BlobId::Sha256([19; 32]);
 const CALLS_THIS_CHAT: BlobId = BlobId::Sha256([20; 32]);
 const CALLS_OUT: BlobId = BlobId::Sha256([21; 32]);
 const OF_NEWER_RULES: BlobId = BlobId::Sha256([22; 32]);
+const CALLS_THIS_BOARD: BlobId = BlobId::Sha256([23; 32]);
 
 fn halo_role(_: Env, request: &[u8]) -> Result<Vec<u8>, Error> {
     use halo_contract::{Query, Reply};
@@ -25,7 +27,7 @@ fn halo_role(_: Env, request: &[u8]) -> Result<Vec<u8>, Error> {
 fn follows() -> MockHost {
     let host = host();
     let ours = ::program::schema::interface::<Release>();
-    let calls_this = vec![(Callee::Program(CHAT.into()), &ours)];
+    let calls_this = |callee: &str| vec![(Callee::Program(callee.into()), &ours)];
     let older = before_its_last_query(&ours);
     let on_nodes = requires::Stated {
         halo: Some(requires::StatedHalo {
@@ -42,7 +44,11 @@ fn follows() -> MockHost {
         (LIVE_OLDER, module_declaring(&older, Some(Vec::new()), None)),
         (
             CALLS_THIS_CHAT,
-            module_declaring(&ours, Some(calls_this), None),
+            module_declaring(&ours, Some(calls_this(CHAT)), None),
+        ),
+        (
+            CALLS_THIS_BOARD,
+            module_declaring(&ours, Some(calls_this(BOARD)), None),
         ),
         (
             CALLS_OUT,
@@ -170,6 +176,122 @@ fn all_a_channel_brought_is_one_vote_with_each_program_after_the_one_it_needs() 
         step(CHAT, NEW, LIVE_OLDER, &[]),
     ];
     assert_eq!(steps(role, op), both);
+}
+
+const AS_ONE: u64 = Version::AsOne as u64;
+
+/// chat and board run older code, their channel is automatic, and board's release needs chat's.
+fn installs_by_itself() -> MockHost {
+    let host = follows();
+    RULES.set(AS_ONE);
+    MAY_UPDATE.set(true);
+    BOARD_CODE.set(Some(LIVE_OLDER));
+    run(&host, by_the_vote(), settings(true, RING)).unwrap();
+    arrives(&host, 1, board(CALLS_THIS_CHAT), CALLS_THIS_CHAT);
+    assert!(matches!(stands(&host, 1), State::Review { .. }));
+    host.take_emitted();
+    host
+}
+
+#[test]
+fn releases_that_need_each_other_install_all_or_none_where_the_channel_is_automatic() {
+    let host = installs_by_itself();
+    arrives(
+        &host,
+        2,
+        chat(CALLS_THIS_BOARD, Params::Kept),
+        CALLS_THIS_BOARD,
+    );
+    let sent = host.take_emitted().into_iter();
+    let sent = sent.filter(|sent| sent.message.target == "programs");
+    let sent = sent.map(|sent| {
+        let its_refusal_undoes_the_others = !sent.message.reply;
+        assert!(its_refusal_undoes_the_others);
+        decoded::<programs::Op>(&sent.message.payload).unwrap()
+    });
+    let at = base().height + programs::NOTICE;
+    let set = |step: programs::Step| programs::Op::ScheduleAfter {
+        scheduled: programs::Scheduled {
+            height: at,
+            change: step.change,
+        },
+        expected: step.expected,
+        after: step.after,
+    };
+    let both = [
+        set(step(BOARD, CALLS_THIS_CHAT, LIVE_OLDER, &[CHAT])),
+        set(step(CHAT, CALLS_THIS_BOARD, LIVE_OLDER, &[BOARD])),
+    ];
+    assert_eq!(sent.collect::<Vec<_>>(), both);
+    assert_eq!(stands(&host, 1), State::Scheduled { at });
+    assert_eq!(stands(&host, 2), State::Scheduled { at });
+
+    chat_ends(&host, (at, CALLS_THIS_BOARD), Some(trapped()));
+    let why = "its init trapped".to_owned();
+    assert_eq!(stands(&host, 2), State::NotLanded { why });
+}
+
+#[test]
+fn releases_that_need_each_other_wait_until_rules_begin_that_land_them_as_one() {
+    let host = installs_by_itself();
+    RULES.set(AS_ONE - 1);
+    arrives(
+        &host,
+        2,
+        chat(CALLS_THIS_BOARD, Params::Kept),
+        CALLS_THIS_BOARD,
+    );
+    assert_eq!(set_sent(&host), None);
+    let is_held = |n| matches!(stands(&host, n), State::Review { .. });
+    assert!(is_held(1) && is_held(2));
+
+    RULES.set(AS_ONE);
+    let begun = Activation {
+        version: AS_ONE,
+        from: 1,
+    };
+    hears_adopted(&host, &Adopted::Rules(begun));
+    assert_eq!(booked(&host), [judges(1), judges(2)]);
+    run(&host, own_run(), Op::Judge { arrival: 1 }).unwrap();
+    let at = base().height + programs::NOTICE;
+    assert_eq!(stands(&host, 1), State::Scheduled { at });
+    assert_eq!(stands(&host, 2), State::Scheduled { at });
+}
+
+#[test]
+fn releases_held_where_programs_was_older_are_judged_again_by_new_code_here() {
+    let host = installs_by_itself();
+    PROGRAMS_IS_OLDER.set(true);
+    arrives(
+        &host,
+        2,
+        chat(CALLS_THIS_BOARD, Params::Kept),
+        CALLS_THIS_BOARD,
+    );
+    assert_eq!(set_sent(&host), None);
+    let is_held = |n| matches!(stands(&host, n), State::Review { .. });
+    assert!(is_held(1) && is_held(2));
+
+    PROGRAMS_IS_OLDER.set(false);
+    let lands = host.exec(base());
+    moves::begin_again(&lands, crate::upgrade::MOVES, crate::upgrade::HELD);
+    crate::upgrade::carry_on(&lands).unwrap();
+    assert_eq!(booked(&host), [judges(1), judges(2)]);
+}
+
+#[test]
+fn a_release_held_for_one_that_does_not_fit_beside_it_either_goes_on_waiting() {
+    let host = installs_by_itself();
+    UNDONE.set(Some(CALLS_THIS_BOARD));
+    arrives(
+        &host,
+        2,
+        chat(CALLS_THIS_BOARD, Params::Kept),
+        CALLS_THIS_BOARD,
+    );
+    assert_eq!(set_sent(&host), None);
+    assert!(matches!(stands(&host, 1), State::Review { .. }));
+    assert!(matches!(stands(&host, 2), State::Review { .. }));
 }
 
 #[test]

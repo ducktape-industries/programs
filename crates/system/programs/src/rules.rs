@@ -15,6 +15,7 @@ use abi::version::Version;
 use awaits_contract::{Ending, Ends as _, Unhindered, WorkEnd};
 use store::{Item, KeyCodec, LISTED, Map, PageRequest, PageResponse, Renamed, Set};
 
+use crate::turns::{self, NEEDS, NeedsOf, Order};
 use crate::{
     Asked, Before, Built, Carried, Change, ChangeEnded, CodeSection, Entry, Founding, Genesis,
     Holder, Landed, NOTICE, Needs, Op, Pending, Preparation, Provenance, Running, Scheduled,
@@ -62,7 +63,6 @@ pub(crate) const TURN: Item<bool> = Item::new("turn");
 // them once no change that waits brings it.
 pub(crate) const PREPARED: Set<(Vec<u8>, Vec<u8>)> = Set::new("d/");
 
-pub(crate) const NEEDS: Map<At, BTreeMap<ProgramId, bool>> = Map::new("needs/");
 pub(crate) const BEFORE: Map<ProgramId, Before> = Map::new("before/");
 
 fn newest_first(height: u64) -> u64 {
@@ -686,7 +686,7 @@ fn put(ctx: &ExecCtx, scheduled: Scheduled, admitted: Admitted) -> Result<(), Er
 
 fn waits(ctx: &ExecCtx, at: &At, change: &Change, since: u64) -> Result<(), Error> {
     SCHEDULE.put(ctx, at, change);
-    NEEDS.remove(ctx, at);
+    turns::forget(ctx, at);
     held::waits(ctx, at, change)?;
     for name in touched(at, change) {
         TOUCHING.insert(ctx, &(name, at.0, at.1.clone()));
@@ -703,7 +703,7 @@ fn waits(ctx: &ExecCtx, at: &At, change: &Change, since: u64) -> Result<(), Erro
 fn left(ctx: &ExecCtx, at: &At) -> Result<Option<Change>, Error> {
     let change = SCHEDULE.get(ctx, at)?;
     SCHEDULE.remove(ctx, at);
-    NEEDS.remove(ctx, at);
+    turns::forget(ctx, at);
     for name in change.iter().flat_map(|change| touched(at, change)) {
         TOUCHING.remove(ctx, &(name, at.0, at.1.clone()));
     }
@@ -759,7 +759,7 @@ fn book_fold(ctx: &ExecCtx, height: u64) {
     ctx.emit(scheduler.clone(), &fold, Wanted::Wanted);
 }
 
-fn tells(ctx: &QueryCtx, height: u64) -> bool {
+pub(crate) fn tells(ctx: &QueryCtx, height: u64) -> bool {
     version_at(ctx, height).is_ok_and(|version| version >= Version::Told as u64)
 }
 
@@ -1025,7 +1025,8 @@ pub(crate) fn schedule_after(
         after,
     };
     not_after_itself(&step)?;
-    let at = place_after(ctx, scheduled.height, step)?;
+    let (at, after) = place(ctx, scheduled.height, step)?;
+    turns::say(ctx, &at, after)?;
     ends_as_it_lands(ctx, &at)
 }
 
@@ -1038,20 +1039,15 @@ fn not_after_itself(step: &Step) -> Result<(), Error> {
     Ok(())
 }
 
-fn place_after(ctx: &ExecCtx, height: u64, step: Step) -> Result<At, Error> {
+/// Where the change waits, now or since before, and what it was said to need.
+fn place(ctx: &ExecCtx, height: u64, step: Step) -> Result<(At, Vec<ProgramId>), Error> {
     let Step {
         change,
         expected,
         after,
     } = step;
-    let asked = (height, change.program().to_owned());
     let at = place_over(ctx, Scheduled { height, change }, expected)?;
-    let lands_in_turn = tells(ctx, height) && SCHEDULE.has(ctx, &asked);
-    if lands_in_turn {
-        let after = after.into_iter().map(|program| (program, false));
-        NEEDS.put(ctx, &asked, &after.collect());
-    }
-    Ok(at)
+    Ok((at, after))
 }
 
 pub(crate) fn schedule_together(
@@ -1070,12 +1066,16 @@ pub(crate) fn schedule_together(
         }
     }
     let left_out = left_out_of(ctx, height, &changes)?;
+    let mut placed = Vec::new();
     for step in changes {
         let name = step.change.program();
         match left_out.get(name) {
             Some(why) => leave_out(ctx, height, step.change, why)?,
-            None => drop(place_after(ctx, height, step)?),
+            None => placed.push(place(ctx, height, step)?),
         }
+    }
+    for (at, after) in placed {
+        turns::say(ctx, &at, after)?;
     }
     let left_out: Vec<ProgramId> = left_out.into_keys().collect();
     ctx.set_return_data(abi::encode(&left_out));
@@ -1104,7 +1104,7 @@ fn left_out_of(
         let Some((name, needed)) = of_one_left_out else {
             return Ok(left_out);
         };
-        let why = format!("it lands after the change of {needed}, which was left out");
+        let why = format!("it needs the change of {needed}, which was left out");
         left_out.insert(name, wrong_state(why));
     }
 }
@@ -1321,10 +1321,10 @@ fn index_names(ctx: &ExecCtx) -> Result<(), Error> {
 fn unland(ctx: &ExecCtx, at: &At, why: Why) -> Result<Option<Change>, Error> {
     let live = stored(ctx)?;
     unlanded(ctx, at, &live, why.clone())?;
+    let ends_another_next = turns::lost(ctx, at)?;
     let change = left(ctx, at)?;
-    needed_by_none(ctx, at, change.as_ref())?;
     let waited = at.0 <= taken_in(ctx)?;
-    if waited {
+    if waited || ends_another_next {
         TURN.put(ctx, &true);
     }
     ended(ctx, at, change.as_ref(), Some(why))?;
@@ -1556,193 +1556,6 @@ fn in_order(changes: &Schedule) -> Vec<(&At, &Change)> {
     order
 }
 
-#[derive(PartialEq, Eq, PartialOrd, Ord)]
-enum Part<'a> {
-    Id(&'a str),
-    Role(&'a str),
-}
-
-// What a change shares with the ones it lands in order with: the ids it names, the roles it gives
-// and the roles its program fills.
-fn parts<'a>(filled: &'a BTreeMap<String, ProgramId>, change: &'a Change) -> BTreeSet<Part<'a>> {
-    let given = match change {
-        Change::Publish { roles, .. } => roles.as_slice(),
-        _ => &[],
-    };
-    let fills = filled
-        .iter()
-        .filter(|(_, filler)| filler.as_str() == change.program())
-        .map(|(role, _)| role);
-    let ids = std::iter::once(change.program()).chain(change.lands());
-    let roles = given.iter().chain(fills);
-    ids.map(Part::Id)
-        .chain(roles.map(|role| Part::Role(role)))
-        .collect()
-}
-
-fn is_for(program: &str, at: &At, change: &Change) -> bool {
-    at.1 == program || change.lands() == Some(program)
-}
-
-/// What a waiting change lands after.
-enum Needed {
-    /// What whoever judged it said (`Op::ScheduleAfter`), each with whether it is gone.
-    Said(BTreeMap<ProgramId, bool>),
-    /// What its new code cannot run without, where nobody said.
-    Required(Written),
-}
-
-impl Needed {
-    fn said(&self) -> Option<&BTreeMap<ProgramId, bool>> {
-        match self {
-            Needed::Said(said) => Some(said),
-            Needed::Required(_) => None,
-        }
-    }
-
-    fn is_in(&self, brought: &BTreeSet<Part<'_>>) -> bool {
-        let names: BTreeSet<Part<'_>> = match self {
-            Needed::Said(said) => said.keys().map(|id| Part::Id(id)).collect(),
-            Needed::Required(code) => {
-                let programs = code.programs.iter().map(|id| Part::Id(id));
-                let roles = code.roles.iter().map(|role| Part::Role(role));
-                programs.chain(roles).collect()
-            }
-        };
-        !names.is_disjoint(brought)
-    }
-}
-
-fn needs_of(ctx: &QueryCtx, due: &Schedule, height: u64) -> Result<NeedsOf, Error> {
-    let said = NEEDS.all(ctx)?.into_iter();
-    let mut needs: NeedsOf = said.map(|(at, said)| (at, Needed::Said(said))).collect();
-    let one_turn = due.len() < 2 || !tells(ctx, height);
-    if one_turn {
-        return Ok(needs);
-    }
-    for (at, change) in due {
-        let unsaid = code_brought(change).filter(|_| !needs.contains_key(at));
-        let code = unsaid.and_then(|code| written(ctx, code).ok());
-        needs.extend(code.map(|code| (at.clone(), Needed::Required(code))));
-    }
-    Ok(needs)
-}
-
-fn needed<'a>(
-    filled: &BTreeMap<String, ProgramId>,
-    changes: &'a Schedule,
-    needs: &NeedsOf,
-) -> BTreeMap<&'a At, BTreeSet<&'a At>> {
-    let parts: BTreeMap<&At, BTreeSet<Part<'_>>> = changes
-        .iter()
-        .map(|(at, change)| (at, parts(filled, change)))
-        .collect();
-    let of = |at: &At| -> Vec<&'a At> {
-        let is_needed = |other: &At| {
-            let one_turn = other.0 == at.0 && !parts[other].is_disjoint(&parts[at]);
-            one_turn
-                || needs
-                    .get(at)
-                    .is_some_and(|needs| needs.is_in(&parts[other]))
-        };
-        let due = changes.keys().filter(|other| other.0 <= at.0);
-        due.filter(|other| is_needed(other)).collect()
-    };
-    let every = |at: &'a At| {
-        let mut every = BTreeSet::new();
-        let mut next = of(at);
-        while let Some(need) = next.pop() {
-            if every.insert(need) {
-                next.extend(of(need));
-            }
-        }
-        (at, every)
-    };
-    changes.keys().map(every).collect()
-}
-
-fn in_turn(
-    filled: &BTreeMap<String, ProgramId>,
-    changes: &Schedule,
-    needs: &NeedsOf,
-    taken: u64,
-) -> (Schedule, Schedule) {
-    let needed = needed(filled, changes, needs);
-    let comes_after = |at: &At, behind: &Schedule| {
-        let said = needs.get(at).and_then(Needed::said);
-        let lost = said.is_some_and(|said| said.values().any(|lost| *lost));
-        let mut needed_first = needed[at].iter();
-        lost || needed_first.any(|need| behind.contains_key(*need) || !needed[need].contains(at))
-    };
-    let mut held_up: BTreeSet<Part<'_>> = BTreeSet::new();
-    let (mut next, mut behind) = (changes.clone(), Schedule::new());
-    for due in in_order(changes).chunk_by(|(one, _), (next, _)| one.0 == next.0) {
-        let mut standing: Vec<(&At, BTreeSet<Part<'_>>)> = due
-            .iter()
-            .map(|&(at, change)| (at, parts(filled, change)))
-            .collect();
-        loop {
-            let (rest_on_it, stand): (Vec<_>, Vec<_>) = standing
-                .into_iter()
-                .partition(|(at, parts)| !parts.is_disjoint(&held_up) || comes_after(at, &behind));
-            standing = stand;
-            if rest_on_it.is_empty() {
-                break;
-            }
-            for (at, parts) in rest_on_it {
-                held_up.extend(parts);
-                behind.extend(next.remove_entry(at));
-            }
-        }
-        let waiting = standing.into_iter().filter(|(at, _)| at.0 <= taken);
-        held_up.extend(waiting.flat_map(|(_, parts)| parts));
-    }
-    (next, behind)
-}
-
-fn needing_what_ended(
-    scheduled: &Schedule,
-    left: &Schedule,
-    needs: &NeedsOf,
-    ends: &BTreeMap<At, Why>,
-) -> Vec<Fault> {
-    let ended = |at: &At, program: &str| {
-        let mut ended = ends.keys().filter(|ended| ended.0 <= at.0);
-        ended.any(|ended| is_for(program, ended, &scheduled[ended]))
-    };
-    let gone = |at: &At| {
-        let mut said = needs.get(at)?.said()?.iter();
-        said.find(|(program, lost)| **lost || ended(at, program))
-    };
-    left.keys()
-        .filter_map(|at| {
-            let (program, _) = gone(at)?;
-            Some(Fault {
-                at: at.clone(),
-                why: wrong_state(format!(
-                    "it lands after the change of {program}, which did not land"
-                )),
-            })
-        })
-        .collect()
-}
-
-fn needed_by_none(ctx: &ExecCtx, ended: &At, change: Option<&Change>) -> Result<(), Error> {
-    let Some(change) = change else {
-        return Ok(());
-    };
-    for (at, mut needs) in NEEDS.all(ctx)? {
-        let was = needs.clone();
-        for (program, lost) in &mut needs {
-            *lost |= ended.0 <= at.0 && is_for(program, ended, change);
-        }
-        if needs != was {
-            NEEDS.put(ctx, &at, &needs);
-        }
-    }
-    Ok(())
-}
-
 // What each change that brings code is made over: the code every change before it leaves under its
 // name, which is what whoever scheduled it expected there.
 fn made_over(mut roster: Roster, changes: &Schedule) -> MadeOver {
@@ -1756,7 +1569,7 @@ fn made_over(mut roster: Roster, changes: &Schedule) -> MadeOver {
     over
 }
 
-fn code_brought(change: &Change) -> Option<BlobId> {
+pub(crate) fn code_brought(change: &Change) -> Option<BlobId> {
     match change {
         Change::Set(entry) | Change::Publish { entry, .. } => Some(entry.code),
         _ => None,
@@ -1783,8 +1596,9 @@ fn take_in(ctx: &ExecCtx, height: u64, told: Option<&Ask>) -> Result<(), Error> 
     }
     let before = stored(ctx)?;
     let over = made_over(before.clone(), &scheduled);
-    let needs = needs_of(ctx, &changes, height)?;
-    let (next, mut waits) = in_turn(&before.roles, &changes, &needs, taken);
+    let needs = NeedsOf::at(ctx, &scheduled, height)?;
+    let order = Order::of(&before.roles, &scheduled, &needs);
+    let (next, mut waits) = order.in_turn(height, taken);
     let mut lands = Schedule::new();
     let mut ends: BTreeMap<At, Why> = BTreeMap::new();
     for (at, change) in &next {
@@ -1807,7 +1621,7 @@ fn take_in(ctx: &ExecCtx, height: u64, told: Option<&Ask>) -> Result<(), Error> 
         left.extend(waits.clone());
         let mut to_land = waits.clone();
         to_land.extend(to_come.clone());
-        let mut fallen = needing_what_ended(&scheduled, &to_land, &needs, &ends);
+        let mut fallen = needs.needing_what_ended(&scheduled, &to_land, &ends);
         let more_may_fall = !ends.is_empty() && fallen.is_empty();
         if more_may_fall {
             fallen = faults(ctx, before.clone(), &left, &over)?;
@@ -1855,6 +1669,8 @@ fn take_in(ctx: &ExecCtx, height: u64, told: Option<&Ask>) -> Result<(), Error> 
     for (at, why) in &ends {
         unlanded(ctx, at, &after, why.clone())?;
     }
+    waits.extend(to_come);
+    turns::met(ctx, &needs, &scheduled, &landing, &waits)?;
     let ended_as = landing.into_keys().map(|at| (at, None));
     let ended_as = ended_as.chain(ends.into_iter().map(|(at, why)| (at, Some(why))));
     let ended_as: BTreeMap<At, Option<Why>> = ended_as.collect();
@@ -1867,7 +1683,8 @@ fn take_in(ctx: &ExecCtx, height: u64, told: Option<&Ask>) -> Result<(), Error> 
     for program in stopped {
         tell_awaits(ctx, program);
     }
-    let (still_next, _) = in_turn(&after.roles, &waits, &needs, height);
+    let needs = NeedsOf::at(ctx, &waits, height)?;
+    let (still_next, _) = Order::of(&after.roles, &waits, &needs).in_turn(height, height);
     if still_next.keys().any(|at| !next.contains_key(at)) {
         TURN.put(ctx, &true);
     }
@@ -1995,14 +1812,13 @@ fn declarable(roles: &[String]) -> Result<(), Error> {
     Ok(())
 }
 
-type Schedule = BTreeMap<At, Change>;
-type NeedsOf = BTreeMap<At, Needed>;
+pub(crate) type Schedule = BTreeMap<At, Change>;
 type MadeOver = BTreeMap<At, Option<BlobId>>;
 
 // A waiting change that could not land where it waits, and why.
-struct Fault {
-    at: At,
-    why: Error,
+pub(crate) struct Fault {
+    pub(crate) at: At,
+    pub(crate) why: Error,
 }
 
 // What a height's changes together leave that no roster may hold, and how to tell the changes that
@@ -2234,7 +2050,7 @@ fn spoken_by(
     Ok(versions_in(spoken, role))
 }
 
-fn version_at(ctx: &QueryCtx, height: u64) -> Result<u64, Error> {
+pub(crate) fn version_at(ctx: &QueryCtx, height: u64) -> Result<u64, Error> {
     let validators = ctx.env().role(abi::role::VALIDATORS)?.clone();
     let asked = valset_contract::Query::ProtocolAt { height };
     let answered: valset_contract::Reply = ctx.query(&validators, &asked)?;
@@ -2331,7 +2147,7 @@ fn first_to_land(ctx: &QueryCtx) -> Result<u64, Error> {
     })
 }
 
-fn taken_in(ctx: &QueryCtx) -> Result<u64, Error> {
+pub(crate) fn taken_in(ctx: &QueryCtx) -> Result<u64, Error> {
     Ok(FOLDED.get(ctx)?.unwrap_or(0))
 }
 
@@ -2603,6 +2419,49 @@ fn roster_of(ctx: &QueryCtx, name: &str, height: u64, overruled: &[At]) -> Resul
     Ok(with(roster, &due))
 }
 
+/// What the kernel is to take in by a height, over what runs, and which of it lands as one.
+struct Turn {
+    before: Roster,
+    next: Schedule,
+    as_one: Vec<BTreeSet<ProgramId>>,
+}
+
+fn turn(ctx: &QueryCtx, height: u64) -> Result<Option<Turn>, Error> {
+    let waiting: Schedule = SCHEDULE.all(ctx)?.into_iter().collect();
+    let nothing_is_due = waiting.keys().all(|at| at.0 > height);
+    if nothing_is_due {
+        return Ok(None);
+    }
+    let before = stored(ctx)?;
+    let needs = NeedsOf::at(ctx, &waiting, height)?;
+    let order = Order::of(&before.roles, &waiting, &needs);
+    let (next, _) = order.in_turn(height, taken_in(ctx)?);
+    let as_one = order.as_one(&next);
+    Ok(Some(Turn {
+        before,
+        next,
+        as_one,
+    }))
+}
+
+/// The programs whose changes the kernel lands as one at a height, each of them in the roster of
+/// that height. Of block 0 it asks only whether this code knows the question.
+pub(crate) fn as_one(ctx: &QueryCtx, height: u64) -> Result<Vec<Vec<ProgramId>>, Error> {
+    let only_asks_whether_it_is_known = height == 0;
+    if only_asks_whether_it_is_known {
+        return Ok(Vec::new());
+    }
+    let Some(turn) = turn(ctx, height)? else {
+        return Ok(Vec::new());
+    };
+    let listed = with(turn.before, &turn.next).programs;
+    let sets = turn.as_one.into_iter().map(|set| {
+        let set = set.into_iter();
+        set.filter(|program| listed.contains_key(program)).collect()
+    });
+    Ok(sets.filter(|set: &Vec<ProgramId>| set.len() > 1).collect())
+}
+
 /// The roster at a height: the stored rows as they stand, or with the changes due by then applied.
 pub(crate) enum Listed {
     /// Nothing is due by the height, so each answer reads the rows it names.
@@ -2622,14 +2481,10 @@ impl Listed {
     /// The roster the kernel is to bring about by a height: what waits is in it, and what comes
     /// behind that is not yet.
     pub(crate) fn wanted(ctx: &QueryCtx, height: u64) -> Result<Listed, Error> {
-        let due = scheduled_by(ctx, height)?;
-        if due.is_empty() {
-            return Ok(Listed::Stored);
-        }
-        let before = stored(ctx)?;
-        let needs = needs_of(ctx, &due, height)?;
-        let (next, _) = in_turn(&before.roles, &due, &needs, taken_in(ctx)?);
-        Ok(Listed::applied(before, &next))
+        Ok(match turn(ctx, height)? {
+            None => Listed::Stored,
+            Some(Turn { before, next, .. }) => Listed::applied(before, &next),
+        })
     }
 
     fn with(ctx: &QueryCtx, due: Schedule) -> Result<Listed, Error> {

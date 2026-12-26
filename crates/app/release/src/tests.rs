@@ -85,6 +85,7 @@ thread_local! {
     static CLOSED_LINKS: RefCell<Vec<u64>> = const { RefCell::new(Vec::new()) };
     static VOTED_CORE: RefCell<Option<Core>> = const { RefCell::new(None) };
     static RULES: Cell<u64> = const { Cell::new(IN_FORCE) };
+    static PROGRAMS_IS_OLDER: Cell<bool> = const { Cell::new(false) };
     static DECIDED: Cell<u64> = const { Cell::new(DECISIONS) };
     static IS_NAMED: Cell<bool> = const { Cell::new(true) };
 }
@@ -224,6 +225,9 @@ fn programs_role(env: Env, request: &[u8]) -> Result<Vec<u8>, Error> {
                 })
             };
             Reply::Before(names.into_iter().map(undone).collect())
+        }
+        Query::LandAsOne if !PROGRAMS_IS_OLDER.get() => {
+            Reply::LandAsOne(RULES.get() >= abi::version::Version::AsOne as u64)
         }
         other => return Err(Error::new(code::UNSUPPORTED, format!("{other:?}"))),
     };

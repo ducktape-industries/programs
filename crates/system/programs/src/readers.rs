@@ -176,7 +176,8 @@ impl Shown {
             | Reply::CarriedBy(_)
             | Reply::LinkPreviews(_)
             | Reply::Written(_)
-            | Reply::LinkEnds(_) => reply,
+            | Reply::LinkEnds(_)
+            | Reply::LandAsOne(_) => reply,
         }
     }
 }

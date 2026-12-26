@@ -1,5 +1,7 @@
 //! Starting the vote for one app: what goes with it and in which order, what holds it back, and what
 //! its pane says until the change has landed.
+use abi::version::Version;
+
 use super::*;
 
 const LATER: &str = "Chat goes after Programs: the Programs this network runs now may refuse a change made for the new one. Start a vote for Chat once Programs has changed.";
@@ -193,26 +195,95 @@ fn a_vote_never_brings_an_app_for_a_role_the_network_fills_with_its_own() {
     );
 }
 
-#[test]
-fn an_app_that_asks_a_role_another_takes_on_changes_after_it_though_that_one_needs_it_too() {
-    let mut cx = network(Network {
+fn rooms_and_town_need_each_other() -> Network {
+    Network {
         runs: vec![("x/rooms", 5)],
         offers: rooms_and_town(&["x/town"]),
         ..Network::default()
-    });
+    }
+}
+
+const AS_ONE: &str = "Rooms and Town need each other, so both change at once. If either cannot start its new version, both stay as they are.";
+
+#[test]
+fn of_apps_that_need_each_other_programs_is_told_both_needs() {
+    let mut cx = network(rooms_and_town_need_each_other());
     press(&mut cx, "app-x/rooms");
     press(&mut cx, "apps-update");
+    assert!(!cx.has_text(AS_ONE), "{:?}", cx.texts());
     press(&mut cx, "apps-update-checked");
     let motions = asked(&cx);
     let goes = motions.iter().flat_map(steps);
     let goes: Vec<(String, Vec<String>)> = goes
         .map(|step| (step.change.program().to_owned(), step.after))
         .collect();
-    let rooms_first = [
-        ("x/rooms".to_owned(), Vec::new()),
+    let need_each_other = [
+        ("x/rooms".to_owned(), vec!["x/town".to_owned()]),
         ("x/town".to_owned(), vec!["x/rooms".to_owned()]),
     ];
-    assert_eq!(goes, rooms_first);
+    assert_eq!(goes, need_each_other);
+}
+
+#[test]
+fn under_rules_that_know_it_apps_that_need_each_other_are_said_to_change_all_or_none() {
+    let (mut cx, chain) = on_chain(Network {
+        protocol: Version::AsOne as u64,
+        ..rooms_and_town_need_each_other()
+    });
+    press(&mut cx, "app-x/rooms");
+    press(&mut cx, "apps-update");
+    reads(
+        &cx,
+        &["Updates together", AS_ONE, "Start a vote for 2 apps"],
+    );
+    press(&mut cx, "apps-update-checked");
+
+    let motions = asked(&cx);
+    let agreed = Op::ScheduleTogether {
+        blocks: NOTICE,
+        changes: motions.iter().flat_map(steps).collect(),
+    };
+    chain.borrow_mut().takes(agreed, None);
+    cx.host().stand::<Programs>().moved();
+    cx.run_until_parked();
+    reads(&cx, &["Updating", AS_ONE]);
+    assert!(
+        !cx.texts().iter().any(|text| text.contains("changes once")),
+        "{:?}",
+        cx.texts()
+    );
+}
+
+#[test]
+fn an_app_whose_update_was_refused_says_so_with_why_and_can_be_tried_again() {
+    let with = "it changes as one with x/town, which was refused: its data does not move";
+    let mut cx = network(Network {
+        refused: vec![
+            ("x/rooms", ROOMS, with),
+            ("x/rooms", ROOMS, "an older reason"),
+            ("x/town", TOWN, "its data does not move"),
+            ("identity", LIVE, "code nobody offers any more"),
+        ],
+        ..rooms_and_town_need_each_other()
+    });
+    press(&mut cx, "app-x/rooms");
+    reads(
+        &cx,
+        &[
+            "Not updated",
+            "It was not updated, and runs as it did before.",
+            "Why: it changes as one with Town, which was refused: its data does not move",
+        ],
+    );
+    assert!(cx.find("apps-update").is_some(), "{:?}", cx.texts());
+    press(&mut cx, "app-x/town");
+    reads(&cx, &["It was not added.", "Why: its data does not move"]);
+    press(&mut cx, "app-identity");
+    assert!(
+        !cx.texts().iter().any(|text| text.starts_with("Why: ")),
+        "{:?}",
+        cx.texts()
+    );
 }
 
 #[test]

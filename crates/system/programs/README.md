@@ -151,21 +151,28 @@ names the id a refused rename was to give; and a cancel that would take that cod
 waiting change is refused, naming it. A removal, a rename or a hook change asks only that its
 program is there.
 
-A change comes a turn after the ones it needs, so a round takes a block for each step of need. In one
-turn an upgrade would meet its needs' old code: the kernel lands a block's programs one at a time, the
-ones that fill a role first, and tells each of its upgrade before the next one's code is in. What a
-change needs is said once, by one of two (`Needed`): whoever judged it with the others, or, where nobody
-did, its own code.
+A change comes a turn after the ones it needs (`src/turns.rs`), so a round takes a block for each step of
+need. In one turn an upgrade would meet its needs' old code: the kernel lands a block's programs one at a
+time, the ones that fill a role first, and tells each of its upgrade before the next one's code is in.
+Only those that need each other land as one (below). What a change needs is said once, by one of two
+(`Needed`): whoever judged it with the others, or, where nobody did, its own code.
 
 `Op::ScheduleAfter { scheduled, expected, after }` is how a change is scheduled that was judged with
 others (by the Software page, by release), alone or as a step of `ScheduleTogether`: `after` names the
 programs without whose new code it cannot do its work, and none where it can. It is not for this
-program to find them, since it judges no interface. The change comes behind every change that waits for one of them, at its height or before, and so lands in a
-block after the last of those did; once one of them ends without landing, this one ends in `Unlanded`
-with that as its reason, and what needs it ends with it. A named program with no change waiting is taken
-to run what is needed. Changes that need each other, or that share a program or a role at one height,
-take one turn, after what any of them needs. The rows of `needs/` hold what each such change needs and
-whether one of those is gone; `Query::Needs { page }` reads them.
+program to find them, since it judges no interface. The change comes behind the changes that bring what it
+needs, whatever block they wait for, and so lands in a block after the last of those did; once one of them
+ends without landing, this one ends in `Unlanded` with that as its reason, and what needs it ends with it.
+A named program with no change waiting is taken to run what is needed. The rows of `needs/` hold what each
+such change needs, by the last that was said of it, and whether one of those is gone; `Query::Needs { page }`
+reads them. As a change lands
+what it brought is struck from them, unless another change that was meant still waits, so a later version
+of that program is nothing they need.
+
+A program can have several changes waiting, and a need names the program. The ones it means are those due
+no later than the change that needs them, and those that waited already when that was last said (`said/`).
+A change made after that for a later block was judged with nobody: it is meant only where it needs this
+one too, which is how two are scheduled one op at a time that need each other.
 
 A change scheduled by any other op, by hand or by an older page, has no such row, and its turn is read
 from its code: it comes behind every change, due at its height or before, that brings a program or a
@@ -186,7 +193,8 @@ out in the block that carries the op, with its reason. No end is announced for i
 scheduled: a change of the same program that waits for the same block still comes. The op returns the names of all of them, for whoever sends something more that
 only the new code needs. An op that changes one name twice is refused whole, and so is one whose
 changes would each be taken alone and cannot stand beside each other, since nobody judged which of
-them should go.
+them should go. What each needs is kept once all of them are placed, so no step is taken to have lost what
+the next one brings.
 
 The code a name ran before its last change of code is what that change is taken back to, and it stays
 held as said above (`src/held.rs`), since whoever put it up may let go of it once it runs.
@@ -245,6 +253,29 @@ whoever scheduled it first.
 A change is taken, and a cancel allowed, only if the whole schedule still holds after it: every
 required role stays filled, a protocol role's versions only grow, a name is a program or a view
 and never both, a retired id stays retired, and each waiting change still has what it acts on.
+
+## Changes that land as one
+
+No order fits changes that need each other, since the first would meet the other's old code. From
+`Version::AsOne` on the kernel lands them as one, at the latest of their heights: all of them in one block,
+or none, and then each is in `Unlanded` with what was refused of which. A set waits whole too, for the
+slowest of its codes, and ends whole where one of its changes is taken back. The kernel asks which land as
+one beside the roster (`Read::AsOne`), and `Order::as_one` works it out from `needs/` each time, so there is
+no list of sets that could say otherwise than the needs. `Query::LandAsOne` tells whoever schedules
+changes whether they land so now. A build that does not know that query lands none as one under any rules.
+
+A set is no larger than it must be, since each more could keep all the others from landing. It holds
+changes that bring code, each of which needs every other, by itself or through others
+(`needing_each_other`, by which the Software page says before a vote what it will be). What only needs the
+set lands after it. What a code's `Program::REQUIRES` names with nobody saying so makes no set: it
+says what runs beside the code, never that the old one will not do. It closes one with a need that was
+said, and so does an earlier change of one of the programs, whose turn comes first either way.
+
+By older rules changes that need each other take one turn, as those do that share a program or a role at one
+height: they are put in together, after what any of them needs, and each lands or is refused by itself.
+There, of two that need each other, the one that takes on a role goes a turn before the other, since it ran
+without the other until now, while the other may ask that role as it lands. That is judged here, by the
+rules of the block they land in, so whoever schedules them says every need.
 
 # Writing a program
 

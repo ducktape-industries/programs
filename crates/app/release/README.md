@@ -241,6 +241,13 @@ stateDiagram-v2
   the release is Set to land after that one (programs `ScheduleAfter`): it lands in a later block,
   and not at all if that Set does not land. One that meets all that runs is Set after none, which tells
   programs that it was judged.
+  Releases of an `auto` channel that need each other each find the other's old code, so by themselves
+  both would be held, each until the other moved. So a release held only for programs it calls is judged
+  once more beside the releases held here for those (`composing::fit_only_together`), and where all of them
+  fit then, release Sets them in one go, each after the others it needs, and programs lands them as one.
+  programs refusing one of these Sets refuses that whole judging: none is Set without the rest. Where
+  programs lands no changes as one (`Query::LandAsOne`), under older rules or in a build that does not know the
+  question, they stay held, and are judged again as newer rules begin and once as this code of release lands.
   A held release, or one whose interfaces could not be read, ends `Review { why, over }` (`over`
   the code it was judged against) and rings the ring account, so naming an agent as the ring
   account has an agent review it. Its account's `Go` is the review's answer: it Sets the release as

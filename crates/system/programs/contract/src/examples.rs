@@ -66,6 +66,10 @@ pub(crate) fn before() -> Query {
     }
 }
 
+pub(crate) fn land_as_one() -> Query {
+    Query::LandAsOne
+}
+
 pub(crate) fn needs() -> Query {
     Query::Needs {
         page: PageRequest::default(),

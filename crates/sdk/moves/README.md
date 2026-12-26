@@ -17,9 +17,10 @@ op for the next block through the scheduler role. So a program calls it twice:
   upgrade, goes on from the place kept.
 
 **Work that asks a role begins once that role answers.** A block that lands several programs runs each
-one's `init` or `upgraded` under the roles as they stood before it. So a program landing beside the one
-that fills a role it asks finds the role empty, and what it registers there goes to nobody, with
-nothing refused. The one that fills it may also land later than the block it was asked for: from
+one's `init` or `upgraded` under the roles as they stood before it, save the ones that land as one
+(programs' README, "Changes that land as one"), each of which finds the roles the others take on filled. So
+a program landing beside the one that fills a role it asks finds the role empty, and what it registers there
+goes to nobody, with nothing refused. The one that fills it may also land later than the block it was asked for: from
 protocol version 17 on, new code waits until the validators have prepared it, however long that is. A
 program whose landing work or walks ask a role therefore names it in `ASKS`, beside its `MOVES`, and
 hands that work to one of two calls:
@@ -188,6 +189,10 @@ as meant. The networks that run it are at any version of either, so the walk its
 - The new name is also what orders the two. The Software page and release read from the code that the giver
   calls what only the receiver's new code has, and schedule the giver to land after it (programs'
   `ScheduleAfter`). A meaning changed under an old name shows in no code, so nothing orders it.
+- Where the receiver needs the giver's new code as well, no order fits, and the two land as one: the
+  receiver's new code is in before the giver's walk begins, and where either is refused the rows go back
+  with everything else. By rules from before `Version::AsOne` they land one by one in the same block, and
+  an older receiver met there refuses the new name, as above.
 - A row is deleted here in the frame whose message the receiver applied, or once its answer came. A page
   that is refused leaves its rows and its place, and goes on at the next `CarryOn` or upgrade.
 

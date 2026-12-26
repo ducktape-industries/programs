@@ -287,6 +287,8 @@ struct Network {
     /// Those whose code that runs is from before a vote could be asked for or carry several changes.
     older: Vec<&'static str>,
     waiting: Vec<Pending>,
+    /// The codes it refused, each with why.
+    refused: Vec<(&'static str, u8, &'static str)>,
     runs: Vec<(&'static str, u8)>,
     ran: Vec<(&'static str, u8, u8)>,
     renames: Option<Vec<(&'static str, &'static str)>>,
@@ -363,6 +365,7 @@ impl Default for Network {
             computers: Computers::default(),
             older: Vec::new(),
             waiting: Vec::new(),
+            refused: Vec::new(),
             runs: vec![("identity", 5), (CROSSPOND, 6), ("files", 7)],
             ran: Vec::new(),
             renames: Some(Vec::new()),
@@ -397,6 +400,7 @@ struct Chain {
     renames: Option<Vec<(&'static str, &'static str)>>,
     views: Vec<programs::View>,
     waiting: Vec<Pending>,
+    refused: Vec<(&'static str, u8, &'static str)>,
     needs: Vec<programs::Needs>,
     fills: Vec<(&'static str, &'static str)>,
     serves: Serves,
@@ -708,6 +712,14 @@ fn programs_answer(cx: &TestAppContext, chain: Held) {
                 programs::Reply::Scheduled(one_page(chain.waiting.clone()))
             }
             programs::Query::Needs { .. } => programs::Reply::Needs(one_page(chain.needs.clone())),
+            programs::Query::LandAsOne => {
+                let as_one = abi::version::Version::AsOne as u64;
+                programs::Reply::LandAsOne(chain.protocol >= as_one)
+            }
+            programs::Query::Unlanded { .. } => {
+                let refused = chain.refused.iter().copied().map(unlanded);
+                programs::Reply::Unlanded(one_page(refused.collect()))
+            }
             programs::Query::Before { names } => {
                 let of = |name: String| {
                     let mut kept = chain.before.iter();
@@ -749,6 +761,23 @@ fn programs_answer(cx: &TestAppContext, chain: Held) {
             other => panic!("unexpected query: {other:?}"),
         })
     });
+}
+
+fn unlanded((program, code, why): (&str, u8, &str)) -> programs::Unlanded {
+    programs::Unlanded {
+        height: HEIGHT - 1,
+        ended: programs::Asked {
+            height: HEIGHT - 1,
+            time: NOW_AT_3_40_PM - 60_000,
+        },
+        program: program.into(),
+        change: to(program, code, 5).change,
+        stays: Some(blob(LIVE)),
+        by: None,
+        asked: None,
+        source: None,
+        why: programs::Why::Refused(abi::Refusal::new(abi::reason::WRONG_STATE, why)),
+    }
 }
 
 fn is_older_than_that(program: &str) -> Error {
@@ -992,6 +1021,7 @@ fn on_chain(network: Network) -> (TestAppContext, Held) {
         renames: network.renames,
         views: old_page.into_iter().collect(),
         waiting: network.waiting,
+        refused: network.refused,
         needs: Vec::new(),
         fills: network.fills,
         serves: network.serves,

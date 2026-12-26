@@ -3,11 +3,12 @@
 use ::program::{Error, ExecCtx, decoded};
 use moves::Move;
 
-use crate::rules::{gather_kept, index_published, tell_no_more};
+use crate::rules::{gather_kept, index_published, judge_the_held, tell_no_more};
 use crate::state::{COMING, ISSUED, WAITED, Waiting};
 use crate::{Op, PROGRAM, PageRequest};
 
 const ROWS: u64 = 100;
+pub(crate) const HELD: &str = "held for each other, judged again";
 
 fn page(after: Option<Vec<u8>>) -> PageRequest {
     PageRequest {
@@ -34,6 +35,10 @@ pub(crate) const MOVES: &[Move] = &[
         Ok(taken.next)
     })
     .out_of(&[WAITED]),
+    Move::new(HELD, |ctx, _| {
+        judge_the_held(ctx)?;
+        Ok(None)
+    }),
 ];
 
 pub(crate) fn carry_on(ctx: &ExecCtx) -> Result<(), Error> {

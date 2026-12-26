@@ -21,11 +21,11 @@ use crate::{
     Programs, Query, Reply, SCHEDULED_KIND, Scheduled, Step, Unlanded, View, Why,
 };
 
-const APP: &str = "acme/app";
+pub(super) const APP: &str = "acme/app";
 const RENAMED_APP: &str = "acme/renamed";
 const CAROL: AccountNumber = 7;
 
-fn all_landed() -> Ask {
+pub(super) fn all_landed() -> Ask {
     Ask::Landed {
         refused: Vec::new(),
         roles: Vec::new(),
@@ -33,7 +33,7 @@ fn all_landed() -> Ask {
     }
 }
 
-fn no(why: &str) -> Refusal {
+pub(super) fn no(why: &str) -> Refusal {
     Refusal::new("trap", why)
 }
 
@@ -69,11 +69,11 @@ fn tell_at(store: &MockHost, height: u64, time: u64, told: Ask) {
     Programs::kernel(&store.exec(block), abi::kernel::Ask::Programs(told)).unwrap();
 }
 
-fn tell(store: &MockHost, height: u64, told: Ask) {
+pub(super) fn tell(store: &MockHost, height: u64, told: Ask) {
     tell_at(store, height, 0, told);
 }
 
-fn unlanded(store: &MockHost, height: u64) -> Vec<Unlanded> {
+pub(super) fn unlanded(store: &MockHost, height: u64) -> Vec<Unlanded> {
     let asked = Query::Unlanded {
         page: PageRequest::first(20),
     };
@@ -83,7 +83,7 @@ fn unlanded(store: &MockHost, height: u64) -> Vec<Unlanded> {
     }
 }
 
-fn runs(store: &MockHost, height: u64, name: &str) -> Option<BlobId> {
+pub(super) fn runs(store: &MockHost, height: u64, name: &str) -> Option<BlobId> {
     let asked = Query::Program(name.into());
     match Programs::query(&store.query(env(height, Origin::Root)), asked).unwrap() {
         Reply::Program { entry, .. } => entry.map(|entry| entry.code),
@@ -91,7 +91,7 @@ fn runs(store: &MockHost, height: u64, name: &str) -> Option<BlobId> {
     }
 }
 
-fn wanted(store: &MockHost, height: u64, name: &str) -> Option<BlobId> {
+pub(super) fn wanted(store: &MockHost, height: u64, name: &str) -> Option<BlobId> {
     match kernel_reads(store, height, abi::kernel::programs::Read::At(height)) {
         abi::kernel::programs::Reply::Programs(entries) => entries
             .into_iter()
@@ -101,7 +101,7 @@ fn wanted(store: &MockHost, height: u64, name: &str) -> Option<BlobId> {
     }
 }
 
-fn to_come(store: &MockHost, height: u64) -> Vec<(u64, String)> {
+pub(super) fn to_come(store: &MockHost, height: u64) -> Vec<(u64, String)> {
     let asked = Query::Scheduled {
         page: PageRequest::first(20),
     };
@@ -115,7 +115,7 @@ fn to_come(store: &MockHost, height: u64) -> Vec<(u64, String)> {
     }
 }
 
-fn landed(store: &MockHost, height: u64) -> Vec<Landed> {
+pub(super) fn landed(store: &MockHost, height: u64) -> Vec<Landed> {
     let asked = Query::Landed {
         page: PageRequest::first(20),
     };
@@ -990,7 +990,7 @@ fn set_after(store: &MockHost, name: &str, code: BlobId, after: &[&str]) {
     Programs::execute(&store.exec(authority(1)), set).unwrap();
 }
 
-fn needs(store: &MockHost, height: u64) -> Vec<(String, Vec<String>)> {
+pub(super) fn needs(store: &MockHost, height: u64) -> Vec<(String, Vec<String>)> {
     let asked = Query::Needs {
         page: PageRequest::first(20),
     };
@@ -1159,7 +1159,7 @@ fn a_change_from_code_nobody_can_read_any_more_has_no_way_back() {
     assert!(before(&store).is_empty());
 }
 
-const READER: &str = "acme/reader";
+pub(super) const READER: &str = "acme/reader";
 
 #[test]
 fn a_change_lands_in_a_block_after_the_ones_it_needs() {
@@ -1201,7 +1201,7 @@ fn a_change_ends_with_the_one_it_needs_and_what_needs_nothing_lands() {
         .map(|row| (row.program, row.why))
         .collect();
     let after = |name: &str| {
-        let why = format!("it lands after the change of {name}, which did not land");
+        let why = format!("it needs the change of {name}, which did not land");
         Why::Refused(::program::kernel::refusal_from(::program::wrong_state(why)))
     };
     assert_eq!(
@@ -1352,7 +1352,7 @@ fn a_change_whose_program_moved_is_left_out_with_what_needs_it_and_the_rest_goes
         .map(|row| (row.program, row.why))
         .collect();
     let after = |name: &str| {
-        let why = format!("it lands after the change of {name}, which was left out");
+        let why = format!("it needs the change of {name}, which was left out");
         Why::Refused(::program::kernel::refusal_from(::program::wrong_state(why)))
     };
     assert_eq!((&why[APP], &why[READER]), (&after("boot"), &after(APP)));
@@ -1426,7 +1426,7 @@ fn boot_becomes(to: &str) -> Change {
     }
 }
 
-fn kernel_reads(
+pub(super) fn kernel_reads(
     store: &MockHost,
     height: u64,
     read: abi::kernel::programs::Read,
@@ -1436,7 +1436,7 @@ fn kernel_reads(
     abi::decode(&reply).unwrap()
 }
 
-fn next_landing(store: &MockHost, from: u64) -> Option<u64> {
+pub(super) fn next_landing(store: &MockHost, from: u64) -> Option<u64> {
     match kernel_reads(store, from, abi::kernel::programs::Read::Lands(from)) {
         abi::kernel::programs::Reply::Lands(lands) => lands,
         other => panic!("{other:?}"),
@@ -1486,8 +1486,8 @@ fn roles_wanted(store: &MockHost, height: u64) -> ::program::Roles {
     }
 }
 
-const EYES: &str = "eyes";
-const FIRST_EYES: &str = "m/eyes";
+pub(super) const EYES: &str = "eyes";
+pub(super) const FIRST_EYES: &str = "m/eyes";
 
 fn founded_with_eyes() -> (MockHost, BlobId) {
     let (store, code) = founded();
@@ -1561,19 +1561,23 @@ fn a_roles_changes_land_one_after_another() {
 }
 
 // A round over a network whose kernel tells what landed from `UPGRADED` on.
-struct Round {
-    store: MockHost,
+pub(super) struct Round {
+    pub(super) store: MockHost,
     blobs: MockHost,
 }
 
 impl Round {
     fn new() -> Round {
+        Round::by(Version::Told)
+    }
+
+    pub(super) fn by(rules: Version) -> Round {
         let (store, blobs) = founded_with_blobs();
-        upgrading(&store, Version::Told as u64);
+        upgrading(&store, rules as u64);
         Round { store, blobs }
     }
 
-    fn code(&self, id: &str, needs: (&[&str], &[&str])) -> BlobId {
+    pub(super) fn code(&self, id: &str, needs: (&[&str], &[&str])) -> BlobId {
         let named = |ids: &[&str]| ids.iter().map(|id| (*id).to_owned()).collect();
         let stated = Stated {
             id: Some(id.into()),

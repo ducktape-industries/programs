@@ -14,8 +14,8 @@ use valset_contract::{CoreUpdate, Later, WebUpdate};
 
 use crate::Arrival;
 use crate::rules::{
-    change_of, comes_after, in_force, may_be_older, met, of_valset, origin_of, section, served_web,
-    standing_of, was_undone, where_a_set_lands,
+    change_of, comes_after, held_under, in_force, may_be_older, met, of_valset, origin_of, section,
+    served_web, standing_of, was_undone, where_a_set_lands,
 };
 use crate::state::HELD_FOR;
 
@@ -86,17 +86,7 @@ pub(crate) fn composed(ctx: &ExecCtx, waiting: &[Arrival]) -> Result<Composed, E
             }
         }
     }
-    let brought = proposed.iter().filter_map(|(name, proposed)| {
-        let runs = matches!(proposed.change, Change::Set(_));
-        let code = proposed.change.code().filter(|_| runs);
-        Some((name.clone(), code?))
-    });
-    let brought: BTreeMap<ProgramId, BlobId> = brought.collect();
-    for (name, code) in &brought {
-        if let Some(proposed) = proposed.get_mut(name) {
-            proposed.met = met(ctx, *code, &brought)?;
-        }
-    }
+    let brought = meet_beside_each_other(ctx, &mut proposed)?;
     let stays = staying(&proposed);
     for (name, proposed) in proposed {
         if !stays.contains(&name) {
@@ -113,6 +103,68 @@ pub(crate) fn composed(ctx: &ExecCtx, waiting: &[Arrival]) -> Result<Composed, E
         update.programs.insert(name, step(ctx, proposed)?);
     }
     Ok(Composed { update, holds })
+}
+
+/// Reads how each of `proposed` meets what it calls beside the new code of the others, and answers
+/// that code.
+fn meet_beside_each_other(
+    ctx: &QueryCtx,
+    proposed: &mut BTreeMap<ProgramId, Proposed>,
+) -> Result<BTreeMap<ProgramId, BlobId>, Error> {
+    let brought = proposed.iter().filter_map(|(name, proposed)| {
+        let runs = matches!(proposed.change, Change::Set(_));
+        let code = proposed.change.code().filter(|_| runs);
+        Some((name.clone(), code?))
+    });
+    let brought: BTreeMap<ProgramId, BlobId> = brought.collect();
+    for (name, code) in &brought {
+        if let Some(proposed) = proposed.get_mut(name) {
+            proposed.met = met(ctx, *code, &brought)?;
+        }
+    }
+    Ok(brought)
+}
+
+/// `arrived` and the releases held here that fit once all of them run, though by itself none does:
+/// nothing where it does not fit beside them either.
+pub(crate) fn fit_only_together(
+    ctx: &QueryCtx,
+    arrived: &Arrival,
+) -> Result<Vec<(Arrival, Step)>, Error> {
+    let mut arrivals = BTreeMap::new();
+    let mut proposed = BTreeMap::new();
+    let mut next = vec![arrived.clone()];
+    while let Some(arrived) = next.pop() {
+        let Some(one) = proposes(ctx, &arrived)? else {
+            continue;
+        };
+        let name = one.change.program().to_owned();
+        if proposed.contains_key(&name) {
+            continue;
+        }
+        if let Change::Set(entry) = &one.change {
+            let met = met(ctx, entry.code, &BTreeMap::new())?.into_iter();
+            for callee in met.filter_map(|met| met.now.and(met.callee)) {
+                next.extend(held_under(ctx, &callee)?);
+            }
+        }
+        proposed.insert(name.clone(), one);
+        arrivals.insert(arrived.n, arrived);
+    }
+    meet_beside_each_other(ctx, &mut proposed)?;
+    let stays = staying(&proposed);
+    proposed.retain(|name, _| stays.contains(name));
+    let is_among_them = proposed.values().any(|one| one.arrival == arrived.n);
+    if !is_among_them {
+        return Ok(Vec::new());
+    }
+    let mut together = Vec::new();
+    for one in proposed.into_values() {
+        if let Some(arrived) = arrivals.remove(&one.arrival) {
+            together.push((arrived, step(ctx, one)?));
+        }
+    }
+    Ok(together)
 }
 
 fn core(

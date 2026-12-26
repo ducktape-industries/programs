@@ -27,6 +27,8 @@ const STAYS_ON_THE_NEWER: &str =
     "The version before cannot come back, so this app stays on the code it runs.";
 const THE_NODES_WEB_APP: &str = "It comes with the ducktape this node runs: if that ducktape is an old one, so is this web app.";
 const VOTE_BACK: &str = "In a vote to take it back";
+const NOT_UPDATED: &str = "It was not updated, and runs as it did before.";
+const NOT_ADDED: &str = "It was not added.";
 
 fn together(on: On, checked: &Checked, app: &str) -> Option<Div> {
     let pack = &on.shelf.pack;
@@ -60,6 +62,40 @@ fn waits_words(on: On, app: &str) -> Option<String> {
             joined(firsts)
         ),
     })
+}
+
+fn as_one_words(on: On, set: &BTreeSet<String>) -> String {
+    let apps: Vec<&str> = set.iter().map(|app| on.shelf.title(app)).collect();
+    let (all, one, stay) = match apps.len() {
+        2 => ("both", "either", "both"),
+        _ => ("all", "one of them", "all of them"),
+    };
+    format!(
+        "{} need each other, so {all} change at once. If {one} cannot start its new version, {stay} stay as they are.",
+        joined(&apps)
+    )
+}
+
+/// The app's last change was refused, and why.
+pub fn did_not_change(on: On, app: &str) -> Option<Div> {
+    let why = on.shelf.pack.did_not_change(app)?;
+    let titled = why.split(' ').map(|word| {
+        let id = word.trim_end_matches([',', ':', '.', ';']);
+        let after = &word[id.len()..];
+        let is_plain_word = !id.contains('/');
+        match is_plain_word {
+            true => word.to_owned(),
+            false => format!("{}{after}", on.shelf.title(id)),
+        }
+    });
+    let titled: Vec<String> = titled.collect();
+    let says = match on.shelf.runs(app) {
+        true => NOT_UPDATED,
+        false => NOT_ADDED,
+    };
+    let why = design::quiet(format!("Why: {}", titled.join(" ")), on.theme);
+    let says = danger(says, on).id("apps-did-not-change");
+    Some(group().child(design::alerted(says)).child(why))
 }
 
 /// Who made the change to come, and taking it back while it has not happened.
@@ -111,7 +147,9 @@ fn lands(on: On, app: &str, at: u64, cx: &mut Context<Software>) -> Div {
             design::grouped(listed.len() as u64)
         ),
     };
-    let says = [says].into_iter().chain(waits_words(on, app));
+    let as_one = pack.lands_as_one(app).map(|set| as_one_words(on, &set));
+    let says = [says].into_iter().chain(as_one);
+    let says = says.chain(waits_words(on, app));
     let rows = listed.iter().filter(|_| !is_alone).map(|offer| {
         let words = match pack.stands(&offer.id) {
             Stands::Lands(other) if other != at => format!("updates {}", when(on, other)),
@@ -291,13 +329,16 @@ fn for_good_words(on: On, checked: Option<&Checked>, app: Option<&str>) -> Vec<S
 pub fn notes(on: On, checked: Option<&Checked>, apps: &[&str], app: Option<&str>) -> Vec<Div> {
     let pack = &on.shelf.pack;
     let older = may_be_older_words(on, apps, app).map(|words| warning(words, on));
+    let sets = checked.map(|checked| pack.as_one(&checked.after));
+    let as_one = sets.iter().flatten().map(|set| as_one_words(on, set));
     let gives = apps.iter().flat_map(|app| {
         let shown = on.view.shown(app).and_then(|read| read.as_ref().ok());
         let judged = checked.map(|checked| &checked.every_link);
         let every_link = judged.or(shown.map(|shown| &shown.every_link));
         linked::words(pack, &every_link.cloned().unwrap_or_default(), app)
     });
-    let quiet = gives.chain(for_good_words(on, checked, app));
+    let quiet = as_one.chain(gives);
+    let quiet = quiet.chain(for_good_words(on, checked, app));
     let quiet = quiet.map(|words| design::quiet(words, on.theme));
     older.into_iter().chain(quiet).collect()
 }

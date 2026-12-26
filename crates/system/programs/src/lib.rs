@@ -9,6 +9,7 @@ mod readers;
 mod rules;
 #[cfg(test)]
 mod tests;
+mod turns;
 
 use ::program::{Error, QueryCtx, unexpected_reply};
 pub use program::Programs;

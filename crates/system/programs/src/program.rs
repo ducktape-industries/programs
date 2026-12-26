@@ -7,13 +7,14 @@ use abi::{carrier, kernel};
 
 use crate::readers::Shown;
 use crate::rules::{
-    Listed, at, before, cancel, carried, fold, held_namespace, holder_of, hooks_at, init,
+    Listed, as_one, at, before, cancel, carried, fold, held_namespace, holder_of, hooks_at, init,
     landed_page, lands, let_update, lets_update, listed_views, name_label, needs, own,
     own_namespace, preparations, prepared, program_at, renames_at, roles_at, running,
     schedule_after, schedule_over, schedule_over_in, schedule_together, schedule_told,
     scheduled_page, section_in, sections, signers, sources, standing, told, unlanded_page,
-    upgraded, views_at, waiting, written,
+    upgraded, version_at, views_at, waiting, written,
 };
+use crate::turns::land_as_one;
 use crate::{Genesis, Op, Open, PROGRAM, Query, Reply};
 
 pub struct Programs;
@@ -136,6 +137,9 @@ impl Program for Programs {
             kernel::programs::Read::Waiting(after) => {
                 kernel::programs::Reply::Waiting(waiting(ctx, after)?)
             }
+            kernel::programs::Read::AsOne(height) => {
+                kernel::programs::Reply::AsOne(as_one(ctx, height)?)
+            }
             other => return Err(::program::kernel_unasked(&other)),
         };
         Ok(abi::encode(&reply))
@@ -189,6 +193,7 @@ impl Program for Programs {
             }
             Query::Needs { page } => Reply::Needs(needs(ctx, &page)?),
             Query::Before { names } => Reply::Before(before(ctx, &names)?),
+            Query::LandAsOne => Reply::LandAsOne(land_as_one(version_at(ctx, ctx.env().height)?)),
             Query::Standing { names, at_height } => {
                 Reply::Standing(standing(ctx, names, at_height)?)
             }

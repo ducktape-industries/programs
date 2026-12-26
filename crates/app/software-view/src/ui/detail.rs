@@ -123,6 +123,7 @@ fn groups(on: On, app: &str, cx: &mut Context<Software>) -> Vec<Div> {
     let update_asks = checked(on, app).and_then(|checked| on.shelf.pack.asks_with(checked));
     let is_asked_there = update_asks.is_some_and(|asks| asks.contains_key(app));
     let mut groups = released::groups(on, app, cx);
+    groups.extend(update::did_not_change(on, app));
     groups.extend(update::groups(on, app, cx));
     groups.extend(adding::groups(on, app, cx));
     groups.extend(otherwise_named(on, app));

@@ -122,6 +122,7 @@ rank: offers into the pool
 release: codes by channel
 release: what each channel brings
 release: notices of what waited
+release: held for each other, judged again
 scheduler: index of programs named let go
 scheduler: walk of that index let go
 secrets: open asks apart

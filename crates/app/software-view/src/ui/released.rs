@@ -47,6 +47,9 @@ fn trouble(on: On, update: &Update) -> Option<Div> {
             format!("The network refused it: {why}"),
             on,
         ),
+        Stands::NotLanded(_) if on.shelf.pack.did_not_change(&update.app).is_some() => {
+            return None;
+        }
         Stands::NotLanded(why) => unread(
             "apps-update-refused",
             format!("It did not update: {why}"),
