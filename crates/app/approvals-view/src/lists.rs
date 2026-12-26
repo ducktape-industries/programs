@@ -41,6 +41,9 @@ pub(crate) struct Lists {
     pub(crate) reader: u64,
     held: Rc<RefCell<Held>>,
     waiting: Reread<Waiting>,
+    /// Whether it was answered once how many wait, or refused: the tabs, one of which says it, stand
+    /// from then on.
+    is_counted: bool,
     waiting_rows: Vec<Vec<u64>>,
     waiting_drawn: ListState,
     answers: Paged<Given, Lists>,
@@ -77,6 +80,7 @@ impl Lists {
             reader,
             held,
             waiting: Reread::default(),
+            is_counted: false,
             waiting_rows: Vec::new(),
             waiting_drawn: ListState::new(0, ListAlignment::Top, px(0.)),
             answers: answers.on_moved(|lists: &mut Lists, _| lists.sort()),
@@ -104,6 +108,7 @@ impl Lists {
             |lists, reading| Source::new(reading, lists.held.clone()).waiting(lists.reader),
             Self::read_waiting,
             |lists, cx| {
+                lists.is_counted = true;
                 lists.lay_waiting();
                 cx.emit(Waited)
             },
@@ -233,7 +238,7 @@ pub(crate) fn page(
 ) -> Page {
     let title = Requests::NAME;
     let page = design::page("approvals-page", title, Nav::Child, ladder, theme);
-    let Some(lists) = view.listed() else {
+    let Some(lists) = view.listed().filter(|lists| lists.is_counted) else {
         return page.child(unsigned(view, ladder, theme));
     };
     let list = match view.tab {

@@ -179,6 +179,28 @@ fn a_list_with_nothing_in_it_says_so() {
 }
 
 #[test]
+fn the_tabs_come_with_how_many_wait_so_neither_moves_under_a_hand() {
+    for width in [400., 1000.] {
+        let book = book();
+        let mut cx = hosting(&book);
+        cx.host().never::<Asks<approvals::Approvals>>();
+        cx.open::<Requests>();
+        cx.simulate_resize(width, 700.);
+        sign_in(&cx, ORTHORY);
+        cx.run_until_parked();
+        assert!(shows(&cx, "approvals-list-reading"), "{:?}", cx.texts());
+        assert!(!shows(&cx, "approval-tab-history"), "{:?}", cx.texts());
+        cx.host()
+            .handle::<Asks<approvals::Approvals>>(move |query| book.answer(query));
+        cx.host().answer_held::<Asks<approvals::Approvals>>();
+        cx.run_until_parked();
+        assert!(shows(&cx, "approval-tab-history"), "{:?}", cx.texts());
+        assert!(shows(&cx, "approval-waiting-count"), "{:?}", cx.texts());
+        assert!(!shows(&cx, "approvals-list-reading"), "{:?}", cx.texts());
+    }
+}
+
+#[test]
 fn a_refused_list_says_why_and_retry_reads_it_again() {
     let book = book();
     let mut cx = hosting(&book);
@@ -194,9 +216,18 @@ fn a_refused_list_says_why_and_retry_reads_it_again() {
     cx.run_until_parked();
     assert!(cx.has_text(unavailable), "{:?}", cx.texts());
     assert!(!shows(&cx, "approval-waiting-3"));
+    assert!(shows(&cx, "approval-tab-history"), "{:?}", cx.texts());
+    cx.host().never::<Asks<approvals::Approvals>>();
+    press(&mut cx, "approval-waiting-retry");
+    assert!(!cx.has_text(unavailable), "it is read again");
+    assert!(
+        shows(&cx, "approval-tab-history"),
+        "the tabs stay meanwhile"
+    );
     cx.host()
         .handle::<Asks<approvals::Approvals>>(move |query| book.answer(query));
-    press(&mut cx, "approval-waiting-retry");
+    cx.host().answer_held::<Asks<approvals::Approvals>>();
+    cx.run_until_parked();
     assert!(shows(&cx, "approval-waiting-3"), "{:?}", cx.texts());
 }
 

@@ -39,6 +39,10 @@ The view draws two tabs for the account the host's session names:
   what it was: Approved, Declined, or Sent, Applied or Failed for an answer the retired
   self-sending code kept. A request holding two answers by the reader is two rows.
 
+Waiting says how many it holds beside its name, so both tabs come with the first answer to that, or with
+why there is none, and stand from then on: a number that came after them would push History aside under
+a hand. Until then one sign says that the lists are being read.
+
 Each list is one Tab stop (`design::rows`): the arrows walk its rows and, in Waiting, step between a
 row's tick and the row, and Enter or Space does what a click there does. A screen
 reader names a row by its request's headline, in History with the answer, as a person who sees it
