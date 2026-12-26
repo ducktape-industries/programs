@@ -6,7 +6,7 @@ use forge_ci_contract::{Check, Event, Need, PageRequest, PageResponse, Query, Re
 use crate::state::{
     CHECKS, CHECKS_AT_COMMIT, CheckRow, ENROLLED, RUNS, RUNS_OF_EVENT, RunRow, load_check, load_run,
 };
-use crate::{announced, enrolment, offers};
+use crate::{announced, enrolment, keeps, offers};
 
 pub(crate) fn answer(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
     Ok(match query {
@@ -17,6 +17,7 @@ pub(crate) fn answer(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
         }
         Query::Run { id } => Reply::Run(RUNS.get(ctx, &id)?.map(run)),
         Query::Runs { repo, event, page } => Reply::Runs(runs(ctx, repo, &event, &page)?),
+        Query::Latest { repo, event, page } => Reply::Latest(latest(ctx, repo, &event, &page)?),
         Query::Check { id } => {
             let row = CHECKS.get(ctx, &id)?;
             Reply::Check(row.map(|row| check(ctx, row)).transpose()?)
@@ -52,6 +53,27 @@ fn runs(
     of.try_map(|(_, _, id)| Ok(run(load_run(ctx, id)?)))
 }
 
+fn latest(
+    ctx: &QueryCtx,
+    repo: String,
+    event: &Event,
+    page: &PageRequest,
+) -> Result<PageResponse<Open<Run>>, Error> {
+    let of = (repo, abi::encode(event));
+    let listing = page.listing(ctx, PageRequest::scope_of(&("latest", &of)))?;
+    let mut older = RUNS_OF_EVENT.prefix_of(&of).reverse();
+    if let Some(after) = listing.after() {
+        older.end = Some(after.to_vec());
+    }
+    let one_more_says_if_a_page_follows = listing.limit().saturating_add(1);
+    let found = RUNS_OF_EVENT.scan(ctx, older.limit(one_more_says_if_a_page_follows))?;
+    let keyed = found
+        .into_iter()
+        .map(|key| (RUNS_OF_EVENT.key(&key), key.2));
+    let ids = listing.reply_descending(keyed);
+    ids.try_map(|id| Ok(run(load_run(ctx, id)?)))
+}
+
 fn run(row: RunRow) -> Open<Run> {
     Open::from(Run {
         id: row.id,
@@ -82,6 +104,8 @@ fn check(ctx: &QueryCtx, row: CheckRow) -> Result<Open<Check>, Error> {
         }
     };
     let runners = job.runners.clone();
+    let mut outputs = row.outputs;
+    outputs.retain(|output| keeps::is_there(ctx, output));
     Ok(Open::from(Check {
         id: row.id,
         run: row.run,
@@ -100,6 +124,6 @@ fn check(ctx: &QueryCtx, row: CheckRow) -> Result<Open<Check>, Error> {
         log: row.log,
         at: row.at,
         needs,
-        outputs: row.outputs,
+        outputs,
     }))
 }

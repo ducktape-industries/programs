@@ -156,6 +156,7 @@ fn what_a_run_tells_reads_back_as_it_was_told() {
         tail: None,
         kept: None,
         outputs: None,
+        node: Some("07".repeat(32)),
     });
     for told in [alive, Told::Note(Note::default()), ended] {
         assert_eq!(Told::read(&told.event()), Ok(Some(told)));
@@ -171,6 +172,7 @@ fn a_later_builds_event_reads_as_what_this_build_knows_of_it() {
         panic!("an end that says more is no end");
     };
     assert_eq!(ended.outcome, Outcome::Errored, "neither passed nor failed");
+    assert_eq!(ended.node, None, "an older build names no node");
     let unread = Told::read(&stream::event(stream::ENDED, "{}")).unwrap_err();
     assert!(unread.contains("`ended`"), "{unread}");
 }

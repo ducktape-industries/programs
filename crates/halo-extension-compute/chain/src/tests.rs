@@ -1,6 +1,6 @@
 //! The compute extension on a MockChain: an offer by the node's owner alone, each run an agent's
 //! caller asks handed to a covering node with room or queued till one has, its beats and kept end reaching the caller
-//! (files absent here, so the end says nothing was kept), and a cancel.
+//! (files absent here, so the end says its log was not kept), and a cancel.
 use ::program::{
     Awaiting, Ctx, Error, MockChain, MockHost, Origin, Program, QueryCtx, Scheme, code,
 };
@@ -14,6 +14,7 @@ use crate::*;
 
 mod announced;
 mod checks;
+mod inputs;
 mod outputs;
 
 const NODE: [u8; 32] = [7; 32];
@@ -547,10 +548,15 @@ fn a_run_goes_to_a_node_whose_slot_takes_it_and_its_beats_and_end_reach_the_call
     assert_eq!(names, ["note", "note", "note", "alive", "ended"]);
     let (_, said) = data(&heard[4]);
     assert_eq!(
-        said["outcome"], "errored",
-        "files is absent, so nothing was kept: {said}"
+        said["outcome"], "passed",
+        "a log files did not take says nothing of the run: {said}"
     );
     assert!(said["kept"].is_null());
+    assert_eq!(said["node"], abi::hex(&NODE));
+    let line = said["line"].as_str().unwrap();
+    let begins =
+        "run 1 ended on node 070707070707: exit code 0; its log was not kept in /shared/x: ";
+    assert!(line.starts_with(begins), "{line}");
     assert_eq!(said["tail"], "done");
     assert_eq!(said["exit_code"], 0);
     let [answered] = answers.try_into().unwrap();
@@ -721,6 +727,53 @@ fn a_node_keeps_nothing_outside_the_folder_its_asker_named_and_a_run_names_an_ab
     let (answers, _) = caller(&chain);
     let refused = answers.last().unwrap().as_ref().unwrap_err();
     assert_eq!(refused.code, code::INVALID_INPUT);
+}
+
+#[test]
+fn a_run_that_kept_nothing_asks_files_nothing_and_one_that_lost_its_out_did_not_pass() {
+    let file = |path: &str| KeptFile {
+        path: path.into(),
+        size: 0,
+        chunks: Vec::new(),
+        exec: false,
+    };
+    let end = |files: Vec<KeptFile>, blobs: &[&str]| {
+        let World { chain, agent } = world();
+        offered(&chain, OWNER_KEY, NODE, Some(offer(&[], false))).unwrap();
+        run(&chain, agent, &[]);
+        chain.at(2, 0);
+        let output = |path: &&str| Output {
+            path: (*path).into(),
+            blob: chain.put_blob("program", b"code".to_vec()).unwrap(),
+            size: 4,
+        };
+        let kept = KeptFiles {
+            outcome: Outcome::Passed,
+            exit_code: Some(0),
+            line: "exit code 0".into(),
+            tail: String::new(),
+            files,
+            outputs: blobs.iter().map(output).collect(),
+        };
+        let sent = Op::KeptFiles {
+            id: 1,
+            events: 0,
+            kept,
+        };
+        from_the_node(&chain, &sent).unwrap();
+        let (_, said) = data(caller(&chain).1.last().unwrap());
+        let line = said["line"].as_str().unwrap().to_owned();
+        (said["outcome"].as_str().unwrap().to_owned(), line)
+    };
+    let (outcome, line) = end(Vec::new(), &[]);
+    assert_eq!(outcome, "passed");
+    assert!(line.ends_with(": exit code 0"), "{line}");
+    let (outcome, line) = end(vec![file("/shared/x/log"), file("/shared/x/out/a")], &[]);
+    assert_eq!(outcome, "errored");
+    assert!(line.contains("its log and out were not kept"), "{line}");
+    let (outcome, line) = end(vec![file("/shared/x/log")], &["shop.wasm"]);
+    assert_eq!(outcome, "errored");
+    assert!(line.contains("the blobs it put go too"), "{line}");
 }
 
 #[test]
@@ -1134,6 +1187,82 @@ fn a_run_naming_a_toolchain_no_offer_holds_is_refused_at_once_and_one_no_slot_ta
         matches!(state(&chain, 1), Some(State::Queued(_))),
         "a run whose toolchain an offer holds waits queued while no slot takes it"
     );
+}
+
+#[test]
+fn a_run_no_computer_takes_says_so_as_it_is_accepted_and_one_that_waits_for_a_place_does_not() {
+    let World { chain, agent } = world();
+    let lines = || {
+        let (_, heard) = caller(&chain);
+        let line = |event: &Event| data(event).1["line"].as_str().unwrap().to_owned();
+        heard.iter().map(line).collect::<Vec<_>>()
+    };
+    run(&chain, agent, &[]);
+    offered(&chain, OWNER_KEY, NODE, Some(offer(&["host=a"], false))).unwrap();
+    at_once(&chain, OWNER_KEY, NODE, Some(1)).unwrap();
+    let rust = br#"{"toolchain":"rust-1.96.1","command":["true"],"label":"the tests"}"#;
+    run_asking(&chain, agent, rust, &["host=b"], None, None);
+    run_asking(&chain, agent, rust, &["host=a"], None, None);
+    assert!(matches!(state(&chain, 3), Some(State::Queued(_))));
+    let [nobody, none_takes, no_place] = lines().try_into().unwrap();
+    let begins =
+        "compute accepted run 1 (/shared/x), which waits: no computer of this network offers";
+    assert!(nobody.starts_with(begins), "{nobody}");
+    let begins = "compute accepted run 2 (the tests), which waits: no computer offered now takes";
+    assert!(none_takes.starts_with(begins), "{none_takes}");
+    assert!(
+        none_takes.contains("that wants host=b, rust-1.96.1"),
+        "{none_takes}"
+    );
+    assert_eq!(no_place, "compute accepted run 3 (the tests)");
+}
+
+#[test]
+fn the_line_reads_in_short_without_what_its_runs_run() {
+    let World { chain, agent } = world();
+    offered(&chain, OWNER_KEY, NODE, Some(offer(&["host=a"], false))).unwrap();
+    at_once(&chain, OWNER_KEY, NODE, Some(1)).unwrap();
+    let body =
+        br#"{"toolchain":"rust-1.96.1","command":["true"],"label":"the tests","ahead":true}"#;
+    run(&chain, agent, &[]);
+    chain.at(5, 0);
+    run_asking(&chain, agent, body, &["host=a"], None, None);
+    let glances = |node: Option<[u8; 32]>| {
+        let asked = Query::Glances {
+            node: node.map(|node| node.to_vec()),
+            page: PageRequest {
+                after: None,
+                limit: None,
+            },
+        };
+        match chain.query(PROGRAM, &asked).unwrap() {
+            Reply::Glances(page) => page.items,
+            other => panic!("{other:?}"),
+        }
+    };
+    let bare = Glance {
+        id: 1,
+        requester: CALLER.into(),
+        account: agent,
+        label: None,
+        labels: Vec::new(),
+        toolchain: None,
+        ahead: false,
+        keep: "/shared/x".into(),
+        since: 1,
+    };
+    let waits = Glance {
+        id: 2,
+        label: Some("the tests".into()),
+        labels: vec!["host=a".into()],
+        toolchain: Some("rust-1.96.1".into()),
+        ahead: true,
+        since: 5,
+        ..bare.clone()
+    };
+    assert_eq!(glances(Some(NODE)), [bare]);
+    assert_eq!(glances(None), [waits]);
+    assert_eq!(glances(Some(RESERVED)), []);
 }
 
 #[test]

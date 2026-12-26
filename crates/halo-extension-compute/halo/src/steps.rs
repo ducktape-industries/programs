@@ -18,6 +18,7 @@ const WORK: &str = "work";
 const OUT: &str = "out";
 const TIMES: &str = "times";
 const SOURCES: &str = "sources";
+const UNFETCHED: &str = "unfetched";
 const CACHE: &str = "cache";
 const GIT: &str = "git";
 const OBJECT_ID: &str = "full object id in lowercase hex";
@@ -25,6 +26,7 @@ const OBJECT_ID: &str = "full object id in lowercase hex";
 const FETCH: &str = r#"set -eu
 at=$1 commit=$2 depth=$3 store=$4 branch=$5 target=$6 tdepth=$7 url=$FORGE_URL
 here=$(pwd)
+: > unfetched/source
 fetched() {
   if [ -n "$2" ] && ! git -C "$store" rev-parse --quiet --verify refs/fetched/last >/dev/null; then
     git -C "$at" fetch --quiet --no-tags --depth="$2" origin "$1"
@@ -51,6 +53,7 @@ if [ -n "$branch" ]; then
 fi
 git -C "$at" update-ref refs/placed/commit "$commit"
 git -C "$at" -c advice.detachedHead=false checkout --quiet "$commit"
+rm unfetched/source
 "#;
 
 #[derive(Debug, PartialEq, Eq)]
@@ -105,7 +108,12 @@ pub fn steps(name: String, run: &Workload, requester: u64, offer: &Offer) -> Res
     for input in &run.inputs {
         let path = input.at.clone();
         match &input.source {
-            Source::Files(file) => return Err(format!("{} was not read from files", file.path)),
+            Source::Files(file) => {
+                return Err(format!(
+                    "{} was not read from files as the run was asked: ask the run again",
+                    file.path
+                ));
+            }
             Source::Chunks(chunks) => places.push(placed(path, chunks_of(chunks))),
             Source::Blob(Id(blob)) => places.push(placed(path, Content::Blob(*blob))),
             Source::Forge(asked) => {
@@ -117,7 +125,15 @@ pub fn steps(name: String, run: &Workload, requester: u64, offer: &Offer) -> Res
         }
     }
     let has_forge_inputs = !fetched.is_empty();
+    let mut keep = vec![Keep {
+        folder: OUT.into(),
+        kept: run.outputs.clone(),
+    }];
     if has_forge_inputs {
+        keep.push(Keep {
+            folder: UNFETCHED.into(),
+            kept: KeptAs::Files,
+        });
         lines.push(Line {
             name: GIT_LINE.into(),
             at: GIT.into(),
@@ -168,15 +184,17 @@ pub fn steps(name: String, run: &Workload, requester: u64, offer: &Offer) -> Res
         lines,
         places,
         steps,
-        keep: vec![Keep {
-            folder: OUT.into(),
-            kept: run.outputs.clone(),
-        }],
+        keep,
     })
 }
 
 pub fn kept_at(keep: &str, path: &str) -> String {
     format!("{}/{path}", keep.trim_end_matches('/'))
+}
+
+pub fn says_unfetched(path: &str) -> bool {
+    path.split_once('/')
+        .is_some_and(|(folder, _)| folder == UNFETCHED)
 }
 
 pub fn output_at(path: &str) -> String {

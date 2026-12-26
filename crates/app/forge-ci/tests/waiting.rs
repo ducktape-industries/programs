@@ -260,6 +260,36 @@ fn a_failed_run_is_run_again_beside_the_next_one_and_the_one_after_waits_for_bot
 }
 
 #[test]
+fn a_run_somebody_stops_lets_the_next_one_go() {
+    let mut world = World::new();
+    let build = waiting(BUILD);
+    let (first, running) = started(&mut world, &build);
+    let second = world.next_main(first, &build);
+    let next = world.check(&second.to_hex(), "build").id;
+
+    let run = world.check_by_id(running).run;
+    world.ci(&Op::Stop { run }).unwrap();
+
+    assert_eq!(world.check_by_id(running).state, State::Superseded);
+    assert_eq!(world.waiting_for_mac(), [next]);
+}
+
+#[test]
+fn a_run_stopped_while_it_waits_never_goes() {
+    let mut world = World::new();
+    let build = waiting(BUILD);
+    let (first, running) = started(&mut world, &build);
+    let second = world.next_main(first, &build);
+    let next = world.check(&second.to_hex(), "build");
+
+    world.ci(&Op::Stop { run: next.run }).unwrap();
+    world.mac(&passed(running)).unwrap();
+
+    assert_eq!(world.check_by_id(next.id).state, State::Superseded);
+    assert!(world.waiting_for_mac().is_empty());
+}
+
+#[test]
 fn turning_ci_off_leaves_no_run_waiting() {
     let mut world = World::new();
     let build = waiting(BUILD);

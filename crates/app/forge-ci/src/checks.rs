@@ -2,13 +2,13 @@
 //! run, and the status forge is told, which says it to whoever reads the commit.
 use std::collections::BTreeSet;
 
-use ::program::{Error, ExecCtx, QueryCtx, Reply, code, wrong_state};
-use forge_ci_contract::{Need, State};
+use ::program::{Error, ExecCtx, QueryCtx, Reply, code, not_found, wrong_state};
+use forge_ci_contract::{Event, Need, State};
 use forge_contract::CheckState;
 
 use crate::state::{
     CHECKS, CHECKS_AT_COMMIT, CHECKS_GOING, CHECKS_OF_RUN, CHECKS_UNTAKEN, CheckRow, Job,
-    LAST_CHECK, RUNS_WAITING, RunRow, load_check, load_run, next, of_run,
+    LAST_CHECK, RUNS, RUNS_WAITING, RunRow, load_check, load_run, next, of_run,
 };
 use crate::{announced, asks, forge, keeps, lines, offers, red};
 
@@ -148,7 +148,6 @@ pub(crate) fn finish(ctx: &ExecCtx, check: CheckRow, ending: Ending) -> Result<(
     let run = load_run(ctx, check.run)?;
     let check = close(ctx, &run, check, ending)?;
     if check.state == State::Passed {
-        bring_back_skipped(ctx, &run, &check)?;
         red::passed(ctx, &run, &check)?;
     }
     release(ctx, &run)?;
@@ -292,6 +291,7 @@ pub(crate) fn rerun(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
         )));
     }
     again(ctx, &run, &checks, &check)?;
+    bring_back_what_needs_it(ctx, &run)?;
     lines::next_goes(ctx, &run)?;
     asks::run_moved(ctx, run.id)?;
     asks::begin_with(ctx, &run.repo, &run.commit, &run.event, &[run.id])
@@ -314,14 +314,47 @@ fn again(ctx: &ExecCtx, run: &RunRow, checks: &[CheckRow], check: &CheckRow) -> 
     Ok(())
 }
 
-fn bring_back_skipped(ctx: &ExecCtx, run: &RunRow, passed: &CheckRow) -> Result<(), Error> {
-    let checks = of_run(ctx, run.id)?;
-    for check in newest_attempts(&checks).filter(|check| check.state == State::Skipped) {
-        if run.job(&check.job)?.needs.contains(&passed.job) {
-            again(ctx, run, &checks, check)?;
-        }
+fn bring_back_what_needs_it(ctx: &ExecCtx, run: &RunRow) -> Result<(), Error> {
+    let a_newer_run_took_its_place = !lines::holds(ctx, run);
+    if a_newer_run_took_its_place {
+        return Ok(());
     }
-    Ok(())
+    loop {
+        let checks = of_run(ctx, run.id)?;
+        let mut may_run_after_all = None;
+        for check in newest_attempts(&checks) {
+            let gave_up_with_its_need_or_run =
+                matches!(check.state, State::Skipped | State::Superseded);
+            match settled(&checks, &run.job(&check.job)?.needs) {
+                Settled::Waiting if gave_up_with_its_need_or_run => may_run_after_all = Some(check),
+                _ => {}
+            }
+        }
+        let Some(check) = may_run_after_all else {
+            return Ok(());
+        };
+        again(ctx, run, &checks, check)?;
+    }
+}
+
+pub(crate) fn stop(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
+    let run = RUNS
+        .get(ctx, &id)?
+        .ok_or_else(|| not_found(format!("no run {id}: Runs lists an event's runs")))?;
+    let by = crate::enrolment::may_run(ctx, &run.repo)?;
+    if let Event::Merge { n } = run.event {
+        return Err(wrong_state(format!(
+            "run {id} checks change {n} in its merge line, which waits for it: forge's MergeLeave takes the change out and ends its checks"
+        )));
+    }
+    if ended_all(&of_run(ctx, id)?) {
+        return Err(wrong_state(format!(
+            "run {id} has ended: none of its checks waits or runs"
+        )));
+    }
+    RUNS_WAITING.remove(ctx, &id);
+    supersede(ctx, &run, &format!("stopped by account {by}"), None)?;
+    lines::next_goes(ctx, &run)
 }
 
 pub(crate) fn supersede(

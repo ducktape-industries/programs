@@ -65,6 +65,17 @@ pub fn toolchain_of(body: &[u8]) -> Option<String> {
 }
 
 #[derive(Default, Deserialize)]
+struct Labelled {
+    #[serde(default)]
+    label: Option<String>,
+}
+
+pub fn label_of(body: &[u8]) -> Option<String> {
+    let labelled: Labelled = serde_json::from_slice(body).unwrap_or_default();
+    labelled.label
+}
+
+#[derive(Default, Deserialize)]
 struct Placed {
     #[serde(default)]
     ahead: Option<bool>,

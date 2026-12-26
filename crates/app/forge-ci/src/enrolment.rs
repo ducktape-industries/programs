@@ -44,8 +44,13 @@ pub(crate) async fn enroll(ctx: &Ctx, repo: String, change: Option<u64>) -> Resu
         let height = ctx.env().height;
         ENROLLED.put(ctx, &repo, &Enrolment { by, height });
     }
-    let started = match change.filter(|_| !was_on) {
-        Some(n) => start_change(ctx, repo, n, by).await?,
+    let named = change.filter(|_| !was_on);
+    let startable = match named {
+        Some(n) => startable(ctx, &repo, n)?,
+        None => None,
+    };
+    let started = match startable {
+        Some(startable) => start_change(ctx, repo, startable, by).await?,
         None => {
             ctx.ending(Ending::Now)?;
             0
@@ -80,17 +85,34 @@ pub(crate) fn withdraw(ctx: &ExecCtx, repo: &str) -> Result<(), Error> {
 
 pub(crate) async fn start(ctx: &Ctx, repo: String, change: u64) -> Result<(), Error> {
     let by = may_run(ctx, &repo)?;
-    let started = start_change(ctx, repo, change, by).await?;
+    let startable = startable(ctx, &repo, change)?.ok_or_else(|| {
+        wrong_state(format!(
+            "change {change} of {repo} has no head to check: it is merged or closed, or its branch is gone. Rerun runs one of the checks it had again"
+        ))
+    })?;
+    let started = start_change(ctx, repo, startable, by).await?;
     ctx.set_return_data(abi::encode(&started));
     Ok(())
 }
 
-async fn start_change(ctx: &Ctx, repo: String, n: u64, by: u64) -> Result<u64, Error> {
-    let (change, heads) = forge::change(ctx, &repo, n)?;
-    let Some(head) = heads.source.filter(|_| is_open(&change)) else {
-        ctx.ending(Ending::Now)?;
-        return Ok(0);
-    };
+struct Startable {
+    n: u64,
+    change: Change,
+    head: String,
+}
+
+fn startable(ctx: &QueryCtx, repo: &str, n: u64) -> Result<Option<Startable>, Error> {
+    let (change, heads) = forge::change(ctx, repo, n)?;
+    let head = heads.source.filter(|_| is_open(&change));
+    Ok(head.map(|head| Startable { n, change, head }))
+}
+
+async fn start_change(
+    ctx: &Ctx,
+    repo: String,
+    Startable { n, change, head }: Startable,
+    by: u64,
+) -> Result<u64, Error> {
     let before = LAST_RUN.get(ctx)?.unwrap_or_default();
     let opened = Watched::Opened {
         repo: repo.clone(),

@@ -24,6 +24,10 @@ those rows, also the ones written while it was away, stops the run, keeps nothin
 the row away with `stopped`; `lost` takes away a gone node's. A network starts with no node running
 compute: a computer is attached when someone asks for it, as below.
 
+To see who waits and what each computer runs, ask `glances {node, page}`: the open runs in short, the
+waiting ones without a node and those handed to it with one. `queued` and `handed` answer the same
+runs whole, each with its command and inputs, and `run` one of them.
+
 ## Attach a computer
 
 Attaching takes a computer that confines runs, a halo on it, an account for the halo's key,
@@ -75,7 +79,10 @@ was read under.
    `/usr`, `/bin`, `/sbin`, `/lib` and `/etc`, where a run's commands and libraries are), `toolchains` each a name and a folder the host holds, `connect` the TCP ports
    a run may reach, on any host, beside its own node, where it fetches its forge inputs (`[]` or `null`
    its node alone). `offer {node, offer: null}` withdraws it. The owner's `at_once {node, runs: 2}` lets it
-   take two runs at a time; it takes 8 where nobody said.
+   take two runs at a time; it takes 8 where nobody said. Before the computer restarts, `at_once {node,
+   runs: 0}` empties it: it is handed nothing more and what it runs goes on to its end, which `glances`
+   of the node shows. Its offer stands meanwhile, so nothing that waits for it is told that nobody
+   takes it. Then `at_once {node, runs: null}`, or the number it had, fills it again.
 7. **Try it.** A run is a program's call (below), so try it through forge-ci: turn it on for a forge
    repository (forge-ci's `enroll {repo, change: null}`) and push to it a commit holding, as `try.toml`
    among its workflow files:
@@ -123,6 +130,10 @@ optional field, in a Set of compute that ships before any caller writes it.
   repository's `.git`. compute holds the blobs its inputs name from when it takes the run, queued or
   at a node, until the run ends, so whoever put them may end their upload meanwhile. A blob the
   network does not hold as the run is asked is held by nothing.
+- A `files` input is read as the run is asked, at its `snapshot` or else as files stands: a file
+  becomes the chunks that hold it, a folder one input for each file under it. However long the run
+  waits, it is placed what files held then. A path or a snapshot files does not hold, and a link, are
+  refused there and then. A placed file is not executable, so a script is run by naming what runs it.
 - A forge input is a repository whose `origin` is the forge repository, checked out at `commit`
   by a step of its own before the command. With `depth` (a count above 0) it holds that commit
   and the commits under it to that depth; without it, the commit's whole history. Both come
@@ -135,8 +146,9 @@ optional field, in a Set of compute that ships before any caller writes it.
   reaches, so a command's own `git fetch` there brings what the checkout lacks and not the
   whole repository again. A commit is a full lowercase hex id, a repo a name forge takes, a
   branch a name git takes that does not begin with `-`, so no text of a body reaches git as an
-  option. A commit forge lacks ends the run failed, git's words in its log: forge alone holds
-  commits, so a run that makes one another run needs pushes it to forge.
+  option. Where the source does not come, because forge lacks the commit or did not answer, the run
+  ends `errored` and not `failed`, git's words in its log: its command never ran, so it says nothing
+  of the code. forge alone holds commits, so a run that makes one another run needs pushes it to forge.
 - `cache` (`{"line": text, "writes": true or false}`) names the build line the command sees at
   `CACHE`, one of the requester's own lines; without it the requester's own line, written. The line
   keeps the time each file of the last kept run's forge inputs came with, in its `times` folder, and
@@ -146,6 +158,9 @@ optional field, in a Set of compute that ships before any caller writes it.
   Every run that writes a line passes this step, one with no forge input too, so the times are never
   of another checkout than the builds beside them. A compute that lacks the step breaks that, so the
   code Set after such a rollback keeps its times in a folder of another name.
+  A toolchain's own variables may point a build tool into the line, as cargo's `CARGO_TARGET_DIR`: a
+  run that builds two trees gives each a folder of its own under `$CACHE`, or one is linked with what
+  the other built.
 - The git dependencies a build fetches, which cargo keeps in the build line where the toolchain's
   `CARGO_HOME` points into it, are kept in a line of their own as well, one for each requester and
   the forge repositories its inputs name. cargo fetches a dependency's every branch with its whole
@@ -174,11 +189,17 @@ A run tells its caller events (`Told` in the contract crate), each a word and on
 - `alive` `{run, log?: {bytes, line}}`: a beat of a run handed out before compute stopped asking its
   nodes for them. Nothing sends one now.
 - `note` `{line, accepted?: {run}, requeued?: {run, node, why}}`: a line for a person, and with
-  `accepted` the id to cancel the run by, or with `requeued` why it starts again.
-- `ended` `{run, outcome, exit_code, line, tail, kept, outputs}`, the last one: `outcome` is
+  `accepted` the id to cancel the run by, or with `requeued` why it starts again. Each line names the
+  run by its number and its body's `label`, or else its keep folder, so two that go at once are told
+  apart. Where no computer offered takes the run as things stand, the accepted line says so and what
+  the run wants: it waits, and starts by itself once one does. One that is only full is no such case.
+- `ended` `{run, outcome, exit_code, line, tail, kept, outputs, node}`, the last one: `outcome` is
   `passed`, `failed`, `errored` or `cancelled`, `kept` `{path, snapshot}` says where its log and out
-  are, or is null when they were not kept, and `outputs` lists `{path, blob, size}` when they were
-  kept as blobs.
+  are, or is null when none were kept, `outputs` lists `{path, blob, size}` when they were kept as
+  blobs, and `node` is the key of the node that had it, or null where none did. A run that passed and
+  whose folder files did not take ends `errored` where that loses its out, since it was asked for
+  what it leaves there: out files, and blobs too, which compute holds only while the folder stands.
+  One that lost only its log keeps its outcome, and its line says that the log is gone.
 - `refused` `{run, error}`, the last one of a run that never started.
 
 A reader passes over a word or a field it does not know, and takes an outcome it does not know as
@@ -203,9 +224,9 @@ Every run is asked of its halo as one `Steps` ask; a halo whose `process.takes` 
 - `check`: a program's call, by the contract a CI program keeps with whoever runs its checks
   (`forge_ci_contract::runner`). An offered check is one run of the calling program's own account.
   compute claims the check once, with the run's `duck://` address, as a node is first handed the run,
-  so a check whose run waits for a place is not claimed; where no computer of the network offers at
-  all it says so once as it queues the run (`Untaken`), so whoever asked for the check is not left to
-  wait for an end that may never come; it tells the program nothing of the run's
+  so a check whose run waits for a place is not claimed; where no computer of the network offers, or
+  none of those that do takes the run, it says so once as it queues the run (`Untaken`), so whoever
+  asked for the check is not left to wait for an end that may never come; it tells the program nothing of the run's
   beats, and reports how the run ended, whatever ended it. A check withdrawn, claimed or not, cancels
   its run, and no report follows.
 - `offer`: the node's owner.

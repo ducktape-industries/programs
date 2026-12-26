@@ -226,6 +226,12 @@ fn needed(ctx: &QueryCtx, check: &CheckRow) -> Result<Vec<Input>, Error> {
         };
         let met_by = load_check(ctx, met_by)?;
         for output in met_by.outputs {
+            if !keeps::is_there(ctx, &output) {
+                return Err(wrong_state(format!(
+                    "what `{}` left is gone, let go of as a newer run of this file passed or its change ended: run check {} again first, then this one",
+                    need.job, met_by.id
+                )));
+            }
             inputs.push(Input {
                 path: placed(&need.job, &output.path)?,
                 from: From::Blob(output.blob),

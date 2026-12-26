@@ -6,7 +6,7 @@ use serde::de::IntoDeserializer;
 use serde::de::value::Error as Unknown;
 use serde::{Deserialize, Deserializer, Serialize};
 
-use crate::{Id, Outcome};
+use crate::{Id, Outcome, Run, label_of};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Told {
@@ -38,6 +38,11 @@ pub struct Note {
     pub requeued: Option<Requeued>,
 }
 
+pub fn named(id: u64, run: &Run) -> String {
+    let called = label_of(&run.body).unwrap_or_else(|| run.keep.clone());
+    format!("run {id} ({called})")
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Accepted {
     pub run: u64,
@@ -64,6 +69,8 @@ pub struct Ended {
     pub kept: Option<KeptAt>,
     #[serde(default)]
     pub outputs: Option<Vec<Put>>,
+    #[serde(default)]
+    pub node: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

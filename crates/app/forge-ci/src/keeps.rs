@@ -1,6 +1,6 @@
 //! The blobs checks produced, held for as long as something reads them: a run's until a newer run
 //! of its file for the same event passes whole, and a squash's until its change ends.
-use ::program::{Error, ExecCtx};
+use ::program::{Error, ExecCtx, QueryCtx};
 use forge_ci_contract::Event;
 use forge_ci_contract::runner::CheckOutput;
 
@@ -29,6 +29,10 @@ pub(crate) fn hold(
         ctx.blob_hold_on(output.blob, line)?;
     }
     Ok(())
+}
+
+pub(crate) fn is_there(ctx: &QueryCtx, output: &CheckOutput) -> bool {
+    ctx.blob_stat(output.blob).is_some()
 }
 
 pub(crate) fn passed_whole(ctx: &ExecCtx, passed: &RunRow) -> Result<(), Error> {

@@ -8,17 +8,18 @@ mod examples;
 mod tests;
 mod told;
 
-use abi::BlobId;
 pub use abi::role::halo::http::Response;
+use abi::{BlobId, ProgramId};
 pub use body::{
-    Body, Cache, File, Forge, Id, Input, Keep, Outputs, Source, Target, goes_ahead, toolchain_of,
+    Body, Cache, File, Forge, Id, Input, Keep, Outputs, Source, Target, goes_ahead, label_of,
+    toolchain_of,
 };
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use halo_queue::{Call, Delivery, End, Event, Queued, Row, Terms, stream};
 use identity_contract::AccountNumber;
 use serde::{Deserialize, Serialize};
 pub use store::{PageRequest, PageResponse};
-pub use told::{Accepted, Alive, Ended, KeptAt, Logged, Note, Put, Refused, Requeued, Told};
+pub use told::{Accepted, Alive, Ended, KeptAt, Logged, Note, Put, Refused, Requeued, Told, named};
 
 pub const PROGRAM: &str = "ducktape-industries/compute";
 pub const AT_ONCE: u32 = 8;
@@ -133,7 +134,7 @@ pub struct KeptFiles {
 pub enum Op {
     #[tool_op(ends = at_once, description = "The node's owner offers its confined runs: the paths a run may read, the toolchains it holds and the ports a run may connect to beside its own node, which it reaches whatever they are; no offer withdraws it. How many runs the computer takes at a time is AtOnce's to say, and whose runs it takes is its slot's in halo: everyone's where the validators' vote placed compute, its owner's alone where the owner did.", example = crate::examples::offer)]
     Offer { node: Vec<u8>, offer: Option<Offer> } = 0,
-    #[tool_op(ends = at_once, description = "Use it to build or test code, or to build a program's wasm before deploying it; a script or an inspection goes to workspace instead. From a program, as a call it awaits: an agent asks through a tool file whose last step says `compute = {}` (harness's guide, `### Running on a compute machine`), and its own Run is refused. Ask for one confined run, as the sender's account (a program asking as no account runs it as its own): its body as JSON ({command: [text], toolchain?, env?: {name: text}, workdir?, inputs?: [{path, and one of forge: {repo, commit, depth?, target?}, files: {path, snapshot?} or blob}], keep?: {outputs?: files or blobs, kind?}, cache?: {line, writes}, label?, ahead?: true, for a run others wait for, to go before its account's other queued runs and to count, when a place frees, only the places its account's other runs ahead hold, where an ordinary run counts them all}: a field compute does not know is refused by its name, and it asks for no cores, its node decides what it holds), the want (labels) the terms of its node's compute slot must take, a beat compute no longer reads (every: its node says what became of a run, not that it is still running), the absolute files folder its log and out are committed under (keep: nothing outside it, and only where its account may write or the folder's write list names compute; an output put as a blob is held while that folder stands, and removing the folder lets it go), the tag its events are delivered to the caller under (a caller that refuses the first is refused the run; one it refuses later is passed over, and the run goes on and ends all the same), a wait compute no longer reads (a run handed to a node ends only by what that node sends, or is queued again once the node holds compute's placement no more), and how many blocks it may wait queued while no node takes it (none: until compute hands it to a node or it is cancelled). A run naming a toolchain no node's offer holds is refused at once, saying so. Once compute takes the run, before it hands it to a node, it tells the caller a `note` whose `accepted` names the run's id, by which the caller cancels it. The call answers when the run ends.", example = crate::examples::run)]
+    #[tool_op(ends = at_once, description = "Use it to build or test code, or to build a program's wasm before deploying it; a script or an inspection goes to workspace instead. From a program, as a call it awaits: an agent asks through a tool file whose last step says `compute = {}` (harness's guide, `### Running on a compute machine`), and its own Run is refused. Ask for one confined run, as the sender's account (a program asking as no account runs it as its own): its body as JSON ({command: [text], toolchain?, env?: {name: text}, workdir?, inputs?: [{path, and one of forge: {repo, commit, depth?, target?}, files: {path, snapshot?} (a file or a whole folder, read as the run is asked) or blob}], keep?: {outputs?: files or blobs, kind?}, cache?: {line, writes}, label?, ahead?: true, for a run others wait for, to go before its account's other queued runs and to count, when a place frees, only the places its account's other runs ahead hold, where an ordinary run counts them all}: a field compute does not know is refused by its name, and it asks for no cores, its node decides what it holds), the want (labels) the terms of its node's compute slot must take, a beat compute no longer reads (every: its node says what became of a run, not that it is still running), the absolute files folder its log and out are committed under (keep: nothing outside it, and only where its account may write or the folder's write list names compute; an output put as a blob is held while that folder stands, and removing the folder lets it go), the tag its events are delivered to the caller under (a caller that refuses the first is refused the run; one it refuses later is passed over, and the run goes on and ends all the same), a wait compute no longer reads (a run handed to a node ends only by what that node sends, or is queued again once the node holds compute's placement no more), and how many blocks it may wait queued while no node takes it (none: until compute hands it to a node or it is cancelled). A run naming a toolchain no node's offer holds, or a file files does not hold, is refused at once, saying so. Once compute takes the run, before it hands it to a node, it tells the caller a `note` whose `accepted` names the run's id, by which the caller cancels it, and whose line says why where no computer offered takes the run as things stand: it waits until one does. The call answers when the run ends.", example = crate::examples::run)]
     Run {
         body: Vec<u8>,
         want: Want,
@@ -165,7 +166,7 @@ pub enum Op {
         events: u64,
         kept: KeptFiles,
     } = 14,
-    #[tool_op(ends = at_once, description = "The node's owner says how many runs its compute slot runs at once, or with none goes back to compute's default of 8; compute then hands the node queued runs it takes while it has room, as Fill does.", example = crate::examples::at_once)]
+    #[tool_op(ends = at_once, description = "The node's owner says how many runs its compute slot runs at once, or with none goes back to compute's default of 8; compute then hands the node queued runs it takes while it has room, as Fill does. With 0 the node is handed nothing more and what it runs goes on to its end, which is how to empty a computer before it restarts: withdrawing its offer would leave runs that only it takes with nobody to wait for.", example = crate::examples::at_once)]
     AtOnce { node: Vec<u8>, runs: Option<u32> } = 17,
     #[tool_op(ends = at_once, description = "Anyone: compute hands the node queued runs its offer and its slot's terms take, until it holds as many as its slot runs at once: each place goes to the account holding the fewest of the node's places, the one waiting longest when several hold as few, and to that account's runs whose body says `ahead` first, then its oldest; a run ahead counts only its account's other runs ahead there, an ordinary one counts them all. compute's placed code sends it whenever it reads its slot's terms, since neither a placement nor its terms reach compute as an op.", example = crate::examples::fill)]
     Fill { node: Vec<u8> } = 18,
@@ -231,6 +232,26 @@ pub enum Query {
     #[ask(Reply::LinkEnds(::store::ends::Endings))]
     #[tool_query(description = "What ends a wait at each of the link paths given, for whoever is about to wait there, a page at a time: run/<n> Comes until the run has ended and Came from then on. Null for a path where nothing ends a wait. An omitted limit answers one path.", example = crate::asks::link_ends)]
     LinkEnds(::store::ends::LinkEnds) = 11,
+    #[ask(Reply::Glances(PageResponse<crate::Glance>))]
+    #[tool_query(description = "The open runs in short, oldest first, a page at a time: with a node those handed to it, without one those that wait for a node. Each says its number, its account, what its asker called it, the labels and toolchain it wants, whether it goes ahead of its account's others, the folder it keeps to and since which block it waits or is with the node. Look at the line with this: Queued and Handed answer the same runs with everything they run, and Run answers one.", example = crate::asks::glances)]
+    Glances {
+        node: Option<Vec<u8>>,
+        page: PageRequest,
+    } = 12,
+}
+
+/// An open run in short: what tells it from the others in a line, without what it runs.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Glance {
+    pub id: u64,
+    pub requester: ProgramId,
+    pub account: AccountNumber,
+    pub label: Option<String>,
+    pub labels: Vec<String>,
+    pub toolchain: Option<String>,
+    pub ahead: bool,
+    pub keep: String,
+    pub since: u64,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -246,6 +267,7 @@ pub enum Reply {
     Handed(PageResponse<Call>) = 8,
     AtOnce(u32) = 10,
     LinkEnds(::store::ends::Endings) = 11,
+    Glances(PageResponse<Glance>) = 12,
 }
 
 pub struct Contract;

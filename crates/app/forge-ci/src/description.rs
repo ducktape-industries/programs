@@ -30,6 +30,10 @@ pub fn describe(op: &Op) -> Description {
             ],
         ),
         Op::Rerun { check } => (format!("Run check {check} again"), of(*check)),
+        Op::Stop { run } => (
+            format!("Stop run {run}"),
+            vec![field("run", Value::count(*run))],
+        ),
         Op::Claim { check, .. } => (format!("Take check {check} to run it"), of(*check)),
         Op::Untaken { check, .. } => (
             format!("Say that nobody is there to take check {check}"),

@@ -55,6 +55,7 @@ impl Awaiting for ForgeCi {
             Op::Enroll { repo, change } => enrolment::enroll(&ctx, repo, change).await,
             Op::Trigger { repo, commit } => runs::trigger(&ctx, &repo, &commit),
             Op::Rerun { check } => checks::rerun(&ctx, check),
+            Op::Stop { run } => checks::stop(&ctx, run),
             Op::Claim { check, at } => offers::claim(&ctx, check, at),
             Op::Report {
                 check,

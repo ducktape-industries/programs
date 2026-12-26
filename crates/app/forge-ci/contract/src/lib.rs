@@ -48,7 +48,7 @@ pub enum Op {
     Enroll { repo: String, change: Option<u64> } = 0,
     #[tool_op(ends = later, description = "Run the workflows that take a trigger at a commit (a full id, or a branch for its newest commit), beside what already ran there; a workflow whose triggered run still goes there starts no second one. The runs start in the next block, and Checks at that commit lists them. Whoever may push to the repository; refused where the repository is not turned on, and at a commit a merge line is checking, whose own checks decide it. Ends when the checks it asks for have, or says that none run or that no computer is there to run them.", example = crate::examples::trigger)]
     Trigger { repo: String, commit: String } = 1,
-    #[tool_op(ends = later, description = "Run one check again, as a new attempt of its job in the same run: one that ended, one that runs, or one no runner has claimed yet, whose own attempt is taken back. A check whose newer attempt still goes starts no other: name that attempt to take it back. Whoever may push to the repository; refused where a newer run took that one's place, and while the check waits for a job or a run before it. Start starts a whole change. Ends when every check of that run has.", example = crate::examples::rerun)]
+    #[tool_op(ends = later, description = "Run one check again, as a new attempt of its job in the same run: one that ended, one that runs, or one no runner has claimed yet, whose own attempt is taken back. A check whose newer attempt still goes starts no other: name that attempt to take it back. The jobs of its run that need it, skipped or ended with a stopped run, wait for it again, unless a newer run replaced this one. Whoever may push to the repository; refused where a newer run took that one's place, and while the check waits for a job or a run before it. Start starts a whole change. Ends when every check of that run has.", example = crate::examples::rerun)]
     Rerun { check: u64 } = 2,
     #[tool_op(ends = at_once, description = "A runner takes a queued check: an account its job names, or the program it was offered to. at is where it runs, as a duck:// path, like @ducktape-industries/compute/run/1, if it has one.", example = crate::examples::claim)]
     Claim { check: u64, at: Option<String> } = 3,
@@ -70,7 +70,7 @@ pub enum Op {
     Hand { check: u64 } = 8,
     #[tool_op(ends = at_once, description = "Turn a repository's workflows off here, which ends the checks still going there and runs none for what comes later. A status of theirs the repository requires (forge's StatusRequired) then comes from nobody, and no change merges until forge's RequireStatus with required false lifts it. Whoever may change the repository's settings in forge.", example = crate::examples::withdraw)]
     Withdraw { repo: String } = 9,
-    #[tool_op(ends = later, description = "Start an open change's checks at its head, as opening it does: for one whose checks never ran, because forge-ci refused the news of it, was off then or came later. What runs or passed there already stands. Whoever may push to the repository; refused where the repository is not turned on. Returns how many runs it started, and ends when their checks have, or says that none run; one that no computer is there to take stays queued, and that is said at once.", returns = u64, example = crate::examples::start)]
+    #[tool_op(ends = later, description = "Start an open change's checks at its head, as opening it does: for one whose checks never ran, because forge-ci refused the news of it, was off then or came later. What runs or passed there already stands. Whoever may push to the repository; refused where the repository is not turned on, and where the change is merged or closed or its branch is gone. Returns how many runs it started, and ends when their checks have, or says that none run; one that no computer is there to take stays queued, and that is said at once.", returns = u64, example = crate::examples::start)]
     Start { repo: String, change: u64 } = 10,
     #[tool_op(ends = later, description = "The program in the forge role tells the program in the ci role what one op of its own made happen, every event at once, in the block it happened. forge-ci acts on each a block later. It ends when every check they start has ended, or says that none run where a change was opened or a dispatch sent; a push that starts no workflow file ends with this answer, and so does a squash staged in a merge line, whose end is the line's. A refusal undoes nothing there: forge puts an errored status with the refusal on each commit it told of, and takes a change out of its merge line where forge-ci refuses the squash it was staged as.", example = crate::examples::happened)]
     Happened { events: Vec<Watched> } = 11,
@@ -84,6 +84,8 @@ pub enum Op {
     } = 13,
     #[tool_op(ends = at_once, description = "The program a check was offered to says that nobody there can take it as things stand, and why. The check stays queued with that line as its summary and runs once somebody does, while whoever asked for it hears now that it waits and for what, instead of waiting for an end that may never come.", example = crate::examples::untaken)]
     Untaken { check: u64, why: String } = 14,
+    #[tool_op(ends = at_once, description = "Stop a run: every check of it that waits or runs ends Superseded, its runner is told to stop, and a run of its file that waited for it goes. It is how to hold what a dispatch or a push began, such as a release, without its reading as broken; Rerun of its first check starts it again. A check says which run it is of. Whoever may push to the repository; refused for a run that has ended, and for a merge line's, which forge's MergeLeave ends.", example = crate::examples::stop)]
+    Stop { run: u64 } = 15,
 }
 
 #[derive(
@@ -111,14 +113,14 @@ pub enum Query {
     #[tool_query(description = "One workflow file run for one event: what started it, and why it queued no check where it did not, such as a file that does not read. Runs lists an event's runs.", example = crate::examples::run)]
     Run { id: u64 } = 2,
     #[ask(Reply::Runs(PageResponse<Open<crate::Run>>))]
-    #[tool_query(description = "The runs one event of a repository started, oldest first, a page at a time: a push to a branch, a change opened or updated, a dispatch by its name, a merge line's squash of a change, or a trigger.", example = crate::examples::runs)]
+    #[tool_query(description = "The runs one event of a repository started, oldest first, a page at a time: a push to a branch, a change opened or updated, a dispatch by its name, a merge line's squash of a change, or a trigger. Latest answers the same newest first.", example = crate::examples::runs)]
     Runs {
         repo: String,
         event: Event,
         page: PageRequest,
     } = 3,
     #[ask(Reply::Check(Option<Open<crate::Check>>))]
-    #[tool_query(description = "One check: its state, why it ended so, its log, where it runs, what it needed and what it produced. One that stays queued waits for a machine that has its job's labels and toolchain: compute's Offers says what each has.", example = crate::examples::check)]
+    #[tool_query(description = "One check: its state, why it ended so, its log, where it runs, what it needed and what it produced that the network still holds. One that stays queued waits for a machine that has its job's labels and toolchain: compute's Offers says what each has.", example = crate::examples::check)]
     Check { id: u64 } = 4,
     #[ask(Reply::Checks(PageResponse<Open<crate::Check>>))]
     #[tool_query(description = "The checks forge-ci keeps of a commit, oldest first, a page at a time. None here is not yet no tests: whoever else runs some reports them to forge, whose Statuses has every one of a commit, these too. A run that queued none (its file does not read, say) is in Runs alone, which says why.", example = crate::examples::checks)]
@@ -139,6 +141,13 @@ pub enum Query {
     #[ask(Reply::LinkEnds(::store::ends::Endings))]
     #[tool_query(description = "What ends a wait at each of the link paths given, for whoever is about to wait there, a page at a time: check/<n> Comes while the check goes, and Came with how it ended once it has. Null for a path where nothing ends a wait. An omitted limit answers one path.", example = crate::examples::link_ends)]
     LinkEnds(::store::ends::LinkEnds) = 9,
+    #[ask(Reply::Latest(PageResponse<Open<crate::Run>>))]
+    #[tool_query(description = "The runs one event of a repository started, newest first, a page at a time: with a limit of 1, the run a dispatch, a branch's last push or a change has now.", example = crate::examples::latest)]
+    Latest {
+        repo: String,
+        event: Event,
+        page: PageRequest,
+    } = 10,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -155,6 +164,7 @@ pub enum Reply {
     Offer(Option<Open<CheckOffer>>) = 7,
     Unstarted(Option<Unstarted>) = 8,
     LinkEnds(::store::ends::Endings) = 9,
+    Latest(PageResponse<Open<Run>>) = 10,
 }
 
 /// Who turned a repository's workflows on, and when.
@@ -184,7 +194,7 @@ pub enum State {
     Passed,
     Failed,
     Errored,
-    /// A newer push, dispatch, attempt or change head ended it.
+    /// A newer push, dispatch, attempt or change head ended it, or somebody stopped its run.
     Superseded,
     /// A job it needs has not passed yet, or its run waits for the one of its file before it to end.
     Waiting,
@@ -256,7 +266,8 @@ pub struct Target {
     pub commit: String,
 }
 
-/// One attempt of one job of a run; `summary` says why it ended so.
+/// One attempt of one job of a run; `summary` says why it ended so, and `outputs` lists what it
+/// produced that the network still holds.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Check {
     pub id: u64,

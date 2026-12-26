@@ -9,7 +9,7 @@ use compute::{
 use halo_queue::Come;
 use program::{Ctx, Error};
 
-use crate::{RESTARTED, cut, inputs, land, process, requeue, steps, submit, taken};
+use crate::{RESTARTED, cut, land, process, requeue, steps, submit, taken};
 
 struct Said {
     id: u64,
@@ -56,22 +56,31 @@ impl Said {
     }
 }
 
-pub fn line(id: u64, phase: Phase) -> String {
+pub fn line(run: &str, phase: Phase) -> String {
     match phase {
-        Phase::Placing => format!("run {id} places its inputs"),
-        Phase::Running => format!("run {id} is running"),
-        Phase::Keeping => format!("run {id} keeps its log and out"),
+        Phase::Placing => format!("{run} places its inputs"),
+        Phase::Running => format!("{run} is running"),
+        Phase::Keeping => format!("{run} keeps its log and out"),
     }
 }
 
 pub fn kept_of(kept: halo::KeptFiles, keep: &str) -> KeptFiles {
-    let outcome = match kept.outcome {
-        RunOutcome::Passed => Outcome::Passed,
-        RunOutcome::Failed => Outcome::Failed,
-        RunOutcome::Errored => Outcome::Errored,
-        RunOutcome::Cancelled => Outcome::Cancelled,
+    let (unfetched, files): (Vec<_>, Vec<_>) =
+        (kept.files.into_iter()).partition(|file| steps::says_unfetched(&file.path));
+    let (outcome, line) = match kept.outcome {
+        RunOutcome::Failed if !unfetched.is_empty() => (
+            Outcome::Errored,
+            format!(
+                "its source did not come from forge, so its command never ran: {}",
+                kept.line
+            ),
+        ),
+        RunOutcome::Passed => (Outcome::Passed, kept.line),
+        RunOutcome::Failed => (Outcome::Failed, kept.line),
+        RunOutcome::Errored => (Outcome::Errored, kept.line),
+        RunOutcome::Cancelled => (Outcome::Cancelled, kept.line),
     };
-    let files = kept.files.into_iter().map(|file| KeptFile {
+    let files = files.into_iter().map(|file| KeptFile {
         path: steps::kept_at(keep, &file.path),
         size: file.size,
         chunks: file.chunks,
@@ -85,7 +94,7 @@ pub fn kept_of(kept: halo::KeptFiles, keep: &str) -> KeptFiles {
     KeptFiles {
         outcome,
         exit_code: kept.exit_code,
-        line: kept.line,
+        line,
         tail: kept.tail,
         files: files.collect(),
         outputs: outputs.collect(),
@@ -158,7 +167,7 @@ async fn refused(ctx: &Ctx, row: Call, why: String) -> Result<(), Error> {
 async fn resumed(ctx: &Ctx, row: Call, command: u64, seq: u64) -> Result<(), Error> {
     let said = Said::of(&row, seq);
     match abi::decode::<Run>(&row.ask) {
-        Ok(run) => waited(ctx, said, command, run.keep).await,
+        Ok(run) => waited(ctx, said, command, &run).await,
         Err(fault) => {
             let why = format!("the run did not decode: {}", fault.sentence);
             said.refused(ctx, why).await
@@ -183,7 +192,7 @@ async fn run(ctx: &Ctx, row: Call, offer: Option<Offer>) -> Result<(), Error> {
         }
     };
     let read = match Body::read(&run.body) {
-        Ok(body) => placed(ctx, body).await,
+        Ok(body) => steps::Workload::read(body),
         Err(why) => Err(why),
     };
     let asked = read.and_then(|read| steps::steps(named(&row), &read, run.account, &offer));
@@ -199,12 +208,7 @@ async fn run(ctx: &Ctx, row: Call, offer: Option<Offer>) -> Result<(), Error> {
         Ok(started) => started,
         Err(error) => return said.refused(ctx, error.message).await,
     };
-    waited(ctx, said, started.id, run.keep).await
-}
-
-async fn placed(ctx: &Ctx, body: Body) -> Result<steps::Workload, String> {
-    let inputs = inputs::placed(ctx, body.inputs).await?;
-    steps::Workload::read(Body { inputs, ..body })
+    waited(ctx, said, started.id, &run).await
 }
 
 async fn stopped(ctx: &Ctx, command: u64) -> Result<(), Error> {
@@ -266,14 +270,14 @@ fn next(command: u64) -> ProcessAsk {
     }
 }
 
-async fn waited(ctx: &Ctx, mut said: Said, command: u64, keep: String) -> Result<(), Error> {
+async fn waited(ctx: &Ctx, mut said: Said, command: u64, run: &Run) -> Result<(), Error> {
     let id = said.id;
     loop {
         let answer = process::<Waited>(ctx, &next(command)).await;
         let heard = said.heard(ctx)?;
         match answer {
             Ok(Waited::KeptFiles(kept)) => {
-                let kept = kept_of(kept, &keep);
+                let kept = kept_of(kept, &run.keep);
                 let put = put_here(&kept);
                 if !heard {
                     return taken(ctx, put).await;
@@ -289,7 +293,7 @@ async fn waited(ctx: &Ctx, mut said: Said, command: u64, keep: String) -> Result
             Ok(Waited::Beat | Waited::Logged { .. }) => continue,
             Ok(Waited::Phase(phase)) => {
                 let note = Note {
-                    line: line(id, phase),
+                    line: line(&compute::named(id, run), phase),
                     ..Note::default()
                 };
                 said.sent(ctx, &Told::Note(note)).await?;

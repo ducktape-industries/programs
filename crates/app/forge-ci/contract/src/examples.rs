@@ -51,6 +51,10 @@ pub fn rerun() -> Op {
     Op::Rerun { check: 1 }
 }
 
+pub fn stop() -> Op {
+    Op::Stop { run: 1 }
+}
+
 pub fn claim() -> Op {
     Op::Claim { check: 1, at: None }
 }
@@ -133,6 +137,16 @@ pub fn runs() -> Query {
         repo: repo(),
         event: Event::Push {
             reference: b"refs/heads/main".to_vec(),
+        },
+        page: page(),
+    }
+}
+
+pub fn latest() -> Query {
+    Query::Latest {
+        repo: repo(),
+        event: Event::Dispatch {
+            event_type: "nightly".into(),
         },
         page: page(),
     }

@@ -116,6 +116,8 @@ fn check_of(check: u64) -> CheckOffer {
 
 fn with_checker() -> MockChain {
     let World { mut chain, .. } = world();
+    chain.seat::<files::Files>(files::PROGRAM);
+    super::inputs::written(&chain, "/shared/seed", "seed");
     chain.seat_awaiting::<Checker>(CHECKER);
     registered(&chain, CHECKER);
     offered(&chain, OWNER_KEY, NODE, Some(offer(&[], false))).unwrap();
@@ -171,13 +173,15 @@ fn a_check_is_one_run_claimed_as_it_is_taken_and_reported_as_it_ends() {
         "repo": "notes", "commit": "c0".repeat(20), "depth": 2,
         "target": {"branch": "main", "commit": "b0".repeat(20), "depth": 1},
     });
+    let seed = chain.put_blob(files::CHUNK, b"seed".to_vec()).unwrap();
+    let seed = [serde_json::json!({ "sha256": abi::hex(seed.digest()) })];
     let expected = serde_json::json!({
         "command": ["sh", "-c", script],
         "env": {"LEVEL": "2"},
         "inputs": [
             {"path": "notes", "forge": checkout},
             {"path": "needs/build/code", "blob": {"sha256": "01".repeat(32)}},
-            {"path": "seed", "files": {"path": "/shared/seed"}},
+            {"path": "seed", "chunks": seed},
         ],
         "keep": {"outputs": "blobs", "kind": "program"},
         "label": "check 7 notes/gates/tests",
@@ -230,7 +234,7 @@ fn a_check_is_one_run_claimed_as_it_is_taken_and_reported_as_it_ends() {
     };
     assert_eq!((*check, *ended), (7, Ended::Failed));
     assert!(
-        summary.starts_with("run 1 ended: exit code 101"),
+        summary.starts_with("run 1 ended on node 070707070707: exit code 101"),
         "{summary}"
     );
     assert_eq!(outputs, &[blob]);
@@ -377,6 +381,17 @@ fn a_check_where_no_computer_offers_waits_and_that_is_said_at_once() {
 
     offered(&chain, OWNER_KEY, NODE, Some(offer(&[], false))).unwrap();
     assert_eq!(told(&chain).0.last(), Some(&claim(7, 1)));
+}
+
+#[test]
+fn a_check_no_computer_offered_takes_waits_and_what_it_waits_for_is_said_at_once() {
+    let chain = with_checker();
+    offered(&chain, OWNER_KEY, NODE, Some(offer(&["host=a"], true))).unwrap();
+    checker(&chain, Said::Hand { check: 7 });
+    let [Said::Untaken { check: 7, why }] = &told(&chain).0[..] else {
+        panic!("it says once that none takes it: {:?}", told(&chain));
+    };
+    assert!(why.starts_with("no computer offered now takes"), "{why}");
 }
 
 #[test]

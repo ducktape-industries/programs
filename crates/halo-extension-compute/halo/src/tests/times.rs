@@ -80,12 +80,13 @@ impl Machine {
         }))
     }
 
-    pub(super) fn ran(&self, mut body: Value) -> BTreeSet<String> {
+    pub(super) fn goes(&self, mut body: Value) -> Result<(), String> {
         let tree = self.tree();
-        for folder in ["work", "out"] {
+        for folder in ["work", "out", "unfetched"] {
             let _ = fs::remove_dir_all(tree.join(folder));
+            fs::create_dir_all(tree.join(folder)).unwrap();
         }
-        for folder in ["work", "out", "cache", "git", "sources"] {
+        for folder in ["cache", "git", "sources"] {
             fs::create_dir_all(tree.join(folder)).unwrap();
         }
         body["env"] = json!({
@@ -107,9 +108,16 @@ impl Machine {
                 .current_dir(tree.join(step.workdir.as_deref().unwrap_or_default()))
                 .output()
                 .unwrap();
-            assert!(ran.status.success(), "{:?}: {ran:?}", step.argv);
+            if !ran.status.success() {
+                return Err(format!("{:?}: {ran:?}", step.argv));
+            }
         }
-        let said = fs::read_to_string(tree.join("out/built")).unwrap();
+        Ok(())
+    }
+
+    pub(super) fn ran(&self, body: Value) -> BTreeSet<String> {
+        self.goes(body).unwrap();
+        let said = fs::read_to_string(self.tree().join("out/built")).unwrap();
         let messages = said
             .lines()
             .map(|line| serde_json::from_str::<Value>(line).unwrap());

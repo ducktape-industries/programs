@@ -49,6 +49,13 @@ pub(crate) fn queued() -> Query {
     Query::Queued { page: page() }
 }
 
+pub(crate) fn glances() -> Query {
+    Query::Glances {
+        node: None,
+        page: page(),
+    }
+}
+
 pub(crate) fn at_once() -> Query {
     Query::AtOnce {
         node: NODE.to_vec(),

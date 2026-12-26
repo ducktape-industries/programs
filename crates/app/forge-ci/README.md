@@ -88,11 +88,12 @@ line with the same words once it is the front.
 A push, an opened change, a dispatch, a `Trigger`, a `Rerun`, a `Start` or an `Enroll` with a change
 answers at once, and its end comes later (awaits' README): once every run it started is over, in one
 sentence that counts its checks and names each that failed, or says that none ran because no `.toml`
-file in `.forge/workflows` starts on it. Where the runner says that nobody is there to take a check
+file in `.forge/workflows` starts on it. Where the runner says that nobody there takes a check
 (`Untaken`, below), the end is that they wait, for what, and that they run by themselves once it is
-there: a network starts with no computer offered, and an end that waited for one might never come. It is Failed where one failed and Withdrawn where none did
-and something newer replaced one. forge holds the call it makes here for whoever called it, so an
-agent that pushed hears its checks end as the end of its own push.
+there: a network starts with no computer offered, and an end that waited for one might never come. It
+is Failed where one failed and Withdrawn where none did and something newer replaced one, or somebody
+stopped it. forge holds the call it makes here for whoever called it, so an agent that pushed hears
+its checks end as the end of its own push.
 A push that starts nothing ends with its answer, and a trigger or a check run again that finds its
 run still going ends with that run.
 
@@ -212,8 +213,14 @@ squash runs only the jobs the repository requires of forge-ci's account, and wha
 required file or job that is not there reports `Errored` on its context, so the line takes the change
 out.
 
-`Trigger`, `Rerun` and `Start` are for whoever may push (forge's `Admits … Push`). `Trigger` is refused
-at the squash a merge line is checking: its own checks decide it.
+`Trigger`, `Rerun`, `Start` and `Stop` are for whoever may push (forge's `Admits … Push`). `Trigger` is
+refused at the squash a merge line is checking: its own checks decide it. `Start` is refused for a
+change that is merged or closed or whose branch is gone, which has no head to check.
+
+`Stop { run }` ends what a run still has going, `Superseded` with who stopped it, so a release held on
+purpose reads as stopped and not as broken. The run stays on its line: a run of its file that waited
+for it goes, and `Rerun` of its first check starts it again. A merge line's run is refused, because
+the line waits for its checks: forge's `MergeLeave` takes the change out and ends them.
 
 ## A check
 
@@ -225,9 +232,14 @@ those there are. forge is told `Pending` as it is queued and how it ended, with 
 one file may stand at one commit, a push's and a dispatch's, and share its statuses. The newest check of
 a context there that did not give way owns that status. However a check ends, forge is told the owner's
 state, or nothing where the owner is a newer check, which said its own. So a run that another line
-replaced hides none that still goes or has ended, and an older run never speaks over a newer one. Running a check again is a new attempt, and one that passes brings back the jobs its failure
-skipped. `Rerun` of a check whose newer attempt still goes starts no other, so two people who press
-it on one failure get one attempt; `Rerun` of that attempt takes it back and offers a new one.
+replaced hides none that still goes or has ended, and an older run never speaks over a newer one.
+
+Running a check again is a new attempt, and the jobs of its run that need it, skipped or ended with a
+run somebody stopped, are `Waiting` again from that moment, unless another of their needs ended
+otherwise than passed: while a need goes, nothing after it reads red. In a run a newer one replaced
+they stay as they ended, so a check run again there publishes nothing old by itself.
+`Rerun` of a check whose newer attempt still goes starts no other, so two people who press it on one
+failure get one attempt; `Rerun` of that attempt takes it back and offers a new one.
 
 Every ending passes one place (`checks::close`), which announces it at the subscriptions role at the
 check's own address, `@ducktape-industries/forge-ci/check/<n>` (kind `ended`, settling and closed, by no
@@ -271,10 +283,10 @@ check, `at` where it runs as a `duck://` path (`@ducktape-industries/compute/run
 whatever ends it, no machine or a broken one too, then lets the call end. A runner that refuses the
 call, or lets it end without a report, ends the check `Errored` with its words; one whose code
 declares no op at `deliver` is older than this contract, and the check says to update it.
-While nobody at all is there to take a check, the runner says so once with `Untaken { check, why }`:
-the check stays `Queued` with `why` as its summary, whoever asked for it hears that it waits, and a
-`Claim` goes on as ever. A machine that is there and full is no such case, and the runner says
-nothing of it.
+While nobody at all is there to take a check, or nobody there takes one like it, the runner says so
+once with `Untaken { check, why }`: the check stays `Queued` with `why` as its summary, whoever asked
+for it hears that it waits, and a `Claim` goes on as ever. A machine that is there and full is no such
+case, and the runner says nothing of it.
 `Asked::Withdrawn { check, at }` asks it to stop, `at` as the claim said and none where forge-ci has
 heard no claim, and whatever it reports afterwards is refused.
 
@@ -303,7 +315,9 @@ write that branch's line. Any other check only reads its target's line, or the h
 forge-ci holds each blob a check reports until a newer run of the same file and event passes whole,
 and what a squash's checks left until its change lands or closes. So what is to outlive a merge is
 built by a push of the branch it lands on. Outputs that cannot be held make a pass `Errored`, saying
-so.
+so. `Check` and `Checks` list the outputs the network still holds, so one let go of is listed no
+more, and a job run again after what it needs was let go ends `Errored`, naming the check to run
+first.
 
 ## Who hears of a red check
 
@@ -323,10 +337,11 @@ tagging no one, so it hands no agent its turn.
 | Op | Who |
 |---|---|
 | `Enroll`, `Withdraw` | an account that may change the repository's settings in forge |
-| `Trigger`, `Rerun`, `Start` | an account that may push to the repository, where forge-ci is on |
+| `Trigger`, `Rerun`, `Start`, `Stop` | an account that may push to the repository, where forge-ci is on |
 | `Claim`, `Report`, `Untaken` | the accounts a check's job names, or the program it was offered to; once claimed, the claimant |
 | `Heard`, `Happened` | the program in the forge role |
 | `Act`, `ActFor`, `NotActed`, `Make`, `Hand` | forge-ci itself |
 
-Queries answer anyone: `Checks { repo, commit }`, `Check`, `Run`, `Runs { repo, event }`, `Offered`,
-`Offer`, `Enrolled`, `Repos`, `Unstarted`, `LinkEnds`. Lists come a page at a time, oldest first.
+Queries answer anyone: `Checks { repo, commit }`, `Check`, `Run`, `Runs { repo, event }`, `Latest { repo,
+event }`, `Offered`, `Offer`, `Enrolled`, `Repos`, `Unstarted`, `LinkEnds`. Lists come a page at a time,
+oldest first, but for `Latest`, the same runs as `Runs` newest first.

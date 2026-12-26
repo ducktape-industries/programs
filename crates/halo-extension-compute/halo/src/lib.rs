@@ -1,7 +1,6 @@
 //! Compute's placed code: it starts at once every run compute hands its node, stopping a cancelled one and sending what
 //! each kept, asks compute to fill its node's free places whenever it reads its slot's terms, and on a
 //! load waits on the runs an earlier load left that the halo holds, starts the never started, requeues the lost.
-mod inputs;
 mod ran;
 mod sources;
 mod steps;

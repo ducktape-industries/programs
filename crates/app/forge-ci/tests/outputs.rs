@@ -62,6 +62,36 @@ fn a_newer_run_that_passes_whole_lets_the_older_ones_outputs_go() {
 
     assert_eq!(world.held(first_code), 0);
     assert_eq!(world.held(second_code), 1);
+    world.chain.drop_blob(&first_code);
+    let left = |commit: Oid| world.check(&commit.to_hex(), "build").outputs;
+    assert!(left(first).is_empty());
+    assert_eq!(left(second)[0].blob, second_code);
+}
+
+#[test]
+fn a_job_run_again_after_what_it_needs_was_let_go_says_what_to_run_first() {
+    let mut world = World::new();
+    let first = world.main_with(BUILD_THEN_SIGN);
+    let code = world.built(&first.to_hex(), "build", b"first");
+    let build = world.check(&first.to_hex(), "build").id;
+    let sign = world.check(&first.to_hex(), "sign").id;
+    world.fail(sign);
+    let second = world.next_main(first, BUILD_THEN_SIGN);
+    world.built(&second.to_hex(), "build", b"second");
+    world.pass(world.check(&second.to_hex(), "sign").id);
+    assert_eq!(world.held(code), 0);
+    world.chain.drop_blob(&code);
+
+    world.ci(&Op::Rerun { check: sign }).unwrap();
+
+    let refused = world.check(&first.to_hex(), "sign");
+    assert_eq!(refused.state, State::Errored);
+    let first_run_that = format!("run check {build} again first, then this one");
+    assert!(
+        refused.summary.ends_with(&first_run_that),
+        "{}",
+        refused.summary
+    );
 }
 
 #[test]

@@ -4,7 +4,7 @@ use super::*;
 
 const BUILDS: &str = "/shared/builds";
 
-fn with_files() -> World {
+pub(super) fn with_files() -> World {
     let mut world = world();
     world.chain.seat::<files::Files>(files::PROGRAM);
     registered(&world.chain, PROGRAM);
@@ -61,7 +61,7 @@ fn output((path, blob): &(&str, BlobId)) -> Output {
     }
 }
 
-fn head(chain: &MockChain) -> Option<BlobId> {
+pub(super) fn head(chain: &MockChain) -> Option<BlobId> {
     match chain.query(files::PROGRAM, &files::Query::Head).unwrap() {
         files::Reply::Head(head) => head.map(|row| row.id),
         other => panic!("{other:?}"),

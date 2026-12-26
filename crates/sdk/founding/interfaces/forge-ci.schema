@@ -1089,6 +1089,11 @@
               14,
               "Untaken",
               "Op__Untaken"
+            ],
+            [
+              15,
+              "Stop",
+              "Op__Stop"
             ]
           ]
         }
@@ -1304,6 +1309,21 @@
               ],
               [
                 "change",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Stop",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "run",
                 "u64"
               ]
             ]
@@ -2001,6 +2021,11 @@
               9,
               "LinkEnds",
               "Query__LinkEnds"
+            ],
+            [
+              10,
+              "Latest",
+              "Query__Latest"
             ]
           ]
         }
@@ -2053,6 +2078,29 @@
               [
                 "repo",
                 "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Latest",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "repo",
+                "String"
+              ],
+              [
+                "event",
+                "Event"
+              ],
+              [
+                "page",
+                "PageRequest"
               ]
             ]
           }
@@ -2251,6 +2299,11 @@
               9,
               "LinkEnds",
               "Reply__LinkEnds"
+            ],
+            [
+              10,
+              "Latest",
+              "Reply__Latest"
             ]
           ]
         }
@@ -2287,6 +2340,18 @@
           "fields": {
             "unnamed_fields": [
               "Option<Open<Enrolment>>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Latest",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<Open<Run>>"
             ]
           }
         }

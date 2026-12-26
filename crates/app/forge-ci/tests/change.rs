@@ -339,6 +339,20 @@ fn news_ci_refused_is_said_on_the_commit_and_whoever_may_push_starts_what_it_mis
 }
 
 #[test]
+fn start_says_that_a_change_that_ended_has_nothing_to_check() {
+    let mut world = World::off();
+    topic_and_main(&mut world, ON_CHANGE, ON_CHANGE, ON_CHANGE);
+    world.open("topic");
+    world.close();
+    assert_eq!(world.enroll_seeing_the_change(), 0);
+
+    let refused = world.start_the_change(WRITER.0).unwrap_err();
+
+    assert_eq!(refused.code, code::WRONG_STATE);
+    assert!(refused.message.contains("no head to check"), "{refused}");
+}
+
+#[test]
 fn a_file_that_does_not_read_is_one_that_did_not_run() {
     let mut world = World::off();
     let (head, _) = topic_and_main(&mut world, ON_CHANGE, "not = [toml", ON_CHANGE);

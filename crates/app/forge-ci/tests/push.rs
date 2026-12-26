@@ -192,20 +192,97 @@ fn a_file_that_does_not_read_makes_a_run_that_says_why_and_leaves_the_others() {
 }
 
 #[test]
-fn a_failed_need_skips_what_waits_on_it_and_a_rerun_that_passes_brings_it_back() {
+fn what_a_failed_need_skipped_waits_again_as_soon_as_that_need_is_run_again() {
     let mut world = World::new();
-    let commit = world.main_with(BUILD_THEN_SIGN).to_hex();
+    let announced =
+        "[[jobs]]\nid = 'announce'\nrunners = [4]\nneeds = ['sign']\nsteps = ['announce']";
+    let commit = world
+        .main_with(&format!("{BUILD_THEN_SIGN}\n{announced}"))
+        .to_hex();
     let build = world.check(&commit, "build").id;
     world.fail(build);
-    assert_eq!(world.check(&commit, "sign").state, State::Skipped);
+    let stand = |world: &World, state, says: CheckState| {
+        for job in ["sign", "announce"] {
+            assert_eq!(world.check(&commit, job).state, state, "{job}");
+            let status = world.status(&commit, &format!("ci.toml#{job}"));
+            assert_eq!(status, Some(says.clone()), "{job}");
+        }
+    };
+    stand(&world, State::Skipped, CheckState::Errored);
 
     world.ci(&Op::Rerun { check: build }).unwrap();
-    let again = world.check(&commit, "build");
-    assert_eq!(again.attempt, 2);
-    world.pass(again.id);
+    stand(&world, State::Waiting, CheckState::Pending);
+    let second = world.check(&commit, "build");
+    assert_eq!(second.attempt, 2);
+    world.fail(second.id);
+    stand(&world, State::Skipped, CheckState::Errored);
+
+    world.ci(&Op::Rerun { check: second.id }).unwrap();
+    world.pass(world.check(&commit, "build").id);
 
     let sign = world.check(&commit, "sign");
+    assert_eq!((sign.attempt, sign.state), (3, State::Queued));
+    assert_eq!(world.check(&commit, "announce").state, State::Waiting);
+}
+
+#[test]
+fn a_job_with_another_need_still_failed_stays_skipped() {
+    let mut world = World::new();
+    let commit = world
+        .main_with(
+            &(BUILD.to_owned()
+                + "[[jobs]]\nid = 'lint'\nrunners = [4]\nsteps = ['lint']\n\
+                   [[jobs]]\nid = 'sign'\nrunners = [4]\nneeds = ['build', 'lint']\nsteps = ['sign']"),
+        )
+        .to_hex();
+    let build = world.check(&commit, "build").id;
+    let lint = world.check(&commit, "lint").id;
+    world.fail(build);
+    world.fail(lint);
+
+    world.ci(&Op::Rerun { check: build }).unwrap();
+    world.pass(world.check(&commit, "build").id);
+    let sign = world.check(&commit, "sign");
+    assert_eq!((sign.attempt, sign.state), (1, State::Skipped));
+
+    world.ci(&Op::Rerun { check: lint }).unwrap();
+    world.pass(world.check(&commit, "lint").id);
+    let sign = world.check(&commit, "sign");
     assert_eq!((sign.attempt, sign.state), (2, State::Queued));
+}
+
+#[test]
+fn the_newest_runs_of_an_event_come_first_a_page_at_a_time() {
+    let mut world = World::new();
+    let mut tip = world.main_with(BUILD);
+    let mut pushed = vec![tip.to_hex()];
+    for _ in 0..4 {
+        tip = world.next_main(tip, BUILD);
+        pushed.insert(0, tip.to_hex());
+    }
+    let mut after = None;
+    let mut read_so_far = Vec::new();
+    loop {
+        let asked = Query::Latest {
+            repo: REPO.into(),
+            event: Event::Push {
+                reference: MAIN.to_vec(),
+            },
+            page: PageRequest {
+                after,
+                limit: Some(2),
+            },
+        };
+        let Reply::Latest(page) = world.ask(&asked) else {
+            panic!("another reply");
+        };
+        read_so_far.extend(page.items.iter().map(|run| read(run).commit));
+        after = page.next;
+        if after.is_none() {
+            break;
+        }
+    }
+    assert_eq!(read_so_far, pushed);
 }
 
 #[test]

@@ -79,7 +79,7 @@ pub fn file_at(
     Ok(snapshot.zip(file))
 }
 
-fn chunks(ctx: &QueryCtx, file: BlobId) -> Result<(u64, Vec<BlobId>), Error> {
+pub fn chunks(ctx: &QueryCtx, file: BlobId) -> Result<(u64, Vec<BlobId>), Error> {
     let whole = Query::Spans {
         file,
         offset: 0,

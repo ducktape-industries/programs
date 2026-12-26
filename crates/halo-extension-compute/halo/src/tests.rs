@@ -45,7 +45,63 @@ fn a_kept_run_reads_in_the_chains_words_each_file_executable_as_the_run_left_it(
         modes,
         [("/shared/x/log", false), ("/shared/x/out/run.sh", true)]
     );
-    assert_eq!(line(4, Phase::Placing), "run 4 places its inputs");
+}
+
+#[test]
+fn a_line_of_a_run_says_which_one_it_is_by_its_label_or_the_folder_it_keeps_to() {
+    let run = |body: serde_json::Value| compute::Run {
+        account: 7,
+        body: body.to_string().into_bytes(),
+        want: compute::Want::default(),
+        every: 0,
+        keep: "/shared/x/r1".into(),
+    };
+    let labelled = run(json!({"command": ["true"], "label": "the wasm of shop"}));
+    let bare = run(json!({"command": ["true"]}));
+    let running = |run| line(&compute::named(4, run), Phase::Running);
+    assert_eq!(running(&labelled), "run 4 (the wasm of shop) is running");
+    assert_eq!(running(&bare), "run 4 (/shared/x/r1) is running");
+}
+
+#[test]
+fn a_run_whose_source_never_came_errored_and_one_whose_command_failed_failed() {
+    let ended = |outcome, left: &[&str]| {
+        let file = |path: &&str| halo::KeptFile {
+            path: (*path).into(),
+            size: 0,
+            chunks: Vec::new(),
+            exec: false,
+        };
+        let kept = halo::KeptFiles {
+            outcome,
+            exit_code: Some(128),
+            line: "exit code 128".into(),
+            tail: String::new(),
+            files: left.iter().map(file).collect(),
+            outputs: Vec::new(),
+            unpacked: Vec::new(),
+        };
+        kept_of(kept, "/shared/x")
+    };
+    let unfetched = ended(RunOutcome::Failed, &["log", "unfetched/source"]);
+    assert_eq!(unfetched.outcome, Outcome::Errored);
+    assert!(
+        unfetched.line.starts_with("its source did not come"),
+        "{}",
+        unfetched.line
+    );
+    let kept: Vec<&str> = (unfetched.files.iter())
+        .map(|file| file.path.as_str())
+        .collect();
+    assert_eq!(kept, ["/shared/x/log"], "the mark is compute's own");
+
+    let failed = ended(RunOutcome::Failed, &["log", "out/a"]);
+    assert_eq!(
+        (failed.outcome, failed.line.as_str()),
+        (Outcome::Failed, "exit code 128")
+    );
+    let stopped = ended(RunOutcome::Cancelled, &["unfetched/source"]);
+    assert_eq!(stopped.outcome, Outcome::Cancelled);
 }
 
 #[test]
@@ -214,7 +270,7 @@ fn a_body_reads_as_places_a_fetch_per_forge_input_what_was_kept_and_its_command(
     let blobs = KeptAs::Blobs {
         kind: OUTPUT.into(),
     };
-    assert_eq!(keep, [("out", &blobs)]);
+    assert_eq!(keep, [("out", &blobs), ("unfetched", &KeptAs::Files)]);
     assert_eq!(
         (steps.read, steps.connect),
         (vec!["/usr".to_owned()], Some(vec![443]))

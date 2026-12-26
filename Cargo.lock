@@ -4433,7 +4433,6 @@ dependencies = [
  "borsh",
  "compute",
  "files",
- "files-contract",
  "forge-contract",
  "halo-queue",
  "program",

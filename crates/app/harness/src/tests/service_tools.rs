@@ -1271,7 +1271,7 @@ fn a_streamed_workspace_step_a_swap_cut_off_hears_an_end_that_sends_no_beat() {
 const COMPUTE_NODE: [u8; 32] = [6; 32];
 
 pub(super) const ACCEPTED: &str = r#"harness call tool=build call=c1 about="compute run" notes
-{"accepted":{"run":1},"line":"compute accepted run 1"}"#;
+{"accepted":{"run":1},"line":"compute accepted run 1 (/shared/runs/1)"}"#;
 
 pub(super) fn computed(mut world: World) -> World {
     world
@@ -1432,17 +1432,17 @@ fn a_compute_run_queued_for_a_thousand_blocks_still_wakes_with_its_end() {
     ruled(chain, &["host=b"]);
     let thread = queued_run(&world);
     chain.at(1_007, 9000);
-    assert_eq!(
-        told(chain, thread),
-        [ACCEPTED],
-        "compute still holds the run"
+    let [waits]: [String; 1] = told(chain, thread).try_into().unwrap();
+    assert!(
+        waits.contains("run 1 (/shared/runs/1), which waits: "),
+        "{waits}"
     );
     ruled(chain, &["host=a"]);
     filled(chain);
     chain.at(1_008, 10_000);
     as_compute(chain, &passed(0));
     let [accepted, woke]: [String; 2] = told(chain, thread).try_into().unwrap();
-    assert_eq!(accepted, ACCEPTED);
+    assert_eq!(accepted, waits);
     let ended = "harness call tool=build call=c1 about=\"compute run\" ended\n";
     assert!(woke.starts_with(ended), "{woke}");
 }

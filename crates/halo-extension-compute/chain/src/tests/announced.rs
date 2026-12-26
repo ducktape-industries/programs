@@ -109,7 +109,7 @@ fn closes_once(world: &World, says: &str, asks: bool) {
     let [said] = <[_; 1]>::try_from(announced(&world.chain)).expect("one end");
     let its_own = ducklink::path(PROGRAM, &["run", "1"]).unwrap();
     assert_eq!(said.addresses, [its_own]);
-    let begins = format!("run 1 ended: {says}");
+    let begins = format!("run 1 ended on node 070707070707: {says}");
     assert!(said.text.starts_with(&begins), "{}", said.text);
     let flags = (said.settles, said.asks, said.closed);
     assert_eq!(flags, (true, asks, true), "{says}");

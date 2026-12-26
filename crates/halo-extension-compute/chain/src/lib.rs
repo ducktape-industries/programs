@@ -2,6 +2,7 @@
 //! the node with most places free whose offer and slot's terms take it, else queues it by kind till
 //! a place frees and its account's turn comes; its node's beats, kept files and end answer it; Lost hands it again.
 mod checks;
+mod inputs;
 mod migrate;
 mod outputs;
 #[cfg(test)]
@@ -140,6 +141,9 @@ impl Program for Compute {
                 Ok(Reply::Handed(halo_queue::pending_calls(ctx, &node, &page)?))
             }
             Query::AtOnce { node } => Ok(Reply::AtOnce(at_once(ctx, &node)?)),
+            Query::Glances { node, page } => {
+                Ok(Reply::Glances(glances(ctx, node.as_deref(), &page)?))
+            }
             Query::LinkEnds(ask) => Ok(Reply::LinkEnds(::store::ends::answer(ctx, ask, |path| {
                 run_ends(ctx, path)
             })?)),
@@ -196,9 +200,14 @@ impl Awaiting for Compute {
                     keep,
                 };
                 let delivery = Delivery::Events { deliver };
-                let accepted = |id| {
+                let accepted = |id, untaken: Option<String>| {
+                    let run = called(&ctx, id);
+                    let line = match untaken {
+                        Some(why) => format!("compute accepted {run}, which waits: {why}"),
+                        None => format!("compute accepted {run}"),
+                    };
                     let note = Note {
-                        line: format!("compute accepted run {id}"),
+                        line,
                         accepted: Some(Accepted { run: id }),
                         ..Note::default()
                     };
@@ -261,11 +270,11 @@ impl Awaiting for Compute {
 
 async fn run_it(
     ctx: &Ctx,
-    run: Run,
+    mut run: Run,
     delivery: Delivery,
     wait: Option<u64>,
     unclaimed: Option<u64>,
-    accepted: impl FnOnce(u64) -> Result<(), Error>,
+    accepted: impl FnOnce(u64, Option<String>) -> Result<(), Error>,
 ) -> Result<(), Error> {
     if segments(&run.keep).is_none() {
         return Err(invalid(format!(
@@ -273,7 +282,8 @@ async fn run_it(
             run.keep
         )));
     }
-    let read = Body::read(&run.body).map_err(invalid)?;
+    let read = inputs::read(ctx, Body::read(&run.body).map_err(invalid)?)?;
+    run.body = read.written();
     let inputs = read.blobs();
     let unheld = match read.toolchain {
         Some(named) if !held_by_an_offer(ctx, &named)? => Some(named),
@@ -284,7 +294,12 @@ async fn run_it(
             "no node's offer holds toolchain {named:?}, so no node would take this run: compute's Offers names the toolchains offered"
         )));
     }
-    let node = roomiest(ctx, &Kind::of(&run))?;
+    let kind = Kind::of(&run);
+    let node = roomiest(ctx, &kind)?;
+    let untaken = match &node {
+        Some(_) => None,
+        None => why_untaken(ctx, &kind)?,
+    };
     let queue = halo_queue::Queue {
         ask: abi::encode(&run),
         delivery,
@@ -293,7 +308,7 @@ async fn run_it(
     };
     let id = halo_queue::queue(ctx, queue, |id| Op::Expire { id }).await?;
     halo_queue::hold(ctx, id, &inputs)?;
-    accepted(id)?;
+    accepted(id, untaken)?;
     handed_to(ctx, id, &run, node).await
 }
 
@@ -455,6 +470,22 @@ impl Kind {
             labels: run.want.labels.clone(),
             toolchain: toolchain_of(&run.body),
         }
+    }
+
+    fn taken_by_none(&self) -> String {
+        let wants = [
+            self.labels.clone(),
+            self.toolchain.clone().into_iter().collect(),
+        ]
+        .concat();
+        let wants = match wants.is_empty() {
+            true => String::new(),
+            false => format!(" that wants {}", wants.join(", ")),
+        };
+        format!(
+            "no computer offered now takes a run of account {}{wants}. It starts by itself once one does: compute's Offers lists the computers and Terms says what each takes",
+            self.account
+        )
     }
 
     fn key(&self) -> Vec<u8> {
@@ -696,20 +727,28 @@ fn first_taken_of_each_kind(
     }
 }
 
-fn anybody_offers(ctx: &QueryCtx) -> Result<bool, Error> {
+const NOBODY_OFFERS: &str = "no computer of this network offers to run checks or builds. Somebody who has one that is on whenever they should run offers it, as compute's guide shows step by step";
+
+fn why_untaken(ctx: &QueryCtx, kind: &Kind) -> Result<Option<String>, Error> {
     let mut offers = OFFERS.prefix_of(&());
+    let mut anybody_offers = false;
     loop {
         let page = OFFERS.scan(ctx, offers.clone().limit(u64::from(MAX_PAGE)))?;
         let Some((last, _)) = page.last() else {
-            return Ok(false);
+            break;
         };
         offers = offers.after(OFFERS.key(last));
         for (node, _) in page {
-            if honoured(ctx, &node)?.is_some() {
-                return Ok(true);
+            anybody_offers |= honoured(ctx, &node)?.is_some();
+            if Taker::of(ctx, &node)?.is_some_and(|taker| taker.takes(kind)) {
+                return Ok(None);
             }
         }
     }
+    Ok(Some(match anybody_offers {
+        true => kind.taken_by_none(),
+        false => NOBODY_OFFERS.to_owned(),
+    }))
 }
 
 fn held_by_an_offer(ctx: &QueryCtx, toolchain: &str) -> Result<bool, Error> {
@@ -751,8 +790,8 @@ fn held_by_any_offer(ctx: &QueryCtx, toolchain: &str) -> Result<bool, Error> {
 
 async fn requeue(ctx: &Ctx, id: u64, why: String) -> Result<(), Error> {
     let node = ctx.env().signer()?;
-    let hex = abi::hex(&node);
-    halo_queue::requeue(ctx, id, requeued(id, &hex, &why)).await?;
+    let told = requeued(ctx, id, &abi::hex(&node), &why);
+    halo_queue::requeue(ctx, id, told).await?;
     hand_again(ctx, id).await
 }
 
@@ -769,7 +808,7 @@ async fn lost(ctx: &Ctx, node: Vec<u8>, limit: u64) -> Result<LostRuns, Error> {
     let why = format!("node {hex} holds compute's placement no more");
     for Call { id, .. } in handed.items {
         halo_queue::untimed(ctx, id).await?;
-        halo_queue::put_back(ctx, id, requeued(id, &hex, &why)).await?;
+        halo_queue::put_back(ctx, id, requeued(ctx, id, &hex, &why)).await?;
         hand_again(ctx, id).await?;
     }
     seat(ctx, &node)?;
@@ -782,9 +821,10 @@ async fn lost(ctx: &Ctx, node: Vec<u8>, limit: u64) -> Result<LostRuns, Error> {
     })
 }
 
-fn requeued(id: u64, node: &str, why: &str) -> Vec<u8> {
+fn requeued(ctx: &QueryCtx, id: u64, node: &str, why: &str) -> Vec<u8> {
+    let run = called(ctx, id);
     let note = Note {
-        line: format!("run {id} was lost by node {node} ({why}) and is queued again"),
+        line: format!("{run} was lost by node {node} ({why}) and is queued again"),
         requeued: Some(Requeued {
             run: id,
             node: node.to_owned(),
@@ -931,7 +971,15 @@ fn writable(ctx: &QueryCtx, account: AccountNumber, files_kept: &[KeptFile]) -> 
     Ok(())
 }
 
-async fn committed(ctx: &Ctx, id: u64, run: &Run, kept: &KeptFiles) -> Result<BlobId, Error> {
+async fn committed(
+    ctx: &Ctx,
+    id: u64,
+    run: &Run,
+    kept: &KeptFiles,
+) -> Result<Option<BlobId>, Error> {
+    if kept.files.is_empty() {
+        return Ok(None);
+    }
     let outside = (kept.files.iter()).find(|file| !within(&run.keep, &file.path));
     if let Some(file) = outside {
         return Err(unauthorized(format!(
@@ -956,7 +1004,7 @@ async fn committed(ctx: &Ctx, id: u64, run: &Run, kept: &KeptFiles) -> Result<Bl
     let answer = ctx
         .call_raw(files_contract::PROGRAM, abi::encode(&commit))
         .await?;
-    abi::decode(&answer).map_err(error_from)
+    abi::decode(&answer).map(Some).map_err(error_from)
 }
 
 fn puts(files_kept: &[KeptFile]) -> Vec<files_contract::Change> {
@@ -972,26 +1020,43 @@ fn puts(files_kept: &[KeptFile]) -> Vec<files_contract::Change> {
     files_kept.iter().map(put).collect()
 }
 
-pub fn ended(id: u64, keep: &str, kept: &KeptFiles, committed: Result<BlobId, Error>) -> Ended {
+pub fn ended(
+    id: u64,
+    node: &[u8],
+    keep: &str,
+    kept: &KeptFiles,
+    held_by_that_folder: &[Output],
+    committed: Result<Option<BlobId>, Error>,
+) -> Ended {
     let (at, line, outcome) = match committed {
         Ok(snapshot) => {
-            let at = KeptAt {
+            let at = snapshot.map(|snapshot| KeptAt {
                 path: keep.to_owned(),
                 snapshot: Id(snapshot),
-            };
-            (Some(at), kept.line.clone(), kept.outcome)
+            });
+            (at, kept.line.clone(), kept.outcome)
         }
-        Err(error) => (
-            None,
-            format!(
-                "{}; its log and out were not kept in {}: {}",
-                kept.line, keep, error.message
-            ),
-            match kept.outcome {
-                Outcome::Passed => Outcome::Errored,
+        Err(error) => {
+            let log = format!("{}/log", keep.trim_end_matches('/'));
+            let its_out = kept.files.iter().any(|file| file.path != log);
+            let its_blobs = !held_by_that_folder.is_empty();
+            let lost = match its_out {
+                true => "log and out were",
+                false => "log was",
+            };
+            let and_blobs = match its_blobs {
+                true => "; the blobs it put go too, held only while that folder stands",
+                false => "",
+            };
+            let outcome = match kept.outcome {
+                Outcome::Passed if its_out | its_blobs => Outcome::Errored,
                 other => other,
-            },
-        ),
+            };
+            let why = error.message;
+            let how = &kept.line;
+            let line = format!("{how}; its {lost} not kept in {keep}: {why}{and_blobs}");
+            (None, line, outcome)
+        }
     };
     let put = |output: &Output| Put {
         path: output.path.clone(),
@@ -1003,10 +1068,21 @@ pub fn ended(id: u64, keep: &str, kept: &KeptFiles, committed: Result<BlobId, Er
         run: id,
         outcome,
         exit_code: kept.exit_code,
-        line: format!("run {id} ended: {line}"),
+        line: ended_line(id, Some(node), &line),
         tail: Some(kept.tail.clone()),
         kept: at,
         outputs: (!outputs.is_empty()).then_some(outputs),
+        node: Some(abi::hex(node)),
+    }
+}
+
+fn ended_line(id: u64, node: Option<&[u8]>, how: &str) -> String {
+    match node {
+        Some(node) => {
+            let node: String = abi::hex(node).chars().take(12).collect();
+            format!("run {id} ended on node {node}: {how}")
+        }
+        None => format!("run {id} ended: {how}"),
     }
 }
 
@@ -1024,11 +1100,20 @@ async fn keep(
     }
     let run = run_of(&row.ask)?;
     let committed = committed(ctx, id, &run, &kept).await;
-    let ended = ended(id, &run.keep, &kept, committed);
+    let held_by_its_folder: &[Output] = match CHECK_OF.has(ctx, &id) {
+        true => &[],
+        false => kept.outputs.as_slice(),
+    };
+    let ended = ended(
+        id,
+        &row.node,
+        &run.keep,
+        &kept,
+        held_by_its_folder,
+        committed,
+    );
     outputs::let_go_of_removed(ctx)?;
-    if !CHECK_OF.has(ctx, &id) {
-        outputs::hold(ctx, &run.keep, &kept.outputs)?;
-    }
+    outputs::hold(ctx, &run.keep, held_by_its_folder)?;
     checks::report(ctx, &row.requester, &run, &ended, &kept.outputs)?;
     SAID_ENDED.put(ctx, &id, &(ended.outcome, ended.line.clone()));
     let data = Told::Ended(ended).event();
@@ -1043,42 +1128,53 @@ fn refused(ctx: &ExecCtx, event: &Event) -> Result<(), Error> {
     let Ok(Some(Told::Refused(refused))) = Told::read(&event.data) else {
         return Ok(());
     };
-    let Some((program, run)) = asked_by(ctx, event.id) else {
+    let Some(asked) = asked_by(ctx, event.id) else {
         return Ok(());
     };
-    let ended = unanswered(event.id, Outcome::Errored, &wrong_state(refused.error));
+    let node = asked.node.as_deref();
+    let ended = unanswered(
+        event.id,
+        node,
+        Outcome::Errored,
+        &wrong_state(refused.error),
+    );
     SAID_ENDED.put(ctx, &event.id, &(ended.outcome, ended.line.clone()));
-    checks::report(ctx, &program, &run, &ended, &[])
+    checks::report(ctx, &asked.program, &asked.run, &ended, &[])
 }
 
 fn last_word(ctx: &ExecCtx, id: u64, answer: &Result<Vec<u8>, Error>) -> Option<Vec<u8>> {
     let untold = wrong_state("its node said nothing of how it ended");
     let why = answer.as_ref().err().unwrap_or(&untold);
-    let ended = unanswered(id, Outcome::Errored, why);
     let asked = asked_by(ctx, id);
-    if let Some((program, run)) = &asked {
-        checks::report(ctx, program, run, &ended, &[]).ok()?;
+    let ended = unanswered(id, node_of(&asked), Outcome::Errored, why);
+    if let Some(asked) = &asked {
+        checks::report(ctx, &asked.program, &asked.run, &ended, &[]).ok()?;
     }
     closes(ctx, asked, ended, answer)
 }
 
 fn cancelled_word(ctx: &ExecCtx, id: u64, answer: &Result<Vec<u8>, Error>) -> Option<Vec<u8>> {
     let asked = asked_by(ctx, id);
-    if let Some((_, run)) = &asked {
-        checks::let_go(ctx, id, run.account).ok()?;
+    if let Some(asked) = &asked {
+        checks::let_go(ctx, id, asked.run.account).ok()?;
     }
-    let ended = unanswered(id, Outcome::Cancelled, answer.as_ref().err()?);
+    let ended = unanswered(
+        id,
+        node_of(&asked),
+        Outcome::Cancelled,
+        answer.as_ref().err()?,
+    );
     closes(ctx, asked, ended, answer)
 }
 
 fn closes(
     ctx: &ExecCtx,
-    asked: Option<(ProgramId, Run)>,
+    asked: Option<Asking>,
     ended: Ended,
     answer: &Result<Vec<u8>, Error>,
 ) -> Option<Vec<u8>> {
     let id = ended.run;
-    let account = asked.map(|(_, run)| run.account);
+    let account = asked.map(|asked| asked.run.account);
     let said = SAID_ENDED.get(ctx, &id).ok()?;
     SAID_ENDED.remove(ctx, &id);
     let (outcome, line) = said
@@ -1088,13 +1184,60 @@ fn closes(
     answer.is_err().then(|| Told::Ended(ended).event())
 }
 
-fn asked_by(ctx: &ExecCtx, id: u64) -> Option<(ProgramId, Run)> {
-    let (program, ask) = match state(ctx, id).ok()?? {
-        State::Queued(queued) => (queued.requester, queued.ask),
-        State::Assigned { row, .. } => (row.requester, row.ask),
-        State::Handed { call, .. } => (call.requester, call.ask),
+/// An open run by its number: who asked it, what it is and the node it was handed to.
+struct Asking {
+    program: ProgramId,
+    run: Run,
+    node: Option<Vec<u8>>,
+}
+
+fn asked_by(ctx: &QueryCtx, id: u64) -> Option<Asking> {
+    let (program, ask, node) = match state(ctx, id).ok()?? {
+        State::Queued(queued) => (queued.requester, queued.ask, None),
+        State::Assigned { row, .. } => (row.requester, row.ask, Some(row.node)),
+        State::Handed { call, .. } => (call.requester, call.ask, Some(call.node)),
     };
-    run_of(&ask).ok().map(|run| (program, run))
+    let run = run_of(&ask).ok()?;
+    Some(Asking { program, run, node })
+}
+
+fn node_of(asked: &Option<Asking>) -> Option<&[u8]> {
+    asked.as_ref()?.node.as_deref()
+}
+
+fn called(ctx: &QueryCtx, id: u64) -> String {
+    match asked_by(ctx, id) {
+        Some(asked) => named(id, &asked.run),
+        None => format!("run {id}"),
+    }
+}
+
+fn glances(
+    ctx: &QueryCtx,
+    node: Option<&[u8]>,
+    page: &PageRequest,
+) -> Result<PageResponse<Glance>, Error> {
+    match node {
+        Some(node) => halo_queue::pending_calls(ctx, node, page)?
+            .try_map(|call| glance(call.id, call.requester, &call.ask, call.assigned)),
+        None => halo_queue::queued(ctx, page)?
+            .try_map(|waits| glance(waits.id, waits.requester, &waits.ask, waits.made)),
+    }
+}
+
+fn glance(id: u64, requester: ProgramId, ask: &[u8], since: u64) -> Result<Glance, Error> {
+    let run = run_of(ask)?;
+    Ok(Glance {
+        id,
+        requester,
+        account: run.account,
+        label: label_of(&run.body),
+        toolchain: toolchain_of(&run.body),
+        ahead: runs_ahead(&run),
+        labels: run.want.labels,
+        keep: run.keep,
+        since,
+    })
 }
 
 fn run_ends(ctx: &QueryCtx, path: &[String]) -> Result<Option<ends::WaitEnd>, Error> {
@@ -1145,15 +1288,16 @@ fn announce_end(
     ctx.emit(subscriptions, &announce, ::program::Reply::Wanted);
 }
 
-pub fn unanswered(id: u64, outcome: Outcome, why: &Error) -> Ended {
+pub fn unanswered(id: u64, node: Option<&[u8]>, outcome: Outcome, why: &Error) -> Ended {
     Ended {
         run: id,
         outcome,
         exit_code: None,
-        line: format!("run {id} ended: {}", why.message),
+        line: ended_line(id, node, &why.message),
         tail: None,
         kept: None,
         outputs: None,
+        node: node.map(abi::hex),
     }
 }
 

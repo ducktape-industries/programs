@@ -29,6 +29,26 @@ fn two_commits(machine: &Machine) -> [String; 2] {
     [first, machine.commit()]
 }
 
+fn says_unfetched(machine: &Machine) -> bool {
+    machine.tree().join("unfetched/source").exists()
+}
+
+#[test]
+fn a_fetch_that_brings_no_commit_leaves_its_mark_and_a_command_that_fails_leaves_none() {
+    let machine = Machine::new();
+    let commit = machine.commit();
+    let run = |commit: &str, command: &str| {
+        machine.goes(json!({
+            "command": ["sh", "-c", command],
+            "inputs": [{"path": "app", "forge": {"repo": "app", "commit": commit}}],
+        }))
+    };
+    run(&"0".repeat(40), "true").unwrap_err();
+    assert!(says_unfetched(&machine));
+    run(&commit, "exit 3").unwrap_err();
+    assert!(!says_unfetched(&machine));
+}
+
 #[test]
 fn a_command_that_fetches_in_its_input_is_sent_only_what_the_input_lacks() {
     let machine = Machine::new();
