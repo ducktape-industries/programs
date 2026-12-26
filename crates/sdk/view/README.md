@@ -339,7 +339,7 @@ its body without opening another preview or returning to a program in the same b
 The hint is independent of `.flows()`, `.fits()` and `.shares_layer()`; hosts before level 83 ignore
 it. While the framed view loads, the host says so on a line, where that frame and every frame around
 it is a `.body()`. Any other is content, or stands in content, and takes no height until its view
-draws, so what stands under it moves once.
+draws or stops, so what stands under it moves once.
 The piece's style sets the width and the most height; the inner view's root
 decides the rest (a root that fills its body takes that most, one sized to its content takes
 its content's height and scrolls past it). `.flows()` says the frame flows in the embedder's
@@ -375,11 +375,15 @@ later. Each ask ends once: answered, or refused `unheard` when nothing hears it 
 drops `on_ask`, or when the embedder's view goes before answering; a framed view let go ends
 its asks with it. A notice that wants no answer is `host.frame_tell`: the host answers it as it
 hands it on, the listener hears a `FrameAsked` with no `ask`, and nothing stays open. A host before level 50 draws the frame
-without either: `Hosted::frames_hear` says which. The embedder may also hear that the framed
-view stopped (`.on_stopped(listener)`): when it faults (out of fuel or memory, or a trap), its
-code does not load, or there is no view to show, the host draws its stand-in in the box as
-before and tells the listener a `FrameStopped` with why in words, once per seat. Only the host sends it, apart from `FrameAsked`, so a framed view
-cannot fake it. A host before level 61 never tells it.
+without either: `Hosted::frames_hear` says which. When the framed view
+stops (it runs out of fuel or memory, or traps, its code does not load, or there is no view to
+show), the host says why in the box of every frame, in the words a pane gives, with Try again
+where a press helps. Those words stay until a view draws there again, so asking again moves
+nothing under the frame. An embedder says none of it: it hears of the stop
+(`.on_stopped(listener)`) only to change what stands around the frame or to take the frame
+away. The listener gets a `FrameStopped` with why in words, once per seat. Only the host sends
+it, apart from `FrameAsked`, so a framed view cannot fake it. A host before level 61 never
+tells it.
 
 `text.measure` (capability `text`) asks how big runs of text draw on this host. Each
 `TextRun` names its text, which may hold line breaks, a font family as a text node's
