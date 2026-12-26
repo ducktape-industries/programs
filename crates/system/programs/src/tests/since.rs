@@ -8,10 +8,10 @@ use valset_contract::{Motion, QueryPolicy};
 
 use super::*;
 
-const UPGRADED: u64 = 9;
+pub(super) const UPGRADED: u64 = 9;
 const NEXT: u64 = 3;
 
-fn upgrading(store: &MockHost, version: u64) {
+pub(super) fn upgrading(store: &MockHost, version: u64) {
     let valset = MockHost::default();
     let genesis = valset::Genesis {
         validators: vec![valset::Member {

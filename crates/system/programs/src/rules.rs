@@ -717,8 +717,7 @@ fn forget(
 // A kernel older than `Version::Told` does not say what it did with a change, so there a run booked
 // at its height takes it in. No change waits on that run: where none is booked, the next op does it.
 fn book_fold(ctx: &ExecCtx, height: u64) {
-    let tells = version_at(ctx, height).is_ok_and(|version| version >= Version::Told as u64);
-    if tells {
+    if tells(ctx, height) {
         return;
     }
     let env = ctx.env();
@@ -731,6 +730,10 @@ fn book_fold(ctx: &ExecCtx, height: u64) {
         payload: abi::encode(&Op::Fold),
     };
     ctx.emit(scheduler.clone(), &fold, Wanted::Wanted);
+}
+
+fn tells(ctx: &QueryCtx, height: u64) -> bool {
+    version_at(ctx, height).is_ok_and(|version| version >= Version::Told as u64)
 }
 
 // A change scheduled before these rows were kept begins to wait as they begin to be.
@@ -1365,35 +1368,112 @@ fn parts<'a>(filled: &'a BTreeMap<String, ProgramId>, change: &'a Change) -> BTr
         .collect()
 }
 
-// The changes whose turn it is, and the ones behind one that waits. A program's changes land one
-// after another and so do a role's, while those of one height that share either take one turn.
+// What the new code of each due change says it cannot run without, for the turns a round takes. A
+// change that comes alone waits for none, and a kernel that does not tell knows no turns: there a
+// round has landed once its height is past. A code that does not read needs nothing.
+fn needs_of(ctx: &QueryCtx, changes: &Schedule, height: u64) -> Needs {
+    let one_turn = changes.len() < 2 || !tells(ctx, height);
+    if one_turn {
+        return Needs::new();
+    }
+    let brought = changes
+        .iter()
+        .filter_map(|(at, change)| Some((at, code_brought(change)?)));
+    brought
+        .filter_map(|(at, code)| Some((at.clone(), written(ctx, code).ok()?)))
+        .collect()
+}
+
+fn needed(says: Option<&Written>) -> BTreeSet<Part<'_>> {
+    let Some(says) = says else {
+        return BTreeSet::new();
+    };
+    let programs = says.programs.iter().map(|id| Part::Id(id));
+    let roles = says.roles.iter().map(|role| Part::Role(role));
+    programs.chain(roles).collect()
+}
+
+struct Due<'a> {
+    at: &'a At,
+    parts: BTreeSet<Part<'a>>,
+    needs: BTreeSet<Part<'a>>,
+}
+
+impl<'a> Due<'a> {
+    fn rests_on(&self, parts: &BTreeSet<Part<'a>>) -> bool {
+        !self.parts.is_disjoint(parts) || !self.needs.is_disjoint(parts)
+    }
+}
+
+// Which of the changes due at one height go first: one that rests on another goes after it, and
+// where the other rests on it too, however many are between them, the two go together.
+fn go_first(due: &[Due<'_>]) -> Vec<bool> {
+    let reached: Vec<BTreeSet<usize>> = (0..due.len()).map(|from| reached(due, from)).collect();
+    let goes_first = |one: usize| {
+        let mut ahead = reached[one].iter();
+        ahead.all(|other| reached[*other].contains(&one))
+    };
+    (0..due.len()).map(goes_first).collect()
+}
+
+fn reached(due: &[Due<'_>], from: usize) -> BTreeSet<usize> {
+    let mut reached = BTreeSet::from([from]);
+    let mut left = vec![from];
+    while let Some(one) = left.pop() {
+        for (other, ahead) in due.iter().enumerate() {
+            let newly = due[one].rests_on(&ahead.parts) && reached.insert(other);
+            if newly {
+                left.push(other);
+            }
+        }
+    }
+    reached
+}
+
+// The changes whose turn it is, and the ones behind one that waits or one they need. A program's
+// changes land one after another and so do a role's, while those of one height that share either
+// take one turn. A change comes a turn after the ones that bring what its new code needs: within a
+// block the kernel tells a program of its upgrade before the next one's code is in, and it takes
+// the ones that fill a role first.
 fn in_turn(
     filled: &BTreeMap<String, ProgramId>,
+    needs: &Needs,
     changes: &Schedule,
     taken: u64,
 ) -> (Schedule, Schedule) {
     let mut held_up: BTreeSet<Part<'_>> = BTreeSet::new();
     let (mut next, mut behind) = (changes.clone(), Schedule::new());
     for due in in_order(changes).chunk_by(|(one, _), (next, _)| one.0 == next.0) {
-        let mut standing: Vec<(&At, BTreeSet<Part<'_>>)> = due
+        let mut standing: Vec<Due<'_>> = due
             .iter()
-            .map(|&(at, change)| (at, parts(filled, change)))
+            .map(|&(at, change)| Due {
+                at,
+                parts: parts(filled, change),
+                needs: needed(needs.get(at)),
+            })
             .collect();
         loop {
-            let (rest_on_it, stand): (Vec<_>, Vec<_>) = standing
-                .into_iter()
-                .partition(|(_, parts)| !parts.is_disjoint(&held_up));
+            let (rest_on_it, stand): (Vec<_>, Vec<_>) =
+                standing.into_iter().partition(|due| due.rests_on(&held_up));
             standing = stand;
             if rest_on_it.is_empty() {
                 break;
             }
-            for (at, parts) in rest_on_it {
-                held_up.extend(parts);
-                behind.extend(next.remove_entry(at));
+            for due in rest_on_it {
+                held_up.extend(due.parts);
+                behind.extend(next.remove_entry(due.at));
             }
         }
-        let waiting = standing.into_iter().filter(|(at, _)| at.0 <= taken);
-        held_up.extend(waiting.flat_map(|(_, parts)| parts));
+        let first = go_first(&standing);
+        for (due, goes_first) in standing.into_iter().zip(first) {
+            if !goes_first {
+                behind.extend(next.remove_entry(due.at));
+            }
+            let waits = !goes_first || due.at.0 <= taken;
+            if waits {
+                held_up.extend(due.parts);
+            }
+        }
     }
     (next, behind)
 }
@@ -1438,7 +1518,8 @@ fn take_in(ctx: &ExecCtx, height: u64, told: Option<&Ask>) -> Result<(), Error> 
     }
     let before = stored(ctx)?;
     let over = made_over(before.clone(), &scheduled);
-    let (next, mut waits) = in_turn(&before.roles, &changes, taken);
+    let needs = needs_of(ctx, &changes, height);
+    let (next, mut waits) = in_turn(&before.roles, &needs, &changes, taken);
     let mut lands = Schedule::new();
     let mut ends: BTreeMap<At, Why> = BTreeMap::new();
     for (at, change) in &next {
@@ -1513,7 +1594,7 @@ fn take_in(ctx: &ExecCtx, height: u64, told: Option<&Ask>) -> Result<(), Error> 
     for program in stopped {
         tell_awaits(ctx, program);
     }
-    let (still_next, _) = in_turn(&after.roles, &waits, height);
+    let (still_next, _) = in_turn(&after.roles, &needs, &waits, height);
     if still_next.keys().any(|at| !next.contains_key(at)) {
         TURN.put(ctx, &true);
     }
@@ -1643,6 +1724,7 @@ fn declarable(roles: &[String]) -> Result<(), Error> {
 
 type Schedule = BTreeMap<At, Change>;
 type MadeOver = BTreeMap<At, Option<BlobId>>;
+type Needs = BTreeMap<At, Written>;
 
 // A waiting change that could not land where it waits, and why.
 struct Fault {
@@ -2272,7 +2354,8 @@ impl Listed {
             return Ok(Listed::Stored);
         }
         let before = stored(ctx)?;
-        let (next, _) = in_turn(&before.roles, &due, taken_in(ctx)?);
+        let needs = needs_of(ctx, &due, height);
+        let (next, _) = in_turn(&before.roles, &needs, &due, taken_in(ctx)?);
         Ok(Listed::applied(before, &next))
     }
 

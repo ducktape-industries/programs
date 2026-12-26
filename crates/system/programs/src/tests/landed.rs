@@ -5,9 +5,11 @@ use ::program::requires::{self, Stated};
 use ::program::{AccountNumber, Env, Error, MessageId, MockHost, Origin, Outcome, Program, code};
 use abi::Refusal;
 use abi::kernel::programs::Ask;
+use abi::version::Version;
 use store::PageRequest;
 use store::ends::{LinkEnds, WaitEnd};
 
+use super::since::{UPGRADED, upgrading};
 use super::{
     authority, cancel, entry, env, fold_to, founded, founded_with_blobs, module, over_what_runs,
     programs, publish, readable, roles, schedule, scheduled_heights, set_with,
@@ -1106,6 +1108,89 @@ fn a_roles_changes_land_one_after_another() {
     assert_eq!(runs(&store, 15, FIRST_EYES), Some(second));
     assert_eq!(fills(roles(&store, 15)).as_deref(), Some("a/eyes"));
     assert!(to_come(&store, 15).is_empty() && unlanded(&store, 15).is_empty());
+}
+
+// A round over a network whose kernel tells what landed from `UPGRADED` on.
+struct Round {
+    store: MockHost,
+    blobs: MockHost,
+}
+
+impl Round {
+    fn new() -> Round {
+        let (store, blobs) = founded_with_blobs();
+        upgrading(&store, Version::Told as u64);
+        Round { store, blobs }
+    }
+
+    fn brings(&self, height: u64, id: &str, needs: (&[&str], &[&str]), fills: &[&str]) {
+        let named = |ids: &[&str]| ids.iter().map(|id| (*id).to_owned()).collect();
+        let stated = Stated {
+            id: Some(id.into()),
+            programs: named(needs.0),
+            roles: named(needs.1),
+            ..Stated::default()
+        };
+        let code = module(requires::SECTION, &requires::write(&stated));
+        let code = readable(&self.store, &self.blobs, &code);
+        schedule(&self.store, height, publish(id, code, fills)).unwrap();
+    }
+
+    fn asked_for<const N: usize>(&self, height: u64, ids: [&str; N]) -> [bool; N] {
+        ids.map(|id| wanted(&self.store, height, id).is_some())
+    }
+}
+
+#[test]
+fn a_change_comes_a_turn_after_the_ones_that_bring_what_its_code_needs() {
+    let round = Round::new();
+    let ids = ["acme/chat", "acme/tree", "acme/words"];
+    round.brings(20, ids[0], (&["acme/words"], &["tree"]), &["chat"]);
+    round.brings(20, ids[1], (&[], &[]), &["tree"]);
+    round.brings(20, ids[2], (&[], &[]), &[]);
+    assert_eq!(round.asked_for(20, ids), [false, true, true]);
+    tell(&round.store, 20, waiting("acme/words"));
+    assert_eq!(next_landing(&round.store, 21), None, "it waits there");
+    assert_eq!(
+        round.asked_for(21, ids),
+        [false, true, true],
+        "its need waits"
+    );
+    tell(&round.store, 21, all_landed());
+    assert_eq!(next_landing(&round.store, 22), Some(22));
+    assert_eq!(round.asked_for(22, ids), [true; 3]);
+    tell(&round.store, 22, all_landed());
+    assert_eq!(landed(&round.store, 22).len(), 3);
+    assert_eq!(next_landing(&round.store, 23), None);
+}
+
+#[test]
+fn changes_that_need_each_other_take_one_turn_and_a_refused_need_holds_nobody() {
+    let round = Round::new();
+    let ids = ["acme/last", "acme/one", "acme/other"];
+    round.brings(20, ids[0], (&["acme/none", "acme/other"], &[]), &[]);
+    round.brings(20, ids[1], (&["acme/other"], &[]), &["one"]);
+    round.brings(20, ids[2], (&[], &["one"]), &[]);
+    assert_eq!(round.asked_for(20, ids), [false, true, true]);
+    tell(&round.store, 20, refusing("acme/other", "it stays"));
+    assert_eq!(next_landing(&round.store, 21), Some(21));
+    assert_eq!(round.asked_for(21, ids), [true, true, false]);
+    tell(&round.store, 21, all_landed());
+    assert_eq!(landed(&round.store, 21).len(), 2);
+    assert!(to_come(&round.store, 21).is_empty());
+}
+
+#[test]
+fn a_round_is_one_turn_where_the_kernel_does_not_tell() {
+    let round = Round::new();
+    let ids = ["acme/chat", "acme/words"];
+    let height = UPGRADED - 1;
+    round.brings(height, ids[0], (&["acme/words"], &[]), &[]);
+    round.brings(height, ids[1], (&[], &[]), &[]);
+    assert_eq!(round.asked_for(height, ids), [true, true]);
+    fold_to(&round.store, height);
+    assert_eq!(landed(&round.store, height).len(), 2);
+    assert!(to_come(&round.store, height).is_empty());
 }
 
 #[test]

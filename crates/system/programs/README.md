@@ -141,7 +141,12 @@ the ones made after it wait behind it, and the kernel is not asked for them yet:
 after the one before it ended, which `Lands` then names. A change the kernel told is waiting makes
 no block one to ask at, since the kernel takes it up by itself and it may wait for long. What is due
 at one height and shares a program or a role takes one turn, so a role is never given up in a block
-before the one that takes it. A change that brings code lands only over the code it was made over,
+before the one that takes it. A change comes a turn after the ones due with it that bring a program or
+a role its new code's `Program::REQUIRES` names, and changes that need each other take one turn: so a
+round takes a block for each step of need, and what waits holds up what needs it. In one turn an
+upgrade would meet its needs' old code: the kernel lands a block's programs one at a time, the ones
+that fill a role first, and tells each of its upgrade before the next one's code is in. A change that
+brings code lands only over the code it was made over,
 which is what `expected` named when it was scheduled: whoever scheduled it compared it with that code and no
 other. So when a change does not land, the ones made over its code end with it, as does one that
 names the id a refused rename was to give; and a cancel that would take that code from under a
@@ -153,7 +158,7 @@ No other program has a part in this. A kernel that runs a protocol version older
 program runs, and a change scheduled for such a height asks the scheduler role to run one there
 (`Op::Fold`, anyone's), so its record is made in the block it lands in. The change does not depend
 on that run: a network that fills no scheduler role, or whose scheduler refuses, changes its
-programs all the same.
+programs all the same. A round under such a kernel is one turn, whatever its programs need.
 
 `Query::Standing { names, at_height }` answers a few names whole: every id each runs or ran by, the
 program and the view under it at that height, and the changes to it still to land. It reads the rows
@@ -472,7 +477,8 @@ the grants, reachable programs and optional grants halo's row holds. The part is
 its view and its callers ask for. No list elsewhere
 repeats them: the catalog a founding packs, the grants it seeds and the votes an older network is
 asked for are all read from there. A program needs nothing sent by hand after its first block: it
-opens its own lanes and registers its own hooks in `init`. A `Set` over running code runs no `init`,
+opens its own lanes and registers its own hooks in `init`. The turns of a round are read from here too,
+so every program its `init` or its `upgraded` sends an op is among its needs. A `Set` over running code runs no `init`,
 so a lane that code newly needs is opened by the placed code that serves it, as it loads
 ([halo](../halo/README.md)). The part `<program>.tool-files`, the `ducktape.tool-files` section, is
 the agent tools it brings ([Tool files](../../app/harness/README.md#tool-files)).
