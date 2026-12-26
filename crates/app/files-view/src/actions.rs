@@ -9,7 +9,7 @@ use view::design::Pages;
 use view::prelude::*;
 
 use crate::sealing::At;
-use crate::state::{Note, Route, Sheet, name_of, parent_of};
+use crate::state::{Note, ROOT, Route, Sheet, name_of, parent_of};
 use crate::{Files, queries};
 
 // What a markdown file at `path` hands a pressed link to, its folder's, and what each leads to.
@@ -118,6 +118,13 @@ impl Files {
             return;
         }
         self.open_through(path, Self::land_routed, cx);
+    }
+
+    pub(crate) fn open_folder_of(&mut self, path: &str, cx: &mut Context<Self>) {
+        match parent_of(path) {
+            ROOT => self.open_from_places(Route::Folder(ROOT.to_owned()), cx),
+            folder => self.open_path(folder.to_owned(), cx),
+        }
     }
 
     fn land_routed(&mut self, route: Route, cx: &mut Context<Self>) {

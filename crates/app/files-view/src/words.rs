@@ -87,6 +87,7 @@ pub const NO_SUCH_SNAPSHOT: &str =
 pub const FIRST_SNAPSHOT: &str = "The first snapshot: everything in it is new.";
 pub const NOTHING_CHANGED: &str = "It changed nothing.";
 pub const GONE: &str = "Nothing is at this path any more.";
+pub const OPEN_ITS_FOLDER: &str = "Open the folder it was in";
 
 pub const NAME_IT: &str = "Name it.";
 pub const NOTHING_TO_UPLOAD: &str = "None of these files can be uploaded.";

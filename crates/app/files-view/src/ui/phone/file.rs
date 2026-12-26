@@ -37,16 +37,7 @@ pub(super) fn file(view: &Files, path: &str, cx: Cx, k: &Kit) -> AnyElement {
 
 fn opened(view: &Files, file: &Opened, cx: Cx, k: &Kit) -> AnyElement {
     let Some(entry) = file.file() else {
-        let name = name_of(&file.path).to_owned();
-        return design::empty_state(
-            "files-gone",
-            "file-question-mark",
-            name,
-            words::GONE,
-            &k.ladder,
-            &k.theme,
-        )
-        .into_any_element();
+        return gone(&file.path, cx, k);
     };
     let facts = design::section(&k.theme)
         .child(key_value(
@@ -73,9 +64,9 @@ fn opened(view: &Files, file: &Opened, cx: Cx, k: &Kit) -> AnyElement {
         (NodeRow::Symlink { target }, ..) => design::section(&k.theme)
             .child(key_value(words::TARGET, data(target.clone(), k), k))
             .into_any_element(),
-        (_, _, _, Some(link), ..) => artifact("files-html", link)
-            .open()
-            .w_full()
+        (_, _, _, Some(link), ..) => div()
+            .p(space::BLOCK)
+            .child(artifact("files-html", link).open().w_full())
             .into_any_element(),
         (_, _, _, _, Some(spec), _) => {
             let screens = view.fences.screens();
@@ -196,5 +187,33 @@ fn text_block(view: &Files, text: &str, file: &Opened, cx: Cx, k: &Kit) -> AnyEl
         .children(edit)
         .children(cut)
         .child(shown)
+        .into_any_element()
+}
+
+fn gone(path: &str, cx: Cx, k: &Kit) -> AnyElement {
+    let said = design::empty_state(
+        "files-gone",
+        "file-question-mark",
+        name_of(path).to_owned(),
+        words::GONE,
+        &k.ladder,
+        &k.theme,
+    );
+    let path = path.to_owned();
+    let open =
+        cx.listener(move |view: &mut Files, _: &ClickEvent, _, cx| view.open_folder_of(&path, cx));
+    let open = design::button(
+        "files-gone-folder",
+        words::OPEN_ITS_FOLDER,
+        &k.ladder,
+        &k.theme,
+        open,
+    );
+    div()
+        .flex()
+        .flex_col()
+        .items_center()
+        .child(said)
+        .child(open.kind(design::Kind::Outline))
         .into_any_element()
 }

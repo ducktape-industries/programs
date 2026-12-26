@@ -116,6 +116,22 @@ fn an_image_screen_shows_its_picture() {
 }
 
 #[test]
+fn a_link_to_a_file_that_is_gone_leads_on_to_the_folder_it_was_in() {
+    let net = seeded();
+    let mut cx = phone(&net);
+    let routes = cx.host().stream::<view::methods::HostRoute>();
+    routes.send("home/dev/docs/lost/gone.txt".into());
+    cx.run_until_parked();
+    assert!(cx.has_text("gone.txt"), "{:?}", cx.texts());
+    assert!(cx.has_text(words::GONE));
+    tap(&mut cx, "files-gone-folder");
+    assert!(cx.has_text("lost"), "{:?}", cx.texts());
+    assert!(cx.has_text(words::GONE), "the folder is gone as well");
+    tap(&mut cx, "files-gone-folder");
+    assert!(cx.has_text("plan.md"), "{:?}", cx.texts());
+}
+
+#[test]
 fn an_empty_folder_says_what_would_fill_it() {
     let net = seeded();
     net.at(T0 + 240_000);
