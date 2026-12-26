@@ -174,7 +174,7 @@ pub(super) fn refused(name: &str, refusal: &Error, cx: Cx, k: &Kit) -> AnyElemen
 }
 
 fn actions_control(view: &Files, cx: Cx, k: &Kit) -> Option<AnyElement> {
-    if view.page_offers_nothing() {
+    if view.offers_nothing(&view.page().path()) {
         return None;
     }
     let open = cx.listener(|view: &mut Files, _: &ClickEvent, _, cx| view.open_actions(cx));

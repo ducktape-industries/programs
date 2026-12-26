@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use files_contract::client::named_snapshot;
 use files_contract::paths::Roots;
-use files_contract::{BlobId, DiffEntry, EntryRow, NodeRow, Party, SnapshotRow};
+use files_contract::{BlobId, Change, DiffEntry, EntryRow, NodeRow, Party, SnapshotRow};
 use serde::{Deserialize, Serialize};
 use view::Paged;
 use view::accounts::Accounts;
@@ -146,6 +146,23 @@ impl Route {
             Route::File(path) => Some(parent_of(path)),
             Route::Places | Route::History | Route::Snapshot(_) => None,
         }
+    }
+
+    pub(crate) fn after(&self, change: &Change) -> Option<Route> {
+        let (Route::Folder(path) | Route::File(path)) = self else {
+            return Some(self.clone());
+        };
+        let path = match change {
+            Change::Remove { path: gone } if files_sealed::inside(gone, path) => return None,
+            Change::Move { from, to } if files_sealed::inside(from, path) => {
+                format!("{to}{}", &path[from.len()..])
+            }
+            _ => return Some(self.clone()),
+        };
+        Some(match self {
+            Route::File(_) => Route::File(path),
+            _ => Route::Folder(path),
+        })
     }
 
     pub(crate) fn in_the_open(&self, view: &Files) -> Route {
@@ -511,7 +528,8 @@ pub struct Files {
     pub(crate) page_scroll: view::ScrollHandle,
     pub(crate) picture: crate::picture::Zoomed,
     pub(crate) picking: bool,
-    pub(crate) path_policy: policy_view::Held,
+    pub(crate) folder_policy: policy_view::Held,
+    pub(crate) file_policy: policy_view::Held,
     pub(crate) source: Option<String>,
     pub(crate) visits: view::Visits,
     pub(crate) sealing: Option<Entity<crate::sealing::Sealing>>,
@@ -558,7 +576,8 @@ impl Default for Files {
             page_scroll: Default::default(),
             picture: Default::default(),
             picking: false,
-            path_policy: policy_view::Held::default(),
+            folder_policy: Default::default(),
+            file_policy: Default::default(),
             source: None,
             visits: Default::default(),
             sealing: None,
@@ -728,14 +747,14 @@ impl Files {
 
     pub(crate) fn sheet_shown(&self) -> Option<&Sheet> {
         match &self.sheet {
-            Some(Sheet::Actions) if self.page_offers_nothing() => None,
+            Some(Sheet::Actions) if self.offers_nothing(&self.page().path()) => None,
             Some(Sheet::Menu(menu)) if self.items(&menu.on).is_empty() => None,
             sheet => sheet.as_ref(),
         }
     }
 
-    pub(crate) fn page_offers_nothing(&self) -> bool {
-        self.offered().is_empty() && self.file_to_save().is_none()
+    pub(crate) fn offers_nothing(&self, path: &str) -> bool {
+        self.offered(path).is_empty() && self.file_to_save(path).is_none()
     }
 
     pub(crate) fn form(&self) -> Option<&Entity<Form>> {

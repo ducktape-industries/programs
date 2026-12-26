@@ -1,6 +1,6 @@
 //! A file: the path as crumbs, its name over its kind and size, Download and the writes the reader may
 //! make to it, then what it holds: its picture or video, a markdown file, a `.spec.json` screen or a `.schema` record
-//! drawn, its text, where a link points, or how big it is. Split, the same without the crumbs, beside the folder it is in.
+//! drawn, its text, where a link points, or how big it is. Split, it stands beside the folder it is in.
 use files_contract::NodeRow;
 
 use super::*;
@@ -14,17 +14,11 @@ pub(super) fn screen_key(path: &str) -> String {
 }
 
 pub(super) fn file(view: &Files, path: &str, cx: Cx, k: &Kit) -> AnyElement {
-    div()
+    let page = div()
         .id("files-file")
         .flex()
         .flex_col()
-        .child(crumbs(view, path, cx, k))
-        .child(detail(view, path, cx, k))
-        .into_any_element()
-}
-
-pub(super) fn detail(view: &Files, path: &str, cx: Cx, k: &Kit) -> AnyElement {
-    let page = div().id("files-file-detail").flex().flex_col();
+        .child(crumbs(view, path, cx, k));
     let Some(file) = view.file_at(path) else {
         let waiting = match view.file_shown().failed() {
             Some(refusal) => refused("files-file", refusal, cx, k),
@@ -53,8 +47,8 @@ pub(super) fn detail(view: &Files, path: &str, cx: Cx, k: &Kit) -> AnyElement {
     );
     page.child(title("files-file-title", name_of(path), Some(under), k))
         .children(again)
-        .children(page_actions(view, cx, k))
-        .children(crate::policies::row(view, cx, &k.ladder, &k.theme))
+        .children(actions(view, path, cx, k))
+        .children(crate::policies::row(view, path, cx, &k.ladder, &k.theme))
         .children(shown_as(view, file, cx, k))
         .child(body(view, file, &entry.node, cx, k))
         .into_any_element()
@@ -124,7 +118,7 @@ fn body(view: &Files, file: &Opened, node: &NodeRow, cx: Cx, k: &Kit) -> AnyElem
     let Some(text) = file.text() else {
         return body
             .text_color(k.theme.muted)
-            .child(words::not_shown(view.file_to_save().is_some()))
+            .child(words::not_shown(view.file_to_save(&file.path).is_some()))
             .into_any_element();
     };
     let cut = (!file.whole).then(|| {

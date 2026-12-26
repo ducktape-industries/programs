@@ -549,3 +549,62 @@ fn a_room_is_kept_until_what_is_drawn_in_it_has_played() {
     assert_eq!(kept.timing.delay_ms, SINK.delay_ms + SINK.duration_ms);
     assert!(kept.timing.duration_ms <= 1, "let go in one step");
 }
+
+const TURNS: [&str; 2] = ["Create", "Creating"];
+
+fn turning(busy: bool, ladder: &Ladder) -> Drawn {
+    let theme = Theme::light();
+    drawn(|| {
+        button(
+            "send",
+            TURNS[usize::from(busy)],
+            ladder,
+            &theme,
+            |_, _, _| {},
+        )
+        .turns(TURNS)
+        .busy(busy)
+    })
+}
+
+fn goes_by_itself(node: &wire::Node) -> bool {
+    let own = motion(node).is_some_and(|motion| motion.moves.is_some());
+    own || node.children().iter().any(goes_by_itself)
+}
+
+#[test]
+fn the_words_of_a_button_that_turns_go_where_the_button_is_laid_and_never_after_it() {
+    for ladder in [&POINTER, &TOUCH] {
+        for busy in [false, true] {
+            assert!(!goes_by_itself(&turning(busy, ladder).0));
+        }
+    }
+}
+
+#[test]
+fn a_button_that_turns_grows_to_the_word_it_says_by_the_room_each_word_has() {
+    for ladder in [&POINTER, &TOUCH] {
+        let sizes = [false, true].map(|busy| {
+            let (node, styles) = turning(busy, ladder);
+            let words = keyed(&node, "morphed").expect("the words that turn");
+            let [_, ends] = words.children() else {
+                panic!("the letters they share and the rest of each");
+            };
+            let [.., one, other] = ends.children() else {
+                panic!("a room for each word");
+            };
+            let mark = keyed(&node, "busy-room").expect("the mark's room");
+            for room in [one, other, mark] {
+                let change = motion(room).and_then(|motion| motion.change.as_ref());
+                assert_eq!(change, Some(&CHANGE), "all of it in one time");
+            }
+            let rooms = [one, other].map(|room| look(room, &styles).text.font_size);
+            (rooms, width(mark, &styles))
+        });
+        let [([own, shut], no_mark), ([left, says], mark)] = sizes;
+        assert_eq!(own, Some(ladder.label.size.into()));
+        assert_eq!((own, shut), (says, left), "one opens as the other shuts");
+        assert_ne!(own, shut);
+        assert_ne!(no_mark, mark);
+    }
+}

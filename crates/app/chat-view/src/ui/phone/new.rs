@@ -91,14 +91,13 @@ fn create_button(
         .role(Role::Button)
         .aria_label(label)
         .aria_disabled(!enabled)
+        .aria_busy(create.busy)
         .child(design::said_in_turn(
-            &["Create", "Creating"],
-            usize::from(create.busy),
+            ["Create", "Creating"],
+            create.busy,
+            ladder.body.size,
+            theme.muted,
         ));
-    let button = match create.busy {
-        true => design::spinner_after(button.aria_busy(true), theme),
-        false => button,
-    };
     match enabled {
         true => design::pressed(button.focusable(), ladder).on_click(cx.listener(
             |chat, _: &ClickEvent, _window, cx| {

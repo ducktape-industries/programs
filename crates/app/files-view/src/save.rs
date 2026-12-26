@@ -5,13 +5,10 @@ use view::methods::{FileSave, SaveFile};
 use view::prelude::*;
 
 use crate::Files;
-use crate::state::{Note, Route, name_of};
+use crate::state::{Note, name_of};
 
 impl Files {
-    pub(crate) fn file_to_save(&self) -> Option<SaveFile> {
-        let Route::File(path) = self.page() else {
-            return None;
-        };
+    pub(crate) fn file_to_save(&self, path: &str) -> Option<SaveFile> {
         let blobs = self.file_at(path)?.chunks.clone()?;
         Some(SaveFile {
             name: name_of(path).to_owned(),
@@ -19,15 +16,14 @@ impl Files {
         })
     }
 
-    pub(crate) fn save(&mut self, cx: &mut Context<Self>) {
-        let Some(file) = self.file_to_save() else {
+    pub(crate) fn save(&mut self, path: &str, cx: &mut Context<Self>) {
+        let Some(file) = self.file_to_save(path) else {
             return;
         };
-        let path = self.page().path();
-        if !self.saving.insert(path.clone()) {
+        if !self.saving.insert(path.to_owned()) {
             return;
         }
-        let name = file.name.clone();
+        let (path, name) = (path.to_owned(), file.name.clone());
         let ask = cx.host().ask::<FileSave>(file);
         cx.land(ask, move |view, saved, cx| {
             view.saving.remove(&path);
@@ -42,7 +38,7 @@ impl Files {
         cx.notify();
     }
 
-    pub(crate) fn is_saving(&self) -> bool {
-        self.saving.contains(&self.page().path())
+    pub(crate) fn is_saving(&self, path: &str) -> bool {
+        self.saving.contains(path)
     }
 }

@@ -1,10 +1,11 @@
 //! The writes `files` takes from this view, each one commit with a
 //! message: a new folder, a new text file, files uploaded from the
 //! reader's device (`upload.rs`), a text file's new text, a rename or
-//! move, a removal. Which of them the page on screen offers is
+//! move, a removal. Which of them a path on screen offers is
 //! [`Files::offered`], made of what a folder takes in it
 //! ([`Files::made_in`]) and what a path takes itself ([`Files::own`]),
-//! which a row's menu offers too (`menu.rs`). A form is a part of its own
+//! which a row's menu offers too (`menu.rs`). One that landed moves or
+//! closes every page it moved or removed ([`Files::follow`]). A form is a part of its own
 //! ([`Form`]): [`Files::begin`] opens it, its changes are built by
 //! [`built`] (pure, unit tested), it sends them itself ([`Form::submit`])
 //! and says how they ended ([`Wrote`]), to the end though its sheet was
@@ -18,6 +19,7 @@ use std::collections::BTreeMap;
 use files_contract::{BlobId, Change, Content, NodeRow, Ownership, Party};
 use policy_view::item::{self, Found};
 use policy_view::link;
+use view::design::Pages;
 use view::methods::{BlobBody, NewBlob, PutBlobs};
 use view::prelude::*;
 use view::{Ended, Whose};
@@ -25,7 +27,7 @@ use view::{Ended, Whose};
 use crate::again::Began;
 use crate::sealing::Device;
 use crate::standing::{self, Names};
-use crate::state::{Note, Route, Seen, Sheet, child_of, parent_of};
+use crate::state::{Note, Seen, Sheet, child_of, parent_of};
 use crate::upload::{self, Upload};
 use crate::{Files, words};
 
@@ -527,16 +529,10 @@ fn size(blobs: &[NewBlob]) -> u64 {
 }
 
 impl Files {
-    pub(crate) fn offered(&self) -> Vec<Write> {
-        match self.page() {
-            Route::Folder(path) => {
-                let mut offered = self.made_in(path);
-                offered.extend(self.own(path));
-                offered
-            }
-            Route::File(path) => self.own(path),
-            Route::Places | Route::History | Route::Snapshot(_) => Vec::new(),
-        }
+    pub(crate) fn offered(&self, path: &str) -> Vec<Write> {
+        let mut offered = self.made_in(path);
+        offered.extend(self.own(path));
+        offered
     }
 
     pub(crate) fn made_in(&self, folder: &str) -> Vec<Write> {
@@ -739,20 +735,13 @@ impl Files {
         if let Change::Move { to, .. } = change {
             self.stands_on(to);
         }
-        let mut pages = self.pages.clone();
-        match (self.pages.top(), change) {
-            (Route::File(shown), Change::Move { from, to }) if shown == from => {
-                pages.replace(Route::File(to.clone()))
-            }
-            (Route::Folder(shown), Change::Move { from, to }) if shown == from => {
-                pages.replace(Route::Folder(to.clone()))
-            }
-            (Route::File(shown) | Route::Folder(shown), Change::Remove { path })
-                if shown == path =>
-            {
-                pages.pop();
-            }
-            _ => return,
+        let mut pages = Pages::root(self.pages.first().clone());
+        let stand = self.pages.iter().skip(1);
+        stand
+            .filter_map(|page| page.after(change))
+            .for_each(|page| pages.push(page));
+        if pages == self.pages {
+            return;
         }
         self.note = None;
         self.leaves_for(pages, false);

@@ -57,8 +57,9 @@ caller's one `op.bulk`.
   read.
   `row(id, ..)` draws "Who can edit" with who
   may write it, said once ("Only you", "You and Ada"), the row growing with its
-  words (a press for its owner and, once a policy governs it, for anyone), and
-  `sheet(id, chain, ..)` the sheet over the view, which `close_sheet(cx)`
+  words, and "Reading" until that is known, since its title says of what. It is a
+  press for its owner and, once a policy governs it, for anyone.
+  `sheet(id, chain, ..)` is the sheet over the view, which `close_sheet(cx)`
   closes. Pressed on the row, it stands once its page was read whole, so it never
   grows under the hand; the row shows a spinner until then. `open_sheet(cx)` opens it
   for an item with no row to show that: it stands at once, saying that it reads. In it

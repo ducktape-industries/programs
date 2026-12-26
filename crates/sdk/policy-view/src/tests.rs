@@ -1,3 +1,5 @@
+mod row;
+
 use std::collections::BTreeSet;
 
 use crate::called::{Called, KEPT_MESSAGE, Message, NO_MESSAGE, NO_ROOM};

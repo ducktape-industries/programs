@@ -139,7 +139,6 @@ pub const ACTIONS: &str = "Actions";
 pub const OPEN: &str = "Open";
 pub const COPY_LINK: &str = "Copy link";
 pub const LINK_COPIED: &str = "Link copied";
-pub const COPY_PATH: &str = "Copy path";
 pub const COPIED: &str = "Copied";
 pub const DOWNLOAD: &str = "Download";
 
@@ -314,6 +313,27 @@ pub fn verb(write: &Write) -> &'static str {
         Write::Rename { .. } => "Rename or move",
         Write::Remove { .. } => DELETE,
     }
+}
+
+/// What a write's button is called aloud: a folder's own stand beside those of the file open from it.
+pub fn called_aloud(write: &Write) -> String {
+    match write {
+        Write::Rename { .. } | Write::Remove { .. } => form_title(write),
+        Write::NewFolder { .. }
+        | Write::NewFile { .. }
+        | Write::Upload { .. }
+        | Write::Edit { .. } => verb(write).to_owned(),
+    }
+}
+
+/// What the button that puts a guard on a path is called aloud, for the same reason.
+pub fn guard_aloud(path: &str) -> String {
+    format!("{GUARD} {}", name_of(path))
+}
+
+/// What the button that copies a path is called aloud, for the same reason.
+pub fn copy_aloud(path: &str) -> String {
+    format!("Copy path of {}", name_of(path))
 }
 
 /// What a write's form is headed by: the write and what it is made on.

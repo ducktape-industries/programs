@@ -1,17 +1,26 @@
 //! Words that become one another on a button: the letters they start with alike stand, and the rest
 //! of one goes up as the rest of the next comes from under it. A word a press is answered with stands
 //! a moment and gives way to the button's own by itself.
+//!
+//! The button grows as the letters come by an unseen copy of them that grows to their size, so what
+//! moves the words is the button's own layout. A `moves` on them would take them alone wherever the
+//! button is laid next, and they would run after it over what stands between.
 use super::answers::{GOES, STANDS_MS, done_check, passes};
-use super::{CROSS_IN, CROSS_OUT, comes_from, eases, fades_from, joins, slides, space, swells};
+use super::progress::spinner_toned;
+use super::{
+    CHANGE, CROSS_IN, CROSS_OUT, comes_from, eases, fades_from, joins, rem, space, swells,
+};
 use crate::motion::Pose;
 use crate::prelude::*;
 use crate::wire::Timing;
-use crate::{Div, Stateful, px};
+use crate::{Div, Hsla, Rems, Stateful, px};
 use gpui::StyleRefinement;
 use std::cmp::Ordering;
 
 const RISE: f32 = 9.;
 const CHECK_EMS: f32 = 2.;
+const CLOSED: Rems = rem(0.1);
+const WIDEST: Rems = rem(320.);
 
 pub(super) fn stem<'a>(words: impl IntoIterator<Item = &'a str>) -> usize {
     let mut words = words.into_iter();
@@ -32,11 +41,17 @@ pub(super) fn stem<'a>(words: impl IntoIterator<Item = &'a str>) -> usize {
     }
 }
 
-pub fn said_in_turn(words: &[&str], at: usize) -> Stateful<Div> {
-    morphed(words, at, stem(words.iter().copied()))
+pub fn said_in_turn(words: [&'static str; 2], busy: bool, size: Rems, tone: Hsla) -> Div {
+    let at = usize::from(busy);
+    div()
+        .flex()
+        .items_center()
+        .gap(space::SM)
+        .child(morphed(&words, at, stem(words), size))
+        .children(busy_mark(busy, true, &words[at].into(), tone))
 }
 
-pub(super) fn morphed(words: &[&str], at: usize, stem: usize) -> Stateful<Div> {
+pub(super) fn morphed(words: &[&str], at: usize, stem: usize, size: Rems) -> Stateful<Div> {
     let stands = words[at][..stem].to_owned();
     let ends = words.iter().enumerate().map(|(turn, word)| {
         let (away, opacity, timing) = match turn.cmp(&at) {
@@ -50,9 +65,26 @@ pub(super) fn morphed(words: &[&str], at: usize, stem: usize) -> Stateful<Div> {
                 true => end.relative(),
                 false => end.absolute().left_0(),
             })
+            .w_0()
             .top(px(away))
             .opacity(opacity)
             .motion(eases(timing))
+            .child(word[stem..].to_owned())
+    });
+    let rooms = words.iter().enumerate().map(|(turn, word)| {
+        let (size, most) = match turn == at {
+            true => (size, WIDEST),
+            false => (CLOSED, Rems(0.)),
+        };
+        div()
+            .id(("room", turn))
+            .flex_none()
+            .h_0()
+            .overflow_hidden()
+            .invisible()
+            .text_size(size)
+            .max_w(most)
+            .motion(eases(CHANGE))
             .child(word[stem..].to_owned())
     });
     div()
@@ -60,9 +92,32 @@ pub(super) fn morphed(words: &[&str], at: usize, stem: usize) -> Stateful<Div> {
         .flex()
         .items_center()
         .whitespace_nowrap()
-        .motion(slides())
         .child(stands)
-        .child(div().relative().flex().children(ends))
+        .child(div().relative().flex().children(ends).children(rooms))
+}
+
+pub(super) fn busy_mark(
+    busy: bool,
+    morphs: bool,
+    label: &SharedString,
+    tone: Hsla,
+) -> Option<Stateful<Div>> {
+    let mark = busy.then(|| spinner_toned("busy", label.clone(), tone));
+    if !morphs {
+        return mark;
+    }
+    let (wide, closes_up) = match busy {
+        true => (rem(::design::height::ICON), Rems(0.)),
+        false => (Rems(0.), -space::SM),
+    };
+    let room = div()
+        .id("busy-room")
+        .flex_none()
+        .overflow_hidden()
+        .w(wide)
+        .ml(closes_up)
+        .motion(eases(CHANGE));
+    Some(room.children(mark))
 }
 
 /// How the rest of a word stands: as wide as its letters at most, so what stands beside it closes up

@@ -664,6 +664,7 @@ impl Files {
             let is_the_one_read = self.left.is_none();
             if is_the_one_read {
                 self.folder.rest();
+                self.file.rest();
             }
             cx.notify();
         }

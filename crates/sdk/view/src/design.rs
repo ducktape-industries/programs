@@ -139,7 +139,7 @@ pub use grows::{Corner, comes_after, drawn_out, drawn_out_ground, grown_ground, 
 pub use heard::{Results, alerted, announced, read_as, spelled};
 pub use lines::{DRAWS, Ink, bent, spark, sparks_in_turn, trail};
 pub use morphs::said_in_turn;
-use morphs::{morphed, stem};
+use morphs::{busy_mark, morphed, stem};
 pub use motion::{
     ARRIVE, CARRY, CHANGE, CROSS_IN, DRAWN_OUT, DROP, FOLD, GROW, KICK, LATCH, LEAVE, POP, PULSE,
     READ_UNSEEN_MS, SHUTS, SINK, STAGGER_MS, STROKE, TAP, TURN, WAKES, along, appears,
@@ -1952,9 +1952,20 @@ where
         match self.turn() {
             Some(at) => {
                 let stem = stem(self.turns.iter().copied());
-                morphed(&self.turns, at, stem).into_any_element()
+                morphed(&self.turns, at, stem, self.label_type().size).into_any_element()
             }
             None => self.label.clone().into_any_element(),
+        }
+    }
+
+    fn waits(&self, tone: Hsla) -> Option<Stateful<Div>> {
+        busy_mark(self.busy, self.turn().is_some(), &self.label, tone)
+    }
+
+    fn label_type(&self) -> Type {
+        match self.ladder.touch && self.small {
+            true => self.ladder.secondary,
+            false => self.ladder.label,
         }
     }
 
@@ -2054,6 +2065,10 @@ where
         let enabled = self.enabled && !self.busy;
         let named = self.name();
         let words = self.words();
+        let waits = self.waits(match self.kind {
+            Kind::Primary => theme.primary_foreground,
+            _ => theme.muted,
+        });
         let clear = Hsla::transparent_black();
         let bordered = self.kind != Kind::Primary;
         let answered = self.answered(bordered);
@@ -2129,7 +2144,8 @@ where
                 element
                     .aria_expanded(open)
                     .child(mark(open, self.ladder.icon_row))
-            });
+            })
+            .children(waits);
         if let Some(on) = self.selected {
             element = element.aria_toggled(on.into());
         }
@@ -2155,16 +2171,11 @@ where
             };
         }
         if !enabled {
-            let (element, words) = match self.kind {
-                Kind::Primary => (element, theme.primary_foreground),
-                _ => (element.text_color(theme.muted), theme.muted),
+            let element = match self.kind {
+                Kind::Primary => element,
+                _ => element.text_color(theme.muted),
             };
-            let element = takes_no_press(element, self.item).when(self.busy, |element| {
-                element
-                    .aria_busy(true)
-                    .child(spinner_toned("busy", self.label, words))
-            });
-            return element;
+            return takes_no_press(element, self.item).aria_busy(self.busy);
         }
         let quiet = self.kind == Kind::Quiet && !selected;
         let element = element.when(quiet, |element| {
@@ -2184,6 +2195,7 @@ where
 {
     fn touched(self, root: Pixels) -> AnyElement {
         let named = self.name();
+        let morphs = self.turn().is_some();
         let (says, answered) = (self.words(), self.answered(true));
         let Self {
             id,
@@ -2213,6 +2225,7 @@ where
             (Kind::Danger, true, false) => (Some(theme.danger_soft), None, theme.danger),
             (Kind::Outline, true, false) => (None, Some(theme.border_strong), theme.foreground),
         };
+        let waits = busy_mark(busy, morphs, &label, tone);
         let plate = Plate {
             ground,
             edge,
@@ -2254,9 +2267,7 @@ where
             .children(answered)
             .child(says)
             .children(opens.map(|(open, mark)| mark(open, ladder.icon_row)))
-            .when(busy, |button| {
-                button.child(spinner_toned("busy", label.clone(), tone))
-            })
+            .children(waits)
             .when(lit, |face| ring_edge(face, ring).px(ringed));
         let press = ButtonPress {
             selected,

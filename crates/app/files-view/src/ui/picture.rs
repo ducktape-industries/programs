@@ -27,10 +27,14 @@ pub(super) fn picture(view: &Files, file: &Opened, cx: Cx, k: &Kit) -> AnyElemen
             .id("files-picture-note")
             .into_any_element()
     };
-    let wide = px(view.picture.drawn(own));
-    let drawn = img(picture.clone())
-        .id("files-picture")
-        .w(wide)
+    let wide = view.picture.drawn(own).map(px);
+    let drawn = img(picture.clone()).id("files-picture");
+    let drawn = match (wide, own) {
+        (Some(wide), _) => drawn.w(wide),
+        (None, Some(own)) => drawn.w(px(own)).max_w_full(),
+        (None, None) => drawn.w_full(),
+    };
+    let drawn = drawn
         .object_fit(ObjectFit::Contain)
         .role(Role::Image)
         .aria_label(name_of(&file.path).to_owned())
@@ -40,7 +44,7 @@ pub(super) fn picture(view: &Files, file: &Opened, cx: Cx, k: &Kit) -> AnyElemen
         .w_full()
         .map(|room| match k.ladder.touch {
             true => room.overflow_x_scroll(),
-            false => room.min_w(wide),
+            false => room.when_some(wide, |room, wide| room.min_w(wide)),
         })
         .on_pinch(pinched)
         .child(drawn);
@@ -58,7 +62,7 @@ pub(super) fn picture(view: &Files, file: &Opened, cx: Cx, k: &Kit) -> AnyElemen
         .into_any_element()
 }
 
-fn zoom(view: &Files, own: f32, cx: Cx, k: &Kit) -> Div {
+fn zoom(view: &Files, own: Option<f32>, cx: Cx, k: &Kit) -> Div {
     let zoomed = view.picture;
     let out = cx.listener(move |view: &mut Files, _: &ClickEvent, _, cx| {
         view.zoom_picture(own, 1. / STEP, cx)
@@ -66,7 +70,8 @@ fn zoom(view: &Files, own: f32, cx: Cx, k: &Kit) -> Div {
     let inside = cx
         .listener(move |view: &mut Files, _: &ClickEvent, _, cx| view.zoom_picture(own, STEP, cx));
     let fit = cx.listener(|view: &mut Files, _: &ClickEvent, _, cx| view.fit_picture(cx));
-    let share = zoomed.drawn(own) / own * 100.;
+    let share = zoomed.drawn(own).zip(own);
+    let share = share.map(|(drawn, own)| format!("{:.0}%", drawn / own * 100.));
     div()
         .flex()
         .flex_wrap()
@@ -88,5 +93,5 @@ fn zoom(view: &Files, own: f32, cx: Cx, k: &Kit) -> Div {
                 .kind(design::Kind::Outline)
                 .enabled(!zoomed.is_fitted()),
         )
-        .child(format!("{share:.0}%"))
+        .children(share)
 }

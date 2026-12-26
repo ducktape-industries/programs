@@ -99,6 +99,21 @@ that lasts is said by a bar over the page (`coming`), and the pointer and the ke
 The note of a page goes with it: a line that takes room is gone in the drawing that takes its place
 back, or it would lie over the next page's path as it fades.
 
+## A folder stands still as a file opens beside it
+
+In a pane wide enough for two columns each is the page its path has alone (`folder::folder`,
+`file::file`): the folder keeps its path, its buttons and who can edit it over its rows, and the row of
+the open file is marked. So nothing over the rows may ask whether a file is open. What stood there only
+while none was would move the rows under a hand that is on one, and its next press would open another
+file.
+
+Two paths are then on the screen, so a page asks what a path offers by that path (`Files::offered`,
+`guardable`, `file_to_save`), and a button both columns hold says aloud what it acts on
+(`words::called_aloud`, `guard_aloud`, `copy_aloud`). Where one guard governs both, its policy is read
+once for both rows (`Files::policy_of`), so the sheet either row opens is that one policy's. A folder
+renamed or removed takes the page of the file open from it along (`Route::after`). The column that
+waits for a pick asks for one only while the list beside it has a row to pick.
+
 ## A press is over once its page was read with it
 
 An op that landed has not moved the page yet: the read that shows what it did is still to come. So a

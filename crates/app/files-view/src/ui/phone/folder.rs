@@ -37,7 +37,7 @@ pub(super) fn folder(view: &Files, path: &str, cx: Cx, k: &Kit) -> AnyElement {
             }
         },
     };
-    let policy = crate::policies::row(view, cx, &k.ladder, &k.theme);
+    let policy = crate::policies::row(view, path, cx, &k.ladder, &k.theme);
     let badge = crate::sealing::badge(view, path, &k.ladder, &k.theme).map(|badge| {
         div()
             .px(design::space::BLOCK)

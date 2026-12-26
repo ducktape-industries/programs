@@ -15,18 +15,20 @@ const FORM_DETENTS: [f32; 1] = [1.0];
 const TEXT_H: Pixels = px(200.);
 
 pub(super) fn actions(view: &Files, cx: Cx, k: &Kit) -> Option<AnyElement> {
-    if view.page_offers_nothing() {
+    let path = view.page().path();
+    if view.offers_nothing(&path) {
         return None;
     }
     let dismiss = cx.listener(|view: &mut Files, _: &(), _, cx| view.close_sheet(cx));
-    let save = view.file_to_save().map(|_| {
-        let save = cx.listener(|view: &mut Files, _: &ClickEvent, _, cx| {
+    let save = view.file_to_save(&path).map(|_| {
+        let saved = path.clone();
+        let save = cx.listener(move |view: &mut Files, _: &ClickEvent, _, cx| {
             view.close_sheet(cx);
-            view.save(cx);
+            view.save(&saved, cx);
         });
         design::sheet_row("files/save", words::DOWNLOAD, &k.ladder, &k.theme, save).icon("download")
     });
-    let rows = view.offered().into_iter().map(|write| {
+    let rows = view.offered(&path).into_iter().map(|write| {
         let id = format!("files/begin/{}", write.slug());
         let danger = matches!(write, Write::Remove { .. });
         let glyph = write.glyph();

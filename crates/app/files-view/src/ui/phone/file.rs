@@ -29,7 +29,7 @@ pub(super) fn file(view: &Files, path: &str, cx: Cx, k: &Kit) -> AnyElement {
             None => waiting("files-file-reading", words::READING_FILE, k),
         },
     };
-    let policy = crate::policies::row(view, cx, &k.ladder, &k.theme);
+    let policy = crate::policies::row(view, path, cx, &k.ladder, &k.theme);
     let copied = path_to_copy(view, path, cx, k);
     let scroller = scroller("files-page").children(copied).children(policy);
     page.child(scroller.child(body)).into_any_element()
@@ -89,7 +89,7 @@ fn opened(view: &Files, file: &Opened, cx: Cx, k: &Kit) -> AnyElement {
             .into_any_element(),
         (_, _, Some(text), ..) => text_block(view, text, file, cx, k),
         (_, _, None, ..) => {
-            let download = crate::ui::download("files-not-shown-save", view, cx, k);
+            let download = crate::ui::download("files-not-shown-save", view, &file.path, cx, k);
             let said = words::not_shown(download.is_some());
             div()
                 .flex()
@@ -149,7 +149,8 @@ fn text_block(view: &Files, text: &str, file: &Opened, cx: Cx, k: &Kit) -> AnyEl
             .text_color(k.theme.muted)
             .child(words::cut(file.size()))
     });
-    let edit = view.edited_in_pages().map(|path| {
+    let edit = view.is_edited_in_pages(&file.path).then(|| {
+        let path = file.path.clone();
         let edit = cx
             .listener(move |view: &mut Files, _: &ClickEvent, _, cx| view.edit_in_pages(&path, cx));
         div().pb(space::SM).child(

@@ -1,0 +1,45 @@
+//! The "Who can edit" row in a view that shows one item, against a fake host.
+use view::design::POINTER;
+use view::methods::Query;
+use view::prelude::*;
+use view::testing::TestAppContext;
+
+use crate::item::WHO;
+use crate::{Held, Item};
+
+#[derive(Default, serde::Serialize, serde::Deserialize)]
+struct Pane {
+    #[serde(skip)]
+    policy: Held,
+}
+
+impl View for Pane {
+    const NAME: &'static str = "Pane";
+    const CAPABILITIES: &'static [Capability] = &[Capability::Program];
+    fn new(_: &mut Window, _: &mut Context<Self>) -> Self {
+        Self::default()
+    }
+    fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
+        let notes = Item {
+            program: files::PROGRAM.into(),
+            key: files::guard_key("/shared/notes.txt"),
+            label: "/shared/notes.txt".into(),
+        };
+        self.policy.hold(notes, None, cx);
+    }
+}
+
+impl Render for Pane {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div().children(self.policy.row("policy", &POINTER, &Theme::light()))
+    }
+}
+
+#[test]
+fn a_row_being_read_says_who_can_edit_once() {
+    let mut cx = TestAppContext::new();
+    cx.host().never::<Query<ownership::Ownership>>();
+    cx.open::<Pane>();
+    cx.run_until_parked();
+    assert_eq!(cx.texts(), [WHO, "Reading"]);
+}

@@ -12,7 +12,7 @@ use view::prelude::*;
 use view::{Div, Stateful};
 
 use crate::actions::DONE;
-use crate::state::{Note, ROOT, Route};
+use crate::state::{Note, ROOT, Route, parent_of};
 use crate::words;
 use crate::write::{Form, ListChoice};
 use crate::{Cx, Files, Kit};
@@ -100,11 +100,10 @@ fn coming(view: &Files, k: &Kit) -> Option<Stateful<Div>> {
     Some(shown.child(design::top_bar("bar", words::READING_FOLDER, &k.theme)))
 }
 
-fn page(view: &Files, layout: Layout, cx: Cx, k: &Kit) -> AnyElement {
-    let columns = layout != Layout::Narrow;
+fn page(view: &Files, cx: Cx, k: &Kit) -> AnyElement {
     match view.page().clone() {
         Route::Places => places::places(view, cx, k),
-        Route::Folder(path) => folder::folder(view, &path, columns, cx, k),
+        Route::Folder(path) => folder::folder(view, &path, None, false, cx, k),
         Route::File(path) => file::file(view, &path, cx, k),
         Route::History => history::history(view, None, cx, k),
         Route::Snapshot(id) => history::snapshot(view, id, cx, k),
@@ -113,7 +112,7 @@ fn page(view: &Files, layout: Layout, cx: Cx, k: &Kit) -> AnyElement {
 
 fn body(view: &Files, layout: Layout, cx: Cx, k: &Kit) -> AnyElement {
     if layout != Layout::Split {
-        return scrolled("files-page", page(view, layout, cx, k))
+        return scrolled("files-page", page(view, cx, k))
             .track_scroll(&view.page_scroll)
             .into_any_element();
     }
@@ -121,18 +120,26 @@ fn body(view: &Files, layout: Layout, cx: Cx, k: &Kit) -> AnyElement {
         Route::Places => {
             return scrolled("files-page", places::places(view, cx, k)).into_any_element();
         }
-        Route::Folder(path) => (
-            folder::folder(view, &path, true, cx, k),
-            hint(words::PICK_A_FILE, k),
-        ),
+        Route::Folder(path) => {
+            let folder = view.folder_at(&path);
+            let has_rows = folder.is_some_and(|folder| !folder.shown().is_empty());
+            (
+                folder::folder(view, &path, None, true, cx, k),
+                hint(words::PICK_A_FILE, has_rows, k),
+            )
+        }
         Route::File(path) => (
-            folder::beside(view, &path, cx, k),
-            file::detail(view, &path, cx, k),
+            folder::folder(view, parent_of(&path), Some(&path), true, cx, k),
+            file::file(view, &path, cx, k),
         ),
-        Route::History => (
-            history::history(view, None, cx, k),
-            hint(words::PICK_A_SNAPSHOT, k),
-        ),
+        Route::History => {
+            let history = view.history.as_ref();
+            let has_rows = history.is_some_and(|history| !history.rows().is_empty());
+            (
+                history::history(view, None, cx, k),
+                hint(words::PICK_A_SNAPSHOT, has_rows, k),
+            )
+        }
         Route::Snapshot(id) => (
             history::history(view, Some(id), cx, k),
             history::snapshot(view, id, cx, k),
@@ -166,12 +173,14 @@ fn scrolled(id: &'static str, content: AnyElement) -> Stateful<Div> {
         .child(content)
 }
 
-fn hint(sentence: &'static str, k: &Kit) -> AnyElement {
-    design::quiet(sentence, &k.theme)
-        .id("files-hint")
-        .px(space::BLOCK)
-        .py(space::LG)
-        .into_any_element()
+fn hint(sentence: &'static str, has_rows: bool, k: &Kit) -> AnyElement {
+    let said = has_rows.then(|| {
+        design::quiet(sentence, &k.theme)
+            .id("files-hint")
+            .px(space::BLOCK)
+            .py(space::LG)
+    });
+    div().children(said).into_any_element()
 }
 
 fn bar(view: &Files, cx: Cx, k: &Kit) -> impl IntoElement {
@@ -322,15 +331,17 @@ fn crumbs(view: &Files, path: &str, cx: Cx, k: &Kit) -> Stateful<Div> {
 }
 
 fn copies_the_path(view: &Files, path: &str, cx: Cx, k: &Kit) -> AnyElement {
-    let answer = view.answers.of(COPIED_PATH, cx);
+    let copied = format!("{COPIED_PATH}:{path}");
+    let answer = view.answers.of(&copied, cx);
+    let named = words::copy_aloud(path);
     let path = path.to_owned();
     let copy = cx.listener(move |_: &mut Files, _: &ClickEvent, _, cx| {
-        design::copies(path.clone(), COPIED_PATH, |view| &mut view.answers, cx)
+        design::copies(path.clone(), copied.clone(), |view| &mut view.answers, cx)
     });
     design::icon_button(
         COPIED_PATH,
         design::done_icon("copy", words::COPIED, answer, k.ladder.icon_row, &k.theme),
-        words::COPY_PATH,
+        named,
         &k.ladder,
         &k.theme,
         copy,
@@ -441,8 +452,9 @@ fn refused(name: &str, refusal: &Error, cx: Cx, k: &Kit) -> AnyElement {
 
 const EDIT_IN_PAGES: &str = "files-edit-in-pages";
 
-fn page_actions(view: &Files, cx: Cx, k: &Kit) -> Option<Div> {
-    let in_pages = view.edited_in_pages().map(|path| {
+fn actions(view: &Files, path: &str, cx: Cx, k: &Kit) -> Option<Div> {
+    let in_pages = view.is_edited_in_pages(path).then(|| {
+        let path = path.to_owned();
         let edit = cx
             .listener(move |view: &mut Files, _: &ClickEvent, _, cx| view.edit_in_pages(&path, cx));
         design::button(
@@ -454,16 +466,18 @@ fn page_actions(view: &Files, cx: Cx, k: &Kit) -> Option<Div> {
         )
         .kind(design::Kind::Outline)
     });
-    if view.page_offers_nothing() & in_pages.is_none() {
+    if view.offers_nothing(path) & in_pages.is_none() {
         return None;
     }
-    let save = download("files/save", view, cx, k);
-    let buttons = view.offered().into_iter().map(|write| {
+    let save = download("files/save", view, path, cx, k);
+    let buttons = view.offered(path).into_iter().map(|write| {
         let id = format!("files/begin/{}", write.slug());
-        let label = words::verb(&write);
+        let (label, named) = (words::verb(&write), words::called_aloud(&write));
         let begin = cx
             .listener(move |view: &mut Files, _: &ClickEvent, _, cx| view.begin(write.clone(), cx));
-        design::button(id, label, &k.ladder, &k.theme, begin).kind(design::Kind::Outline)
+        design::button(id, label, &k.ladder, &k.theme, begin)
+            .kind(design::Kind::Outline)
+            .named(named)
     });
     Some(
         div()
@@ -481,15 +495,17 @@ fn page_actions(view: &Files, cx: Cx, k: &Kit) -> Option<Div> {
 pub(crate) fn download(
     id: &'static str,
     view: &Files,
+    path: &str,
     cx: Cx,
     k: &Kit,
 ) -> Option<impl IntoElement + use<>> {
-    view.file_to_save()?;
-    let save = cx.listener(|view: &mut Files, _: &ClickEvent, _, cx| view.save(cx));
+    view.file_to_save(path)?;
+    let saved = path.to_owned();
+    let save = cx.listener(move |view: &mut Files, _: &ClickEvent, _, cx| view.save(&saved, cx));
     Some(
         design::button(id, words::DOWNLOAD, &k.ladder, &k.theme, save)
             .kind(design::Kind::Outline)
-            .busy(view.is_saving()),
+            .busy(view.is_saving(path)),
     )
 }
 

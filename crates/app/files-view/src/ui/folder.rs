@@ -1,80 +1,49 @@
 //! A folder: its path as crumbs, the writes the reader may make here, then its
 //! entries. A right press opens a menu (`menu.rs`), files dropped on it its
-//! upload (`upload.rs`). Split, it is listed beside the file open from it.
+//! upload (`upload.rs`). Split, it stays as it is beside the file opened from
+//! it, whose row is marked.
 use files_contract::EntryRow;
 use view::methods::Picked;
 use view::{Div, Stateful};
 
 use super::*;
 use crate::menu::{On, entry_key};
-use crate::state::{Folder, Seen, entry_glyph, name_of, parent_of};
+use crate::state::{Folder, Seen, entry_glyph, name_of};
 
-struct Listing<'a> {
-    crumbs: &'a str,
-    marked: Option<&'a str>,
-    writes: bool,
+pub(super) fn folder(
+    view: &Files,
+    path: &str,
+    opened: Option<&str>,
     columns: bool,
-}
-
-pub(super) fn folder(view: &Files, path: &str, columns: bool, cx: Cx, k: &Kit) -> AnyElement {
-    let listing = Listing {
-        crumbs: path,
-        marked: None,
-        writes: true,
-        columns,
-    };
-    listed(view, path, listing, cx, k)
-}
-
-pub(super) fn beside(view: &Files, path: &str, cx: Cx, k: &Kit) -> AnyElement {
-    let listing = Listing {
-        crumbs: path,
-        marked: Some(path),
-        writes: false,
-        columns: true,
-    };
-    listed(view, parent_of(path), listing, cx, k)
-}
-
-fn listed(view: &Files, path: &str, listing: Listing, cx: Cx, k: &Kit) -> AnyElement {
+    cx: Cx,
+    k: &Kit,
+) -> AnyElement {
     let page = div()
         .id("files-folder")
         .min_h_full()
         .flex()
         .flex_col()
-        .child(crumbs(view, listing.crumbs, cx, k));
+        .child(crumbs(view, path, cx, k));
     let page = match view.made_in(path).is_empty() {
         true => page,
         false => takes_files(page, path, cx, k),
     };
     if let Some(folder) = view.folder_at(path) {
-        let writes = listing.writes.then(|| page_actions(view, cx, k)).flatten();
-        let policy = listing
-            .writes
-            .then(|| crate::policies::row(view, cx, &k.ladder, &k.theme))
-            .flatten();
         let badge = crate::sealing::badge(view, path, &k.ladder, &k.theme)
             .map(|badge| div().px(space::BLOCK).pt(space::SM).flex().child(badge));
-        let stands = listing
-            .writes
-            .then(|| crate::sealing::boxed(view, path, cx, &k.ladder, &k.theme))
-            .flatten();
-        let search = crate::searching::field(view, path, cx, &k.ladder, &k.theme);
-        let seal = listing
-            .writes
-            .then(|| crate::sealing::seal_button(view, path, cx, &k.ladder, &k.theme))
-            .flatten();
         let refusal = view.stale_folder(folder);
         let again = refusal.map(|why| refused("files-folder", why, cx, k));
         return page
             .children(badge)
-            .children(stands)
-            .children(search)
-            .children(writes)
-            .children(seal)
-            .children(policy)
+            .children(crate::sealing::boxed(view, path, cx, &k.ladder, &k.theme))
+            .children(crate::searching::field(view, path, cx, &k.ladder, &k.theme))
+            .children(actions(view, path, cx, k))
+            .children(crate::sealing::seal_button(
+                view, path, cx, &k.ladder, &k.theme,
+            ))
+            .children(crate::policies::row(view, path, cx, &k.ladder, &k.theme))
             .children(again)
-            .child(entries(view, folder, &listing, cx, k))
+            .child(entries(view, folder, opened, columns, cx, k))
             .children(more_entries(view, folder, cx, k))
             .into_any_element();
     }
@@ -98,7 +67,14 @@ fn takes_files(page: Stateful<Div>, path: &str, cx: Cx, k: &Kit) -> Stateful<Div
         .file_drag_over(move |style| style.bg(lit))
 }
 
-fn entries(view: &Files, folder: &Folder, listing: &Listing, cx: Cx, k: &Kit) -> Stateful<Div> {
+fn entries(
+    view: &Files,
+    folder: &Folder,
+    opened: Option<&str>,
+    columns: bool,
+    cx: Cx,
+    k: &Kit,
+) -> Stateful<Div> {
     let is_shut = folder.sealed.as_ref().is_some_and(|seal| seal.shut());
     let (shown, _) = view.rows_of(folder);
     let (list, made) = view.entries_list(&folder.path, shown, cx);
@@ -120,8 +96,8 @@ fn entries(view: &Files, folder: &Folder, listing: &Listing, cx: Cx, k: &Kit) ->
     }
     let rows = view::keyed(shown, |entry| entry_key(&entry.path));
     let rows = rows.enumerate().map(|(at, (id, entry))| {
-        let marked = listing.marked == Some(entry.path.as_str());
-        let row = entry_row(id, entry, (listing.columns, folder.seen(entry)), k)
+        let marked = opened == Some(entry.path.as_str());
+        let row = entry_row(id, entry, (columns, folder.seen(entry)), k)
             .when(made.is_lit(at), |row| row.bg(k.theme.surface));
         let row = menu::row(made.option(at, row, marked), &entry.path, view, cx);
         mark(row, marked, k)
@@ -130,7 +106,7 @@ fn entries(view: &Files, folder: &Folder, listing: &Listing, cx: Cx, k: &Kit) ->
     list.mt(space::SM)
         .border_t_1()
         .border_color(k.theme.border)
-        .children(listing.columns.then(|| heads(k)))
+        .children(columns.then(|| heads(k)))
         .children(rows)
 }
 

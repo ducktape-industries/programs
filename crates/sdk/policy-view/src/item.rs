@@ -18,6 +18,7 @@ use crate::{Holdings, holdings, party, writers};
 // The row's title, and the menu item a view opens its sheet from.
 pub const WHO: &str = "Who can edit";
 pub(crate) const READING: &str = "Reading who can edit it";
+const READING_UNDER_THE_TITLE: &str = "Reading";
 pub(crate) const BEFORE: &str = "Anyone (no policy yet)";
 const POLICIES: &str = "Reading your policies";
 const RELINK_HELP: &str = "Pick the policy that says who may change it beside you.";
@@ -232,7 +233,8 @@ impl Held {
             (Open::Nothing, Write::Refused(problem)) => Some(problem.clone()),
             _ => None,
         };
-        let words = caption(shown.said(), ladder, theme).id(format!("{id}/words"));
+        let words =
+            caption(shown.said(READING_UNDER_THE_TITLE), ladder, theme).id(format!("{id}/words"));
         let words = match shown.write {
             Write::Landed => design::announced(words),
             Write::Nothing | Write::Sent { .. } | Write::Refused(_) => words,
@@ -535,13 +537,13 @@ impl Editing {
         cx.notify();
     }
 
-    fn said(&self) -> String {
+    fn said(&self, reading: &str) -> String {
         match &*self.standing {
             Loadable::Ready(standing) | Loadable::Reloading(standing, _) => {
                 about(standing, self.reader.as_ref())
             }
             Loadable::Failed(refusal) => design::sentence(refusal),
-            Loadable::Idle | Loadable::Loading(_) => READING.to_owned(),
+            Loadable::Idle | Loadable::Loading(_) => reading.to_owned(),
         }
     }
 
@@ -550,7 +552,7 @@ impl Editing {
             Loadable::Ready(standing) | Loadable::Reloading(standing, _) => {
                 facts(standing, self.reader.as_ref())
             }
-            _ => vec![self.said()],
+            _ => vec![self.said(READING)],
         }
     }
 }

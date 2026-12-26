@@ -1,9 +1,10 @@
-//! Who writes the path on screen: its nearest guard (files' `Guarded`), whose policy ownership
-//! keeps (through `policy_view::item`), Guard for the path's owner where it keeps none of its own,
-//! and the writers a new path's form picked, set on its own guard once the path is made. A folder
+//! Who writes each path on screen, a folder's and that of a file open from it: its nearest guard
+//! (files' `Guarded`), whose policy ownership keeps (through `policy_view::item`, one for both paths
+//! where one guard governs them), Guard for the path's owner where it keeps none of its own, and the
+//! writers a new path's form picked, set on its own guard once the path is made. A folder
 //! started in place of a lost one takes that one's writers in the frame that seals it.
 use ownership_contract::{Party, Writers};
-use policy_view::{Item, item, link};
+use policy_view::{Held, Item, item, link};
 use view::bulk;
 use view::design::Ladder;
 use view::methods::{BulkStep, Bulked, Submitted};
@@ -111,49 +112,73 @@ pub(crate) async fn with_its_list(
 }
 
 impl Files {
-    fn shown_guard(&self) -> Option<(&str, &Guard)> {
-        match self.page() {
-            Route::Folder(path) => {
-                let guard = self.folder_at(path)?.guard.as_ref()?;
-                Some((path.as_str(), guard))
-            }
-            Route::File(path) => {
-                let guard = self.file_at(path)?.guard.as_ref()?;
-                Some((path.as_str(), guard))
-            }
-            Route::Places | Route::History | Route::Snapshot(_) => None,
+    fn guard_of(&self, path: &str) -> Option<&Guard> {
+        match self.folder_at(path) {
+            Some(folder) => folder.guard.as_ref(),
+            None => self.file_at(path)?.guard.as_ref(),
         }
+    }
+
+    fn guarded_at(&self, path: &str) -> Option<String> {
+        self.guard_of(path)?.at.clone()
     }
 
     pub(crate) fn settle_policy(&mut self, cx: &mut Context<Self>) {
-        let held = self.shown_guard().and_then(|(_, guard)| guard.at.clone());
+        let page = self.page();
+        let folder = page.lists().and_then(|path| self.guarded_at(path));
+        let file = match page {
+            Route::File(path) => self.guarded_at(path),
+            Route::Places | Route::Folder(_) | Route::History | Route::Snapshot(_) => None,
+        };
+        let file = file.filter(|at| folder.as_ref() != Some(at));
         let reader = self.reader.account.map(Party::Account);
-        match held {
-            Some(at) => self.path_policy.hold(guard_item(&at), reader, cx),
-            None => self.path_policy.let_go(cx),
+        let told = [
+            (&mut self.folder_policy, folder),
+            (&mut self.file_policy, file),
+        ];
+        for (policy, at) in told {
+            match at {
+                Some(at) => policy.hold(guard_item(&at), reader.clone(), cx),
+                None => policy.let_go(cx),
+            }
         }
     }
 
-    pub(crate) fn guardable(&self) -> Option<String> {
-        let (path, guard) = self.shown_guard()?;
+    fn policy_of(&self, path: &str) -> &Held {
+        let folder = self.page().lists();
+        let folder = folder.and_then(|folder| self.guarded_at(folder));
+        match self.guarded_at(path) == folder {
+            true => &self.folder_policy,
+            false => &self.file_policy,
+        }
+    }
+
+    fn policies_told(&self) -> [&Held; 2] {
+        [&self.folder_policy, &self.file_policy]
+    }
+
+    fn guardable(&self, path: &str) -> bool {
+        let Some(guard) = self.guard_of(path) else {
+            return false;
+        };
         let own = guard.at.as_deref() == Some(path);
         let sealed_below = self.seal_of(path).is_some_and(|seal| seal.folder != path);
-        (self.reader.owns(guard) && !own && !sealed_below).then(|| path.to_owned())
+        self.reader.owns(guard) && !own && !sealed_below
     }
 
-    pub(crate) fn guard(&mut self, cx: &mut Context<Self>) {
-        let Some(path) = self.guardable() else {
-            return;
-        };
-        if self.out.on(&path).is_some() {
+    fn guard(&mut self, path: &str, cx: &mut Context<Self>) {
+        let takes_it = self.guardable(path) && self.out.on(path).is_none();
+        if !takes_it {
             return;
         }
-        self.out.sends(&path, Sent::Guard);
+        self.out.sends(path, Sent::Guard);
         cx.notify();
         let (host, whose) = (cx.host(), self.whose.clone());
-        let asked = path.clone();
+        let asked = path.to_owned();
+        let guard = files_contract::Op::Guard {
+            path: path.to_owned(),
+        };
         let work = async move {
-            let guard = files_contract::Op::Guard { path };
             let answer = host.ask::<Submit<files_contract::Contract>>(guard).await;
             host.ended(files_contract::PROGRAM, answer).await
         };
@@ -180,30 +205,38 @@ impl Files {
     }
 
     pub(crate) fn policy_sheet_open(&self) -> bool {
-        self.path_policy.sheet_is_open()
+        let policies = self.policies_told();
+        policies.iter().any(|policy| policy.sheet_is_open())
     }
 
     pub(crate) fn close_policy_sheet(&mut self, cx: &mut Context<Self>) {
-        self.path_policy.close_sheet(cx);
+        for policy in self.policies_told() {
+            policy.close_sheet(cx);
+        }
     }
 }
 
 pub(crate) fn row(
     view: &Files,
+    path: &str,
     cx: &mut Context<Files>,
     ladder: &Ladder,
     theme: &Theme,
 ) -> Option<AnyElement> {
-    let (_, guard) = view.shown_guard()?;
+    let guard = view.guard_of(path)?;
     let row = match &guard.at {
-        Some(_) => view.path_policy.row(ROW, ladder, theme)?,
+        Some(_) => view.policy_of(path).row(ROW, ladder, theme)?,
         None => open_row(ladder, theme),
     };
-    let guarding = view.guardable().map(|path| {
-        let sent = view.out.on(&path);
+    let guarding = view.guardable(path).then(|| {
+        let sent = view.out.on(path);
         let guards = sent == Some(&Sent::Guard);
-        let press = cx.listener(|view: &mut Files, _: &ClickEvent, _, cx| view.guard(cx));
+        let named = words::guard_aloud(path);
+        let path = path.to_owned();
+        let press =
+            cx.listener(move |view: &mut Files, _: &ClickEvent, _, cx| view.guard(&path, cx));
         let guard = design::button(GUARD.to_owned(), words::GUARD, ladder, theme, press)
+            .named(named)
             .enabled(guards || sent.is_none())
             .busy(guards);
         div()
@@ -238,5 +271,6 @@ fn open_row(ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
 }
 
 pub(crate) fn sheet(view: &Files, ladder: &Ladder, theme: &Theme) -> Option<AnyElement> {
-    view.path_policy.sheet(ROW, &view.chain, ladder, theme)
+    let mut policies = view.policies_told().into_iter();
+    policies.find_map(|policy| policy.sheet(ROW, &view.chain, ladder, theme))
 }

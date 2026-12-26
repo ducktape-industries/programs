@@ -90,12 +90,10 @@ impl Files {
         self.goes_to(pages, false, cx);
     }
 
-    pub(crate) fn edited_in_pages(&self) -> Option<String> {
-        let Route::File(path) = self.page() else {
-            return None;
-        };
-        let is_a_document = self.file_at(path)?.doc.is_some();
-        (is_a_document & self.edits_in.runs()).then(|| path.clone())
+    pub(crate) fn is_edited_in_pages(&self, path: &str) -> bool {
+        let file = self.file_at(path);
+        let is_a_document = file.is_some_and(|file| file.doc.is_some());
+        is_a_document & self.edits_in.runs()
     }
 
     pub(crate) fn edit_in_pages(&mut self, path: &str, cx: &mut Context<Self>) {
