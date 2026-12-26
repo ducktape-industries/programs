@@ -408,6 +408,9 @@ impl Pages {
     }
 
     pub(crate) fn scroll_to_block(&mut self, block: BlockId) {
+        if let Some(doc) = &mut self.doc {
+            doc.unfold_to(block);
+        }
         self.open_page.reveals += 1;
         self.open_page.reveal = Some((block, self.open_page.reveals));
         self.turn_to(block);

@@ -36,9 +36,13 @@ pub(crate) struct Row {
     pub(crate) moved: u64,
     asked: Option<Asked>,
     typing: Option<usize>,
+    unfolded: Option<bool>,
     says: OnceCell<Rc<Says>>,
     links: OnceCell<Vec<String>>,
 }
+
+/// How the reader has the toggles they folded or unfolded, each by its block.
+pub(crate) type Unfolded = BTreeMap<BlockId, bool>;
 
 /// A table's line: its block and its cells, whose words the table's block holds.
 pub(crate) struct TableLine {
@@ -216,6 +220,7 @@ impl Row {
             moved: 0,
             asked: None,
             typing: None,
+            unfolded: None,
             says: OnceCell::new(),
             links: OnceCell::new(),
         }
@@ -345,7 +350,14 @@ impl Row {
     }
 
     pub(crate) fn is_folded(&self) -> bool {
-        matches!(self.block.kind, Kind::Toggle { open: false })
+        let Kind::Toggle { open } = self.block.kind else {
+            return false;
+        };
+        !self.unfolded.unwrap_or(open)
+    }
+
+    fn stands_open_for_its_maker(&mut self) {
+        self.unfolded = matches!(self.block.kind, Kind::Toggle { .. }).then_some(true);
     }
 
     pub(crate) fn takes_text(&self) -> bool {
@@ -1099,7 +1111,8 @@ impl Doc {
             self.turn_into(id, outdented);
             return Some((Caret { row: id, at: 0 }, Vec::new()));
         }
-        let into_toggle = matches!(kind, Kind::Toggle { open: true }) & (end == inline.text.len());
+        let is_unfolded = matches!(kind, Kind::Toggle { .. }) & !row.is_folded();
+        let into_toggle = is_unfolded & (end == inline.text.len());
         let next = match &kind {
             Kind::Bullet { .. } | Kind::Todo { .. } | Kind::Quote | Kind::Callout(_) => {
                 kind.clone()
@@ -1253,6 +1266,7 @@ impl Doc {
             row.lines.clear();
         }
         row.block.kind = kind;
+        row.stands_open_for_its_maker();
         if is_a_new_table {
             let blank = || vec![Inline::default(), Inline::default()];
             row.block.rows = vec![blank(), blank()];
@@ -1274,7 +1288,8 @@ impl Doc {
         if kind.is_table() {
             block.rows = vec![vec![Inline::default(); 2]; 2];
         }
-        let row = self.fresh(block);
+        let mut row = self.fresh(block);
+        row.stands_open_for_its_maker();
         self.insert_after(id, row)
     }
 
@@ -1372,14 +1387,56 @@ impl Doc {
         true
     }
 
-    pub(crate) fn toggle_open(&mut self, id: u64) {
-        self.reshaped();
-        let kind = self.row_mut(id).map(|row| &mut row.block.kind);
-        if let Some(Kind::Toggle { open }) = kind {
-            *open = !*open;
+    pub(crate) fn toggle(&mut self, id: BlockId) {
+        if let Some(is_folded) = self.row(id).map(Row::is_folded) {
+            self.unfold(id, is_folded);
         }
-        if let Some(row) = self.row_mut(id) {
-            row.children.iter_mut().for_each(Row::reseed_all);
+    }
+
+    fn unfold(&mut self, id: BlockId, unfolded: bool) -> Option<()> {
+        let at = self.locate(id)?;
+        let (last, above) = at.split_last()?;
+        let (now, rows) = self.rows_under(above);
+        let row = rows.get_mut(*last)?;
+        row.moved = now;
+        row.unfolded = Some(unfolded);
+        row.children.iter_mut().for_each(Row::reseed_all);
+        self.moved.shape = true;
+        Some(())
+    }
+
+    pub(crate) fn unfold_to(&mut self, block: BlockId) {
+        fn folded_around(rows: &[Row], block: BlockId) -> Option<Vec<BlockId>> {
+            rows.iter().find_map(|row| {
+                if page_lines::own_line(row, block).is_some() {
+                    return Some(Vec::new());
+                }
+                let mut folded = folded_around(&row.children, block)?;
+                folded.extend(row.is_folded().then_some(row.id));
+                Some(folded)
+            })
+        }
+        let folded = folded_around(self.rows_around(block).1, block);
+        for toggle in folded.unwrap_or_default() {
+            self.unfold(toggle, true);
+        }
+    }
+
+    pub(crate) fn unfolded(&self) -> Unfolded {
+        fn of(rows: &[Row], unfolded: &mut Unfolded) {
+            for row in rows {
+                unfolded.extend(row.unfolded.map(|is_so| (row.id, is_so)));
+                of(&row.children, unfolded);
+            }
+        }
+        let mut unfolded = Unfolded::new();
+        of(&self.rows, &mut unfolded);
+        unfolded
+    }
+
+    pub(crate) fn stands_unfolded(&mut self, as_left: &Unfolded) {
+        for (block, is_so) in as_left {
+            self.unfold(*block, *is_so);
         }
     }
 

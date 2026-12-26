@@ -818,10 +818,9 @@ impl Pages {
 
     pub(crate) fn toggle(&mut self, id: u64, cx: &mut Context<Self>) {
         if let Some(doc) = &mut self.doc {
-            doc.toggle_open(id);
+            doc.toggle(id);
         }
         self.forget_undrawn();
-        self.edited(cx);
         self.open_page.folding = Some(id);
         cx.notify();
     }

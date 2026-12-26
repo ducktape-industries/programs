@@ -53,8 +53,11 @@ fn places(row: &Row) -> Vec<(Place, String)> {
 }
 
 fn lay(find: &mut PageFind, doc: &Doc) {
-    let laid: Vec<_> = (doc.drawn().into_iter())
-        .flat_map(places)
+    fn every(rows: &[Row]) -> Vec<(Place, String)> {
+        let of = |row: &Row| [places(row), every(&row.children)].concat();
+        rows.iter().flat_map(of).collect()
+    }
+    let laid: Vec<_> = (every(&doc.rows).into_iter())
         .map(|(place, text)| (place, find.spans(&text)))
         .collect();
     find.lay(laid);
@@ -223,7 +226,7 @@ mod tests {
                 "one Cat, then another cat",
                 4,
             ),
-            block(9, None, table, "", 5),
+            block(9, None, table.clone(), "", 5),
             block(10, Some(9), pages::Kind::Row, "", 1),
             block(11, Some(10), pages::Kind::Cell, "Cat food", 1),
             block(12, Some(10), pages::Kind::Cell, "dog food", 2),
@@ -231,6 +234,9 @@ mod tests {
             block(14, Some(13), pages::Kind::Row, "", 1),
             block(15, Some(14), pages::Kind::Cell, "fish", 1),
             block(16, Some(14), pages::Kind::Cell, "a sized cat", 2),
+            block(17, Some(6), table.clone(), "", 2),
+            block(18, Some(17), pages::Kind::Row, "", 1),
+            block(19, Some(18), pages::Kind::Cell, "Cat box", 1),
         ])
     }
 
@@ -289,7 +295,7 @@ mod tests {
     }
 
     #[test]
-    fn ctrl_f_in_a_block_marks_every_drawn_match_and_enter_steps_through_them() {
+    fn ctrl_f_in_a_block_marks_every_match_and_enter_steps_through_them_into_a_folded_toggle() {
         let (mut cx, pages) = opened();
         let (first, second, cell, sized) = (field_id(5), field_id(8), field_id(11), field_id(16));
         assert!(cx.find(FIELD).is_none());
@@ -309,16 +315,25 @@ mod tests {
             "a resized table's cell"
         );
         assert!(found(&cx, &field_id(6)).is_empty());
-        assert!(
-            cx.find(&field_id(7)).is_none(),
-            "a closed toggle's block is not drawn"
-        );
-        assert!(cx.has_text("1 of 5"), "{:?}", cx.texts());
+        let folded_away = field_id(7);
+        assert!(cx.find(&folded_away).is_none());
+        assert!(cx.has_text("1 of 7"), "{:?}", cx.texts());
         assert_eq!(revealed(&mut cx, &pages), Some(5));
         pressed(&mut cx, "enter");
         assert_eq!(found(&cx, &first), [(4, 7, false)]);
+        assert_eq!(
+            found(&cx, &folded_away),
+            [(2, 5, true)],
+            "the toggle around it unfolds"
+        );
+        assert!(cx.has_text("2 of 7"));
+        assert_eq!(revealed(&mut cx, &pages), Some(7));
+        pressed(&mut cx, "enter");
+        assert_eq!(found(&cx, &field_id(19)), [(0, 3, true)]);
+        assert_eq!(revealed(&mut cx, &pages), Some(18), "a table's line in it");
+        pressed(&mut cx, "enter");
         assert_eq!(found(&cx, &second), [(4, 7, true), (22, 25, false)]);
-        assert!(cx.has_text("2 of 5"));
+        assert!(cx.has_text("4 of 7"));
         assert_eq!(revealed(&mut cx, &pages), Some(8));
         pressed(&mut cx, "enter");
         pressed(&mut cx, "enter");
@@ -326,7 +341,7 @@ mod tests {
         assert_eq!(revealed(&mut cx, &pages), Some(10), "the cell's table line");
         pressed(&mut cx, "enter");
         assert_eq!(found(&cx, &sized), [(8, 11, true)]);
-        assert!(cx.has_text("5 of 5"));
+        assert!(cx.has_text("6 of 7"));
         assert_eq!(revealed(&mut cx, &pages), Some(14));
         pressed(&mut cx, "enter");
         assert_eq!(
@@ -386,11 +401,11 @@ mod tests {
         let (mut cx, _) = opened();
         asked_in(&mut cx, &field_id(5), "ctrl-f");
         typed(&mut cx, "cat");
-        assert!(cx.has_text("1 of 5"), "{:?}", cx.texts());
+        assert!(cx.has_text("1 of 7"), "{:?}", cx.texts());
         cx.simulate_focus(&field_id(8));
         cx.simulate_input(&field_id(8), "no more of that");
         cx.run_until_parked();
-        assert!(cx.has_text("1 of 3"), "{:?}", cx.texts());
+        assert!(cx.has_text("1 of 5"), "{:?}", cx.texts());
         assert!(found(&cx, &field_id(8)).is_empty());
         assert_eq!(found(&cx, &field_id(5)), [(4, 7, true)]);
     }
@@ -406,10 +421,10 @@ mod tests {
         let first = field_id(5);
         asked_in(&mut cx, &first, "ctrl-f");
         typed(&mut cx, "cat");
-        assert!(cx.has_text("1 of 5"));
+        assert!(cx.has_text("1 of 7"));
         assert!(found(&cx, &first).is_empty());
         pressed(&mut cx, "enter");
-        assert_eq!(revealed(&mut cx, &pages), Some(8));
-        assert!(found(&cx, &field_id(8)).is_empty());
+        assert_eq!(revealed(&mut cx, &pages), Some(7));
+        assert!(found(&cx, &field_id(7)).is_empty());
     }
 }

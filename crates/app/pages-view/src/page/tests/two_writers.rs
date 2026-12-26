@@ -18,8 +18,8 @@ use crate::sync::{Tree, diff};
 use crate::unsent::Saving;
 
 pub(super) const ADA: u64 = 15;
-const BO: u64 = 16;
-const SHARED: PageId = 3;
+pub(super) const BO: u64 = 16;
+pub(super) const SHARED: PageId = 3;
 
 /// The pages program as the one node both screens ask, and the block it is at.
 #[derive(Clone)]

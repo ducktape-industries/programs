@@ -578,7 +578,14 @@ caret goes with its words.
 
 A block whose kind shows no words (a divider, a table) keeps none: turned into one, its words go to a
 paragraph right below it, and words this view's edit lands in one go there too. What a block holds is
-drawn under it whatever its kind, unless it is a closed toggle.
+drawn under it whatever its kind, unless it is a toggle its reader has folded.
+
+**Whose a toggle's fold is.** The page keeps how a toggle starts (`Toggle { open }`), and each reader
+folds and unfolds it for themselves: reading a page writes nothing in it, leaves no run in its history
+and moves nothing under another reader. The view keeps what a reader pressed as long as it is open,
+over pages left and opened again (`Doc::unfolded`). One made here starts folded for who reads the
+page and stands unfolded for its writer, who goes on writing in it. What leads to a block inside a
+folded one, a link, a comment or a word that find steps to, unfolds it (`Doc::unfold_to`).
 
 New blocks take numbers far apart (`blocks.rs`, `mint`), as `WriteMarkdown` and an agent count up from
 the page's highest one and would otherwise take the next of this view's.

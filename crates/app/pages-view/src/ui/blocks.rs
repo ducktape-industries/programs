@@ -950,19 +950,20 @@ fn lead(view: &Pages, row: &Row, cx: Cx, k: &Kit) -> Option<AnyElement> {
                 .into_any_element(),
             )
         }
-        Kind::Toggle { open } => {
+        Kind::Toggle { .. } => {
+            let open = !row.is_folded();
             let toggle =
                 cx.listener(move |view: &mut Pages, _: &ClickEvent, _, cx| view.toggle(id, cx));
             Some(
                 design::icon_button(
                     ElementId::Name(format!("pages-toggle-{id}").into()),
-                    design::fold_mark(*open, k.ladder.icon_row),
+                    design::fold_mark(open, k.ladder.icon_row),
                     words::or_kind(&row.field.text(), &row.block.kind),
                     &k.ladder,
                     &theme,
                     toggle,
                 )
-                .opened(*open)
+                .opened(open)
                 .into_any_element(),
             )
         }

@@ -192,6 +192,8 @@ pub struct Pages {
     #[serde(skip)]
     pub(crate) embeds: BTreeMap<(pages_contract::PageId, u64), bool>,
     #[serde(skip)]
+    pub(crate) toggles: BTreeMap<pages_contract::PageId, doc::Unfolded>,
+    #[serde(skip)]
     pub(crate) fences: fence_view::Fences,
     #[serde(skip)]
     pub(crate) host_draws_found: bool,
@@ -248,6 +250,7 @@ impl Default for Pages {
             aloud: Default::default(),
             labels: view::labels::Labels::default(),
             embeds: BTreeMap::new(),
+            toggles: BTreeMap::new(),
             fences: Default::default(),
             host_draws_found: false,
             host_frames_hear: false,

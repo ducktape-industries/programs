@@ -158,7 +158,7 @@ pub(crate) const KINDS: [(&str, &str, Make); 13] = [
         number: 1,
     }),
     ("To-do", "square-check", || Kind::Todo { indent: 0 }),
-    ("Toggle", "chevron-right", || Kind::Toggle { open: true }),
+    ("Toggle", "chevron-right", || Kind::Toggle { open: false }),
     ("Quote", "quote", || Kind::Quote),
     ("Callout", "info", || Kind::Callout("NOTE".into())),
     ("Code", "code", || Kind::Code {

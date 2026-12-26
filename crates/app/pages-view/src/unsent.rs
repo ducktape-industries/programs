@@ -235,6 +235,7 @@ impl Pages {
         self.save(cx);
         self.open_page = OpenPage::default();
         let Some(doc) = self.doc.take() else { return };
+        self.toggles.insert(doc.page.id, doc.unfolded());
         self.left.insert(doc.key(), doc);
         self.drop_saved(cx);
     }

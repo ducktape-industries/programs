@@ -60,7 +60,8 @@ pub enum Kind {
     Quote,
     /// A callout of a kind, like NOTE.
     Callout(String),
-    /// A toggle: its summary is its text, its blocks are its children.
+    /// A toggle: its summary is its text, its blocks are its children, and `open` says how it starts
+    /// for a reader, who folds and unfolds it for themselves alone.
     Toggle { open: bool },
     /// Code in a language. `mermaid` draws as the diagram it writes, `json-render` as the screen it writes, and any other as code.
     Code { lang: String },

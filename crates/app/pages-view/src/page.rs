@@ -235,6 +235,9 @@ impl Pages {
         self.leave_page(cx);
         self.put_by(cx);
         doc.by = doc.by.or(self.me);
+        if let Some(as_left) = self.toggles.get(&doc.page.id) {
+            doc.stands_unfolded(as_left);
+        }
         let is_just_made = self.just_made.take() == Some(doc.page.id);
         self.doc = Some(doc);
         self.stands(cx);
@@ -425,6 +428,7 @@ mod tests {
     mod beside;
     mod carried;
     mod enter;
+    mod folds;
     mod history;
     mod left;
     mod long;
