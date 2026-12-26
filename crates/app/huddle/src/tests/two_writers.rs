@@ -132,11 +132,14 @@ fn a_knock_answered_as_it_is_withdrawn_lets_no_one_in() {
     let mut line = cy_knocks();
     line.ok(CY, leave());
     let withdrawn = line.state();
-    line.turn_away(ADA, CY).unwrap();
+    assert_eq!(
+        why(line.turn_away(ADA, CY)),
+        "Cy is not at the door. Nobody waits there now"
+    );
     assert_eq!(line.state(), withdrawn);
     assert_eq!(
         why(line.admit(ADA, CY)),
-        "Cy is not at the door: invite them instead"
+        "Cy is not at the door: invite them instead. Nobody waits there now"
     );
     assert_eq!(line.state(), withdrawn);
 }

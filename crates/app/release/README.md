@@ -72,8 +72,13 @@ put code on every network that follows it with nobody here looking.
   and nothing else. release asks programs for it as its first channel is turned `auto`, and gives it
   back, and asks no more, as the last is turned off or no longer followed. The vote gives it only
   while release asks, so it goes after `Settings` in the same bulk, and one that passes after the
-  channel was turned off or unfollowed gives nothing. The vote lets release in for the channels it
-  turned on, so only the vote turns one on (`Follow` or `Settings`), also where an account holds
+  channel was turned off or unfollowed gives nothing. Without it nothing goes in, so whoever turns a
+  channel on hears of it: the refusal of who may not turn one on asks for the vote that does and says
+  that a second follows, and as a vote turns one on while release is not yet let, release has valset ask
+  whoever votes for the second (valset `Ask`, which valset takes back where that vote comes along). The
+  two are never one request of approvals: each voter answers a vote of their own, while a request of
+  several ops is closed by the first who answers it.
+  The vote lets release in for the channels it turned on, so only the vote turns one on (`Follow` or `Settings`), also where an account holds
   release's name: that account could follow a network of its own by the right given for another. It
   may turn one off, change `ring` and unfollow. For the same reason programs leaves release's own code
   to the vote while release has the right. A channel set `auto` before the vote had to turn it on
@@ -212,7 +217,8 @@ stateDiagram-v2
 - `Go` of an arrival release already holds (`SetRefused`, `NotLanded`, `ReadyToSet`) judges and Sets
   the held bytes again; one it does not hold is fetched first. Where release may not Set the name
   itself, as on a channel by hand where the name's holder does not list it, the fetched release waits
-  as `ReadyToSet`, and a `Go` is refused, whoever says it, naming whose Set it is and which one. Code that programs refused because it needs a protocol version
+  as `ReadyToSet`, and a `Go` is refused, whoever says it, naming whose Set it is and handing over the
+  very op, ready for them to sign, or as a vote where the vote holds the name. Code that programs refused because it needs a protocol version
   the validators had not voted (`ducktape.since`) is Set by a `Go` after that vote.
 - release retries nothing. What the ring account must act on is told to it through the
   notifications role. Whether a release is installed is release's fact and whether somebody was told

@@ -844,6 +844,11 @@ fn the_model_finds_a_program_unfolds_one_op_and_sends_its_example_edited() {
             "network_schema",
             json!({ "program": files::PROGRAM, "op": "commit" }),
         ),
+        (
+            "d_whole",
+            "network_schema",
+            json!({ "program": chat::PROGRAM, "whole": true }),
+        ),
     ];
     let thread = called(&world, &calls);
 
@@ -866,6 +871,19 @@ fn the_model_finds_a_program_unfolds_one_op_and_sends_its_example_edited() {
     assert!(
         unread.contains("the tools section is no JSON object"),
         "{all}"
+    );
+
+    let whole = json_result(chain, thread, "d_whole");
+    let of_chat = <chat::Chat as Program>::tools();
+    let creates = of_chat.ops.iter().find(|op| op.variant == "CreateChannel");
+    let (first, _) = creates.unwrap().description.split_once(". ").unwrap();
+    assert_eq!(
+        whole["does"]["ops"]["create_channel"], first,
+        "what an op does stands beside its shape, a sentence of it"
+    );
+    assert!(
+        whole["types"]["Op"]["enum"]["create_channel"].is_object(),
+        "{whole}"
     );
 
     let index = json_result(chain, thread, "d_conversations");
@@ -1194,7 +1212,14 @@ fn a_search_that_finds_nothing_names_the_searches_of_the_other_programs() {
     let of_messages = json!({ "text": "submarine" });
     let of_rooms = json!({ "name": "submarine" });
     let found = json!({ "pattern": "a", "prefix": CONFIG });
+    let page = json!({ "after": null, "limit": 5 });
+    let asked = json!({ "text": "submarine", "viewer": [], "resource": null, "page": page });
+    let of_messages_asked = json!({
+        "program": ::conversations::PROGRAM,
+        "query": { "text_search": asked },
+    });
     let calls = [
+        ("asked", "network_query", of_messages_asked),
         ("files", "files_grep", of_files),
         ("messages", "chat_search", of_messages),
         ("rooms", "chat_channels", of_rooms),
@@ -1212,12 +1237,17 @@ fn a_search_that_finds_nothing_names_the_searches_of_the_other_programs() {
         assert!(of_messages.is_some(), "{nothing}");
     }
     let own = |search: &&Value| search["program"] == ::conversations::PROGRAM;
-    let nothing = json_result(chain, thread, "messages");
-    let others = nothing["elsewhere"]["searches"].as_array();
-    assert!(
-        !others.into_iter().flatten().any(|search| own(&search)),
-        "{nothing}"
-    );
+    for call in ["messages", "asked"] {
+        let nothing = json_result(chain, thread, call);
+        let others = nothing["elsewhere"]["searches"].as_array().unwrap();
+        assert!(!others.iter().any(|search| own(&search)), "{nothing}");
+        let of_files =
+            (others.iter()).find(|search| search["query"]["grep"]["pattern"].is_string());
+        assert!(
+            of_files.is_some_and(|search| search["program"] == files::PROGRAM),
+            "{nothing}"
+        );
+    }
     let found = json_result(chain, thread, "found");
     assert_eq!(found["files"], json!([CONFIG]));
     assert_eq!(found["elsewhere"], Value::Null);

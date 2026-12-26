@@ -186,7 +186,7 @@ fn seated(me: u64, chain: MockHost, now: Rc<Cell<u64>>, touch: bool) -> Line {
     let (mut cx, ticks) = hosted();
     let sent = Rc::new(RefCell::new(Vec::new()));
     chain.sibling::<Rooms>(chat::PROGRAM, &MockHost::default());
-    chain.identity(Roster::default());
+    chain.identity(Roster::users(1..=300));
     let posted = Rc::new(RefCell::new(Vec::new()));
     let wrote = posted.clone();
     cx.host()

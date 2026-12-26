@@ -125,8 +125,11 @@ steps = ["python3 -m unittest"]
 Its one check is the status `tests.toml#unit`. The file is read where it is committed: on a push, at
 the pushed commit; on a change, as the merge would leave it, so a file on `main` runs for each change
 into `main`. It starts nothing until the repository is turned on (`Enroll`), and its checks then
-wait, queued, until a computer of the network offers to run them (compute's `Offers`, where compute
-runs them): where none does, whoever asked for the tests is told that nothing tests their code yet.
+wait, queued, until a computer of the network offers to run them. So before you tell a person that
+their tests run, ask whether one does (compute's `Offers`, where compute runs them). Where none does,
+tell them that nothing tests their code until somebody's computer offers, and that a required check
+holds every merge until then. `Enroll` says it only where it starts a change's checks, and only to
+whoever sent it: not to you where a person signed it.
 
 To let nothing into a branch while the check fails, forge's `RequireStatus { repo, context:
 "tests.toml#unit", reporter, required: true }` names it, `reporter` being forge-ci's account, which

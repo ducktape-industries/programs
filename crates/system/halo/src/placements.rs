@@ -328,6 +328,23 @@ fn not_admitted(ctx: &ExecCtx, node: &Node, program: &str) -> Result<Error, Erro
     })
 }
 
+// A computer whose owner lets the network place on it is asked for to work for everyone, which only
+// the vote's slot does, so there the request at the end is the vote's. A shell stays the owner's to
+// lend: the vote's slot would let every agent run commands on that computer.
+fn not_to_place(ctx: &ExecCtx, node: &Node, program: &str) -> Result<Error, Error> {
+    let row = grants(ctx, program)?.unwrap_or_default();
+    let lends_a_shell = row.grants.contains(&Capability::Shell);
+    if lends_a_shell || !chain_places(ctx, &node.key)? {
+        return not_admitted(ctx, node, program);
+    }
+    Ok(unauthorized(format!(
+        "only node {}'s owner, {program}'s placers or the validators' vote place {program} there. A slot its owner places takes the owner's calls alone, and is asked for so: {}. A slot the vote places takes everyone's, and is asked for so: {}",
+        abi::hex(&node.key),
+        ask_its_owner(ctx, node, "this op")?,
+        ctx.env().ask_to_vote(abi::role::HALO)
+    )))
+}
+
 fn ask_its_owner(ctx: &ExecCtx, node: &Node, what: &str) -> Result<String, Error> {
     match node.owner {
         Some(owner) => ctx.ask_account_to_sign(owner, what),
@@ -849,7 +866,9 @@ pub(crate) fn place_on(
     if program.is_empty() {
         return Err(invalid("a slot names the program whose live code it runs"));
     }
-    let acting = admit(ctx, &listed, &program)?;
+    let Some(acting) = acts_as(ctx, &listed, &program)? else {
+        return Err(not_to_place(ctx, &listed, &program)?);
+    };
     if let Some(folder) = &folder {
         one_folder_name(folder)?;
     }

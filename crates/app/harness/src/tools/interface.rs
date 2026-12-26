@@ -13,6 +13,7 @@ use super::{ReadTool, Reading, Run, Seat, Tool, Write};
 
 use crate::calls::refusal;
 use crate::codec::{Fault, spoken};
+use crate::network_list::say_elsewhere;
 use crate::schema::{
     Interface, Keeps, code_of, ends_in, guide_in, running, schema_in, schema_of, told_in,
 };
@@ -145,6 +146,18 @@ pub(super) fn op_name(op: &Value) -> Option<String> {
     }
 }
 
+// Each op's first sentence beside every shape: a shape alone does not say what its op does, and all
+// that each says of itself would triple what a program's whole answer adds to a conversation.
+fn in_a_line(described: &Value) -> Value {
+    let each = described.as_object().into_iter().flatten();
+    let first = each.filter_map(|(name, said)| {
+        let said = said.as_str()?;
+        let line = said.split_once(". ").map_or(said, |(line, _)| line);
+        Some((name.clone(), json!(line)))
+    });
+    Value::Object(first.collect())
+}
+
 #[derive(Deserialize)]
 pub(crate) struct SchemaArgs {
     program: Option<String>,
@@ -193,7 +206,17 @@ impl Tool for Schema {
             Ask::Heading(_, heading) => {
                 discover::guide_section(&program, guide_in(ctx, code)?.as_deref(), &heading)
             }
-            Ask::Whole(_) => discover::whole(&program, &schema_in(ctx, &program, code)?),
+            Ask::Whole(_) => {
+                let interface = schema_in(ctx, &program, code)?;
+                let index = discover::index(&program, &interface, &told_in(ctx, &program, code)?);
+                discover::whole(&program, &interface).map(|mut whole| {
+                    whole["does"] = json!({
+                        "ops": in_a_line(&index["ops"]),
+                        "queries": in_a_line(&index["queries"]),
+                    });
+                    whole
+                })
+            }
             Ask::Index(_) => {
                 let mut index = discover::index(
                     &program,
@@ -279,10 +302,16 @@ pub(crate) fn read_as(
 ) -> Result<Value, Error> {
     let interface = schema_of(ctx, &program)?;
     let answer = asked_in(ctx, agent, &interface, &program, query)?;
-    Ok(read_back(ctx, &interface, query, &answer))
+    Ok(read_back(ctx, &program, &interface, query, &answer))
 }
 
-fn read_back(ctx: &QueryCtx, interface: &Interface, query: &Value, reply: &[u8]) -> Value {
+fn read_back(
+    ctx: &QueryCtx,
+    program: &str,
+    interface: &Interface,
+    query: &Value,
+    reply: &[u8],
+) -> Value {
     let mut answer = discover::replied(interface, reply);
     let holds = held(ctx, &answer["reply"]);
     if !holds.is_empty() {
@@ -292,6 +321,9 @@ fn read_back(ctx: &QueryCtx, interface: &Interface, query: &Value, reply: &[u8])
         answer["times"] = json!(moments);
     }
     super::page::say_the_rest(interface, &meant(query), &mut answer);
+    if super::page::a_search_found_nothing(&answer) {
+        say_elsewhere(ctx, program, &mut answer);
+    }
     answer
 }
 
@@ -349,7 +381,13 @@ pub(crate) fn asked_of(
 
 pub(crate) fn replied(ctx: &QueryCtx, asked: &QueryArgs, reply: &[u8]) -> Result<Value, Error> {
     let interface = schema_of(ctx, &asked.program)?;
-    Ok(read_back(ctx, &interface, &asked.query, reply))
+    Ok(read_back(
+        ctx,
+        &asked.program,
+        &interface,
+        &asked.query,
+        reply,
+    ))
 }
 
 pub(super) fn doing_in(tool: &str, input: &Value) -> Option<String> {

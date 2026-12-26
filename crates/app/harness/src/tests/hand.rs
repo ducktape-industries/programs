@@ -139,11 +139,6 @@ fn an_op_that_posts_nothing_leaves_the_answer_it_names_owed_and_says_so() {
     assert_eq!(answer["ok"], true, "{said}");
     let still = answer["still_owed"].as_str().unwrap_or_default();
     assert!(still.contains(&format!("owed {lines:?} stands")), "{said}");
-    let sent_by = answer["sent_by"].as_str().unwrap_or_default();
-    let itself = format!(
-        "you, account {}, not Ada (account {})",
-        world.agent, world.ada
-    );
-    assert!(sent_by.starts_with(&itself), "{said}");
+    assert_eq!(answer["sent_by"], Value::Null, "{said}");
     assert_eq!(owed_lines(chain, world.agent), lines);
 }

@@ -2925,6 +2925,10 @@
           "fields": {
             "named_fields": [
               [
+                "Leave",
+                "String"
+              ],
+              [
                 "Migrate",
                 "bool"
               ]

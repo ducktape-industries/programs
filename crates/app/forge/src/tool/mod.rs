@@ -49,6 +49,7 @@ use crate::reads::{Reading, entry_kind, reading};
 use crate::state::{holds_ref, load_bounds, load_repo};
 use crate::{ChangeFilter, ChangeState, Content, EntryKind, Query, Reply, Revision};
 use ::program::{Error, QueryCtx, invalid, not_found};
+use forge_ci_contract::WORKFLOWS;
 use gitcore::Oid;
 use serde_json::{Value, json};
 use store::{PageRequest, PageResponse};
@@ -277,7 +278,7 @@ fn state_name(state: ChangeState) -> &'static str {
 
 pub(crate) struct Repos;
 
-const CLONED: &str = "git clone duck://<network>/<this program's id>/<name> works once that computer is set up, which git alone is not: whoever tells a person how to clone gives them those steps first, from \"A repository on a person's computer\" in this program's guide";
+const CLONED: &str = r#"git alone reads no duck:// link, so a computer is set up once, and whoever tells a person how to clone gives them both steps: 1. put the ducktape binary of their platform, which https://dl.ducktape.industries/ducktape/release.json names, in a folder on PATH and run there `chmod 755 ducktape; ln -sf ducktape git-remote-duck; ln -sf ducktape git-duck`; 2. run `git duck login <node-url>`, with the address their app opens this network at, and type the code it prints in the app, under add another device. Then `git clone duck://<network>/<this program's id>/<name>` works, and `git push` sends commits back. "A repository on a person's computer" in this program's guide has the rest"#;
 
 impl Repos {
     pub(crate) fn run(ctx: &QueryCtx, args: ReposArgs) -> Result<Value, Error> {
@@ -597,7 +598,12 @@ impl Change {
                     Some(head) => Change::checks_of(ctx, &args.repo, head)?,
                     None => (Vec::new(), false),
                 };
-                let value = json!({
+                let is_unchecked = change.state == ChangeState::Open && checks.is_empty();
+                let heads = [&source_head, &target_head].into_iter().flatten();
+                let misses_some = is_unchecked && Change::holds_workflows(ctx, &args.repo, heads)?;
+                let says_why = || crate::checks::none_ran(ctx, &args.repo, args.number);
+                let no_checks = misses_some.then(says_why).flatten();
+                let mut value = json!({
                     "number": change.n,
                     "title": change.title,
                     "body": change.body,
@@ -617,10 +623,35 @@ impl Change {
                     },
                     "reviews": reviews,
                 });
+                if let Some(why) = no_checks {
+                    value["why_no_checks"] = json!(why);
+                }
                 Ok(window.reply(value, following, args.whole.unwrap_or(false))?)
             }
             other => Err(unexpected_reply(crate::PROGRAM, "Change", &other)),
         }
+    }
+
+    fn holds_workflows<'a>(
+        ctx: &QueryCtx,
+        repo: &str,
+        heads: impl Iterator<Item = &'a String>,
+    ) -> Result<bool, Error> {
+        for head in heads {
+            let asked = Query::Folder {
+                repo: repo.to_owned(),
+                at: head.clone(),
+                into: None,
+                path: WORKFLOWS.as_bytes().to_vec(),
+                page: PageRequest::first(1),
+            };
+            match ask(ctx, asked)? {
+                Reply::Folder { page, .. } if page.items.is_empty() => {}
+                Reply::Folder { .. } => return Ok(true),
+                other => return Err(unexpected_reply(crate::PROGRAM, "Folder", &other)),
+            }
+        }
+        Ok(false)
     }
 
     fn checks_of(ctx: &QueryCtx, repo: &str, head: &str) -> Result<(Vec<Value>, bool), Error> {

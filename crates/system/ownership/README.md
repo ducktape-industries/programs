@@ -45,6 +45,12 @@ A change that is already so applies and writes nothing, no revision either: the 
 reach none of them, so it is refused naming that one, as is retiring it. A retired policy still
 governs the items on it and still takes a change.
 
+Two may take out one party at once, so taking out whoever is not there applies, and the answer names
+them: `Amend`, `Regrant` and `AmendItem` answer `Amended { not_listed }`, `SetMembers`
+`MembersSet { not_members }`. A number that was a guess shows there. Whoever may not make the change is
+told so before they are sent to its owner, with whom the list does name, and nobody is asked to sign a
+change that takes out nobody (the contract's `absent`, whose words `files_set_list` uses too).
+
 ## What a refusal says
 
 A write the guard refuses names the item, whose it is, the policy that kept the writer out and the
@@ -58,6 +64,11 @@ is, and where it is a program's own, a resource's or another network's, the refu
 signs for it (identity-contract's `nobody_signs_for`). `src/refusals.rs` words them all; whom to ask
 is worded once, by the contract's `signer::asked_to_sign`, for this program and for any other that
 refuses an op as someone else's to send: hand it the `Party` that may.
+
+`SetDefault` with a policy that is not the sender's sends nobody to that policy's owner, whose
+signature on it would set the owner's own default. It says what a default takes and sends whoever asked
+the sender: to this op, or, where the number is a team's, to the `Create` of a policy that lists the
+team. `Switch` to a policy of another owner's is refused the same way, with no one to ask.
 
 ## Handing an item over
 

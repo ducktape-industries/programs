@@ -76,6 +76,18 @@ pub(crate) fn span(millis: u64) -> String {
     format!("{days}d {hours}h {}m", minutes % 60)
 }
 
+/// A span in the one unit that shows at once whether it is seconds or days.
+pub(crate) fn roughly(millis: u64) -> String {
+    let seconds = millis.div_ceil(1_000);
+    let units = [(86_400, "days"), (3_600, "hours"), (60, "minutes")];
+    let fits = units.into_iter().find(|(unit, _)| seconds >= 2 * unit);
+    match fits {
+        Some((unit, name)) => format!("{} {name}", seconds / unit),
+        None if seconds == 1 => "1 second".to_owned(),
+        None => format!("{seconds} seconds"),
+    }
+}
+
 pub(crate) fn dated(said: &str, time: u64) -> String {
     let (keys, words) = said.split_at(said.find('\n').unwrap_or(said.len()));
     format!("{keys} time={}{words}", utc(time))
@@ -126,6 +138,20 @@ mod tests {
         assert_eq!(moments(&ctx, &json!({ "used": 130_000 })), None);
         let page: Vec<u64> = (0..13).map(|row| 1_798_318_800_000 + row).collect();
         assert_eq!(moments(&ctx, &json!(page)), None, "a page of rows is not");
+    }
+
+    #[test]
+    fn a_span_is_said_in_the_unit_it_is_long_in() {
+        let said = [1_000, 2_000, 119_000, 120_000, 7_200_000, 172_800_000].map(roughly);
+        let units = [
+            "1 second",
+            "2 seconds",
+            "119 seconds",
+            "2 minutes",
+            "2 hours",
+            "2 days",
+        ];
+        assert_eq!(said, units);
     }
 
     #[test]

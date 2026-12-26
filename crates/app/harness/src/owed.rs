@@ -2,7 +2,7 @@
 //! held by the conversation that heard it until the agent answers it where it was said, by posting
 //! there or marking it answered. A turn that ends with one open and nothing left to move it is asked
 //! again once and ended unanswered after; a closing conversation hands its records to the live one.
-use ::program::{Ctx, Error, ExecCtx, Principal, QueryCtx, code, invalid, unexpected_reply};
+use ::program::{Ctx, Error, ExecCtx, QueryCtx, code, invalid, unexpected_reply};
 pub(crate) use harness_contract::Owed;
 use std::collections::BTreeMap;
 
@@ -440,29 +440,6 @@ pub(crate) fn mark(ctx: &ExecCtx, agent: AccountNumber, owed: &[u64]) -> Result<
         }
     }
     Ok(())
-}
-
-// Whose act an op was, said while a person who asked for something still waits: an agent asked to
-// do a thing for someone did it as itself and told them it was theirs.
-pub(crate) fn sent_by(
-    ctx: &QueryCtx,
-    thread: u64,
-    agent: AccountNumber,
-) -> Result<Option<String>, Error> {
-    let waiting = to_people(ctx, thread)?;
-    let Some((person, _)) = waiting.last() else {
-        return Ok(None);
-    };
-    let person = crate::agents::name_of(ctx, &Principal::Account(*person));
-    let theirs = match ctx.env().role(abi::role::APPROVALS) {
-        Ok(approvals) => {
-            format!(". For theirs, ask them to sign the op, as a request in {approvals}")
-        }
-        Err(_) => String::new(),
-    };
-    Ok(Some(format!(
-        "you, account {agent}, not {person}, who asked: where it sets something of its sender's own (whom they block, what they hear, save or join), it is set for you and not for them{theirs}"
-    )))
 }
 
 // what an op whose words, if any, went to another place says of the answers it named: they stand

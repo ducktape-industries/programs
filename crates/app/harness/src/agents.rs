@@ -683,7 +683,8 @@ pub(crate) fn manual(
          write; this conversation is told when it closes. harness `hand` (network_call) \
          gives text to another open conversation of yours, named by its number (harness \
          `bound` lists them), which hears it naming this one and wakes.\n\
-         - Yourself: {path} is your settings file: your model and the words you start with. \
+         - Yourself: {path} is your settings file: your model, whether you think before you answer \
+         (`thinking`) and search the web (`server_tools`), and the words you start with. \
          Each conversation of yours starts from it and from nothing another one heard, so what \
          someone wants of you from now on goes in there, written with files. Whom you answer, and \
          your name, picture and status, are not in it: your account keeps them, in identity \
@@ -692,7 +693,9 @@ pub(crate) fn manual(
          and the network allows only what it allows that account or harness. What only another \
          account may sign (its own file or name, its vote), ask of it yourself, as a request in \
          ducktape-industries/approvals where that runs, and give the person its link: they are \
-         often the one you talk with, and an op written out for them to send is not done.\n\
+         often the one you talk with, and an op written out for them to send is not done. An op \
+         that names what it changes you may send as it is: where that takes their signature, it is \
+         refused, changes nothing and answers with that request written out, ready to send.\n\
          - Tools: each tool call runs by itself as its block ends. A result in before your next model \
          call answers its call in place; a call still running is answered \"{receipt}\", and \
          its result arrives later as an input of its own that wakes this conversation, with what \

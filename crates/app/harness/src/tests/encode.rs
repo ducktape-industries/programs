@@ -109,11 +109,23 @@ fn a_refused_op_ends_with_one_that_reads_and_a_broken_string_with_why_it_does_no
 
 // A network whose approvals program takes requests, with each program an op here names listed.
 fn signing() -> World {
+    let world = unlisted();
+    listed(&world.chain, &codes());
+    world
+}
+
+fn unlisted() -> World {
     let roles = ::program::MockHost::roles_with(abi::role::APPROVALS, approvals::PROGRAM);
+    let roles = ::program::MockHost::roles_and(roles, abi::role::CROSSPOND, "crosspond");
     let mut world = world_founded(PROGRAM, roles);
+    world.chain.seat::<super::listen::Heard>("crosspond");
     world.chain.seat::<approvals::Approvals>(approvals::PROGRAM);
     world.chain.seat::<Programs>(programs::PROGRAM);
-    let codes = [
+    world
+}
+
+fn codes() -> Vec<(&'static str, Vec<u8>)> {
+    vec![
         (egress::PROGRAM, packed::<Egress>()),
         (approvals::PROGRAM, packed::<approvals::Approvals>()),
         (files::PROGRAM, packed::<files::Files>()),
@@ -121,9 +133,51 @@ fn signing() -> World {
         ("valset", packed::<Valset>()),
         ("access", packed::<access::Access>()),
         (ownership::PROGRAM, packed::<ownership::Ownership>()),
-    ];
-    listed(&world.chain, &codes);
-    world
+    ]
+}
+
+struct TwoValidate;
+
+impl ::program::Program for TwoValidate {
+    const NAME: &'static str = "valset";
+    type Op = valset_contract::Op;
+    type Query = valset_contract::Query;
+    type Reply = valset_contract::Reply;
+
+    fn execute(_: &::program::ExecCtx, _: Self::Op) -> Result<(), ::program::Error> {
+        Ok(())
+    }
+
+    fn query(_: &::program::QueryCtx, asked: Self::Query) -> Result<Self::Reply, ::program::Error> {
+        match asked {
+            valset_contract::Query::Validators => Ok(valset_contract::Reply::Validators(vec![
+                ADA.to_vec(),
+                BO.to_vec(),
+            ])),
+            other => Err(::program::invalid(format!("not asked here: {other:?}"))),
+        }
+    }
+}
+
+struct TurnsTheWebOffInstead;
+
+impl ::program::Program for TurnsTheWebOffInstead {
+    const NAME: &'static str = "instead";
+    type Op = egress::Op;
+    type Query = egress::Query;
+    type Reply = egress::Reply;
+    const TABLES: &'static [::program::schema::Table] = &[];
+
+    fn execute(ctx: &::program::ExecCtx, _: Self::Op) -> Result<(), ::program::Error> {
+        let ask = ctx
+            .env()
+            .ask_to_vote_instead(abi::role::EGRESS, &abi::encode(&off()));
+        Err(::program::unauthorized(format!("the web is on. {ask}")))
+    }
+
+    fn query(_: &::program::QueryCtx, _: Self::Query) -> Result<Self::Reply, ::program::Error> {
+        Err(::program::invalid("it only refuses"))
+    }
 }
 
 fn hex_of(chain: &MockChain, thread: u64, call: &str) -> String {
@@ -328,12 +382,40 @@ fn a_refusal_that_says_who_signs_ends_with_the_request_that_asks_them() {
     let target = json!({ "op": { "program": files::PROGRAM, "payload": guard } });
     assert_eq!(ask["target"], target);
     assert_eq!(ask["signers"], json!([world.ada]));
+    let from = ask["from"].as_str().unwrap();
+    assert!(
+        from.starts_with("duck://") && from.ends_with("/general/1"),
+        "the message that asked is named after it was answered: {from}"
+    );
     let voted = &request("off")["op"]["ask_from"];
     let target = json!({ "vote": { "role": abi::role::EGRESS, "op": off_as_json } });
     assert_eq!(voted["target"], target);
     assert!(voted["signers"][0].is_string(), "{voted}");
     ran(chain, 5, &[("asks", "network_encode", guarded)]);
     json_of(chain, thread, "asks");
+}
+
+#[test]
+fn a_vote_to_send_instead_is_asked_as_a_vote_of_every_voter() {
+    let mut world = unlisted();
+    world.chain.seat::<TwoValidate>("valset");
+    world.chain.seat::<TurnsTheWebOffInstead>("instead");
+    let mut codes = codes();
+    codes.push(("instead", packed::<TurnsTheWebOffInstead>()));
+    listed(&world.chain, &codes);
+    let chain = &world.chain;
+    let thread = world.opened("m1", "turn the web off", Some(WINDOW));
+    let sent = json!({ "program": "instead", "op": { "register": { "service": "quiet" } } });
+    ran(chain, 3, &[("off", "network_call", sent)]);
+    let (refused, failed) = result_of(chain, thread, "off");
+    assert!(failed, "{refused}");
+    let (_, ready) = (refused.split_once("is written: ")).expect("it ends with a request");
+    let request: Value = serde_json::from_str(ready).unwrap();
+    let ask = &request["op"]["ask_from"];
+    let off_as_json = json!({ "servers": { "service": "http", "servers": "nobody" } });
+    let target = json!({ "vote": { "role": abi::role::EGRESS, "op": off_as_json } });
+    assert_eq!(ask["target"], target);
+    assert_eq!(ask["signers"], json!([world.ada, world.bo]));
 }
 
 #[test]
@@ -402,4 +484,41 @@ fn a_write_list_on_another_accounts_path_is_refused_with_the_request_its_owner_s
         panic!("files says which guard decides a path");
     };
     assert_eq!(guard, None);
+}
+
+#[test]
+fn a_change_of_anothers_write_list_that_takes_out_nobody_is_put_before_nobody() {
+    let mut world = signing();
+    world.chain.seat::<ownership::Ownership>(ownership::PROGRAM);
+    let chain = &world.chain;
+    let thread = world.opened("m1", "take Bo off its file", Some(WINDOW));
+    let guard = files::Op::Guard {
+        path: CONFIG.into(),
+    };
+    chain.submit(signed(ADA), files::PROGRAM, &guard).unwrap();
+    let lists_bo = ownership::Op::AmendItem {
+        program: files::PROGRAM.into(),
+        key: files::guard_key(CONFIG),
+        name: CONFIG.into(),
+        add: vec![ownership::Party::Account(world.bo)],
+        remove: Vec::new(),
+        like: None,
+    };
+    let listed = chain.submit(signed(ADA), ownership::PROGRAM, &lists_bo);
+    listed.unwrap();
+    let without = |call: &str, height: u64, gone: u64| {
+        let set = json!({ "path": CONFIG, "remove": { "accounts": [gone] } });
+        ran(chain, height, &[(call, "files_set_list", set)]);
+        let (refused, failed) = result_of(chain, thread, call);
+        assert!(failed, "{refused}");
+        refused
+    };
+    let itself = without("itself", 3, world.agent);
+    assert!(itself.starts_with(code::INVALID_INPUT), "{itself}");
+    let bo = format!("account {}", world.bo);
+    assert!(itself.contains(&bo), "it says who is listed: {itself}");
+    assert!(!itself.contains("is written: "), "{itself}");
+    let bo = without("bo", 5, world.bo);
+    assert!(bo.starts_with(code::UNAUTHORIZED), "{bo}");
+    assert!(bo.contains("is written: "), "{bo}");
 }

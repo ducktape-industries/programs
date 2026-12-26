@@ -60,6 +60,13 @@ impl Managed {
         to
     }
 
+    /// How many of these accounts' validators have no vote in.
+    pub(crate) fn held_back_by(&self, accounts: &[AccountNumber], voters: &[Vec<u8>]) -> usize {
+        let left = self.0.iter().filter(|(key, _)| !voters.contains(key));
+        left.filter(|(_, manager)| accounts.contains(manager))
+            .count()
+    }
+
     fn manager_of(&self, voter: &[u8]) -> Option<AccountNumber> {
         let mut managed = self.0.iter();
         let (_, manager) = managed.find(|(key, _)| key == voter)?;

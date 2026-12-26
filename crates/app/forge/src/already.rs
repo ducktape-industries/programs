@@ -59,7 +59,7 @@ fn answer_stands(ctx: &QueryCtx, actor: &Principal, op: &Op) -> Result<Option<Op
             load_repo(ctx, repo)?;
             let stands = STATUS_REQUIRED.get(ctx, &(repo.clone(), context.clone()))?;
             let as_asked = stands.as_ref() == required.then_some(reporter);
-            let says = || is_required(ctx, repo, context, reporter, *required);
+            let says = || is_required(ctx, repo, context, *required);
             as_asked.then(says).transpose()?
         }
         Op::ChangeClose { repo, n } => {

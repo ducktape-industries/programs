@@ -664,6 +664,10 @@ fn a_run_booked_in_blocks_counts_them_from_the_block_its_call_runs_in_after_a_lo
     turn_timed(&world, 15, 1_110_000, &calls);
     refused(chain, thread, "s1");
     let entry = entry_of(chain, thread, "b1");
+    assert_eq!(
+        answered(chain, thread, "b1")["in"],
+        "about 5 seconds, at a block a second"
+    );
     let waiting = booking(chain, entry).expect("the run is booked");
     assert!(
         waiting.booked > 8,

@@ -18,6 +18,7 @@ use files_contract::{
     Change, Content, EntryInfo, Node, Ownership, Party, Query, Reply, SnapshotRow,
 };
 use identity_contract::{AccountNumber, AsksAccount as _};
+use ownership_contract::absent::takes_out_nobody;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use store::PageRequest;
@@ -579,7 +580,7 @@ impl Tool for History {
     }
 }
 
-/// A write of one text file, its answer saying what the file as written would come to.
+/// A write of one text file, its answer saying what an agent run from it would come to.
 pub(super) fn commit_text(
     ctx: &QueryCtx,
     base: Option<BlobId>,
@@ -587,11 +588,7 @@ pub(super) fn commit_text(
     (put, text): (Change, &str),
 ) -> Run {
     let writes = vec![committing(base, message, put)];
-    let settings = crate::config::Settings::parse(text.as_bytes()).ok();
-    let note = settings.and_then(|settings| {
-        crate::models::unlisted(ctx, settings.provider.as_deref()?, &settings.model)
-    });
-    let Some(note) = note else {
+    let Some(note) = crate::foreseen::settings_written(ctx, text) else {
         return Run::Write(writes);
     };
     let read: super::Reading = Box::new(move |output: &[u8]| {
@@ -913,11 +910,20 @@ fn change_list(
         )));
     }
     let governs = governing(ctx, &path)?;
-    let answer = beside_lists_beneath(ctx, agent, &path, "changed")?;
+    let mut answer = beside_lists_beneath(ctx, agent, &path, "changed")?;
     let (come, gone) = (add.owned(), remove.owned());
     let another = another_owner(ctx, agent, &path, governs.as_ref())?;
     let like = match governs {
         Some(policy) => {
+            let missing = policy.write.missing(&gone);
+            if !missing.is_empty() {
+                let list = format!("the write list of {path}");
+                let why = takes_out_nobody(ctx, &list, &policy.write, &missing)?;
+                if another.is_some() {
+                    return Err(invalid(format!("{why}. Nobody was asked to sign it")));
+                }
+                answer["not_listed"] = why.into();
+            }
             let write = policy.write.amended_for_item(&come, &gone);
             policy_with(ctx, &policy.owner, &write)?
         }
@@ -1407,9 +1413,13 @@ impl Tool for Write {
             return Ok(commit_text(ctx, base, args.message, put));
         };
         let commit = committing(base, args.message, change);
+        let note = crate::foreseen::settings_written(ctx, &text);
         let by = (seat.thread, seat.agent);
         let then = move |ctx: &ExecCtx, output: &[u8]| {
             let mut answer = committed(output)?;
+            if let Some(note) = note {
+                answer["note"] = json!(note);
+            }
             answer["write"] = json!("set");
             answer["read_by"] = json!(READ_BY);
             if let Some(folder) = folder_left_open(ctx, by.1, &path)? {

@@ -1,10 +1,11 @@
 //! How a passed op's own end reaches whoever asked the validators for it: valset beside approvals,
 //! awaits, a program that asks and one the vote sends to.
-use ::program::{Awaiting, Cause, Ctx, ExecCtx, MockChain, Program, QueryCtx};
+use ::program::{Awaiting, Cause, Ctx, ExecCtx, MockChain, Program, ProgramId, QueryCtx};
 use awaits::{AwaitedCall, CallBrought, CallCame, Ending, Ends as _, WorkEnd};
 use borsh::{BorshDeserialize, BorshSerialize};
 use store::Item;
 
+use super::asked::{ADAS, BOBS, asks_for, core, opens, sends};
 use super::*;
 
 const ASKER: &str = "asker";
@@ -14,7 +15,7 @@ const HEARD: Item<Vec<WorkEnd>> = Item::new("heard");
 
 #[derive(Clone, Debug, BorshSerialize, BorshDeserialize)]
 enum Asked {
-    Ask(approvals::Op),
+    Ask(ProgramId, Vec<u8>),
     Came(CallBrought),
 }
 
@@ -33,8 +34,8 @@ impl Program for Asker {
 
 impl Awaiting for Asker {
     async fn execute(ctx: Ctx, asked: Asked) -> Result<(), Error> {
-        let op = match asked {
-            Asked::Ask(op) => op,
+        let (program, op) = match asked {
+            Asked::Ask(program, op) => (program, op),
             Asked::Came(brought) => {
                 let CallCame::End(end) = brought.came else {
                     panic!("the run that asked is over: only the end is brought");
@@ -45,9 +46,9 @@ impl Awaiting for Asker {
                 return Ok(());
             }
         };
-        let mut call = ctx.call_raw(approvals::PROGRAM, abi::encode(&op));
+        let mut call = ctx.call_raw(program.clone(), op);
         let sent = AwaitedCall {
-            program: approvals::PROGRAM.into(),
+            program,
             ticket: call.ticket()?,
         };
         ctx.hold(sent, CallBrought::to_op(Asked::Came))?;
@@ -148,7 +149,8 @@ fn asked(work: &Work) -> MockChain {
         from: "duck://example-0a1b2c3d/@ducktape-industries/task/7".into(),
     };
     let signed = || Origin::Signed(key(SIGNER as u8));
-    chain.submit(signed(), ASKER, &Asked::Ask(ask)).unwrap();
+    let ask = Asked::Ask(approvals::PROGRAM.into(), abi::encode(&ask));
+    chain.submit(signed(), ASKER, &ask).unwrap();
     votes(&chain, 1, &Op::Vote(motion(work)));
     let ran = approvals::Op::Ran { n: 1 };
     chain.submit(signed(), approvals::PROGRAM, &ran).unwrap();
@@ -206,6 +208,50 @@ fn a_motion_nobody_votes_for_any_more_ends_the_request_its_signers_answered() {
     let came = heard(&chain);
     assert_eq!(came.len(), 1);
     assert_eq!(came[0].went, awaits::WorkWent::Failed);
+}
+
+/// Ada has one of the four validators and Bob two, so nothing passes without Bob.
+fn has_valset_ask(motion: impl FnOnce(&MockChain) -> Motion) -> (MockChain, Motion) {
+    let mut chain = super::asked::network();
+    chain.seat_awaiting::<Asker>(ASKER);
+    chain.register(ASKER, 903);
+    let motion = motion(&chain);
+    let ask = Asked::Ask(crate::PROGRAM.into(), abi::encode(&asks_for(&motion)));
+    chain
+        .submit(Origin::Signed(key(ADAS)), ASKER, &ask)
+        .unwrap();
+    assert_eq!(heard(&chain), [], "nobody has voted");
+    (chain, motion)
+}
+
+#[test]
+fn whoever_has_valset_ask_for_a_vote_hears_that_it_passed() {
+    let (chain, motion) = has_valset_ask(|_| opens());
+    sends(&chain, BOBS, &Op::Vote(motion.clone())).unwrap();
+    assert_eq!(heard(&chain), [], "the vote is still open");
+    sends(&chain, ADAS, &Op::Vote(motion)).unwrap();
+    let passed = WorkEnd::done("the motion passed and was enacted");
+    assert_eq!(heard(&chain), [passed]);
+}
+
+#[test]
+fn whoever_has_valset_ask_for_a_vote_hears_of_a_decline_it_cannot_pass_without() {
+    let (chain, motion) = has_valset_ask(|_| opens());
+    sends(&chain, ADAS, &Op::Decline(motion.clone())).unwrap();
+    assert_eq!(heard(&chain), [], "it passes without Ada");
+    sends(&chain, BOBS, &Op::Decline(motion)).unwrap();
+    let [end] = heard(&chain).try_into().unwrap();
+    assert_eq!(end.went, awaits::WorkWent::Failed);
+    assert!(end.said.contains("declined"), "{}", end.said);
+}
+
+#[test]
+fn whoever_has_valset_ask_for_a_vote_hears_that_another_took_its_place() {
+    let (chain, _) = has_valset_ask(|chain| core(chain, 1));
+    let newer = core(&chain, 2);
+    sends(&chain, ADAS, &asks_for(&newer)).unwrap();
+    let [end] = heard(&chain).try_into().unwrap();
+    assert_eq!(end.went, awaits::WorkWent::Failed);
 }
 
 #[test]

@@ -15,14 +15,14 @@ use crate::{Asked, Begin, CoreUpdate, Later, Runs};
 const RULES: u64 = abi::version::Version::Running as u64;
 const PUBLISHER: &str = "a-network/release";
 const NOTE: &str = "Pictures open at once.";
-const ADAS: u8 = 20;
-const BOBS: u8 = 21;
+pub(super) const ADAS: u8 = 20;
+pub(super) const BOBS: u8 = 21;
 const NOBODYS: u8 = 4;
 const EPOCHS: u64 = 12;
 /// The blocks what a vote books runs in: the telling, then what that takes back.
 const SETTLED: u64 = 3;
 
-fn network() -> MockChain {
+pub(super) fn network() -> MockChain {
     let roles = MockHost::roles_with(abi::role::APPROVALS, approvals::PROGRAM);
     let mut chain = MockChain::founded(roles);
     chain.seat_awaiting::<Valset>(crate::PROGRAM);
@@ -59,13 +59,13 @@ fn passes(chain: &MockChain, blocks: u64) {
     chain.at(height + blocks, 0);
 }
 
-fn sends(chain: &MockChain, signer: u8, op: &Op) -> Result<(), Error> {
+pub(super) fn sends(chain: &MockChain, signer: u8, op: &Op) -> Result<(), Error> {
     chain.submit(Origin::Signed(key(signer)), crate::PROGRAM, op)?;
     passes(chain, SETTLED);
     Ok(())
 }
 
-fn asks_for(motion: &Motion) -> Op {
+pub(super) fn asks_for(motion: &Motion) -> Op {
     Op::Ask {
         motion: motion.clone(),
         note: NOTE.into(),
@@ -140,11 +140,11 @@ fn outcome(chain: &MockChain, motion: &Motion) -> Option<Outcome> {
     }
 }
 
-fn opens() -> Motion {
+pub(super) fn opens() -> Motion {
     Motion::Door { open: true }
 }
 
-fn core(chain: &MockChain, node: u8) -> Motion {
+pub(super) fn core(chain: &MockChain, node: u8) -> Motion {
     let Ok(Reply::Decisions(previous)) = chain.query(crate::PROGRAM, &Query::Decisions) else {
         panic!()
     };

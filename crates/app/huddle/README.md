@@ -121,7 +121,10 @@ took them and at no other.
 ## What is asked, and how it runs out
 
 Start, StartIn and Invite ask in everyone they name but whoever blocks the
-sender (identity's Block): the call goes on without them.
+sender (identity's Block): the call goes on without them. An account that is not there, and a program's
+own account, are refused by name before anyone is rung, for nobody would ever hear that ring and the
+sender would be told they rang (identity's `Faces`, one read for all of them). An agent is rung, and so
+is a linked network's guest, who may be in a call as anyone is.
 
 A ring (Start, StartIn, Invite), a knock (Knock) and a let in (Admit) each
 stand as one row, ask/<call>/<account>, from the op that asks until
@@ -164,7 +167,10 @@ leaves as they are taken out is out all the same, whichever lands first.
 Everyone in a call may answer its door, and one person may hold a ring on two
 devices, so the same thing is often asked twice. What is already so changes
 nothing and is no refusal: a Leave, a Decline or an End once out of it or once
-it is over, a second Admit of one let in, a second TurnAway. An answer that
+it is over, a second Admit of one let in, a second TurnAway. An Admit or a
+TurnAway of one who is not at the door, never there or their knock taken back,
+did nothing, so it is refused, naming who waits there. huddle-view shows no refusal of
+that TurnAway: whoever pressed it wanted them gone, and they are. An answer that
 differs from the first is refused in words a person reads, naming who gave the
 first and what it was (`answered/<call>/<account>`, kept as long as the knock
 is); one who invites somebody at the door has answered it. A Join of a call that
@@ -178,7 +184,9 @@ a TakeOut from anyone but the caller whom to ask to sign it
 Only ops write Call.joined: Start puts its
 caller in, Join puts the sender in (sent again, it changes nothing), Leave
 takes them out and the last Leave ends the call, and End ends it for
-everyone. Nothing reads the clock: a call is over once it has ended, and
+everyone. Leave answers who is still in the call, and that TakeOut takes
+another out: a sender who meant somebody else reads there that they left it
+themselves. Nothing reads the clock: a call is over once it has ended, and
 CallsOf, Mine, LetIn, PublicRooms, PublicRoom, InPlace, InChannels,
 LinkPreviews and LinkProgress count who joined. Leave is the person's, not a device's: it takes
 them out on every device. A device that goes

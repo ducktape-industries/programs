@@ -141,11 +141,8 @@ pub(crate) async fn change(
     agent: AccountNumber,
     changed: Changed,
 ) -> Result<(), Error> {
-    let left = match changed.closes_alone() {
-        true => left_running(ctx, &node, agent)?,
-        false => String::new(),
-    };
-    owned_by_the_sender(ctx, &node, &left)?;
+    let left_with_less = changed.closes_alone().then_some(agent);
+    owned_by_the_sender(ctx, &node, left_with_less)?;
     let stood = reach_of(ctx, node.clone(), agent)?;
     let now = changed.on(agent, stood.clone())?;
     match now == stood {
@@ -154,26 +151,46 @@ pub(crate) async fn change(
     }
 }
 
-/// What closing paths leaves an agent with, for whoever means to take it off the computer.
-fn left_running(ctx: &Ctx, node: &[u8], agent: AccountNumber) -> Result<String, Error> {
+/// What closing paths leaves an agent with, for whoever means to take it off the computer. It names
+/// the op that does and asks for the one that was sent: only its sender knows which was meant.
+fn left_running(
+    ctx: &Ctx,
+    node: &[u8],
+    owner: AccountNumber,
+    agent: AccountNumber,
+) -> Result<String, Error> {
     let Some(slot) = halo_queue::placed_on(ctx, node)? else {
         return Ok(String::new());
     };
-    let callers = halo_queue::terms_of(ctx, slot.id)?.callers;
-    Ok(match callers.unwrap_or_default().contains(&agent) {
-        true => format!(
-            "This closes paths alone, and account {agent} goes on running commands there: to take it off that computer, ask instead for halo's ChangeTerms of slot {} removing it from the callers, {}. ",
-            slot.id,
-            crate::callers_changed(slot.id, &[], &[agent])
-        ),
-        false => String::new(),
-    })
+    let callers = halo_queue::terms_of(ctx, slot.id)?
+        .callers
+        .unwrap_or_default();
+    if !callers.contains(&agent) {
+        return Ok(String::new());
+    }
+    // an owner leaves a slot one caller or more
+    let in_its_place = match callers.as_slice() {
+        [_] => vec![owner],
+        _ => Vec::new(),
+    };
+    Ok(format!(
+        "This closes paths alone, and account {agent} goes on running commands in its own folder there. Where it was to come off that computer, send halo's ChangeTerms in place of this, {}: its refusal ends with the request to send then. ",
+        crate::callers_changed(slot.id, &in_its_place, &[agent])
+    ))
 }
 
-fn owned_by_the_sender(ctx: &Ctx, node: &[u8], left: &str) -> Result<AccountNumber, Error> {
+fn owned_by_the_sender(
+    ctx: &Ctx,
+    node: &[u8],
+    left_with_less: Option<AccountNumber>,
+) -> Result<AccountNumber, Error> {
     let owner = halo_queue::owner_of(ctx, node)?;
     let sender = ctx.sender_account()?;
     if sender != owner {
+        let left = match left_with_less {
+            Some(agent) => left_running(ctx, node, owner, agent)?,
+            None => String::new(),
+        };
         return Err(unauthorized(format!(
             "node {} is account {owner}'s, and only its owner sets how far an agent reaches on it, not account {sender}. {left}{}",
             abi::hex(node),
@@ -189,7 +206,10 @@ pub(crate) async fn set(
     agent: AccountNumber,
     reach: Option<Reach>,
 ) -> Result<(), Error> {
-    let owner = owned_by_the_sender(ctx, &node, "")?;
+    let is_left_nothing = reach
+        .as_ref()
+        .is_none_or(|reach| *reach == nothing_opened());
+    let owner = owned_by_the_sender(ctx, &node, is_left_nothing.then_some(agent))?;
     BEFORE.remove(ctx, &(node.clone(), agent));
     let key = (node.clone(), owner, agent);
     let now = match reach {

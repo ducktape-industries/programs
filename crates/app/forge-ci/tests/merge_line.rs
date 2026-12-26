@@ -320,3 +320,23 @@ fn whoever_stops_requiring_a_status_of_cis_hears_that_its_checks_go_on_and_what_
         assert!(said.contains(stops_them), "{said}");
     }
 }
+
+#[test]
+fn whose_word_the_lifted_requirement_named_does_not_hide_that_the_checks_go_on() {
+    let world = World::new();
+    world.require("ci.toml#build");
+    let lifted = forge::Op::RequireStatus {
+        repo: REPO.into(),
+        context: "ci.toml#build".into(),
+        reporter: Principal::Account(OWNER.1),
+        required: false,
+    };
+    let said = still_runs(&world.forge(&lifted).unwrap()).unwrap();
+    assert!(
+        said.contains(r#"{"withdraw": {"repo": "project"}}"#),
+        "{said}"
+    );
+
+    world.withdraw().unwrap();
+    assert_eq!(still_runs(&world.forge(&lifted).unwrap()), None);
+}

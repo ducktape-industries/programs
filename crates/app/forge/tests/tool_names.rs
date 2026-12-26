@@ -4,7 +4,7 @@ mod common;
 use common::*;
 
 use forge::RefMove;
-use forge::tool::{CommitArgs, FileArg, LogArgs, ToolOp, ToolQuery, ToolSaid};
+use forge::tool::{CommitArgs, FileArg, LogArgs, ReposArgs, ToolOp, ToolQuery, ToolSaid};
 use serde_json::Value;
 
 const REPO: &str = "orchard";
@@ -36,17 +36,21 @@ fn made(output: &[u8]) -> Value {
     serde_json::from_str(&said.json).unwrap()
 }
 
+fn read(sandbox: &MemorySandbox, asked: ToolQuery) -> Result<Value, program::Error> {
+    match abi::decode::<Reply>(&ask(sandbox, &Query::Tool(asked))?).unwrap() {
+        Reply::Tool { json, .. } => Ok(serde_json::from_str(&json).unwrap()),
+        other => panic!("{other:?}"),
+    }
+}
+
 fn log(sandbox: &MemorySandbox, rev: &str) -> Result<Value, program::Error> {
-    let asked = Query::Tool(ToolQuery::Log(LogArgs {
+    let asked = ToolQuery::Log(LogArgs {
         repo: REPO.into(),
         rev: Some(rev.into()),
         limit: None,
         cursor: None,
-    }));
-    match abi::decode::<Reply>(&ask(sandbox, &asked)?).unwrap() {
-        Reply::Tool { json, .. } => Ok(serde_json::from_str(&json).unwrap()),
-        other => panic!("{other:?}"),
-    }
+    });
+    read(sandbox, asked)
 }
 
 fn grown_since_v1() -> (MemorySandbox, String, String) {
@@ -93,4 +97,19 @@ fn a_name_that_is_neither_is_refused_by_that_name() {
         "{}",
         refused.message
     );
+}
+
+#[test]
+fn a_page_of_repositories_gives_both_steps_that_set_a_computer_up_as_the_guide_has_them() {
+    let sandbox = founded_under_ownership();
+    let page = read(&sandbox, ToolQuery::Repos(ReposArgs { cursor: None })).unwrap();
+    let said = page["on_a_computer"].as_str().unwrap();
+    let guide = include_str!("../README.md");
+    for step in [
+        "chmod 755 ducktape; ln -sf ducktape git-remote-duck; ln -sf ducktape git-duck",
+        "git duck login <node-url>",
+    ] {
+        assert!(said.contains(step), "{said}");
+        assert!(guide.contains(step), "{step}");
+    }
 }

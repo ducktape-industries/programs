@@ -10,11 +10,12 @@ pub(crate) use ownership_contract::acting_account;
 use abi::role;
 use identity_contract as identity;
 use identity_contract::account_of;
-use ownership_contract::Guard;
+use ownership_contract::absent::{called, takes_out_nobody};
 use ownership_contract::signer::asked_to_sign;
+use ownership_contract::{Amended, Guard, MembersSet};
 use store::{Indexed, Item, Map, PageRequest, PageResponse, PageRows, Renamed, Set};
 
-use crate::refusals::{as_sent, refuse_write, shown};
+use crate::refusals::{as_sent, no_default, refuse_write, shown};
 use crate::{
     Adopted, DEFAULTS, GROUP_STAMPS, GROUPS, Group, GroupId, KEY_END, KeyEvent, LINKED, Linked,
     MEMBERS, ONLY_ME, ONLY_ME_POLICIES, OPEN, OPEN_POLICY, OWNED, POLICIES, POLICY_STAMPS, Party,
@@ -381,6 +382,19 @@ pub(crate) fn edit(ctx: &ExecCtx, id: PolicyId, name: String, write: Writers) ->
     policy_changed(ctx, &policy, edited)
 }
 
+// Two may take out one party at once, so whoever may make the change is answered whom it did not
+// find; for whoever may not, nobody is asked to sign a change that takes out nobody.
+fn taken_out(ctx: &ExecCtx, policy: &Policy, owner: &Party, remove: &[Party]) -> Result<(), Error> {
+    let not_listed = policy.write.missing(remove);
+    if !not_listed.is_empty() && !acts_as(ctx, owner, &me(ctx)?)? {
+        let list = format!("policy {} (#{})", policy.name, policy.id);
+        let why = takes_out_nobody(ctx, &list, &policy.write, &not_listed)?;
+        return Err(invalid(why));
+    }
+    ctx.set_return_data(abi::encode(&Amended { not_listed }));
+    Ok(())
+}
+
 pub(crate) fn amend(
     ctx: &ExecCtx,
     id: PolicyId,
@@ -388,6 +402,8 @@ pub(crate) fn amend(
     add: &[Party],
     remove: &[Party],
 ) -> Result<(), Error> {
+    let stands = policy(ctx, id)?;
+    taken_out(ctx, &stands, &stands.owner, remove)?;
     let policy = governing(ctx, id)?;
     let amended = Policy {
         name: name.unwrap_or_else(|| policy.name.clone()),
@@ -405,6 +421,8 @@ pub(crate) fn regrant(
     add: &[Party],
     remove: &[Party],
 ) -> Result<(), Error> {
+    let stands = policy(ctx, id)?;
+    taken_out(ctx, &stands, &stands.owner, remove)?;
     let policy = governing(ctx, id)?;
     let write = match (to, &policy.write) {
         (Reach::Anyone, _) => Writers::Anyone,
@@ -445,7 +463,13 @@ pub(crate) fn switch(ctx: &ExecCtx, from: PolicyId, to: PolicyId) -> Result<(), 
             false => Err(switched(&policy, &governs)),
         };
     }
-    let target = mine(ctx, to, &me)?;
+    let target = self::policy(ctx, to)?;
+    if !acts_as(ctx, &target.owner, &me)? {
+        return Err(invalid(format!(
+            "a policy hands its items to another of its owner's: policy {} (#{from}) is {}'s and policy {} (#{to}) is {}'s",
+            policy.name, policy.owner, target.name, target.owner
+        )));
+    }
     if target.retired {
         return Err(wrong_state(format!("#{to} is retired")));
     }
@@ -605,16 +629,20 @@ fn no_item(ctx: &QueryCtx, program: &ProgramId, key: &[u8]) -> Result<Error, Err
     )))
 }
 
+fn recorded(ctx: &ExecCtx, program: &ProgramId, key: &[u8]) -> Result<Record, Error> {
+    match kept_at(ctx, &(program.clone(), key.to_vec()))? {
+        Some(record) => Ok(record),
+        None => Err(no_item(ctx, program, key)?),
+    }
+}
+
 fn owned_record(
     ctx: &ExecCtx,
     program: &ProgramId,
     key: &[u8],
     me: &Party,
 ) -> Result<Record, Error> {
-    let at = (program.clone(), key.to_vec());
-    let Some(record) = kept_at(ctx, &at)? else {
-        return Err(no_item(ctx, program, key)?);
-    };
+    let record = recorded(ctx, program, key)?;
     if !acts_as(ctx, &record.owner, me)? {
         return Err(unauthorized(format!(
             "{} of {program} is {}'s to link or hand over. {}",
@@ -666,8 +694,10 @@ pub(crate) fn amend_item(
     remove: &[Party],
     like: Option<PolicyId>,
 ) -> Result<(), Error> {
+    let stands = recorded(ctx, &at.0, &at.1)?;
+    let governs = effective(ctx, stands.policy)?;
+    taken_out(ctx, &governs, &stands.owner, remove)?;
     let record = owned_record(ctx, &at.0, &at.1, &me(ctx)?)?;
-    let governs = effective(ctx, record.policy)?;
     let write = governs.write.clone().amended_for_item(add, remove);
     if write == governs.write {
         return Ok(());
@@ -847,7 +877,13 @@ pub(crate) fn set_default(ctx: &ExecCtx, scope: Scope, id: Option<PolicyId>) -> 
         DEFAULTS.remove(ctx, &at);
         return Ok(());
     };
-    let policy = mine(ctx, id, &me)?;
+    let policy = match policy_of(ctx, id)? {
+        Some(policy) if acts_as(ctx, &policy.owner, &me)? => policy,
+        found => {
+            let group = GROUPS.get(ctx, &id)?;
+            return Err(no_default(ctx, id, found, group, &me)?);
+        }
+    };
     if policy.retired {
         return Err(wrong_state(format!("#{id} is retired")));
     }
@@ -1137,7 +1173,20 @@ pub(crate) fn set_members(
     add: Vec<AccountNumber>,
     remove: Vec<AccountNumber>,
 ) -> Result<(), Error> {
-    managed(ctx, id, &me(ctx)?)?;
+    let me = me(ctx)?;
+    let stands = group(ctx, id)?;
+    let absent = |account: &AccountNumber| !in_group(ctx, id, *account);
+    let not_members: Vec<AccountNumber> = remove.iter().copied().filter(absent).collect();
+    if !not_members.is_empty() && !acts_as(ctx, &stands.manager, &me)? {
+        let missing: Vec<Party> = not_members.into_iter().map(Party::Account).collect();
+        return Err(invalid(format!(
+            "group {} (#{id}) has no member {}, so taking that out changes nothing: Members lists who is in it",
+            stands.name,
+            called(ctx, &missing)?
+        )));
+    }
+    managed(ctx, id, &me)?;
+    ctx.set_return_data(abi::encode(&MembersSet { not_members }));
     let left = |account: &AccountNumber| {
         let member = in_group(ctx, id, *account);
         member && !add.contains(account)

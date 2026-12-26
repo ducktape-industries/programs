@@ -149,7 +149,7 @@ impl Described for Queries {
         vec![
             told(
                 "Session",
-                "One session's row: its declaration, leader, tip and commit count, and in redo, for each run of voided commits, the one to be committed again next, the rest of its run after it; null if it was never declared. A row with a leader, not ended, is a room that is open, and a person goes into it. While nobody is in it its leader commits nothing, so tip, commits and since stand still however long that lasts: only a room with people in it owes a commit every commit_every blocks, and a leader that is gone from an empty one is replaced once somebody comes. With no leader, Failure says why.",
+                "One session's row: its declaration, leader, tip and commit count, and in redo, for each run of voided commits, the one to be committed again next, the rest of its run after it; null if it was never declared. A row with a leader, not ended, is a room that is open, and a person goes into it. While nobody is in it its leader commits nothing, so tip, commits and since stand still however long that lasts: only a room with people in it owes a commit every commit_every blocks, and a leader that is gone from an empty one is replaced once somebody comes. With no leader, Failure says why. leader is the key of the node that leads it, as valset's Members lists it, which is not the key halo lists for the same computer: looked for among halo's nodes it is not found, and that says nothing of whether the node is up.",
                 Query::Session(town()),
                 "Session",
             ),
@@ -165,7 +165,7 @@ impl Described for Queries {
             ),
             told(
                 "Sessions",
-                "Up to limit declared sessions with their rows, in session order, from the one after after. A room nobody is in rests: its commits, tip and since stand still, however long that lasts, which is no fault and says nothing of whether one can get in. Failure says of a session why no node leads it, and null where nothing went wrong.",
+                "Up to limit declared sessions with their rows, in session order, from the one after after. A row's leader is the key of the node that leads it, as valset's Members lists it, which is not the key halo lists for the same computer: looked for among halo's nodes it is not found, and that says nothing of whether the node is up. A room nobody is in rests: its commits, tip and since stand still, however long that lasts, which is no fault and says nothing of whether one can get in. Failure says of a session why no node leads it, and null where nothing went wrong.",
                 Query::Sessions {
                     after: None,
                     limit: 20,

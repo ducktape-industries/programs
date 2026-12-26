@@ -15,6 +15,7 @@ use crate::{
 mod ends;
 mod heard;
 mod lists;
+mod nobody;
 mod places;
 mod public;
 mod told;
@@ -40,10 +41,14 @@ struct Line {
     said: RefCell<Vec<awaits_contract::Op>>,
 }
 
+fn everyone() -> Roster {
+    Roster::users(1..=300)
+}
+
 impl Default for Line {
     fn default() -> Line {
         let store = MockHost::default();
-        store.identity(Roster::default());
+        store.identity(everyone());
         Line {
             store,
             now: 0,
@@ -272,8 +277,7 @@ impl Line {
 fn a_call_leaves_out_whoever_blocks_the_one_that_asks_them() {
     let mut line = Line::default();
     let blocks = [(BO, ADA)];
-    line.store
-        .moderated_identity(Roster::default(), &blocks, &[]);
+    line.store.moderated_identity(everyone(), &blocks, &[]);
     line.start(ADA, &[BO, CY]);
     let invite = |account| Op::Invite {
         call: CALL.into(),
@@ -1038,7 +1042,12 @@ fn turn_away_answers_the_knock_and_nothing_else() {
         code::UNAUTHORIZED
     );
     let call = line.call();
-    line.turn_away(ADA, DEE).expect("nobody waits");
+    let nobody = line.turn_away(ADA, DEE).expect_err("Dee never knocked");
+    assert_eq!(nobody.code, code::NOT_FOUND);
+    assert_eq!(
+        nobody.message,
+        "account 4 is not at the door. Waiting there now: account 3"
+    );
     assert_eq!(line.call(), call);
     assert_eq!(line.knocks()[0].standing, Standing::Waiting);
     line.turn_away(ADA, CY).expect("turned away");

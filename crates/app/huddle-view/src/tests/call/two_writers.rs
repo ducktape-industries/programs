@@ -107,6 +107,37 @@ fn a_knock_someone_else_answered_first_says_who_and_what() {
 }
 
 #[test]
+fn a_knock_taken_back_as_you_turn_it_away_is_gone_without_a_word() {
+    let mut line = bo_knocks();
+    beaten_by(&mut line, BO, Op::Leave { call: ADAS.into() });
+    line.cx.simulate_click(&format!("huddle-turn-away-{BO}"));
+    line.cx.run_until_parked();
+    line.wrote();
+    let turn_away = Op::TurnAway {
+        call: ADAS.into(),
+        account: BO,
+    };
+    assert_eq!(line.sent.borrow().last(), Some(&turn_away));
+    assert!(line.cx.find("huddle-knocks").is_none());
+    let texts = line.cx.texts();
+    let said = texts.iter().any(|text| text.contains("at the door"));
+    assert!(!said, "{texts:?}");
+}
+
+#[test]
+fn a_knock_taken_back_as_you_let_it_in_says_to_invite_them() {
+    let mut line = bo_knocks();
+    beaten_by(&mut line, BO, Op::Leave { call: ADAS.into() });
+    line.cx.simulate_click(&format!("huddle-admit-{BO}"));
+    line.cx.run_until_parked();
+    line.wrote();
+    says(
+        &line,
+        "Account 3 is not at the door: invite them instead. Nobody waits there now.",
+    );
+}
+
+#[test]
 fn a_ring_answered_on_another_device_is_not_declined_from_this_one() {
     let mut line = ada_rings_you(false);
     beaten_by(&mut line, ME, Op::Join { call: ADAS.into() });

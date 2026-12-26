@@ -6,8 +6,11 @@ use approvals_contract::{Op as Ask, Target};
 use identity_contract::{Op as Identity, Script};
 
 use crate::Op;
-use crate::config::PromptConfig;
+use crate::config::{PromptConfig, Settings};
 use crate::tools::{Reads, Run};
+use crate::{ServerTool, Thinking};
+
+const NO_PROVIDER: &str = "names no provider, and an agent run from it answers nobody: above its closing +++ goes a line such as provider = \"anthropic\"";
 
 /// `sent` as it stands, or once the settings its op starts an agent on are found to read.
 pub(crate) fn checked(
@@ -30,11 +33,16 @@ pub(crate) fn checked(
     let files = starts_on.iter().map(|path| (path.clone(), None)).collect();
     let then: Reads = Box::new(move |_, read| {
         for (path, (_, file)) in starts_on.iter().zip(read) {
-            PromptConfig::parse(&file).map_err(|malformed| {
+            let settings = PromptConfig::parse(&file).map_err(|malformed| {
                 invalid(format!(
                     "{path} does not read as an agent's settings, and an agent run from it answers nobody: {malformed}. Nothing was sent: write that file as harness's guide shows under ## Make an agent, then send this again"
                 ))
             })?;
+            if settings.pin.provider.is_none() {
+                return Err(invalid(format!(
+                    "{path} {NO_PROVIDER}. Nothing was sent: write that line, then send this again"
+                )));
+            }
         }
         Ok(sent)
     });
@@ -84,4 +92,36 @@ fn settings_it_starts_on(ctx: &QueryCtx, payload: &[u8]) -> Option<String> {
     let stands = || files_contract::client::file_at(ctx, &config, None);
     let runs_here = *calls == *ctx.env().program && stands().ok()?.is_some();
     runs_here.then_some(config)
+}
+
+/// What an agent run from `text` would come to, where that is an agent's settings: said in the
+/// answer to its write, since a wish written as words there switches nothing on, and a conversation
+/// open already is not moved by it.
+pub(crate) fn settings_written(ctx: &QueryCtx, text: &str) -> Option<String> {
+    let settings = Settings::parse(text.as_bytes()).ok()?;
+    let falls_silent = match &settings.provider {
+        Some(provider) => crate::models::unlisted(ctx, provider, &settings.model),
+        None => Some(format!("This file {NO_PROVIDER}")),
+    };
+    let levels = Thinking::ALL.iter().map(|level| level.word());
+    let levels: Vec<_> = levels.collect();
+    let thinking = settings.thinking.map_or("not set", Thinking::word);
+    let tools = ServerTool::ALL.iter().map(|tool| tool.word());
+    let tools: Vec<_> = tools.collect();
+    let used: Vec<_> = settings
+        .server_tools
+        .iter()
+        .map(|tool| tool.word())
+        .collect();
+    let used = match used.is_empty() {
+        true => "not set".to_owned(),
+        false => used.join(" and "),
+    };
+    let stands = format!(
+        "An agent run from this file starts each new conversation on it. One open already keeps its model until harness's ChangeModel moves it. Of the keys above the closing +++, thinking (how hard it thinks before it answers: {}, where its model takes a level) is {thinking}, and server_tools (the web: {}) is {used}; the words below switch neither on",
+        levels.join(", "),
+        tools.join(", ")
+    );
+    let said: Vec<String> = falls_silent.into_iter().chain([stands]).collect();
+    Some(said.join(". "))
 }

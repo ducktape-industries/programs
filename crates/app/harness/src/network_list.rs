@@ -61,6 +61,10 @@ pub(crate) fn text(ctx: &ExecCtx, roster: Result<&[(String, BlobId)], &Error>) -
     text
 }
 
+pub(crate) fn is_a_search(query: &str) -> bool {
+    query.contains("search") | (query == "grep")
+}
+
 /// Says beside the empty `answer` of a search of what `searched` keeps where else words are kept:
 /// the searches the other programs that run answer, each ready for network_query.
 pub(crate) fn say_elsewhere(ctx: &QueryCtx, searched: &str, answer: &mut Value) {
@@ -77,7 +81,7 @@ pub(crate) fn say_elsewhere(ctx: &QueryCtx, searched: &str, answer: &mut Value) 
         return;
     }
     answer["elsewhere"] = json!({
-        "note": format!("only what {searched} keeps was searched; each of these searches what another program keeps: send it with network_query, your own words in place of the example's"),
+        "note": format!("only what {searched} keeps was searched; each of these searches what another program keeps: send it with network_query, your own words in place of the example's. What no search reaches, such as a change to code in a repository, is among what the program that keeps it lists: look through the programs for the one that would keep it, and ask it for its list"),
         "searches": searches,
     });
 }
@@ -103,7 +107,7 @@ fn line(ctx: &ExecCtx, program: &str, code: BlobId) -> (String, Vec<Search>) {
 fn searches(program: &str, interface: &Interface, told: &Described, index: &Value) -> Vec<Search> {
     let named = index["queries"].as_object().into_iter().flatten();
     named
-        .filter(|(name, _)| name.contains("search"))
+        .filter(|(name, _)| is_a_search(name))
         .filter_map(|(name, _)| {
             let query = discover::unfold(program, interface, told, Side::Query, name).ok()?;
             Some(Search {

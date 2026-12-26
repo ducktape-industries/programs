@@ -897,13 +897,19 @@ impl Huddle {
     /// Let `account`, knocking, in: asked in, their view joins at once.
     pub(crate) fn admit(&mut self, account: u64, cx: &mut Context<Self>) {
         let answer = |call, account| Op::Admit { call, account };
-        self.answer_knock(account, answer, words::was_let_in, cx);
+        self.answer_knock(account, answer, words::was_let_in, told, cx);
     }
 
     /// Turn `account`'s knock away.
     pub(crate) fn turn_away(&mut self, account: u64, cx: &mut Context<Self>) {
         let answer = |call, account| Op::TurnAway { call, account };
-        self.answer_knock(account, answer, words::was_turned_away, cx);
+        self.answer_knock(
+            account,
+            answer,
+            words::was_turned_away,
+            told_unless_gone,
+            cx,
+        );
     }
 
     fn answer_knock(
@@ -911,6 +917,7 @@ impl Huddle {
         account: u64,
         answer: fn(String, u64) -> Op,
         done: fn(&str) -> String,
+        why_not: fn(&Ended) -> Option<String>,
         cx: &mut Context<Self>,
     ) {
         let Some(call) = &mut self.call else { return };
@@ -922,7 +929,7 @@ impl Huddle {
             let Some(call) = view.call.as_mut().filter(|call| call.id == id) else {
                 return;
             };
-            let Some(said) = told(&sent) else {
+            let Some(said) = why_not(&sent) else {
                 view.telling.results.say(done(&name));
                 return cx.notify();
             };
@@ -1789,6 +1796,14 @@ fn told(ended: &Ended) -> Option<String> {
         true => words::stands(&why),
         false => words::call_trouble(&why),
     })
+}
+
+fn told_unless_gone(ended: &Ended) -> Option<String> {
+    let is_gone = match ended {
+        Ended::Refused(refusal) => refusal.code == ::program::code::NOT_FOUND,
+        Ended::Applied(_) | Ended::Unsent(_) | Ended::Lost | Ended::Unknown => false,
+    };
+    told(ended).filter(|_| !is_gone)
 }
 
 fn stands(ended: &Ended) -> bool {

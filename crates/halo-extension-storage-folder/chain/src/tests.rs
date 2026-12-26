@@ -126,6 +126,15 @@ fn a_nodes_owner_alone_sets_its_place_and_its_key_alone_says_what_it_found() {
 }
 
 #[test]
+fn its_first_words_and_its_form_agree_that_nothing_is_secret_or_typed_on_a_screen() {
+    let tools = <StorageFolder as program::Program>::tools();
+    let words =
+        "Nothing of it is secret or typed on a screen: an agent sends PlaceOn, Set and List";
+    assert!(tools.about.contains(words), "{}", tools.about);
+    assert!(Folder::form().asks().iter().all(|field| !field.secret));
+}
+
+#[test]
 fn a_setting_the_form_does_not_ask_for_is_told_what_it_asks_for() {
     let chain = world();
     let other = Op::Set {

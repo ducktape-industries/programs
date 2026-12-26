@@ -1258,3 +1258,14 @@ fn what_an_earlier_build_voided_one_by_one_is_committed_again_once() {
         assert_eq!(all_are_committed_again(&host), [1, 5, 3, 4]);
     }
 }
+
+#[test]
+fn whose_key_leads_is_said_where_a_session_is_read() {
+    let queries = <crate::tools::Queries as ::program::tools::Described>::tools();
+    for name in ["Session", "Sessions"] {
+        let query = queries.iter().find(|query| query.variant == name);
+        let told = query.expect("a query sessions answers").description;
+        assert!(told.contains("as valset's Members lists it"), "{told}");
+        assert!(told.contains("not the key halo lists"), "{told}");
+    }
+}

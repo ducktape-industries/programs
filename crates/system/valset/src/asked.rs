@@ -5,6 +5,7 @@ use ::program::{
     AccountNumber, BlobId, Error, ExecCtx, Principal, ProgramId, QueryCtx, Reply, wrong_state,
 };
 use approvals_contract::{Op as Approvals, Target};
+use awaits_contract::{Ending, Ends as _, Unhindered, WorkEnd};
 use identity_contract::CallsAccount as _;
 use scheduler_contract::run_apart;
 use store::{Map, PageRequest};
@@ -84,6 +85,9 @@ pub(crate) fn ask(ctx: &ExecCtx, motion: Motion, note: String) -> Result<(), Err
     if let Some(kind) = of_one_at_a_time(&motion) {
         if let Some(before) = NEWEST.get(ctx, &kind)?.filter(|before| *before != id) {
             take_back(ctx, &before, at_once)?;
+            let replaced =
+                "one motion of this kind is asked for at a time, and another took its place";
+            given_up(ctx, &before, replaced)?;
         }
         NEWEST.put(ctx, &kind, &id);
     }
@@ -102,7 +106,12 @@ pub(crate) fn ask(ctx: &ExecCtx, motion: Motion, note: String) -> Result<(), Err
         ));
     }
     tell_apart(ctx);
-    Ok(())
+    Unhindered(ctx).ending(Ending::later(&id, None))
+}
+
+/// Whoever asked for the motion, or voted for it, hears that nothing is left to wait for.
+fn given_up(ctx: &ExecCtx, id: &Vec<u8>, why: &str) -> Result<(), Error> {
+    Unhindered(ctx).end(id, WorkEnd::failed(why))
 }
 
 fn ask_who_is_left(
@@ -228,9 +237,16 @@ pub(crate) fn tell(ctx: &ExecCtx, after: Option<Vec<u8>>) -> Result<(), Error> {
         let motion = rules::motion_of(asked.motion.bytes())?;
         let stands = stands(ctx, &motion)?;
         match stands {
-            Stands::Over(_) => take_back(ctx, &id, at_once)?,
+            Stands::Over(refusal) => {
+                take_back(ctx, &id, at_once)?;
+                given_up(ctx, &id, &refusal.message)?;
+            }
             Stands::Now | Stands::From(_) => {
+                let declined = asked.declined.clone();
                 ask_who_is_left(ctx, &id, asked, &motion, &stands)?;
+                if passes_only_with(ctx, &declined, &motion)? {
+                    given_up(ctx, &id, &needs(&declined))?;
+                }
             }
         }
     }
@@ -238,6 +254,28 @@ pub(crate) fn tell(ctx: &ExecCtx, after: Option<Vec<u8>>) -> Result<(), Error> {
         tell_page_apart(ctx, page.next);
     }
     Ok(())
+}
+
+fn passes_only_with(
+    ctx: &QueryCtx,
+    declined: &[AccountNumber],
+    motion: &Motion,
+) -> Result<bool, Error> {
+    if declined.is_empty() {
+        return Ok(false);
+    }
+    let voters = VOTES.get(ctx, &abi::encode(motion))?.unwrap_or_default();
+    let seated = validators(ctx)?.len();
+    let held_back = managed(ctx)?.held_back_by(declined, &voters);
+    Ok(seated - held_back < quorum(seated))
+}
+
+fn needs(declined: &[AccountNumber]) -> String {
+    let who: Vec<String> = declined.iter().map(ToString::to_string).collect();
+    let who = who.join(", ");
+    format!(
+        "account {who} declined, and the motion passes only with their vote: it stays open, should they vote after all"
+    )
 }
 
 fn tell_page_apart(ctx: &ExecCtx, after: Option<Vec<u8>>) {
@@ -272,8 +310,10 @@ pub(crate) fn go_on(ctx: &ExecCtx, active_from: u64) -> Result<(), Error> {
     let stood_until_now = update.previous + 1 == decisions;
     if !stood_until_now {
         ctx.blob_release_lines(files_line(&before));
-        return Ok(());
+        return given_up(ctx, &before, "something else was decided meanwhile");
     }
+    let renumbered = "something else was decided first: its voters are asked again, under the new number of decisions, once that is active";
+    given_up(ctx, &before, renumbered)?;
     let motion = Motion::CoreUpdate(Open::of(&CoreUpdate {
         previous: decisions,
         ..update
@@ -309,7 +349,9 @@ pub(crate) fn decline(ctx: &ExecCtx, motion: &Motion) -> Result<(), Error> {
             "no request to vote for this motion waits on you: it passed, it can pass no more, or you voted for it (Unvote takes a vote back)",
         ));
     }
-    answered(ctx, motion, false)
+    answered(ctx, motion, false)?;
+    tell_from_the_first(ctx);
+    Ok(())
 }
 
 fn answered(ctx: &ExecCtx, motion: &Motion, approved: bool) -> Result<(), Error> {

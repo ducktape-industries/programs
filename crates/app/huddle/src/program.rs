@@ -6,8 +6,8 @@ use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
 
 use crate::queries;
 use crate::rules::{
-    admit, decline, end, invite, join, knock, leave, leave_here, migrate, run_out, start, start_in,
-    start_public, take_out, turn_away, waiting,
+    admit, after_leaving, decline, end, invite, join, knock, leave, leave_here, migrate, run_out,
+    start, start_in, start_public, take_out, turn_away, waiting,
 };
 use crate::{Ask, Op, PROGRAM, Query, Reply, seconds};
 
@@ -55,7 +55,12 @@ impl Program for Huddle {
             Op::Invite { call, accounts } => invite(ctx, me()?, call, accounts, now),
             Op::Join { call } => join(ctx, me()?, call, None),
             Op::JoinThrough { call, node } => join(ctx, me()?, call, Some(node)),
-            Op::Leave { call } => leave(ctx, me()?, call, now),
+            Op::Leave { call } => {
+                let who = me()?;
+                leave(ctx, who, call.clone(), now)?;
+                ctx.set_return_data(abi::encode(&after_leaving(ctx, who, &call)?));
+                Ok(())
+            }
             Op::Decline { call } => decline(ctx, me()?, call),
             Op::End { call } => end(ctx, me()?, call, now),
             Op::Knock { call } => knock(ctx, me()?, call, now),

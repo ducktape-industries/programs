@@ -79,6 +79,21 @@
       }
     ],
     [
+      "Amended",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "not_listed",
+                "Vec<Party>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Group",
       {
         "struct": {
@@ -114,6 +129,21 @@
               [
                 "key",
                 "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "MembersSet",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "not_members",
+                "Vec<u64>"
               ]
             ]
           }
@@ -2093,8 +2123,24 @@
                 "u64"
               ],
               [
+                "SetMembers",
+                "MembersSet"
+              ],
+              [
                 "CreateFor",
                 "u64"
+              ],
+              [
+                "Amend",
+                "Amended"
+              ],
+              [
+                "Regrant",
+                "Amended"
+              ],
+              [
+                "AmendItem",
+                "Amended"
               ]
             ]
           }

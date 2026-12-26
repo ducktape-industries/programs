@@ -22,7 +22,7 @@ pub(super) const OUTSIDER: u8 = 31;
 pub(super) const OPERATOR: u64 = 43;
 pub(super) const OPERATOR_KEY: u8 = 33;
 const PROGRAMS: [&str; 3] = ["compute", "egress", "model"];
-const BY_THE_VOTE: &str = "The validators' vote does it too. Ask the person who manages each validator's computer, never the computer's own account, to send this op as a vote of the role halo";
+const ASK_THE_VOTE: &str = "Ask the person who manages each validator's computer, never the computer's own account, to send this op as a vote of the role halo";
 
 pub(super) fn placed() -> MockChain {
     placed_over(chain())
@@ -770,11 +770,12 @@ fn an_owner_nobody_signs_for_is_not_sent_to_be_asked_and_the_votes_way_stands() 
         program: "compute".into(),
         folder: None,
     };
-    for op in [placing, Op::Unlist { node: key(20) }] {
-        let refused = refused(&op);
-        let ways = format!("{nobody}. {BY_THE_VOTE}");
-        assert!(refused.ends_with(&ways), "{refused}");
-    }
+    let unplaced = refused(&placing);
+    assert!(unplaced.contains(&nobody), "{unplaced}");
+    assert!(unplaced.ends_with(ASK_THE_VOTE), "{unplaced}");
+    let unlisted = refused(&Op::Unlist { node: key(20) });
+    let ways = format!("{nobody}. The validators' vote does it too. {ASK_THE_VOTE}");
+    assert!(unlisted.ends_with(&ways), "{unlisted}");
     let allowing = Op::Allow {
         node: key(20),
         grants: Vec::new(),
@@ -783,6 +784,33 @@ fn an_owner_nobody_signs_for_is_not_sent_to_be_asked_and_the_votes_way_stands() 
         let refused = refused(&op);
         assert!(refused.ends_with(&nobody), "{refused}");
     }
+}
+
+#[test]
+fn a_place_that_works_for_everyone_is_asked_of_the_vote_and_a_shell_of_the_computers_owner() {
+    let chain = placed();
+    hosted(&chain, 20);
+    let shell = Grants {
+        grants: vec![Capability::Shell],
+        targets: Vec::new(),
+    };
+    enacted(&chain, &granting("egress", Some(shell))).unwrap();
+    let refused = |program: &str| {
+        let refused = place(&chain, OUTSIDER, 20, program).unwrap_err();
+        assert_eq!(refused.code, code::UNAUTHORIZED);
+        refused.message
+    };
+    let the_owner = format!("Ask account {OPERATOR} to send this op");
+    let builds = refused("compute");
+    let alone = format!("takes the owner's calls alone, and is asked for so: {the_owner}. ");
+    assert!(builds.contains(&alone), "{builds}");
+    let everyone = format!("takes everyone's, and is asked for so: {ASK_THE_VOTE}");
+    assert!(builds.ends_with(&everyone), "{builds}");
+    let commands = refused("egress");
+    assert!(commands.ends_with(&the_owner), "{commands}");
+    attach(&chain, OPERATOR_KEY, 20, false).unwrap();
+    let not_the_chains = refused("compute");
+    assert!(not_the_chains.ends_with(&the_owner), "{not_the_chains}");
 }
 
 fn owned(chain: &MockChain, owner: u64) -> Vec<Vec<u8>> {

@@ -112,7 +112,7 @@ Every message says when the agent heard it, one of harness's own too: `time=`, i
 
 - **At a time.** The tool `schedule_run` sends an op of yours later: at a `time`, written with its
   date and how far its zone is from UTC, or after a number of blocks. Its answer says which day that
-  is there, today or tomorrow. A reminder is a post booked so.
+  is there, today or tomorrow, or about how long that many blocks take. A reminder is a post booked so.
   For what has to be looked up or decided then, book `NoteToSelf` instead: its answer, your own words,
   wakes the conversation that booked it. It is posted nowhere and notifies nobody, but anyone can
   read it on chain, as they can all an agent books and hears, so put no secret in it.
@@ -547,15 +547,18 @@ asked about, holds a member seat there, read with one chat `Seated` query per pa
 that leaves empty while more follow says so in `note`, as an empty page of `files_grep` and
 `chat_search` does (`listed_page`): one was read as nothing found, and its cursor as what was. Where a
 search of either begins with nothing, or no room has the name `chat_channels` was asked for, `elsewhere`
-names the searches the other programs that run answer, each query of theirs named for searching, as its
-code shows it sent (`say_elsewhere`): an agent that found no page among the files took the page for
+names the searches the other programs that run answer, each query of theirs named for searching, or
+`grep`, as its code shows it sent, and says that what no search reaches its own program lists
+(`say_elsewhere`): an agent that found no page among the files took the page for
 unwritten, and one asked to give "the rooms for the guests" to someone else, which was a task, found no such
 channel and stopped there.
 `network_query` says of any program's reply that is a page, by its declared type
 (`store::PageResponse`, `store::PageRows`), what it leaves open (`src/tools/page.rs`). One with a
 `next` is not all: `rest` beside it is the query just asked, its page from that `next`, ready to send,
 since small models took a first page for the whole and asked for the next with the same query. A query
-named for searching whose last page holds nothing has `note` say that the words may be others. A page
+named for searching whose last page holds nothing has `note` say that the words may be others, and
+`elsewhere` beside it as above: one asked about a change to code searched the tasks alone, and asked the
+person for its number. A page
 type of a program's own is not known so, and its owner fills the page or says it.
 The chat tools and `files_history` say an account by its name and number, `Dana (account 1)`, read of
 identity's `Faces` once a page (`Names`), since a person is told of people by name.
@@ -879,7 +882,9 @@ provider is picked, a founding) sends `ListModels` at that moment. The list only
 configuration may name any model its provider takes. An agent that writes a settings file with a
 model the list leaves out reads so in the write's answer, and one that sends such a `ChangeModel`, or
 asks someone to sign it, is refused before it goes out, with the list; so is an identity `SetScript` naming
-harness with a file that does not read as settings (`foreseen`). No provider's API says what a model costs, so
+harness with a file that does not read as settings, or that names no provider (`foreseen`). The write's answer also
+says what the file has `thinking` and `server_tools` at, since words in the prompt switch neither on, and that a
+conversation open already keeps its model until `ChangeModel` moves it. No provider's API says what a model costs, so
 whoever reads it at the provider's page sets it: `SetPrice { provider, model, from, price, source }`,
 any account, writes a row (`price/`) in millionths of a US dollar for a million tokens of each kind
 that `Usage` counts, with where it was read, who set it and when; `price: null` takes the row off. A
@@ -1566,6 +1571,7 @@ four tools that read the program's borsh schema (its `Op`, `Query` and `Reply`, 
 what each op returns, which founding packs as the `ducktape.schema` section of its code,
 found through the programs role, which also finds a renamed program by the id it had
 before: a tool file or a call naming that id reads the code its new id runs): `network_schema` gives the program's shapes as JSON
+(all of them at once with, under `does`, the first sentence each op and query says of itself, since a shape alone does not say what it does)
 (an op or a query that does not read as its program's is refused with why, what it does and the example its
 program declares, one that came as a string of broken JSON with where it broke,
 unless the object is whole in it with only closing brackets left over: that one is read),
@@ -1581,8 +1587,9 @@ back to JSON where the schema names its type (an output, or a query's answer, th
 read so answers `unread`, why, with its `len` and `sha256`, never the bytes themselves; a refusal
 that names the agent's own account says it is the agent's, `told_which_is_it`, and one whose sentence
 says who signs the op (`Env::ask_to_sign`) ends with the approvals request that asks them,
-`tools::sign`, ready to send: the voters or whoever asked the agent are its signers where the sentence
-says so, and bytes that are text stand as that text), and `network_encode` writes an op from JSON
+`tools::sign`, ready to send: the voters or whoever asked the agent (the person it still owes an
+answer, else the one who gave it the turn) are its signers where the sentence says so, and bytes that
+are text stand as that text), and `network_encode` writes an op from JSON
 the same way and answers its bytes as hex without sending it, beside the program and the op they
 are, so the answers of two calls are told apart, and says that nobody is asked by it; given
 `payload`, such bytes, it answers the op they are. An op that carries another program's op as bytes
@@ -1604,7 +1611,9 @@ clears it); where a program fills the access role it sets the path's list there 
 (`access_contract::Op::Set`), since that program judges the write as well, and refuses a group, which that program has none of.
 `files_set_list { path, add, remove }` changes the list that stands (ownership `AmendItem`, access
 `Amend`): an agent that adds one party sends that party alone, so it puts back no one another
-writer took off since it read the list. A path with no list of its own is refused. Either answers
+writer took off since it read the list. Whom it was to take off and the list does not name, the answer
+says (`not_listed`), and on another account's path that is the refusal, with no request to sign: a small
+model took its own number for the person it was to take off. A path with no list of its own is refused. Either answers
 with the paths beneath it that keep a list of their own (files `GuardedBeneath`), which the change
 does not reach. `files_write` with a list says so of the folder around the file, where the agent may
 close it and nobody has. No list keeps anybody from reading, and each answer says who reads
@@ -1843,9 +1852,11 @@ conversation than the message's (another room, page or task) is for whoever read
 record stands, so the turn's end asks for the answer where it was asked. A post beside the thread in the
 message's own conversation is refused whole, nothing sent, naming the thread to answer in, or where that is
 buried the top level with its link. An op that posts nothing answers nobody, so records it names in `owed` stand
-too: it is sent, and its result says so (`still_owed`, `owed::left`). While a person who wrote here waits for an
-answer, the result of a `network_call` that posts nothing says that the agent, not that person, was its sender
-(`sent_by`): blocking someone for them would block them for the agent alone. `Owed { agent, page }`
+too: it is sent, and its result says so (`still_owed`, `owed::left`). The result of a `network_call` whose op names no
+account and so sets its sender's own (`set_for`: whom it blocks, what it hears or saves, its seat in a room, its default
+policy) says, while a person who wrote here waits for an answer, that it set the agent's and not that person's
+(`sent_by`): blocking someone for them would block them for the agent alone. One that has an account listen says which
+agent is given a message there that tags nobody (`heard_by`), since that is one of them and not each. `Owed { agent, page }`
 pages an agent's open records. `OpenWork` bound to a place moves the opener's records there to
 the work conversation, and a `Hand` sent with records named in `owed` moves them to the
 conversation it hands to; each answers them from then on. When a conversation's turn ends (nothing asking, no call open,
@@ -2259,7 +2270,8 @@ those hours and no sum, so it moves only when a new one is used: a reader of a r
 reads the hours that are over once, then follows the current hour's names and each one's sum.
 `UsageByAgent { from, to, page }` answers every agent's overall sum of the same range, one row per
 agent by account number; a page walks at most its limit of agents, leaving out one with nothing in
-the range, so it may hold fewer and still have `next`. Its timings carry no spread.
+the range, so it may hold fewer and still have `next`. Its timings carry no spread. A `from` more than an hour
+ahead is refused with the time it is: what has not come would read as nobody having used anything.
 Each timing's spread of slots comes only with `spreads: true` (harness-view asks for it, to read
 percentiles); left out, every spread is empty and its count and total stand.
 `UsageCalls { agent, from, to, facet, page }` answers the records of the range newest first, those

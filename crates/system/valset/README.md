@@ -124,6 +124,10 @@ its vote.
   something else is decided, so one that waits as an `Upgrade` or `Begin` passes goes on under the new number
   of decisions, and its people are asked anew at the block that decision is active. An `Ask` sent while a
   decision is still ahead waits for that block the same way.
+- Whoever asks hears how it ended, as whoever votes does: `Ask` ends later (awaits), under the motion's own
+  name, as the motion passes and its op has run. It ends as failed once the motion can pass no more, another
+  takes its place, or those who declined are too many for it to pass without them. That last one leaves the
+  motion open, and a new `Ask` waits anew.
 - A request can wait for days, and whoever brought a core's files, or the web app's, may let go of them the
   day after. So valset holds what a motion puts in force on lines of its own (`hold_files`) for as long as
   the motion is asked for, and lets go once it is in force, which holds the files for good, or over.

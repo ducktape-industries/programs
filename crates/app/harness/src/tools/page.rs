@@ -8,6 +8,8 @@ use borsh_json::{Interface, spelled};
 use serde_json::{Map, Value, json};
 use store::{PageRequest, PageResponse, PageRows};
 
+use crate::network_list::is_a_search;
+
 const NONE_ON_THIS_PAGE: &str = "this page read a part and found nothing in it, which says nothing of the rest: ask again with next as the page's after, until next is null";
 const NOT_ALL: &str = "this is not all of them: what you look for may come after these, so send the query in rest before you say it is not there";
 const NO_WORDS_FOUND: &str = "nothing here holds these words as they stand, which does not say it was never written: whoever wrote it may have used others. Ask again with one word alone, with another word for the same thing, and with a name or a word of the question itself";
@@ -22,13 +24,17 @@ fn is_a_page(declaration: &str) -> bool {
     .any(|page| named(page) == named(declaration))
 }
 
+pub(super) fn a_search_found_nothing(answer: &Value) -> bool {
+    answer["note"] == NO_WORDS_FOUND
+}
+
 pub(super) fn say_the_rest(interface: &Interface, query: &Value, answer: &mut Value) {
     let Some(page) = page_in(&interface.schema, &interface.reply, &answer["reply"]) else {
         return;
     };
     let is_empty = page["items"].as_array().is_some_and(Vec::is_empty);
     let is_last = page["next"].is_null();
-    let is_a_search = asked(query).is_some_and(|(name, _)| name.contains("search"));
+    let is_a_search = asked(query).is_some_and(|(name, _)| is_a_search(&name));
     let note = match (is_last, is_empty) {
         (false, true) => NONE_ON_THIS_PAGE,
         (false, false) => NOT_ALL,

@@ -1002,8 +1002,11 @@ wherever forge runs, and each sends one of:
   a tag where no branch has it; the head branch where it is omitted).
   `Reply::Tool { height, json }` is the JSON text the tool shows. A tool file made of queries
   alone runs off the block path, as a read. A page of find or grep ends where one question's reads
-  do, perhaps with nothing found yet, and `next` goes on from there. A page of repos also says
-  that a computer is set up before `git clone` works there.
+  do, perhaps with nothing found yet, and `next` goes on from there. A page of repos also gives
+  the two steps that set a computer up before `git clone` works there. An open change without a
+  check that has files in `.forge/workflows`, at its head or its target's, says in `why_no_checks`
+  whether the program in the role `ci` is on there (forge-ci's `Enrolled`) and which op starts them.
+  It asks nothing whose answer would need forge, which cannot be asked while it answers a query.
 - `Op::Tool(ToolOp)`: change_open, change_comment and change_close run as the op they make
   (`ChangeOpen`; `ReviewSubmit` with the verdict Comment pinned to the change's current head, its
   body on the whole change or, given a path and a line's own words, one comment at the line that

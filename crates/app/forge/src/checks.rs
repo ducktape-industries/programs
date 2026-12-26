@@ -209,8 +209,9 @@ fn runs_in(ctx: &QueryCtx, ci: &ProgramId, repo: &str) -> Result<bool, Error> {
     }
 }
 
-fn turns_it_on(repo: &str) -> String {
-    format!(r#"{{"enroll": {{"repo": "{repo}", "change": null}}}}"#)
+fn turns_it_on(repo: &str, change: Option<u64>) -> String {
+    let change = change.map_or("null".to_owned(), |n| n.to_string());
+    format!(r#"{{"enroll": {{"repo": "{repo}", "change": {change}}}}}"#)
 }
 
 /// What whoever commits a workflow file is told where nothing starts it.
@@ -223,8 +224,26 @@ pub(crate) fn unstarted(ctx: &QueryCtx, repo: &str) -> Result<Option<String>, Er
     }
     Ok(Some(format!(
         "none ran, and none will: {ci} runs no workflow file of {repo} until its op {} turns it on, which also says whether each file reads",
-        turns_it_on(repo)
+        turns_it_on(repo, None)
     )))
+}
+
+/// What an open change with workflow files and no check says of why, whether or not the program that
+/// runs checks answers. It is asked for its own rows alone: forge answers a query here, and a program
+/// that asked it back would be refused.
+pub(crate) fn none_ran(ctx: &QueryCtx, repo: &str, n: u64) -> Option<String> {
+    let ci = ctx.env().role(forge_ci_contract::ROLE).cloned().ok()?;
+    let folder = forge_ci_contract::WORKFLOWS;
+    Some(match runs_in(ctx, &ci, repo) {
+        Ok(false) => format!(
+            "{ci} runs nothing in {repo}, so no file in {folder} starts: its op {} turns it on and starts this change's checks. Whoever may change the repository's settings sends it",
+            turns_it_on(repo, Some(n))
+        ),
+        Ok(true) => format!(
+            r#"{ci} is on in {repo}, and no check stands at this change's head: its query {{"unstarted": {{"repo": "{repo}", "change": {n}}}}} says whether a file in {folder} was missed, and its op {{"start": {{"repo": "{repo}", "change": {n}}}}} then starts it"#
+        ),
+        Err(why) => format!("{ci} did not say whether it runs anything in {repo}: {why}"),
+    })
 }
 
 fn ci_that_reports_as(ctx: &QueryCtx, reporter: &Principal) -> Result<Option<ProgramId>, Error> {
@@ -250,7 +269,7 @@ fn would_be_reported(
     }
     Err(wrong_state(format!(
         "{ci} runs nothing in {repo} yet, so nothing would report {context} and nothing could merge: turn it on there first, with its op {}, and require this then",
-        turns_it_on(repo)
+        turns_it_on(repo, None)
     )))
 }
 
@@ -258,14 +277,10 @@ pub(crate) fn is_required(
     ctx: &QueryCtx,
     repo: &str,
     context: &str,
-    reporter: &Principal,
     required: bool,
 ) -> Result<OpReply, Error> {
-    let ci = match required {
-        true => None,
-        false => ci_that_reports_as(ctx, reporter)?,
-    };
-    let still_runs = match ci {
+    let ci = ctx.env().role(forge_ci_contract::ROLE).cloned().ok();
+    let still_runs = match ci.filter(|_| !required) {
         Some(ci) if runs_in(ctx, &ci, repo)? => Some(format!(
             r#"{ci} runs the checks of {repo} as before, though no merge waits for this one now: its op {{"withdraw": {{"repo": "{repo}"}}}} stops them all"#
         )),
@@ -306,5 +321,5 @@ pub(crate) fn set_required(
         false => STATUS_REQUIRED.remove(ctx, &key),
     }
     crate::line::restage_repo(ctx, repo)?;
-    is_required(ctx, repo, &key.1, &reporter, required)
+    is_required(ctx, repo, &key.1, required)
 }

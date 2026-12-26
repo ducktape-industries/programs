@@ -91,6 +91,7 @@ mod server_tools;
 mod service_tools;
 mod services;
 mod sessions;
+mod set_for;
 mod single_conversation;
 mod spliced;
 mod stale;
@@ -2230,6 +2231,11 @@ fn an_agent_changes_a_write_list_by_who_comes_and_goes_and_keeps_what_changed_me
             list(json!({ "remove": { "accounts": [world.bo] } }))
         ),
         tool_use(
+            "toolu_g",
+            "files_set_list",
+            list(json!({ "remove": { "accounts": [world.bo] } }))
+        ),
+        tool_use(
             "toolu_b",
             "files_set_list",
             list(json!({ "write": { "who": "anyone" }, "add": { "accounts": [world.bo] } }))
@@ -2242,12 +2248,16 @@ fn an_agent_changes_a_write_list_by_who_comes_and_goes_and_keeps_what_changed_me
     ]);
     model_says(chain, calls, "tool_use");
     chain.at(4, 0);
-    let every = ["toolu_w", "toolu_a", "toolu_r", "toolu_b", "toolu_u"];
+    let every = [
+        "toolu_w", "toolu_a", "toolu_r", "toolu_g", "toolu_b", "toolu_u",
+    ];
     for call in every {
         let_call_run(chain, call);
     }
     let failed = every.map(|call| result_of(chain, thread, call).1);
-    assert_eq!(failed, [false, false, false, true, true]);
+    assert_eq!(failed, [false, false, false, false, true, true]);
+    let finds_nobody = |call| result_of(chain, thread, call).0.contains("not_listed");
+    assert_eq!(["toolu_r", "toolu_g"].map(finds_nobody), [false, true]);
     let harness = ownership::Party::Program(PROGRAM.into());
     let without_bo = ownership::Writers::Listed(vec![harness]);
     assert_eq!(guard_of(chain, path).write, without_bo);

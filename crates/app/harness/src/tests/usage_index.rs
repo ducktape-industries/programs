@@ -82,6 +82,7 @@ fn usage_of_a_day_to_come_is_refused_with_todays_own_numbers() {
         chain.query(PROGRAM, &query).map(drop::<Reply>)
     };
     asked(1_798_156_800_000).unwrap();
+    asked(1_798_310_400_000).unwrap_err();
     let refusal = asked(1_798_675_200_000).unwrap_err();
     assert_eq!(
         refusal.message,

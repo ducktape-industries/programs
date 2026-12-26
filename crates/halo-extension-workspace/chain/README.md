@@ -85,6 +85,12 @@ and a path or port is not taken back alone from a reach that lists none of its k
 would still reach through another that stays open is refused, naming that one. Paths compare by their
 parts as written: `/data/` is `/data`, and a link on the computer is not followed.
 
+An agent whose paths are all closed still runs commands in its own folder there. What takes it off the
+computer is halo's `ChangeTerms`, by which the owner removes it from the slot's callers, taking its
+place where it is the last, since an owner leaves a slot one caller or more. Whoever is refused
+closing paths is told so with that op written out, and the request at the refusal's end is for the op
+that was sent: a person may have meant either, and this program cannot tell which.
+
 `Reach { reach: None }` takes an agent back to the default. A reach counts while the account that set
 it owns the node, so a node's next owner starts with nothing given, and `Reaches` lists what its owner
 gave. An open call runs with the reach it was claimed with; once its agent has less, it ends and its

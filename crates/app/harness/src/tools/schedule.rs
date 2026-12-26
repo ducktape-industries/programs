@@ -27,6 +27,29 @@ fn entry_in(output: &[u8]) -> Result<u64, Error> {
     abi::decode(output).map_err(|fault| unexpected_reply(PROGRAM, "Book", &fault.sentence))
 }
 
+// Milliseconds between blocks, and whether the network says so: until a vote moves it, valset answers
+// null, and a network is founded with one a second unless its founder said otherwise.
+fn block_time(ctx: &QueryCtx) -> (u64, bool) {
+    use valset_contract::{Query, Reply};
+    let valset = ctx.env().role(abi::role::VALIDATORS).cloned();
+    let answer = valset.and_then(|valset| ctx.query(valset, &Query::BlockTime));
+    match answer {
+        Ok(Reply::BlockTime {
+            now: Some(millis), ..
+        }) => (millis, true),
+        _ => (1_000, false),
+    }
+}
+
+fn about(ctx: &QueryCtx, blocks: u64) -> String {
+    let (millis, is_told) = block_time(ctx);
+    let span = crate::clock::roughly(blocks.saturating_mul(millis));
+    match is_told {
+        true => format!("about {span}"),
+        false => format!("about {span}, at a block a second"),
+    }
+}
+
 fn booked(ctx: &ExecCtx, seat: &Seat, args: BookArgs) -> Result<Run, Error> {
     let payload = encoded(ctx, &args.program, &args.op)?;
     let (target, thread) = (args.program, Some(seat.thread));
@@ -67,7 +90,23 @@ fn booked(ctx: &ExecCtx, seat: &Seat, args: BookArgs) -> Result<Run, Error> {
             })
         }
         (None, Some(height), None) => Ok(Run::Write(vec![sent(&at(height))])),
-        (None, None, Some(blocks)) => Ok(Run::Write(vec![sent(&at(ahead(ctx, blocks)?))])),
+        (None, None, Some(blocks)) => {
+            let height = ahead(ctx, blocks)?;
+            let now = ctx.env().time;
+            let span = about(ctx, blocks);
+            let read: Reading = Box::new(move |output: &[u8]| {
+                Ok(json!({
+                    "entry": entry_in(output)?,
+                    "height": height,
+                    "now": crate::clock::utc(now),
+                    "in": span,
+                }))
+            });
+            Ok(Run::Read {
+                writes: vec![sent(&at(height))],
+                read,
+            })
+        }
         (None, None, None) => Err(invalid(
             "a run needs its moment: a time such as 2027-01-04T09:00:00+09:00, blocks, a number of them from the block the call runs in, or a height",
         )),

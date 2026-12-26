@@ -8,6 +8,7 @@ use ::program::{
     unexpected_reply, wrong_state,
 };
 
+use abi::open::Open;
 use identity_contract::{AsksAccount as _, CallsAccount as _, Moderation as _};
 
 use crate::heard::announce_progress;
@@ -80,11 +81,48 @@ fn ends_once_answered(ctx: &ExecCtx, id: &str, asked: &[u64]) -> Result<(), Erro
 }
 
 fn reached(ctx: &QueryCtx, me: u64, accounts: Vec<u64>) -> Result<Vec<u64>, Error> {
+    somebody_answers_at(ctx, &accounts)?;
     let blocking = ctx.those_who_block(me, accounts.iter().copied())?;
     Ok(accounts
         .into_iter()
         .filter(|account| !blocking.contains(account))
         .collect())
+}
+
+fn somebody_answers_at(ctx: &QueryCtx, accounts: &[u64]) -> Result<(), Error> {
+    if accounts.is_empty() {
+        return Ok(());
+    }
+    let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
+    let asked = identity_contract::Query::Faces {
+        accounts: accounts.to_vec(),
+    };
+    let faces = match ctx.query::<_, identity_contract::Reply>(&identity, &asked)? {
+        identity_contract::Reply::Faces(faces) => faces,
+        other => return Err(unexpected_reply(&identity, "Faces", &other)),
+    };
+    let nobodies: Vec<String> = (accounts.iter().zip(faces))
+        .filter_map(|(account, face)| why_nobody_answers(*account, face))
+        .collect();
+    if nobodies.is_empty() {
+        return Ok(());
+    }
+    Err(invalid(format!(
+        "nobody was rung: {}. Look up whom you mean by name with {identity}'s query Named, and send this again with the number it answers",
+        nobodies.join(", and ")
+    )))
+}
+
+fn why_nobody_answers(account: u64, held: Option<Open<identity_contract::Face>>) -> Option<String> {
+    let Some(held) = held else {
+        return Some(format!("there is no account {account}"));
+    };
+    let face = held.read()?;
+    let is_a_programs_own = face.being == Some(identity_contract::Being::Program);
+    is_a_programs_own.then(|| {
+        let named = identity_contract::name_and_number(&face.name, account);
+        format!("{named} is a program's own account, where nobody answers a call")
+    })
 }
 
 pub(crate) fn start_public(
@@ -224,6 +262,23 @@ pub(crate) fn leave(ctx: &ExecCtx, me: u64, id: String, now: u64) -> Result<(), 
         return Ok(());
     }
     go(ctx, &id, &mut call, &[me], now)
+}
+
+pub(crate) fn after_leaving(ctx: &ExecCtx, me: u64, id: &str) -> Result<String, Error> {
+    let call = open(ctx, id)?;
+    if call.over() {
+        return Ok(format!(
+            "you, account {me}, are out of call {id}, and it is over"
+        ));
+    }
+    let still_in: Vec<String> = (call.joined.iter())
+        .map(|account| format!("account {account}"))
+        .collect();
+    Ok(format!(
+        "you, account {me}, are out of call {id}. Leave takes out its sender alone, so still in it are {}. Its caller, account {}, takes one of them out with TakeOut",
+        still_in.join(", "),
+        call.caller
+    ))
 }
 
 pub(crate) fn leave_here(ctx: &ExecCtx, me: u64, id: String, now: u64) -> Result<(), Error> {
@@ -386,8 +441,9 @@ pub(crate) fn admit(
     let knock = KNOCKS.get(ctx, &(id.clone(), account))?;
     let Some(knock) = knock else {
         let who = ctx.called(account)?;
+        let waits = who_waits(ctx, &id)?;
         return Err(not_found(format!(
-            "{who} is not at the door: invite them instead"
+            "{who} is not at the door: invite them instead. {waits}"
         )));
     };
     let knocker = Knocker { account, knock };
@@ -420,7 +476,9 @@ pub(crate) fn turn_away(ctx: &ExecCtx, me: u64, id: String, account: u64) -> Res
         return Err(wrong_state(format!("{who} is in the call already")));
     }
     let Some(knock) = KNOCKS.get(ctx, &(id.clone(), account))? else {
-        return Ok(());
+        let who = ctx.called(account)?;
+        let waits = who_waits(ctx, &id)?;
+        return Err(not_found(format!("{who} is not at the door. {waits}")));
     };
     let knocker = Knocker { account, knock };
     match standing(ctx, &id, &knocker)? {
@@ -842,4 +900,18 @@ pub(crate) fn waiting(ctx: &QueryCtx, id: &str) -> Result<Vec<Knocker>, Error> {
         }
     }
     Ok(waiting)
+}
+
+fn who_waits(ctx: &QueryCtx, id: &str) -> Result<String, Error> {
+    let mut named = Vec::new();
+    for Knocker { account, .. } in waiting(ctx, id)? {
+        named.push(identity_contract::name_and_number(
+            &ctx.called(account)?,
+            account,
+        ));
+    }
+    Ok(match named.is_empty() {
+        true => "Nobody waits there now".into(),
+        false => format!("Waiting there now: {}", named.join(", ")),
+    })
 }

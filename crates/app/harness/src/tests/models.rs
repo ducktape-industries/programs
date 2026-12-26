@@ -140,5 +140,9 @@ fn an_agent_hears_that_its_provider_lists_no_model_it_names() {
     let note = written["note"].as_str().unwrap();
     assert!(note.starts_with(&said), "{note}");
     let written = super::schedule::answered(chain, thread, "listed");
-    assert_eq!(written["note"], Value::Null, "{written}");
+    let note = written["note"].as_str().unwrap();
+    assert!(!note.contains("lists no model"), "{note}");
+    for named in ["ChangeModel", "thinking", "server_tools", "web_search"] {
+        assert!(note.contains(named), "{named}: {note}");
+    }
 }

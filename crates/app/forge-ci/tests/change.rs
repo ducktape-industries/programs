@@ -209,6 +209,52 @@ fn a_change_whose_workflow_files_start_nothing_says_so_until_ci_is_turned_on() {
     assert_eq!(world.unstarted(), Some(Unstarted::Off));
 }
 
+fn read_by_forges_tool(world: &World) -> String {
+    use forge::tool::{ChangeArgs, ToolQuery};
+    let read = forge::Query::Tool(ToolQuery::Change(ChangeArgs {
+        repo: REPO.into(),
+        number: 1,
+        cursor: None,
+        limit: None,
+        whole: None,
+    }));
+    match world.ask_forge(&read) {
+        forge::Reply::Tool { json, .. } => json,
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn a_change_without_a_check_reads_with_the_op_that_starts_them() {
+    let mut world = World::off();
+    topic_and_main(&mut world, ON_CHANGE, ON_CHANGE, ON_CHANGE);
+    world.open("topic");
+    let turns_it_on = r#"{\"enroll\": {\"repo\": \"project\", \"change\": 1}}"#;
+    let read = read_by_forges_tool(&world);
+    assert!(read.contains(turns_it_on), "{read}");
+
+    world.enroll().unwrap();
+    let starts_them = r#"{\"start\": {\"repo\": \"project\", \"change\": 1}}"#;
+    let read = read_by_forges_tool(&world);
+    assert!(read.contains(starts_them), "{read}");
+
+    world.start_the_change(OWNER.0).unwrap();
+    let read = read_by_forges_tool(&world);
+    assert!(!read.contains("why_no_checks"), "{read}");
+}
+
+#[test]
+fn a_change_with_no_workflow_file_reads_without_a_word_on_checks() {
+    let mut world = World::off();
+    let base = world.commit(&[], &[]);
+    let topic = world.commit(&[base], &[]);
+    world.push(None, base, "main");
+    world.push(None, topic, "topic");
+    world.open("topic");
+    let read = read_by_forges_tool(&world);
+    assert!(!read.contains("why_no_checks"), "{read}");
+}
+
 #[test]
 fn a_change_that_holds_no_workflow_file_has_none_that_did_not_run() {
     let mut world = World::off();

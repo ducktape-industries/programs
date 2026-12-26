@@ -216,3 +216,130 @@ fn amend_is_named_only_where_the_items_owner_owns_the_policy() {
     );
     assert!(!to_him.contains("Amend of policy"), "{to_him}");
 }
+
+#[test]
+fn a_default_takes_a_policy_of_its_senders_own_and_a_teams_number_gets_one_that_lists_the_team() {
+    let chain = asking_chain();
+    let hers = made(&chain, "ada", "hers", Writers::Owner);
+    let default = |policy| Op::SetDefault {
+        scope: Scope::Global,
+        policy: Some(policy),
+    };
+    let said = refused(&chain, "bob", &default(hers)).message;
+    for part in [
+        "belongs to account 1",
+        "for what they make from then on",
+        "Policies lists those of account 2",
+        "Ask whoever asked you for this through o/approvals to sign this op",
+    ] {
+        assert!(said.contains(part), "{part} in {said}");
+    }
+    let crew = Op::CreateGroup {
+        name: "crew".into(),
+        manager: ADA,
+        members: vec![1],
+    };
+    let mut team: GroupId = 0;
+    while team != hers {
+        team = abi::decode(&act(&chain, "ada", &crew).unwrap()).unwrap();
+    }
+    let said = refused(&chain, "bob", &default(team)).message;
+    assert!(said.contains("(crew) is a team, not a policy"), "{said}");
+    let mut env = MockHost::env(PROGRAM);
+    env.roles = MockHost::roles_with(abi::role::APPROVALS, "o/approvals");
+    let asked = env.asked_in(&said).unwrap();
+    assert!(asked.is_the_asker, "{said}");
+    let ::program::Unsigned::Instead { ops, .. } = asked.what else {
+        panic!("{said}");
+    };
+    let [create] = ops.as_slice() else {
+        panic!("{said}");
+    };
+    let sent = chain.submit_raw(by("bob"), PROGRAM, create);
+    let lists_them: PolicyId = abi::decode(&sent.unwrap()).unwrap();
+    act(&chain, "bob", &default(lists_them)).unwrap();
+    let nowhere = act(&chain, "bob", &default(99)).unwrap_err();
+    assert_eq!(nowhere.code, code::NOT_FOUND);
+    assert!(nowhere.message.contains("no policy #99"), "{nowhere}");
+}
+
+#[test]
+fn a_policy_that_goes_to_one_of_anothers_sends_nobody_to_that_other() {
+    let chain = asking_chain();
+    let [from, to] = ["ada", "bob"].map(|who| made(&chain, who, "team", Writers::Owner));
+    let said = act(&chain, "ada", &Op::Switch { from, to }).unwrap_err();
+    assert_eq!(said.code, code::INVALID_INPUT);
+    assert!(!said.message.contains("to sign"), "{said}");
+}
+
+#[test]
+fn a_change_that_takes_out_who_is_not_there_says_so_and_is_put_before_nobody() {
+    let chain = asking_chain();
+    note(&chain, "ada", "n/plan", Some("hers")).unwrap();
+    let team = made(&chain, "ada", "team", Writers::Listed(vec![BOB]));
+    let relink = Op::Relink {
+        program: "notes".into(),
+        key: b"n/plan".to_vec(),
+        policy: team,
+    };
+    act(&chain, "ada", &relink).unwrap();
+    let group = Op::CreateGroup {
+        name: "crew".into(),
+        manager: ADA,
+        members: vec![1, 2],
+    };
+    let crew: GroupId = abi::decode(&act(&chain, "ada", &group).unwrap()).unwrap();
+    let without = |gone| {
+        let remove = vec![Party::Account(gone)];
+        let amend = Op::Amend {
+            policy: team,
+            name: None,
+            add: Vec::new(),
+            remove: remove.clone(),
+        };
+        let regrant = Op::Regrant {
+            policy: team,
+            name: None,
+            to: Reach::Listed,
+            add: Vec::new(),
+            remove: remove.clone(),
+        };
+        let amend_item = Op::AmendItem {
+            program: "notes".into(),
+            key: b"n/plan".to_vec(),
+            name: "plan".into(),
+            add: Vec::new(),
+            remove,
+            like: None,
+        };
+        let set_members = Op::SetMembers {
+            group: crew,
+            add: Vec::new(),
+            remove: vec![gone],
+        };
+        [amend, regrant, amend_item, set_members]
+    };
+    for op in without(3) {
+        let said = act(&chain, "bob", &op).unwrap_err();
+        assert_eq!(said.code, code::INVALID_INPUT, "{op:?}: {said}");
+        assert!(said.message.contains("account 3, so"), "{op:?}: {said}");
+        assert!(!said.message.contains("to sign"), "{op:?}: {said}");
+    }
+    for op in without(2) {
+        let said = refused(&chain, "bob", &op).message;
+        assert!(said.ends_with(TO_ADA), "{op:?}: {said}");
+    }
+    let answers = |op: &Op| act(&chain, "ada", op).unwrap();
+    let not_listed = |not_listed| abi::encode(&Amended { not_listed });
+    let not_members = |not_members| abi::encode(&MembersSet { not_members });
+    let [amend, regrant, amend_item, set_members] = without(3);
+    for op in [amend, regrant, amend_item] {
+        assert_eq!(answers(&op), not_listed(vec![Party::Account(3)]), "{op:?}");
+    }
+    assert_eq!(answers(&set_members), not_members(vec![3]));
+    let [amend, .., set_members] = without(2);
+    assert_eq!(answers(&amend), not_listed(Vec::new()));
+    assert_eq!(answers(&amend), not_listed(vec![BOB]));
+    assert_eq!(answers(&set_members), not_members(Vec::new()));
+    assert_eq!(answers(&set_members), not_members(vec![2]));
+}

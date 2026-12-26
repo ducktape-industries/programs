@@ -8,7 +8,7 @@ use crate::{Motion, Op, PageRequest, Query, Voted};
 pub const ENDS: &str = "\
     Enroll at_once\nLeave at_once\nVote later\nSetHalo at_once\nClearHalo at_once\n\
     Declare at_once\nWithdrawInvite at_once\nUnvote at_once\nCarry at_once\nLapse at_once\n\
-    Tell at_once\nVoteSince later\nAsk at_once\nDecline at_once\nTellAsked at_once\n";
+    Tell at_once\nVoteSince later\nAsk later\nDecline at_once\nTellAsked at_once\n";
 
 pub struct Ops;
 
@@ -110,7 +110,7 @@ impl Described for Ops {
             ),
             told(
                 "Ask",
-                "Use it to have the validators' people vote for a motion, any of Vote's: each account that manages a validator still to vote gets one request at the approvals role, whose Approve sends that person's own vote and whose Decline sends Decline. note is what the motion brings, in plain words with no ids, and stands on the request under a headline that names you and the motion; valset adds what a vote does, whether it can be taken back and what declining means. valset withdraws what still waits once the motion passes or can pass no more, and asks a validator seated meanwhile. A CoreUpdate asked for replaces the one asked for before it, and where an Upgrade or a Begin is decided first, or the last decision is not active yet, it is asked once that one is active. Asked again, a motion asks those who declined it once more. Any account. Refused where nothing fills the approvals role, where Vote would refuse the motion, and where nobody is left to ask. The Asked query tells whose answer it waits on.",
+                "Use it to have the validators' people vote for a motion, any of Vote's: each account that manages a validator still to vote gets one request at the approvals role, whose Approve sends that person's own vote and whose Decline sends Decline. note is what the motion brings, in plain words with no ids, and stands on the request under a headline that names you and the motion; valset adds what a vote does, whether it can be taken back and what declining means. valset withdraws what still waits once the motion passes or can pass no more, and asks a validator seated meanwhile. A CoreUpdate asked for replaces the one asked for before it, and where an Upgrade or a Begin is decided first, or the last decision is not active yet, it is asked once that one is active. Asked again, a motion asks those who declined it once more. It is over, for whoever asked, once the motion passed (and its op ran), can pass no more, or was declined by someone it cannot pass without. Any account. Refused where nothing fills the approvals role, where Vote would refuse the motion, and where nobody is left to ask. The Asked query tells whose answer it waits on.",
                 Op::Ask {
                     motion: Motion::Door { open: true },
                     note: "Anyone can then add a computer without an invite.".into(),

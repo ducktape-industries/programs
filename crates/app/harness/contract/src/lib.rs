@@ -166,7 +166,7 @@ pub mod op {
         Renew { thread: u64 },
         #[tool_op(ends = at_once, description = "Retire legacy promise records and only their indexed scheduled callbacks, at most limit ids after the cursor. No work is marked fulfilled or dropped. Anyone may. Returns the last retired id when more remain, otherwise null.", returns = Option<u64>, example = examples::retire_promises)]
         RetirePromises { after: Option<u64>, limit: u64 },
-        #[tool_op(ends = at_once, description = "Explicitly pick up a conversation whose model ask failed (retrying, exhausted or given up) with a fresh initial attempt and three automatic retries, preserving its context: the input a step gave up on is asked again, and a failed idle compaction compacts again. A conversation still waiting on its model call has that call withdrawn, and its turn asks again. Anyone may, as with Resume; closed conversations, inactive agents and conversations neither failed nor waiting on the model cannot be retried. Background Resume does not replenish exhaustion.", example = examples::retry)]
+        #[tool_op(ends = at_once, description = "Explicitly pick up a conversation whose model ask failed (retrying, exhausted or given up) with a fresh initial attempt and three automatic retries, preserving its context: the input a step gave up on is asked again, and a failed idle compaction compacts again. A conversation still waiting on its model call has that call withdrawn, and its turn asks again. Anyone may, as with Resume; closed conversations, inactive agents and conversations neither failed nor waiting on the model cannot be retried. Background Resume does not replenish exhaustion. It asks the model the conversation keeps, which its agent's settings file does not move: where FinalErrors says that the provider has no such model, send ChangeModel for this conversation instead, which asks the input again on the new one.", example = examples::retry)]
         Retry { thread: u64 },
         #[tool_op(
             ends = at_once,
@@ -1667,7 +1667,7 @@ pub enum Wake {
 #[repr(u8)]
 pub enum Query {
     #[ask(Reply::Agent(Option<AgentSetup>))]
-    #[tool_query(description = "What harness resolves for an agent: its manager, standing, config path, the config and its model or what is wrong with them, and its current conversation. It says that harness can run the agent, not that its model answers: for one that stays silent, FinalErrors has what its provider said, and Retry asks again. The config holds the keys harness routes on; Settings answers every key the configuration file sets.", example = examples::agent)]
+    #[tool_query(description = "What harness resolves for an agent: its manager, standing, config path, the config and its model or what is wrong with them, and its current conversation. It says that harness can run the agent, not that its model answers: for one that stays silent, FinalErrors has what its provider said; Retry asks the same model again, and ChangeModel moves an open conversation to another, since a new model in the settings file is for new conversations alone. The config holds the keys harness routes on; Settings answers every key the configuration file sets.", example = examples::agent)]
     Agent { agent: AccountNumber },
     #[ask(Reply::Thread(Option<ThreadRow>))]
     #[tool_query(description = "One conversation's row: its agent, manager, place, whether it's asking or idle, and its frame count. An idle one may have ended in an error with its message unanswered: FinalError says so.", example = examples::thread)]

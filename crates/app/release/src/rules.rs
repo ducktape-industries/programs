@@ -4,13 +4,14 @@
 use ::program::schema::{CALLS_SECTION, SECTION as SCHEMA_SECTION, judge};
 use ::program::{
     AccountNumber, Error, ExecCtx, Interface, MessageId, Outcome, ProgramId, QueryCtx,
-    Reply as Wanted, code, invalid, is_name, not_found, unauthorized, unexpected_reply,
+    Reply as Wanted, code, instead, invalid, is_name, not_found, unauthorized, unexpected_reply,
     wrong_state,
 };
 use ::program::{answers, requires};
 use awaits_contract::{Ending, Ends as _, Unhindered, WorkWent};
 use borsh::BorshDeserialize;
 use crosspond_contract::{Carried, Carrying, Delivery, LinkId};
+use identity_contract::RequireAccount as _;
 use notifications_contract::{
     Actor, Change as Told, Noted, Object, Reason, Report, Strength, Words, WordsAsk, for_the_seat,
 };
@@ -39,6 +40,8 @@ use crate::{
 pub(crate) const PAGE: u64 = crosspond_contract::MAX_PAGE as u64;
 
 pub(crate) const TAG_OF_ANNOUNCED: &[u8] = &[15];
+
+const TO_BE_LET: &str = "Updates from a network this one follows then go in by themselves, with nobody here looking at each one first. Until this passes they come and wait, though they were set to go in by themselves.";
 
 fn channel_name(channel: &str) -> Result<(), Error> {
     if is_name(channel) {
@@ -528,9 +531,13 @@ pub(crate) fn follow(ctx: &ExecCtx, following: Subscribing) -> Result<(), Error>
         auto,
         ring,
     } = following;
-    release_holder(ctx, "follows a channel")?;
     channel_name(&channel)?;
+    rings_an_account(ctx, ring)?;
     let is_on_already = AUTO.has(ctx, &(link, channel.clone()));
+    if auto && !is_on_already {
+        by_the_vote_alone(ctx)?;
+    }
+    release_holder(ctx, "follows a channel")?;
     let follow = Follow {
         link,
         channel: channel.clone(),
@@ -560,34 +567,79 @@ fn keep_follow(ctx: &ExecCtx, follow: &Follow) -> Result<(), Error> {
 
 fn keep_automatic(ctx: &ExecCtx, key: &(LinkId, String), auto: bool) -> Result<(), Error> {
     let turns_on = auto && !AUTO.has(ctx, key);
-    if turns_on {
-        by_the_vote_alone(ctx, key)?;
-    }
     let had_one = has_an_automatic_channel(ctx)?;
     match auto {
         true => AUTO.insert(ctx, key),
         false => AUTO.remove(ctx, key),
     }
     let has_one = has_an_automatic_channel(ctx)?;
-    if has_one == had_one {
+    if has_one != had_one {
+        let programs = ctx.env().role(abi::role::PROGRAMS)?.clone();
+        ctx.emit(programs, &lets_release_update(ctx, has_one)?, Wanted::None);
+    }
+    match turns_on {
+        true => ask_to_be_let(ctx),
+        false => Ok(()),
+    }
+}
+
+/// What release asks of programs, or gives back, as itself; as the vote it is what lets it.
+fn lets_release_update(ctx: &QueryCtx, may: bool) -> Result<programs_contract::Op, Error> {
+    let account = own_account(ctx)?;
+    Ok(programs_contract::Op::LetUpdate { account, may })
+}
+
+fn vote_to_let_it(ctx: &QueryCtx) -> Result<Motion, Error> {
+    let lets_it = lets_release_update(ctx, true)?;
+    Ok(Motion::Role {
+        role: abi::role::PROGRAMS.to_owned(),
+        op: abi::encode(&lets_it),
+    })
+}
+
+fn is_let(ctx: &QueryCtx) -> Result<bool, Error> {
+    programs_contract::may_update(ctx, own_account(ctx)?)
+}
+
+/// An automatic channel installs nothing before a vote lets release update what runs, so whoever
+/// votes here is asked for it. Where that vote comes in the same frame, valset takes the request back.
+fn ask_to_be_let(ctx: &ExecCtx) -> Result<(), Error> {
+    if is_let(ctx)? {
         return Ok(());
     }
-    let programs = ctx.env().role(abi::role::PROGRAMS)?.clone();
-    let asks_or_gives_it_back = programs_contract::Op::LetUpdate {
-        account: own_account(ctx)?,
-        may: has_one,
+    let valset = ctx.env().role(abi::role::VALIDATORS)?.clone();
+    let ask = valset_contract::Op::Ask {
+        motion: vote_to_let_it(ctx)?,
+        note: TO_BE_LET.to_owned(),
     };
-    ctx.emit(programs, &asks_or_gives_it_back, Wanted::None);
+    ctx.emit(valset, &ask, Wanted::Wanted);
     Ok(())
 }
 
-fn by_the_vote_alone(ctx: &QueryCtx, key: &(LinkId, String)) -> Result<(), Error> {
-    ctx.env().authority().map_err(|_| {
-        let (link, channel) = key;
-        unauthorized(format!(
-            "only the validators' vote turns {channel} over link {link} automatic: what it sends is then installed with nobody here looking"
-        ))
-    })
+fn by_the_vote_alone(ctx: &QueryCtx) -> Result<(), Error> {
+    let env = ctx.env();
+    if env.authority().is_ok() {
+        return Ok(());
+    }
+    let second = match is_let(ctx)? {
+        true => "",
+        false => {
+            " It installs once a second vote lets release update what runs, which release itself asks of whoever votes as this one counts."
+        }
+    };
+    Err(unauthorized(format!(
+        "only the validators' vote turns a channel automatic: what it sends is then installed with nobody here looking.{second} {}",
+        env.ask_the_vote()
+    )))
+}
+
+fn rings_an_account(ctx: &QueryCtx, ring: Option<AccountNumber>) -> Result<(), Error> {
+    match ring {
+        Some(account) if !ctx.holds_account(account)? => Err(invalid(format!(
+            "ring is account {account}, and there is none: name the account to tell of what waits and what stopped, or null to tell nobody"
+        ))),
+        _ => Ok(()),
+    }
 }
 
 fn follow_at(ctx: &QueryCtx, key: &(LinkId, String)) -> Result<Option<Follow>, Error> {
@@ -684,13 +736,17 @@ pub(crate) fn settings(
     auto: bool,
     ring: Option<AccountNumber>,
 ) -> Result<(), Error> {
-    release_holder(ctx, "sets how a followed channel applies")?;
     let key = (link, channel.clone());
     let Some(mut follow) = follow_at(ctx, &key)? else {
         return Err(not_found(format!(
             "this network follows no {channel} over link {link}"
         )));
     };
+    rings_an_account(ctx, ring)?;
+    if auto && !follow.auto {
+        by_the_vote_alone(ctx)?;
+    }
+    release_holder(ctx, "sets how a followed channel applies")?;
     follow.auto = auto;
     follow.ring = ring;
     keep_follow(ctx, &follow)?;
@@ -1642,14 +1698,11 @@ fn section(ctx: &QueryCtx, code: crate::BlobId, name: &str) -> judge::Read {
     ::program::section::read(ctx, code, name).map_err(|error| error.message)
 }
 
-fn set_of(
-    ctx: &QueryCtx,
-    standing: Option<&Standing>,
-    arrived: &Arrival,
-) -> Result<Option<(Change, crate::BlobId)>, Error> {
+/// The change that brings what arrived, and the code it takes the place of.
+fn change_to(standing: Option<&Standing>, arrived: &Arrival) -> Option<(Change, crate::BlobId)> {
     let runs = standing.and_then(|standing| standing.program.as_ref());
     let lists = standing.and_then(|standing| standing.view.as_ref());
-    let set = match &arrived.released.what {
+    match &arrived.released.what {
         What::Program {
             code,
             params: Params::Kept,
@@ -1669,8 +1722,15 @@ fn set_of(
             (Change::SetView(view), lists.view)
         }),
         _ => None,
-    };
-    let Some((change, over)) = set else {
+    }
+}
+
+fn set_of(
+    ctx: &QueryCtx,
+    standing: Option<&Standing>,
+    arrived: &Arrival,
+) -> Result<Option<(Change, crate::BlobId)>, Error> {
+    let Some((change, over)) = change_to(standing, arrived) else {
         return Ok(None);
     };
     let may = may_set(ctx, arrived, change.program())?;
@@ -1789,15 +1849,40 @@ fn someone_elses_set(ctx: &QueryCtx, arrived: &Arrival) -> Result<Option<String>
     let Some(holder) = programs_contract::holder_of(ctx, name)? else {
         return Ok(None);
     };
-    let ask = match &holder {
-        Holder::Vote => (ctx.env()).ask_the_voters("that op as a vote of the role programs"),
-        holder => (ctx.env()).ask_to_sign(&holder.to_string(), "that op"),
+    let standing = standing_of(ctx, &arrived.released.what, where_a_set_lands(ctx))?;
+    let ask = match change_to(standing.as_ref(), arrived) {
+        Some((change, over)) => ask_for_the_set(ctx, &holder, change, over)?,
+        None => format!(
+            "The rest and expected are as {name} runs now, which Program of programs answers, and only {holder} may send it"
+        ),
     };
     Ok(Some(format!(
-        "arrived release {} is fetched and ready, and a go puts in only what release itself may Set: {name} is for {holder} to change. That op is ScheduleOverIn of programs, with blocks {NOTICE}: a {set} of {name} to code {}, with the rest and expected as {name} runs now, which Program of programs answers. {ask}",
+        "arrived release {} is fetched and ready, and a go puts in only what release itself may Set: {name} is for {holder} to change. That op is ScheduleOverIn of programs, with blocks {NOTICE}: a {set} of {name} to code {}. {ask}",
         arrived.n,
         abi::hex(code.blob.digest())
     )))
+}
+
+fn ask_for_the_set(
+    ctx: &QueryCtx,
+    holder: &Holder,
+    change: Change,
+    over: crate::BlobId,
+) -> Result<String, Error> {
+    let set = programs_contract::Op::ScheduleOverIn {
+        blocks: NOTICE,
+        change,
+        expected: Some(over),
+    };
+    let env = ctx.env();
+    if *holder == Holder::Vote {
+        return Ok(env.ask_to_vote_instead(abi::role::PROGRAMS, &abi::encode(&set)));
+    }
+    let programs = env.role(abi::role::PROGRAMS)?;
+    Ok(env.ask_to_sign(
+        &holder.to_string(),
+        &instead(programs, &[abi::encode(&set)]),
+    ))
 }
 
 fn takes_go(ctx: &QueryCtx, arrived: &Arrival) -> Result<bool, Error> {

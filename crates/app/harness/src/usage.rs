@@ -164,10 +164,11 @@ pub(crate) fn recorded(ctx: &ExecCtx, row: &ThreadRow, frame: &Frame) -> Result<
     Ok(())
 }
 
-// a time that has not come holds nothing, which reads as if nobody had used anything
+// a time that has not come holds nothing, which reads as if nobody had used anything; the clock of
+// whoever asks may run a little ahead of the block's
 pub(crate) fn begun(ctx: &QueryCtx, from: u64) -> Result<(), Error> {
     let now = ctx.env().time;
-    if from < now.saturating_add(stats::DAY) {
+    if from < now.saturating_add(stats::HOUR) {
         return Ok(());
     }
     let today = now / stats::DAY * stats::DAY;

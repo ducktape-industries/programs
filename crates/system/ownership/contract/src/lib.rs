@@ -1,4 +1,5 @@
 //! The ownership program's interface: the guard the kernel sends it for each run's owned writes.
+pub mod absent;
 pub mod adopt;
 pub mod examples;
 mod owners;
@@ -6,6 +7,7 @@ mod rules;
 pub mod signer;
 
 pub use abi::kernel::ownership::{Guard, Write, follows_key, record_key};
+pub use absent::{Amended, MembersSet};
 use access_contract::Party as Lister;
 pub use adopt::{adopt, owner_of, rule_of, writers_of};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
@@ -195,7 +197,7 @@ pub enum Op {
         key: Vec<u8>,
         to: Party,
     },
-    #[tool_op(ends = at_once, description = "Set the policy the sender's new items link to in scope (a Kind of item, a Program, or Global; the most specific wins, else their built-in Only me), or clear it with null. It says who may write what the sender makes from now on, and nothing of what anyone else makes: an agent asked for this by a person has that person sign it, and the Create before it (approvals asks them). The policy is the sender's and not retired.", example = crate::examples::set_default)]
+    #[tool_op(ends = at_once, description = "Set the policy the sender's new items link to in scope (a Kind of item, a Program, or Global; the most specific wins, else their built-in Only me), or clear it with null. It says who may write what the sender makes from now on, and nothing of what anyone else makes: an agent asked for this by a person has that person sign it, and the Create before it (approvals asks them). The policy is one of the sender's own, by its number, and not retired: a team is no policy, and Create makes one that lists it.", example = crate::examples::set_default)]
     SetDefault {
         scope: Scope,
         policy: Option<PolicyId>,
@@ -220,7 +222,7 @@ pub enum Op {
         name: String,
         manager: Party,
     },
-    #[tool_op(ends = at_once, description = "Add accounts that exist to a group and remove others from it. Its manager, or the vote.", example = crate::examples::set_members)]
+    #[tool_op(ends = at_once, description = "Add accounts that exist to a group and remove others from it. Its manager, or the vote. Returns not_members: whom it was to remove who was not in it, so a number that was a guess shows.", returns = MembersSet, example = crate::examples::set_members)]
     SetMembers {
         group: GroupId,
         add: Vec<AccountNumber>,
@@ -250,14 +252,14 @@ pub enum Op {
         description = "The next page of what ownership's rows from earlier builds need. An upgrade starts it and ownership books each next page itself, so nobody has to send it; sent while a page is booked, it moves one more. Writes nothing once every move is done. Anyone."
     )]
     CarryOn,
-    #[tool_op(ends = at_once, description = "Change a policy the sender owns by what is to change: its name where one is given, the parties to add to the ones it lists and the ones to remove. Everyone else it lists stays as they are now, so nothing you read earlier is sent back. A party listed already, or gone already, changes nothing; one in both add and remove stays. A policy that lets its Owner alone write comes to list what is added. One that lets Anyone write lets every party write already and goes on doing so: Regrant narrows it. Refused for a policy whose items were switched to another one, which it names. A built-in policy (Open, Only me) never changes.", example = crate::examples::amend)]
+    #[tool_op(ends = at_once, description = "Change a policy the sender owns by what is to change: its name where one is given, the parties to add to the ones it lists and the ones to remove. Everyone else it lists stays as they are now, so nothing you read earlier is sent back. A party listed already, or gone already, changes nothing; one in both add and remove stays. A policy that lets its Owner alone write comes to list what is added. One that lets Anyone write lets every party write already and goes on doing so: Regrant narrows it. Refused for a policy whose items were switched to another one, which it names. A built-in policy (Open, Only me) never changes. Returns not_listed: whom it was to remove and did not find there, so a number that was a guess shows.", returns = Amended, example = crate::examples::amend)]
     Amend {
         policy: PolicyId,
         name: Option<String>,
         add: Vec<Party>,
         remove: Vec<Party>,
     },
-    #[tool_op(ends = at_once, description = "Pick anew who may write the items of a policy the sender owns: Anyone, the Owner alone, or the Listed parties, which are the ones it lists now (none where it listed nobody), less remove, plus add. Its name changes only where one is given. Two who narrow one policy to a list at once both have their parties on it. Refused for a policy whose items were switched to another one, which it names. A built-in policy (Open, Only me) never changes.", example = crate::examples::regrant)]
+    #[tool_op(ends = at_once, description = "Pick anew who may write the items of a policy the sender owns: Anyone, the Owner alone, or the Listed parties, which are the ones it lists now (none where it listed nobody), less remove, plus add. Its name changes only where one is given. Two who narrow one policy to a list at once both have their parties on it. Refused for a policy whose items were switched to another one, which it names. A built-in policy (Open, Only me) never changes. Returns not_listed: whom it was to remove and did not find there, so a number that was a guess shows.", returns = Amended, example = crate::examples::regrant)]
     Regrant {
         policy: PolicyId,
         name: Option<String>,
@@ -271,7 +273,7 @@ pub enum Op {
         name: Option<String>,
         manager: Option<Party>,
     },
-    #[tool_op(ends = at_once, description = "Let parties write one item the sender owns, or stop letting them, without touching the other items on its policy: whoever its policy lists now, less remove, plus add. key is the item's key as its program keeps it, in hex: the program's own queries answer it, Linked lists it for each item of a policy, and a refused write of the item names it. The item links to like where that is a policy of its owner's that says exactly this now and is not retired, and otherwise to a new policy of its owner's called name. With nobody left on the list its owner alone writes it. An item anyone writes stays so: link it to a narrower policy (Relink). Where nothing changes, nothing is made.", example = crate::examples::amend_item)]
+    #[tool_op(ends = at_once, description = "Let parties write one item the sender owns, or stop letting them, without touching the other items on its policy: whoever its policy lists now, less remove, plus add. key is the item's key as its program keeps it, in hex: the program's own queries answer it, Linked lists it for each item of a policy, and a refused write of the item names it. The item links to like where that is a policy of its owner's that says exactly this now and is not retired, and otherwise to a new policy of its owner's called name. With nobody left on the list its owner alone writes it. An item anyone writes stays so: link it to a narrower policy (Relink). Where nothing changes, nothing is made. Returns not_listed: whom it was to remove and did not find there, so a number that was a guess shows.", returns = Amended, example = crate::examples::amend_item)]
     AmendItem {
         program: ProgramId,
         key: Vec<u8>,

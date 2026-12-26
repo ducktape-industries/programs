@@ -5,12 +5,14 @@ use ::program::{answers, requires};
 use std::cell::{Cell, RefCell};
 
 use ::program::section::{CUSTOM, MODULE};
-use ::program::{AccountNumber, Emitted, Env, Error, MessageId, MockHost, Outcome, Program, code};
+use ::program::{
+    AccountNumber, Emitted, Env, Error, MessageId, MockHost, Outcome, Program, Unsigned, code,
+};
 use abi::Roles;
 use borsh::BorshSchema;
 use borsh::schema::{BorshSchemaContainer, Definition};
 use crosspond_contract::{Carried, Carrying, Delivery, Link};
-use identity_contract::mock::HostIdentity;
+use identity_contract::mock::{HostIdentity, Roster};
 use identity_contract::{Kind, Profile};
 use notifications_contract::{Object, Strength, Words};
 use programs::{Change, ENDED_KIND, Entry, SCHEDULED_KIND, Why};
@@ -72,6 +74,7 @@ thread_local! {
     static WAITING: Cell<Option<(u64, BlobId, AccountNumber)>> = const { Cell::new(None) };
     static PROGRAMS_ANSWERS: Cell<bool> = const { Cell::new(true) };
     static MAY_UPDATE: Cell<bool> = const { Cell::new(false) };
+    static HELD_BY_THE_VOTE: Cell<bool> = const { Cell::new(false) };
     static CLOSED_LINKS: RefCell<Vec<u64>> = const { RefCell::new(Vec::new()) };
     static VOTED_CORE: RefCell<Option<Core>> = const { RefCell::new(None) };
 }
@@ -79,6 +82,7 @@ const LEN: u64 = 5;
 const IN_FORCE: u64 = 4;
 const DECISIONS: u64 = 3;
 const CROSSPOND: &str = "crosspond";
+const APPROVALS: &str = "ducktape-industries/approvals";
 const ATTRIBUTION: &str = "ducktape-industries/attribution";
 const SUBSCRIPTIONS: &str = "ducktape-industries/subscriptions";
 
@@ -94,6 +98,8 @@ fn roles() -> Roles {
                 SUBSCRIPTIONS.into(),
             ),
             (BOARD_ROLE.to_owned(), BOARD.into()),
+            (abi::role::APPROVALS.to_owned(), APPROVALS.into()),
+            (release_protocol::Op::ROLE.to_owned(), PROGRAM.into()),
         ])
         .collect()
 }
@@ -180,6 +186,7 @@ fn programs_role(env: Env, request: &[u8]) -> Result<Vec<u8>, Error> {
     let reply = match decoded::<Query>(request)? {
         Query::Owner(name) => {
             let holder = match name.as_str() {
+                _ if HELD_BY_THE_VOTE.get() => Holder::Vote,
                 CHAT => Holder::Accounts(vec![HOLDER, OWN]),
                 _ => Holder::Account(HOLDER),
             };
@@ -334,6 +341,19 @@ fn needs(programs: &[&str], roles: &[&str]) -> Option<requires::Stated> {
     })
 }
 
+fn who_is_here() -> Roster {
+    let profile = |number, name: &str, kind| Profile {
+        number,
+        name: name.to_owned(),
+        kind,
+    };
+    Roster::from(vec![
+        profile(OWN, "release", Kind::System(PROGRAM.into())),
+        profile(HOLDER, "holder", Kind::User),
+        profile(RING, "ring", Kind::User),
+    ])
+}
+
 fn host() -> MockHost {
     let host = MockHost::default();
     scripted(&host);
@@ -341,11 +361,7 @@ fn host() -> MockHost {
 }
 
 fn scripted(host: &MockHost) {
-    host.identity(vec![Profile {
-        number: OWN,
-        name: "release".to_owned(),
-        kind: Kind::System(PROGRAM.into()),
-    }]);
+    host.identity(who_is_here());
     {
         let mut mock = host.borrow_mut();
         mock.siblings
@@ -2137,6 +2153,106 @@ fn settings(auto: bool, ring: AccountNumber) -> Op {
     }
 }
 
+fn vote(role: &str, op: &impl borsh::BorshSerialize) -> Motion {
+    Motion::Role {
+        role: role.to_owned(),
+        op: abi::encode(op),
+    }
+}
+
+fn lets_release_update() -> Motion {
+    let lets_it = programs::Op::LetUpdate {
+        account: OWN,
+        may: true,
+    };
+    vote(abi::role::PROGRAMS, &lets_it)
+}
+
+fn hands_over(refused: &Error) -> (Vec<AccountNumber>, Unsigned) {
+    let asked = base().asked_in(&refused.message).expect("who is to sign");
+    (asked.signers, asked.what)
+}
+
+#[test]
+fn whoever_votes_is_asked_to_let_release_install_as_a_channel_turns_automatic() {
+    let asked_of_the_voters = |host: &MockHost| -> Vec<Motion> {
+        let sent = sent_to(&host.take_emitted(), "valset").into_iter();
+        let ops = sent.map(|(_, op)| decoded::<valset_contract::Op>(&op).unwrap());
+        ops.map(|op| match op {
+            valset_contract::Op::Ask { motion, .. } => motion,
+            other => panic!("{other:?}"),
+        })
+        .collect()
+    };
+    let host = host();
+    follow(&host, STABLE, false);
+    run(&host, by_the_vote(), settings(true, RING)).unwrap();
+    assert_eq!(asked_of_the_voters(&host), [lets_release_update()]);
+    run(&host, signed(HOLDER), settings(true, HOLDER)).unwrap();
+    assert_eq!(asked_of_the_voters(&host), [], "it was on already");
+    MAY_UPDATE.set(true);
+    follow(&host, BETA, true);
+    assert_eq!(asked_of_the_voters(&host), [], "release is let already");
+}
+
+#[test]
+fn a_channel_nobody_but_the_vote_turns_automatic_is_refused_with_the_vote_that_does() {
+    let host = host();
+    let begins = Op::Follow {
+        link: LINK,
+        channel: STABLE.into(),
+        auto: true,
+        ring: Some(RING),
+    };
+    let its_vote = Unsigned::AsVoteOf(release_protocol::Op::ROLE.to_owned());
+    let its_second = "a second vote lets release update what runs";
+    let refused = run(&host, signed(STRANGER), begins).unwrap_err();
+    assert_eq!(hands_over(&refused), (Vec::new(), its_vote.clone()));
+    assert!(refused.message.contains(its_second), "{refused}");
+    follow(&host, STABLE, false);
+    let refused = run(&host, signed(STRANGER), settings(true, RING)).unwrap_err();
+    assert_eq!(hands_over(&refused), (Vec::new(), its_vote.clone()));
+    MAY_UPDATE.set(true);
+    let refused = run(&host, signed(STRANGER), settings(true, RING)).unwrap_err();
+    assert_eq!(hands_over(&refused), (Vec::new(), its_vote));
+    assert!(!refused.message.contains(its_second), "{refused}");
+}
+
+#[test]
+fn a_go_for_what_the_vote_holds_hands_over_its_set_as_a_vote_of_each_voter() {
+    let host = host();
+    follow(&host, STABLE, false);
+    HELD_BY_THE_VOTE.set(true);
+    arrive(&host, &peer(THEIRS), released(STABLE, board(NEW))).unwrap();
+    fetched(&host);
+    assert_eq!(stands(&host, 1), State::ReadyToSet);
+    let refused = run(&host, signed(RING), Op::Go { arrival: 1 }).unwrap_err();
+    let set = programs::Op::ScheduleOverIn {
+        blocks: programs::NOTICE,
+        change: sets(BOARD, NEW),
+        expected: Some(LIVE),
+    };
+    let voted = Unsigned::VoteInstead {
+        role: abi::role::PROGRAMS.to_owned(),
+        op: abi::encode(&set),
+    };
+    assert_eq!(hands_over(&refused), (Vec::new(), voted));
+}
+
+#[test]
+fn what_a_vote_would_be_refused_for_is_refused_before_anyone_is_asked_to_vote() {
+    let host = host();
+    let nobodys = settings(true, RING);
+    let refused = run(&host, signed(STRANGER), nobodys).unwrap_err();
+    assert_eq!(refused.code, code::NOT_FOUND, "it is not followed");
+    follow(&host, STABLE, false);
+    for sender in [signed(STRANGER), by_the_vote()] {
+        let refused = run(&host, sender, settings(true, 0)).unwrap_err();
+        assert_eq!(refused.code, code::INVALID_INPUT, "account 0 is nobody");
+    }
+    assert_eq!(followed_here(&host), [(false, Some(RING))]);
+}
+
 fn followed_here(host: &MockHost) -> Vec<(bool, Option<AccountNumber>)> {
     let asked = Query::Follows {
         page: Default::default(),
@@ -2213,6 +2329,16 @@ fn a_go_on_a_channel_by_hand_sets_nothing_by_the_right_given_for_another() {
         assert_eq!(refused.code, code::WRONG_STATE);
         let whose = format!("{BOARD} is for account {HOLDER} to change");
         assert!(refused.message.contains(&whose), "{}", refused.message);
+        let set = programs::Op::ScheduleOverIn {
+            blocks: programs::NOTICE,
+            change: sets(BOARD, NEW),
+            expected: Some(LIVE),
+        };
+        let set = Unsigned::Instead {
+            program: "programs".to_owned(),
+            ops: vec![abi::encode(&set)],
+        };
+        assert_eq!(hands_over(&refused), (vec![HOLDER], set));
     }
     run(&host, signed(RING), Op::GoLatest { after: None }).unwrap();
     assert_eq!(stands(&host, 1), State::ReadyToSet);

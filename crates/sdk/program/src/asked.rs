@@ -1,7 +1,7 @@
 //! The sentence that ends a refusal for want of someone else's signature: whom to ask for it, as the
 //! refusal names them, or the validators for a vote, which reaches a program that fills no role by the
 //! scheduler, and the program that takes the request; and, where the signer has to send something else
-//! than what was refused, those ops.
+//! than what was refused, those ops, or for a vote that one.
 //! Whoever sent the refused op reads the sentence back here.
 use abi::AccountNumber;
 
@@ -14,6 +14,7 @@ const THIS_OP: &str = "this op";
 const AS_A_VOTE: &str = "this op as a vote of the role ";
 const BY_THE_SCHEDULER: &str = "ScheduleAt { time: 0, target: ";
 const INSTEAD: &str = "instead, in one request, these ops of ";
+const A_VOTE_INSTEAD: &str = "instead, as a vote of the role ";
 
 /// What a refusal asks someone else to sign.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -31,7 +32,20 @@ pub enum Unsigned {
     Itself,
     AsVoteOf(String),
     ByTheScheduler,
-    Instead { program: String, ops: Vec<Vec<u8>> },
+    Instead {
+        program: String,
+        ops: Vec<Vec<u8>>,
+    },
+    /// Another op, which counts once enough of the validators send it as their vote.
+    VoteInstead {
+        role: String,
+        op: Vec<u8>,
+    },
+}
+
+fn is_a_role(role: &str) -> bool {
+    let in_a_role = |letter: char| letter.is_ascii_alphanumeric() || "-_/".contains(letter);
+    !role.is_empty() && role.chars().all(in_a_role)
 }
 
 fn unsigned(what: &str) -> Option<Unsigned> {
@@ -39,9 +53,7 @@ fn unsigned(what: &str) -> Option<Unsigned> {
         return Some(Unsigned::Itself);
     }
     if let Some(role) = what.strip_prefix(AS_A_VOTE) {
-        let in_a_role = |letter: char| letter.is_ascii_alphanumeric() || "-_/".contains(letter);
-        let is_a_role = !role.is_empty() && role.chars().all(in_a_role);
-        return is_a_role.then(|| Unsigned::AsVoteOf(role.to_owned()));
+        return is_a_role(role).then(|| Unsigned::AsVoteOf(role.to_owned()));
     }
     if let Some(rest) = what.strip_prefix(INSTEAD) {
         let (program, ops) = rest.split_once(": ")?;
@@ -51,8 +63,22 @@ fn unsigned(what: &str) -> Option<Unsigned> {
             ops: ops?,
         });
     }
+    if let Some(rest) = what.strip_prefix(A_VOTE_INSTEAD) {
+        let (role, op) = rest.split_once(": ")?;
+        let op = abi::unhex(op)?;
+        return is_a_role(role).then(|| Unsigned::VoteInstead {
+            role: role.to_owned(),
+            op,
+        });
+    }
     let (program, _) = what.strip_prefix(BY_THE_SCHEDULER)?.split_once(',')?;
     (what == by_the_scheduler(program)).then_some(Unsigned::ByTheScheduler)
+}
+
+/// What a signer is asked to sign where these ops of a program take the place of the one refused.
+pub fn instead(program: &str, ops: &[Vec<u8>]) -> String {
+    let ops: Vec<String> = ops.iter().map(|op| abi::hex(op)).collect();
+    format!("{INSTEAD}{program}: {}", ops.join(", "))
 }
 
 fn by_the_scheduler(program: &str) -> String {
@@ -87,14 +113,7 @@ impl Env {
     /// For a signer who has to send ops of this program other than the one refused: all of them, in
     /// one request.
     pub fn ask_to_sign_instead(&self, signer: &str, ops: &[Vec<u8>]) -> String {
-        self.ask_to_sign_of(&self.program, signer, ops)
-    }
-
-    /// The same, where those ops are another program's.
-    pub fn ask_to_sign_of(&self, program: &str, signer: &str, ops: &[Vec<u8>]) -> String {
-        let ops: Vec<String> = ops.iter().map(|op| abi::hex(op)).collect();
-        let what = format!("{INSTEAD}{program}: {}", ops.join(", "));
-        self.ask_to_sign(signer, &what)
+        self.ask_to_sign(signer, &instead(&self.program, ops))
     }
 
     /// A validator is a computer with an account of its own, which no person signs as.
@@ -107,6 +126,12 @@ impl Env {
     pub fn ask_to_vote(&self, role: &str) -> String {
         let what = format!("{AS_A_VOTE}{role}");
         self.ask_the_voters(&what)
+    }
+
+    /// The same for an op other than the one refused. Each voter signs a vote of their own, so it is
+    /// never one of `ask_to_sign_instead`'s, which the first of its signers closes for the rest.
+    pub fn ask_to_vote_instead(&self, role: &str, op: &[u8]) -> String {
+        self.ask_the_voters(&format!("{A_VOTE_INSTEAD}{role}: {}", abi::hex(op)))
     }
 
     pub fn ask_the_vote(&self) -> String {
@@ -224,6 +249,12 @@ mod tests {
         };
         let sentence = env.ask_to_sign_instead("account 1", &[vec![7, 1], vec![0]]);
         assert_eq!(read(sentence), asked(&[1], instead));
+        let voted = Unsigned::VoteInstead {
+            role: "programs".into(),
+            op: vec![7, 1],
+        };
+        let sentence = env.ask_to_vote_instead("programs", &[7, 1]);
+        assert_eq!(read(sentence), asked(&[], voted));
         let the_asker = read(env.ask_to_sign(WHOEVER_ASKED, "this op")).unwrap();
         assert!(the_asker.is_the_asker & the_asker.signers.is_empty());
         for other in ["this op as their vote", "this commit"] {

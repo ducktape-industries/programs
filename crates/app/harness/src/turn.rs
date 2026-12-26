@@ -82,6 +82,10 @@ impl Turn {
     }
 }
 
+/// What `passed` does with a person's message at a room's top level that tags nobody, for whoever
+/// has an agent listen there.
+pub(crate) const UNTAGGED_IN_A_ROOM: &str = "what a person writes at a room's top level and tags no agent in goes to one agent alone, and to no other: the one whose conversation is bound there, else of those that listen the one that answered there last, else the first of them to listen";
+
 pub(crate) fn passed(said: &Said, place: &impl Place) -> Result<Turn, Error> {
     let by_person = said.by_person;
     let person_calls_agents = by_person && said.top_level && said.calls_agents;

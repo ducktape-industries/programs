@@ -72,10 +72,18 @@ fn only_the_nodes_owner_sets_an_agents_reach_on_it() {
 }
 
 #[test]
-fn closing_what_an_agent_reaches_says_that_it_runs_commands_there_still() {
+fn closing_what_an_agent_reaches_asks_for_that_and_names_what_takes_it_off_the_computer() {
     let world = world();
+    let chain = &world.chain;
     let slot = world.placed[0];
-    terms(&world.chain, slot, &[], Some(vec![AGENT]));
+    terms(chain, slot, &[], Some(vec![AGENT]));
+    let refused = |op: Op| {
+        let other = Origin::Signed(OTHER_KEY.to_vec());
+        let refused = chain.submit(other, PROGRAM, &op).unwrap_err();
+        assert_eq!(refused.code, code::UNAUTHORIZED);
+        assert!(refused.message.ends_with(" to send this op"), "{refused}");
+        refused.message
+    };
     let close = Op::ChangeReach {
         node: NODE_A.to_vec(),
         agent: AGENT,
@@ -84,12 +92,26 @@ fn closing_what_an_agent_reaches_says_that_it_runs_commands_there_still() {
         connect: Vec::new(),
         disconnect: Vec::new(),
     };
-    let other = Origin::Signed(OTHER_KEY.to_vec());
-    let refused = world.chain.submit(other, PROGRAM, &close).unwrap_err();
-    assert_eq!(refused.code, code::UNAUTHORIZED);
-    let takes_it_off = format!("halo's ChangeTerms of slot {slot} removing it");
-    assert!(refused.message.contains(&takes_it_off), "{refused}");
-    assert!(refused.message.ends_with(" to send this op"), "{refused}");
+    let cleared = Op::Reach {
+        node: NODE_A.to_vec(),
+        agent: AGENT,
+        reach: None,
+    };
+    let owner = account_of(chain, OWNER_KEY);
+    let takes_the_last_off = crate::callers_changed(slot, &[owner], &[AGENT]);
+    for op in [close, cleared] {
+        let said = refused(op);
+        assert!(said.contains(&takes_the_last_off), "{said}");
+    }
+    let opened = Op::Reach {
+        node: NODE_A.to_vec(),
+        agent: AGENT,
+        reach: Some(open_to(&[("/data", false)])),
+    };
+    assert!(
+        !refused(opened).contains("change_terms"),
+        "it is given more"
+    );
 }
 
 fn open_to(paths: &[(&str, bool)]) -> Reach {
@@ -163,13 +185,18 @@ fn a_reach_counts_while_the_account_that_set_it_owns_the_node_and_is_listed_to_b
     assert_eq!(listed(chain), [reached]);
 }
 
-fn owned_by(chain: &MockChain, key: &[u8]) {
-    let node = NODE_A.to_vec();
+fn account_of(chain: &MockChain, key: &[u8]) -> AccountNumber {
     let of = identity_contract::Query::OfKey { key: key.to_vec() };
     let reply = chain.query(identity::PROGRAM, &of).unwrap();
-    let identity_contract::Reply::Number(Some(owner)) = reply else {
+    let identity_contract::Reply::Number(Some(account)) = reply else {
         panic!("the key is an account's")
     };
+    account
+}
+
+fn owned_by(chain: &MockChain, key: &[u8]) {
+    let node = NODE_A.to_vec();
+    let owner = account_of(chain, key);
     let vote = Origin::Program("valset".into());
     let unlist = halo::Op::Unlist { node: node.clone() };
     chain.submit(vote, halo::PROGRAM, &unlist).unwrap();

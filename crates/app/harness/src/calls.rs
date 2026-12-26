@@ -1388,9 +1388,10 @@ async fn performed(
             true => crate::taken::chunks(ctx, &writes)?,
             false => Vec::new(),
         };
-        let asks_a_signer = (ctx.env().role(abi::role::APPROVALS))
-            .is_ok_and(|asks| writes.iter().any(|to| to.target == *asks));
-        let acts = is_an_op && posts.is_empty() && !asks_a_signer;
+        let set_for = match is_an_op {
+            true => crate::set_for::SetFor::of(ctx, &writes),
+            false => crate::set_for::SetFor::default(),
+        };
         let mut also = Vec::new();
         let wrote = written(ctx, owner.agent, id, call, OWN, writes).await;
         if wrote.is_ok() {
@@ -1403,9 +1404,7 @@ async fn performed(
                     also.push(("still_owed", crate::owed::left(ctx, id, &leaves)?));
                 }
             }
-            if acts {
-                also.push(("sent_by", crate::owed::sent_by(ctx, id, owner.agent)?));
-            }
+            also.extend(set_for.said(ctx, id, owner.agent)?);
         }
         ctx.blob_release_lines(tools::held_for(id, call));
         let output = match (wrote, step) {

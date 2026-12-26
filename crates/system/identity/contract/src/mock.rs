@@ -34,6 +34,15 @@ impl From<Vec<Profile>> for Roster {
 }
 
 impl Roster {
+    pub fn users(numbers: impl IntoIterator<Item = AccountNumber>) -> Roster {
+        let user = |number| Profile {
+            number,
+            name: format!("account {number}"),
+            kind: Kind::User,
+        };
+        Roster::from(numbers.into_iter().map(user).collect::<Vec<_>>())
+    }
+
     pub fn book(&self) -> Book {
         let program_of = |number: AccountNumber| match &self.profiles.get(&number)?.kind {
             Kind::System(program) => Some(program.clone()),

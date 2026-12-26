@@ -34,7 +34,10 @@ pub(crate) fn after(ctx: &QueryCtx, thread: u64, call: &CallRow, refused: &str) 
         what,
     } = asked;
     let signers = match is_the_asker {
-        true => asker(ctx, thread).into_iter().collect(),
+        true => asked_by(ctx, thread)
+            .map(|asked| asked.person)
+            .into_iter()
+            .collect(),
         false => signers,
     };
     let target = match what {
@@ -47,6 +50,7 @@ pub(crate) fn after(ctx: &QueryCtx, thread: u64, call: &CallRow, refused: &str) 
             };
             Target::Ops(ops.into_iter().map(sent).collect())
         }
+        Unsigned::VoteInstead { role, op } => Target::Vote { role, op },
         Unsigned::ByTheScheduler => {
             let scheduled = scheduler_contract::Op::ScheduleAt {
                 time: 0,
@@ -91,7 +95,7 @@ pub(crate) fn request(
     }
     let call = to_copy(&json!({ "program": approvals, "op": op }));
     Some(format!(
-        "Nobody has been asked yet. Whoever signs decides by signing, so do not ask whether to ask them: send this with network_call now and post them its link, once each <...> in it is written: {call}"
+        "This refusal asked nobody. Where a request of yours for this op has run already, it is done and nothing is left to send. Otherwise, whoever signs decides by signing, so do not ask whether to ask them: send this with network_call now and post them its link, once each <...> in it is written: {call}"
     ))
 }
 
@@ -126,17 +130,41 @@ fn text_of(hex: &str) -> Option<String> {
     (!text.is_empty() & text.chars().all(is_said)).then_some(text)
 }
 
-fn asker(ctx: &QueryCtx, thread: u64) -> Option<AccountNumber> {
-    let owed = crate::owed::to_people(ctx, thread).ok()?;
-    owed.last().map(|(author, _)| *author)
+struct AskedBy {
+    person: AccountNumber,
+    root_key: String,
+    root: Option<u64>,
+    seq: u64,
 }
 
-// the newest message of a person's that this conversation still owes an answer
+// The newest message of a person's that this conversation still owes an answer. A post that said it
+// was done before it was has answered it all the same, so then the one that last gave the turn.
+fn asked_by(ctx: &QueryCtx, thread: u64) -> Option<AskedBy> {
+    let mut owed = crate::owed::to_people(ctx, thread).ok()?;
+    if let Some((person, asked)) = owed.pop() {
+        return Some(AskedBy {
+            person,
+            root_key: asked.root_key,
+            root: asked.root,
+            seq: asked.seq,
+        });
+    }
+    let last = crate::state::ASKED_IN.get(ctx, &thread).ok()??;
+    let person = last.by.account()?;
+    crate::posted::is_person(ctx, person)
+        .ok()?
+        .then(|| AskedBy {
+            person,
+            root_key: last.at.root_key(),
+            root: last.thread,
+            seq: last.seq,
+        })
+}
+
 fn asked_at(ctx: &QueryCtx, thread: u64) -> Option<String> {
-    let owed = crate::owed::to_people(ctx, thread).ok()?;
-    let (_, asked) = owed.last()?;
+    let asked = asked_by(ctx, thread)?;
     let network = crate::agents::network(ctx).ok()?;
-    let at = crate::rooms::address_of(&asked.channel).ok()?;
+    let at = conversations_contract::Address::of_root_key(&asked.root_key)?;
     if let Some(room) = chat_contract::room_of(&at.root_key()) {
         let message = [room, asked.seq.to_string()];
         return crate::buried::link_on(&network, chat_contract::PROGRAM, &message);
