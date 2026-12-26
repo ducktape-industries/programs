@@ -8,13 +8,14 @@ use crate::paths::{join, segments};
 use crate::queries::info;
 use crate::sight::Sight;
 use crate::state::{
-    BY_EXTENSION, COUNT, DIFFS, EXTENSION_OF, EXTENSION_WALK, ExtensionWalk, HEAD, Indexed,
-    RECORDED_FROM, newest_first,
+    BY_EXTENSION, COUNT, DATED_TO, DIFFS, DatedTo, EXTENSION_OF, EXTENSION_WALK, ExtensionWalk,
+    HEAD, Indexed, RECORDED_FROM, newest_first,
 };
 use crate::tree::TreeEdit;
 use crate::{DiffKind, EntryInfo, Node, Op, PageRequest, PageResponse};
 
 const UNDATED: u64 = 0;
+pub(crate) const FILES_A_RUN: u64 = 200;
 
 pub(crate) fn extension(name: &str) -> Option<&str> {
     let (stem, extension) = name.rsplit_once('.')?;
@@ -64,11 +65,15 @@ fn at_or_beneath(ctx: &QueryCtx, path: &str) -> Result<Vec<(String, Indexed)>, E
         .map(|row| (path.to_owned(), row))
         .into_iter()
         .collect();
+    rows.extend(EXTENSION_OF.scan(ctx, beneath(path))?);
+    Ok(rows)
+}
+
+fn beneath(path: &str) -> Range {
     let mut beneath = EXTENSION_OF.key(&());
     beneath.extend_from_slice(path.as_bytes());
     beneath.push(b'/');
-    rows.extend(EXTENSION_OF.scan(ctx, Range::prefix(beneath))?);
-    Ok(rows)
+    Range::prefix(beneath)
 }
 
 pub(crate) fn forget(ctx: &ExecCtx, at: &[String]) -> Result<(), Error> {
@@ -190,15 +195,19 @@ fn walk_tree(
     let Some(head) = HEAD.get(ctx)? else {
         return Ok(ExtensionWalk::Done);
     };
+    let mut room = FILES_A_RUN;
     for _ in 0..limit {
         let Some((at, id)) = folder_from(ctx, &head.root, &next)? else {
             return history_from(ctx, until);
         };
         let mut path = at.clone();
         for entry in folder(ctx, &id, At::Head)?.nodes() {
+            if room == 0 {
+                return Ok(ExtensionWalk::Tree { next: at, until });
+            }
             let (name, node) = entry?;
             path.push(name.to_owned());
-            found_in_tree(ctx, join(&path), node)?;
+            room -= u64::from(newly_indexed(ctx, join(&path), node)?);
             path.pop();
         }
         match crate::hold::next_folder(ctx, &head.root, &at)? {
@@ -209,21 +218,22 @@ fn walk_tree(
     Ok(ExtensionWalk::Tree { next, until })
 }
 
-fn found_in_tree(ctx: &ExecCtx, path: String, node: Node) -> Result<(), Error> {
+fn newly_indexed(ctx: &ExecCtx, path: String, node: Node) -> Result<bool, Error> {
     let Node::File { .. } = node else {
-        return Ok(());
+        return Ok(false);
     };
     let Some(extension) = extension_of_path(&path).map(str::to_owned) else {
-        return Ok(());
+        return Ok(false);
     };
     let indexed = match EXTENSION_OF.get(ctx, &path)? {
         Some(row) => BY_EXTENSION.get(ctx, &key(&path, &row))?,
         None => None,
     };
-    match indexed.as_ref() == Some(&node) {
-        true => Ok(()),
-        false => index(ctx, path, extension, UNDATED, node),
+    let already = indexed.as_ref() == Some(&node);
+    if !already {
+        index(ctx, path, extension, UNDATED, node)?;
     }
+    Ok(!already)
 }
 
 fn folder_from(
@@ -250,14 +260,14 @@ fn history_from(ctx: &QueryCtx, until: u64) -> Result<ExtensionWalk, Error> {
 }
 
 fn replay(ctx: &ExecCtx, mut next: u64, until: u64, limit: u32) -> Result<ExtensionWalk, Error> {
+    let mut room = FILES_A_RUN;
     for _ in 0..limit {
         if next > until {
             return Ok(ExtensionWalk::Done);
         }
-        for entry in DIFFS.get(ctx, &next)?.unwrap_or_default() {
-            if matches!(entry.kind, DiffKind::Added) {
-                created_at(ctx, &entry.path, next)?;
-            }
+        let dated_whole = date_commit(ctx, next, &mut room)?;
+        if !dated_whole {
+            break;
         }
         next += 1;
     }
@@ -267,17 +277,68 @@ fn replay(ctx: &ExecCtx, mut next: u64, until: u64, limit: u32) -> Result<Extens
     })
 }
 
-fn created_at(ctx: &ExecCtx, added: &str, seq: u64) -> Result<(), Error> {
-    for (path, row) in at_or_beneath(ctx, added)? {
-        let added_since = row.created < seq;
-        if !added_since {
-            continue;
-        }
-        if let Some(node) = unindex(ctx, &path, &row)? {
-            index(ctx, path, row.extension, seq, node)?;
-        }
+fn date_commit(ctx: &ExecCtx, commit: u64, room: &mut u64) -> Result<bool, Error> {
+    let kept = DATED_TO.get(ctx)?;
+    if kept.is_some() {
+        DATED_TO.remove(ctx);
     }
-    Ok(())
+    let its_own = kept.filter(|place| place.commit == commit);
+    let mut place = its_own.unwrap_or(DatedTo {
+        commit,
+        entry: 0,
+        after: None,
+    });
+    let entries = DIFFS.get(ctx, &commit)?.unwrap_or_default();
+    while let Some(entry) = entries.get(place.entry as usize) {
+        if matches!(entry.kind, DiffKind::Added) {
+            if *room == 0 {
+                DATED_TO.put(ctx, &place);
+                return Ok(false);
+            }
+            place.after = date_added(ctx, &entry.path, commit, place.after.take(), room)?;
+            if place.after.is_some() {
+                continue;
+            }
+        }
+        place.entry += 1;
+    }
+    Ok(true)
+}
+
+fn date_added(
+    ctx: &ExecCtx,
+    added: &str,
+    commit: u64,
+    after: Option<String>,
+    room: &mut u64,
+) -> Result<Option<String>, Error> {
+    if let Some(row) = EXTENSION_OF.get(ctx, &added.to_owned())? {
+        date_file(ctx, added.to_owned(), row, commit)?;
+    }
+    let left = match after {
+        Some(after) => beneath(added).after(EXTENSION_OF.key(&after)),
+        None => beneath(added),
+    };
+    let rows = EXTENSION_OF.scan(ctx, left.limit(*room))?;
+    let met = rows.len() as u64;
+    let last = rows.last().map(|(path, _)| path.clone());
+    let more_may_follow = met == *room;
+    for (path, row) in rows {
+        date_file(ctx, path, row, commit)?;
+    }
+    *room = room.saturating_sub(met + 1);
+    Ok(last.filter(|_| more_may_follow))
+}
+
+fn date_file(ctx: &ExecCtx, path: String, row: Indexed, commit: u64) -> Result<(), Error> {
+    let added_since = row.created < commit;
+    if !added_since {
+        return Ok(());
+    }
+    match unindex(ctx, &path, &row)? {
+        Some(node) => index(ctx, path, row.extension, commit, node),
+        None => Ok(()),
+    }
 }
 
 pub(crate) fn find(

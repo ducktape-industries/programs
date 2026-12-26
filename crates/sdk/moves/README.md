@@ -129,7 +129,9 @@ Adding a walk:
 4. A program that declares its `TABLES` lists `moves::TABLES` among them.
 5. Size a page by the rows it writes or removes, not by the rows it reads. A walk runs a page in every
    block until it ends, nobody can pause it, and everyone's frames wait for the same blocks. Where one
-   row read can write many, count the writes and end the page once they reach its size. pages' walk
+   row read can write many, count the writes and end the page once they reach its size, inside that row
+   too: files' walk over its commits keeps how far into a commit it came (`dated-to`), since one commit
+   can add a whole tree. pages' walk
    over words took 200 blocks a page, however many words they held, and kept duckpond at 0.4 blocks a
    second for minutes; a page of it now ends with the block that brings it to 500 word rows. A removed
    row costs as much as a written one, as the state's commitment works through each. activity's walk

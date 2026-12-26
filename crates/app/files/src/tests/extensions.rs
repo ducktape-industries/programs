@@ -1,7 +1,10 @@
+use std::collections::BTreeMap;
+
 use ::program::{MockHost, Program, code};
 
 use super::{ada, ask, commit, head, host, put};
-use crate::state::{BY_EXTENSION, EXTENSION_OF, newest_first};
+use crate::extensions::FILES_A_RUN;
+use crate::state::{BY_EXTENSION, COUNT, DATED_TO, EXTENSION_OF, newest_first};
 use crate::*;
 
 fn pages(host: &MockHost, extension: &str, limit: u64) -> Vec<Vec<String>> {
@@ -305,4 +308,56 @@ fn a_network_founded_with_this_build_dates_a_file_a_rename_gives_an_extension() 
     commit(&host, ada(), None, first).unwrap();
     change(&host, vec![moved("/x/plain", "/x/plain.md")]);
     assert_eq!(found(&host, "md"), ["/x/plain.md", "/x/a.md"]);
+}
+
+fn dates(host: &MockHost) -> BTreeMap<String, u64> {
+    let rows = EXTENSION_OF.all(&host.exec(ada())).unwrap();
+    rows.into_iter()
+        .map(|(path, row)| (path, row.created))
+        .collect()
+}
+
+fn committed(host: &MockHost, changes: Vec<Change>) -> u64 {
+    change(host, changes);
+    COUNT.get(&host.exec(ada())).unwrap().unwrap()
+}
+
+#[test]
+fn a_run_of_the_walk_brings_a_bounded_number_of_files_however_many_a_folder_or_a_commit_holds() {
+    let host = host();
+    let many = 2 * FILES_A_RUN + 1;
+    let tree = (0..many).map(|n| put(&host, &format!("/shared/a/{}/{n}.md", n % 2), "t"));
+    commit(&host, ada(), None, tree.collect()).unwrap();
+    let beside = committed(&host, vec![put(&host, "/shared/b-side.md", "s")]);
+    let whole_tree = committed(&host, vec![moved("/shared/a", "/shared/b")]);
+    let one_by_one = (0..many).map(|n| put(&host, &format!("/x/{n}.md"), "o"));
+    let one_by_one = committed(&host, one_by_one.collect());
+    let gone = Change::Remove {
+        path: "/x/7.md".into(),
+    };
+    change(&host, vec![gone]);
+    forget_the_index(&host);
+    let mut before = dates(&host);
+    loop {
+        let goes_on = crate::extensions::index_page(&host.exec(ada()), 50).unwrap();
+        let now = dates(&host);
+        let brought = now
+            .iter()
+            .filter(|(path, date)| before.get(*path) != Some(date));
+        let brought = brought.count() as u64;
+        assert!(brought <= FILES_A_RUN, "{brought} files in one run");
+        before = now;
+        if !goes_on {
+            break;
+        }
+    }
+    let tree = (0..many).map(|n| (format!("/shared/b/{}/{n}.md", n % 2), whole_tree));
+    let singles = (0..many)
+        .filter(|n| *n != 7)
+        .map(|n| (format!("/x/{n}.md"), one_by_one));
+    let side = ("/shared/b-side.md".to_owned(), beside);
+    assert_eq!(before, tree.chain(singles).chain([side]).collect());
+    assert!(DATED_TO.get(&host.exec(ada())).unwrap().is_none());
+    moves::walked(|| host.exec(ada()), crate::upgrade::MOVES);
+    assert_eq!(dates(&host), before);
 }

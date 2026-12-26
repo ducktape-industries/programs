@@ -42,6 +42,7 @@ pub const LOST: Map<String, LostFile> = Map::new("lost/");
 pub const EXTENSION_OF: Map<String, Indexed> = Map::new("extension-of/");
 pub const BY_EXTENSION: Map<(String, u64, String), Node> = Map::new("by-extension/");
 pub const EXTENSION_WALK: Item<ExtensionWalk> = Item::new("extension-walk");
+pub const DATED_TO: Item<DatedTo> = Item::new("dated-to");
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct PathGuard {
@@ -59,6 +60,15 @@ pub enum ExtensionWalk {
     Tree { next: Vec<String>, until: u64 },
     History { next: u64, until: u64 },
     Done,
+}
+
+/// The commit whose files the walk's last run dated in part: the entry of its diff it reached, and
+/// the file it dated last beneath that entry's path.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct DatedTo {
+    pub commit: u64,
+    pub entry: u64,
+    pub after: Option<String>,
 }
 
 /// The block `SweepRemoved` is booked at, and the newest commit a build that books it has seen.

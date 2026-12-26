@@ -127,13 +127,17 @@ new path. `FindByExtension { extension,
 page }` answers a page of that index, the files of one extension newest created first (files
 created before files recorded its commits last, in path order), leaving out paths in a
 sealed folder the reader may not read; it reads the head only. `IndexExtensions { limit }`
-(anyone) fills the index with the files that predate it, limit steps a call, booking the
-next call a block later until it is done; an upgrade walks it by itself, and a network founded with it has nothing to
+(anyone) fills the index with the files that predate it, limit steps a call and no more than
+200 files (`FILES_A_RUN`, `src/extensions.rs`), booking the next call a block later until it is done; an upgrade walks it by itself, and a network founded with it has nothing to
 fill: first one folder of the head a step in path order
 (a move into a folder the walk has passed takes the walk back to that folder), then one
 recorded commit a step, oldest first up to the walk's start, dating every indexed file at
-or beneath a path the commit added to that commit, the newest such commit winning; a file
-moved inside a folder before the walk is dated to the move. Reads (stat, list,
+or beneath a path the commit added to that commit, the newest such commit winning. One commit can
+add a whole tree, so a call that meets its 200 files inside a step ends there: in a folder the next
+call reads that folder again and passes over the files indexed, and in a commit `dated-to` keeps the
+path and the file reached. A file
+moved inside a folder before the walk is dated to the move, and one moved while the walk goes on
+keeps the date it had by then. Reads (stat, list,
 read, find, grep) take the head or any snapshot it minted, and an object a newer commit
 let go answers `not_found`, pruned on this node. Stat and read at an older snapshot of a
 path no commit has changed since (the `changed/` and `touched/` rows a base is checked by)

@@ -414,6 +414,29 @@
       }
     ],
     [
+      "DatedTo",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "commit",
+                "u64"
+              ],
+              [
+                "entry",
+                "u64"
+              ],
+              [
+                "after",
+                "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "DiffEntry",
       {
         "struct": {
@@ -5641,6 +5664,10 @@
               [
                 "extension-walk",
                 "ExtensionWalk"
+              ],
+              [
+                "dated-to",
+                "DatedTo"
               ],
               [
                 "file-limit",
