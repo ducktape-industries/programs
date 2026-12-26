@@ -111,7 +111,7 @@ impl Replying {
 
     pub(crate) async fn next(&mut self, ctx: &Ctx, stream: u64) -> Result<Option<Vec<u8>>, Error> {
         self.land_held(ctx);
-        let mut reading = pin!(hosted::next(ctx, stream));
+        let mut reading = pin!(ctx.http_next(stream));
         loop {
             let heard = poll_fn(|context| {
                 let landing = match self.landing.as_mut() {

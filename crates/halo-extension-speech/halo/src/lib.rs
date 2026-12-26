@@ -52,7 +52,8 @@ async fn created(ctx: &Ctx, call: &Call) -> Result<Created, String> {
         .map_err(|error| format!("the offer did not open: {}", error.message))?;
     let body = speech::body(&asked.setup, &text(offer, "offer")?)?;
     let head = head(&asked.endpoint.url, text(key, "service key")?.trim());
-    let response = hosted::fetched(ctx, head, body)
+    let response = ctx
+        .http(&head, &body)
         .await
         .map_err(|error| format!("the service could not be reached: {}", error.message))?;
     let (live, answer) = speech::created(&response)?;

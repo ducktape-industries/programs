@@ -8,7 +8,6 @@ use crate::answer::{Asking, Summary, body_of, limited_report, merged_into, perio
 use crate::kept;
 use crate::opening;
 use crate::reply::Replying;
-use crate::split::Splitter;
 use crate::taking;
 
 mod renewal;
@@ -325,18 +324,6 @@ fn the_accounts_secret_reads_as_model_accounts_json() {
 }
 
 #[test]
-fn the_splitter_yields_each_event_across_chunks_and_line_endings() {
-    let mut split = Splitter::default();
-    assert!(split.push(b"event: a\ndata: 1").is_empty());
-    let events = split.push(b"\n\r\nevent: b\r");
-    assert_eq!(events, [b"event: a\ndata: 1\n".to_vec()]);
-    assert!(split.push(b"\n").is_empty());
-    let events = split.push(b"\ndata: tail");
-    assert_eq!(events, [b"event: b\r\n".to_vec()]);
-    assert_eq!(split.finish(), Vec::<Vec<u8>>::new());
-}
-
-#[test]
 fn a_credential_header_joins_one_already_asked() {
     let asked = vec![("Anthropic-Beta".to_owned(), "x".to_owned())];
     let added = vec![
@@ -553,9 +540,9 @@ fn an_anthropic_summary_streamed_in_chunks_reads_back_as_its_compaction() {
         "event: message_stop\ndata: {\"type\":\"message_stop\"}\n\n",
     );
     let mut summary = Summary::new(&asking, Credential::Key);
-    let mut split = Splitter::default();
+    let mut split = program::EventSplitter::default();
     for chunk in stream.as_bytes().chunks(7) {
-        for event in split.push(chunk) {
+        for event in split.push(chunk).unwrap() {
             summary.heard(&event);
         }
     }

@@ -394,12 +394,11 @@ async fn asked_refresh(
         target: grant.token_url.clone(),
         headers,
     };
-    let opened = hosted::open(ctx, &head, body).await?;
-    let body = hosted::whole(ctx, opened.stream).await?;
+    let answer = ctx.http(&head, &body).await?;
     Ok(Answered {
-        status: opened.status,
-        headers: opened.headers,
-        body,
+        status: answer.status,
+        headers: answer.headers,
+        body: answer.body,
         nonce,
     })
 }

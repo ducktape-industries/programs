@@ -2,7 +2,7 @@
 //! ops landed as its node, randomness, keys, a client's metadata document.
 use abi::role::halo::http::{Head, Method, Response};
 use abi::role::halo::{
-    HTTP, LAND, PLACEMENT, Placement, QUERY, QUERY_AS, QueryAs, QueryAsk, SECRETS, SecretAsk,
+    LAND, PLACEMENT, Placement, QUERY, QUERY_AS, QueryAs, QueryAsk, SECRETS, SecretAsk,
 };
 use borsh::{BorshDeserialize, BorshSerialize};
 use identity_contract::PageRequest;
@@ -129,6 +129,5 @@ pub(crate) async fn fetched(ctx: &Ctx, url: &str) -> Result<Response, Error> {
         target: url.to_owned(),
         headers: vec![("accept".to_owned(), "application/json".to_owned())],
     };
-    let asked = abi::encode(&(head, Vec::<u8>::new()));
-    decoded(&ctx.call_raw(HTTP, asked).await?)
+    ctx.http(&head, &[]).await
 }

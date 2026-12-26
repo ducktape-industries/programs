@@ -106,6 +106,9 @@ its node loses egress's placement (`Lost`, `egress::NODE_LOST`). No number of bl
 failed, since a slow service is still at work, unless its caller chose a `wait` of its own:
 then its expiry resolves it with `egress::EXPIRED` (`queue_expired`). `EndStream::Cut` resolves it with `egress::STREAM_CUT` (`queue_stream_cut`).
 A request's row says `made` as the height its node was given it.
+A server may send without end, and an answer comes back in a block, so its node reads no further than
+one block carries (`abi::BLOCK_BYTES`): a whole answer that goes on past it is `Answer::Failed`, and
+a stream is cut where a single event does. The events that ended before it are already on chain.
 `Answer::Failed` keeps `wrong_state`; it reports the serving node's failure,
 not an expiry or a cut. Callers classify these by code, never by message text.
 

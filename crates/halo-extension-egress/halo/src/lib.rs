@@ -2,7 +2,6 @@
 //! each new one whole or as the reply's events; a load fails what an earlier run left half done.
 mod catalog;
 mod sent;
-mod stream;
 
 use std::future::Future;
 use std::pin::Pin;

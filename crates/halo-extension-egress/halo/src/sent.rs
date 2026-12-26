@@ -1,16 +1,16 @@
-//! One elected request, answered by the node's catalog or sent by HTTP whole or streamed.
+//! One elected request, answered by the node's catalog or sent by HTTP whole or streamed. A server
+//! may send without end, so a stream is cut where a single event is more than a block carries.
 use abi::role::halo::http::{Head, Opened, Response};
-use abi::role::halo::{HTTP as FETCH, HTTP_NEXT, HTTP_OPEN};
 use egress_contract::{
     Answer, Delivery, Endpoint, Event, HTTP, Op, Request, RequestRow, StreamEnd,
 };
-use program::{Ctx, Error};
+use program::{Ctx, Error, EventSplitter};
 
-use crate::stream::Splitter;
 use crate::submit;
 
 const EVENT_STREAM: &str = "text/event-stream";
 pub(crate) const BROKEN: &str = "stream_broken";
+pub(crate) const EVENT_TOO_LONG: &str = "stream_event_too_long";
 
 const HOP_BY_HOP: [&str; 8] = [
     "connection",
@@ -135,15 +135,17 @@ pub(crate) async fn answered(ctx: &Ctx, row: RequestRow) -> Result<(), Error> {
         Ok(prepared) => prepared,
         Err(reason) => return failed(ctx, row.id, reason).await,
     };
-    let asked = abi::encode(&(head, body));
+    let opened = match opened(ctx, &head, &body).await {
+        Ok(opened) => opened,
+        Err(reason) => return failed(ctx, row.id, reason).await,
+    };
+    let events = opened.headers.iter().any(event_stream);
     match row.delivery {
-        Delivery::Whole | Delivery::Named { .. } => whole(ctx, row.id, asked).await,
-        Delivery::Events { .. } | Delivery::Batches { .. } => streamed(ctx, row.id, asked).await,
+        Delivery::Events { .. } | Delivery::Batches { .. } if events => {
+            streamed(ctx, row.id, opened).await
+        }
+        _ => answer(ctx, row.id, whole(ctx, opened).await).await,
     }
-}
-
-async fn whole(ctx: &Ctx, id: u64, asked: Vec<u8>) -> Result<(), Error> {
-    answer(ctx, id, fetched(ctx, asked).await).await
 }
 
 async fn answer(ctx: &Ctx, id: u64, reply: Result<Response, String>) -> Result<(), Error> {
@@ -154,24 +156,19 @@ async fn answer(ctx: &Ctx, id: u64, reply: Result<Response, String>) -> Result<(
     submit(ctx, &Op::Answer { id, answer }).await
 }
 
-async fn fetched(ctx: &Ctx, asked: Vec<u8>) -> Result<Response, String> {
-    let answer = ctx.call_raw(FETCH, asked).await.map_err(said)?;
-    let mut response: Response = abi::decode(&answer).map_err(|fault| fault.sentence)?;
-    response.headers = end_to_end(response.headers);
-    Ok(response)
+async fn opened(ctx: &Ctx, head: &Head, body: &[u8]) -> Result<Opened, String> {
+    let mut opened = ctx.http_open(head, body).await.map_err(said)?;
+    opened.headers = end_to_end(opened.headers);
+    Ok(opened)
 }
 
-async fn next(ctx: &Ctx, stream: u64) -> Result<Option<Vec<u8>>, String> {
-    let answer = (ctx.call_raw(HTTP_NEXT, abi::encode(&stream)).await).map_err(said)?;
-    abi::decode(&answer).map_err(|fault| fault.sentence)
-}
-
-async fn drained(ctx: &Ctx, stream: u64) -> Result<Vec<u8>, String> {
-    let mut body = Vec::new();
-    while let Some(chunk) = next(ctx, stream).await? {
-        body.extend(chunk);
-    }
-    Ok(body)
+async fn whole(ctx: &Ctx, opened: Opened) -> Result<Response, String> {
+    let body = ctx.http_rest(opened.stream).await.map_err(said)?;
+    Ok(Response {
+        status: opened.status,
+        headers: opened.headers,
+        body,
+    })
 }
 
 pub(crate) fn numbered(id: u64, from: u64, events: Vec<Vec<u8>>) -> Vec<Event> {
@@ -181,36 +178,26 @@ pub(crate) fn numbered(id: u64, from: u64, events: Vec<Vec<u8>>) -> Vec<Event> {
         .collect()
 }
 
-async fn streamed(ctx: &Ctx, id: u64, asked: Vec<u8>) -> Result<(), Error> {
-    let opened = match ctx.call_raw(HTTP_OPEN, asked).await {
-        Ok(answer) => abi::decode::<Opened>(&answer).map_err(|fault| fault.sentence),
-        Err(error) => Err(said(error)),
-    };
+fn cut(reason: &str) -> StreamEnd {
+    StreamEnd::Cut {
+        reason: reason.to_owned(),
+    }
+}
+
+async fn streamed(ctx: &Ctx, id: u64, opened: Opened) -> Result<(), Error> {
     let Opened {
         status,
         headers,
         stream,
-    } = match opened {
-        Ok(opened) => opened,
-        Err(reason) => return failed(ctx, id, reason).await,
-    };
-    let headers = end_to_end(headers);
-    if !headers.iter().any(event_stream) {
-        let answer = match drained(ctx, stream).await {
-            Ok(body) => Answer::Output(abi::encode(&Response {
-                status,
-                headers,
-                body,
-            })),
-            Err(reason) => Answer::Failed(reason),
-        };
-        return submit(ctx, &Op::Answer { id, answer }).await;
-    }
-    let mut splitter = Splitter::default();
+    } = opened;
+    let mut splitter = EventSplitter::default();
     let mut sent = 0;
     let end = loop {
-        let (events, ended) = match next(ctx, stream).await {
-            Ok(Some(chunk)) => (splitter.push(&chunk), None),
+        let (events, ended) = match ctx.http_next(stream).await {
+            Ok(Some(piece)) => match splitter.push(&piece) {
+                Ok(events) => (events, None),
+                Err(_) => (Vec::new(), Some(cut(EVENT_TOO_LONG))),
+            },
             Ok(None) => {
                 let complete = StreamEnd::Complete {
                     status,
@@ -218,12 +205,7 @@ async fn streamed(ctx: &Ctx, id: u64, asked: Vec<u8>) -> Result<(), Error> {
                 };
                 (std::mem::take(&mut splitter).finish(), Some(complete))
             }
-            Err(_) => {
-                let cut = StreamEnd::Cut {
-                    reason: BROKEN.to_owned(),
-                };
-                (Vec::new(), Some(cut))
-            }
+            Err(_) => (Vec::new(), Some(cut(BROKEN))),
         };
         if !events.is_empty() {
             let events = numbered(id, sent, events);

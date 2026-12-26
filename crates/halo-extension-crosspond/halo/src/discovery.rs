@@ -1,7 +1,7 @@
 //! Follow the founding introduction. The peer's public node supplies a proof, never a trusted relay:
 //! its Halos row opens the link, and its Meeting row names the coordinators its halos meet at.
 use abi::prove::{Asked, Found, Prove, Proved};
-use abi::role::halo::{HTTP, http};
+use abi::role::halo::http;
 use crosspond::placed;
 use crosspond_contract::{
     Attempt, Discovery, Header, Introduction, LinkId, Op, PROGRAM, StateProof, halos_key,
@@ -43,9 +43,8 @@ pub(crate) struct Written {
 
 async fn written(ctx: &Ctx, origin: &str, key: Vec<u8>) -> Result<Option<Written>, Error> {
     let page = async |rows| {
-        let ask = request(origin, rows);
-        let response = ctx.call_raw(HTTP, abi::encode(&ask)).await?;
-        let proved = told(abi::decode(&response).map_err(error_from)?)?;
+        let (head, body) = request(origin, rows);
+        let proved = told(ctx.http(&head, &body).await?)?;
         Ok((placed::proven_height(&proved.header)?, proved))
     };
     let Walked {

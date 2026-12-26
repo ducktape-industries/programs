@@ -236,13 +236,12 @@ async fn traded(ctx: &Ctx, traded: Traded) -> Result<Result<Account, String>, Er
         target: plan.token_url.to_owned(),
         headers,
     };
-    let opened = hosted::open(ctx, &head, body).await?;
-    let answered = hosted::whole(ctx, opened.stream).await?;
-    if opened.status != 200 {
-        let said = accounts::refusal(plan.token_url, opened.status, &answered);
+    let answered = ctx.http(&head, &body).await?;
+    if answered.status != 200 {
+        let said = accounts::refusal(plan.token_url, answered.status, &answered.body);
         return Ok(Err(said));
     }
-    let tokens: Tokens = match serde_json::from_slice(&answered) {
+    let tokens: Tokens = match serde_json::from_slice(&answered.body) {
         Ok(tokens) => tokens,
         Err(error) => {
             return Ok(Err(format!(

@@ -1,10 +1,9 @@
-//! The host calls the model placement makes: http opened and read a chunk at a time, its secrets
-//! (the accounts and opener secret it holds, their grants, a value sealed to it or another node),
-//! its randomness, this placement, the node's ops landed, queries, lane streams, HOLD and a lock.
-use abi::role::halo::http::{Head, Opened};
+//! The host calls the model placement makes: its secrets (the accounts and opener secret it holds,
+//! their grants, a value sealed to it or another node), its randomness, this placement, the node's
+//! ops landed, queries, lane streams, HOLD and a lock.
 use abi::role::halo::{
-    BLOBS_READ, BlobsRead, HOLD, HTTP_NEXT, HTTP_OPEN, LAND, LANE, LOCK, LaneAsk, Lock, LockAsk,
-    PLACEMENT, Placement, QUERY, QueryAsk, SECRETS, SecretAsk, StreamId,
+    BLOBS_READ, BlobsRead, HOLD, LAND, LANE, LOCK, LaneAsk, Lock, LockAsk, PLACEMENT, Placement,
+    QUERY, QueryAsk, SECRETS, SecretAsk, StreamId,
 };
 use abi::{BLOCK_BYTES, Blob, BlobId};
 use borsh::{BorshDeserialize, BorshSerialize};
@@ -15,31 +14,11 @@ fn read<T: BorshDeserialize>(shape: &str, bytes: &[u8]) -> Result<T, Error> {
     decoded(contract::PROGRAM, shape, bytes)
 }
 
-pub(crate) async fn open(ctx: &Ctx, head: &Head, body: Vec<u8>) -> Result<Opened, Error> {
-    let answer = ctx
-        .call_raw(HTTP_OPEN, abi::encode(&(head.clone(), body)))
-        .await?;
-    read("Opened", &answer)
-}
-
-pub(crate) async fn next(ctx: &Ctx, stream: u64) -> Result<Option<Vec<u8>>, Error> {
-    let answer = ctx.call_raw(HTTP_NEXT, abi::encode(&stream)).await?;
-    read("Option<Vec<u8>>", &answer)
-}
-
 pub(crate) async fn blobs(ctx: &Ctx, ids: Vec<BlobId>) -> Result<Vec<Option<Blob>>, Error> {
     let answer = ctx
         .call_raw(BLOBS_READ, abi::encode(&BlobsRead { ids }))
         .await?;
     read("Vec<Option<Blob>>", &answer)
-}
-
-pub(crate) async fn whole(ctx: &Ctx, stream: u64) -> Result<Vec<u8>, Error> {
-    let mut body = Vec::new();
-    while let Some(chunk) = next(ctx, stream).await? {
-        body.extend_from_slice(&chunk);
-    }
-    Ok(body)
 }
 
 pub(crate) async fn secret(ctx: &Ctx, name: &str) -> Result<Option<Vec<u8>>, Error> {

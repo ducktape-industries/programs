@@ -1,11 +1,12 @@
 //! The door's own decisions: forms and links read and written, the address a
 //! request names, the account a name means, the confirm code, and an answer framed as halo's door
 //! reads it.
-use abi::BlobId;
+use abi::role::halo::http::Opened;
 use abi::role::halo::{
-    Arrived, Class, Event, HttpAnswer, HttpAsked, LAND, LANE as STREAM, Lane, LaneAsk, PLACEMENT,
-    Placement, QUERY, QueryAsk, SECRETS, SUBMIT,
+    Arrived, Class, Event, HTTP_NEXT, HTTP_OPEN, HttpAnswer, HttpAsked, LAND, LANE as STREAM, Lane,
+    LaneAsk, PLACEMENT, Placement, QUERY, QueryAsk, SECRETS, SUBMIT,
 };
+use abi::{BLOCK_BYTES, BlobId};
 use connect::{Agent, ClientRow, LANE, Op};
 use identity_contract::{Account, Card, Category, Control, Life, Script};
 use program::MockHost;
@@ -355,6 +356,50 @@ fn sent(held: &[Account], chosen: &str) -> (String, Vec<Agent>) {
     });
     ran.unwrap();
     (String::from_utf8_lossy(&page).into_owned(), agents)
+}
+
+#[test]
+fn a_client_document_without_end_stops_the_page_and_not_the_node() {
+    const PIECE: usize = 1 << 20;
+    let query = format!(
+        "response_type=code&code_challenge_method=S256&code_challenge=c&client_id={}",
+        encoded("https://client.example/oauth.json"),
+    );
+    let opened = Event::Lane {
+        lane: LANE.into(),
+        arrived: Arrived::Http {
+            stream: 1,
+            asked: HttpAsked {
+                method: "GET".into(),
+                path: "/authorize".into(),
+                query,
+                headers: vec![("host".into(), b"pond.example".to_vec())],
+            },
+        },
+    };
+    let mut page = Vec::new();
+    let (ran, calls) = MockHost::default().run_placed::<crate::Door>(&opened, |call| {
+        Ok(match call.target.as_str() {
+            STREAM => {
+                if let LaneAsk::Write { bytes, .. } = abi::decode(&call.payload).unwrap() {
+                    page = bytes;
+                }
+                Vec::new()
+            }
+            HTTP_OPEN => abi::encode(&Opened {
+                status: 200,
+                headers: Vec::new(),
+                stream: 2,
+            }),
+            HTTP_NEXT => abi::encode(&Some(vec![b' '; PIECE])),
+            other => panic!("the page calls nothing of {other}"),
+        })
+    });
+    ran.unwrap();
+    let read = calls.iter().filter(|call| call.target == HTTP_NEXT);
+    assert_eq!(read.count(), BLOCK_BYTES / PIECE + 1);
+    let page = String::from_utf8_lossy(&page);
+    assert!(page.contains("more than a block carries"), "{page}");
 }
 
 #[test]

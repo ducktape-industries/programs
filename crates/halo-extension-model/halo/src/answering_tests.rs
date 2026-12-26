@@ -1,12 +1,13 @@
 //! A model node's runs against a fake host: a call whose account is gone, expired or never connected
 //! is given back unsent, one cut after it was sent fails, one whose run broke fails with why, one a
-//! restart left is lost, and a streamed one writes what its provider says and never its silence.
+//! restart left is lost, and a streamed one writes what its provider says and never its silence, and
+//! is cut where one event goes on past what a block carries.
 use std::collections::VecDeque;
 
 use abi::role::halo::http::{Head, Method, Opened};
 use abi::role::halo::{self, Event, SecretAsk, Seeding};
-use abi::{Blob, BlobId};
-use contract::{Answer, Ask, Attempt, Call, Delivery, Evidence, Op, Report, Use};
+use abi::{BLOCK_BYTES, Blob, BlobId};
+use contract::{Answer, Ask, Attempt, Call, Delivery, End, Evidence, Op, Report, Use};
 use program::awaiting::{Step, resume, start};
 use program::{Called, Error, MockHost, code};
 use serde_json::{Value, json};
@@ -397,4 +398,30 @@ fn a_model_that_streams_silence_writes_only_what_it_says() {
         "600 silent events add no write: {} ops",
         node.landed.len()
     );
+}
+
+#[test]
+fn a_model_whose_event_never_ends_is_read_no_further_than_a_block_carries() {
+    const PIECE: usize = 1 << 20;
+    let mut node = Node::streaming_a_turn_of_openai(&[]);
+    let pieces = 2 * BLOCK_BYTES / PIECE;
+    node.says = Some(vec![vec![b'a'; PIECE]; pieces].into());
+    node.runs(&assigned()).unwrap();
+    let read = pieces - node.says.unwrap().len();
+    assert_eq!(read, BLOCK_BYTES / PIECE + 1);
+    let [
+        Op::Report {
+            report:
+                Report::End {
+                    events: 0,
+                    end: End::Cut(why),
+                    ..
+                },
+            ..
+        },
+    ] = node.landed.as_slice()
+    else {
+        panic!("{:?}", node.landed);
+    };
+    assert!(why.contains("more than a block carries"), "{why}");
 }

@@ -7,11 +7,13 @@ mod chain;
 pub mod crosspond;
 mod ctx;
 pub mod ends;
+mod events;
 pub mod kernel;
 pub mod live;
 #[cfg(not(target_arch = "wasm32"))]
 mod mock;
 mod origin;
+mod outside;
 pub mod preview;
 mod program;
 mod reading;
@@ -39,6 +41,7 @@ pub use awaiting::{Awaiting, Ctx, Placed, all};
 #[cfg(not(target_arch = "wasm32"))]
 pub use chain::{Acts, Book, IdentityAnswers, MAX_DEPTH, MockChain, OpenPreparation, OpenRead};
 pub use ctx::{ExecCtx, QueryCtx, Reply};
+pub use events::EventSplitter;
 pub use kernel::{
     AccountNumber, Cause, EntryId, Env, Error, FrameId, MessageId, NetworkId, Order, Origin,
     Outcome, Principal, ProgramId, Range, Roles, Ticket, access_checker, code,

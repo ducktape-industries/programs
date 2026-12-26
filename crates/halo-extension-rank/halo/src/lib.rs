@@ -52,7 +52,7 @@ async fn ranked(ctx: &Ctx, row: &Call) -> Result<Found, Unranked> {
     while let Some(part) = scoring.next() {
         let items = &asked.items[part.clone()];
         let body = jev::question(&asked.question, items, &service.model);
-        let heard = match hosted::fetched(ctx, head.clone(), body).await {
+        let heard = match ctx.http(&head, &body).await {
             Ok(response) => jev::scored(items, &response),
             Err(error) => Err(jev::Unscored::Failed(format!(
                 "jev could not be reached: {}",

@@ -10,13 +10,12 @@ use model_wire::{
     Class, Event, Failure, LISTED, MODELS, Request, SUMMARY, Summarized, SummaryEvent, TURN,
     Target, event_data, sse, summary_sse,
 };
-use program::{Ctx, Error, code};
+use program::{Ctx, Error, EventSplitter, code};
 
 use crate::accounts::{self, Account, Auth, Reached};
 use crate::hosted;
 use crate::kept::kept;
 use crate::reply::Replying;
-use crate::split::Splitter;
 
 const EVENT_STREAM: &str = "text/event-stream";
 const JSON: &str = "application/json";
@@ -224,7 +223,7 @@ pub(crate) async fn answer(
     replying.evidence.windows = periods(asking.provider, &opened.headers);
     let mut read = None;
     if opened.status == LIMITED {
-        let bytes = hosted::whole(ctx, opened.stream).await?;
+        let bytes = ctx.http_rest(opened.stream).await?;
         let windows = &replying.evidence.windows;
         let account_wide = contract::usage::full_until(windows, now_ms).is_some();
         let refused = contract::usage::refused_until(windows, now_ms);
@@ -324,7 +323,7 @@ async fn sent(
         target,
         headers,
     };
-    match hosted::open(ctx, &head, spelled.body.clone()).await {
+    match ctx.http_open(&head, &spelled.body).await {
         Ok(opened) => Ok(Sent::Opened(opened)),
         Err(error) if NEVER_OPENED.contains(&&*error.code) => Ok(Sent::Unsent(error.message)),
         Err(error) => Err(error),
@@ -372,7 +371,7 @@ async fn answered(
     if !streamed {
         let bytes = match read {
             Some(bytes) => bytes,
-            None => hosted::whole(ctx, opened.stream).await?,
+            None => ctx.http_rest(opened.stream).await?,
         };
         let refused = adapt::account_refused(asking.provider, opened.status, &bytes);
         if let Some(why) = refused {
@@ -399,9 +398,9 @@ async fn answered(
         folding: Folding::new(asking.provider, credential, &asking.request.model),
         ended: None,
     };
-    let mut split = Splitter::default();
+    let mut split = EventSplitter::default();
     while let Some(chunk) = replying.next(ctx, opened.stream).await? {
-        for event in split.push(&chunk) {
+        for event in split.push(&chunk)? {
             folded.heard(ctx, replying, &event).await;
         }
     }
@@ -426,9 +425,9 @@ async fn answered_summary(
     headers: Vec<(String, String)>,
 ) -> Result<(), Error> {
     let mut summary = Summary::new(asking, credential);
-    let mut split = Splitter::default();
+    let mut split = EventSplitter::default();
     while let Some(chunk) = replying.next(ctx, stream).await? {
-        for event in split.push(&chunk) {
+        for event in split.push(&chunk)? {
             summary.heard(&event);
         }
     }

@@ -58,13 +58,9 @@ pub(crate) async fn answered_by(
         target: address.to_owned(),
         headers,
     };
-    let opened = hosted::open(ctx, &head, Vec::new())
-        .await
-        .map_err(|error| error.message)?;
-    let answered = hosted::whole(ctx, opened.stream)
-        .await
-        .map_err(|error| error.message)?;
-    Ok((opened.status, answered))
+    let answered = ctx.http(&head, &[]).await;
+    let answered = answered.map_err(|error| error.message)?;
+    Ok((answered.status, answered.body))
 }
 
 async fn windows_read(

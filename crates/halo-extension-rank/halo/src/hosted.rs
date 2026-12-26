@@ -1,18 +1,12 @@
-//! The host calls the rank placement makes: a jev ask over http, a ranker's key sealed to this
-//! node opened, this placement, a hold on its handed rows, and the node's own ops.
-use abi::role::halo::http::{Head, Response};
-use abi::role::halo::{HOLD, HTTP, PLACEMENT, Placement, SECRETS, SUBMIT, SecretAsk};
+//! The host calls the rank placement makes: a ranker's key sealed to this node opened, this
+//! placement, a hold on its handed rows, and the node's own ops.
+use abi::role::halo::{HOLD, PLACEMENT, Placement, SECRETS, SUBMIT, SecretAsk};
 use borsh::BorshDeserialize;
 use contract::Op;
 use program::{Ctx, Error, decoded};
 
 fn read<T: BorshDeserialize>(shape: &str, bytes: &[u8]) -> Result<T, Error> {
     decoded(contract::PROGRAM, shape, bytes)
-}
-
-pub(crate) async fn fetched(ctx: &Ctx, head: Head, body: Vec<u8>) -> Result<Response, Error> {
-    let answer = ctx.call_raw(HTTP, abi::encode(&(head, body))).await?;
-    read("Response", &answer)
 }
 
 pub(crate) async fn opened(ctx: &Ctx, sealed: Vec<u8>) -> Result<Vec<u8>, Error> {

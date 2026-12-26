@@ -67,6 +67,13 @@ does, storages or not: `QueryCtx::in_op` tells it from a query, and `MockChain::
 has a test's blocks refused as such a network's are. `blob_stowed(id)` answers what the network
 keeps of such a blob.
 
+A placed program asks a server outside with `Ctx::http`, or reads its answer piece by piece with
+`http_open`, `http_next` and `http_rest`. Such a server may send without end, so an answer read
+whole is refused `capacity` once it is more than a block carries (`abi::BLOCK_BYTES`), and
+`EventSplitter`, which splits an event stream into its events, refuses one event past that. The halo's
+own one-call `http` reads until the server stops, so it is only for one the node's owner chose and
+whose answers may be longer than a block, as storage-bucket's are.
+
 `crosspond` is a program's door to other networks. `Program::CROSSPOND` (none by
 default) names the protocol roles (`crosspond/<name>`, `is_protocol_role`) the
 program speaks with their versions, and the entry a delivery runs: a frame the
