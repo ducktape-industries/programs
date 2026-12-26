@@ -274,6 +274,7 @@ fn valset_answers(cx: &TestAppContext, votes: bool, chain: Held) {
                 let asked = held.borrow().asked.iter().map(Open::of).collect();
                 valset::Reply::Asked(one_page(asked))
             }
+            valset::Query::AllPassed { .. } => valset::Reply::AllPassed(one_page(Vec::new())),
             valset::Query::Web => valset::Reply::Web(None),
             valset::Query::ProtocolStart => {
                 valset::Reply::ProtocolStart(Some(Start::Created(Founding {

@@ -10,7 +10,7 @@ use crate::Setting;
 use crate::protocol::{Activation, Upgrade, after_opening};
 
 const CID: AccountNumber = 15;
-const FEED: &str = "feed";
+pub(super) const FEED: &str = "feed";
 
 pub(super) fn managed(number: AccountNumber, manager: AccountNumber) -> Profile {
     let kind = Kind::Program {
@@ -95,7 +95,7 @@ fn words(store: &MockHost, report: &Report) -> Option<Words> {
     words_at(store, 3, report)
 }
 
-fn words_at(store: &MockHost, height: u64, report: &Report) -> Option<Words> {
+pub(super) fn asks_words(report: &Report) -> Query {
     let change = Change {
         seq: 1,
         source: Source {
@@ -111,14 +111,17 @@ fn words_at(store: &MockHost, height: u64, report: &Report) -> Option<Words> {
         cause: Cause::Direct,
         height: 3,
     };
-    let query = Query::Words {
+    Query::Words {
         change: Box::new(Reported(change)),
-    };
+    }
+}
+
+fn words_at(store: &MockHost, height: u64, report: &Report) -> Option<Words> {
     let asked = store.query(Env {
         height,
         ..seated(Origin::Program(FEED.into()), None)
     });
-    match Valset::query(&asked, query).unwrap() {
+    match Valset::query(&asked, asks_words(report)).unwrap() {
         Reply::Words(words) => words.map(|words| *words),
         other => panic!("{other:?}"),
     }

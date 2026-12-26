@@ -227,11 +227,14 @@ once Forge has".
 
 ### One that was not updated
 
-Where the network refused the change that was to bring the version offered, the app's row says "Not
-updated", and its pane that it runs as it did, with the reason programs keeps (`Unlanded`,
-`Pack::did_not_change`). Of a set each app says it, with the one that was refused by its title. The vote can
-be started again there. The line is gone once another version is offered, a change is to come or a vote is
-open, and an app somebody took back never had it.
+Where the version offered was sent before and did not go in, the app's row says "Not updated", and its pane
+that it runs as it did, and why (`tried.rs`, `Pack::did_not_change`). Two owners know it, and both are
+asked: programs, that the network refused the change (`Unlanded`), and valset, that a vote passed and the
+program its part went to refused that part whole, or left this app out (`AllPassed`, the last ten votes).
+The last try is the one told, and where both tell of the same one, programs' reason is. Of a set each app
+says it, with the one that was refused by its title. The vote can be started again there. The line is gone
+once another version is offered, a change is to come or a vote is open, and an app somebody took back never
+had it.
 
 ### The pack's programs goes first
 

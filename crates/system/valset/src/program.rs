@@ -202,6 +202,10 @@ impl Program for Valset {
                     .range(ctx, &page)?
                     .map(|(_, asked)| Open::of(&asked)),
             ),
+            Query::Passed { vote } => {
+                Reply::Passed(crate::passed::passed(ctx, &vote)?.map(Box::new))
+            }
+            Query::AllPassed { page } => Reply::AllPassed(crate::passed::all(ctx, &page)?),
             Query::Words { change } => {
                 Reply::Words(crate::notices::words(ctx, &change.0)?.map(Box::new))
             }
@@ -237,12 +241,14 @@ impl Awaiting for Valset {
             } if from_itself => crate::asked::replace_next(&ctx, &motion, since, after),
             Op::CarryTogether(parts) if from_itself => crate::together::carry(&ctx, parts).await,
             Op::Begun if from_itself => crate::announced::begun(&ctx),
+            Op::TellPassed { vote } if from_itself => crate::passed::tell(&ctx, &vote),
             Op::Carry { .. }
             | Op::Lapse
             | Op::Tell
             | Op::TellAsked { .. }
             | Op::ReplaceAsked { .. }
             | Op::CarryTogether(_)
+            | Op::TellPassed { .. }
             | Op::Begun => Err(not_its_own()),
             op => execute(&ctx, op),
         }

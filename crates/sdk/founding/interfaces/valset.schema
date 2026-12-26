@@ -718,6 +718,41 @@
       }
     ],
     [
+      "Kept",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "motion",
+                "Open<Motion>"
+              ],
+              [
+                "asked_by",
+                "Option<u64>"
+              ],
+              [
+                "at",
+                "u64"
+              ],
+              [
+                "answered",
+                "u64"
+              ],
+              [
+                "left_out",
+                "Vec<String>"
+              ],
+              [
+                "is_told",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Later<Option<Open<Source>>>",
       {
         "tuple": {
@@ -2105,6 +2140,11 @@
               18,
               "CarryOn",
               "Op__CarryOn"
+            ],
+            [
+              19,
+              "TellPassed",
+              "Op__TellPassed"
             ]
           ]
         }
@@ -2305,6 +2345,21 @@
               [
                 "after",
                 "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__TellPassed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "vote",
+                "Vec<u8>"
               ]
             ]
           }
@@ -2854,6 +2909,26 @@
       }
     ],
     [
+      "Option<Passed>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Passed"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<Standing>",
       {
         "enum": {
@@ -3251,6 +3326,29 @@
       }
     ],
     [
+      "PageResponse<Passed>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<Passed>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "PageResponse<Pending>",
       {
         "struct": {
@@ -3363,6 +3461,41 @@
           "fields": {
             "unnamed_fields": [
               "WebUpdate"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Passed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "motion",
+                "Open<Motion>"
+              ],
+              [
+                "asked_by",
+                "Option<u64>"
+              ],
+              [
+                "at",
+                "u64"
+              ],
+              [
+                "decision",
+                "Decision"
+              ],
+              [
+                "answered",
+                "u64"
+              ],
+              [
+                "left_out",
+                "Vec<String>"
+              ]
             ]
           }
         }
@@ -3565,6 +3698,16 @@
               29,
               "LinkStandings",
               "Query__LinkStandings"
+            ],
+            [
+              30,
+              "Passed",
+              "Query__Passed"
+            ],
+            [
+              31,
+              "AllPassed",
+              "Query__AllPassed"
             ]
           ]
         }
@@ -3603,6 +3746,21 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Query__AllPassed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -3797,6 +3955,21 @@
               [
                 "page",
                 "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Passed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "vote",
+                "Vec<u8>"
               ]
             ]
           }
@@ -4106,8 +4279,30 @@
               28,
               "LinkStandings",
               "Reply__LinkStandings"
+            ],
+            [
+              29,
+              "Passed",
+              "Reply__Passed"
+            ],
+            [
+              30,
+              "AllPassed",
+              "Reply__AllPassed"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Reply__AllPassed",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<Passed>"
+            ]
+          }
         }
       }
     ],
@@ -4325,6 +4520,18 @@
                 "page",
                 "PageResponse<Pending>"
               ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Passed",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Passed>"
             ]
           }
         }
@@ -5043,6 +5250,14 @@
                 "Told"
               ],
               [
+                "passed/",
+                "Kept"
+              ],
+              [
+                "passed-in-order/",
+                "()"
+              ],
+              [
                 "reports",
                 "u64"
               ],
@@ -5362,6 +5577,19 @@
       {
         "sequence": {
           "elements": "Part",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Passed>",
+      {
+        "sequence": {
+          "elements": "Passed",
           "length_range": {
             "end": 4294967295,
             "start": 0

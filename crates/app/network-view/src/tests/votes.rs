@@ -56,12 +56,6 @@ fn asked_by_kevin(motion: &Motion, note: &str) -> Net {
     }
 }
 
-/// What the page says under `head`, line by line.
-fn under(cx: &TestAppContext, head: &str) -> Vec<String> {
-    let texts = cx.texts().into_iter();
-    texts.skip_while(|text| text != head).skip(1).collect()
-}
-
 #[test]
 fn an_open_vote_says_what_changes_who_asked_and_where_the_reader_answers() {
     let motion = two_seconds();
@@ -419,7 +413,8 @@ fn a_notice_opens_its_vote_which_says_so_once_it_is_over() {
         });
         reads(&cx, &["New computers: Open to anyone", "Now: By invite"]);
         approve(&mut cx, &held, &other, &[0, 2, 3]);
-        reads(&cx, &[OVER, "It passed, or it was taken back."]);
+        let when = "It passed on 1 Jan 1970 at 3:40 PM.";
+        reads(&cx, &["New computers: Open to anyone", "Passed", when]);
     }
 }
 
@@ -431,7 +426,7 @@ fn a_notice_of_a_vote_long_over_says_so_with_no_other_open() {
             route: Some(format!("vote/{}", id(&two_seconds()))),
             ..Net::default()
         });
-        reads(&cx, &[OVER]);
+        reads(&cx, &[OVER, "It passed, or it was taken back."]);
     }
 }
 

@@ -36,6 +36,8 @@ pub(crate) const TABLES: &[Table] = &[
     BLOCK_TIME.table(),
     PREPARATION.table(),
     TOLD.table(),
+    crate::passed::PASSED.table(),
+    crate::passed::IN_ORDER.table(),
     REPORTS.table(),
     crate::asked::ASKED.table(),
     crate::asked::UNDER.table(),

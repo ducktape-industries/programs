@@ -1,7 +1,7 @@
 //! What a view asks before it changes what a network runs: whose a name is to change (its holder's,
 //! the validators' vote's where the reader has a voice, or neither), what the node offers to add, and
 //! the votes that wait (README).
-use programs_contract::{Change, Holder};
+use programs_contract::{Change, Holder, Why};
 use serde::{Deserialize, Serialize};
 use valset_contract::protocol::{Activation, Adoption, Start};
 use valset_contract::{Contract as Valset, Waiting};
@@ -60,6 +60,15 @@ pub fn code_id(code: &abi::BlobId) -> String {
     match code {
         abi::BlobId::Sha256(digest) => format!("sha256:{}", abi::hex(digest)),
         abi::BlobId::Sha1(digest) => format!("sha1:{}", abi::hex(digest)),
+    }
+}
+
+/// Why a change that was scheduled, or voted for, never landed.
+pub fn why_unlanded(why: &Why) -> String {
+    match why {
+        Why::Refused(refusal) => design::capital(&refusal.sentence),
+        Why::Cancelled { .. } => "It was taken back before it went in".to_owned(),
+        Why::Overruled => "A later vote changed the same program".to_owned(),
     }
 }
 

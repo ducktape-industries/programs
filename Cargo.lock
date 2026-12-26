@@ -11383,6 +11383,7 @@ dependencies = [
  "identity-contract",
  "notifications-contract",
  "program",
+ "programs-contract",
  "store",
 ]
 

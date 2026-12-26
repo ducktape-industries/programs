@@ -3,6 +3,7 @@
 mod following;
 mod heard;
 mod host;
+mod passed;
 mod screens;
 mod settings;
 mod votes;

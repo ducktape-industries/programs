@@ -9,6 +9,7 @@ use view::prelude::*;
 
 mod following;
 mod network;
+mod passed;
 mod setting;
 mod ui;
 mod values;
@@ -168,7 +169,7 @@ impl Operations {
         cx.reread(
             self,
             |view| &mut view.network,
-            |view, reading| network::read(reading.host(), view.reader.clone()),
+            |view, reading| network::read(reading.host(), view.reader.clone(), view.vote.clone()),
             Self::read_network,
         );
     }
@@ -310,12 +311,12 @@ impl Operations {
         match place {
             Place::Setting(setting) => setting.title().to_owned(),
             Place::Vote(id) => {
-                let network = self.network.ready();
-                let vote = network.and_then(|network| Some((network, network.vote(id)?)));
-                vote.map_or_else(
-                    || OVER.to_owned(),
-                    |(network, vote)| words::title(&words::lines(network, vote)),
-                )
+                let title = self.network.ready().and_then(|network| {
+                    let passed = network.passed(id).map(|passed| &passed.vote);
+                    let vote = network.vote(id).or(passed)?;
+                    Some(words::title(&words::lines(network, vote)))
+                });
+                title.unwrap_or_else(|| OVER.to_owned())
             }
         }
     }
@@ -325,7 +326,15 @@ impl Operations {
             self.clear_the_entry();
         }
         match place {
-            Place::Vote(id) => self.vote = Some(id),
+            Place::Vote(id) => {
+                let network = self.network.ready();
+                let is_open = network.is_some_and(|network| network.vote(&id).is_some());
+                self.vote = Some(id);
+                if !is_open {
+                    self.network.ask_anew();
+                    self.read_network(cx);
+                }
+            }
             Place::Setting(setting) => self.setting = Some(setting),
         }
         cx.notify();

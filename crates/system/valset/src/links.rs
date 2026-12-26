@@ -5,8 +5,9 @@ use store::standings::{On, Stage, Standing};
 
 use crate::asked::ASKED;
 use crate::notices::proposed;
-use crate::rules::{DECIDED, MOVED, VOTES, motion_of, named, quorum, validators};
-use crate::{Motion, OBJECT, Outcome};
+use crate::passed::{PASSED, done};
+use crate::rules::{MOVED, VOTES, motion_of, named, quorum, validators};
+use crate::{Done, Motion, OBJECT};
 
 fn linked(path: &[String]) -> Option<Vec<u8>> {
     match path {
@@ -33,7 +34,11 @@ pub(crate) fn label(ctx: &QueryCtx, path: &[String]) -> Result<Option<String>, E
     let Some(id) = linked(path) else {
         return Ok(None);
     };
-    let Some(motion) = open(ctx, &id)? else {
+    let motion = match open(ctx, &id)? {
+        Some(motion) => Some(motion),
+        None => PASSED.get(ctx, &id)?.and_then(|kept| kept.motion.read()),
+    };
+    let Some(motion) = motion else {
         return Ok(None);
     };
     let called = proposed(ctx, &motion)?.called;
@@ -53,7 +58,7 @@ pub(crate) fn standing(ctx: &QueryCtx, path: &[String]) -> Result<Option<Standin
         Some(motion) => Some(Stage::Waiting {
             on: On::Words(agreed(ctx, &motion)?),
         }),
-        None => DECIDED.get(ctx, &id)?.map(|passed| ended(&passed.outcome)),
+        None => done(ctx, &id)?.map(ended),
     };
     Ok(stage.map(|stage| Standing { stage, since }))
 }
@@ -69,13 +74,12 @@ fn agreed(ctx: &QueryCtx, motion: &Motion) -> Result<String, Error> {
     ))
 }
 
-fn ended(outcome: &Outcome) -> Stage {
-    if outcome.is_on_its_way() {
-        return Stage::UnderWay;
-    }
-    let (word, tone) = match outcome.is_refused() {
-        true => ("Refused", Tone::Danger),
-        false => ("Passed", Tone::Good),
+fn ended(done: Done) -> Stage {
+    let (word, tone) = match done {
+        Done::UnderWay => return Stage::UnderWay,
+        Done::Whole => ("Passed", Tone::Good),
+        Done::InPart => ("Passed in part", Tone::Warning),
+        Done::Nothing => ("Nothing done", Tone::Danger),
     };
     Stage::Over {
         word: word.to_owned(),

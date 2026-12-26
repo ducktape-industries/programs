@@ -5,8 +5,8 @@ use std::collections::BTreeMap;
 
 use ::program::kernel::error_from;
 use ::program::{
-    AccountNumber, Ctx, Error, ExecCtx, Principal, QueryCtx, Reply, Scheme, capacity, corrupt,
-    decoded, invalid, not_found, unauthorized, wrong_state,
+    AccountNumber, Ctx, Error, ExecCtx, Principal, ProgramId, QueryCtx, Reply, Scheme, capacity,
+    corrupt, decoded, invalid, not_found, unauthorized, wrong_state,
 };
 use abi::kernel::validators::{
     BLOCK_TIME_MS, LIMITS, Limits, MAX_MEMBERS, PREPARATION_BYTES, PREPARATION_MEMORY,
@@ -21,7 +21,7 @@ use store::{Item, Map, PageRequest, PageResponse, Set};
 
 use crate::schedule::next_epoch;
 use crate::stands::{admissible, can_pass};
-use crate::together::{sends_on, takes_the_place_of};
+use crate::together::{not_taken, sends_on, takes_the_place_of};
 use crate::voters::{manager_of, voters_among};
 use crate::{
     Ballot, Decision, Genesis, INVITE_NAMESPACE, Invite, Membership, Motion, Op, Outcome, PROGRAM,
@@ -142,6 +142,7 @@ pub(crate) fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
         | Op::TellAsked { .. }
         | Op::ReplaceAsked { .. }
         | Op::CarryTogether(_)
+        | Op::TellPassed { .. }
         | Op::Begun => Err(not_its_own()),
     }?;
     if moves_votes {
@@ -647,28 +648,28 @@ pub(crate) async fn carry(ctx: &Ctx, role: String, op: Vec<u8>) -> Result<(), Er
     let work = named(ctx, &motion);
     let sent = AwaitedCall { program, ticket };
     Unhindered(ctx).hold(sent.clone(), BringTo::Work(abi::encode(&work)))?;
-    if let Err(refusal) = call.await {
-        return refused(ctx, motion, &refusal);
+    let answer = call.await;
+    if let Err(refusal) = &answer {
+        return refused(ctx, motion, refusal);
     }
-    became(ctx, &motion, Outcome::Applied)?;
+    let left_out = match &motion {
+        Motion::Role { role, op } => not_taken(role, op, &answer),
+        _ => Vec::new(),
+    };
+    became(ctx, &motion, Outcome::Applied, left_out)?;
+    let over = crate::passed::over(ctx, &motion)?;
     let goes_on = matches!(ctx.ends_later(ticket), Ok(Some(_)));
     if !goes_on {
-        Unhindered(ctx).end(
-            &work,
-            WorkEnd::done("the motion passed, and its op applied"),
-        )?;
+        Unhindered(ctx).end(&work, over.work_end())?;
     }
+    let refused = over.came_to_nothing();
     tell_approvals(ctx, &motion, |role, op| match goes_on {
         true => approvals_contract::Op::Voted {
             role,
             op,
             came: VoteCame::GoesOn(sent),
         },
-        false => approvals_contract::Op::Decided {
-            role,
-            op,
-            refused: None,
-        },
+        false => approvals_contract::Op::Decided { role, op, refused },
     });
     Ok(())
 }
@@ -683,8 +684,6 @@ pub(crate) fn left_out(refusal: &Error) -> Outcome {
 fn refused(ctx: &ExecCtx, motion: Motion, refusal: &Error) -> Result<(), Error> {
     let why = refusal.message.clone();
     let code = refusal.code.clone();
-    let said = format!("the motion passed, and its op was refused: {why}");
-    Unhindered(ctx).end(&named(ctx, &motion), WorkEnd::failed(said))?;
     let refused = Some(why.clone());
     let outcome = Outcome::Refused { code, why };
     let outcome = match decision(ctx, &motion)?.map(|passed| passed.outcome) {
@@ -697,7 +696,9 @@ fn refused(ctx: &ExecCtx, motion: Motion, refusal: &Error) -> Result<(), Error> 
         }
         _ => outcome,
     };
-    became(ctx, &motion, outcome)?;
+    became(ctx, &motion, outcome, Vec::new())?;
+    let over = crate::passed::over(ctx, &motion)?;
+    Unhindered(ctx).end(&named(ctx, &motion), over.work_end())?;
     tell_approvals(ctx, &motion, |role, op| approvals_contract::Op::Decided {
         role,
         op,
@@ -730,13 +731,20 @@ pub(crate) fn decide(ctx: &ExecCtx, motion: &Motion, outcome: Outcome) {
     DROPPED.remove(ctx, &work);
 }
 
-pub(crate) fn became(ctx: &ExecCtx, motion: &Motion, outcome: Outcome) -> Result<(), Error> {
+/// A program the motion's op went to answered. `left_out` are the changes the programs role left out of one
+/// it applied.
+pub(crate) fn became(
+    ctx: &ExecCtx,
+    motion: &Motion,
+    outcome: Outcome,
+    left_out: Vec<ProgramId>,
+) -> Result<(), Error> {
     let passed = decision(ctx, motion)?;
     let height = passed.map_or(ctx.env().height, |passed| passed.height);
     let work = named(ctx, motion);
     moved(ctx, &work);
     DECIDED.put(ctx, &work, &Decision { height, outcome });
-    Ok(())
+    crate::passed::answered(ctx, &work, left_out)
 }
 
 pub(crate) fn named(ctx: &QueryCtx, motion: &Motion) -> Vec<u8> {
@@ -881,6 +889,7 @@ pub(crate) fn scheduled(ctx: &QueryCtx, motion: &Motion) -> Result<(), Error> {
 fn enact(ctx: &ExecCtx, motion: Motion) -> Result<(), Error> {
     let work = named(ctx, &motion);
     let passed = motion.clone();
+    crate::passed::keep(ctx, &passed)?;
     put_in_force(ctx, motion)?;
     crate::asked::passed(ctx, &passed)?;
     others_are_over(ctx, &passed)?;

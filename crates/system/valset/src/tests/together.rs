@@ -12,21 +12,21 @@ use super::asked::{
 use super::*;
 use crate::{CoreUpdate, Part, WebUpdate};
 
-const APP: &str = "acme/app";
-const MOVED: &str = "acme/moved";
+pub(super) const APP: &str = "acme/app";
+pub(super) const MOVED: &str = "acme/moved";
 const RUNS_NOW: abi::BlobId = abi::BlobId::Sha256([0; 32]);
 const BY_ADA: u8 = 20;
 const BY_BOB: u8 = 21;
 
-/// Fills the programs role: takes each change but those of `MOVED` and those whose code nobody holds
-/// any more, and answers the ones it left out.
+/// Fills the programs role: runs whatever it is asked of, takes each change but those of `MOVED` and
+/// those whose code nobody holds any more, and answers the ones it left out.
 struct Shelf;
 
 impl Program for Shelf {
     const NAME: &'static str = "programs";
     type Op = programs::Op;
-    type Query = ();
-    type Reply = ();
+    type Query = programs::Query;
+    type Reply = programs::Reply;
 
     fn execute(ctx: &ExecCtx, op: programs::Op) -> Result<(), Error> {
         let is_left_out = |change: &&Change| {
@@ -39,13 +39,24 @@ impl Program for Shelf {
         Ok(())
     }
 
-    fn query(_: &QueryCtx, (): ()) -> Result<(), Error> {
-        Ok(())
+    fn query(ctx: &QueryCtx, asked: programs::Query) -> Result<programs::Reply, Error> {
+        let programs::Query::Program(program) = asked else {
+            panic!("unexpected query: {asked:?}");
+        };
+        let (code, params) = (RUNS_NOW, Vec::new());
+        Ok(programs::Reply::Program {
+            height: ctx.env().height,
+            entry: Some(Entry {
+                program,
+                code,
+                params,
+            }),
+        })
     }
 }
 
 /// Fills the halo role: takes every op.
-struct Slots;
+pub(super) struct Slots;
 
 impl Program for Slots {
     const NAME: &'static str = "halo";
@@ -62,14 +73,17 @@ impl Program for Slots {
     }
 }
 
-fn beside_programs() -> MockChain {
-    let mut chain = network();
+pub(super) fn beside_programs() -> MockChain {
+    seats_programs(network())
+}
+
+pub(super) fn seats_programs(mut chain: MockChain) -> MockChain {
     chain.seat::<Shelf>("programs");
     chain.seat::<Slots>("halo");
     chain
 }
 
-fn sets(chain: &MockChain, names: &[&str]) -> Part {
+pub(super) fn sets(chain: &MockChain, names: &[&str]) -> Part {
     sets_to(chain, names, "")
 }
 
@@ -101,7 +115,7 @@ fn of_programs(op: &programs::Op) -> Part {
     }
 }
 
-fn grant(what: &str, with: &[&str]) -> Part {
+pub(super) fn grant(what: &str, with: &[&str]) -> Part {
     Part::Role {
         role: abi::role::HALO.into(),
         op: abi::encode(&what.to_owned()),

@@ -6,6 +6,7 @@ use borsh::{BorshDeserialize, BorshSerialize};
 use store::Item;
 
 use super::asked::{ADAS, BOBS, asks_for, core, opens, sends};
+use super::together::{APP, MOVED, beside_programs, sets};
 use super::*;
 
 const ASKER: &str = "asker";
@@ -212,7 +213,7 @@ fn a_motion_nobody_votes_for_any_more_ends_the_request_its_signers_answered() {
 
 /// Ada has one of the four validators and Bob two, so nothing passes without Bob.
 fn has_valset_ask(motion: impl FnOnce(&MockChain) -> Motion) -> (MockChain, Motion) {
-    let mut chain = super::asked::network();
+    let mut chain = beside_programs();
     chain.seat_awaiting::<Asker>(ASKER);
     chain.register(ASKER, 903);
     let motion = motion(&chain);
@@ -232,6 +233,33 @@ fn whoever_has_valset_ask_for_a_vote_hears_that_it_passed() {
     sends(&chain, ADAS, &Op::Vote(motion)).unwrap();
     let passed = WorkEnd::done("the motion passed and was enacted");
     assert_eq!(heard(&chain), [passed]);
+}
+
+#[test]
+fn whoever_has_valset_ask_for_a_vote_hears_how_much_of_it_was_done() {
+    let left_out = "The change of the program acme/moved was left out.";
+    let nothing = format!("the motion passed, and nothing of it was carried out: {left_out}");
+    let in_part = format!("the motion passed, and part of it was left out: {left_out}");
+    let whole = "the motion passed, and all of it was carried out";
+    for (names, end) in [
+        (&[MOVED][..], WorkEnd::failed(nothing)),
+        (&[APP, MOVED][..], WorkEnd::done(in_part)),
+        (&[APP][..], WorkEnd::done(whole)),
+    ] {
+        for alone in [false, true] {
+            let (chain, motion) = has_valset_ask(|chain| {
+                let part = sets(chain, names);
+                match alone {
+                    true => part.motion(),
+                    false => Motion::Together(vec![part]),
+                }
+            });
+            for voter in [BOBS, ADAS] {
+                sends(&chain, voter, &Op::Vote(motion.clone())).unwrap();
+            }
+            assert_eq!(heard(&chain), std::slice::from_ref(&end), "{names:?}");
+        }
+    }
 }
 
 #[test]

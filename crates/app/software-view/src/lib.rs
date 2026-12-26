@@ -25,6 +25,7 @@ mod place;
 mod puts;
 mod senders;
 mod shelf;
+mod tried;
 mod ui;
 mod undo;
 mod voting;

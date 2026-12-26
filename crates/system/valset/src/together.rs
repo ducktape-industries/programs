@@ -3,32 +3,18 @@
 use std::collections::BTreeSet;
 
 use ::program::{BlobId, Ctx, Error, ExecCtx, ProgramId, QueryCtx, Reply, invalid, wrong_state};
-use awaits_contract::{Ends as _, Unhindered, WorkEnd};
+use awaits_contract::{Ends as _, Unhindered};
 use programs_contract::{Change, Op as Programs};
 
 use crate::rules::{self, SENT, named};
 use crate::stands::admissible;
-use crate::{Motion, Op, Outcome, Part};
-
-pub(crate) fn programs_op(role: &str, op: &[u8]) -> Option<Programs> {
-    let is_for_programs = role == abi::role::PROGRAMS;
-    is_for_programs.then(|| abi::decode(op).ok()).flatten()
-}
-
-fn of_changes<T>(role: &str, op: &[u8], read: impl Fn(&Change) -> Option<T>) -> Vec<T> {
-    let op = programs_op(role, op);
-    let changes = op.iter().flat_map(Programs::changes);
-    changes.filter_map(read).collect()
-}
-
-/// The programs an op of the vote's changes, by name.
-pub(crate) fn programs_changed(role: &str, op: &[u8]) -> Vec<ProgramId> {
-    of_changes(role, op, |change| Some(change.program().to_owned()))
-}
+use crate::{Motion, Op, Outcome, Part, programs_changed, programs_op};
 
 /// The code an op of the vote's brings to the programs role.
 pub(crate) fn code_brought(role: &str, op: &[u8]) -> Vec<BlobId> {
-    of_changes(role, op, Change::code)
+    let op = programs_op(role, op);
+    let changes = op.iter().flat_map(Programs::changes);
+    changes.filter_map(Change::code).collect()
 }
 
 /// What a motion changes, a name for each thing another motion could change too. A part that goes
@@ -106,9 +92,9 @@ pub(crate) fn enact(ctx: &ExecCtx, parts: Vec<Part>) -> Result<(), Error> {
     }
     let goes_on = outcomes.contains(&Outcome::Sent);
     let motion = Motion::Together(parts.clone());
-    rules::decide(ctx, &motion, Outcome::Each(outcomes.clone()));
+    rules::decide(ctx, &motion, Outcome::Each(outcomes));
     if !goes_on {
-        return over(ctx, &motion, &outcomes);
+        return over(ctx, &motion);
     }
     let itself = &ctx.env().program;
     let message = ctx.emit(itself, &Op::CarryTogether(parts), Reply::Wanted);
@@ -150,14 +136,16 @@ pub(crate) async fn carry(ctx: &Ctx, parts: Vec<Part>) -> Result<(), Error> {
             ))),
             None => sent(ctx, role, op).await,
         };
-        untaken.extend(not_taken(role, op, &answer));
-        outcomes[at] = match &answer {
-            Ok(_) => Outcome::Applied,
-            Err(refusal) => rules::left_out(refusal),
+        let not_taken = not_taken(role, op, &answer);
+        untaken.extend(not_taken.iter().cloned());
+        let (outcome, left_out) = match &answer {
+            Ok(_) => (Outcome::Applied, not_taken),
+            Err(refusal) => (rules::left_out(refusal), Vec::new()),
         };
-        rules::became(ctx, &motion, Outcome::Each(outcomes.clone()))?;
+        outcomes[at] = outcome;
+        rules::became(ctx, &motion, Outcome::Each(outcomes.clone()), left_out)?;
     }
-    over(ctx, &motion, &outcomes)
+    over(ctx, &motion)
 }
 
 async fn sent(ctx: &Ctx, role: &str, op: &[u8]) -> Result<Vec<u8>, Error> {
@@ -166,7 +154,7 @@ async fn sent(ctx: &Ctx, role: &str, op: &[u8]) -> Result<Vec<u8>, Error> {
 }
 
 /// The programs an op was to change and did not.
-fn not_taken(role: &str, op: &[u8], answer: &Result<Vec<u8>, Error>) -> Vec<ProgramId> {
+pub(crate) fn not_taken(role: &str, op: &[u8], answer: &Result<Vec<u8>, Error>) -> Vec<ProgramId> {
     let Ok(answer) = answer else {
         return programs_changed(role, op);
     };
@@ -178,24 +166,7 @@ fn not_taken(role: &str, op: &[u8], answer: &Result<Vec<u8>, Error>) -> Vec<Prog
     }
 }
 
-fn over(ctx: &ExecCtx, motion: &Motion, outcomes: &[Outcome]) -> Result<(), Error> {
-    let left_out = outcomes.iter().filter_map(|outcome| match outcome {
-        Outcome::Refused { why, .. } => Some(why.as_str()),
-        _ => None,
-    });
-    let left_out: Vec<&str> = left_out.collect();
-    let (count, all) = (left_out.len(), outcomes.len());
-    let why = left_out.join("; ");
-    let end = if count == 0 {
-        WorkEnd::done("the motion passed, and each part of it was carried out")
-    } else if count == all {
-        WorkEnd::failed(format!(
-            "the motion passed, and no part of it could be carried out: {why}"
-        ))
-    } else {
-        WorkEnd::done(format!(
-            "the motion passed, and {count} of its {all} parts were left out: {why}"
-        ))
-    };
-    Unhindered(ctx).end(&named(ctx, motion), end)
+fn over(ctx: &ExecCtx, motion: &Motion) -> Result<(), Error> {
+    let over = crate::passed::over(ctx, motion)?;
+    Unhindered(ctx).end(&named(ctx, motion), over.work_end())
 }

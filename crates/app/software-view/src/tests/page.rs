@@ -46,6 +46,7 @@ mod parts;
 mod releases;
 mod screens;
 mod start;
+mod tried;
 mod undo;
 mod web;
 
@@ -284,6 +285,8 @@ struct Network {
     /// The votes its validators cast already.
     motions: Vec<valset::Waiting>,
     asked: Vec<valset::Asked>,
+    /// The votes that passed here before, the last one first.
+    passed: Vec<valset::Passed>,
     computers: Computers,
     /// Those whose code that runs is from before a vote could be asked for or carry several changes.
     older: Vec<&'static str>,
@@ -363,6 +366,7 @@ impl Default for Network {
             needed: 1,
             motions: Vec::new(),
             asked: Vec::new(),
+            passed: Vec::new(),
             computers: Computers::default(),
             older: Vec::new(),
             waiting: Vec::new(),
@@ -394,6 +398,7 @@ struct Chain {
     needed: u64,
     motions: Vec<valset::Waiting>,
     asked: Vec<valset::Asked>,
+    passed: Vec<valset::Passed>,
     computers: Computers,
     older: Vec<&'static str>,
     runs: Vec<programs::Entry>,
@@ -894,6 +899,9 @@ fn valset_answers(cx: &TestAppContext, chain: Held) {
             return Ok(reply);
         }
         Ok(match query {
+            valset::Query::AllPassed { .. } => {
+                valset::Reply::AllPassed(one_page(chain.passed.clone()))
+            }
             valset::Query::Web => valset::Reply::Web(chain.serves.web()),
             valset::Query::Waiting { .. } => valset::Reply::Waiting {
                 needed: chain.needed,
@@ -1024,6 +1032,7 @@ fn on_chain(network: Network) -> (TestAppContext, Held) {
         needed: network.needed,
         motions: network.motions,
         asked: network.asked,
+        passed: network.passed,
         computers: network.computers,
         older: network.older,
         runs: runs.map(|(id, params)| entry(id, *params)).collect(),

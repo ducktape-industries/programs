@@ -54,11 +54,19 @@ fn shown(state: &str) -> TestAppContext {
         Some(state) => (true, state),
         None => (false, state),
     };
+    let network = match state {
+        "left-out" => Network {
+            refused: vec![("identity", IDENTITY, "its code does not load")],
+            touch,
+            ..Network::default()
+        },
+        _ => sent(touch),
+    };
     let presses: &[&str] = match state {
         "list" => &[],
         "core" => &["the-core"],
         "halo" => &["the-halo"],
-        "app" => &["app-identity"],
+        "app" | "left-out" => &["app-identity"],
         "all" => &["apps-update-all"],
         "in-a-vote" => &["the-core"],
         "app-in-a-vote" => &["app-identity"],
@@ -74,7 +82,7 @@ fn shown(state: &str) -> TestAppContext {
             "apps-app-page-back",
         ],
     };
-    after_presses(sent(touch), &[starts, presses].concat())
+    after_presses(network, &[starts, presses].concat())
 }
 
 const fn screen(name: &'static str, touch: bool, height: u32) -> Screen {
@@ -88,10 +96,11 @@ const fn screen(name: &'static str, touch: bool, height: u32) -> Screen {
     }
 }
 
-const SCREENS: [Screen; 13] = [
+const SCREENS: [Screen; 15] = [
     screen("core", false, 780),
     screen("halo", false, 780),
     screen("app", false, 780),
+    screen("left-out", false, 780),
     screen("all", false, 780),
     screen("in-a-vote", false, 780),
     screen("app-in-a-vote", false, 780),
@@ -99,6 +108,7 @@ const SCREENS: [Screen; 13] = [
     screen("phone-core", true, 844),
     screen("phone-halo", true, 844),
     screen("phone-app", true, 844),
+    screen("phone-left-out", true, 844),
     screen("phone-all", true, 844),
     screen("phone-in-a-vote", true, 844),
     screen("phone-app-in-a-vote", true, 844),

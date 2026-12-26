@@ -38,8 +38,13 @@ leaves it (`Host::ended`).
 ## Operations
 
 A row for each open vote (vote-view `open::read`), those that wait for the reader first: what it does, who
-asked for it and how many agreed. A vote that ended is gone from the list, and a link to it says that it is
-over.
+asked for it and how many agreed. A vote that ended is gone from the list, and a link to it says what became
+of it (`passed.rs`): when it passed, who asked for it, what it was for, and each thing that was left out with
+the reason. valset says which part its program refused and which programs were left out (`Query::Passed`),
+and programs why, and which change it took never landed (`Unlanded`), read from the newest back to the vote;
+a program left out with no reason to read is named all the same. How much of the vote was done is valset's
+`Passed::done`, asked once those that never landed are among what was left out. A vote that was taken back,
+or that passed before valset kept this, reads only that it is over.
 
 What a vote does is said in the page's own words (`words.rs`), the ones Software uses, with the value it
 sets. What only the network can tell is asked of it as the page is read (`votes.rs`): a role program's op is

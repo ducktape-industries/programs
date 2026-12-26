@@ -15,8 +15,8 @@ use profile::Profile;
 use programs::{PageResponse, Programs};
 use valset::protocol::{Binary, Founding, Platform, Source, Start};
 use valset::{
-    Asked, CoreUpdate, Later, Limits, Motion, NextBlockTime, NextLimits, NextPreparationMemory,
-    Part, QueryPolicy, Setting, Valset, Waiting,
+    Asked, CoreUpdate, Decision, Later, Limits, Motion, NextBlockTime, NextLimits,
+    NextPreparationMemory, Outcome, Part, Passed, QueryPolicy, Setting, Valset, Waiting,
 };
 use view::methods::{
     BlobSection, ClipboardWrite, Description, HostRoute, HostSession, LinkVisit, NamedQuery,
@@ -59,6 +59,9 @@ pub struct Net {
     pub preparing: Option<(u64, Option<NextPreparationMemory>)>,
     pub waiting: Vec<Open<Waiting>>,
     pub asked: Vec<Asked>,
+    pub passed: Vec<Passed>,
+    /// None where programs is older than the question.
+    pub unlanded: Option<Vec<programs::Unlanded>>,
     pub releases: Option<Releases>,
     pub web: Option<Web>,
     pub has_a_logo: bool,
@@ -160,6 +163,8 @@ impl Default for Net {
             preparing: Some((1 << 30, None)),
             waiting: Vec::new(),
             asked: Vec::new(),
+            passed: Vec::new(),
+            unlanded: Some(Vec::new()),
             releases: None,
             web: None,
             has_a_logo: false,
@@ -259,6 +264,11 @@ impl Net {
             return self.keep(motion, voters);
         }
         self.drops(motion);
+        let asked_by = self.request(motion).map(|asked| asked.by);
+        self.passed.push(Passed {
+            asked_by,
+            ..passed(motion, Outcome::Applied)
+        });
         self.asked
             .retain(|asked| asked.motion.read().as_ref() != Some(motion));
         for motion in vote_view::open::motions(motion) {
@@ -389,6 +399,21 @@ pub fn request(motion: &Motion, by: u64, waits_on: &[u64]) -> Asked {
     }
 }
 
+/// What valset keeps of a motion once it passed.
+pub fn passed(motion: &Motion, outcome: Outcome) -> Passed {
+    Passed {
+        motion: Open::of(motion),
+        asked_by: None,
+        at: TEN_BLOCKS_IN_AT_3_40_PM,
+        decision: Decision {
+            height: HEIGHT,
+            outcome,
+        },
+        answered: HEIGHT + 2,
+        left_out: Vec::new(),
+    }
+}
+
 pub fn id(motion: &Motion) -> String {
     vote_view::open::id(&abi::encode(motion))
 }
@@ -434,6 +459,11 @@ fn valset_answers(net: &Net, query: &valset::Query) -> Result<valset::Reply, Err
             page: page(net.waiting.clone()),
         },
         Ask::Asked { .. } => Reply::Asked(page(net.asked.iter().map(Open::of).collect())),
+        Ask::Passed { vote } => {
+            let mut passed = net.passed.iter();
+            let passed = passed.find(|passed| id(&passed.motion.read().unwrap()) == abi::hex(vote));
+            Reply::Passed(passed.cloned().map(Box::new))
+        }
         Ask::QueryPolicy => Reply::QueryPolicy(net.reading),
         Ask::Door => Reply::Door {
             open: net.door.ok_or_else(older)?,
@@ -499,6 +529,10 @@ fn programs_answer(net: &mut Net, query: programs::Query) -> Result<programs::Re
                 height: HEIGHT,
                 holder: Some(holder),
             }
+        }
+        Ask::Unlanded { .. } => {
+            let older = || is_older(programs::PROGRAM);
+            Reply::Unlanded(page(net.unlanded.clone().ok_or_else(older)?))
         }
         Ask::MayUpdate { .. } => {
             let release = net.release();
@@ -771,6 +805,12 @@ pub fn reads(cx: &TestAppContext, lines: &[&str]) {
     for line in lines {
         assert!(cx.has_text(line), "{line}: {:?}", cx.texts());
     }
+}
+
+/// What the page says under `head`, line by line.
+pub fn under(cx: &TestAppContext, head: &str) -> Vec<String> {
+    let texts = cx.texts().into_iter();
+    texts.skip_while(|text| text != head).skip(1).collect()
 }
 
 pub fn has_none(cx: &TestAppContext, ids: &[&str]) {

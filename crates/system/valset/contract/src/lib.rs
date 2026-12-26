@@ -1,4 +1,5 @@
 //! The validators program's interface: its members and queries, its ops and votes.
+mod passed;
 pub mod protocol;
 pub mod tools;
 pub mod voters;
@@ -10,6 +11,7 @@ pub use abi::carrier::valset::{Grant, INVITE_NAMESPACE, Invite, registered_halo}
 pub use abi::kernel::validators::{Genesis, Limits, MAX_MEMBERS, Member, QueryPolicy};
 pub use abi::open::{Later, Open};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+pub use passed::{Done, Passed, programs_changed, programs_op};
 use protocol::{Activation, Adoption, Core, Import, Platform, Source, Start, Turns, Upgrade};
 pub use store::{PageRequest, PageResponse};
 use web::Web;
@@ -76,6 +78,11 @@ pub enum Op {
     },
     /// The next page of the moves an upgrade starts; valset books each itself. Anyone.
     CarryOn,
+    /// valset's own: tells who asked for the motion of this sha256 and who votes that part of it was left
+    /// out, once it passed and was carried out.
+    TellPassed {
+        vote: Vec<u8>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -434,11 +441,17 @@ pub enum Query {
     #[tool_query(description = "A page of the motions someone asked the validators' people to approve (Ask) that have not passed: each with who asked and their note, the accounts whose request at the approvals role still waits (waits_on) and those that turned it down (declined). A request is approvals' choice of valset under the key the motion's sha256 in hex, a slash and the account's number. waits_on is empty while the last decision on what the nodes run is not active yet: a core asked for meanwhile is asked once it is.", example = crate::tools::asked)]
     Asked { page: PageRequest },
     #[ask(Reply::LinkPreviews(::store::labels::Labels))]
-    #[tool_query(description = "Labels of valset links, sorted and deduplicated, a page at a time: a link [vote, the motion's sha256 in hex] reads as what the motion changes; null for a motion nobody votes for or was asked to vote for, and for a path that names none. An omitted limit returns one reference; resume the same paths with next.", example = crate::tools::link_previews)]
+    #[tool_query(description = "Labels of valset links, sorted and deduplicated, a page at a time: a link [vote, the motion's sha256 in hex] reads as what the motion changes, once it passed too; null for a motion nobody voted for or was asked to vote for, for one that passed before valset kept it, and for a path that names none. An omitted limit returns one reference; resume the same paths with next.", example = crate::tools::link_previews)]
     LinkPreviews(::store::labels::LinkPreviews),
     #[ask(Reply::LinkStandings(::store::standings::Standings))]
-    #[tool_query(description = "How the votes valset links [vote, the motion's sha256 in hex] name stand now, sorted and deduplicated, a page at a time: waiting, with how many validators agreed and how many it takes, or over once it passed; since is the time of the last block that moved it. Null for a motion nobody votes for or was asked to vote for, one that passed before valset kept those times, and a path that names none. An omitted limit returns one reference; resume the same paths with next.", example = crate::tools::link_standings)]
+    #[tool_query(description = "How the votes valset links [vote, the motion's sha256 in hex] name stand now, sorted and deduplicated, a page at a time: waiting, with how many validators agreed and how many it takes, or over once it passed, in part where some of it was left out; since is the time of the last block that moved it. Null for a motion nobody votes for or was asked to vote for, one that passed before valset kept those times, and a path that names none. An omitted limit returns one reference; resume the same paths with next.", example = crate::tools::link_standings)]
     LinkStandings(::store::standings::LinkStandings),
+    #[ask(Reply::Passed(Option<Box<Passed>>))]
+    #[tool_query(description = "What a vote that passed changed and what became of it, by the motion's sha256 (the id in its link, in hex): the motion, who asked for it, the time it passed, the decision as Decision answers it, answered, the block of the last answer to an op it sent (the one it passed in where none came), and left_out, the programs whose changes the programs role left out of an op it applied, some or all of them (programs Unlanded says why for each). Null for a vote that has not passed, and for one that passed before valset kept this.", example = crate::tools::passed)]
+    Passed { vote: Vec<u8> },
+    #[ask(Reply::AllPassed(PageResponse<Passed>))]
+    #[tool_query(description = "The votes that passed, the last one first, a page at a time, each as Passed answers it: one motion is here once, as it passed last. One that passed before valset kept this is absent.", example = crate::tools::all_passed)]
+    AllPassed { page: PageRequest },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -491,6 +504,8 @@ pub enum Reply {
     Asked(PageResponse<Open<Asked>>),
     LinkPreviews(::store::labels::Labels),
     LinkStandings(::store::standings::Standings),
+    Passed(Option<Box<Passed>>),
+    AllPassed(PageResponse<Passed>),
 }
 
 /// A motion people were asked to approve, who asked, and whose answer it waits on.
@@ -601,7 +616,8 @@ fn op_variants_only_append() {
             "CarryTogether",
             "Begun",
             "ReplaceAsked",
-            "CarryOn"
+            "CarryOn",
+            "TellPassed"
         ]
     );
 }

@@ -97,6 +97,34 @@ A `VoteSince` that finds its motion passed took no vote, and its call hears the 
 the op's work is over, and with that work where it goes on. `Decision` keeps the block of the vote that
 passed the motion, however many blocks later the op it sent is answered.
 
+## What became of a vote
+
+A vote can pass and still not do all it was for: a part of a `Together` no longer fits by then, a role's
+program refuses its op, or the programs role schedules some of the changes it was sent and leaves the
+others out. The people who voted see their request answered and the vote gone from what is open, so valset
+says what became of it (`src/passed.rs`):
+
+- it keeps each motion that passed (`passed/`), with who had people asked for it, when it passed, the block
+  of the last answer to an op it sent and the programs the programs role answered it left out.
+  `Passed { vote }` answers that beside the decision, by the id in the vote's link, and `AllPassed` every one
+  of them, the last one first. Why a program was left out is that role's to say (programs `Unlanded`), and a
+  reader asks it: a row is of this vote where programs had the vote's very change between the block it passed
+  in and that last answer;
+- how much of it was done has one answer, `valset_contract::Passed::done`: all, part or nothing, by the
+  decision and the programs left out together, since an op counts as applied where the programs role left out
+  every change in it. The notice, the vote's link, the end of the vote's work, what approvals is told and the
+  page all ask it. A page that learns of a change that never landed adds it to `left_out` first;
+- once every program its ops went to has answered, and something was left out, it tells who had people asked
+  and everyone who manages a validator, whoever of them voted: one notice, of an object of its own
+  (`result/<the hex of the motion's sha256>`), since the notice that asks for a vote goes back as the vote
+  passes. It says what was not done and why, and opens the vote. It is told in a run of its own
+  (`TellPassed`, valset alone), so nothing that refuses there costs the vote or the parts that were taken.
+  The same motion passing again takes that notice back, and tells anew where something is left out again;
+- a vote of which nothing was left out tells nobody.
+
+A change that programs scheduled and the kernel refuses at its height is not known here: it is in programs'
+`Unlanded`. A vote that passed before valset kept its motion answers null, and is in no list.
+
 ## Asking for a vote
 
 A vote is a person's own act, and the person is rarely looking at the network when something needs one. So
@@ -330,8 +358,9 @@ who manages whom: the telling is a run of its own, so a notice never costs a vot
 
 `vote/<the hex of its bytes' sha256>` is the link of a vote, whoever it is asked of. `LinkPreviews` answers
 what the motion changes, and `LinkStandings` how it stands: how many agreed of how many it takes, then
-whether it passed, with the time of the last block that moved it (`moved/`). A person asked for a vote reads
-there that two of three agreed already, on a page of another program that knows nothing of votes.
+whether it passed, passed in part or did nothing, with the time of the last block that moved it (`moved/`).
+A person asked for a vote reads there that two of three agreed already, on a page of another program that
+knows nothing of votes.
 
 `valset_contract::voters` is the one place that says which accounts cast these votes, read from
 `Validators` and identity: the manager of a validator's active agent, and a user who holds the node key

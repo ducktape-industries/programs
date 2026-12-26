@@ -146,7 +146,7 @@ fn turns_the_web(op: &[u8]) -> Option<bool> {
 }
 
 /// A change of a program, with a line more for the roles it fills from then on, since a role is a power.
-fn changed(doing: Doing<'_>) -> Vec<Line> {
+pub fn changed(doing: Doing<'_>) -> Vec<Line> {
     let name = design::program_name(doing.program).to_owned();
     let code = doing.code;
     let code = code.map(|code| design::short_hex(&abi::hex(code.digest())));
@@ -274,22 +274,32 @@ async fn said(host: &Host, roles: &abi::Roles, motion: &Motion) -> Result<Vec<Li
     }
 }
 
+/// Which program fills each role, asked only where one of the votes sends a role an op.
+pub async fn roles(
+    host: &Host,
+    votes: impl Iterator<Item = &open::Vote>,
+) -> Result<abi::Roles, Error> {
+    let mut motions = votes.flat_map(open::Vote::motions);
+    match motions.any(|motion| matches!(motion, Motion::Role { .. })) {
+        true => host.query(programs_contract::ask::Roles).await,
+        false => Ok(abi::Roles::default()),
+    }
+}
+
+pub async fn carried(host: &Host, roles: &abi::Roles, vote: open::Vote) -> Result<Vote, Error> {
+    let parts = vote.motions().into_iter().map(|motion| async move {
+        let said = said(host, roles, &motion).await?;
+        Ok::<_, Error>(Carried { motion, said })
+    });
+    let parts = try_join_all(parts).await?;
+    Ok(Vote { parts, open: vote })
+}
+
 /// How many votes pass one, and every vote that is open.
 pub async fn read(host: &Host) -> Result<(u64, Vec<Vote>), Error> {
     let stands = open::read(host).await?;
-    let mut motions = stands.votes.iter().flat_map(open::Vote::motions);
-    let roles = match motions.any(|motion| matches!(motion, Motion::Role { .. })) {
-        true => host.query(programs_contract::ask::Roles).await?,
-        false => abi::Roles::default(),
-    };
-    let roles = &roles;
-    let votes = stands.votes.into_iter().map(|vote| async move {
-        let parts = vote.motions().into_iter().map(|motion| async move {
-            let said = said(host, roles, &motion).await?;
-            Ok::<_, Error>(Carried { motion, said })
-        });
-        let parts = try_join_all(parts).await?;
-        Ok::<_, Error>(Vote { parts, open: vote })
-    });
+    let roles = roles(host, stands.votes.iter()).await?;
+    let votes = stands.votes.into_iter();
+    let votes = votes.map(|vote| carried(host, &roles, vote));
     Ok((stands.needed, try_join_all(votes).await?))
 }

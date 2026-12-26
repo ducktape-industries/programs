@@ -26,7 +26,14 @@ const EPOCHS: u64 = 12;
 const SETTLED: u64 = 3;
 
 pub(super) fn network() -> MockChain {
-    let roles = MockHost::roles_with(abi::role::APPROVALS, approvals::PROGRAM);
+    network_of(roles())
+}
+
+pub(super) fn roles() -> abi::Roles {
+    MockHost::roles_with(abi::role::APPROVALS, approvals::PROGRAM)
+}
+
+pub(super) fn network_of(roles: abi::Roles) -> MockChain {
     let mut chain = MockChain::founded(roles);
     chain.seat_awaiting::<Valset>(crate::PROGRAM);
     chain.seat::<approvals::Approvals>(approvals::PROGRAM);

@@ -9,7 +9,8 @@ pub const ENDS: &str = "\
     Enroll at_once\nLeave at_once\nVote later\nSetHalo at_once\nClearHalo at_once\n\
     Declare at_once\nWithdrawInvite at_once\nUnvote at_once\nCarry at_once\nLapse at_once\n\
     Tell at_once\nVoteSince later\nAsk later\nDecline at_once\nTellAsked at_once\n\
-    CarryTogether at_once\nBegun at_once\nReplaceAsked at_once\nCarryOn at_once\n";
+    CarryTogether at_once\nBegun at_once\nReplaceAsked at_once\nCarryOn at_once\n\
+    TellPassed at_once\n";
 
 pub struct Ops;
 
@@ -140,6 +141,11 @@ impl Described for Ops {
                 "Begun",
                 "valset's own, booked for the block newer rules begin at: announces them at valset/rules. Refused from anyone else.",
                 Op::Begun,
+            ),
+            told(
+                "TellPassed",
+                "Sent by valset itself, once a vote that passed has been carried out and a part of it was not: tells who asked for the vote and the people who vote what was left out. Refused from anyone else.",
+                Op::TellPassed { vote: vec![7; 32] },
             ),
             told(
                 "ReplaceAsked",
@@ -284,6 +290,16 @@ pub(crate) fn link_standings() -> Query {
         paths: vec![vec![crate::OBJECT.into(), "07".repeat(32)]],
         page: PageRequest::default(),
     })
+}
+
+pub(crate) fn passed() -> Query {
+    Query::Passed { vote: vec![7; 32] }
+}
+
+pub(crate) fn all_passed() -> Query {
+    Query::AllPassed {
+        page: PageRequest::default(),
+    }
 }
 
 pub(crate) fn asked() -> Query {

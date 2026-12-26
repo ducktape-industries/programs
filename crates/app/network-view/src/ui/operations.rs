@@ -1,6 +1,6 @@
 //! Operations: a row for each open vote, and what the picked one would change, who agreed, and what
 //! the reader can do about it.
-use valset_contract::Motion;
+use valset_contract::{Done, Motion};
 use view::design::Kind;
 use view::prelude::*;
 use view::{Div, Stateful};
@@ -10,6 +10,7 @@ use vote_view::ui::{YOURS, agreed, approves};
 use super::list::{self, Row, State};
 use super::{Elsewhere, On, Pane, fact, group, heading, opens, quiet, verbs, vote};
 use crate::network::Validator;
+use crate::passed::Passed;
 use crate::votes::{Line, Vote};
 use crate::{Busy, Operations, Place, words};
 
@@ -190,9 +191,9 @@ fn change(on: On, line: &Line) -> Div {
         .children(detail)
 }
 
-fn changes(on: On, lines: &[Line]) -> Option<Div> {
+fn listed(on: On, head: &'static str, lines: &[Line]) -> Option<Div> {
     let each = lines.iter().map(|line| change(on, line));
-    let head = heading("What it changes", on);
+    let head = heading(head, on);
     (lines.len() > 1).then(|| group().child(head).children(each))
 }
 
@@ -243,17 +244,61 @@ fn validators(on: On, vote: &Vote) -> Vec<Stateful<Div>> {
     [head].into_iter().chain(each).collect()
 }
 
-pub fn pane(on: On, id: &str, cx: &mut Context<Operations>) -> Pane {
-    let Some(vote) = on.network.vote(id) else {
+/// What became of a vote that is open no more.
+fn over(on: On, passed: Option<&Passed>) -> Pane {
+    let Some(passed) = passed else {
         return Pane {
             state: None,
             sections: vec![group().child(quiet(OVER, on))],
             rows: Vec::new(),
         };
     };
+    let not_done = passed.not_done(on.network);
+    let state = match passed.done {
+        Done::UnderWay => State::plain("Under way"),
+        Done::Whole => State::plain("Passed"),
+        Done::InPart => State::marked("Passed in part"),
+        Done::Nothing => State::marked("Nothing done"),
+    };
+    let at = format!(
+        "It passed on {} at {}.",
+        design::day(passed.at),
+        design::clock(passed.at)
+    );
+    let asked_by = passed.asked_by.clone();
+    let first = group()
+        .child(quiet(at, on))
+        .children(asked_by.map(|who| fact("Asked by", who, on)));
+    let left_out = not_done.iter().map(|line| change(on, line));
+    let left_out = (!not_done.is_empty()).then(|| {
+        let head = heading("What was left out", on);
+        group().child(head).children(left_out)
+    });
+    let was_for = words::lines(on.network, &passed.vote);
+    let was_for = was_for.into_iter().map(|line| Line {
+        detail: String::new(),
+        ..line
+    });
+    let was_for: Vec<Line> = was_for.collect();
+    let rest = [left_out, listed(on, "What it was for", &was_for)];
+    Pane {
+        state: Some(state),
+        sections: std::iter::once(first)
+            .chain(rest.into_iter().flatten())
+            .collect(),
+        rows: Vec::new(),
+    }
+}
+
+pub fn pane(on: On, id: &str, cx: &mut Context<Operations>) -> Pane {
+    let Some(vote) = on.network.vote(id) else {
+        return over(on, on.network.passed(id));
+    };
     let lines = words::lines(on.network, vote);
     let first = about(on, vote, &lines, cx);
-    let rest = [says(on, vote), changes(on, &lines)].into_iter().flatten();
+    let rest = [says(on, vote), listed(on, "What it changes", &lines)]
+        .into_iter()
+        .flatten();
     let sections = std::iter::once(first).chain(rest);
     Pane {
         state: Some(state(on, vote)),

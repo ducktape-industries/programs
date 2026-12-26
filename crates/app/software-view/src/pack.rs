@@ -8,7 +8,7 @@ use hosting_view::Row;
 use program::schema::judge::{self, NoWayBack, Reason, Unmet};
 use program::schema::{CALLS_SECTION, SECTION};
 use program::{answers, requires, since};
-use programs_contract::{Change, Op, Pending, Step, Why};
+use programs_contract::{Change, Op, Pending, Step};
 use schedule_view::{Reader, Whose, known};
 use serde::{Deserialize, Serialize};
 use valset_contract::{Motion, WebUpdate};
@@ -22,6 +22,7 @@ use vote_view::who;
 use crate::linked::EveryLink;
 use crate::puts::Puts;
 use crate::shelf::Roster;
+use crate::tried::{self, Tried};
 use crate::ui::joined;
 use crate::voting::{self, RULES_FIRST, Voting};
 use crate::web_app::Web;
@@ -50,13 +51,6 @@ pub struct Landing {
     pub at: u64,
     pub by: Option<u64>,
     pub after: Vec<String>,
-}
-
-/// The newest change that would have put new code under an app and that the network refused.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Refused {
-    pub code: String,
-    pub why: String,
 }
 
 /// A change to come that puts no code under `app`: it leaves, gets another name or a hook.
@@ -102,7 +96,7 @@ pub struct Pack {
     pub runs: BTreeMap<String, Runs>,
     pub roles: Vec<(String, String)>,
     pub landing: Vec<Landing>,
-    pub refused: BTreeMap<String, Refused>,
+    pub tried: BTreeMap<String, Tried>,
     pub otherwise: Vec<Otherwise>,
     /// The name of each account that scheduled one of them.
     pub makers: BTreeMap<u64, String>,
@@ -201,21 +195,9 @@ impl Voted {
     pub fn of(vote: Vote) -> Self {
         let (mut brings, mut cancels) = (BTreeSet::new(), BTreeSet::new());
         for motion in vote.motions() {
-            let op = match motion {
-                Motion::Role { role, op } if role == abi::role::PROGRAMS => op,
-                Motion::Web { archive } | Motion::WebUpdate(WebUpdate { archive, .. }) => {
-                    let archive = schedule_view::code_id(&archive);
-                    brings.insert((web_app::ID.to_owned(), archive));
-                    continue;
-                }
-                _ => continue,
-            };
-            match abi::decode::<Op>(&op) {
-                Ok(Op::Cancel { height, program }) => {
-                    cancels.insert((program, height));
-                }
-                Ok(op) => brings.extend(op.changes().into_iter().filter_map(becomes)),
-                Err(_) => {}
+            brings.extend(brought_by(&motion));
+            if let Some(Op::Cancel { height, program }) = programs_op(&motion) {
+                cancels.insert((program, height));
             }
         }
         Self {
@@ -425,12 +407,12 @@ impl Pack {
         }
     }
 
-    /// Why the version offered for `id` is not here though its change had its turn.
+    /// Why the version offered for `id` is not here though it was sent before.
     pub fn did_not_change(&self, id: &str) -> Option<&str> {
-        let refused = self.refused.get(id)?;
-        let is_offered_still = self.offers(id, &refused.code);
+        let tried = self.tried.get(id)?;
+        let is_offered_still = self.offers(id, &tried.code);
         let is_the_last_word = is_offered_still && self.stands(id) == Stands::Differs;
-        is_the_last_word.then_some(refused.why.as_str())
+        is_the_last_word.then_some(tried.why.as_str())
     }
 
     pub fn is_moving(&self, id: &str) -> bool {
@@ -1445,22 +1427,6 @@ fn needing_each_other(after: &BTreeMap<String, Vec<String>>) -> Vec<BTreeSet<Str
     programs_contract::needing_each_other(&needs.collect())
 }
 
-async fn refused(host: &Host) -> BTreeMap<String, Refused> {
-    let page = programs_contract::PageRequest::every();
-    let newest = host.query(programs_contract::ask::Unlanded { page }).await;
-    let newest = newest.map(|page| page.items).unwrap_or_default();
-    let refused = newest.into_iter().filter_map(|unlanded| {
-        let (app, code) = becomes(&unlanded.change)?;
-        let Why::Refused(refusal) = unlanded.why else {
-            return None;
-        };
-        let why = refusal.sentence;
-        Some((app, Refused { code, why }))
-    });
-    let newest_first: Vec<(String, Refused)> = refused.collect();
-    newest_first.into_iter().rev().collect()
-}
-
 /// None where programs is from before it took several changes as one, each after others.
 async fn orders_kept(host: &Host) -> Result<Option<BTreeMap<(u64, String), Vec<String>>>, Error> {
     let needs = host.query_all(|page| programs_contract::ask::Needs { page });
@@ -1552,7 +1518,7 @@ pub async fn read(
         runs,
         roles,
         landing,
-        refused: refused(host).await,
+        tried: tried::read(host).await?,
         otherwise,
         makers,
         votes: votes.map(Voted::of).collect(),
@@ -1581,8 +1547,25 @@ fn does(change: &Change) -> String {
     }
 }
 
+fn programs_op(motion: &Motion) -> Option<Op> {
+    match motion {
+        Motion::Role { role, op } => valset_contract::programs_op(role, op),
+        _ => None,
+    }
+}
+
+/// Each name a motion puts code under, with that code.
+pub fn brought_by(motion: &Motion) -> Vec<(String, String)> {
+    if let Motion::Web { archive } | Motion::WebUpdate(WebUpdate { archive, .. }) = motion {
+        return vec![(web_app::ID.to_owned(), schedule_view::code_id(archive))];
+    }
+    let op = programs_op(motion);
+    let changes = op.iter().flat_map(Op::changes);
+    changes.filter_map(becomes).collect()
+}
+
 /// The name a change is for, and the code that runs under it then: none once it is gone.
-fn becomes(change: &Change) -> Option<(String, String)> {
+pub fn becomes(change: &Change) -> Option<(String, String)> {
     if old_page::is_removed_by(change) {
         return Some((old_page::ID.to_owned(), String::new()));
     }

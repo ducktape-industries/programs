@@ -18,6 +18,7 @@ mod asked;
 mod ends;
 mod founding;
 mod notices;
+mod passed;
 mod protocol;
 mod settings;
 mod together;

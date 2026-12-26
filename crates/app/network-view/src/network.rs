@@ -10,6 +10,7 @@ use view::methods::ChainStatus;
 use view::prelude::*;
 use vote_view::who::{self, Who};
 
+use crate::passed::{self, Passed};
 use crate::votes::{self, Vote};
 
 #[derive(Clone, Debug, PartialEq)]
@@ -22,6 +23,8 @@ pub struct Network {
     pub computers: u64,
     pub needed: u64,
     pub votes: Vec<Vote>,
+    /// The picked vote, where it is open no more and passed.
+    pub passed: Option<Passed>,
     pub values: Values,
 }
 
@@ -85,6 +88,11 @@ impl Network {
         self.votes.iter().find(|vote| vote.open.id == id)
     }
 
+    pub fn passed(&self, id: &str) -> Option<&Passed> {
+        let passed = self.passed.as_ref();
+        passed.filter(|passed| passed.vote.open.id == id)
+    }
+
     /// Whether a vote for exactly this is open.
     pub fn is_open(&self, motion: &Motion) -> bool {
         self.vote(&vote_view::open::id(&abi::encode(motion)))
@@ -145,7 +153,7 @@ async fn values(host: &Host, block_ms: u64) -> Result<Values, Error> {
     })
 }
 
-pub async fn read(host: Host, reader: Reader) -> Result<Network, Error> {
+pub async fn read(host: Host, reader: Reader, picked: Option<String>) -> Result<Network, Error> {
     let (network, clock) =
         futures::try_join!(host.ask::<ChainStatus>(()), BlockClock::read(&host))?;
     let (validators, members, open, protocol, voices, values) = futures::try_join!(
@@ -158,6 +166,11 @@ pub async fn read(host: Host, reader: Reader) -> Result<Network, Error> {
     )?;
     let (needed, mut votes) = open;
     votes.sort_by_key(|vote| !vote.open.waits_on(reader.account));
+    let is_open = |id: &String| votes.iter().any(|vote| vote.open.id == *id);
+    let passed = match picked.filter(|id| !is_open(id)) {
+        Some(id) => passed::read(&host, &id).await?,
+        None => None,
+    };
     Ok(Network {
         clock,
         epoch_length: network.epoch_length,
@@ -167,6 +180,7 @@ pub async fn read(host: Host, reader: Reader) -> Result<Network, Error> {
         computers: members.len() as u64,
         needed,
         votes,
+        passed,
         values,
     })
 }

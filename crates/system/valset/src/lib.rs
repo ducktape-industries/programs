@@ -7,6 +7,7 @@ mod asked;
 mod kept;
 mod links;
 mod notices;
+mod passed;
 mod program;
 mod ready;
 mod rules;
@@ -83,6 +84,7 @@ pub fn describe(op: &Op) -> describe::Description {
         Op::Decline(motion) => voted("Decline to vote", motion),
         Op::TellAsked { .. } => ("Ask who still has to vote".into(), vec![]),
         Op::CarryTogether(parts) => voted("Send on what passed", &Motion::Together(parts.clone())),
+        Op::TellPassed { .. } => ("Tell what a vote left out".into(), vec![]),
         Op::Begun => ("Tell that newer rules began".into(), vec![]),
         Op::ReplaceAsked { motion, .. } => voted("Take back the requests it replaces", motion),
         Op::CarryOn => ("Move valset's older rows on by a page".into(), vec![]),

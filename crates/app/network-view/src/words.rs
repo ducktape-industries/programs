@@ -6,7 +6,7 @@ use view::prelude::*;
 
 use crate::network::Network;
 use crate::values::{self, Change};
-use crate::votes::{Line, Vote, What};
+use crate::votes::{Carried, Line, Vote, What};
 
 pub const UNREAD: &str = "A vote this page cannot read";
 const NO_WAY_BACK: &str = "This cannot be undone.";
@@ -86,16 +86,17 @@ fn line(network: &Network, motion: &Motion) -> Line {
     }
 }
 
+pub fn of_a_part(network: &Network, part: &Carried) -> Vec<Line> {
+    match part.said.as_slice() {
+        [] => vec![line(network, &part.motion)],
+        said => said.to_vec(),
+    }
+}
+
 /// Everything a vote does, a line for each.
 pub fn lines(network: &Network, vote: &Vote) -> Vec<Line> {
-    let each = vote
-        .parts
-        .iter()
-        .flat_map(|part| match part.said.as_slice() {
-            [] => vec![line(network, &part.motion)],
-            said => said.to_vec(),
-        });
-    each.collect()
+    let parts = vote.parts.iter();
+    parts.flat_map(|part| of_a_part(network, part)).collect()
 }
 
 fn few(names: Vec<String>) -> Vec<String> {

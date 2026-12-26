@@ -15,14 +15,14 @@ use scheduler_contract::run_apart;
 use store::{Item, Map};
 
 use crate::asked::is_asked;
+use crate::passed::RESULT;
 use crate::rules::{
     MEMBERS, VOTES, block_time, member_cap, motion_of, preparation_memory, validators,
 };
 use crate::schedule::Schedule;
 use crate::stands::can_pass;
-use crate::together::programs_op;
 use crate::voters::{account_of, manager_of};
-use crate::{Motion, OBJECT, Op, Part, QueryPolicy, Setting};
+use crate::{Motion, OBJECT, Op, Part, QueryPolicy, Setting, programs_op};
 
 pub(crate) const TOLD: Map<Vec<u8>, Told> = Map::new("told/");
 pub(crate) const REPORTS: Item<u64> = Item::new("reports");
@@ -89,12 +89,12 @@ pub(crate) fn tell(ctx: &ExecCtx) -> Result<(), Error> {
     for Waits { now, proposed_by } in still_to_vote(ctx)? {
         let id = ctx.sha256(now.motion.clone()).to_vec();
         if told.remove(&id).as_ref() != Some(&now) {
-            report(ctx, &id, proposed_by, &now.to)?;
+            asks(ctx, &id, proposed_by, &now.to)?;
             TOLD.put(ctx, &id, &now);
         }
     }
     for id in told.into_keys() {
-        report(ctx, &id, Actor::Program(ctx.env().program.clone()), &[])?;
+        asks(ctx, &id, Actor::Program(ctx.env().program.clone()), &[])?;
         TOLD.remove(ctx, &id);
     }
     Ok(())
@@ -128,20 +128,30 @@ fn still_to_vote(ctx: &QueryCtx) -> Result<Vec<Waits>, Error> {
     Ok(waiting)
 }
 
-fn report(ctx: &ExecCtx, id: &[u8], actor: Actor, to: &[AccountNumber]) -> Result<(), Error> {
+fn asks(ctx: &ExecCtx, id: &[u8], actor: Actor, to: &[AccountNumber]) -> Result<(), Error> {
+    let told = (Reason::Assignment, Strength::of_act_by(&actor, true));
+    report(ctx, (OBJECT, id), actor, told, to)
+}
+
+pub(crate) fn report(
+    ctx: &ExecCtx,
+    (kind, id): (&str, &[u8]),
+    actor: Actor,
+    (reason, strength): (Reason, Strength),
+    to: &[AccountNumber],
+) -> Result<(), Error> {
     let Some(seat) = notifications_contract::seated(ctx.env().clone()) else {
         return Ok(());
     };
-    let strength = Strength::of_act_by(&actor, true);
     let revision = REPORTS.get(ctx)?.unwrap_or_default() + 1;
     REPORTS.put(ctx, &revision);
     let relations = to.iter().map(|recipient| Relation {
         recipient: *recipient,
-        reason: Reason::Assignment,
+        reason: reason.clone(),
         detail: Vec::new(),
     });
     let report = Report {
-        object: Object::new(OBJECT, abi::hex(id))?,
+        object: Object::new(kind, abi::hex(id))?,
         revision,
         actor,
         relations: relations
@@ -161,12 +171,18 @@ fn report(ctx: &ExecCtx, id: &[u8], actor: Actor, to: &[AccountNumber]) -> Resul
 pub(crate) fn words(ctx: &QueryCtx, change: &Change) -> Result<Option<Words>, Error> {
     for_the_seat(ctx)?;
     let object = &change.source.object;
-    let id = Some(object).filter(|object| object.kind() == OBJECT);
-    let id = id.and_then(|object| abi::unhex(object.id()));
-    let Some(id) = id else {
+    let Some(id) = abi::unhex(object.id()) else {
         return Ok(None);
     };
-    let Some(told) = TOLD.get(ctx, &id)? else {
+    match object.kind() {
+        OBJECT => of_a_vote_that_waits(ctx, &id),
+        RESULT => crate::passed::words(ctx, &id),
+        _ => Ok(None),
+    }
+}
+
+fn of_a_vote_that_waits(ctx: &QueryCtx, id: &Vec<u8>) -> Result<Option<Words>, Error> {
+    let Some(told) = TOLD.get(ctx, id)? else {
         return Ok(None);
     };
     let motion = motion_of(&told.motion)?;
@@ -180,7 +196,7 @@ pub(crate) fn words(ctx: &QueryCtx, change: &Change) -> Result<Option<Words>, Er
     };
     let Proposed { called, instead } = proposed(ctx, &motion)?;
     let body = instead.map(|instead| format!("{instead} {YOUR_VOTE}"));
-    let item = [OBJECT.to_owned(), object.id().to_owned()];
+    let item = [OBJECT.to_owned(), abi::hex(id)];
     Ok(Some(Words {
         waits: true,
         ..Words::of(

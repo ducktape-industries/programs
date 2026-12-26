@@ -5,6 +5,7 @@ use valset::{Asked, Motion, Part, Setting, WebUpdate};
 use view::testing::{Screen, TestAppContext, export_screens};
 
 use super::host::*;
+use super::passed;
 
 const TWO_SECONDS: Motion = Motion::Setting(Setting::BlockTime { millis: 2000 });
 
@@ -82,6 +83,7 @@ fn shown(state: &str) -> TestAppContext {
         "votes" => open(voting(touch)),
         "vote" => open(to(&update())),
         "own" => open(to(&TWO_SECONDS)),
+        "left-out" => passed::in_part(touch),
         "none" => open(network(touch)),
         "settings" => settings(network(touch)),
         "start" => pressed(network(touch), "block-time"),
@@ -103,9 +105,10 @@ const fn screen(name: &'static str, touch: bool, height: u32) -> Screen {
     }
 }
 
-const SCREENS: [Screen; 16] = [
+const SCREENS: [Screen; 18] = [
     screen("vote", false, 780),
     screen("own", false, 780),
+    screen("left-out", false, 780),
     screen("none", false, 780),
     screen("start", false, 780),
     screen("in-a-vote", false, 780),
@@ -114,6 +117,7 @@ const SCREENS: [Screen; 16] = [
     screen("phone-votes", true, 844),
     screen("phone-vote", true, 844),
     screen("phone-own", true, 844),
+    screen("phone-left-out", true, 844),
     screen("phone-none", true, 844),
     screen("phone-settings", true, 844),
     screen("phone-start", true, 844),
