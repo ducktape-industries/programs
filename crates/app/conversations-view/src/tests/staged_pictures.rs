@@ -1,5 +1,6 @@
 //! A picture staged in a composer opens whole from a press on it, in a room and in a thread, on a
-//! pointer and on touch, before it is up and after, and leaves the draft as it was.
+//! pointer and on touch, before it is up and after, and leaves the draft as it was. Any other file
+//! stays within the box it waits in, its close with it.
 use super::attachments::{on_a_phone, png};
 use super::full_width::{drawn, page_wide};
 use super::threads::room_of;
@@ -284,6 +285,19 @@ fn taking_a_picture_out_opens_nothing_and_keeps_its_press_from_the_picture_under
     cx.run_until_parked();
     assert_eq!(chips(&view, &target), staged[1..]);
     assert!(cx.find("chat-gallery").is_none());
+}
+
+#[test]
+fn a_file_that_is_no_picture_is_never_wider_than_the_box_it_waits_in() {
+    let (mut cx, view) = on_a_whole_page(false);
+    cx.update(&view, |chat, _, cx| {
+        chat.toggle_thread(InThread::under(2), cx)
+    });
+    cx.run_until_parked();
+    let staged = stages(&mut cx, &view, &under(&view, Some(2)), &["notes.txt"]);
+    let bound = cx.style(&staged[0]).max_size.width;
+    assert_eq!(bound, div().max_w_full().style().max_size.width);
+    assert!(answers(&cx, &format!("{}/remove", staged[0])));
 }
 
 #[test]

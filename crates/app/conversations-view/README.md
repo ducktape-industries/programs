@@ -30,7 +30,8 @@ the network answers it, the post counts as sent (`Waiting::counts_as_sent`), and
 pending one's place as it lands. A picture stands in the composer as itself from
 the moment it is picked, read from the device (`attach.rs`), under a cover whose ring fills as it goes
 up and closes into a check once files keeps it, and a press on it opens it whole (Viewing attached
-pictures and videos); any other file is a chip whose bar fills. One that
+pictures and videos); any other file is a chip whose bar fills, never wider than the box it waits in,
+so the × that takes it out is in sight in a thread's narrow one too. One that
 failed shows its edge or its bar in red with the reason beside it. A failed post stays
 in the list and opens a run of its own (`mark_message_groups`), so the post after it opens another: beside its time it says Not sent and why, cut to
 the line on a desktop, where its hint holds the whole, and wrapped on a phone, and

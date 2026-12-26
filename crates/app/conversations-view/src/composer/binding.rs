@@ -1010,6 +1010,7 @@ impl Chip<'_> {
             .flex_col()
             .flex_none()
             .w(NAMED)
+            .max_w_full()
             .border_1()
             .border_color(edge)
             .bg(theme.surface)
