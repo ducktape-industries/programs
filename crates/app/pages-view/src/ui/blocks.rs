@@ -3587,7 +3587,7 @@ mod row_tests {
             *view.open_page.talk.parts = Loadable::Ready(Vec::new());
         });
         cx.simulate_mouse_down("pages-row-5", MouseDownEvent::default());
-        cx.simulate_focus(&crate::hand::field_id(5));
+        cx.simulate_select(&crate::hand::field_id(5), 1..1);
         cx.run_until_parked();
         assert!(cx.find("pages-row-5-comment").is_none(), "the words stay");
         cx.simulate_press("pages-bar-comment");
