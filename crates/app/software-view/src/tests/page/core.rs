@@ -408,34 +408,69 @@ fn hears_no_node(node: Vec<u8>) -> Network {
     }
 }
 
+fn jumps_by_command(from: u64) -> String {
+    format!(
+        "ducktape vote protocol upgrade --previous-version 2 --previous-from 0 --next-version {RUNNING} --next-from {from}"
+    )
+}
+
+fn has_an_open_jump(from: u64) -> Network {
+    let jump = Motion::UpgradeVouched(Upgrade {
+        previous: activation(2, 0),
+        next: activation(RUNNING, from),
+    });
+    Network {
+        motions: vec![cast(&jump, &[4])],
+        needed: 3,
+        ..hears_no_node(node_key(0))
+    }
+}
+
 #[test]
 fn a_network_that_hears_no_node_takes_its_first_jump_by_a_command_on_each_validator() {
     let cx = network(hears_no_node(vec![7; 32]));
     reads(&cx, &["Not from here"]);
     has_none(&cx, &[ASK, "apps-core-upgrade"]);
 
-    let command = |from: u64| {
-        format!(
-            "ducktape vote protocol upgrade --previous-version 2 --previous-from 0 --next-version {RUNNING} --next-from {from}"
-        )
-    };
-    let later = Motion::UpgradeVouched(Upgrade {
-        previous: activation(2, 0),
-        next: activation(RUNNING, 257),
-    });
-    for (motions, needed, from, votes) in [
-        (Vec::new(), 1, 193, "0 of 1 agreed"),
-        (vec![cast(&later, &[4])], 3, 257, "1 of 3 agreed"),
+    for (stands, from, votes) in [
+        (hears_no_node(node_key(0)), 385, "0 of 1 agreed"),
+        (has_an_open_jump(257), 257, "1 of 3 agreed"),
     ] {
-        let mut cx = network(Network {
-            motions,
-            needed,
-            ..hears_no_node(node_key(0))
-        });
+        let mut cx = network(stands);
         reads(&cx, &["New rules waiting", votes, CANNOT_GO_BACK]);
         has_none(&cx, &[ASK]);
-        assert_eq!(copied(&mut cx, "apps-core-upgrade"), command(from));
+        assert_eq!(copied(&mut cx, "apps-core-upgrade"), jumps_by_command(from));
     }
+}
+
+#[test]
+fn a_command_copied_long_after_the_page_opened_names_a_block_its_votes_can_still_reach() {
+    let follows = |stands: Network, moments: [(u64, u64, &str); 3]| {
+        let (mut cx, chain) = on_chain(stands);
+        for (at, from, votes) in moments {
+            comes(&mut cx, &chain, at);
+            reads(&cx, &[votes]);
+            let command = copied(&mut cx, "apps-core-upgrade");
+            assert_eq!(command, jumps_by_command(from), "at block {at}");
+        }
+    };
+    let nobody = "0 of 1 agreed";
+    follows(
+        hears_no_node(node_key(0)),
+        [
+            (179, 385, nobody),
+            (180, 577, nobody),
+            (6_983, 7_233, nobody),
+        ],
+    );
+    follows(
+        has_an_open_jump(257),
+        [
+            (254, 257, "1 of 3 agreed"),
+            (255, 1_089, "0 of 3 agreed"),
+            (540, 1_665, "0 of 3 agreed"),
+        ],
+    );
 }
 
 #[test]

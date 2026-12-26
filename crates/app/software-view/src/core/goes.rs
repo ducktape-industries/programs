@@ -36,6 +36,13 @@ pub enum Goes {
     },
 }
 
+/// The version a command on each validator's computer votes for, and how many voted for it already.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Command {
+    pub change: Upgrade,
+    pub voters: usize,
+}
+
 /// How the source the leading vote names differs from the one this page was given for the same
 /// binaries.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -81,13 +88,32 @@ impl ByVote {
         self.motion_in(self.leading()?)
     }
 
-    /// The version each validator votes for from its own computer, where `counted` is the first block by
-    /// which every vote it takes can be cast.
-    pub fn by_command(&self, counted: u64) -> Option<Upgrade> {
-        match self.stands() {
-            Some(Motion::Upgrade(change) | Motion::UpgradeVouched(change)) => Some(change),
-            _ => self.goes.upgrades(counted),
-        }
+    /// The version each validator votes for from its own computer after block `now`: one an open vote can
+    /// still bring, else one with `to_vote` blocks or more left to vote for it. Every page names the same
+    /// one meanwhile, since votes for different ones do not count together.
+    pub fn by_command(&self, now: u64, to_vote: u64) -> Option<Command> {
+        let mut votes = self.votes.iter();
+        votes
+            .find_map(|vote| self.still_brings(vote, now))
+            .or_else(|| {
+                Some(Command {
+                    change: self.goes.upgrades((now / to_vote + 2) * to_vote)?,
+                    voters: 0,
+                })
+            })
+    }
+
+    fn still_brings(&self, vote: &Vote, now: u64) -> Option<Command> {
+        let (Motion::Upgrade(change) | Motion::UpgradeVouched(change)) = self.motion_in(vote)?
+        else {
+            return None;
+        };
+        let cast_at = now + 1;
+        let first = self.goes.upgrades(cast_at)?.next.from;
+        (change.next.from >= first).then_some(Command {
+            change,
+            voters: vote.voters.len(),
+        })
     }
 
     pub async fn read_another_voter(&mut self, host: &Host, ours: &[Vec<u8>]) -> Result<(), Error> {

@@ -376,8 +376,10 @@ run it. One vote can be needed on the way:
 A network whose protocol is older than `Version::Running` does not hear what its nodes run, and nodes built
 before it take no voted core by themselves. Its first jump is an `UpgradeVouched`, which speaks for the
 voter's own node, so nothing is asked for here: the pane gives the command to run on each validator's
-computer, with the numbers of the open vote where there is one, since votes with other numbers do not count
-together.
+computer, with the numbers of the open vote that can still pass where there is one, since votes with other
+numbers do not count together. Such a vote names the block the rules begin at, which has to be ahead as each
+vote is cast, so the command follows the chain while the page is open (`Core::by_command`). With no vote open
+its block leaves at least three minutes for each vote it takes, and every page names the same one meanwhile.
 
 A valset from before a vote could be asked for takes no vote this pane would start and answers little of what
 it shows, so the pane says to update Validators first (`Stands::AfterTheValidators`).

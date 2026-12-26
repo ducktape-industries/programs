@@ -1,9 +1,7 @@
 //! The network's own core as Software shows it: how the network stands beside the newest, where that
 //! comes from, the votes open for it, and what a press asks for (README).
-use programs_contract::NOTICE;
 use schedule_view::Reader;
 use valset_contract::CoreUpdate;
-use valset_contract::protocol::Upgrade;
 use view::block_clock::BlockClock;
 use view::design::Tone;
 use view::prelude::*;
@@ -16,10 +14,13 @@ pub mod releases;
 pub mod standing;
 pub mod turning;
 
-use goes::ByVote;
+use goes::{ByVote, Command};
 use releases::{Arrival, Files};
 use standing::{Computer, Standing, Stands, Turn, short, updated};
 use turning::First;
+
+/// The least time for each vote a command asks for, counted from when the command is copied.
+const TO_VOTE_MS: u64 = 3 * 60_000;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Core {
@@ -29,7 +30,7 @@ pub struct Core {
     pub offers: Option<String>,
     pub voices: Vec<Vec<u8>>,
     pub needed: u64,
-    height: u64,
+    clock: BlockClock,
 }
 
 impl Core {
@@ -46,8 +47,12 @@ impl Core {
         self.asks()?.leading()
     }
 
-    pub fn by_command(&self, vote: &ByVote) -> Option<Upgrade> {
-        vote.by_command(self.height + NOTICE * (self.needed + 1))
+    /// What each validator votes for from its own computer once the network is at block `now`.
+    pub fn by_command(&self, now: u64) -> Option<Command> {
+        let each = TO_VOTE_MS.div_ceil(self.clock.block_ms.max(1));
+        let to_vote = each * self.needed.max(1);
+        let by_each = self.standing.by_each.as_ref()?;
+        by_each.by_command(now.max(self.clock.height), to_vote)
     }
 
     fn is_here(&self) -> bool {
@@ -161,9 +166,8 @@ pub async fn read(host: Host, reader: Reader) -> Result<Core, Error> {
     let (newest, arrival) = cores.newest_for(network_protocol);
     let offers = newest.offer.commit.as_deref();
     let offers = offers.and_then(schedule_view::code_of);
-    let height = clock.height;
     let (mut standing, open) = futures::try_join!(
-        standing::read(&host, height, &protocol, &voices, &newest),
+        standing::read(&host, clock.height, &protocol, &voices, &newest),
         open::read(&host),
     )?;
     let is_recorded = standing.stands != Stands::Unrecorded;
@@ -183,6 +187,6 @@ pub async fn read(host: Host, reader: Reader) -> Result<Core, Error> {
         offers: offers.as_ref().map(short),
         voices,
         needed: open.needed,
-        height,
+        clock,
     })
 }

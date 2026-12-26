@@ -161,7 +161,7 @@ fn goes(on: On, core: &Core, cx: &mut Context<Software>) -> Option<Div> {
         let press = votes(on, core, press, turns::press_label(turning), cx);
         return Some(group().children(warns).child(press));
     }
-    turns::by_each(on, core, core.standing.by_each.as_ref()?, cx)
+    turns::by_each(on, core, cx)
 }
 
 fn pane(on: On, place: Place, by: Named, cx: &mut Context<Software>) -> Stateful<Div> {

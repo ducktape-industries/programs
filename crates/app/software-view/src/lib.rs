@@ -35,6 +35,7 @@ mod web_app;
 mod tests;
 
 use crate::core::Core;
+use crate::core::goes::Command;
 use acts::{Bringing, Busy, Said, Went};
 use channel::Sent;
 use nodes::Nodes;
@@ -98,6 +99,9 @@ pub struct Software {
     here: Reread<Door>,
     #[serde(skip)]
     was_out_of_sight: bool,
+    /// The newest block heard of, 0 before the first.
+    #[serde(skip)]
+    height: u64,
     #[serde(skip)]
     whose: view::Whose,
     #[serde(skip)]
@@ -386,7 +390,16 @@ impl Software {
         );
     }
 
+    fn by_command(&self) -> Option<Command> {
+        self.core.ready()?.by_command(self.height)
+    }
+
     fn head_moved(&mut self, height: u64, cx: &mut Context<Self>) {
+        let said = self.by_command();
+        self.height = height;
+        if self.by_command() != said {
+            cx.notify();
+        }
         let next = self.pack().and_then(Pack::next_block);
         let begins = self.core.ready().and_then(|core| core.standing.begins);
         let mut next = next.into_iter().chain(begins);
@@ -414,6 +427,7 @@ impl Software {
                 roster: std::mem::take(&mut self.roster),
                 here: std::mem::take(&mut self.here),
                 was_out_of_sight: self.was_out_of_sight,
+                height: self.height,
                 whose: std::mem::take(&mut self.whose),
                 ..Self::default()
             };

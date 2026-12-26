@@ -11,7 +11,7 @@ use super::super::unread::Part;
 use super::super::words::when;
 use super::super::{On, group, unread as unread_part};
 use crate::core::Core;
-use crate::core::goes::ByVote;
+use crate::core::goes::Command;
 use crate::core::standing::{Stands, Unread};
 use crate::core::turning::{First, Turning};
 use crate::{Software, has_nothing_yet};
@@ -112,9 +112,8 @@ pub fn press_label(turning: &Turning) -> (&'static str, Kind) {
 }
 
 /// A network whose computers do not tell what they run: each validator votes from its own.
-pub fn by_each(on: On, core: &Core, vote: &ByVote, cx: &Context<Software>) -> Option<Div> {
-    let change = core.by_command(vote)?;
-    let voters = vote.leading().map_or(0, |vote| vote.voters.len());
+pub fn by_each(on: On, core: &Core, cx: &Context<Software>) -> Option<Div> {
+    let Command { change, voters } = core.by_command(on.view.height)?;
     let votes = agreed(voters, core.needed);
     Some(command(on, &change, cx).child(design::fact("Votes", votes, on.ladder, on.theme)))
 }
