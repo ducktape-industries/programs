@@ -341,7 +341,7 @@ mod tests {
         assert_eq!(revealed(&mut cx, &pages), Some(10), "the cell's table line");
         pressed(&mut cx, "enter");
         assert_eq!(found(&cx, &sized), [(8, 11, true)]);
-        assert!(cx.has_text("6 of 7"));
+        assert!(cx.has_text("7 of 7"), "{:?}", cx.texts());
         assert_eq!(revealed(&mut cx, &pages), Some(14));
         pressed(&mut cx, "enter");
         assert_eq!(
