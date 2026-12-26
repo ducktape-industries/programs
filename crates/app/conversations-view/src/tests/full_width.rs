@@ -262,6 +262,10 @@ fn the_first_drawn_has_its_line_before_the_page_above_it_lands() {
             cx.update(&view, |chat, _, cx| {
                 let room = chat.room.as_mut().expect("the room it reads");
                 room.has_older = has_older;
+                let opens_with_older_ones_unread = has_older;
+                if opens_with_older_ones_unread {
+                    *chat.timeline_drawn.borrow_mut() = crate::Drawn::default();
+                }
                 cx.notify();
             });
             cx.run_until_parked();

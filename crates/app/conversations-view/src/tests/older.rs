@@ -1432,6 +1432,27 @@ fn a_message_held_asks_for_no_supplied_row_until_it_is_put_back() {
     assert!(asked.borrow().len() > before, "the rows go on as they did");
 }
 
+fn goes_up_and_misses_no_row(reading: &mut Reading, whole: &[String]) {
+    for wheels in 0.. {
+        assert!(wheels < 2_000, "it never came to the oldest row");
+        let listed = keys(&reading.view, Pane::Timeline);
+        let top = reading.reader.laid.0;
+        let shown = &listed[top..];
+        let from = whole.iter().position(|key| *key == shown[0]);
+        let from = from.expect("a place of the timeline");
+        assert_eq!(shown, &whole[from..from + shown.len()], "none is missing");
+        if (top, from) == (0, 0) {
+            break;
+        }
+        reading.reader.wheel(250.);
+        let events = reading.reader.lays(&reading.cx);
+        let read = reading.top();
+        reading.cx.tick(events);
+        reading.reader.takes(&reading.cx);
+        reading.holds("what is above lands", &read);
+    }
+}
+
 #[test]
 fn a_reader_going_up_finds_each_supplied_row_in_its_place_and_stays_where_they_read() {
     let few_messages = (10, 800, 800);
@@ -1441,24 +1462,7 @@ fn a_reader_going_up_finds_each_supplied_row_in_its_place_and_stays_where_they_r
         let asked = asked_of_an_embedder_with(&mut reading, count);
         let mut reading = reading.settled();
         let whole = in_order(roots, every, count);
-        for wheels in 0.. {
-            assert!(wheels < 2_000, "it never came to the oldest row");
-            let listed = keys(&reading.view, Pane::Timeline);
-            let top = reading.reader.laid.0;
-            let shown = &listed[top..];
-            let from = whole.iter().position(|key| *key == shown[0]);
-            let from = from.expect("a place of the timeline");
-            assert_eq!(shown, &whole[from..from + shown.len()], "none is missing");
-            if (top, from) == (0, 0) {
-                break;
-            }
-            reading.reader.wheel(250.);
-            let events = reading.reader.lays(&reading.cx);
-            let read = reading.top();
-            reading.cx.tick(events);
-            reading.reader.takes(&reading.cx);
-            reading.holds("what is above lands", &read);
-        }
+        goes_up_and_misses_no_row(&mut reading, &whole);
         let asked = asked.borrow();
         assert!(asked.iter().all(|ask| ask.since.is_none()));
         let pages = count.div_ceil(asked[0].limit);
@@ -1503,4 +1507,90 @@ fn a_visit_gone_back_to_stands_at_the_supplied_row_it_left() {
     given(&mut reading.cx, with_rows(1), true);
     routes(&mut reading.cx, &room(), None);
     reading.holds("back", &stood);
+}
+
+const LINKED: u64 = 136;
+
+fn told_among_notices(newest: u64, is_said: fn(u64) -> bool) -> Talk {
+    let talk = Talk::new();
+    let told = |seq: u64| match is_said(seq) {
+        true => row(seq, 7, "some words"),
+        false => super::said_alone::notice(seq),
+    };
+    let placed = |row: MsgRow| MsgRow {
+        time: row.seq * APART + APART / 2,
+        ..row
+    };
+    *talk.rows.borrow_mut() = (1..=newest).map(told).map(placed).collect();
+    talk
+}
+
+fn reads_the_words_alone(talk: Talk, supplied: u64, touch: bool) -> Reading {
+    let mut reading = Reading::of(talk, 44.);
+    reading.cx.simulate_touch(touch);
+    asked_of_an_embedder_with(&mut reading, supplied);
+    let words_alone = Given {
+        said_alone: true,
+        ..with_rows(1)
+    };
+    given(&mut reading.cx, words_alone, true);
+    reading.settled()
+}
+
+const EACH_DESIGN_WITHOUT_AND_WITH_SUPPLIED_ROWS: [(bool, u64); 4] =
+    [(false, 0), (true, 0), (false, 330), (true, 330)];
+
+#[test]
+fn a_link_lands_on_the_message_it_names_though_notices_alone_stand_above_it() {
+    for (touch, supplied) in EACH_DESIGN_WITHOUT_AND_WITH_SUPPLIED_ROWS {
+        let talk = told_among_notices(330, |seq| seq == 5 || seq >= LINKED);
+        let mut reading = reads_the_words_alone(talk, supplied, touch);
+        routes(&mut reading.cx, &room(), Some(LINKED));
+        let landed = (Some(format!("m{LINKED}")), 0.);
+        reading.holds("the link is pressed", &landed);
+    }
+}
+
+#[test]
+fn a_reader_going_down_from_a_link_passes_the_notices_to_the_newest_words() {
+    for touch in [false, true] {
+        let talk = told_among_notices(400, |seq| seq == LINKED || seq >= 380);
+        let mut reading = reads_the_words_alone(talk, 0, touch);
+        routes(&mut reading.cx, &room(), Some(LINKED));
+        for _ in 0..20 {
+            reading.reader.settles(&mut reading.cx, FRAMES);
+            reading.reader.wheel(-250.);
+        }
+        let listed = keys(&reading.view, Pane::Timeline);
+        assert_eq!(listed.last().map(String::as_str), Some("m400"));
+        assert!(!reading.is_landed(), "nothing newer is left to read");
+    }
+}
+
+#[test]
+fn a_reader_going_up_passes_the_notices_to_the_oldest_words_and_misses_no_row() {
+    for (touch, supplied) in EACH_DESIGN_WITHOUT_AND_WITH_SUPPLIED_ROWS {
+        let is_said = |seq: u64| seq <= 6 || seq >= 300;
+        let mut reading = reads_the_words_alone(told_among_notices(330, is_said), supplied, touch);
+        let mut whole = in_order(330, APART, supplied);
+        whole.retain(|key| {
+            let message = key.strip_prefix('m').and_then(|seq| seq.parse().ok());
+            message.is_none_or(is_said)
+        });
+        goes_up_and_misses_no_row(&mut reading, &whole);
+    }
+}
+
+#[test]
+fn a_reader_stands_again_at_the_row_they_left_though_it_is_the_oldest_one_read() {
+    for touch in [false, true] {
+        let talk = talk_of(100, 0);
+        let mut first_visit = Reading::of(talk.clone(), 44.).settled();
+        let view = first_visit.view.clone();
+        let page = (first_visit.cx).update(&view, |_, _, cx| crate::room::screenful(cx) as u64);
+        let oldest_read = 100 - page + 1;
+        let mut reading = opened_where_it_stood(&talk, oldest_read, touch);
+        let left = (Some(format!("m{oldest_read}")), 5.);
+        reading.holds("the room opens", &left);
+    }
 }

@@ -40,7 +40,7 @@ fn held(room: &Room) -> Vec<u64> {
 #[test]
 fn rows_far_below_a_reader_who_read_up_go_and_the_room_reads_on_as_a_window_off_its_head() {
     let mut room = room_of_rows(100);
-    let kept = room.held_past(20, 10);
+    let kept = room.held_past(20, 10, false);
     assert_eq!(kept, Some(30), "a screenful below the last row shown stays");
     room.keep_to(30);
     assert_eq!(held(&room), (1..=30).collect::<Vec<_>>());
@@ -51,7 +51,34 @@ fn rows_far_below_a_reader_who_read_up_go_and_the_room_reads_on_as_a_window_off_
 #[test]
 fn rows_within_two_screenfuls_below_stay() {
     let room = room_of_rows(100);
-    assert_eq!(room.held_past(80, 10), None);
+    assert_eq!(room.held_past(80, 10, false), None);
+}
+
+#[test]
+fn notices_left_out_of_a_timeline_count_for_no_row_of_it() {
+    let every_tenth_is_said = |seq: u64| match seq % 10 {
+        0 => row(seq, 7, "some words"),
+        _ => super::said_alone::notice(seq),
+    };
+    let among_notices: Vec<MsgRow> = (1..=300).map(every_tenth_is_said).collect();
+    let mut room = Room {
+        messages: Loadable::Ready(among_notices.into()),
+        ..room_of_rows(0)
+    };
+    assert_eq!(room.held_past(100, 10, false), Some(110));
+    assert_eq!(
+        room.held_past(100, 10, true),
+        None,
+        "20 rows below, no more"
+    );
+    assert_eq!(room.held_past(90, 10, true), Some(190));
+    assert!(!room.hold_from(210, 10, true), "20 rows above, no more");
+    assert!(room.hold_from(220, 10, true));
+    assert_eq!(
+        held(&room).first(),
+        Some(&120),
+        "a screenful of words stays"
+    );
 }
 
 #[test]
@@ -85,7 +112,7 @@ fn an_open_threads_root_below_stays_with_every_row_above_it() {
             ..room_of_rows(100)
         };
         with_thread(&mut room, 60, cx);
-        assert_eq!(room.held_past(20, 10), Some(60));
+        assert_eq!(room.held_past(20, 10, false), Some(60));
     });
 }
 
@@ -96,11 +123,11 @@ fn a_comment_lists_replies_keep_no_row_and_leave_with_their_comment() {
         with_thread(&mut room, 5, cx);
         with_thread(&mut room, 75, cx);
         assert_eq!(
-            room.held_past(20, 10),
+            room.held_past(20, 10, false),
             Some(30),
             "replies under a comment keep no row below"
         );
-        assert!(room.hold_from(80, 10), "nor any row above");
+        assert!(room.hold_from(80, 10, false), "nor any row above");
         assert!(
             !room.threads.contains(5),
             "a comment that left takes its replies with it"
@@ -240,7 +267,12 @@ fn rows_cut_short_join_the_window_they_reach_and_replace_the_one_they_do_not() {
             let page = crate::room::screenful(cx);
             let room = chat.room.as_mut().expect("the room is open");
             let landed = seqs.map(|seq| row(seq, 7, "a row"));
-            room.tail_landed(Tail { from: 0, newest: 0 }, cut_short(landed), page, cx);
+            room.tail_landed(
+                Tail { from: 0, newest: 0 },
+                cut_short(landed),
+                (page, false),
+                cx,
+            );
             (held(room), room.has_older)
         })
     };

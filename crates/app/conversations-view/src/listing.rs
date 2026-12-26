@@ -77,6 +77,10 @@ impl Conversation {
         let read = room.messages.ready().filter(|_| is_whole);
         let time_of = |row: Option<&MsgRow>| row.map(|row| row.time);
         let oldest = read.and_then(|read| time_of(read.first()).filter(|_| room.has_older));
+        let drawn = self.drawn(pane);
+        let drawn = drawn.borrow();
+        let held_back = drawn.folded.as_ref().and_then(|was| was.held_back.as_ref());
+        let oldest = time_of(held_back).or(oldest);
         let newest = read.and_then(|read| time_of(read.last()).filter(|_| room.landed));
         let newer_than = |time: u64| rows.partition_point(|row| row.time > time);
         let from = newest.map_or(0, newer_than);
@@ -180,8 +184,6 @@ pub(crate) struct Listing {
     pub places: Rc<[Stands]>,
     pub groups: BTreeMap<String, crate::bursts::Burst>,
     pub among_agents: Rc<BTreeSet<String>>,
-    // where each message stands among the pane's own, before a folded run took its rows
-    pub original_indices: Vec<usize>,
     pub shape: Shape,
     pub intro: Option<String>,
     pub bare: bool,
@@ -263,7 +265,6 @@ fn listing(chat: &Conversation, pane: Pane, cx: &mut Context<Conversation>) -> L
         places,
         groups,
         among_agents,
-        original_indices,
         shape,
         intro,
         bare,
@@ -365,14 +366,8 @@ pub(crate) fn answering_key(draft: &crate::typing::Typist) -> String {
 }
 
 pub(crate) fn landing(chat: &Conversation, messages: &[ChatMessage]) -> Option<usize> {
-    let room = chat.room.as_ref().filter(|room| room.landed)?;
-    let target = room
-        .messages
-        .ready()
-        .and_then(|rows| rows.iter().find(|row| row.seq == room.target))
-        .and_then(|row| row.thread)
-        .unwrap_or(room.target);
-    messages.iter().position(|message| message.seq == target)
+    let landing = chat.room.as_ref()?.landing()?;
+    messages.iter().position(|message| message.seq == landing)
 }
 
 fn thread_landing(chat: &Conversation, pane: Pane, messages: &[ChatMessage]) -> Option<usize> {

@@ -244,8 +244,9 @@ What the two say to each other is `conversations_contract::frame`, each in borsh
   works on it, so no agent at work stands at the end and no badge says who manages the author.
   The notices programs post in the room are left out of its rows, save one someone replied to, which stands
   over what was written under it (`MsgRow::is_a_notice_alone`), older pages are read until there are
-  words or no older page, and who read the words has read the notices right below them (`read.rs`); a
-  room of notices alone is read as it is shown. The conversation itself keeps them, whoever hears it.
+  words or no older page, a reader at the foot of a window reads on past a newer page that draws no row, and
+  who read the words has read the notices right below them (`read.rs`); a room of notices alone is read as it
+  is shown. The conversation itself keeps them, whoever hears it.
   What agents say to one another folds to one line a run (`among_agents.rs`, `bursts.rs`): their faces, whoever
   wrote in it or was named, and how many messages, and who saw the line has read them. An agent's message
   that names a person stands whole, one the embedder says was put to a person (`Rows::said_to`) as if it named
@@ -518,7 +519,8 @@ when that answer has moved (view SDK README, "What changed"), so a program that 
 elsewhere from one version to the next moves nothing here.
 
 In the open conversation, rows more than two screenfuls from where the reader stands go as they
-scroll, and a room followed at its tail holds a window off its head however much lands. A run of one
+scroll, and a room followed at its tail holds a window off its head however much lands. Notices left out
+(`said_alone`) take no room on the screen, so they count for none of those rows (`room::is_told`). A run of one
 program's posts folded into a row goes by its first post, and shows as far as its newest: at the foot
 none of it is past what is shown, however long it is. A thread
 the reader opened keeps its root and the rows between it and the window; a comment list's replies
@@ -531,6 +533,13 @@ stands on a row, its first where no other is known, and a row opened at before t
 fill the screen is stood at again as they land, until the reader moves. A thread shown alone holds
 the first reply under its root as older ones land between the two, a program's run that goes on into
 the page above is still the row read, and a tag's posts, let go, give back the row read before them.
+
+The row that asks for the older page is the list's first, in a thread the one under its root, whatever stands
+in it: a message, a supplied row or the place of a deleted one. While older rows remain, the oldest one held is
+held back (`Folded::held_back`): it says how the next one opens, and neither it nor a supplied row above it is
+drawn before an older page says how it opens itself, so no row is missing between two that are shown. A row the
+list is to stand on (the message a link names, the row a reader left) and the one it opened with already are
+drawn at once.
 
 The network's custom emoji are one followed answer, for the session. In a line of words the picture stands
 over its `:name:` as a mention's pill does, so the line stays one text to select and copy; an app that

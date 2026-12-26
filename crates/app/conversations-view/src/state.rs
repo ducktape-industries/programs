@@ -413,6 +413,15 @@ pub(crate) enum Aim {
     Anchor(String, f32),
 }
 
+impl Aim {
+    pub(crate) fn row(&self) -> Option<&str> {
+        match self {
+            Aim::Row(id) | Aim::Anchor(id, _) => Some(id),
+            Aim::End | Aim::Posted => None,
+        }
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Shape {
     Tail,
@@ -446,8 +455,9 @@ impl RowStamps {
 pub struct Folded {
     pub(crate) timeline: Rc<crate::read::Timeline>,
     pub(crate) stamps: RowStamps,
-    // older rows than the oldest held remain: that row only says how the first drawn one opens
     pub(crate) held_above: bool,
+    // the oldest row held, while older ones remain and it only says how the first drawn one opens
+    pub(crate) held_back: Option<MsgRow>,
     pub(crate) said_alone: bool,
     pub(crate) rows: Vec<MsgRow>,
     pub(crate) names: Names,

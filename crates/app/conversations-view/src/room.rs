@@ -838,8 +838,17 @@ impl Conversation {
                 chat.page_landed(side, cx);
                 return;
             }
+            let is_drawn =
+                |row: &MsgRow| row.thread.is_none() && !chat.leaves_out(Pane::Timeline, row);
+            let draws_a_row = page.iter().any(is_drawn);
+            let room = room_of(chat);
             room.extend(side, page);
             room.read_placement(cx);
+            let stands_at_the_foot = room.at_tail && !chat.laid_out_whole(Pane::Timeline);
+            let reads_past_it = side == Side::Newer && !draws_a_row && stands_at_the_foot;
+            if reads_past_it {
+                chat.page_landed(side, cx);
+            }
         });
         match side {
             Side::Older => room.older = Some(task),
@@ -906,10 +915,11 @@ impl Conversation {
                     .collect();
                 drop(drawn);
                 room.counted.retain(|seq| stays.contains(seq));
-                if stood.is_some_and(|stood| room.hold_from(stood, page)) {
+                if stood.is_some_and(|stood| room.hold_from(stood, page, self.said_alone)) {
                     cx.notify();
                 }
-                let kept_below = shown_to.and_then(|shown_to| room.held_past(shown_to, page));
+                let kept_below =
+                    shown_to.and_then(|shown_to| room.held_past(shown_to, page, self.said_alone));
                 let reads_on = room.landed & at_foot & scrolls;
                 if reads_on {
                     self.page_landed(Side::Newer, cx);
@@ -1479,11 +1489,7 @@ impl Conversation {
             .last()
             .zip(head)
             .is_some_and(|(row, head)| row.seq >= head);
-        // the row the timeline lands on: the target, or a reply's root
-        let landing = rows
-            .iter()
-            .find(|row| row.seq == room.target)
-            .map(|row| row.thread.unwrap_or(row.seq));
+        let landing = room.landing();
         let newest_root = rows
             .iter()
             .rev()
@@ -1781,6 +1787,14 @@ impl Room {
         row.root_key == crate::place::address(&self.id).root_key()
     }
 
+    /// The row a room opened at a message lands on: that message, or the root of the thread it is in.
+    pub(crate) fn landing(&self) -> Option<u64> {
+        let is_aimed = self.landed && self.target != 0;
+        let target = is_aimed.then_some(self.target)?;
+        let row = self.messages.ready()?.iter().find(|row| row.seq == target);
+        Some(row.and_then(|row| row.thread).unwrap_or(target))
+    }
+
     pub(crate) fn rows_held(&self) -> RowsHeld {
         self.messages.ready().into_iter().flatten().collect()
     }
@@ -1825,13 +1839,13 @@ impl Room {
             .map(|row| row.seq)
     }
 
-    pub(crate) fn hold_from(&mut self, stood: u64, page: usize) -> bool {
+    pub(crate) fn hold_from(&mut self, stood: u64, page: usize, said_alone: bool) -> bool {
         let Some(rows) = self.messages.ready() else {
             return false;
         };
         let above: Vec<u64> = (rows.iter())
             .take_while(|row| row.seq < stood)
-            .filter(|row| self.in_timeline(row))
+            .filter(|row| self.in_timeline(row) && is_told(row, said_alone))
             .map(|row| row.seq)
             .collect();
         if above.len() <= 2 * page {
@@ -1854,11 +1868,11 @@ impl Room {
         true
     }
 
-    pub(crate) fn held_past(&self, shown_to: u64, page: usize) -> Option<u64> {
+    pub(crate) fn held_past(&self, shown_to: u64, page: usize, said_alone: bool) -> Option<u64> {
         let rows = self.messages.ready()?;
         let below: Vec<u64> = (rows.iter())
             .skip_while(|row| row.seq <= shown_to)
-            .filter(|row| self.in_timeline(row))
+            .filter(|row| self.in_timeline(row) && is_told(row, said_alone))
             .map(|row| row.seq)
             .collect();
         if below.len() <= 2 * page {
@@ -1956,7 +1970,7 @@ impl Room {
         &mut self,
         tail: Tail,
         answer: Page<MsgRow>,
-        page: usize,
+        (page, said_alone): (usize, bool),
         cx: &mut Context<Conversation>,
     ) {
         self.note_counts(&answer.rows);
@@ -1969,7 +1983,7 @@ impl Room {
             .and_then(|rows| rows.last())
             .map(|row| row.seq);
         let trimmed_above =
-            self.at_tail && newest.is_some_and(|newest| self.hold_from(newest, page));
+            self.at_tail && newest.is_some_and(|newest| self.hold_from(newest, page, said_alone));
         self.rows_moved(laid.moved || trimmed_above, cx);
     }
 
@@ -2137,6 +2151,12 @@ fn lay_tail(
         moved,
         starts_over: cut_short && !reaches,
     }
+}
+
+/// Whether a timeline draws `row`: one told with its words alone (`Given::said_alone`) leaves out the
+/// notices nobody replied to, so they take no room on the screen and count for none.
+pub(crate) fn is_told(row: &MsgRow, said_alone: bool) -> bool {
+    !(said_alone && row.is_a_notice_alone())
 }
 
 fn edge(room: &Room, side: Side) -> Option<u64> {

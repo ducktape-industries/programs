@@ -288,8 +288,8 @@ impl Conversation {
         folded.map_or_else(|| Rc::from([]), |folded| folded.messages.clone())
     }
 
-    fn leaves_out(&self, pane: Pane, row: &MsgRow) -> bool {
-        self.said_alone && pane == Pane::Timeline && row.is_a_notice_alone()
+    pub(crate) fn leaves_out(&self, pane: Pane, row: &MsgRow) -> bool {
+        pane == Pane::Timeline && !crate::room::is_told(row, self.said_alone)
     }
 
     pub(crate) fn looks_for_words(&self) -> bool {
@@ -321,12 +321,19 @@ impl Conversation {
         let origin_titles = self.origin_titles();
         let held_above = pane == Pane::Timeline
             && (self.room.as_ref()).is_some_and(|room| room.filter.is_none() && room.has_older);
+        let landing = self.room.as_ref().and_then(|room| room.landing());
         let locks = self.locks(pane);
         let drawn = self.drawn(pane);
         let mut drawn = drawn.borrow_mut();
+        let aimed_at = drawn.aim.as_ref().and_then(|aim| aim.row());
+        let aimed_at = aimed_at.map(str::to_owned);
+        let is_stood_on = |row: &MsgRow| {
+            landing == Some(row.seq) || aimed_at.as_deref() == Some(row.message_id.as_str())
+        };
         let same = |folded: &&Folded| {
             folded.stamps == stamps
                 && folded.held_above == held_above
+                && !folded.held_back.as_ref().is_some_and(is_stood_on)
                 && folded.said_alone == self.said_alone
                 && folded.read == read
                 && folded.restarts == *restarts
@@ -372,7 +379,12 @@ impl Conversation {
             .flat_map(|folded| folded.rows.iter().zip(folded.messages.iter()))
             .map(|(row, message)| (row.message_id.as_str(), (row, message)))
             .collect();
-        let context = usize::from(held_above && rows.len() > 1);
+        let opened_the_list = drawn.folded.as_ref().and_then(|was| was.messages.first());
+        let is_held_back = |row: &MsgRow| {
+            let stands_there = opened_the_list.is_some_and(|first| first.id == row.message_id);
+            held_above && rows.len() > 1 && !stands_there && !is_stood_on(row)
+        };
+        let context = usize::from(rows.first().is_some_and(is_held_back));
         let closing = self.closing(pane, &rows[context..], drawn.folded.as_ref(), names);
         let mut messages: Vec<ChatMessage> = rows
             .iter()
@@ -416,7 +428,7 @@ impl Conversation {
             message.just_sealed = message.sealed && locks.stands_by(row);
         }
         mark_message_groups(&mut messages, read.as_ref(), restarts, self.today, &lay);
-        rows.drain(..context);
+        let held_back = rows.drain(..context).next();
         messages.drain(..context);
         if let Some(was) = &drawn.folded {
             let line = (
@@ -438,6 +450,7 @@ impl Conversation {
             timeline: Rc::new(timeline),
             stamps,
             held_above,
+            held_back,
             said_alone: self.said_alone,
             rows,
             names: names.clone(),

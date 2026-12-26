@@ -370,7 +370,6 @@ fn rows(
         places,
         groups,
         among_agents,
-        original_indices,
         shape,
         intro,
         bare,
@@ -400,19 +399,23 @@ fn rows(
             return intro_row(text, &theme).into_any_element();
         }
         let row = index - lead;
+        let look = (&theme, &ladder);
+        let stands = (row, row + 1 == places.len());
         let at = match places.get(row) {
             Some(Stands::Message(at)) => *at,
             Some(Stands::Closing(closing)) => {
                 let place = crate::message::place_key(&closing.id);
-                return super::dust::its_place(place).into_any_element();
+                let drawn = super::dust::its_place(place).into_any_element();
+                return crate::listing::edged(chat, pane, stands, &closing.id, drawn, cx, look);
             }
             Some(Stands::Hosted(supplied)) => {
                 let drawn = super::hosted::line(chat, supplied, cx, &theme, &ladder);
                 let edge = full::edge_or(chat, pane, design::space::MD);
-                let day = day_opened(&places, &messages, row, chat.today).map(|day| {
-                    day_marker(&crate::hosted::key(supplied), day, edge, &theme).into_any_element()
-                });
-                return marked(drawn, day.into_iter().collect());
+                let key = crate::hosted::key(supplied);
+                let day = day_opened(&places, &messages, row, chat.today)
+                    .map(|day| day_marker(&key, day, edge, &theme).into_any_element());
+                let drawn = marked(drawn, day.into_iter().collect());
+                return crate::listing::edged(chat, pane, stands, &key, drawn, cx, look);
             }
             None => messages.len() + row - places.len(),
         };
@@ -426,7 +429,6 @@ fn rows(
                 Some(draft) => {
                     let seen: &Conversation = chat;
                     let held = held_draft.as_ref().filter(|h| h.principal == draft.author);
-                    let look = (&theme, &ladder);
                     let held = held
                         .map(|holder| super::answering::hold(seen, pane, holder, None, look, cx));
                     let (head, gap) = match seen.full_width {
@@ -473,7 +475,6 @@ fn rows(
             false => marks,
         };
         let active = (active_id.as_ref() == Some(&message.id)).then_some(cell);
-        let stands = (original_indices[at], at + 1 == messages.len());
         if let Some(burst) = group.as_ref().filter(|burst| !burst.expanded) {
             let id = message.id.clone();
             let folded = super::bursts::said(chat, burst, false);
@@ -497,7 +498,6 @@ fn rows(
                     .on_click(items.click(at)),
                 )
                 .into_any_element();
-            let look = (&theme, &ladder);
             return crate::listing::edged(chat, pane, stands, &id, row, cx, look);
         }
         let heard = heard::line(chat, pane, &message, said_first);
@@ -539,7 +539,6 @@ fn rows(
             None => row,
         };
         let drawn = marked(row, over);
-        let look = (&theme, &ladder);
         let drawn = super::dust::in_its_place(crate::message::place_key(&id), drawn);
         let drawn = drawn.into_any_element();
         crate::listing::edged(chat, pane, stands, &id, drawn, cx, look)

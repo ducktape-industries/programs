@@ -8,7 +8,7 @@ use conversations::frame::{Given, Piece, Row, Rows, encode};
 use conversations::message::{Mark, Span, parse_message};
 use view::methods::{Framing, FramingGiven, LinkPlace, TellShown};
 
-fn notice(seq: u64) -> MsgRow {
+pub(super) fn notice(seq: u64) -> MsgRow {
     let link = cards::comment_link("9");
     MsgRow {
         blocks: vec![Block::Notice(activity(&link))],

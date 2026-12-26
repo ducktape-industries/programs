@@ -125,7 +125,7 @@ impl Conversation {
         let Some(room) = &mut self.room else { return };
         match covers {
             Covers::Tail(tail) if !room.landed => {
-                room.tail_landed(tail, page, screenful, cx);
+                room.tail_landed(tail, page, (screenful, self.said_alone), cx);
             }
             Covers::Span(first, last) if room.landed => {
                 room.span_landed((first, last), page.rows, cx);

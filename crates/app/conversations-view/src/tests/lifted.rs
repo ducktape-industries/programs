@@ -238,7 +238,7 @@ fn a_held_message_its_room_lets_go_of_is_put_back() {
         let room = chat.room.as_mut().expect("the room is open");
         let newer = held::cut_short((9..=12).map(|seq| row(seq, 7, "a row")));
         let tail = crate::questions::Tail { from: 0, newest: 0 };
-        room.tail_landed(tail, newer, page, cx);
+        room.tail_landed(tail, newer, (page, false), cx);
         cx.notify();
     });
     cx.run_until_parked();
