@@ -155,7 +155,8 @@ fn the_phone_filter_takes_the_title_and_close_filter_empties_it() {
     cx.simulate_input("members-filter", "sc");
     assert!(cx.find("members-row-9").is_some() && cx.find("members-row-7").is_none());
     cx.simulate_input("members-filter", "zz");
-    assert!(cx.has_text("Nothing matches") && cx.has_text("No account reads like “zz”."));
+    assert!(cx.has_text("Nothing matches"), "{:?}", cx.texts());
+    assert!(cx.has_text("No account has this name or number."));
     cx.simulate_click("members-filter-close");
     assert!(cx.find("members-filter").is_none());
     assert!(cx.find("members-row-7").is_some() && cx.find("members-row-9").is_some());

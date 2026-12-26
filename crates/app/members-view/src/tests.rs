@@ -889,7 +889,7 @@ fn a_managed_agent_is_named_by_the_agent_not_the_avatar() {
 }
 
 #[test]
-fn a_kind_with_no_one_in_it_says_so_without_quoting_an_empty_filter() {
+fn a_kind_with_no_one_in_it_says_so_apart_from_a_filter_that_leaves_no_one() {
     let mut cx = TestAppContext::new();
     let eddy = person(7, "eddy", vec![key(EDDY, "laptop")]);
     cx.host().handle::<Query<Identity>>(knows(vec![eddy]));
@@ -904,7 +904,7 @@ fn a_kind_with_no_one_in_it_says_so_without_quoting_an_empty_filter() {
         cx.texts()
     );
     cx.simulate_input("members-filter", "zz");
-    assert!(cx.has_text("No agents read like “zz”."));
+    assert!(cx.has_text("No agents have this name or number."));
 }
 
 #[test]

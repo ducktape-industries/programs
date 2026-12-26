@@ -13,7 +13,7 @@ fn sized((width, height): (f32, f32)) -> TestAppContext {
 }
 
 fn home(cx: &TestAppContext) {
-    for text in ["Scout", "Atlas", "Estimated price", "By agent"] {
+    for text in ["Scout", "Atlas", "No price set", "By agent"] {
         assert!(cx.has_text(text), "{text}: {:?}", cx.texts());
     }
     assert!(cx.find("agents-stats").is_none());

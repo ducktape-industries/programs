@@ -606,7 +606,8 @@ fn filter_chips(
 }
 
 fn no_changes(forge: &Forge, ladder: &Ladder, theme: &Theme) -> AnyElement {
-    let (title, said) = words::no_changes(forge.filter, forge.change_search.text().trim());
+    let is_searched = !forge.change_search.text().trim().is_empty();
+    let (title, said) = words::no_changes(forge.filter, is_searched);
     design::empty_state(
         id("forge-changes-empty"),
         "git-pull-request",

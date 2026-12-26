@@ -17,6 +17,7 @@ use crate::{
 
 const SHOWN_ROWS: usize = 12;
 const SEARCHING: &str = "Searching";
+const NOTHING_MATCHES: &str = "Nothing matches";
 
 type Act = Rc<dyn Fn(&mut Window, &mut App)>;
 type Moved = Rc<dyn Fn(usize, &mut Window, &mut App)>;
@@ -447,7 +448,7 @@ impl IntoElement for PickerList {
                     .items_center()
                     .text_type(ladder.body)
                     .text_color(theme.muted)
-                    .child(format!("Nothing matches “{}”", search.text().trim()))
+                    .child(NOTHING_MATCHES)
                     .into_any_element(),
             ),
             _ => {

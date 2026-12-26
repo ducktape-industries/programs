@@ -49,16 +49,15 @@ pub(crate) fn managed_where(harnessed: bool) -> &'static str {
     }
 }
 
-pub(crate) fn no_match(needle: &str, only: Option<&str>) -> String {
-    match (needle, only.map(str::to_lowercase)) {
-        ("", Some(group)) => format!("No {group} on this network yet."),
-        (needle, Some(group)) => format!("No {group} read like “{needle}”."),
-        (needle, None) => format!("No account reads like “{needle}”."),
-    }
-}
+pub(crate) const LEFT_UNREAD: &str =
+    "More accounts match than could be read. Type more of the name.";
 
-pub(crate) fn left_unread(needle: &str) -> String {
-    format!("More accounts read like “{needle}” than could be read. Type more of the name.")
+pub(crate) fn no_match(is_filtered: bool, only: Option<&str>) -> String {
+    match (is_filtered, only.map(str::to_lowercase)) {
+        (false, Some(group)) => format!("No {group} on this network yet."),
+        (true, Some(group)) => format!("No {group} have this name or number."),
+        (_, None) => "No account has this name or number.".to_owned(),
+    }
 }
 
 pub(crate) fn accounts(count: u64) -> String {

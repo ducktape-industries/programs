@@ -533,6 +533,11 @@ the present shape, so a view runs on an app from before the change with nothing 
   by the text typed (accounts, by `Found`), say so with `sought(is_answered, enter)`: the list then
   narrows none itself, says that nothing matches only once the text is answered, and leaves Enter to
   the view ("A search asked of a network").
+- What is said under a field never repeats what is typed in it. The app draws a letter as it is
+  typed and the view's words a draw later, so for that draw the two would differ. Say what came of
+  the text (`Nothing matches`, `3 matches`): the field over it shows of what. Words name a text only
+  where they are about another one than the field holds: a search that a press sent, whose answer
+  stands while the next is typed, or a network's answer to an earlier text, as in Spotlight.
 - A control is named from birth: `Input::new(id, &field, label)`,
   `Textarea::new(id, &field, label)`, `modal_overlay(id, label, …)`, and
   `design`'s `segmented`, `picker`, `picker_list`, `icon_button`, `divider` and `edge` take the words

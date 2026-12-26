@@ -215,14 +215,15 @@ impl Members {
             return Instead::Nobody {
                 id: "members-no-match-yet",
                 title: words::NOTHING_MATCHES_YET,
-                detail: words::left_unread(self.filter.text().trim()),
+                detail: words::LEFT_UNREAD.into(),
             };
         }
         let only = self.only.map(Group::label);
+        let is_filtered = !self.filter.text().trim().is_empty();
         Instead::Nobody {
             id: "members-no-match",
             title: words::NOTHING_MATCHES,
-            detail: words::no_match(self.filter.text().trim(), only),
+            detail: words::no_match(is_filtered, only),
         }
     }
 

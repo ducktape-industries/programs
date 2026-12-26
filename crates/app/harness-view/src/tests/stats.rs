@@ -141,7 +141,7 @@ fn the_phone_root_has_agents_and_stats_tabs_and_no_model_budget() {
     assert!(cx.has_text("My agents"));
     assert!(cx.find("stats").is_none());
     press(&mut cx, "agents-tab-stats");
-    in_order(&cx, &["Estimated price", "117", "By agent", "Scout"]);
+    in_order(&cx, &["No price set", "117", "By agent", "Scout"]);
     press(&mut cx, "agents-tab-agents");
     assert!(cx.has_text("My agents"), "{:?}", cx.texts());
 }

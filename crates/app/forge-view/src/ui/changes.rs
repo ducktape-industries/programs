@@ -77,7 +77,8 @@ pub(crate) fn render(
     let shown = shown(forge, &query);
     let none = shown.is_empty() && !goes_on;
     if none {
-        let (title, said) = words::no_changes(forge.filter, forge.change_search.text().trim());
+        let is_searched = !forge.change_search.text().trim().is_empty();
+        let (title, said) = words::no_changes(forge.filter, is_searched);
         return column
             .child(empty_state(
                 id("forge-changes-empty"),

@@ -275,10 +275,10 @@ pub(crate) const NOTHING_ASKED: &str = "No change asks for your review.";
 pub(crate) const NO_CHANGES_HERE: &str = "No changes here";
 pub(crate) const COMPARE_TO_OPEN: &str = "Compare a branch from the Refs tab to open one.";
 
-pub(crate) fn no_changes(filter: Filter, searched: &str) -> (&'static str, String) {
-    if !searched.is_empty() {
+pub(crate) fn no_changes(filter: Filter, is_searched: bool) -> (&'static str, String) {
+    if is_searched {
         let under = filter.label();
-        let said = format!("No title under {under} has “{searched}”. Only titles are searched.");
+        let said = format!("No title under {under} matches. Only titles are searched.");
         return ("No change found", said);
     }
     match filter {

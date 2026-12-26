@@ -144,13 +144,13 @@ fn a_search_that_was_refused_says_so_and_never_that_nobody_matches() {
     open_the_people(&mut cx);
     cx.simulate_input("secret-let-in-search", "nobody");
     cx.run_until_parked();
-    has(&cx, &["Nothing matches “nobody”"]);
+    has(&cx, &["Nothing matches"]);
     cx.host()
         .refuse::<Asked<identity::Identity>>("unavailable", "no answer");
     cx.simulate_input("secret-let-in-search", "kevin");
     cx.run_until_parked();
     has(&cx, &["no answer"]);
-    assert!(!cx.has_text("Nothing matches “kevin”"), "{:?}", cx.texts());
+    assert!(!cx.has_text("Nothing matches"), "{:?}", cx.texts());
     named(&cx);
     press(&mut cx, "secret-let-in-retry");
     has(&cx, &["Kevin"]);

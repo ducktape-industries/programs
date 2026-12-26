@@ -199,7 +199,7 @@ fn a_refused_search_says_why_and_an_enter_picks_nobody_by_it() {
     cx.run_until_parked();
     assert!(cx.find(SEARCH).is_some(), "{:?}", cx.texts());
     type_in(&mut cx, SEARCH, "the h");
-    lacks(&cx, &["Nothing matches “the h”"]);
+    lacks(&cx, &["Nothing matches"]);
     finds_by_name(&cx, false);
     press(&mut cx, "task-new-owner-retry");
     lacks(&cx, &["No node answers."]);
@@ -212,15 +212,15 @@ fn a_refused_search_says_why_and_an_enter_picks_nobody_by_it() {
 
 #[test]
 fn a_name_no_one_has_is_said_once_it_is_known_and_stays_said() {
-    let none = |typed: &str| format!("Nothing matches “{typed}”");
+    let none = "Nothing matches";
     let mut cx = picking(true);
     type_in(&mut cx, SEARCH, "thez");
-    lacks(&cx, &[&none("thez")]);
+    lacks(&cx, &[none]);
     answers_the_name(&mut cx);
-    has(&cx, &[&none("thez")]);
+    has(&cx, &[none]);
     cx.host().never::<Asked<identity::Identity>>();
     type_in(&mut cx, SEARCH, "thezz");
-    has(&cx, &[&none("thezz")]);
+    has(&cx, &[none]);
 }
 
 #[test]

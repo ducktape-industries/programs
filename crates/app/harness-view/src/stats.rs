@@ -108,6 +108,8 @@ pub(crate) struct State {
     #[serde(skip)]
     pub prices: Reread<Vec<ModelPrice>>,
     #[serde(skip)]
+    pub no_model_used_has_a_price: bool,
+    #[serde(skip)]
     names: Reread<ModelNames>,
     #[serde(skip)]
     named: BTreeSet<String>,
@@ -174,7 +176,10 @@ impl State {
                 let stopped = self.read.stopped.as_ref().filter(|_| used.is_some());
                 !self.read.beside_work && stopped.is_some_and(|stopped| !stopped.is_empty())
             }
-            List::Prices => self.shows_prices && self.unit() == Unit::Dollars,
+            List::Prices => {
+                let is_priced = self.unit() == Unit::Dollars;
+                self.shows_prices && is_priced && used.is_some_and(|used| !used.rows.is_empty())
+            }
             _ => false,
         }
     }
@@ -251,8 +256,8 @@ impl State {
     }
 
     fn read_prices(&mut self, cx: &mut Context<Self>) {
-        if !self.priced || self.hour.is_none() {
-            return self.prices.rest();
+        if self.hour.is_none() {
+            return;
         }
         cx.reread_then(
             self,
@@ -286,6 +291,11 @@ impl State {
     }
 
     fn landed(&mut self, cx: &mut Context<Self>) {
+        let read = self.shown().zip(self.prices.ready());
+        let none_has = read.map(|(used, prices)| {
+            prices.is_empty() || whole(&used.rows, used.span, prices).has_no_price()
+        });
+        self.no_model_used_has_a_price = none_has.unwrap_or(self.no_model_used_has_a_price);
         if self.opened == Opened::NotYet
             && let Some(agent) = self.whoever_used_the_most()
         {
@@ -362,19 +372,15 @@ impl State {
         refused.filter(|_| !self.are_pieces_told())
     }
 
-    /// The prices told, or none while the price is off or not read.
     pub(crate) fn prices(&self) -> &[ModelPrice] {
-        let prices = self.prices.ready().filter(|_| self.priced);
+        let prices = self.prices.ready();
+        let prices = prices.filter(|_| self.unit() == Unit::Dollars);
         prices.map(Vec::as_slice).unwrap_or_default()
     }
 
-    /// Amounts are told in dollars once a price is known for any of them.
     pub(crate) fn unit(&self) -> Unit {
-        let costs = self.shown().is_some_and(|used| {
-            let prices = self.prices();
-            !prices.is_empty() && whole(&used.rows, used.span, prices).cost.all() > 0
-        });
-        match costs {
+        let is_priced = self.prices.ready().is_some() && !self.no_model_used_has_a_price;
+        match self.priced && is_priced {
             true => Unit::Dollars,
             false => Unit::Tokens,
         }
@@ -394,7 +400,8 @@ impl State {
             0 => self.unit(),
             _ => Unit::Tokens,
         };
-        Some((before.usual(prices, unit)?, unit))
+        let usual = |unit: Unit| Some((before.usual(prices, unit)?, unit));
+        usual(unit).or_else(|| usual(Unit::Tokens))
     }
 
     /// What it is measured against is not read yet, so its line is kept free for it.
@@ -502,9 +509,11 @@ impl State {
     }
 
     pub(crate) fn turns_the_price(&mut self, cx: &mut Context<Self>) {
-        self.priced = !self.priced;
+        self.priced = self.unit() == Unit::Tokens;
         self.shows_prices = false;
-        self.read_prices(cx);
+        if self.prices.failed().is_some() {
+            self.read_prices(cx);
+        }
         self.follow_the_opened(cx);
         cx.notify();
     }

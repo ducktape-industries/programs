@@ -18,7 +18,7 @@ fn the_filter_says_how_many_it_leaves_as_it_is_typed() {
         cx.run_until_parked();
         assert_eq!(
             cx.heard(),
-            ["No account reads like “zzz”."],
+            ["No account has this name or number."],
             "touch {touch}"
         );
     }
@@ -32,7 +32,7 @@ fn a_filter_that_leaves_no_one_says_so_while_a_longer_one_is_asked() {
     cx.host().never::<Query<Identity>>();
     cx.simulate_input("members-filter", "zzz");
     cx.run_until_parked();
-    let said = cx.has_text("No account reads like “zzz”.");
+    let said = cx.has_text("No account has this name or number.");
     assert!(said, "{:?}", cx.texts());
     cx.simulate_input("members-filter", "ed");
     cx.run_until_parked();

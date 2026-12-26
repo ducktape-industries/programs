@@ -268,11 +268,12 @@ fn a_search_for_an_emoji_says_how_many_it_found() {
     cx.run_until_parked();
     cx.simulate_input("chat-reaction-search", "zzzz");
     cx.run_until_parked();
-    let nothing = words::no_emoji_matches("zzzz");
-    assert!(told(&cx).contains(&nothing), "{:?}", told(&cx));
+    let nothing = |said: &String| said == words::NO_EMOJI_MATCHES;
+    assert!(told(&cx).iter().any(nothing), "{:?}", told(&cx));
+    assert!(cx.has_text(words::NO_EMOJI_MATCHES), "{:?}", cx.texts());
     cx.simulate_input("chat-reaction-search", "heart");
     cx.run_until_parked();
-    let found = |said: &String| said.ends_with("for “heart”");
+    let found = |said: &String| said.ends_with(" matches") && !nothing(said);
     assert!(told(&cx).iter().any(found), "{:?}", told(&cx));
 }
 

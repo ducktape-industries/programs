@@ -435,7 +435,7 @@ fn a_search_over_changes_that_finds_none_says_where_it_looked() {
         cx.simulate_input("forge-changes-search", "nothing like this");
         cx.run_until_parked();
         assert!(cx.has_text("No change found"), "{:?}", cx.texts());
-        let looked = "No title under Open has “nothing like this”. Only titles are searched.";
+        let looked = "No title under Open matches. Only titles are searched.";
         assert!(cx.has_text(looked), "{:?}", cx.texts());
     }
 }

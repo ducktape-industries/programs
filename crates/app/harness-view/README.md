@@ -234,9 +234,11 @@ of its conversation.
 
 The estimated price is off until the reader asks, and then stays. It multiplies the hours' tokens by the
 prices harness keeps (`Prices`), each hour by the one that held then, and turns every amount on the page
-to dollars. A model with no price is said to have none and is left out of the sum, never counted as
-nothing: what is usual is told in dollars only where every token on both sides has a price, and else in
-tokens, and with no price for any the whole page keeps to tokens and says so. What an opened agent's
+to dollars. Its switch says what the amounts are told in, never what was asked for alone (`State::unit`
+is both), so the prices are read with the hours: where no model used has one, `No price set` stands in
+the switch's place and the page keeps to tokens, and prices that were refused leave it off. A model with
+no price is said to have none and is left out of the sum, never counted as nothing: what is usual is told
+in dollars only where every token on both sides has a price, and else in tokens. What an opened agent's
 tokens went to is priced by the model each conversation keeps now, since harness sums a conversation's
 hours without it. The page always says what the number is, what the API would charge, since an account on
 a subscription is not charged it, and how old the prices are, the oldest of them, with the page each was

@@ -365,15 +365,13 @@ pub(crate) const SKIN_TONES: [&str; 6] = [
 ];
 pub(crate) const EMOJI: &str = "Emoji";
 
-pub(crate) fn matches_for(count: usize, query: &str) -> String {
-    match count {
-        1 => format!("1 match for “{query}”"),
-        count => format!("{count} matches for “{query}”"),
-    }
-}
+pub(crate) const NO_EMOJI_MATCHES: &str = "No emoji matches";
 
-pub(crate) fn no_emoji_matches(query: &str) -> String {
-    format!("No emoji matches “{query}”")
+pub(crate) fn emoji_matching(count: usize) -> String {
+    match count {
+        0 => NO_EMOJI_MATCHES.to_owned(),
+        count => design::plural(count as u64, "match", "matches"),
+    }
 }
 
 pub(crate) fn add_named(name: &str) -> String {

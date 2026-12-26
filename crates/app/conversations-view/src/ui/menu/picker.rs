@@ -140,7 +140,7 @@ fn found(chat: &Conversation, query: &str) -> Vec<Block> {
         true => Vec::new(),
         false => vec![Block {
             key: "results",
-            label: words::matches_for(found.len(), query.trim()),
+            label: words::emoji_matching(found.len()),
             emoji: found,
             note: None,
         }],
@@ -306,11 +306,7 @@ pub(crate) fn top(
     let query = chat.picker.query.text();
     let custom = chat.reactable().unwrap_or_default();
     let found = custom.found(&query, chat.skin_tone);
-    let query = query.trim();
-    let said = (!query.is_empty()).then(|| match found.len() {
-        0 => words::no_emoji_matches(query),
-        count => words::matches_for(count, query),
-    });
+    let said = (!query.trim().is_empty()).then(|| words::emoji_matching(found.len()));
     let told = chat
         .picker
         .told
@@ -551,7 +547,7 @@ fn nothing(
     let state = design::empty_state(
         "chat-reaction-none",
         "search-x",
-        words::no_emoji_matches(query.trim()),
+        words::NO_EMOJI_MATCHES,
         "",
         ladder,
         theme,

@@ -139,6 +139,14 @@ fn price(model: &str) -> harness::ModelPrice {
     }
 }
 
+fn what_the_switch_says(cx: &TestAppContext) -> Option<view::Toggled> {
+    cx.find("stats-priced")?;
+    cx.interactivity("stats-priced").aria.toggled
+}
+
+const ON: Option<view::Toggled> = Some(view::Toggled::True);
+const OFF: Option<view::Toggled> = Some(view::Toggled::False);
+
 #[test]
 fn a_day_says_how_much_beside_what_is_usual_whose_and_which_models_it_was() {
     let (cx, _) = seated(a_day_of_two(), EDDY);
@@ -260,7 +268,9 @@ fn the_price_turns_the_page_to_dollars_and_leaves_out_what_has_none() {
     };
     let (mut cx, _) = seated(net, EDDY);
     assert!(!cx.has_text("$12"), "{:?}", cx.texts());
+    assert_eq!(what_the_switch_says(&cx), OFF);
     press(&mut cx, "stats-priced");
+    assert_eq!(what_the_switch_says(&cx), ON);
     in_order(
         &cx,
         &[
@@ -338,7 +348,7 @@ fn what_an_agents_tokens_went_to_costs_what_each_hour_did() {
 }
 
 #[test]
-fn hours_with_nothing_used_lack_no_price() {
+fn hours_with_nothing_used_cost_nothing() {
     let net = Net {
         usage: vec![used(SCOUT, 30, MILLION)],
         prices: vec![price("reported-model")],
@@ -346,9 +356,25 @@ fn hours_with_nothing_used_lack_no_price() {
     };
     let (mut cx, _) = seated(net, EDDY);
     press(&mut cx, "stats-priced");
-    in_order(&cx, &["0", "tokens", "No model was asked anything."]);
-    let lacks = "No price is set for the models used here, so tokens are shown.";
-    assert!(!cx.has_text(lacks), "{:?}", cx.texts());
+    assert_eq!(what_the_switch_says(&cx), ON);
+    in_order(&cx, &["$0", "for 0 tokens", "No model was asked anything."]);
+}
+
+#[test]
+fn a_model_that_charges_nothing_is_told_at_that_price() {
+    let free = harness::ModelPrice {
+        price: harness::Price::default(),
+        ..price("reported-model")
+    };
+    let net = Net {
+        prices: vec![free],
+        ..a_day_of_two()
+    };
+    let (mut cx, _) = seated(net, EDDY);
+    press(&mut cx, "stats-priced");
+    assert_eq!(what_the_switch_says(&cx), ON);
+    let usual = "2.0 times the usual 2.0M tokens a day";
+    in_order(&cx, &["$0", "for 4.0M tokens", usual]);
 }
 
 #[test]
@@ -372,17 +398,55 @@ fn a_reader_who_asked_for_prices_opens_on_them_the_next_time() {
 }
 
 #[test]
-fn with_no_price_known_the_page_says_so_and_tells_tokens() {
-    let (mut cx, _) = seated(a_day_of_two(), EDDY);
-    press(&mut cx, "stats-priced");
-    in_order(
-        &cx,
-        &[
-            "4.0M",
-            "No price is set for the models used here, so tokens are shown.",
-            "By agent",
+fn where_no_model_used_has_a_price_the_page_says_so_in_place_of_the_switch() {
+    let (cx, _) = seated(a_day_of_two(), EDDY);
+    assert_eq!(what_the_switch_says(&cx), None, "{:?}", cx.texts());
+    in_order(&cx, &["No price set", "4.0M", "tokens", "By agent"]);
+}
+
+#[test]
+fn the_switch_says_what_the_amounts_are_told_in_from_one_range_to_the_other() {
+    let net = Net {
+        usage: vec![
+            of_model("another-model", ATLAS, 3, 9 * MILLION),
+            used(SCOUT, 30, 3 * MILLION),
         ],
-    );
+        prices: vec![price("reported-model")],
+        ..Net::default()
+    };
+    let (mut cx, _) = seated(net, EDDY);
+    assert_eq!(what_the_switch_says(&cx), None, "{:?}", cx.texts());
+    press(&mut cx, "stats-range-week");
+    assert_eq!(what_the_switch_says(&cx), OFF);
+    in_order(&cx, &["12.0M", "tokens"]);
+    press(&mut cx, "stats-priced");
+    assert_eq!(what_the_switch_says(&cx), ON);
+    in_order(&cx, &["$12", "for 3.0M tokens"]);
+    press(&mut cx, "stats-range-day");
+    assert_eq!(what_the_switch_says(&cx), None, "{:?}", cx.texts());
+    in_order(&cx, &["No price set", "9.0M", "tokens"]);
+    press(&mut cx, "stats-range-week");
+    assert_eq!(what_the_switch_says(&cx), ON);
+    in_order(&cx, &["$12", "for 3.0M tokens"]);
+}
+
+#[test]
+fn prices_that_are_refused_leave_the_switch_off_and_are_asked_for_again() {
+    let net = Net {
+        refuses: Some(|query| matches!(query, harness::Query::Prices { .. })),
+        prices: vec![price("reported-model")],
+        ..a_day_of_two()
+    };
+    let (mut cx, shared) = seated(net, EDDY);
+    assert!(cx.find("stats-prices-refused").is_none());
+    press(&mut cx, "stats-priced");
+    assert!(cx.find("stats-prices-refused").is_some());
+    assert_eq!(what_the_switch_says(&cx), OFF);
+    in_order(&cx, &["4.0M", "tokens"]);
+    shared.borrow_mut().refuses = None;
+    press(&mut cx, "stats-prices-retry");
+    assert_eq!(what_the_switch_says(&cx), ON);
+    in_order(&cx, &["$16", "for 4.0M tokens"]);
 }
 
 #[test]

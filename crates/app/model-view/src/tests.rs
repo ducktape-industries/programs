@@ -942,9 +942,11 @@ fn words_typed_narrow_the_providers_and_enter_picks_the_one_left() {
     assert!(cx.find("account-provider-openai").is_some());
     assert!(cx.find("account-provider-anthropic").is_none());
     assert!(cx.find("account-provider-google").is_none());
-    cx.simulate_input("account-provider-search", "mistral");
-    cx.run_until_parked();
-    assert!(shows(&cx, "Nothing matches “mistral”"), "{:?}", cx.texts());
+    for typed in ["the harb", "the harbo", "the harbor"] {
+        cx.simulate_input("account-provider-search", typed);
+        cx.run_until_parked();
+        assert!(shows(&cx, "Nothing matches"), "{:?}", cx.texts());
+    }
     cx.simulate_input("account-provider-search", "chatgpt");
     cx.run_until_parked();
     cx.simulate_submit("account-provider-search");

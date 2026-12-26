@@ -61,27 +61,14 @@ impl State {
                 let _ = entity.update(cx, |stats, cx| stats.ranges(range, cx));
             },
         );
-        let turns =
-            cx.listener(|stats: &mut State, _: &ClickEvent, _, cx| stats.turns_the_price(cx));
-        let ink = match self.priced {
-            true => theme.foreground,
-            false => theme.muted,
+        let priced = match self.no_model_used_has_a_price {
+            true => worded(sizes.now, theme.muted, "No price set")
+                .id("stats-no-price")
+                .flex()
+                .items_center()
+                .min_h(ladder.hit),
+            false => self.price_switch(look, cx),
         };
-        let said = "Estimated price";
-        let priced = design::switch(
-            "stats-priced",
-            said,
-            self.priced,
-            true,
-            ladder,
-            theme,
-            turns,
-        )
-        .flex_initial()
-        .max_w_full()
-        .flex_row_reverse()
-        .gap(space::SM)
-        .child(worded(sizes.now, ink, said).min_w_0());
         div()
             .flex()
             .flex_wrap()
@@ -90,7 +77,27 @@ impl State {
             .gap(space::SM)
             .px(rem(sizes.side))
             .child(ranges.flex_none().w(rem(176.)).max_w_full())
-            .child(priced)
+            .child(priced.flex_initial().max_w_full())
+    }
+
+    fn price_switch(&self, look: &Look, cx: &mut Context<State>) -> Stateful<Div> {
+        let Look {
+            sizes,
+            ladder,
+            theme,
+        } = look;
+        let is_on = self.unit() == Unit::Dollars;
+        let ink = match is_on {
+            true => theme.foreground,
+            false => theme.muted,
+        };
+        let said = "Estimated price";
+        let turns =
+            cx.listener(|stats: &mut State, _: &ClickEvent, _, cx| stats.turns_the_price(cx));
+        design::switch("stats-priced", said, is_on, true, ladder, theme, turns)
+            .flex_row_reverse()
+            .gap(space::SM)
+            .child(worded(sizes.now, ink, said).min_w_0())
     }
 
     fn total(&self, used: &Used, look: &Look) -> Div {
@@ -140,11 +147,6 @@ impl State {
                 .id("stats-usual")
                 .min_h(sizes.now.line_h())
         });
-        let is_read = self.priced && self.prices.ready().is_some();
-        let has_no_price = (is_read && sum.has_no_price()).then(|| {
-            let said = "No price is set for the models used here, so tokens are shown.";
-            worded(sizes.now, theme.muted, said)
-        });
         let falls_short = (!used.complete).then(|| {
             let said = "The oldest hours are still being added up and count short.";
             worded(sizes.now, theme.muted, said)
@@ -155,7 +157,6 @@ impl State {
             .px(rem(sizes.side))
             .child(total)
             .children(usual)
-            .children(has_no_price)
             .children(falls_short)
     }
 
