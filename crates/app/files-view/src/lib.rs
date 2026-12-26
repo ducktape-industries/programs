@@ -9,6 +9,7 @@ mod labels;
 mod lists;
 mod load;
 mod menu;
+mod picture;
 mod policies;
 mod queries;
 mod save;

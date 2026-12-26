@@ -274,9 +274,11 @@ pub fn cut(size: u64) -> String {
     )
 }
 
-/// What a file that is not text shows in place of its bytes.
-pub fn not_text(size: u64) -> String {
-    format!("{} that are not text.", byte_size(size))
+pub fn not_shown(can_be_kept: bool) -> &'static str {
+    match can_be_kept {
+        true => "Files can't show this kind of file. Download it to open it.",
+        false => "Files can't show this kind of file.",
+    }
 }
 
 /// The snapshot's place in the history.

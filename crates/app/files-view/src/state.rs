@@ -477,8 +477,7 @@ pub struct Files {
     pub(crate) whose: view::Whose,
     pub(crate) opening: Option<crate::actions::Opening>,
     pub(crate) list_width: Option<f32>,
-    pub(crate) picture_width: f32,
-    pub(crate) picture_zoom: f32,
+    pub(crate) picture: crate::picture::Zoomed,
     pub(crate) picking: bool,
     pub(crate) path_policy: policy_view::Held,
     pub(crate) source: Option<String>,
@@ -496,10 +495,6 @@ pub struct Files {
     pub(crate) schema_folds: schema_view::Folds,
     pub(crate) keys: crate::keys::Keys,
     pub(crate) aloud: crate::aloud::Aloud,
-}
-
-fn picture_zoom() -> f32 {
-    1.
 }
 
 impl Default for Files {
@@ -525,8 +520,7 @@ impl Default for Files {
             whose: Default::default(),
             opening: None,
             list_width: None,
-            picture_width: 0.,
-            picture_zoom: picture_zoom(),
+            picture: Default::default(),
             picking: false,
             path_policy: policy_view::Held::default(),
             source: None,

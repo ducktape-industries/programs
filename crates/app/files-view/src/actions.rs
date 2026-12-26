@@ -229,7 +229,7 @@ impl Files {
 
     fn moved(&mut self, cx: &mut Context<Self>) {
         self.opening = None;
-        self.picture_zoom = 1.;
+        self.picture.starts_over();
         self.show_sheet(None, cx);
         self.note = None;
         self.read_page(cx);

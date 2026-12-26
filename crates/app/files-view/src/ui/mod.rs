@@ -23,6 +23,7 @@ mod form;
 mod history;
 mod menu;
 pub(crate) mod phone;
+mod picture;
 mod places;
 
 pub(crate) use menu::carries;

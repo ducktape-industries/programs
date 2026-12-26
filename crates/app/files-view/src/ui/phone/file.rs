@@ -7,6 +7,7 @@ use view::design::space;
 use super::*;
 use crate::state::{Opened, name_of};
 use crate::ui::file::{screen_key, video_screen};
+use crate::ui::picture;
 use view::file_preview::Preview;
 
 pub(super) fn file(view: &Files, path: &str, cx: Cx, k: &Kit) -> AnyElement {
@@ -87,13 +88,19 @@ fn opened(view: &Files, file: &Opened, cx: Cx, k: &Kit) -> AnyElement {
                 view, &file.path, record, &k.ladder, &k.theme, cx,
             ))
             .into_any_element(),
-        (_, Preview::Picture, ..) if !view.shows_source(&file.path) => picture(file, k),
+        (_, Preview::Picture, ..) if !view.shows_source(&file.path) => div()
+            .p(space::BLOCK)
+            .child(picture::picture(view, file, cx, k))
+            .into_any_element(),
         (_, Preview::Video, ..) => div()
             .p(space::BLOCK)
             .child(video_screen(view, file, cx, k))
             .into_any_element(),
         (_, _, Some(text), ..) => text_block(view, text, file, cx, k),
-        (_, _, None, ..) => quiet("files-not-text", words::not_text(file.size()), k),
+        (_, _, None, ..) => {
+            let can_be_kept = view.file_to_save().is_some();
+            quiet("files-not-shown", words::not_shown(can_be_kept), k)
+        }
     };
     div()
         .flex()
@@ -190,32 +197,4 @@ fn text_block(view: &Files, text: &str, file: &Opened, cx: Cx, k: &Kit) -> AnyEl
         .children(cut)
         .child(shown)
         .into_any_element()
-}
-
-fn picture(file: &Opened, k: &Kit) -> AnyElement {
-    let theme = k.theme;
-    let ladder = k.ladder;
-    match words::picture(file) {
-        Ok(picture) => div()
-            .p(space::BLOCK)
-            .child(
-                img(picture.clone())
-                    .id("files-picture")
-                    .max_w_full()
-                    .object_fit(ObjectFit::ScaleDown)
-                    .role(Role::Image)
-                    .aria_label(name_of(&file.path).to_owned())
-                    .with_fallback(move || {
-                        quiet(
-                            "files-picture-note",
-                            words::NOT_DRAWN,
-                            &Kit { theme, ladder },
-                        )
-                    }),
-            )
-            .into_any_element(),
-        Err(sentence) => {
-            design::waiting("files-picture-note", sentence, &k.theme).into_any_element()
-        }
-    }
 }

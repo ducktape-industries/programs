@@ -174,7 +174,8 @@ The blob a file's id names is a `FileObj` (kind `file`), which `ducktape blob re
 query, so its form is wire and only grows by a kind beside it. `files-view` browses it: a folder at the
 head, a file by the blobs its `Spans` name (which never change; its first 64 KiB, or all of
 it where it draws as a
-picture or a `.schema` record, read once while its content stays the same), a file's text (a
+picture or a `.schema` record, read once while its content stays the same), a picture as wide as it is, or as its page
+where that is less, and zoomed by buttons or a pinch, a file's text (a
 `.md` file drawn as its document by the SDK's `markdown`, its relative links opening the
 files they name and its `mermaid` and `json-render` blocks drawn by `fence-view` as the diagram and the
 screen they write; an `.html` or `.htm` file drawn as its page, an artifact the host opens

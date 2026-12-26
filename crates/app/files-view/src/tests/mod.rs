@@ -31,6 +31,13 @@ pub(crate) const PNG: [u8; 67] = [
     0x42, 0x60, 0x82,
 ];
 
+pub(crate) fn png_of(width: u32, height: u32) -> Vec<u8> {
+    let mut bytes = PNG.to_vec();
+    bytes[16..20].copy_from_slice(&width.to_be_bytes());
+    bytes[20..24].copy_from_slice(&height.to_be_bytes());
+    bytes
+}
+
 pub(crate) const T0: u64 = 1_790_000_000_000;
 
 pub(crate) fn put(net: &Network, path: &str, bytes: &[u8]) -> Change {

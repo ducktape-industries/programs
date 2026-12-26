@@ -1,0 +1,92 @@
+//! A picture file drawn, the same on a computer and a phone: two buttons or a pinch zoom it, and what
+//! its page has no room for is scrolled to, in a window by the pane and on a phone by the picture's room.
+use super::*;
+use crate::state::{Opened, name_of};
+
+const STEP: f32 = 1.5;
+
+pub(super) fn picture(view: &Files, file: &Opened, cx: Cx, k: &Kit) -> AnyElement {
+    let theme = k.theme;
+    let picture = match words::picture(file) {
+        Ok(picture) => picture,
+        Err(sentence) => {
+            return design::waiting("files-picture-note", sentence, &theme).into_any_element();
+        }
+    };
+    let own = view.picture.own_width(picture);
+    let heard = cx.listener(|view: &mut Files, bounds: &Bounds<Pixels>, _, cx| {
+        if view.picture.heard_room(bounds.size.width.into()) {
+            cx.notify();
+        }
+    });
+    let pinched = cx.listener(move |view: &mut Files, pinch: &PinchEvent, _, cx| {
+        view.zoom_picture(own, 1. + pinch.delta, cx)
+    });
+    let not_drawn = move || {
+        design::quiet(words::NOT_DRAWN, &theme)
+            .id("files-picture-note")
+            .into_any_element()
+    };
+    let wide = px(view.picture.drawn(own));
+    let drawn = img(picture.clone())
+        .id("files-picture")
+        .w(wide)
+        .object_fit(ObjectFit::Contain)
+        .role(Role::Image)
+        .aria_label(name_of(&file.path).to_owned())
+        .with_fallback(not_drawn);
+    let room = div()
+        .id("files-picture-room")
+        .w_full()
+        .map(|room| match k.ladder.touch {
+            true => room.overflow_x_scroll(),
+            false => room.min_w(wide),
+        })
+        .on_pinch(pinched)
+        .child(drawn);
+    let width = sensor("files-picture-width", div().size_full())
+        .absolute()
+        .top_0()
+        .left_0()
+        .w_full()
+        .h(px(1.))
+        .on_bounds(heard);
+    div()
+        .w_full()
+        .child(zoom(view, own, cx, k))
+        .child(div().relative().w_full().child(room).child(width))
+        .into_any_element()
+}
+
+fn zoom(view: &Files, own: f32, cx: Cx, k: &Kit) -> Div {
+    let zoomed = view.picture;
+    let out = cx.listener(move |view: &mut Files, _: &ClickEvent, _, cx| {
+        view.zoom_picture(own, 1. / STEP, cx)
+    });
+    let inside = cx
+        .listener(move |view: &mut Files, _: &ClickEvent, _, cx| view.zoom_picture(own, STEP, cx));
+    let fit = cx.listener(|view: &mut Files, _: &ClickEvent, _, cx| view.fit_picture(cx));
+    let share = zoomed.drawn(own) / own * 100.;
+    div()
+        .flex()
+        .flex_wrap()
+        .items_center()
+        .gap(design::space::SM)
+        .pb(design::space::MD)
+        .child(
+            design::button("files-zoom-out", words::ZOOM_OUT, &k.ladder, &k.theme, out)
+                .kind(design::Kind::Outline)
+                .enabled(zoomed.shrinks()),
+        )
+        .child(
+            design::button("files-zoom-in", words::ZOOM_IN, &k.ladder, &k.theme, inside)
+                .kind(design::Kind::Outline)
+                .enabled(zoomed.grows(own)),
+        )
+        .child(
+            design::button("files-zoom-fit", words::FIT_WIDTH, &k.ladder, &k.theme, fit)
+                .kind(design::Kind::Outline)
+                .enabled(!zoomed.is_fitted()),
+        )
+        .child(format!("{share:.0}%"))
+}

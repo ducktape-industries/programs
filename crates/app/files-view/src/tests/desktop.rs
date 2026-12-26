@@ -84,14 +84,15 @@ fn a_text_file_opens_with_its_text() {
 }
 
 #[test]
-fn a_file_that_is_not_text_says_how_big_it_is() {
+fn a_file_nothing_here_draws_says_that_it_can_be_downloaded() {
     let net = seeded();
     let mut cx = desktop(&net);
     cx.simulate_click("files/place/shared");
     cx.run_until_parked();
     cx.simulate_click("files/entry/blob.bin");
     cx.run_until_parked();
-    assert!(cx.has_text(&words::not_text(4)), "{:?}", cx.texts());
+    assert!(cx.has_text(words::not_shown(true)), "{:?}", cx.texts());
+    assert!(cx.find("files/save").is_some());
 }
 
 #[test]
@@ -1125,26 +1126,80 @@ fn shared_file_page(name: &str, bytes: &[u8]) -> (TestAppContext, Network, Reads
     (cx, net, reads)
 }
 
-#[test]
-fn picture_zoom_uses_its_pane_width_and_resets_when_another_file_opens() {
-    let (mut cx, _, _) = picture_page(PNG.len());
+fn picture_in_a_room_of_400(touch: bool, side: u32) -> TestAppContext {
+    let (mut cx, _, _) = shared_file_page("photo.png", &png_of(side, side));
+    if touch {
+        cx.simulate_touch(true);
+        cx.simulate_resize(390., 844.);
+        cx.run_until_parked();
+    }
     cx.simulate_bounds("files-picture-width", (0., 0.), (400., 1.));
-    assert!(width_is(&cx, "files-picture", 400.));
-    cx.simulate_click("files-zoom-in");
-    assert!(width_is(&cx, "files-picture", 500.));
-    cx.simulate_bounds("files-picture-width", (0., 0.), (320., 1.));
-    assert!(width_is(&cx, "files-picture", 400.));
-    cx.simulate_click("files-zoom-out");
-    assert!(width_is(&cx, "files-picture", 320.));
-    cx.simulate_click("files-zoom-in");
-    cx.simulate_click("files-zoom-fit");
-    assert!(width_is(&cx, "files-picture", 320.));
+    cx
+}
+
+fn is_off(cx: &TestAppContext, id: &str) -> bool {
+    cx.interactivity(id).aria.disabled == Some(true)
+}
+
+#[test]
+fn a_picture_is_zoomed_on_a_computer_and_on_a_phone() {
+    for touch in [false, true] {
+        let mut cx = picture_in_a_room_of_400(touch, 800);
+        assert!(width_is(&cx, "files-picture", 400.), "{touch}");
+        assert!(shows(&cx, "50%"), "{:?}", cx.texts());
+        assert!(is_off(&cx, "files-zoom-fit"), "it fits already");
+        cx.simulate_click("files-zoom-in");
+        assert!(width_is(&cx, "files-picture", 600.), "{touch}");
+        assert!(shows(&cx, "75%"), "{:?}", cx.texts());
+        let heard_over = cx.style("files-picture-room").min_size.width;
+        let heard_over = view::testing::drawn_px(heard_over);
+        assert_eq!(heard_over, (!touch).then_some(600.), "a pinch is heard");
+        cx.simulate_bounds("files-picture-width", (0., 0.), (320., 1.));
+        assert!(width_is(&cx, "files-picture", 480.), "{touch}");
+        cx.simulate_click("files-zoom-out");
+        assert!(width_is(&cx, "files-picture", 320.), "{touch}");
+        assert!(is_off(&cx, "files-zoom-fit"));
+        let pinch = view::PinchEvent {
+            delta: 0.5,
+            ..Default::default()
+        };
+        cx.simulate_pinch("files-picture-room", pinch);
+        assert!(width_is(&cx, "files-picture", 480.), "{touch}");
+        cx.simulate_click("files-zoom-fit");
+        assert!(width_is(&cx, "files-picture", 320.), "{touch}");
+    }
+}
+
+#[test]
+fn a_picture_wider_than_its_room_is_zoomed_as_far_as_its_own_size() {
+    let mut cx = picture_in_a_room_of_400(true, 4000);
+    assert!(shows(&cx, "10%"), "{:?}", cx.texts());
+    for _ in 0..6 {
+        assert!(!is_off(&cx, "files-zoom-in"));
+        cx.simulate_click("files-zoom-in");
+    }
+    assert!(width_is(&cx, "files-picture", 4000.));
+    assert!(shows(&cx, "100%"), "{:?}", cx.texts());
+    assert!(is_off(&cx, "files-zoom-in"));
+}
+
+#[test]
+fn a_small_picture_is_drawn_no_larger_than_it_is() {
+    for touch in [false, true] {
+        let cx = picture_in_a_room_of_400(touch, 24);
+        assert!(width_is(&cx, "files-picture", 24.), "{touch}");
+        assert!(shows(&cx, "100%"), "{:?}", cx.texts());
+    }
+}
+
+#[test]
+fn a_zoomed_picture_starts_over_when_another_file_opens() {
+    let mut cx = picture_in_a_room_of_400(false, 800);
     cx.simulate_click("files-zoom-in");
     cx.simulate_click("files/crumb:/shared");
     cx.run_until_parked();
-    cx.simulate_click("files/entry/dot.png");
+    cx.simulate_click("files/entry/photo.png");
     cx.run_until_parked();
-    cx.simulate_bounds("files-picture-width", (0., 0.), (400., 1.));
     assert!(width_is(&cx, "files-picture", 400.));
 }
 

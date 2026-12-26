@@ -7,8 +7,6 @@ use super::*;
 use crate::state::{Opened, name_of};
 use view::file_preview::Preview;
 
-const ZOOM_MIN: f32 = 0.25;
-const ZOOM_MAX: f32 = 4.;
 const VIDEO_H: Pixels = px(240.);
 
 pub(super) fn screen_key(path: &str) -> String {
@@ -119,12 +117,14 @@ fn body(view: &Files, file: &Opened, node: &NodeRow, cx: Cx, k: &Kit) -> AnyElem
             .into_any_element();
     }
     if file.holds(view.shows) == Preview::Picture && !view.shows_source(&file.path) {
-        return body.child(picture(view, file, cx, k)).into_any_element();
+        return body
+            .child(picture::picture(view, file, cx, k))
+            .into_any_element();
     }
     let Some(text) = file.text() else {
         return body
             .text_color(k.theme.muted)
-            .child(words::not_text(file.size()))
+            .child(words::not_shown(view.file_to_save().is_some()))
             .into_any_element();
     };
     let cut = (!file.whole).then(|| {
@@ -186,7 +186,7 @@ pub(super) fn video_screen(view: &Files, file: &Opened, cx: Cx, k: &Kit) -> AnyE
             .into_any_element()
     };
     let (Some(content), Some(blobs)) = (file.content(), file.chunks.clone()) else {
-        return quiet(words::not_text(file.size()));
+        return quiet(words::not_shown(false).to_owned());
     };
     if !view.video.is_drawn_here {
         return quiet(words::VIDEO_UNSUPPORTED.to_owned());
@@ -241,88 +241,4 @@ pub(super) fn video_screen(view: &Files, file: &Opened, cx: Cx, k: &Kit) -> AnyE
             screen.child(middle.items_center().justify_center().child(plays))
         })
         .into_any_element()
-}
-
-fn picture(view: &Files, file: &Opened, cx: Cx, k: &Kit) -> AnyElement {
-    let theme = k.theme;
-    let quiet = move |sentence: String| {
-        design::quiet(sentence, &theme)
-            .id("files-picture-note")
-            .into_any_element()
-    };
-    match words::picture(file) {
-        Ok(picture) => {
-            let measured = cx.listener(|view: &mut Files, bounds: &Bounds<Pixels>, _, cx| {
-                let width: f32 = bounds.size.width.into();
-                if view.picture_width != width {
-                    view.picture_width = width;
-                    cx.notify();
-                }
-            });
-            div()
-                .w_full()
-                .child(zoom(view, cx, k))
-                .child(
-                    div()
-                        .relative()
-                        .w_full()
-                        .child(
-                            img(picture.clone())
-                                .id("files-picture")
-                                .w(px(view.picture_width.max(1.) * view.picture_zoom))
-                                .object_fit(ObjectFit::Contain)
-                                .role(Role::Image)
-                                .aria_label(name_of(&file.path).to_owned())
-                                .with_fallback(move || quiet(words::NOT_DRAWN.to_owned())),
-                        )
-                        .child(
-                            sensor("files-picture-width", div().size_full())
-                                .absolute()
-                                .top_0()
-                                .left_0()
-                                .w_full()
-                                .h(px(1.))
-                                .on_bounds(measured),
-                        ),
-                )
-                .into_any_element()
-        }
-        Err(sentence) => design::waiting("files-picture-note", sentence, &theme).into_any_element(),
-    }
-}
-
-fn zoom(view: &Files, cx: Cx, k: &Kit) -> Div {
-    let out = cx.listener(|view: &mut Files, _: &ClickEvent, _, cx| {
-        view.picture_zoom = (view.picture_zoom / 1.25).max(ZOOM_MIN);
-        cx.notify();
-    });
-    let inside = cx.listener(|view: &mut Files, _: &ClickEvent, _, cx| {
-        view.picture_zoom = (view.picture_zoom * 1.25).min(ZOOM_MAX);
-        cx.notify();
-    });
-    let fit = cx.listener(|view: &mut Files, _: &ClickEvent, _, cx| {
-        view.picture_zoom = 1.;
-        cx.notify();
-    });
-    div()
-        .flex()
-        .flex_wrap()
-        .items_center()
-        .gap(design::space::SM)
-        .pb(design::space::MD)
-        .child(
-            design::button("files-zoom-out", words::ZOOM_OUT, &k.ladder, &k.theme, out)
-                .kind(design::Kind::Outline)
-                .enabled(view.picture_zoom > ZOOM_MIN),
-        )
-        .child(
-            design::button("files-zoom-in", words::ZOOM_IN, &k.ladder, &k.theme, inside)
-                .kind(design::Kind::Outline)
-                .enabled(view.picture_zoom < ZOOM_MAX),
-        )
-        .child(
-            design::button("files-zoom-fit", words::FIT_WIDTH, &k.ladder, &k.theme, fit)
-                .kind(design::Kind::Quiet),
-        )
-        .child(format!("{:.0}%", view.picture_zoom * 100.))
 }
