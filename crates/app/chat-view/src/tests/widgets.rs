@@ -467,6 +467,10 @@ fn the_side_widget_opens_from_the_header_as_a_pane_with_a_table() {
     cx.simulate_click("chat-room-widget");
     cx.run_until_parked();
     view.read(|chat| assert!(chat.widget_side_shown()));
+    cx.simulate_key_down("chat-widget-side-close", "escape");
+    view.read(|chat| assert!(!chat.widget_side_shown()));
+    cx.simulate_click("chat-room-widget");
+    cx.run_until_parked();
     let table = cx.interactivity("chat-widget-side-table");
     assert_eq!(table.role, Some(view::Role::Table));
     assert!(cx.has_text("Room") && cx.has_text("Owner"));

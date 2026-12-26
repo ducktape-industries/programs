@@ -168,6 +168,10 @@ Chat's NOTIFIER (`notifier.rs`) is exported from the same module.
   a refusal and what a search found are told once, over the whole view, in Browse, or in the side pane
   while it is a dialog over the room (`told`, `matched`).
 - Channel details and the widget's pane take the keyboard as they open and give it back as they close.
+  So does a thread a press opens (`Chat::thread_takes_the_keys`): its pane at once and, where the
+  press asked to write, its reply field as the frame draws it. As it closes the room's composer has it.
+- Escape closes the pane that has the keyboard, beside the room (`ui::connected`) as over it, unless
+  something in it takes that key first: a menu, a find bar, picked messages. A draft stays.
 - Both designs draw at the pane's own ladder (`window.ladder()`). Where it is `narrow` a name takes the
   lines it needs, a row's parts go under each other, and on a phone what stands over the messages and
   under them scrolls in its own share of the page (`ui/phone/parts.rs`, `band`), so a notice, Join or
@@ -185,9 +189,11 @@ moves nothing: what a `#` offers is asked for as a person starts one (`ROOMS_OFF
 `full_width` too, as the reader set it for this kind of screen. It answers each ask the
 frame sends:
 - `THREAD_OPEN`: `Below`, or `Opened` after opening the pane beside the room, its frame's address
-  naming the reply the ask names. With `landing` no press asked: the message a link named stands in
-  that thread, and chat opens it only while that link is the one it still lands on. `Below` on a reply lets the picked tag go, as a link to a message
-  does: the thread opens under its root, which may not carry that tag.
+  naming the reply the ask names; asked with `reply`, chat hands the thread's frame a new
+  `Given { write }` (`Chat::write_at`), and the room's frame one as its reader closes the thread.
+  With `landing` no press asked: the message a link named stands in that thread, and chat opens it
+  only while that link is the one it still lands on. `Below` on a reply lets the picked tag go, as a
+  link to a message does: the thread opens under its root, which may not carry that tag.
 - `LANDED` (told, never answered): the frame shows the landing its address named, or could not read
   it, so chat closes what stood over the room until then and drops the landing from that address, the room's (`Room::landing_untaken`) or the thread's beside it
   (`Room::thread_landing_untaken`), in `Chat::landing_taken`; any later seat of

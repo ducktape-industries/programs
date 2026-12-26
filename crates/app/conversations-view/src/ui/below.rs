@@ -209,7 +209,7 @@ fn body(
             .child(super::room::composer(
                 target,
                 crate::words::REPLY_IN_THREAD,
-                chat.session.connected && !thread_state.replies.is_loading(),
+                chat.session.connected,
                 cx,
             ))
             .into_any_element(),

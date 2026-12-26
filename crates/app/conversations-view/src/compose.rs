@@ -2,9 +2,11 @@
 //! sends it makes, and which drafts are kept.
 use crate::attach::picking::Picking;
 use crate::composer::{Draft, Event, MentionChoice, Outcome, Send, Target};
+use crate::session::Gate;
 use crate::{Conversation, Mode};
-use conversations_contract::MsgRow;
+use conversations_contract::{Address, MsgRow, frame};
 use futures::StreamExt;
+use serde::{Deserialize, Serialize};
 use view::Host;
 use view::prelude::*;
 
@@ -27,6 +29,28 @@ impl Keyboard {
             (true, Self::Unasked) => Self::Owed,
             (true, held) => held,
         }
+    }
+
+    fn settled(self) -> Self {
+        match self {
+            Self::Unasked => Self::Unasked,
+            Self::Owed | Self::Settled => Self::Settled,
+        }
+    }
+}
+
+/// The embedder's last press to write, and the one the main composer last took the keyboard for.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub(crate) struct ToWrite {
+    #[serde(skip)]
+    pub(crate) asked: Option<frame::ToWrite>,
+    taken: u64,
+}
+
+impl ToWrite {
+    fn untaken(&self, here: &Address) -> Option<u64> {
+        let asked = self.asked.as_ref().filter(|asked| asked.at == *here)?;
+        (asked.press != self.taken).then_some(asked.press)
     }
 }
 
@@ -218,25 +242,42 @@ impl Conversation {
         self.settle_typing(cx);
     }
 
-    pub(crate) fn settle_keyboard(&mut self, window: &mut Window) {
-        if self.composer_keyboard != Keyboard::Owed {
+    pub(crate) fn settle_keyboard(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.settle_reply(window);
+        let Some(room) = &self.room else { return };
+        let here = crate::place::in_thread(&room.id, self.alone());
+        let press = self.to_write.untaken(&here);
+        let is_owed = press.is_some() || self.composer_keyboard == Keyboard::Owed;
+        let waits = self.write_gate() == Some(Gate::Opening);
+        if !is_owed || waits {
             return;
         }
-        if window.touch() {
-            self.composer_keyboard = Keyboard::Settled;
+        if !window.touch() {
+            self.focus_field(self.alone(), window);
+        }
+        self.composer_keyboard = self.composer_keyboard.settled();
+        if let Some(press) = press {
+            self.to_write.taken = press;
+            cx.notify();
+        }
+    }
+
+    // The reply field stands from the thread's first frame, so what is typed while its replies are
+    // read is written there.
+    fn settle_reply(&mut self, window: &mut Window) {
+        let threads = self.room.as_ref().map(|room| &room.threads);
+        let is_open = |root: &mut u64| threads.is_some_and(|threads| threads.contains(*root));
+        if let Some(root) = self.replying.take_if(is_open) {
+            self.focus_field(Some(root), window);
+        }
+    }
+
+    fn focus_field(&self, thread: Option<u64>, window: &mut Window) {
+        if !self.may_write() {
             return;
         }
-        let Some(room) = self.room.as_ref().filter(|_| self.may_write()) else {
-            return;
-        };
-        let channel = room.id.clone();
-        let key = Target::Post {
-            channel,
-            thread: None,
-        }
-        .key();
-        crate::composer::focus(window, &key);
-        self.composer_keyboard = Keyboard::Settled;
+        let channel = self.room_id();
+        crate::composer::focus(window, &Target::Post { channel, thread }.key());
     }
 
     /// The message the open menu edits, as its composer's target.

@@ -22,6 +22,7 @@ use view::prelude::*;
 use view::{Div, Stateful};
 
 use crate::Chat;
+use crate::ui::side::Beside;
 use crate::words;
 use chat_contract::Principal;
 use view::design::{Further, Ladder};
@@ -132,12 +133,9 @@ fn connected(
     theme: &Theme,
     ladder: &Ladder,
 ) -> impl IntoElement {
-    let Side {
-        details,
-        thread,
-        pane: side,
-    } = side_pane(chat);
-    let docked = side.filter(|&side| cx.measure(move |size| side.docks(size.width)));
+    let beside = Beside::of(chat);
+    let docked = beside.map(|beside| side_pane(chat, beside));
+    let docked = docked.filter(|&side| cx.measure(move |size| side.docks(size.width)));
     let main = |main: Stateful<Div>| match docked {
         Some(side) => side.rest(main),
         None => main,
@@ -165,91 +163,80 @@ fn connected(
         true => None,
         false => chat.room_out_of_sight("chat-room", cx),
     };
-    let thread_drawn = thread && !details;
-    let (kept_beside, kept_over) = match thread_drawn {
-        true => (None, None),
-        false => side::thread_kept(chat, cx),
+    let (kept_beside, kept_over) = match beside {
+        Some(Beside::Thread) => (None, None),
+        _ => side::thread_kept(chat, cx),
     };
     let panes = panes.children(room_kept).children(kept_beside);
-    let (panes, over) = match (side, docked) {
+    let title = match beside {
+        Some(Beside::Details) => side::details_title(chat),
+        Some(Beside::Thread) => words::THREAD,
+        Some(Beside::Widget) | None => widget::side_title(chat),
+    };
+    let pane = beside.map(|beside| {
+        let pane = drawn(chat, beside, cx, theme, ladder);
+        let named = pane.role(Role::Group).aria_label(title.to_owned());
+        (beside, named)
+    });
+    let (panes, over) = match (pane, docked) {
         (None, _) => (panes, None),
-        (Some(_), None) => {
-            let pane = beside(chat, details, thread, cx, theme, ladder);
+        (Some((_, pane)), None) => {
             let told = crate::heard::told(chat, "side", cx);
             (panes, Some(pane.relative().children(told)))
         }
-        (Some(_), Some(side)) => {
-            let divider = divider(details, thread, cx, theme);
-            let pane = beside(chat, details, thread, cx, theme, ladder);
-            (panes.child(divider).child(side.pane(pane)), None)
+        (Some((beside, pane)), Some(side)) => {
+            let escape = cx.listener(move |chat: &mut Chat, event: &KeyDownEvent, window, cx| {
+                let key = &event.keystroke;
+                let is_escape = key.key == "escape" && !key.modifiers.modified();
+                if is_escape {
+                    chat.shut(beside, window, cx);
+                }
+            });
+            let pane = side
+                .pane(pane)
+                .on_key_down(escape)
+                .consumes_keys(["escape"]);
+            (panes.child(divider(beside, cx, theme)).child(pane), None)
         }
     };
-    let close = cx.listener(move |chat, _: &(), _, cx| {
-        match (details, thread) {
-            (true, _) => chat.toggle_details(cx),
-            (false, true) => chat.close_thread_beside(cx),
-            (false, false) => chat.toggle_widget_side(cx),
+    let close = cx.listener(move |chat, _: &(), window, cx| {
+        if let Some(beside) = beside {
+            chat.shut(beside, window, cx);
         }
-        cx.notify();
     });
-    let title = match (details, thread) {
-        (true, _) => side::details_title(chat),
-        (false, true) => words::THREAD,
-        (false, false) => widget::side_title(chat),
-    };
     let body = div().size_full().child(panes).children(kept_over);
     design::over("chat-side-over", title, body, over, theme).on_dismiss(close)
 }
 
-/// What stands beside the room, and the pane it is laid out by.
-struct Side {
-    details: bool,
-    thread: bool,
-    pane: Option<design::SidePane>,
-}
-
-fn side_pane(chat: &Chat) -> Side {
-    let details = chat.details.is_some() && chat.room.is_some();
-    let thread = chat.thread_beside().is_some();
-    let pane = match (details, thread, chat.widget_side_shown()) {
-        (true, _, _) | (false, false, true) => Some(chat.layout.details_pane()),
-        (false, true, _) => Some(chat.layout.thread_pane()),
-        (false, false, false) => None,
-    };
-    Side {
-        details,
-        thread,
-        pane,
+fn side_pane(chat: &Chat, beside: Beside) -> design::SidePane {
+    match beside {
+        Beside::Details | Beside::Widget => chat.layout.details_pane(),
+        Beside::Thread => chat.layout.thread_pane(),
     }
 }
 
 fn is_side_over(chat: &Chat, cx: &App) -> bool {
-    (side_pane(chat).pane).is_some_and(|side| cx.measure(move |size| !side.docks(size.width)))
+    let side = Beside::of(chat).map(|beside| side_pane(chat, beside));
+    side.is_some_and(|side| cx.measure(move |size| !side.docks(size.width)))
 }
 
-fn beside(
+fn drawn(
     chat: &Chat,
-    details: bool,
-    thread: bool,
+    beside: Beside,
     cx: &mut Context<Chat>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> Stateful<Div> {
-    match (details, thread) {
-        (true, _) => side::details(chat, cx, theme, ladder),
-        (false, true) => side::thread(chat, cx, theme, ladder),
-        (false, false) => widget::side(chat, cx, theme, ladder),
+    match beside {
+        Beside::Details => side::details(chat, cx, theme, ladder),
+        Beside::Thread => side::thread(chat, cx, theme, ladder),
+        Beside::Widget => widget::side(chat, cx, theme, ladder),
     }
 }
 
-fn divider(
-    details: bool,
-    thread: bool,
-    cx: &mut Context<Chat>,
-    theme: &Theme,
-) -> view::ResizeHandle {
-    match (details, thread) {
-        (false, false) => design::divider(
+fn divider(beside: Beside, cx: &mut Context<Chat>, theme: &Theme) -> view::ResizeHandle {
+    match beside {
+        Beside::Widget => design::divider(
             "chat-widget-resize",
             "Resize the widget",
             |chat: &Chat, size| chat.layout.details_pane().held(size),
@@ -257,7 +244,7 @@ fn divider(
             cx,
             |chat: &mut Chat, width| chat.layout.details = width,
         ),
-        (true, _) => design::divider(
+        Beside::Details => design::divider(
             "chat-details-resize",
             "Resize channel details",
             |chat: &Chat, size| chat.layout.details_pane().held(size),
@@ -265,7 +252,7 @@ fn divider(
             cx,
             |chat: &mut Chat, width| chat.layout.details = width,
         ),
-        (false, true) => design::divider(
+        Beside::Thread => design::divider(
             "chat-thread-resize",
             "Resize the thread",
             |chat: &Chat, size| chat.layout.thread_pane().held(size),

@@ -171,6 +171,7 @@ impl Chat {
             story: false,
             visit: self.visit.shown(),
             said_alone: false,
+            write: room.and_then(|room| room.to_write.clone()),
         }
     }
 
@@ -254,9 +255,11 @@ impl Chat {
         });
         let link = self.frame_link(id, root, landing)?;
         let given = frame::encode(&given);
-        let asked = cx.listener(move |chat: &mut Chat, asked: &view::FrameAsked, _, cx| {
-            chat.frame_asked(root, asked, cx)
-        });
+        let asked = cx.listener(
+            move |chat: &mut Chat, asked: &view::FrameAsked, window, cx| {
+                chat.frame_asked(root, asked, window, cx)
+            },
+        );
         let embed = view::embed(key, link).body().given(given).on_ask(asked);
         Some(match self.inline {
             true => embed.flows(),
@@ -268,6 +271,7 @@ impl Chat {
         &mut self,
         thread: Option<u64>,
         asked: &view::FrameAsked,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         let body = &asked.body;
@@ -290,7 +294,8 @@ impl Chat {
         let kind = asked.kind.as_str();
         let read = match kind {
             THREAD_OPEN => {
-                frame::decode::<ThreadOpen>(body).map(|open| self.thread_asked(open, cx))
+                let open = frame::decode::<ThreadOpen>(body);
+                open.map(|open| self.thread_asked(open, window, cx))
             }
             ACCESSORIES => frame::decode::<AccessoriesAsk>(body)
                 .map(|offer| self.accessories_asked(thread, ask, offer, cx)),
@@ -318,7 +323,12 @@ impl Chat {
         }
     }
 
-    fn thread_asked(&mut self, open: ThreadOpen, cx: &mut Context<Self>) -> Option<Vec<u8>> {
+    fn thread_asked(
+        &mut self,
+        open: ThreadOpen,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<Vec<u8>> {
         let opened = match self.threads_below() || open.at.thread().is_some() {
             true => {
                 if open.seq.is_some() {
@@ -333,6 +343,7 @@ impl Chat {
                     false => {
                         self.reader_opened_a_page_of_the_room();
                         self.open_thread_beside(place, open.root, open.seq, cx);
+                        self.thread_takes_the_keys(open.root, open.reply, window);
                     }
                 }
                 ThreadOpened::Opened

@@ -4,7 +4,7 @@ use super::*;
 use conversations::frame::{
     Given, LANDED, Landed, NamedRoom, NamedRooms, Piece, ROOMS, ROOMS_OFFERED, ROWS, Row, Rows,
     RowsAsk, SEALED_OPEN, SHOWN, SealedOpen, SealedOpened, Shown, THREAD_OPEN, ThreadOpen,
-    ThreadOpened,
+    ThreadOpened, ToWrite,
 };
 use view::methods::{FrameAsk, FrameAsking, FrameLayout, FrameTell, Framing, FramingGiven};
 
@@ -267,6 +267,7 @@ fn a_hearing_embedder_is_asked_to_open_a_thread_and_one_it_opens_stays_shut_belo
             root: 2,
             seq: None,
             landing: false,
+            reply: false,
         };
         assert_eq!(*asked.borrow(), [by_its_root]);
         let shown = view.read(|chat| {
@@ -817,6 +818,56 @@ fn a_frame_opened_to_write_on_a_touch_screen_keeps_its_keyboard_down() {
     assert_ne!(holds_the_keyboard(&cx), Some(editor));
 }
 
+fn pressed_to_write(cx: &mut TestAppContext, press: u64, at: &Address, layout: FrameLayout) {
+    cx.host().stream::<FramingGiven>().send(Framing {
+        given: conversations::frame::encode(&Given {
+            write: Some(ToWrite {
+                press,
+                at: at.clone(),
+            }),
+            ..Given::default()
+        }),
+        hears: true,
+        layout,
+    });
+    cx.run_until_parked();
+}
+
+#[test]
+fn each_press_to_write_gives_the_place_it_names_the_keyboard_once() {
+    let (mut cx, _view, _) = open_on(one_reply_under_2(), |_| {});
+    let page = Address::of(a_page()).place_key();
+    let thread = crate::place::in_thread(&page, Some(2));
+    let reply = format!("draft-{page}/2/editor");
+    let has_the_reply = |cx: &TestAppContext| holds_the_keyboard(cx).as_ref() == Some(&reply);
+    pressed_to_write(&mut cx, 1, &thread, FrameLayout::Fill);
+    assert_eq!(
+        holds_the_keyboard(&cx),
+        None,
+        "the frame shows another place yet"
+    );
+    cx.host().stream::<HostRoute>().send(a_whole_page_thread(2));
+    cx.run_until_parked();
+    assert!(has_the_reply(&cx));
+    cx.simulate_focus("chat-thread-list");
+    pressed_to_write(&mut cx, 1, &thread, FrameLayout::Fit);
+    assert!(
+        !has_the_reply(&cx),
+        "a frame laid out again asks for nothing new"
+    );
+    pressed_to_write(&mut cx, 2, &thread, FrameLayout::Fit);
+    assert!(has_the_reply(&cx), "the reader pressed again");
+    cx.simulate_focus("chat-thread-list");
+    let snapshot = cx.snapshot().expect("the view hands its state over");
+    cx.restore::<Conversation>(&snapshot)
+        .expect("new code takes the state");
+    cx.host().stream::<HostSession>().send(session());
+    pressed_to_write(&mut cx, 2, &thread, FrameLayout::Fit);
+    assert!(!has_the_reply(&cx), "the code before it took that press");
+    pressed_to_write(&mut cx, 3, &thread, FrameLayout::Fit);
+    assert!(has_the_reply(&cx));
+}
+
 fn close_only(cx: &mut TestAppContext, layout: FrameLayout) {
     cx.host().stream::<FramingGiven>().send(Framing {
         given: conversations::frame::encode(&Given {
@@ -1197,6 +1248,7 @@ fn a_link_to_a_message_in_a_thread_asks_for_it_as_a_landing_and_tells_the_landin
                 root,
                 seq,
                 landing: true,
+                reply: false,
             };
             assert_eq!(*asked.borrow(), [landing], "asked once, and by no press");
             let landed: Vec<Landed> = told.borrow().iter().filter_map(landed_told).collect();

@@ -153,7 +153,7 @@ impl View for Conversation {
                 self.open(id, cx);
             }
             for root in threads {
-                self.reply_in_thread(InThread::under(root), cx);
+                self.open_thread(InThread::under(root), cx);
             }
         }
         cx.observe_self(Self::settle).detach();
@@ -174,7 +174,7 @@ impl Conversation {
         self.seat_drafts(cx);
         self.settle_unsaved_edit(cx);
         self.settle_kept_drafts(cx);
-        self.settle_keyboard(window);
+        self.settle_keyboard(window, cx);
         self.settle_gates(cx);
         self.settle_away(cx);
         self.settle_quotes(cx);

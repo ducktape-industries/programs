@@ -129,9 +129,14 @@ fn a_typed_name_tells_whom_enter_opens() {
 #[test]
 fn details_take_the_keys_as_they_open_and_give_them_back_as_they_close() {
     let (mut cx, _) = opened();
+    cx.simulate_resize(1280., 800.);
     cx.simulate_click("chat-room-details");
     assert!(has_keys(&cx, "chat-details-close"));
     cx.simulate_click("chat-details-close");
+    assert!(has_keys(&cx, "chat-room-details"));
+    cx.simulate_click("chat-room-details");
+    cx.simulate_key_down("chat-details-close", "escape");
+    assert!(cx.find("chat-details-pane").is_none());
     assert!(has_keys(&cx, "chat-room-details"));
 }
 

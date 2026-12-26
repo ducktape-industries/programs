@@ -178,6 +178,7 @@ fn an_embedder_is_asked_for_the_thread_on_the_reply_and_opens_it_beside_or_leave
                 root: ROOT,
                 seq: Some(shared_after(3)),
                 landing: false,
+                reply: false,
             };
             assert_eq!(*asked.borrow(), [on_the_reply], "asked once");
             match opened {
@@ -192,6 +193,32 @@ fn an_embedder_is_asked_for_the_thread_on_the_reply_and_opens_it_beside_or_leave
                 }
             }
         }
+    }
+}
+
+#[test]
+fn an_embedder_is_told_which_press_opens_a_thread_to_write_in_it() {
+    let reply = format!("chat-message-m{}", shared_after(3));
+    let (strip, more) = (format!("{reply}-thread"), format!("{reply}-more"));
+    let shared = replied_in_a_thread(shared_after(3), false);
+    let to_write = vec![more.as_str(), "chat-menu-reply"];
+    for (presses, writes) in [
+        (vec![strip.as_str()], true),
+        (to_write, true),
+        (vec![shared.as_str()], false),
+    ] {
+        let mut asked_by = None;
+        let (mut cx, _view) = a_page_showing_the_shared_reply(3, false, |cx| {
+            let _ = told(cx);
+            asked_by = Some(thread_opened_by(cx, ThreadOpened::Opened));
+        });
+        let asked = asked_by.expect("the frame's ask is answered");
+        framed(&mut cx, None, true);
+        for key in &presses {
+            press(&mut cx, key);
+        }
+        let told: Vec<bool> = asked.borrow().iter().map(|open| open.reply).collect();
+        assert_eq!(told, [writes], "{presses:?}");
     }
 }
 

@@ -8,6 +8,7 @@ use view::design::Ladder;
 use view::prelude::*;
 use view::{Div, FontWeight, Rems, Stateful};
 
+use crate::ui::side::Beside;
 use crate::widget::{Kind, Scope, Shape, Shown, Slot, Text, fill, holds};
 use crate::{Chat, words};
 
@@ -21,7 +22,7 @@ fn scope(chat: &Chat, count: Option<usize>) -> Scope<'_> {
     }
 }
 
-const SIDE_BUTTON: &str = "chat-room-widget";
+pub(super) const SIDE_BUTTON: &str = "chat-room-widget";
 
 fn key(slot: Slot, part: impl std::fmt::Display) -> String {
     format!("chat-widget-{}-{part}", slot.name())
@@ -204,11 +205,8 @@ pub(crate) fn side(
     theme: &Theme,
     ladder: &Ladder,
 ) -> Stateful<Div> {
-    let close = cx.listener(|chat, _: &ClickEvent, window, cx| {
-        chat.toggle_widget_side(cx);
-        window.focus(SIDE_BUTTON);
-        cx.notify();
-    });
+    let close =
+        cx.listener(|chat, _: &ClickEvent, window, cx| chat.shut(Beside::Widget, window, cx));
     let title = side_title(chat);
     div()
         .id(key(Slot::Side, "pane"))

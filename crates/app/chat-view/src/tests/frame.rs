@@ -8,17 +8,23 @@ use conversations::frame::{
 use view::methods::{FrameAnswer, FrameAnswering};
 
 const ROOM: &str = "chat-room-frame";
+const THREAD: &str = "chat-thread-frame";
+const PANE: &str = "chat-thread-pane";
 
 fn at(channel: &str, root: Option<u64>) -> conversations::Address {
     crate::place::in_thread(channel, root)
 }
 
 pub(super) fn given(cx: &TestAppContext) -> Given {
+    given_to(cx, ROOM)
+}
+
+fn given_to(cx: &TestAppContext, frame: &str) -> Given {
     let wire::Node::Embed {
         given, body: true, ..
-    } = cx.node(ROOM)
+    } = cx.node(frame)
     else {
-        panic!("the room is no embed");
+        panic!("{frame} is no embed");
     };
     talk::decode::<Given>(given).expect("given decodes")
 }
@@ -50,21 +56,40 @@ pub(super) fn thread_beside(cx: &mut TestAppContext, root: u64) {
 }
 
 pub(super) fn thread_asked(cx: &mut TestAppContext, root: u64, seq: Option<u64>) {
-    ask_thread(cx, root, seq, false);
+    let pressed = opens(root);
+    ask_thread(cx, ThreadOpen { seq, ..pressed });
 }
 
 pub(super) fn landing_in_thread(cx: &mut TestAppContext, root: u64, seq: Option<u64>) {
-    ask_thread(cx, root, seq, true);
+    let landing = ThreadOpen {
+        seq,
+        landing: true,
+        ..opens(root)
+    };
+    ask_thread(cx, landing);
 }
 
-fn ask_thread(cx: &mut TestAppContext, root: u64, seq: Option<u64>, landing: bool) {
-    let open = talk::encode(&ThreadOpen {
+fn reply_asked(cx: &mut TestAppContext, root: u64) {
+    let to_write = ThreadOpen {
+        reply: true,
+        ..opens(root)
+    };
+    ask_thread(cx, to_write);
+}
+
+fn opens(root: u64) -> ThreadOpen {
+    ThreadOpen {
         at: at("general", None),
         root,
-        seq,
-        landing,
-    });
-    cx.simulate_frame_ask(ROOM, Some(1000 + root), THREAD_OPEN, open);
+        seq: None,
+        landing: false,
+        reply: false,
+    }
+}
+
+fn ask_thread(cx: &mut TestAppContext, open: ThreadOpen) {
+    let ask = Some(1000 + open.root);
+    cx.simulate_frame_ask(ROOM, ask, THREAD_OPEN, talk::encode(&open));
     cx.run_until_parked();
 }
 
@@ -166,12 +191,7 @@ fn a_dm_hands_its_posts_to_chat() {
 #[test]
 fn a_thread_opens_beside_the_room_until_the_reader_sets_them_below() {
     let (mut cx, view) = opened();
-    let open = talk::encode(&ThreadOpen {
-        at: at("general", None),
-        root: 2,
-        seq: None,
-        landing: false,
-    });
+    let open = talk::encode(&opens(2));
     let opened = asked(&mut cx, 1, THREAD_OPEN, open.clone()).expect("answered");
     assert_eq!(
         talk::decode::<ThreadOpened>(&opened),
@@ -194,6 +214,60 @@ fn a_thread_opens_beside_the_room_until_the_reader_sets_them_below() {
         Some(ThreadOpened::Below)
     );
     assert_eq!(view.read(|chat| chat.thread_beside()), None);
+}
+
+fn holds_the_keys(cx: &TestAppContext) -> Option<&str> {
+    cx.focused().and_then(wire::Node::key)
+}
+
+#[test]
+fn a_thread_a_press_opens_has_the_keys_and_each_press_to_reply_asks_its_frame_to_write() {
+    let (mut cx, _view) = opened();
+    cx.simulate_resize(1280., 800.);
+    landing_in_thread(&mut cx, 2, None);
+    assert_ne!(holds_the_keys(&cx), Some(PANE), "no press asked for it");
+    thread_beside(&mut cx, 2);
+    assert_eq!(holds_the_keys(&cx), Some(PANE));
+    assert_eq!(given_to(&cx, THREAD).write, None, "opened to be read");
+    let mut presses = Vec::new();
+    for _ in 0..2 {
+        cx.simulate_focus("chat-room-details");
+        reply_asked(&mut cx, 2);
+        assert_eq!(holds_the_keys(&cx), Some(PANE));
+        let write = given_to(&cx, THREAD).write.expect("asked to write");
+        assert_eq!(write.at, at("general", Some(2)));
+        presses.push(write.press);
+    }
+    assert!(
+        presses[0] < presses[1],
+        "each press has a number of its own"
+    );
+    thread_beside(&mut cx, 2);
+    assert_eq!(given_to(&cx, THREAD).write, None, "opened again to be read");
+}
+
+#[test]
+fn a_thread_pressed_to_reply_over_a_narrow_room_has_the_keys_too() {
+    let (mut cx, view) = opened();
+    cx.simulate_resize(560., 480.);
+    reply_asked(&mut cx, 2);
+    assert_eq!(holds_the_keys(&cx), Some(PANE));
+    cx.simulate_dismiss("chat-side-over");
+    assert_eq!(view.read(|chat| chat.thread_beside()), None);
+}
+
+#[test]
+fn escape_closes_a_thread_beside_the_room_and_the_rooms_composer_is_asked_to_write() {
+    for (width, height) in [(1280., 800.), (560., 480.)] {
+        let (mut cx, view) = opened();
+        cx.simulate_resize(width, height);
+        reply_asked(&mut cx, 2);
+        cx.simulate_key_down(PANE, "escape");
+        cx.run_until_parked();
+        assert_eq!(view.read(|chat| chat.thread_beside()), None);
+        let write = given(&cx).write.expect("asked to write");
+        assert_eq!(write.at, at("general", None));
+    }
 }
 
 #[test]

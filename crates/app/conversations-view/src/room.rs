@@ -5,7 +5,6 @@ use conversations_contract::reread::RowsHeld;
 use std::collections::BTreeSet;
 use view::prelude::*;
 
-use crate::composer::Target;
 use crate::queries::{self, OpenedThread, Page, Side};
 use crate::questions::Tail;
 use crate::sight::{Opens, Sight};
@@ -303,7 +302,7 @@ impl Conversation {
         let draws_the_thread_alone = self.framed && !self.inline;
         if !draws_the_thread_alone {
             self.open_routed(id, land, cx);
-            self.read_thread(root, false, target, cx);
+            self.read_thread(root, target, cx);
             return;
         }
         let stands_here = self.room.as_ref().is_some_and(|room| room.id == id);
@@ -311,7 +310,7 @@ impl Conversation {
             self.enter(id, Landing::ThreadAlone, cx);
         }
         self.close_threads_but(root);
-        self.read_thread(root, false, target, cx);
+        self.read_thread(root, target, cx);
         self.stand_again(cx);
     }
 
@@ -935,24 +934,30 @@ impl Conversation {
     fn open_from_a_message(
         &mut self,
         InThread { root, reply }: InThread,
-        takes_the_keys: bool,
+        to_write: bool,
         cx: &mut Context<Self>,
     ) {
         let target = reply.unwrap_or_default();
-        self.unless_opened_beside(root, target, false, cx, move |chat, cx| {
+        let opening = Opening::Pressed { to_write };
+        self.unless_opened_beside(root, target, opening, cx, move |chat, cx| {
             if reply.is_some() {
                 chat.open_at(chat.room_id(), root, cx);
             }
             if target > 0 {
                 room_of(chat).focused = Some((Pane::Thread(root), target));
             }
-            chat.read_thread(root, takes_the_keys, target, cx);
+            chat.replying = to_write.then_some(root);
+            chat.read_thread(root, target, cx);
         });
     }
 
     fn load_thread(&mut self, root: u64, target: u64, routed: bool, cx: &mut Context<Self>) {
-        self.unless_opened_beside(root, target, routed, cx, move |chat, cx| {
-            chat.read_thread(root, false, target, cx);
+        let opening = match routed {
+            true => Opening::Landing,
+            false => Opening::Pressed { to_write: false },
+        };
+        self.unless_opened_beside(root, target, opening, cx, move |chat, cx| {
+            chat.read_thread(root, target, cx);
         });
     }
 
@@ -960,12 +965,13 @@ impl Conversation {
         &mut self,
         root: u64,
         target: u64,
-        landing: bool,
+        opening: Opening,
         cx: &mut Context<Self>,
         opens: impl FnOnce(&mut Self, &mut Context<Self>) + 'static,
     ) {
         self.menu = None;
         self.copy = None;
+        let landing = opening == Opening::Landing;
         let landed = landing.then_some(if target > 0 { target } else { root });
         let asks = self.reads.hears && self.alone() != Some(root);
         let Some(room) = self.room.as_mut().filter(|_| asks) else {
@@ -980,6 +986,7 @@ impl Conversation {
             root,
             seq: (target > 0).then_some(target),
             landing,
+            reply: opening == Opening::Pressed { to_write: true },
         };
         let Ok(body) = borsh::to_vec(&open) else {
             return;
@@ -1024,11 +1031,11 @@ impl Conversation {
             .collect();
         drop(drawn);
         for root in roots {
-            self.read_thread(root, false, 0, cx);
+            self.read_thread(root, 0, cx);
         }
     }
 
-    fn read_thread(&mut self, root: u64, reply: bool, target: u64, cx: &mut Context<Self>) {
+    fn read_thread(&mut self, root: u64, target: u64, cx: &mut Context<Self>) {
         let (viewer, screenful) = (self.viewer(), screenful(cx));
         let open = self.keep_thread(root);
         let Some(room) = &mut self.room else { return };
@@ -1040,7 +1047,7 @@ impl Conversation {
         };
         let kept = match kept {
             Some(kept) if shows_the_target(&kept) => {
-                return self.restore_thread(kept, reply, target, cx);
+                return self.restore_thread(kept, target, cx);
             }
             kept => kept,
         };
@@ -1061,9 +1068,9 @@ impl Conversation {
             let host = cx.host();
             let reaches = (target, screenful);
             let read = queries::opened_thread(host, (id, root), viewer, reaches, held).await;
-            let _ = this.update_in(cx, |chat, window, cx| {
+            let _ = this.update(cx, |chat, cx| {
                 if let Some(thread) = asked_for.upgrade() {
-                    chat.thread_read(&thread, read, reply, window, cx);
+                    chat.thread_read(&thread, read, cx);
                 }
             });
         });
@@ -1076,8 +1083,6 @@ impl Conversation {
         &mut self,
         thread: &view::Entity<Thread>,
         read: Result<OpenedThread, Error>,
-        reply: bool,
-        window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         let opened = match read {
@@ -1097,30 +1102,9 @@ impl Conversation {
         room.settle();
         room.read_placement(cx);
         self.seek(root);
-        if reply {
-            self.focus_reply(root, window);
-        }
     }
 
-    fn focus_reply(&mut self, root: u64, window: &mut Window) {
-        if !self.may_write() {
-            return;
-        }
-        let key = Target::Post {
-            channel: self.room_id(),
-            thread: Some(root),
-        }
-        .key();
-        crate::composer::focus(window, &key);
-    }
-
-    fn restore_thread(
-        &mut self,
-        kept: KeptThread,
-        reply: bool,
-        target: u64,
-        cx: &mut Context<Self>,
-    ) {
+    fn restore_thread(&mut self, kept: KeptThread, target: u64, cx: &mut Context<Self>) {
         let Some(room) = &mut self.room else { return };
         let root = kept.root;
         let aim = match kept.anchor {
@@ -1145,12 +1129,6 @@ impl Conversation {
         room.settle();
         cx.notify();
         self.seek(root);
-        if reply {
-            cx.spawn(async move |this, cx| {
-                let _ = this.update_in(cx, |chat, window, _| chat.focus_reply(root, window));
-            })
-            .detach();
-        }
     }
 
     pub(crate) fn goes_on_above(&self, pane: Pane) -> bool {
@@ -2069,6 +2047,14 @@ pub(crate) fn room_of(chat: &mut Conversation) -> &mut Room {
 struct BackAt {
     anchor: Option<Anchor>,
     landed: bool,
+}
+
+/// What opens a thread: the message the frame's own route named stands in it, or a press, which may
+/// ask to write a reply there.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Opening {
+    Landing,
+    Pressed { to_write: bool },
 }
 
 pub(crate) enum Landing {

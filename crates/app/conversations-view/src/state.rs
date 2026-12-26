@@ -247,6 +247,11 @@ pub struct Conversation {
     pub(crate) frame_layout: view::methods::FrameLayout,
     #[serde(skip)]
     pub(crate) composer_keyboard: crate::compose::Keyboard,
+    #[serde(default)]
+    pub(crate) to_write: crate::compose::ToWrite,
+    /// The thread opened here to be written in, until its reply field takes the keyboard.
+    #[serde(skip)]
+    pub(crate) replying: Option<u64>,
     #[serde(skip)]
     pub(crate) standing: view::scroll::Keeper,
     #[serde(skip)]

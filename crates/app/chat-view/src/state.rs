@@ -131,6 +131,9 @@ pub struct Chat {
     pub(crate) visits: view::Visits,
     #[serde(default)]
     pub(crate) visit: view::VisitNumber,
+    /// How often the reader pressed to write, the number the next press takes (`Room::to_write`).
+    #[serde(default)]
+    pub(crate) presses_to_write: u64,
     #[serde(default)]
     pub(crate) framed: bool,
     #[serde(default)]
@@ -166,6 +169,9 @@ pub struct Room {
     pub(crate) landing_untaken: Option<u64>,
     #[serde(default)]
     pub(crate) thread_landing_untaken: Option<u64>,
+    /// where the reader last pressed to write in this room: the frame there gives its composer the keys
+    #[serde(skip)]
+    pub(crate) to_write: Option<conversations_contract::frame::ToWrite>,
     #[serde(skip)]
     pub(crate) accessories: u64,
     #[serde(skip)]

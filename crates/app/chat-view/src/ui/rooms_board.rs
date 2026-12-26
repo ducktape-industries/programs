@@ -5,6 +5,7 @@ use view::motion::Motion;
 use view::prelude::*;
 use view::{Anchor, AnchoredPositionMode, Div, Stateful};
 
+use super::side::Beside;
 use super::{With, sidebar};
 use crate::rooms_board::{LIST, Shelf, Shelved, Shelves, across};
 use crate::{Chat, links, words};
@@ -55,7 +56,7 @@ pub(super) fn unread(
     if rooms.is_empty() {
         return None;
     }
-    let side = super::side_pane(chat).pane;
+    let side = Beside::of(chat).map(|beside| super::side_pane(chat, beside));
     let fit = cx.measure(move |view| {
         let docked = side.filter(|side| side.docks(view.width));
         let beside = docked.map_or(0., |side| side.width(view.width));

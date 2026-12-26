@@ -6,13 +6,56 @@ use view::{Div, Stateful};
 
 use crate::members::{Line, Seatable};
 use crate::ui::{Sides, button, empty_state};
-use crate::ui::{dialogs, notices, room};
+use crate::ui::{dialogs, notices, room, widget};
 use crate::words;
 use crate::{ChannelInfo, Chat, Details, Press, links};
 use chat_contract::Principal;
 use view::design::Ladder;
 
 pub(super) const DETAILS_CLOSE: &str = "chat-details-close";
+pub(crate) const THREAD_PANE: &str = "chat-thread-pane";
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Beside {
+    Details,
+    Thread,
+    Widget,
+}
+
+impl Beside {
+    pub(super) fn of(chat: &Chat) -> Option<Self> {
+        let details = chat.details.is_some() && chat.room.is_some();
+        let thread = chat.thread_beside().is_some();
+        match (details, thread, chat.widget_side_shown()) {
+            (true, _, _) => Some(Self::Details),
+            (false, true, _) => Some(Self::Thread),
+            (false, false, true) => Some(Self::Widget),
+            (false, false, false) => None,
+        }
+    }
+}
+
+impl Chat {
+    /// Its reader shuts the pane beside the room, and the keys go to what opens it again, or from a
+    /// thread to the room's composer.
+    pub(super) fn shut(&mut self, beside: Beside, window: &mut Window, cx: &mut Context<Self>) {
+        match beside {
+            Beside::Details => {
+                self.toggle_details(cx);
+                window.focus(room::DETAILS);
+            }
+            Beside::Thread => {
+                self.close_thread_beside(cx);
+                self.write_at(None);
+            }
+            Beside::Widget => {
+                self.toggle_widget_side(cx);
+                window.focus(widget::SIDE_BUTTON);
+            }
+        }
+        cx.notify();
+    }
+}
 
 pub fn thread(
     chat: &Chat,
@@ -20,10 +63,8 @@ pub fn thread(
     theme: &Theme,
     ladder: &Ladder,
 ) -> Stateful<Div> {
-    let close = cx.listener(|chat, _: &ClickEvent, _window, cx| {
-        chat.close_thread_beside(cx);
-        cx.notify();
-    });
+    let close =
+        cx.listener(|chat, _: &ClickEvent, window, cx| chat.shut(Beside::Thread, window, cx));
     let shown = chat.thread_beside();
     let offers = |root: &u64| chat.offers_huddle(chat.huddles.threads.get(root));
     let huddle = shown.filter(offers).map(|root| {
@@ -33,7 +74,9 @@ pub fn thread(
         button("chat-thread-huddle", label, ladder, theme, open).named(named)
     });
     let pane = div()
-        .id("chat-thread-pane")
+        .id(THREAD_PANE)
+        .focusable()
+        .tab_stop(false)
         .h_full()
         .flex()
         .flex_col()
@@ -86,7 +129,7 @@ pub(super) fn thread_kept(
     chat: &Chat,
     cx: &mut Context<Chat>,
 ) -> (Option<AnyElement>, Option<AnyElement>) {
-    let Some(pane) = chat.thread_out_of_sight("chat-thread-pane", cx) else {
+    let Some(pane) = chat.thread_out_of_sight(THREAD_PANE, cx) else {
         return (None, None);
     };
     let side = chat.layout.thread_pane();
@@ -378,11 +421,8 @@ fn details_header(
     theme: &Theme,
     ladder: &Ladder,
 ) -> impl IntoElement {
-    let close = cx.listener(|chat, _: &ClickEvent, window, cx| {
-        chat.toggle_details(cx);
-        window.focus(room::DETAILS);
-        cx.notify();
-    });
+    let close =
+        cx.listener(|chat, _: &ClickEvent, window, cx| chat.shut(Beside::Details, window, cx));
     div()
         .id("chat-details-header")
         .flex()

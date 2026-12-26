@@ -169,6 +169,29 @@ impl Chat {
         cx.notify();
     }
 
+    /// The pane of the thread a press opened has the keys at once, before its frame can give them to
+    /// the reply field: left in the room, what is typed meanwhile would act on its messages.
+    pub(crate) fn thread_takes_the_keys(&mut self, root: u64, to_write: bool, window: &mut Window) {
+        if self.thread_beside() != Some(root) {
+            return;
+        }
+        if to_write {
+            self.write_at(Some(root));
+        }
+        if !window.touch() {
+            window.focus(crate::ui::side::THREAD_PANE);
+        }
+    }
+
+    pub(crate) fn write_at(&mut self, thread: Option<u64>) {
+        let Some(room) = &mut self.room else { return };
+        self.presses_to_write += 1;
+        room.to_write = Some(conversations_contract::frame::ToWrite {
+            press: self.presses_to_write,
+            at: crate::place::in_thread(&room.id, thread),
+        });
+    }
+
     pub(crate) fn deliveries_moved(&mut self, cx: &mut Context<Self>) {
         self.deliveries_revised += 1;
         let revised = self.deliveries_revised;
@@ -268,6 +291,7 @@ impl Room {
     fn puts_beside(&mut self, thread: Option<u64>, landing: Option<u64>) {
         self.thread = thread;
         self.thread_landing_untaken = landing;
+        self.to_write = None;
     }
 }
 

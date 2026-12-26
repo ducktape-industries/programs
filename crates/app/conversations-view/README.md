@@ -162,6 +162,13 @@ What the two say to each other is `conversations_contract::frame`, each in borsh
 - `Given { compose: true, .. }`: the embedder framed the conversation to be written in. On a
   pointer screen its main composer takes the keyboard once, when it is first drawn; a touch
   screen keeps its keyboard down. An embedder that opens the frame to be read leaves it false.
+- `Given { write }` (`ToWrite { press, at }`): the person pressed something of the embedder's to write
+  at `at`, and `press` numbers that press. The frame that shows that place, a room or one thread,
+  gives its composer the keyboard once for each new number, as soon as it draws one (a touch screen
+  keeps its keyboard down): the reply field of a thread stands from its first frame, so what is typed
+  while its replies are read is written there. A number it took is kept with the view's state, so new
+  code takes none again, and a frame at another place leaves it alone, whichever comes first, its
+  route or the number.
 - `Given { latest: true, .. }`: the embedder opens the conversation at its newest message each
   time it frames a place (a task's conversation does). Where this reader last stood there is not
   restored, though it is still kept for a pane that opens the place; a route that names a message
@@ -205,11 +212,14 @@ What the two say to each other is `conversations_contract::frame`, each in borsh
   notice does. A run ends at a row the embedder supplies, at the unread mark and at a new day. Unfolded in
   place, its messages stand beside a line, each shut to two lines of its words; the rest of them and its cards,
   files, quotes and Details stand behind its Show more (`folds.rs`).
-- `THREAD_OPEN` (`ThreadOpen { at, root, seq, landing }`): asked when a press or a link opens a thread and an
+- `THREAD_OPEN` (`ThreadOpen { at, root, seq, landing, reply }`): asked when a press or a link opens a thread and an
   embedder hears the frame. `root` is the message the thread stands under, and `seq` the reply it
   lands on: the one pressed or linked, none where the thread was opened by its root. `landing` says
   no press asked for it: the message the frame's own route named turned out to stand in that
-  thread, so the embedder that made that route a visit makes no second one.
+  thread, so the embedder that made that route a visit makes no second one. `reply` says the press
+  asked to write (Reply in thread, Open thread on the strip, the swipe), so an embedder that opens the
+  thread itself names it in `Given { write }`: until its frame has the keyboard, what is typed would
+  reach the message list, where bare letters edit and delete.
   `ThreadOpened::Opened` means the embedder opened the thread itself, and the timeline here stays
   where it is; `Below`, a refusal or no answer opens it below its root here.
 - `SHOWN` (`Shown { at, read_to, threads }`): each visible message advances its own part. A loaded

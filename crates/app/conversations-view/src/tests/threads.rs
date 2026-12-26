@@ -82,6 +82,41 @@ fn a_message_with_replies_still_offers_open_thread_on_its_strip() {
     view.read(|chat| assert!(chat.thread(2).is_some()));
 }
 
+#[test]
+fn a_reply_is_written_from_the_press_on_while_the_replies_before_it_are_read() {
+    let talk = Talk::new();
+    let answering = talk.clone();
+    let posted = talk.clone();
+    let (mut cx, _view) = a_whole_page(talk);
+    cx.host()
+        .handle_or_hold::<Ask<conversations::Conversations>>(move |query| {
+            let reads_replies = matches!(
+                query,
+                conversations::Query::Reread {
+                    read: conversations::Rows::Replies { .. },
+                    ..
+                }
+            );
+            (!reads_replies).then(|| Ok(answering.answer(query)))
+        });
+    cx.simulate_click("chat-message-m2-thread");
+    cx.run_until_parked();
+    assert!(cx.has_text("Reading replies"));
+    let page = Address::of(a_page()).place_key();
+    let draft = format!("draft-{page}/2");
+    let editor = format!("{draft}/editor");
+    let focused = cx.focused().and_then(view::wire::Node::key);
+    assert_eq!(focused, Some(editor.as_str()));
+    cx.simulate_input(&editor, "I will read it tonight.");
+    cx.simulate_click(&format!("{draft}/send"));
+    cx.run_until_parked();
+    let thread = crate::place::in_thread(&page, Some(2));
+    let said = [conversations::Block::paragraph("I will read it tonight.")];
+    assert!(posted.posted.borrow().iter().any(|op| matches!(
+        op, conversations::Op::Post { at, blocks, .. } if at == &thread && blocks == &said
+    )));
+}
+
 fn room_with_two_originals() -> (TestAppContext, Entity<Conversation>, Talk, Address) {
     let address = Address::of(::chat::room("dm-7-8"));
     let talk = Talk::new();
