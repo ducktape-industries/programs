@@ -920,7 +920,7 @@ impl TestAppContext {
     /// A mouse button comes up on `key`, as
     /// [`simulate_mouse_down`](Self::simulate_mouse_down) went down.
     pub fn simulate_mouse_up(&mut self, key: &str, event: gpui::MouseUpEvent) {
-        let events = ups(self.root(), &self.chain(key), &event);
+        let events = ups(self.root(), &self.chain(key), 0, &event);
         self.run(events);
     }
     pub fn simulate_press(&mut self, name: &str) {
@@ -928,7 +928,8 @@ impl TestAppContext {
             panic!("no button {name:?} in {:?}", self.texts());
         };
         let mut events = downs(self.root(), &chain, &gpui::MouseDownEvent::default());
-        events.extend(ups(self.root(), &chain, &gpui::MouseUpEvent::default()));
+        let up = gpui::MouseUpEvent::default();
+        events.extend(ups(self.root(), &chain, up_stops_at(&chain), &up));
         let click = clicked_by_hand(1, gpui::Modifiers::default());
         events.extend(clicks(&chain, &click));
         let pressed = focus::pressed(&chain);
@@ -1690,11 +1691,11 @@ fn downs(root: &Node, chain: &[&Node], event: &gpui::MouseDownEvent) -> Vec<Even
     events
 }
 
-fn ups(root: &Node, chain: &[&Node], event: &gpui::MouseUpEvent) -> Vec<Event> {
+fn ups(root: &Node, chain: &[&Node], from: usize, event: &gpui::MouseUpEvent) -> Vec<Event> {
     let event = wire::interactivity::MouseUp::from(event);
     let mut events = along(
         chain,
-        0,
+        from,
         |i| i.capture_mouse_up,
         |i| i.on_mouse_up,
         |handler, phase| Event::MouseUp {
@@ -1797,6 +1798,12 @@ fn consumed_at(
 
 fn click_stops_at(chain: &[&Node]) -> usize {
     stops_at(chain, |i| i.consumes_click || blocks(i))
+}
+
+fn up_stops_at(chain: &[&Node]) -> usize {
+    let at = click_stops_at(chain);
+    let consumed = chain[at].interactivity().is_some_and(|i| i.consumes_click);
+    at + usize::from(consumed)
 }
 
 fn press_stops_at(chain: &[&Node]) -> usize {

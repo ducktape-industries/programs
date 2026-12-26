@@ -1,0 +1,63 @@
+use super::*;
+
+#[derive(Default, Serialize, Deserialize)]
+struct Strip {
+    heard: Vec<String>,
+}
+
+impl View for Strip {
+    const NAME: &'static str = "Strip";
+}
+
+impl Strip {
+    fn hears<E: 'static>(
+        what: &'static str,
+        cx: &mut Context<Self>,
+    ) -> impl Fn(&E, &mut Window, &mut crate::App) + 'static + use<E> {
+        cx.listener(move |strip: &mut Self, _: &E, _, _| strip.heard.push(what.to_owned()))
+    }
+}
+
+impl Render for Strip {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let left = crate::MouseButton::Left;
+        let control = |name: &'static str| {
+            crate::div()
+                .id(name)
+                .role(Role::Button)
+                .aria_label(name)
+                .focusable()
+        };
+        let keeps = control("keeps")
+            .on_click(Self::hears::<ClickEvent>("the click", cx))
+            .consumes_click()
+            .on_mouse_up(left, Self::hears("its own up", cx));
+        let lets_out = control("lets out").on_click(Self::hears::<ClickEvent>("the click", cx));
+        crate::div()
+            .id("strip")
+            .role(Role::Group)
+            .aria_label("Strip")
+            .capture_any_mouse_up(Self::hears("the up before it", cx))
+            .on_mouse_up(left, Self::hears("the up around it", cx))
+            .child(keeps)
+            .child(lets_out)
+    }
+}
+
+#[test]
+fn a_press_whose_click_is_consumed_comes_up_only_for_who_hears_it_first() {
+    let mut cx = TestAppContext::new();
+    let strip = cx.open::<Strip>();
+    cx.simulate_press("keeps");
+    cx.update(&strip, |strip, _, _| {
+        assert_eq!(strip.heard, ["the up before it", "the click"]);
+        strip.heard.clear();
+    });
+    cx.simulate_press("lets out");
+    cx.update(&strip, |strip, _, _| {
+        assert_eq!(
+            strip.heard,
+            ["the up before it", "the up around it", "the click"]
+        );
+    });
+}

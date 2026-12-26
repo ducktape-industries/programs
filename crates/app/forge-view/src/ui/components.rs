@@ -454,6 +454,8 @@ pub(crate) fn menu(
         let pick = cx.processor(move |forge, index: usize, _, cx| {
             forge.menu_of(index == 1, cx);
         });
+        let to_the_filter = move |window: &mut Window| window.focus(filter_id.clone());
+        let lifted = to_the_filter.clone();
         head = head.child(
             design::segmented(
                 id(format!("{key}-kind")),
@@ -465,8 +467,11 @@ pub(crate) fn menu(
                 pick,
             )
             .self_start()
-            .on_click(move |_: &ClickEvent, window: &mut Window, _: &mut App| {
-                window.focus(filter_id.clone())
+            .on_click(move |_: &ClickEvent, window, _| to_the_filter(window))
+            .capture_any_mouse_up(move |up, window, _| {
+                if up.button == MouseButton::Left {
+                    lifted(window)
+                }
             }),
         );
         chrome += design::spacing::SM as f32 + ROW + 2. * BORDER;

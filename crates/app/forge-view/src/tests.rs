@@ -3318,7 +3318,10 @@ fn the_ref_pickers_tabs_keep_their_arrows_and_a_press_goes_back_to_the_filter() 
         Some("forge-ref-picker-kind"),
         "the arrows keep the keys on the tabs"
     );
-    cx.simulate_click("forge-ref-picker-branches");
+    cx.simulate_enter("forge-ref-picker-kind");
+    cx.run_until_parked();
+    assert_eq!(focused(&cx).as_deref(), Some("forge-ref-picker-filter"));
+    cx.simulate_press("forge-ref-picker-branches");
     cx.run_until_parked();
     assert_eq!(picker_items(&cx).len(), 5);
     assert_eq!(focused(&cx).as_deref(), Some("forge-ref-picker-filter"));

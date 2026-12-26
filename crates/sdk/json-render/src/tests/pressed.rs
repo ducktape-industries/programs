@@ -7,11 +7,11 @@ const CONTROLS: &str = r#"{"root":"all","elements":{
     "all":{"type":"Stack","props":{},"children":["more","word","pick","rate","hours","tick","turn"]},
     "more":{"type":"Collapsible","props":{"title":"The whole log"}},
     "word":{"type":"Tooltip","props":{"text":"epoch","content":"a hundred blocks"}},
-    "pick":{"type":"Radio","props":{"options":["Now","Later"]}},
-    "rate":{"type":"Rating","props":{"label":"Taste"}},
+    "pick":{"type":"Radio","props":{"label":"When","name":"when","options":["Now","Later"]}},
+    "rate":{"type":"Rating","props":{"label":"Taste","value":3}},
     "hours":{"type":"Table","props":{"columns":["Who","Hours"],"rows":[["Ada","61h"]],"bars":{"Hours":[61]}}},
-    "tick":{"type":"Checkbox","props":{"label":"Also me"}},
-    "turn":{"type":"Switch","props":{"label":"Dark"}}
+    "tick":{"type":"Checkbox","props":{"label":"Also me","name":"also"}},
+    "turn":{"type":"Switch","props":{"label":"Dark","name":"dark"}}
 }}"#;
 
 fn pressed_in<'a>(node: &'a Node, found: &mut Vec<(&'a str, bool)>) {
