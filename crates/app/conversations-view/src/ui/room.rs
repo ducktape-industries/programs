@@ -10,10 +10,13 @@ use crate::session::Gate;
 use crate::ui::button;
 use crate::words;
 use crate::{Conversation, Pane, Room};
+use view::Rems;
 use view::design::Ladder;
 use view::methods::{HostShow, Place};
 
-const WRITTEN_AT_MOST: view::Rems = design::rem(160.);
+const WRITTEN_AT_MOST: Rems = design::rem(160.);
+/// What stands clear over a room's field, where the rows run on behind it as far as the field.
+const OVER_THE_FIELD: Rems = design::space::MD;
 
 pub fn render(
     chat: &Conversation,
@@ -35,7 +38,7 @@ pub fn render(
         .bg(theme.background)
         .text_color(theme.foreground);
     if chat.inline_post().is_some() {
-        let post = timeline::list(Pane::Timeline, px(0.), cx, theme, ladder);
+        let post = timeline::list(Pane::Timeline, Rems(0.), cx, theme, ladder);
         return pane.child(post);
     }
     if let Some(root) = chat.alone() {
@@ -47,14 +50,20 @@ pub fn render(
             .children(lit(chat, thread, theme));
     }
     let fits = chat.list_fit(Pane::Timeline).fits();
-    let over_the_timeline = !fits && !chat.linear() && chat.write_gate().is_none();
-    let beneath = match over_the_timeline {
-        true => px(chat.layout.composer),
-        false => px(0.),
+    let runs_to_the_field = !fits && !chat.linear() && chat.write_gate().is_none();
+    let beneath = match runs_to_the_field {
+        true => OVER_THE_FIELD,
+        false => Rems(0.),
     };
     let body = timeline::list(Pane::Timeline, beneath, cx, theme, ladder);
-    let body = body.into_any_element();
-    let foot = foot(chat, room, cx, theme, ladder);
+    let foot = div()
+        .id("chat-room-composer")
+        .flex_none()
+        .scrolls(chat.list_of(Pane::Timeline))
+        .when(runs_to_the_field, |under| {
+            under.mt(-OVER_THE_FIELD).mr(design::bar_room(ladder.touch))
+        })
+        .child(foot(chat, room, cx, theme, ladder));
     let above = div()
         .flex()
         .flex_col()
@@ -64,42 +73,10 @@ pub fn render(
         .when(!chat.framed, |pane| {
             pane.child(place_header(chat, room, theme, ladder))
         })
-        .child(above);
-    let pane = match over_the_timeline {
-        true => pane.child(
-            div()
-                .id("chat-room-under-composer")
-                .relative()
-                .flex_1()
-                .min_h(px(0.))
-                .flex()
-                .flex_col()
-                .child(body)
-                .child(floating(foot, cx, ladder)),
-        ),
-        false => pane.child(body).child(foot),
-    };
+        .child(above)
+        .child(body)
+        .child(foot);
     pane.children(lit(chat, Pane::Timeline, theme))
-}
-
-fn floating(
-    foot: AnyElement,
-    cx: &mut Context<Conversation>,
-    ladder: &Ladder,
-) -> impl IntoElement + use<> {
-    let placed = cx.listener(|chat, bounds: &Bounds<Pixels>, _window, cx| {
-        let composer = f32::from(bounds.size.height);
-        if chat.layout.composer != composer {
-            chat.layout.composer = composer;
-            cx.notify();
-        }
-    });
-    sensor("chat-room-composer", foot)
-        .absolute()
-        .left_0()
-        .right(design::bar_room(ladder.touch))
-        .bottom_0()
-        .on_bounds(placed)
 }
 
 /// What stands over the messages: names that were not read, what was refused, and for a moment what
@@ -246,9 +223,8 @@ fn compose(
     ));
     let compose = div()
         .id("chat-room-compose")
-        .when(chat.fits_frame(), |compose| compose.flex_none())
-        .pt(design::space::MD)
-        .pb(timeline::UNDER_THE_FIELD)
+        .pt(OVER_THE_FIELD)
+        .pb(design::space::MD)
         .px(super::full::edge_or(
             chat,
             Pane::Timeline,

@@ -68,7 +68,7 @@ fn in_the_box_the_layout_gives(cx: &TestAppContext) {
         rows.max_size.height, None,
         "no cap measured from the content"
     );
-    for measured in ["chat-fit", "chat-room-composer", "chat-room-above"] {
+    for measured in ["chat-fit", "chat-room-above"] {
         assert!(
             cx.find(measured).is_none(),
             "{measured} is measured no more"

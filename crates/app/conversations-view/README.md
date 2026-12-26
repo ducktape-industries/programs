@@ -875,7 +875,7 @@ same chunks, so it too is kept once.
 message, and over a thread, open below its message or alone, to the reply written there
 (`ui/dropped.rs`). What lights a pane while they are over it is a layer over all it holds (`lit`),
 since a message paints its own ground. A part of a pane that keeps the pointer, as a message's
-strip and the message box over the messages do, hides the pane from what is dragged over it. So it
+strip and the message box do, hides the pane from what is dragged over it. So it
 is drawn through `keeps_the_pointer`, which hands the files to its pane, and
 `src/tests/dropped.rs` drops one on every such part. A place the reader may not write in takes none,
 and neither does a phone's pane while an edit stands where the new message was.
@@ -891,9 +891,11 @@ under a staged file. What was refused of a draft stands over its field in the co
 (`composer::under_what_was_refused`), on a phone too: the messages make way for it, and none lies
 under it.
 
-A room's list runs on behind its composer, which floats over its foot, so the last rows scroll up from
-under it. A ground hides the rows where nothing of the composer does (`ui/timeline.rs`, `foot_ground`):
-under the field, and over it too while an edit's box stands there.
+A room's composer stands under its list, in a place of its own (`ui/room.rs`), so whatever makes it
+taller, a line more, a file or a voice staged, moves the messages in the same drawing. A wheel over it
+moves the list, which it names with `scrolls`, and a thread alone names its replies the same way. The rows run on
+behind what stands clear over the field (`OVER_THE_FIELD`), and the list keeps as much free at its foot,
+so its last row comes to rest over the field and not behind it.
 
 **A voice is said into the draft it was started in.** The microphone stands beside the paperclip; on a
 phone it takes the place of Send while there is nothing to send, and a press there answers for the

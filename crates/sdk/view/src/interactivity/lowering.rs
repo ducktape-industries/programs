@@ -193,6 +193,7 @@ impl Interactions {
             full_bleed: self.full_bleed,
             stays: self.stays,
             resource: self.resource,
+            scrolls: self.scrolls.map(crate::element::wire_id),
             on_focus_within: self
                 .on_focus_within
                 .map(|listener| lowering.route(Kind::FocusWithin, listener)),

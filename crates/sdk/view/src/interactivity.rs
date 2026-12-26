@@ -111,6 +111,7 @@ pub(crate) struct Interactions {
     full_bleed: Option<wire::FullBleed>,
     stays: bool,
     resource: Option<SharedString>,
+    scrolls: Option<ElementId>,
 }
 
 /// Add GPUI's stateless and stateful interactivity declarations to an element.
@@ -478,6 +479,12 @@ pub trait InteractiveElement: Sized {
         self.interactivity()
             .interactions()
             .block_mouse_except_scroll = true;
+        self
+    }
+
+    /// A wheel, a trackpad or a finger over this box moves the scroller `id`, wherever that stands.
+    fn scrolls(mut self, id: impl Into<ElementId>) -> Self {
+        self.interactivity().interactions().scrolls = Some(id.into());
         self
     }
 

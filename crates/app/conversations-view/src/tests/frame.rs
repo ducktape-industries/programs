@@ -1114,8 +1114,9 @@ fn a_fitting_frame_shrinks_its_timeline_above_the_composer() {
         (Some(0.), Some(1.)),
         "it grows no further than its rows and shrinks once the frame is full"
     );
-    assert!(
-        cx.find("chat-room-under-composer").is_none(),
+    assert_eq!(
+        cx.style("chat-room-composer").margin.top,
+        None,
         "the composer comes after the list, never over it"
     );
 }

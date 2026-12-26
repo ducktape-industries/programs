@@ -686,8 +686,8 @@ fn what_was_refused_of_a_draft_stands_over_its_field_and_takes_its_own_room() {
             assert!(holds(refused, &part("note")));
             assert!(holds(field, &part("editor")));
             assert!(!is_lifted(&cx, composer, &part("note")));
-            let is_measured = !touch && thread.is_none();
-            if is_measured {
+            let is_in_the_room = !touch && thread.is_none();
+            if is_in_the_room {
                 assert!(holds(cx.node("chat-room-composer"), &part("note")));
             }
             let dismiss = match touch {

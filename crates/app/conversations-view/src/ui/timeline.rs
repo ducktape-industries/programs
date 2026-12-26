@@ -21,14 +21,12 @@ use crate::{Conversation, Mode, Pane};
 use view::design::Ladder;
 use view::{Div, Rems, Stateful};
 
-pub(crate) const UNDER_THE_FIELD: Rems = design::space::MD;
-
 /// A pane's messages: the room's timeline or the open thread. Around the
 /// list: paging older, the copy range's bar, the way back to the latest
 /// message, and the edit field. Kept until the conversation, or the thread it reads, moves.
 pub fn list(
     pane: Pane,
-    beneath: Pixels,
+    beneath: Rems,
     cx: &mut Context<Conversation>,
     theme: &Theme,
     ladder: &Ladder,
@@ -49,7 +47,7 @@ fn id(pane: Pane) -> &'static str {
 fn drawn(
     chat: &Conversation,
     pane: Pane,
-    beneath: Pixels,
+    beneath: Rems,
     cx: &mut Context<Conversation>,
     theme: &Theme,
     ladder: &Ladder,
@@ -87,10 +85,9 @@ fn drawn(
     let selecting = timeline && chat.takes(pane);
     let editing = super::menu::editing(chat, pane, cx).map(|field| full::in_column(chat, field));
     let inset = match selecting {
-        true => px(0.),
+        true => Rems(0.),
         false => beneath,
     };
-    let foot = foot_ground(inset, editing.is_some(), theme, ladder);
     let edited = design::unfolded("edited", editing)
         .flex_none()
         .relative()
@@ -121,30 +118,7 @@ fn drawn(
             let bar = selection_bar(chat, cx, theme, ladder).into_any_element();
             el.child(full::in_column(chat, bar))
         })
-        .children(foot)
         .child(edited)
-}
-
-fn foot_ground(
-    inset: Pixels,
-    is_editing: bool,
-    theme: &Theme,
-    ladder: &Ladder,
-) -> Option<Stateful<Div>> {
-    if inset == px(0.) {
-        return None;
-    }
-    let ground = div()
-        .id("chat-foot-ground")
-        .absolute()
-        .left_0()
-        .right(design::bar_room(ladder.touch))
-        .bottom_0()
-        .bg(theme.background);
-    Some(match is_editing {
-        true => ground.h(inset),
-        false => ground.h(UNDER_THE_FIELD),
-    })
 }
 
 fn nothing_yet(
@@ -378,7 +352,7 @@ fn rows(
     chat: &Conversation,
     pane: Pane,
     listing: Listing,
-    inset: Pixels,
+    inset: Rems,
     cx: &mut Context<Conversation>,
     theme: &Theme,
     ladder: &Ladder,
@@ -623,7 +597,7 @@ fn marked(row: AnyElement, marks: Vec<AnyElement>) -> AnyElement {
 fn jump_to_latest(
     chat: &Conversation,
     pane: Pane,
-    inset: Pixels,
+    inset: Rems,
     cx: &mut Context<Conversation>,
     theme: &Theme,
     ladder: &Ladder,

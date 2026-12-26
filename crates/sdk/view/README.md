@@ -585,6 +585,13 @@ the present shape, so a view runs on an app from before the change with nothing 
   test's frame that has an `occlude` in the flow fails (`src/testing/wheel.rs`), with
   nothing in the frame that scrolls too: a view shown in another's page has that
   page's scroller around it, and its own tests cannot see it.
+- What stands under or over a scroller and never leaves the screen, as the field under
+  a list of messages does, stands beside it in the flow, in a place of its own, and names
+  it with `.scrolls(<the scroller's id>)`: the wheel over it moves the scroller. Never
+  float it over the scroller for the wheel's sake. The room the scroller keeps clear for it
+  would then be a height the host measures and the view draws again, so the rows would move
+  a drawing after what grew. An app below wire level 109 leaves that wheel to what stands
+  around it.
 - `InteractiveElement`, `StatefulInteractiveElement`, `FocusHandle`,
   `ScrollHandle` (`src/interactivity.rs`): listeners and focus become wire
   routes; `track_scroll` lets a handle move its scroller, and a move asked

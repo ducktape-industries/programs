@@ -972,6 +972,15 @@ before it, and stands there, and what comes after it is cut where it ends, so
 it needs no ground of its own. A row the host brings into view is brought clear
 of it. A host below 99 scrolls it with the rest.
 
+`Interactivity.scrolls` (wire level 109) names, by its id, a scroller that a wheel or a finger's pan over
+this node moves: the field under a list, the bar under a music player's songs, a cart's sum under what
+is in it. The node stands in a place of its own beside the scroller, so what changes its height moves
+both in one drawing, and the wheel over it is not lost. The name is read as `Follow`'s `of` is: the
+nearest scroller with that id, a list, a uniform list or a container. A gesture still belongs to one
+scroller. One inside the node that has room the way the gesture goes takes it first, then the named one,
+then what stands around the node. Where no scroller has that name, and on a host below 109, which skips
+the field, what stands around the node takes it.
+
 ### Pictures, sound and web pages
 
 From wire level 73 (`Hosted::draws_svg_pictures`) a host draws an SVG's bytes

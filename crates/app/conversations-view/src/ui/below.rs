@@ -176,7 +176,7 @@ fn body(
     ladder: &Ladder,
 ) -> Vec<AnyElement> {
     let pane = crate::Pane::Thread(thread_state.root);
-    let list = super::timeline::list(pane, px(0.), cx, theme, ladder);
+    let list = super::timeline::list(pane, view::Rems(0.), cx, theme, ladder);
     let mut body = vec![list.into_any_element()];
     let reads_replies = thread_state.replies.is_loading() && !thread_state.has_no_replies();
     if reads_replies {
@@ -215,16 +215,23 @@ fn body(
             ))
             .into_any_element(),
     };
-    let field = match chat.boxed_below_its_message(thread_state.root) {
-        true => under_the_replies(field, theme),
-        false => field,
-    };
     let foot = match super::strip::stands(chat) {
         true => super::strip::strip(chat, pane, cx, theme, ladder),
         false => super::foot::foot(chat, thread_state.root, cx, theme, ladder),
     };
-    body.extend(foot.map(|foot| super::full::in_column(chat, foot)));
-    body.push(super::full::in_column(chat, field));
+    let foot = foot.map(|foot| super::full::in_column(chat, foot));
+    if chat.boxed_below_its_message(thread_state.root) {
+        let field = under_the_replies(field, theme);
+        body.extend(foot);
+        body.push(super::full::in_column(chat, field));
+        return body;
+    }
+    let under = div()
+        .flex_none()
+        .scrolls(chat.list_of(pane))
+        .children(foot)
+        .child(super::full::in_column(chat, field));
+    body.push(under.into_any_element());
     body
 }
 

@@ -154,6 +154,11 @@ pub struct Interactivity {
     /// open it where they let it go; the view hears nothing of it, and its own press stays its own.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub resource: Option<SharedString>,
+    /// The scroller that a wheel, a trackpad or a finger over this container moves as one over that
+    /// scroller does, by its id: the nearest of that name. A scroller inside the container comes
+    /// before it, and one around the container after it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub scrolls: Option<crate::ElementIdWire>,
 }
 
 /// An [`Overlay`](crate::Node::Overlay)'s modal that is the whole screen; `dark` where its top is.

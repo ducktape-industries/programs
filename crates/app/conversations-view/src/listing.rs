@@ -55,6 +55,11 @@ impl Shape {
 }
 
 impl Conversation {
+    /// The id of the list that holds the messages of `pane`.
+    pub(crate) fn list_of(&self, pane: Pane) -> &'static str {
+        Shape::of(self, pane).id()
+    }
+
     pub(crate) fn has_places_for_rows(&self, messages: &[ChatMessage]) -> bool {
         self.room.as_ref().is_some_and(|room| {
             let is_silent = room.filter.is_none() && room.messages.ready().is_some();

@@ -646,9 +646,6 @@ pub struct Layout {
     pub(crate) window: (f32, f32),
     /// where the pointer last pressed: a menu opens there
     pub(crate) press: (f32, f32),
-    /// the room composer's height: the timeline's last rows scroll up from under it
-    #[serde(skip)]
-    pub(crate) composer: f32,
     #[serde(skip, default = "pointed_at")]
     pub(crate) ladder: design::Ladder,
 }
@@ -659,7 +656,6 @@ impl Default for Layout {
             rem: root_size(),
             window: (0., 0.),
             press: (0., 0.),
-            composer: 0.,
             ladder: pointed_at(),
         }
     }

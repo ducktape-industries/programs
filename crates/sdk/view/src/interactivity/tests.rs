@@ -64,6 +64,13 @@ fn an_element_says_the_address_of_what_it_stands_for() {
     assert_eq!(interactivity(&row).resource, None);
 }
 
+#[test]
+fn an_element_names_the_scroller_a_wheel_over_it_moves() {
+    let bar = lower(div().scrolls("songs"));
+    let songs = wire::ElementIdWire::Name("songs".into());
+    assert_eq!(interactivity(&bar).scrolls, Some(songs));
+}
+
 fn named(names: &[&'static str]) -> Vec<wire::ElementIdWire> {
     names
         .iter()
