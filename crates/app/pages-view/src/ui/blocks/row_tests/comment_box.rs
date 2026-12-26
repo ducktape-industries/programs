@@ -9,7 +9,7 @@ const FRAME: &str = "pages-bubble-5-frame";
 const CLOSE: &str = "pages-bubble-5-close";
 
 #[test]
-fn the_frame_has_the_whole_width_and_its_close_returns_focus_to_the_block() {
+fn the_frame_has_the_whole_width_and_its_close_gives_the_block_the_keys_a_pointer_has() {
     for (width, touch) in [(390., true), (2000., false)] {
         for count in [0, 1, 4] {
             let mut cx = discussed_on(width, touch, |view| {
@@ -31,10 +31,9 @@ fn the_frame_has_the_whole_width_and_its_close_returns_focus_to_the_block() {
             cx.simulate_frame_ask(FRAME, None, frame::CLOSE, Vec::new());
             cx.run_until_parked();
             assert!(cx.find(BOX).is_none());
-            assert_eq!(
-                cx.focused().and_then(Node::key),
-                Some(crate::hand::field_id(5).as_str())
-            );
+            let field = crate::hand::field_id(5);
+            let keys = (!touch).then_some(field.as_str());
+            assert_eq!(cx.focused().and_then(Node::key), keys);
         }
     }
 }

@@ -506,7 +506,8 @@ comment box through the block's comments link, which names no message.
 A comment box the reader opens at its block (the lane's control, the toolbar or the shortcut)
 asks its conversation for the keyboard (`conversations_contract::frame::Given { compose }`), so the
 reader writes at once. One opened by a link, a notification's included, or by a comment that just
-rose is opened to be read and asks for nothing.
+rose is opened to be read and asks for nothing. A box closed leaves its block in hand, with the
+caret in its words under a pointer and with the keyboard down under a finger.
 
 Under a finger a block with no comments shows the control to start one while it is the block in
 hand: the one the last press landed on, its own control being part of the block wherever it is
