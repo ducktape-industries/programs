@@ -39,6 +39,13 @@ impl Corner {
         }
     }
 
+    pub fn turn(self, index: usize, count: usize) -> usize {
+        match self {
+            Self::TopLeft | Self::TopRight => index,
+            Self::BottomLeft | Self::BottomRight => count.saturating_sub(index + 1),
+        }
+    }
+
     fn shut(self) -> StyleRefinement {
         let mut shut = StyleRefinement::default();
         let far = Some(relative(SHUT).into());

@@ -9,7 +9,8 @@ use view::methods::{
 };
 use view::prelude::*;
 
-use crate::{Conversation, Pane, message::ChatMessage};
+use crate::message::{ChatMessage, ReadTo};
+use crate::{Conversation, Pane};
 
 #[derive(Default)]
 pub(crate) struct Reads {
@@ -81,7 +82,7 @@ impl Reads {
         self.scoped = scoped;
     }
 
-    pub(crate) fn unread(&self, root: u64) -> bool {
+    fn unread(&self, root: u64) -> bool {
         let Some(part) = self.window.parts.get(&root) else {
             return false;
         };
@@ -104,10 +105,23 @@ fn read_to(part: &PartRead) -> Option<u64> {
 }
 
 impl Conversation {
-    /// The newest message read before this visit, which the unread line stands under.
-    pub(crate) fn read_up_to(&self, pane: Pane) -> Option<u64> {
+    pub(crate) fn read_to(&self, pane: Pane) -> Option<ReadTo> {
+        let seq = self.reads.boundary;
         let is_the_rooms_timeline = pane == Pane::Timeline && self.inline_post().is_none();
-        is_the_rooms_timeline.then_some(self.reads.boundary)
+        let is_handed = is_the_rooms_timeline && seq > 0;
+        is_handed.then(|| ReadTo {
+            seq,
+            reader: self.me(),
+        })
+    }
+
+    pub(crate) fn has_unread_replies(&self, root: u64) -> bool {
+        let replies = self.messages(Pane::Thread(root));
+        let holds_the_newest = self.thread(root).is_some_and(|thread| !thread.has_newer);
+        let me = self.me();
+        let newest = replies.last().filter(|_| holds_the_newest);
+        let newest_is_the_readers = newest.is_some_and(|reply| me.as_ref() == Some(&reply.from));
+        !newest_is_the_readers && self.reads.unread(root)
     }
 
     pub(crate) fn follow_frame(&mut self, cx: &mut Context<Self>) {

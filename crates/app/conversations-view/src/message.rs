@@ -204,7 +204,7 @@ pub fn chat_message(
     .map(|by| words::joined(by.map(|by| names.author(by)).as_deref()));
     let is_joined = joined.is_some();
     let time = (row.seq != 0).then_some(row.time);
-    let edited = row.rev > 0;
+    let edited = row.rev > 0 && !row.deleted;
     let (body, edit_body, blocks) = if row.deleted {
         (
             words::MESSAGE_DELETED.to_string(),
@@ -350,14 +350,20 @@ const THE_SPACE_A_LINE_ENDS_ON: view::Rems = design::rem(4.);
 /// A quiet longer than this opens a new run, as Slack's does.
 pub const GROUP_GAP_MS: u64 = 5 * 60 * 1000;
 
-/// The first message past the read `boundary` — the row the "New messages"
-/// divider sits above. None when there is no boundary.
-pub fn unread_seq(messages: &[ChatMessage], boundary: Option<u64>) -> Option<u64> {
-    let boundary = boundary.filter(|b| *b > 0)?;
-    messages
-        .iter()
-        .find(|message| !message.pending && message.seq > boundary)
-        .map(|message| message.seq)
+/// How far the reader had read as they came, and who they are: what they write themself is never new.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ReadTo {
+    pub(crate) seq: u64,
+    pub(crate) reader: Option<Principal>,
+}
+
+pub fn unread_seq(messages: &[ChatMessage], read: Option<&ReadTo>) -> Option<u64> {
+    let read = read?;
+    let is_new = |message: &&ChatMessage| {
+        let is_the_readers = read.reader.as_ref() == Some(&message.from);
+        !message.pending && !is_the_readers && message.seq > read.seq
+    };
+    messages.iter().find(is_new).map(|message| message.seq)
 }
 
 const DAY_MS: u64 = 86_400_000;
@@ -403,12 +409,12 @@ pub fn day_label(time: u64, today: Option<u64>) -> String {
 /// is sent; one whose delivery failed is of no day.
 pub fn mark_message_groups(
     messages: &mut [ChatMessage],
-    boundary: Option<u64>,
+    read: Option<&ReadTo>,
     restarts: &[u64],
     today: Option<u64>,
     lay: &Lay,
 ) {
-    let unread = unread_seq(messages, boundary);
+    let unread = unread_seq(messages, read);
     let mut last_day = None;
     let mut newest_faces: HashMap<AccountNumber, usize> = HashMap::new();
     for index in 0..messages.len() {
@@ -1151,7 +1157,14 @@ mod tests {
             at(3, 2 * minute),
             at(4, 3 * minute + GROUP_GAP_MS),
         ];
-        mark_message_groups(&mut messages, Some(2), &[], None, &Lay::BesideFaces);
+        let read = |reader| ReadTo { seq: 2, reader };
+        mark_message_groups(
+            &mut messages,
+            Some(&read(None)),
+            &[],
+            None,
+            &Lay::BesideFaces,
+        );
         let heads: Vec<bool> = messages.iter().map(|m| m.show_author).collect();
         assert_eq!(heads, [true, false, true, true]);
 

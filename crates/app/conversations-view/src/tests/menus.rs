@@ -199,3 +199,39 @@ fn a_tap_on_a_details_summary_opens_it_and_no_menu_of_its_message() {
     assert!(cx.has_text("line one"), "{:?}", cx.texts());
     view.read(|chat| assert!(chat.menu.is_none()));
 }
+
+fn waits(node: &Node) -> Vec<u32> {
+    let motion = (node.interactivity()).and_then(|own| own.motion.as_deref());
+    let enter = motion.and_then(|motion| motion.enter.as_ref());
+    let own = enter.map(|enter| enter.timing.delay_ms);
+    let within = node.children().iter().flat_map(waits);
+    own.into_iter().chain(within).collect()
+}
+
+#[test]
+fn the_items_nearest_the_press_come_first_whether_the_menu_opens_down_or_up() {
+    for (y, opens_up) in [(20., false), (590., true)] {
+        let (mut cx, _view, _) = opened();
+        cx.simulate_resize(800., 600.);
+        let event = view::MouseDownEvent {
+            button: view::MouseButton::Right,
+            position: view::Point {
+                x: view::px(100.),
+                y: view::px(y),
+            },
+            modifiers: Default::default(),
+            click_count: 1,
+            first_mouse: false,
+        };
+        cx.simulate_mouse_down("chat-message-m3-row", event);
+        cx.run_until_parked();
+        let waits = waits(cx.node("chat-menu-content"));
+        assert!(waits.len() > 2, "{waits:?}");
+        let from_the_press: Vec<u32> = match opens_up {
+            true => waits.iter().rev().copied().collect(),
+            false => waits,
+        };
+        let in_turn = from_the_press.is_sorted_by(|before, after| before < after);
+        assert!(in_turn, "{y}: {from_the_press:?}");
+    }
+}

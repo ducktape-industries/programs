@@ -7,7 +7,7 @@ pub(crate) struct Replies(pub(crate) Option<u64>);
 
 impl Replies {
     pub(crate) fn of(chat: &crate::Conversation, root: u64) -> Self {
-        Self(chat.reads.unread(root).then_some(root))
+        Self(chat.has_unread_replies(root).then_some(root))
     }
 
     pub(crate) fn label(self, text: &str) -> String {

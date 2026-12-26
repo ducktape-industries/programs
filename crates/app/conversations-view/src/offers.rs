@@ -146,7 +146,7 @@ impl Conversation {
         self.opened(key) || (!is_quoted(key) && self.offer_stands(link).open)
     }
 
-    pub(crate) fn toggle_card(&mut self, key: &str, link: &str, cx: &mut Context<Self>) {
+    pub(crate) fn toggle_card(&mut self, key: &str, link: &str, cx: &mut Context<Self>) -> bool {
         if is_quoted(key) || !self.offer_stands(link).whole {
             return self.toggle_opened(key, cx);
         }
@@ -156,6 +156,7 @@ impl Conversation {
             self.toggle_opened(key, cx);
         }
         cx.notify();
+        opens
     }
 }
 

@@ -149,7 +149,8 @@ A message a person deletes while its list holds it leaves the messages at once: 
 (`Conversation::messages`) never meets it again. The list alone keeps its row, empty (`Closing`,
 `listing::stands_at`), so the place closes behind it, for as long as the room holds the deleted row.
 One that was answered stands as "Message deleted", since its replies hang from it, and a program's
-post leaves no place, so the run it stood in folds together.
+post leaves no place, so the run it stood in folds together. The card that asked whether to delete it goes
+as the message is seen deleted (`settle_delete`), and a deleted message says nothing of an edit.
 The post under the place keeps the head it had, and what it takes over from the one that went, a
 head or a line over it, opens as the place closes (`ChatMessage::took`), so no row moves while the
 dust lies there.
@@ -184,7 +185,9 @@ only replies that appear advance the thread. The replies leave with their post.
 
 What the two say to each other is `conversations_contract::frame`, each in borsh:
 
-- `Given { entry }`: where the unread line stands on entry, not itself a report of reading.
+- `Given { entry }`: how far the reader had read on entry, not itself a report of reading. The unread
+  line stands over the first message after it that the reader did not write (`ReadTo`), and beside a
+  thread whose newest reply shows and is the reader's own stands no dot.
   The embedder supplies the entry line. The app's notification centre keeps read positions.
 - `Given { close_only: true, .. }`: the embedder listens only for `CLOSE` (a notice with an
   empty body). The conversation puts a close button just right of its main composer, not the
@@ -868,8 +871,14 @@ The card draws it and its message's row is drawn again on it (`Seen::offers`), s
 A read of `link_actions` that failed is not an answer of nothing: the card stays folded and the program is
 asked again once it changes.
 
-A card opening changes no row's key, so the list keeps what a scrolled reader has at the top, and a reader at
-the end stays there. A card inside a quoted message never opens by itself.
+A card that opens by itself changes no row's key, so the list keeps what a scrolled reader has at the top, and a
+reader at the end stays there. A card inside a quoted message never opens by itself.
+
+What the reader opens in place, a card, a long message, Details or a run of agents' talk, is judged by where they
+pressed it (`in_place.rs`), in a list that rests at its end. In the upper half of its pane it opens down from the
+press: the list lets go of its end, or what was pressed would leave by the top. In the lower half it might open out
+of sight under the composer, so the list keeps its end and what stands over it makes room. A thread's box judges by
+its own halves. A host whose list cannot let go of its end keeps it in both.
 
 ## Reporting and blocking
 

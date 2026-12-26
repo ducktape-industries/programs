@@ -8,6 +8,7 @@ use view::{Div, Rems};
 
 use super::columns::Columns;
 use crate::bursts::{Burst, Of};
+use crate::in_place::toggles;
 use crate::{Conversation, Pane, words};
 
 const SMALL_FACE: Rems = design::rem(18.);
@@ -36,9 +37,7 @@ pub(crate) fn row(
     ladder: &Ladder,
 ) -> AnyElement {
     let id = burst.id.clone();
-    let click = cx.listener(move |chat, _: &ClickEvent, _, cx| {
-        chat.toggle_burst(pane, &id, cx);
-    });
+    let click = toggles(move |chat, cx| chat.toggle_burst(pane, &id, cx), cx);
     let label = said(chat, &burst, burst.expanded);
     let toggle = format!("chat-burst-{}-toggle", burst.id);
     let is_folded_talk = matches!(burst.of, Of::Agents(_)) && !burst.expanded;

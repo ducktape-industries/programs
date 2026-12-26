@@ -10,6 +10,7 @@ use view::prelude::*;
 use view::{Div, Stateful};
 
 use crate::cards::MessageCard;
+use crate::in_place::toggles;
 use crate::message::ChatMessage;
 use crate::{Conversation, Pane};
 
@@ -133,9 +134,10 @@ fn drawn(
         id, link, message, ..
     } = card;
     let (toggled, its_link) = (id.clone(), link.clone());
-    let toggle = cx.listener(move |chat: &mut Conversation, _: &ClickEvent, _, cx| {
-        chat.toggle_card(&toggled, &its_link, cx)
-    });
+    let toggle = toggles(
+        move |chat, cx| chat.toggle_card(&toggled, &its_link, cx),
+        cx,
+    );
     let opens = (message.as_ref())
         .and_then(|message| message.opens.clone())
         .unwrap_or_else(|| link.clone());

@@ -242,7 +242,7 @@ fn listing(chat: &Conversation, pane: Pane, cx: &mut Context<Conversation>) -> L
     stand_on_the_run_that_took_the_row_read(chat, pane, messages, (&keys, &original_indices));
     let state = list_state(chat, pane, (shape, whole), &keys, landing, cx);
     settle_arriving(chat, pane, (shape, whole), messages, &state);
-    let unread = unread_seq(messages, chat.read_up_to(pane));
+    let unread = unread_seq(messages, chat.read_to(pane).as_ref());
     Listing {
         messages: messages.clone(),
         places,

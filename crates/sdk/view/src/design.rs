@@ -3199,7 +3199,8 @@ impl RenderOnce for Menu {
         let composite = composite.active(active, count).on_press(press);
         let made = composite.items();
         let items = items.into_iter().enumerate().map(|(index, item)| {
-            (item.drawn(index, index == active, &made)).motion(comes_after(index))
+            let turn = corner.turn(index, count);
+            (item.drawn(index, index == active, &made)).motion(comes_after(turn))
         });
         let ground = grown_ground(corner)
             .border_1()

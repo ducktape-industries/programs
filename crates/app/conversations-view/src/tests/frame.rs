@@ -230,6 +230,19 @@ fn the_entry_the_embedder_hands_stands_the_unread_line_past_it() {
     assert!(cx.find("chat-unread-marker").is_some());
 }
 
+#[test]
+fn the_unread_line_stands_over_what_another_wrote_and_never_over_the_readers_own() {
+    let (mut cx, _view, talk) = opened();
+    framed(&mut cx, Some(3), false);
+    let line = |cx: &mut TestAppContext, came: MsgRow| {
+        talk.rows.borrow_mut().push(came);
+        moved(cx);
+        cx.find("chat-unread-marker").is_some()
+    };
+    assert!(!line(&mut cx, row(4, 7, "the reader's own")));
+    assert!(line(&mut cx, row(5, 8, "its answer")));
+}
+
 fn chat_framed(view: &Entity<Conversation>) -> bool {
     view.read(|chat| chat.framed)
 }

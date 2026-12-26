@@ -4,6 +4,7 @@ use view::design::Ladder;
 use view::prelude::*;
 
 use crate::Conversation;
+use crate::in_place::toggles;
 
 pub(crate) fn view(
     key: String,
@@ -16,7 +17,7 @@ pub(crate) fn view(
 ) -> AnyElement {
     let open = folded.is_some();
     let toggled = key.clone();
-    let click = cx.listener(move |chat, _: &ClickEvent, _, cx| chat.toggle_opened(&toggled, cx));
+    let click = toggles(move |chat, cx| chat.toggle_opened(&toggled, cx), cx);
     let head = div()
         .id(format!("{key}-summary"))
         .flex()

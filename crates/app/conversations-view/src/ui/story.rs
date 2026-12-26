@@ -342,8 +342,12 @@ pub(crate) fn pressed(
     cx: &mut Context<Conversation>,
 ) -> AnyElement {
     let link = leads_to(chat, &control);
-    let press = cx.listener(move |chat, _: &ClickEvent, _, cx| match &control {
-        Control::Unfold(key) => chat.toggle_opened(key, cx),
+    let press = cx.listener(move |chat, click: &ClickEvent, window, cx| match &control {
+        Control::Unfold(key) => {
+            let opens = chat.toggle_opened(key, cx);
+            let from = chat.layout.pressed_by(click);
+            chat.stands_as_it_opens(opens, from, window);
+        }
         Control::Work {
             agent,
             conversation,

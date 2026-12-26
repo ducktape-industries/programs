@@ -7,6 +7,7 @@ use view::prelude::*;
 use view::{Div, Img, Stateful};
 
 use super::attachment::{FILE_W, PICTURE_H};
+use crate::in_place::toggles;
 use crate::message::ChatMessage;
 use crate::previews::LinkShown;
 use crate::{Conversation, words};
@@ -46,9 +47,7 @@ fn web_card(
 ) -> Stateful<Div> {
     let folded = format!("{id}-folded");
     let unfolded = !chat.opened(&folded);
-    let toggle = cx.listener(move |chat: &mut Conversation, _: &ClickEvent, _, cx| {
-        chat.toggle_opened(&folded, cx)
-    });
+    let toggle = toggles(move |chat, cx| !chat.toggle_opened(&folded, cx), cx);
     let opened = link.to_owned();
     let open = cx.listener(move |chat: &mut Conversation, _: &ClickEvent, _, cx| {
         chat.open_link(opened.clone(), cx)

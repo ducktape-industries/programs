@@ -247,8 +247,14 @@ impl Conversation {
             }
             Control::More => self.open_menu(pane, seq, Mode::More, from, window, cx),
             Control::Save => self.toggle_saved(seq, cx),
-            Control::Fold(id) => self.toggle_fold(pane, &id, cx),
-            Control::Unfold(key) => self.toggle_opened(&key, cx),
+            Control::Fold(id) => {
+                let opens = self.toggle_fold(pane, &id, cx);
+                self.stands_as_it_opens(opens, from, window);
+            }
+            Control::Unfold(key) => {
+                let opens = self.toggle_opened(&key, cx);
+                self.stands_as_it_opens(opens, from, window);
+            }
             Control::Replies(at) => self.toggle_thread(at, cx),
             Control::Thread(at) => self.reply_in_thread(at, cx),
             Control::Approve => self.approve_proposal(pane, seq, cx),
@@ -302,7 +308,7 @@ impl Conversation {
 
     pub(crate) fn fold(&self, pane: Pane) -> Rc<[ChatMessage]> {
         let names = self.names();
-        let boundary = self.read_up_to(pane);
+        let read = self.read_to(pane);
         let restarts: &[u64] = self.room.as_ref().map_or(&[], |room| &room.restarts);
         let lay = self.laid_out(pane);
         let zone = zone();
@@ -320,7 +326,7 @@ impl Conversation {
             folded.stamps == stamps
                 && folded.held_above == held_above
                 && folded.said_alone == self.said_alone
-                && folded.boundary == boundary
+                && folded.read == read
                 && folded.restarts == *restarts
                 && folded.lay == lay
                 && folded.zone == zone
@@ -407,13 +413,13 @@ impl Conversation {
         if let (Some(row), Some(message)) = (rows.last(), messages.last_mut()) {
             message.just_sealed = message.sealed && locks.stands_by(row);
         }
-        mark_message_groups(&mut messages, boundary, restarts, self.today, &lay);
+        mark_message_groups(&mut messages, read.as_ref(), restarts, self.today, &lay);
         rows.drain(..context);
         messages.drain(..context);
         if let Some(was) = &drawn.folded {
             let line = (
-                unread_seq(&was.messages, was.boundary),
-                unread_seq(&messages, boundary),
+                unread_seq(&was.messages, was.read.as_ref()),
+                unread_seq(&messages, read.as_ref()),
             );
             for place in &closing {
                 let Some(next) = messages.get_mut(place.above) else {
@@ -437,7 +443,7 @@ impl Conversation {
             stored: stored.clone(),
             facts: facts.cloned(),
             origin_titles,
-            boundary,
+            read,
             restarts: restarts.to_vec(),
             lay,
             zone,
@@ -589,6 +595,18 @@ impl Conversation {
             move |chat, _| chat.answered_delete(seq),
             cx,
         );
+    }
+
+    pub(crate) fn settle_delete(&mut self, cx: &mut Context<Self>) {
+        let is_done = |menu: &Menu| {
+            let shown = self.shown(menu.pane);
+            let is_deleted = |row: &MsgRow| row.seq == menu.seq && row.deleted;
+            menu.mode == Mode::Delete && shown.held().any(is_deleted)
+        };
+        if self.menu.as_ref().is_some_and(is_done) {
+            self.close_menu();
+            cx.notify();
+        }
     }
 
     fn answered_delete(&mut self, seq: u64) {

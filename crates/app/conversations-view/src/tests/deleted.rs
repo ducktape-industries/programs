@@ -110,3 +110,50 @@ fn a_phone_opens_what_a_message_takes_over_the_same_way() {
         assert!(cx.find(&part).is_some(), "{part}");
     }
 }
+
+#[test]
+fn the_card_that_asked_goes_as_its_message_is_seen_deleted() {
+    for touch in [false, true] {
+        let (mut cx, view, talk) = opened();
+        cx.host().never::<Submit<conversations::Conversations>>();
+        cx.simulate_touch(touch);
+        cx.run_until_parked();
+        cx.update(&view, |chat, window, cx| {
+            let (mode, from) = (crate::Mode::Delete, crate::Spot::Keys);
+            chat.open_menu(Pane::Timeline, 3, mode, from, window, cx);
+            cx.notify();
+        });
+        cx.run_until_parked();
+        cx.simulate_slide_to(crate::CONFIRM_DELETE);
+        cx.run_until_parked();
+        let stands = |cx: &TestAppContext| cx.has_text(crate::words::DELETING);
+        assert!(stands(&cx), "{:?}", cx.texts());
+        deletes(&mut cx, &talk, 0);
+        assert!(stands(&cx), "another message went: {:?}", cx.texts());
+        deletes(&mut cx, &talk, 2);
+        assert!(!stands(&cx), "{:?}", cx.texts());
+    }
+}
+
+#[test]
+fn an_answered_message_edited_and_then_deleted_says_it_was_deleted_alone() {
+    for touch in [false, true] {
+        let talk = Talk::new();
+        talk.rows.borrow_mut()[1].rev = 1;
+        talk.replies.borrow_mut().push(MsgRow {
+            thread: Some(2),
+            ..row(4, 8, "its answer")
+        });
+        let (mut cx, _view, talk) = open_on(talk, |_| {});
+        cx.simulate_touch(touch);
+        cx.run_until_parked();
+        assert!(cx.has_text(crate::words::EDITED), "{:?}", cx.texts());
+        deletes(&mut cx, &talk, 1);
+        assert!(
+            cx.has_text(crate::words::MESSAGE_DELETED),
+            "{:?}",
+            cx.texts()
+        );
+        assert!(!cx.has_text(crate::words::EDITED), "{:?}", cx.texts());
+    }
+}

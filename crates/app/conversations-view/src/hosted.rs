@@ -332,11 +332,9 @@ impl Conversation {
         cx.notify();
     }
 
-    pub(crate) fn toggle_row(&mut self, key: &str, cx: &mut Context<Self>) {
-        if !self.hosted.unfolded.remove(key) {
-            self.hosted.unfolded.insert(key.to_owned());
-        }
+    pub(crate) fn toggle_row(&mut self, key: &str, cx: &mut Context<Self>) -> bool {
         cx.notify();
+        crate::folds::opens(&mut self.hosted.unfolded, key)
     }
 }
 

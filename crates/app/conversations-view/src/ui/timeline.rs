@@ -271,22 +271,16 @@ pub(super) fn grid(
     }))
     .on_press(cx.listener(move |chat, press: &design::Press, window, cx| {
         let message = &pressed[press.index];
+        let from = chat.layout.pressed_by(&press.click);
         if pressed_groups
             .get(&message.id)
             .is_some_and(|burst| !burst.expanded)
         {
-            chat.toggle_burst(pane, &message.id, cx);
+            let opens = chat.toggle_burst(pane, &message.id, cx);
+            chat.stands_as_it_opens(opens, from, window);
             return;
         }
         let (id, seq) = (message.id.clone(), message.seq);
-        let from = match &press.click {
-            ClickEvent::Keyboard(_) => Spot::Keys,
-            click => {
-                let position = click.position();
-                chat.layout.press = (position.x.into(), position.y.into());
-                chat.layout.pressed()
-            }
-        };
         let control = match press.cell.unwrap_or(chat.cursor(pane).cell) {
             0 => None,
             cell if pressed_row.as_ref() == Some(&id) => {

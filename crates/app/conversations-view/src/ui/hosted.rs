@@ -11,6 +11,7 @@ use view::{Div, FontWeight};
 use super::bursts::small_faces;
 use super::columns::Columns;
 use crate::hosted::{key, said};
+use crate::in_place::toggles;
 use crate::{Conversation, words};
 
 fn ink(tone: Tone, theme: &Theme) -> Hsla {
@@ -250,7 +251,7 @@ fn small_line(
         .text_color(theme.muted);
     if !row.details.is_empty() {
         let key = row.key.clone();
-        let toggle = cx.listener(move |chat, _: &ClickEvent, _, cx| chat.toggle_row(&key, cx));
+        let toggle = toggles(move |chat, cx| chat.toggle_row(&key, cx), cx);
         head = head.child(
             div()
                 .id(format!("{id}-fold"))

@@ -16,7 +16,7 @@ type Press = Box<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>;
 pub mod card;
 pub(crate) mod picker;
 use picker::{picker_size, reactions};
-use view::design::Ladder;
+use view::design::{Corner, Ladder};
 
 fn prefix(pane: Pane) -> &'static str {
     match pane {
@@ -77,9 +77,10 @@ pub fn floating(
         }
     };
     let hangs_right = menu.mode == Mode::More && !chat.menu_at_pointer;
-    let corner = match hangs_right {
-        true => design::Corner::TopRight,
-        false => chat.layout.corner(at, size),
+    let corner = match (hangs_right, chat.layout.corner(at, size)) {
+        (true, Corner::TopLeft | Corner::TopRight) => Corner::TopRight,
+        (true, Corner::BottomLeft | Corner::BottomRight) => Corner::BottomRight,
+        (false, corner) => corner,
     };
     let ground = design::grown_ground(corner)
         .border_1()
@@ -87,7 +88,8 @@ pub fn floating(
         .bg(theme.background)
         .shadow_lg();
     let comes_whole = made.is_none();
-    let content = message_menu(chat, menu, made.as_ref(), cx, theme, ladder);
+    let rows = (made.as_ref(), corner);
+    let content = message_menu(chat, menu, rows, cx, theme, ladder);
     let content = div()
         .id("chat-menu-content")
         .relative()
@@ -170,13 +172,13 @@ pub fn editing(
 fn message_menu(
     chat: &Conversation,
     menu: &Menu,
-    made: Option<&design::Items>,
+    rows: (Option<&design::Items>, Corner),
     cx: &mut Context<Conversation>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
     match menu.mode {
-        Mode::Toolbar | Mode::Lifted | Mode::More => actions(chat, menu, made, theme),
+        Mode::Toolbar | Mode::Lifted | Mode::More => actions(chat, menu, rows, theme),
         Mode::Reactions => reactions(chat, menu, cx, theme, ladder),
         Mode::Delete => delete(chat, cx, theme, ladder),
         Mode::Profile => card::card(chat, menu, cx, theme, ladder),
@@ -243,11 +245,12 @@ fn more_items(chat: &Conversation, menu: &Menu) -> Vec<Action> {
 fn actions(
     chat: &Conversation,
     menu: &Menu,
-    made: Option<&design::Items>,
+    (made, corner): (Option<&design::Items>, Corner),
     theme: &Theme,
 ) -> AnyElement {
     let offered = more_items(chat, menu);
     let ruled = rule_at(&offered);
+    let count = offered.len();
     let items = offered.into_iter().enumerate().flat_map(|(index, action)| {
         let item = Item {
             role: Role::MenuItem,
@@ -258,7 +261,7 @@ fn actions(
         let item = div()
             .id(("comes", index))
             .flex_none()
-            .motion(design::comes_after(index))
+            .motion(design::comes_after(corner.turn(index, count)))
             .child(item);
         let rule = (ruled == Some(index)).then(|| {
             div()

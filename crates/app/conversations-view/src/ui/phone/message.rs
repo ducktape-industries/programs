@@ -610,7 +610,7 @@ fn body(
         let line = div().text_type(ladder.caption).text_color(theme.muted);
         line.child(words).into_any_element()
     };
-    let edited = (message.edited && !message.deleted).then(|| quiet(words::EDITED.to_owned()));
+    let edited = message.edited.then(|| quiet(words::EDITED.to_owned()));
     let marks = (fold.into_iter())
         .chain(under)
         .chain(edited)

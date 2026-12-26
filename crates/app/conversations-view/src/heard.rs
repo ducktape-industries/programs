@@ -83,10 +83,9 @@ fn ended(part: String) -> String {
 }
 
 fn after(chat: &Conversation, pane: Pane, message: &ChatMessage) -> Vec<String> {
-    let is_edited = message.edited && !message.deleted;
     [
         message.time.map(design::clock),
-        is_edited.then(|| words::EDITED.to_owned()),
+        message.edited.then(|| words::EDITED.to_owned()),
         how_it_goes(chat, message),
         chat.is_saved(message.seq).then(|| words::SAVED.to_owned()),
         replies(chat, pane, message),
@@ -122,7 +121,7 @@ fn replies(chat: &Conversation, pane: Pane, message: &ChatMessage) -> Option<Str
     let count = message.reply_count;
     (count > 0).then(|| {
         let replies = design::plural(count, "reply", "replies");
-        words::replies_heard(&replies, chat.reads.unread(message.seq))
+        words::replies_heard(&replies, chat.has_unread_replies(message.seq))
     })
 }
 

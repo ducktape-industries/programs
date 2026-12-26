@@ -898,7 +898,8 @@ that names no valid address. Chat's older links put their form before the same p
 
 conversations-view (`crates/app/conversations-view`) draws one conversation, opened by its link,
 and a view that owns a place embeds it there. What the two hand each other is `frame`, in borsh:
-`Given { entry }` is where the embedder puts the unread line; `THREAD_OPEN` asks the embedder to
+`Given { entry }` is how far the reader had read on entry, and the unread line stands over the first
+message after it that they did not write; `THREAD_OPEN` asks the embedder to
 open a thread, on the reply `seq` names where one was pressed or linked
 (`ThreadOpen { at, root, seq, landing, reply, root_row }`, `landing` where no press asked and the message the
 route named stands in that thread, `reply` where the press asked to write one, `root_row` the message

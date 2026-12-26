@@ -110,12 +110,9 @@ impl Conversation {
         }
     }
 
-    pub(crate) fn toggle_fold(&mut self, pane: Pane, id: &str, cx: &mut Context<Self>) {
-        let key = key(pane, id);
-        if !self.folds.open.remove(&key) {
-            self.folds.open.insert(key);
-        }
+    pub(crate) fn toggle_fold(&mut self, pane: Pane, id: &str, cx: &mut Context<Self>) -> bool {
         cx.notify();
+        opens(&mut self.folds.open, &key(pane, id))
     }
 
     pub(crate) fn opened(&self, key: &str) -> bool {
@@ -129,12 +126,18 @@ impl Conversation {
             .collect()
     }
 
-    pub(crate) fn toggle_opened(&mut self, key: &str, cx: &mut Context<Self>) {
-        if !self.folds.opened.remove(key) {
-            self.folds.opened.insert(key.to_owned());
-        }
+    pub(crate) fn toggle_opened(&mut self, key: &str, cx: &mut Context<Self>) -> bool {
         cx.notify();
+        opens(&mut self.folds.opened, key)
     }
+}
+
+pub(crate) fn opens(open: &mut BTreeSet<String>, key: &str) -> bool {
+    let was_shut = !open.remove(key);
+    if was_shut {
+        open.insert(key.to_owned());
+    }
+    was_shut
 }
 
 pub(crate) fn body(

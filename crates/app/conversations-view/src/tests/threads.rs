@@ -399,6 +399,23 @@ pub(super) fn list_shows(cx: &mut TestAppContext, visible: std::ops::Range<usize
 }
 
 pub(super) fn list_of_shows(cx: &mut TestAppContext, pane: &str, visible: std::ops::Range<usize>) {
+    list_stands(cx, pane, visible, false);
+}
+
+pub(super) fn list_rests_at_its_end(
+    cx: &mut TestAppContext,
+    pane: &str,
+    visible: std::ops::Range<usize>,
+) {
+    list_stands(cx, pane, visible, true);
+}
+
+fn list_stands(
+    cx: &mut TestAppContext,
+    pane: &str,
+    visible: std::ops::Range<usize>,
+    is_following_tail: bool,
+) {
     use view::wire::{Event, ListOffset, ListRequest, ListScroll, Node};
     let Node::List {
         request_handler,
@@ -424,10 +441,13 @@ pub(super) fn list_of_shows(cx: &mut TestAppContext, pane: &str, visible: std::o
             visible_start: visible.start,
             visible_end: end,
             count: item_count,
-            is_scrolled: true,
-            is_following_tail: false,
+            is_scrolled: !is_following_tail,
+            is_following_tail,
             offset: ListOffset {
-                item_ix: visible.start,
+                item_ix: match is_following_tail {
+                    true => item_count,
+                    false => visible.start,
+                },
                 offset_in_item: 0.,
             },
         },

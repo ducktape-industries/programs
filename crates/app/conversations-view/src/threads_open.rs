@@ -3,6 +3,7 @@
 //! may stand: how tall they were drawn is only where one that shortens them begins. A composer stands
 //! at most the three tenths left, its text and staged files scrolling inside.
 use std::collections::BTreeMap;
+use std::ops::Range;
 
 use serde::{Deserialize, Serialize};
 use view::prelude::*;
@@ -17,24 +18,25 @@ const SHORTEST_DRAGGED: f32 = 96.;
 pub(crate) struct ThreadsOpening {
     chosen: BTreeMap<String, BTreeMap<u64, f32>>,
     #[serde(skip)]
-    drawn_at: BTreeMap<String, BTreeMap<u64, f32>>,
+    drawn_at: BTreeMap<String, BTreeMap<u64, Range<f32>>>,
 }
 
 impl ThreadsOpening {
     pub(crate) fn tallest(&self, room: &str, root: u64) -> Tallest {
         match at(&self.chosen, room, root) {
-            Some(chosen) => Tallest::Dragged(chosen),
+            Some(chosen) => Tallest::Dragged(*chosen),
             None => Tallest::MostOfThePane,
         }
     }
 
-    pub(crate) fn drawn(&mut self, room: &str, root: u64, height: f32) {
-        (self.drawn_at.entry(room.to_owned()).or_default()).insert(root, height);
+    pub(crate) fn drawn(&mut self, room: &str, root: u64, top_to_foot: Range<f32>) {
+        (self.drawn_at.entry(room.to_owned()).or_default()).insert(root, top_to_foot);
     }
 
     pub(crate) fn drag(&mut self, room: &str, root: u64, dy: f32, pane: f32) {
         let tallest = f32::from(self.tallest(room, root).of(px(pane)));
-        let drawn = at(&self.drawn_at, room, root).unwrap_or(tallest);
+        let drawn = at(&self.drawn_at, room, root)
+            .map_or(tallest, |top_to_foot| top_to_foot.end - top_to_foot.start);
         let shortens = dy < 0.;
         let from = match shortens {
             true => tallest.min(drawn),
@@ -49,8 +51,12 @@ impl ThreadsOpening {
     }
 }
 
-fn at(heights: &BTreeMap<String, BTreeMap<u64, f32>>, room: &str, root: u64) -> Option<f32> {
-    heights.get(room)?.get(&root).copied()
+fn at<'a, T>(
+    threads: &'a BTreeMap<String, BTreeMap<u64, T>>,
+    room: &str,
+    root: u64,
+) -> Option<&'a T> {
+    threads.get(room)?.get(&root)
 }
 
 /// How tall a thread's replies stand at most: what the reader dragged, else a share of the pane.
@@ -128,6 +134,14 @@ impl Conversation {
         !self.flat() && self.alone() != Some(root)
     }
 
+    pub(crate) fn box_of(&self, pane: Pane) -> Option<&Range<f32>> {
+        let root = pane
+            .root()
+            .filter(|root| self.boxed_below_its_message(*root))?;
+        let room = self.room.as_ref()?;
+        at(&self.threads_open.drawn_at, &room.id, root)
+    }
+
     pub(crate) fn threaded(&self, pane: Pane, seq: u64) -> bool {
         match pane {
             Pane::Thread(_) => true,
@@ -180,7 +194,7 @@ mod tests {
     #[test]
     fn a_drag_that_shortens_starts_from_the_height_drawn_not_the_cap() {
         let mut opening = ThreadsOpening::default();
-        opening.drawn("a", 1, 200.);
+        opening.drawn("a", 1, 0.0..200.);
         opening.drag("a", 1, -50., 1000.);
         assert_eq!(tallest(&opening, "a", 1), 150.);
         opening.drag("a", 1, -30., 1000.);
@@ -190,10 +204,10 @@ mod tests {
     #[test]
     fn a_drag_keeps_the_box_between_a_reply_and_the_whole_pane() {
         let mut opening = ThreadsOpening::default();
-        opening.drawn("a", 1, 700.);
+        opening.drawn("a", 1, 0.0..700.);
         opening.drag("a", 1, 900., 1000.);
         assert_eq!(tallest(&opening, "a", 1), 1000.);
-        opening.drawn("a", 1, 1000.);
+        opening.drawn("a", 1, 0.0..1000.);
         opening.drag("a", 1, -5000., 1000.);
         assert_eq!(tallest(&opening, "a", 1), SHORTEST_DRAGGED);
     }
@@ -201,10 +215,10 @@ mod tests {
     #[test]
     fn a_height_is_the_readers_whatever_is_drawn() {
         let mut opening = ThreadsOpening::default();
-        opening.drawn("a", 1, 700.);
+        opening.drawn("a", 1, 0.0..700.);
         opening.drag("a", 1, -300., 1000.);
         for drawn in [0., 80., 0., 400.] {
-            opening.drawn("a", 1, drawn);
+            opening.drawn("a", 1, 0.0..drawn);
             assert_eq!(tallest(&opening, "a", 1), 400., "drawn {drawn} tall");
         }
     }
@@ -212,7 +226,7 @@ mod tests {
     #[test]
     fn a_height_dragged_past_the_replies_shortens_them_at_the_next_drag_up() {
         let mut opening = ThreadsOpening::default();
-        opening.drawn("a", 1, 300.);
+        opening.drawn("a", 1, 0.0..300.);
         opening.drag("a", 1, 400., 1000.);
         opening.drag("a", 1, -20., 1000.);
         assert_eq!(tallest(&opening, "a", 1), 280.);
@@ -221,7 +235,7 @@ mod tests {
     #[test]
     fn a_drag_down_loses_no_step_told_before_the_last_was_drawn() {
         let mut opening = ThreadsOpening::default();
-        opening.drawn("a", 1, 700.);
+        opening.drawn("a", 1, 0.0..700.);
         for _ in 0..4 {
             opening.drag("a", 1, 50., 1000.);
         }
@@ -232,7 +246,7 @@ mod tests {
     fn a_drag_up_over_replies_no_taller_than_the_shortest_box_chooses_nothing() {
         let mut opening = ThreadsOpening::default();
         for drawn in [0., 60., SHORTEST_DRAGGED] {
-            opening.drawn("a", 1, drawn);
+            opening.drawn("a", 1, 0.0..drawn);
             opening.drag("a", 1, -5., 1000.);
             assert_eq!(tallest(&opening, "a", 1), 700., "drawn {drawn} tall");
         }
@@ -241,7 +255,7 @@ mod tests {
     #[test]
     fn each_thread_and_each_rooms_root_keeps_its_own_height() {
         let mut opening = ThreadsOpening::default();
-        opening.drawn("a", 1, 700.);
+        opening.drawn("a", 1, 0.0..700.);
         opening.drag("a", 1, -100., 1000.);
         assert_eq!(tallest(&opening, "a", 1), 600.);
         assert_eq!(tallest(&opening, "a", 2), 700.);

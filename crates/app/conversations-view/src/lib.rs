@@ -24,6 +24,7 @@ mod folds;
 mod forming;
 mod heard;
 mod hosted;
+mod in_place;
 mod kept;
 mod kept_drafts;
 mod linked;
@@ -187,6 +188,7 @@ impl Conversation {
         self.follow_post_facts(cx);
         self.settle_title(cx);
         self.settle_words(cx);
+        self.settle_delete(cx);
         self.settle_speakers(cx);
         self.settle_reads(cx);
         self.enter_rows();

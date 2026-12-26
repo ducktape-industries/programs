@@ -266,6 +266,78 @@ fn a_thread_counts_its_own_new_replies() {
 }
 
 #[test]
+fn the_readers_own_reply_lights_no_dot_beside_the_thread_it_stands_in() {
+    for phone in [false, true] {
+        let (mut cx, view, talk) = open_on(with_replies(), |cx| {
+            let _ = cx.host().stream::<WatchReadParts>();
+        });
+        cx.simulate_touch(phone);
+        threaded(&mut cx);
+        cx.update(&view, |chat, _, cx| {
+            chat.toggle_thread(InThread::under(2), cx)
+        });
+        cx.run_until_parked();
+        let lights = |cx: &mut TestAppContext, seq: u64, author: u64| {
+            talk.replies.borrow_mut().push(MsgRow {
+                thread: Some(2),
+                ..row(seq, author, "one more reply")
+            });
+            moved(cx);
+            let not_marked_yet = PartRead {
+                display_after: Some(6),
+                ..PartRead::default()
+            };
+            let parts = cx.host().stream::<WatchReadParts>();
+            let timeline = PartRead::default();
+            parts.send(vec![timeline, not_marked_yet.clone(), not_marked_yet]);
+            cx.run_until_parked();
+            cx.find("chat-unread-replies-2").is_some()
+        };
+        assert!(!lights(&mut cx, 7, 7), "the reader's own");
+        assert!(lights(&mut cx, 8, 8), "another's under it");
+    }
+}
+
+#[test]
+fn a_dot_stands_for_the_replies_below_the_readers_own_that_the_thread_does_not_hold() {
+    let (mut cx, view, talk) = open_on(with_replies(), |cx| {
+        let _ = cx.host().stream::<WatchReadParts>();
+    });
+    threaded(&mut cx);
+    let page = cx.update(&view, |_, _, cx| crate::room::screenful(cx)) as u64;
+    let (landing, last_held) = (7, 6 + page);
+    let author = |seq| match seq == last_held {
+        true => 7,
+        false => 8,
+    };
+    let came = (landing..=last_held + 3).map(|seq| MsgRow {
+        thread: Some(2),
+        ..row(seq, author(seq), "one of many")
+    });
+    talk.replies.borrow_mut().extend(came);
+    moved(&mut cx);
+    let on_a_reply = InThread {
+        root: 2,
+        reply: Some(landing),
+    };
+    cx.update(&view, |chat, _, cx| chat.toggle_thread(on_a_reply, cx));
+    cx.run_until_parked();
+    let held = view.read(|chat| {
+        let replies = chat.messages(crate::Pane::Thread(2));
+        replies.last().map(|reply| reply.seq)
+    });
+    assert_eq!(held, Some(last_held));
+    let before_them = PartRead {
+        display_after: Some(6),
+        ..PartRead::default()
+    };
+    let parts = cx.host().stream::<WatchReadParts>();
+    parts.send(vec![PartRead::default(), before_them.clone(), before_them]);
+    cx.run_until_parked();
+    assert!(cx.find("chat-unread-replies-2").is_some());
+}
+
+#[test]
 fn a_whole_room_needs_the_last_row_in_view_at_the_foot() {
     let (mut cx, view, _) = open_on(one_reply_under_2(), |_| {});
     framed_whole(&mut cx);

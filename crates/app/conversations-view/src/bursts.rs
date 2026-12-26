@@ -94,8 +94,7 @@ fn runs(chat: &Conversation, pane: Pane, messages: &[ChatMessage]) -> Vec<(Folds
             (false, false) => None,
         }
     };
-    let boundary = (pane == Pane::Timeline).then_some(chat.reads.boundary);
-    let unread = unread_seq(messages, boundary);
+    let unread = unread_seq(messages, chat.read_to(pane).as_ref());
     let hosted = chat.hosted_among(pane, messages);
     let mut runs = Vec::new();
     let mut at = 0;
@@ -260,7 +259,7 @@ impl Conversation {
         listing.is_some_and(|listing| listing.among_agents.contains(id))
     }
 
-    pub(crate) fn toggle_burst(&mut self, pane: Pane, id: &str, cx: &mut Context<Self>) {
+    pub(crate) fn toggle_burst(&mut self, pane: Pane, id: &str, cx: &mut Context<Self>) -> bool {
         self.let_go();
         self.set_cursor(pane, crate::state::Cursor::on(id.to_owned()));
         let expanded = self
@@ -273,6 +272,7 @@ impl Conversation {
         drawn.burst_disclosures.insert(id.to_owned(), !expanded);
         drawn.aim = Some(crate::Aim::Row(id.to_owned()));
         cx.notify();
+        !expanded
     }
 
     pub(crate) fn reveal_burst(&self, pane: Pane, seq: u64) {

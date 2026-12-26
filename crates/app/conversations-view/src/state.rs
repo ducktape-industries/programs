@@ -452,7 +452,7 @@ pub struct Folded {
     pub(crate) stored: conversations_contract::view::Stored,
     pub(crate) facts: Option<crate::origins::Facts>,
     pub(crate) origin_titles: crate::origins::PlaceTitles,
-    pub(crate) boundary: Option<u64>,
+    pub(crate) read: Option<crate::message::ReadTo>,
     pub(crate) restarts: Vec<u64>,
     pub(crate) lay: crate::message::Lay,
     pub(crate) zone: u64,
@@ -694,6 +694,13 @@ impl Layout {
 
     pub(crate) fn pressed(&self) -> Spot {
         Spot::Window(self.press)
+    }
+
+    pub(crate) fn pressed_by(&mut self, click: &view::ClickEvent) -> Spot {
+        match click {
+            view::ClickEvent::Keyboard(_) => Spot::Keys,
+            by_hand => self.press_at(by_hand.position()),
+        }
     }
 
     pub(crate) fn press_at(&mut self, at: view::Point<Pixels>) -> Spot {

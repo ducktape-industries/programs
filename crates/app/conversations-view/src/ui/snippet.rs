@@ -5,6 +5,7 @@ use view::design::Ladder;
 use view::prelude::*;
 
 use super::full;
+use crate::in_place::toggles;
 use crate::snippets::{PREVIEW_LINES, lang, preview};
 use crate::{Conversation, words};
 
@@ -100,8 +101,7 @@ pub(crate) fn view(
     };
     let toggle = (lines > PREVIEW_LINES).then(|| {
         let toggled = key.clone();
-        let click =
-            cx.listener(move |chat, _: &ClickEvent, _, cx| chat.toggle_opened(&toggled, cx));
+        let click = toggles(move |chat, cx| chat.toggle_opened(&toggled, cx), cx);
         let said = match open {
             true => words::SHOW_LESS.to_owned(),
             false => words::show_all_lines(lines),
