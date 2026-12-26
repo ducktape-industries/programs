@@ -288,6 +288,18 @@ fn about_says_why_the_repository_or_its_writers_could_not_be_read_and_reads_them
 }
 
 #[test]
+fn a_name_no_repository_has_says_so_beside_the_one_open() {
+    let mut cx = opened("default").0;
+    cx.simulate_input("forge-rail-search", "zzz");
+    cx.run_until_parked();
+    let said = crate::words::NO_REPOSITORY_MATCHES;
+    assert!(cx.has_text(said), "{:?}", cx.texts());
+    cx.simulate_input("forge-rail-search", "");
+    cx.run_until_parked();
+    assert!(!cx.has_text(said), "{:?}", cx.texts());
+}
+
+#[test]
 fn a_name_no_member_has_says_so_where_write_access_is_granted() {
     let mut cx = opened_as("default", 1).0;
     press(&mut cx, "forge-tab-settings");

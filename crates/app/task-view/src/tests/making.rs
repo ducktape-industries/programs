@@ -118,6 +118,111 @@ fn a_person_writes_a_task_down_for_an_agent_found_by_name_and_it_opens() {
     }
 }
 
+const OWNER: &str = "task-new-owner";
+const SEARCH: &str = "task-new-owner-search";
+
+/// Identity knows Theo Duarte and the harbormaster too, and `is_cut` says that it found more than it
+/// lists.
+fn finds_by_name(cx: &TestAppContext, is_cut: bool) {
+    cx.host().handle::<Asked<identity::Identity>>(move |query| {
+        let theo = identity::Face::from(identity::Profile {
+            number: 40,
+            name: "Theo Duarte".into(),
+            kind: identity::Kind::User,
+        });
+        let met = [theo, agent(41, "the harbormaster")];
+        let people: Vec<identity::Face> = faces().into_iter().chain(met).collect();
+        let mut found = identity::mock::found(&people, &query);
+        if let Some(identity::Reply::Found(page)) = &mut found {
+            page.next = is_cut.then(|| vec![1]);
+        }
+        Ok(found.unwrap_or(identity::Reply::Account(None)))
+    });
+}
+
+fn picking(is_cut: bool) -> TestAppContext {
+    let mut cx = seated(false);
+    finds_by_name(&cx, is_cut);
+    press(&mut cx, "tasks-new");
+    open_the_people(&mut cx, OWNER);
+    type_in(&mut cx, SEARCH, "the");
+    has(&cx, &["Theo Duarte", "the harbormaster"]);
+    cx.host().never::<Asked<identity::Identity>>();
+    cx
+}
+
+fn answers_the_name(cx: &mut TestAppContext) {
+    finds_by_name(cx, false);
+    cx.host().answer_held::<Asked<identity::Identity>>();
+    cx.run_until_parked();
+}
+
+#[test]
+fn an_enter_picks_whom_the_letters_typed_find_and_never_whom_the_ones_before_did() {
+    for is_cut in [false, true] {
+        let mut cx = picking(is_cut);
+        cx.simulate_input(SEARCH, "the h");
+        cx.simulate_submit(SEARCH);
+        cx.run_until_parked();
+        lacks(&cx, &["Theo Duarte"]);
+        let waits = cx.find(SEARCH).is_some();
+        assert_eq!(waits, is_cut, "it waits where more may be found");
+        answers_the_name(&mut cx);
+        assert!(cx.find(SEARCH).is_none(), "{:?}", cx.texts());
+        let given = "the harbormaster starts on it as soon as it is made.";
+        has(&cx, &[given]);
+    }
+}
+
+#[test]
+fn a_letter_after_an_enter_takes_the_enter_back() {
+    let mut cx = picking(true);
+    cx.simulate_input(SEARCH, "the h");
+    cx.simulate_submit(SEARCH);
+    type_in(&mut cx, SEARCH, "the ha");
+    answers_the_name(&mut cx);
+    assert!(cx.find(SEARCH).is_some(), "{:?}", cx.texts());
+    has(&cx, &["the harbormaster"]);
+}
+
+#[test]
+fn a_refused_search_says_why_and_an_enter_picks_nobody_by_it() {
+    let mut cx = picking(true);
+    cx.simulate_input(SEARCH, "no");
+    cx.simulate_submit(SEARCH);
+    cx.host()
+        .refuse::<Asked<identity::Identity>>("unavailable", "No node answers.");
+    cx.host().answer_held::<Asked<identity::Identity>>();
+    cx.run_until_parked();
+    has(&cx, &["No node answers.", "No one yet"]);
+    cx.simulate_submit(SEARCH);
+    cx.run_until_parked();
+    assert!(cx.find(SEARCH).is_some(), "{:?}", cx.texts());
+    type_in(&mut cx, SEARCH, "the h");
+    lacks(&cx, &["Nothing matches “the h”"]);
+    finds_by_name(&cx, false);
+    press(&mut cx, "task-new-owner-retry");
+    lacks(&cx, &["No node answers."]);
+    has(&cx, &["the harbormaster"]);
+    assert!(
+        cx.find(SEARCH).is_some(),
+        "the Enter before it picks nobody"
+    );
+}
+
+#[test]
+fn a_name_no_one_has_is_said_once_it_is_known_and_stays_said() {
+    let none = |typed: &str| format!("Nothing matches “{typed}”");
+    let mut cx = picking(true);
+    type_in(&mut cx, SEARCH, "thez");
+    lacks(&cx, &[&none("thez")]);
+    answers_the_name(&mut cx);
+    has(&cx, &[&none("thez")]);
+    cx.host().never::<Asked<identity::Identity>>();
+    type_in(&mut cx, SEARCH, "thezz");
+    has(&cx, &[&none("thezz")]);
+}
+
 #[test]
 fn a_task_with_no_title_is_not_sent() {
     let mut cx = seated(false);

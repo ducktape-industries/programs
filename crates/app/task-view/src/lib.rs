@@ -439,7 +439,7 @@ impl Tasks {
 
     fn settle(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.point_at_the_title(window);
-        self.look_for_whom(cx);
+        self.look_for_whom(window, cx);
         self.say_where(cx);
         self.see_who_works(cx);
         self.tell_the_list(cx);

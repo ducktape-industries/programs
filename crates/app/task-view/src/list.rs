@@ -83,7 +83,9 @@ impl Listing {
     }
 
     pub(crate) fn turns(&self, cx: &App) -> HashMap<u32, usize> {
-        let listed = self.pages.rows().iter().map(|row| row.id);
+        let listed = self.pages.rows().iter();
+        let of_its_own = listed.filter(|_| !self.pages.stands_in());
+        let listed = of_its_own.map(|row| row.id);
         self.came.turns_of_first(PAGE as usize, listed, cx)
     }
 }

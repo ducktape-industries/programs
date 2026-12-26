@@ -49,6 +49,14 @@ pub struct Paged<T, V> {
     _heeding: Task<()>,
     stays: bool,
     behind: bool,
+    before: Option<Before<T>>,
+}
+
+/// What stands until the first page of a listing asked in place of another: the rows the other was
+/// answered, none too, and whether it went on.
+struct Before<T> {
+    rows: Vec<T>,
+    goes_on: bool,
 }
 
 /// A page held: the cursor that asked it, where its rows end, and the answers they were made of,
@@ -149,7 +157,7 @@ impl<T, V> Paged<T, V> {
     /// (`with_width_from_item`) reads every page as it opens.
     pub fn show(&self, rows: Range<usize>) {
         let is_answered = self.refused.is_some() || self.is_reading_more();
-        let is_known = rows == self.reached && is_answered;
+        let is_known = (rows == self.reached && is_answered) || self.stands_in();
         let goes_past = rows.end > self.rows.len() && self.goes_on();
         let left_the_end = !self.reached.is_empty() && rows.len() > 1;
         if is_known || !(goes_past || left_the_end) {
@@ -167,22 +175,27 @@ impl<T, V> Paged<T, V> {
     /// The rows read so far. A list of them has [`count`](Self::count)
     /// rows: the one past these is the page on its way.
     pub fn rows(&self) -> &[T] {
-        &self.rows
+        (self.before.as_ref()).map_or(&self.rows, |before| &before.rows)
     }
 
     /// How many rows a list of this shows: the rows held, and one more
     /// while the listing goes on, which the list draws as loading.
     pub fn count(&self) -> usize {
-        self.rows.len() + usize::from(self.goes_on())
+        self.rows().len() + usize::from(self.goes_on())
     }
 
     pub fn goes_on(&self) -> bool {
-        self.next.is_some()
+        (self.before.as_ref()).map_or(self.next.is_some(), |before| before.goes_on)
     }
 
-    /// Nothing is read yet: the first page is on its way.
+    /// Nothing is read yet: the first page is on its way, and no listing before it stands.
     pub fn is_loading(&self) -> bool {
-        self.held.is_empty() && self.failed.is_none()
+        self.held.is_empty() && self.failed.is_none() && self.before.is_none()
+    }
+
+    /// The rows are those of the listing this one was asked in place of ([`after`](Self::after)).
+    pub fn stands_in(&self) -> bool {
+        self.before.is_some()
     }
 
     pub fn is_behind(&self) -> bool {
@@ -190,7 +203,8 @@ impl<T, V> Paged<T, V> {
     }
 
     pub fn is_reading_more(&self) -> bool {
-        (self.reading.as_ref()).is_some_and(|(pages, _)| *pages > self.held.len())
+        let reads_on = |(pages, _): &(usize, _)| *pages > self.held.len();
+        !self.stands_in() && self.reading.as_ref().is_some_and(reads_on)
     }
 
     pub fn failed(&self) -> Option<&Error> {
@@ -250,6 +264,7 @@ impl<T: PartialEq + Clone + 'static, V: 'static> Paged<T, V> {
             _heeding: heeding,
             stays: false,
             behind: false,
+            before: None,
         };
         paged.read(1, cx);
         paged
@@ -258,6 +273,25 @@ impl<T: PartialEq + Clone + 'static, V: 'static> Paged<T, V> {
     pub fn stays(mut self) -> Self {
         self.stays = true;
         self
+    }
+
+    /// Asks other words than `last`: a listing whose question a person writes, as a search does. What
+    /// `last` was answered, nothing too, stays on screen until the first page of this one lands, so a
+    /// letter typed neither empties the list nor says that it reads.
+    pub fn after(mut self, last: Option<Self>) -> Self {
+        self.before = last.and_then(Self::answered);
+        self
+    }
+
+    fn answered(self) -> Option<Before<T>> {
+        if self.before.is_some() {
+            return self.before;
+        }
+        let is_answered = !self.held.is_empty();
+        is_answered.then(|| Before {
+            goes_on: self.next.is_some(),
+            rows: self.rows,
+        })
     }
 
     pub fn on_moved(mut self, moved: impl Fn(&mut V, &mut Context<V>) + 'static) -> Self {
@@ -429,6 +463,7 @@ impl<T: PartialEq + Clone + 'static, V: 'static> Paged<T, V> {
             self.read(wanted, cx);
             return false;
         }
+        self.before = None;
         self.behind = false;
         self.asks.landed(Landed::of(&walked));
         let moved = match walked {
@@ -1240,6 +1275,65 @@ mod tests {
             assert_eq!(rows.failed(), None);
         });
         assert!(cx.has_text("row 128"), "{:?}", cx.texts());
+    }
+
+    fn asks_other_words(cx: &mut TestAppContext, view: &Entity<History>) {
+        cx.update(view, |history, _, cx| {
+            let last = history.rows.take();
+            history.read(cx);
+            history.rows = history.rows.take().map(|rows| rows.after(last));
+            cx.notify();
+        });
+        cx.run_until_parked();
+    }
+
+    #[test]
+    fn what_a_listing_was_answered_none_too_stays_until_the_one_after_it_is() {
+        let mut cx = TestAppContext::new();
+        let listing = serve(&cx, 100);
+        let answers = |cx: &mut TestAppContext| {
+            let served = listing.clone();
+            cx.host()
+                .handle::<Query<Numbers>>(move |after| served.page(after));
+            cx.host().answer_held::<Query<Numbers>>();
+            cx.run_until_parked();
+        };
+        let view = cx.open::<History>();
+        cx.host().never::<Query<Numbers>>();
+        for _ in 0..2 {
+            asks_other_words(&mut cx, &view);
+            rows(&view, |rows| {
+                assert!(rows.stands_in() && !rows.is_loading());
+                assert_eq!((rows.rows().len(), rows.count()), (64, 65));
+            });
+        }
+        listing.len.set(0);
+        answers(&mut cx);
+        rows(&view, |rows| {
+            assert!(!rows.stands_in() && rows.rows().is_empty())
+        });
+        cx.host().never::<Query<Numbers>>();
+        asks_other_words(&mut cx, &view);
+        rows(&view, |rows| {
+            let says_none = rows.rows().is_empty() && !rows.is_loading();
+            assert!(says_none, "none were found, and it does not say it reads");
+        });
+        listing.len.set(2);
+        answers(&mut cx);
+        rows(&view, |rows| assert_eq!(rows.rows(), [0, 1]));
+    }
+
+    #[test]
+    fn a_listing_after_one_that_was_refused_shows_its_own_read() {
+        let mut cx = TestAppContext::new();
+        cx.host()
+            .refuse::<Query<Numbers>>("not_found", "no such listing");
+        let view = cx.open::<History>();
+        cx.host().never::<Query<Numbers>>();
+        asks_other_words(&mut cx, &view);
+        rows(&view, |rows| {
+            assert!(rows.is_loading() && !rows.stands_in())
+        });
     }
 
     #[test]

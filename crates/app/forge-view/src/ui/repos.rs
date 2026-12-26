@@ -586,6 +586,12 @@ pub(crate) fn rail(
         .iter()
         .map(|info| info.name.clone())
         .collect();
+    let nothing_matches = names.is_empty() && !forge.search.is_blank() && !cards.goes_on();
+    if nothing_matches {
+        let said = design::quiet(words::NO_REPOSITORY_MATCHES, theme);
+        let said = said.id(id("forge-rail-none")).px(design::space::LG);
+        return column.child(said).into_any_element();
+    }
     let at = forge
         .on_page
         .rail_cursor

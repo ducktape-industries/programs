@@ -185,7 +185,8 @@ impl Members {
     }
 
     pub(crate) fn seeks(&self) -> bool {
-        let goes_on = self.found.is_asking() || self.found.reads_further();
+        let is_out = self.found.is_out(self.filter.text().trim());
+        let goes_on = is_out || self.found.reads_further();
         goes_on && self.finds() && self.matching().iter().all(|listed| listed.faces.is_empty())
     }
 

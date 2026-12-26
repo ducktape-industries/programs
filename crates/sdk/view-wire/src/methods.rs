@@ -3114,7 +3114,8 @@ pub struct SpotlightFound {
 pub struct SpotlightSource {
     /// The network in the window the person last used.
     pub in_front: bool,
-    /// It has more to answer for this text.
+    /// It is asked and has answered nothing yet that could stand here. Until it answers this text, its
+    /// messages and pages are those the text before found.
     pub searching: bool,
     /// It answered for this text, but could not look through all it holds.
     pub missed: bool,

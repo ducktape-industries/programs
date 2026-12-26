@@ -191,13 +191,12 @@ pub fn found(accounts: &[Face], query: &Query) -> Option<Reply> {
         Query::Named {
             starts, programs, ..
         } => {
-            let starts = name::key(starts);
-            let named = |face: &&Face| {
+            let chosen = |face: &&Face| {
                 let program = Sort::of(&face.kind) == Sort::Program;
-                let chosen = !face.revoked && (*programs || !program);
-                chosen && name::has_a_word(&name::key(&face.name), &starts)
+                !face.revoked && (*programs || !program)
             };
-            Some(in_one_page(accounts.iter().filter(named).cloned()))
+            let chosen = accounts.iter().filter(chosen).cloned();
+            Some(in_one_page(name::found(chosen, starts).into_iter()))
         }
         Query::Among { sort, .. } => Some(in_one_page(sorted(accounts, *sort).cloned())),
         Query::Count { sort } => Some(Reply::Count(sorted(accounts, *sort).count() as u64)),

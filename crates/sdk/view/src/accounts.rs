@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 
 pub use ::design::names::{Holder, Names, Read, unnamed};
-use identity_contract::{AccountNumber, Face, LinkId, Reference, Sort};
+use identity_contract::{AccountNumber, Face, LinkId, Reference, Sort, name};
 pub use program::Principal;
 use program::abi::BlobId;
 use program::abi::open::Open;
@@ -428,14 +428,17 @@ impl Counts {
     }
 }
 
-/// The accounts a reader's text finds by name, read as the text changes: what the last text found
-/// stays until the next answer.
+/// The accounts a reader's text finds by name, read as the text changes: until the next answer, those
+/// of the last one that the text typed finds too stay.
 #[derive(Default)]
 pub struct Found {
     spoken_to: bool,
     starts: Option<String>,
     pages: u64,
     faces: Vec<Face>,
+    /// The faces held are everyone the text typed finds, as they are once a shorter text found no
+    /// more than it listed.
+    whole: bool,
     held: u64,
     more: bool,
     asking: bool,
@@ -463,6 +466,7 @@ impl Found {
         if held.starts.as_deref() == Some(starts) {
             return;
         }
+        held.narrow(starts);
         held.starts = Some(starts.to_owned());
         held.pages = 1;
         ask_found(view, cx, found, of);
@@ -489,6 +493,12 @@ impl Found {
         };
     }
 
+    fn narrow(&mut self, starts: &str) {
+        let before = self.starts.as_deref().map(name::key);
+        self.whole &= before.is_some_and(|before| name::key(starts).starts_with(&before));
+        self.faces = name::found(std::mem::take(&mut self.faces), starts);
+    }
+
     pub fn faces(&self) -> &[Face] {
         &self.faces
     }
@@ -502,20 +512,24 @@ impl Found {
         numbered.into_iter().chain(named).collect()
     }
 
+    /// Nobody is held, and whether the text typed finds anyone is not known yet.
     pub fn is_loading(&self) -> bool {
-        !self.landed && self.refused().is_none()
+        let is_known = self.whole | (self.landed & !self.asking);
+        self.faces.is_empty() && !is_known && self.refused().is_none()
     }
 
+    /// The faces held are what `starts` finds: only then is the first of them the one an Enter means.
     pub fn is_of(&self, starts: &str) -> bool {
-        self.starts.as_deref() == Some(starts) && !self.asking
+        !self.is_out(starts) && self.refused.is_none()
+    }
+
+    /// What `starts` finds is yet to be said, or that it was refused.
+    pub fn is_out(&self, starts: &str) -> bool {
+        self.starts.as_deref() != Some(starts) || (self.asking && !self.whole)
     }
 
     pub fn goes_on(&self) -> bool {
         self.more
-    }
-
-    pub fn is_asking(&self) -> bool {
-        self.asking
     }
 
     pub fn reads_further(&self) -> bool {
@@ -553,14 +567,15 @@ fn ask_found<V: View>(
                 of(view).meet(faces.iter().cloned());
                 let found = found(view);
                 (found.faces, found.more) = (faces, page.next.is_some());
-                found.held = page.items.len() as u64;
+                (found.held, found.whole) = (page.items.len() as u64, page.next.is_none());
                 (found.landed, found.refused) = (true, None);
             }
             Err(refusal) => {
                 cx.log_refused("the accounts found by name", &refusal);
                 let found = found(view);
                 (found.faces, found.held, found.more) = (Vec::new(), 0, false);
-                (found.landed, found.refused) = (false, Some(refusal));
+                (found.landed, found.whole) = (false, false);
+                found.refused = Some(refusal);
             }
         }
         cx.notify();
@@ -574,7 +589,7 @@ mod tests {
     use std::cell::RefCell;
     use std::rc::Rc;
 
-    use identity_contract::{Contract, FOREIGN, Face, Kind, Profile, Query, mock};
+    use identity_contract::{Contract, FOREIGN, Face, Kind, Profile, Query, Reply, mock};
     use profile_contract::{BlobId, Bytes, LinkedLogo, Picture};
     use serde::{Deserialize, Serialize};
 
@@ -669,15 +684,18 @@ mod tests {
     }
 
     fn people() -> People {
-        let person = |(number, name): (u64, &str)| {
+        people_named(&[(1, "ada"), (2, "grace"), (3, "alan")])
+    }
+
+    fn people_named(people: &[(u64, &str)]) -> People {
+        let person = |(number, name): &(u64, &str)| {
             Face::from(Profile {
-                number,
-                name: name.into(),
+                number: *number,
+                name: (*name).into(),
                 kind: Kind::User,
             })
         };
-        let people = [(1, "ada"), (2, "grace"), (3, "alan")].map(person);
-        Rc::new(RefCell::new(people.into()))
+        Rc::new(RefCell::new(people.iter().map(person).collect()))
     }
 
     fn serve(cx: &TestAppContext, people: &People) {
@@ -707,6 +725,11 @@ mod tests {
             );
         });
         cx.run_until_parked();
+    }
+
+    fn found(door: &Entity<Door>) -> Vec<u64> {
+        let numbers = |door: &Door| door.found.faces().iter().map(|face| face.number).collect();
+        door.read(numbers)
     }
 
     fn asked(cx: &TestAppContext) -> Vec<Vec<u64>> {
@@ -853,17 +876,19 @@ mod tests {
         serve(&cx, &people());
         let door = cx.open::<Door>();
         look(&mut cx, &door, "gra");
-        let found = |door: &Entity<Door>| {
-            let named = |door: &Door| door.found.faces().iter().map(|face| face.number).collect();
-            door.read(|door| -> Vec<u64> { named(door) })
-        };
         assert_eq!(found(&door), [2]);
         cx.host().refuse::<Identity>("refused", "No node answers.");
         look(&mut cx, &door, "ada");
         assert_eq!(found(&door), Vec::<u64>::new());
         let refused = Error::new("refused", "No node answers.");
-        assert!(!door.read(|door| door.found.is_loading()));
-        door.read(|door| assert_eq!(door.found.further(), Further::Refused(&refused)));
+        door.read(|door| {
+            assert!(!door.found.is_loading() && !door.found.is_out("ada"));
+            assert!(
+                !door.found.is_of("ada"),
+                "it says nothing of whom that finds"
+            );
+            assert_eq!(door.found.further(), Further::Refused(&refused));
+        });
         serve(&cx, &people());
         cx.update(&door, |door, _, cx| {
             Found::show_more(door, cx, |door| &mut door.found, |door| &mut door.accounts);
@@ -875,5 +900,53 @@ mod tests {
             "the search refused is what is asked again"
         );
         door.read(|door| assert_eq!(door.found.further(), Further::Ended));
+    }
+
+    #[test]
+    fn a_letter_more_lists_first_whom_its_answer_lists_first() {
+        let mut cx = TestAppContext::new();
+        let people = people_named(&[(1, "Ada King"), (2, "Kim Lee")]);
+        serve(&cx, &people);
+        let door = cx.open::<Door>();
+        look(&mut cx, &door, "");
+        assert_eq!(found(&door), [1, 2]);
+        cx.host().never::<Identity>();
+        look(&mut cx, &door, "k");
+        assert!(door.read(|door| door.found.is_of("k")));
+        assert_eq!(found(&door), [2, 1]);
+        serve(&cx, &people);
+        cx.host().answer_held::<Identity>();
+        cx.run_until_parked();
+        assert_eq!(found(&door), [2, 1]);
+    }
+
+    #[test]
+    fn a_letter_more_keeps_those_it_finds_too_and_waits_only_where_more_may_be_found() {
+        for is_cut in [false, true] {
+            let mut cx = TestAppContext::new();
+            let people = people();
+            cx.host().handle::<Identity>(move |asked| {
+                let mut answer = mock::found(&people.borrow(), &asked);
+                if let Some(Reply::Found(page)) = &mut answer {
+                    page.next = is_cut.then(|| vec![1]);
+                }
+                answer.ok_or_else(|| Error::new("unasked", "the view asks nothing else"))
+            });
+            let door = cx.open::<Door>();
+            let is_of = |text: &str| door.read(|door| door.found.is_of(text));
+            let is_loading = || door.read(|door| door.found.is_loading());
+            look(&mut cx, &door, "a");
+            assert_eq!(found(&door), [1, 3]);
+            assert!(is_of("a"));
+            cx.host().never::<Identity>();
+            look(&mut cx, &door, "al");
+            assert_eq!(found(&door), [3], "cut: {is_cut}");
+            assert_eq!(is_of("al"), !is_cut);
+            look(&mut cx, &door, "alz");
+            assert_eq!(found(&door), Vec::<u64>::new());
+            assert_eq!((is_of("alz"), is_loading()), (!is_cut, is_cut));
+            look(&mut cx, &door, "g");
+            assert!(!is_of("g") && is_loading(), "another word finds others");
+        }
     }
 }

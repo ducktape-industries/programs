@@ -1,10 +1,10 @@
 //! What the search field found: the text asked and, for each place, the hits pages' Search answered
-//! and the cursor to the rest, read a page at a time; a newer text's reads replace and so cancel
-//! the older ones. A `[[` menu finds the pages it links the same way, by their titles.
+//! as far as they are read; a newer text's reads replace and so cancel the older ones. A `[[` menu finds the pages it links the same way, by their titles.
 use std::ops::Range;
+use std::rc::Rc;
 
 use pages_contract::{BlockId, Hit, PageId, PageRequest, PageResponse, Place};
-use view::design::Further;
+use view::Paged;
 use view::prelude::*;
 
 use crate::edit::Target;
@@ -12,65 +12,33 @@ use crate::{Cx, Pages};
 
 pub(crate) const FIELD: &str = "pages-search";
 
-/// One place's hits for the text asked, and the cursor to the rest.
-#[derive(Default)]
-pub(crate) struct Hits {
-    pub(crate) found: Loadable<Vec<Hit>>,
-    pub(crate) more: Option<Vec<u8>>,
-    pub(crate) refused: Option<Error>,
+/// A hit and the words that found it, which it marks.
+#[derive(Clone, PartialEq)]
+pub(crate) struct Marked {
+    pub(crate) hit: Hit,
+    pub(crate) terms: Rc<[String]>,
 }
 
-impl Hits {
-    pub(crate) fn further(&self) -> Further<'_> {
-        let is_reading = matches!(self.found, Loadable::Reloading(..));
-        Further::of(
-            self.more.is_some() | is_reading,
-            is_reading,
-            self.refused.as_ref(),
-        )
-    }
-
-    fn landed(&mut self, asked: Option<Vec<u8>>, answer: Result<PageResponse<Hit>, Error>) {
-        let mut shown = match self.found.take() {
-            Loadable::Ready(hits) | Loadable::Reloading(hits, _) => hits,
-            _ => Vec::new(),
-        };
-        match answer {
-            Ok(page) => {
-                shown.extend(page.items);
-                self.more = page.next;
-                self.found = Loadable::Ready(shown);
-            }
-            Err(refusal) if asked.is_some() => {
-                self.more = asked;
-                self.refused = Some(refusal);
-                self.found = Loadable::Ready(shown);
-            }
-            Err(refusal) => {
-                self.more = None;
-                self.found = Loadable::Failed(refusal);
-            }
-        }
-    }
-}
+/// One place's hits: those of the text before until the text asked is answered.
+pub(crate) type Hits = Paged<Marked, Pages>;
 
 /// The text the search field asks for, and what the shared pages and the account's own answered.
 #[derive(Default)]
 pub(crate) struct Search {
-    pub(crate) asked: String,
-    pub(crate) shared: Hits,
-    pub(crate) mine: Hits,
+    asked: String,
+    shared: Option<Hits>,
+    mine: Option<Hits>,
 }
 
 impl Search {
-    pub(crate) fn of(&self, mine: bool) -> &Hits {
+    pub(crate) fn of(&self, mine: bool) -> Option<&Hits> {
         match mine {
-            true => &self.mine,
-            false => &self.shared,
+            true => self.mine.as_ref(),
+            false => self.shared.as_ref(),
         }
     }
 
-    fn of_mut(&mut self, mine: bool) -> &mut Hits {
+    fn of_mut(&mut self, mine: bool) -> &mut Option<Hits> {
         match mine {
             true => &mut self.mine,
             false => &mut self.shared,
@@ -123,22 +91,46 @@ impl Pages {
 
     pub(crate) fn search_changed(&mut self, cx: Cx) {
         let asked = self.search.text().trim().to_owned();
-        if asked != self.hits.asked {
-            self.hits = Search {
+        if asked == self.hits.asked {
+            return;
+        }
+        let mut last = std::mem::replace(
+            &mut self.hits,
+            Search {
                 asked,
                 ..Search::default()
-            };
-        }
+            },
+        );
         if self.searching() {
             let places = [Some(Place::Shared), self.home()];
             for place in places.into_iter().flatten() {
-                let found = &self.hits.of(matches!(place, Place::Home(_))).found;
-                if matches!(found, Loadable::Idle | Loadable::Failed(_)) {
-                    self.read_hits(place, None, cx);
-                }
+                let mine = matches!(place, Place::Home(_));
+                let hits = self.finds(place, mine, cx).after(last.of_mut(mine).take());
+                *self.hits.of_mut(mine) = Some(hits);
             }
         }
         cx.notify();
+    }
+
+    fn finds(&self, place: Place, mine: bool, cx: Cx) -> Hits {
+        let text = self.hits.asked.clone();
+        let terms: Rc<[String]> = ::words::search_terms(&text).into();
+        Paged::new(
+            move |reading, after| {
+                let read = found(reading.host(), place.clone(), text.clone(), after);
+                let terms = terms.clone();
+                async move {
+                    let page = read.await?;
+                    let marked = |hit| Marked {
+                        hit,
+                        terms: terms.clone(),
+                    };
+                    Ok((page.items.into_iter().map(marked).collect(), page.next))
+                }
+            },
+            move |view: &mut Pages| view.hits.of_mut(mine).as_mut(),
+            cx,
+        )
     }
 
     pub(crate) fn clear_search(&mut self, window: &mut Window, cx: Cx) {
@@ -150,16 +142,9 @@ impl Pages {
     }
 
     pub(crate) fn more_hits(&mut self, mine: bool, cx: Cx) {
-        let place = match mine {
-            true => self.home(),
-            false => Some(Place::Shared),
-        };
-        let next = self.hits.of_mut(mine).more.take();
-        let Some((place, next)) = place.zip(next) else {
-            return;
-        };
-        self.read_hits(place, Some(next), cx);
-        cx.notify();
+        if let Some(hits) = self.hits.of_mut(mine) {
+            hits.more(cx);
+        }
     }
 
     pub(crate) fn open_hit(&mut self, page: PageId, block: Option<BlockId>, cx: Cx) {
@@ -167,24 +152,6 @@ impl Pages {
             Some(block) => self.go(Target::Block(page, block), cx),
             None => self.open(page, cx),
         }
-    }
-
-    fn read_hits(&mut self, place: Place, after: Option<Vec<u8>>, cx: Cx) {
-        let mine = matches!(place, Place::Home(_));
-        let asked = after.clone();
-        let read = found(cx.host(), place, self.hits.asked.clone(), after);
-        let task = cx.land(read, move |view, answer, cx| {
-            view.hits.of_mut(mine).landed(asked, answer);
-            cx.notify();
-        });
-        let hits = self.hits.of_mut(mine);
-        hits.refused = None;
-        hits.found = match hits.found.take() {
-            Loadable::Ready(shown) | Loadable::Reloading(shown, _) => {
-                Loadable::Reloading(shown, task)
-            }
-            _ => Loadable::Loading(task),
-        };
     }
 }
 
@@ -329,9 +296,9 @@ mod tests {
     fn shown(cx: &mut TestAppContext, pages: &Entity<Pages>) -> (Vec<u64>, bool) {
         cx.update(pages, |view, _, _| {
             let hits = view.hits.of(false);
-            let found = hits.found.ready().cloned().unwrap_or_default();
-            let ids = found.iter().map(|hit| hit.page.id).collect();
-            (ids, hits.more.is_some())
+            let found = hits.map_or(&[][..], |hits| hits.rows());
+            let ids = found.iter().map(|found| found.hit.page.id).collect();
+            (ids, hits.is_some_and(|hits| hits.goes_on()))
         })
     }
 
@@ -418,13 +385,45 @@ mod tests {
         });
         cx.run_until_parked();
         let failed = cx.update(&pages, |view, _, _| {
-            view.hits.of(false).found.failed().is_some()
+            let hits = view.hits.of(false);
+            hits.is_some_and(|hits| hits.failed().is_some())
         });
         assert!(failed);
         down.store(false, Ordering::SeqCst);
         cx.simulate_click("pages-shared-hits-retry");
         cx.run_until_parked();
         assert_eq!(shown(&mut cx, &pages), (vec![2], true));
+    }
+
+    #[test]
+    fn what_a_text_found_none_too_stays_until_the_next_is_answered() {
+        type Asked = view::methods::Query<pages::Pages>;
+        let mut cx = TestAppContext::new();
+        answer(&cx, Arc::default());
+        let pages = cx.open::<Pages>();
+        cx.run_until_parked();
+        cx.simulate_input(FIELD, "listening");
+        cx.run_until_parked();
+        cx.host().never::<Asked>();
+        cx.simulate_input(FIELD, "listening r");
+        cx.run_until_parked();
+        assert_eq!(shown(&mut cx, &pages), (vec![2], true));
+        assert!(cx.find("pages-hit-2").is_some(), "{:?}", cx.texts());
+        cx.host().handle::<Asked>(|_| {
+            Ok(Reply::Hits(PageResponse {
+                height: 3,
+                items: Vec::new(),
+                next: None,
+            }))
+        });
+        cx.host().answer_held::<Asked>();
+        cx.run_until_parked();
+        let says_none = |cx: &TestAppContext| cx.has_text(crate::words::NO_PAGES_MATCH);
+        assert!(says_none(&cx), "{:?}", cx.texts());
+        cx.host().never::<Asked>();
+        cx.simulate_input(FIELD, "listening ru");
+        cx.run_until_parked();
+        assert!(says_none(&cx), "{:?}", cx.texts());
     }
 
     #[test]

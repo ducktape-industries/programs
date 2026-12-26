@@ -256,6 +256,23 @@ fn a_face_says_what_a_screen_shows_and_carries_no_key() {
 }
 
 #[test]
+fn a_reader_that_narrows_those_found_lists_them_as_the_program_does() {
+    for store in [founded(), memory()] {
+        let ada = create(&store, ALICE, "Ada King");
+        let kim = create(&store, BOB, "Kim Lee");
+        let agents = ["The King", "king", "Lee Kimball", "king-kim"];
+        let agents = agents.map(|name| create_agent(&store, ALICE, name));
+        let numbers = [vec![ada, kim], agents.to_vec()].concat();
+        let every: Vec<Face> = faces(&store, &numbers).into_iter().flatten().collect();
+        for starts in ["k", "K", "ki", "kim", "king", "l", "lee k", "nobody"] {
+            let narrowed = identity_contract::name::found(every.clone(), starts);
+            let narrowed: Vec<String> = narrowed.into_iter().map(|face| face.name).collect();
+            assert_eq!(narrowed, found(&store, starts), "{starts}");
+        }
+    }
+}
+
+#[test]
 fn finding_and_showing_a_few_reads_no_more_on_a_larger_network() {
     let store = founded();
     let alice = create(&store, ALICE, "Alice");

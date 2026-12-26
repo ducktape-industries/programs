@@ -154,17 +154,35 @@ fn a_page_that_holds_no_task_is_not_the_end_of_a_search_nor_of_a_section() {
     assert_eq!(listed_rows(&cx), ["Design boards"]);
 }
 
+fn holds_searches(cx: &TestAppContext) {
+    cx.host()
+        .handle_or_hold::<Asked<::task::Task>>(|query| match query {
+            Query::Search { .. } => None,
+            query => Some(answer(query, false)),
+        });
+}
+
+#[test]
+fn that_no_task_holds_the_words_stays_said_while_the_next_are_looked_for() {
+    let mut cx = opened_with(false, false);
+    press(&mut cx, "tasks-find");
+    cx.simulate_input("tasks-find-field", "no such");
+    cx.run_until_parked();
+    holds_searches(&cx);
+    for typed in ["no such w", "no such words"] {
+        cx.simulate_input("tasks-find-field", typed);
+        cx.run_until_parked();
+        has(&cx, &["No task holds these words."]);
+    }
+}
+
 #[test]
 fn what_was_found_stands_while_the_next_words_are_looked_for() {
     let mut cx = opened_with(false, false);
     press(&mut cx, "tasks-find");
     cx.simulate_input("tasks-find-field", "1105");
     cx.run_until_parked();
-    cx.host()
-        .handle_or_hold::<Asked<::task::Task>>(|query| match query {
-            Query::Search { .. } => None,
-            query => Some(answer(query, false)),
-        });
+    holds_searches(&cx);
     cx.simulate_input("tasks-find-field", "no such words");
     cx.run_until_parked();
     assert_eq!(listed_rows(&cx), ["Design boards"]);

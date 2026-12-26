@@ -347,6 +347,19 @@ fn the_room_finder_asks_chat_by_name_a_page_at_a_time() {
 }
 
 #[test]
+fn the_rooms_a_name_found_stay_until_the_next_letter_is_answered() {
+    let (mut cx, _) = seated(pinned(), EDDY);
+    open_setup(&mut cx);
+    cx.simulate_input("setup-rooms", "dep");
+    cx.run_until_parked();
+    cx.host().never::<Query<chat::Chat>>();
+    cx.simulate_input("setup-rooms", "depl");
+    cx.run_until_parked();
+    let stays = cx.find("setup-room-deploys").is_some();
+    assert!(stays, "{:?}", cx.texts());
+}
+
+#[test]
 fn a_save_refused_once_another_agent_is_open_is_said_of_the_agent_it_was_for() {
     let (mut cx, _) = seated(pinned(), EDDY);
     cx.host().never::<Submit<files::Files>>();

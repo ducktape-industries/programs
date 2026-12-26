@@ -3,7 +3,7 @@
 //! arrows are on.
 use std::ops::Range;
 
-use identity_contract::{Face, name};
+use identity_contract::Face;
 use view::accounts::{Found, Principal, Read};
 use view::prelude::*;
 
@@ -91,7 +91,7 @@ impl Explorer {
         let text = text.trim();
         let names = self.accounts.names();
         let coming = numbered(text).is_some_and(|number| names.read(number) == Read::Coming);
-        coming || !self.found.is_of(text)
+        coming || self.found.is_out(text)
     }
 
     pub(crate) fn show_suggestions(&self, rows: Range<usize>) {
@@ -119,12 +119,9 @@ impl Explorer {
             return Vec::new();
         }
         let mut found: Vec<(Closeness, Suggestion)> = Vec::new();
-        let starts = name::key(&text);
         for face in self.found.faces() {
-            if name::has_a_word(&name::key(&face.name), &starts) {
-                let near = closeness(&face.name, &text).unwrap_or(Closeness::Holds);
-                found.push((near, account(face)));
-            }
+            let near = closeness(&face.name, &text).unwrap_or(Closeness::Holds);
+            found.push((near, account(face)));
         }
         let network = self.network.ready();
         let programs = network

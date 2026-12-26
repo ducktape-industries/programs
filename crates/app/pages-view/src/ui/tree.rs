@@ -3,13 +3,14 @@
 //! with the words found marked.
 use std::rc::Rc;
 
-use pages_contract::{Hit, PageId};
+use pages_contract::PageId;
 use view::HighlightStyle;
 use view::design::{self, space};
 use view::prelude::*;
 use view::{Div, Rems, Stateful};
 
 use crate::places::LevelAt;
+use crate::search::Marked;
 use crate::tree::{Found, Line, Pick};
 use crate::{Cx, Kit, Pages, words};
 
@@ -117,27 +118,22 @@ pub(crate) fn hits(view: &Pages, id: String, mine: bool, cx: Cx, k: &Kit) -> Any
         let id = ElementId::Name(format!("{id}-reading").into());
         design::waiting(id, words::SEARCHING, &theme).px(space::BLOCK)
     };
-    let found = match &hits.found {
-        Loadable::Failed(refusal) => {
-            let again =
-                cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| view.search_changed(cx));
-            let refused = design::refused(&id, design::sentence(refusal), &k.ladder, &theme, again);
-            return div().px(space::BLOCK).child(refused).into_any_element();
-        }
-        loadable => loadable.ready(),
-    };
-    let Some(found) = found else {
-        return searching().into_any_element();
-    };
-    if found.is_empty() {
-        return quiet(words::NO_PAGES_MATCH.to_owned()).into_any_element();
-    }
-    let terms = ::words::search_terms(&view.hits.asked);
-    let rows: Vec<AnyElement> = (found.iter())
-        .map(|hit| hit_row(view, hit, &terms, cx, k))
-        .collect();
     let reads_on =
         cx.listener(move |view: &mut Pages, _: &ClickEvent, _, cx| view.more_hits(mine, cx));
+    if let Some(refusal) = hits.and_then(|hits| hits.failed()) {
+        let said = design::sentence(refusal);
+        let refused = design::refused(&id, said, &k.ladder, &theme, reads_on);
+        return div().px(space::BLOCK).child(refused).into_any_element();
+    }
+    let Some(hits) = hits.filter(|hits| !hits.is_loading()) else {
+        return searching().into_any_element();
+    };
+    if hits.rows().is_empty() {
+        return quiet(words::NO_PAGES_MATCH.to_owned()).into_any_element();
+    }
+    let rows: Vec<AnyElement> = (hits.rows().iter())
+        .map(|found| hit_row(view, found, cx, k))
+        .collect();
     let more = format!("{id}-more");
     let names = (more.as_str(), "results");
     let more = design::show_more(hits.further(), names, &k.ladder, &theme, reads_on);
@@ -150,8 +146,9 @@ pub(crate) fn hits(view: &Pages, id: String, mine: bool, cx: Cx, k: &Kit) -> Any
         .into_any_element()
 }
 
-fn hit_row(view: &Pages, hit: &Hit, terms: &[String], cx: Cx, k: &Kit) -> AnyElement {
+fn hit_row(view: &Pages, found: &Marked, cx: Cx, k: &Kit) -> AnyElement {
     let theme = k.theme;
+    let Marked { hit, terms } = found;
     let page = hit.page.id;
     let block = hit.block.as_ref().map(|block| block.id);
     let here = view.doc.as_ref().is_some_and(|doc| doc.page.id == page);

@@ -1,12 +1,9 @@
 //! The search over the list: what is typed is asked of the task program, which finds a task by its
 //! number and by the words of its title and NOW, and the list gives its place to what it finds.
-use std::rc::Rc;
-
 use view::prelude::*;
 use view::wire::TextChange;
 use view::{Paged, TextField};
 
-use crate::Row;
 use crate::list::{List, Listing};
 use crate::read::found_page;
 
@@ -17,15 +14,6 @@ pub(crate) struct Finding {
     pub(crate) typed: TextField,
     asked: String,
     pub(crate) found: Option<Listing>,
-    pub(crate) before: Vec<Rc<Row>>,
-}
-
-impl Finding {
-    pub(crate) fn shows_the_last_found(&self) -> bool {
-        let is_read = (self.found.iter())
-            .any(|found| !found.pages.is_loading() || !found.pages.rows().is_empty());
-        !is_read && !self.before.is_empty()
-    }
 }
 
 impl List {
@@ -50,13 +38,8 @@ impl List {
         }
         let reader = self.around.account;
         finding.asked = text.clone();
-        let shown = !finding.shows_the_last_found();
-        if let Some(found) = finding.found.take().filter(|_| shown) {
-            finding.before = found.pages.rows().to_vec();
-        }
-        if text.is_empty() {
-            finding.before.clear();
-        } else {
+        let last = finding.found.take();
+        if !text.is_empty() {
             let pages = Paged::new(
                 move |reading, after| found_page(reading.host(), text.clone(), reader, after),
                 |list: &mut List| {
@@ -66,6 +49,7 @@ impl List {
                 cx,
             );
             if let Some(finding) = &mut self.finding {
+                let pages = pages.after(last.map(|last| last.pages));
                 finding.found = Some(Listing::new(pages));
             }
         }

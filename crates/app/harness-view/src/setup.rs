@@ -327,9 +327,9 @@ impl Agents {
             return;
         }
         let (rooms, starts) = (self.rooms.clone(), typed.clone());
-        self.setup_draft.found = (!typed.is_empty()).then(|| RoomsFound {
-            typed,
-            rooms: Paged::new(
+        let last = self.setup_draft.found.take().map(|last| last.rooms);
+        self.setup_draft.found = (!typed.is_empty()).then(|| {
+            let rooms = Paged::new(
                 move |reading, after| {
                     read::rooms_named(reading.host(), rooms.clone(), starts.clone(), after)
                 },
@@ -338,7 +338,9 @@ impl Agents {
                     found.map(|found| &mut found.rooms)
                 },
                 cx,
-            ),
+            );
+            let rooms = rooms.after(last);
+            RoomsFound { typed, rooms }
         });
     }
 }

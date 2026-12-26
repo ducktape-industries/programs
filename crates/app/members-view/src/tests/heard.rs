@@ -25,6 +25,21 @@ fn the_filter_says_how_many_it_leaves_as_it_is_typed() {
 }
 
 #[test]
+fn a_filter_that_leaves_no_one_says_so_while_a_longer_one_is_asked() {
+    let (mut cx, _) = ready();
+    cx.simulate_input("members-filter", "zz");
+    cx.run_until_parked();
+    cx.host().never::<Query<Identity>>();
+    cx.simulate_input("members-filter", "zzz");
+    cx.run_until_parked();
+    let said = cx.has_text("No account reads like “zzz”.");
+    assert!(said, "{:?}", cx.texts());
+    cx.simulate_input("members-filter", "ed");
+    cx.run_until_parked();
+    assert!(!cx.has_text("Nothing matches"), "{:?}", cx.texts());
+}
+
+#[test]
 fn arrows_open_nothing_where_the_detail_would_cover_the_list() {
     let (mut cx, _) = ready();
     cx.simulate_resize(500., 640.);

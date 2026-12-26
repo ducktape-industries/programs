@@ -1,10 +1,12 @@
 //! The picker: a field-like control naming the picked choice that opens, over the page at its place,
-//! a search field above every choice a view holds, each typed word narrowing them. A list read from
-//! data, which grows (providers, nodes), is a picker; a fixed few known when the view is written is a `segmented`.
+//! a search field above every choice a view holds, each typed word narrowing them, or above those a
+//! network finds by the text (`sought`). A list read from data, which grows (providers, nodes), is a
+//! picker; a fixed few known when the view is written is a `segmented`.
 use std::ops::Range;
 use std::rc::Rc;
 
-use super::{Ladder, composite, focus_shown, icon, space};
+use super::{Ladder, composite, focus_shown, icon, sentence, space};
+use crate::host::Error;
 use crate::prelude::*;
 use crate::wire::keyboard::{Key, Named};
 use crate::wire::{self, TextChange};
@@ -14,9 +16,11 @@ use crate::{
 };
 
 const SHOWN_ROWS: usize = 12;
+const SEARCHING: &str = "Searching";
 
 type Act = Rc<dyn Fn(&mut Window, &mut App)>;
 type Moved = Rc<dyn Fn(usize, &mut Window, &mut App)>;
+type Pressed = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 
 /// A [`picker`] being built.
 pub struct Picker {
@@ -201,6 +205,20 @@ impl PickerChoice {
     }
 }
 
+/// Whether choices found elsewhere are those of the text typed, and what an Enter does.
+struct Sought {
+    is_answered: bool,
+    enter: Act,
+}
+
+fn holding(choices: &[PickerChoice], typed: &str) -> Vec<usize> {
+    let typed = typed.to_lowercase();
+    let words: Vec<String> = typed.split_whitespace().map(str::to_owned).collect();
+    let choices = choices.iter().enumerate();
+    let holding = choices.filter(|(_, choice)| choice.holds(&words));
+    holding.map(|(at, _)| at).collect()
+}
+
 /// A [`picker`]'s open list being built.
 pub struct PickerList {
     id: SharedString,
@@ -213,6 +231,8 @@ pub struct PickerList {
     theme: Theme,
     choices: Vec<PickerChoice>,
     active: usize,
+    sought: Option<Sought>,
+    refused: Option<(String, Pressed)>,
     on_move: Option<Moved>,
     on_dismiss: Option<Act>,
 }
@@ -237,6 +257,8 @@ pub fn picker_list(
         theme: *theme,
         choices: Vec::new(),
         active: 0,
+        sought: None,
+        refused: None,
         on_move: None,
         on_dismiss: None,
     }
@@ -259,6 +281,29 @@ impl PickerList {
 
     pub fn active(mut self, index: usize) -> Self {
         self.active = index;
+        self
+    }
+
+    /// The choices are those something else finds by the text typed, as a network does by a name, so
+    /// the list narrows none itself, and `enter` is the view's to do: the choices drawn may be of the
+    /// text before, and it picks the first once the text typed `is_answered`.
+    pub fn sought(
+        mut self,
+        is_answered: bool,
+        enter: impl Fn(&mut Window, &mut App) + 'static,
+    ) -> Self {
+        let enter = Rc::new(enter);
+        self.sought = Some(Sought { is_answered, enter });
+        self
+    }
+
+    /// Why the choices sought did not come: said under those there are, with a press that asks again.
+    pub fn refused(
+        mut self,
+        why: Option<&Error>,
+        again: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.refused = why.map(|why| -> (String, Pressed) { (sentence(why), Rc::new(again)) });
         self
     }
 
@@ -296,15 +341,18 @@ impl IntoElement for PickerList {
             theme,
             choices,
             active,
+            sought,
+            refused,
             on_move,
             on_dismiss,
         } = self;
-        let typed = search.text().to_lowercase();
-        let words: Vec<String> = typed.split_whitespace().map(str::to_owned).collect();
-        let matches: Rc<[PickerChoice]> = choices
-            .into_iter()
-            .filter(|choice| choice.holds(&words))
-            .collect();
+        let choices: Rc<[PickerChoice]> = choices.into();
+        let is_answered = sought.as_ref().is_none_or(|sought| sought.is_answered);
+        let drawn = search.text();
+        let matches: Rc<[usize]> = match &sought {
+            Some(_) => (0..choices.len()).collect(),
+            None => holding(&choices, &drawn).into(),
+        };
         let count = matches.len();
         let last = count.saturating_sub(1);
         let active = active.min(last);
@@ -335,10 +383,15 @@ impl IntoElement for PickerList {
             move |_: &TextChange, window: &mut Window, app: &mut App| stepped(0, window, app)
         };
         let submitted = {
-            let matches = matches.clone();
+            let (choices, search) = (choices.clone(), search.clone());
             move |_: &(), window: &mut Window, app: &mut App| {
-                if let Some(choice) = matches.get(active) {
-                    (choice.click)(window, app);
+                if let Some(sought) = &sought {
+                    return (sought.enter)(window, app);
+                }
+                let typed = search.text();
+                let on = if typed == drawn { active } else { 0 };
+                if let Some(at) = holding(&choices, &typed).get(on) {
+                    (choices[*at].click)(window, app);
                 }
             }
         };
@@ -371,19 +424,34 @@ impl IntoElement for PickerList {
             .border_color(theme.border)
             .child(input)
             .child(glass);
+        let refused = refused.map(|(why, again)| {
+            let again = move |event: &ClickEvent, window: &mut Window, app: &mut App| {
+                again(event, window, app)
+            };
+            super::refused(&id, why, &ladder, &theme, again)
+        });
         let body = match count {
-            0 => div()
-                .id(SharedString::from(format!("{id}-none")))
-                .h(ladder.control)
-                .px(space::LG)
-                .flex()
-                .items_center()
-                .text_type(ladder.body)
-                .text_color(theme.muted)
-                .child(format!("Nothing matches “{}”", search.text().trim()))
-                .into_any_element(),
+            0 if refused.is_some() => None,
+            0 if !is_answered => {
+                let searching = SharedString::from(format!("{id}-searching"));
+                let waiting = super::waiting(searching, SEARCHING, &theme);
+                let waiting = waiting.h(ladder.control).px(space::LG);
+                Some(waiting.into_any_element())
+            }
+            0 => Some(
+                div()
+                    .id(SharedString::from(format!("{id}-none")))
+                    .h(ladder.control)
+                    .px(space::LG)
+                    .flex()
+                    .items_center()
+                    .text_type(ladder.body)
+                    .text_color(theme.muted)
+                    .child(format!("Nothing matches “{}”", search.text().trim()))
+                    .into_any_element(),
+            ),
             _ => {
-                let pressed = matches.clone();
+                let (pressed, listed) = ((choices.clone(), matches.clone()), choices.clone());
                 let list = composite(
                     SharedString::from(format!("{id}-choices")),
                     Role::ListBox,
@@ -393,13 +461,15 @@ impl IntoElement for PickerList {
                 .track_scroll(&scroll)
                 .on_move(move |index, window, app| moved(index, window, app))
                 .on_press(move |press, window, app| {
-                    (pressed[press.index].click)(window, app);
+                    let (choices, matches) = &pressed;
+                    (choices[matches[press.index]].click)(window, app);
                 });
                 let items = list.items();
                 let paint = move |range: Range<usize>, _: &mut Window, _: &mut App| {
                     range
                         .map(|index| {
-                            let row = matches[index].drawn(index == active, ladder, theme);
+                            let choice = &listed[matches[index]];
+                            let row = choice.drawn(index == active, ladder, theme);
                             items
                                 .item(index, row, Role::ListBoxOption)
                                 .into_any_element()
@@ -410,7 +480,8 @@ impl IntoElement for PickerList {
                     crate::uniform_list(SharedString::from(format!("{id}-rows")), count, paint)
                         .track_scroll(&scroll)
                         .h(Rems(ladder.control.0 * count.min(SHOWN_ROWS) as f32));
-                list.build().py(space::XXS).child(rows).into_any_element()
+                let list = list.build().py(space::XXS).child(rows);
+                Some(list.into_any_element())
             }
         };
         let frame = div()
@@ -430,7 +501,8 @@ impl IntoElement for PickerList {
                 }
             })
             .child(head)
-            .child(body);
+            .children(body)
+            .children(refused);
         crate::deferred(
             crate::anchored()
                 .position(over.origin)

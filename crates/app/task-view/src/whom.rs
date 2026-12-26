@@ -1,7 +1,7 @@
 //! Who does a task, picked among the people and agents found by name: a picker on the new task's
 //! page and one among the opened task's details, one list open at a time. Who was picked as it
 //! opened leads it and picking them changes nothing, so its rows stay put as the task changes hands.
-use identity_contract::{Category, Kind, Standing};
+use identity_contract::{Category, Kind, Standing, name};
 use view::accounts::{Found, Principal};
 use view::design::Ladder;
 use view::prelude::*;
@@ -38,7 +38,15 @@ pub(crate) struct Picking {
     over: Option<Bounds<Pixels>>,
     active: usize,
     search: TextField,
+    /// The text entered: who it finds first is picked once that is known.
+    entered: Option<String>,
     scroll: UniformListScrollHandle,
+}
+
+impl Picking {
+    fn typed(&self) -> String {
+        self.search.text().trim().to_owned()
+    }
 }
 
 impl Tasks {
@@ -53,6 +61,7 @@ impl Tasks {
             over: None,
             active: 0,
             search: TextField::default(),
+            entered: None,
             scroll: UniformListScrollHandle::default(),
         });
         cx.notify();
@@ -73,6 +82,23 @@ impl Tasks {
             open.active = index;
         }
         cx.notify();
+    }
+
+    fn enter_whom(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(open) = &mut self.picking else {
+            return;
+        };
+        let (of, on, typed) = (open.of, open.active, open.typed());
+        let picks_who_is_found_first = on == 0 && !typed.is_empty();
+        if picks_who_is_found_first && !self.people.is_of(&typed) {
+            open.entered = self.people.is_out(&typed).then_some(typed);
+            return cx.notify();
+        }
+        let offered = self.offered();
+        let picked = offered.get(on.min(offered.len().saturating_sub(1)));
+        if let Some(owner) = picked.copied() {
+            self.pick_whom(of, owner, window, cx);
+        }
     }
 
     fn close_whom(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -100,12 +126,12 @@ impl Tasks {
         }
     }
 
-    pub(crate) fn look_for_whom(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn look_for_whom(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(open) = &self.picking else {
             self.people.close();
             return;
         };
-        let typed = open.search.text().trim().to_owned();
+        let typed = open.typed();
         Found::look(
             self,
             &typed,
@@ -113,6 +139,21 @@ impl Tasks {
             |view| &mut view.people,
             |view| &mut view.accounts,
         );
+        let is_out = self.people.is_out(&typed);
+        let entered = self.picking.as_mut().and_then(|open| {
+            open.entered
+                .take_if(|entered| !is_out | (*entered != typed))
+        });
+        if entered == Some(typed) {
+            self.enter_whom(window, cx);
+        }
+    }
+
+    fn look_for_whom_again(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(open) = &self.picking {
+            window.focus(design::picker_search(open.of.control()));
+        }
+        Found::show_more(self, cx, |view| &mut view.people, |view| &mut view.accounts);
     }
 
     pub(crate) fn is_agent(&self, account: u64) -> bool {
@@ -148,15 +189,27 @@ impl Tasks {
         }
     }
 
-    fn offered(&self, picked: Option<u64>) -> Vec<Option<u64>> {
+    /// Whom the open list offers: who led it as it opened, the reader and no one, where the text typed
+    /// finds them as identity finds a name, and between them everyone identity found.
+    fn offered(&self) -> Vec<Option<u64>> {
+        let Some(open) = &self.picking else {
+            return Vec::new();
+        };
+        let (picked, typed) = (open.opened_on, name::key(&open.typed()));
+        let holds = |said: &str| name::has_a_word(&name::key(said), &typed);
+        let is_found = |owner: &Option<u64>| {
+            let said = owner.and_then(|owner| self.is_said_to_be(owner));
+            holds(&self.called(*owner)) || said.is_some_and(holds)
+        };
         let found = self.people.faces().iter().map(|face| face.number);
-        let others = self.account.into_iter();
-        let others = others.chain(found.filter(|number| Some(*number) != self.account));
-        let others = others.map(Some).filter(|other| *other != picked);
+        let found = found.filter(|number| Some(*number) != self.account);
+        let others = self.account.map(Some).into_iter().filter(is_found);
+        let others = others.chain(found.map(Some));
         let no_one = picked.map(|_| None);
         std::iter::once(picked)
-            .chain(others)
-            .chain(no_one)
+            .filter(is_found)
+            .chain(others.filter(|other| *other != picked))
+            .chain(no_one.into_iter().filter(is_found))
             .collect()
     }
 
@@ -269,7 +322,11 @@ pub(crate) fn list(
     let open = view.picking.as_ref()?;
     let (of, over) = (open.of, open.over?);
     let moved = cx.processor(|view: &mut Tasks, index: usize, _, cx| view.move_in_whom(index, cx));
+    let entered = cx.listener(|view: &mut Tasks, _: &(), window, cx| view.enter_whom(window, cx));
     let closed = cx.listener(|view: &mut Tasks, _: &(), window, cx| view.close_whom(window, cx));
+    let again = cx.listener(|view: &mut Tasks, _: &ClickEvent, window, cx| {
+        view.look_for_whom_again(window, cx);
+    });
     let mut list = design::picker_list(
         of.control(),
         WHO,
@@ -281,10 +338,14 @@ pub(crate) fn list(
     )
     .placeholder("Search people and agents")
     .active(open.active)
+    .sought(view.people.is_of(&open.typed()), move |window, app| {
+        entered(&(), window, app);
+    })
+    .refused(view.people.refused(), again)
     .on_move(moved)
     .on_dismiss(move |window, app| closed(&(), window, app));
     let picked = view.picked_now(of);
-    for owner in view.offered(open.opened_on) {
+    for owner in view.offered() {
         let pick = cx.listener(move |view: &mut Tasks, _: &(), window, cx| {
             view.pick_whom(of, owner, window, cx);
         });

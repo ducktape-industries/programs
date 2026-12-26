@@ -246,18 +246,9 @@ impl List {
     }
 
     fn lay_the_found(&self, laying: &mut Laying, cx: &mut Context<Self>) {
-        let Some(finding) = &self.finding else {
-            return;
-        };
-        match (finding.shows_the_last_found(), &finding.found) {
-            (true, _) => {
-                let before = finding.before.iter();
-                before.for_each(|row| laying.task(Section::Found, row, row.updated, cx));
-            }
-            (false, Some(found)) => {
-                laying.listing(Section::Found, found, found.pages.rows().iter(), cx);
-            }
-            (false, None) => {}
+        let finding = self.finding.as_ref();
+        if let Some(found) = finding.and_then(|finding| finding.found.as_ref()) {
+            laying.listing(Section::Found, found, found.pages.rows().iter(), cx);
         }
     }
 

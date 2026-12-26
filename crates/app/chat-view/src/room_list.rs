@@ -224,9 +224,9 @@ impl Chat {
         let Some(pick) = &mut self.dm_pick else {
             return;
         };
-        pick.entered.take_if(|entered| *entered != text);
-        let found = pick.entered.is_some() & self.people.is_of(&text);
-        if found {
+        let is_out = self.people.is_out(&text);
+        let entered = (pick.entered).take_if(|entered| !is_out | (*entered != text));
+        if entered == Some(text) {
             self.open_first_dm(cx);
         }
     }
@@ -271,7 +271,7 @@ impl Chat {
         };
         let text = pick.query.text().trim().to_owned();
         if !self.people.is_of(&text) {
-            pick.entered = Some(text);
+            pick.entered = self.people.is_out(&text).then_some(text);
             return;
         }
         pick.entered = None;

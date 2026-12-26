@@ -528,7 +528,10 @@ the present shape, so a view runs on an app from before the change with nothing 
   picked one that opens `design::picker_list` over the page at its place (its bounds from a
   `sensor`), a search field above every choice, each word typed narrowing them; ↑ ↓ walk them,
   Enter picks, Escape or a press outside closes. The view keeps whether it is open, where, the
-  active choice, the search field and the list's scroll handle.
+  active choice, the search field and the list's scroll handle. Where a network finds the choices
+  by the text typed (accounts, by `Found`), say so with `sought(is_answered, enter)`: the list then
+  narrows none itself, says that nothing matches only once the text is answered, and leaves Enter to
+  the view ("A search asked of a network").
 - A control is named from birth: `Input::new(id, &field, label)`,
   `Textarea::new(id, &field, label)`, `modal_overlay(id, label, …)`, and
   `design`'s `segmented`, `picker`, `picker_list`, `icon_button`, `divider` and `edge` take the words
@@ -813,6 +816,23 @@ what ownership calls a group, "kitchen (group)". `Counts` says how many
 people, agents and programs there are, and `Found` finds accounts by what a person types, a page at a
 time (`look`, `show_more`). No view reads identity's `List`: a test in identity
 (`crates/system/identity/src/tests/listed.rs`) names the one page that may.
+
+**A search asked of a network** is asked again at each letter, and its answer comes some frames
+later. Two things hold until it does:
+
+- What the last text found stays, and so does that it found nothing: a letter neither empties the
+  list nor says again that it reads. `Found` keeps those of the last answer whom the text typed finds
+  too, in the order identity lists them (`identity_contract::name::found`). A `Paged` listing asked
+  in place of another takes the other's place with `.after(last)`; a program whose rule a view does
+  not know (a task found by its number, a page by a word in it) shows the last rows as they are.
+- What acts by itself on the first result, as Enter does, acts only on an answer to the text typed,
+  and waits for it where it is out (`Found::is_of`, `Found::is_out`). A refusal answers nothing: say
+  it, with a way to ask again, and let go of what waited. A row the person walked to or pressed is
+  theirs, and runs at once. Judge the text and the row as Enter comes, by the view's own state,
+  never by what the last draw captured: a letter and an Enter may come before one draw.
+
+`Found::is_of` answers at once where a shorter text already found everyone it finds, so in most
+networks nobody waits.
 
 Each picture's blob id is read once, with
 `blob.get`: a picture is a blob (identity's card names it, `avatar`), so a view

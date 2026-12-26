@@ -193,7 +193,7 @@ impl Chat {
     pub(crate) fn seatable(&self, details: &crate::Details) -> Seatable {
         let typed = details.member_draft.text();
         let found = self.people.finds(&typed, self.names());
-        let is_answered = self.people.is_of(typed.trim()) & self.people.refused().is_none();
+        let is_answered = self.people.is_of(typed.trim());
         let are_all = is_answered & !self.people.goes_on();
         let all_sit_here = found.iter().all(|face| details.sits_here(face.number));
         let nobody = match found.is_empty() {

@@ -197,10 +197,41 @@ fn choosing_someone_opens_their_room() {
     view.read(|chat| assert_eq!(chat.room.as_ref().unwrap().id, dm_id(8)));
 }
 
+fn finds_more_than_it_lists(cx: &TestAppContext) {
+    cx.host().handle::<Ask<Identity>>(|query| {
+        let mut found = known(&roster(), query)?;
+        if let identity::Reply::Found(listed) = &mut found {
+            listed.next = Some(vec![1]);
+        }
+        Ok(found)
+    });
+}
+
+#[test]
+fn enter_before_a_refusal_opens_nobody_then_or_once_people_are_found() {
+    let (mut cx, view) = opened();
+    home(&mut cx, &view);
+    finds_more_than_it_lists(&cx);
+    cx.simulate_click("chat-sidebar-new-dm");
+    cx.host().never::<Ask<Identity>>();
+    cx.simulate_input("chat-dm-pick-search", "review");
+    cx.simulate_submit("chat-dm-pick-search");
+    cx.host()
+        .refuse::<Ask<Identity>>("unavailable", "no node answered");
+    cx.host().answer_held::<Ask<Identity>>();
+    cx.run_until_parked();
+    knowing(&cx, roster());
+    cx.simulate_click("chat-people-more-retry");
+    cx.run_until_parked();
+    assert!(cx.find("chat-dm-pick-8").is_some(), "{:?}", cx.texts());
+    view.read(|chat| assert!(chat.dm_pick.is_some(), "and not opened"));
+}
+
 #[test]
 fn enter_before_people_are_found_opens_only_whom_it_was_pressed_for() {
     let (mut cx, view) = opened();
     home(&mut cx, &view);
+    finds_more_than_it_lists(&cx);
     cx.simulate_click("chat-sidebar-new-dm");
     cx.host().never::<Ask<Identity>>();
     cx.simulate_input("chat-dm-pick-search", "review");
