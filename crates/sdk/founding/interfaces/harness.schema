@@ -8240,6 +8240,19 @@
       }
     ],
     [
+      "Open<ToolOf>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Open<TurnNow>",
       {
         "sequence": {
@@ -12751,6 +12764,11 @@
               130,
               "ClaimKey",
               "Query__ClaimKey"
+            ],
+            [
+              131,
+              "ToolKinds",
+              "Query__ToolKinds"
             ]
           ]
         }
@@ -14336,6 +14354,21 @@
       }
     ],
     [
+      "Query__ToolKinds",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "agent",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__Tools",
       {
         "struct": {
@@ -15601,6 +15634,11 @@
               111,
               "ClaimKey",
               "Reply__ClaimKey"
+            ],
+            [
+              112,
+              "ToolKinds",
+              "Reply__ToolKinds"
             ]
           ]
         }
@@ -16489,6 +16527,18 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<ThreadRow>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__ToolKinds",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<Open<ToolOf>>"
             ]
           }
         }
@@ -20222,6 +20272,25 @@
       }
     ],
     [
+      "ToolOf",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "name",
+                "String"
+              ],
+              [
+                "kind",
+                "Option<ToolKind>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "ToolOffer",
       {
         "struct": {
@@ -20259,6 +20328,11 @@
               1,
               "LeftOut",
               "ToolRead__LeftOut"
+            ],
+            [
+              2,
+              "OfferedAs",
+              "ToolRead__OfferedAs"
             ]
           ]
         }
@@ -20292,6 +20366,29 @@
               [
                 "schema",
                 "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "ToolRead__OfferedAs",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "description",
+                "String"
+              ],
+              [
+                "schema",
+                "String"
+              ],
+              [
+                "kind",
+                "Option<ToolKind>"
               ]
             ]
           }
@@ -22554,6 +22651,19 @@
       {
         "sequence": {
           "elements": "Open<StepsBy>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Open<ToolOf>>",
+      {
+        "sequence": {
+          "elements": "Open<ToolOf>",
           "length_range": {
             "end": 4294967295,
             "start": 0

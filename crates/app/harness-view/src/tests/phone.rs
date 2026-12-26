@@ -87,7 +87,7 @@ fn an_agent_page_says_what_it_does_and_opens_each_part_of_its_setup() {
     for text in [
         "account 12 · managed by Eddy",
         &format!("In #general · waiting for the model {}", since()),
-        "claude-sonnet-5-5 · 2 tools",
+        "claude-sonnet-5-5 · 3 tools",
         "Send a DM",
         "Conversations",
         "#general · 7",
@@ -99,7 +99,7 @@ fn an_agent_page_says_what_it_does_and_opens_each_part_of_its_setup() {
     tap(&mut cx, &["agent-tab-setup"]);
     for text in [
         "Model, thinking, tools",
-        "claude-sonnet-5-5 · model's default · 2 tools",
+        "claude-sonnet-5-5 · model's default · 3 tools",
         "Configuration file",
         "/home/Eddy/agents/scout.md · only Eddy may change it",
         "System prompt",
@@ -125,6 +125,7 @@ fn an_agent_page_says_what_it_does_and_opens_each_part_of_its_setup() {
         "Edit front matter",
         "forge_log",
         "writes as Scout",
+        "runs on a computer",
     ] {
         assert!(cx.has_text(text), "{text}: {:?}", cx.texts());
     }

@@ -863,7 +863,7 @@ fn granted_and_named(chain: &MockChain, grants: Vec<halo::Capability>) {
     chain.submit(by_the_vote, halo::PROGRAM, &named).unwrap();
 }
 
-fn workspaced(mut world: World) -> World {
+pub(super) fn workspaced(mut world: World) -> World {
     world
         .chain
         .seat_awaiting::<workspace_chain::Workspace>(workspace::PROGRAM);
@@ -1152,7 +1152,7 @@ fn a_streamed_workspace_step_is_paced_by_its_every_and_wakes_with_the_end_worksp
     assert!(woke.contains(r#""stdout":"ok""#), "{woke}");
 }
 
-const LOOK: &str = r#"name = "look"
+pub(super) const LOOK: &str = r#"name = "look"
 description = "Read the hosts of one computer."
 
 [input]

@@ -52,8 +52,8 @@ use std::rc::Rc;
 use super::*;
 use harness::{
     AgentSetup, BlobId, Body, CallRow, CallState, Config, Configured, Context as Fill, Flow,
-    Forming, Frame, Partial, Principal, Said, Standing, Stop, ThreadRow, ToolInfo, Usage, Window,
-    Wire, WithheldFrame,
+    Forming, Frame, Partial, Principal, Said, Standing, Stop, ThreadRow, ToolKind, ToolOf, Usage,
+    Window, Wire, WithheldFrame,
 };
 use view::block_clock::BlockClock;
 use view::methods::{
@@ -1234,7 +1234,6 @@ fn seated_in(
                     || (net.setups.iter())
                         .any(|setup| (setup.agent, setup.manager) == (agent, account)),
             ),
-            harness::Query::AgentTools { .. } => harness::Reply::AgentTools(Default::default()),
             harness::Query::Setups { .. } => {
                 let cards = cards_of(&net);
                 let setups = cards.into_iter().map(|card| {
@@ -1322,20 +1321,21 @@ fn seated_in(
                     complete: true,
                 })
             }
-            harness::Query::Tools => harness::Reply::Tools(vec![
-                ToolInfo {
-                    name: "forge_log".into(),
-                    description: String::new(),
-                    schema: String::new(),
-                    writes: false,
-                },
-                ToolInfo {
-                    name: "chat_post".into(),
-                    description: String::new(),
-                    schema: String::new(),
-                    writes: true,
-                },
-            ]),
+            harness::Query::ToolKinds { agent: SCOUT } => {
+                let tools = [
+                    ("forge_log", ToolKind::Looks),
+                    ("chat_post", ToolKind::Writes),
+                    ("bash", ToolKind::Runs),
+                ];
+                let tools = tools.map(|(name, kind)| {
+                    abi::open::Open::of(&ToolOf {
+                        name: name.into(),
+                        kind: Some(kind),
+                    })
+                });
+                harness::Reply::ToolKinds(tools.to_vec())
+            }
+            harness::Query::ToolKinds { .. } => harness::Reply::ToolKinds(Vec::new()),
             harness::Query::ProviderModels { provider, .. } => {
                 let listed = net.listed.iter().filter(|(of, ..)| *of == provider);
                 let listed = listed.map(|(_, id, name)| harness::ProviderModel {
@@ -2639,7 +2639,7 @@ fn the_agent_shows_its_configuration_model_threads_and_usage() {
     let (mut cx, _) = seated(Net::default(), EDDY);
     presses(&mut cx, &["agent-12", "agent-tab-conversations"]);
     for text in [
-        "agent · account 12 · managed by Eddy · claude-sonnet-5-5 · 2 tools",
+        "agent · account 12 · managed by Eddy · claude-sonnet-5-5 · 3 tools",
         "#general · 7",
         "Working now",
     ] {
@@ -2655,7 +2655,7 @@ fn the_agent_shows_its_configuration_model_threads_and_usage() {
         "Its manager only",
         "/home/Eddy/agents/scout.md",
         " · only Eddy may change it",
-        "2 · 1 write as Scout",
+        "3 · 1 write as Scout",
         "1 line · “You are Scout.”",
     ] {
         assert!(cx.has_text(text), "{text}: {:?}", cx.texts());
@@ -2675,6 +2675,19 @@ fn the_agent_shows_its_configuration_model_threads_and_usage() {
     assert!(!cx.has_text("You are Scout."));
     presses(&mut cx, &["agent-tab-setup", "system"]);
     assert!(cx.has_text("You are Scout."), "{:?}", cx.texts());
+    // what it can call is counted until a press names each
+    assert!(!cx.has_text("forge_log"), "{:?}", cx.texts());
+    presses(&mut cx, &["tools"]);
+    let named = [
+        "forge_log",
+        "chat_post",
+        "writes as Scout",
+        "bash",
+        "runs on a computer",
+    ];
+    for text in named {
+        assert!(cx.has_text(text), "{text}: {:?}", cx.texts());
+    }
 }
 
 #[test]
@@ -3181,6 +3194,15 @@ fn screens() -> Vec<(&'static str, TestAppContext, (u32, u32))> {
                 Net::default(),
                 false,
                 &["agent-12", "agent-tab-setup", "setup-edit"],
+            ),
+            DESK,
+        ),
+        (
+            "D2-tools",
+            open(
+                Net::default(),
+                false,
+                &["agent-12", "agent-tab-setup", "tools"],
             ),
             DESK,
         ),

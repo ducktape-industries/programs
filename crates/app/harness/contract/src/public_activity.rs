@@ -92,6 +92,13 @@ abi::words! {
     }
 }
 
+/// One tool an agent gets on its next model call, and the kind of act a call of it is.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct ToolOf {
+    pub name: String,
+    pub kind: Option<ToolKind>,
+}
+
 /// One conversation's current turn, as `TurnsNow` answers it.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct TurnNow {

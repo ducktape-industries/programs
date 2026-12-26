@@ -54,7 +54,7 @@ pub use post_facts::{PostDetails, PostFacts, PostTurn};
 pub use price::{Cost, ModelPrice, Price};
 pub use public_activity::{
     Activity, ActivityState, ActivityTool, Draft, DraftHeld, KeptAtWork, Mark, PostedWork,
-    ToldOfRoom, ToolKind, TurnNow, WorkNow, Working, WorkingTurn,
+    ToldOfRoom, ToolKind, ToolOf, TurnNow, WorkNow, Working, WorkingTurn,
 };
 pub use reading::{quoted, unescaped, unescaped as result_text};
 pub use replies::{PartialDelta, Piece, PieceAt, grown_partial, text, text_mut};
@@ -2211,6 +2211,9 @@ pub enum Query {
     #[ask(Reply::ClaimKey(Vec<u8>))]
     #[tool_query(description = "The key ownership knows an agent's conversations by once its manager claims them (ClaimConversations): ownership's AmendItem lets somebody act on them or stops letting them, and its Effective says whom it lets. It is the same before the claim and after, so one request can hold both. Anyone may.", example = examples::claim_key)]
     ClaimKey { agent: AccountNumber },
+    #[ask(Reply::ToolKinds(Vec<Open<ToolOf>>))]
+    #[tool_query(description = "What an agent can do: every tool it gets on its next model call, by name and in the order of AgentTools, each with the kind of act a call of it is: looks (it only reads), writes (it changes something, as the agent) or runs (it runs work on a computer), and null for a tool that is none of them, such as gather. A tool file's or a program's tool is of the strongest kind among its steps. AgentTools says where each comes from, and why a tool file left out does not load. Anyone may.", example = examples::tool_kinds)]
+    ToolKinds { agent: AccountNumber },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -2311,6 +2314,7 @@ pub enum Reply {
     CallEnd(WhenNoted<Option<Frame>>),
     LinkGlances(::store::glance::Glances),
     ClaimKey(Vec<u8>),
+    ToolKinds(Vec<Open<ToolOf>>),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -2615,6 +2619,7 @@ fn query_variants_only_append() {
             "CallEnd",
             "LinkGlances",
             "ClaimKey",
+            "ToolKinds",
         ]
     );
 }

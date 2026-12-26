@@ -3,6 +3,7 @@
 //! prompt, and a step refused mid-run says which.
 
 use super::forge_tools::{answered, called_for, head, refusal, seeded, turn, world as forged};
+use super::service_tools::{LOOK, workspaced};
 use super::*;
 
 const MERGE: &str = r#"name = "forge_merge"
@@ -146,6 +147,51 @@ fn a_tool_file_is_a_tool_on_the_next_model_call_and_one_that_does_not_load_says_
             .all(|line| problems.iter().any(|problem| problem.starts_with(*line))),
         "{problems:?}"
     );
+}
+
+fn tool_kinds(world: &World) -> Vec<ToolOf> {
+    let asked = Query::ToolKinds { agent: world.agent };
+    let Reply::ToolKinds(tools) = world.chain.query(PROGRAM, &asked).unwrap() else {
+        panic!("ToolKinds answers ToolKinds")
+    };
+    tools
+        .iter()
+        .map(|tool| tool.read().expect("a tool"))
+        .collect()
+}
+
+#[test]
+fn each_tool_an_agent_gets_says_what_kind_of_act_it_is_before_a_model_call_and_after() {
+    let world = workspaced(tooled());
+    let chain = &world.chain;
+    for (name, text) in [
+        ("forge_merge", MERGE),
+        ("channel_name", CHANNEL),
+        ("look", LOOK),
+    ] {
+        commit(chain, ADA, &format!("/shared/tools/{name}.toml"), text);
+    }
+    let tools = tool_kinds(&world);
+    let names: Vec<&String> = tools.iter().map(|tool| &tool.name).collect();
+    let listed = agent_tools(&world);
+    let listed: Vec<&String> = listed.tools.iter().map(|tool| &tool.name).collect();
+    assert_eq!(names, listed);
+    for (name, kind) in [
+        ("files_read", Some(ToolKind::Looks)),
+        ("post", Some(ToolKind::Writes)),
+        ("gather", None),
+        ("channel_name", Some(ToolKind::Looks)),
+        ("forge_merge", Some(ToolKind::Writes)),
+        ("look", Some(ToolKind::Runs)),
+    ] {
+        let named = ToolOf {
+            name: name.into(),
+            kind,
+        };
+        assert!(tools.contains(&named), "{name}: {tools:?}");
+    }
+    world.opened("m1", "merge things", Some(WINDOW));
+    assert_eq!(tool_kinds(&world), tools);
 }
 
 #[test]

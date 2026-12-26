@@ -8,8 +8,8 @@ use model::login::{Answer, Drawn, Request, sealed};
 use model::sign_in::Offered;
 use model::{Account, AccountStatus, Kind, Observation, Observations, OriginOfReading, State};
 use view::methods::{
-    CallLane, ChainDoor, HostRandom, KeySign, LinkCatch, LinkPlace, StoreSecretGet, StoreSecretSet,
-    Submit, Submitted,
+    CallLane, ChainDoor, ClipboardWrite, HostRandom, KeySign, LinkCatch, LinkPlace, StoreSecretGet,
+    StoreSecretSet, Submit, Submitted,
 };
 use view::testing::TestAppContext;
 
@@ -1048,6 +1048,12 @@ fn a_sign_in_pressed_through_catches_its_return_and_registers_what_the_node_made
     cx.simulate_input("account-label", "Work ChatGPT");
     cx.run_until_parked();
     tap(&mut cx, "account-add");
+    cx.host().handle::<ClipboardWrite>(|_| Ok(()));
+    tap(&mut cx, "account-page");
+    let copied = cx.host().requests::<ClipboardWrite>();
+    let page = "https://sign-in.example/chatgpt?state=";
+    assert!(copied[0].starts_with(page), "{copied:?}");
+    assert!(shows(&cx, "https://sign-in.example/chatgpt"));
     tap(&mut cx, "account-open");
     assert_eq!(cx.host().requests::<LinkCatch>().len(), 1);
     let ops = sent.borrow();

@@ -321,7 +321,9 @@ and the agent's system prompt says why in one line, in the codec's own words:
 
 harness's `Query::AgentTools { agent }` lists every tool an agent gets, each with its source
 (harness's own, or the file's path and the snapshot it was read at), the shared files its own take
-the place of, and those reasons.
+the place of, and those reasons. `Query::ToolKinds { agent }` lists the same tools with the kind of
+act a call of each is (`ToolKind`), which is what an agent's Setup shows a person; the kind is kept
+beside what a model is told of the file (`ToolRead`), so the two are read once and together.
 
 ### Running
 

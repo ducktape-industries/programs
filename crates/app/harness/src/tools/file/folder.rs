@@ -4,6 +4,7 @@ use ::program::{BlobId, Error, QueryCtx, unexpected_reply};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
 use super::{FileTool, Keeps, Schemas, checked, listed};
+use crate::ToolKind;
 
 pub(crate) const FOLDERS: store::Map<String, ToolFolder> = store::Map::new("tool-folder/");
 
@@ -22,17 +23,30 @@ pub struct ToolFile {
     pub read: ToolRead,
 }
 
-/// What a model is told of a tool file (its schema as JSON), or why the file is left out.
+/// What a model is told of a tool file (its schema as JSON) and the kind of act a call of it is, or
+/// why the file is left out.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub enum ToolRead {
-    Offered { description: String, schema: String },
-    LeftOut { why: String },
+    /// As it was kept before a tool's kind was: what runs has changed since, so it is read anew.
+    Offered {
+        description: String,
+        schema: String,
+    },
+    LeftOut {
+        why: String,
+    },
+    OfferedAs {
+        description: String,
+        schema: String,
+        kind: Option<ToolKind>,
+    },
 }
 
 impl ToolRead {
     pub(super) fn of(checked: Result<FileTool, String>) -> ToolRead {
         match checked {
-            Ok(tool) => ToolRead::Offered {
+            Ok(tool) => ToolRead::OfferedAs {
+                kind: tool.kind(),
                 schema: crate::tools::offered(tool.schema(), tool.answer).to_string(),
                 description: tool.description,
             },

@@ -294,7 +294,11 @@ fn agent_queries_do_not_wait_for_the_setup_answer() {
             .iter()
             .any(|q| matches!(q, harness::Query::SessionNumbers { agent: 12, .. }))
     );
-    assert!(asked.iter().any(|q| matches!(q, harness::Query::Tools)));
+    assert!(
+        asked
+            .iter()
+            .any(|q| matches!(q, harness::Query::ToolKinds { agent: 12 }))
+    );
 }
 
 #[test]

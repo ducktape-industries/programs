@@ -9,7 +9,7 @@ use abi::open::Open;
 use harness_contract::{
     ActivityState, AgentNow, AgentSetup, Asking, BlobId, Body, Configured, FinalError, Frame,
     ListedSetup, Partial, Place, ProviderModel, SessionRow, SessionStatus, SessionsOf, Spoken,
-    Tally, ThreadRow, ToolInfo, TurnNow, UnderWay, UnderWayOf, WithheldFrame, WorkNow,
+    Tally, ThreadRow, ToolOf, TurnNow, UnderWay, UnderWayOf, WithheldFrame, WorkNow,
 };
 use identity_contract::{Ownership, PageRequest};
 use ownership_contract::{Party, Writers};
@@ -401,7 +401,7 @@ pub(crate) struct Detail {
     pub threads: Vec<ThreadRow>,
     /// each conversation's topic, by its id, for those whose agent set one
     pub topics: HashMap<u64, String>,
-    pub tools: Vec<ToolInfo>,
+    pub tools: Vec<ToolOf>,
     pub failing: HashMap<u64, FinalError>,
     pub agent: u64,
     pub closed: bool,
@@ -463,9 +463,10 @@ pub(crate) async fn detail(host: Host, rooms: Rooms, shown: Shown) -> Result<Det
     let Shown { agent, reader, .. } = shown;
     let setup = setup(&host, agent);
     let ownership = host.query(identity_contract::ask::Answers { account: agent });
-    let tools = host.query(harness_contract::ask::Tools);
+    let tools = host.query(harness_contract::ask::ToolKinds { agent });
     let (setup, ownership, (rows, more), tools) =
         futures::try_join!(setup, ownership, sessions(&host, shown), tools)?;
+    let tools = tools.iter().filter_map(Open::read).collect();
     let ownership = ownership.unwrap_or(Ownership::Anyone);
     let config_writers = async {
         Ok::<_, Error>(match &setup {

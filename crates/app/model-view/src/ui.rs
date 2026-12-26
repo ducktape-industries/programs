@@ -797,7 +797,7 @@ fn adding(
         parts.push(field.into_any_element());
     }
     match &draft.login {
-        Some(_) => {
+        Some(login) => {
             parts.push(caption(SIGN_IN, theme, ladder).into_any_element());
             let terms = offered.and_then(|offered| offered.terms.clone());
             parts.extend(terms.map(|terms| caption(terms, theme, ladder).into_any_element()));
@@ -809,6 +809,14 @@ fn adding(
                 pressing(Press::Open, cx),
             );
             parts.push(open.kind(design::Kind::Outline).into_any_element());
+            let address = login.opening.url.clone();
+            let page = address.split('?').next().unwrap_or_default().to_owned();
+            let what = "the address of the sign-in page";
+            let address = design::value_to_copy("account-page", what, address, ladder, theme);
+            let address = address
+                .shown(page)
+                .copies(&view.answers, |view| &mut view.answers, cx);
+            parts.push(address.into_any_element());
             let input = Input::new("account-pasted", &draft.pasted, "Code");
             let field = design::field(input, ladder, theme).label("Code");
             parts.push(field.into_any_element());

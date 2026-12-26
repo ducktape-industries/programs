@@ -891,6 +891,7 @@ pub(crate) struct Offered {
     pub description: String,
     pub source: ToolSource,
     pub schema: Value,
+    pub kind: Option<ToolKind>,
 }
 
 #[derive(Default)]
@@ -906,17 +907,25 @@ impl Loaded {
             ToolRead::Offered {
                 description,
                 schema,
-            } => serde_json::from_str(&schema)
-                .map(|schema| (description, schema))
-                .map_err(|error| error.to_string()),
+            } => Ok((description, schema, None)),
+            ToolRead::OfferedAs {
+                description,
+                schema,
+                kind,
+            } => Ok((description, schema, kind)),
             ToolRead::LeftOut { why } => Err(why),
         };
+        let told = told.and_then(|(description, schema, kind)| {
+            let schema = serde_json::from_str(&schema).map_err(|error| error.to_string())?;
+            Ok((description, schema, kind))
+        });
         match told {
-            Ok((description, schema)) => self.tools.push(Offered {
+            Ok((description, schema, kind)) => self.tools.push(Offered {
                 name,
                 description,
                 source,
                 schema,
+                kind,
             }),
             Err(why) => self.problems.push(format!("tool {name}: {why}")),
         }

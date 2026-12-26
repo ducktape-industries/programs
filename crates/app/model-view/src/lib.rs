@@ -84,6 +84,8 @@ pub struct Models {
     #[serde(skip)]
     told: design::Told,
     #[serde(skip)]
+    answers: design::Answers,
+    #[serde(skip)]
     served: Served,
     #[serde(skip)]
     whose: view::Whose,
@@ -136,6 +138,7 @@ impl View for Models {
         Capability::Key,
         Capability::Lane,
         Capability::Store,
+        Capability::Clipboard,
     ];
     const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(320.);
 

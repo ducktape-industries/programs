@@ -150,7 +150,7 @@ fn the_keys_wait_for_the_page_the_person_comes_back_to_and_stay_where_they_went_
         cx.run_until_parked();
         cx.simulate_focus("agent-conversations-rows");
         keys(&mut cx, "agent-conversations-rows", &["enter"]);
-        net.borrow_mut().holds = Some(|query| matches!(query, harness::Query::Tools));
+        net.borrow_mut().holds = Some(|query| matches!(query, harness::Query::ToolKinds { .. }));
         enters(&mut cx, "conversation-back");
         assert!(cx.find("agent-conversations-rows").is_none());
         goes_on(&mut cx);

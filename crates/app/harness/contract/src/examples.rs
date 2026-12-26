@@ -379,6 +379,10 @@ pub(crate) fn agent_tools() -> Query {
     Query::AgentTools { agent: 21 }
 }
 
+pub(crate) fn tool_kinds() -> Query {
+    Query::ToolKinds { agent: 21 }
+}
+
 pub(crate) fn cards() -> Query {
     Query::Cards { page: page() }
 }

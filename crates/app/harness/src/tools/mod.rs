@@ -34,13 +34,14 @@ use ::program::{
 };
 
 use crate::schema::Keeps;
+use abi::open::Open;
 use identity_contract::AccountNumber;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
 use crate::codec::unquoted;
 use crate::public_activity::Does;
-use crate::{ToolInfo, ToolKind};
+use crate::{ToolInfo, ToolKind, ToolOf};
 use store::PageRequest;
 
 pub(crate) struct Seat<'a> {
@@ -380,12 +381,29 @@ pub(crate) fn undetached(input: &str) -> String {
     }
 }
 
-pub(crate) fn of_agent(ctx: &QueryCtx, agent: AccountNumber) -> Result<crate::AgentTools, Error> {
+fn loaded_for(ctx: &QueryCtx, agent: AccountNumber) -> Result<file::Loaded, Error> {
     if crate::agents::profile(ctx, agent)?.is_none() {
         return Err(::program::not_found(format!("no account {agent}")));
     }
     let roster = crate::schema::roster(ctx).unwrap_or_default();
-    let loaded = file::load(ctx, agent, &roster);
+    Ok(file::load(ctx, agent, &roster))
+}
+
+pub(crate) fn kinds_of(ctx: &QueryCtx, agent: AccountNumber) -> Result<Vec<Open<ToolOf>>, Error> {
+    let loaded = loaded_for(ctx, agent)?;
+    let native = CATALOG.iter().map(|entry| ToolOf {
+        name: entry.name.into(),
+        kind: entry.kind,
+    });
+    let written = loaded.tools.into_iter().map(|tool| ToolOf {
+        name: tool.name,
+        kind: tool.kind,
+    });
+    Ok(native.chain(written).map(Open::from).collect())
+}
+
+pub(crate) fn of_agent(ctx: &QueryCtx, agent: AccountNumber) -> Result<crate::AgentTools, Error> {
+    let loaded = loaded_for(ctx, agent)?;
     let native = CATALOG.iter().map(|entry| crate::AgentTool {
         name: entry.name.into(),
         source: crate::ToolSource::Native,

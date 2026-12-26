@@ -21,7 +21,7 @@ use crate::walked::List;
 use crate::words::{
     Called, PROBLEM_CAPTION, agent_sentence, answers, compacts_line, file_link, lower, may_change,
     model_more, no_node_words, no_sessions, prompt, prompt_words, reach, read_at, removes, renames,
-    revokes, thinking_words, tools_words, window_words,
+    revokes, thinking_words, tool_does, tools_words, window_words,
 };
 use crate::words::{configured_words, listen_words, runs_here, server_tools_words, serving_of};
 use crate::{Agents, Arm, Part, Screen, Sheet, State, agent_state, standing_toggle};
@@ -530,14 +530,12 @@ fn model_part(
                             .flex_1()
                             .min_w_0(),
                     )
-                    .when(tool.writes, |row| {
-                        row.child(
-                            div()
-                                .text_type(ladder.caption)
-                                .text_color(theme.muted)
-                                .child(format!("writes as {name}")),
-                        )
-                    })
+                    .children(tool_does(tool, &name).map(|does| {
+                        div()
+                            .text_type(ladder.caption)
+                            .text_color(theme.muted)
+                            .child(does)
+                    }))
             }),
         )
         .children(edit)

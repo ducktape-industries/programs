@@ -4,7 +4,7 @@
 use conversations_contract::view::called;
 use harness_contract::{
     AgentSetup, Asking, Body, Configured, Flow, Frame, Partial, Place, ServerTool, Spoken, Stop,
-    Thinking, ThreadRow, Usage, Window, moved_at,
+    Thinking, ThreadRow, ToolKind, ToolOf, Usage, Window, moved_at,
 };
 use identity_contract::Ownership;
 use ownership_contract::{Party, Writers};
@@ -481,8 +481,17 @@ pub(crate) fn listen_words(listen: &[String], called: Called) -> String {
 }
 
 pub(crate) fn tools_words(detail: &Detail, name: &str) -> String {
-    let writes = detail.tools.iter().filter(|tool| tool.writes).count();
+    let writes = |tool: &&ToolOf| tool.kind == Some(ToolKind::Writes);
+    let writes = detail.tools.iter().filter(writes).count();
     format!("{} · {writes} write as {name}", detail.tools.len())
+}
+
+pub(crate) fn tool_does(tool: &ToolOf, name: &str) -> Option<String> {
+    match tool.kind {
+        Some(ToolKind::Writes) => Some(format!("writes as {name}")),
+        Some(ToolKind::Runs) => Some("runs on a computer".to_owned()),
+        Some(ToolKind::Looks | ToolKind::Other(_)) | None => None,
+    }
 }
 
 pub(crate) fn file_link(chain: &str, path: &str) -> Option<String> {

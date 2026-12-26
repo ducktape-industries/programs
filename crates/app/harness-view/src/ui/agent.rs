@@ -1,6 +1,7 @@
 //! One agent: who it is and what it is doing, where to talk to it, its conversations, its setup
 //! folded (its front matter, read or edited in place, whom it answers, its file and who may change
-//! it), its prompt folded, what its turns used. Its head, each tab and each conversation draw apart.
+//! it), its prompt and its tools folded, what its turns used. Its head, each tab and each
+//! conversation draw apart.
 use harness_contract::{AgentSetup, Op};
 use view::design::{Ladder, space, text};
 use view::prelude::*;
@@ -24,7 +25,7 @@ use crate::walked::List;
 use crate::words::{
     PROBLEM_CAPTION, about, agent_sentence, answers, compacts_words, file_link, may_change,
     model_more, no_sessions, prompt, prompt_words, reach, read_at, removes, renames, revokes,
-    thinking_words, threshold_source, tools_words, window_words,
+    thinking_words, threshold_source, tool_does, tools_words, window_words,
 };
 use crate::words::{configured_words, listen_words, runs_here, server_tools_words, serving_of};
 use crate::{AGENT_MENU, AgentMenu, Agents, Arm, State, agent_state, standing_toggle};
@@ -189,9 +190,11 @@ fn setup_tab(cx: &Context<Agents>, theme: &Theme, ladder: &Ladder) -> Memo {
         let folds = set_up.map(|(detail, setup)| {
             let setup_fold = setup_fold(view, setup, detail, cx, &theme, &ladder);
             let prompt_fold = prompt_fold(view, setup, cx, &theme, &ladder);
+            let tools_fold = tools_fold(view, setup, detail, cx, &theme, &ladder);
             [
                 setup_fold.into_any_element(),
                 prompt_fold.into_any_element(),
+                tools_fold.into_any_element(),
             ]
         });
         div()
@@ -318,7 +321,6 @@ fn setup_fold(
     ladder: &Ladder,
 ) -> impl IntoElement + use<> {
     let called = view.called();
-    let name = called.name(setup.agent);
     let manages = view.me == Some(setup.manager);
     let open = opened(view, "setup", manages);
     let label = div()
@@ -372,9 +374,7 @@ fn setup_fold(
     }
     facts =
         facts.child(fact("Configured", configured_words(&setup.configured), &theme).w(px(300.)));
-    facts = facts
-        .child(fact("Tools", tools_words(detail, &name), &theme).w(FACT))
-        .child(fact("Answers", answers(&detail.ownership, called), &theme).w(FACT));
+    facts = facts.child(fact("Answers", answers(&detail.ownership, called), &theme).w(FACT));
     let file = match file_link(&view.chain, &setup.path) {
         Some(link) => design::link("agent-file", setup.path.clone(), link, ladder, &theme)
             .font_family(design::fonts::FAMILY_MONO)
@@ -483,6 +483,43 @@ fn prompt_fold(
                 .bg(theme.surface)
                 .child(prompt)
         }))
+}
+
+fn tools_fold(
+    view: &Agents,
+    setup: &AgentSetup,
+    detail: &Detail,
+    cx: &mut Context<Agents>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> impl IntoElement + use<> {
+    let open = opened(view, "tools", false);
+    let name = view.called().name(setup.agent);
+    let said = Some(tools_words(detail, &name));
+    let label = div().child("Tools");
+    let head = fold("tools".into(), open, label, said, cx, theme, ladder);
+    let head = folded_head(head, "tools");
+    let listed = open.then(|| {
+        let tools = detail.tools.iter().map(|tool| {
+            let does = tool_does(tool, &name).map(|does| caption(does, theme));
+            div()
+                .w(px(240.))
+                .child(design::mono(tool.name.clone()))
+                .children(does)
+        });
+        let listed = div().id("agent-tools").flex().flex_wrap();
+        listed
+            .gap_x(space::XL)
+            .gap_y(space::SM)
+            .pl(space::BLOCK)
+            .children(tools)
+    });
+    div()
+        .flex()
+        .flex_col()
+        .gap(space::XS)
+        .child(head)
+        .children(listed)
 }
 
 fn removing(
