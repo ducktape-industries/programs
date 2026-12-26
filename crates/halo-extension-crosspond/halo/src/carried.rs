@@ -123,8 +123,11 @@ async fn carried(ctx: &Ctx) -> Result<(), Error> {
     if !ours {
         return Ok(());
     }
-    for request in placed::open(ctx, &crosspond)? {
-        let _ = hosted::land(ctx, &Op::Claim { request }).await;
+    if let Some((last, before)) = placed::open(ctx, &crosspond)?.split_last() {
+        for request in before {
+            hosted::submit(ctx, &Op::Claim { request: *request }).await?;
+        }
+        let _ = hosted::land(ctx, &Op::Claim { request: *last }).await;
     }
     let mut coming = !placed::open(ctx, &crosspond)?.is_empty();
     for request in placed::claims(ctx, &crosspond, &key)? {

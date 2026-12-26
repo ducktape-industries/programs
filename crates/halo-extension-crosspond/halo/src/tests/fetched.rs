@@ -229,13 +229,13 @@ fn a_claimed_blob_is_received_once_blobs_holds_it_at_the_length_asked() {
 #[test]
 fn a_claimed_blob_is_asked_of_its_link_until_blobs_holds_it() {
     let (asking, _) = calls_until_a_proof_or_the_end::<Wants>(None);
-    assert_eq!(targets(&asking), [PLACEMENT, QUERY, LOCK, LOCK, PROVE]);
+    assert_eq!(targets(&asking), [PLACEMENT, LOCK, LOCK, QUERY, PROVE]);
     let proving: Prove = abi::decode(&asking[4].1).unwrap();
     assert_eq!(proving.rows.len(), 1);
     assert_eq!(proving.rows[0].key, carriage_key(REQUEST));
     let (brought, ended) = calls_until_a_proof_or_the_end::<Wants>(held(LEN));
     assert_eq!(ended, Ok(()));
-    assert_eq!(targets(&brought), [PLACEMENT, QUERY]);
+    assert_eq!(targets(&brought), [PLACEMENT, LOCK, LOCK, QUERY]);
 }
 
 #[test]

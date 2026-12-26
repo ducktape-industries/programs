@@ -13,8 +13,8 @@ use program::{Ctx, Error, code};
 
 use crate::carried::offered;
 use crate::owed::{
-    Counted, Letters, Owed, asks_anything, blob_asked, blobs_coming, heard, reported, stands,
-    told_anew, wanted,
+    Counted, Letters, Owed, another_letter_brings, asks_anything, blob_asked, coming, heard,
+    reported, stands, told_anew, wanted,
 };
 use crate::relay::{
     Run, Sought, Trusting, Went, catch_up, our_link, pictures, proven, reach, relays_of, rotated,
@@ -1025,7 +1025,6 @@ async fn take(
     let crosspond = hosted::crosspond(ctx)?;
     let peer = our_link(ctx, link)?.peer.unwrap_or_default();
     let mut took = Took::default();
-    let mut coming = blobs_coming(link);
     let mut bringing: Option<Bringing> = None;
     let mut brings_blobs = false;
     loop {
@@ -1041,7 +1040,9 @@ async fn take(
             Ok(None) => break,
             Err(error) => {
                 took.ran("the rest of a letter", Err(error));
-                bringing = None;
+                if let Some(cut) = bringing.take() {
+                    cut.let_go(ctx).await?;
+                }
                 break;
             }
         };
@@ -1078,20 +1079,22 @@ async fn take(
                 }
             }
             Letter::Unserved { request, why } => {
-                let landed = unserved(ctx, link, request, why, &mut coming).await;
+                let ours = bringing.as_ref().map(|bringing| bringing.request);
+                let landed = unserved(ctx, link, request, why, ours).await;
                 took.ran("Unserved", landed);
             }
             Letter::Blob { request, kind, .. } => {
+                brings_blobs = true;
+                let next = Bringing::start(ctx, link, request, kind).await;
                 if let Some(done) = bringing.take() {
                     let landed = done.end(ctx).await;
                     took.ran("Blob", landed);
                 }
-                brings_blobs = true;
-                bringing = Bringing::start(ctx, link, request, kind, &mut coming).await?;
+                bringing = next?;
             }
             Letter::Part(part) => {
                 if let Some(brought) = bringing.as_mut() {
-                    brought.part(&part);
+                    brought.part(ctx, &part).await?;
                 }
             }
         }
@@ -1100,7 +1103,6 @@ async fn take(
         let landed = done.end(ctx).await;
         took.ran("Blob", landed);
     }
-    coming.leave(ctx).await?;
     took.records
         .truncate(usize::try_from(crosspond_contract::MAX_PAGE).unwrap_or(usize::MAX));
     Ok(took)
@@ -1121,11 +1123,11 @@ async fn unserved(
     link: LinkId,
     request: u64,
     why: String,
-    coming: &mut Hold,
+    ours: Option<u64>,
 ) -> Result<(), Error> {
-    match coming.take(ctx).await? {
-        true => ended(ctx, link, request, Op::Failed { request, why }).await,
-        false => Ok(()),
+    match another_letter_brings(ctx, link, ours).await? {
+        true => Ok(()),
+        false => ended(ctx, link, request, Op::Failed { request, why }).await,
     }
 }
 
@@ -1148,12 +1150,15 @@ pub fn fits(held: usize, part: usize, asked: u64) -> bool {
     u64::try_from(held.saturating_add(part)).is_ok_and(|brought| brought <= asked)
 }
 
+/// A blob a letter brings: no other letter brings it beside this one, and none asks for it.
 struct Bringing {
     request: u64,
     kind: String,
     carriage: Carriage,
     body: Vec<u8>,
     over: bool,
+    brought_once: Hold,
+    coming: Hold,
 }
 
 impl Bringing {
@@ -1162,35 +1167,53 @@ impl Bringing {
         link: LinkId,
         request: u64,
         kind: String,
-        coming: &mut Hold,
     ) -> Result<Option<Bringing>, Error> {
         let Some(carriage) = awaited(ctx, link, request)? else {
             return Ok(None);
         };
-        if !coming.take(ctx).await? {
+        if hosted::holds(ctx, &carriage).await? {
             return Ok(None);
         }
+        let mut brought_once = Hold::on(format!("bringing/{request}"));
+        if !brought_once.take(ctx).await? {
+            return Ok(None);
+        }
+        let mut coming = coming(request);
+        coming.take(ctx).await?;
         Ok(Some(Bringing {
             request,
             kind,
             carriage,
             body: Vec::new(),
             over: false,
+            brought_once,
+            coming,
         }))
     }
 
-    fn part(&mut self, part: &[u8]) {
+    async fn part(&mut self, ctx: &Ctx, part: &[u8]) -> Result<(), Error> {
+        self.coming.take(ctx).await?;
         if self.over || !fits(self.body.len(), part.len(), self.carriage.len) {
             self.over = true;
             self.body = Vec::new();
-            return;
+            return Ok(());
         }
         self.body.extend_from_slice(part);
+        Ok(())
     }
 
     async fn end(self, ctx: &Ctx) -> Result<(), Error> {
-        let end = self.brought(ctx).await?;
-        ended(ctx, self.carriage.link, self.request, end).await
+        let ended = match self.brought(ctx).await {
+            Ok(end) => ended(ctx, self.carriage.link, self.request, end).await,
+            Err(cut) => Err(cut),
+        };
+        self.let_go(ctx).await?;
+        ended
+    }
+
+    async fn let_go(mut self, ctx: &Ctx) -> Result<(), Error> {
+        self.coming.leave(ctx).await?;
+        self.brought_once.leave(ctx).await
     }
 
     async fn brought(&self, ctx: &Ctx) -> Result<Op, Error> {

@@ -4,8 +4,8 @@
 use abi::{AccountNumber, BlobId};
 use crosspond::placed::{self, Answered};
 use crosspond_contract::{
-    Link, LinkId, Op, Packet, Place, READS_CARDS, Row, Rows, Stood, Taken, Version, carriage_key,
-    halos_key, meeting_key, reads_key, spoken_key, taken_key,
+    Carriage, Link, LinkId, Op, Packet, Place, READS_CARDS, Row, Rows, Stood, Taken, Version,
+    carriage_key, halos_key, meeting_key, reads_key, spoken_key, taken_key,
 };
 use program::{Ctx, Error};
 
@@ -403,35 +403,54 @@ pub(crate) async fn wanted(ctx: &Ctx, link: LinkId) -> Result<Wanted, Error> {
         (wanted.pictures, _) = placed::waiting(ctx, &crosspond, link, None)?;
     }
     wanted.hearing = placed::hearing(ctx, &crosspond, link)?;
-    let key = hosted::placement(ctx).await?.node;
-    let mut lacked = Vec::new();
-    for request in placed::claims(ctx, &crosspond, &key)? {
-        let Some(carriage) = placed::carriage(ctx, &crosspond, request)? else {
-            continue;
-        };
-        if carriage.link != link {
-            continue;
-        }
-        if !hosted::holds(ctx, &carriage).await? {
-            lacked.push(request);
-        }
-    }
-    if lacked.is_empty() {
+    let claimed = claimed(ctx, link).await?;
+    wanted.one_is_coming = one_is_coming(ctx, claimed.iter().map(|(request, _)| *request)).await?;
+    if wanted.one_is_coming {
         return Ok(wanted);
     }
-    let mut coming = blobs_coming(link);
-    match coming.take(ctx).await? {
-        true => {
-            coming.leave(ctx).await?;
-            wanted.carriages = lacked;
+    for (request, carriage) in claimed {
+        if !hosted::holds(ctx, &carriage).await? {
+            wanted.carriages.push(request);
         }
-        false => wanted.one_is_coming = true,
     }
     Ok(wanted)
 }
 
-pub(crate) fn blobs_coming(link: LinkId) -> Hold {
-    Hold::on(format!("coming/{link}"))
+async fn claimed(ctx: &Ctx, link: LinkId) -> Result<Vec<(u64, Carriage)>, Error> {
+    let crosspond = hosted::crosspond(ctx)?;
+    let key = hosted::placement(ctx).await?.node;
+    let mut claimed = Vec::new();
+    for request in placed::claims(ctx, &crosspond, &key)? {
+        let carriage = placed::carriage(ctx, &crosspond, request)?;
+        let over_it = carriage.filter(|carriage| carriage.link == link);
+        claimed.extend(over_it.map(|carriage| (request, carriage)));
+    }
+    Ok(claimed)
+}
+
+pub(crate) async fn another_letter_brings(
+    ctx: &Ctx,
+    link: LinkId,
+    ours: Option<u64>,
+) -> Result<bool, Error> {
+    let claimed = claimed(ctx, link).await?;
+    let requests = claimed.iter().map(|(request, _)| *request);
+    one_is_coming(ctx, requests.filter(|request| ours != Some(*request))).await
+}
+
+async fn one_is_coming(ctx: &Ctx, requests: impl Iterator<Item = u64>) -> Result<bool, Error> {
+    for request in requests {
+        let mut coming = coming(request);
+        if !coming.take(ctx).await? {
+            return Ok(true);
+        }
+        coming.leave(ctx).await?;
+    }
+    Ok(false)
+}
+
+pub(crate) fn coming(request: u64) -> Hold {
+    Hold::on(format!("coming/{request}"))
 }
 
 pub(crate) fn blob_asked(rows: &Rows) -> Option<u64> {

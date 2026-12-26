@@ -546,6 +546,15 @@ impl Followed {
     }
 }
 
+struct Arriving {
+    stream: halo::StreamId,
+    side: usize,
+    to: Vec<u8>,
+    lane: String,
+    from: Vec<u8>,
+    meta: Vec<u8>,
+}
+
 struct Rig {
     sides: Vec<Side>,
     ends: Vec<End>,
@@ -559,6 +568,10 @@ struct Rig {
     loses: BTreeSet<usize>,
     breaks: BTreeSet<usize>,
     keeps_none: BTreeSet<usize>,
+    keeps_later: BTreeSet<usize>,
+    serves_once: BTreeSet<usize>,
+    hears_later: BTreeSet<usize>,
+    on_their_way: Vec<Arriving>,
     wrote: Vec<(usize, Letter)>,
     sent: Vec<usize>,
     failed: Vec<(usize, Error)>,
@@ -586,6 +599,10 @@ impl Rig {
             loses: BTreeSet::new(),
             breaks: BTreeSet::new(),
             keeps_none: BTreeSet::new(),
+            keeps_later: BTreeSet::new(),
+            serves_once: BTreeSet::new(),
+            hears_later: BTreeSet::new(),
+            on_their_way: Vec::new(),
             wrote: Vec::new(),
             sent: Vec::new(),
             failed: Vec::new(),
@@ -996,6 +1013,7 @@ impl Rig {
                     (program, _) => side.chain.query_bytes(program, &asked.query),
                 }
             }
+            halo::BLOBS if self.keeps_later.contains(&of) => return None,
             halo::BLOBS if self.keeps_none.contains(&of) => {
                 Err(program::wrong_state("the node keeps no blob"))
             }
@@ -1035,6 +1053,17 @@ impl Rig {
         from: Vec<u8>,
         meta: Vec<u8>,
     ) {
+        if self.hears_later.contains(&side) {
+            self.on_their_way.push(Arriving {
+                stream: mine,
+                side,
+                to,
+                lane,
+                from,
+                meta,
+            });
+            return;
+        }
         let arrived = halo::Arrived::Opened {
             stream: mine + 1,
             from,
@@ -1153,6 +1182,46 @@ impl Rig {
         self.pump().await;
     }
 
+    async fn one_block_lands(&mut self, side: usize) {
+        self.pools.remove(&side);
+        for (node, program, op) in std::mem::take(&mut self.sides[side].pool) {
+            drop(self.sides[side].runs(node, program, &op));
+        }
+        let mut landing = Vec::new();
+        for (at, run) in self.runs.iter_mut().enumerate() {
+            if run.side != side {
+                continue;
+            }
+            let calls = std::mem::take(&mut run.calls).into_iter();
+            let (lands, others): (VecDeque<Called>, _) =
+                calls.partition(|call| call.target == halo::LAND);
+            run.calls = others;
+            landing.extend(lands.into_iter().map(|call| (at, call)));
+        }
+        for (at, call) in landing {
+            let landed = self.answer(at, &call).await.unwrap();
+            self.resume(at, call.ticket, landed);
+        }
+        self.pools.insert(side);
+        self.pump().await;
+    }
+
+    async fn letters_arrive(&mut self) {
+        self.hears_later.clear();
+        for arriving in std::mem::take(&mut self.on_their_way) {
+            let Arriving {
+                stream,
+                side,
+                to,
+                lane,
+                from,
+                meta,
+            } = arriving;
+            self.arrives(stream, side, to, lane, from, meta);
+            self.pump().await;
+        }
+    }
+
     async fn opens(&mut self, from: usize, to: usize) -> halo::StreamId {
         let newest = *crate::versions::VERSIONS.last().unwrap();
         self.opens_in(newest, from, to, false).await
@@ -1211,6 +1280,10 @@ impl Rig {
         let mut frames = Frames::default();
         frames.push(bytes);
         while let Some(letter) = frames.next::<Letter>().unwrap() {
+            if let (true, Letter::Part(served)) = (self.serves_once.contains(&by), &letter) {
+                let kept = |blob: &Blob| blob.body != *served;
+                self.sides[by].blobs.retain(|_, blob| kept(blob));
+            }
             self.wrote.push((by, letter));
         }
     }
@@ -2503,6 +2576,114 @@ fn a_link_is_asked_for_no_blob_while_it_is_still_bringing_one() {
         assert_eq!(rig.sides[HERE].received(), 1);
         rig.rounds(2).await;
         assert_eq!(rig.sides[HERE].received(), 2);
+    });
+}
+
+#[test]
+fn blobs_two_letters_bring_at_once_all_arrive_from_an_end_that_serves_each_once() {
+    run(async |mut rig: Rig| {
+        rig.settles().await;
+        let (first, second) = (b"the first pack", b"the second pack");
+        let blobs = [
+            rig.sides[THERE].offers(first),
+            rig.sides[THERE].offers(second),
+        ];
+        rig.settles().await;
+        rig.serves_once.insert(THERE);
+        rig.hears_later.insert(HERE);
+        rig.sides[HERE].asks(LINK, blobs[0], first.len());
+        rig.beats(2).await;
+        rig.sides[HERE].asks(LINK, blobs[1], second.len());
+        rig.beats(2).await;
+        assert_eq!(
+            rig.wrote
+                .iter()
+                .filter(|wrote| asks_for_blobs(wrote))
+                .count(),
+            2
+        );
+        rig.forgets_what_was_said();
+        rig.keeps_later.insert(HERE);
+        rig.letters_arrive().await;
+        rig.beats(2).await;
+        rig.keeps_later.clear();
+        rig.pump().await;
+        rig.rounds(3).await;
+        assert_eq!(rig.sides[HERE].received(), 2);
+        assert!(!rig.wrote.iter().any(asks_for_blobs));
+    });
+}
+
+#[test]
+fn a_link_is_asked_for_no_blob_until_the_last_of_the_letters_that_bring_one_ends() {
+    run(async |mut rig: Rig| {
+        rig.settles().await;
+        let (first, second) = (b"the first pack", b"the second pack");
+        let blobs = [
+            rig.sides[THERE].offers(first),
+            rig.sides[THERE].offers(second),
+        ];
+        rig.loses.insert(THERE);
+        let first_asked = rig.sides[HERE].asks(LINK, blobs[0], first.len());
+        let second_asked = rig.sides[HERE].asks(LINK, blobs[1], second.len());
+        rig.beats(2).await;
+        rig.loses.clear();
+        rig.forgets_what_was_said();
+        let brings_first = rig.opens(THERE, HERE).await;
+        rig.brings(brings_first, first_asked, first, 7);
+        rig.pump().await;
+        let brings_second = rig.opens(THERE, HERE).await;
+        rig.brings(brings_second, second_asked, second, 7);
+        rig.pump().await;
+        rig.says(brings_first, &Letter::Part(first[7..].to_vec()));
+        rig.other(brings_first).finished = true;
+        rig.pump().await;
+        assert_eq!(rig.sides[HERE].received(), 1);
+        let refuses_second = rig.opens(THERE, HERE).await;
+        rig.says(
+            refuses_second,
+            &Letter::Unserved {
+                request: second_asked,
+                why: "served already".into(),
+            },
+        );
+        rig.other(refuses_second).finished = true;
+        rig.pump().await;
+        rig.rounds(2).await;
+        assert!(!rig.wrote.iter().any(asks_for_blobs));
+        rig.says(brings_second, &Letter::Part(second[7..].to_vec()));
+        rig.other(brings_second).finished = true;
+        rig.pump().await;
+        assert_eq!(rig.sides[HERE].received(), 2);
+    });
+}
+
+#[test]
+fn blobs_requested_in_one_block_are_claimed_in_one_and_asked_for_in_one_letter() {
+    run(async |mut rig: Rig| {
+        rig.settles().await;
+        let bodies: [&[u8]; 3] = [b"the first pack", b"the second pack", b"the third pack"];
+        let blobs = bodies.map(|body| rig.sides[THERE].offers(body));
+        rig.settles().await;
+        rig.forgets_what_was_said();
+        rig.pools.insert(HERE);
+        for (blob, body) in blobs.iter().zip(bodies) {
+            rig.sides[HERE].asks(LINK, *blob, body.len());
+        }
+        rig.head(HERE).await;
+        rig.one_block_lands(HERE).await;
+        let claims = |op: &&Op| matches!(op, Op::Claim { .. });
+        assert_eq!(rig.sides[HERE].landed.iter().filter(claims).count(), 3);
+        rig.blocks_land(HERE).await;
+        rig.rounds(3).await;
+        assert_eq!(rig.sides[HERE].received(), 3);
+        assert_eq!(
+            rig.wrote
+                .iter()
+                .filter(|wrote| asks_for_blobs(wrote))
+                .count(),
+            1
+        );
     });
 }
 
