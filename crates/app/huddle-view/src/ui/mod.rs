@@ -1111,12 +1111,14 @@ fn stage(
         let main_face = cx.measure(|size| people::face_in(size.width.into()));
         let stage = match (sharing::shown(view, false, cx), main) {
             (Some(shared), _) => stage.child(shared).child(call::thumbnail(
+                view,
                 tile(view, Shown::Thumbnail, THUMBNAIL_FACE, cx, theme),
                 1. / 3.,
             )),
             (None, _) if sharing::yours_shown(view) => stage
                 .child(sharing::yours(view, false, cx))
                 .child(call::thumbnail(
+                    view,
                     tile(view, Shown::Thumbnail, THUMBNAIL_FACE, cx, theme),
                     1. / 3.,
                 )),
@@ -1124,6 +1126,7 @@ fn stage(
             (None, Some(main)) => stage
                 .child(people::tile(view, main, main_face, cx, &design::POINTER, theme).size_full())
                 .child(call::thumbnail(
+                    view,
                     tile(view, Shown::Thumbnail, THUMBNAIL_FACE, cx, theme),
                     1. / 3.,
                 ))
@@ -1147,6 +1150,7 @@ fn stage(
         return stage
             .child(shared)
             .child(call::thumbnail(
+                view,
                 tile(view, Shown::Thumbnail, THUMBNAIL_FACE, cx, theme),
                 1. / 5.,
             ))
@@ -1156,6 +1160,7 @@ fn stage(
         return stage
             .child(sharing::yours(view, false, cx))
             .child(call::thumbnail(
+                view,
                 tile(view, Shown::Thumbnail, THUMBNAIL_FACE, cx, theme),
                 1. / 5.,
             ))

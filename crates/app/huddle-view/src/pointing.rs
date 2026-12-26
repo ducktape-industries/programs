@@ -1,11 +1,11 @@
 //! Pointing at a shared screen together: a pointer with a name follows each person over the
 //! picture, and a line drawn with it circles what they mean, then fades. The other side of
 //! `huddle_contract::pointing`: what your hand does goes out on your `point/` track, what the
-//! others' do is drawn over the picture, where the host says the picture lies in its box.
+//! others' do is drawn over the picture, where it lies in its box as you see it (`closer`).
 use std::collections::{BTreeMap, BTreeSet};
 
-use gpui::size;
 use huddle_contract::pointing::{Mark, Pointed, Spot};
+use view::closer::InRoom;
 use view::live::{Received, Track};
 use view::motion::{Exit, Motion, Pose, Timing};
 use view::prelude::*;
@@ -16,6 +16,7 @@ use view::{Div, FontWeight, Keystroke, Point, Stateful, StyleRefinement, relativ
 
 use crate::Huddle;
 use crate::call::Call;
+use crate::closer::twice;
 use crate::look::white;
 use crate::words;
 
@@ -43,7 +44,7 @@ const ARROW_EDGE: f32 = 1.4;
 
 const STEP: f32 = 0.02;
 const STRIDE: f32 = 0.1;
-const KEYS: [&str; 10] = [
+const KEYS: [&str; 16] = [
     "left",
     "right",
     "up",
@@ -54,6 +55,12 @@ const KEYS: [&str; 10] = [
     "shift-down",
     "space",
     "escape",
+    "+",
+    "shift-+",
+    "=",
+    "shift-=",
+    "-",
+    "0",
 ];
 
 #[derive(Default)]
@@ -207,17 +214,24 @@ impl Pointing {
 }
 
 impl Call {
+    pub(crate) fn frame(&self) -> Option<Bounds<Pixels>> {
+        self.pointing.frame
+    }
+
+    pub(crate) fn in_room(&self, screen: u64) -> Option<InRoom> {
+        let theirs = self
+            .screens
+            .get(&screen)
+            .map(|watched| watched.told.picture);
+        let [width, height] = theirs.unwrap_or(self.pointing.yours)?;
+        InRoom::filling(self.frame()?.size, (width, height))
+    }
+
     fn lies(&self, screen: u64) -> Option<Bounds<Pixels>> {
-        let theirs = self.screens.get(&screen).map(|told| told.picture);
-        let picture = theirs.unwrap_or(self.pointing.yours);
-        let (frame, [width, height]) = (self.pointing.frame?, picture?);
-        let (across, down) = (f32::from(frame.size.width), f32::from(frame.size.height));
-        let (width, height) = (width as f32, height as f32);
-        let shown = width > 0. && height > 0. && across > 0. && down > 0.;
-        let scale = (across / width).min(down / height);
-        shown.then(|| {
-            let laid = size(px(width * scale), px(height * scale));
-            Bounds::centered_at(frame.center(), laid)
+        let lies = self.in_room(screen)?.lies(self.closer(screen));
+        Some(Bounds {
+            origin: self.frame()?.origin + lies.origin,
+            ..lies
         })
     }
 
@@ -358,10 +372,15 @@ impl Huddle {
     }
 
     fn points_by(&mut self, screen: u64, key: &Keystroke, cx: &mut Context<Self>) {
-        let step = match key.modifiers.shift {
-            true => STRIDE,
-            false => STEP,
+        let Some(times) = self.closer_by(screen) else {
+            return;
         };
+        let step = match key.modifiers.shift {
+            true => STRIDE / times,
+            false => STEP / times,
+        };
+        let held = key.modifiers;
+        let for_the_app = held.control | held.platform | held.alt;
         let (across, down) = match key.key.as_str() {
             "left" => (-step, 0.),
             "right" => (step, 0.),
@@ -369,11 +388,19 @@ impl Huddle {
             "down" => (0., step),
             "space" => return self.draws_by_keys(screen, cx),
             "escape" | "tab" => return self.puts_away(cx),
+            zoom @ ("+" | "=" | "-" | "0") if !for_the_app => {
+                return self.zooms_by_key(screen, zoom, cx);
+            }
             _ => return,
         };
-        let (x, y) = self.pointed_at().map_or((0.5, 0.5), Spot::shares);
+        let Some((x, y)) = self.points_from(screen) else {
+            return;
+        };
         self.moves(screen, Spot::at(x + across, y + down), cx);
         self.shows_your_pointer(cx);
+        if let Some(at) = self.looks_at(screen) {
+            self.brings_in_sight(screen, at, cx);
+        }
     }
 
     fn draws_by_keys(&mut self, screen: u64, cx: &mut Context<Self>) {
@@ -383,8 +410,10 @@ impl Huddle {
                 words::DRAWN
             }
             false => {
-                let spot = self.pointed_at().unwrap_or_else(|| Spot::at(0.5, 0.5));
-                self.begins(screen, spot, cx);
+                let Some((x, y)) = self.points_from(screen) else {
+                    return;
+                };
+                self.begins(screen, Spot::at(x, y), cx);
                 if !self.drawing() {
                     return;
                 }
@@ -403,6 +432,45 @@ impl Huddle {
 
     fn pointed_at(&self) -> Option<Spot> {
         self.call.as_ref()?.pointing.mine.as_ref()?.at()
+    }
+
+    fn closer_by(&self, screen: u64) -> Option<f32> {
+        let call = self.call.as_ref()?;
+        Some(call.in_room(screen)?.times(call.closer(screen)))
+    }
+
+    fn points_from(&self, screen: u64) -> Option<(f32, f32)> {
+        let call = self.call.as_ref()?;
+        let pointed = self.pointed_at().map(Spot::shares);
+        let middle = || Some(share_of(call.lies(screen)?, call.frame()?.center()));
+        pointed.or_else(middle)
+    }
+
+    pub(crate) fn looks_at(&self, screen: u64) -> Option<Point<Pixels>> {
+        let call = self.call.as_ref()?;
+        let (lies, frame) = (call.lies(screen)?, call.frame()?);
+        let Some(spot) = self.pointed_at() else {
+            return Some(frame.center());
+        };
+        let (across, down) = spot.shares();
+        let within = Point {
+            x: lies.size.width * across,
+            y: lies.size.height * down,
+        };
+        Some(lies.origin + within)
+    }
+
+    pub(crate) fn points_under(&mut self, screen: u64, at: Point<Pixels>, cx: &mut Context<Self>) {
+        let Some(call) = &self.call else { return };
+        let mine = (call.pointing.mine.as_ref()).filter(|mine| mine.screen == screen);
+        let points = mine.is_some_and(|mine| mine.at().is_some() & !mine.by_keys);
+        let Some(lies) = call.lies(screen).filter(|_| points) else {
+            return;
+        };
+        match lies.contains(&at) {
+            true => self.moves(screen, spot_on(lies, at), cx),
+            false => self.goes_off(cx),
+        }
     }
 
     fn shows_your_pointer(&mut self, cx: &mut Context<Self>) {
@@ -557,6 +625,16 @@ fn pictured(
     }
 }
 
+fn share_of(lies: Bounds<Pixels>, at: Point<Pixels>) -> (f32, f32) {
+    let within = at - lies.origin;
+    (within.x / lies.size.width, within.y / lies.size.height)
+}
+
+fn spot_on(lies: Bounds<Pixels>, at: Point<Pixels>) -> Spot {
+    let (across, down) = share_of(lies, at);
+    Spot::at(across, down)
+}
+
 fn takes_your_hand(
     picture: Stateful<Div>,
     view: &Huddle,
@@ -565,10 +643,7 @@ fn takes_your_hand(
     touch: bool,
     cx: &mut Context<Huddle>,
 ) -> Stateful<Div> {
-    let spot = move |at: Point<Pixels>| {
-        let within = at - lies.origin;
-        Spot::at(within.x / lies.size.width, within.y / lies.size.height)
-    };
+    let spot = move |at: Point<Pixels>| spot_on(lies, at);
     let lifted = |leaves: Leaves, cx: &mut Context<Huddle>| {
         cx.listener(move |view: &mut Huddle, _: &MouseUpEvent, _, cx| view.ends(leaves, cx))
     };
@@ -577,7 +652,10 @@ fn takes_your_hand(
         .aria_label(words::point_at(&view.name(screen), touch))
         .on_mouse_move(
             cx.listener(move |view: &mut Huddle, event: &MouseMoveEvent, _, cx| {
-                let points = !touch || view.drawing();
+                let points = match touch {
+                    true => view.drawing(),
+                    false => !view.is_carrying(screen, event),
+                };
                 if points {
                     view.moves(screen, spot(event.position), cx)
                 }
@@ -608,7 +686,9 @@ fn takes_your_hand(
         .on_mouse_down(
             MouseButton::Left,
             cx.listener(move |view: &mut Huddle, event: &MouseDownEvent, _, cx| {
-                view.begins(screen, spot(event.position), cx)
+                if !twice(event) {
+                    view.begins(screen, spot(event.position), cx)
+                }
             }),
         )
         .on_mouse_up(MouseButton::Left, lifted(Leaves::Pointer, cx))

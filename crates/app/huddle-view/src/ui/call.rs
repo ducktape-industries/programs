@@ -9,6 +9,7 @@ use view::{Div, FontWeight, Stateful};
 use super::{CARET, MENU_POPUP, anchor, f, open};
 use crate::call::{COPY_LINK, STAGE};
 use crate::look::{self, glass, white};
+use crate::sharing;
 use crate::words;
 use crate::{Huddle, Which};
 
@@ -97,14 +98,16 @@ fn network_line(
 
 /// Your thumbnail over what fills the stage: your tile a `share` of the
 /// window wide, top right.
-pub(super) fn thumbnail(you: Stateful<Div>, share: f32) -> impl IntoElement {
+pub(super) fn thumbnail(view: &Huddle, you: Stateful<Div>, share: f32) -> impl IntoElement {
+    let aside = sharing::sets_you_aside(view);
     let you = you
         .absolute()
         .top(design::space::SM)
         .right(design::space::SM)
-        .occlude()
-        .border_1()
-        .border_color(hsla(0., 0., 1., 0.25));
+        .when(!aside, |you| {
+            (you.occlude().border_1()).border_color(hsla(0., 0., 1., 0.25))
+        });
+    let share = if aside { 0. } else { share };
     fitted(you, move |size, style| {
         let width = size.width * share;
         style.w(width).h(width * (9. / 16.))

@@ -416,10 +416,13 @@ pub(crate) fn point_at(name: &str, touch: bool) -> String {
     }
 }
 
-pub(crate) const POINTING_KEYS: &str =
-    "Arrow keys move your pointer, Space draws, Escape takes it away";
+pub(crate) const POINTING_KEYS: &str = "Arrow keys move your pointer, Space draws, Escape takes it away. Plus and Minus look closer and further, 0 shows it whole";
 pub(crate) const DRAWING: &str = "Drawing";
 pub(crate) const DRAWN: &str = "Line drawn";
+
+pub(crate) fn zoomed(times: f32) -> String {
+    format!("Zoom {:.0}%", times * 100.)
+}
 
 /// Record and play back, as its control says it: to start, or to stop
 /// the recording or the playback under way.

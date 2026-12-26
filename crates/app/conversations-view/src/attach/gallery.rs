@@ -11,6 +11,8 @@ use crate::{
 };
 use conversations_contract::message::Attachment;
 use std::sync::Arc;
+use view::Point;
+use view::closer::{Closer, InRoom};
 use view::motion::{Moves, Timing};
 use view::prelude::*;
 use view::wire::interactivity::TouchPhase;
@@ -34,7 +36,7 @@ pub(crate) struct Gallery {
     photos: Vec<Option<Arc<Image>>>,
     pub(crate) selected: usize,
     room: Option<Bounds<Pixels>>,
-    detail: Option<Detail>,
+    closer: Option<Closer>,
     motion: Motion,
     grounds: Vec<Ground>,
     soaking: Option<Soaking>,
@@ -69,13 +71,6 @@ impl Ground {
             lower: [r, g, b],
         }
     }
-}
-
-#[derive(Clone, Copy, PartialEq)]
-struct Detail {
-    scale: f32,
-    dx: f32,
-    dy: f32,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -154,52 +149,6 @@ pub(crate) struct Draw {
     pub(crate) factor: f32,
 }
 
-struct Area {
-    w: f32,
-    h: f32,
-    width: f32,
-    height: f32,
-    fit: f32,
-}
-
-impl Area {
-    fn new(bounds: Bounds<Pixels>, (width, height): (u32, u32)) -> Option<Self> {
-        let w = f32::from(bounds.size.width);
-        let h = f32::from(bounds.size.height);
-        let width = width as f32;
-        let height = height as f32;
-        let usable = w > 0. && h > 0. && width > 0. && height > 0.;
-        usable.then(|| Self {
-            w,
-            h,
-            width,
-            height,
-            fit: (w / width).min(h / height).min(1.),
-        })
-    }
-
-    fn fitted(&self) -> Detail {
-        Detail {
-            scale: self.fit,
-            dx: 0.,
-            dy: 0.,
-        }
-    }
-
-    fn constrain(&self, mut detail: Detail) -> Option<Detail> {
-        if detail.scale <= self.fit {
-            return None;
-        }
-        let bound = |offset: f32, side: f32, room: f32| {
-            let edge = ((side * detail.scale - room) / 2.).max(0.);
-            offset.clamp(-edge, edge)
-        };
-        detail.dx = bound(detail.dx, self.width, self.w);
-        detail.dy = bound(detail.dy, self.height, self.h);
-        Some(detail)
-    }
-}
-
 /// A picture of a post, by the files it is drawn among and its turn there.
 #[derive(Clone, Copy, PartialEq)]
 pub(crate) struct PicturePlace<'a> {
@@ -274,7 +223,7 @@ impl Gallery {
             files,
             selected,
             room: None,
-            detail: None,
+            closer: None,
             motion: Motion::Idle,
             grounds,
             soaking: None,
@@ -373,7 +322,7 @@ impl Gallery {
     }
 
     pub(crate) fn zoomed(&self) -> bool {
-        self.detail.is_some()
+        self.closer.is_some()
     }
 
     pub(crate) fn dragging(&self) -> bool {
@@ -428,25 +377,27 @@ impl Gallery {
         self.room.map_or(0., |room| f32::from(room.size.width))
     }
 
+    fn in_room(&self, size: (u32, u32)) -> Option<InRoom> {
+        Some(InRoom::filling(self.room?.size, size)?.no_larger_than_it_is())
+    }
+
     pub(crate) fn draw(&self, size: (u32, u32)) -> Option<Draw> {
-        self.drawn_at(self.detail, size)
+        self.drawn_at(self.closer, size)
     }
 
     pub(crate) fn draw_beside(&self, size: (u32, u32)) -> Option<Draw> {
         self.drawn_at(None, size)
     }
 
-    fn drawn_at(&self, detail: Option<Detail>, size: (u32, u32)) -> Option<Draw> {
-        let area = Area::new(self.room?, size)?;
-        let detail = detail.unwrap_or_else(|| area.fitted());
-        let width = area.width * detail.scale;
-        let height = area.height * detail.scale;
+    fn drawn_at(&self, closer: Option<Closer>, size: (u32, u32)) -> Option<Draw> {
+        let picture = self.in_room(size)?;
+        let lies = picture.lies(closer);
         Some(Draw {
-            left: (area.w - width) / 2. + detail.dx,
-            top: (area.h - height) / 2. + detail.dy,
-            width,
-            height,
-            factor: detail.scale / area.fit,
+            left: lies.origin.x.into(),
+            top: lies.origin.y.into(),
+            width: lies.size.width.into(),
+            height: lies.size.height.into(),
+            factor: picture.times(closer),
         })
     }
 
@@ -459,10 +410,10 @@ impl Gallery {
             Step::Previous => self.selected - 1,
             Step::Next => self.selected + 1,
         };
-        self.detail = None;
+        self.closer = None;
     }
 
-    fn wheel(&mut self, phase: TouchPhase, x: f32, y: f32, area: Option<&Area>) {
+    fn wheel(&mut self, phase: TouchPhase, x: f32, y: f32, picture: Option<InRoom>) {
         if self.dragging() {
             return;
         }
@@ -471,8 +422,8 @@ impl Gallery {
             return;
         }
         if self.zoomed() {
-            if let Some(area) = area {
-                self.pan(area, x, y);
+            if let Some(picture) = picture {
+                self.pan(picture, x, y);
             }
             return;
         }
@@ -494,39 +445,24 @@ impl Gallery {
         }
     }
 
-    fn pan(&mut self, area: &Area, x: f32, y: f32) {
-        let Some(mut detail) = self.detail else {
-            return;
-        };
-        detail.dx += x;
-        detail.dy += y;
-        self.detail = area.constrain(detail);
+    fn pan(&mut self, picture: InRoom, x: f32, y: f32) {
+        let by = Point { x: px(x), y: px(y) };
+        self.closer = picture.moved(self.closer, by);
     }
 
-    fn zoom(&mut self, area: &Area, by: f32, x: f32, y: f32) {
-        let detail = self.detail.unwrap_or_else(|| area.fitted());
-        let scale = detail.scale * by;
-        let finite =
-            (area.width.max(area.height) * scale).is_finite() && (scale / area.fit).is_finite();
-        if !finite {
-            return;
-        }
-        self.detail = area.constrain(Detail {
-            scale,
-            dx: x + (detail.dx - x) * by,
-            dy: y + (detail.dy - y) * by,
-        });
+    fn zoom(&mut self, picture: InRoom, by: f32, at: Point<Pixels>) {
+        self.closer = picture.zoomed(self.closer, by, at);
     }
 
     fn apply(&mut self, action: Action, size: Option<(u32, u32)>, line: f32) {
-        let area = self.room.and_then(|bounds| Area::new(bounds, size?));
+        let picture = size.and_then(|size| self.in_room(size));
         match action {
-            Action::Wheel(phase, x, y) => return self.wheel(phase, x, y, area.as_ref()),
+            Action::Wheel(phase, x, y) => return self.wheel(phase, x, y, picture),
             Action::Drag(position) => {
-                if let (Motion::Drag(from), Some(area)) = (self.motion, area.as_ref()) {
+                if let (Motion::Drag(from), Some(picture)) = (self.motion, picture) {
                     let delta = position - from;
                     self.motion = Motion::Drag(position);
-                    self.pan(area, delta.x.into(), delta.y.into());
+                    self.pan(picture, delta.x.into(), delta.y.into());
                 }
                 return;
             }
@@ -537,11 +473,11 @@ impl Gallery {
             Action::Select(step) => self.select(step),
             Action::Bounds(bounds) => {
                 self.room = Some(bounds);
-                if let Some(area) = size.and_then(|size| Area::new(bounds, size)) {
-                    self.detail = self.detail.and_then(|d| area.constrain(d));
+                if let Some(picture) = size.and_then(|size| self.in_room(size)) {
+                    self.closer = self.closer.and_then(|closer| picture.keeps(closer));
                 }
             }
-            Action::Fit => self.detail = None,
+            Action::Fit => self.closer = None,
             Action::Arrow(key, repeated) if !self.zoomed() => {
                 if !repeated {
                     match key {
@@ -552,24 +488,22 @@ impl Gallery {
                 }
             }
             _ => {
-                let Some(area) = area else {
+                let Some(picture) = picture else {
                     return;
                 };
                 match action {
-                    Action::Grow => self.zoom(&area, 2., 0., 0.),
-                    Action::Shrink => self.zoom(&area, 0.5, 0., 0.),
+                    Action::Grow => self.zoom(picture, 2., picture.middle()),
+                    Action::Shrink => self.zoom(picture, 0.5, picture.middle()),
                     Action::Pinch(position, delta) => {
-                        let offset = position - self.room.unwrap().origin;
-                        let x = f32::from(offset.x) - area.w / 2.;
-                        let y = f32::from(offset.y) - area.h / 2.;
-                        self.zoom(&area, 1. + delta, x, y);
+                        let at = position - self.room.unwrap().origin;
+                        self.zoom(picture, 1. + delta, at);
                     }
                     Action::Press(at) if self.zoomed() => self.motion = Motion::Drag(at),
                     Action::Arrow(key, _) => match key {
-                        Direction::Left => self.pan(&area, line, 0.),
-                        Direction::Right => self.pan(&area, -line, 0.),
-                        Direction::Up => self.pan(&area, 0., line),
-                        Direction::Down => self.pan(&area, 0., -line),
+                        Direction::Left => self.pan(picture, line, 0.),
+                        Direction::Right => self.pan(picture, -line, 0.),
+                        Direction::Up => self.pan(picture, 0., line),
+                        Direction::Down => self.pan(picture, 0., -line),
                     },
                     _ => (),
                 }
@@ -774,7 +708,7 @@ impl Conversation {
         let row = self.layout.pixels(design::POINTER.row);
         let zooms = matches!(action, Action::Fit | Action::Grow | Action::Shrink);
         let stepped = gallery.update(cx, |gallery, cx| {
-            let state = |g: &Gallery| (g.room, g.selected, g.detail, g.dragging(), g.held());
+            let state = |g: &Gallery| (g.room, g.selected, g.closer, g.dragging(), g.held());
             let before = state(gallery);
             gallery.apply(action, size, row);
             let after = state(gallery);

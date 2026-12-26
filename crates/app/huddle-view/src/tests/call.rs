@@ -21,6 +21,7 @@ use view::wire::{MediaState, MediaStatus, Node, RemoteMedia, TrackState};
 use super::{hosted, is_camera, is_microphone, on_node, path_to, walk};
 use crate::Huddle;
 
+mod closer;
 mod heard;
 mod pointing;
 mod two_writers;

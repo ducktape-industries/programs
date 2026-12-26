@@ -114,6 +114,7 @@ pub mod acts;
 pub mod block_clock;
 pub mod borsh_bytes;
 pub mod bulk;
+pub mod closer;
 pub mod create;
 pub mod described;
 pub mod design;

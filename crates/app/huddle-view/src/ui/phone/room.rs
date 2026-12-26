@@ -270,12 +270,12 @@ fn stage(view: &Huddle, cx: &mut Context<Huddle>, ladder: &Ladder, theme: &Theme
     if let Some(shared) = sharing::shown(view, true, cx) {
         return stage
             .child(shared.flex_1().min_h(least.unwrap_or_default()))
-            .child(thumbnail(tile(view, false, cx, ladder, theme)));
+            .child(thumbnail(view, tile(view, false, cx, ladder, theme)));
     }
     if sharing::yours_shown(view) {
         return stage
             .child(sharing::yours(view, true, cx))
-            .child(thumbnail(tile(view, false, cx, ladder, theme)));
+            .child(thumbnail(view, tile(view, false, cx, ladder, theme)));
     }
     let Some(main) = others.first().copied() else {
         return stage.child(tile(view, true, cx, ladder, theme));
@@ -287,7 +287,7 @@ fn stage(view: &Huddle, cx: &mut Context<Huddle>, ladder: &Ladder, theme: &Theme
                 .flex_1()
                 .min_h(least.unwrap_or_default()),
         )
-        .child(thumbnail(tile(view, false, cx, ladder, theme)))
+        .child(thumbnail(view, tile(view, false, cx, ladder, theme)))
         .children((others.len() > 1).then(|| {
             let open = cx.listener(|view: &mut Huddle, _: &ClickEvent, _, cx| {
                 view.open_menu(Which::Here, people::MORE, cx)
@@ -300,16 +300,18 @@ fn stage(view: &Huddle, cx: &mut Context<Huddle>, ladder: &Ladder, theme: &Theme
 }
 
 /// Your tile over whoever fills the stage: a third of the window wide.
-fn thumbnail(you: Stateful<Div>) -> impl IntoElement {
+fn thumbnail(view: &Huddle, you: Stateful<Div>) -> impl IntoElement {
+    let aside = sharing::sets_you_aside(view);
     let you = you
         .absolute()
         .top(design::space::LG)
         .right(design::space::LG)
-        .occlude()
-        .border_1()
-        .border_color(hsla(0., 0., 1., 0.25));
-    fitted(you, |size, style| {
-        let width = size.width / 3.;
+        .when(!aside, |you| {
+            (you.occlude().border_1()).border_color(hsla(0., 0., 1., 0.25))
+        });
+    let share = if aside { 0. } else { 1. / 3. };
+    fitted(you, move |size, style| {
+        let width = size.width * share;
         style.w(width).h(width * (16. / 9.))
     })
 }

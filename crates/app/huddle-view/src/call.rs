@@ -13,6 +13,7 @@ use view::methods::{
 use view::prelude::*;
 use view::{Ended, Paged};
 
+use crate::closer::Watched;
 use crate::pointing::Pointing;
 use crate::{DoorStage, Huddle, Screen, said, words};
 
@@ -107,7 +108,7 @@ pub(crate) struct Call {
     /// room lists tracks in no set order, so a camera heard before its
     /// microphone still shows once its person is in.
     pub(crate) cameras: BTreeSet<u64>,
-    pub(crate) screens: BTreeMap<u64, MediaState>,
+    pub(crate) screens: BTreeMap<u64, Watched>,
     pub(crate) sounds: BTreeMap<u64, MediaState>,
     waiting: Vec<u64>,
     answering: BTreeSet<u64>,
@@ -207,7 +208,7 @@ impl Call {
         match piece {
             Piece::Voice => Some(&mut self.people.get_mut(&who)?.voice),
             Piece::Picture => Some(&mut self.people.get_mut(&who)?.picture),
-            Piece::Screen => self.screens.get_mut(&who),
+            Piece::Screen => Some(&mut self.screens.get_mut(&who)?.told),
             Piece::Sound => self.sounds.get_mut(&who),
             Piece::Agent => Some(&mut self.voices.get_mut(&who)?.heard),
         }
@@ -1451,7 +1452,7 @@ impl Huddle {
         } else if announce.name == huddle_contract::screen_track(who) {
             match announce.up {
                 true => {
-                    call.screens.insert(who, MediaState::default());
+                    call.screens.insert(who, Watched::default());
                     call.moves(who, Move::Shares);
                 }
                 false => {

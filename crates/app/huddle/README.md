@@ -90,6 +90,41 @@ their first pointing, and the view joins again, which writes the row anew.
 When the way to the node is lost the list of who is there goes, and with it
 what each one pointed at, until they point again.
 
+## Looking closer at a shared screen
+
+A shared screen is first drawn whole, which on a phone leaves its letters too
+small to read. Two fingers spread, a wheel turned, two presses, or Plus with
+the keys on the picture bring the part under them closer; two presses then, or
+0, show it whole again. How close someone looks is their own window's and told
+to no one: since a spot is a share of the picture, a line drawn closer stands
+at the same place on every screen.
+
+| What moves the picture about | Where |
+|---|---|
+| the two fingers that brought it closer | a phone, a trackpad where the system tells a pinch |
+| one finger | a phone, only while closer, so that whole the swipe back stays the phone's |
+| two fingers scrolling | a trackpad, where the system says a scroll began |
+| the right or the middle button held | a mouse, whose left one draws |
+| the arrow keys | the picture follows the pointer they move |
+
+A scroll whose beginning no one told is a wheel's turn and zooms, which is every
+scroll in a browser: it tells a trackpad's and a mouse's alike, and a pinch on
+a trackpad as a scroll with Control held.
+
+Closer, your thumbnail and the name of whose screen it is are not drawn: the
+picture stops at its edges, so what they cover could not be moved clear of
+them. Your camera and microphone are in the thumbnail and stay placed, with no
+size, and go on being sent. What is wrong with the picture is said over it all
+the same.
+
+How close you look belongs to the screen shown (`closer::Watched`) and goes with
+it, so a screen shared anew starts whole. While it is shared its letters stay
+as large as you made them and where they were, though its picture comes in fewer
+pixels on a slow connection and in more again later, and though your window is
+resized or your phone turned: what is kept is how large the picture is drawn
+and never how its pixels are scaled. One whose size the app does not say is
+drawn whole.
+
 ## Through which node
 
 A person's app is connected to one node, which carries their voice to the

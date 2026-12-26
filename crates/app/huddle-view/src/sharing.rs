@@ -1,12 +1,12 @@
 //! Sharing a screen in a call: your own screen's piece, sent while you share it and drawn over
-//! the stage while no one else's is, and the screen someone else shares, drawn whole over it, with
-//! what each one points at (`pointing`) over either.
+//! the stage while no one else's is, and the screen someone else shares, drawn over it whole or as
+//! close as you look at it (`closer`), with what each one points at (`pointing`) over either.
 use view::prelude::*;
 use view::{Div, Rems, Stateful};
 
 use crate::call::{Call, Piece};
 use crate::look::{black, glass, white};
-use crate::{Huddle, people, pointing, words};
+use crate::{Huddle, closer, people, pointing, words};
 
 const SHARE: &str = "screen-share";
 
@@ -48,6 +48,10 @@ pub(crate) fn yours(view: &Huddle, touch: bool, cx: &mut Context<Huddle>) -> Sta
         .children(points)
 }
 
+pub(crate) fn sets_you_aside(view: &Huddle) -> bool {
+    view.call.as_ref().is_some_and(Call::looks_closer)
+}
+
 fn says(whose: SharedString) -> Div {
     div()
         .absolute()
@@ -68,15 +72,25 @@ pub(crate) fn shown(view: &Huddle, touch: bool, cx: &mut Context<Huddle>) -> Opt
         name: huddle_contract::screen_track(who),
     };
     let name = words::screen_of(&view.name(who));
-    let missing = call.screens.get(&who).and_then(people::unseen);
+    let watched = call.screens.get(&who);
+    let missing = watched.and_then(|watched| people::unseen(&watched.told));
     let said = match missing {
         Some(missing) => format!("{name} {missing}"),
         None => name.clone(),
     };
     let picture = remote_video(SharedString::from(format!("huddle-screen-{who}")), track)
         .object_fit(ObjectFit::Contain)
-        .size_full()
         .on_state(people::told(who, Piece::Screen, cx));
+    let drawn = call.drawn_closer(who);
+    let picture = match drawn {
+        Some(lies) => (picture.absolute())
+            .left(lies.origin.x)
+            .top(lies.origin.y)
+            .w(lies.size.width)
+            .h(lies.size.height),
+        None => picture.size_full(),
+    };
+    let in_the_way = drawn.is_some() & missing.is_none();
     let shared = div()
         .id("huddle-shared-screen")
         .relative()
@@ -86,7 +100,13 @@ pub(crate) fn shown(view: &Huddle, touch: bool, cx: &mut Context<Huddle>) -> Opt
         .role(Role::Group)
         .aria_label(name)
         .child(picture)
-        .child(says(said.into()))
+        .children((!in_the_way).then(|| says(said.into())))
         .children(pointing::over(view, who, touch, cx));
-    Some(shared)
+    Some(closer::hears_your_hands(
+        shared,
+        who,
+        drawn.is_some(),
+        touch,
+        cx,
+    ))
 }

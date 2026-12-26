@@ -9,9 +9,9 @@ use view::{MouseUpEvent, Point};
 
 use super::*;
 
-const LAYER: &str = "huddle-pointed-at";
+pub(super) const LAYER: &str = "huddle-pointed-at";
 
-fn watching(touch: bool) -> (Line, StreamSender<LiveTracks>) {
+pub(super) fn watching(touch: bool) -> (Line, StreamSender<LiveTracks>) {
     let mut line = line(touch);
     line.block(
         ADA,
@@ -37,18 +37,18 @@ fn watching(touch: bool) -> (Line, StreamSender<LiveTracks>) {
     (line, tracks)
 }
 
-fn pictured() -> MediaState {
+pub(super) fn pictured() -> MediaState {
     MediaState {
         picture: Some([1600, 900]),
         ..up()
     }
 }
 
-fn at(x: f32, y: f32) -> Point<Pixels> {
+pub(super) fn at(x: f32, y: f32) -> Point<Pixels> {
     Point { x: px(x), y: px(y) }
 }
 
-fn moved(line: &mut Line, x: f32, y: f32) {
+pub(super) fn moved(line: &mut Line, x: f32, y: f32) {
     let event = MouseMoveEvent {
         position: at(x, y),
         pressed_button: None,
@@ -58,7 +58,7 @@ fn moved(line: &mut Line, x: f32, y: f32) {
     line.cx.run_until_parked();
 }
 
-fn pressed(line: &mut Line, x: f32, y: f32) {
+pub(super) fn pressed(line: &mut Line, x: f32, y: f32) {
     let event = MouseDownEvent {
         button: MouseButton::Left,
         position: at(x, y),
@@ -70,7 +70,7 @@ fn pressed(line: &mut Line, x: f32, y: f32) {
     line.cx.run_until_parked();
 }
 
-fn released(line: &mut Line, over: &str, x: f32, y: f32) {
+pub(super) fn released(line: &mut Line, over: &str, x: f32, y: f32) {
     let event = MouseUpEvent {
         button: MouseButton::Left,
         position: at(x, y),
@@ -81,7 +81,7 @@ fn released(line: &mut Line, over: &str, x: f32, y: f32) {
     line.cx.run_until_parked();
 }
 
-fn told(line: &Line) -> Vec<(u64, Pointed)> {
+pub(super) fn told(line: &Line) -> Vec<(u64, Pointed)> {
     let sent: Vec<LiveSend> = line.cx.host().requests::<LiveSendObject>();
     sent.into_iter()
         .filter(|sent| !sent.end)
@@ -92,7 +92,7 @@ fn told(line: &Line) -> Vec<(u64, Pointed)> {
         .collect()
 }
 
-fn on_adas(mark: Mark) -> Pointed {
+pub(super) fn on_adas(mark: Mark) -> Pointed {
     Pointed { screen: ADA, mark }
 }
 
