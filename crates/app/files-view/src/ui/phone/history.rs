@@ -20,8 +20,17 @@ pub(super) fn history(view: &Files, cx: Cx, k: &Kit) -> AnyElement {
             None => listed(view, history, cx, k),
         },
     };
+    let newer = shown.and_then(|history| crate::ui::history::newer(history, cx, k));
     page("files-history", words::HISTORY, view, cx, k)
-        .child(scroller("files-page").children(again).child(body))
+        .when_some(newer, |page, newer| {
+            page.trailing(newer.px(design::space::SM))
+        })
+        .child(
+            scroller("files-page")
+                .track_scroll(&view.list_scroll)
+                .children(again)
+                .child(body),
+        )
         .into_any_element()
 }
 

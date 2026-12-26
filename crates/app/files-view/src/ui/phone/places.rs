@@ -102,7 +102,7 @@ fn history_caption(view: &Files) -> String {
     let Some(history) = &view.history else {
         return words::READING_HISTORY.to_owned();
     };
-    match (history.failed(), history.rows().first()) {
+    match (history.failed(), history.known().next()) {
         (Some(refusal), _) => design::sentence(refusal),
         (None, Some(newest)) => words::message_or_none(&newest.message).to_owned(),
         (None, None) if history.is_loading() => words::READING_HISTORY.to_owned(),

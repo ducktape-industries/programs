@@ -79,7 +79,10 @@ fn snapshots(
     div()
         .flex()
         .flex_col()
-        .child(heading("files/snapshots-head", words::HISTORY, None, k))
+        .child(
+            heading("files/snapshots-head", words::HISTORY, None, k)
+                .children(newer(history, cx, k)),
+        )
         .child(list.flex().flex_col().children(rows))
         .children(older)
         .into_any_element()
@@ -87,6 +90,15 @@ fn snapshots(
 
 pub(super) fn more_changes(cx: Cx, k: &Kit) -> AnyElement {
     super::folder::more("files-more-changes", Files::more_changes, cx, k)
+}
+
+pub(super) fn newer(history: &Paged<SnapshotRow, Files>, cx: Cx, k: &Kit) -> Option<Div> {
+    let newer = history.newer()?;
+    let press = cx.listener(|view: &mut Files, event: &ClickEvent, window, cx| {
+        view.show_newer_snapshots(event, window, cx)
+    });
+    let names = ("files-newer", "snapshots");
+    Some(design::show_new(newer, names, &k.ladder, &k.theme, press))
 }
 
 pub(super) fn older(history: &Paged<SnapshotRow, Files>, cx: Cx, k: &Kit) -> Option<Stateful<Div>> {

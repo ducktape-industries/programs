@@ -127,7 +127,7 @@ fn acted(
     if none {
         return quiet("explorer-no-activity", words::NO_ACTIVITY, theme);
     }
-    let list = rows("explorer-activity-list", "Activity", view).goes_on(more);
+    let list = rows(ACTIVITY, "Activity", view).goes_on(more);
     let older = more.then(|| {
         let read =
             |view: &mut Explorer, _: &mut Window, cx: &mut Context<Explorer>| read_older(view, cx);
@@ -143,7 +143,6 @@ fn acted(
             ))
     });
     div()
-        .children(acted.is_behind().then(|| newer(cx, theme)))
         .child(frame_rows(list, page).whole(view, cx, theme).build(cx))
         .children(older)
         .into_any_element()
@@ -190,6 +189,12 @@ pub(super) fn account(
     let recorded = page
         .sent()
         .map(|total| caption(words::recorded(total), theme));
+    let beside_the_name = div()
+        .flex()
+        .items_center()
+        .gap(design::space::MD)
+        .children(recorded)
+        .children(newer(page, cx, theme, ladder));
     let activity = div()
         .id("explorer-activity")
         .flex_1()
@@ -198,7 +203,7 @@ pub(super) fn account(
         .child(heading(
             "explorer-activity-heading",
             "Activity",
-            recorded,
+            Some(beside_the_name.into_any_element()),
             theme,
         ))
         .children(days(page, cx, theme, ladder))

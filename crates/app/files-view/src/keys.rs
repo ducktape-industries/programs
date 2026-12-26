@@ -54,6 +54,13 @@ impl Files {
         self.keys.wanted |= matches!(pressed, ClickEvent::Keyboard(_));
     }
 
+    pub(crate) fn keys_go_to_the_newest(&mut self, pressed: &ClickEvent, window: &mut Window) {
+        self.keys.snapshots = self.keys.snapshots.goes_to(String::new(), 0);
+        if matches!(pressed, ClickEvent::Keyboard(_)) {
+            window.focus(SNAPSHOTS);
+        }
+    }
+
     pub(crate) fn opens_a_form_from_a_row(&mut self) {
         self.keys.menu_opened_the_form = true;
     }

@@ -6,10 +6,10 @@ use std::ops::Range;
 
 use view::prelude::*;
 
-use crate::account::OpenAccount;
 use crate::chain::TxRow;
 use crate::state::Route;
 use crate::txs::{Lands, Sight, TxList, Txs, reaching};
+use crate::ui::ACTIVITY;
 use crate::{Explorer, LEAST_LIST, WINDOW, queries};
 
 fn rows_fit(cx: &App) -> usize {
@@ -130,11 +130,19 @@ impl Explorer {
         );
     }
 
-    pub(crate) fn show_newest(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn show_newer(
+        &mut self,
+        pressed: &ClickEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if let Some(page) = &self.open_account {
-            page.update(cx, OpenAccount::show_newest);
+            page.update(cx, |page, cx| page.acted.show_newer(cx));
         }
-        self.scroll.scroll_to_item(0, ScrollStrategy::Top);
+        self.here.cursor = Some((ACTIVITY, 0));
+        if matches!(pressed, ClickEvent::Keyboard(_)) {
+            window.focus(ACTIVITY);
+        }
         cx.notify();
     }
 

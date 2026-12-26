@@ -236,9 +236,38 @@ impl Files {
         self.opening = None;
         self.show_sheet(None, cx);
         self.close_policy_sheet(cx);
+        let lists_the_newest = |page: &Route| matches!(page, Route::Places | Route::History);
+        let listed_them = lists_the_newest(self.pages.top());
         self.leaves_for(pages, goes_back);
+        if listed_them & lists_the_newest(self.pages.top()) {
+            self.start_the_history_over(cx);
+        }
         self.read_page(cx);
         cx.notify();
+    }
+
+    fn start_the_history_over(&mut self, cx: &mut Context<Self>) {
+        if let Some(history) = &mut self.history {
+            history.start_over(cx);
+        }
+        self.list_scroll.set_offset(Default::default());
+    }
+
+    pub(crate) fn show_newer_snapshots(
+        &mut self,
+        pressed: &ClickEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(history) = &mut self.history {
+            history.show_newer(cx);
+        }
+        let stands_under_other_rows = *self.page() == Route::Places;
+        if !stands_under_other_rows {
+            self.list_scroll.set_offset(Default::default());
+            self.page_scroll.set_offset(Default::default());
+            self.keys_go_to_the_newest(pressed, window);
+        }
     }
 
     pub(crate) fn leaves_for(&mut self, pages: Pages<Route>, goes_back: bool) {

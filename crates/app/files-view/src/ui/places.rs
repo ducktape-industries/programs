@@ -23,6 +23,8 @@ pub(super) fn places(view: &Files, cx: Cx, k: &Kit) -> AnyElement {
         );
         place_menu(view, row, place.key(), place.path(), cx)
     });
+    let newer = view.history.as_ref();
+    let newer = newer.and_then(|history| history::newer(history, cx, k));
     div()
         .id("files-places")
         .flex()
@@ -30,7 +32,7 @@ pub(super) fn places(view: &Files, cx: Cx, k: &Kit) -> AnyElement {
         .child(heading("files/places-head", words::PLACES, None, k))
         .child(home(view, cx, k))
         .children(places)
-        .child(heading("files/latest-head", words::LATEST, None, k))
+        .child(heading("files/latest-head", words::LATEST, None, k).children(newer))
         .child(latest(view, cx, k))
         .into_any_element()
 }

@@ -3,11 +3,13 @@
 //! the dev account (named `dev`, so its home is `/home/dev`). Tests by
 //! what they cover: `model` (the rules both designs read), `desktop`
 //! (the pages under a pointer), `beside` (a list with what was opened
-//! from it at its side), `phone` (the screens under a finger).
+//! from it at its side), `newer` (the history while snapshots come),
+//! `phone` (the screens under a finger).
 mod beside;
 mod desktop;
 mod groups;
 mod model;
+mod newer;
 mod phone;
 mod screens;
 mod sealed;

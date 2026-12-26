@@ -280,7 +280,7 @@ fn frame(height: u64) -> String {
 
 /// An account's page asks activity for its newest page alone; Show older
 /// reads the one past it, and a transaction of its landing above them
-/// shows as newer until Show newest reads them anew.
+/// moves none of them until Show 1 new brings it in.
 #[test]
 fn an_account_page_asks_for_its_newest_page() {
     let (mut cx, blocks) = long_activity(5_000, |_| "chat");
@@ -316,10 +316,17 @@ fn an_account_page_asks_for_its_newest_page() {
     assert!(cx.find(&frame(4_901)).is_some(), "{:?}", cx.texts());
     blocks.borrow_mut().push(recorded(5_001, "chat"));
     write(&mut cx);
-    assert!(cx.has_text("Newer transactions"), "{:?}", cx.texts());
-    cx.simulate_click("explorer-show-newest");
+    assert!(cx.has_text("Show 1 new"), "{:?}", cx.texts());
+    assert!(cx.find(&frame(5_001)).is_none());
+    cx.simulate_enter("explorer-newer");
     cx.run_until_parked();
-    assert!(cx.find(&frame(5_001)).is_some() && !cx.has_text("Newer transactions"));
+    let focused = cx.focused().and_then(view::wire::Node::key);
+    assert_eq!(focused, Some("explorer-activity-list"));
+    assert!(cx.find(&frame(5_001)).is_some() && cx.find("explorer-newer").is_none());
+    assert!(
+        cx.find(&frame(4_902)).is_some(),
+        "as many rows as were read"
+    );
 }
 
 fn transaction_pages(prepare: fn(&TestAppContext)) -> [TestAppContext; 2] {
@@ -377,4 +384,33 @@ fn a_programs_list_still_read_shows_one_row_being_read_and_not_a_screenful() {
         let reading: Vec<usize> = (0..100).filter(is_reading).collect();
         assert_eq!(reading, [0], "{:?}", cx.texts());
     }
+}
+
+#[test]
+fn a_device_that_signed_while_the_list_stands_is_said_to_have_been_used() {
+    let (mut cx, blocks) = long_activity(5, |_| "chat");
+    accounts(&cx, vec![ada_with_a_phone()]);
+    let write = writes(&cx);
+    let routes = cx.host().stream::<HostRoute>();
+    cx.open::<Explorer>();
+    cx.run_until_parked();
+    routes.send("account/3".into());
+    cx.run_until_parked();
+    assert!(
+        cx.has_text(crate::words::NOT_USED_LATELY),
+        "{:?}",
+        cx.texts()
+    );
+    let mut from_the_phone = recorded(6, "chat");
+    from_the_phone.txs = vec![tx(6, ADAS_PHONE, "chat", Vec::new())];
+    let from_the_laptop = recorded(7, "chat");
+    let both = [from_the_phone, from_the_laptop];
+    blocks.borrow_mut().extend(both);
+    write(&mut cx);
+    assert!(cx.has_text("Show 2 new"), "{:?}", cx.texts());
+    assert!(
+        !cx.has_text(crate::words::NOT_USED_LATELY),
+        "{:?}",
+        cx.texts()
+    );
 }

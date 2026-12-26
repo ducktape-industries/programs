@@ -171,6 +171,8 @@ pub(crate) enum Landed {
     Further,
     /// The slot shows what each question it asked says, and of one that is refused what it said last.
     Each,
+    /// The slot shows what it showed, and this was read beside it.
+    Beside,
     /// It was refused: what the slot shows stays.
     Refused,
 }
@@ -405,6 +407,16 @@ impl Asks {
         self.starting()
     }
 
+    /// Begins to read a part of the whole beside what the slot shows, over as [`Landed::Beside`]: what
+    /// moved until now is seen, and every question the slot was read by goes on standing.
+    #[must_use]
+    pub(crate) fn begin_beside(&self) -> Asks {
+        let mut held = self.held.borrow_mut();
+        held.seen = held.moves;
+        drop(held);
+        self.starting()
+    }
+
     pub(crate) fn let_go_refused(&self) {
         let mut held = self.held.borrow_mut();
         let refused = (held.asked).extract_if(.., |_, question| {
@@ -435,7 +447,7 @@ impl Asks {
                 let said_last = said_last.map(|(asked, said)| (asked.clone(), said.clone()));
                 held.shown = said_last.chain(read).collect();
             }
-            Landed::Refused => {}
+            Landed::Beside | Landed::Refused => {}
         }
         drop(held);
         drop(let_go);

@@ -79,10 +79,18 @@ impl Files {
             }
             Route::Snapshot(id) => self.read_snapshot(id, cx),
         }
-        let is_read = (self.pages.top().lists()).is_none_or(|path| self.has_the_folder(path));
+        let is_read = match self.pages.top() {
+            Route::History => self.has_the_history(),
+            page => (page.lists()).is_none_or(|path| self.has_the_folder(path)),
+        };
         if is_read {
             self.arrives(cx);
         }
+    }
+
+    fn has_the_history(&self) -> bool {
+        let history = self.history.as_ref();
+        history.is_some_and(|history| !(history.is_loading() | history.stands_in()))
     }
 
     fn has_the_folder(&self, path: &str) -> bool {
@@ -214,15 +222,24 @@ impl Files {
     }
 
     fn read_history(&mut self, cx: &mut Context<Self>) {
-        if let Some(history) = &mut self.history {
-            return history.reread(cx);
+        let history = self.history.as_mut();
+        if let Some(history) = history.filter(|history| !history.is_at_rest()) {
+            let is_refused = history.failed().is_some() | history.stale().is_some();
+            if is_refused {
+                history.reread(cx);
+            }
+            return;
         }
         let read = |reading: &Reading, after| queries::history(reading.host(), after);
-        self.history = Some(Paged::new(
-            read,
-            |view: &mut Files| view.history.as_mut(),
-            cx,
-        ));
+        let history = Paged::new(read, |view: &mut Files| view.history.as_mut(), cx);
+        let history = history.after(self.history.take()).stays();
+        self.history = Some(history.on_moved(Self::has_read_the_history));
+    }
+
+    fn has_read_the_history(&mut self, cx: &mut Context<Self>) {
+        if *self.pages.top() == Route::History {
+            self.arrives(cx);
+        }
     }
 
     pub(crate) fn older_snapshots(&mut self, cx: &mut Context<Self>) {
@@ -291,6 +308,9 @@ impl Files {
         self.show_sheet(None, cx);
         self.note = None;
         self.read_reader(cx);
+        if let Some(history) = &mut self.history {
+            history.reread(cx);
+        }
         self.read_page(cx);
         self.open_as_the_reader_now(cx);
         cx.notify();

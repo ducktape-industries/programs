@@ -89,6 +89,10 @@ const READ_UNSEEN_MS: u32 = 200;
 
 fn coming(view: &Files, k: &Kit) -> Option<Stateful<Div>> {
     view.left.as_ref()?;
+    let reads = match view.pages.top() {
+        Route::History => words::READING_HISTORY,
+        _ => words::READING_FOLDER,
+    };
     let once_it_lasts = design::along(0, READ_UNSEEN_MS, [0., 0., 1., 1.]);
     let shown = div()
         .id("files-coming")
@@ -97,7 +101,7 @@ fn coming(view: &Files, k: &Kit) -> Option<Stateful<Div>> {
         .left_0()
         .w_full()
         .motion(design::fades_from(0., once_it_lasts));
-    Some(shown.child(design::top_bar("bar", words::READING_FOLDER, &k.theme)))
+    Some(shown.child(design::top_bar("bar", reads, &k.theme)))
 }
 
 fn page(view: &Files, cx: Cx, k: &Kit) -> AnyElement {

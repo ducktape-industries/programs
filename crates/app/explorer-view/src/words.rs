@@ -61,8 +61,6 @@ pub(crate) const NO_ACCOUNT_HERE: &str = "No account has this number.";
 pub(crate) const NO_ACTIVITY: &str = "No activity recorded.";
 /// The press under an account's newest activity that reads the page past it.
 pub(crate) const SHOW_OLDER: &str = "Show older";
-pub(crate) const NEWER: &str = "Newer transactions";
-pub(crate) const SHOW_NEWEST: &str = "Show newest";
 // Under the transactions while the window does not reach the chain's start: where older ones are.
 pub(crate) const OLDER_TRANSACTIONS: &str = "Older transactions: open a block or search a hash.";
 pub(crate) const NO_PROGRAM_HERE: &str = "The programs role runs and lists nothing by this name.";

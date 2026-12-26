@@ -9,9 +9,9 @@ use futures::FutureExt;
 use futures::future::LocalBoxFuture;
 
 use crate::asks::{Asks, Given, Landed, Reading};
-use crate::design::Further;
+use crate::design::{Further, Newer};
 use crate::host::{Error, Page};
-use crate::{AsyncApp, Context, Task, WeakEntity};
+use crate::{AsyncApp, Context, Task, WeakEntity, Whence};
 
 type Ask<T> =
     Rc<dyn Fn(&Reading, Option<Vec<u8>>) -> LocalBoxFuture<'static, Result<Page<T>, Error>>>;
@@ -26,9 +26,9 @@ type Told<V> = Box<dyn FnOnce(&mut V, &mut Context<V>)>;
 /// row a page held ended on, and goes on with the pages held after that one, so one new row at
 /// the top asks one page however many are held, in a listing whose cursor names a row. `ask` runs for
 /// a page held only once something it was answered moved: what a page's rows are made of is what it
-/// asks. As the top grows, the end goes, back to the rows the list was read to. A `stale` cursor
-/// reads the listing again from its first page; any other refusal takes the rows' place only while
-/// none are held.
+/// asks. As the top grows, the end goes, back to the rows the list was read to, or the rows shown
+/// stay and what comes above them is counted ([`stays`](Self::stays)). A `stale` cursor reads the
+/// listing again from its first page; any other refusal takes the rows' place only while none are held.
 pub struct Paged<T, V> {
     ask: Ask<T>,
     at: At<T, V>,
@@ -48,8 +48,16 @@ pub struct Paged<T, V> {
     shown: Wanted<Option<Range<usize>>>,
     _heeding: Task<()>,
     stays: bool,
-    behind: bool,
+    came: Option<Came<T>>,
     before: Option<Before<T>>,
+}
+
+/// The rows that came above those shown since they were read, the newest first: whether that is all
+/// of them, and whether they were asked for.
+struct Came<T> {
+    rows: Vec<T>,
+    is_all: bool,
+    is_asked_for: bool,
 }
 
 /// What stands until the first page of a listing asked in place of another: the rows the other was
@@ -198,8 +206,25 @@ impl<T, V> Paged<T, V> {
         self.before.is_some()
     }
 
-    pub fn is_behind(&self) -> bool {
-        self.behind
+    /// The rows of a list that [`stays`](Self::stays) that came above those shown.
+    pub fn newer(&self) -> Option<Newer> {
+        let came = self.came.as_ref()?;
+        Some(Newer {
+            rows: came.rows.len(),
+            is_all: came.is_all,
+            is_reading: came.is_asked_for,
+        })
+    }
+
+    /// Every row read, shown or not, from the newest.
+    pub fn known(&self) -> impl Iterator<Item = &T> {
+        let above = self.came.iter().flat_map(|came| &came.rows);
+        above.chain(self.rows())
+    }
+
+    /// Nothing is heard or read for it ([`rest`](Self::rest)).
+    pub fn is_at_rest(&self) -> bool {
+        self.reading.is_none() & self.hearing.is_none()
     }
 
     pub fn is_reading_more(&self) -> bool {
@@ -263,13 +288,16 @@ impl<T: PartialEq + Clone + 'static, V: 'static> Paged<T, V> {
             shown,
             _heeding: heeding,
             stays: false,
-            behind: false,
+            came: None,
             before: None,
         };
         paged.read(1, cx);
         paged
     }
 
+    /// The rows shown stand still under the person reading them: what comes above them is counted
+    /// ([`newer`](Self::newer)), and comes in once asked for ([`show_newer`](Self::show_newer)). For
+    /// a log: its rows come at the top and change no more, and its cursor names a row.
     pub fn stays(mut self) -> Self {
         self.stays = true;
         self
@@ -366,14 +394,24 @@ impl<T: PartialEq + Clone + 'static, V: 'static> Paged<T, V> {
     }
 
     pub fn more(&mut self, cx: &mut Context<V>) {
-        let refused = self.failed.is_some() || self.refused.is_some();
-        if refused {
+        let is_read_again = self.failed.is_some() | self.stale().is_some();
+        if is_read_again {
             return self.reread(cx);
         }
         let was_on_its_way = self.is_reading_more();
-        self.reach(0..self.count(), cx);
+        match self.is_refused_further() {
+            true => self.ask_the_refused_page(cx),
+            false => self.reach(0..self.count(), cx),
+        }
         if self.is_reading_more() != was_on_its_way {
             cx.notify();
+        }
+    }
+
+    fn ask_the_refused_page(&mut self, cx: &mut Context<V>) {
+        let is_asked = self.reading.is_some() | !self.is_refused_further();
+        if let Some(after) = self.next.clone().filter(|_| !is_asked) {
+            self.read_next(after, cx);
         }
     }
 
@@ -393,6 +431,22 @@ impl<T: PartialEq + Clone + 'static, V: 'static> Paged<T, V> {
             (self.failed, self.refused) = (None, None);
             cx.notify();
         }
+    }
+
+    /// Brings in the rows that came above those shown, all those read to staying.
+    pub fn show_newer(&mut self, cx: &mut Context<V>) {
+        let Some(came) = self.came.as_mut().filter(|came| !came.is_asked_for) else {
+            return;
+        };
+        came.is_asked_for = true;
+        self.read(self.wanted(), cx);
+        cx.notify();
+    }
+
+    /// Reads the first page alone, as a list just opened does.
+    pub fn start_over(&mut self, cx: &mut Context<V>) {
+        self.depth = 1;
+        self.read(1, cx);
     }
 
     pub fn rest(&mut self) {
@@ -464,7 +518,6 @@ impl<T: PartialEq + Clone + 'static, V: 'static> Paged<T, V> {
             return false;
         }
         self.before = None;
-        self.behind = false;
         self.asks.landed(Landed::of(&walked));
         let moved = match walked {
             Ok(walked) => {
@@ -476,31 +529,104 @@ impl<T: PartialEq + Clone + 'static, V: 'static> Paged<T, V> {
                     self.depth = walked.rows.len().max(1);
                 }
                 (self.rows, self.held, self.next) = (walked.rows, walked.held, walked.next);
-                self.failed = None;
+                (self.failed, self.came) = (None, None);
                 if self.refused.take().is_some() {
                     cx.notify();
                 }
                 moved
             }
-            Err(refusal) => self.was_refused(wanted, refusal, cx),
+            Err(refusal) => {
+                if let Some(came) = &mut self.came {
+                    came.is_asked_for = false;
+                }
+                self.was_refused(wanted, refusal, cx)
+            }
         };
-        if self.asks.has_moved() {
-            self.read(self.wanted(), cx);
-            return moved;
+        match self.asks.has_moved() {
+            true => self.follow(self.asks.whence(), cx),
+            false => self.hear(cx),
         }
-        let (heard, at) = (self.asks.moved(), self.at.clone());
+        moved
+    }
+
+    fn hear(&mut self, cx: &mut Context<V>) {
+        let (whence, at) = (self.asks.whence(), self.at.clone());
+        let heard = self.asks.moved_or_given(whence);
         self.hearing = Some(cx.spawn_hearing(async move |view, cx| {
             heard.await;
             let _ = view.update(cx, |view, cx| {
                 let Some(paged) = at(view) else { return };
-                paged.behind = paged.stays && paged.wanted() > 1;
-                match paged.behind {
-                    true => cx.notify(),
-                    false => paged.read(paged.wanted(), cx),
+                match paged.asks.has_moved() {
+                    true => paged.follow(whence, cx),
+                    false => paged.hear(cx),
                 }
             });
         }));
-        moved
+    }
+
+    /// Takes in what moved. Rows as they were last heard are not what the person reads yet: the
+    /// node's own answer takes their place whole.
+    fn follow(&mut self, whence: Whence, cx: &mut Context<V>) {
+        let is_read_now = !self.rows.is_empty() & (whence == Whence::Node);
+        match self.stays & is_read_now {
+            true => {
+                self.ask_the_refused_page(cx);
+                self.look_above(cx);
+            }
+            false => self.read(self.wanted(), cx),
+        }
+    }
+
+    fn look_above(&mut self, cx: &mut Context<V>) {
+        let page = (self.ask)(&self.asks.begin_beside().reading(), None);
+        let at = self.at.clone();
+        self.hearing = Some(cx.spawn_hearing(async move |view, cx| {
+            let page = page.await;
+            let _ = view.update(cx, |view, cx| {
+                if let Some(paged) = at(view) {
+                    paged.saw_above(page, cx);
+                }
+            });
+        }));
+    }
+
+    fn saw_above(&mut self, page: Result<Page<T>, Error>, cx: &mut Context<V>) {
+        self.asks.landed(Landed::Beside);
+        match page {
+            Ok((rows, _)) => {
+                let was_stale = self.stale().is_some();
+                if was_stale {
+                    self.refused = None;
+                }
+                if self.counts(rows) | was_stale {
+                    cx.notify();
+                }
+            }
+            Err(refusal) => {
+                self.was_refused(self.wanted(), refusal, cx);
+            }
+        }
+        self.hear(cx);
+    }
+
+    /// Counts the rows of the first page above the newest seen so far, and says whether there are any.
+    fn counts(&mut self, page: Vec<T>) -> bool {
+        let seen = self.known().next();
+        let at = page.iter().position(|row| Some(row) == seen);
+        let mut rows = page;
+        rows.truncate(at.unwrap_or(rows.len()));
+        if rows.is_empty() {
+            return false;
+        }
+        let came = self.came.take();
+        let was_all = came.as_ref().is_none_or(|came| came.is_all);
+        rows.extend(came.into_iter().flat_map(|came| came.rows));
+        self.came = Some(Came {
+            rows,
+            is_all: was_all & at.is_some(),
+            is_asked_for: false,
+        });
+        true
     }
 
     fn was_refused(&mut self, pages: usize, refusal: Error, cx: &mut Context<V>) -> bool {
@@ -634,7 +760,7 @@ async fn walk<T: PartialEq + Clone + 'static, V: 'static>(
 
 #[cfg(test)]
 mod tests {
-    use super::{Further, Paged};
+    use super::{Further, Newer, Paged};
     use crate::host::Page;
     use crate::methods::{self, Capability, Method, Program, Query};
     use crate::schema::tests::{host_with_plain, plain_section};
@@ -679,6 +805,8 @@ mod tests {
         worked_out: Rc<Cell<usize>>,
         #[serde(skip)]
         beside: Rc<Cell<Beside>>,
+        #[serde(skip)]
+        stays: bool,
     }
     /// What a page reads beside its question.
     #[derive(Clone, Copy, Default)]
@@ -711,7 +839,10 @@ mod tests {
             };
             let rows = Paged::new(page, |history: &mut History| history.rows.as_mut(), cx)
                 .on_moved(|history: &mut History, _| history.moved += 1);
-            self.rows = Some(rows);
+            self.rows = Some(match self.stays {
+                true => rows.stays(),
+                false => rows,
+            });
         }
 
         fn listing(&mut self) -> &mut Paged<u64, History> {
@@ -970,6 +1101,25 @@ mod tests {
     }
 
     impl Newest {
+        fn of(rows: u64, cursors: Cursors) -> Newest {
+            Newest {
+                rows: Rc::new(RefCell::new((0..rows).map(|row| (row, row)).collect())),
+                writes: Rc::default(),
+                cursors,
+            }
+        }
+
+        fn answers(&self, cx: &TestAppContext) {
+            let served = self.clone();
+            cx.host()
+                .handle::<Query<Numbers>>(move |after| served.page(after));
+        }
+
+        fn newest(&self, count: usize) -> Vec<u64> {
+            let rows = self.rows.borrow();
+            rows.values().rev().take(count).copied().collect()
+        }
+
         fn pin(&self) -> u64 {
             match self.cursors {
                 Cursors::PinWrites => self.writes.get(),
@@ -1027,17 +1177,19 @@ mod tests {
     impl Read {
         /// A listing of 10,000 rows, its newest the highest, read `pages` pages far.
         fn to(pages: usize, cursors: Cursors) -> Read {
+            Read::dressed(pages, cursors, |_| {})
+        }
+
+        /// The same, whose rows stay as more come above them.
+        fn staying(pages: usize) -> Read {
+            Read::dressed(pages, Cursors::NameARow, STAYS)
+        }
+
+        fn dressed(pages: usize, cursors: Cursors, dress: fn(&mut History)) -> Read {
             let mut cx = TestAppContext::new();
-            let rows = (0..10_000).map(|row| (row, row)).collect();
-            let listing = Newest {
-                rows: Rc::new(RefCell::new(rows)),
-                writes: Rc::default(),
-                cursors,
-            };
-            let served = listing.clone();
-            cx.host()
-                .handle::<Query<Numbers>>(move |after| served.page(after));
-            let view = cx.open::<History>();
+            let listing = Newest::of(10_000, cursors);
+            listing.answers(&cx);
+            let view = cx.open_dressed::<History>(dress);
             for held in 1..pages {
                 let end = held * PER_PAGE as usize;
                 cx.simulate_range("history", end - 14..end);
@@ -1056,20 +1208,45 @@ mod tests {
             rows(&self.view, |rows| rows.rows().len())
         }
 
-        /// How many pages the write made the list ask, which then shows what the listing holds.
-        fn asks_after(&mut self, write: impl FnOnce(&Newest)) -> usize {
+        /// How many pages the write made the list ask.
+        fn writes(&mut self, write: impl FnOnce(&Newest)) -> usize {
             let before = self.asked();
             write(&self.listing);
             self.cx.host().stand::<Numbers>().moved();
             self.cx.run_until_parked();
-            let newest: Vec<u64> = {
-                let rows = self.listing.rows.borrow();
-                rows.values().rev().copied().collect()
-            };
+            self.asked() - before
+        }
+
+        /// How many pages the write made the list ask, which then shows what the listing holds.
+        fn asks_after(&mut self, write: impl FnOnce(&Newest)) -> usize {
+            let asked = self.writes(write);
+            self.shows_the_newest();
+            asked
+        }
+
+        fn shows_the_newest(&self) {
             rows(&self.view, |rows| {
-                assert_eq!(rows.rows(), &newest[..rows.rows().len()]);
+                assert_eq!(rows.rows(), self.listing.newest(rows.rows().len()));
                 assert!(rows.goes_on() && rows.refused().is_none());
+                assert_eq!(rows.newer(), None);
             });
+        }
+
+        fn rows(&self) -> Vec<u64> {
+            rows(&self.view, |rows| rows.rows().to_vec())
+        }
+
+        fn newer(&self) -> Option<Newer> {
+            rows(&self.view, Paged::newer)
+        }
+
+        /// How many pages the list asked as the newer rows were asked for.
+        fn shows_newer(&mut self) -> usize {
+            let before = self.asked();
+            self.cx.update(&self.view, |history, _, cx| {
+                history.listing().show_newer(cx)
+            });
+            self.cx.run_until_parked();
             self.asked() - before
         }
 
@@ -1093,6 +1270,190 @@ mod tests {
                 let asked = read.asks_after(|listing| listing.add(row));
                 assert_eq!(asked, asks, "{pages} pages held, row {row}");
             }
+        }
+    }
+
+    const STAYS: fn(&mut History) = |history| history.stays = true;
+
+    fn came(rows: usize) -> Newer {
+        Newer {
+            rows,
+            is_all: true,
+            is_reading: false,
+        }
+    }
+
+    #[test]
+    fn a_list_that_stays_counts_what_comes_above_it_and_takes_it_in_once_asked() {
+        for (pages, asks) in [(1, 0), (2, 1), (20, 1)] {
+            let mut read = Read::staying(pages);
+            let shown = read.rows();
+            for (count, row) in (1..=3).zip(10_000..) {
+                let asked = read.writes(|listing| listing.add(row));
+                assert_eq!(asked, 0, "{pages} pages held, row {row}");
+                assert_eq!(read.rows(), shown, "{pages} pages held, row {row}");
+                assert_eq!(read.newer(), Some(came(count)));
+                rows(&read.view, |rows| {
+                    assert_eq!(rows.known().next(), Some(&row));
+                    assert_eq!(rows.known().count(), shown.len() + count);
+                });
+            }
+            assert_eq!(read.shows_newer(), asks, "{pages} pages held");
+            read.shows_the_newest();
+            assert!(read.held() >= shown.len());
+        }
+    }
+
+    #[test]
+    fn what_comes_above_a_list_is_all_counted_unless_more_than_a_page_comes_at_once() {
+        let mut read = Read::staying(1);
+        let mut row = 10_000..;
+        let mut come = |read: &mut Read, rows: usize| {
+            let rows: Vec<u64> = row.by_ref().take(rows).collect();
+            read.writes(|listing| rows.iter().for_each(|row| listing.add(*row)));
+            read.newer()
+        };
+        assert_eq!(come(&mut read, 40), Some(came(40)));
+        assert_eq!(come(&mut read, 40), Some(came(80)));
+        let page = PER_PAGE as usize;
+        let at_least = |rows| {
+            Some(Newer {
+                is_all: false,
+                ..came(rows)
+            })
+        };
+        assert_eq!(come(&mut read, page + 1), at_least(80 + page));
+        assert_eq!(come(&mut read, 1), at_least(81 + page));
+    }
+
+    #[test]
+    fn a_list_that_stays_reads_on_from_where_it_stands() {
+        let mut read = Read::staying(1);
+        read.writes(|listing| listing.add(10_000));
+        let page = PER_PAGE as usize;
+        read.cx.simulate_range("history", page - 14..page);
+        let shown: Vec<u64> = (10_000 - 2 * PER_PAGE..10_000).rev().collect();
+        assert_eq!(read.rows(), shown);
+        assert_eq!(read.newer(), Some(came(1)));
+    }
+
+    #[test]
+    fn a_page_refused_under_a_list_that_stays_is_asked_again_and_moves_no_row_above_it() {
+        let presses: fn(&mut Read) = |read| {
+            read.cx
+                .update(&read.view, |history, _, cx| history.listing().more(cx));
+            read.cx.run_until_parked();
+        };
+        let writes: fn(&mut Read) = |read| {
+            read.writes(|listing| listing.add(10_001));
+        };
+        for (is_asked_again, come) in [(presses, 1), (writes, 2)] {
+            let mut read = Read::staying(1);
+            read.writes(|listing| listing.add(10_000));
+            let host = read.cx.host();
+            host.refuse::<Query<Numbers>>("unreachable", "the link is down");
+            let page = PER_PAGE as usize;
+            read.cx.simulate_range("history", page - 14..page);
+            rows(&read.view, |rows| {
+                assert!(matches!(rows.further(), Further::Refused(_)));
+            });
+            read.listing.answers(&read.cx);
+            is_asked_again(&mut read);
+            let shown: Vec<u64> = (10_000 - 2 * PER_PAGE..10_000).rev().collect();
+            assert_eq!(read.rows(), shown);
+            assert_eq!(read.newer(), Some(came(come)));
+            rows(&read.view, |rows| {
+                assert_eq!(rows.further(), Further::Offered)
+            });
+        }
+    }
+
+    #[test]
+    fn newer_rows_asked_for_and_refused_are_offered_again() {
+        let mut read = Read::staying(2);
+        let shown = read.rows();
+        read.writes(|listing| listing.add(10_000));
+        let host = read.cx.host();
+        host.never::<Query<Numbers>>();
+        assert_eq!(read.shows_newer(), 1);
+        let on_their_way = Newer {
+            is_reading: true,
+            ..came(1)
+        };
+        assert_eq!(read.newer(), Some(on_their_way));
+        assert_eq!(read.shows_newer(), 0, "they are asked for once");
+        host.refuse::<Query<Numbers>>("unreachable", "the link is down");
+        host.answer_held::<Query<Numbers>>();
+        read.cx.run_until_parked();
+        assert_eq!((read.rows(), read.newer()), (shown, Some(came(1))));
+        rows(&read.view, |rows| assert!(rows.stale().is_some()));
+        read.listing.answers(&read.cx);
+        read.shows_newer();
+        read.shows_the_newest();
+    }
+
+    #[test]
+    fn a_list_that_starts_over_shows_its_newest_page_at_once() {
+        let mut read = Read::staying(3);
+        read.writes(|listing| listing.add(10_000));
+        read.cx.simulate_range("history", 0..14);
+        let asked = read.asked();
+        read.cx.update(&read.view, |history, _, cx| {
+            history.listing().start_over(cx)
+        });
+        read.cx.run_until_parked();
+        assert_eq!(read.asked(), asked, "the first page stands answered");
+        assert_eq!(read.held(), PER_PAGE as usize);
+        read.shows_the_newest();
+    }
+
+    #[test]
+    fn a_list_that_stays_takes_in_whole_what_it_had_no_rows_for() {
+        let cx = &mut TestAppContext::new();
+        let listing = Newest::of(0, Cursors::NameARow);
+        listing.answers(cx);
+        let view = cx.open_dressed::<History>(STAYS);
+        for (shown, newer) in [(vec![7], None), (vec![7], Some(came(1)))] {
+            listing.add(7 + listing.writes.get());
+            cx.host().stand::<Numbers>().moved();
+            cx.run_until_parked();
+            rows(&view, |rows| {
+                assert_eq!((rows.rows(), rows.newer()), (&shown[..], newer));
+            });
+        }
+    }
+
+    #[test]
+    fn a_list_that_stays_opens_on_the_nodes_own_answer_over_the_one_it_last_heard() {
+        for grew_while_away in [true, false] {
+            let mut cx = TestAppContext::new();
+            let listing = Newest::of(100, Cursors::NameARow);
+            listing.answers(&cx);
+            cx.open_dressed::<History>(STAYS);
+            let state = cx.snapshot().unwrap();
+            let mut cx = TestAppContext::new();
+            cx.host().never::<Query<Numbers>>();
+            let view = cx.restore_dressed::<History>(&state, STAYS).unwrap();
+            let page = PER_PAGE as usize;
+            let shows = |rows: Vec<u64>, newer: Option<Newer>| {
+                view.read(|history| {
+                    let listing = history.rows.as_ref().expect("attach built it");
+                    assert_eq!((listing.rows(), listing.newer()), (&rows[..], newer));
+                });
+            };
+            shows(listing.newest(page), None);
+            if grew_while_away {
+                listing.add(100);
+            }
+            listing.answers(&cx);
+            cx.host().answer_held::<Query<Numbers>>();
+            cx.run_until_parked();
+            let shown = listing.newest(page);
+            shows(shown.clone(), None);
+            listing.add(101);
+            cx.host().stand::<Numbers>().moved();
+            cx.run_until_parked();
+            shows(shown, Some(came(1)));
         }
     }
 

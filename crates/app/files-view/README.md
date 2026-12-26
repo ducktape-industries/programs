@@ -156,6 +156,15 @@ next (`Files::rows_of`, `Files::changes_of`), whether files answer them in pages
 were all opened here to be put in the order of their clear names. One file of a sealed folder is asked
 for by the paths its name is kept at (`Opened::find`), never by listing the folder.
 
+**The history stands still while it is looked at** (`Paged::stays`). Somebody commits every few
+seconds, and a list that took each one in would put another snapshot under the pointer. So the
+history and the Latest of Places say "Show 3 new" at the end of their head, and a press takes them in
+(`Files::show_newer_snapshots`). Going between Places and the history opens the list anew, with
+the newest. Coming back from a snapshot does not: beside a wide pane's snapshot the list never went
+away. On a page of a folder or a file the history rests and asks nothing, so opened from there it
+waits, as a folder does, until it is read. The history's row on a phone's Places names the newest
+snapshot as it comes, since it moves nothing.
+
 A draw only reads. What follows from a change (the title, the place shown, whose policy the row
 names, the names links go by) is settled once by `Files::settle`, after the update that moved it.
 

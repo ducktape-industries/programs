@@ -10,7 +10,7 @@ use crate::account::{OpenAccount, place_of};
 use crate::decode::{grouped, plural};
 use crate::state::landed;
 use crate::ui::accounts::{key_id, last_used};
-use crate::ui::days;
+use crate::ui::{ACTIVITY, days, newer};
 use crate::words;
 use crate::{Cx, Explorer, Route};
 
@@ -230,7 +230,8 @@ fn activity(view: &Explorer, page: &OpenAccount, cx: Cx, k: &Look) -> Vec<AnyEle
         "Activity",
         recorded.map(|recorded| aside(recorded, k)),
         k,
-    );
+    )
+    .children(newer(page, cx, &k.theme, &k.ladder));
     let landed = landed(&page.acted).and_then(|acted| match &page.rows {
         _ if acted.rows().is_empty() => Ok(false),
         Loadable::Ready(_) | Loadable::Reloading(_, _) => Ok(true),
@@ -248,7 +249,7 @@ fn activity(view: &Explorer, page: &OpenAccount, cx: Cx, k: &Look) -> Vec<AnyEle
     let list = match landed {
         Ok(false) => quiet("explorer-no-activity", words::NO_ACTIVITY, k),
         Ok(true) => column(
-            "explorer-activity-list",
+            ACTIVITY,
             page.newest()
                 .map(|frame| match page.tx_at(place_of(frame)) {
                     Some(tx) => tx_line(view, tx, Who::Block, cx, k),

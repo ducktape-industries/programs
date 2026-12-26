@@ -65,6 +65,7 @@ mod motion;
 #[cfg(test)]
 mod motion_tests;
 mod moves;
+mod newer;
 mod once;
 mod opening;
 mod over;
@@ -153,6 +154,7 @@ pub use motion::{
 use motion::{COMES_OUT, CROSS_OUT, LEADS, TRAILS, TURNS_OVER, faded, gives};
 pub(crate) use motion::{covers_what_is_unseen, shows_over_what_stands};
 pub use moves::{LIT, Moved, Moves, a_step_a_shade, clears_from, lit};
+pub use newer::{Newer, show_new};
 pub use once::Once;
 pub use opening::Opening;
 pub use over::{DISMISS, passes_over_content, stays_line, stays_over_content};

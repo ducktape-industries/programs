@@ -107,13 +107,6 @@ impl OpenAccount {
         self.is_resting = true;
     }
 
-    pub(crate) fn show_newest(&mut self, cx: &mut Context<Self>) {
-        if self.acted.is_behind() {
-            self.acted = frames(self.number, cx);
-            cx.notify();
-        }
-    }
-
     pub(crate) fn account(&self) -> Option<&Account> {
         self.whole.ready()?.as_ref()
     }
@@ -136,7 +129,7 @@ impl OpenAccount {
     }
 
     pub(crate) fn last_signed(&self, key: &[u8]) -> Option<u64> {
-        let frame = self.acted.rows().iter().find(|frame| frame.signer == key);
+        let frame = self.acted.known().find(|frame| frame.signer == key);
         frame.map(|frame| frame.time)
     }
 

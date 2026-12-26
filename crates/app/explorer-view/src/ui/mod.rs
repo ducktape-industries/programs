@@ -20,6 +20,7 @@ use design::{empty_state, mono};
 use programs_contract::Provenance;
 
 pub(crate) const LATEST: usize = 12;
+pub(crate) const ACTIVITY: &str = "explorer-activity-list";
 
 const BAR_H: Pixels = px(44.);
 const SEARCH_W: Pixels = px(360.);
@@ -833,32 +834,13 @@ fn frame_rows(list: Rows, page: &OpenAccount) -> Rows {
     })
 }
 
-fn newer(cx: Cx, theme: &Theme) -> impl IntoElement {
-    let show =
-        |view: &mut Explorer, _: &mut Window, cx: &mut Context<Explorer>| view.show_newest(cx);
-    div()
-        .id("explorer-newer")
-        .flex()
-        .items_center()
-        .gap(design::space::MD)
-        .px(design::space::BLOCK)
-        .py(design::space::SM)
-        .border_b_1()
-        .border_color(theme.border)
-        .bg(theme.surface)
-        .text_color(theme.muted)
-        .child(
-            design::announced(div().id("explorer-newer-words"))
-                .flex_1()
-                .child(words::NEWER),
-        )
-        .child(press(
-            "explorer-show-newest",
-            words::SHOW_NEWEST,
-            cx,
-            theme,
-            show,
-        ))
+fn newer(page: &OpenAccount, cx: Cx, theme: &Theme, ladder: &Ladder) -> Option<Div> {
+    let newer = page.acted.newer()?;
+    let show = cx.listener(|view: &mut Explorer, press: &ClickEvent, window, cx| {
+        view.show_newer(press, window, cx)
+    });
+    let names = ("explorer-newer", "transactions");
+    Some(design::show_new(newer, names, ladder, theme, show))
 }
 
 fn read_older(view: &mut Explorer, cx: &mut Context<Explorer>) {
