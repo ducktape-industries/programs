@@ -93,6 +93,7 @@ impl Sidebar {
             return;
         }
         for (opened, looked) in std::mem::take(&mut self.desk.openings) {
+            let opened = self.titled_as_known(opened);
             let writes = match looked {
                 true => self.desk.rows.looked(&opened),
                 false => self.desk.rows.opened(&opened),

@@ -10,7 +10,7 @@ use view::prelude::*;
 
 use crate::sealing::At;
 use crate::state::{Left, Note, ROOT, Route, Sheet, name_of, parent_of};
-use crate::{Files, queries};
+use crate::{Files, queries, words};
 
 // What a markdown file at `path` hands a pressed link to, its folder's, and what each leads to.
 pub(crate) fn links(path: &str, chain: &str, cx: &mut Context<Files>) -> markdown::OnLink {
@@ -286,6 +286,6 @@ impl Files {
         self.visits.settle(self.pages.depth(), visit, cx);
         let open = self.page().in_the_open(self).path();
         cx.set_showing(open.trim_start_matches('/'));
-        cx.set_title(self.page().path());
+        cx.set_title(words::called(&open, self.reader.home().ok().as_deref()));
     }
 }

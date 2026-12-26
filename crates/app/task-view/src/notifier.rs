@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use view::Notifier;
 use view::methods::{
-    AnswerItemsOf, AnswerTitles, ItemsOfAnswer, TitleAsked, TitleAsks, WatchItemsOfAsks,
+    AnswerItemsOf, AnswerTitles, ItemsOfAnswer, TitleAsked, TitleAsks, TitleRead, WatchItemsOfAsks,
     WatchListAsks, WatchTitleAsks, refusal,
 };
 use view::prelude::*;
@@ -18,11 +18,11 @@ mod lists;
 #[cfg(test)]
 mod tests;
 
-/// The open title asks and the title of each asked item naming a task.
+/// The open title asks and the title of each asked item, none where it names no task.
 #[derive(Default)]
 pub struct TaskTitles {
     asks: TitleAsks,
-    titles: Reread<BTreeMap<String, String>>,
+    titles: Reread<BTreeMap<String, Option<String>>>,
     open: lists::OpenTasks,
 }
 
@@ -88,7 +88,7 @@ impl TaskTitles {
     fn answer(&mut self, cx: &mut Context<Self>) {
         let Self { asks, titles, .. } = self;
         let titles = titles.ready();
-        let answers = asks.answers(&|item| titles.and_then(|titles| titles.get(item)).cloned());
+        let answers = asks.answers(&|item| TitleRead::of(titles, item));
         let host = cx.host();
         for answer in answers {
             host.notify::<AnswerTitles>(answer);
@@ -96,7 +96,10 @@ impl TaskTitles {
     }
 }
 
-async fn titles_of(host: Host, items: BTreeSet<String>) -> Result<BTreeMap<String, String>, Error> {
+async fn titles_of(
+    host: Host,
+    items: BTreeSet<String>,
+) -> Result<BTreeMap<String, Option<String>>, Error> {
     let tasks: BTreeSet<u32> = items.iter().filter_map(|item| route_of(item)).collect();
     let tasks: Vec<u32> = tasks.into_iter().collect();
     let pages = tasks.chunks(PAGE as usize).map(|tasks| {
@@ -114,10 +117,10 @@ async fn titles_of(host: Host, items: BTreeSet<String>) -> Result<BTreeMap<Strin
         .map(|row| (row.id, tab_title(row.status.into(), row.id, &row.title)))
         .collect();
     let titled = |item: String| {
-        let title = titles.get(&route_of(&item)?)?.clone();
-        Some((item, title))
+        let title = route_of(&item).and_then(|task| titles.get(&task)).cloned();
+        (item, title)
     };
-    Ok(items.into_iter().filter_map(titled).collect())
+    Ok(items.into_iter().map(titled).collect())
 }
 
 fn log_refused<T>(cx: &mut Context<T>, what: &str, refused: &Error) {

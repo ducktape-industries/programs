@@ -4,9 +4,10 @@
 use std::collections::BTreeSet;
 
 use view::methods::{
-    Choices, Creatables, Hosted, Method, SlotRail, SlotRow, SlotWindows, WatchSlotCreatables,
-    WatchSlotDoorless, WatchSlotFolderListed, WatchSlotItemed, WatchSlotListed, WatchSlotRail,
-    WatchSlotShowingFrom, WatchSlotTitled, WatchSlotUnread, WatchSlotWindows, refusal,
+    Choices, Creatables, Hosted, Method, SlotPane, SlotRail, SlotRow, SlotWindows,
+    WatchSlotCreatables, WatchSlotDoorless, WatchSlotFolderListed, WatchSlotItemed,
+    WatchSlotListed, WatchSlotRail, WatchSlotShowingFrom, WatchSlotTitled, WatchSlotUnread,
+    WatchSlotWindows, refusal,
 };
 use view::prelude::*;
 use view::stamped::Stamped;
@@ -61,6 +62,10 @@ impl Slot {
             (false, true) => Some(false),
             (false, false) => None,
         }
+    }
+
+    pub(crate) fn panes(&self) -> impl Iterator<Item = &SlotPane> {
+        (self.windows.windows.iter()).flat_map(|window| &window.panes)
     }
 
     pub(crate) fn on_rail(&self, program: &str) -> Option<&SlotRow> {

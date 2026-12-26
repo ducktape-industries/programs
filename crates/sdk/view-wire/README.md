@@ -564,11 +564,11 @@ them itself, so build nothing new on them, and add none.
 | `notify.folder_lists` | A notifier hears an ask of a folder. |
 | `notify.folder_list` | Its rows. |
 | `notify.titles` | A notifier hears an ask of titles. |
-| `notify.title` | Those titles. |
+| `notify.title` | Those titles: all of them once each is read, then each that moves. |
 | `notify.items_of` | A notifier hears an ask of addresses. |
 | `notify.item_of` | Their items. |
 | `notify.endings` | A notifier hears an ask of what has ended. |
-| `notify.ended` | Which have. |
+| `notify.ended` | All that have, once each is read and again as they move. |
 | `notify.change` | A notice about one attribution change. |
 | `notify.told` | The same, saying what it is to the person. |
 | `host.read_places` | How far the person read each conversation of a program. |

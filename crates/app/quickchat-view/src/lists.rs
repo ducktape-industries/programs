@@ -1,12 +1,12 @@
 //! Quickchat's notifier: it posts no notices, and answers `notify.lists` with the reader's
 //! quickchats newest first and `notify.titles` with the titles asked, each kept current as its answer
 //! moves, and `notify.items_of` with the quickchat each asked address belongs to.
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use view::Notifier;
 use view::methods::{
     AnswerItemsOf, AnswerList, AnswerTitles, HostSession, ItemsOfAnswer, ListAsks, ListRow,
-    TitleAsks, WatchItemsOfAsks, WatchListAsks, WatchTitleAsks, refusal,
+    TitleAsks, TitleRead, WatchItemsOfAsks, WatchListAsks, WatchTitleAsks, refusal,
 };
 use view::prelude::*;
 
@@ -17,7 +17,7 @@ pub struct QuickchatLists {
     asks: ListAsks,
     title_asks: TitleAsks,
     rows: Reread<Vec<ListRow>>,
-    titles: Reread<BTreeMap<String, String>>,
+    titles: Reread<BTreeMap<String, Option<String>>>,
 }
 
 impl Notifier for QuickchatLists {
@@ -96,17 +96,15 @@ impl QuickchatLists {
     }
 
     fn title(&mut self, cx: &mut Context<Self>) {
-        let quickchats: Vec<u64> = (self.title_asks.items().iter())
-            .filter_map(|item| item.parse().ok())
-            .collect();
-        if quickchats.is_empty() {
+        let items = self.title_asks.items();
+        if items.is_empty() {
             self.titles = Reread::default();
             return self.answer(cx);
         }
         cx.reread_then(
             self,
             |lists| &mut lists.titles,
-            |_, reading| titles(reading.host(), quickchats),
+            |_, reading| titles(reading.host(), items),
             Self::title,
             Self::answer,
         );
@@ -119,7 +117,7 @@ impl QuickchatLists {
             (None, None) => Vec::new(),
         };
         let titles = self.titles.ready();
-        let title = |item: &str| titles?.get(item).cloned();
+        let title = |item: &str| TitleRead::of(titles, item);
         let titles = self.title_asks.answers(&title);
         let host = cx.host();
         for answer in lists {
@@ -131,16 +129,20 @@ impl QuickchatLists {
     }
 }
 
-async fn titles(host: Host, quickchats: Vec<u64>) -> Result<BTreeMap<String, String>, Error> {
-    let titles = host
+async fn titles(
+    host: Host,
+    items: BTreeSet<String>,
+) -> Result<BTreeMap<String, Option<String>>, Error> {
+    let quickchats = items.iter().filter_map(|item| item.parse().ok()).collect();
+    let told = host
         .query(quickchat_contract::ask::Titles { quickchats })
         .await?;
-    Ok((titles.into_iter())
-        .map(|(quickchat, title)| {
-            let title = title.unwrap_or_else(|| quickchat_contract::UNTITLED.to_owned());
-            (quickchat.to_string(), title)
-        })
-        .collect())
+    let mut titles: BTreeMap<_, _> = items.into_iter().map(|item| (item, None)).collect();
+    titles.extend(told.into_iter().map(|(quickchat, title)| {
+        let title = title.unwrap_or_else(|| quickchat_contract::UNTITLED.to_owned());
+        (quickchat.to_string(), Some(title))
+    }));
+    Ok(titles)
 }
 
 async fn first_rows(host: Host, account: Option<u64>, widest: u32) -> Result<Vec<ListRow>, Error> {

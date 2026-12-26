@@ -6,7 +6,7 @@ use newest_view::{Did, Place, beat};
 use subscriptions_contract::PageRequest;
 use view::accounts::Principal;
 use view::design::{self, Ladder};
-use view::motion::{Enter, Exit, Motion, Pose, Timing};
+use view::motion::{Enter, Motion, Pose, Timing};
 use view::prelude::*;
 use view::{Div, FontWeight, Rems, Stateful, StyleRefinement, relative};
 
@@ -350,11 +350,6 @@ fn rolls(came: bool, each: Rems) -> Motion {
     Motion {
         enter: came.then(|| Enter {
             pose: placed(0., each),
-            timing: ROLLS,
-            ..Default::default()
-        }),
-        exit: Some(Exit {
-            pose: placed(0., Rems(-each.0)),
             timing: ROLLS,
             ..Default::default()
         }),

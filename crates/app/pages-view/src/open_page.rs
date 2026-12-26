@@ -56,11 +56,12 @@ pub(crate) struct OpenPage {
     pub(crate) offer: offer::Offer,
 }
 
-/// A page asked for and still being read: the one before it stays on the screen until it is here,
-/// and asking for another, or for the one on the screen, ends the read.
+/// A page asked for and still being read: what was on the screen before it, a page or the list, stays
+/// there until it is here, and asking for another, or for the one on the screen, ends the read.
 pub(crate) struct Opening {
     pub(crate) page: pages_contract::PageId,
     pub(crate) landing: Option<Landing>,
+    pub(crate) from_the_list: bool,
     pub(crate) _read: Task<()>,
 }
 

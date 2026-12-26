@@ -67,6 +67,11 @@ impl Places {
         }
     }
 
+    pub(crate) fn lists_pages(&self) -> bool {
+        let mut tops = self.shared.iter().chain(&self.home);
+        tops.any(|level| !level.rows().is_empty())
+    }
+
     pub(crate) fn title_of(&self, page: PageId) -> Option<&str> {
         let tops = self.shared.iter().chain(&self.home);
         let mut rows = tops.chain(self.under.values()).flat_map(Level::rows);

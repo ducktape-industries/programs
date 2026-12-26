@@ -85,7 +85,7 @@ The app seats the view of the program in the `sidebar` role in its sidebar slot.
   something in Workspace, the names of what it sits within, outermost first, and the host draws
   them muted between the program's label and the item's title in the pane's title strip
   (`Pages  Specs / Workspace / Title`): a folder by its name, an entry by its program's title
-  and an app itself by the rail's name for it. The view reads them from hierarchy's `trails` for
+  and an app itself by the rail's name for it. A trail is handed once every name in it is read. The view reads them from hierarchy's `trails` for
   every item Desk or a pane shows, in one live read. A Desk row is too narrow for the whole trail, so it draws only the nearest folder's name, muted
   and never cut, ahead of the title, and the title takes the width left. An Ungrouped item, or one
   filed at the top, shows its title alone. A host before it refuses it `unknown_request`, and its
@@ -106,12 +106,15 @@ The app seats the view of the program in the `sidebar` role in its sidebar slot.
   by following `notify.titles`. A host before level 48 refuses it `unknown_request`, and the view
   asks no titles.
 - `slot.titles`: a subscription to the titles of some items of one program, an item each time some
-  move. The host opens an ask with that program's notifier (`notify.titles`), which answers every
-  title it holds with `notify.title` and again each one that moves. The ask stays open while that
+  move. The host opens an ask with that program's notifier (`notify.titles`), which answers with
+  `notify.title` once every item asked is read, though none has a title, so one the first answer
+  leaves out has none, and again each title that moves. The ask stays open while that
   notifier is replaced: the host hands it to the next one, which answers it afresh.
 - `slot.endings` (level 56): a subscription to which of some items of one program have ended, such
-  as an archived room, an item each time more do. The host opens an ask with that program's
-  notifier (`notify.endings`), which tells each asked item that has ended with `notify.ended`, once.
+  as an archived room, a removed file or a deleted page, an item each time they move. The host opens
+  an ask with that program's notifier (`notify.endings`), which tells all the asked items that have
+  ended with `notify.ended` once each is read, and again as they move: one that is there again is left
+  out, and Workspace lists it as before.
   A host before level 56 refuses it `unknown_request`, and rows then stay as before.
 - `slot.itemed` (level 81): the programs on this network whose notifier answers which of its items
   an address belongs to; a notifier declares it by following `notify.items_of`. A host before
@@ -168,8 +171,11 @@ only the person puts it there, from Resources (below) or by the same two acts on
 Workspace, never an opening of it, and it leaves by the person's own acts alone. A row is taken over only by an
 opening that turns a pane away from the row's item (the new item takes its place; a starred row
 or one in a Desk group stays, and the new item gets a row of its own, in no group), renamed only by a
-retitle of its own item or a title its program's notifier tells (`slot.titles`), an app's row by the
-label the rail gives that app (`name_apps_as_the_rail_does`, on this device and shared with none), and removed by
+retitle of its own item or a title its program's notifier tells (`slot.titles`), never by being
+opened again. While a pane shows an item its own view retitled, that title stands and what the notifier tells of it
+is passed over: the view knew the title first, so what is told then is that title or an older one, such as
+its first letters while a person still types. An app's row is renamed by the
+label the rail gives that app (`name_apps_as_the_rail_does`, on this device and shared with none). A row is removed by
 the user (its × removes one row, Desk's Clear every unstarred row, Tidy those its agent names), or when its program's
 notifier tells its item ended (`slot.endings`), unless the row is starred. An app's row names no item,
 so no notifier is asked its title, its end or where it belongs, there or where it is filed in Workspace,
@@ -287,7 +293,10 @@ Where Files on this network is missing or too old to share a Desk, it says so wi
 one, and only to a person with another device: with one device nothing is amiss. A note names other
 devices only where the account has some. A phone that waits for its Desk draws no empty Desk under
 that line. A Desk that started again says so in the same place, until the person puts it away. Neither is said before the seated reader's own Desk is read, so
-nothing said of one reader's devices is shown to the next.
+nothing said of one reader's devices is shown to the next. A note comes in while no pointer is over
+the sidebar and no menu, name or ask is open there, since it pushes the rows down under a hand about to
+press one; once it stands, what is said may change in its place. A screen reader is told at once. It
+opens and shuts by its height (`design::unfolded`), so the rows go along with it.
 
 A row's dot is the centre's: it shows while `slot.unread` names the row's item.
 
@@ -471,7 +480,9 @@ shows as one line at the top:
 - Workspace (the default): the hierarchy's top level as everyone sees it, its folders (folding
   heads) and entries in the one order the hierarchy keeps; pressing a head unfolds that folder's level one step in, in place,
   every line above and below staying. An entry shows its program's icon and the title its program's
-  notifier tells; a press opens its item for a look (a `link.visit` with a number, which the host names back
+  notifier tells, and is never called by its id: until that title is told the level ends in a line that says it
+  is reading, and one its program has no title for is not drawn. Where a program's notifier answers no
+  titles an entry goes by its own name. A press opens its item for a look (a `link.visit` with a number, which the host names back
   on `slot.showing_from`), which leaves Desk alone, and a double click puts it on Desk; an entry that something is filed under (the hierarchy's
   `Holds`, so a chevron shows only there) unfolds the same way. Each level shown is one standing
   `Level` read for as many lines as the column fits, that many more each time it is scrolled near
@@ -601,8 +612,8 @@ The draw only reads, and lowers again only the rows of which something shown mov
   nothing.
 - `rows.rs`: a row of Desk, Workspace or Resources as it is drawn, from what it is handed alone, and
   what a press on it does: it holds its own spot, never its place in the list, which moves under it.
-- `titles.rs`: the titles and the endings asked of each program, what each app on Desk or in Workspace
-  is called, and the icons.
+- `titles.rs`: the titles and the endings asked of each program, which of them a pane's view wrote,
+  what each app on Desk or in Workspace is called, and the icons.
 - `menu.rs`: what is over the lines, a menu, a name being written or what Tidy asks, which `asking.rs`
   holds and draws. `offered.rs` is who may tidy, as harness answers it. `carried.rs` is what the pointer holds, `picks.rs` the row picked and what a press or a key does to it.
 - `read.rs`: each item pressed until what it holds is read. `involved.rs`: where each place was read.

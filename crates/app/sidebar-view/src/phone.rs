@@ -270,14 +270,12 @@ impl Sidebar {
         let more = lines.len() > shows as usize;
         lines.truncate(shows as usize);
         let came = self.came_on_desk(&lines, &kept, cx);
-        let notes: Vec<_> = (self.notes())
-            .map(|note| self.phone_note(note, theme, ladder, cx))
-            .collect();
+        let notes = self.notes_drawn(|note| self.phone_note(note, theme, ladder, cx));
         let now = self.happening(ladder, theme, cx);
         let new = self.phone_new(ladder, theme, cx);
         let column = column(title("Desk", None, Some(new), theme, ladder))
             .children(self.phone_refused(theme, ladder, cx))
-            .children(notes)
+            .child(notes)
             .children(now.map(|now| now.px(space::SM)))
             .child(self.phone_desk_strip(theme, ladder, cx))
             .children(self.phone_tidy_status(tongue, theme, ladder, cx));

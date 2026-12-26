@@ -186,7 +186,11 @@ file may be narrowed to the writers its maker names: files-view sends its guard 
 one bulk, so the path is never there without it. Its notifier names the places Files starts from to the sidebar
 (`notify.lists`), and titles each path the sidebar asks about (`notify.titles`): a place as it
 lists it, an `.html` or `.htm` page by its `<title>` as the first 64 KiB the view reads of a file
-hold it, anything else by its name. It keeps those answers standing, so a page
+hold it, anything else by its name. A pane is titled by that name too (`words::called`), so a place, a
+folder or a file is called the same in its strip and in the sidebar, save an `.html` page; its whole path stands
+in the trail over it. The
+notifier also tells which asked paths have ended (`notify.endings`): those nothing stands at any more, so a
+folder that was deleted leaves the sidebar. It keeps those answers standing, so a page
 rewritten at the same path is titled anew and a commit elsewhere reads nothing.
 
 ## The limit on a new file

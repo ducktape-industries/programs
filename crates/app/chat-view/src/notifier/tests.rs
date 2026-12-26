@@ -49,6 +49,8 @@ struct World {
     rooms: Rc<RefCell<Vec<ChannelInfo>>>,
     refuse_accounts: Rc<Cell<bool>>,
     kept: Rc<RefCell<BTreeMap<String, Vec<u8>>>>,
+    unlisted: Rc<RefCell<Vec<ChannelInfo>>>,
+    refuse_unlisted: Rc<Cell<bool>>,
     seats: Rc<RefCell<Vec<String>>>,
     heads: Rc<RefCell<BTreeMap<String, u64>>>,
     refuse_heads: Rc<Cell<bool>>,
@@ -102,8 +104,14 @@ impl World {
                     let heads = resources.into_iter().filter_map(head).collect();
                     Answer::Talk(conversations::Reply::Heads(heads))
                 }
-                Asked::Chat(Query::Rooms { .. }) => {
+                Asked::Chat(Query::Rooms { reader: None, .. }) if world.refuse_unlisted.get() => {
+                    return Err(view::host::Error::new("refused", "the node is busy"));
+                }
+                Asked::Chat(Query::Rooms { reader, .. }) => {
                     let mut rooms = world.rooms.borrow().clone();
+                    if reader.is_none() {
+                        rooms.extend(world.unlisted.borrow().iter().cloned());
+                    }
                     for room in &mut rooms {
                         room.seated = world.seats.borrow().contains(&room.channel.id);
                     }
@@ -358,23 +366,83 @@ fn an_ending_ask_is_told_a_room_and_its_threads_once_the_room_is_archived() {
         items: vec!["jobs".into(), "jobs/5".into(), "random".into()],
     });
     notifier.run_until_parked();
-    assert!(
-        endings_told(&notifier).is_empty(),
-        "no room asked is archived yet"
-    );
-    for info in world.rooms.borrow_mut().iter_mut() {
-        if info.channel.id == "jobs" {
-            info.channel.archived = true;
+    let told = |items: &[&str]| EndedAnswer {
+        ask: 1,
+        items: items.iter().map(|item| (*item).to_owned()).collect(),
+    };
+    let mut so_far = vec![told(&[])];
+    assert_eq!(endings_told(&notifier), so_far, "no room asked is archived");
+    for (is_archived, ended) in [(true, &["jobs", "jobs/5"] as &[&str]), (false, &[])] {
+        for info in world.rooms.borrow_mut().iter_mut() {
+            info.channel.archived = is_archived & (info.channel.id == "jobs");
         }
+        world.moved(&mut notifier);
+        so_far.push(told(ended));
+        assert_eq!(
+            endings_told(&notifier),
+            so_far,
+            "the room and its thread end together, and are there again together"
+        );
     }
-    world.moved(&mut notifier);
+}
+
+#[test]
+fn a_room_whose_read_was_refused_is_told_neither_untitled_nor_going_on() {
+    use methods::{EndedAnswer, ListRow, TitleAnswer, TitleAsked};
+    let world = World::default();
+    let mut jobs = room("jobs", "jobs/j-1");
+    jobs.channel.archived = true;
+    *world.rooms.borrow_mut() = vec![room("general", "General")];
+    *world.unlisted.borrow_mut() = vec![room("far", "Far"), jobs];
+    let mut notifier = world.notifier();
+    world.start(&mut notifier);
+    let titles = notifier.host().stream::<methods::WatchTitleAsks>();
+    let endings = notifier.host().stream::<methods::WatchEndingAsks>();
+    let ask = |ask: u64, items: &[&str]| {
+        let items: Vec<String> = items.iter().map(|item| (*item).to_owned()).collect();
+        let opened = || TitleAsked::Open {
+            ask,
+            items: items.clone(),
+        };
+        titles.send(opened());
+        endings.send(opened());
+    };
+    let titled = |ask: u64, rows: &[(&str, &str)]| TitleAnswer {
+        ask,
+        rows: (rows.iter())
+            .map(|(item, title)| ListRow {
+                item: (*item).into(),
+                title: (*title).into(),
+            })
+            .collect(),
+    };
+    let ended = |ask: u64, items: &[&str]| EndedAnswer {
+        ask,
+        items: items.iter().map(|item| (*item).to_owned()).collect(),
+    };
+    ask(1, &["far"]);
+    notifier.run_until_parked();
+    let (so_far, over) = (vec![titled(1, &[("far", "#Far")])], vec![ended(1, &[])]);
+    assert_eq!(titles_told(&notifier), so_far);
+    assert_eq!(endings_told(&notifier), over);
+
+    world.refuse_unlisted.set(true);
+    ask(2, &["general", "jobs"]);
+    notifier.run_until_parked();
+    assert_eq!(titles_told(&notifier), so_far, "jobs was not read");
+    assert_eq!(endings_told(&notifier), over, "jobs was not read");
+
+    world.refuse_unlisted.set(false);
+    ask(3, &["gone"]);
+    notifier.run_until_parked();
+    let read = titled(2, &[("general", "#General"), ("jobs", "#jobs/j-1")]);
+    assert_eq!(
+        titles_told(&notifier),
+        [so_far, vec![read, titled(3, &[])]].concat()
+    );
     assert_eq!(
         endings_told(&notifier),
-        [EndedAnswer {
-            ask: 1,
-            items: vec!["jobs".into(), "jobs/5".into()],
-        }],
-        "the room and its thread end together, and the room still standing is not told"
+        [over, vec![ended(2, &["jobs"]), ended(3, &[])]].concat()
     );
 }
 

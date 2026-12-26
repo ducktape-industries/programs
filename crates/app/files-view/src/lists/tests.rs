@@ -1,8 +1,9 @@
 use std::collections::BTreeSet;
 
 use view::methods::{
-    AnswerList, AnswerTitles, BlobGet, HostLog, HostSession, ListAsked, ListRow, Listing, Query,
-    TitleAnswer, TitleAsked, WatchListAsks, WatchTitleAsks, refusal,
+    AnswerEnded, AnswerList, AnswerTitles, BlobGet, HostLog, HostSession, ListAsked, ListRow,
+    Listing, Query, TitleAnswer, TitleAsked, WatchEndingAsks, WatchListAsks, WatchTitleAsks,
+    refusal,
 };
 use view::testing::{FakeHost, TestNotifier};
 
@@ -137,6 +138,47 @@ fn a_path_whose_read_fails_is_titled_by_its_name_and_the_others_are_still_told()
         BTreeSet::from([row(PLAY, "play.html"), row(README, "readme.txt")]),
         "a page whose blobs this node does not hold is titled by its name, and the other paths are told"
     );
+}
+
+#[test]
+fn a_path_nothing_stands_at_any_more_has_ended_and_a_place_files_lists_never_does() {
+    const HARBOR: &str = "shared/harbor";
+    let net = seeded();
+    let dev = net.me();
+    let plan = vec![put(&net, "/shared/harbor/plan.md", b"# Plan")];
+    commit(&net, dev, "Start the harbor", plan);
+    let mut notifier = TestNotifier::<FilesLists>::new();
+    let host = notifier.host();
+    net.back(&host);
+    let sessions = host.stream::<HostSession>();
+    let ending_asks = host.stream::<WatchEndingAsks>();
+    notifier.start();
+    ending_asks.send(TitleAsked::Open {
+        ask: 1,
+        items: [HARBOR, "home/dev", "home", "shared"]
+            .map(str::to_owned)
+            .to_vec(),
+    });
+    notifier.run_until_parked();
+    let ended = || {
+        let answers = host.requests::<AnswerEnded>().into_iter();
+        answers.map(|answer| answer.items).collect::<Vec<_>>()
+    };
+    assert!(ended().is_empty(), "nothing is read yet");
+    sessions.send(net.session());
+    notifier.run_until_parked();
+    let (none, gone) = (Vec::<String>::new(), vec![HARBOR.to_owned()]);
+    assert_eq!(ended(), std::slice::from_ref(&none));
+    let remove = files::Change::Remove {
+        path: format!("/{HARBOR}"),
+    };
+    commit(&net, dev, "Drop the harbor", vec![remove]);
+    notifier.run_until_parked();
+    assert_eq!(ended(), [none.clone(), gone.clone()]);
+    let plan = vec![put(&net, "/shared/harbor/plan.md", b"# Plan")];
+    commit(&net, dev, "Start the harbor again", plan);
+    notifier.run_until_parked();
+    assert_eq!(ended(), [none.clone(), gone, none]);
 }
 
 #[test]

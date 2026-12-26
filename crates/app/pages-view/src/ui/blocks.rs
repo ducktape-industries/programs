@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 use std::rc::Rc;
 
 use fence_view::{Fence, Key, Source, Stance};
-use view::design::{self, space};
+use view::design::{self, placeholder, space};
 use view::motion::Motion;
 use view::prelude::*;
 use view::wire::{Edge, Mark};
@@ -247,6 +247,20 @@ fn drawn_line(view: &Pages, line: Line, marks: &Marks, cx: Cx, k: &Kit) -> AnyEl
 
 fn words_w(view: &Pages, k: &Kit) -> view::Rems {
     view::Rems(rem(column_w(view) as f64).0 - 2. * paper_inset(&k.ladder).0)
+}
+
+/// The paper of a page still being read: a title and a few lines, where they will stand.
+pub(crate) fn unread_paper(view: &Pages, k: &Kit) -> AnyElement {
+    let fill = k.theme.surface_raised;
+    let line = |share: f32| placeholder::line(k.ladder.body, view::relative(share), fill);
+    let words = placeholder::region("pages-reading", words::READING_PAGE)
+        .flex()
+        .flex_col()
+        .gap(space::MD)
+        .child(placeholder::line(k.ladder.title, placeholder::TITLE, fill))
+        .children([1., 0.9, 0.6].map(line));
+    let column = column(view, k).pt(space::XL).child(words);
+    in_the_column(Line::End, column, k).into_any_element()
 }
 
 fn placed(
@@ -938,8 +952,10 @@ fn lead(view: &Pages, row: &Row, cx: Cx, k: &Kit) -> Option<AnyElement> {
         Kind::Bullet { .. } => Some(mark("•".into())),
         Kind::Numbered { number, .. } => Some(mark(format!("{number}."))),
         Kind::Todo { .. } => {
-            let check =
-                cx.listener(move |view: &mut Pages, _: &ClickEvent, _, cx| view.check(id, cx));
+            let check = cx.listener(move |view: &mut Pages, event: &ClickEvent, window, cx| {
+                view.check(id, cx);
+                view.goes_on_writing(event, window);
+            });
             Some(
                 design::tick_box(
                     ElementId::Name(format!("pages-check-{id}").into()),
@@ -956,8 +972,10 @@ fn lead(view: &Pages, row: &Row, cx: Cx, k: &Kit) -> Option<AnyElement> {
         }
         Kind::Toggle { .. } => {
             let open = !row.is_folded();
-            let toggle =
-                cx.listener(move |view: &mut Pages, _: &ClickEvent, _, cx| view.toggle(id, cx));
+            let toggle = cx.listener(move |view: &mut Pages, event: &ClickEvent, window, cx| {
+                view.toggle(id, cx);
+                view.goes_on_writing(event, window);
+            });
             Some(
                 design::icon_button(
                     ElementId::Name(format!("pages-toggle-{id}").into()),
@@ -1083,8 +1101,9 @@ fn not_yet_struck(row: &Row, ground: Hsla, k: &Kit) -> Stateful<Div> {
 
 fn embedded(view: &Pages, row: u64, link: &str, cx: Cx, k: &Kit) -> AnyElement {
     let folded = link.to_owned();
-    let toggle = cx.listener(move |view: &mut Pages, _: &ClickEvent, _, cx| {
-        view.toggle_embed(row, &folded, cx)
+    let toggle = cx.listener(move |view: &mut Pages, event: &ClickEvent, window, cx| {
+        view.toggle_embed(row, &folded, cx);
+        view.goes_on_writing(event, window);
     });
     let opened = link.to_owned();
     let open =

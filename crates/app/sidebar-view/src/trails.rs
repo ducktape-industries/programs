@@ -19,9 +19,7 @@ impl Sidebar {
     fn trail_items(&self) -> BTreeSet<(String, String)> {
         let desk = (self.desk.rows.shown().into_iter())
             .map(|(_, item)| (item.program.clone(), item.item.clone()));
-        let panes = (self.slot.windows.windows.iter())
-            .flat_map(|window| &window.panes)
-            .map(|pane| (pane.program.clone(), pane.item.clone()));
+        let panes = (self.slot.panes()).map(|pane| (pane.program.clone(), pane.item.clone()));
         desk.chain(panes)
             .filter(|(_, item)| !names_an_app(item))
             .collect()
@@ -48,16 +46,25 @@ impl Sidebar {
     }
 
     /// The names of what an item sits within, outermost first; none while it is Ungrouped, at the
-    /// top, or not read yet.
+    /// top, or while one of them is not read yet.
     pub(crate) fn within(&self, program: &str, item: &str) -> Vec<String> {
         let Some(at) = address(program, item) else {
             return Vec::new();
         };
         let steps = (self.trails.ready())
             .and_then(|answers| answers.get(&at))
-            .and_then(Option::as_ref);
-        (steps.into_iter().flatten())
-            .map(|step| self.step_name(step))
+            .and_then(Option::as_deref)
+            .unwrap_or_default();
+        let is_read = |step: &Step| match step_in_a_program(step) {
+            Some((program, item)) => !self.waits_for_its_title(&program, &item),
+            None => true,
+        };
+        if !steps.iter().all(is_read) {
+            return Vec::new();
+        }
+        steps
+            .iter()
+            .filter_map(|step| self.step_name(step))
             .collect()
     }
 
@@ -70,30 +77,24 @@ impl Sidebar {
         })
     }
 
-    fn step_name(&self, step: &Step) -> String {
-        match step {
-            Step::Folder { name, .. } => name.clone(),
-            Step::Entry(address) => match resource(address) {
-                Some((program, item)) => self.entry_title(&program, &item),
-                None => address.clone(),
-            },
+    fn step_name(&self, step: &Step) -> Option<String> {
+        if let Step::Folder { name, .. } = step {
+            return Some(name.clone());
         }
+        let (program, item) = step_in_a_program(step)?;
+        self.entry_title(&program, &item)
     }
 
     /// The entries the trails read name, so their programs title them.
     pub(crate) fn trail_entries(&self) -> Vec<(String, String)> {
         let answers = self.trails.ready().into_iter();
         (answers.flat_map(|answers| answers.values().flatten().flatten()))
-            .filter_map(|step| match step {
-                Step::Entry(address) => resource(address),
-                Step::Folder { .. } => None,
-            })
+            .filter_map(step_in_a_program)
             .collect()
     }
 
     pub(crate) fn trails_of_panes(&self) -> SlotTrails {
-        let shown: BTreeSet<(&str, &str)> = (self.slot.windows.windows.iter())
-            .flat_map(|window| &window.panes)
+        let shown: BTreeSet<(&str, &str)> = (self.slot.panes())
             .map(|pane| (pane.program.as_str(), pane.item.as_str()))
             .collect();
         let rows = (shown.into_iter())
@@ -105,5 +106,12 @@ impl Sidebar {
             .filter(|trail| !trail.within.is_empty())
             .collect();
         SlotTrails { rows }
+    }
+}
+
+fn step_in_a_program(step: &Step) -> Option<(String, String)> {
+    match step {
+        Step::Entry(address) => resource(address),
+        Step::Folder { .. } => None,
     }
 }

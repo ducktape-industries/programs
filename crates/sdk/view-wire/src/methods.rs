@@ -2615,7 +2615,7 @@ methods! {
     WatchTitleAsks, "notify.titles", (), TitleAsked;
     AnswerTitles, "notify.title", TitleAnswer, ();
     /// `slot.endings`: a subscription to which of some items of one program have ended, an item
-    /// each time more do, as that program's notifier tells them. `unknown_request` before.
+    /// each time they move, as that program's notifier tells them. `unknown_request` before.
     SlotEndings, "slot.endings", TitleAsk, Endings;
     /// `notify.endings`: the slot's open asks of which items of this program have ended.
     /// `unknown_request` before.
@@ -3545,6 +3545,7 @@ pub enum TitleAsked {
     Closed { ask: u64 },
 }
 /// A notifier's titles for a [`TitleAsked`]: those it has not told that ask yet, as they are now.
+/// The first answer to an ask tells every title of its items, so an item it leaves out has none.
 #[derive(
     Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
 )]
@@ -3554,17 +3555,51 @@ pub struct TitleAnswer {
     pub rows: Vec<ListRow>,
 }
 
+/// What a notifier read of the title of an item an ask names.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum TitleRead {
+    /// It was not read yet.
+    Unread,
+    /// It was read, and the program has no title for it.
+    Untitled,
+    Titled(String),
+}
+
+impl TitleRead {
+    /// What `titles` says of `item`: it holds every item that was read, with its title if it has one.
+    pub fn of(
+        titles: Option<&std::collections::BTreeMap<String, Option<String>>>,
+        item: &str,
+    ) -> Self {
+        match titles.and_then(|titles| titles.get(item)) {
+            None => Self::Unread,
+            Some(None) => Self::Untitled,
+            Some(Some(title)) => Self::Titled(title.clone()),
+        }
+    }
+
+    /// Whether the program has no title for it, none while that is not read.
+    pub fn is_untitled(&self) -> Option<bool> {
+        match self {
+            Self::Unread => None,
+            Self::Untitled => Some(true),
+            Self::Titled(_) => Some(false),
+        }
+    }
+}
+
 /// A notifier's open title asks, each with its items and the title it last told of each.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct TitleAsks {
     open: std::collections::BTreeMap<u64, OpenTitles>,
 }
 
-/// One open title ask: its items and the title it last told of each.
+/// One open title ask: its items, the title it last told of each and whether it was answered.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 struct OpenTitles {
     items: Vec<String>,
     told: std::collections::BTreeMap<String, String>,
+    answered: bool,
 }
 
 impl TitleAsks {
@@ -3573,7 +3608,7 @@ impl TitleAsks {
             TitleAsked::Open { ask, items } => {
                 let open = OpenTitles {
                     items,
-                    told: std::collections::BTreeMap::new(),
+                    ..OpenTitles::default()
                 };
                 self.open.insert(ask, open)
             }
@@ -3591,23 +3626,33 @@ impl TitleAsks {
             .collect()
     }
 
-    pub fn answers(&mut self, title: &dyn Fn(&str) -> Option<String>) -> Vec<TitleAnswer> {
+    /// What each ask is owed now that `read` says what was read of its items. An ask's first
+    /// answer waits until all of them were read and goes out even with no title in it, so whoever
+    /// asked learns which of its items have none; after it, a title goes out as it moves.
+    pub fn answers(&mut self, read: &dyn Fn(&str) -> TitleRead) -> Vec<TitleAnswer> {
         let mut owed = Vec::new();
         for (ask, open) in &mut self.open {
+            let titles: Vec<TitleRead> = open.items.iter().map(|item| read(item)).collect();
+            let is_whole = !titles.contains(&TitleRead::Unread);
+            let is_first = !open.answered;
+            if is_first & !is_whole {
+                continue;
+            }
             let mut rows = Vec::new();
-            for item in &open.items {
-                let Some(now) = title(item) else {
+            for (item, title) in open.items.iter().zip(titles) {
+                let TitleRead::Titled(title) = title else {
                     continue;
                 };
-                if open.told.get(item) != Some(&now) {
-                    open.told.insert(item.clone(), now.clone());
+                if open.told.get(item) != Some(&title) {
+                    open.told.insert(item.clone(), title.clone());
                     rows.push(ListRow {
                         item: item.clone(),
-                        title: now,
+                        title,
                     });
                 }
             }
-            if !rows.is_empty() {
+            open.answered = true;
+            if is_first | !rows.is_empty() {
                 owed.push(TitleAnswer { ask: *ask, rows });
             }
         }
@@ -3615,7 +3660,8 @@ impl TitleAsks {
     }
 }
 
-/// An item of a `slot.endings`: asked items their program's notifier told have ended.
+/// An item of a `slot.endings`: all of the asked items that have ended, as their program's notifier
+/// tells it.
 #[derive(
     Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
 )]
@@ -3623,7 +3669,8 @@ impl TitleAsks {
 pub struct Endings {
     pub items: Vec<String>,
 }
-/// A notifier's answer to a `notify.endings` ask: the asked items it has not yet told that ask ended.
+/// A notifier's answer to a `notify.endings` ask: all of the asked items that have ended, told once
+/// each was read and again as they move, so one that is there again is left out.
 #[derive(
     Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
 )]
@@ -3681,21 +3728,18 @@ pub struct EndingAsks {
     open: std::collections::BTreeMap<u64, OpenEndings>,
 }
 
-/// One open ending ask: its items and those it told have ended.
+/// One open ending ask: its items and those it told have ended, none before its first answer.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 struct OpenEndings {
     items: Vec<String>,
-    told: std::collections::BTreeSet<String>,
+    told: Option<Vec<String>>,
 }
 
 impl EndingAsks {
     pub fn heard(&mut self, asked: TitleAsked) {
         match asked {
             TitleAsked::Open { ask, items } => {
-                let open = OpenEndings {
-                    items,
-                    told: std::collections::BTreeSet::new(),
-                };
+                let open = OpenEndings { items, told: None };
                 self.open.insert(ask, open)
             }
             TitleAsked::Closed { ask } => self.open.remove(&ask),
@@ -3712,24 +3756,19 @@ impl EndingAsks {
             .collect()
     }
 
-    pub fn answers(&mut self, has_ended: &dyn Fn(&str) -> bool) -> Vec<EndedAnswer> {
+    /// What each ask is owed now that `has_ended` says which items have ended, none of one not read
+    /// yet, on which its ask waits.
+    pub fn answers(&mut self, has_ended: &dyn Fn(&str) -> Option<bool>) -> Vec<EndedAnswer> {
         let mut owed = Vec::new();
         for (ask, open) in &mut self.open {
-            let mut items = Vec::new();
-            for item in &open.items {
-                match has_ended(item) {
-                    true => {
-                        let is_news = open.told.insert(item.clone());
-                        if is_news {
-                            items.push(item.clone());
-                        }
-                    }
-                    false => {
-                        open.told.remove(item);
-                    }
-                }
-            }
-            if !items.is_empty() {
+            let read: Option<Vec<bool>> = open.items.iter().map(|item| has_ended(item)).collect();
+            let Some(read) = read else {
+                continue;
+            };
+            let ended = open.items.iter().zip(read).filter(|(_, ended)| *ended);
+            let items: Vec<String> = ended.map(|(item, _)| item.clone()).collect();
+            if open.told.as_ref() != Some(&items) {
+                open.told = Some(items.clone());
                 owed.push(EndedAnswer { ask: *ask, items });
             }
         }
@@ -4283,9 +4322,10 @@ mod tests {
     fn an_open_title_ask_is_told_every_title_it_can_then_only_the_ones_that_move() {
         let titles = |known: &'static [(&'static str, &'static str)]| {
             move |item: &str| {
-                (known.iter())
-                    .find(|(of, _)| *of == item)
-                    .map(|(_, title)| (*title).to_owned())
+                let title = (known.iter()).find(|(of, _)| *of == item);
+                title.map_or(TitleRead::Untitled, |(_, title)| {
+                    TitleRead::Titled((*title).to_owned())
+                })
             }
         };
         let row = |item: &str, title: &str| ListRow {
@@ -4333,6 +4373,41 @@ mod tests {
     }
 
     #[test]
+    fn a_title_ask_is_first_told_once_all_its_items_are_read_though_none_has_a_title() {
+        let mut asks = TitleAsks::default();
+        asks.heard(TitleAsked::Open {
+            ask: 1,
+            items: vec!["7".into(), "8".into()],
+        });
+        let half = |item: &str| match item {
+            "7" => TitleRead::Titled("Spec".into()),
+            _ => TitleRead::Unread,
+        };
+        assert!(asks.answers(&half).is_empty(), "one item is not read yet");
+        let whole = |item: &str| match item {
+            "7" => TitleRead::Titled("Spec".into()),
+            _ => TitleRead::Untitled,
+        };
+        let told = asks.answers(&whole);
+        let items = told.iter().map(|answer| answer.rows.len());
+        assert_eq!(items.collect::<Vec<_>>(), [1]);
+        assert!(asks.answers(&whole).is_empty());
+        assert!(asks.answers(&half).is_empty(), "nothing moved");
+
+        asks.heard(TitleAsked::Open {
+            ask: 2,
+            items: vec!["9".into()],
+        });
+        let nothing = |_: &str| TitleRead::Untitled;
+        let told = TitleAnswer {
+            ask: 2,
+            rows: Vec::new(),
+        };
+        assert_eq!(asks.answers(&nothing), [told], "said once, with no title");
+        assert!(asks.answers(&nothing).is_empty());
+    }
+
+    #[test]
     fn an_items_of_ask_is_answered_whole_as_it_opens_and_not_as_it_closes() {
         let item_of = |address: &str| match address.split_once('/') {
             Some((page, _)) => page.to_owned(),
@@ -4359,40 +4434,35 @@ mod tests {
     }
 
     #[test]
-    fn an_ending_ask_is_told_each_item_once_as_it_ends_and_again_if_it_ends_after_standing_again() {
+    fn an_ending_ask_is_told_all_that_has_ended_once_each_is_read_and_again_as_it_moves() {
         let mut asks = EndingAsks::default();
         asks.heard(TitleAsked::Open {
             ask: 1,
             items: vec!["jobs".into(), "lobby".into()],
         });
-        let standing = |_: &str| false;
-        assert!(asks.answers(&standing).is_empty(), "nothing has ended");
-        let archived = |item: &str| item == "jobs";
+        let told = |ask, items: &[&str]| {
+            let items = items.iter().map(|item| (*item).to_owned()).collect();
+            vec![EndedAnswer { ask, items }]
+        };
+        let half = |item: &str| (item == "jobs").then_some(true);
+        assert!(asks.answers(&half).is_empty(), "one item is not read yet");
+        let jobs = |item: &str| Some(item == "jobs");
+        assert_eq!(asks.answers(&jobs), told(1, &["jobs"]));
+        assert!(asks.answers(&jobs).is_empty(), "told once");
+        assert_eq!(asks.answers(&|_| Some(true)), told(1, &["jobs", "lobby"]));
         assert_eq!(
-            asks.answers(&archived),
-            vec![EndedAnswer {
-                ask: 1,
-                items: vec!["jobs".into()],
-            }]
-        );
-        assert!(asks.answers(&archived).is_empty(), "told once");
-        assert!(asks.answers(&standing).is_empty());
-        assert_eq!(
-            asks.answers(&archived).len(),
-            1,
-            "an item that stood again and ends again is told again"
+            asks.answers(&|_| Some(false)),
+            told(1, &[]),
+            "what is there again is left out"
         );
         asks.heard(TitleAsked::Open {
             ask: 2,
-            items: vec!["jobs".into()],
+            items: vec!["lobby".into()],
         });
         assert_eq!(
-            asks.answers(&archived),
-            vec![EndedAnswer {
-                ask: 2,
-                items: vec!["jobs".into()],
-            }],
-            "an ask opened afresh is told every item that has ended"
+            asks.answers(&|_| Some(false)),
+            told(2, &[]),
+            "an ask opened afresh is answered though nothing has ended"
         );
         asks.heard(TitleAsked::Closed { ask: 1 });
         asks.heard(TitleAsked::Closed { ask: 2 });

@@ -368,9 +368,11 @@ rooms are with, asked again only when that set moves, and from them answers the 
 `notify.folder_lists` and `notify.titles` (`notifier/lists.rs`): the session account's seated
 rooms (`listed.rs`, as the view holds them) in chat's order, then its direct rooms newest first, as one level with no folders, since
 where a room sits is the workspace's (`ducktape-industries/hierarchy`). It answers `notify.endings`
-from the same rooms, and from `RoomsOf` for those the list leaves out: an asked room whose channel row is archived, and each of its threads, is told
-ended once (`notify.ended`), so the sidebar lets its row go. It also says where a room this device
-never read begins (Read places, above).
+from the same rooms, and from `RoomsOf` for those the list leaves out: an ask is told every asked room whose
+channel row is archived, with each of its threads (`notify.ended`), again each time that set moves, so the
+sidebar lets their rows go and has them again once the room is unarchived. A room `RoomsOf` has not
+answered, or was refused, is told neither untitled nor going on: its ask waits for it. It also says where
+a room this device never read begins (Read places, above).
 
 The level the reader chooses for a room in its details (All, Mentions or Off) is conversations'
 listening and notices rows (`choices.rs`); conversations reads it when it relates a message to the

@@ -210,6 +210,19 @@ pub fn place(place: Place) -> (&'static str, &'static str) {
     }
 }
 
+/// What `path` is called wherever Files is named by it, its pane, its list and the sidebar alike: a
+/// place Files starts from as its row there says, `home` being the reader's, and anything else by
+/// its own name.
+pub fn called<'a>(path: &'a str, home: Option<&str>) -> &'a str {
+    let starts_from = Place::ALL.into_iter().find(|start| start.path() == path);
+    match starts_from {
+        _ if home == Some(path) => HOME,
+        Some(start) => place(start).0,
+        None if path.is_empty() => "",
+        None => name_of(path),
+    }
+}
+
 /// What an empty folder says would fill it.
 pub fn empty_folder(writable: bool) -> &'static str {
     match writable {

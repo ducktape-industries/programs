@@ -5,8 +5,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use view::methods::{
     AnswerEnded, AnswerFolderList, AnswerItemsOf, AnswerList, AnswerTitles, EndingAsks, FolderAsks,
-    FolderRow, ItemsOfAnswer, ListAsks, ListRow, TitleAsks, WatchEndingAsks, WatchFolderAsks,
-    WatchItemsOfAsks, WatchListAsks, WatchTitleAsks, refusal,
+    FolderRow, ItemsOfAnswer, ListAsks, ListRow, TitleAsks, TitleRead, WatchEndingAsks,
+    WatchFolderAsks, WatchItemsOfAsks, WatchListAsks, WatchTitleAsks, refusal,
 };
 use view::prelude::*;
 
@@ -23,13 +23,16 @@ pub(super) struct Lists {
     folder_asks: FolderAsks,
     title_asks: TitleAsks,
     ending_asks: EndingAsks,
-    unlisted: Reread<Vec<ChannelInfo>>,
+    /// The rooms the asks name and the list leaves out, as chat last answered them. One that is not
+    /// here is still to be read, or its read was refused.
+    unlisted: Reread<BTreeMap<String, Option<ChannelInfo>>>,
     spoken: Reread<BTreeMap<String, u64>>,
 }
 
 impl Lists {
-    pub(super) fn unlisted(&self) -> &[ChannelInfo] {
-        self.unlisted.ready().map_or(&[], Vec::as_slice)
+    pub(super) fn unlisted(&self) -> impl Iterator<Item = &ChannelInfo> {
+        let answered = self.unlisted.ready().into_iter();
+        answered.flat_map(BTreeMap::values).flatten()
     }
 
     // The open asks alone, for a reader or a network the rest was read for no longer.
@@ -172,13 +175,23 @@ impl ChatNotices {
             return;
         };
         let me = self.session.account;
-        let named: BTreeMap<String, String> = (self.rooms_asked())
-            .map(|info| (info.channel.id.clone(), info.channel.name.clone()))
-            .collect();
+        let answered = self.rooms_asked(|info| info.channel.name.clone());
+        let names_stand =
+            matches!(*self.names, Loadable::Ready(_)) & self.names.refused().is_none();
         let title = |item: &str| {
             let room = room_of(item);
-            let name = named.get(room).map(String::as_str);
-            room_title(names, me, room, name)
+            let info = answered.get(room);
+            let is_read = match chat_contract::is_direct(room) {
+                true if me.is_some_and(|me| holds_the_peer(names, me, room)) => true,
+                true => names_stand & info.is_some(),
+                false => info.is_some(),
+            };
+            let name = info.and_then(Option::as_deref);
+            match room_title(names, me, room, name) {
+                _ if !is_read => TitleRead::Unread,
+                None => TitleRead::Untitled,
+                Some(title) => TitleRead::Titled(title),
+            }
         };
         let answers = self.lists.title_asks.answers(&title);
         let host = cx.host();
@@ -191,11 +204,8 @@ impl ChatNotices {
         if self.rooms.ready().is_none() {
             return;
         }
-        let ended: BTreeSet<String> = (self.rooms_asked())
-            .filter(|info| info.channel.archived)
-            .map(|info| info.channel.id.clone())
-            .collect();
-        let has_ended = |item: &str| ended.contains(room_of(item));
+        let answered = self.rooms_asked(|info| info.channel.archived);
+        let has_ended = |item: &str| Some(answered.get(room_of(item))?.unwrap_or(false));
         let answers = self.lists.ending_asks.answers(&has_ended);
         let host = cx.host();
         for answer in answers {
@@ -237,11 +247,22 @@ impl ChatNotices {
         (parts.into_iter()).find_map(|(what, refused)| Some(format!("{what}: {}", refused?)))
     }
 
-    fn rooms_asked(&self) -> impl Iterator<Item = &ChannelInfo> {
+    /// What `of` says of each room the asks name that chat answered, none of one the network does not
+    /// hold.
+    fn rooms_asked<T>(&self, of: impl Fn(&ChannelInfo) -> T) -> BTreeMap<String, Option<T>> {
         let asked = self.lists.rooms_named();
+        let (rooms, others): (Vec<&String>, _) =
+            (asked.iter()).partition(|id| crate::place::is_room(id));
+        let mut answered: BTreeMap<String, Option<T>> =
+            others.into_iter().map(|id| (id.clone(), None)).collect();
+        if let Some(unlisted) = self.lists.unlisted.ready() {
+            let room = |id: &String| Some((id.clone(), unlisted.get(id)?.as_ref().map(&of)));
+            answered.extend(rooms.into_iter().filter_map(room));
+        }
         let listed = self.rooms.ready().into_iter().flatten();
-        (listed.chain(self.lists.unlisted.ready().into_iter().flatten()))
-            .filter(move |info| asked.contains(&info.channel.id))
+        let listed = listed.filter(|info| asked.contains(&info.channel.id));
+        answered.extend(listed.map(|info| (info.channel.id.clone(), Some(of(info)))));
+        answered
     }
 
     fn follow_unlisted(&mut self, cx: &mut Context<Self>) {
@@ -255,13 +276,13 @@ impl ChatNotices {
         }
         let asked = chat_contract::ask::RoomsOf {
             reader: self.reader(),
-            ids: ids.into_iter().collect(),
+            ids: ids.iter().cloned().collect(),
         };
         cx.stand(
             self,
             |notices| &mut notices.lists.unlisted,
             asked,
-            crate::listed::rooms,
+            move |rooms| crate::listed::answered(&ids, rooms),
             |notices, cx| {
                 let unlisted = &notices.lists.unlisted;
                 if let Some(refusal) = unlisted.failed().or(unlisted.refused()) {
@@ -296,6 +317,11 @@ impl ChatNotices {
             },
         );
     }
+}
+
+fn holds_the_peer(names: &Names, me: u64, room: &str) -> bool {
+    let peer = direct_peer_of(names, me, room).and_then(|peer| peer.account());
+    peer.is_some_and(|peer| names.holds(peer))
 }
 
 fn tag(me: u64, room: &str, name: &str, names: &Names) -> String {

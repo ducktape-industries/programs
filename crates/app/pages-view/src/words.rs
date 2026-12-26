@@ -14,6 +14,7 @@ pub(crate) const SHARED: &str = "Shared";
 pub(crate) const MINE: &str = "Mine";
 pub(crate) const NONE_YET: &str = "No pages here yet";
 pub(crate) const READING_PAGES: &str = "Reading the pages";
+pub(crate) const READING_PAGE: &str = "Reading the page";
 pub(crate) const SEARCHING: &str = "Searching";
 pub(crate) const NO_PAGES_MATCH: &str = "No pages match";
 pub(crate) const MORE_PAGES: &str = "Show more pages";

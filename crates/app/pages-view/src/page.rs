@@ -174,6 +174,12 @@ impl Pages {
         self.doc.as_ref().map(|doc| doc.page.id)
     }
 
+    pub(crate) fn shows_the_list(&self) -> bool {
+        let is_left_for_a_page =
+            (self.opening.as_ref()).is_some_and(|opening| !opening.from_the_list);
+        self.doc.is_none() & !is_left_for_a_page
+    }
+
     fn wanted_page(&self) -> Option<PageId> {
         let opening = self.opening.as_ref().map(|opening| opening.page);
         opening.or(self.shown_page())
@@ -218,6 +224,7 @@ impl Pages {
         self.opening = Some(Opening {
             page,
             landing,
+            from_the_list: self.kept.is_none() & self.places.lists_pages(),
             _read: read,
         });
     }

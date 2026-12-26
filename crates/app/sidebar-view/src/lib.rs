@@ -86,6 +86,10 @@ pub struct Sidebar {
     #[serde(default)]
     ended: BTreeSet<(String, String)>,
     #[serde(skip)]
+    written: BTreeSet<titles::Id>,
+    #[serde(skip)]
+    untitled: Stamped<BTreeSet<titles::Id>>,
+    #[serde(skip)]
     reader: Reader,
     #[serde(skip)]
     whose: view::Whose,
@@ -129,6 +133,8 @@ pub struct Sidebar {
     glances: Glances,
     #[serde(skip)]
     attended: Attended,
+    #[serde(skip)]
+    notes_in_sight: bool,
     #[serde(skip)]
     picked: Option<Spot>,
     #[serde(skip)]
@@ -333,6 +339,7 @@ impl Sidebar {
         self.once_moved(Step::Judging, Self::judge_items, cx);
         self.settle_naming(cx);
         self.settle_ask();
+        self.settle_notes();
         self.settle_tidys_line(cx);
         self.once_moved(Step::Lists, Self::follow_lists, cx);
         self.once_moved(Step::Workspace, Self::follow_workspace, cx);
@@ -522,8 +529,9 @@ impl Sidebar {
                 FolderRow::Folder { .. } => None,
             })
         });
-        let entries = (self.workspace_entries().into_iter())
-            .map(|(program, item)| (self.entry_title(&program, &item), program, item));
+        let entries = (self.workspace_entries().into_iter()).filter_map(|(program, item)| {
+            Some((self.entry_title(&program, &item)?, program, item))
+        });
         let rows = (desk.chain(lists).chain(entries))
             .filter(|(_, _, item)| !names_an_app(item))
             .filter_map(|(title, program, item)| {

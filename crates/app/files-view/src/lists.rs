@@ -1,15 +1,16 @@
 //! Files' notifier: it posts no notices, answers `notify.lists` with the places Files starts from
 //! (the reader's home, then `/shared`), and `notify.titles` with each asked path's title: a page
 //! by its `<title>`, anything else by its name, read again when what stands at an asked path moves;
-//! what lies in a sealed folder by the name asked, with nothing below the seal sent.
+//! what lies in a sealed folder by the name asked, with nothing below the seal sent. It answers
+//! `notify.endings` with the asked paths nothing stands at any more.
 use std::collections::{BTreeMap, BTreeSet};
 
 use files_contract::{BlobId, NodeRow};
 use view::Notifier;
 use view::file_preview::{Preview, Shows, of_bytes, of_name, text};
 use view::methods::{
-    AnswerList, AnswerTitles, HostSession, ListAsks, ListRow, TitleAsks, WatchListAsks,
-    WatchTitleAsks, refusal,
+    AnswerEnded, AnswerList, AnswerTitles, EndingAsks, HostSession, ListAsks, ListRow, TitleAsks,
+    TitleRead, WatchEndingAsks, WatchListAsks, WatchTitleAsks, refusal,
 };
 use view::prelude::*;
 
@@ -23,8 +24,12 @@ pub struct FilesLists {
     asks: ListAsks,
     rows: Reread<Vec<ListRow>>,
     title_asks: TitleAsks,
-    titles: Reread<BTreeMap<String, Titled>>,
+    ending_asks: EndingAsks,
+    titles: Reread<Titles>,
 }
+
+/// Each item read, by the title of what stands at its path, none where nothing does.
+type Titles = BTreeMap<String, Option<Titled>>;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Titled {
@@ -85,6 +90,21 @@ impl Notifier for FilesLists {
                 .log(format!("Files: the title asks refused: {refused}")),
         })
         .detach();
+        cx.follow::<WatchEndingAsks>((), |lists, asked, cx| match asked {
+            Ok(asked) => {
+                lists.ending_asks.heard(asked);
+                match lists.rows.is_idle() {
+                    true => lists.read(cx),
+                    false => lists.answer(cx),
+                }
+                lists.read_titles(cx);
+            }
+            Err(refused) if refused.code == refusal::UNKNOWN_REQUEST => {}
+            Err(refused) => cx
+                .host()
+                .log(format!("Files: the ending asks refused: {refused}")),
+        })
+        .detach();
         Self::default()
     }
 }
@@ -94,7 +114,8 @@ impl FilesLists {
         let Some(account) = self.account else {
             return;
         };
-        let nothing_asked = self.asks.is_empty() & self.title_asks.is_empty();
+        let nothing_asked =
+            self.asks.is_empty() & self.title_asks.is_empty() & self.ending_asks.is_empty();
         if nothing_asked {
             return;
         }
@@ -111,7 +132,8 @@ impl FilesLists {
         let Some(reader) = self.account else {
             return;
         };
-        let asked = self.title_asks.items();
+        let mut asked = self.title_asks.items();
+        asked.extend(self.ending_asks.items());
         if asked.is_empty() {
             self.titles = Reread::default();
             return;
@@ -144,17 +166,24 @@ impl FilesLists {
                 (None, None) => return,
             };
         let titles = self.titles.ready();
-        let title = |item: &str| match listed.get(item) {
-            Some(listed) => Some((*listed).to_owned()),
-            None => titles?.get(item).map(|titled| titled.title.clone()),
+        let read = |item: &str| titles.and_then(|titles| titles.get(item));
+        let title = |item: &str| match (listed.get(item), read(item)) {
+            (Some(listed), _) => TitleRead::Titled((*listed).to_owned()),
+            (None, None) => TitleRead::Unread,
+            (None, Some(None)) => TitleRead::Untitled,
+            (None, Some(Some(titled))) => TitleRead::Titled(titled.title.clone()),
         };
         let titled = self.title_asks.answers(&title);
+        let ended = (self.ending_asks).answers(&|item| title(item).is_untitled());
         let host = cx.host();
         for answer in lists {
             host.notify::<AnswerList>(answer);
         }
         for answer in titled {
             host.notify::<AnswerTitles>(answer);
+        }
+        for answer in ended {
+            host.notify::<AnswerEnded>(answer);
         }
     }
 }
@@ -164,27 +193,20 @@ async fn rows(host: Host, account: Option<u64>) -> Result<Vec<ListRow>, Error> {
         Some(account) => queries::home(host.clone(), account).await?,
         None => None,
     };
-    let home = home.map(|home| (home, words::HOME.to_owned()));
-    let shared = (
-        Place::Shared.path().to_owned(),
-        words::place(Place::Shared).0.to_owned(),
-    );
-    Ok(home
-        .into_iter()
-        .chain([shared])
-        .map(|(path, title)| ListRow {
-            item: path.trim_start_matches('/').to_owned(),
-            title,
-        })
-        .collect())
+    let listed = |path: &str| ListRow {
+        item: path.trim_start_matches('/').to_owned(),
+        title: words::called(path, home.as_deref()).to_owned(),
+    };
+    let places = home.as_deref().into_iter().chain([Place::Shared.path()]);
+    Ok(places.map(listed).collect())
 }
 
 async fn titles(
     host: Host,
     reader: Option<u64>,
     asked: BTreeSet<String>,
-    known: BTreeMap<String, Titled>,
-) -> Result<BTreeMap<String, Titled>, Error> {
+    known: Titles,
+) -> Result<Titles, Error> {
     let (mut titles, mut open) = (BTreeMap::new(), Vec::new());
     for item in asked {
         let path = format!("/{item}");
@@ -198,15 +220,16 @@ async fn titles(
         }
         let title = name_of(&path).to_owned();
         let content = None;
-        titles.insert(item, Titled { content, title });
+        titles.insert(item, Some(Titled { content, title }));
     }
     let paths = open.iter().map(|(_, path)| path.clone()).collect();
     let entries = host.query(files_contract::ask::Entries { paths }).await?;
     for ((item, path), entry) in open.into_iter().zip(entries) {
-        let Some(entry) = entry else {
-            continue;
+        let known = known.get(&item).and_then(Option::as_ref);
+        let titled = match entry {
+            Some(entry) => Some(titled(&host, &path, entry.node, known).await),
+            None => None,
         };
-        let titled = titled(&host, &path, entry.node, known.get(&item)).await;
         titles.insert(item, titled);
     }
     Ok(titles)

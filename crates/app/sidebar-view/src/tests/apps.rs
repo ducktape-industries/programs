@@ -5,8 +5,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use super::*;
 use view::methods::{
-    CloseSlotItem, LinkPlace, SetSlotFindable, SetSlotTrails, SlotItemsOf, SlotListed,
-    WatchSlotItemed, WatchSlotTitled, WatchSlotWindows,
+    CloseSlotItem, LinkPlace, ListRow, SetSlotFindable, SetSlotTrails, SlotItemsOf, SlotListed,
+    SlotTitles, Titles, WatchSlotItemed, WatchSlotTitled, WatchSlotWindows,
 };
 
 fn resources() -> Workspace {
@@ -142,6 +142,14 @@ fn an_app_filed_in_workspace_has_the_rails_name_and_is_not_findable_or_asked_abo
     };
     cx.host().stream::<WatchSlotTitled>().send(titled);
     shown.send(windows(1, 1, &[(1, "chat", "notes")]));
+    cx.run_until_parked();
+    let named = |item: &str| ListRow {
+        item: item.to_owned(),
+        title: item.to_owned(),
+    };
+    cx.host().stream::<SlotTitles>().send(Titles {
+        rows: ["general", "notes"].map(named).to_vec(),
+    });
     cx.run_until_parked();
     let within = |cx: &TestAppContext| {
         let told = cx.host().requests::<SetSlotTrails>();

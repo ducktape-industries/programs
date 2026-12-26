@@ -203,7 +203,8 @@ fn a_newer_activity_comes_in_below_the_rest_and_the_dot_beats_once() {
     let comes = |n: u64| {
         let motion = cx.interactivity(&format!("now-{n}")).motion.clone();
         let motion = motion.expect("a line slides");
-        assert!(motion.moves.is_some() & motion.exit.is_some());
+        let leaves_over_the_line_above = motion.exit.is_some();
+        assert!(motion.moves.is_some() & !leaves_over_the_line_above);
         motion.enter.is_some()
     };
     assert_eq!([1, 3, 6].map(comes), [false, false, true]);

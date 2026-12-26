@@ -48,9 +48,7 @@ impl Render for Sidebar {
         if ladder.touch {
             return self.phone(tongue, &theme, &ladder, cx);
         }
-        let notes: Vec<_> = (self.notes())
-            .map(|note| self.note(note, &ladder, &theme, cx))
-            .collect();
+        let notes = self.notes_drawn(|note| self.note(note, &ladder, &theme, cx));
         let now = self.happening(&ladder, &theme, cx);
         let desk = self.desk(tongue, &ladder, &theme, cx);
         let head = self.head(&ladder, &theme, cx);
@@ -70,7 +68,7 @@ impl Render for Sidebar {
             .bg(theme.sidebar)
             .text_color(theme.sidebar_foreground)
             .on_hover(cx.listener(|view, over: &bool, _, cx| view.pointed_at(*over, cx)))
-            .children(notes)
+            .child(notes)
             .children(now)
             .children(desk)
             .child(head)

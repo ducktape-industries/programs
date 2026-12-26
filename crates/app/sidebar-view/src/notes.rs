@@ -1,6 +1,7 @@
 //! What Desk says of itself above its rows: that it started again, until the person puts that away,
 //! and what keeps it from being the same on their devices, while something does. A note names other
-//! devices only where the account has some.
+//! devices only where the account has some. It comes in while no pointer is over the sidebar and
+//! nothing is open there, since it pushes what stands under it down.
 use std::borrow::Cow;
 
 use files_sealed::settings::{Abreast, Refusal, Shared};
@@ -9,6 +10,7 @@ use view::prelude::*;
 use view::{Div, Stateful};
 
 use crate::Sidebar;
+use crate::menu::Over;
 use crate::render::{pressable, widely};
 
 const STARTED_AGAIN: Note = Note {
@@ -137,6 +139,27 @@ impl Sidebar {
         };
         let is_this_readers = self.desk_ready();
         (started_again.into_iter().chain(behind)).filter(move |_| is_this_readers)
+    }
+
+    pub(crate) fn settle_notes(&mut self) {
+        let is_left_alone = !self.attended.pointed_at & matches!(self.over, Over::Nothing);
+        let has_one = self.notes().next().is_some();
+        self.notes_in_sight = has_one & (self.notes_in_sight | is_left_alone);
+    }
+
+    pub(crate) fn has_a_note_to_show(&self) -> bool {
+        !self.notes_in_sight & self.notes().next().is_some()
+    }
+
+    /// The notes in sight, each as `drawn` draws it, in a fold that opens and shuts by its height,
+    /// so what stands under it goes along.
+    pub(crate) fn notes_drawn(
+        &self,
+        mut drawn: impl FnMut(Note) -> Stateful<Div>,
+    ) -> Stateful<Div> {
+        let notes = (self.notes_in_sight)
+            .then(|| (div().flex().flex_col()).children(self.notes().map(&mut drawn)));
+        design::unfolded("sidebar-notes-held", notes).flex_none()
     }
 
     pub(crate) fn note(

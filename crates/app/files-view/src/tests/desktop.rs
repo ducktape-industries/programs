@@ -7,7 +7,8 @@ use std::rc::Rc;
 use files::DiffKind;
 use view::methods::{
     self, BlobBody, BlobGet, ChainHeads, ChainTx, ClipboardWrite, FilePick, Head, HostRoute,
-    HostShowing, Method, NewBlob, OpPut, Pick, Picked, PutBlobs, Query as Ask, Submit, Submitted,
+    HostShowing, HostTitle, Method, NewBlob, OpPut, Pick, Picked, PutBlobs, Query as Ask, Submit,
+    Submitted,
 };
 use view::prelude::{Error, MouseButton, MouseDownEvent, Role, Theme, px};
 use view::{Point, Styled, wire};
@@ -15,7 +16,7 @@ use view::{Point, Styled, wire};
 use super::*;
 use crate::keys::ENTRIES;
 use crate::menu::MENU;
-use crate::state::Note;
+use crate::state::{Note, Place};
 use crate::words;
 use view::file_preview::Preview;
 
@@ -2915,4 +2916,23 @@ fn a_markdown_files_fences_draw_as_their_pictures() {
     cx.simulate_click("files/entry/plan.md");
     cx.run_until_parked();
     shows_the_plans_pictures(&mut cx);
+}
+
+#[test]
+fn a_pane_is_titled_by_the_name_the_sidebar_gives_what_it_shows() {
+    let net = seeded();
+    let mut cx = desktop(&net);
+    let last = |cx: &TestAppContext| cx.host().requests::<HostTitle>().pop();
+    let routes = cx.host().stream::<HostRoute>();
+    for (path, title) in [
+        ("home/dev", words::HOME),
+        ("home/dev/docs", "docs"),
+        ("home/dev/docs/plan.md", "plan.md"),
+        ("shared", words::place(Place::Shared).0),
+        ("home/dev", words::HOME),
+    ] {
+        routes.send(path.to_owned());
+        cx.run_until_parked();
+        assert_eq!(last(&cx).as_deref(), Some(title), "{path}");
+    }
 }

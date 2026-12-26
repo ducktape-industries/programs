@@ -158,7 +158,7 @@ impl Sidebar {
         if !pointed_at {
             self.close_preview(cx);
         }
-        if self.tidy.in_sight.is_some() {
+        if self.tidy.in_sight.is_some() | self.has_a_note_to_show() {
             cx.notify();
         }
     }

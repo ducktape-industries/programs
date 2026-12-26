@@ -1,15 +1,23 @@
 //! What the programs and their things are called: the title and the end of each item Desk,
 //! Workspace or a trail names, asked of its program while anything here names it, the label the
-//! rail gives each app named there, and the icon and tint each program's view manifest names.
+//! rail gives each app named there, and the icon and tint each program's view manifest names. A
+//! title a pane's own view wrote stands while the pane shows the thing: the view knew it first, and
+//! what the program told meanwhile may be older. Nothing here is ever called by its id where its
+//! program tells titles.
 use std::collections::{BTreeMap, BTreeSet};
 
 use abi::BlobId;
-use view::methods::{BlobManifest, Endings, SlotEndings, SlotTitles, TitleAsk, Titles, refusal};
+use view::methods::{
+    BlobManifest, Endings, ListRow, SlotEndings, SlotShowing, SlotTitles, TitleAsk, Titles, refusal,
+};
 use view::prelude::*;
 
 use crate::Sidebar;
 use crate::model::names_an_app;
 use crate::render::Drawn;
+
+/// A program and what is named in it.
+pub(crate) type Id = (String, String);
 
 impl Sidebar {
     pub(crate) fn ask_titles(&mut self, cx: &mut Context<Self>) {
@@ -47,13 +55,42 @@ impl Sidebar {
     }
 
     /// What an entry of Workspace or a trail is called: an app as the rail calls it, a thing in one
-    /// by its program's title, or by its own name until that is told.
-    pub(crate) fn entry_title(&self, program: &str, item: &str) -> String {
+    /// by its program's title, and by its own name only where its program tells no titles.
+    pub(crate) fn entry_title(&self, program: &str, item: &str) -> Option<String> {
         if names_an_app(item) {
-            return self.rail_label(program);
+            return Some(self.rail_label(program));
         }
         let titled = (self.entry_titles).get(&(program.to_owned(), item.to_owned()));
-        titled.cloned().unwrap_or_else(|| item.to_owned())
+        let is_its_name = !self.slot.titled.contains(program);
+        titled
+            .cloned()
+            .or_else(|| is_its_name.then(|| item.to_owned()))
+    }
+
+    /// Whether an entry's program is still to say what it is called.
+    pub(crate) fn waits_for_its_title(&self, program: &str, item: &str) -> bool {
+        let id = (program.to_owned(), item.to_owned());
+        self.entry_title(program, item).is_none() & !self.untitled.contains(&id)
+    }
+
+    /// `opened` by the name Desk takes it in under. What its own view wrote is its title from here
+    /// on; a thing only opened keeps the title its program told, so opening renames nothing.
+    pub(crate) fn titled_as_known(&mut self, opened: SlotShowing) -> SlotShowing {
+        if !self.slot.titled.contains(&opened.program) {
+            return opened;
+        }
+        let id = (opened.program.clone(), opened.item.clone());
+        let is_written = opened.retitled & !opened.title.is_empty() & !names_an_app(&opened.item);
+        let held = self.entry_titles.get(&id).cloned();
+        if !is_written {
+            let title = held.unwrap_or_else(|| opened.title.clone());
+            return SlotShowing { title, ..opened };
+        }
+        if held.as_ref() != Some(&opened.title) {
+            self.entry_titles.insert(id.clone(), opened.title.clone());
+        }
+        self.written.insert(id);
+        opened
     }
 
     pub(crate) fn name_apps_as_the_rail_does(&mut self) {
@@ -103,33 +140,43 @@ impl Sidebar {
         titles: Result<Titles, Error>,
         cx: &mut Context<Self>,
     ) {
-        match titles {
-            Ok(titles) => {
-                let asked = (self.item_asks.get(program))
-                    .map_or(&[] as &[String], |(items, _)| items.as_slice());
-                let is_asked = |item: &String| asked.binary_search(item).is_ok();
-                let mut titled: BTreeMap<&String, &String> = (self.entry_titles.iter())
-                    .filter(|((of, item), _)| (of == program) & is_asked(item))
-                    .map(|((_, item), title)| (item, title))
-                    .collect();
-                titled.extend(titles.rows.iter().map(|row| (&row.item, &row.title)));
-                let held = (self.entry_titles.iter()).filter(|((of, _), _)| of == program);
-                let moved = !held
-                    .map(|((_, item), title)| (item, title))
-                    .eq(titled.clone());
-                if moved {
-                    let titled: Vec<_> = (titled.into_iter())
-                        .map(|(item, title)| ((program.to_owned(), item.clone()), title.clone()))
-                        .collect();
-                    self.entry_titles.retain(|(of, _), _| of != program);
-                    self.entry_titles.extend(titled);
-                    cx.notify();
-                }
-                let writes = self.desk.rows.titled(program, &titles.rows);
-                self.write(writes, cx);
-            }
-            Err(refused) => cx.log_refused("a program's titles", &refused),
+        let titles = match titles {
+            Ok(titles) => titles,
+            Err(refused) => return cx.log_refused("a program's titles", &refused),
+        };
+        let id = |item: &String| (program.to_owned(), item.clone());
+        let shown: BTreeSet<Id> = (self.slot.panes())
+            .map(|pane| (pane.program.clone(), pane.item.clone()))
+            .collect();
+        self.written.retain(|written| shown.contains(written));
+        let told: Vec<ListRow> = (titles.rows.into_iter())
+            .filter(|row| !self.written.contains(&id(&row.item)))
+            .collect();
+        let asked: BTreeSet<Id> = (self.item_asks.get(program))
+            .map(|(items, _)| items.iter().map(id).collect())
+            .unwrap_or_default();
+        let held = || (self.entry_titles.iter()).filter(|((of, _), _)| of == program);
+        let mut titled: BTreeMap<Id, String> = held()
+            .filter(|(of, _)| asked.contains(*of) | self.written.contains(*of))
+            .map(|(of, title)| (of.clone(), title.clone()))
+            .collect();
+        titled.extend(told.iter().map(|row| (id(&row.item), row.title.clone())));
+        let untitled: BTreeSet<Id> = (asked.into_iter())
+            .filter(|asked| !titled.contains_key(asked))
+            .collect();
+        if !held().eq(titled.iter()) {
+            self.entry_titles.retain(|(of, _), _| of != program);
+            self.entry_titles.extend(titled);
+            cx.notify();
         }
+        let held = (self.untitled.iter()).filter(|(of, _)| of == program);
+        if !held.eq(untitled.iter()) {
+            self.untitled.retain(|(of, _)| of != program);
+            self.untitled.extend(untitled);
+            cx.notify();
+        }
+        let writes = self.desk.rows.titled(program, &told);
+        self.write(writes, cx);
     }
 
     pub(crate) fn read_icons(&mut self, cx: &mut Context<Self>) {

@@ -25,6 +25,7 @@ pub(crate) struct Focus {
     words: Option<BlockId>,
     cell: Option<BlockId>,
     pressed_off: bool,
+    wrote_in: Option<Place>,
 }
 
 impl Focus {
@@ -68,11 +69,17 @@ impl Focus {
             words: Some(block),
             cell,
             pressed_off: false,
+            wrote_in: None,
         };
     }
 
     pub(crate) fn lets_go(&mut self) {
         *self = Self::on(self.row);
+    }
+
+    pub(crate) fn press_begins(&mut self) {
+        let words = self.caret().map(|words| Place::Block(words.row));
+        self.wrote_in = self.cell().filter(|_| words.is_some()).or(words);
     }
 
     fn pressed(&mut self, on: Option<BlockId>) {
@@ -102,12 +109,32 @@ impl Pages {
     }
 
     pub(crate) fn focus_words(&mut self, place: Place, window: &mut Window) {
-        let (row, block) = (place.row(), self.line_block(place));
+        let block = self.line_block(place);
         let line = (self.doc.as_ref()).and_then(|doc| doc.line_of(block));
         if let Some(line) = line {
             self.open_page.listed.aim(line);
         }
         self.shows_the_cell(place);
+        self.gives_the_keys(place, window);
+    }
+
+    /// A control on the page pressed by hand takes the keyboard as it is pressed: whoever was
+    /// writing as that press began goes on there, the page staying where it is. One who came to the
+    /// control by keys, or wrote nowhere, stays on it.
+    pub(crate) fn goes_on_writing(&mut self, event: &ClickEvent, window: &mut Window) {
+        let by_hand = !matches!(event, ClickEvent::Keyboard(_));
+        let wrote_in = self.open_page.focus.wrote_in.filter(|_| by_hand);
+        let still_drawn = wrote_in.filter(|place| {
+            let doc = self.doc.as_ref();
+            doc.is_some_and(|doc| doc.draws_a_field_of(place.words(), Some(place.row())))
+        });
+        if let Some(place) = still_drawn {
+            self.gives_the_keys(place, window);
+        }
+    }
+
+    fn gives_the_keys(&mut self, place: Place, window: &mut Window) {
+        let (row, block) = (place.row(), self.line_block(place));
         let doc = self.doc.as_ref();
         let has_field = (doc.and_then(|doc| doc.row(row))).is_some_and(|held| match place {
             Place::Block(_) => held.block.kind.has_field(),

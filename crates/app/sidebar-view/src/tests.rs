@@ -33,6 +33,7 @@ mod devices;
 mod glances;
 mod groups;
 mod letters;
+mod names;
 mod phone;
 mod screens;
 mod tidy_line;

@@ -762,6 +762,7 @@ impl Pages {
     }
 
     pub(crate) fn page_pressed(&mut self) {
+        self.open_page.focus.press_begins();
         self.open_page.pointer = Pointer::on_the_page();
     }
 

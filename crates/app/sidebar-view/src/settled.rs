@@ -62,6 +62,7 @@ impl Sidebar {
         let [levels, moved] = self.workspace.stamps();
         let trails = self.trails.stamp();
         let titles = self.entry_titles.stamp();
+        let titled = self.slot.titled.stamp();
         let followed = self.followed.stamp();
         let stamps = match step {
             Step::Judging => vec![open, self.desk.rows.unread.stamp()],
@@ -75,9 +76,12 @@ impl Sidebar {
             }
             Step::Trails => vec![open, windows],
             Step::ReadPlaces => vec![self.slot.rail.stamp()],
-            Step::Titles => vec![open, levels, trails, self.slot.titled.stamp()],
-            Step::Findable => vec![open, followed, levels, titles],
-            Step::Panes => vec![windows, trails, titles, self.slot.rail.stamp()],
+            Step::Titles => vec![open, levels, trails, titled],
+            Step::Findable => vec![open, followed, levels, titles, titled],
+            Step::Panes => {
+                let rail = self.slot.rail.stamp();
+                vec![windows, trails, titles, titled, self.untitled.stamp(), rail]
+            }
             Step::Acts => vec![open],
         };
         let desk_ready = matches!(step, Step::Judging | Step::Acts) & self.desk_ready();

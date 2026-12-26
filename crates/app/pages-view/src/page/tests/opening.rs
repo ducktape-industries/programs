@@ -436,3 +436,71 @@ fn what_history_could_not_read_says_why() {
         assert!(!says_why(&cx), "{opens}: {:?}", cx.texts());
     }
 }
+
+fn lists_one(cx: &TestAppContext) {
+    answer(cx, Rc::new(Cell::new(true)));
+    let filed = super::beside::unfiled;
+    cx.host()
+        .handle::<view::methods::Query<hierarchy::Hierarchy>>(filed);
+    let titles = |rows| Reply::Titles(answered(rows).into());
+    let plans = pages::Titled {
+        page: PLANS,
+        title: "The harbor".to_owned(),
+    };
+    cx.host().handle::<Asked>(move |query| match query {
+        Query::Titles {
+            place: Place::Shared,
+            ..
+        } => Ok(titles(vec![plans.clone()])),
+        Query::Titles { .. } => Ok(titles(Vec::new())),
+        Query::Page { page } => Ok(Reply::Page(Some(made_page(page)))),
+        Query::Blocks { .. } => Ok(Reply::Blocks(answered(vec![title()]))),
+        _ => Err(view::host::malformed("not asked in this test".to_owned())),
+    });
+}
+
+#[test]
+fn the_list_stays_until_the_page_opened_from_it_or_made_there_is_read() {
+    for is_made in [true, false] {
+        let mut cx = TestAppContext::new();
+        lists_one(&cx);
+        let session = cx.host().stream::<HostSession>();
+        let pages = cx.open::<Pages>();
+        cx.simulate_resize(1200., 800.);
+        session.send(seated(15));
+        cx.run_until_parked();
+        assert!(cx.has_text("The harbor"), "{:?}", cx.texts());
+        cx.host().never::<Asked>();
+        match is_made {
+            true => cx.simulate_click("pages-shared-new"),
+            false => cx.simulate_click("pages-tree-3"),
+        }
+        cx.run_until_parked();
+        assert!(cx.find("pages-nav").is_some() & cx.has_text("The harbor"));
+        assert!(!cx.has_text(words::UNTITLED), "{:?}", cx.texts());
+        lists_one(&cx);
+        cx.host().answer_held::<Asked>();
+        cx.run_until_parked();
+        assert!(cx.find("pages-nav").is_none());
+        assert!(shown(&mut cx, &pages).1.is_some());
+    }
+}
+
+#[test]
+fn a_page_opened_by_its_address_is_said_to_be_read_and_not_called_untitled() {
+    let mut cx = TestAppContext::new();
+    lists_one(&cx);
+    cx.host().never::<Asked>();
+    let routes = cx.host().stream::<HostRoute>();
+    let pages = cx.open::<Pages>();
+    cx.simulate_resize(1200., 800.);
+    follows(&mut cx, &routes, PLANS);
+    assert!(cx.find("pages-reading").is_some(), "{:?}", cx.texts());
+    assert!(cx.has_text(words::READING_PAGE));
+    assert!(!cx.has_text(words::UNTITLED) & !cx.has_text(words::PAGES));
+    lists_one(&cx);
+    cx.host().answer_held::<Asked>();
+    cx.run_until_parked();
+    assert_eq!(shown(&mut cx, &pages).1, Some(PLANS));
+    assert!(cx.find("pages-reading").is_none());
+}

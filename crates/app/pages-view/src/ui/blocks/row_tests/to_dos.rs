@@ -181,3 +181,29 @@ fn a_todo_that_sinks_out_of_view_leaves_with_its_words_and_its_box_until_a_scrol
     assert!(struck(&cx).is_empty());
     assert!(is_set_back(&cx, [None; 5]));
 }
+
+#[test]
+fn a_box_ticked_by_hand_leaves_the_keys_in_the_words_and_one_come_to_by_keys_keeps_them() {
+    let (mut cx, _pages) = listed(5..8);
+    let holds_the_keys = |cx: &TestAppContext, id: &str| {
+        assert_eq!(cx.focused().and_then(Node::key), Some(id));
+    };
+    let words = crate::hand::field_id(5);
+    for ticked in [5, 6] {
+        cx.simulate_focus(&words);
+        cx.simulate_select(&words, 1..1);
+        cx.run_until_parked();
+        cx.simulate_press(&format!("pages-check-{ticked}"));
+        cx.run_until_parked();
+        assert!(struck(&cx).contains(&ticked));
+        holds_the_keys(&cx, &words);
+    }
+    cx.simulate_focus("pages-check-7");
+    cx.run_until_parked();
+    for is_ticked in [true, false] {
+        cx.simulate_enter("pages-check-7");
+        cx.run_until_parked();
+        assert_eq!(struck(&cx).contains(&7), is_ticked);
+        holds_the_keys(&cx, "pages-check-7");
+    }
+}

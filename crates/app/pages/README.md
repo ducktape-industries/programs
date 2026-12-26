@@ -662,6 +662,11 @@ reads one order. pages itself moves nothing: a `SetChecked` alone leaves its blo
 reader who finished it feels it (`Haptic::Done`), and one they take back touches as any box does; a
 tick someone else made is seen and not felt.
 
+A box, like the fold of a toggle or of an embed, takes the keyboard as a mouse presses it. Whoever was
+writing in the page as that press began goes on in the same words once it is done, the page staying where it
+is; one who came to the box by Tab stays on it, so Space takes the tick back
+(`crates/app/pages-view/src/focus.rs`).
+
 The app slides what moves within one line of a list, never the lines themselves, so the view turns a
 move of lines into one within each of them (`crates/app/pages-view/src/slides.rs`):
 
@@ -696,8 +701,12 @@ above it. A page let go elsewhere in the side is filed there with that program's
 taken to the top with `UnfileKept`, so a drop never shows a page of a Personal Workspace to others:
 it goes back with the reason, or to the top of that workspace. An edit to a page's blocks leaves those answers as they were, to the byte, so nothing is
 sent or drawn for an edit of another page. On a network with no hierarchy every page is listed at
-the top. The sidebar notifier reads the first pages of a place, as many as the widest list open
-shows, and the title of each page asked for. A `[[` menu lists the first pages of the places, then
+the top. What was on the screen as a page was asked for, the side or another page, stays there until that page
+is read; one opened by its address with nothing on the screen yet stands as shapes of a title and its
+lines, under its title where that is known.
+The sidebar notifier reads the first pages of a place, as many as the widest list open
+shows, and the title of each page asked for; one the reader does not have, deleted or kept by another,
+it tells ended (`notify.endings`), so it leaves the sidebar. A `[[` menu lists the first pages of the places, then
 the ones `Search` finds by title, and an `@` menu the people identity finds by name; every other
 name drawn is asked of identity for the accounts drawn alone. Of the open page the view keeps its
 row (`Page`), which says that it moved, that it was deleted or that this account may no longer read

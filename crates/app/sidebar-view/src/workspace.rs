@@ -743,7 +743,13 @@ impl Sidebar {
             lines.push((depth, refused.unwrap_or_else(reading)));
             return;
         };
-        for row in self.rows_drawn_in(holder, rows, drawn_under) {
+        let drawn = self.rows_drawn_in(holder, rows, drawn_under);
+        let waits_for_a_title = drawn.iter().any(|row| match row {
+            Row::Folder(_) => false,
+            Row::Entry(address) => resource(address)
+                .is_some_and(|(program, item)| self.waits_for_its_title(&program, &item)),
+        });
+        for row in drawn {
             match row {
                 Row::Folder(folder) => {
                     let inner = Holder::Folder(folder.id);
@@ -763,17 +769,16 @@ impl Sidebar {
             }
         }
         self.naming_line(holder, depth, lines);
-        let goes_on = rows
-            .page
-            .next
-            .is_some()
-            .then(|| match level.limit > rows.asked {
-                true => reading(),
-                false => Line::More {
-                    list: Longer::Held(holder.clone()),
-                    asked: rows.asked,
-                },
-            });
+        let goes_on = rows.page.next.is_some();
+        let is_out = waits_for_a_title | (goes_on & (level.limit > rows.asked));
+        let goes_on = match (is_out, goes_on) {
+            (true, _) => Some(reading()),
+            (false, true) => Some(Line::More {
+                list: Longer::Held(holder.clone()),
+                asked: rows.asked,
+            }),
+            (false, false) => None,
+        };
         lines.extend(refused.or(goes_on).map(|line| (depth, line)));
     }
 
@@ -799,7 +804,9 @@ impl Sidebar {
         if self.ended.contains(&named) {
             return;
         }
-        let title = self.entry_title(&program, &item);
+        let Some(title) = self.entry_title(&program, &item) else {
+            return;
+        };
         let inner = Holder::Entry(address.to_owned());
         let held_before_it_moved = (self.workspace.moved.iter())
             .any(|moved| moved.holds & (as_holder(&moved.row) == inner));

@@ -1,27 +1,30 @@
 //! Pages' notifier: it posts no notices, answers `notify.lists` with the first pages of the places,
-//! as many as the widest ask shows, `notify.titles` with the titles of the pages asked, and
-//! `notify.items_of` with the page each asked address belongs to.
+//! as many as the widest ask shows, `notify.titles` with the titles of the pages asked,
+//! `notify.endings` with those of them the reader has no more, and `notify.items_of` with the page
+//! each asked address belongs to.
 use std::collections::{BTreeMap, BTreeSet};
 
 use pages_contract::{PageId, PageRequest, Place};
 use view::Notifier;
 use view::methods::{
-    AnswerItemsOf, AnswerList, AnswerTitles, HostSession, ItemsOfAnswer, ListAsks, ListRow,
-    TitleAsks, WatchItemsOfAsks, WatchListAsks, WatchTitleAsks, refusal,
+    AnswerEnded, AnswerItemsOf, AnswerList, AnswerTitles, EndingAsks, HostSession, ItemsOfAnswer,
+    ListAsks, ListRow, TitleAsks, TitleRead, WatchEndingAsks, WatchItemsOfAsks, WatchListAsks,
+    WatchTitleAsks, refusal,
 };
 use view::prelude::*;
 
 use crate::{places, words};
 
-/// Pages' notifier: the session's account, the open list and title asks, the first pages the lists
-/// show and the title of each page the title asks name.
+/// Pages' notifier: the session's account, the open list, title and ending asks, the first pages the
+/// lists show and the title of each page the others name, none where the reader has no such page.
 #[derive(Default)]
 pub struct PagesLists {
     account: Option<Option<u64>>,
     asks: ListAsks,
     title_asks: TitleAsks,
+    ending_asks: EndingAsks,
     rows: Reread<Vec<ListRow>>,
-    titles: Reread<BTreeMap<String, String>>,
+    titles: Reread<BTreeMap<String, Option<String>>>,
 }
 
 impl Notifier for PagesLists {
@@ -34,7 +37,9 @@ impl Notifier for PagesLists {
             Ok(session) if lists.account != Some(session.account) => {
                 lists.account = Some(session.account);
                 lists.rows = Reread::default();
+                lists.titles = Reread::default();
                 lists.read_rows(cx);
+                lists.read_titles(cx);
             }
             Ok(_) => {}
             Err(refusal) => cx
@@ -64,6 +69,18 @@ impl Notifier for PagesLists {
             Err(refused) => cx
                 .host()
                 .log(format!("Pages: the title asks refused: {refused}")),
+        })
+        .detach();
+        cx.follow::<WatchEndingAsks>((), |lists, asked, cx| match asked {
+            Ok(asked) => {
+                lists.ending_asks.heard(asked);
+                lists.answer_titles(cx);
+                lists.read_titles(cx);
+            }
+            Err(refused) if refused.code == refusal::UNKNOWN_REQUEST => {}
+            Err(refused) => cx
+                .host()
+                .log(format!("Pages: the ending asks refused: {refused}")),
         })
         .detach();
         cx.follow::<WatchItemsOfAsks>((), |_, asked, cx| match asked {
@@ -102,14 +119,19 @@ impl PagesLists {
     }
 
     fn read_titles(&mut self, cx: &mut Context<Self>) {
-        if self.title_asks.is_empty() {
+        if self.account.is_none() {
+            return;
+        }
+        let mut asked = self.title_asks.items();
+        asked.extend(self.ending_asks.items());
+        if asked.is_empty() {
             self.titles = Reread::default();
             return;
         }
         cx.reread_then(
             self,
             |lists| &mut lists.titles,
-            |lists, reading| titles_of(reading.host(), lists.title_asks.items()),
+            |_, reading| titles_of(reading.host(), asked),
             Self::read_titles,
             Self::answer_titles,
         );
@@ -129,7 +151,10 @@ impl PagesLists {
 
     fn answer_titles(&mut self, cx: &mut Context<Self>) {
         let Self {
-            title_asks, titles, ..
+            title_asks,
+            ending_asks,
+            titles,
+            ..
         } = self;
         let refused = titles.refused().or(titles.failed());
         if let Some(refusal) = refused {
@@ -137,10 +162,18 @@ impl PagesLists {
                 .log(format!("Pages: the titles asked refused: {refusal}"));
         }
         let titles = titles.ready();
-        let title = |item: &str| titles.and_then(|titles| titles.get(item)).cloned();
+        let title = |item: &str| TitleRead::of(titles, item);
+        let has_ended = |item: &str| {
+            let names_a_page = item.parse::<PageId>().is_ok();
+            let is_untitled = title(item).is_untitled()?;
+            Some(names_a_page & is_untitled)
+        };
         let host = cx.host();
         for answer in title_asks.answers(&title) {
             host.notify::<AnswerTitles>(answer);
+        }
+        for answer in ending_asks.answers(&has_ended) {
+            host.notify::<AnswerEnded>(answer);
         }
     }
 }
@@ -170,27 +203,33 @@ async fn rows(host: Host, account: Option<u64>, limit: usize) -> Result<Vec<List
     Ok(rows)
 }
 
-async fn titles_of(host: Host, items: BTreeSet<String>) -> Result<BTreeMap<String, String>, Error> {
-    let asked: BTreeMap<PageId, String> = (items.into_iter())
-        .filter_map(|item| Some((item.parse().ok()?, item)))
+async fn titles_of(
+    host: Host,
+    items: BTreeSet<String>,
+) -> Result<BTreeMap<String, Option<String>>, Error> {
+    let asked: BTreeMap<PageId, String> = (items.iter())
+        .filter_map(|item| Some((item.parse().ok()?, item.clone())))
         .collect();
     let pages: Vec<PageId> = asked.keys().copied().collect();
     let held = places::titles(&host, &pages).await?;
-    let mut titles = BTreeMap::new();
+    let mut titles: BTreeMap<_, _> = items.into_iter().map(|item| (item, None)).collect();
     for (page, item) in asked {
         let title = match held.get(&page) {
             Some(title) => title.as_str(),
-            None if is_there(&host, page).await? => "",
+            None if is_the_readers(&host, page).await? => "",
             None => continue,
         };
-        titles.insert(item, words::shown_title(title));
+        titles.insert(item, Some(words::shown_title(title)));
     }
     Ok(titles)
 }
 
-async fn is_there(host: &Host, page: PageId) -> Result<bool, Error> {
-    let row = host.query(pages_contract::ask::Page { page }).await?;
-    Ok(row.is_some())
+async fn is_the_readers(host: &Host, page: PageId) -> Result<bool, Error> {
+    match host.query(pages_contract::ask::Page { page }).await {
+        Ok(row) => Ok(row.is_some()),
+        Err(unread) if unread.code != program::code::UNAUTHORIZED => Err(unread),
+        Err(_) => Ok(false),
+    }
 }
 
 #[cfg(test)]
@@ -200,8 +239,9 @@ mod tests {
 
     use pages::{PageRows, Place, Query, Reply, Titled};
     use view::methods::{
-        AnswerList, AnswerTitles, HostSession, ListAsked, ListRow, Listing, Session, TitleAnswer,
-        TitleAsked, WatchListAsks, WatchTitleAsks, refusal,
+        AnswerEnded, AnswerList, AnswerTitles, EndedAnswer, HostSession, ListAsked, ListRow,
+        Listing, Session, TitleAnswer, TitleAsked, WatchEndingAsks, WatchListAsks, WatchTitleAsks,
+        refusal,
     };
     use view::testing::TestNotifier;
 
@@ -271,6 +311,60 @@ mod tests {
                 rows: vec![belongs("7/2", "7"), belongs("7", "7"), belongs("room", "")],
             }]
         );
+    }
+
+    #[test]
+    fn an_ending_ask_is_told_the_pages_the_reader_has_no_more_and_the_others_keep_their_titles() {
+        let deleted = Rc::new(std::cell::Cell::new(false));
+        let mut notifier = TestNotifier::<PagesLists>::new();
+        let host = notifier.host();
+        let gone = deleted.clone();
+        host.handle::<view::methods::Query<pages::Pages>>(move |query| match query {
+            Query::LinkPreviews(asked) => Ok(titles_of(&[titled(7, "Spec")], asked)),
+            Query::Page { page: 8 } => Ok(Reply::Page((!gone.get()).then(|| made(8)))),
+            Query::Page { page: 9 } => Err(view::host::Error::new(
+                program::code::UNAUTHORIZED,
+                "page 9 is kept by its owner",
+            )),
+            _ => Err(view::host::malformed("not asked in this test".to_owned())),
+        });
+        let node = host.stand::<pages::Pages>();
+        let (title_asks, ending_asks) = (
+            host.stream::<WatchTitleAsks>(),
+            host.stream::<WatchEndingAsks>(),
+        );
+        notifier.start();
+        let asked = |ask: u64| TitleAsked::Open {
+            ask,
+            items: ["7", "8", "9", "room"].map(str::to_owned).to_vec(),
+        };
+        title_asks.send(asked(1));
+        ending_asks.send(asked(2));
+        notifier.run_until_parked();
+        let ended = || host.requests::<AnswerEnded>();
+        assert!(ended().is_empty(), "nobody is seated yet");
+
+        host.stream::<HostSession>().send(Session {
+            account: Some(15),
+            ..Session::default()
+        });
+        notifier.run_until_parked();
+        let told = |items: &[&str]| EndedAnswer {
+            ask: 2,
+            items: items.iter().map(|item| (*item).to_owned()).collect(),
+        };
+        assert_eq!(ended(), [told(&["9"])]);
+        assert_eq!(
+            host.requests::<AnswerTitles>(),
+            [TitleAnswer {
+                ask: 1,
+                rows: vec![row("7", "Spec"), row("8", words::UNTITLED)],
+            }]
+        );
+        deleted.set(true);
+        node.moved();
+        notifier.run_until_parked();
+        assert_eq!(ended(), [told(&["9"]), told(&["8", "9"])]);
     }
 
     #[test]

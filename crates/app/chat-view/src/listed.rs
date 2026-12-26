@@ -31,6 +31,17 @@ pub(crate) fn rooms(answered: Vec<chat_contract::Room>) -> Vec<ChannelInfo> {
     answered.into_iter().map(ChannelInfo::from).collect()
 }
 
+/// Each room asked for as chat answered it, `None` where the network holds no such room.
+pub(crate) fn answered(
+    ids: &BTreeSet<String>,
+    rooms: Vec<chat_contract::Room>,
+) -> BTreeMap<String, Option<ChannelInfo>> {
+    let mut answered: BTreeMap<_, _> = ids.iter().map(|id| (id.clone(), None)).collect();
+    let held = rooms.into_iter().map(ChannelInfo::from);
+    answered.extend(held.map(|info| (info.channel.id.clone(), Some(info))));
+    answered
+}
+
 pub(crate) fn unlisted(
     list: &[ChannelInfo],
     wanted: impl IntoIterator<Item = String>,
@@ -104,15 +115,12 @@ fn follow(reader: &Option<Principal>, ids: &BTreeSet<String>, cx: &mut Context<C
                 reader: reader.clone(),
                 ids: ids.iter().cloned().collect(),
             });
-            async move { Ok(rooms(answer.await?)) }
+            let ids = ids.clone();
+            async move { Ok(answered(&ids, answer.await?)) }
         },
         |chat, read, cx| match read {
             Ok(rooms) => {
-                let mut held: BTreeMap<String, ChannelInfo> = (rooms.into_iter())
-                    .map(|info| (info.channel.id.clone(), info))
-                    .collect();
-                let answered = |id: &String| (id.clone(), held.remove(id));
-                chat.named.rooms = chat.named.ids.iter().map(answered).collect();
+                chat.named.rooms = rooms;
                 cx.notify();
             }
             Err(refusal) => cx.log_refused("the rooms the screen names", &refusal),
