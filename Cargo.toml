@@ -155,8 +155,14 @@ opt-level = 2
 [profile.dev.package."*"]
 opt-level = 2
 
-# The mock chain every program's tests run over.
+# The mock chain every program's tests run over, and the kit every view's tests draw with.
 [profile.dev.package.program]
+opt-level = 2
+
+[profile.dev.package.view]
+opt-level = 2
+
+[profile.dev.package.view-wire]
 opt-level = 2
 
 [profile.dev.package.design]
@@ -320,7 +326,7 @@ opt-level = 3
 [profile.release.package.adler2]
 opt-level = 3
 
-# `WASM_PROFILE=fast` (`make dev`, a view's `--example live`): the release
+# `WASM_PROFILE=fast` (`make dev`, a view's `<name>-live` example): the release
 # profile without what makes a release slow to build, one fat-LTO link of
 # one codegen unit per artifact; wasm-opt skips its bytes too
 # (`tools/view-gate.sh`). The opt-levels above stay, so a view's fuel stays

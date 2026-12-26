@@ -1,4 +1,4 @@
-//! `cargo run -p chat-view --example live`: Chat in the real app over a
+//! `cargo run -p chat-view --example chat-live`: Chat in the real app over a
 //! fake node seeded with a channel, a dm and a few messages.
 use chat::{Op, PostPolicy};
 use conversations::Block;

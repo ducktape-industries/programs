@@ -36,7 +36,7 @@ futures.workspace = true
 identity = { path = "../../system/identity" }
 programs = { path = "../../system/programs" }
 valset = { path = "../../system/valset" }
-# `examples/live.rs`: the view in the real app over the fake node
+# `examples/node-live.rs`: the view in the real app over the fake node
 rig = { path = "../../sdk/rig" }
 serde_json.workspace = true
 # a storage's node, whose key a secret setting is opened with

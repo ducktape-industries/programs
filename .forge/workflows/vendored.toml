@@ -1,0 +1,18 @@
+# What no test of a workspace crate reaches: the fuzz corpora and the vendored openmls, on a push to main, so
+# neither rots unseen. A landing seldom moves either, so it is no merge-line status, and one run goes at a time
+# and the newest push that waited goes next (`supersede`).
+name = "vendored"
+
+[on]
+push = ["main"]
+supersede = "waiting"
+
+[[jobs]]
+id = "vendored"
+runs-on = ["after-landing"]
+image = "rust-1.96.1"
+steps = ["""
+CARGO="target-used cargo" tools/fuzz-corpus.sh
+CARGO="target-used cargo" tools/vendor-openmls.sh check
+target-used sweep
+"""]

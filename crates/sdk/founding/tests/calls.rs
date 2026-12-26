@@ -79,9 +79,11 @@ fn before_it_had(teller: &str, op: &str) -> Vec<u8> {
     let definitions = runs.definitions().map(|(name, definition)| {
         let mut definition = definition.clone();
         if let Definition::Enum { variants, .. } = &mut definition {
-            let all = variants.len();
-            variants.retain(|(_, variant, _)| variant != op);
-            without += all - variants.len();
+            let taken = variants.iter().find(|(_, variant, _)| variant == op);
+            if let Some(tag) = taken.map(|(tag, ..)| *tag) {
+                variants.retain(|(earlier, ..)| *earlier < tag);
+                without += 1;
+            }
         }
         (name.clone(), definition)
     });

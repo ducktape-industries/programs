@@ -62,7 +62,7 @@ harness = { path = "../harness" }
 hierarchy = { path = "../hierarchy" }
 ownership = { path = "../../system/ownership" }
 programs = { path = "../../system/programs" }
-# `examples/live.rs` and the chain-backed tests: the fake node
+# `examples/chat-live.rs` and the chain-backed tests: the fake node
 rig = { path = "../../sdk/rig" }
 # the sealed-room tests seat the real chat program on the rig
 chat = { path = "../chat" }

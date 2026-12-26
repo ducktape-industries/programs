@@ -8,7 +8,7 @@ use approvals_contract::Answered;
 use serde_json::Value as Json;
 use view::accounts::Names;
 
-use crate::describe::{Asks, Said, Told};
+use crate::describe::{Said, Told};
 use crate::read::{Asked, Given};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -332,7 +332,7 @@ mod tests {
     use view::methods::Value;
 
     use super::*;
-    use crate::describe::Fact;
+    use crate::describe::{Asks, Fact};
 
     const TASK: &str = "duck://example-0a1b2c3d/@ducktape-industries/task/";
 

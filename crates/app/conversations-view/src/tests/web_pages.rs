@@ -2,8 +2,11 @@
 //! network holds it, and drawn from what the network keeps, on a desktop and on a phone.
 use super::two_writers::{editing, saves, writes};
 use super::*;
+use conversations::frame::POST;
 use conversations::{Block, LinkedPage, Mark, Op, PagePicture, Span, WebPage};
-use view::methods::{self, HostMethods, Hosted, LinkPage, LinkPlace, Method, OpPut, Putting};
+use view::methods::{
+    self, FrameAsk, HostMethods, Hosted, LinkPage, LinkPlace, Method, OpPut, Putting,
+};
 
 const LINK: &str = "https://example.com/blog/a-post?from=a-friend#comments";
 const TITLE: &str = "How the post came about";
@@ -156,8 +159,15 @@ fn a_page_the_host_reads_nothing_of_is_not_shown() {
 fn no_page_is_read_for_a_sealed_room_or_a_plain_address_or_by_a_host_that_reads_none() {
     let sealed = Talk::new();
     sealed.sealing.borrow_mut().push(at().resource);
-    let (mut cx, _view, _) = open_on(sealed, reads_pages);
+    let (mut cx, _view, _) = open_on(sealed, |cx| {
+        reads_pages(cx);
+        cx.host().never::<FrameAsk>();
+    });
+    super::seals::hears(&mut cx);
     send(&mut cx, LINK);
+    let asked = cx.host().requests::<FrameAsk>();
+    let posted = asked.iter().filter(|asking| asking.kind == POST).count();
+    assert_eq!(posted, 1, "the message went to be sealed");
     assert!(cx.host().requests::<LinkPage>().is_empty(), "sealed");
 
     let (mut cx, _view, _) = open_on(Talk::new(), reads_pages);

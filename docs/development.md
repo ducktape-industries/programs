@@ -248,13 +248,13 @@ rots unrun:
 
 | Workflow | When | What |
 |---|---|---|
-| `lint` | each head of a change | rustfmt, the license every crate states (`tools/check-licenses.py`), the release's packing script with and without a web app (`tools/check-release-pack.py`), the `Cargo.lock` of `examples` and `fuzz` up to date, clippy, tests included, and view-wire's golden samples, so a variant appended with none is red here |
-| `gates`, `interfaces` | the merge line, once on each change's squash | harness's tests; every program and view built, gated and packed as a founding (`make wasm-founding`, `make view-wasm-check`); the self-improvement guide's own commands in an empty folder (`make guide-check`); every program's interface as committed |
-| `tests` | each push to main | every other crate's tests; the fuzz corpora (`tools/fuzz-corpus.sh`); the vendored openmls against the published crate (`tools/vendor-openmls.sh check`) |
+| `lint` | each head of a change, and the merge line | rustfmt, the license every crate states (`tools/check-licenses.py`), a name of its own for every binary and example (`tools/check-target-names.py`), the release's packing script with and without a web app (`tools/check-release-pack.py`), the tests' runner (`tools/beside-test.py`), no test that names a hosted network's node, the `Cargo.lock` of `examples` and `fuzz` up to date, clippy over every crate, as its tests build it and as it ships, and view-wire's golden samples, so a variant appended with none is red here |
+| `gates`, `interfaces` | the merge line, once on each change's squash | every crate's tests, eight test programs at once (`tools/beside.py`); every program and view built, gated and packed as a founding (`make wasm-founding`, `make view-wasm-check`); the self-improvement guide's own commands in an empty folder (`make guide-check`); every program's interface as committed |
+| `vendored` | a push to main, one run at a time, then the newest that waited | the fuzz corpora (`tools/fuzz-corpus.sh`); the vendored openmls against the published crate (`tools/vendor-openmls.sh check`) |
 | `reproducible` | a push to main, one run at a time, then the newest that waited | every artifact built twice to the same bytes (`make wasm-reproducible`) |
 
 A new check goes in one of them, and its `runs-on` is `["check"]`: all it leaves is pass or fail, so every
-build computer takes it, one with faulty memory included. A job a push to main starts, as those of `tests`
+build computer takes it, one with faulty memory included. A job a push to main starts, as those of `vendored`
 and `reproducible`, asks for `["after-landing"]` in its place: nobody waits for it, while every change in line
 waits for the `merge` machines below, so it goes to the others. A job whose output ships or is committed asks for
 `["pods"]` instead, and that computer never takes it. A job the merge line runs for minutes asks for
@@ -262,7 +262,7 @@ waits for the `merge` machines below, so it goes to the others. A job whose outp
 slowest job, and compute hands a run to the machine with the most places free, however fast that machine is. A
 network that hosts this repository rules the label `check` on the terms of the compute slots that take its
 checks (halo `terms`), `merge` on the slots of its fastest machines alone, and `after-landing` on slots that
-carry no `merge`, or they wait in compute's queue. The merge line runs a job of its two only while the repository requires
+carry no `merge`, or they wait in compute's queue. The merge line runs a job only while the repository requires
 that job's status (forge's `RequireStatus`, context `gates.toml#<job>`, reported by forge-ci), so whoever merges
 a new one requires it as soon as the merge is on main, and not before: a change staged on a main without the
 job fails the status it is asked for and leaves the line. `make guide-check` is what holds the way in for
@@ -282,7 +282,7 @@ Core takes no crate from another ducktape repository: that one clone and crates.
 
 Every wasm artifact is a build output: `make wasm-modules` builds every
 program and every view, and writes every program's schema, under `$CARGO_TARGET_DIR/wasm32-unknown-unknown/release/`;
-nothing built is committed. `make dev` and a view's `--example live` build
+nothing built is committed. `make dev` and a view's `<name>-live` example build
 with the `fast` profile instead (`Cargo.toml`): no fat LTO, sixteen codegen
 units and no wasm-opt, into `wasm32-unknown-unknown/fast/`, for the edit
 loop; a founding, and every program a hosted network runs, is always the
@@ -294,7 +294,7 @@ draws again at every event and a person waits for each: every crate named `-view
 its forge's `main`, and the builder puts it as a blob.
 `WASM_PROFILE=fast` on a wasm target's command line asks for it
 (`make dev WASM_PROFILE=release` for the bytes that ship), and in the
-environment of an `--example live` it picks the rig's profile.
+environment of a `<name>-live` example it picks the rig's profile.
 `make wasm-reproducible` proves the bytes do not depend on the checkout. They do depend on the host triple (the
 Makefile says why at `WASM_RUSTFLAGS`), and the reference host is Linux x86_64:
 a founding is packed from a build made there, and a Mac's build

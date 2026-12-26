@@ -6,6 +6,7 @@ use program::schema::{Roots, returned, roots};
 const QUERY_IN_CORE: &str = "blobs";
 const RETIRED_TABLES: &str = include_str!("../retired-tables.txt");
 const WALKS: &str = include_str!("../../moves/walks.txt");
+const BREAKING: &str = "breaking";
 
 fn programs() -> impl Iterator<Item = &'static str> {
     founding::PROGRAMS
@@ -93,31 +94,47 @@ fn every_program_names_the_walks_its_upgrades_make() {
 #[test]
 fn the_committed_interfaces_are_the_built_ones() {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("interfaces");
-    let write = std::env::var_os("INTERFACES_WRITE").is_some();
+    let write = std::env::var_os("INTERFACES_WRITE");
     let every: Vec<&str> = programs()
         .chain(founding::UNFOUNDED.iter().copied())
         .collect();
     let mut stale = Vec::new();
-    if write {
+    if let Some(asked) = &write {
         let mut lost = Vec::new();
+        let mut otherwise = Vec::new();
         for program in &every {
             let Ok(kept) = std::fs::read(dir.join(format!("{program}.schema"))) else {
                 continue;
             };
-            let was = tables(&pack::interface(&kept).unwrap().schema);
-            let is = tables(&founding::schema(program).unwrap());
-            lost.extend(unexplained(program, &was, &is, RETIRED_TABLES));
+            let was = pack::interface(&kept).unwrap().schema;
+            let is = founding::schema(program).unwrap();
+            lost.extend(unexplained(
+                program,
+                &tables(&was),
+                &tables(&is),
+                RETIRED_TABLES,
+            ));
+            let found = pack::differences(&was, &is).unwrap();
+            let refused = (found.iter()).filter(|difference| difference.change.is_refused());
+            otherwise.extend(refused.map(|difference| format!("{program} {difference}")));
         }
         assert!(
             lost.is_empty(),
             "these tables are declared no longer, and a network that passed over versions may hold \
              their rows: {lost:?}. Say in crates/sdk/founding/retired-tables.txt what becomes of them"
         );
+        assert!(
+            otherwise.is_empty() || *asked == BREAKING,
+            "bytes a network or a reader keeps read otherwise: {otherwise:#?}. Keep the shape and append \
+             beside it. Where the shape has to go, its Set passes the schema check if no network runs it, or \
+             once a ruling in the tools repo's interfaces-ruled.txt covers it: write it with \
+             INTERFACES_WRITE={BREAKING}"
+        );
     }
     for program in &every {
         let built = protocol::baseline(&founding::schema(program).unwrap()).unwrap();
         let path = dir.join(format!("{program}.schema"));
-        if write {
+        if write.is_some() {
             std::fs::create_dir_all(&dir).unwrap();
             std::fs::write(&path, &built).unwrap();
         } else if std::fs::read(&path).ok() != Some(built) {

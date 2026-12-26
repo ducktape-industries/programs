@@ -1,4 +1,4 @@
-//! `cargo run -p <view> --example live`: the view built for wasm32, every
+//! `cargo run -p <name>-view --example <name>-live`: the view built for wasm32, every
 //! seated program's describe module built, each packed into its code
 //! blob, the fake node served, and the app opened on it. Both build with
 //! the workspace's `fast` profile, as `make dev` does;
@@ -24,7 +24,7 @@ pub fn run(entry: &str, seed: impl FnOnce(&Network) -> Result<(), Error>) {
         std::process::exit(1);
     }
     let Some(workspace) = Workspace::here() else {
-        eprintln!("run this through cargo: `cargo run -p <view> --example live`");
+        eprintln!("run this through cargo: `cargo run -p <name>-view --example <name>-live`");
         std::process::exit(1);
     };
     let view = workspace.build_view();

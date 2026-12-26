@@ -99,17 +99,16 @@ fn write_length_header(
     fits: usize,
     wide: u8,
 ) -> Result<(), Refused> {
-    match len {
-        len if len < fits => out.push(short | len as u8),
-        len if len <= 0xffff => {
-            out.push(wide);
-            out.extend_from_slice(&(len as u16).to_be_bytes());
-        }
-        len if len <= 0xffff_ffff => {
-            out.push(wide + 1);
-            out.extend_from_slice(&(len as u32).to_be_bytes());
-        }
-        _ => return refuse("longer than MessagePack counts"),
+    if len < fits {
+        out.push(short | len as u8);
+    } else if let Ok(len) = u16::try_from(len) {
+        out.push(wide);
+        out.extend_from_slice(&len.to_be_bytes());
+    } else if let Ok(len) = u32::try_from(len) {
+        out.push(wide + 1);
+        out.extend_from_slice(&len.to_be_bytes());
+    } else {
+        return refuse("longer than MessagePack counts");
     }
     Ok(())
 }

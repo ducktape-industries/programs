@@ -1,10 +1,13 @@
-# rustfmt, the license every crate states (tools/check-licenses.py), the release's packing script
-# (tools/check-release-pack.py), the `Cargo.lock` of the two workspaces beside this one, workspace
-# clippy and view-wire's golden samples (a variant or a method appended with no sample, a `schema.txt`
-# left behind), the checks a change most often fails or that take seconds: ci runs them on each change opened
-# or given a new head, so its author sees a red before asking to merge, and again in the merge line on
-# the change's squash, each a required status. A newer head ends the older head's run. clippy goes past
-# a crate it refuses, so one run names every red.
+# The checks a change most often fails or that take seconds, on each change opened or given a new head, so its
+# author sees a red before asking to merge, and again in the merge line on the change's squash, each a required
+# status. A newer head ends the older head's run. fmt runs rustfmt, the license every crate states
+# (tools/check-licenses.py), a name of its own for every binary and example (tools/check-target-names.py), the
+# release's packing script (tools/check-release-pack.py) and the tests' runner (tools/beside-test.py), and
+# refuses a test that names a hosted network's node: tests found their own local network. clippy checks the
+# `Cargo.lock` of the two workspaces beside this one, then this one's code, as its tests build it and as it
+# ships, where a crate only tests may name is not there, and view-wire's golden samples: a variant or a
+# method appended with no sample, a `schema.txt` left behind. It goes past a crate it refuses, so one run
+# names every red.
 name = "lint"
 
 [on]
@@ -17,7 +20,11 @@ image = "rust-1.96.1"
 steps = ["""
 cargo fmt --all -- --check || exit 1
 python3 tools/check-licenses.py || exit 1
-python3 tools/check-release-pack.py
+python3 tools/check-target-names.py || exit 1
+python3 tools/check-release-pack.py || exit 1
+python3 tools/beside-test.py || exit 1
+hits=$(git grep -nIE -e 'https?://[a-z0-9-]+[.]ducktape[.]industries' -- '*tests/*' '*tests.rs' '*_test.rs' '*/e2e/*' '*test*.sh' '*test*.py' '*.test.*' '*.spec.*' || true)
+if [ -n "$hits" ]; then printf '%s\\n' "$hits"; echo 'a test names a hosted node: tests found a local network and never run on a live one'; exit 1; fi
 """]
 
 [[jobs]]
@@ -29,7 +36,7 @@ red=0
 for workspace in examples fuzz; do
     cargo metadata --locked --format-version 1 --manifest-path $workspace/Cargo.toml > /dev/null || red=1
 done
-target-used cargo clippy --locked --workspace --tests --keep-going -- -D warnings || red=1
+target-used cargo clippy --locked --workspace --lib --bins --tests --keep-going -- -D warnings || red=1
 target-used cargo test --locked -p view-wire --test golden || red=1
 target-used sweep
 exit $red

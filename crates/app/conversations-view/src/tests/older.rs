@@ -602,22 +602,31 @@ fn holding(cx: &mut TestAppContext, account: Option<u64>) {
     });
 }
 
+const ROW_BY_ROW: f32 = 37.;
+const SOME_ROWS_AT_ONCE: f32 = 130.;
+
+fn reads_three_pages_up(replies_each: u64, tall: f32, touch: bool, step: f32) {
+    let mut reading = Reading::of(talk_of(100, replies_each), tall);
+    reading.cx.simulate_touch(touch);
+    let Reading {
+        cx, view, reader, ..
+    } = &mut reading.settled();
+    reads_up((cx, view, reader), Pane::Timeline, 3, step);
+}
+
 #[test]
 fn a_page_above_a_reader_leaves_their_row_and_is_the_only_one_read() {
-    let row_by_row = 37.;
-    let some_rows_at_once = 130.;
-    for (replies_each, tall, touch, step) in [
-        (0, 44., false, row_by_row),
-        (1, 160., true, some_rows_at_once),
-        (4, 44., false, some_rows_at_once),
-    ] {
-        let mut reading = Reading::of(talk_of(100, replies_each), tall);
-        reading.cx.simulate_touch(touch);
-        let Reading {
-            cx, view, reader, ..
-        } = &mut reading.settled();
-        reads_up((cx, view, reader), Pane::Timeline, 3, step);
-    }
+    reads_three_pages_up(0, 44., false, ROW_BY_ROW);
+}
+
+#[test]
+fn a_page_above_a_reader_on_a_phone_leaves_their_row_and_is_the_only_one_read() {
+    reads_three_pages_up(1, 160., true, SOME_ROWS_AT_ONCE);
+}
+
+#[test]
+fn a_page_above_a_reader_among_open_threads_leaves_their_row_and_is_the_only_one_read() {
+    reads_three_pages_up(4, 44., false, SOME_ROWS_AT_ONCE);
 }
 
 const PAST_THE_TOP: f32 = 10_000.;
@@ -774,22 +783,28 @@ fn a_reader_far_up_stays_as_the_pane_is_hidden_unheard_and_resized() {
     sits_through(0, &rounds);
 }
 
+const BACK: Act<'_> = ("back", &|cx| {
+    shows(cx, 1);
+    routes(cx, &room(), None);
+});
+
+const A_MESSAGE_HERE: Act<'_> = ("a message here", &|cx| {
+    shows(cx, 2);
+    routes(cx, &room(), Some(21));
+});
+
 #[test]
 fn a_visit_gone_back_to_stands_at_its_row_and_reads_no_further() {
-    let back: Act<'_> = ("back", &|cx| {
-        shows(cx, 1);
-        routes(cx, &room(), None);
-    });
     let another_place: Act<'_> = ("another place", &|cx| {
         shows(cx, 2);
         routes(cx, &at(), None);
     });
-    let a_message_here: Act<'_> = ("a message here", &|cx| {
-        shows(cx, 2);
-        routes(cx, &room(), Some(21));
-    });
-    sits_through(0, &[&[another_place, back], &[a_message_here, back]]);
-    sits_through(4, &[&[a_message_here, back]]);
+    sits_through(0, &[&[another_place, BACK], &[A_MESSAGE_HERE, BACK]]);
+}
+
+#[test]
+fn a_visit_gone_back_to_among_open_threads_stands_at_its_row_and_reads_no_further() {
+    sits_through(4, &[&[A_MESSAGE_HERE, BACK]]);
 }
 
 #[test]
@@ -1095,11 +1110,13 @@ impl LaidOutWhole {
     }
 }
 
+const A_PERSON: u64 = 8;
+const A_PROGRAM: u64 = 9;
+
 #[test]
 fn a_pane_laid_out_whole_opens_around_an_old_message_and_reads_no_further_out_of_sight() {
-    let (a_person, a_program) = (8, 9);
     for pane in [Pane::Timeline, Pane::Thread(1)] {
-        for author in [a_person, a_program] {
+        for author in [A_PERSON, A_PROGRAM] {
             let opened = |count: u64| {
                 let mut whole = LaidOutWhole::on_an_old_one(pane, count, author);
                 let held = whole.held();
@@ -1115,46 +1132,58 @@ fn a_pane_laid_out_whole_opens_around_an_old_message_and_reads_no_further_out_of
     }
 }
 
-#[test]
-fn a_reader_who_comes_to_the_last_row_of_a_pane_laid_out_whole_reads_on_to_the_newest() {
-    let (a_person, a_program) = (8, 9);
-    for pane in [Pane::Timeline, Pane::Thread(1)] {
-        for author in [a_person, a_program] {
-            let mut whole = LaidOutWhole::on_an_old_one(pane, 400, author);
-            let folds = (whole.view).read(|chat| !chat.burst_projection(pane).groups.is_empty());
-            assert_eq!(folds, author == a_program);
+fn reads_on_from_the_last_row_to_the_newest(pane: Pane, author: u64) {
+    let mut whole = LaidOutWhole::on_an_old_one(pane, 400, author);
+    let folds = (whole.view).read(|chat| !chat.burst_projection(pane).groups.is_empty());
+    assert_eq!(folds, author == A_PROGRAM);
 
-            let held = whole.held();
-            let host = whole.cx.host();
-            host.refuse::<Ask<::conversations::Conversations>>("unavailable", "no node answered");
-            whole.sees_its_last_row_at(500.);
-            assert_eq!(whole.held(), held, "a refused read takes no message");
-            let refused = whole.pages_asked();
-            whole.sees_its_last_row_at(500.);
-            assert_eq!(whole.pages_asked(), refused, "nor asked again by itself");
+    let held = whole.held();
+    let host = whole.cx.host();
+    host.refuse::<Ask<::conversations::Conversations>>("unavailable", "no node answered");
+    whole.sees_its_last_row_at(500.);
+    assert_eq!(whole.held(), held, "a refused read takes no message");
+    let refused = whole.pages_asked();
+    whole.sees_its_last_row_at(500.);
+    assert_eq!(whole.pages_asked(), refused, "nor asked again by itself");
 
-            let talk = whole.talk.clone();
-            host.handle::<Ask<::conversations::Conversations>>(move |query| {
-                Ok(answers(&talk, query))
-            });
-            whole.sees_its_last_row_at(499.);
-            let more = whole.held();
-            assert!(more.starts_with(&held) & (more.len() > held.len()));
+    let talk = whole.talk.clone();
+    host.handle::<Ask<::conversations::Conversations>>(move |query| Ok(answers(&talk, query)));
+    whole.sees_its_last_row_at(499.);
+    let more = whole.held();
+    assert!(more.starts_with(&held) & (more.len() > held.len()));
 
-            let mut pages = 1;
-            while whole.last_row().is_some() {
-                assert!(pages < 100, "the newest was never read");
-                whole.sees_its_last_row_at(499.);
-                pages += 1;
-            }
-            assert!(pages > 2, "a page at a time");
-            let newest = match pane {
-                Pane::Timeline => 400,
-                Pane::Thread(root) => root + 400,
-            };
-            assert_eq!(whole.held().last(), Some(&newest));
-        }
+    let mut pages = 1;
+    while whole.last_row().is_some() {
+        assert!(pages < 100, "the newest was never read");
+        whole.sees_its_last_row_at(499.);
+        pages += 1;
     }
+    assert!(pages > 2, "a page at a time");
+    let newest = match pane {
+        Pane::Timeline => 400,
+        Pane::Thread(root) => root + 400,
+    };
+    assert_eq!(whole.held().last(), Some(&newest));
+}
+
+#[test]
+fn a_reader_at_the_last_row_of_a_timeline_laid_out_whole_reads_on_to_the_newest() {
+    reads_on_from_the_last_row_to_the_newest(Pane::Timeline, A_PERSON);
+}
+
+#[test]
+fn a_reader_at_the_last_row_of_a_timeline_that_folds_runs_reads_on_to_the_newest() {
+    reads_on_from_the_last_row_to_the_newest(Pane::Timeline, A_PROGRAM);
+}
+
+#[test]
+fn a_reader_at_the_last_row_of_a_thread_laid_out_whole_reads_on_to_the_newest() {
+    reads_on_from_the_last_row_to_the_newest(Pane::Thread(1), A_PERSON);
+}
+
+#[test]
+fn a_reader_at_the_last_row_of_a_thread_that_folds_runs_reads_on_to_the_newest() {
+    reads_on_from_the_last_row_to_the_newest(Pane::Thread(1), A_PROGRAM);
 }
 
 #[test]

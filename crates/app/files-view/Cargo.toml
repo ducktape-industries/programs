@@ -46,7 +46,7 @@ access = { path = "../../system/access" }
 files = { path = "../files" }
 ownership = { path = "../../system/ownership" }
 identity = { path = "../../system/identity" }
-# `examples/live.rs` and the tests: the real `files` program on the fake node
+# `examples/files-live.rs` and the tests: the real `files` program on the fake node
 rig = { path = "../../sdk/rig" }
 # a screen's frame written for the app's node-less renderer
 serde_json.workspace = true

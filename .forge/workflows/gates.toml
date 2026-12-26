@@ -1,6 +1,9 @@
-# The harness tests, the wasm build and the guide hold every merge: forge's merge line runs each once
-# on each change's squash, a required status, and that squash is the commit main then holds. rustfmt
-# and clippy are lint.toml's, which runs on a change's heads too. The wasm job builds and packs every
+# The crates' tests, the wasm build and the guide hold every merge: forge's merge line runs each once on each
+# change's squash, a required status, and that squash is the commit main then holds. rustfmt and clippy are
+# lint.toml's, which runs on a change's heads too. The tests job runs every test of every workspace crate, eight
+# test programs at once (tools/beside.py): cargo runs them one after another, which took several times as long.
+# The longest single test bounds what is left, so split one that loops over cases into a test a case. What no
+# workspace test reaches is vendored.toml's. The wasm job builds and packs every
 # program and view as the founding does, with the fast profile: every build and ABI check, no release
 # optimization and no wasm-opt. The guide job does what docs/ducktape-for-self-improvement.md tells
 # someone outside this repository to do, in an empty folder (tools/guide-check.py), and packs with the fast
@@ -17,11 +20,11 @@ name = "gates"
 [on]
 
 [[jobs]]
-id = "harness"
+id = "tests"
 runs-on = ["merge"]
 image = "rust-1.96.1"
 steps = ["""
-target-used cargo test --locked --no-fail-fast -p harness
+python3 tools/beside.py 8 target-used cargo test --workspace --locked --no-fail-fast
 target-used sweep
 """]
 

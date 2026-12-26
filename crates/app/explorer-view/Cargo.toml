@@ -40,7 +40,7 @@ programs = { path = "../../system/programs" }
 activity = { path = "../activity" }
 valset = { path = "../../system/valset" }
 chat = { path = "../chat" }
-# `examples/live.rs`: the view in the real app over the fake node
+# `examples/explorer-live.rs`: the view in the real app over the fake node
 rig = { path = "../../sdk/rig" }
 # the ops a test posts, and the describe functions its host answers with,
 # as the modules in those programs' code would
