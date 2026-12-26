@@ -379,6 +379,7 @@ pub(crate) const FROM_THIS_DEVICE: &str = "From this device";
 pub(crate) const ALREADY_HERE: &str = "Already in this conversation";
 pub(crate) const NO_FILES_HERE: &str = "No files here yet";
 pub(crate) const DOWNLOAD: &str = "Download";
+pub(crate) const DOWNLOADED: &str = "Downloaded";
 pub(crate) const DETAILS: &str = "Details";
 pub(crate) const SHOW_LESS: &str = "Show less";
 
@@ -624,7 +625,7 @@ pub(crate) fn not_drawn(name: &str) -> String {
 }
 
 pub(crate) fn downloaded(name: &str) -> String {
-    format!("Downloaded {name}")
+    format!("{DOWNLOADED} {name}")
 }
 
 pub(crate) const SEALED_NO_FILES: &str = "Files can't be sent in a sealed conversation yet";

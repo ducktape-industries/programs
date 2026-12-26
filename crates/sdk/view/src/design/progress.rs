@@ -57,7 +57,7 @@ pub fn spinner_sized(
     turning(id, side, tone).role(Role::Image).aria_label(label)
 }
 
-fn turning(id: impl Into<ElementId>, side: Rems, tone: Hsla) -> Stateful<Div> {
+pub(super) fn turning(id: impl Into<ElementId>, side: Rems, tone: Hsla) -> Stateful<Div> {
     div()
         .flex_none()
         .size(side)

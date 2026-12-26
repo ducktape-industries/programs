@@ -362,6 +362,7 @@ pub(crate) fn save(
         theme,
         press,
     )
+    .busy(chat.is_downloading(file))
 }
 
 #[allow(clippy::too_many_arguments)]

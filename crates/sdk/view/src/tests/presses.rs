@@ -13,6 +13,7 @@ enum Control {
     Button,
     Small,
     Icon,
+    BusyIcon,
 }
 
 #[derive(Default, Serialize, Deserialize)]
@@ -39,6 +40,9 @@ impl Render for Row {
                 .small()
                 .into_any_element(),
             Control::Icon => design::icon_button("press", "+", "Press", &ladder, &theme, press)
+                .into_any_element(),
+            Control::BusyIcon => design::icon_button("press", "+", "Press", &ladder, &theme, press)
+                .busy(true)
                 .into_any_element(),
         };
         div()
@@ -71,6 +75,27 @@ fn a_design_buttons_press_is_its_own_and_the_row_around_it_hears_nothing() {
             row.read(|view| {
                 assert_eq!(view.heard, ["press"], "{control:?}, touch {touch}");
             });
+        }
+    }
+}
+
+#[test]
+fn an_icon_button_whose_press_is_under_way_turns_in_the_glyphs_place_and_takes_no_press() {
+    let mut cx = TestAppContext::new();
+    let row = cx.open::<Row>();
+    for touch in [false, true] {
+        cx.simulate_touch(touch);
+        for (control, busy) in [(Control::Icon, false), (Control::BusyIcon, true)] {
+            cx.update(&row, |view, _, cx| {
+                view.control = control;
+                cx.notify();
+            });
+            cx.run_until_parked();
+            let press = cx.interactivity("press");
+            assert_eq!(press.aria.busy, busy, "touch {touch}");
+            assert_eq!(press.on_click.is_none(), busy, "touch {touch}");
+            assert_eq!(cx.find("busy").is_some(), busy, "touch {touch}");
+            assert_eq!(cx.has_text("+"), !busy, "touch {touch}");
         }
     }
 }

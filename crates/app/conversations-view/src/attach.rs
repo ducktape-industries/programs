@@ -824,8 +824,8 @@ impl Conversation {
         self.enlarged = enlarged;
     }
 
-    /// Asks the host where to save `file`: `control` answers once it is saved, and a refusal stands
-    /// where the person is looking, in the gallery or over the messages.
+    /// Asks the host where to save `file`, once until it answers: `control` answers once it is saved,
+    /// and a refusal stands where the person is looking, in the gallery or over the messages.
     pub(crate) fn save_file(
         &mut self,
         file: &Attachment,
@@ -835,13 +835,17 @@ impl Conversation {
         let Some(blobs) = self.files().chunks(file) else {
             return;
         };
+        let (key, control) = (key_of(file), control.into());
+        if !self.downloading.insert(key.clone()) {
+            return;
+        }
         self.unsaved_in_the_gallery(None, cx);
-        let (key, control) = ((file.path.clone(), file.snapshot), control.into());
         let saved = cx.host().ask::<FileSave>(SaveFile {
             name: file.name.clone(),
             blobs,
         });
         let landed = cx.land(saved, move |chat, saved, cx| {
+            chat.downloading.remove(&key);
             let opened = (chat.opening.as_ref()).is_some_and(|opening| opening.key == key);
             if opened {
                 chat.opening = None;
@@ -859,6 +863,11 @@ impl Conversation {
             cx.notify();
         });
         landed.detach();
+        cx.notify();
+    }
+
+    pub(crate) fn is_downloading(&self, file: &Attachment) -> bool {
+        self.downloading.contains(&key_of(file))
     }
 
     fn unsaved_in_the_gallery(

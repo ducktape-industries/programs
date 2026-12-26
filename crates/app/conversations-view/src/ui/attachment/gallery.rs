@@ -475,7 +475,7 @@ fn touch_head(
         words::DOWNLOAD,
         save,
     );
-    let save = save.enabled(held);
+    let save = save.enabled(held).busy(chat.is_downloading(file));
     let glyph = design::icon("x", ladder.icon).into_any_element();
     let close = button(
         "chat-gallery/close",
@@ -747,7 +747,8 @@ fn foot(
                 saves(file, cx),
             )
             .enabled(held)
-            .result(words::downloaded(&file.name), saved(chat, file, cx)),
+            .busy(chat.is_downloading(file))
+            .result(words::DOWNLOADED, saved(chat, file, cx)),
         )
         .children(open)
 }

@@ -2370,6 +2370,7 @@ where
         theme,
         filled: None,
         enabled: true,
+        busy: false,
         toggled: None,
         opened: None,
         item: None,
@@ -2398,6 +2399,7 @@ where
     theme: Theme,
     filled: Option<bool>,
     enabled: bool,
+    busy: bool,
     toggled: Option<bool>,
     opened: Option<bool>,
     item: Option<bool>,
@@ -2423,6 +2425,12 @@ where
     /// as the `Hit` draws such children as they are.
     pub fn enabled(mut self, enabled: bool) -> Self {
         self.enabled = enabled;
+        self
+    }
+    /// What a press began is under way: the in-progress mark stands in the glyph's place, and the
+    /// button says it is busy and takes no press, as [`Button::busy`].
+    pub fn busy(mut self, busy: bool) -> Self {
+        self.busy = busy;
         self
     }
     /// Says it is on or off and draws nothing for it: a toggle to a
@@ -2470,16 +2478,20 @@ where
 {
     fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
         let theme = self.theme;
-        let mut element = self.element;
+        let mut element = self.element.aria_busy(self.busy);
+        let glyph = |tone| match self.busy {
+            true => progress::turning("busy", self.ladder.icon, tone).into_any_element(),
+            false => self.glyph,
+        };
         element = match self.filled {
-            None => element.child(self.glyph),
+            None => element.child(glyph(theme.muted)),
             Some(awake) => {
                 let tone = match (self.enabled, awake) {
                     (false, _) => theme.faint,
                     (true, true) => theme.primary_foreground,
                     (true, false) => resting_tone(&self.ladder, &theme),
                 };
-                let woken = wakes(awake, relative(ASLEEP), tone, self.glyph, &theme);
+                let woken = wakes(awake, relative(ASLEEP), tone, glyph(tone), &theme);
                 element.relative().children(woken)
             }
         };
@@ -2495,6 +2507,9 @@ where
         };
         if !self.enabled {
             return takes_no_press(element.text_color(theme.faint), self.item);
+        }
+        if self.busy {
+            return takes_no_press(element, self.item);
         }
         if !self.ladder.touch {
             let lit = move |style: StyleRefinement| style.text_color(theme.foreground);

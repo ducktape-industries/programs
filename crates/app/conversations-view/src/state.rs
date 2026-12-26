@@ -231,6 +231,9 @@ pub struct Conversation {
     pub(crate) up: Option<crate::attach::gallery::Up>,
     #[serde(skip)]
     pub(crate) opening: Option<crate::attach::Opening>,
+    /// The files the host is keeping on this device and has not answered for.
+    #[serde(skip)]
+    pub(crate) downloading: BTreeSet<crate::attach::FileKey>,
     // what the attach button opened over its composer
     #[serde(skip)]
     pub(crate) picking: Option<crate::attach::picking::Picking>,

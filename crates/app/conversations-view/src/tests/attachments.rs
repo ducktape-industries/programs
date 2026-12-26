@@ -807,6 +807,54 @@ fn a_files_name_opens_it_beside_the_room_and_download_answers_on_its_own_button(
 }
 
 #[test]
+fn a_download_is_seen_to_go_until_the_host_answers_and_is_asked_for_once() {
+    use view::methods::FileSave;
+    let (mut cx, view, _) = opened_carrying(vec![notes()]);
+    let save = format!("{CARD}/save");
+    let goes = |cx: &TestAppContext, id: &str| cx.interactivity(id).aria.busy;
+    for answer in [Ok(true), Ok(false), Err(Error::new("host_fault", "full"))] {
+        cx.host().never::<FileSave>();
+        assert!(!goes(&cx, &save), "{answer:?}");
+        cx.simulate_click(&save);
+        cx.run_until_parked();
+        assert!(goes(&cx, &save), "{answer:?}");
+        let asked = cx.host().requests::<FileSave>().len();
+        cx.update(&view, |chat, _, cx| {
+            chat.save_file(&notes(), save.clone(), cx);
+        });
+        cx.run_until_parked();
+        assert_eq!(cx.host().requests::<FileSave>().len(), asked, "{answer:?}");
+        cx.host().handle::<FileSave>(move |_| answer.clone());
+        cx.host().answer_held::<FileSave>();
+        cx.run_until_parked();
+        assert!(!goes(&cx, &save), "over, however it ended");
+    }
+}
+
+#[test]
+fn an_open_pictures_download_is_seen_to_go_on_a_desktop_and_on_a_phone() {
+    use view::methods::FileSave;
+    let (mut cx, view, _) = opened_with_a_picture();
+    for phone in [false, true] {
+        if phone {
+            on_a_phone(&mut cx);
+        }
+        cx.update(&view, |chat, _, cx| {
+            chat.open_gallery("post".into(), two_pictures(), 0, None, cx);
+        });
+        cx.run_until_parked();
+        cx.host().never::<FileSave>();
+        cx.simulate_click("chat-gallery/save");
+        cx.run_until_parked();
+        assert!(cx.interactivity("chat-gallery/save").aria.busy, "{phone}");
+        cx.host().handle::<FileSave>(|_| Ok(true));
+        cx.host().answer_held::<FileSave>();
+        cx.run_until_parked();
+        assert!(!cx.interactivity("chat-gallery/save").aria.busy, "{phone}");
+    }
+}
+
+#[test]
 fn a_file_that_could_not_be_read_is_asked_for_again_with_a_press() {
     let talk = Talk::new();
     let mut held = rows();
@@ -1042,8 +1090,8 @@ fn a_gallery_says_which_file_it_shows_how_large_it_is_and_what_was_downloaded() 
     assert_eq!(named, Some("Download"));
     cx.simulate_click("chat-gallery/save");
     cx.run_until_parked();
-    says(&cx, "Downloaded other.png");
-    assert_eq!(cx.answers(), [(1, "Downloaded other.png")]);
+    says(&cx, "Downloaded");
+    assert_eq!(cx.answers(), [(1, "Downloaded")]);
     let refusal = Error::new("host_fault", "the disk is full");
     let why = view::design::sentence(&refusal);
     cx.host().handle::<FileSave>(move |_| Err(refusal.clone()));

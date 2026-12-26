@@ -438,11 +438,13 @@ window and drafts: one waiting for the network does not hold up any other.
 A file that is no picture is a card (`ui::attachment::view`) or, where its text is read, a snippet
 (`ui::snippet`): a press on its name opens it beside the room, once files holds it, and Download is
 answered by a check on that button itself (`Conversation::save_file` gives the answer to the control
-that asked). What keeps a file on the reader's device says Download, as it does in Files: Save here is
-an edit, and Save message the reader's own list. A read that failed puts Try again where Download
-stands, since there is nothing yet to keep. A refused download stands in the open gallery, under the
-file it is about (`Gallery::unsaved`), else over the messages. A picture nothing here can draw says so
-in its place and that Download takes it elsewhere.
+that asked). Until the host answers, each Download of that file turns and takes no press
+(`Conversation::downloading`), so a long recording is seen to come and is asked for once. What keeps a
+file on the reader's device says Download, as it does in Files: Save here is an edit, and Save message
+the reader's own list. A read that failed puts Try again where Download stands, since there is nothing
+yet to keep. A refused download stands in the open gallery, under the file it is about
+(`Gallery::unsaved`), else over the messages. A picture nothing here can draw says so in its place and
+that Download takes it elsewhere.
 
 Between a press that picks files and the files being on this device, a phone's composer says it is
 getting them (`Conversation::picks_for`): a photo may still have to come from the cloud. A desktop's
