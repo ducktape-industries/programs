@@ -1,7 +1,7 @@
 //! A value a person takes somewhere else: a key, an address, an id, a command. The whole of it is one
 //! press that copies it. The glyph beside it says so before the press, and a check stands in the
 //! glyph's place for a moment once the clipboard has it.
-use super::{Answers, Ladder, copies, done_icon, fonts, pressed, rem, space, spelled};
+use super::{Answers, Ladder, copies, done_icon, fonts, one_line, pressed, rem, space, spelled};
 use crate::prelude::*;
 use crate::{Div, Rems};
 
@@ -70,6 +70,7 @@ impl ValueToCopy<'_> {
         answers: fn(&mut V) -> &mut Answers,
         cx: &Context<V>,
     ) -> Div {
+        let is_short_key = is_a_key(&self.shown) & (*self.shown != *self.value);
         let (value, control) = (self.value, self.id.clone());
         let press = cx.listener(move |_, _: &ClickEvent, _, cx| {
             copies(value.clone(), control.clone(), answers, cx);
@@ -91,6 +92,7 @@ impl ValueToCopy<'_> {
         );
         let words = div()
             .min_w_0()
+            .when(is_short_key, |words| one_line(words, self.ladder))
             .when(self.is_mono, |words| words.font_family(fonts::FAMILY_MONO))
             .child(self.shown);
         let whole = div()
@@ -132,6 +134,7 @@ mod tests {
 
     #[derive(Default, serde::Serialize, serde::Deserialize)]
     struct Shown {
+        is_whole: bool,
         #[serde(skip)]
         answers: Answers,
     }
@@ -144,8 +147,12 @@ mod tests {
     impl crate::Render for Shown {
         fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
             let theme = *cx.global::<Theme>();
+            let shown = match self.is_whole {
+                true => KEY.to_owned(),
+                false => short_hex(KEY),
+            };
             value_to_copy("key", "node key", KEY, &window.ladder(), &theme)
-                .shown(short_hex(KEY))
+                .shown(shown)
                 .mono()
                 .copies(&self.answers, |view| &mut view.answers, cx)
         }
@@ -157,6 +164,21 @@ mod tests {
         assert!(!is_a_key("ducktape core check"));
         assert!(!is_a_key("10.0.0.1:4000"));
         assert!(is_a_key("sha256:9f3a1b2c…c21e"));
+    }
+
+    #[test]
+    fn a_shortened_key_keeps_to_one_line_and_a_whole_one_goes_on() {
+        let mut cx = TestAppContext::new();
+        let shown = cx.open::<Shown>();
+        cx.run_until_parked();
+        assert_eq!(cx.cut(), ["9f3a1b2c…c21e"]);
+        cx.update(&shown, |shown, _, cx| {
+            shown.is_whole = true;
+            cx.notify();
+        });
+        cx.run_until_parked();
+        assert!(cx.has_text(KEY), "{:?}", cx.texts());
+        assert_eq!(cx.cut(), [""; 0]);
     }
 
     #[test]

@@ -8,6 +8,7 @@ use view::design::{Further, Ladder};
 
 const DAY_SIDE: f32 = 21.;
 const DAYS_PADDING: Rems = design::space::BLOCK;
+const SCHEME_AND_COPY: Rems = design::rem(72.);
 
 pub(super) fn accounts(
     view: &Explorer,
@@ -292,7 +293,7 @@ pub(super) fn key_id(
         .flex()
         .items_center()
         .gap(design::space::XS)
-        .child(mono(scheme(key.scheme)))
+        .child(mono(scheme(key.scheme)).flex_none())
         .child(super::short_hash(view, named, &key.key, cx, look))
 }
 
@@ -320,7 +321,7 @@ fn side(
             .child(
                 key_id(view, index, key, cx, look)
                     .flex_1()
-                    .min_w_0()
+                    .min_w(SCHEME_AND_COPY)
                     .text_size(design::text::CAPTION)
                     .text_color(theme.muted),
             )
@@ -339,7 +340,7 @@ fn side(
         let sent = link(
             view,
             format!("explorer-used-{program}"),
-            abi::shown_name(program).to_owned(),
+            div().truncate().child(abi::shown_name(program).to_owned()),
             Route::Transactions(Some(program.to_owned())),
             cx,
             theme,
@@ -347,12 +348,17 @@ fn side(
         div()
             .flex()
             .items_center()
+            .gap(design::space::SM)
             .h(ROW_H)
             .px(design::space::BLOCK)
             .border_b_1()
             .border_color(theme.border)
             .child(div().flex_1().min_w_0().flex().child(sent))
-            .child(mono(words::tx_count(count)).text_color(theme.muted))
+            .child(
+                mono(words::tx_count(count))
+                    .flex_none()
+                    .text_color(theme.muted),
+            )
     });
     div()
         .id("explorer-account-side")

@@ -315,7 +315,7 @@ pub(super) fn program(
         line("explorer-program-transactions".into(), theme).child(link(
             view,
             "explorer-program-txs".into(),
-            words::TO_TRANSACTIONS.into(),
+            words::TO_TRANSACTIONS,
             Route::Transactions(Some(name.to_owned())),
             cx,
             theme,

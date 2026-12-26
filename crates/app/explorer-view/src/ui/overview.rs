@@ -82,7 +82,7 @@ fn latest_blocks(view: &Explorer, side: bool, cx: Cx, theme: &Theme) -> impl Int
     let all = link(
         view,
         "explorer-all-blocks".into(),
-        words::ALL_BLOCKS.into(),
+        words::ALL_BLOCKS,
         Route::Blocks,
         cx,
         theme,
@@ -114,7 +114,7 @@ fn latest_txs(view: &Explorer, side: bool, cx: Cx, theme: &Theme) -> impl IntoEl
     let all = link(
         view,
         "explorer-all-txs".into(),
-        words::ALL_TRANSACTIONS.into(),
+        words::ALL_TRANSACTIONS,
         Route::Transactions(None),
         cx,
         theme,

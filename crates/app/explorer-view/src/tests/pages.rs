@@ -479,6 +479,18 @@ fn an_account_shows_its_devices_and_what_it_used() {
 }
 
 #[test]
+fn a_devices_key_and_a_programs_name_keep_to_their_row() {
+    let (mut cx, _) = ready();
+    cx.simulate_input("explorer-search", "ada");
+    cx.simulate_submit("explorer-search");
+    cx.run_until_parked();
+    let cut = |id: &str| view::testing::cut(cx.node(id), cx.styles());
+    let key = cut("explorer-device-key-0");
+    assert!(matches!(&key[..], [key] if key.contains('…')), "{key:?}");
+    assert_eq!(cut("explorer-used-chat"), ["chat"]);
+}
+
+#[test]
 fn programs_lists_what_runs_and_what_is_scheduled() {
     let (mut cx, _) = ready();
     cx.simulate_click("explorer-tab-programs");

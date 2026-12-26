@@ -363,7 +363,7 @@ fn caption(text: impl Into<SharedString>, theme: &Theme) -> AnyElement {
 fn link(
     view: &Explorer,
     id: String,
-    text: String,
+    text: impl IntoElement,
     route: Route,
     cx: Cx,
     theme: &Theme,
