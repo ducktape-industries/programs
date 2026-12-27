@@ -428,8 +428,9 @@ fn legend(words: SharedString, ladder: &Ladder, theme: &Theme) -> Div {
 type Picked = Rc<dyn Fn(&Option<u64>, &mut Window, &mut App)>;
 type Bounded = Box<dyn Fn(&Bounds<Pixels>, &mut Window, &mut App)>;
 
-/// One series under its head (its name, its value now and a note at the right), its plot with
-/// value labels at the left and time labels under it; hovered or pressed, it says the time picked.
+/// One series under its head (its name with its value now, and a note on a line under them), its
+/// plot with value labels at the left and time labels under it; hovered or pressed, it says the time
+/// picked.
 /// A pointer lets go of it as it leaves the plot, a finger, which leaves at once, by its next press
 /// outside it.
 pub struct Chart {
@@ -554,27 +555,27 @@ impl IntoElement for Chart {
                 .text_color(theme.muted)
                 .child(text)
         };
-        let head = div()
+        let named = div().font_weight(FontWeight::MEDIUM).child(self.title);
+        let first = div()
             .flex()
-            .flex_wrap()
             .items_baseline()
             .gap(space::SM)
-            .pb(space::XS)
             .text_type(ladder.secondary)
-            .child(
-                div()
-                    .font_weight(FontWeight::MEDIUM)
-                    .text_color(theme.foreground)
-                    .child(self.title),
-            )
-            .child(div().text_color(theme.foreground).child(self.now))
-            .child(
-                div()
-                    .ml_auto()
-                    .text_type(ladder.caption)
-                    .text_color(theme.muted)
-                    .child(self.aside),
-            );
+            .text_color(theme.foreground)
+            .child(super::one_line(named, &ladder))
+            .child(div().flex_none().whitespace_nowrap().child(self.now));
+        let second = div()
+            .min_h(ladder.caption.line_h())
+            .text_type(ladder.caption)
+            .text_color(theme.muted)
+            .child(self.aside);
+        let head = div()
+            .flex()
+            .flex_col()
+            .min_w_0()
+            .pb(space::XS)
+            .child(first)
+            .child(super::one_line(second, &ladder));
         let values = self.grid.iter().map(|(value, text)| {
             let fraction = (*value / top).clamp(0., 1.) as f32;
             label(text.clone())
@@ -951,6 +952,35 @@ mod tests {
             .plotted(Some(plotted), px(16.))
         });
         assert_eq!(texts(&drawn), ["Rate", "t0", "t1", "Cadence"]);
+    }
+
+    #[cfg(feature = "laid")]
+    #[test]
+    fn a_plot_stands_where_it_was_whatever_the_head_says_and_however_narrow_the_chart() {
+        let theme = Theme::light();
+        let span = Span::default();
+        let top = |now: &'static str, aside: &'static str, width: f32| {
+            let (drawn, styles, _) = crate::testing::lower(|_: &mut Context<()>| {
+                let series = Series::default();
+                let title = "Host calls per second";
+                chart(
+                    "calls",
+                    title,
+                    series,
+                    span,
+                    &crate::design::POINTER,
+                    &theme,
+                )
+                .reading(now, aside)
+            });
+            let laid = crate::testing::laid::laid(&drawn, &styles, width);
+            laid.place("calls-plot").expect("a plot").top
+        };
+        for width in [160., 200., 330., 900.] {
+            let before = top("", "", width);
+            assert_eq!(top("1,235/s now", "peak 12,350/s at 0:45", width), before);
+            assert_eq!(top("1,235/s now", "8/s at 0:05", width), before);
+        }
     }
 
     #[test]
