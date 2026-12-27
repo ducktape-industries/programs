@@ -181,7 +181,7 @@ fn names_unread(
     )
 }
 
-fn notice(
+pub(super) fn notice(
     chat: &Chat,
     cx: &mut Context<Chat>,
     theme: &Theme,

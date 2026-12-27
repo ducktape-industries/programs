@@ -195,6 +195,25 @@ fn a_saved_messages_copied_link_is_told_in_a_line_that_goes_by_itself() {
 }
 
 #[test]
+fn a_saved_messages_refused_link_says_the_copy_failed_and_a_copy_that_works_takes_it_down() {
+    let (mut cx, view) = desk_with(two_saved());
+    let copy = |cx: &mut TestAppContext| {
+        cx.update(&view, |desk, _, cx| desk.copy_saved_link("general", 5, cx));
+        cx.run_until_parked();
+    };
+    let why = "The clipboard is locked.";
+    cx.host().refuse::<ClipboardWrite>("host_fault", why);
+    copy(&mut cx);
+    assert!(cx.lies_over_content("desk-saved-refused"));
+    assert!(cx.has_text(why), "{:?}", cx.texts());
+    assert!(cx.answers().is_empty());
+    cx.host().handle::<ClipboardWrite>(|_| Ok(()));
+    copy(&mut cx);
+    assert!(cx.find("desk-saved-refused").is_none(), "{:?}", cx.texts());
+    assert_eq!(cx.answers(), [(1, crate::inbox::words::LINK_COPIED)]);
+}
+
+#[test]
 fn nothing_saved_says_so() {
     let (mut cx, _view) = desk_with(Vec::new());
     assert!(cx.has_text("Nothing saved"), "{:?}", cx.texts());

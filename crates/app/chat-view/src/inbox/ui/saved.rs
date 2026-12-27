@@ -11,8 +11,7 @@ use crate::inbox::saved::{RowMenu, SAVED_LIST, SAVED_MENU, Shown};
 use crate::inbox::words;
 
 pub(crate) fn told(desk: &Inbox, cx: &App) -> Stateful<Div> {
-    let refused = desk.saved_refused.as_deref();
-    let refused = refused.map(|said| design::Said::alert(words::not_saved(said)));
+    let refused = desk.saved_refused.clone().map(design::Said::alert);
     desk.refusals.tells("desk-told-refused", refused, cx)
 }
 
@@ -27,15 +26,14 @@ pub(crate) fn answered(
         .py(design::space::SM)
         .text_size(design::text::SECONDARY)
         .text_color(theme.muted);
-    if let Some(said) = desk.saved_refused.as_deref() {
-        let said = words::not_saved(said);
+    if let Some(said) = desk.saved_refused.clone() {
         let dismiss = cx.listener(|desk, _: &ClickEvent, _, cx| desk.dismiss_refused(cx));
         let id = "desk-saved-refused";
         return Some(design::stays_line(id, said, line, ladder, theme, dismiss));
     }
-    let times = desk.answers.of(words::LINK_COPIED, cx)?;
+    let answered = desk.answers.of(words::LINK_COPIED, cx)?;
     let line = line.child(words::LINK_COPIED);
-    Some(design::done_line(words::LINK_COPIED, times, line, theme))
+    design::done_line(words::LINK_COPIED, answered, line, theme)
 }
 
 pub(crate) fn list(

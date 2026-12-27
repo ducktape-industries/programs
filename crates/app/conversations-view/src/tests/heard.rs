@@ -205,6 +205,24 @@ fn a_refused_copy_says_why_over_the_messages_until_it_is_put_away() {
 }
 
 #[test]
+fn a_copy_that_works_takes_the_refusal_before_it_down() {
+    let (mut cx, view, _talk) = opened_at(&general());
+    let copy = |cx: &mut TestAppContext| {
+        let text = "hello".to_owned();
+        cx.update(&view, |chat, _, cx| chat.copy_text(text, "Text", cx));
+        cx.run_until_parked();
+    };
+    cx.host()
+        .refuse::<ClipboardWrite>("host_fault", "the clipboard is locked");
+    copy(&mut cx);
+    assert!(cx.find("chat-room-notice").is_some());
+    cx.host().handle::<ClipboardWrite>(|_| Ok(()));
+    copy(&mut cx);
+    assert!(cx.find("chat-room-notice").is_none(), "{:?}", cx.texts());
+    assert_eq!(cx.answers().len(), 1, "{:?}", cx.answers());
+}
+
+#[test]
 fn shift_with_the_arrows_takes_messages_and_copy_copies_them() {
     let (mut cx, view, _talk) = opened_at(&general());
     cx.simulate_focus(LIST);

@@ -7,8 +7,8 @@ use huddle_contract::{Listed, Op, Place, Standing, Which};
 use identity_contract::{PageRequest, Sort};
 use view::live::{Received, subscribe};
 use view::methods::{
-    ChainStatus, ClipboardWrite, Interface, LiveAnnounce, LiveStart, LiveSubscribe, LiveTrack,
-    NodeStatus, VoiceLend, VoiceLendRoom, VoiceLent, Watching,
+    ChainStatus, Interface, LiveAnnounce, LiveStart, LiveSubscribe, LiveTrack, NodeStatus,
+    VoiceLend, VoiceLendRoom, VoiceLent, Watching,
 };
 use view::prelude::*;
 use view::{Ended, Paged};
@@ -956,19 +956,11 @@ impl Huddle {
     }
 
     /// The call's link (`duck://<chain>/huddle/call/<id>`) onto the
-    /// clipboard; a check over Copy link says so for a moment.
+    /// clipboard; a mark over Copy link says how that went for a moment.
     pub(crate) fn copy_link(&mut self, cx: &mut Context<Self>) {
         self.acted();
         let Some(link) = self.call_link() else { return };
-        let copied = cx.host().ask::<ClipboardWrite>(link);
-        cx.land(copied, |view, copied, cx| {
-            match copied {
-                Ok(()) => view.answers.give(COPY_LINK, cx),
-                Err(refusal) => view.say(words::call_trouble(&refusal.message), About::Press),
-            }
-            cx.notify();
-        })
-        .detach();
+        design::copies(link, COPY_LINK, |view: &mut Self| &mut view.answers, cx);
     }
 
     /// The link to the call the room is in, as a ring's notice carries it.

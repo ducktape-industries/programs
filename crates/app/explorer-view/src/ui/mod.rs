@@ -95,9 +95,9 @@ fn note(view: &Explorer, cx: Cx, theme: &Theme, ladder: &Ladder) -> Option<Div> 
         .text_size(design::text::SECONDARY)
         .text_color(theme.muted);
     if let Note::Sent(_) = note {
-        let times = view.here.answers.of(DONE, cx)?;
+        let answered = view.here.answers.of(DONE, cx)?;
         let line = line.child(said.clone());
-        return Some(design::done_line(said, times, line, theme));
+        return design::done_line(said, answered, line, theme);
     }
     let said = heard(div().id("explorer-note-words"), note).child(said);
     let dismiss = cx.listener(|view: &mut Explorer, _: &ClickEvent, _, cx| view.dismiss_note(cx));

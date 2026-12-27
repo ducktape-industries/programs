@@ -278,6 +278,10 @@ impl Page<'_> {
             self.theme,
             copy,
         );
+        let said = design::AnswerWords {
+            done: self.words.copied.into(),
+            refused: self.words.uncopied.into(),
+        };
         let shown = design::room(div().id("connect-line"), LINE)
             .py(space::XS)
             .font_family(fonts::FAMILY_MONO)
@@ -291,7 +295,7 @@ impl Page<'_> {
             .pl(space::MD)
             .bg(self.theme.surface_raised)
             .child(shown)
-            .child(copy.result(self.words.copied, answer))
+            .child(copy.result(said, answer))
     }
 
     fn barred(&self, products: &[Product], says: String) -> Div {

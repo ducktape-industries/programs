@@ -271,9 +271,9 @@ fn noted(view: &Files, cx: Cx, k: &Kit, line: Div) -> Option<Div> {
         let refused = design::stays_line(DONE, said, line, &k.ladder, &k.theme, dismiss);
         return Some(refused);
     }
-    let times = view.answers.of(DONE, cx)?;
+    let answered = view.answers.of(DONE, cx)?;
     let line = line.child(said.clone());
-    Some(design::done_line(said, times, line, &k.theme))
+    design::done_line(said, answered, line, &k.theme)
 }
 
 const CRUMB_REACHES: view::Rems = design::rem(3.);

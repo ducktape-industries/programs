@@ -77,7 +77,7 @@ pub fn stays_line(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::design::{POINTER, TOUCH, done_line, rem};
+    use crate::design::{Answered, POINTER, TOUCH, done_line, rem};
     use crate::testing::lies_over_content;
 
     fn stays(ladder: &'static Ladder) -> impl FnOnce(&mut Context<()>) -> Div {
@@ -101,7 +101,11 @@ mod tests {
         }
         let done = |_: &mut Context<()>| {
             let line = div().id("done").child("Link copied");
-            div().child(done_line("Link copied", 1, line, &theme))
+            let answered = Answered {
+                times: 1,
+                is_refused: false,
+            };
+            div().children(done_line("Link copied", answered, line, &theme))
         };
         let (tree, styles, _) = crate::testing::lower(done);
         assert!(lies_over_content(&tree, &styles, "done"));

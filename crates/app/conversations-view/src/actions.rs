@@ -647,6 +647,8 @@ impl Conversation {
         said: String,
         cx: &mut Context<Self>,
     ) {
+        self.notice.clear();
+        cx.notify();
         let landed = cx.land(written, move |chat, written, cx| {
             match written {
                 Ok(()) => {

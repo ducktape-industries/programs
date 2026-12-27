@@ -22,6 +22,27 @@ fn focused(cx: &TestAppContext) -> Option<&str> {
 }
 
 #[test]
+fn a_rooms_refused_link_says_so_over_the_rooms_until_a_copy_works() {
+    let (mut cx, view) = opened();
+    home(&mut cx, &view);
+    let copy = |cx: &mut TestAppContext| {
+        right_press(cx, "chat-sidebar-channel-general");
+        cx.simulate_click("chat-room-menu/copy-link");
+        cx.run_until_parked();
+    };
+    let why = "The clipboard is locked.";
+    cx.host().refuse::<ClipboardWrite>("host_fault", why);
+    copy(&mut cx);
+    assert!(cx.lies_over_content("chat-room-notice"));
+    assert!(cx.has_text(why), "{:?}", cx.texts());
+    assert!(cx.answers().is_empty());
+    cx.host().handle::<ClipboardWrite>(|_| Ok(()));
+    copy(&mut cx);
+    assert!(cx.find("chat-room-notice").is_none(), "{:?}", cx.texts());
+    assert_eq!(cx.answers(), [(1, words::LINK_COPIED)]);
+}
+
+#[test]
 fn a_right_press_on_a_room_offers_it_its_link_and_its_details() {
     let (mut cx, view) = opened();
     home(&mut cx, &view);

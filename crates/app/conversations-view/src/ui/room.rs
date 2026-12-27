@@ -157,7 +157,7 @@ fn notice(
 }
 
 fn copied(chat: &Conversation, cx: &App, theme: &Theme) -> Option<impl IntoElement> {
-    let times = chat.answers.of(COPIED, cx)?;
+    let answered = chat.answers.of(COPIED, cx)?;
     let line = div()
         .id("chat-room-copied")
         .mx(design::space::MD)
@@ -172,7 +172,7 @@ fn copied(chat: &Conversation, cx: &App, theme: &Theme) -> Option<impl IntoEleme
         .flex()
         .items_center()
         .child(chat.copied.clone());
-    Some(design::done_line(chat.copied.clone(), times, line, theme))
+    design::done_line(chat.copied.clone(), answered, line, theme)
 }
 
 fn foot(

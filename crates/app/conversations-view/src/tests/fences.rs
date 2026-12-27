@@ -121,13 +121,16 @@ fn a_copied_code_block_seen_again_shows_its_copy_button() {
 }
 
 #[test]
-fn a_code_block_the_clipboard_refused_shows_no_check() {
+fn a_code_block_the_clipboard_refused_says_so_on_its_button() {
     let mut cx = opened_on_pictures();
     cx.host()
         .refuse::<ClipboardWrite>("host_fault", "the clipboard is locked");
     clicked(&mut cx, COPIES);
     assert!(cx.find(COPIES).is_some());
-    assert!(cx.answers().is_empty());
+    assert_eq!(cx.answers(), [(1, "Failed")]);
+    cx.host().handle::<ClipboardWrite>(|_| Ok(()));
+    clicked(&mut cx, COPIES);
+    assert_eq!(cx.answers(), [(2, words::COPIED_CODE)]);
 }
 
 #[test]

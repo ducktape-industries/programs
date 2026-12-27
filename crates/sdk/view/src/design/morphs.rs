@@ -5,7 +5,7 @@
 //! The button grows as the letters come by an unseen copy of them that grows to their size, so what
 //! moves the words is the button's own layout. A `moves` on them would take them alone wherever the
 //! button is laid next, and they would run after it over what stands between.
-use super::answers::{GOES, STANDS_MS, done_check, passes};
+use super::answers::{Answered, GOES, STANDS_MS, passes};
 use super::progress::spinner_toned;
 use super::{
     CHANGE, CROSS_IN, CROSS_OUT, comes_from, eases, fades_from, joins, rem, space, swells,
@@ -181,7 +181,9 @@ fn once_said(timing: Timing) -> Timing {
     }
 }
 
-pub(super) fn said_and_back(label: &str, said: &str, times: u64, theme: &Theme) -> Div {
+pub(super) fn said_and_back(label: &str, said: &str, answered: Answered, theme: &Theme) -> Div {
+    let (times, tone) = (answered.times, answered.tone(theme));
+    let mark = answered.mark(rem(::design::height::ICON), theme);
     let stem = stem([label, said]);
     let (alike, own, other) = (&label[..stem], &label[stem..], &said[stem..]);
     let (own_stands, other_stands) = (End::of(own, 0.), End::of(other, CHECK_EMS));
@@ -200,20 +202,20 @@ pub(super) fn said_and_back(label: &str, said: &str, times: u64, theme: &Theme) 
                 .top_0()
                 .left_0()
                 .opacity(0.)
-                .text_color(theme.success)
+                .text_color(tone)
                 .motion(joins(fades_from(1., GOES)))
                 .child(alike.to_owned()),
         );
     let goes = joins(comes_from(own_stands.pose(), CROSS_OUT));
     let goes = ABOVE
         .stands(div().id(("goes", times)).motion(goes))
-        .text_color(theme.success)
+        .text_color(tone)
         .child(own.to_owned());
     let comes = other_stands
         .arrives("comes", BELOW, CROSS_IN)
-        .text_color(theme.success)
+        .text_color(tone)
         .child(other.to_owned())
-        .child(div().id("check").motion(swells()).child(done_check(theme)));
+        .child(div().id("check").motion(swells()).child(mark));
     let leaves = comes_from(other_stands.pose(), once_said(CROSS_OUT));
     let answer = passes(("said", times), said.to_owned().into(), leaves);
     let answer = BELOW.stands(answer).child(comes);

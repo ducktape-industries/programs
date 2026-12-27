@@ -809,7 +809,7 @@ fn folded_head(fold: Stateful<Div>, key: &str) -> Stateful<Div> {
 pub(crate) fn copy_chip(
     id: impl Into<ElementId>,
     words: String,
-    answer: Option<u64>,
+    answer: Option<design::Answered>,
     cx: &mut Context<Agents>,
     theme: &Theme,
     ladder: &Ladder,
@@ -835,9 +835,9 @@ pub(crate) fn copy_chip(
         .gap(space::XS)
         .relative()
         .child(words.clone())
-        .children(answer.map(|times| {
+        .children(answer.map(|answered| {
             let said = format!("Copied {words}");
-            let mark = design::done_mark(said, times, text::CAPTION, &theme);
+            let mark = design::done_mark(said, answered, text::CAPTION, &theme);
             let beside = div().absolute().right_full().top_0().h_full().pr(space::XS);
             beside.flex().items_center().child(mark)
         }))

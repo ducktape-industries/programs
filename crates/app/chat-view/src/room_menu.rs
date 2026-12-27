@@ -91,14 +91,7 @@ impl Chat {
         }
         match item {
             RoomItem::Open => self.choose(room, cx),
-            RoomItem::CopyLink(link) => {
-                design::copies(
-                    link,
-                    words::LINK_COPIED,
-                    |chat: &mut Chat| &mut chat.answers,
-                    cx,
-                );
-            }
+            RoomItem::CopyLink(link) => self.copy_room_link(link, cx),
             RoomItem::Details => {
                 self.choose(room, cx);
                 if self.details.is_none() {
@@ -106,6 +99,20 @@ impl Chat {
                 }
             }
         }
+    }
+
+    fn copy_room_link(&mut self, link: String, cx: &mut Context<Self>) {
+        self.notice.clear();
+        cx.notify();
+        let copy = cx.host().ask::<ClipboardWrite>(link);
+        cx.land(copy, |chat, copied, cx| {
+            match copied {
+                Ok(()) => chat.answers.give(words::LINK_COPIED, cx),
+                Err(refusal) => chat.notice = design::sentence(&refusal),
+            }
+            cx.notify();
+        })
+        .detach();
     }
 }
 

@@ -110,7 +110,9 @@ mod wipes;
 mod words;
 pub use aged::{Worded, aged};
 use answers::done_ground;
-pub use answers::{Answers, copies, done_icon, done_line, done_mark, done_words};
+pub use answers::{
+    AnswerWords, Answered, Answers, copies, done_icon, done_line, done_mark, done_words,
+};
 pub use arrivals::{Arrivals, Stood};
 pub use blocks::{
     Column, cell, fact, figures, legend, section, section_bar, share_part, share_row, share_track,
@@ -730,7 +732,7 @@ pub struct SheetRow<F> {
     id: ElementId,
     label: SharedString,
     icon: Option<SharedString>,
-    done: Option<(SharedString, Option<u64>)>,
+    done: Option<(AnswerWords, Option<Answered>)>,
     hint: Option<SharedString>,
     about: Option<SharedString>,
     picked: Option<bool>,
@@ -752,7 +754,7 @@ where
         self.icon = Some(name.into());
         self
     }
-    pub fn done(mut self, said: impl Into<SharedString>, answer: Option<u64>) -> Self {
+    pub fn done(mut self, said: impl Into<AnswerWords>, answer: Option<Answered>) -> Self {
         self.done = Some((said.into(), answer));
         self
     }
@@ -1829,7 +1831,7 @@ where
     small: bool,
     flush: bool,
     busy: bool,
-    result: Option<(SharedString, Option<u64>)>,
+    result: Option<(AnswerWords, Option<Answered>)>,
     turns: Vec<&'static str>,
     opens: Option<Opens>,
     leads: Option<SharedString>,
@@ -1965,14 +1967,14 @@ where
         self.leads = address.map(SharedString::from);
         self
     }
-    pub fn result(mut self, said: impl Into<SharedString>, answer: Option<u64>) -> Self {
+    pub fn result(mut self, said: impl Into<AnswerWords>, answer: Option<Answered>) -> Self {
         self.result = Some((said.into(), answer));
         self
     }
 
     fn words(&self) -> AnyElement {
         if let Some((said, answer)) = &self.result {
-            return done_words(&self.label, said, *answer, &self.theme).into_any_element();
+            return done_words(&self.label, said.clone(), *answer, &self.theme).into_any_element();
         }
         match self.turn() {
             Some(at) => {
@@ -4579,13 +4581,17 @@ mod tests {
     fn a_button_that_answers_its_press_keeps_its_name_and_room_for_both_words() {
         let theme = Theme::light();
         for ladder in [&POINTER, &TOUCH] {
-            let copy = |answer: Option<u64>| {
+            let copy = |answer: Option<Answered>| {
                 lower_styled(
                     button("copy", "Copy link", ladder, &theme, |_, _, _| {})
                         .result("Copied", answer),
                 )
             };
-            for (node, _) in [None, Some(1)].map(copy) {
+            let done = |is_refused| Answered {
+                times: 1,
+                is_refused,
+            };
+            for (node, _) in [None, Some(done(false)), Some(done(true))].map(copy) {
                 let named = interactivity(&node).aria.label.as_deref();
                 assert_eq!(named, Some("Copy link"));
                 assert_eq!(faults(&node), []);

@@ -489,7 +489,7 @@ fn save_of(file: &Attachment) -> String {
     format!("chat-gallery/save/{}", file.path)
 }
 
-fn saved(chat: &Conversation, file: &Attachment, cx: &App) -> Option<u64> {
+fn saved(chat: &Conversation, file: &Attachment, cx: &App) -> Option<design::Answered> {
     chat.answers.of(&save_of(file), cx)
 }
 

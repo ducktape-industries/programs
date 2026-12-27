@@ -80,7 +80,7 @@ impl Kit {
         });
         design::show_more(further, names, &self.l, &self.t, tap).map(|more| more.px_0())
     }
-    fn copies(&self, enabled: bool, answer: Option<u64>, cx: Cx) -> AnyElement {
+    fn copies(&self, enabled: bool, answer: Option<design::Answered>, cx: Cx) -> AnyElement {
         let tap = cx.listener(|v: &mut Sketches, pressed: &ClickEvent, w, cx| {
             v.presses(pressed, w, cx, |v, cx| {
                 v.copy();

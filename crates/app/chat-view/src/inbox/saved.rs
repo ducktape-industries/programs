@@ -4,7 +4,7 @@ use conversations_contract::SavedMessage;
 use view::prelude::*;
 
 use crate::inbox::Inbox;
-use crate::inbox::words::LINK_COPIED;
+use crate::inbox::words::{LINK_COPIED, not_saved};
 
 pub(crate) const SAVED_MENU: &str = "desk-saved-menu";
 pub(crate) const SAVED_LIST: &str = "desk-saved-list";
@@ -168,7 +168,7 @@ impl Inbox {
         cx.land(submit, move |desk, result, cx| {
             if let Some(said) = design::failure(&result) {
                 desk.removed.retain(|gone| !is(gone, &room, seq));
-                desk.saved_refused = Some(said);
+                desk.saved_refused = Some(not_saved(&said));
             }
             cx.notify();
         })
@@ -243,10 +243,13 @@ impl Inbox {
         };
         let copy = cx.host().ask::<ClipboardWrite>(link);
         cx.land(copy, |desk, copied, cx| {
-            match copied {
-                Ok(()) => desk.answers.give(LINK_COPIED, cx),
-                Err(refusal) => desk.saved_refused = Some(design::sentence(&refusal)),
-            }
+            desk.saved_refused = match copied {
+                Ok(()) => {
+                    desk.answers.give(LINK_COPIED, cx);
+                    None
+                }
+                Err(refusal) => Some(design::sentence(&refusal)),
+            };
             cx.notify();
         })
         .detach();

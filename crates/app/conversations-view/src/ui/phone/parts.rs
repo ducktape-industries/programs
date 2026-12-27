@@ -216,7 +216,7 @@ fn room_notice(
 }
 
 fn copied(chat: &Conversation, cx: &App, theme: &Theme, ladder: &Ladder) -> Option<AnyElement> {
-    let times = chat.answers.of(COPIED, cx)?;
+    let answered = chat.answers.of(COPIED, cx)?;
     let line = notice(
         "chat-room-copied",
         NoticeKind::Quiet,
@@ -226,7 +226,8 @@ fn copied(chat: &Conversation, cx: &App, theme: &Theme, ladder: &Ladder) -> Opti
         theme,
         ladder,
     );
-    Some(design::done_line(chat.copied.clone(), times, line, theme).into_any_element())
+    let line = design::done_line(chat.copied.clone(), answered, line, theme);
+    line.map(IntoElement::into_any_element)
 }
 
 pub(super) fn gate_strip(

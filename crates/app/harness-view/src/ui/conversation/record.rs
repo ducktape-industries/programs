@@ -49,7 +49,7 @@ struct Spoken {
     said: Text,
     is_quiet: bool,
     is_open: bool,
-    copied: Option<u64>,
+    copied: Option<design::Answered>,
 }
 
 #[derive(Clone, PartialEq)]

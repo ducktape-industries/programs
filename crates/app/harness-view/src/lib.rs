@@ -927,6 +927,8 @@ impl Agents {
     }
 
     pub(crate) fn copy(&mut self, text: String, cx: &mut Context<Self>) {
+        self.notice = None;
+        cx.notify();
         let ask = cx.host().ask::<ClipboardWrite>(text.clone());
         cx.land(ask, |view, copied, cx| {
             match copied {

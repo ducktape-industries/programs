@@ -28,7 +28,7 @@ struct Shown {
     unread: Option<String>,
     in_parts: Option<u64>,
     meta: String,
-    copied: Option<u64>,
+    copied: Option<design::Answered>,
 }
 
 #[derive(Clone, PartialEq)]

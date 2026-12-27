@@ -1,18 +1,18 @@
-//! What a press answers for a moment: a check plays over the control it came from, and the control
-//! is back by itself. The host draws it out and in, so a view has nothing to clear and nothing here
-//! says that a press was once answered.
+//! What a press answers for a moment: a check plays over the control it came from, or a cross where
+//! what was asked was refused, and the control is back by itself. The host draws it out and in, so a
+//! view has nothing to clear and nothing here says that a press was once answered.
 use std::cell::RefCell;
 use std::collections::HashMap;
 
 use super::morphs::said_and_back;
 use super::over::lies_over;
-use super::{CHANGE, DONE, comes_from, fades_from, icon, joins, rem, space};
+use super::{CHANGE, DONE, FAILED, comes_from, fades_from, icon, joins, rem, space};
 use crate::context::Render;
 use crate::methods::ClipboardWrite;
 use crate::motion::{Motion, Pose};
 use crate::prelude::*;
 use crate::wire::Timing;
-use crate::{Div, Rems, Stateful, Svg};
+use crate::{Div, Hsla, Rems, Stateful, Svg};
 use gpui::StyleRefinement;
 
 pub(super) const STANDS_MS: u32 = 1500;
@@ -42,9 +42,59 @@ const RETURNS: Timing = Timing {
     ..CHANGE
 };
 
+/// How a press was answered. `times` tells one answer from the next, so each plays anew.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Answered {
+    pub times: u64,
+    pub is_refused: bool,
+}
+
+impl Answered {
+    pub(super) fn tone(self, theme: &Theme) -> Hsla {
+        match self.is_refused {
+            true => theme.danger,
+            false => theme.success,
+        }
+    }
+
+    pub(super) fn mark(self, side: Rems, theme: &Theme) -> Svg {
+        let glyph = match self.is_refused {
+            true => FAILED,
+            false => DONE,
+        };
+        icon(glyph, side).text_color(self.tone(theme))
+    }
+}
+
+/// What an answer says: a press that was done, and one that was refused, "Failed" unless a view of
+/// another language says it.
+#[derive(Clone)]
+pub struct AnswerWords {
+    pub done: SharedString,
+    pub refused: SharedString,
+}
+
+impl AnswerWords {
+    pub(super) fn of(&self, answered: Answered) -> &SharedString {
+        match answered.is_refused {
+            true => &self.refused,
+            false => &self.done,
+        }
+    }
+}
+
+impl<S: Into<SharedString>> From<S> for AnswerWords {
+    fn from(done: S) -> Self {
+        Self {
+            done: done.into(),
+            refused: "Failed".into(),
+        }
+    }
+}
+
 #[derive(Clone, Copy)]
 struct Answer {
-    times: u64,
+    answered: Answered,
     drawn: u64,
 }
 
@@ -57,23 +107,28 @@ pub struct Answers {
 
 impl Answers {
     pub fn give(&mut self, control: impl Into<SharedString>, cx: &App) {
-        self.give_after(cx.renders(), control);
+        self.answer_after(cx.renders(), control, false);
     }
 
-    fn give_after(&mut self, drawn: u64, control: impl Into<SharedString>) {
+    pub fn refuse(&mut self, control: impl Into<SharedString>, cx: &App) {
+        self.answer_after(cx.renders(), control, true);
+    }
+
+    fn answer_after(&mut self, drawn: u64, control: impl Into<SharedString>, is_refused: bool) {
         self.times += 1;
-        let answer = Answer {
+        let answered = Answered {
             times: self.times,
-            drawn,
+            is_refused,
         };
+        let answer = Answer { answered, drawn };
         self.given.get_mut().insert(control.into(), answer);
     }
 
-    pub fn of(&self, control: &str, cx: &App) -> Option<u64> {
+    pub fn of(&self, control: &str, cx: &App) -> Option<Answered> {
         self.of_in(cx.render_now(), control)
     }
 
-    fn of_in(&self, render: impl Into<Render>, control: &str) -> Option<u64> {
+    fn of_in(&self, render: impl Into<Render>, control: &str) -> Option<Answered> {
         let render = render.into();
         let mut given = self.given.borrow_mut();
         let answer = given.get_mut(control)?;
@@ -82,10 +137,10 @@ impl Answers {
             return None;
         }
         answer.drawn = render.at;
-        Some(answer.times)
+        Some(answer.answered)
     }
 
-    pub fn under(&self, prefix: &str, cx: &App) -> Vec<u64> {
+    pub fn under(&self, prefix: &str, cx: &App) -> Vec<Answered> {
         let given = self.given.borrow();
         let mut under: Vec<SharedString> = given
             .keys()
@@ -104,6 +159,8 @@ impl Answers {
     }
 }
 
+/// Copies `text` and answers `control`'s press with how it went: a browser may refuse it, and says so
+/// late. The host logs why.
 pub fn copies<V: 'static>(
     text: String,
     control: impl Into<SharedString>,
@@ -112,12 +169,12 @@ pub fn copies<V: 'static>(
 ) {
     let control = control.into();
     let written = cx.host().ask::<ClipboardWrite>(text);
-    let landed = cx.land(written, move |view, written, cx| match written {
-        Ok(()) => {
-            answers(view).give(control, cx);
-            cx.notify();
+    let landed = cx.land(written, move |view, written, cx| {
+        match written {
+            Ok(()) => answers(view).give(control, cx),
+            Err(_) => answers(view).refuse(control, cx),
         }
-        Err(refusal) => cx.host().log(format!("the clipboard refused: {refusal}")),
+        cx.notify();
     });
     landed.detach();
 }
@@ -134,8 +191,8 @@ pub(super) fn passes(id: impl Into<ElementId>, said: SharedString, shown: Motion
 }
 
 pub fn done_mark(
-    said: impl Into<SharedString>,
-    times: u64,
+    said: impl Into<AnswerWords>,
+    answered: Answered,
     side: Rems,
     theme: &Theme,
 ) -> Stateful<Div> {
@@ -147,31 +204,32 @@ pub fn done_mark(
         scale: Some(COMES_AT),
         ..Default::default()
     };
-    let check = icon(DONE, side).text_color(theme.success);
     let comes = div()
         .id("comes")
         .motion(comes_from(small, CHANGE))
-        .child(check);
-    passes(("done", times), said.into(), fades_from(1., GOES)).child(comes)
+        .child(answered.mark(side, theme));
+    let said = said.into().of(answered).clone();
+    passes(("done", answered.times), said, fades_from(1., GOES)).child(comes)
 }
 
 pub fn done_icon(
     glyph: &str,
-    said: impl Into<SharedString>,
-    answer: Option<u64>,
+    said: impl Into<AnswerWords>,
+    answer: Option<Answered>,
     side: Rems,
     theme: &Theme,
 ) -> Stateful<Div> {
     let resting = icon(glyph, side);
     let mark = div().id("done-icon").relative().size(side).flex_none();
-    let Some(times) = answer else {
+    let Some(answered) = answer else {
         return mark.child(resting);
     };
+    let times = answered.times;
     let back = div()
         .id(("back", times))
         .motion(joins(fades_from(0., RETURNS)))
         .child(resting);
-    let done = done_mark(said, times, side, theme).absolute().inset_0();
+    let done = done_mark(said, answered, side, theme).absolute().inset_0();
     let goes = div()
         .id(("goes", times))
         .absolute()
@@ -182,11 +240,17 @@ pub fn done_icon(
     mark.child(back).child(done).child(goes)
 }
 
-pub fn done_words(label: &str, said: &str, answer: Option<u64>, theme: &Theme) -> Div {
+pub fn done_words(
+    label: &str,
+    said: impl Into<AnswerWords>,
+    answer: Option<Answered>,
+    theme: &Theme,
+) -> Div {
+    let said = said.into();
     let line = || div().flex().items_center().whitespace_nowrap();
     let room = || line().h_0().overflow_hidden().invisible();
     let shown = match answer {
-        Some(times) => said_and_back(label, said, times, theme),
+        Some(answered) => said_and_back(label, said.of(answered), answered, theme),
         None => line().child(label.to_owned()),
     };
     div()
@@ -197,27 +261,36 @@ pub fn done_words(label: &str, said: &str, answer: Option<u64>, theme: &Theme) -
         .child(
             room()
                 .gap(space::XS)
-                .child(said.to_owned())
-                .child(done_check(theme)),
+                .child(said.done)
+                .child(icon(DONE, rem(::design::height::ICON))),
         )
         .child(shown)
 }
 
-pub(super) fn done_ground(times: u64, theme: &Theme) -> Stateful<Div> {
+pub(super) fn done_ground(answered: Answered, theme: &Theme) -> Stateful<Div> {
+    let ground = match answered.is_refused {
+        true => theme.danger_soft,
+        false => theme.success_soft,
+    };
     div()
-        .id(("ground", times))
+        .id(("ground", answered.times))
         .absolute()
         .opacity(0.)
-        .bg(theme.success_soft)
+        .bg(ground)
         .motion(joins(fades_from(1., GOES)))
 }
 
+/// `line`, whose words are `said`, for as long as it takes to read them, and none where the press was
+/// refused: what was refused is `stays_line`'s to say.
 pub fn done_line(
     said: impl Into<SharedString>,
-    times: u64,
+    answered: Answered,
     line: impl IntoElement,
     theme: &Theme,
-) -> Div {
+) -> Option<Div> {
+    if answered.is_refused {
+        return None;
+    }
     let said = said.into();
     let mut stands = StyleRefinement {
         opacity: Some(1.),
@@ -229,15 +302,11 @@ pub fn done_line(
         ..Default::default()
     };
     let goes = once_read(&said);
-    let shown = passes(("line", times), said, comes_from(stands, goes))
+    let shown = passes(("line", answered.times), said, comes_from(stands, goes))
         .max_h(px(0.))
         .overflow_hidden()
         .child(line);
-    lies_over(shown, theme)
-}
-
-pub(super) fn done_check(theme: &Theme) -> Svg {
-    icon(DONE, rem(::design::height::ICON)).text_color(theme.success)
+    Some(lies_over(shown, theme))
 }
 
 #[cfg(test)]
@@ -282,9 +351,23 @@ mod tests {
         itself.into_iter().chain(within).collect()
     }
 
+    fn done(times: u64) -> Answered {
+        Answered {
+            times,
+            is_refused: false,
+        }
+    }
+
+    fn refused(times: u64) -> Answered {
+        Answered {
+            times,
+            is_refused: true,
+        }
+    }
+
     fn played(
-        answer: Option<u64>,
-        copy: impl FnOnce(Option<u64>) -> AnyElement,
+        answer: Option<Answered>,
+        copy: impl FnOnce(Option<Answered>) -> AnyElement,
     ) -> [Vec<String>; 2] {
         let (node, styles, _) = crate::testing::lower(|_: &mut Context<()>| copy(answer));
         crate::testing::assert_accessible(&node);
@@ -299,16 +382,21 @@ mod tests {
         assert_eq!(played(None, copy), [["icons/copy.svg"], ["icons/copy.svg"]]);
         for times in [1, 2] {
             assert_eq!(
-                played(Some(times), copy),
+                played(Some(done(times)), copy),
                 [["icons/check.svg"], ["icons/copy.svg"]]
             );
         }
+        assert_eq!(
+            played(Some(refused(3)), copy),
+            [["icons/circle-x.svg"], ["icons/copy.svg"]]
+        );
     }
 
     #[test]
     fn a_copy_icon_is_back_only_once_its_check_has_gone() {
         let theme = Theme::light();
-        let copy = |_: &mut Context<()>| done_icon("copy", "Copied", Some(1), rem(14.), &theme);
+        let copy =
+            |_: &mut Context<()>| done_icon("copy", "Copied", Some(done(1)), rem(14.), &theme);
         let (mark, ..) = crate::testing::lower(copy);
         let timed = |of: usize| {
             let motion = mark.children()[of].interactivity().unwrap().motion.as_ref();
@@ -321,7 +409,7 @@ mod tests {
     #[test]
     fn a_button_says_what_was_done_and_its_own_words_are_what_rests() {
         let theme = Theme::light();
-        let says = |label: &'static str, said: &'static str, answer: Option<u64>| {
+        let says = |label: &'static str, said: &'static str, answer: Option<Answered>| {
             [&POINTER, &TOUCH].map(|ladder| {
                 played(answer, |answer| {
                     let copy = button("copy", label, ladder, &theme, |_, _, _| {});
@@ -332,15 +420,20 @@ mod tests {
         for shown in says("Copy", "Copied", None) {
             assert_eq!(shown, [["Copy"], ["Copy"]]);
         }
-        for shown in says("Copy", "Copied", Some(1)) {
+        for shown in says("Copy", "Copied", Some(done(1))) {
             let [stands, rests] = shown;
             assert_eq!(stands, ["Cop", "ied", "icons/check.svg"]);
             assert_eq!(rests, ["Cop", "y"], "the letters both begin with stand");
         }
-        for shown in says("Copy link", "Link copied", Some(1)) {
+        for shown in says("Copy link", "Link copied", Some(done(1))) {
             let [stands, rests] = shown;
             assert_eq!(stands, ["Link copied", "icons/check.svg"]);
             assert_eq!(rests, ["Copy link"]);
+        }
+        for shown in says("Copy", "Copied", Some(refused(1))) {
+            let [stands, rests] = shown;
+            assert_eq!(stands, ["Failed", "icons/circle-x.svg"]);
+            assert_eq!(rests, ["Copy"]);
         }
     }
 
@@ -348,8 +441,8 @@ mod tests {
     fn an_answering_line_stands_as_long_as_it_takes_to_read() {
         let theme = Theme::light();
         let stands = |said: String| {
-            let line = |_: &mut Context<()>| done_line(said.clone(), 1, said.clone(), &theme);
-            let (node, ..) = crate::testing::lower(line);
+            let line = done_line(said.clone(), done(1), said.clone(), &theme);
+            let (node, ..) = crate::testing::lower(|_: &mut Context<()>| line.expect("a line"));
             let [wire::Node::Deferred { content, .. }] = node.children() else {
                 panic!("the line is drawn over what comes after it: {node:?}")
             };
@@ -366,25 +459,32 @@ mod tests {
     #[test]
     fn an_answering_line_comes_and_is_gone() {
         let theme = Theme::light();
-        let line = |answer: Option<u64>| {
-            let times = answer.unwrap_or_default();
-            done_line("Link copied", times, "Link copied", &theme).into_any_element()
+        let line = |answer: Option<Answered>| {
+            let answered = answer.expect("a press answered");
+            let line = done_line("Link copied", answered, "Link copied", &theme);
+            line.expect("a line").into_any_element()
         };
         assert_eq!(
-            played(Some(1), line),
+            played(Some(done(1)), line),
             [vec!["Link copied".to_owned()], vec![]]
         );
+        let of_a_refusal = done_line("Link copied", refused(2), "Link copied", &theme);
+        assert!(of_a_refusal.is_none(), "nothing was copied");
     }
 
     #[test]
     fn a_control_is_answered_while_it_stands_and_never_after_it_has_gone() {
         let mut answers = Answers::default();
         assert_eq!(answers.of_in(4u64, "copy"), None);
-        answers.give_after(4, "copy");
-        assert_eq!(answers.of_in(5u64, "copy"), Some(1));
-        assert_eq!(answers.of_in(6u64, "copy"), Some(1));
-        answers.give_after(6, "copy");
-        assert_eq!(answers.of_in(7u64, "copy"), Some(2), "it plays once more");
+        answers.answer_after(4, "copy", false);
+        assert_eq!(answers.of_in(5u64, "copy"), Some(done(1)));
+        assert_eq!(answers.of_in(6u64, "copy"), Some(done(1)));
+        answers.answer_after(6, "copy", true);
+        assert_eq!(
+            answers.of_in(7u64, "copy"),
+            Some(refused(2)),
+            "it plays once more"
+        );
         assert_eq!(answers.of_in(7u64, "link"), None);
         assert_eq!(
             answers.of_in(9u64, "copy"),
@@ -397,7 +497,7 @@ mod tests {
     #[test]
     fn a_pane_that_comes_back_plays_nothing_over() {
         let mut answers = Answers::default();
-        answers.give_after(4, "copy");
+        answers.answer_after(4, "copy", false);
         let mut again = Render::from(5);
         again.still = true;
         assert_eq!(answers.of_in(again, "copy"), None);
@@ -411,11 +511,16 @@ mod tests {
             let (node, styles, _) = crate::testing::lower(|_: &mut Context<()>| copy);
             seen(&node, &styles, At::ThePress)
         };
-        for times in [1, 2] {
-            let mark = done_icon("copy", "Copied", Some(times), rem(14.), &theme);
+        let shown: [(Answered, &[&str]); 3] = [
+            (done(1), &["Cop", "y"]),
+            (done(2), &["Cop", "y"]),
+            (refused(3), &["Copy"]),
+        ];
+        for (answered, letters) in shown {
+            let mark = done_icon("copy", "Copied", Some(answered), rem(14.), &theme);
             assert_eq!(at_the_press(mark.into_any_element()), ["icons/copy.svg"]);
-            let words = done_words("Copy", "Copied", Some(times), &theme);
-            assert_eq!(at_the_press(words.into_any_element()), ["Cop", "y"]);
+            let words = done_words("Copy", "Copied", Some(answered), &theme);
+            assert_eq!(at_the_press(words.into_any_element()), letters);
         }
     }
 }

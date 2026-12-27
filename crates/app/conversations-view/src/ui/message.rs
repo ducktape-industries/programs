@@ -73,7 +73,7 @@ pub(crate) struct Seen {
     fold: crate::folds::Fold,
     accessories: Vec<crate::accessories::Held>,
     opened: Vec<String>,
-    answers: Vec<u64>,
+    answers: Vec<design::Answered>,
     threaded: bool,
     replies: Replies,
     counted: bool,

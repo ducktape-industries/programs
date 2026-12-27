@@ -160,10 +160,10 @@ pub(super) fn note(view: &Explorer, cx: Cx, k: &Look) -> Option<Div> {
     let words = div().id("explorer-note-words");
     let tone = match note {
         Note::Sent(_) => {
-            let times = view.here.answers.of(DONE, cx)?;
+            let answered = view.here.answers.of(DONE, cx)?;
             let words = words.child(said.clone());
             let line = notice("explorer-note", words, Tone::Success, None, k);
-            return Some(design::done_line(said, times, line, &k.theme));
+            return design::done_line(said, answered, line, &k.theme);
         }
         Note::Refused(_) => Tone::Danger,
         Note::NotFound(_) | Note::NoSuchHash { .. } | Note::Unlinked(_) => Tone::Quiet,

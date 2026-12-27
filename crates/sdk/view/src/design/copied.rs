@@ -1,6 +1,6 @@
 //! A value a person takes somewhere else: a key, an address, an id, a command. The whole of it is one
 //! press that copies it. The glyph beside it says so before the press, and a check stands in the
-//! glyph's place for a moment once the clipboard has it.
+//! glyph's place for a moment once the clipboard has it, or a cross where it was refused it.
 use super::{Answers, Ladder, copies, done_icon, fonts, one_line, pressed, rem, space, spelled};
 use crate::prelude::*;
 use crate::{Div, Rems};
@@ -196,5 +196,10 @@ mod tests {
         cx.run_until_parked();
         assert_eq!(cx.host().requests::<ClipboardWrite>(), [KEY]);
         assert_eq!(cx.answers(), [(1, "Copied")]);
+        (cx.host())
+            .refuse::<ClipboardWrite>("host_fault", "The browser did not let this page copy.");
+        cx.simulate_click("key");
+        cx.run_until_parked();
+        assert_eq!(cx.answers(), [(2, "Failed")]);
     }
 }

@@ -624,10 +624,9 @@ impl Pages {
     fn take_to_clipboard(&mut self, words: String, cx: &mut Context<Self>) {
         let written = cx.host().ask::<ClipboardWrite>(words);
         let landed = cx.land(written, |view, written, cx| {
-            if let Err(refusal) = written {
-                view.note = Some(view::design::sentence(&refusal));
-                cx.notify();
-            }
+            let refused = written.err();
+            view.note = refused.map(|refusal| view::design::sentence(&refusal));
+            cx.notify();
         });
         landed.detach();
     }

@@ -2119,6 +2119,23 @@ fn copy_link_puts_the_calls_link_on_the_clipboard() {
 }
 
 #[test]
+fn a_refused_link_is_said_on_its_button_and_not_as_the_calls_trouble() {
+    let mut line = line(false);
+    let why = "the clipboard is locked";
+    line.cx
+        .host()
+        .refuse::<view::methods::ClipboardWrite>(refusal::HOST_FAULT, why);
+    line.cx.simulate_click("huddle-join");
+    line.cx.simulate_click("huddle-start");
+    line.cx.run_until_parked();
+    line.cx.simulate_click("huddle-copy-link");
+    line.cx.run_until_parked();
+    assert_eq!(line.cx.answers(), [(1, "Failed")]);
+    let texts = line.cx.texts();
+    assert!(!texts.iter().any(|said| said.contains(why)), "{texts:?}");
+}
+
+#[test]
 fn a_call_goes_on_the_lock_screen_by_a_press_where_the_phone_keeps_cards() {
     let mut line = line(true);
     let labelled = |line: &Line| {
