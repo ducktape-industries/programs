@@ -381,7 +381,7 @@ impl Sketches {
         }
         cx.notify();
         if !self.session.ready {
-            return;
+            return self.editor.goes_on(sheet);
         }
         let Some(board) = self.session.route.board else {
             return self.list(cx);
@@ -443,8 +443,8 @@ impl Sketches {
         let since = e.head.as_ref().map(|h| h.board.change);
         let host = cx.host();
         let read = cx.spawn(async move |this, cx| {
-            let result = read::refresh(host, place.1, place.0, since, |rows| {
-                let _ = this.update(cx, |v, cx| v.drawn(place, rows, cx));
+            let result = read::refresh(host, place.1, place.0, since, |rows, is_all| {
+                let _ = this.update(cx, |v, cx| v.drawn(place, rows, is_all, cx));
             });
             let result = result.await;
             let _ = this.update(cx, |v, cx| v.refreshed(place, result, cx));
@@ -455,11 +455,11 @@ impl Sketches {
         };
         cx.notify();
     }
-    fn drawn(&mut self, place: Place, rows: Vec<Snapshot>, cx: &mut Context<Self>) {
+    fn drawn(&mut self, place: Place, rows: Vec<Snapshot>, is_all: bool, cx: &mut Context<Self>) {
         let is_embedded = self.session.inline;
         if let Some(e) = self.at(place) {
             e.paper.scene.apply(rows);
-            e.opens(is_embedded);
+            e.opens(is_embedded, is_all);
             cx.notify();
         }
     }
@@ -482,7 +482,7 @@ impl Sketches {
                 let held = e.number();
                 e.install(held, read.packets);
                 if read.opened {
-                    e.opens(is_embedded);
+                    e.opens(is_embedded, true);
                 }
                 e.head = Some(read.head);
                 if !again {
@@ -557,10 +557,11 @@ fn title(board: &Board) -> String {
     }
 }
 impl Editor {
-    fn opens(&mut self, is_embedded: bool) {
-        match is_embedded {
-            true => self.fit_to(None),
-            false => self.lens.open(&self.paper.scene),
+    fn opens(&mut self, is_embedded: bool, is_all: bool) {
+        if !is_embedded {
+            self.lens.open(&self.paper.scene, is_all);
+        } else if is_all {
+            self.fit_to(None);
         }
     }
     fn fit_to(&mut self, area: Option<sketch_contract::Area>) {

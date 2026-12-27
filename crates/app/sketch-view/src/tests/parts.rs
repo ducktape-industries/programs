@@ -228,9 +228,14 @@ fn what_is_to_be_seen_waits_for_the_papers_size_and_then_leaves_the_camera_alone
     assert_eq!(lens.camera.scale, fitted * 2.);
 }
 
-fn opened(objects: Vec<Snapshot>, size: [f32; 2]) -> (scene::Scene, Lens) {
-    let mut scene = scene::Scene::default();
-    scene.apply(objects);
+const PHONE: [f32; 2] = [390., 700.];
+
+fn boxed(id: u64, x: i32, y: i32) -> Snapshot {
+    painted(id, Kind::Rectangle, vec![at(x, y, 200, 120)], vec![])
+}
+
+fn nothing_on(size: [f32; 2]) -> (scene::Scene, Lens) {
+    let scene = scene::Scene::default();
     let mut lens = Lens::default();
     let paper = view::Bounds {
         origin: view::Point::default(),
@@ -240,14 +245,41 @@ fn opened(objects: Vec<Snapshot>, size: [f32; 2]) -> (scene::Scene, Lens) {
         },
     };
     lens.placed(Sheet::of(&paper), &scene);
-    lens.open(&scene);
+    (scene, lens)
+}
+
+fn opened(objects: Vec<Snapshot>, size: [f32; 2]) -> (scene::Scene, Lens) {
+    let (mut scene, mut lens) = nothing_on(size);
+    scene.apply(objects);
+    lens.open(&scene, true);
     (scene, lens)
 }
 
 #[test]
+fn a_board_read_in_parts_is_placed_once_and_what_lands_after_moves_nothing() {
+    let (mut scene, mut lens) = nothing_on(PHONE);
+    scene.apply(vec![boxed(1, 0, 40)]);
+    lens.open(&scene, false);
+    assert!(!lens.is_set(), "the rest could move what is shown whole");
+    scene.apply((1..12).map(|n| boxed(n + 1, n as i32 * 320, 40)));
+    lens.open(&scene, false);
+    assert!(lens.is_set() && lens.shows(scene.area(1).unwrap()));
+    lens.camera.pan[0] -= 500.;
+    let moved = lens.camera;
+    scene.apply(vec![boxed(20, -3_000, 0)]);
+    lens.open(&scene, true);
+    assert_eq!(lens.camera, moved, "a hand moved it meanwhile");
+
+    let (mut scene, mut lens) = nothing_on(PHONE);
+    scene.apply(vec![boxed(1, 0, 0)]);
+    lens.open(&scene, false);
+    scene.apply(vec![boxed(2, 0, 400)]);
+    lens.open(&scene, true);
+    assert!(lens.is_set() && lens.shows(scene.whole().unwrap()));
+}
+
+#[test]
 fn a_board_whose_words_a_phone_cannot_show_whole_opens_where_it_begins() {
-    const PHONE: [f32; 2] = [390., 700.];
-    let boxed = |id, x, y| painted(id, Kind::Rectangle, vec![at(x, y, 200, 120)], vec![]);
     let row: Vec<_> = (0..12).map(|n| boxed(n + 1, n as i32 * 320, 40)).collect();
     let (scene, mut lens) = opened(row, PHONE);
     let words = design::ink::TEXT[0] as f32 * lens.camera.scale;
@@ -331,6 +363,20 @@ fn an_end_let_go_where_it_was_bound_asks_for_nothing() {
     };
     let batch = gesture.release(&scene, &[], Editor::default().default_size());
     assert!(batch.actions.is_empty());
+}
+
+#[test]
+fn a_paper_measured_before_the_account_is_known_is_the_next_boards_too() {
+    let held = Held::default();
+    let mut cx = handled(&held);
+    let editor = cx.open::<Sketches>();
+    go(&mut cx, "7");
+    cx.simulate_bounds("paper-bounds", (0., 0.), (800., 600.));
+    go(&mut cx, "8");
+    seat(&mut cx, 1);
+    cx.update(&editor, |v, _, _| {
+        assert_eq!(v.editor.lens.sheet.size, [800., 600.]);
+    });
 }
 
 #[test]

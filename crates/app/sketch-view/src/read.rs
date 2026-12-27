@@ -69,7 +69,7 @@ pub async fn refresh(
     board: u64,
     account: u64,
     since: Option<u64>,
-    mut drawn: impl FnMut(Vec<Snapshot>),
+    mut drawn: impl FnMut(Vec<Snapshot>, bool),
 ) -> Result<Option<Refresh>, Error> {
     let header = || host.query(ask::Board { board, account });
     let Some(first) = header().await? else {
@@ -98,11 +98,11 @@ pub async fn refresh(
                 landed.extend(objects.items);
                 after = objects.next;
                 let are_as_many_again = 2 * landed.len() as u64 >= read;
-                let is_a_drawing = are_as_many_again || after.is_none();
-                if is_a_drawing {
-                    drawn(std::mem::take(&mut landed));
+                let is_all = after.is_none();
+                if are_as_many_again || is_all {
+                    drawn(std::mem::take(&mut landed), is_all);
                 }
-                if after.is_none() {
+                if is_all {
                     break;
                 }
             }

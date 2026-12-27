@@ -423,13 +423,19 @@ fn asking_about_an_unresolved_shape_never_sends_a_board_wide_request() {
 #[test]
 fn a_board_opens_a_page_at_a_time_and_an_opening_that_breaks_off_leaves_nothing_drawn() {
     use std::{cell::Cell as Flag, rc::Rc};
+    #[derive(Clone, Copy)]
+    enum Rest {
+        Breaks,
+        IsHeld,
+        Lands,
+    }
     let mut cx = TestAppContext::new();
-    let breaks = Rc::new(Flag::new(true));
-    let broken = breaks.clone();
+    let rest = Rc::new(Flag::new(Rest::Breaks));
+    let answered = rest.clone();
     let _ = cx.host().stand::<sketch::Sketch>();
     cx.host()
         .handle::<HostRandom>(|len| Ok(vec![1; len as usize]));
-    cx.host().handle::<Asked<sketch::Sketch>>(move |query| {
+    let answer = move |query| {
         let rows = |id: u64, next: Option<Vec<u8>>| {
             Ok(Reply::Objects(PageResponse {
                 height: 1,
@@ -437,7 +443,7 @@ fn a_board_opens_a_page_at_a_time_and_an_opening_that_breaks_off_leaves_nothing_
                 next,
             }))
         };
-        match query {
+        Some(match query {
             Read::Board { board, .. } => Ok(Reply::Board(Some(Head {
                 board: Board {
                     id: board,
@@ -453,13 +459,17 @@ fn a_board_opens_a_page_at_a_time_and_an_opening_that_breaks_off_leaves_nothing_
                 assert_eq!(page.limit, Some(100));
                 match page.after {
                     None => rows(1, Some(b"on".to_vec())),
-                    Some(_) if broken.get() => Err(Error::new("unavailable", "the node is gone")),
-                    Some(_) => rows(2, None),
+                    Some(_) => match answered.get() {
+                        Rest::Breaks => Err(Error::new("unavailable", "the node is gone")),
+                        Rest::IsHeld => return None,
+                        Rest::Lands => rows(2, None),
+                    },
                 }
             }
             other => panic!("unexpected query {other:?}"),
-        }
-    });
+        })
+    };
+    cx.host().handle_or_hold::<Asked<sketch::Sketch>>(answer);
     cx.host().runs(&[quickchat::PROGRAM]);
     let entity = cx.open::<Sketches>();
     cx.host().stream::<HostRoute>().send("7".into());
@@ -473,11 +483,26 @@ fn a_board_opens_a_page_at_a_time_and_an_opening_that_breaks_off_leaves_nothing_
     cx.update(&entity, |v, _, _| {
         assert_eq!(v.editor.paper.scene.order, Vec::<u64>::new());
     });
-    breaks.set(false);
+    cx.simulate_bounds("paper-bounds", (0., 0.), (390., 700.));
+    rest.set(Rest::IsHeld);
     cx.simulate_click("retry");
     cx.run_until_parked();
     cx.update(&entity, |v, _, _| {
+        assert_eq!(v.editor.paper.scene.order, [1]);
+    });
+    assert!(
+        cx.has_text("Opening drawing"),
+        "a part the paper shows whole waits for the rest: {:?}",
+        cx.texts()
+    );
+    rest.set(Rest::Lands);
+    cx.host().answer_held::<Asked<sketch::Sketch>>();
+    cx.run_until_parked();
+    assert!(!cx.has_text("Opening drawing"), "{:?}", cx.texts());
+    cx.update(&entity, |v, _, _| {
         assert_eq!(v.editor.paper.scene.order, [1, 2]);
+        let whole = v.editor.paper.scene.whole().unwrap();
+        assert!(v.editor.lens.shows(whole));
         assert_eq!(v.editor.number(), 1);
     });
 }

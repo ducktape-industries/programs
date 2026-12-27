@@ -283,9 +283,28 @@ impl Sketches {
         }
         let notice = self.notice_said();
         let root = root.child(self.told.notice.tells("sketch-notice-told", notice, cx));
+        let measured = cx.listener(|v: &mut Sketches, b: &Bounds<Pixels>, _, cx| {
+            let e = &mut v.editor;
+            let is_resized = e.lens.placed(Sheet::of(b), &e.paper.scene);
+            let reading = v.session.inline && !e.inline_edit;
+            if is_resized && reading && e.lens.is_set() {
+                e.fit_to(None);
+            }
+            if is_resized {
+                cx.notify();
+            }
+        });
+        let sheet = |paper: Stateful<Div>| {
+            sensor("paper-bounds", paper)
+                .absolute()
+                .top_0()
+                .left_0()
+                .size_full()
+                .on_bounds(measured)
+        };
         let unopened = self.editor.head.is_none();
         let nothing_drawn = self.editor.paper.scene.objects.is_empty();
-        if unopened & nothing_drawn {
+        if unopened & (nothing_drawn | !self.editor.lens.is_set()) {
             let board = &self.editor.board;
             let is_refused = board.failed().is_some();
             let name = if board.is_missing() {
@@ -299,7 +318,11 @@ impl Sketches {
                 true => design::spinner_after(said, &k.t),
                 false => said,
             };
-            let mut empty = column().p(space::BLOCK).child(said);
+            let mut empty = column()
+                .id("unopened")
+                .size_full()
+                .p(space::BLOCK)
+                .child(said);
             if is_refused {
                 empty = empty.child(k.retry(Unread::Board, cx));
             }
@@ -307,7 +330,7 @@ impl Sketches {
                 empty = empty
                     .child(k.button("list", MY_BOARDS, true, cx, |v, cx| v.show_my_boards(cx)));
             }
-            return root.child(empty);
+            return root.child(sheet(empty));
         }
         let readonly = !self.editable();
         let e = &self.editor;
@@ -321,24 +344,7 @@ impl Sketches {
             .overflow_hidden()
             .cursor(e.cursor())
             .children(e.paint(&t, cx));
-        let measured = cx.listener(|v: &mut Sketches, b: &Bounds<Pixels>, _, cx| {
-            let e = &mut v.editor;
-            let is_resized = e.lens.placed(Sheet::of(b), &e.paper.scene);
-            let reading = v.session.inline && !e.inline_edit;
-            if is_resized && reading {
-                e.fit_to(None);
-            }
-            if is_resized {
-                cx.notify();
-            }
-        });
-        let paper = sensor("paper-bounds", self.interactive(drawing, w.touch(), cx))
-            .absolute()
-            .top_0()
-            .left_0()
-            .size_full()
-            .on_bounds(measured);
-        let root = root.child(paper);
+        let root = root.child(sheet(self.interactive(drawing, w.touch(), cx)));
         if readonly {
             let mut body = root;
             if self.offers_editing() {

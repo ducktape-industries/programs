@@ -8,7 +8,7 @@ use view::prelude::*;
 const MARGIN: f32 = spacing::XL as f32 * 2.;
 
 enum Fit {
-    Opening,
+    Opening { is_all: bool },
     Whole,
     Area(Area),
 }
@@ -37,12 +37,21 @@ pub struct Lens {
     pub camera: Camera,
     pub sheet: Sheet,
     waits: Option<Fit>,
+    is_set: bool,
 }
 
 impl Lens {
-    pub fn open(&mut self, scene: &Scene) {
-        self.waits = Some(Fit::Opening);
-        self.settle(scene);
+    /// Opens on what has landed of the drawing, `is_all` where nothing more is to come. The camera
+    /// is set once: a drawing the paper still shows whole waits for the rest, which could move it.
+    pub fn open(&mut self, scene: &Scene, is_all: bool) {
+        if !self.is_set {
+            self.waits = Some(Fit::Opening { is_all });
+            self.settle(scene);
+        }
+    }
+    /// Whether the camera shows what it is to show, so that the drawing can be seen by it.
+    pub fn is_set(&self) -> bool {
+        self.is_set
     }
     /// Shows `area`, or the whole drawing.
     pub fn fit(&mut self, area: Option<Area>, scene: &Scene) {
@@ -63,13 +72,15 @@ impl Lens {
         };
         let size = self.sheet.size;
         let whole = |area| Camera::fit(area, size, MARGIN);
+        let is_all = !matches!(fit, Fit::Opening { is_all: false });
         let camera = match fit {
-            Fit::Opening => (scene.whole().zip(scene.first()))
+            Fit::Opening { .. } => (scene.whole().zip(scene.first()))
                 .map(|(area, first)| Camera::open(area, first, size, MARGIN)),
             Fit::Whole => scene.whole().map(whole),
             Fit::Area(area) => Some(whole(area)),
         };
         self.camera = camera.unwrap_or_default();
+        self.is_set = is_all || scene.whole().is_some_and(|area| !self.shows(area));
     }
     pub fn zoom(&mut self, factor: f32) {
         self.camera
