@@ -154,7 +154,7 @@ and decode a `forge::Reply` from the concatenated `Respond` bytes.
 | `Lines { reads: vec![LineRead { repo: r, at: b, path: b"src/lib.rs".to_vec(), first: 120, last: 148 }], page }` | `page<(LineRead, Option<FileLines>)>`: the reads sorted and deduplicated, each with its file's blob OID, classification, line count and lines `first..=last` cut at the file's end, or `None` where the repository, commit or file is not there or the range does not count from 1 in order; a file over `Bounds.blob_bytes` answers `Oversize` with no lines, and a page stops before `Bounds.blob_bytes` of line bytes. Chat draws a `.../blob/<commit>/<path>/L<a>-L<b>` link from it |
 | `Diff { repo: r, base: Some(a), head: b, path: None, page }` | normalized endpoints, total matching file count, `page<FileDiff>`: `limit` files a page, or with a `path` `limit` lines of that file, and at most `Bounds.blob_bytes` line bytes or what one question reads (Bounds, below) |
 | `DiffStat { repo: r, base: Some(a), head: b, page }` | what `Diff` with no path answers, less the hunks, each changed file once and `limit` files a page, or as many as one question reads: `page<FileStat>`, each file's path as a `String` (its new path, or its old one for a delete), status, kinds, sizes, content class and line counts |
-| `Compare { repo: r, from: feature, into: main }` | resolved endpoints, merge base, ahead/behind, mergeability; each side is read from its tip to where the two histories meet, within `Bounds.log_walk` commits. What `into` gained since is counted and not read ("How a long history is read"), so `behind` may be more than that |
+| `Compare { repo: r, from: feature, into: main }` | resolved endpoints, merge base, ahead/behind, mergeability; each side is read from its tip to where the two histories meet, within `Bounds.log_walk` commits. Once its commits have their places, what `into` gained since is counted and not read ("How a long history is read"), so `behind` may be more than that |
 | `Compares { repo: r, into: main, from: vec![feature, clean] }` | `into` resolved, and for each of `from` in order a `Compared`: `Tally::Counted(Comparison)` as `Compare` answers it, or `Tally::Refused(why)` for a branch past the walk bound or no such ref. One walk down their histories counts as many as 128 of them, and the first half, and half again, where they are more than `Bounds.log_walk` commits ahead together, so the answer may come to the first of `from` alone, one at least, and its asker sends the rest again, as the view's list of branches does |
 | `MergeStanding { repo: r, n: 1 }` | `MergeStanding(Open<MergeStanding>)`: `way`, the op that merges the change where it stands, by its name and with the heads it expects (`Merge` where the target fast-forwards, `SquashMerge` where the two diverged, `MergeAsk` where the repository requires statuses), `Waiting` in its merge line, or `Blocked { why }`; `review_required`; and `left`, as `MergeLeft` answers it, while the change is open. It judges the change and not the reader (`Admits` does). It does not build the squash, so one that conflicts is refused by the op; where a review is required and the approval is of an earlier commit, it does work out again what the source merged of its target since, within `Bounds.log_walk` and `Bounds.merge_cost`, as the merge ops do. Its answer does not name the height it was read at, so a reader who follows it hears only what moves it |
 | `Changes { repo: r, filter: ChangeFilter { state: Some(ChangeState::Open), ..Default::default() }, page }` | `page<ChangeSummary>` with author, endpoints, counts and historical verdict totals |
@@ -808,12 +808,16 @@ same edits may conflict.
   writes (`crates/sdk/moves/README.md`, rule 5); only one commit that brought much in may write more. So a long
   history pushed for the first time, or held since before forge kept places, gets them over many runs, some
   25 commits in each, all but the first in turn with the rows other programs move
-  (`scheduler_contract::again_in_turn`), and is read whole until they are there. `PLACED_TO` keeps where the next run takes both up.
+  (`scheduler_contract::again_in_turn`), and is read whole until they are there: a merge then costs what git's
+  own walk does, and is refused where its target is more than `log_walk` ahead. A question looks for a placed
+  commit below the target's tip and gives up after `MOST_PLACES_A_RUN_GIVES` commits. What just landed waits
+  for the next run and is fewer. A longer stretch is such a history, and to look through all of it would cost
+  each question more than its answer does. `PLACED_TO` keeps where the next run takes both up.
   A run that looked for the first row instead would walk past every row taken out before it, which stay in the
   store until its files are merged (the same README, rule 3).
 - **What a side holds alone is read commit by commit**: the source's commits of a merge, `ahead` of a
-  `Compare`, with what they stand on in the target. `log_walk` bounds that. It bounds no merge by how
-  old its branch is.
+  `Compare`, with what they stand on in the target. `log_walk` bounds that. Once the target has its
+  places it bounds no merge by how old its branch is.
 
 ### What forge holds
 

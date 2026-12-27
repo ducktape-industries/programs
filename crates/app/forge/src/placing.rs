@@ -19,6 +19,8 @@ use crate::state::{
 };
 
 const ROWS_A_PAGE: u64 = 100;
+const ROWS_OF_A_PLACE: usize = 2;
+pub(crate) const MOST_PLACES_A_RUN_GIVES: usize = ROWS_A_PAGE as usize / ROWS_OF_A_PLACE;
 
 pub(crate) fn queue(ctx: &ExecCtx, id: &Oid) -> Result<(), Error> {
     if SPINES.has(ctx, &id.as_bytes().to_vec()) {
@@ -355,13 +357,13 @@ impl Placing<'_> {
             tree: blob_id_of(&commit.tree),
             brought: Vec::new(),
         };
-        self.store.worked(2 * ROW_WRITTEN);
+        self.store.worked(ROW_WRITTEN * ROWS_OF_A_PLACE as u64);
         self.write(id, row);
         Ok(())
     }
 
     fn put(&self, id: Oid, row: OnSpine) -> gitcore::Result<()> {
-        self.pay_for(2 + row.brought.len())?;
+        self.pay_for(ROWS_OF_A_PLACE + row.brought.len())?;
         self.write(id, row);
         Ok(())
     }
@@ -373,7 +375,7 @@ impl Placing<'_> {
         for start in &row.brought {
             BROUGHT_BY.insert(self.ctx, &(bytes_of(start), key.clone()));
         }
-        self.wrote(2 + row.brought.len());
+        self.wrote(ROWS_OF_A_PLACE + row.brought.len());
         self.store.now_on_spine(id, row);
     }
 }

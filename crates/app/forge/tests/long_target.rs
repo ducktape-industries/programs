@@ -1,5 +1,6 @@
 //! What two histories cost to read where the target gained a few commits since the branch left it, and
 //! where it gained more than a walk's bound: the same, but for the few rows a longer way down takes.
+//! So it is with a target of any length that has no places yet and a branch that left it a commit ago.
 mod common;
 
 use common::*;
@@ -12,7 +13,9 @@ const MAIN: &str = "refs/heads/main";
 const FEATURE: &str = "refs/heads/feature";
 const OTHER: &str = "refs/heads/other";
 const OLD: &str = "refs/heads/old/main";
+const NEAR: &str = "refs/heads/near";
 const FEW: usize = 30;
+const MORE_THAN_A_RUN_PLACES: usize = 100;
 const PAST_THE_BOUND: usize = 2_500;
 const ROWS_OF_A_LONGER_WAY_DOWN: u64 = 80;
 
@@ -86,6 +89,15 @@ impl Moved {
         abi::decode(&ask(&self.sandbox, query).unwrap()).unwrap()
     }
 
+    fn push(&self, before: Oid, id: Oid, name: &str) {
+        let every_id = all_ids(&self.store);
+        let brought: Vec<Oid> = (every_id.into_iter())
+            .filter(|id| !holds(&self.sandbox, *id))
+            .collect();
+        let pack = pack_of(&self.store, &brought);
+        push(&self.sandbox, OWNER, REPO, &[(before, id, name)], &pack).unwrap();
+    }
+
     fn land(&self, branch: &str) {
         self.act(&Op::SquashMerge {
             repo: REPO.into(),
@@ -98,10 +110,10 @@ impl Moved {
         });
     }
 
-    fn open_change(&self) {
+    fn open_change(&self, from: &str) {
         self.act(&Op::ChangeOpen {
             repo: REPO.into(),
-            from: reference(FEATURE),
+            from: reference(from),
             into: MAIN.as_bytes().to_vec(),
             title: "Feature".into(),
             body: String::new(),
@@ -130,21 +142,44 @@ fn rows_read(moved: &Moved, question: impl FnOnce(&Moved)) -> u64 {
 
 #[track_caller]
 fn costs_the_same_however_far_main_moved(prepare: fn(&mut Moved), question: fn(&Moved)) {
-    let [few, many] = [FEW, PAST_THE_BOUND].map(|behind| {
+    costs_the_same([FEW, PAST_THE_BOUND], prepare, question);
+}
+
+#[track_caller]
+fn costs_the_same_however_long_main_is_without_places(question: fn(&Moved)) {
+    let long = [MORE_THAN_A_RUN_PLACES, PAST_THE_BOUND];
+    costs_the_same(long, a_near_branch_and_no_places_yet, question);
+}
+
+#[track_caller]
+fn costs_the_same(moved_by: [usize; 2], prepare: fn(&mut Moved), question: fn(&Moved)) {
+    let [few, many] = moved_by.map(|behind| {
         let mut moved = moved(behind);
         prepare(&mut moved);
         rows_read(&moved, question)
     });
+    let [by_few, by_many] = moved_by;
     assert!(
         many <= few + ROWS_OF_A_LONGER_WAY_DOWN,
-        "{few} rows where main moved by {FEW} commits, {many} by {PAST_THE_BOUND}"
+        "{few} rows where main moved by {by_few} commits, {many} by {by_many}"
     );
+}
+
+fn a_near_branch_and_no_places_yet(moved: &mut Moved) {
+    let left = moved.main.len() - 2;
+    let content = left.to_string();
+    let files: &[(&str, &[u8])] = &[("file", content.as_bytes()), ("near", b"new\n")];
+    let after = moved.main.len() as i64 + 1;
+    let near = file_commit(&mut moved.store, &[moved.main[left]], after, files);
+    moved.push(Hash::Sha1.zero(), near, NEAR);
+    let mut forge = moved.sandbox.forge.borrow_mut();
+    forge.state.retain(|key, _| !key.starts_with(b"spine"));
 }
 
 fn nothing(_: &mut Moved) {}
 
 fn a_change(moved: &mut Moved) {
-    moved.open_change();
+    moved.open_change(FEATURE);
 }
 
 #[test]
@@ -270,7 +305,7 @@ fn a_prune_of_a_branch_main_holds() {
 #[test]
 fn a_review_that_covers_a_merge_of_main() {
     let taken_in = |moved: &mut Moved| {
-        moved.open_change();
+        moved.open_change(FEATURE);
         moved.act(&Op::RequireReview {
             repo: REPO.into(),
             required: true,
@@ -291,15 +326,40 @@ fn a_review_that_covers_a_merge_of_main() {
         let files: &[(&str, &[u8])] = &[("feature", b"new\n"), ("file", b"5")];
         let parents = [moved.feature, moved.main[5]];
         let merged = file_commit(&mut moved.store, &parents, after, files);
-        let new = [(moved.feature, merged, FEATURE)];
-        let every_id = all_ids(&moved.store);
-        let brought: Vec<Oid> = (every_id.into_iter())
-            .filter(|id| !holds(&moved.sandbox, *id))
-            .collect();
-        let pack = pack_of(&moved.store, &brought);
-        push(&moved.sandbox, OWNER, REPO, &new, &pack).unwrap();
+        moved.push(moved.feature, merged, FEATURE);
     };
     costs_the_same_however_far_main_moved(taken_in, |moved| {
+        let way = moved.way();
+        assert!(matches!(way, MergeWay::SquashMerge { .. }), "{way:?}");
+    });
+}
+
+#[test]
+fn a_squash_where_no_commit_has_its_place_yet() {
+    costs_the_same_however_long_main_is_without_places(|moved| moved.land(NEAR));
+}
+
+#[test]
+fn a_comparison_where_no_commit_has_its_place_yet() {
+    costs_the_same_however_long_main_is_without_places(|moved| {
+        let asked = Query::Compare {
+            repo: REPO.into(),
+            from: reference(NEAR),
+            into: reference(MAIN),
+        };
+        let Reply::Compare { comparison, .. } = moved.ask(&asked) else {
+            panic!("Compare answers Compare");
+        };
+        let base = moved.main[moved.main.len() - 2].to_hex();
+        let counted = (comparison.ahead, comparison.behind, comparison.base);
+        assert_eq!(counted, (1, 1, Some(base)));
+    });
+}
+
+#[test]
+fn a_changes_standing_where_no_commit_has_its_place_yet() {
+    costs_the_same_however_long_main_is_without_places(|moved| {
+        moved.open_change(NEAR);
         let way = moved.way();
         assert!(matches!(way, MergeWay::SquashMerge { .. }), "{way:?}");
     });

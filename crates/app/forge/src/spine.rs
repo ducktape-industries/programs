@@ -7,6 +7,7 @@ use gitcore::walk::held_without_parents;
 use gitcore::{CommitLink, Error, Kind, Link, Object, Objects, Oid, Result};
 
 use crate::objects::{ObjectStore, oid_of};
+use crate::placing::MOST_PLACES_A_RUN_GIVES;
 use crate::state::OnSpine;
 
 /// Whose question a history is read for.
@@ -100,6 +101,7 @@ impl<'a> Shortened<'a> {
     }
 
     fn longest_spine_under(&self, tips: &[Oid], walk: usize) -> Result<Option<Placed>> {
+        let most_without_a_place = walk.min(MOST_PLACES_A_RUN_GIVES);
         let mut left = tips.to_vec();
         let mut unplaced = BTreeSet::new();
         let mut longest: Option<Placed> = None;
@@ -111,7 +113,7 @@ impl<'a> Shortened<'a> {
             if !unplaced.insert(id) {
                 continue;
             }
-            if unplaced.len() > walk {
+            if unplaced.len() > most_without_a_place {
                 return Ok(None);
             }
             left.extend(self.parents(&id)?);
