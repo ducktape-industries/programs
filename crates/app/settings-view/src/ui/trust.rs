@@ -157,7 +157,7 @@ fn blocked(
             )))
             .child(
                 design::button(id, trust_view::words::UNBLOCK, ladder, theme, unblock)
-                    .named(words::acts_on(trust_view::words::UNBLOCK, &card.name))
+                    .named(words::acts_on(&trust_view::words::UNBLOCK, &card.name))
                     .kind(Kind::Outline)
                     .enabled(!trust.is_busy(account)),
             )

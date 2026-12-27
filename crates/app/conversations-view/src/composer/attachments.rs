@@ -101,7 +101,7 @@ pub struct Went(Rc<Moves<u64, Sent>>);
 
 impl std::fmt::Debug for Went {
     fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        out.write_str("Went")
+        out.debug_struct("Went").finish()
     }
 }
 

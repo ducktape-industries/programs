@@ -21,7 +21,7 @@ impl Text {
             Self::Instructions => chat_contract::RULES,
         }
     }
-    pub(crate) fn label(self) -> &'static str {
+    pub(crate) fn label(self) -> view::Words {
         match self {
             Self::Description => words::DESCRIPTION,
             Self::Instructions => words::RULES,
@@ -105,7 +105,7 @@ impl Chat {
             details.metadata_pending = true;
         }
         self.notice.clear();
-        let done = words::text_saved(text.label(), clear);
+        let done = words::text_saved(&text.label(), clear);
         let submit = cx.host().ask::<Submit<chat_contract::Contract>>(op);
         cx.land(submit, move |chat, result, cx| {
             cx.notify();

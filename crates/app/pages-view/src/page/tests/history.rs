@@ -81,7 +81,7 @@ fn changed_since(lines: &[u64]) -> Reply {
 
 /// A page of so many lines with its history beside it: run 9, which wrote all of them, over
 /// version 1, since which only line 7 changed.
-fn beside_its_history(lines: u64) -> TestAppContext {
+pub(super) fn beside_its_history(lines: u64) -> TestAppContext {
     beside_a_version_of(5, lines)
 }
 
@@ -461,7 +461,7 @@ fn a_version_reads_as_the_document_it_was_and_its_links_open() {
             "Moving house",
             "1.",
             "Pack the kitchen",
-            crate::words::UNTITLED,
+            crate::words::UNTITLED.said(),
         ] {
             assert!(cx.has_text(said), "{said}, touch {touch}");
         }

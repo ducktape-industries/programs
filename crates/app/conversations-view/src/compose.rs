@@ -98,12 +98,15 @@ fn room_mention_choices() -> impl Iterator<Item = MentionChoice> {
 fn whom_it_calls(mention: conversations_contract::RoomMention) -> &'static str {
     match mention {
         conversations_contract::RoomMention::Channel | conversations_contract::RoomMention::All => {
-            "everyone in the room"
+            says!("everyone in the room", "대화방 멤버 전체")
         }
-        conversations_contract::RoomMention::Here => {
-            "everyone in the app now, and every agent in the room"
+        conversations_contract::RoomMention::Here => says!(
+            "everyone in the app now, and every agent in the room",
+            "지금 앱을 쓰는 멤버와 대화방의 모든 에이전트"
+        ),
+        conversations_contract::RoomMention::Agents => {
+            says!("every agent in the room", "대화방의 모든 에이전트")
         }
-        conversations_contract::RoomMention::Agents => "every agent in the room",
     }
 }
 

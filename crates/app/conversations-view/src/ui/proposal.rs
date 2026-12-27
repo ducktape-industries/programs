@@ -14,7 +14,7 @@ use crate::{Control, Conversation, words};
 /// One press a proposal's card offers: its control, its words, its id's last part and its look.
 pub(crate) struct Verb {
     pub(crate) control: Control,
-    pub(crate) said: &'static str,
+    pub(crate) said: Words,
     pub(crate) suffix: &'static str,
     pub(crate) kind: design::Kind,
     pub(crate) busy: bool,
@@ -84,7 +84,7 @@ pub(crate) fn card(
                 title.into_any_element(),
                 fact(
                     format!("{id}-program"),
-                    words::PROGRAM,
+                    &words::PROGRAM,
                     program.clone(),
                     theme,
                     ladder,

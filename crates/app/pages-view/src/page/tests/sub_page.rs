@@ -121,7 +121,7 @@ fn letters_taken_back_leave_the_link_to_a_page_not_made_yet() {
             .text
             .clone()
     });
-    assert_eq!(last, words::UNTITLED);
+    assert_eq!(last, words::UNTITLED.said());
 }
 
 #[test]
@@ -207,7 +207,10 @@ fn a_link_taken_out_before_it_was_sent_makes_no_page() {
         rows.last().expect("the link's row").id
     });
     let field = crate::hand::field_id(linked);
-    assert_eq!(cx.field_text(&field).as_deref(), Some(words::UNTITLED));
+    assert_eq!(
+        cx.field_text(&field).as_deref(),
+        Some(words::UNTITLED.said())
+    );
     cx.simulate_input(&field, "");
     cx.run_until_parked();
     chain.takes_edits_of(&cx.host(), 15);

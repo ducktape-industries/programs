@@ -75,13 +75,13 @@ fn a_row_is_named_by_its_task_with_its_status_and_who_is_at_it_and_tells_its_now
 fn a_sections_head_is_a_heading_that_says_its_count_and_whether_it_is_open() {
     let mut cx = opened_with(false, false);
     assert_eq!(
-        cx.interactivity("section-Done-head").role,
+        cx.interactivity("section-done-head").role,
         Some(Role::Heading)
     );
-    assert_eq!(heard(&cx, "section-Done"), "All finished, 1,180");
-    let is_open = |cx: &TestAppContext| cx.interactivity("section-Done").aria.expanded;
+    assert_eq!(heard(&cx, "section-done"), "All finished, 1,180");
+    let is_open = |cx: &TestAppContext| cx.interactivity("section-done").aria.expanded;
     assert_eq!(is_open(&cx), Some(false));
-    press(&mut cx, "section-Done");
+    press(&mut cx, "section-done");
     assert_eq!(is_open(&cx), Some(true));
 }
 

@@ -279,7 +279,7 @@ pub(super) fn refuses(cx: &TestAppContext, why: &'static str) {
     });
 }
 
-fn leaves_in_doubt(cx: &mut TestAppContext) {
+pub(super) fn leaves_in_doubt(cx: &mut TestAppContext) {
     cx.host().handle::<Send>(|_| {
         Ok(Submitted::InDoubt {
             frame: FRAME,
@@ -290,7 +290,7 @@ fn leaves_in_doubt(cx: &mut TestAppContext) {
     cx.run_until_parked();
 }
 
-fn block(height: u64) -> Head {
+pub(super) fn block(height: u64) -> Head {
     Head {
         height,
         time: height,
@@ -316,7 +316,7 @@ fn what_is_typed_while_an_edit_saves_is_sent_after_another_page_opens() {
     cx.host().answer_held::<Send>();
     cx.run_until_parked();
     assert_eq!(chain.title(PLANS), "Plans for May");
-    assert_eq!(chain.title(NOTES), words::UNTITLED);
+    assert_eq!(chain.title(NOTES), words::UNTITLED.said());
 }
 
 #[test]
@@ -334,7 +334,7 @@ fn an_edit_refused_after_another_page_opened_says_so_there_and_its_words_stand_i
     goes_to(&mut cx, &pages, PLANS);
     let field = cx.field_text(TITLE_FIELD);
     assert_eq!(field.as_deref(), Some("Plans for May"));
-    assert_eq!(chain.title(PLANS), words::UNTITLED);
+    assert_eq!(chain.title(PLANS), words::UNTITLED.said());
     chain.takes_edits_of(&cx.host(), 15);
     types(&mut cx, "Plans for June");
     assert_eq!(chain.title(PLANS), "Plans for June");
@@ -350,7 +350,7 @@ fn an_edit_refused_while_its_page_is_open_shows_the_programs_reason_until_it_is_
     assert!(cx.has_text("only its maker edits this page"));
     chain.takes_edits_of(&cx.host(), 15);
     types(&mut cx, "Plans for June");
-    assert!(cx.has_text(words::SAVED));
+    assert!(cx.has_text(&words::SAVED));
     assert_eq!(chain.title(PLANS), "Plans for June");
 }
 
@@ -413,7 +413,7 @@ fn a_redeploy_while_an_edit_saves_loses_neither_it_nor_what_was_typed_after_it()
     cx.run_until_parked();
     assert_eq!(
         chain.title(PLANS),
-        words::UNTITLED,
+        words::UNTITLED.said(),
         "the first is still out"
     );
     let answer = Ok(chain.carry(15, first));
@@ -475,7 +475,7 @@ fn an_edit_the_app_went_away_with_is_sent_again_only_once_no_block_can_carry_it(
         }
         assert_eq!(chain.title(PLANS), "Plans", "landed before: {landed}");
         assert_eq!(chain.0.borrow()[&PLANS].feed.len(), 1);
-        assert!(cx.has_text(words::SAVED));
+        assert!(cx.has_text(&words::SAVED));
     }
 }
 
@@ -516,7 +516,7 @@ fn words_nobody_can_say_the_end_of_stand_on_the_page_and_wait_for_the_reader() {
     comes_back(&mut cx, &saved);
     outbox_is_empty(&mut cx);
     no_block_can_carry_it_any_more(&mut cx);
-    assert!(cx.has_text(words::MAY_HAVE_LANDED), "{:?}", cx.texts());
+    assert!(cx.has_text(&words::MAY_HAVE_LANDED), "{:?}", cx.texts());
     let field = cx.field_text(TITLE_FIELD).unwrap_or_default();
     assert!(field.contains("Plans"), "{field}");
     assert_eq!(chain.0.borrow()[&PLANS].feed.len(), 1, "only the other's");
@@ -663,7 +663,7 @@ fn words_typed_as_one_account_are_never_sent_as_another() {
     session.send(seated(18));
     cx.run_until_parked();
     let field = cx.field_text(TITLE_FIELD);
-    assert_eq!(field.as_deref(), Some(words::UNTITLED));
+    assert_eq!(field.as_deref(), Some(words::UNTITLED.said()));
     chain.takes_edits_of(&cx.host(), 15);
     cx.host().answer_held::<Send>();
     cx.run_until_parked();
@@ -717,17 +717,17 @@ fn an_edit_in_doubt_is_refused_once_no_block_can_carry_it_and_the_next_carries_i
     leaves_in_doubt(&mut cx);
     heads.send(block(UNTIL));
     cx.run_until_parked();
-    assert!(!cx.has_text(words::NEVER_LANDED), "a block may carry it");
+    assert!(!cx.has_text(&words::NEVER_LANDED), "a block may carry it");
     heads.send(block(UNTIL + 1));
     cx.run_until_parked();
-    assert!(cx.has_text(words::NEVER_LANDED), "{:?}", cx.texts());
+    assert!(cx.has_text(&words::NEVER_LANDED), "{:?}", cx.texts());
     let field = cx.field_text(TITLE_FIELD);
     assert_eq!(field.as_deref(), Some("Plans for May"));
     chain.takes_edits_of(&cx.host(), 15);
     types(&mut cx, "Plans for June");
     assert_eq!(chain.title(PLANS), "Plans for June");
     assert_eq!(chain.0.borrow()[&PLANS].feed.len(), 1);
-    assert!(cx.has_text(words::SAVED));
+    assert!(cx.has_text(&words::SAVED));
 }
 
 #[test]
@@ -743,7 +743,7 @@ fn an_edit_in_doubt_that_landed_is_found_in_the_feed_and_the_rest_goes_after_it(
     cx.run_until_parked();
     assert_eq!(chain.title(PLANS), "Plans for May");
     assert_eq!(chain.0.borrow()[&PLANS].feed.len(), 2);
-    assert!(cx.has_text(words::SAVED), "{:?}", cx.texts());
+    assert!(cx.has_text(&words::SAVED), "{:?}", cx.texts());
 }
 
 #[test]
@@ -754,13 +754,13 @@ fn an_edit_that_lands_after_it_was_given_up_is_still_known_for_the_readers_own()
     leaves_in_doubt(&mut cx);
     heads.send(block(UNTIL + 1));
     cx.run_until_parked();
-    assert!(cx.has_text(words::NEVER_LANDED), "{:?}", cx.texts());
+    assert!(cx.has_text(&words::NEVER_LANDED), "{:?}", cx.texts());
     chain.carry(15, first_edit(&cx));
     chain.takes_edits_of(&cx.host(), 15);
     types(&mut cx, "Plans for June");
     assert_eq!(chain.title(PLANS), "Plans for June");
     assert_eq!(chain.0.borrow()[&PLANS].feed.len(), 2);
-    assert!(cx.has_text(words::SAVED));
+    assert!(cx.has_text(&words::SAVED));
 }
 
 #[test]
@@ -776,7 +776,7 @@ fn an_edit_in_doubt_on_a_page_left_says_it_never_landed_where_the_reader_is() {
     cx.run_until_parked();
     let note = shown(&mut cx, &pages).0.expect("its end is said");
     assert!(note.contains("Plans for May"), "{note}");
-    assert!(note.contains(words::NEVER_LANDED), "{note}");
+    assert!(note.contains(words::NEVER_LANDED.said()), "{note}");
     goes_to(&mut cx, &pages, PLANS);
     let field = cx.field_text(TITLE_FIELD);
     assert_eq!(field.as_deref(), Some("Plans for May"));
@@ -797,7 +797,7 @@ fn an_edit_in_doubt_ends_in_the_views_next_instance() {
     cx.run_until_parked();
     heads.send(block(UNTIL + 1));
     cx.run_until_parked();
-    assert!(cx.has_text(words::NEVER_LANDED), "{:?}", cx.texts());
+    assert!(cx.has_text(&words::NEVER_LANDED), "{:?}", cx.texts());
     chain.takes_edits_of(&host, 15);
     types(&mut cx, "Plans for June");
     assert_eq!(chain.title(PLANS), "Plans for June");
@@ -819,7 +819,7 @@ fn a_feed_that_does_not_answer_is_said_and_saving_again_reads_it_again() {
     types(&mut cx, "Plans for June");
     assert_eq!(chain.title(PLANS), "Plans for June");
     assert_eq!(chain.0.borrow()[&PLANS].feed.len(), 2);
-    assert!(cx.has_text(words::SAVED));
+    assert!(cx.has_text(&words::SAVED));
 }
 
 #[test]
@@ -840,5 +840,5 @@ fn a_page_that_could_not_be_read_again_is_read_at_its_next_change() {
     chain.edits(16, vec![put_in_front_of_the_title("Our ")]);
     node.moved();
     cx.run_until_parked();
-    assert!(cx.has_text(words::MAY_HAVE_LANDED), "{:?}", cx.texts());
+    assert!(cx.has_text(&words::MAY_HAVE_LANDED), "{:?}", cx.texts());
 }

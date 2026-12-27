@@ -25,7 +25,7 @@ fn the_panes_clamp_to_the_viewport_and_the_dividers_keep_their_behavior_routes()
     ));
     let is_over = |cx: &TestAppContext| {
         let over = cx.find("chat-side-over");
-        matches!(over, Some(wire::Node::Overlay { label: Some(label), .. }) if label == words::CHANNEL_DETAILS)
+        matches!(over, Some(wire::Node::Overlay { label: Some(label), .. }) if label == words::CHANNEL_DETAILS.said())
     };
     assert!(!is_over(&cx));
 
@@ -223,7 +223,7 @@ fn whom_to_add_is_found_by_name_and_picked() {
     assert_eq!(typed.as_deref(), Some(""));
     cx.simulate_input("chat-details-member-input", "zed");
     cx.run_until_parked();
-    assert!(cx.has_text(words::NO_ONE_MATCHES), "{:?}", cx.texts());
+    assert!(cx.has_text(&words::NO_ONE_MATCHES), "{:?}", cx.texts());
 }
 
 const MEMBERS_A_PAGE: u64 = 20;

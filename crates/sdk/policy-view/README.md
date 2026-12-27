@@ -25,9 +25,10 @@ caller's one `op.bulk`.
   message you can't read" and the others stand; any other refusal is the list's.
   An item of a program no kind names shows its key's text, or its bytes.
 - `writers(write, owner, reader, names)`: who may write the items on a policy,
-  beside its owner, in words: "Anyone", "Only you", "You, Ada and board (group)" to
+  besides its owner, in words: "Anyone", "Only you", "You, Ada and board (group)" to
   the owner, "Only Maya" to anyone else. `party(party, names)` and `scope(scope)`
-  ("Everything", "Everything in chat", "Chat messages") likewise.
+  ("Everything", "Everything in chat", "Chat messages") likewise, a program by the
+  name its screen goes by.
 - `holdings(host, owner)`: one owner's side read whole (every page of
   `Policies` and `Defaults`, `Open`, `OnlyMe`, and the name of each account
   and group a policy names), as `Holdings`, whose `default_of(scope)` is the
@@ -38,10 +39,13 @@ caller's one `op.bulk`.
   keeps no count, so this counts one page of `Linked` and says "20+ items" past
   it; a screen asks it once, when a sheet that needs the number opens, never for
   a list.
-- `item` (with `Item`, `Standing`, `Held`): "Who can edit"
+- `item` (with `Item`, `Label`, `Standing`, `Held`): "Who can edit"
   on one item a view keeps. An item is an entity: its reads, its open sheet, a
   person looked up in it and the write sent from it are its own, so no answer
   is told of another item, and it reads again by itself when ownership changes.
+  Its `Label` is the name everyone gives it or, where it has none ("this message"),
+  words said in the reader's language; a policy made for it is kept under one name,
+  which everyone who opens the policy reads.
   The view keeps a `Held` for each row it shows. `hold(item, reader, cx)`, from
   the input that names the item and never while drawing, reads the item's
   `Record` and `Effective` policy (and the names of the accounts and groups they

@@ -190,26 +190,52 @@ pub(crate) fn act(key: &KeyState, menu: MenuKeys) -> Option<Act> {
 
 type Make = fn() -> Kind;
 
-pub(crate) const KINDS: [(&str, &str, Make); 14] = [
-    ("Text", "pilcrow", || Kind::Paragraph),
-    ("Heading 1", "heading-1", || Kind::Heading(1)),
-    ("Heading 2", "heading-2", || Kind::Heading(2)),
-    ("Heading 3", "heading-3", || Kind::Heading(3)),
-    ("Bulleted list", "list", || Kind::Bullet { indent: 0 }),
-    ("Numbered list", "list-ordered", || Kind::Numbered {
-        indent: 0,
-        number: 1,
+pub(crate) const KINDS: [(Words, &str, Make); 14] = [
+    (Words::new("Text", "텍스트"), "pilcrow", || {
+        Kind::Paragraph
     }),
-    ("To-do", "square-check", || Kind::Todo { indent: 0 }),
-    ("Image", "image", || Kind::Image { url: String::new() }),
-    ("Toggle", "chevron-right", || Kind::Toggle { open: false }),
-    ("Quote", "quote", || Kind::Quote),
-    ("Callout", "info", || Kind::Callout("NOTE".into())),
-    ("Code", "code", || Kind::Code {
+    (Words::new("Heading 1", "제목 1"), "heading-1", || {
+        Kind::Heading(1)
+    }),
+    (Words::new("Heading 2", "제목 2"), "heading-2", || {
+        Kind::Heading(2)
+    }),
+    (Words::new("Heading 3", "제목 3"), "heading-3", || {
+        Kind::Heading(3)
+    }),
+    (
+        Words::new("Bulleted list", "글머리 기호 목록"),
+        "list",
+        || Kind::Bullet { indent: 0 },
+    ),
+    (
+        Words::new("Numbered list", "번호 목록"),
+        "list-ordered",
+        || Kind::Numbered {
+            indent: 0,
+            number: 1,
+        },
+    ),
+    (Words::new("To-do", "할 일"), "square-check", || {
+        Kind::Todo { indent: 0 }
+    }),
+    (Words::new("Image", "이미지"), "image", || Kind::Image {
+        url: String::new(),
+    }),
+    (Words::new("Toggle", "토글"), "chevron-right", || {
+        Kind::Toggle { open: false }
+    }),
+    (Words::new("Quote", "인용"), "quote", || Kind::Quote),
+    (Words::new("Callout", "콜아웃"), "info", || {
+        Kind::Callout("NOTE".into())
+    }),
+    (Words::new("Code", "코드"), "code", || Kind::Code {
         lang: String::new(),
     }),
-    ("Divider", "minus", || Kind::Divider),
-    ("Table", "table", || Kind::Table {
+    (Words::new("Divider", "구분선"), "minus", || {
+        Kind::Divider
+    }),
+    (Words::new("Table", "표"), "table", || Kind::Table {
         aligns: vec!["---".into(); 2],
     }),
 ];

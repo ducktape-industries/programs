@@ -440,7 +440,7 @@ fn a_picture_that_does_not_go_up_says_why_in_its_place_and_another_is_chosen_the
     assert_eq!(studio.let_go(), [[0]]);
     assert!(studio.commits().is_empty());
     let bo = Desk::of(&studio.net, BO);
-    assert!(bo.cx.has_text(words::NO_PICTURE_YET));
+    assert!(bo.cx.has_text(&words::NO_PICTURE_YET));
     (studio.ada.cx.host()).ends::<OpPut>(|_| Ok(Putting::Held(vec![CHUNK])));
     let dog = studio.photo("dog.png");
     studio.will_pick(vec![dog]);
@@ -471,7 +471,7 @@ fn a_put_cut_off_before_the_network_held_the_picture_says_so() {
     studio.picks(5, vec![cat]);
     put.close();
     studio.ada.cx.run_until_parked();
-    let said = words::did_not_go_up("cat.png", words::PUT_CLOSED);
+    let said = words::did_not_go_up("cat.png", &words::PUT_CLOSED);
     assert!(studio.ada.cx.has_text(&said), "{:?}", studio.ada.cx.texts());
 }
 
@@ -615,7 +615,7 @@ fn a_page_kept_to_one_reader_while_its_picture_goes_up_puts_none_in_files() {
     put.send(Putting::Held(vec![CHUNK]));
     studio.ada.cx.run_until_parked();
     assert!(studio.commits().is_empty());
-    let said = words::did_not_go_up("cat.png", words::NO_PICTURE_HERE);
+    let said = words::did_not_go_up("cat.png", &words::NO_PICTURE_HERE);
     assert!(studio.ada.cx.has_text(&said), "{:?}", studio.ada.cx.texts());
 }
 
@@ -692,7 +692,7 @@ fn what_is_said_of_a_page_is_not_said_over_the_next_one() {
         studio.has_access(access);
         let cat = studio.photo("cat.png");
         studio.lets_go_over("pages-line-5", vec![cat]);
-        assert_eq!(studio.note().as_deref(), Some(said));
+        assert_eq!(studio.note().as_deref(), Some(said.said()));
         goes_to(&mut studio.ada.cx, &studio.ada.pages, OTHER);
         assert_eq!(studio.note(), None, "{said}");
     }

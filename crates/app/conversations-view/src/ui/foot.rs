@@ -93,7 +93,10 @@ fn opens(
         .min_h(ladder.hit);
     design::pressed_row(line, ladder)
         .role(Role::Button)
-        .aria_label(format!("Open {title}, {}", work.line.words()))
+        .aria_label(says!(
+            format!("Open {title}, {}", work.line.words()),
+            format!("{title} 열기, {}", work.line.words())
+        ))
         .focusable()
         .on_click(open)
 }

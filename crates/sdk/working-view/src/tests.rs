@@ -255,6 +255,10 @@ fn said(owner: Option<Stage>, there: &[BoundConversation]) -> Option<String> {
 
 fn stood_as(owner: Option<&Standing>, there: Option<&[&BoundConversation]>) -> Option<String> {
     let stood = Stood::of(owner, there, &Turns::default(), "")?;
+    Some(line_of(&stood).words())
+}
+
+fn line_of(stood: &Stood) -> Line {
     let mut names = Names {
         account: &mut |account| match account {
             18 => "eddy".into(),
@@ -263,7 +267,24 @@ fn stood_as(owner: Option<&Standing>, there: Option<&[&BoundConversation]>) -> O
         place: &|channel| (channel == "eng").then(|| "#engineering".into()),
         waits: &Waits::default(),
     };
-    Some(Line::of(&stood, &mut names, |_| Wearer::unknown(), None).words())
+    Line::of(stood, &mut names, |_| Wearer::unknown(), None)
+}
+
+#[test]
+fn what_a_wait_is_on_said_anew_is_no_move_in_any_language_nor_is_the_language() {
+    let stands = |stands| line_of(&Stood { stands, since: 500 });
+    let waits_on = |hold| stands(Stands::Held(hold));
+    for tongue in [Tongue::English, Tongue::Korean] {
+        tongue.saying(|| {
+            let by_its_path = waits_on(Hold::Words("payments/12".into()));
+            let by_its_title = waits_on(Hold::Words("payments #12 · Refunds".into()));
+            assert!(by_its_title.stands_as(&by_its_path));
+            assert!(waits_on(Hold::Account(18)).stands_as(&by_its_path));
+            assert!(!stands(Stands::Stopped).stands_as(&by_its_path));
+        });
+    }
+    let read_in = |tongue: Tongue| tongue.saying(|| waits_on(Hold::Account(18)));
+    assert!(read_in(Tongue::Korean).stands_as(&read_in(Tongue::English)));
 }
 
 fn message(channel: &str, from: Option<u64>) -> WaitFor {

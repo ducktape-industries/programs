@@ -5,16 +5,20 @@ use view::create::Asked;
 use view::design::{Kind, Ladder, Nav, Page};
 use view::host::Ended;
 use view::methods::{CreateAsk, Submit};
+use view::particle;
 use view::prelude::*;
 use view::wire::TextChange;
 use view::{Div, TextField};
 
+use crate::Tasks;
 use crate::whom;
-use crate::{TASK, Tasks};
 
 const TITLE: &str = "task-new-title";
-pub(crate) const NEW: &str = "New task";
-const NO_ACCOUNT: &str = "You need an account on this network to make a task.";
+pub(crate) const NEW: Words = Words::new("New task", "새 할 일");
+const NO_ACCOUNT: Words = Words::new(
+    "You need an account on this network to make a task.",
+    "할 일을 만들려면 이 네트워크의 계정이 필요합니다.",
+);
 
 /// A task being made, from the press until it opens or is let go.
 #[derive(Default)]
@@ -60,7 +64,10 @@ impl Making {
     pub(crate) fn tells(&self) -> Option<design::Said> {
         match &self.stands {
             Stands::Typed { refused } => refused.clone().map(design::Said::alert),
-            Stands::Sent { .. } => Some(design::Said::polite("Making the task")),
+            Stands::Sent { .. } => Some(design::Said::polite(says!(
+                "Making the task",
+                "할 일을 만드는 중"
+            ))),
         }
     }
 
@@ -92,7 +99,7 @@ impl Tasks {
 
     pub(crate) fn create_asked(&mut self, ask: CreateAsk, cx: &mut Context<Self>) {
         let asked = Asked::new(cx.host().clone(), ask.ask);
-        if ask.label == TASK {
+        if Tasks::CREATES.contains(&ask.label.as_str()) {
             self.begin_task(Some(asked), cx);
         }
     }
@@ -222,16 +229,21 @@ pub(crate) fn page(
     };
     let submit = cx.listener(|view: &mut Tasks, _: &(), _, cx| view.create(cx));
     let typed = cx.listener(|view: &mut Tasks, _: &TextChange, _, cx| view.titled(cx));
-    let title = Input::new(TITLE, &making.title, "What should be done")
-        .disabled(making.is_sent())
-        .quiet()
-        .on_change(typed)
-        .on_submit(submit);
+    let title = Input::new(
+        TITLE,
+        &making.title,
+        says!("What should be done", "해야 할 일"),
+    )
+    .disabled(making.is_sent())
+    .quiet()
+    .on_change(typed)
+    .on_submit(submit);
     let refused = match &making.stands {
         Stands::Typed { refused } => refused.clone(),
         Stands::Sent { .. } => None,
     };
-    let title = design::field(title, ladder, theme).label("What should be done");
+    let title =
+        design::field(title, ladder, theme).label(says!("What should be done", "해야 할 일"));
     let title = match refused {
         Some(refused) => title.problem(refused),
         None => title,
@@ -256,9 +268,15 @@ pub(crate) fn page(
 
 fn starts(view: &Tasks, owner: Option<u64>, ladder: &Ladder, theme: &Theme) -> Option<Div> {
     let agent = owner.filter(|owner| view.starts_by_itself(*owner))?;
-    let said = format!(
-        "{} starts on it as soon as it is made.",
-        view.who(Some(agent))
+    let said = says!(
+        format!(
+            "{} starts on it as soon as it is made.",
+            view.who(Some(agent))
+        ),
+        format!(
+            "할 일을 만들면 {} 바로 시작합니다.",
+            particle::subject(&view.who(Some(agent)))
+        )
     );
     Some(crate::ui::caption(said, ladder, theme))
 }
@@ -280,11 +298,23 @@ fn buttons(
         view.leave_the_new_one(cx);
         view.gives_the_list_the_keys(window, cx);
     });
-    let create = design::button("task-new-create", "Create", ladder, theme, create)
-        .kind(Kind::Primary)
-        .enabled(making.can_go(view.account));
-    let cancel = design::button("task-new-cancel", "Cancel", ladder, theme, cancel)
-        .kind(Kind::Quiet)
-        .enabled(!making.is_sent());
+    let create = design::button(
+        "task-new-create",
+        says!("Create", "만들기"),
+        ladder,
+        theme,
+        create,
+    )
+    .kind(Kind::Primary)
+    .enabled(making.can_go(view.account));
+    let cancel = design::button(
+        "task-new-cancel",
+        says!("Cancel", "취소"),
+        ladder,
+        theme,
+        cancel,
+    )
+    .kind(Kind::Quiet)
+    .enabled(!making.is_sent());
     design::form_verbs(cancel, create)
 }

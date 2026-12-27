@@ -53,8 +53,8 @@ pub struct Fences {
     copied: Option<Entity<Answers>>,
 }
 
-const COPY_CODE: &str = "Copy code";
-const COPIED: &str = "Copied";
+const COPY_CODE: Words = Words::new("Copy code", "코드 복사");
+const COPIED: Words = Words::new("Copied", "복사됨");
 
 impl Fences {
     /// What a view keeps from its `attach` on: only there can it ask for its labels' sizes and what

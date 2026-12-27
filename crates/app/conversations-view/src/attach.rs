@@ -134,7 +134,7 @@ pub(crate) enum Tile {
 }
 
 impl Tile {
-    pub(crate) fn said(&self) -> Option<&'static str> {
+    pub(crate) fn said(&self) -> Option<Words> {
         match self {
             Self::Opening => Some(words::OPENING),
             Self::Missing => Some(words::FILE_MISSING),
@@ -378,7 +378,7 @@ impl Conversation {
         match self.seal_wanted(target.channel(), cx) {
             Seal::Unknown => return self.picked_before_the_seal(target, files),
             Seal::Sealed => {
-                return self.refuse_files(target, &files, words::SEALED_NO_FILES, cx);
+                return self.refuse_files(target, &files, &words::SEALED_NO_FILES, cx);
             }
             Seal::Open => {}
         }

@@ -191,7 +191,7 @@ fn waits(cx: &mut TestAppContext, view: &Entity<Chat>, ask: u64) {
         let waits = Waits {
             asks: vec![ask],
             post: hello(),
-            why: String::new(),
+            awaits: crate::sealing::Awaits::TheirDevice,
         };
         let posts = chat.frames.posts.entry(ROOM.into()).or_default();
         posts.push(waits);
@@ -199,7 +199,7 @@ fn waits(cx: &mut TestAppContext, view: &Entity<Chat>, ask: u64) {
 }
 
 fn waiting_line(why: &str) -> Vec<Piece> {
-    let said = [why, words::DONT_SEND];
+    let said = [why, words::DONT_SEND.said()];
     said.map(|said| Piece::Text(said.into())).into()
 }
 
@@ -308,13 +308,31 @@ fn a_message_asks_for_their_keys_whatever_is_known_of_the_other_network() {
 }
 
 #[test]
+fn a_message_that_waits_says_why_in_the_language_read_now() {
+    let network = Network::new();
+    let (mut cx, view) = network.opened();
+    waits(&mut cx, &view, 40);
+    let given = |chat: &Chat| chat.room.as_ref().map(|room| room.accessories);
+    let before = view.read(given);
+    super::korean::read_in(&mut cx, "ko-KR");
+    assert!(
+        view.read(given) > before,
+        "the room asks what stands under it again"
+    );
+    let lines = said_under_it(&mut cx, 41);
+    let stop = Piece::Text("보내지 않기".into());
+    assert!(lines.iter().any(|line| line.contains(&stop)), "{lines:?}");
+    assert_eq!(lines, [waiting_line(&words::PEER_CANT_SEAL)]);
+}
+
+#[test]
 fn a_message_that_waits_is_stopped_by_its_line_and_never_goes() {
     let network = Network::new();
     let (mut cx, view) = network.opened();
     waits(&mut cx, &view, 40);
     let shown = 41;
     let line = said_under_it(&mut cx, shown);
-    assert_eq!(line, [waiting_line("")]);
+    assert_eq!(line, [waiting_line(&words::PEER_CANT_SEAL)]);
     let press = talk::encode(&AccessoryAct {
         at: crate::place::in_thread(ROOM, None),
         batch: shown,

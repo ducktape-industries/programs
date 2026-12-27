@@ -2,6 +2,7 @@
 //! agent. Who they are is read as they are drawn (`view::accounts`).
 use chat_contract::{Category, Kind, Principal};
 use view::accounts::Names;
+use view::particle;
 use view::prelude::*;
 
 /// Whether the roster says `principal` is an agent: its face wears the agent tint.
@@ -66,6 +67,13 @@ pub(crate) fn peer_key(peer: &Principal) -> String {
     match peer {
         Principal::Account(account) => account.to_string(),
         Principal::Root => "root".into(),
+    }
+}
+
+pub(crate) fn handle(peer: &Principal) -> String {
+    match peer {
+        Principal::Account(account) => crate::words::handle(*account),
+        other => peer_key(other),
     }
 }
 
@@ -138,7 +146,10 @@ impl crate::Chat {
         }
         Some(match self.dm_peer() {
             Some((peer, _)) => {
-                format!("This is the very beginning of your conversation with {peer}.")
+                says!(
+                    format!("This is the very beginning of your conversation with {peer}."),
+                    format!("{}의 대화가 여기서 시작됩니다.", particle::with(&peer))
+                )
             }
             None if self.is_unheld(&room.id) => {
                 crate::words::unheld(chat_contract::is_direct(&room.id)).to_owned()
@@ -146,8 +157,13 @@ impl crate::Chat {
             None if chat_contract::is_direct(&room.id) => return None,
             None => {
                 let name = &self.info(&room.id)?.channel.name;
-                format!(
-                    "This is the very beginning of #{name}. Say hello, or pin what the room is for."
+                says!(
+                    format!(
+                        "This is the very beginning of #{name}. Say hello, or pin what the room is for."
+                    ),
+                    format!(
+                        "#{name} 채널의 시작입니다. 인사를 남기거나 이 방이 어떤 곳인지 적어 고정해 보세요."
+                    )
                 )
             }
         })

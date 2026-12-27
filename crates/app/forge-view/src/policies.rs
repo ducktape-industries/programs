@@ -4,7 +4,7 @@
 use std::cell::Ref;
 
 use ownership_contract::{Party, Writers};
-use policy_view::{Held, Item, Standing};
+use policy_view::{Held, Item, Label, Standing};
 use view::design::Ladder;
 use view::prelude::*;
 use view::{Div, Stateful};
@@ -26,7 +26,7 @@ impl Forge {
         Some(Item {
             program: forge_contract::PROGRAM.to_owned(),
             key: forge_contract::owned_repo_key(&name),
-            label: name,
+            label: Label::Name(name),
         })
     }
 
@@ -35,7 +35,7 @@ impl Forge {
         Some(Item {
             program: forge_contract::PROGRAM.to_owned(),
             key: forge_contract::owned_settings_key(&name),
-            label: format!("{name}'s settings"),
+            label: Label::Name(format!("{name}'s settings")),
         })
     }
 
@@ -44,7 +44,7 @@ impl Forge {
         Some(Item {
             program: forge_contract::PROGRAM.to_owned(),
             key: forge_contract::owned_change_key(&repo, n),
-            label: format!("change #{n}"),
+            label: Label::Name(format!("change #{n}")),
         })
     }
 

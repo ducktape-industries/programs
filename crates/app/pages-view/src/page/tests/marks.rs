@@ -231,7 +231,7 @@ fn a_code_block_is_copied_by_one_press_that_answers() {
         ada.cx.host().requests::<ClipboardWrite>(),
         ["make van\nmake ten"]
     );
-    assert_eq!(ada.cx.answers(), [(1, words::COPIED)]);
+    assert_eq!(ada.cx.answers(), [(1, words::COPIED.said())]);
 }
 
 fn floats(cx: &TestAppContext, node: &Node, key: &str) -> Option<bool> {
@@ -260,7 +260,7 @@ fn copy_stands_beside_the_code_and_takes_no_press_meant_for_its_words() {
 fn a_picture_not_shown_says_so_and_opens_where_it_is() {
     let url = "https://vans.example/van.png".to_owned();
     let mut ada = holding(Kind::Image { url: url.clone() }, "the van");
-    assert!(ada.cx.has_text(words::NOT_SHOWN), "{:?}", ada.cx.texts());
+    assert!(ada.cx.has_text(&words::NOT_SHOWN), "{:?}", ada.cx.texts());
     ada.clicks("pages-image-5-words");
     assert_eq!(ada.cx.host().visited(LinkPlace::Here), [url]);
 }

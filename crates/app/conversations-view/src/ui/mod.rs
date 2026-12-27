@@ -85,7 +85,7 @@ impl Conversation {
             .child(design::icon_button(
                 "chat-frame-close",
                 design::icon("x", ladder.icon_row),
-                "Close",
+                says!("Close", "닫기"),
                 ladder,
                 cx.global::<Theme>(),
                 close,
@@ -200,8 +200,11 @@ pub fn render(chat: &Conversation, cx: &mut Context<Conversation>) -> impl IntoE
             let offline = empty_state(
                 "chat-disconnected",
                 "wifi-off",
-                "Not connected",
-                "Choose a network from the sidebar to reconnect.",
+                says!("Not connected", "연결되지 않음"),
+                says!(
+                    "Choose a network from the sidebar to reconnect.",
+                    "다시 연결하려면 사이드바에서 네트워크를 고르세요."
+                ),
                 ladder,
                 &theme,
             );
@@ -257,10 +260,10 @@ fn with_menu(
     let mode = chat.menu.as_ref().map(|menu| menu.mode);
     let label = match mode {
         Some(crate::Mode::Reactions) => words::ADD_REACTION,
-        Some(crate::Mode::Profile) => "Author card",
+        Some(crate::Mode::Profile) => Words::new("Author card", "작성자 카드"),
         Some(crate::Mode::Proof) => words::ENCRYPTED,
         Some(crate::Mode::Delete) => words::DELETE_ASKED,
-        _ => "Message menu",
+        _ => Words::new("Message menu", "메시지 메뉴"),
     };
     let overlay = modal_overlay(
         "chat-menu-overlay",

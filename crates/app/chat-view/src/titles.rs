@@ -16,7 +16,7 @@ pub(crate) struct Titles {
 
 impl Chat {
     pub(crate) fn place_title(&self, place: &str) -> String {
-        let titled = self.titled(place).unwrap_or(words::UNNAMED_PLACE);
+        let titled = self.titled(place).unwrap_or(words::UNNAMED_PLACE.said());
         titled.to_owned()
     }
 

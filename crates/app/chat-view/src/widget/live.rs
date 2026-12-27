@@ -86,7 +86,7 @@ impl Shown {
             Shown::Failed {
                 title: Some(title), ..
             } => title,
-            Shown::Loading | Shown::Failed { .. } => words::WIDGET,
+            Shown::Loading | Shown::Failed { .. } => words::WIDGET.said(),
         }
     }
 }

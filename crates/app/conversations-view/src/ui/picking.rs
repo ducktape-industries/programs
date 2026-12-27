@@ -235,8 +235,14 @@ fn grid(
     };
     let more = cx.listener(|chat, _: &ClickEvent, _, cx| chat.more_to_attach(cx));
     let is_offered = !matches!(further, Further::Refused(_));
-    let more = design::show_more(further, ("chat-attach-more", "files"), ladder, theme, more)
-        .map(|more| more.when(is_offered, |more| more.px(px(0.))));
+    let more = design::show_more(
+        further,
+        ("chat-attach-more", says!("files", "파일")),
+        ladder,
+        theme,
+        more,
+    )
+    .map(|more| more.when(is_offered, |more| more.px(px(0.))));
     div()
         .id("chat-attach-kept")
         .flex()
@@ -385,7 +391,7 @@ fn tile(
         Tile::Failed => named(words::FILE_FAILED.to_owned(), true),
         Tile::Video(_) | Tile::NoPicture => named(file.name.clone(), false),
     };
-    let heard = words::with_state(&file.name, files.tile(file).said());
+    let heard = words::with_state(&file.name, files.tile(file).said().as_deref());
     let mark = is_taken.then(|| {
         div()
             .absolute()

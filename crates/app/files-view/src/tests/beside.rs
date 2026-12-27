@@ -175,7 +175,9 @@ fn a_file_under_its_folders_guard_says_who_can_edit_as_soon_as_it_opens() {
     assert!(cx.find("files-file").is_some(), "{:?}", cx.texts());
     assert!(!cx.has_text("Reading"), "{:?}", cx.texts());
     let rows = cx.texts().into_iter();
-    let rows = rows.filter(|text| text == policy_view::item::WHO).count();
+    let rows = rows
+        .filter(|text| text == policy_view::item::WHO.said())
+        .count();
     assert_eq!(rows, 2, "{:?}", cx.texts());
 }
 

@@ -4,7 +4,7 @@
 //! writers a new path's form picked, set on its own guard once the path is made. A folder
 //! started in place of a lost one takes that one's writers in the frame that seals it.
 use ownership_contract::{Party, Writers};
-use policy_view::{Held, Item, item, link};
+use policy_view::{Held, Item, Label, item, link};
 use view::bulk;
 use view::design::Ladder;
 use view::methods::{BulkStep, Bulked, Submitted};
@@ -22,7 +22,7 @@ pub(crate) fn guard_item(path: &str) -> Item {
     Item {
         program: files_contract::PROGRAM.to_owned(),
         key: files_contract::guard_key(path),
-        label: path.to_owned(),
+        label: Label::Name(path.to_owned()),
     }
 }
 

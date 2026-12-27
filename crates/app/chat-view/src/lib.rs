@@ -63,13 +63,14 @@ pub use state::*;
 use view::prelude::*;
 
 impl View for Chat {
-    const NAME: &'static str = words::CHAT;
+    const NAME: &'static str = "Chat";
     const ORDER: Option<u32> = Some(1);
     const DESCRIPTION: &'static str =
         "Channels, direct messages, threads, search and the live call of this workspace.";
     const ICON: &'static str = "icons/messages-square.svg";
     const TINT: Tint = Tint::Blue;
-    const CREATES: &'static [&'static str] = &[words::CHAT];
+    const CREATES: &'static [&'static str] = &["Chat"];
+    const SPEAKS: &'static [Tongue] = &[Tongue::Korean];
     const CAPABILITIES: &'static [Capability] = &[
         Capability::Chain,
         Capability::Program,

@@ -143,7 +143,7 @@ pub(crate) fn faces(
         .collect();
     let more = cx.listener(|view: &mut Tasks, _: &ClickEvent, _, cx| view.more_people(cx));
     let more = people.and_then(|people| {
-        let named = ("more-people", "people");
+        let named = ("more-people", says!("people", "사람"));
         facts::more(people.further(), named, look, more)
     });
     div()

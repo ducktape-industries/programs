@@ -2,7 +2,7 @@
 //! while the details are open or the room is archived, and what the reader may do by it. A room with
 //! no record keeps the rule it had before policies (Q8).
 use ownership_contract::Party;
-use policy_view::Item;
+use policy_view::{Item, Label};
 use view::design::Ladder;
 use view::prelude::*;
 use view::{Div, Stateful};
@@ -21,7 +21,7 @@ impl Chat {
         Some(Item {
             program: chat_contract::PROGRAM.to_owned(),
             key: chat_contract::owned_key(&info.channel.id),
-            label: format!("#{}", info.channel.name),
+            label: Label::Name(format!("#{}", info.channel.name)),
         })
     }
 

@@ -10,7 +10,7 @@ fn word(verdict: &Verdict) -> &'static str {
     match verdict {
         Verdict::Approve => "approve",
         Verdict::Comment => "comment",
-        Verdict::RequestChanges => "request changes",
+        Verdict::RequestChanges => "request_changes",
     }
 }
 

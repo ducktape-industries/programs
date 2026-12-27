@@ -170,7 +170,7 @@ pub fn block(
         Block::Quote(body) => div()
             .id(id(format!("{key}-quote")))
             .role(Role::Blockquote)
-            .aria_label("Quote")
+            .aria_label(says!("Quote", "인용"))
             .pl(design::space::MD)
             .border_l_1()
             .border_color(theme.border_strong)
@@ -570,7 +570,10 @@ mod view_tests {
                     .clone()
             };
             assert_eq!(said("0-code").as_deref(), Some("Code, rust"));
-            assert_eq!(said("1-quote").as_deref(), Some("Quote"));
+            assert_eq!(
+                said("1-quote").as_deref(),
+                Some(view::says!("Quote", "인용"))
+            );
         }
     }
 

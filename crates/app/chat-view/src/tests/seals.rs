@@ -42,7 +42,7 @@ fn a_room_this_device_has_not_joined_says_a_message_joins_it_on_a_desktop_and_a_
     for (mut cx, view) in [opened(), super::phone::in_general()] {
         for device in [Entering::Within, Entering::Waiting] {
             stands(&mut cx, &view, device, false);
-            assert!(cx.has_text(words::SEAL_WAITS), "{:?}", cx.texts());
+            assert!(cx.has_text(&words::SEAL_WAITS), "{:?}", cx.texts());
         }
     }
 }
@@ -133,7 +133,7 @@ fn chat_settings_that_started_again_say_so_until_put_away_on_a_desktop_and_a_pho
         cx.host().keep(NOTE, &true);
         cx.update(&view, |chat, _, cx| chat.load_kept(cx));
         cx.run_until_parked();
-        let said = words::SETTINGS_STARTED_AGAIN;
+        let said = words::SETTINGS_STARTED_AGAIN.said();
         assert!(cx.has_text(said), "{:?}", cx.texts());
         assert!(cx.lies_over_content("chat-settings-started-again"));
         cx.simulate_click("chat-settings-started-again-dismiss");

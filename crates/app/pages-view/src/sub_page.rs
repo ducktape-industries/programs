@@ -12,7 +12,7 @@ use crate::edit::Target;
 use crate::inline::Inline;
 use crate::sync::{Sync, Tree};
 use crate::unsent::Key;
-use crate::{Pages, store, words};
+use crate::{Pages, store};
 
 pub(crate) type Unmade = BTreeSet<PageId>;
 
@@ -37,9 +37,9 @@ impl Pages {
             return;
         };
         let Some(row) = doc.row_mut(row) else { return };
-        let mut link = Inline::plain(words::UNTITLED);
+        let mut link = Inline::plain(pages_contract::UNTITLED);
         link.marks.push(TextMark {
-            range: TextRange::from(0..words::UNTITLED.len()),
+            range: TextRange::from(0..pages_contract::UNTITLED.len()),
             mark: Mark::Link(url),
         });
         row.reseed(link);

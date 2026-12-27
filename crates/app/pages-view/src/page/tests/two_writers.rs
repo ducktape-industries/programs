@@ -15,7 +15,7 @@ use super::*;
 use crate::blocks;
 use crate::hand::field_id;
 use crate::sync::{Tree, diff};
-use crate::unsent::Saving;
+use crate::unsent::{Loss, Saving};
 
 pub(super) const ADA: u64 = 15;
 pub(super) const BO: u64 = 16;
@@ -799,8 +799,8 @@ fn a_paste_that_brings_nothing_says_why() {
     holds(ada, "");
     ada.presses_at(5, 4, "ctrl-v");
     ada.cx.run_until_parked();
-    assert_eq!(said(ada).as_deref(), Some(words::NOTHING_TO_PASTE));
-    assert!(ada.cx.has_text(words::NOTHING_TO_PASTE));
+    assert_eq!(said(ada).as_deref(), Some(words::NOTHING_TO_PASTE.said()));
+    assert!(ada.cx.has_text(&words::NOTHING_TO_PASTE));
     assert!(ada.cx.lies_over_content("pages-note"));
     holds(ada, "two");
     ada.presses_at(5, 4, "ctrl-v");
@@ -840,7 +840,7 @@ fn words_unsent_when_the_app_closed_go_in_beside_what_someone_wrote_until_it_ope
         outbox_is_empty(&mut ada.cx);
         no_block_can_carry_it_any_more(&mut ada.cx);
         if is_long_away {
-            let why = Saving::Refused(words::MAY_HAVE_LANDED.to_owned());
+            let why = Saving::Lost(Loss::MayHaveLanded);
             assert_eq!(ada.reads(|doc| doc.saving.clone()), why);
             assert_eq!(ada.words(), ["A one more", "two...."]);
             assert_eq!(net.words(), ["A one", "two...."]);

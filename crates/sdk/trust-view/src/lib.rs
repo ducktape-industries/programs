@@ -217,14 +217,14 @@ impl Trust {
                     account: who.account,
                     blocked: true,
                 };
-                let done = format!("{} {}", words::BLOCKED, who.name);
+                let done = words::blocked_now(&who.name);
                 self.send::<Identity>(whom, op, None, done, cx);
             }
             Asking::Suspend(who) => {
                 let op = identity_contract::Op::Suspend {
                     account: who.account,
                 };
-                let done = format!("{} {}", words::SUSPENDED, who.name);
+                let done = words::suspended_now(&who.name);
                 self.send::<Identity>(whom, op, None, done, cx);
             }
             Asking::Sent(_) => self.close(cx),
@@ -334,7 +334,7 @@ fn drawn(
     let quiet = design::button(CANCEL, words::CANCEL, ladder, theme, cancel)
         .kind(Kind::Quiet)
         .enabled(!is_out);
-    let verb = |label: &'static str, kind: Kind| {
+    let verb = |label: Words, kind: Kind| {
         design::button(CONFIRM, label, ladder, theme, run)
             .kind(kind)
             .enabled(!is_in_doubt)
@@ -352,7 +352,7 @@ fn drawn(
                     },
                 ),
                 About::Account(who) => (
-                    format!("{} {}", words::REPORT, who.name),
+                    words::report(&who.name),
                     words::who_sees_an_account(network),
                 ),
             };
@@ -384,11 +384,11 @@ fn drawn(
                 .says(words::what_they_can_do(network, message), ladder, theme)
                 .verbs(div().children(block), verb(words::DONE, Kind::Primary))
         }
-        Asking::Block(who) => titled(format!("{}?", words::block(&who.name)))
+        Asking::Block(who) => titled(words::ask_block(&who.name))
             .says(words::WHAT_A_BLOCK_DOES, ladder, theme)
             .refused(said.as_ref(), "trust-refused", ladder, theme)
             .verbs(quiet, verb(words::BLOCK, Kind::Primary)),
-        Asking::Suspend(who) => titled(format!("{}?", words::suspend(&who.name)))
+        Asking::Suspend(who) => titled(words::ask_suspend(&who.name))
             .says(
                 words::what_a_suspension_does(&who.name, network),
                 ladder,

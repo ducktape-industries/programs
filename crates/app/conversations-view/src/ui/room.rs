@@ -412,7 +412,7 @@ fn composed(
     crate::composer::view(
         draft,
         &key,
-        label,
+        &label,
         hint,
         commit,
         editable,
@@ -448,10 +448,19 @@ pub fn selection_bar(
         .p(design::space::SM)
         .bg(theme.accent_soft);
     keeps_the_pointer(chat, bar, Pane::Timeline, cx)
-        .child(div().flex_1().child(format!(
-            "{} selected",
-            design::plural(count as u64, "message", "messages")
+        .child(div().flex_1().child(says!(
+            format!(
+                "{} selected",
+                design::plural(count as u64, "message", "messages")
+            ),
+            format!("메시지 {count}개 선택됨")
         )))
-        .child(button("chat-selection-copy", "Copy", ladder, theme, copy))
+        .child(button(
+            "chat-selection-copy",
+            says!("Copy", "복사"),
+            ladder,
+            theme,
+            copy,
+        ))
         .into_any_element()
 }

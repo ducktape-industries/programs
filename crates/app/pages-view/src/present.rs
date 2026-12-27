@@ -276,7 +276,9 @@ impl Pages {
                     said.says(said.here, &host);
                 }
             }
-            Err(refusal) => self.live_refused("my place on the page", &refusal, cx),
+            Err(refusal) => {
+                self.live_refused(&view::Words::as_is("my place on the page"), &refusal, cx)
+            }
         }
     }
 
@@ -306,7 +308,7 @@ impl Pages {
                 Ok(Watching::Announce(item)) => view.announced(&watched, item, cx),
                 Err(refusal) => {
                     view.open_page.present.others.clear();
-                    view.live_refused("who is on the page", &refusal, cx);
+                    view.live_refused(&view::Words::as_is("who is on the page"), &refusal, cx);
                 }
             }
             cx.notify();

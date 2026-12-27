@@ -11,11 +11,13 @@ use crate::diagram::{Drawing, Label, Piece, Shown, Zoom};
 use crate::{Block, Fences, Picture, change};
 
 const ZOOM_STEP: f32 = 2.;
-const SHOW_SOURCE: &str = "Show source";
-const ZOOM_IN: &str = "Zoom in";
-const ZOOM_OUT: &str = "Zoom out";
-const READS_AS: &str =
-    "Diagram, its words in the order they are drawn. Show source reads how they join.";
+const SHOW_SOURCE: Words = Words::new("Show source", "원문 보기");
+const ZOOM_IN: Words = Words::new("Zoom in", "확대");
+const ZOOM_OUT: Words = Words::new("Zoom out", "축소");
+const READS_AS: Words = Words::new(
+    "Diagram, its words in the order they are drawn. Show source reads how they join.",
+    "다이어그램입니다. 내용을 그려진 순서대로 읽습니다. 연결 관계는 ‘원문 보기’에서 확인하세요.",
+);
 
 impl Picture {
     fn icon(self) -> &'static str {
@@ -27,15 +29,21 @@ impl Picture {
 
     fn show(self) -> &'static str {
         match self {
-            Self::Diagram => "Show diagram",
-            Self::Screen => "Show screen",
+            Self::Diagram => says!("Show diagram", "다이어그램 보기"),
+            Self::Screen => says!("Show screen", "화면 보기"),
         }
     }
 
     fn not_drawn(self) -> &'static str {
         match self {
-            Self::Diagram => "This diagram could not be drawn",
-            Self::Screen => "This screen could not be drawn",
+            Self::Diagram => says!(
+                "This diagram could not be drawn",
+                "이 다이어그램을 그리지 못했습니다"
+            ),
+            Self::Screen => says!(
+                "This screen could not be drawn",
+                "이 화면을 그리지 못했습니다"
+            ),
         }
     }
 }
@@ -261,7 +269,7 @@ fn switch(
 ) -> impl IntoElement + use<> {
     let (icon, label) = match source_chosen {
         true => (look.picture.icon(), look.picture.show()),
-        false => ("code", SHOW_SOURCE),
+        false => ("code", SHOW_SOURCE.said()),
     };
     let block = block.clone();
     let turned = move |_: &ClickEvent, _: &mut Window, app: &mut App| {
@@ -281,7 +289,7 @@ fn switch(
 }
 
 fn zoom_buttons(block: &Entity<Block>, place: &str, zoom: Zoom, look: Look<'_>) -> Div {
-    let button = |name: &str, icon: &'static str, label: &'static str, by: f32| {
+    let button = |name: &str, icon: &'static str, label: Words, by: f32| {
         let block = block.clone();
         let zoomed = move |_: &ClickEvent, _: &mut Window, app: &mut App| {
             change(&block, app, |block| block.diagram.zoom_by(by));

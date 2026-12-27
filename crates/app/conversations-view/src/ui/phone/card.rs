@@ -33,16 +33,28 @@ pub(super) fn sheet(
             chat.message_author(peer.clone(), cx);
             cx.notify();
         });
-        design::sheet_row(SEND_MESSAGE, "Send message", ladder, theme, Box::new(send))
-            .icon("message-circle")
+        design::sheet_row(
+            SEND_MESSAGE,
+            says!("Send message", "메시지 보내기"),
+            ladder,
+            theme,
+            Box::new(send),
+        )
+        .icon("message-circle")
     });
     let open = cx.listener(move |chat, _: &ClickEvent, _window, cx| {
         chat.close_menu();
         chat.open_link(account.to_string(), cx);
         cx.notify();
     });
-    let profile =
-        design::sheet_row(OPEN_PROFILE, "Open profile", ladder, theme, Box::new(open)).icon("user");
+    let profile = design::sheet_row(
+        OPEN_PROFILE,
+        says!("Open profile", "프로필 열기"),
+        ladder,
+        theme,
+        Box::new(open),
+    )
+    .icon("user");
     let body = div()
         .id("chat-card")
         .flex()
@@ -52,10 +64,15 @@ pub(super) fn sheet(
         .children(send)
         .child(profile);
     Some(
-        design::sheet("chat-card-sheet", "Author card", ladder, theme)
-            .on_dismiss(close)
-            .child(body)
-            .into_any_element(),
+        design::sheet(
+            "chat-card-sheet",
+            says!("Author card", "작성자 카드"),
+            ladder,
+            theme,
+        )
+        .on_dismiss(close)
+        .child(body)
+        .into_any_element(),
     )
 }
 

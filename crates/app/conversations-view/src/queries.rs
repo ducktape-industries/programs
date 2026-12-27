@@ -398,7 +398,10 @@ pub(crate) async fn landing(
     if !present {
         return Err(Error::new(
             "message_unavailable",
-            "The linked message is unavailable.",
+            says!(
+                "The linked message is unavailable.",
+                "연결된 메시지를 볼 수 없습니다."
+            ),
         ));
     }
     Ok(rows)

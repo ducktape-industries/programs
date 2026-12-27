@@ -44,7 +44,7 @@ fn titled(
     .trailing(design::icon_button(
         "chat-rooms-search",
         design::icon("search", ladder.icon),
-        "Search",
+        says!("Search", "검색"),
         ladder,
         theme,
         search,
@@ -78,7 +78,7 @@ pub(super) fn screen(
             .children(room)
             .child(quiet(
                 "chat-rooms-offline",
-                "Not connected to a node.",
+                says!("Not connected to a node.", "노드에 연결되지 않았습니다."),
                 theme,
                 ladder,
             ))
@@ -468,11 +468,16 @@ fn no_rooms(chat: &Chat, cx: &mut Context<Chat>, theme: &Theme, ladder: &Ladder)
         cx.notify();
     });
     let network = match chat.network() {
-        "" => "this network",
+        "" => says!("this network", "이 네트워크"),
         network => network,
     };
-    let detail = format!(
-        "Nobody has created a channel on {network}. Open one, or start a direct message below."
+    let detail = says!(
+        format!(
+            "Nobody has created a channel on {network}. Open one, or start a direct message below."
+        ),
+        format!(
+            "{network}에 아직 채널이 없습니다. 채널을 만들거나 아래에서 다이렉트 메시지를 보내 보세요."
+        )
     );
     let create = design::button(
         "chat-rooms-empty-new-channel",
@@ -486,7 +491,7 @@ fn no_rooms(chat: &Chat, cx: &mut Context<Chat>, theme: &Theme, ladder: &Ladder)
     design::empty_state(
         "chat-rooms-empty",
         "message-square",
-        "No rooms yet",
+        says!("No rooms yet", "아직 방이 없습니다"),
         detail,
         ladder,
         theme,

@@ -297,7 +297,7 @@ fn folded(
         }
         None => {
             let open = press(first.id, ladder)
-                .aria_label(format!("Open {says}"))
+                .aria_label(says!(format!("Open {says}"), format!("{says} 열기")))
                 .when_some(first.opens.link(chat), |open, link| open.resource(link))
                 .on_click(first.opens.press(cx));
             line.child(open)
@@ -379,8 +379,14 @@ fn drawn_row(
     let since = item.since;
     let since = since.and_then(|since| cx.timed(move |now| since.heard(now)));
     let heard = match since {
-        Some(ago) => format!("Open {}, {}, {ago}", item.title, item.caption),
-        None => format!("Open {}, {}", item.title, item.caption),
+        Some(ago) => says!(
+            format!("Open {}, {}, {ago}", item.title, item.caption),
+            format!("{} 열기, {}, {ago}", item.title, item.caption)
+        ),
+        None => says!(
+            format!("Open {}, {}", item.title, item.caption),
+            format!("{} 열기, {}", item.title, item.caption)
+        ),
     };
     let row = div()
         .id(item.id.clone())

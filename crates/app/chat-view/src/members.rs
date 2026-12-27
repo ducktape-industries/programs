@@ -186,7 +186,7 @@ impl Chat {
 /// Whom the typed text finds that may be seated here, and what is said in their place.
 pub(crate) struct Seatable {
     pub(crate) accounts: Vec<u64>,
-    pub(crate) nobody: Option<&'static str>,
+    pub(crate) nobody: Option<Words>,
 }
 
 impl Chat {

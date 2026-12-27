@@ -27,7 +27,7 @@ pub(crate) fn body(
         chat,
         pane,
         target,
-        words::REPLY_IN_THREAD,
+        &words::REPLY_IN_THREAD,
         cx,
         theme,
         ladder,

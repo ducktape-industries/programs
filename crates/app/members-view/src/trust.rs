@@ -116,7 +116,7 @@ pub(crate) fn verbs(view: &Members, row: &Face, ladder: &Ladder, theme: &Theme) 
         let about = Asking::Report(About::Account(who.clone()));
         offered.push(asks(
             "members-report",
-            words::REPORT,
+            words::REPORT.said(),
             about,
             trust,
             ladder,
@@ -133,7 +133,7 @@ pub(crate) fn verbs(view: &Members, row: &Face, ladder: &Ladder, theme: &Theme) 
             let about = Asking::Block(who.clone());
             offered.push(asks(
                 "members-block",
-                words::BLOCK,
+                words::BLOCK.said(),
                 about,
                 trust,
                 ladder,
@@ -148,7 +148,7 @@ pub(crate) fn verbs(view: &Members, row: &Face, ladder: &Ladder, theme: &Theme) 
             let about = Asking::Suspend(who);
             offered.push(asks(
                 "members-suspend",
-                words::SUSPEND,
+                words::SUSPEND.said(),
                 about,
                 trust,
                 ladder,

@@ -126,7 +126,7 @@ fn the_card_that_asked_goes_as_its_message_is_seen_deleted() {
         cx.run_until_parked();
         cx.simulate_slide_to(crate::CONFIRM_DELETE);
         cx.run_until_parked();
-        let stands = |cx: &TestAppContext| cx.has_text(crate::words::DELETING);
+        let stands = |cx: &TestAppContext| cx.has_text(&crate::words::DELETING);
         assert!(stands(&cx), "{:?}", cx.texts());
         deletes(&mut cx, &talk, 0);
         assert!(stands(&cx), "another message went: {:?}", cx.texts());
@@ -147,13 +147,13 @@ fn an_answered_message_edited_and_then_deleted_says_it_was_deleted_alone() {
         let (mut cx, _view, talk) = open_on(talk, |_| {});
         cx.simulate_touch(touch);
         cx.run_until_parked();
-        assert!(cx.has_text(crate::words::EDITED), "{:?}", cx.texts());
+        assert!(cx.has_text(&crate::words::EDITED), "{:?}", cx.texts());
         deletes(&mut cx, &talk, 1);
         assert!(
-            cx.has_text(crate::words::MESSAGE_DELETED),
+            cx.has_text(&crate::words::MESSAGE_DELETED),
             "{:?}",
             cx.texts()
         );
-        assert!(!cx.has_text(crate::words::EDITED), "{:?}", cx.texts());
+        assert!(!cx.has_text(&crate::words::EDITED), "{:?}", cx.texts());
     }
 }

@@ -294,15 +294,14 @@ impl Default for Pages {
     }
 }
 
-pub(crate) const PAGE: &str = "Page";
-
 impl View for Pages {
-    const NAME: &'static str = words::NAME;
+    const NAME: &'static str = "Pages";
     const ORDER: Option<u32> = Some(4);
     const DESCRIPTION: &'static str = "The network's pages, edited together block by block, with their history, versions and comments.";
     const ICON: &'static str = "icons/file-text.svg";
     const TINT: Tint = Tint::Amber;
-    const CREATES: &'static [&'static str] = &[PAGE];
+    const CREATES: &'static [&'static str] = &["Page"];
+    const SPEAKS: &'static [Tongue] = &[Tongue::Korean];
     const SHORTCUTS: &'static [view::Shortcut] = keys::SHORTCUTS;
     const TAKES: &'static [&'static str] = &["ducktape-industries/pages/page"];
     const CAPABILITIES: &'static [Capability] = &[

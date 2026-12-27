@@ -7,7 +7,7 @@ use view::Host;
 use view::methods::refusal;
 use view::prelude::*;
 
-use crate::sealing::{Device, Entering};
+use crate::sealing::{Awaits, Device, Entering};
 use crate::{Chat, words};
 
 pub(crate) struct Route {
@@ -28,7 +28,7 @@ pub(crate) struct Delivered {
 
 pub(crate) enum Sent {
     Landed,
-    Held(String),
+    Held(Awaits),
     Refused(String),
 }
 
@@ -57,7 +57,7 @@ impl Chat {
         let name = names
             .name(&peer)
             .map(str::to_owned)
-            .unwrap_or_else(|| crate::names::unnamed(&peer));
+            .unwrap_or_else(|| crate::names::handle(&peer));
         match peer {
             chat_contract::Principal::Account(counterpart)
                 if chat_contract::is_foreign(counterpart) =>
@@ -135,7 +135,7 @@ async fn waits(host: &Host, route: &Route, me: u64) -> Option<Sent> {
         Ok(Some(afar)) => Some(match afar.keys {
             PeerKeys::Closed => Sent::Refused(words::link_closed(&afar.network)),
             PeerKeys::Refused(why) => Sent::Refused(words::keys_refused(&afar.network, &why)),
-            _ => Sent::Held(words::waits_for(&afar)),
+            _ => Sent::Held(Awaits::TheirNetwork(afar)),
         }),
         Err(refusal) => Some(refused(&refusal)),
     }
@@ -200,7 +200,7 @@ async fn send(
         }
         return match crate::sealing::sealed_for_post(host, &route.slot, channel, *me).await {
             Ok(seal) => crate::sealing::post(host, seal, *me, op).await,
-            Err(crate::sealing::Unsealed::Held(said)) => Sent::Held(said),
+            Err(crate::sealing::Unsealed::Held(awaits)) => Sent::Held(awaits),
             Err(crate::sealing::Unsealed::Said(said)) => Sent::Refused(said),
         };
     }

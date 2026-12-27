@@ -6,7 +6,6 @@ use view::design::{self, Said};
 use view::prelude::*;
 use view::{Div, Stateful};
 
-use crate::unsent::Saving;
 use crate::{Pages, words};
 
 #[derive(Default)]
@@ -21,10 +20,8 @@ pub(crate) struct Aloud {
 impl Pages {
     pub(crate) fn aloud(&self, cx: &App) -> [Stateful<Div>; 5] {
         let note = self.said_last().map(Said::alert);
-        let unsaved = match self.doc.as_ref().map(|doc| &doc.saving) {
-            Some(Saving::Refused(why)) => Some(Said::alert(why.clone())),
-            _ => None,
-        };
+        let unsaved = self.doc.as_ref().and_then(|doc| doc.saving.why_not());
+        let unsaved = unsaved.map(|why| Said::alert(why.to_owned()));
         let asks = (self.open_page.asks_to_remove).then(|| Said::polite(words::DELETE_ASK));
         let moved = self.open_page.selected.moved();
         let moved = moved.map(|moved| Said::polite(moved.to_owned()));

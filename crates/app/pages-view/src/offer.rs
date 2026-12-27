@@ -16,47 +16,62 @@ use crate::{Cx, Pages, Side, store, words};
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct Job {
     pub(crate) id: &'static str,
-    pub(crate) name: &'static str,
-    asks: &'static str,
+    pub(crate) name: Words,
+    asks: Words,
 }
 
 pub(crate) static JOBS: [Job; 5] = [
     Job {
         id: "morning",
-        name: "Morning board",
-        asks: "Keep this page as my morning board. At the top, what waits on me and what was \
+        name: Words::new("Morning board", "아침 브리핑"),
+        asks: Words::new(
+            "Keep this page as my morning board. At the top, what waits on me and what was \
                finished for me, as lists that read the network live, so they are right whenever I \
                open the page. Under them, the few things that need me today, which you write again \
                each morning. Ask me here what to watch if you can't tell.",
+            "매일 아침 이 페이지에서 오늘 할 일을 한눈에 보고 싶어요. 맨 위에는 제 차례가 된 일과 저를 위해 마무리해 준 일을 목록으로 나눠 보여 주세요. 언제 열어도 최신 내용이 보이도록 두 목록은 네트워크에서 실시간으로 불러와 주세요. 그 아래에는 오늘 제가 꼭 챙길 일만 몇 가지 골라 매일 아침 새로 써 주세요. 뭘 살펴봐야 할지 모르겠으면 여기서 저한테 물어봐 주세요.",
+        ),
     },
     Job {
         id: "release",
-        name: "Release prep",
-        asks: "Keep this page as the board for our next release: what is left to do, who has it \
+        name: Words::new("Release prep", "릴리스 준비"),
+        asks: Words::new(
+            "Keep this page as the board for our next release: what is left to do, who has it \
                and what is stuck, as lists that read the network live where they can, then a \
                checklist I can tick and a draft of the release notes. Keep it current as work \
                lands. Ask me here which release it is.",
+            "다음 릴리스 준비 상황을 이 페이지에 정리해 주세요. 어떤 릴리스인지는 여기서 저한테 먼저 물어봐 주세요. 어떤 일이 남았고 누가 맡았는지, 어디서 막혔는지 목록으로 보여 주세요. 가능한 항목은 네트워크에서 실시간으로 불러와 주세요. 그 아래에는 제가 직접 완료 표시를 할 수 있는 체크리스트와 릴리스 노트 초안을 넣어 주세요. 작업이 반영될 때마다 페이지도 업데이트해 주세요.",
+        ),
     },
     Job {
         id: "inbox",
-        name: "Customer inbox",
-        asks: "Keep this page as our customer inbox: what customers ask and report, each with who \
+        name: Words::new("Customer inbox", "고객 문의함"),
+        asks: Words::new(
+            "Keep this page as our customer inbox: what customers ask and report, each with who \
                said it, where, and what became of it, the unanswered ones first. Ask me here where \
                our customers write to us.",
+            "이 페이지를 우리 팀의 고객 문의함으로 쓰고 싶어요. 고객들이 어디로 연락하는지 여기서 저한테 먼저 물어봐 주세요. 고객 문의와 제보를 여기에 계속 모아 주세요. 누가 어디서 어떤 내용을 보냈고 어떻게 처리됐는지 한 건씩 적어 주세요. 아직 답하지 않은 건 맨 위에 보여 주세요.",
+        ),
     },
     Job {
         id: "review",
-        name: "Weekly review",
-        asks: "Keep this page as our weekly review. Each week, add a section at the top: what we \
+        name: Words::new("Weekly review", "주간 회고"),
+        asks: Words::new(
+            "Keep this page as our weekly review. Each week, add a section at the top: what we \
                finished, what slipped and why, what we learned and what comes next. Ask me here \
                which day suits us and whose work it covers.",
+            "이 페이지에 우리 팀의 주간 회고를 쌓아 가고 싶어요. 어느 요일이 좋을지, 누구의 일을 다룰지 여기서 저한테 먼저 물어봐 주세요. 매주 페이지 맨 위에 새 섹션을 만들어 이번 주에 끝낸 일, 미뤄진 일과 그 이유, 배운 점, 다음에 할 일을 적어 주세요.",
+        ),
     },
     Job {
         id: "research",
-        name: "Research notes",
-        asks: "Keep this page as notes on one subject: what we know with its sources, what is \
+        name: Words::new("Research notes", "조사 노트"),
+        asks: Words::new(
+            "Keep this page as notes on one subject: what we know with its sources, what is \
                still open, and what changed since the last time you looked, newest first. Ask me \
                here what to look into.",
+            "한 가지 주제를 계속 살펴보면서 이 페이지에 조사한 내용을 정리해 주세요. 어떤 주제인지는 여기서 저한테 먼저 물어봐 주세요. 지금까지 알아낸 내용과 그 출처, 아직 답을 못 찾은 질문, 지난번에 확인한 뒤로 달라진 점을 적어 주세요. 새 내용이 맨 위에 오게 해 주세요.",
+        ),
     },
 ];
 

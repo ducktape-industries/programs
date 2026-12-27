@@ -20,7 +20,8 @@ pub(crate) fn room_under(rows: usize, sizes: &Sizes) -> Rems {
 }
 
 fn hour_clock(day: &Finished, hour: usize) -> String {
-    design::clock(day.begins(hour)).replacen(":00", "", 1)
+    let clock = design::clock(day.begins(hour));
+    clock.replacen(":00", says!("", "시"), 1)
 }
 
 pub(crate) fn columns(view: &List, look: &Look, cx: &mut Context<List>) -> Div {
@@ -30,7 +31,10 @@ pub(crate) fn columns(view: &List, look: &Look, cx: &mut Context<List>) -> Div {
     let columns: Vec<Column> = columns.collect();
     let shown = Day {
         id: "finished-hour",
-        named: "What was finished in the last 24 hours",
+        named: says!(
+            "What was finished in the last 24 hours",
+            "최근 24시간 동안 완료한 일"
+        ),
         columns: &columns,
         told: held.told(),
         hand: &held.hand,
@@ -45,11 +49,24 @@ pub(crate) fn head(view: &List, look: &Look) -> Stateful<Div> {
     let day = &view.finished;
     let head = |said: String, more| section_head("finished", said, more, look);
     match day.count() {
-        None => head("Finished".to_owned(), None),
-        Some(0) => head("Nothing finished in the last 24 hours".to_owned(), None),
+        None => head(says!("Finished", "완료").to_owned(), None),
+        Some(0) => head(
+            says!(
+                "Nothing finished in the last 24 hours",
+                "최근 24시간 동안 완료한 일이 없습니다"
+            )
+            .to_owned(),
+            None,
+        ),
         Some(count) => {
-            let said = format!("{} finished", design::grouped(count as u64));
-            head(said, Some("in the last 24 hours".to_owned()))
+            let said = says!(
+                format!("{} finished", design::grouped(count as u64)),
+                format!("완료 {}개", design::grouped(count as u64))
+            );
+            head(
+                said,
+                Some(says!("in the last 24 hours", "최근 24시간").to_owned()),
+            )
         }
     }
 }

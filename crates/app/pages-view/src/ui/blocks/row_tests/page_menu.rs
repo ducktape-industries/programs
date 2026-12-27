@@ -26,7 +26,7 @@ fn copy_as_markdown_answers_in_its_row() {
     cx.host().handle::<ClipboardWrite>(|_| Ok(()));
     pressed(&mut cx, more::COPY_ITEM);
     assert_eq!(cx.host().requests::<ClipboardWrite>().len(), 1);
-    assert_eq!(cx.answers(), [(1, words::COPIED)]);
+    assert_eq!(cx.answers(), [(1, words::COPIED.said())]);
     assert!(cx.find(more::SHEET).is_some());
 }
 

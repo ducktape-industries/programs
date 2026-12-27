@@ -107,7 +107,7 @@ fn what_deletes_a_message_is_named_by_what_it_does_to_everyone() {
         let Some(Node::Overlay { label, .. }) = cx.find(dialog) else {
             panic!("{dialog}")
         };
-        assert_eq!(label.as_deref(), Some(crate::words::DELETE_ASKED));
+        assert_eq!(label.as_deref(), Some(crate::words::DELETE_ASKED.said()));
     }
 }
 

@@ -52,7 +52,7 @@ pub fn render(
 /// What a room's menu answers with once it copied the room's link: the menu is closed by then. A
 /// refusal is the view's notice.
 fn link_copied(chat: &Chat, cx: &App, theme: &Theme) -> Option<Div> {
-    let answered = chat.answers.of(words::LINK_COPIED, cx)?;
+    let answered = chat.answers.of(&words::LINK_COPIED, cx)?;
     let line = div()
         .id("chat-sidebar-link-copied")
         .px(design::space::MD)
@@ -79,7 +79,7 @@ fn search(chat: &Chat, cx: &mut Context<Chat>, theme: &Theme, ladder: &Ladder) -
         theme,
     )
     .flex_1()
-    .placeholder("Search messages…")
+    .placeholder(says!("Search messages…", "메시지 검색…"))
     .on_submit(submit);
     let searching = !chat.search.query.is_empty() || !chat.search.draft.is_blank();
     let clear = cx.listener(|chat, _: &ClickEvent, _window, cx| {
@@ -98,7 +98,7 @@ fn search(chat: &Chat, cx: &mut Context<Chat>, theme: &Theme, ladder: &Ladder) -
                 design::icon_button(
                     "chat-sidebar-clear-search",
                     design::icon("x", ladder.icon),
-                    "Clear search",
+                    says!("Clear search", "검색어 지우기"),
                     ladder,
                     theme,
                     clear,
@@ -148,18 +148,22 @@ fn rooms(
             cx.notify();
         }
     });
-    let rooms = design::composite("chat-sidebar-rooms-list", Role::ListBox, "Rooms")
-        .active(at, of)
-        .on_move(cx.processor(move |chat, row: usize, _, cx| {
-            chat.walk_to(&walked, row);
+    let rooms = design::composite(
+        "chat-sidebar-rooms-list",
+        Role::ListBox,
+        says!("Rooms", "방"),
+    )
+    .active(at, of)
+    .on_move(cx.processor(move |chat, row: usize, _, cx| {
+        chat.walk_to(&walked, row);
+        cx.notify();
+    }))
+    .on_press(cx.listener(move |chat, press: &design::Press, _, cx| {
+        if let Some(row) = pressed.rows.get(press.index) {
+            chat.press_spot(&row.spot(), cx);
             cx.notify();
-        }))
-        .on_press(cx.listener(move |chat, press: &design::Press, _, cx| {
-            if let Some(row) = pressed.rows.get(press.index) {
-                chat.press_spot(&row.spot(), cx);
-                cx.notify();
-            }
-        }));
+        }
+    }));
     let look = Look {
         items: rooms.items(),
         theme: *theme,
@@ -214,7 +218,7 @@ fn rooms_head(chat: &Chat, cx: &mut Context<Chat>, look: &Look) -> Vec<AnyElemen
         .gap(design::space::XXS)
         .child(browse_channels(cx, theme))
         .child(new_channel(chat, cx, theme));
-    let head = section_title("chat-sidebar-channels-header", words::CHANNELS, theme).child(made);
+    let head = section_title("chat-sidebar-channels-header", &words::CHANNELS, theme).child(made);
     let lead = design::sidebar_lead(design::icon("inbox", ladder.icon_row), true, theme);
     let inbox = inbox_row(chat, "chat-sidebar-inbox", lead, cx, theme, ladder);
     let mut lines = vec![inbox, head.into_any_element()];
@@ -237,7 +241,7 @@ fn rooms_head(chat: &Chat, cx: &mut Context<Chat>, look: &Look) -> Vec<AnyElemen
 // which rooms are the reader's waits on who reads
 fn directs_head(chat: &Chat, cx: &mut Context<Chat>, look: &Look) -> Option<Stateful<Div>> {
     let theme = &look.theme;
-    let head = || section_title("chat-sidebar-dm-header", words::DIRECT_MESSAGES, theme);
+    let head = || section_title("chat-sidebar-dm-header", &words::DIRECT_MESSAGES, theme);
     let head = chat.session_heard.then(head)?;
     let moves = chat.laid.directs_head_moves();
     Some(head.motion(moves).child(new_dm(cx, theme)))
@@ -309,7 +313,7 @@ fn header_icon(glyph: &str) -> view::Svg {
 fn header_button(
     id: &'static str,
     glyph: impl IntoElement,
-    name: &'static str,
+    name: Words,
     press: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
     theme: &Theme,
 ) -> impl IntoElement {

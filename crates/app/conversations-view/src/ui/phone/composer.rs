@@ -120,7 +120,7 @@ fn composed(
     let field = editor(
         draft,
         &editor_id,
-        label,
+        &label,
         placeholder,
         editable,
         &choices,
@@ -209,7 +209,7 @@ fn composed(
             field_row(
                 draft,
                 &key,
-                label,
+                &label,
                 (field, line),
                 strip,
                 chips,
@@ -411,7 +411,7 @@ fn edit_bar(
                     div()
                         .text_type(ladder.secondary)
                         .font_weight(FontWeight::MEDIUM)
-                        .child("Editing message"),
+                        .child(says!("Editing message", "메시지 수정 중")),
                 )
                 .child(
                     div()
@@ -424,7 +424,7 @@ fn edit_bar(
         .child(design::icon_button(
             ElementId::Name(format!("{key}/cancel").into()),
             design::icon("x", ladder.icon),
-            "Stop editing",
+            says!("Stop editing", "수정 취소"),
             ladder,
             theme,
             stop,
@@ -455,7 +455,7 @@ fn field_row(
     let field = field.text_type(ladder.body);
     let field = field.when_some(line, |field, line| field.line_height(line));
     let (sends, name, click) = match last {
-        Last::Send(click) if editing => (true, "Save edit", click),
+        Last::Send(click) if editing => (true, Words::new("Save edit", "변경 사항 저장"), click),
         Last::Send(click) => (true, words::SEND, click),
         Last::Voice(click) => (false, words::SAY_A_VOICE, click),
     };
@@ -553,7 +553,7 @@ fn tool_button(
     key: &str,
     tag: &str,
     glyph: &str,
-    label: &'static str,
+    label: Words,
     click: Option<Click>,
     theme: &Theme,
     ladder: &Ladder,

@@ -191,7 +191,7 @@ fn a_saved_messages_copied_link_is_told_in_a_line_that_goes_by_itself() {
     cx.simulate_click("desk-saved-menu/copy-link");
     cx.run_until_parked();
     assert_eq!(cx.host().requests::<ClipboardWrite>().len(), 1);
-    assert_eq!(cx.answers(), [(1, crate::inbox::words::LINK_COPIED)]);
+    assert_eq!(cx.answers(), [(1, crate::inbox::words::LINK_COPIED.said())]);
 }
 
 #[test]
@@ -210,7 +210,7 @@ fn a_saved_messages_refused_link_says_the_copy_failed_and_a_copy_that_works_take
     cx.host().handle::<ClipboardWrite>(|_| Ok(()));
     copy(&mut cx);
     assert!(cx.find("desk-saved-refused").is_none(), "{:?}", cx.texts());
-    assert_eq!(cx.answers(), [(1, crate::inbox::words::LINK_COPIED)]);
+    assert_eq!(cx.answers(), [(1, crate::inbox::words::LINK_COPIED.said())]);
 }
 
 #[test]

@@ -264,36 +264,39 @@ fn a_network_with_no_workspace_lists_every_page_at_the_top() {
 }
 
 #[test]
-fn a_page_with_no_title_is_offered_and_linked_by_what_it_is_called() {
-    let mut cx = TestAppContext::new();
-    shared(&cx, EMPTY..SPACES + 1, 100, &Filed::default());
-    let (pages, _session) = opened(&mut cx);
-    cx.update(&pages, |view, _, cx| view.open(SPACES, cx));
-    cx.run_until_parked();
-    let line = format!("pages-block-{LINE}");
-    cx.simulate_input(&line, "[");
-    cx.simulate_input(&line, "[[");
-    cx.run_until_parked();
-    let offered = |choice| match choice {
-        Choice::Page(page, called) => (page, called),
-        _ => panic!("a page menu lists pages"),
-    };
-    let offered: Vec<_> = pages.read(|view| view.menu_choices().into_iter().map(offered).collect());
-    let called = words::UNTITLED.to_owned();
-    assert_eq!(offered, [(EMPTY, called.clone()), (SPACES, called)]);
-    cx.simulate_field_key(&line, "enter");
-    cx.run_until_parked();
-    assert_eq!(cx.field_text(&line).as_deref(), Some("Untitled "));
-    let (marks, link) = pages.read(|view| {
-        let doc = view.doc.as_ref().expect("the page is open");
-        let row = doc.row(LINE).expect("the line stands");
-        (row.block.inline.marks.clone(), view.link(EMPTY))
-    });
-    let linked = TextMark {
-        range: TextRange::from(0..words::UNTITLED.len()),
-        mark: Mark::Link(link.expect("a page has a link")),
-    };
-    assert_eq!(marks, [linked]);
+fn a_page_with_no_title_is_offered_in_its_readers_language_and_linked_in_one_everyone_reads() {
+    for (language, offered) in ["en-GB", "ko-KR"]
+        .into_iter()
+        .zip(words::UNTITLED.in_each())
+    {
+        let mut cx = TestAppContext::new();
+        shared(&cx, EMPTY..SPACES + 1, 100, &Filed::default());
+        let (pages, _session) = opened(&mut cx);
+        cx.simulate_locale(&[language]);
+        cx.update(&pages, |view, _, cx| view.open(SPACES, cx));
+        cx.run_until_parked();
+        let drawn = |cx: &TestAppContext| cx.texts().iter().filter(|text| *text == offered).count();
+        let before = drawn(&cx);
+        let line = format!("pages-block-{LINE}");
+        cx.simulate_input(&line, "[");
+        cx.simulate_input(&line, "[[");
+        cx.run_until_parked();
+        assert_eq!(linkable(&pages), [EMPTY, SPACES]);
+        assert_eq!(drawn(&cx), before + 2, "{language}: a row for each");
+        cx.simulate_field_key(&line, "enter");
+        cx.run_until_parked();
+        assert_eq!(cx.field_text(&line).as_deref(), Some("Untitled "));
+        let (marks, link) = pages.read(|view| {
+            let doc = view.doc.as_ref().expect("the page is open");
+            let row = doc.row(LINE).expect("the line stands");
+            (row.block.inline.marks.clone(), view.link(EMPTY))
+        });
+        let linked = TextMark {
+            range: TextRange::from(0..pages_contract::UNTITLED.len()),
+            mark: Mark::Link(link.expect("a page has a link")),
+        };
+        assert_eq!(marks, [linked]);
+    }
 }
 
 fn linkable(pages: &Entity<Pages>) -> Vec<PageId> {

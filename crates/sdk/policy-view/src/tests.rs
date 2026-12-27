@@ -4,9 +4,10 @@ use std::collections::BTreeSet;
 
 use crate::called::{Called, KEPT_MESSAGE, Message, NO_MESSAGE, NO_ROOM};
 use crate::page::{Under, hint};
-use crate::{Holdings, KINDS, PROGRAMS, scope, writers};
+use crate::{Holdings, KINDS, Label, PROGRAMS, scope, writers};
 use ownership::{Party, Policy, Scope, ScopeDefault, Writers};
 use view::accounts::Names;
+use view::{Tongue, Words};
 
 fn people() -> Names {
     let person = |(number, name): (u64, &str)| identity_contract::Profile {
@@ -15,6 +16,16 @@ fn people() -> Names {
         kind: identity_contract::Kind::User,
     };
     Names::from_roster([(7, "Maya"), (9, "Ada")].map(person))
+}
+
+#[test]
+fn a_policy_is_kept_under_one_name_whichever_language_its_maker_reads() {
+    let label = Label::Words(Words::new("this message", "이 메시지"));
+    let (said, kept) = Tongue::Korean.saying(|| (label.said().to_owned(), label.kept()));
+    assert_eq!(
+        (said.as_str(), kept.as_str()),
+        ("이 메시지", "this message")
+    );
 }
 
 #[test]
@@ -101,7 +112,7 @@ fn a_scope_with_no_default_inherits_the_next_wider_one() {
     );
     assert_eq!(scope(&message), "Chat messages");
     assert_eq!(
-        scope(&Scope::Program("files".into())),
+        scope(&Scope::Program("ducktape-industries/files".into())),
         "Everything in files"
     );
     assert_eq!(scope(&Scope::Global), "Everything");
@@ -162,8 +173,8 @@ fn an_item_says_whose_it_is_and_whether_its_policy_admits_the_reader() {
         owns: false,
         admits: None,
     };
-    assert_eq!(about(&before, Some(&ada)), BEFORE);
-    assert_eq!(facts(&before, Some(&ada)), [BEFORE]);
+    assert_eq!(about(&before, Some(&ada)), BEFORE.said());
+    assert_eq!(facts(&before, Some(&ada)), [BEFORE.said()]);
 }
 
 #[test]
@@ -353,15 +364,18 @@ fn an_item_under_a_policy_opens_where_its_program_shows_it() {
 fn an_item_its_program_does_not_name_says_so_and_one_no_kind_names_shows_its_key() {
     let nothing = Called::default();
     let said = |program, key| under((program, key), &nothing).said;
-    assert_eq!(said(chat::PROGRAM, chat::owned_key(ROOM)), NO_ROOM);
+    assert_eq!(said(chat::PROGRAM, chat::owned_key(ROOM)), NO_ROOM.said());
     let message = conversations::owned_key(MESSAGE);
-    assert_eq!(said(conversations::PROGRAM, message.clone()), NO_MESSAGE);
+    assert_eq!(
+        said(conversations::PROGRAM, message.clone()),
+        NO_MESSAGE.said()
+    );
     let kept = Called {
         messages: [(MESSAGE.to_owned(), Message::Kept)].into(),
         ..Called::default()
     };
     let item = (conversations::PROGRAM, message);
-    assert_eq!(under(item, &kept).said, KEPT_MESSAGE);
+    assert_eq!(under(item, &kept).said, KEPT_MESSAGE.said());
     assert_eq!(said("board", b"card/7\0\0".to_vec()), "card/7");
     assert_eq!(said("board", vec![0, 0, 0, 1]), "00000001");
     let elsewhere = under(("board", b"card/7\0\0".to_vec()), &nothing);

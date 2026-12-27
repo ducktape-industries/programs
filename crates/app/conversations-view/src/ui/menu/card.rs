@@ -43,14 +43,24 @@ pub(super) fn card(
             cx.notify();
             chat.message_author(peer.clone(), cx);
         })) as Press;
-        Item::text(SEND_MESSAGE, "Send message", Some(press), *theme)
+        Item::text(
+            SEND_MESSAGE,
+            says!("Send message", "메시지 보내기"),
+            Some(press),
+            *theme,
+        )
     });
     let open = Box::new(cx.listener(move |chat, _: &ClickEvent, _, cx| {
         chat.close_menu();
         cx.notify();
         chat.open_link(account.to_string(), cx);
     })) as Press;
-    let profile = Item::text(OPEN_PROFILE, "Open profile", Some(open), *theme);
+    let profile = Item::text(
+        OPEN_PROFILE,
+        says!("Open profile", "프로필 열기"),
+        Some(open),
+        *theme,
+    );
     div()
         .id("chat-card")
         .w(px(WIDTH))
@@ -132,7 +142,10 @@ pub(crate) fn who(
             div()
                 .id(PICTURE)
                 .role(Role::Button)
-                .aria_label(format!("Open {name}’s picture"))
+                .aria_label(says!(
+                    format!("Open {name}’s picture"),
+                    format!("{name}의 사진 열기")
+                ))
                 .focusable()
                 .on_click(enlarge)
                 .child(face)

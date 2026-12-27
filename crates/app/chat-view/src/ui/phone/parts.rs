@@ -106,7 +106,7 @@ pub(super) fn band(
 
 pub(super) fn notice_action(
     id: impl Into<ElementId>,
-    label: &'static str,
+    label: view::Words,
     ladder: &Ladder,
     click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> AnyElement {
@@ -136,7 +136,7 @@ pub(super) fn names_notice(
 ) -> Option<AnyElement> {
     let refusal = chat.accounts.refused()?;
     let again = cx.listener(|chat, _: &ClickEvent, _window, cx| chat.read_names_again(cx));
-    let again = notice_action("chat-names-again", design::TRY_AGAIN.said(), ladder, again);
+    let again = notice_action("chat-names-again", design::TRY_AGAIN, ladder, again);
     let words = words::unreadable_names(&design::sentence(refusal));
     Some(
         notice(

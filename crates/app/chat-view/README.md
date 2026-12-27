@@ -29,6 +29,18 @@ Chat's NOTIFIER (`notifier.rs`) is exported from the same module.
 - Which room newcomers start in: the `chat` program (`NewcomersRoom`), and which rooms the reader
   has opened on this device: `reads/<signer>/opened` in the device's store (`kept.rs`).
 
+## In the reader's language
+
+The view speaks Korean to whoever reads the app in Korean (view SDK README, "The language a view speaks"). State holds
+what happened and words are said as they are drawn: a post that waits to be sealed holds what it waits for (`Awaits`),
+and a channel form why it was refused (`Unmade`). What is handed on as words is said again when the language changes
+(`settle_spoken`): a widget's file is read anew, and a room's frame asks again for the rooms it may name and the marks
+under its messages. A refusal stays as it came, since most are a program's own words.
+
+Three texts are one in every language, since something else reads them: what the manifest names (`NAME`, `CREATES`), the
+name a direct room is made under on chain (`names::handle`), and the text kept on the device in place of a message that
+did not open (`words::SEALED_UNOPENED`), which `conversations-sealed` knows again by its words.
+
 ## Panes and screens
 - Chat draws nothing until the host has said what frames it (`Chat::framing_heard`), an item after
   its first drawing. Its screen fills what it stands in, which in a link's card is all the height the

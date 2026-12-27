@@ -44,6 +44,7 @@ mod held;
 mod in_place;
 mod keeps_the_keys;
 mod kept_drafts;
+mod korean;
 mod latest;
 mod lifted;
 mod linear;
@@ -773,7 +774,7 @@ fn nothing_open_says_so() {
     let _view = cx.open::<Conversation>();
     cx.host().stream::<HostSession>().send(session());
     cx.run_until_parked();
-    assert!(cx.has_text(words::NO_CONVERSATION));
+    assert!(cx.has_text(&words::NO_CONVERSATION));
     assert!(cx.find("chat-room").is_none());
 }
 
@@ -786,5 +787,5 @@ fn a_view_not_told_yet_what_it_was_opened_with_says_nothing_of_it() {
     let _view = cx.open::<Conversation>();
     cx.host().stream::<HostSession>().send(session());
     cx.run_until_parked();
-    assert!(!cx.has_text(words::NO_CONVERSATION), "{:?}", cx.texts());
+    assert!(!cx.has_text(&words::NO_CONVERSATION), "{:?}", cx.texts());
 }

@@ -135,7 +135,7 @@ pub(crate) fn hits(view: &Pages, id: String, mine: bool, cx: Cx, k: &Kit) -> Any
         .map(|found| hit_row(view, found, cx, k))
         .collect();
     let more = format!("{id}-more");
-    let names = (more.as_str(), "results");
+    let names = (more.as_str(), says!("results", "검색 결과"));
     let more = design::show_more(hits.further(), names, &k.ladder, &theme, reads_on);
     div()
         .id(ElementId::Name(id.into()))
@@ -241,8 +241,8 @@ fn rest_row(
         .child(words)
         .aria_label(match (refused.is_some(), mine) {
             (false, _) => words.to_owned(),
-            (true, true) => words::again_in(words::MINE),
-            (true, false) => words::again_in(words::SHARED),
+            (true, true) => words::again_in(&words::MINE),
+            (true, false) => words::again_in(&words::SHARED),
         })
         .aria_level(depth + 1)
         .aria_selected(false)

@@ -524,7 +524,7 @@ async fn bundle(host: &Host, made: &Made, form: &Form, plan: &Plan) -> Result<Bu
         let item = policy_view::Item {
             program: files_contract::PROGRAM.to_owned(),
             key: files_contract::guard_key(&path),
-            label: path,
+            label: policy_view::Label::Name(path),
         };
         let owner = ownership_contract::Party::Account(made.me);
         let first = steps.len() as u32;

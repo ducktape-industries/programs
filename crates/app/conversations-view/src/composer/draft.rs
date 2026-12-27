@@ -8,7 +8,7 @@ use conversations_contract::message::{Attachment, Markup, MarkupKind, markup};
 use serde::{Deserialize, Serialize};
 use std::ops::Range;
 use view::methods::{Call, HeldEnd, Submitted};
-use view::{ElementId, Modifiers, TextField, Window, wire};
+use view::{ElementId, Modifiers, TextField, Window, says, wire};
 use wire::keyboard::{Key, Named};
 
 /// The id of the editor [`view`](super::view) draws for the draft `key`.
@@ -805,7 +805,7 @@ impl Draft {
                     } else {
                         previous
                             .body
-                            .push_str(&format!("\n> [Quoted message]({link})"));
+                            .push_str(&format!("\n> [{}]({link})", crate::words::QUOTE_MARK));
                     }
                 }
             }
@@ -966,7 +966,11 @@ impl Draft {
 
     fn interrupted(&mut self, send: Send) {
         self.failed(send);
-        self.note = "A send was interrupted; check the conversation before restoring it".into();
+        self.note = says!(
+            "A send was interrupted; check the conversation before restoring it",
+            "전송이 중단됐습니다. 복원하기 전에 대화를 확인하세요"
+        )
+        .into();
     }
 
     fn retire_uploads(&mut self) {
@@ -979,8 +983,11 @@ impl Draft {
         for file in &mut self.attachments {
             if file.landed().is_none() && file.failed().is_none() {
                 let cut = match file.voice {
-                    Some(_) => crate::words::VOICE_LOST,
-                    None => "The upload was cut off; remove the file and attach it again",
+                    Some(_) => crate::words::VOICE_LOST.said(),
+                    None => says!(
+                        "The upload was cut off; remove the file and attach it again",
+                        "업로드가 중단됐습니다. 파일을 빼고 다시 첨부하세요"
+                    ),
                 };
                 file.fail(cut.into());
             }

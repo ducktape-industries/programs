@@ -99,9 +99,11 @@ What an agent is doing in a conversation, and beside which message: what every c
   one under way stands as nothing, never as `Stopped`. A link whose program says no standing
   stands only while an agent works there. `Line` is what a row draws and compares, the face of the agent at
   work among it, which the view answers from its own `Faces`, and `line` draws it: its state word whole,
-  then what holds it, then the thing's title. The title alone is cut, down to half of what the state word
-  leaves, and what holds the thing is cut only past that; a title shorter than its half takes no more than
-  its own width. A view that lays a thing out in more than one line takes the pieces instead: `words` and `ago`.
+  then what holds it, then the thing's title, in that order in every language. The state is a fact of its
+  own in the line, so what holds the thing said anew is no move (`stands_as`). The title alone is cut, down
+  to half of what the state word leaves, and what holds the thing is cut only past that; a title shorter
+  than its half takes no more than its own width. A view that lays a thing out in more than one line takes
+  the pieces instead: `words` and `ago`.
 - `Hold`, `Waits` and `follow_waits` (`src/waits.rs`): the one wording of a wait, for every view that says
   one, of harness's own (`Hold::of`) and of what a program says holds its thing (`Hold::by`). It is said for
   a person: a block as the time it comes (`until about 2:50 AM`, corrected once it is a minute off, `until a

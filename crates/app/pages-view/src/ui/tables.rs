@@ -9,7 +9,7 @@ use view::{Div, Stateful};
 use crate::doc::{Ask, Way};
 use crate::{Cx, Kit, Pages, words};
 
-const ASKS: [(Ask, &str, &str); 4] = [
+const ASKS: [(Ask, &str, Words); 4] = [
     (Ask::AddRow, "pages-table-add-row", words::ADD_ROW),
     (Ask::AddColumn, "pages-table-add-column", words::ADD_COLUMN),
     (Ask::DeleteRow, "pages-table-delete-row", words::DELETE_ROW),
@@ -42,7 +42,7 @@ pub(super) fn on_the_bar(view: &Pages, cx: Cx, k: &Kit) -> Option<Vec<AnyElement
             .text_type(k.ladder.caption)
             .text_color(k.theme.foreground)
             .on_click(press)
-            .children(label.split(' '));
+            .children(label.said().split(' '));
         design::pressed_row(button, &k.ladder).into_any_element()
     });
     Some(drawn.collect())

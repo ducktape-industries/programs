@@ -69,9 +69,7 @@ use crate::words::tab_title;
 view::export_notifier!(TaskTitles);
 
 pub const PAGE: u64 = 20;
-const ATTACHED: &str = "held since the view attached";
-/// What the app's own New menu asks this view to make.
-pub(crate) const TASK: &str = "Task";
+const ATTACHED: Words = Words::as_is("held since the view attached");
 
 /// The list and the task opened beside it, and what a person chose of how they stand.
 #[derive(Default, Serialize, Deserialize)]
@@ -132,6 +130,8 @@ pub struct Tasks {
     pub(crate) cards: Cards,
     #[serde(skip)]
     pub(crate) card_refused: Option<stages::Refused>,
+    #[serde(skip)]
+    spoken: Tongue,
 }
 
 /// One task as the list shows it.
@@ -212,7 +212,8 @@ impl View for Tasks {
     const ICON: &'static str = "icons/list-checks.svg";
     const TINT: Tint = Tint::Green;
     const TAKES: &'static [&'static str] = &["ducktape-industries/task/task"];
-    const CREATES: &'static [&'static str] = &[TASK];
+    const SPEAKS: &'static [Tongue] = &[Tongue::Korean];
+    const CREATES: &'static [&'static str] = &["Task"];
     const CAPABILITIES: &'static [Capability] = &[
         Capability::Host,
         Capability::Program,
@@ -316,15 +317,15 @@ impl Tasks {
     }
 
     pub(crate) fn list(&self) -> &Entity<List> {
-        self.list.as_ref().expect(ATTACHED)
+        self.list.as_ref().expect(&ATTACHED)
     }
 
     pub(crate) fn at_work(&self) -> &Entity<AtWork> {
-        self.at_work.as_ref().expect(ATTACHED)
+        self.at_work.as_ref().expect(&ATTACHED)
     }
 
     pub(crate) fn hands(&self) -> &Entity<Hands> {
-        self.hands.as_ref().expect(ATTACHED)
+        self.hands.as_ref().expect(&ATTACHED)
     }
 
     fn seated(&mut self, session: Session, cx: &mut Context<Self>) {
@@ -419,7 +420,10 @@ impl Tasks {
         let word = read::status_word(task.status);
         let said = match refused {
             Some(refused) => Tells::alert(refused.clone()),
-            None => Tells::polite(format!("{word}. Owner: {}", self.who(task.owner))),
+            None => Tells::polite(says!(
+                format!("{word}. Owner: {}", self.who(task.owner)),
+                format!("{word}. 담당자: {}", self.who(task.owner))
+            )),
         };
         (place, Some(said))
     }
@@ -457,6 +461,7 @@ impl Tasks {
     }
 
     fn settle(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.settle_spoken(cx);
         self.point_at_the_title(window);
         self.look_for_whom(cx);
         self.say_where(cx);
@@ -468,12 +473,22 @@ impl Tasks {
         self.settle_card(cx);
     }
 
+    fn settle_spoken(&mut self, cx: &mut Context<Self>) {
+        let spoken = Tongue::spoken();
+        if std::mem::replace(&mut self.spoken, spoken) == spoken {
+            return;
+        }
+        self.ask_rows_again(cx);
+        self.at_work().update(cx, |_, cx| cx.notify());
+        self.list().update(cx, |_, cx| cx.notify());
+    }
+
     fn say_where(&mut self, cx: &mut Context<Self>) {
         let title = match (self.shown(), self.open.head()) {
             (Some(_), Some(task)) => tab_title(task.status, task.id, &task.title),
             (Some(id), None) => format!("T-{id}"),
             (None, _) if self.drafted().is_some() => making::NEW.to_owned(),
-            (None, _) => "Tasks".to_owned(),
+            (None, _) => says!("Tasks", "할 일").to_owned(),
         };
         cx.set_title(title);
         let showing = self.shown().map(|id| id.to_string()).unwrap_or_default();

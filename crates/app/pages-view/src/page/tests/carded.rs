@@ -162,13 +162,13 @@ fn a_page_with_nothing_written_and_one_that_is_gone_say_so() {
             });
             routes.send(PLANS.to_string());
             in_the_card(&mut cx);
-            assert_eq!(cx.texts(), [words::NOTHING_WRITTEN]);
+            assert_eq!(cx.texts(), [words::NOTHING_WRITTEN.said()]);
             shows_nothing_of_the_screen(&cx, size);
         }
         let (mut cx, _pages, _chain, routes) = unframed(size, 0);
         routes.send("77".to_owned());
         in_the_card(&mut cx);
-        assert_eq!(cx.texts(), [words::GONE]);
+        assert_eq!(cx.texts(), [words::GONE.said()]);
         shows_nothing_of_the_screen(&cx, size);
     }
 }
@@ -234,7 +234,7 @@ fn the_link_of_an_edit_shows_what_it_changed_and_a_line_of_it_opens_the_page_at_
         for part in ["pages-freeze-note", "pages-freeze"] {
             assert!(cx.find(part).is_none(), "{part} at {size:?}");
         }
-        assert!(!cx.has_text(words::HISTORY), "{:?}", cx.texts());
+        assert!(!cx.has_text(&words::HISTORY), "{:?}", cx.texts());
         cx.simulate_click("pages-run-line-1002");
         cx.run_until_parked();
         let words = link(&[&PLANS.to_string(), &line_id(2).to_string()]);
@@ -310,7 +310,7 @@ fn a_page_is_read_there_and_not_written_in() {
         assert!(cx.find(&picture).is_some(), "a picture is drawn as one");
         assert!(cx.has_text("line 3"), "and what stands under it as words");
         assert!(cx.has_text("the next plan"), "{:?}", cx.texts());
-        assert!(!cx.has_text(words::CHOOSE_PICTURE), "none is chosen there");
+        assert!(!cx.has_text(&words::CHOOSE_PICTURE), "none is chosen there");
         assert!(!takes_words(cx.root()), "{:?}", cx.texts());
     }
 }

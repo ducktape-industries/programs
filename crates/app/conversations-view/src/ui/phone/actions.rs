@@ -65,7 +65,7 @@ pub(super) fn reactors(
     let further = crate::ui::further(shown);
     let more = design::show_more(
         further,
-        ("chat-reactors-more", "names"),
+        ("chat-reactors-more", says!("names", "이름")),
         ladder,
         theme,
         press,
@@ -139,7 +139,7 @@ pub(super) fn quick(
         .items_center()
         .justify_center()
         .role(Role::Button)
-        .aria_label("All reactions")
+        .aria_label(says!("All reactions", "모든 반응"))
         .aria_has_popup(view::accesskit::HasPopup::Dialog)
         .focusable()
         .on_click(all)
@@ -187,7 +187,7 @@ struct Cells<'a> {
 }
 
 impl Cells<'_> {
-    fn push(&mut self, id: &'static str, icon: &str, word: &'static str, name: &str, click: Press) {
+    fn push(&mut self, id: &'static str, icon: &str, word: Words, name: &str, click: Press) {
         let (theme, ladder) = (self.theme, self.ladder);
         let cell = div()
             .id(id)
@@ -242,7 +242,7 @@ pub(super) fn cells(
             "chat-actions-reply",
             "corner-up-left",
             words::REPLY,
-            words::REPLY_IN_THREAD,
+            &words::REPLY_IN_THREAD,
             Box::new(reply),
         );
     }
@@ -255,7 +255,7 @@ pub(super) fn cells(
             "chat-actions-quote",
             "quote",
             words::QUOTE,
-            words::QUOTE_MESSAGE,
+            &words::QUOTE_MESSAGE,
             Box::new(quote),
         );
     }
@@ -270,7 +270,7 @@ pub(super) fn cells(
                 "chat-actions-copy",
                 "copy",
                 words::COPY,
-                words::COPY_IMAGE,
+                &words::COPY_IMAGE,
                 Box::new(copy),
             );
         }
@@ -279,13 +279,13 @@ pub(super) fn cells(
             let copy = cx.listener(move |chat, _: &ClickEvent, _window, cx| {
                 cx.notify();
                 chat.close_menu();
-                chat.copy_text(text.clone(), "message text", cx);
+                chat.copy_text(text.clone(), says!("message text", "메시지 본문"), cx);
             });
             cells.push(
                 "chat-actions-copy",
                 "copy",
                 words::COPY,
-                words::COPY_TEXT,
+                &words::COPY_TEXT,
                 Box::new(copy),
             );
         }
@@ -296,7 +296,7 @@ pub(super) fn cells(
             "chat-actions-edit",
             "pencil",
             words::EDIT,
-            words::EDIT_MESSAGE,
+            &words::EDIT_MESSAGE,
             reopen(pane, seq, Mode::Editing, cx),
         );
     }
@@ -308,7 +308,7 @@ pub(super) fn cells(
         "chat-actions-more",
         "ellipsis",
         words::MORE,
-        words::MORE,
+        &words::MORE,
         Box::new(more),
     );
     let mut drawn = cells.drawn;
@@ -347,7 +347,7 @@ pub(super) fn about(
     let about = [
         Some(message.author.clone()),
         when,
-        block.map(|height| format!("block {height}")),
+        block.map(|height| says!(format!("block {height}"), format!("블록 {height}"))),
     ];
     let about = about.into_iter().flatten().collect::<Vec<_>>().join(" · ");
     let line = div()
@@ -399,7 +399,7 @@ pub(super) fn more(
         row(
             "chat-actions-save".into(),
             icon,
-            label,
+            &label,
             None,
             Box::new(save),
         );
@@ -408,12 +408,12 @@ pub(super) fn more(
         let copy = cx.listener(move |chat, _: &ClickEvent, _window, cx| {
             cx.notify();
             chat.close_menu();
-            chat.copy_text(link.clone(), words::MESSAGE_LINK, cx);
+            chat.copy_text(link.clone(), &words::MESSAGE_LINK, cx);
         });
         row(
             "chat-actions-copy-link".into(),
             "link-2",
-            words::COPY_LINK,
+            &words::COPY_LINK,
             None,
             Box::new(copy),
         );
@@ -425,7 +425,7 @@ pub(super) fn more(
         row(
             "chat-actions-copy-quote".into(),
             "copy",
-            words::COPY_QUOTE,
+            &words::COPY_QUOTE,
             None,
             Box::new(copy),
         );
@@ -438,7 +438,7 @@ pub(super) fn more(
         row(
             "chat-actions-copy-image".into(),
             "image",
-            words::COPY_IMAGE,
+            &words::COPY_IMAGE,
             None,
             Box::new(copy),
         );
@@ -464,7 +464,7 @@ pub(super) fn more(
         row(
             "chat-actions-encryption".into(),
             "lock",
-            words::ENCRYPTION,
+            &words::ENCRYPTION,
             None,
             Box::new(proof),
         );
@@ -478,7 +478,7 @@ pub(super) fn more(
             row(
                 format!("chat-actions-open-pane-{at}"),
                 "panel-right",
-                words::OPEN_SEPARATELY,
+                &words::OPEN_SEPARATELY,
                 Some(label),
                 Box::new(open),
             );
@@ -491,7 +491,7 @@ pub(super) fn more(
     row(
         "chat-actions-who-can-edit".into(),
         "shield",
-        policy_view::item::WHO,
+        &policy_view::item::WHO,
         None,
         Box::new(who),
     );
@@ -499,7 +499,7 @@ pub(super) fn more(
         row(
             "chat-actions-delete".into(),
             "trash",
-            words::DELETE_MESSAGE,
+            &words::DELETE_MESSAGE,
             None,
             reopen(pane, seq, Mode::Delete, cx),
         );
@@ -511,7 +511,7 @@ pub(super) fn more(
         row(
             "chat-actions-report".into(),
             "flag",
-            trust_view::words::REPORT_MESSAGE,
+            &trust_view::words::REPORT_MESSAGE,
             None,
             Box::new(report),
         );
@@ -636,7 +636,10 @@ fn delete_dialog(
             div()
                 .text_type(ladder.small)
                 .text_color(theme.muted)
-                .child("It leaves the room for everyone. What stays is its place in the timeline."),
+                .child(says!(
+                    "It leaves the room for everyone. What stays is its place in the timeline.",
+                    "모두의 화면에서 메시지 내용이 사라지고 대화방에는 자리만 남습니다."
+                )),
         )
         .child(design::slide_verbs(track, cancel, ladder).mt(design::space::BLOCK))
 }

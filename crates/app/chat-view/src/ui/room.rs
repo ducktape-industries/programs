@@ -1,6 +1,7 @@
 //! The open room: its header, notices and filter chips over the conversation conversations-view
 //! draws in an embed, the strip under it (rules, joining), and search results while a search stands.
 
+use view::particle;
 use view::prelude::*;
 use view::{Div, Stateful};
 
@@ -308,7 +309,13 @@ fn header(
         .and_then(|peer| {
             let name = chat.names().member(&peer);
             let why = chat.unanswered(&peer)?;
-            Some(format!("{name} answers {why}. Messages here get no reply."))
+            Some(says!(
+                format!("{name} answers {why}. Messages here get no reply."),
+                format!(
+                    "{} {why}에게만 답합니다. 이 방에서는 답을 받을 수 없습니다.",
+                    particle::topic(&name)
+                )
+            ))
         })
         .map(|line| {
             div()
@@ -413,8 +420,11 @@ pub(crate) fn search_results(
             empty_state(
                 "chat-search-empty",
                 "search-x",
-                "No results",
-                "Nothing matched this message search.",
+                says!("No results", "검색 결과가 없습니다"),
+                says!(
+                    "Nothing matched this message search.",
+                    "검색어에 맞는 메시지가 없습니다."
+                ),
                 ladder,
                 theme,
             )
@@ -460,13 +470,16 @@ fn room_matches(chat: &Chat, cx: &mut Context<Chat>, theme: &Theme) -> Vec<AnyEl
     if found.is_empty() {
         return Vec::new();
     }
-    let count = design::plural(found.len() as u64, "room", "rooms");
+    let count = words::matched_rooms(found.len());
     let mut list = vec![
         div()
             .id("chat-search-rooms-head")
             .text_size(design::text::SECONDARY)
             .text_color(theme.muted)
-            .child(format!("{count} for “{}”", chat.search.query))
+            .child(says!(
+                format!("{count} for “{}”", chat.search.query),
+                format!("“{}” 검색 결과: {count}", chat.search.query)
+            ))
             .into_any_element(),
     ];
     for info in found {
@@ -504,8 +517,11 @@ fn hit_list(
     let said = match &chat.search.hits {
         Loadable::Reloading(..) => words::SEARCHING.to_owned(),
         _ => {
-            let count = design::plural(hits.rows.len() as u64, "result", "results");
-            format!("{count} for “{}”", chat.search.query)
+            let count = words::results(hits.rows.len());
+            says!(
+                format!("{count} for “{}”", chat.search.query),
+                format!("“{}” 검색 결과: {count}", chat.search.query)
+            )
         }
     };
     let mut list = vec![
@@ -530,7 +546,7 @@ pub(super) fn more_hits(
     ladder: &Ladder,
 ) -> Option<Stateful<Div>> {
     let press = cx.listener(|chat, _: &ClickEvent, _window, cx| chat.search_more(cx));
-    let name = ("chat-search-more", "results");
+    let name = ("chat-search-more", says!("results", "검색 결과"));
     super::show_more(chat.search.further(), name, sides, ladder, theme, press)
 }
 

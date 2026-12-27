@@ -132,7 +132,13 @@ async fn kept_under(host: &Host, label: &str) -> Result<Option<Vec<u8>>, Error> 
     }
     match files_sealed::kept_sealed(host, label).await? {
         Some(words) => Ok(Some(words)),
-        None => Err(Error::new("sealed", "the kept draft does not open")),
+        None => Err(Error::new(
+            "sealed",
+            says!(
+                "the kept draft does not open",
+                "저장된 초안이 열리지 않습니다"
+            ),
+        )),
     }
 }
 

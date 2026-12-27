@@ -77,8 +77,8 @@ fn a_quote_not_read_yet_is_not_called_unavailable_until_it_is_read_and_gone() {
         cx.notify();
     });
     cx.run_until_parked();
-    assert!(cx.has_text(words::QUOTED), "{:?}", cx.texts());
-    assert!(!cx.has_text(words::QUOTED_IS_GONE), "{:?}", cx.texts());
+    assert!(cx.has_text(&words::QUOTED), "{:?}", cx.texts());
+    assert!(!cx.has_text(&words::QUOTED_IS_GONE), "{:?}", cx.texts());
     with_quotes_read(&talk, &mut cx);
-    assert!(cx.has_text(words::QUOTED_IS_GONE), "{:?}", cx.texts());
+    assert!(cx.has_text(&words::QUOTED_IS_GONE), "{:?}", cx.texts());
 }

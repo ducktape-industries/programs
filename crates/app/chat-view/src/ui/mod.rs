@@ -99,8 +99,11 @@ pub fn render(chat: &Chat, ladder: &Ladder, cx: &mut Context<Chat>) -> impl Into
             empty_state(
                 "chat-disconnected",
                 "wifi-off",
-                "Not connected",
-                "Choose a network from the sidebar to reconnect.",
+                says!("Not connected", "연결되지 않음"),
+                says!(
+                    "Choose a network from the sidebar to reconnect.",
+                    "다시 연결하려면 사이드바에서 네트워크를 고르세요."
+                ),
                 ladder,
                 &theme,
             )
@@ -173,7 +176,7 @@ fn connected(
     let panes = panes.children(room_kept).children(kept_beside);
     let title = match beside {
         Some(Beside::Details) => side::details_title(chat),
-        Some(Beside::Thread) => words::THREAD,
+        Some(Beside::Thread) => words::THREAD.said(),
         Some(Beside::Widget) | None => widget::side_title(chat),
     };
     let pane = beside.map(|beside| {
@@ -241,7 +244,7 @@ fn divider(beside: Beside, cx: &mut Context<Chat>, theme: &Theme) -> view::Resiz
     match beside {
         Beside::Widget => design::divider(
             "chat-widget-resize",
-            "Resize the widget",
+            says!("Resize the widget", "위젯 크기 조절"),
             |chat: &Chat, size| chat.layout.details_pane().held(size),
             theme,
             cx,
@@ -249,7 +252,7 @@ fn divider(beside: Beside, cx: &mut Context<Chat>, theme: &Theme) -> view::Resiz
         ),
         Beside::Details => design::divider(
             "chat-details-resize",
-            "Resize channel details",
+            says!("Resize channel details", "채널 정보 창 크기 조절"),
             |chat: &Chat, size| chat.layout.details_pane().held(size),
             theme,
             cx,
@@ -257,7 +260,7 @@ fn divider(beside: Beside, cx: &mut Context<Chat>, theme: &Theme) -> view::Resiz
         ),
         Beside::Thread => design::divider(
             "chat-thread-resize",
-            "Resize the thread",
+            says!("Resize the thread", "스레드 크기 조절"),
             |chat: &Chat, size| chat.layout.thread_pane().held(size),
             theme,
             cx,

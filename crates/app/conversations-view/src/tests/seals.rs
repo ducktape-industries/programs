@@ -120,7 +120,7 @@ fn a_file_picked_before_the_seal_is_known_is_not_put() {
     assert_eq!(cx.host().requests::<FileRelease>(), [vec![3]]);
     view.read(|chat| {
         let draft = &chat.drafts.get(&a_draft().key()).unwrap();
-        assert_eq!(draft.note, words::SEAL_UNREAD);
+        assert_eq!(draft.note, words::SEAL_UNREAD.said());
         assert!(draft.attachments.is_empty());
     });
 }

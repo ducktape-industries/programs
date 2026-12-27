@@ -171,7 +171,7 @@ impl Conversation {
 fn press(
     chat: &Conversation,
     id: &str,
-    label: &'static str,
+    label: Words,
     (seq, asking): (u64, bool),
     cx: &mut Context<Conversation>,
     (theme, ladder): (&Theme, &Ladder),
@@ -225,7 +225,7 @@ pub(crate) fn under(
             .items_center()
             .gap(design::space::SM)
             .child(words::NOT_WRITTEN_DOWN)
-            .children(press(design::TRY_AGAIN.said())),
+            .children(press(design::TRY_AGAIN)),
         None => line("unasked").flex().child(press(words::WRITE_DOWN)?),
     };
     Some(stands.when(arrives, |stands| stands.motion(design::arrives())))

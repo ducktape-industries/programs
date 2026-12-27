@@ -12,15 +12,18 @@ pub(crate) struct Rooms;
 
 impl conversations_sealed::Client for Rooms {
     const PROGRAM: &'static str = chat_contract::PROGRAM;
-    const WORDS: Words = Words {
-        unopened: words::SEALED_UNOPENED,
-        waits: words::SEAL_WAITS,
-        not_live: words::DEVICE_NOT_LIVE,
-        not_landed: words::SEAL_NOT_LANDED,
-    };
     type Host = Host;
     type Kept = mls_keys::Hosted;
     type Keys<'a> = mls_keys::Asked<mls_keys::Hosted>;
+
+    fn words() -> Words {
+        Words {
+            unopened: words::SEALED_UNOPENED.said(),
+            waits: words::SEAL_WAITS.said(),
+            not_live: words::DEVICE_NOT_LIVE.said(),
+            not_landed: words::SEAL_NOT_LANDED.said(),
+        }
+    }
 
     async fn open(host: &Host, _chain: Vec<u8>, _account: u64) -> Result<mls_keys::Hosted, Error> {
         mls_keys::Hosted::open(host, chat_contract::PROGRAM).await
@@ -118,7 +121,7 @@ impl conversations_sealed::Client for Rooms {
             Ended::Lost => Sent::Unknown(Error::new("wrong_state", words::NO_BLOCK)),
             Ended::Unknown => Sent::Unknown(Error::new(
                 view::methods::refusal::NODE_FAILED,
-                "no answer came back",
+                says!("no answer came back", "응답이 없습니다"),
             )),
         }
     }
@@ -244,6 +247,9 @@ mod tests {
             sent_in_doubt(Some(carried(Outcome::Rejected(refusal)))),
             "refused: the room is archived"
         );
-        assert_eq!(sent_in_doubt(None), format!("unknown: {}", words::NO_BLOCK));
+        assert_eq!(
+            sent_in_doubt(None),
+            format!("unknown: {}", words::NO_BLOCK.said())
+        );
     }
 }

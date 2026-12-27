@@ -31,7 +31,7 @@ pub(crate) fn answered(
         let id = "desk-saved-refused";
         return Some(design::stays_line(id, said, line, ladder, theme, dismiss));
     }
-    let answered = desk.answers.of(words::LINK_COPIED, cx)?;
+    let answered = desk.answers.of(&words::LINK_COPIED, cx)?;
     let line = line.child(words::LINK_COPIED);
     design::done_line(words::LINK_COPIED, answered, line, theme)
 }
@@ -66,7 +66,7 @@ pub(crate) fn list(
     }
     if let Some(nobody) = desk.chat().read(crate::Chat::nobody) {
         let what = words::WHAT_YOU_SAVED;
-        return scroll.child(nobody.screen("desk-nobody", "bookmark", what, ladder, theme));
+        return scroll.child(nobody.screen("desk-nobody", "bookmark", &what, ladder, theme));
     }
     let shown = desk.saved_shown();
     if shown.is_empty() {

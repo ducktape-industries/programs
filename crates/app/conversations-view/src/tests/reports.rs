@@ -3,7 +3,7 @@
 use super::*;
 use conversations::{Op, ReportRow, Settled};
 
-fn reported(number: u64, seq: u64) -> ReportRow {
+pub(super) fn reported(number: u64, seq: u64) -> ReportRow {
     ReportRow {
         number,
         resource: a_page(),
@@ -26,7 +26,7 @@ fn link_of(number: u64) -> String {
     conversations::link::path(&Address::of(report), None).join("/")
 }
 
-fn settled(number: u64) -> ReportRow {
+pub(super) fn settled(number: u64) -> ReportRow {
     ReportRow {
         settled: Some(Settled {
             by: 7,
@@ -38,7 +38,7 @@ fn settled(number: u64) -> ReportRow {
 
 const A_PAGE: usize = 2;
 
-fn operating(
+pub(super) fn operating(
     route: &str,
     touch: bool,
     reports: Vec<ReportRow>,

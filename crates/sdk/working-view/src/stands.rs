@@ -16,7 +16,7 @@ pub enum Stands {
     Working {
         agent: u64,
         conversation: u64,
-        doing: String,
+        doing: Doing,
     },
     /// It is held until this moves.
     Held(Hold),
@@ -34,12 +34,25 @@ pub enum Hold {
     /// The next move of any of these accounts.
     Accounts(Vec<u64>),
     /// A message in a channel or place, as harness names it, from this account if one is named.
-    Message { channel: String, from: Option<u64> },
+    Message {
+        channel: String,
+        from: Option<u64>,
+    },
     /// This block, said as the time it comes.
     Block(u64),
     /// What this duck:// link names, said as its program labels it.
     Link(String),
-    /// What it is, in words.
+    Pod(String),
+    Push {
+        repo: String,
+        branch: String,
+    },
+    File(String),
+    Checks {
+        repo: String,
+        check: Option<String>,
+    },
+    /// What it is, in its program's words.
     Words(String),
 }
 
@@ -59,38 +72,38 @@ pub struct Names<'a> {
 
 impl Hold {
     pub fn of(wait: &WaitFor, chain: &str) -> Hold {
-        let words = match wait {
-            WaitFor::Message { channel, from, .. } => {
-                return Hold::Message {
-                    channel: channel.clone(),
-                    from: *from,
-                };
-            }
-            WaitFor::Height { height } => return Hold::Block(*height),
-            WaitFor::Pod { name } => format!("the pod {name}"),
+        match wait {
+            WaitFor::Message { channel, from, .. } => Hold::Message {
+                channel: channel.clone(),
+                from: *from,
+            },
+            WaitFor::Height { height } => Hold::Block(*height),
+            WaitFor::Pod { name } => Hold::Pod(name.clone()),
             WaitFor::Change { repo, n } | WaitFor::Settled { repo, n, .. } => {
                 let path = forge_contract::change_path(repo, *n);
                 let tail: Vec<&str> = path.iter().map(String::as_str).collect();
                 match ducklink::mint(chain, forge_contract::PROGRAM, &tail) {
-                    Some(link) => return Hold::Link(link),
-                    None => format!("{repo} #{n}"),
+                    Some(link) => Hold::Link(link),
+                    None => Hold::Words(format!("{repo} #{n}")),
                 }
             }
             WaitFor::Ref { repo, reference } => {
                 let branch = reference.strip_prefix("refs/heads/").unwrap_or(reference);
-                format!("a push to {branch} in {repo}")
+                Hold::Push {
+                    repo: repo.clone(),
+                    branch: branch.to_owned(),
+                }
             }
             WaitFor::File { path } => {
                 let name = path.rsplit('/').find(|segment| !segment.is_empty());
-                format!("a change to {}", name.unwrap_or(path))
+                Hold::File(name.unwrap_or(path).to_owned())
             }
-            WaitFor::Status { repo, context, .. } => match context {
-                Some(check) => format!("the check {check} in {repo}"),
-                None => format!("the checks in {repo}"),
+            WaitFor::Status { repo, context, .. } => Hold::Checks {
+                repo: repo.clone(),
+                check: context.clone(),
             },
-            WaitFor::Work { program, about } => return Hold::of_work(program, about.as_deref()),
-        };
-        Hold::Words(words)
+            WaitFor::Work { program, about } => Hold::of_work(program, about.as_deref()),
+        }
     }
 
     pub fn of_work(program: &str, about: Option<&str>) -> Hold {
@@ -114,7 +127,13 @@ impl Hold {
             Hold::Account(account) => vec![*account],
             Hold::Accounts(accounts) => accounts.clone(),
             Hold::Message { from, .. } => from.iter().copied().collect(),
-            Hold::Block(_) | Hold::Link(_) | Hold::Words(_) => Vec::new(),
+            Hold::Block(_)
+            | Hold::Link(_)
+            | Hold::Pod(_)
+            | Hold::Push { .. }
+            | Hold::File(_)
+            | Hold::Checks { .. }
+            | Hold::Words(_) => Vec::new(),
         }
     }
 
@@ -123,21 +142,44 @@ impl Hold {
     }
 
     pub fn said(&self, names: &mut Names) -> String {
-        format!("{} {}", self.joins(), joined(&self.spans(names)))
+        let spans = joined(self.spans(names).iter().map(Span::text));
+        says!(format!("{} {spans}", self.joins()), spans)
     }
 
     fn joins(&self) -> &'static str {
         match self {
             Hold::Block(_) => "until",
-            Hold::Account(_)
-            | Hold::Accounts(_)
-            | Hold::Message { .. }
-            | Hold::Link(_)
-            | Hold::Words(_) => "on",
+            _ => "on",
         }
     }
 
+    fn worded(&self) -> Option<String> {
+        Some(match self {
+            Hold::Pod(name) => says!(format!("the pod {name}"), format!("{name} 파드")),
+            Hold::Push { repo, branch } => says!(
+                format!("a push to {branch} in {repo}"),
+                format!("{repo}의 {branch}에 푸시")
+            ),
+            Hold::File(name) => says!(format!("a change to {name}"), format!("{name} 변경")),
+            Hold::Checks {
+                repo,
+                check: Some(check),
+            } => says!(
+                format!("the check {check} in {repo}"),
+                format!("{repo}의 {check} 검사")
+            ),
+            Hold::Checks { repo, check: None } => {
+                says!(format!("the checks in {repo}"), format!("{repo}의 검사"))
+            }
+            Hold::Words(words) => words.clone(),
+            _ => return None,
+        })
+    }
+
     fn spans(&self, names: &mut Names) -> Vec<Span> {
+        if let Some(words) = self.worded() {
+            return vec![Span::Strong(words)];
+        }
         let (channel, from) = match self {
             Hold::Account(account) => return vec![Span::Strong((names.account)(*account))],
             Hold::Accounts(accounts) => {
@@ -147,15 +189,21 @@ impl Hold {
             }
             Hold::Block(block) => return vec![Span::Strong(names.waits.time_of(*block))],
             Hold::Link(link) => return vec![Span::Strong(names.waits.called(link))],
-            Hold::Words(words) => return vec![Span::Strong(words.clone())],
             Hold::Message { channel, from } => (channel, from),
+            _ => return Vec::new(),
         };
         let message = match from {
-            Some(from) => format!("{}’s answer", (names.account)(*from)),
-            None => "a message".to_owned(),
+            Some(from) => says!(
+                format!("{}’s answer", (names.account)(*from)),
+                format!("{}의 답", (names.account)(*from))
+            ),
+            None => says!("a message", "메시지").to_owned(),
         };
         match (names.place)(channel) {
-            Some(place) => vec![Span::Quiet(format!("{message} in")), Span::Strong(place)],
+            Some(place) => vec![
+                Span::Quiet(says!(format!("{message} in"), format!("{message} ·"))),
+                Span::Strong(place),
+            ],
             None => vec![Span::Quiet(message)],
         }
     }
@@ -237,16 +285,47 @@ fn by_its_program(standing: &Standing) -> Stood {
 }
 
 /// What the agent of a conversation at work is doing, as a line says it: the tool with no count.
-pub fn doing(row: &BoundConversation, turns: &Turns) -> String {
+pub fn doing(row: &BoundConversation, turns: &Turns) -> Doing {
     let turn = turns.of(row.conversation);
     let state = match turn {
         Some(_) => ActivityState::Tools,
         None => ActivityState::Preparing,
     };
-    Doing::of(&state, turn).act()
+    Doing::of(&state, turn)
 }
 
-/// Words of a standing's line and how they are read.
+/// How a line's thing stands, beside who works there or what holds it: the word a line never cuts,
+/// and what tells a move from the same standing said anew.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum State {
+    Working,
+    WaitingOn,
+    WaitingUntil,
+    Stopped,
+    /// In its program's word.
+    Said(String),
+}
+
+impl State {
+    fn held(hold: &Hold) -> State {
+        match hold {
+            Hold::Block(_) => State::WaitingUntil,
+            _ => State::WaitingOn,
+        }
+    }
+
+    fn word(&self) -> Option<&str> {
+        Some(match self {
+            State::Working => return None,
+            State::WaitingOn => says!("Waiting on", "기다리는 중:"),
+            State::WaitingUntil => says!("Waiting until", "기다리는 중:"),
+            State::Stopped => says!("Stopped", "멈춤"),
+            State::Said(word) => word,
+        })
+    }
+}
+
+/// Words of a standing's line beside its state, and how they are read.
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Span {
     /// What the line is about.
@@ -263,11 +342,18 @@ impl Span {
             Span::Strong(text) | Span::Quiet(text) | Span::Agent(text) => text,
         }
     }
+
+    fn ink(&self, theme: &Theme) -> Hsla {
+        match self {
+            Span::Strong(_) => theme.foreground,
+            Span::Quiet(_) => theme.muted,
+            Span::Agent(_) => theme.agent,
+        }
+    }
 }
 
-fn joined(spans: &[Span]) -> String {
-    let words: Vec<&str> = spans.iter().map(Span::text).collect();
-    words.join(" ")
+fn joined<'a>(words: impl Iterator<Item = &'a str>) -> String {
+    words.collect::<Vec<_>>().join(" ")
 }
 
 /// What stands before a line's words.
@@ -279,10 +365,12 @@ enum Lead {
     Dot(design::Tone),
 }
 
-/// One standing as a line: its face or dot, its words and how long ago it moved.
+/// One standing as a line: its face or dot, its state, what it says beside that and how long ago it
+/// moved.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Line {
     lead: Lead,
+    state: State,
     spans: Vec<Span>,
     since: Option<u64>,
 }
@@ -296,34 +384,39 @@ impl Line {
         face: impl FnOnce(u64) -> Wearer,
         since: Option<u64>,
     ) -> Line {
-        let (lead, spans) = match &stood.stands {
+        let (lead, state, spans) = match &stood.stands {
             Stands::Working { agent, doing, .. } => {
                 let name = (names.account)(*agent);
-                let said = Span::Agent(format!("{name} · {doing}"));
-                (Lead::Face(face(*agent)), vec![said])
+                let said = Span::Agent(format!("{name} · {}", doing.act()));
+                (Lead::Face(face(*agent)), State::Working, vec![said])
             }
             Stands::Held(hold) => {
-                let mut spans = vec![Span::Strong(format!("Waiting {}", hold.joins()))];
-                spans.extend(hold.spans(names));
-                (Lead::Dot(design::Tone::Warning), spans)
+                let tone = design::Tone::Warning;
+                (Lead::Dot(tone), State::held(hold), hold.spans(names))
             }
             Stands::Stopped => {
-                let spans = vec![
-                    Span::Strong("Stopped".into()),
-                    Span::Quiet("Nothing says what this waits on.".into()),
-                ];
-                (Lead::Dot(design::Tone::Quiet), spans)
+                let why = says!(
+                    "Nothing says what this waits on.",
+                    "무엇을 기다리는지 알 수 없습니다."
+                );
+                let spans = vec![Span::Quiet(why.to_owned())];
+                (Lead::Dot(design::Tone::Quiet), State::Stopped, spans)
             }
             Stands::Said { word, tone } => {
-                let spans = vec![Span::Strong(word.clone())];
-                (Lead::Dot(dot(*tone)), spans)
+                (Lead::Dot(dot(*tone)), State::Said(word.clone()), Vec::new())
             }
         };
-        Line { lead, spans, since }
+        Line {
+            lead,
+            state,
+            spans,
+            since,
+        }
     }
 
     pub fn words(&self) -> String {
-        joined(&self.spans)
+        let beside = self.spans.iter().map(Span::text);
+        joined(self.state.word().into_iter().chain(beside))
     }
 
     pub fn since(&self) -> Option<u64> {
@@ -333,10 +426,7 @@ impl Line {
     pub fn stands_as(&self, other: &Line) -> bool {
         match (&self.lead, &other.lead) {
             (Lead::Face(_), Lead::Face(_)) => true,
-            (Lead::Dot(tone), Lead::Dot(others)) => {
-                let same_word = self.spans.first() == other.spans.first();
-                tone == others && same_word
-            }
+            (Lead::Dot(tone), Lead::Dot(others)) => tone == others && self.state == other.state,
             _ => false,
         }
     }
@@ -395,28 +485,27 @@ fn drawn(
         }
         Lead::Dot(tone) => design::dot(*tone, theme).into_any_element(),
     };
-    let word = |span: &Span| {
-        let ink = match span {
-            Span::Strong(_) => theme.foreground,
-            Span::Quiet(_) => theme.muted,
-            Span::Agent(_) => theme.agent,
-        };
+    let word = |text: &str, ink: Hsla| {
         design::one_line(div().min_w_0(), ladder)
             .text_color(ink)
-            .child(span.text().to_owned())
+            .child(text.to_owned())
     };
-    let (state, said) = match line.spans.split_first() {
-        Some((state, held_by)) if !held_by.is_empty() => (
-            Some(word(state).when(!ladder.narrow, Styled::flex_none)),
-            held_by,
-        ),
-        _ => (None, line.spans.as_slice()),
+    let state = (line.state.word()).map(|state| word(state, theme.foreground));
+    let (state, alone) = match line.spans.is_empty() {
+        true => (None, state),
+        false => {
+            let whole = state.map(|state| state.when(!ladder.narrow, Styled::flex_none));
+            (whole, None)
+        }
     };
     let row = |gap: Rems| design::wraps(div().flex().gap(gap), ladder).items_center();
     let said = row(design::space::XXS)
         .min_w_0()
-        .children(said.iter().map(word))
-        .children(moves.then(|| design::dots_toned("at-work", "Working", theme.agent)));
+        .children(alone)
+        .children((line.spans.iter()).map(|span| word(span.text(), span.ink(theme))))
+        .children(
+            moves.then(|| design::dots_toned("at-work", says!("Working", "작업 중"), theme.agent)),
+        );
     let title = title.map(|title| {
         div()
             .flex_1()

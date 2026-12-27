@@ -40,12 +40,15 @@ impl Conversation {
     /// message goes, so until then it has none.
     pub(crate) fn composer_hint(&self, room: &Room) -> String {
         if !crate::place::threads(&room.id) {
-            return "Add a comment".to_owned();
+            return says!("Add a comment", "댓글 쓰기").to_owned();
         }
         match self.named(&room.id) {
-            Some(title) => format!("Message {title}"),
+            Some(title) => says!(
+                format!("Message {title}"),
+                format!("{title}에 메시지 보내기")
+            ),
             None if self.reads_title(&room.id) => String::new(),
-            None => "Message".to_owned(),
+            None => says!("Message", "메시지").to_owned(),
         }
     }
 
@@ -1412,7 +1415,13 @@ impl Conversation {
             self.reveal(Pane::Thread(root), target);
             return;
         }
-        let unavailable = Error::new("message_unavailable", "The linked message is unavailable.");
+        let unavailable = Error::new(
+            "message_unavailable",
+            says!(
+                "The linked message is unavailable.",
+                "연결된 메시지를 볼 수 없습니다."
+            ),
+        );
         self.notice = design::sentence(&unavailable);
         let room = room_of(self);
         room.focused = None;

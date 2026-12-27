@@ -120,7 +120,9 @@ fn agent_row(
         name,
         choice,
     } = agent;
-    let said = choice.map_or(words::MIXED, |choice| words::managed_choice(choice).0);
+    let said = choice.map_or(words::MIXED.said(), |choice| {
+        words::managed_choice(choice).0
+    });
     let menu = chat
         .notices_menu
         .as_ref()

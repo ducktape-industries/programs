@@ -12,7 +12,10 @@ use crate::words::{change_named, is_within_the_task, on_one_line};
 use crate::{Row, Tasks, Wait, Word};
 use ::task_contract::Recommended;
 
-pub(crate) const NOTHING_SAID: &str = "Nothing says what it waits for.";
+pub(crate) const NOTHING_SAID: Words = Words::new(
+    "Nothing says what it waits for.",
+    "무엇을 기다리는지 적혀 있지 않습니다.",
+);
 
 /// The icon of the kind of place an answer is given in, and what the place is called.
 #[derive(Clone, Debug, PartialEq)]
@@ -26,7 +29,7 @@ impl Place {
     fn within_the_task() -> Self {
         Self {
             icon: icon_of(::task_contract::PROGRAM),
-            called: "this task".to_owned(),
+            called: says!("this task", "이 할 일").to_owned(),
             is_a_room: true,
         }
     }
@@ -36,12 +39,12 @@ impl Place {
         let kind = program.as_deref().and_then(|id| id.rsplit('/').next());
         let icon = icon_of(program.as_deref().unwrap_or_default());
         let (unnamed, is_a_room) = match kind {
-            Some("chat" | "conversations") => ("a conversation".to_owned(), true),
-            Some("pages") => ("a page".to_owned(), false),
-            Some("forge") => ("a code change".to_owned(), false),
-            Some("task") => ("another task".to_owned(), false),
+            Some("chat" | "conversations") => (says!("a conversation", "대화").to_owned(), true),
+            Some("pages") => (says!("a page", "페이지").to_owned(), false),
+            Some("forge") => (says!("a code change", "코드 변경안").to_owned(), false),
+            Some("task") => (says!("another task", "다른 할 일").to_owned(), false),
             Some(_) => (labels.place(link), false),
-            None => ("something it links".to_owned(), false),
+            None => (says!("something it links", "연결된 항목").to_owned(), false),
         };
         let Some(label) = labels.label(link) else {
             return Self {
@@ -63,8 +66,14 @@ impl Place {
 
     pub(crate) fn said(&self) -> String {
         match self.is_a_room {
-            true => format!("in {}", self.called),
-            false => format!("on {}", self.called),
+            true => says!(
+                format!("in {}", self.called),
+                format!("{}에서", self.called)
+            ),
+            false => says!(
+                format!("on {}", self.called),
+                format!("{}에서", self.called)
+            ),
         }
     }
 }
@@ -84,19 +93,37 @@ impl Tasks {
 
 pub(crate) fn waits_for(wait: &Wait, who: impl Fn(u64) -> String, place: &Place) -> String {
     match wait.awaited {
-        Some(account) => format!("{}’s answer", who(account)),
-        None => format!("After: {}", place.called),
+        Some(account) => says!(
+            format!("{}’s answer", who(account)),
+            format!("{}의 답", who(account))
+        ),
+        None => says!(
+            format!("After: {}", place.called),
+            format!("{} 이후", place.called)
+        ),
     }
 }
 
-pub(crate) fn untold(owner: &str) -> String {
-    format!("What it waited for is over, and {owner} could not be told.")
+pub(crate) fn untold(owner: Option<String>) -> String {
+    match owner {
+        Some(owner) => says!(
+            format!("What it waited for is over, and {owner} could not be told."),
+            format!("기다리던 일은 끝났지만 담당자 {owner}에게 알리지 못했습니다.")
+        ),
+        None => says!(
+            "What it waited for is over, and no one could be told.",
+            "기다리던 일은 끝났지만 담당자에게 알리지 못했습니다."
+        )
+        .to_owned(),
+    }
 }
 
 pub(crate) fn says(view: &List, row: &Row) -> Says {
     match (row.status, &row.wait) {
         (Word::Waiting, None) => Says::Stopped(NOTHING_SAID.to_owned()),
-        (Word::Waiting, Some(wait)) if wait.unwoken => Says::Stopped(untold(&view.who(row.owner))),
+        (Word::Waiting, Some(wait)) if wait.unwoken => {
+            Says::Stopped(untold(row.owner.map(|owner| view.who(Some(owner)))))
+        }
         (Word::Waiting, Some(wait)) => {
             let place = Place::of(&wait.link, &view.labels);
             Says::Waits(waits_for(wait, |account| view.who(Some(account)), &place))

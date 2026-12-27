@@ -9,7 +9,7 @@ mod tests;
 use gpui::KeyboardButton;
 use view::design::{Ladder, Said, Told};
 use view::prelude::*;
-use view::{FontWeight, MouseDownEvent};
+use view::{FontWeight, MouseDownEvent, read_in};
 
 use run::{Round, STEP_MS, Stands};
 
@@ -84,7 +84,7 @@ impl Render for Hurdles {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *cx.global::<Theme>();
         let ladder = window.ladder();
-        let tongue = Tongue::of(window);
+        let tongue = read_in(window);
         let ended = self.ended(tongue).map(Said::polite);
         div()
             .id("hurdles-card")
@@ -211,10 +211,10 @@ fn what(tongue: Tongue) -> &'static str {
     says!(
         tongue;
         "A small game played by eye.",
-        "눈으로 보며 하는 작은 게임입니다."
+        "화면을 보며 하는 미니 게임입니다."
     )
 }
 
 fn hint(tongue: Tongue) -> &'static str {
-    says!(tongue; "Press to jump", "누르면 뜁니다")
+    says!(tongue; "Press to jump", "누르면 점프합니다")
 }

@@ -58,10 +58,10 @@ fn row(step: &Step, owner: Option<u64>) -> Option<Row> {
         return Some(by("now", said(plain_text(&blocks), blocks)));
     }
     let (link, verdict) = review(step, owner)?;
-    let (did, _) = reviewed(verdict);
-    let change = change_named(link).unwrap_or_else(|| "a code change".to_owned());
+    let change = change_named(link);
+    let change = change.unwrap_or_else(|| says!("a code change", "코드 변경안").to_owned());
     let line = Row {
-        pieces: vec![Piece::Text(format!("{did} {change}"))],
+        pieces: vec![Piece::Text(reviewed(verdict, &change))],
         link: Some(link.to_owned()),
         ..Row::default()
     };
@@ -86,7 +86,9 @@ fn opened(task: &TaskRow) -> Row {
         key: ASKED.to_owned(),
         time: task.created.time,
         actors: vec![task.created.by],
-        pieces: vec![Piece::Text("opened this task".to_owned())],
+        pieces: vec![Piece::Text(
+            says!("opened this task", "이 할 일을 만들었습니다").to_owned(),
+        )],
         ..Row::default()
     }
 }

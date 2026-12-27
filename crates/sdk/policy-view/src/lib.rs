@@ -12,7 +12,7 @@ mod words;
 #[cfg(test)]
 mod tests;
 
-pub use item::{Held, Item, Standing};
+pub use item::{Held, Item, Label, Standing};
 pub use kinds::{KINDS, Kind, PROGRAMS, kind};
 pub use page::PolicyPage;
 pub use reads::{Holdings, Items, holdings, items};

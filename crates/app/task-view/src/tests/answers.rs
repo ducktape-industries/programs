@@ -49,7 +49,7 @@ fn each_part_of_the_list_that_failed_is_tried_again_where_it_says_so() {
     cx.open::<Tasks>();
     in_session(&mut cx, false);
     seat_as(&mut cx, 15);
-    let parts = ["asks", "tasks-Active", "tasks-finished"];
+    let parts = ["asks", "tasks-active", "tasks-finished"];
     for part in parts {
         assert!(cx.find(&format!("{part}-refused")).is_some(), "{part}");
         press(&mut cx, &format!("{part}-retry"));

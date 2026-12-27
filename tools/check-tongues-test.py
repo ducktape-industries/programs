@@ -41,6 +41,7 @@ BARE = 'fn drawn() -> Div {\n    div().child(/*HERE*/"No rooms yet")\n}\n'
 is_named("a sentence", BARE, "in one language")
 is_named("one capitalized word", 'fn drawn() -> &str {\n    /*HERE*/"Search"\n}\n', "in one language")
 is_named("a sentence that is written into", 'fn drawn() {\n    format!(/*HERE*/"{n} rooms")\n}\n', "in one language")
+is_named("what a number counts", 'fn drawn() {\n    design::plural(n, /*HERE*/"room", &many)\n}\n', "in one language")
 is_named("a sentence in another file", BARE, "in one language", "app/rooms-view/src/ui/list.rs")
 is_named("a pair with no Korean", 'fn drawn() {\n    says!("No rooms", /*HERE*/"No rooms yet")\n}\n', "English on the Korean side")
 is_named("a pair the wrong way round", 'const A: Words = Words::new(/*HERE*/"방이 없습니다", "방 없음");\n', "Korean on the English side")

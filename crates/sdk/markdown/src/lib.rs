@@ -44,7 +44,11 @@ impl Marker {
             Marker::Sign(sign) => sign.clone().into_any_element(),
             Marker::Task { done } => view::design::tick(*done, theme)
                 .role(Role::Image)
-                .aria_label(if *done { "Done" } else { "Not done" })
+                .aria_label(if *done {
+                    says!("Done", "완료")
+                } else {
+                    says!("Not done", "미완료")
+                })
                 .into_any_element(),
         }
     }
@@ -157,8 +161,8 @@ fn cell(row: &[Text], c: usize) -> &Text {
 
 fn code_said(lang: &str) -> String {
     match lang.trim() {
-        "" => "Code".to_owned(),
-        lang => format!("Code, {lang}"),
+        "" => says!("Code", "코드").to_owned(),
+        lang => says!(format!("Code, {lang}"), format!("코드, {lang}")),
     }
 }
 

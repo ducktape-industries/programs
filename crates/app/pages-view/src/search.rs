@@ -401,7 +401,7 @@ mod tests {
         });
         cx.host().answer_held::<Asked>();
         cx.run_until_parked();
-        let says_none = |cx: &TestAppContext| cx.has_text(crate::words::NO_PAGES_MATCH);
+        let says_none = |cx: &TestAppContext| cx.has_text(&crate::words::NO_PAGES_MATCH);
         assert!(says_none(&cx), "{:?}", cx.texts());
         cx.host().never::<Asked>();
         cx.simulate_input(FIELD, "listening ru");
@@ -426,7 +426,7 @@ mod tests {
         cx.simulate_input("pages-search", "");
         cx.run_until_parked();
         assert!(cx.find("pages-hit-2").is_none());
-        assert!(cx.has_text(crate::words::NONE_YET), "{:?}", cx.texts());
+        assert!(cx.has_text(&crate::words::NONE_YET), "{:?}", cx.texts());
     }
 
     #[test]

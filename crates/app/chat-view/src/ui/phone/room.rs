@@ -132,7 +132,7 @@ fn caption(chat: &Chat, room: &Room) -> Option<String> {
     let seated = room.seated.ready().copied().unwrap_or(0);
     Some(match seated {
         0 => policy.to_owned(),
-        seated => format!("{} · {policy}", design::plural(seated, "member", "members")),
+        seated => format!("{} · {policy}", words::members(seated)),
     })
 }
 

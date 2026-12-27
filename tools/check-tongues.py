@@ -22,7 +22,9 @@ PAIRED = {"says!", "Words::new"}
 UNREAD = {
     "Words::as_is", "expect", "expect_err", "panic!", "unreachable!", "todo!", "assert!", "assert_eq!",
     "assert_ne!", "debug_assert!", "debug_assert_eq!", "include_str!", "include_bytes!", "concat!", "custom", "log",
+    "debug_struct", "debug_tuple",
 }
+COUNTED = "plural"
 MANIFEST = {"NAME", "DESCRIPTION", "GROUP", "CREATES", "TAKES", "OPENS", "PLACES", "ICON"}
 
 
@@ -106,7 +108,7 @@ def pair(held, at, ends):
 def bare(source):
     """Each string of words that is not in every language, by its line, and why."""
     held = list(tokens(source))
-    at, found = 0, []
+    at, found, counted_to = 0, [], 0
     while at < len(held):
         kind, token, line = held[at]
         after = held[at + 1][1] if at + 1 < len(held) else ""
@@ -131,7 +133,9 @@ def bare(source):
             found += [(line, said, "English on the Korean side") for line, said in korean if not HANGUL.search(said)]
             at = ends
         else:
-            if kind == "string" and is_words(token):
+            if token == "(" and called(held, at).rpartition("::")[2] == COUNTED:
+                counted_to = closes(held, at)
+            if kind == "string" and (is_words(token) or at < counted_to):
                 found.append((line, text(token), "in one language"))
             at += 1
     return found
@@ -148,9 +152,9 @@ def spoken_in(crate):
     written = {path: path.read_text() for path in sorted(source.rglob("*.rs"))}
     written = {path: text for path, text in written.items() if not is_a_test(str(path.relative_to(source)))}
     is_a_view = any(A_VIEW.search(text) for text in written.values())
-    how = SPEAKS if is_a_view and crate.name != "view" else PAIRS
+    how = SPEAKS if is_a_view and crate.name not in ("design", "view") else PAIRS
     speaks = [path for path, text in written.items() if how.search(text)]
-    if crate.name == "view":
+    if crate.name in ("design", "view"):
         drawn = [path for path in written if str(path.relative_to(source)).startswith("design")]
         speaks = {*speaks, *drawn} - {source / "tongue.rs"}
         return {path: written[path] for path in sorted(speaks)}

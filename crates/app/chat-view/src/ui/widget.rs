@@ -115,7 +115,7 @@ fn summary(chat: &Chat, shape: &Shape, reply: &Value, rows: &[Value], app: &App)
             .map(|(value, items)| format!("{value} {}", items.len()))
             .collect::<Vec<_>>()
             .join(" · "),
-        Kind::Table => design::plural(rows.len() as u64, "row", "rows"),
+        Kind::Table => words::widget_rows(rows.len()),
         Kind::List if shape.group_by.is_some() => shape
             .sections(&rows)
             .iter()
@@ -224,7 +224,8 @@ pub(crate) fn side_button(
 }
 
 pub(crate) fn side_title(chat: &Chat) -> &str {
-    chat.widget(Slot::Side).map_or(words::WIDGET, Shown::title)
+    chat.widget(Slot::Side)
+        .map_or(words::WIDGET.said(), Shown::title)
 }
 
 pub(crate) fn side(

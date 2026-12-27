@@ -549,7 +549,7 @@ fn held(ask: u64, room: &str) -> crate::frame::Waits {
     crate::frame::Waits {
         asks: vec![ask],
         post,
-        why: crate::words::PEER_CANT_SEAL.to_owned(),
+        awaits: crate::sealing::Awaits::TheirDevice,
     }
 }
 

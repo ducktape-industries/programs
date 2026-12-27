@@ -526,6 +526,16 @@ fn what_does_not_read_is_said_in_the_widgets_place() {
 }
 
 #[test]
+fn a_widget_that_does_not_read_says_why_in_the_language_read_now() {
+    let (mut cx, _) = desk(rooms(&[("widget.pinned", ROOMS)]), held(&[]));
+    let missing = format!("No widget file at {ROOMS}.");
+    assert!(cx.has_text(&missing), "{:?}", cx.texts());
+    super::korean::read_in(&mut cx, "ko-KR");
+    let missing = format!("{ROOMS}에 위젯 파일이 없습니다.");
+    assert!(cx.has_text(&missing), "{:?}", cx.texts());
+}
+
+#[test]
 fn a_phone_shows_the_pinned_card_in_the_room_and_the_side_widget_in_details() {
     let held = held(&[(ROOMS, LISTED), (OWNERS, TICKED)]);
     let rooms = rooms(&[("widget.pinned", ROOMS), ("widget.side", OWNERS)]);

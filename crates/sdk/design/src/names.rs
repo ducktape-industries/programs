@@ -8,6 +8,8 @@ use identity_contract::{AccountNumber, Face, Kind, LinkId, Profile};
 use program::Principal;
 
 use crate::wanted::Wanted;
+use crate::words;
+pub use crate::words::unnamed;
 
 /// An account as far as it is known.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -370,7 +372,7 @@ impl Names {
 
     pub fn group(&self, group: u64) -> String {
         match self.groups.get(&group) {
-            Some(Some(name)) => return format!("{name} (group)"),
+            Some(Some(name)) => return words::group(Some(name), group),
             Some(None) => {}
             None if self.whole => {}
             None => {
@@ -378,7 +380,7 @@ impl Names {
                 return String::new();
             }
         }
-        format!("group #{group}")
+        words::group(None, group)
     }
 
     pub fn spoken(&self, principal: &Principal) -> String {
@@ -422,15 +424,8 @@ fn user_afar(face: &Face) -> Option<(LinkId, AccountNumber, AccountNumber)> {
 
 fn note(face: &Face) -> Option<&'static str> {
     match face.kind {
-        Kind::User if face.revoked => Some("revoked"),
+        Kind::User if face.revoked => Some(words::revoked()),
         _ => crate::note(&face.kind),
-    }
-}
-
-pub fn unnamed(principal: &Principal) -> String {
-    match principal {
-        Principal::Account(number) => format!("account {number}"),
-        Principal::Root => "system".into(),
     }
 }
 

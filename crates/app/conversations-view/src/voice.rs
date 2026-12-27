@@ -117,11 +117,11 @@ impl Refusal {
         let why = match state.status {
             MediaStatus::Starting | MediaStatus::Live => return None,
             MediaStatus::Denied if state.opens_settings => words::MICROPHONE_OFF.to_owned(),
-            MediaStatus::Denied => told(words::MICROPHONE_OFF),
+            MediaStatus::Denied => told(&words::MICROPHONE_OFF),
             MediaStatus::Busy => words::MICROPHONE_BUSY.to_owned(),
             MediaStatus::NoDevice => words::NO_MICROPHONE.to_owned(),
-            MediaStatus::Gone => told(words::MICROPHONE_GONE),
-            MediaStatus::Failed | MediaStatus::Unsupported => told(words::MICROPHONE_FAILED),
+            MediaStatus::Gone => told(&words::MICROPHONE_GONE),
+            MediaStatus::Failed | MediaStatus::Unsupported => told(&words::MICROPHONE_FAILED),
         };
         Some(Self {
             why,

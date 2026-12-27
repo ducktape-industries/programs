@@ -385,7 +385,7 @@ impl Pages {
 
     pub(crate) fn create_asked(&mut self, ask: view::methods::CreateAsk, cx: &mut Context<Self>) {
         let asked = view::create::Asked::new(cx.host().clone(), ask.ask);
-        if ask.label != crate::PAGE {
+        if !Self::CREATES.contains(&ask.label.as_str()) {
             return;
         }
         self.make(Place::Shared, Some(asked), cx).detach();
@@ -493,6 +493,7 @@ mod tests {
     mod enter;
     mod folds;
     mod history;
+    mod korean;
     mod left;
     mod long;
     mod marks;
@@ -517,7 +518,7 @@ mod tests {
             parent: None,
             pos: vec![1],
             kind: pages::Kind::Title,
-            text: words::UNTITLED.into(),
+            text: pages_contract::UNTITLED.into(),
             marks: Vec::new(),
             checked: false,
             rev: 0,
@@ -702,7 +703,7 @@ mod tests {
         cx.run_until_parked();
         cx.update(&pages, |view, _, cx| view.show_history(cx));
         cx.run_until_parked();
-        assert!(cx.has_text(words::NO_HISTORY), "{:?}", cx.texts());
+        assert!(cx.has_text(&words::NO_HISTORY), "{:?}", cx.texts());
         assert!(cx.has_text(&words::freeze(1)));
         (cx, listed)
     }
@@ -743,7 +744,7 @@ mod tests {
             Ok(view::testing::applied(view::methods::encode(&1_u64)))
         });
         freezes(&mut cx);
-        assert!(!cx.has_text(words::NO_HISTORY), "{:?}", cx.texts());
+        assert!(!cx.has_text(&words::NO_HISTORY), "{:?}", cx.texts());
         assert!(cx.has_text(&words::freeze(2)), "{:?}", cx.texts());
         listed.set(true);
         cx.host().stand::<pages::Pages>().moved();

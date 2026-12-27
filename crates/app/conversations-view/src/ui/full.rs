@@ -65,8 +65,8 @@ impl Conversation {
 
 pub(super) fn held_in(pane: Pane) -> &'static str {
     match pane {
-        Pane::Timeline => "Messages",
-        Pane::Thread(_) => "Replies",
+        Pane::Timeline => says!("Messages", "메시지"),
+        Pane::Thread(_) => says!("Replies", "답글"),
     }
 }
 
@@ -165,7 +165,8 @@ pub(super) fn time_before(time: String, a_block: bool) -> String {
 }
 
 pub(super) fn block_said(height: u64) -> String {
-    format!("block {}", design::grouped(height))
+    let height = design::grouped(height);
+    says!(format!("block {height}"), format!("블록 {height}"))
 }
 
 pub(super) fn unsent(

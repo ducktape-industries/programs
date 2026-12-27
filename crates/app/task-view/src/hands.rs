@@ -92,8 +92,14 @@ pub(crate) fn at_a_wait(
             agent: busy.agent,
             icon: at_work.doing(work.conversation).drawn_as().to_owned(),
             does: match is_awaited && change.is_some() {
-                true => format!("Reviewing {}", place.called),
-                false => format!("Working {}", place.said()),
+                true => says!(
+                    format!("Reviewing {}", place.called),
+                    format!("{} 검토 중", place.called)
+                ),
+                false => says!(
+                    format!("Working {}", place.said()),
+                    format!("{} 작업 중", place.said())
+                ),
             },
         }));
     }
@@ -104,7 +110,10 @@ pub(crate) fn says(hands: &[AtIt]) -> Option<String> {
     let (first, others) = hands.split_first()?;
     Some(match others.len() {
         0 => first.does.clone(),
-        more => format!("{}, and {more} more", first.does),
+        more => says!(
+            format!("{}, and {more} more", first.does),
+            format!("{} 외 {more}건", first.does)
+        ),
     })
 }
 

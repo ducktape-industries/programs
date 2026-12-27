@@ -3,6 +3,7 @@
 //! under them the record kept of it, folded until it is asked for.
 use markdown::OnLink;
 use view::design::{Further, Ladder, rem, space};
+use view::particle;
 use view::prelude::*;
 use view::{Div, FontWeight, Stateful};
 
@@ -96,14 +97,36 @@ pub(crate) fn heading(id: &'static str, said: &'static str, look: &OpenedLook) -
 
 fn waits_for(view: &Tasks, task: &Head, wait: &Wait) -> (String, bool) {
     let place = view.place_of(task.id, wait);
+    let there = place.said();
     match wait.awaited {
-        _ if view.is_mine(wait) => (format!("Waits for your answer {}", place.said()), false),
-        _ if wait.unwoken => (untold(&view.who(task.owner)), true),
+        _ if view.is_mine(wait) => (
+            says!(
+                format!("Waits for your answer {there}"),
+                format!("{there} 내 답을 기다립니다")
+            ),
+            false,
+        ),
+        _ if wait.unwoken => {
+            let owner = task.owner.map(|owner| view.who(Some(owner)));
+            (untold(owner), true)
+        }
         Some(account) => {
             let who = view.who(Some(account));
-            (format!("Waits for {who}’s answer {}", place.said()), false)
+            (
+                says!(
+                    format!("Waits for {who}’s answer {there}"),
+                    format!("{there} {who}의 답을 기다립니다")
+                ),
+                false,
+            )
         }
-        None => (format!("Waits for {}", place.called), false),
+        None => (
+            says!(
+                format!("Waits for {}", place.called),
+                format!("{} 기다립니다", particle::object(&place.called))
+            ),
+            false,
+        ),
     }
 }
 
@@ -120,7 +143,8 @@ fn wait_line(
         theme,
     } = look;
     let (said, is_stopped) = waits_for(view, task, wait);
-    let since = format!("Since {}", when_at(wait.since, cx));
+    let since = when_at(wait.since, cx);
+    let since = says!(format!("Since {since}"), format!("{since}부터"));
     let heard = design::heard([said.clone(), since.clone()]);
     let ink = match is_stopped {
         true => theme.danger,
@@ -175,8 +199,10 @@ fn waits(view: &Tasks, task: &Head, look: &OpenedLook, cx: &mut Context<Tasks>) 
 fn facts(view: &Tasks, task: &Head, look: &OpenedLook, cx: &mut Context<Tasks>) -> Div {
     let OpenedLook { ladder, theme, .. } = look;
     let asked = match task.requester {
-        Some(requester) => fact("Asked by", look).child(who(view, requester, look)),
-        None => fact("Opened by", look).child(who(view, task.opened.by, look)),
+        Some(requester) => {
+            fact(says!("Asked by", "요청자"), look).child(who(view, requester, look))
+        }
+        None => fact(says!("Opened by", "만든 사람"), look).child(who(view, task.opened.by, look)),
     };
     let opened = when_at(task.opened.time, cx);
     let handed = view.owners.row(task.id, task.owner, cx);
@@ -186,16 +212,22 @@ fn facts(view: &Tasks, task: &Head, look: &OpenedLook, cx: &mut Context<Tasks>) 
         let read_on = cx.listener(|view: &mut Tasks, _: &ClickEvent, _, cx| view.more_people(cx));
         let said = design::sentence(refusal);
         let refused = design::refused("task-people", said, ladder, theme, read_on);
-        fact("People", look).child(refused.flex_1().min_w_0())
+        fact(says!("People", "참여자"), look).child(refused.flex_1().min_w_0())
     });
     let people = unread.or_else(|| {
         (others > 1).then(|| {
             let faces = handover::faces(view, task, &handed, look, cx);
-            fact("People", look).child(faces)
+            fact(says!("People", "참여자"), look).child(faces)
         })
     });
     let number = task.id.to_string();
-    let number = design::value_to_copy("task-number", "the number", number, ladder, theme);
+    let number = design::value_to_copy(
+        "task-number",
+        says!("the number", "번호"),
+        number,
+        ladder,
+        theme,
+    );
     let number = number.copies(&view.copied, |view: &mut Tasks| &mut view.copied, cx);
     div()
         .flex()
@@ -203,10 +235,10 @@ fn facts(view: &Tasks, task: &Head, look: &OpenedLook, cx: &mut Context<Tasks>) 
         .child(asked)
         .child(whom::row(view, task, look, cx))
         .children(people)
-        .child(fact("Status", look).child(status_word(task.status)))
+        .child(fact(says!("Status", "상태"), look).child(status_word(task.status)))
         .child(waits(view, task, look, cx))
-        .child(fact("Opened", look).child(opened))
-        .child(fact("Number", look).child(number))
+        .child(fact(says!("Opened", "만든 시각"), look).child(opened))
+        .child(fact(says!("Number", "번호"), look).child(number))
 }
 
 /// The press that reads a listing of the details on, in line with its rows.
@@ -263,7 +295,7 @@ fn brief(view: &Tasks, look: &OpenedLook, cx: &mut Context<Tasks>) -> Option<Div
         ladder,
         theme,
     } = look;
-    let heading = heading("task-brief-head", "Brief", look);
+    let heading = heading("task-brief-head", says!("Brief", "설명"), look);
     if let Some(refusal) = view.open.brief.failed() {
         let retry = cx.listener(|view: &mut Tasks, _: &ClickEvent, _, cx| view.read_brief(cx));
         let said = design::sentence(refusal);
@@ -301,7 +333,11 @@ fn above_the_record(view: &Tasks, task: &Head, look: &OpenedLook, cx: &mut Conte
         .children(steer::acts(view, task, look, cx))
         .children(brief(view, look, cx))
         .children(links::section(view, look, cx))
-        .child(heading("task-record-head", "Agent record", look))
+        .child(heading(
+            "task-record-head",
+            says!("Agent record", "에이전트 기록"),
+            look,
+        ))
         .children(sessions::section(view, look, cx))
         .child(record::fold(view, look, cx))
 }

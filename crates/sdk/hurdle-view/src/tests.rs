@@ -209,7 +209,7 @@ fn it_says_which_network_is_away_and_what_comes_next_in_the_readers_language() {
         (
             "ko-KR",
             [
-                "누르면 뜁니다",
+                "누르면 점프합니다",
                 "지금 testpond에 연결할 수 없습니다",
                 "연결되면 자동으로 열립니다.",
             ],

@@ -8,7 +8,7 @@ use view::accounts::Names;
 use view::faces::Faces;
 use view::labels::Standings;
 use view::prelude::*;
-use working_view::{Hold, Line, SaysWaits, Stands, Stood, There, Turns, Waits};
+use working_view::{Doing, Hold, Line, SaysWaits, Stands, Stood, There, Turns, Waits};
 
 use crate::{Conversation, Thread, links, place};
 
@@ -126,7 +126,7 @@ impl Linked {
         working_view::follow(self, of, Self::doings, working, cx);
     }
 
-    fn doings(&self) -> Vec<String> {
+    fn doings(&self) -> Vec<Doing> {
         let at_work = self.at_work();
         at_work
             .map(|row| working_view::doing(row, &self.turns))

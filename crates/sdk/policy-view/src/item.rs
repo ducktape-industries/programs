@@ -9,27 +9,39 @@ use view::accounts::Names;
 use view::design::{Kind as ButtonKind, Ladder};
 use view::host::Error;
 use view::prelude::*;
-use view::{AppContext, Div, Stateful};
+use view::{AppContext, Div, Stateful, particle};
 
 use crate::page::{self, PolicyPage};
 use crate::reads::named;
 use crate::{Holdings, holdings, party, writers};
 
 // The row's title, and the menu item a view opens its sheet from.
-pub const WHO: &str = "Who can edit";
-pub(crate) const READING: &str = "Reading who can edit it";
-const READING_UNDER_THE_TITLE: &str = "Reading";
-pub(crate) const BEFORE: &str = "Anyone (no policy yet)";
-const POLICIES: &str = "Reading your policies";
-const RELINK_HELP: &str = "Pick the policy that says who may change it beside you.";
-const TRANSFER_HELP: &str = "Who should own it: their name or account number.";
-const PERSON: &str = "New owner";
-const EMPTY: &str = "Type a name or an account number.";
-const NOBODY: &str = "No account goes by that.";
-const SEVERAL: &str = "Several accounts go by that name: type the number.";
-const WORKING: &str = "Working…";
-const FINDING: &str = "Finding…";
-const CANCEL: &str = "Cancel";
+pub const WHO: Words = Words::new("Who can edit", "수정할 수 있는 사람");
+pub(crate) const READING: Words = Words::new("Reading who can edit it", "수정 권한을 불러오는 중");
+const READING_UNDER_THE_TITLE: Words = Words::new("Reading", "불러오는 중");
+pub(crate) const BEFORE: Words = Words::new("Anyone (no policy yet)", "누구나 (아직 정책 없음)");
+const POLICIES: Words = Words::new("Reading your policies", "내 정책을 불러오는 중");
+const RELINK_HELP: Words = Words::new(
+    "Pick the policy that says who may change it besides you.",
+    "나 외에 누가 수정할 수 있는지 정하는 정책을 고르세요.",
+);
+const TRANSFER_HELP: Words = Words::new(
+    "Who should own it: their name or account number.",
+    "새 소유자의 이름이나 계정 번호를 적으세요.",
+);
+const PERSON: Words = Words::new("New owner", "새 소유자");
+const EMPTY: Words = Words::new(
+    "Type a name or an account number.",
+    "이름이나 계정 번호를 적으세요.",
+);
+const NOBODY: Words = Words::new("No account goes by that.", "일치하는 계정이 없습니다.");
+const SEVERAL: Words = Words::new(
+    "Several accounts go by that name: type the number.",
+    "같은 이름의 계정이 여러 개입니다. 계정 번호를 입력하세요.",
+);
+const WORKING: Words = Words::new("Working…", "처리 중…");
+const FINDING: Words = Words::new("Finding…", "찾는 중…");
+const CANCEL: Words = Words::new("Cancel", "취소");
 
 // An item a view keeps: the program and the key ownership records it under, and what a person
 // calls it ("#general", "this message").
@@ -37,7 +49,27 @@ const CANCEL: &str = "Cancel";
 pub struct Item {
     pub program: String,
     pub key: Vec<u8>,
-    pub label: String,
+    pub label: Label,
+}
+
+/// What an item is called: the name everyone gives it or, where it has none, words in its reader's language.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Label {
+    Name(String),
+    Words(Words),
+}
+
+impl Label {
+    pub(crate) fn said(&self) -> &str {
+        match self {
+            Label::Name(name) => name,
+            Label::Words(words) => words.said(),
+        }
+    }
+
+    pub(crate) fn kept(&self) -> String {
+        Tongue::English.saying(|| self.said().to_owned())
+    }
 }
 
 impl Item {
@@ -215,7 +247,7 @@ impl Held {
     }
 
     pub fn row(&self, id: &str, ladder: &Ladder, theme: &Theme) -> Option<Stateful<Div>> {
-        self.row_titled(id, WHO, ladder, theme)
+        self.row_titled(id, WHO.said(), ladder, theme)
     }
 
     // The row under its own title, for an item whose policy decides something else than an edit
@@ -234,7 +266,7 @@ impl Held {
             _ => None,
         };
         let words =
-            caption(shown.said(READING_UNDER_THE_TITLE), ladder, theme).id(format!("{id}/words"));
+            caption(shown.said(&READING_UNDER_THE_TITLE), ladder, theme).id(format!("{id}/words"));
         let words = match shown.write {
             Write::Landed => design::announced(words),
             Write::Nothing | Write::Sent { .. } | Write::Refused(_) => words,
@@ -552,7 +584,7 @@ impl Editing {
             Loadable::Ready(standing) | Loadable::Reloading(standing, _) => {
                 facts(standing, self.reader.as_ref())
             }
-            _ => vec![self.said(READING)],
+            _ => vec![self.said(&READING)],
         }
     }
 }
@@ -747,12 +779,18 @@ pub(crate) fn facts(standing: &Standing, reader: Option<&Party>) -> Vec<String> 
     };
     let owner = match (&record.owner, standing.owns) {
         (Party::Group(_), _) | (_, false) => party(&record.owner, &standing.names),
-        (_, true) => "You".to_owned(),
+        (_, true) => says!("You", "나").to_owned(),
     };
     vec![
-        format!("Owner: {owner}"),
-        format!("Policy: {}", policy.name),
-        format!("Can edit: {}", about(standing, reader)),
+        says!(format!("Owner: {owner}"), format!("소유자: {owner}")),
+        says!(
+            format!("Policy: {}", policy.name),
+            format!("정책: {}", policy.name)
+        ),
+        says!(
+            format!("Can edit: {}", about(standing, reader)),
+            format!("수정할 수 있는 사람: {}", about(standing, reader))
+        ),
     ]
 }
 
@@ -764,15 +802,24 @@ fn caption(text: String, ladder: &Ladder, theme: &Theme) -> Div {
 }
 
 fn about_title(item: &Item) -> String {
-    format!("{WHO} {}", item.label)
+    says!(
+        format!("{WHO} {}", item.label.said()),
+        format!("{}: {WHO}", item.label.said())
+    )
 }
 
 fn relink_title(item: &Item) -> String {
-    format!("Change the policy of {}", item.label)
+    says!(
+        format!("Change the policy of {}", item.label.said()),
+        format!("{}의 정책 바꾸기", item.label.said())
+    )
 }
 
 fn transfer_title(item: &Item) -> String {
-    format!("Transfer {}", item.label)
+    says!(
+        format!("Transfer {}", item.label.said()),
+        format!("{} 소유권 이전", item.label.said())
+    )
 }
 
 // The open sheet being drawn.
@@ -824,7 +871,7 @@ impl Drawn<'_> {
         let owner = changes_it.then(|| {
             let relink = design::sheet_row(
                 format!("{id}/relink"),
-                "Change policy…",
+                says!("Change policy…", "정책 바꾸기…"),
                 ladder,
                 theme,
                 press(self.editing, Editing::open_relink),
@@ -833,7 +880,7 @@ impl Drawn<'_> {
             let (editing, person) = (self.editing.clone(), self.person());
             let transfer = design::sheet_row(
                 format!("{id}/transfer"),
-                "Transfer…",
+                says!("Transfer…", "소유권 이전…"),
                 ladder,
                 theme,
                 move |_: &ClickEvent, window: &mut Window, cx: &mut App| {
@@ -888,7 +935,7 @@ impl Drawn<'_> {
                 let to = policy.id;
                 let who = holdings.writers(policy);
                 let hint = match linked == Some(to) {
-                    true => format!("In use · {who}"),
+                    true => says!(format!("In use · {who}"), format!("사용 중 · {who}")),
                     false => who,
                 };
                 design::sheet_row(
@@ -908,9 +955,9 @@ impl Drawn<'_> {
         let body = match transfer {
             Transfer::Found(_, name) => self.confirming(name),
             Transfer::Asked { problem } => {
-                self.finding(problem.clone(), self.shown.sending().then_some(WORKING))
+                self.finding(problem.clone(), self.shown.sending().then_some(&*WORKING))
             }
-            Transfer::Finding { .. } => self.finding(None, Some(FINDING)),
+            Transfer::Finding { .. } => self.finding(None, Some(&FINDING)),
         };
         self.titled("transfer/head", transfer_title(&self.shown.item))
             .child(body)
@@ -919,10 +966,15 @@ impl Drawn<'_> {
 
     fn confirming(&self, name: &str) -> Stateful<Div> {
         let (id, ladder, theme) = (self.id, self.ladder, self.theme);
-        let said = format!(
-            "{name} becomes the owner of {}. You can't take it back: only {name} can give it \
-             back to you.",
-            self.shown.item.label
+        let label = self.shown.item.label.said();
+        let said = says!(
+            format!(
+                "{name} becomes the owner of {label}. You can't take it back: only {name} can give it back to you."
+            ),
+            format!(
+                "{label} 소유자가 {} 바뀝니다. 직접 되돌릴 수는 없고, {name}만 다시 넘겨줄 수 있습니다.",
+                particle::toward(name)
+            )
         );
         let refused = match &self.shown.write {
             Write::Refused(problem) => Some(wrong(
@@ -944,8 +996,14 @@ impl Drawn<'_> {
             .children(refused)
             .child(verbs(
                 &format!("{id}/transfer"),
-                ["Transfer", &format!("Transfer to {name}")],
-                self.shown.sending().then_some(WORKING),
+                [
+                    says!("Transfer", "소유권 이전"),
+                    &says!(
+                        format!("Transfer to {name}"),
+                        format!("{name}에게 소유권 이전")
+                    ),
+                ],
+                self.shown.sending().then_some(&*WORKING),
                 press(self.editing, Editing::transfer),
                 press(self.editing, Editing::close),
                 ladder,
@@ -957,7 +1015,7 @@ impl Drawn<'_> {
         let (id, ladder, theme) = (self.id, self.ladder, self.theme);
         let submit = self.editing.clone();
         let input = Input::new(self.person(), &self.shown.person, PERSON.to_owned())
-            .placeholder("Ada or #12")
+            .placeholder(says!("Ada or #12", "Ada 또는 #12"))
             .disabled(busy.is_some());
         let input = match busy {
             Some(_) => input,
@@ -977,7 +1035,10 @@ impl Drawn<'_> {
             )
             .child(verbs(
                 &format!("{id}/find"),
-                ["Find", "Find the new owner"],
+                [
+                    says!("Find", "찾기"),
+                    says!("Find the new owner", "새 소유자 찾기"),
+                ],
                 busy,
                 press(self.editing, Editing::find_owner),
                 press(self.editing, Editing::close),

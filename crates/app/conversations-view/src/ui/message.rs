@@ -443,7 +443,9 @@ pub fn row(
         .w_full()
         .on_hover(hovers((pane, seq), false, cx))
         .role(view::Role::Row)
-        .when(focused, |row| row.aria_description("Linked message"))
+        .when(focused, |row| {
+            row.aria_description(says!("Linked message", "연결된 메시지"))
+        })
         .aria_label(message.spoken.clone())
         .map(|row| chat.placed(pane, at, row))
         .children(chat.appearance(pane, message, cx))
@@ -731,7 +733,7 @@ fn action_strip(
             action_button(
                 id,
                 design::icon("message-square", design::POINTER.icon_row),
-                words::OPEN_THREAD,
+                &words::OPEN_THREAD,
                 theme,
                 true,
                 active,
@@ -756,7 +758,7 @@ fn action_strip(
         action_button(
             format!("chat-message-{id}-thumbs-up"),
             "👍",
-            "React with 👍",
+            says!("React with 👍", "👍 반응 남기기"),
             theme,
             reacts,
             thumbs,
@@ -771,7 +773,7 @@ fn action_strip(
             action_button(
                 format!("chat-message-{id}-react"),
                 design::icon("face-slightly-smiling-plus", design::POINTER.icon_row),
-                "Manage reactions",
+                says!("Manage reactions", "반응 관리"),
                 theme,
                 reacts,
                 react,
@@ -792,7 +794,7 @@ fn action_strip(
                     is_saved,
                     design::POINTER.icon_row,
                 ),
-                says,
+                &says,
                 theme,
                 true,
                 save,
@@ -808,7 +810,7 @@ fn action_strip(
             action_button(
                 format!("chat-message-{id}-more"),
                 design::icon("ellipsis", design::POINTER.icon_row),
-                "More message actions",
+                says!("More message actions", "메시지 메뉴 더 보기"),
                 theme,
                 true,
                 more,
@@ -1323,7 +1325,7 @@ fn replies(
             div()
                 .text_size(design::text::CAPTION)
                 .text_color(theme.muted)
-                .child(design::plural(message.reply_count, "reply", "replies")),
+                .child(words::replies(message.reply_count)),
         )
         .child(div().h(px(1.)).flex_1().bg(theme.border));
     Some(separator.into_any_element())
@@ -1431,8 +1433,10 @@ fn after_the_name(
         let active = cells.on(&Control::Height(href.clone()));
         let id = format!("chat-message-{}-height", message.id);
         let label = full::block_said(height);
-        let link = design::link(id.clone(), label.clone(), href, ladder, theme)
-            .aria_label(format!("Open {label} in Explorer"));
+        let link = design::link(id.clone(), label.clone(), href, ladder, theme).aria_label(says!(
+            format!("Open {label} in Explorer"),
+            format!("Explorer에서 {label} 열기")
+        ));
         after.push(cell(
             &id,
             true,
@@ -1605,7 +1609,7 @@ fn block_view(
                 .border_color(theme.border)
                 .text_size(design::text::SECONDARY)
                 .text_color(theme.muted)
-                .child("Sources")
+                .child(says!("Sources", "출처"))
                 .children(rows)
                 .into_any_element()
         }
@@ -1760,7 +1764,7 @@ pub(crate) fn in_flight(
     Some(design::dots(id, said, theme))
 }
 
-pub(crate) fn on_its_way(post: &crate::composer::Waiting) -> Option<&'static str> {
+pub(crate) fn on_its_way(post: &crate::composer::Waiting) -> Option<Words> {
     use crate::delivery::Stage;
     if post.counts_as_sent() {
         return None;
@@ -1830,7 +1834,7 @@ pub(crate) fn delivery(
         Stage::Failed(why) => (words::NOT_SENT, why.as_str(), words::not_sent(why)),
         Stage::Lost => (
             words::NOT_CONFIRMED,
-            words::NEVER_TWICE,
+            words::NEVER_TWICE.said(),
             words::MAY_BE_SENT.to_owned(),
         ),
         _ => return None,

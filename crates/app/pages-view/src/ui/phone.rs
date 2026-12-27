@@ -76,7 +76,7 @@ pub(crate) fn render(view: &Pages, ladder: design::Ladder, cx: Cx) -> AnyElement
 fn page_menu(view: &Pages, cx: Cx, k: &Kit) -> Option<AnyElement> {
     view.doc.as_ref()?;
     view.open_page.page_menu?;
-    let row = |id: &'static str, label: &'static str, glyph: &'static str, press: Press| {
+    let row = |id: &'static str, label: Words, glyph: &'static str, press: Press| {
         design::sheet_row(id, label, &k.ladder, &k.theme, press).icon(glyph)
     };
     let dismiss = cx.listener(|view: &mut Pages, _: &(), _, cx| view.put_page_menu_away(cx));
@@ -138,8 +138,8 @@ fn places(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
         let list = list.unwrap_or_else(|| super::tree::unlisted(view, id, mine, k));
         list.into_any_element()
     };
-    let shared = place("pages-shared", words::SHARED, false);
-    let mine = place("pages-mine", words::MINE, true);
+    let shared = place("pages-shared", &words::SHARED, false);
+    let mine = place("pages-mine", &words::MINE, true);
     let new = cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| {
         view.new_page(pages_contract::Place::Shared, cx)
     });
@@ -271,7 +271,7 @@ fn keyboard_bar(view: &Pages, row: BlockId, cx: Cx, k: &Kit) -> AnyElement {
     let written = view.doc.as_ref().and_then(|doc| doc.row(row));
     let takes_marks =
         written.is_some_and(|row| row.block.kind.has_inline() & !row.selection().is_empty());
-    let tool = |id: &'static str, glyph: &'static str, label: &'static str, press: Press| {
+    let tool = |id: &'static str, glyph: &'static str, label: Words, press: Press| {
         design::icon_button(
             id,
             design::icon(glyph, k.ladder.icon),
@@ -287,7 +287,7 @@ fn keyboard_bar(view: &Pages, row: BlockId, cx: Cx, k: &Kit) -> AnyElement {
     let undo: Press = Box::new(cx.listener(|view: &mut Pages, _: &ClickEvent, window, cx| {
         view.take_back(Way::Back, window, cx)
     }));
-    let marks = |id: &'static str, glyph: &'static str, label: &'static str, mark: Mark, cx: Cx| {
+    let marks = |id: &'static str, glyph: &'static str, label: Words, mark: Mark, cx: Cx| {
         let is_on = written.is_some_and(|row| row.is_marked(&mark));
         let press = cx.listener(move |view: &mut Pages, _: &ClickEvent, window, cx| {
             view.mark_selection(mark.clone(), window, cx)

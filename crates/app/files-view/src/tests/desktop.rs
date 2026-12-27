@@ -556,7 +556,7 @@ fn the_owner_guards_a_path_of_their_own_and_its_row_says_who_can_edit() {
     let net = seeded();
     let mut cx = desktop(&net);
     open_notes(&mut cx);
-    assert!(cx.has_text(policy_view::item::WHO), "{:?}", cx.texts());
+    assert!(cx.has_text(&policy_view::item::WHO), "{:?}", cx.texts());
     assert!(cx.has_text(words::ANYONE_WRITES));
     cx.simulate_click("files/guard");
     cx.run_until_parked();

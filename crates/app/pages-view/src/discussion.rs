@@ -290,7 +290,15 @@ impl Pages {
             view.open_page.talk.cancel_jump();
             match result {
                 Ok(Some(seq)) => view.show_message(seq),
-                Ok(None) => view.note = Some("This comment is not in Discussion".into()),
+                Ok(None) => {
+                    view.note = Some(
+                        says!(
+                            "This comment is not in Discussion",
+                            "토론에 없는 댓글입니다"
+                        )
+                        .into(),
+                    )
+                }
                 Err(refusal) => view.note = Some(design::sentence(&refusal)),
             }
             cx.notify();

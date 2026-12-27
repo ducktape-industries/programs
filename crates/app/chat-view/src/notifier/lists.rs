@@ -241,8 +241,8 @@ impl ChatNotices {
 
     fn unread(&self) -> Option<String> {
         let parts = [
-            ("the names", self.names.failed()),
-            ("the rooms", self.rooms.failed()),
+            (says!("the names", "이름"), self.names.failed()),
+            (says!("the rooms", "방"), self.rooms.failed()),
         ];
         (parts.into_iter()).find_map(|(what, refused)| Some(format!("{what}: {}", refused?)))
     }

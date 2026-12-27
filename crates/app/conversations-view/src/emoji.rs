@@ -4,11 +4,13 @@
 use std::sync::LazyLock;
 
 use emojis::{Emoji, EmojiVersion, Group, SkinTone};
+use view::Words;
 
 /// One section of the picker: its rail glyph, its name and its emoji, each untoned.
 pub struct Section {
+    pub key: &'static str,
     pub glyph: &'static str,
-    pub name: &'static str,
+    pub name: Words,
     pub emoji: Vec<&'static Emoji>,
 }
 
@@ -20,16 +22,56 @@ pub const RECENT: usize = 10;
 
 const DRAWN_UP_TO: EmojiVersion = EmojiVersion::new(17, 0);
 
-const GROUPS: [(Group, &str, &str); 9] = [
-    (Group::SmileysAndEmotion, "Smileys", "😀"),
-    (Group::PeopleAndBody, "People", "👋"),
-    (Group::AnimalsAndNature, "Nature", "🐶"),
-    (Group::FoodAndDrink, "Food", "🍕"),
-    (Group::Activities, "Activity", "⚽"),
-    (Group::TravelAndPlaces, "Travel", "🚗"),
-    (Group::Objects, "Objects", "💡"),
-    (Group::Symbols, "Symbols", "✅"),
-    (Group::Flags, "Flags", "🏁"),
+const GROUPS: [(Group, &str, Words, &str); 9] = [
+    (
+        Group::SmileysAndEmotion,
+        "smileys",
+        Words::new("Smileys", "표정"),
+        "😀",
+    ),
+    (
+        Group::PeopleAndBody,
+        "people",
+        Words::new("People", "사람"),
+        "👋",
+    ),
+    (
+        Group::AnimalsAndNature,
+        "nature",
+        Words::new("Nature", "자연"),
+        "🐶",
+    ),
+    (
+        Group::FoodAndDrink,
+        "food",
+        Words::new("Food", "음식"),
+        "🍕",
+    ),
+    (
+        Group::Activities,
+        "activity",
+        Words::new("Activity", "활동"),
+        "⚽",
+    ),
+    (
+        Group::TravelAndPlaces,
+        "travel",
+        Words::new("Travel", "여행"),
+        "🚗",
+    ),
+    (
+        Group::Objects,
+        "objects",
+        Words::new("Objects", "사물"),
+        "💡",
+    ),
+    (
+        Group::Symbols,
+        "symbols",
+        Words::new("Symbols", "기호"),
+        "✅",
+    ),
+    (Group::Flags, "flags", Words::new("Flags", "깃발"), "🏁"),
 ];
 
 pub const TONES: [SkinTone; 6] = [
@@ -46,7 +88,8 @@ const TONE_HAND: &str = "✋";
 pub static SECTIONS: LazyLock<Vec<Section>> = LazyLock::new(|| {
     GROUPS
         .iter()
-        .map(|&(group, name, glyph)| Section {
+        .map(|&(group, key, name, glyph)| Section {
+            key,
             glyph,
             name,
             emoji: group
@@ -149,7 +192,7 @@ pub(crate) fn coded(query: &str, tone: usize) -> Vec<(&'static str, &'static str
         .collect()
 }
 
-pub fn described(emoji: &str) -> Option<(String, &'static str)> {
+pub fn described(emoji: &str) -> Option<(String, Words)> {
     let found = emojis::get(emoji)?;
     let worded = found
         .shortcodes()
@@ -158,7 +201,7 @@ pub fn described(emoji: &str) -> Option<(String, &'static str)> {
         .or_else(|| found.shortcode())
         .map_or_else(|| found.name().to_owned(), |code| format!(":{code}:"));
     let group = untoned(found).group();
-    let section = GROUPS.iter().find(|(of, ..)| *of == group)?.1;
+    let section = GROUPS.iter().find(|(of, ..)| *of == group)?.2;
     Some((title, section))
 }
 
@@ -186,7 +229,7 @@ pub struct Block {
     pub key: &'static str,
     pub label: String,
     pub emoji: Vec<String>,
-    pub note: Option<&'static str>,
+    pub note: Option<Words>,
 }
 
 /// One line of the picker's list, each a cell tall.
@@ -289,7 +332,7 @@ mod tests {
             assert!(emoji.emoji_version() <= DRAWN_UP_TO);
         }
         let flags = &SECTIONS[8];
-        assert_eq!(flags.name, "Flags");
+        assert_eq!(flags.name.said(), "Flags");
         assert!(flags.emoji.iter().any(|emoji| emoji.as_str() == "🇰🇷"));
         assert!(
             all.iter().any(|emoji| emoji.as_str() == "🏳️‍🌈"),
@@ -340,12 +383,13 @@ mod tests {
 
     #[test]
     fn described_names_the_shortcode_and_the_section() {
-        assert_eq!(described("🦆"), Some((":duck:".into(), "Nature")));
+        let said = |emoji| described(emoji).map(|(title, section)| (title, section.said()));
+        assert_eq!(said("🦆"), Some((":duck:".into(), "Nature")));
         assert_eq!(
             described("👍").map(|(title, _)| title),
             Some(":thumbsup:".into())
         );
-        assert_eq!(described("👍🏽").map(|(_, section)| section), Some("People"));
+        assert_eq!(said("👍🏽").map(|(_, section)| section), Some("People"));
         assert_eq!(described(":partyduck:"), None);
     }
 

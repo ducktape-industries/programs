@@ -231,7 +231,7 @@ fn plate(
         time(words::lasts(voice.ms.saturating_sub(heard)), theme, ladder)
     });
     let heard = match voice {
-        Some(voice) => words::with_state(words::VOICE, Some(&words::lasts(voice.ms))),
+        Some(voice) => words::with_state(&words::VOICE, Some(&words::lasts(voice.ms))),
         None => words::VOICE.to_owned(),
     };
     div()

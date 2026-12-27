@@ -548,5 +548,5 @@ pub(crate) fn show_more(
         });
     });
     let id = format!("working-more-{pane:?}");
-    crate::ui::button(id, "Show more", ladder, theme, expand)
+    crate::ui::button(id, says!("Show more", "더 보기"), ladder, theme, expand)
 }

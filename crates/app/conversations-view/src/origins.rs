@@ -9,6 +9,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 use view::accounts::Names;
 use view::design::Ladder;
+use view::particle;
 use view::prelude::*;
 use view::{Div, Stateful};
 
@@ -16,7 +17,7 @@ use crate::Conversation;
 use crate::message::{ChatMessage, Origin};
 use crate::words;
 
-const INBOX: &str = "inbox";
+const INBOX: Words = Words::new("inbox", "받은함");
 
 /// The title each place's program answered for it, by its resource's key: none where it gives none.
 pub(crate) type PlaceTitles = BTreeMap<String, Option<String>>;
@@ -122,14 +123,18 @@ pub(crate) fn origin(
     names: &Names,
     titles: &PlaceTitles,
 ) -> Origin {
-    let conversation = format!("conversation {}", facts.conversation);
+    let conversation = says!(
+        format!("conversation {}", facts.conversation),
+        format!("대화 {}", facts.conversation)
+    );
     let room = |channel: &str| room_label(channel, author, names, titles);
     let (label, title) = match &facts.bound {
         _ if facts.current => (Some(INBOX.to_owned()), None),
         None => (Some(conversation.clone()), None),
         Some(Place::Channel { channel }) => (room(channel), None),
         Some(Place::Thread { channel, .. }) => {
-            (room(channel).map(|room| format!("{room} thread")), None)
+            let thread = |room| says!(format!("{room} thread"), format!("{room} 스레드"));
+            (room(channel).map(thread), None)
         }
         Some(place @ (Place::Resource { .. } | Place::Part { .. })) => {
             let resource = place.resource();
@@ -156,7 +161,11 @@ fn room_label(
             true => other,
             false => one,
         };
-        return Some(format!("DM {}", names.member(&Principal::Account(peer))));
+        let peer = names.member(&Principal::Account(peer));
+        return Some(says!(
+            format!("DM {peer}"),
+            format!("{}의 대화", particle::with(&peer))
+        ));
     }
     let title = titles.get(&chat_contract::room(channel).key())?.clone();
     Some(title.unwrap_or_else(|| words::UNNAMED_ROOM.to_owned()))

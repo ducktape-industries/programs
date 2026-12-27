@@ -81,7 +81,7 @@ impl Chat {
         }
         cx.notify();
         let is_direct = chat_contract::is_direct(&channel_id);
-        let done = words::chosen(words::NOTIFICATIONS, words::choice(choice, is_direct).0);
+        let done = words::chosen(&words::NOTIFICATIONS, words::choice(choice, is_direct).0);
         self.send_choice(&[Whose::Reader], choice, choice.op(channel_id), done, cx);
     }
 
@@ -386,7 +386,7 @@ impl Chat {
 
     pub(crate) fn create_asked(&mut self, ask: view::methods::CreateAsk, cx: &mut Context<Self>) {
         let asked = view::create::Asked::new(cx.host().clone(), ask.ask);
-        if ask.label != crate::words::CHAT {
+        if !Self::CREATES.contains(&ask.label.as_str()) {
             return;
         }
         self.begin_create();
@@ -404,10 +404,10 @@ impl Chat {
         };
         let (folders, name) = crate::filed::folders_named(create.name.text().trim());
         if name.is_empty() || name.contains('\0') {
-            create.error = "Enter a channel name".to_string();
+            create.problem = Some(crate::Unmade::Nameless);
             return cx.notify();
         }
-        create.error.clear();
+        create.problem = None;
         create.busy = true;
         let form = create.form.clone();
         cx.notify();
@@ -443,7 +443,7 @@ impl Chat {
             match chat.create.as_mut() {
                 Some(create) if std::rc::Rc::ptr_eq(&create.form, &form) => {
                     create.busy = false;
-                    create.error = problem;
+                    create.problem = Some(crate::Unmade::Refused(problem));
                 }
                 _ => chat.notice = problem,
             }

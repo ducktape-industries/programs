@@ -376,7 +376,8 @@ impl Pages {
             self.says_of_the_page(words::NOTHING_TO_PASTE.to_owned());
             return;
         }
-        (self.open_page.said).take_if(|said| said.as_str() == words::NOTHING_TO_PASTE);
+        let nothing = words::NOTHING_TO_PASTE.in_each();
+        (self.open_page.said).take_if(|said| nothing.contains(&said.as_str()));
         let names: Vec<&str> = files.iter().map(Held::name).collect();
         let is_words = files.is_empty() | !only_names(&text, &names);
         if is_words {
@@ -499,13 +500,18 @@ impl Pages {
         let Some((menu, query)) = self.menu_asked() else {
             return Vec::new();
         };
-        let hit = |label: &str| label.to_lowercase().contains(&query);
+        let hit = |label: Words| {
+            label
+                .in_each()
+                .iter()
+                .any(|said| said.to_lowercase().contains(&query))
+        };
         match menu.kind {
             MenuKind::Blocks | MenuKind::TurnInto => {
                 let mut kinds: Vec<Choice> = crate::keys::KINDS
                     .iter()
-                    .filter(|(label, _, _)| hit(label))
-                    .map(|(label, icon, kind)| Choice::Block(label, icon, kind()))
+                    .filter(|(label, _, _)| hit(*label))
+                    .map(|(label, icon, kind)| Choice::Block(*label, icon, kind()))
                     .collect();
                 let sub_page = (menu.kind == MenuKind::Blocks) & hit(words::SUB_PAGE);
                 if sub_page {
@@ -516,7 +522,7 @@ impl Pages {
                 kinds
             }
             MenuKind::Pages => (self.linkable.choices(&query))
-                .map(|(page, title)| Choice::Page(*page, words::shown_title(title)))
+                .map(|(page, title)| Choice::Page(*page, title.clone()))
                 .collect(),
             MenuKind::People => {
                 let people = self.people();
@@ -585,14 +591,14 @@ impl Pages {
                 let row = landing.unwrap_or(menu.row);
                 self.land(Caret { row, at: 0 }, Vec::new(), window);
             }
-            Choice::Page(page, name) => {
+            Choice::Page(page, title) => {
                 let Some(url) =
                     ducklink::mint(&chain, pages_contract::PROGRAM, &[&page.to_string()])
                 else {
                     return;
                 };
                 let start = joined.text.len();
-                joined.append(&Inline::plain(name));
+                joined.append(&Inline::plain(pages_contract::called(&title)));
                 let end = joined.text.len();
                 joined.marks.push(TextMark {
                     range: TextRange::from(start..end),
@@ -1158,7 +1164,7 @@ impl Target {
 /// One row of a block's menu.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Choice {
-    Block(&'static str, &'static str, Kind),
+    Block(Words, &'static str, Kind),
     SubPage,
     Embed(String),
     Page(pages_contract::PageId, String),

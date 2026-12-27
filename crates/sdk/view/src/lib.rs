@@ -115,7 +115,8 @@ pub mod prelude {
 mod text;
 pub use text::TextField;
 mod tongue;
-pub use tongue::{Tongue, Words, particle};
+pub use ::design::{Tongue, particle, says};
+pub use tongue::{Words, read_in};
 pub mod accounts;
 pub mod acts;
 pub mod block_clock;

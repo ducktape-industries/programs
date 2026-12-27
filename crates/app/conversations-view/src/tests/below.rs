@@ -176,8 +176,8 @@ fn a_reply_says_all_it_says_in_one_bubble_and_what_is_told_of_it_stands_outside(
         for said in ["the one reply", "and its end"] {
             assert!(is_in(&cx, bubble, said), "touch {touch}: {said}");
         }
-        assert!(cx.has_text(crate::words::EDITED), "touch {touch}");
-        assert!(!is_in(&cx, bubble, crate::words::EDITED), "touch {touch}");
+        assert!(cx.has_text(&crate::words::EDITED), "touch {touch}");
+        assert!(!is_in(&cx, bubble, &crate::words::EDITED), "touch {touch}");
     }
 }
 

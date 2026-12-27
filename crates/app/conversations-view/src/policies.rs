@@ -2,7 +2,7 @@
 //! `policy_view::item`): read while its menu or its sheet asks it, and what the reader may do by it.
 //! A message with no record keeps the rule it had before policies: its author edits it.
 use ownership_contract::Party;
-use policy_view::Item;
+use policy_view::{Item, Label};
 use view::design::Ladder;
 use view::prelude::*;
 
@@ -29,7 +29,7 @@ impl Conversation {
         Some(Item {
             program: conversations_contract::PROGRAM.to_owned(),
             key: conversations_contract::owned_key(&row.message_id),
-            label: "this message".to_owned(),
+            label: Label::Words(Words::new("this message", "이 메시지")),
         })
     }
 

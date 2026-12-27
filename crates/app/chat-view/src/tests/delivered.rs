@@ -159,8 +159,16 @@ fn a_linked_rooms_posts_wear_where_they_got_to_in_the_slots_the_frame_places() {
     let given = super::frame::given(&cx);
     assert!(given.accessories > 0, "the room is linked");
     let answered = asked(&mut cx, ROOM, 10, 1);
-    let delivered = beside("m1", crate::words::SENT_ON_MARK, crate::words::SENT_ON);
-    let owed = beside("m2", crate::words::OWED_MARK, crate::words::OWED);
+    let delivered = beside(
+        "m1",
+        crate::words::SENT_ON_MARK.said(),
+        crate::words::SENT_ON.said(),
+    );
+    let owed = beside(
+        "m2",
+        crate::words::OWED_MARK.said(),
+        crate::words::OWED.said(),
+    );
     let mut items = Vec::new();
     items.extend(delivered);
     items.extend(owed);
@@ -269,7 +277,11 @@ fn what_chat_read_of_the_deliveries_answers_each_ask_until_one_is_told_of_otherw
     assert!(revision(&cx) > before, "the frame asks again");
     let again = asked(&mut cx, ROOM, 13, 3);
     assert_eq!(again.items.last(), Some(&reason_open()));
-    let sent = beside("m2", crate::words::SENT_ON_MARK, crate::words::SENT_ON);
+    let sent = beside(
+        "m2",
+        crate::words::SENT_ON_MARK.said(),
+        crate::words::SENT_ON.said(),
+    );
     assert!(
         sent.iter().all(|mark| again.items.contains(mark)),
         "{again:?}"

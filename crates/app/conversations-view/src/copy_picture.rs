@@ -137,7 +137,7 @@ impl Conversation {
             name: file.name,
             blobs,
         });
-        self.copying(ask, words::copied(words::IMAGE), cx);
+        self.copying(ask, words::copied(&words::IMAGE), cx);
     }
 }
 

@@ -96,10 +96,11 @@ pub(super) fn notice(
 
 pub(super) fn notice_action(
     id: impl Into<ElementId>,
-    label: &'static str,
+    label: impl Into<SharedString>,
     ladder: &Ladder,
     click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> AnyElement {
+    let label = label.into();
     div()
         .relative()
         .h(NOTICE_ACTION_HEIGHT)
@@ -107,7 +108,7 @@ pub(super) fn notice_action(
         .items_center()
         .pl(design::space::SM)
         .font_weight(FontWeight::MEDIUM)
-        .child(label)
+        .child(label.clone())
         .child(
             design::hit(id, ladder.hit, NOTICE_ACTION_HEIGHT, px(0.), ladder)
                 .role(Role::Button)

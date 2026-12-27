@@ -59,12 +59,24 @@ fn merged(view: &Tasks, changes: &[Linked]) -> usize {
 }
 
 fn changes_said(count: usize, merged: usize) -> String {
-    let changes = design::plural(count as u64, "code change", "code changes");
+    let changes = says!(
+        design::plural(count as u64, "code change", "code changes"),
+        format!("코드 변경안 {count}개")
+    );
     match merged {
-        0 => format!("{changes}, none merged yet"),
-        1 if count == 1 => format!("{changes}, merged"),
-        all if all == count => format!("{changes}, all merged"),
-        some => format!("{changes}, {some} merged"),
+        0 => says!(
+            format!("{changes}, none merged yet"),
+            format!("{changes}, 아직 병합된 항목 없음")
+        ),
+        1 if count == 1 => says!(format!("{changes}, merged"), format!("{changes}, 병합됨")),
+        all if all == count => says!(
+            format!("{changes}, all merged"),
+            format!("{changes}, 모두 병합됨")
+        ),
+        some => says!(
+            format!("{changes}, {some} merged"),
+            format!("{changes}, {some}개 병합됨")
+        ),
     }
 }
 
@@ -75,7 +87,7 @@ pub(crate) fn section(view: &Tasks, look: &OpenedLook, cx: &mut Context<Tasks>) 
     if let Some(refusal) = links.failed() {
         let said = design::sentence(refusal);
         let refused = design::refused("task-links", said, ladder, theme, read_on);
-        let heading = heading("task-links", "Links", look);
+        let heading = heading("task-links", says!("Links", "링크"), look);
         return Some(div().flex().flex_col().child(heading).child(refused));
     }
     let Sorted {
@@ -87,7 +99,7 @@ pub(crate) fn section(view: &Tasks, look: &OpenedLook, cx: &mut Context<Tasks>) 
     if has_none {
         return None;
     }
-    let heading = heading("task-links", "Links", look);
+    let heading = heading("task-links", says!("Links", "링크"), look);
     let seen: Vec<_> = seen.iter().map(|one| card(view, one, look, cx)).collect();
     let said = changes_said(changes.len(), merged(view, &changes));
     let changes = held(
@@ -99,11 +111,16 @@ pub(crate) fn section(view: &Tasks, look: &OpenedLook, cx: &mut Context<Tasks>) 
     );
     let more = count(others.len(), links.goes_on());
     let said = match seen.is_empty() && changes.is_none() {
-        true => format!("{more} linked"),
-        false => format!("{more} more"),
+        true => says!(format!("{more} linked"), format!("링크 {more}개")),
+        false => says!(format!("{more} more"), format!("{more}개 더")),
     };
     let others = held(view, (OTHERS, "link", said), &others, look, cx);
-    let more = facts::more(links.further(), ("more-links", "links"), look, read_on);
+    let more = facts::more(
+        links.further(),
+        ("more-links", says!("links", "링크")),
+        look,
+        read_on,
+    );
     Some(
         div()
             .flex()

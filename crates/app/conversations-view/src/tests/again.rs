@@ -519,7 +519,7 @@ fn a_conversation_with_no_files_says_so_and_one_not_read_is_read_again_by_a_pres
     for touch in [false, true] {
         let (mut cx, view, _) = opened_on((Talk::new(), Kept::default()), touch);
         opens_the_picker(&mut cx, &under(&view, None));
-        assert!(cx.has_text(words::NO_FILES_HERE), "{:?}", cx.texts());
+        assert!(cx.has_text(&words::NO_FILES_HERE), "{:?}", cx.texts());
         assert!(cx.find(DEVICE).is_some());
 
         let tape = (picture(4, "tape.png"), FIRST);
@@ -527,8 +527,8 @@ fn a_conversation_with_no_files_says_so_and_one_not_read_is_read_again_by_a_pres
         cx.host()
             .refuse::<Ask<::conversations::Conversations>>("unavailable", "no node answered");
         opens_the_picker(&mut cx, &under(&view, None));
-        assert!(cx.has_text(words::TRY_AGAIN), "{:?}", cx.texts());
-        assert!(!cx.has_text(words::NO_FILES_HERE));
+        assert!(cx.has_text(&words::TRY_AGAIN), "{:?}", cx.texts());
+        assert!(!cx.has_text(&words::NO_FILES_HERE));
         cx.host()
             .handle::<Ask<::conversations::Conversations>>(move |query| Ok(talk.answer(query)));
         clicks(&mut cx, "chat-attach-more-retry");
@@ -548,9 +548,9 @@ fn a_sealed_conversation_takes_no_file_again_and_says_so() {
         let target = under(&view, None);
         opens_the_picker(&mut cx, &target);
         assert!(cx.find(DEVICE).is_none());
-        assert_eq!(note(&view, &target), words::SEALED_NO_FILES);
+        assert_eq!(note(&view, &target), words::SEALED_NO_FILES.said());
         attaches_from_the_menu(&mut cx, PICTURE, touch);
-        assert_eq!(note(&view, &target), words::SEALED_NO_FILES);
+        assert_eq!(note(&view, &target), words::SEALED_NO_FILES.said());
         assert!(names(&view, &target).is_empty());
         assert!(changes(&cx).is_empty());
     }
@@ -563,7 +563,7 @@ fn a_file_is_not_attached_again_before_the_seal_is_known() {
     let (mut cx, view, _) = opened_on((talk, kept), false);
     attaches_from_the_menu(&mut cx, PICTURE, false);
     let target = under(&view, None);
-    assert_eq!(note(&view, &target), words::SEAL_UNREAD);
+    assert_eq!(note(&view, &target), words::SEAL_UNREAD.said());
     assert!(names(&view, &target).is_empty());
     assert!(changes(&cx).is_empty());
 }
@@ -645,7 +645,7 @@ fn a_file_that_is_gone_says_so_where_it_is_offered_and_is_not_put_on() {
         let target = under(&view, None);
         opens_the_picker(&mut cx, &target);
         let offered = &cx.interactivity(&tile(&tape)).aria;
-        let heard = words::with_state(&tape.name, Some(words::FILE_MISSING));
+        let heard = words::with_state(&tape.name, Some(words::FILE_MISSING.said()));
         assert_eq!(offered.label.as_deref(), Some(&*heard));
         assert_eq!(offered.disabled, Some(true));
         assert!(cx.interactivity(&tile(&tape)).on_click.is_none());
@@ -709,8 +709,11 @@ fn why_a_file_is_not_offered_is_read_whole() {
     for (wide, tall) in [(390., 640.), (125., 271.)] {
         cx.simulate_resize(wide, tall);
         cx.run_until_parked();
-        assert!(cx.has_text(words::FILE_MISSING), "{:?}", cx.texts());
-        let cut = cx.cut().iter().any(|said| said == words::FILE_MISSING);
+        assert!(cx.has_text(&words::FILE_MISSING), "{:?}", cx.texts());
+        let cut = cx
+            .cut()
+            .iter()
+            .any(|said| said == words::FILE_MISSING.said());
         assert!(!cut, "{wide}: {:?}", cx.cut());
     }
 }

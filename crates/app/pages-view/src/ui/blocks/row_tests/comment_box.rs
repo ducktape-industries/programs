@@ -16,9 +16,9 @@ fn the_frame_has_the_whole_width_and_its_close_gives_the_block_the_keys_a_pointe
                 *view.open_page.talk.parts = Loadable::Ready(vec![heard(6, 2), heard(5, count)]);
                 view.show_comments(5);
             });
-            assert!(!cx.has_text(words::COMMENTS));
+            assert!(!cx.has_text(&words::COMMENTS));
             let label = cx.interactivity(BOX).aria.label.as_deref();
-            assert_eq!(label, Some(words::COMMENTS));
+            assert_eq!(label, Some(words::COMMENTS.said()));
             assert_eq!(
                 cx.node(BOX).children(),
                 std::slice::from_ref(cx.node(FRAME))

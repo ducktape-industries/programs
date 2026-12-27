@@ -136,7 +136,7 @@ fn a_card_shows_its_message_however_often_it_is_laid_out_and_whatever_the_room_d
         for of_the_room in ["chat-jump-latest-button", "chat-show-older"] {
             assert!(cx.find(of_the_room).is_none(), "{of_the_room}");
         }
-        assert!(!cx.has_text(INTRO) & !cx.has_text(crate::words::NEW_MESSAGES));
+        assert!(!cx.has_text(INTRO) & !cx.has_text(&crate::words::NEW_MESSAGES));
     }
 }
 
@@ -258,8 +258,8 @@ fn a_card_takes_no_room_until_the_pictures_it_opens_with_are_read() {
             assert!(cx.has_text(SAID), "{:?}", cx.texts());
             let picture = cx.find(&format!("chat-message-m{holds}-block-0/picture"));
             assert_eq!(picture.is_some(), is_read, "{:?}", cx.texts());
-            assert_eq!(cx.has_text(crate::words::FILE_FAILED), !is_read);
-            assert!(!cx.has_text(crate::words::FILE_READING));
+            assert_eq!(cx.has_text(&crate::words::FILE_FAILED), !is_read);
+            assert!(!cx.has_text(&crate::words::FILE_READING));
         }
     }
 }
@@ -761,7 +761,7 @@ fn a_card_of_a_message_since_deleted_says_so() {
         talk.rows.borrow_mut()[IN_THE_CARD as usize - 1].deleted = true;
         let (cx, _view) = unfolds_on(&talk, IN_THE_CARD, |cx| cx.simulate_touch(touch));
         assert!(
-            cx.has_text(crate::words::MESSAGE_DELETED),
+            cx.has_text(&crate::words::MESSAGE_DELETED),
             "{:?}",
             cx.texts()
         );

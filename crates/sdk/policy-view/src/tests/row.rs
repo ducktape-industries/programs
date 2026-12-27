@@ -5,7 +5,7 @@ use view::prelude::*;
 use view::testing::TestAppContext;
 
 use crate::item::WHO;
-use crate::{Held, Item};
+use crate::{Held, Item, Label};
 
 #[derive(Default, serde::Serialize, serde::Deserialize)]
 struct Pane {
@@ -23,7 +23,7 @@ impl View for Pane {
         let notes = Item {
             program: files::PROGRAM.into(),
             key: files::guard_key("/shared/notes.txt"),
-            label: "/shared/notes.txt".into(),
+            label: Label::Name("/shared/notes.txt".into()),
         };
         self.policy.hold(notes, None, cx);
     }
@@ -41,5 +41,5 @@ fn a_row_being_read_says_who_can_edit_once() {
     cx.host().never::<Query<ownership::Ownership>>();
     cx.open::<Pane>();
     cx.run_until_parked();
-    assert_eq!(cx.texts(), [WHO, "Reading"]);
+    assert_eq!(cx.texts(), [WHO.said(), "Reading"]);
 }

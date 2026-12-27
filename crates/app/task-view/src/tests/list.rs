@@ -95,14 +95,14 @@ fn a_rule_stands_between_two_sections_and_none_under_the_pages_head() {
     let rule = |section: &str| cx.style(section).border_widths.top;
     let none = StyleRefinement::default().border_t_0().border_widths.top;
     let drawn = StyleRefinement::default().border_t_1().border_widths.top;
-    assert_eq!(rule("section-Active"), none);
-    assert_eq!(rule("section-Todo"), drawn);
+    assert_eq!(rule("section-active"), none);
+    assert_eq!(rule("section-todo"), drawn);
 }
 
 #[test]
 fn a_line_at_the_lists_end_opens_onto_every_older_task_and_stays_open() {
     let mut cx = opened_with(false, false);
-    press(&mut cx, "section-Done");
+    press(&mut cx, "section-done");
     assert_eq!(status_reads(&cx, Status::Done), 1);
     assert!(cx.find("older-1105").is_some());
     let snapshot = cx.snapshot().unwrap();
@@ -110,7 +110,7 @@ fn a_line_at_the_lists_end_opens_onto_every_older_task_and_stays_open() {
     restored.restore::<Tasks>(&snapshot).unwrap();
     in_session(&mut restored, false);
     assert!(restored.find("older-1105").is_some());
-    press(&mut restored, "section-Done");
+    press(&mut restored, "section-done");
     assert!(restored.find("older-1105").is_none());
 }
 
@@ -277,12 +277,12 @@ fn a_task_created_while_the_list_is_open_is_listed_once() {
 fn a_task_whose_status_moves_comes_into_its_new_section_and_the_rest_slide() {
     for touch in [false, true] {
         let mut cx = opened_with(false, touch);
-        for line in ["task-1111", "task-1112", "section-Todo"] {
+        for line in ["task-1111", "task-1112", "section-todo"] {
             assert!(!comes_in(&cx, line), "{line} is read with the list");
         }
         turns_active(&mut cx);
         assert!(comes_in(&cx, "task-1112"));
-        for line in ["task-1111", "section-Todo"] {
+        for line in ["task-1111", "section-todo"] {
             assert!(!comes_in(&cx, line), "{line} stands or slides");
         }
     }
@@ -377,7 +377,7 @@ fn every_row_keeps_its_content_height_after_more_load() {
     answer_the_host(&cx);
     cx.open::<Tasks>();
     cx.run_until_parked();
-    cx.simulate_click("more-Active");
+    cx.simulate_click("more-active");
     cx.run_until_parked();
     has(&cx, &["Sessions"]);
     assert_eq!(
@@ -442,7 +442,7 @@ fn every_section_still_reading_says_so_in_a_line_of_its_own() {
     cx.host().never::<Asked<::task::Task>>();
     cx.open::<Tasks>();
     cx.run_until_parked();
-    for word in ["Active", "Waiting", "Todo"] {
+    for word in ["active", "waiting", "todo"] {
         let line = format!("tasks-reading-{word}");
         assert!(cx.find(&line).is_some(), "{line}");
     }

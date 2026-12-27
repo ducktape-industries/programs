@@ -16,7 +16,10 @@ use view::prelude::*;
 pub(crate) use layout::{Drawing, Label, Piece};
 use layout::{Laid, Run, Sizes};
 
-const UNMEASURED: &str = "the host measured fewer labels than were asked";
+const UNMEASURED: Words = Words::new(
+    "the host measured fewer labels than were asked",
+    "앱이 일부 레이블의 크기를 측정하지 못했습니다",
+);
 
 #[derive(Clone, Debug)]
 pub(crate) enum Shown {

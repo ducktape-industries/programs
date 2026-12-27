@@ -50,7 +50,7 @@ pub(super) fn screen(
         return page
             .child(waiting(
                 "chat-details-loading",
-                "Reading the channel",
+                says!("Reading the channel", "채널을 불러오는 중"),
                 theme,
                 ladder,
             ))
@@ -91,7 +91,7 @@ fn details_line(
     };
     let dm = chat_contract::is_direct(&room.id);
     let reading =
-        |id: &'static str, said: &'static str| waiting(id, said, theme, ladder).into_any_element();
+        |id: &'static str, said: view::Words| waiting(id, said, theme, ladder).into_any_element();
     if !crate::ui::notices::stand_still(chat, dm) {
         return match seats.line(index) {
             Line::Head => reading("chat-details-reading", words::READING_DETAILS),
@@ -204,8 +204,9 @@ fn person(
             .on_click(open)
             .child(design::lead(face))
             .child(
-                design::row_words(design::row_title(name, ladder, theme))
-                    .child(design::row_caption("Profile", ladder, theme)),
+                design::row_words(design::row_title(name, ladder, theme)).child(
+                    design::row_caption(says!("Profile", "프로필"), ladder, theme),
+                ),
             )
             .child(design::chevron(ladder, theme))
             .into_any_element(),
@@ -232,9 +233,15 @@ fn head(chat: &Chat, info: &ChannelInfo, theme: &Theme, ladder: &Ladder) -> Stat
             div()
                 .text_type(ladder.secondary)
                 .text_color(theme.muted)
-                .child(format!(
-                    "{policy} · created {} · owner {owner}",
-                    design::day(channel.created_at)
+                .child(says!(
+                    format!(
+                        "{policy} · created {} · owner {owner}",
+                        design::day(channel.created_at)
+                    ),
+                    format!(
+                        "{policy} · {} 생성 · 소유자 {owner}",
+                        design::day(channel.created_at)
+                    )
                 )),
         )
 }
@@ -259,7 +266,7 @@ fn add_row(
                 .flex_1()
                 .text_type(ladder.body)
                 .text_color(theme.muted)
-                .child("Add a member…"),
+                .child(says!("Add a member…", "멤버 추가…")),
         )
         .when(chat.is_on_its_way(Press::Member), |row| sending(row, theme));
     Some(row.into_any_element())
@@ -285,8 +292,8 @@ fn member_row(
     let changes = chat.may_change_room();
     let is_going = chat.is_leaving(&principal);
     let notes = [
-        (principal == info.channel.owner).then_some("owner"),
-        (Some(&principal) == me.as_ref()).then_some("you"),
+        (principal == info.channel.owner).then_some(words::OWNER.said()),
+        (Some(&principal) == me.as_ref()).then_some(words::YOU.said()),
     ]
     .into_iter()
     .flatten()
@@ -370,17 +377,25 @@ fn owner_actions(
         true => (
             "archive-restore",
             words::UNARCHIVE_CHANNEL,
-            "It takes messages again",
+            says!("It takes messages again", "다시 메시지를 받습니다"),
         ),
         false => (
             "archive",
             words::ARCHIVE_CHANNEL,
-            "Keeps history, takes no new messages",
+            says!(
+                "Keeps history, takes no new messages",
+                "이전 메시지는 남고 새 메시지는 받지 않습니다"
+            ),
         ),
     };
     vec![
-        design::section_head("chat-details-owner-head", "Channel actions", ladder, theme)
-            .into_any_element(),
+        design::section_head(
+            "chat-details-owner-head",
+            says!("Channel actions", "채널 메뉴"),
+            ladder,
+            theme,
+        )
+        .into_any_element(),
         action_row("chat-details-rename", "pencil", theme, ladder)
             .on_click(rename)
             .child(design::row_words(design::row_title(
@@ -497,7 +512,7 @@ pub(super) fn sheet(
     let names = chat.names();
     let (title, body) = match which {
         DetailsSheet::Add => (
-            "Add a member".to_owned(),
+            says!("Add a member", "멤버 추가").to_owned(),
             add_body(chat, details, names, cx, theme, ladder),
         ),
         DetailsSheet::Rename => (
@@ -516,7 +531,7 @@ pub(super) fn sheet(
             });
             let row = design::sheet_row(
                 "chat-details-remove",
-                "Remove from this channel",
+                says!("Remove from this channel", "이 채널에서 빼기"),
                 ladder,
                 theme,
                 remove,
@@ -585,9 +600,15 @@ fn add_body(
         .p(design::space::BLOCK)
         .child(field)
         .child(
-            design::button("chat-details-add/submit", "Add", ladder, theme, add)
-                .kind(design::Kind::Primary)
-                .enabled(chat.typed_member().is_some()),
+            design::button(
+                "chat-details-add/submit",
+                says!("Add", "추가"),
+                ladder,
+                theme,
+                add,
+            )
+            .kind(design::Kind::Primary)
+            .enabled(chat.typed_member().is_some()),
         );
     let more = crate::ui::dialogs::more_people(chat, Sides::Reached, cx, theme, ladder);
     let Seatable { accounts, nobody } = chat.seatable(details);

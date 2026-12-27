@@ -9,6 +9,9 @@ use crate::queries::{self, Held, Page};
 use crate::room::room_of;
 use crate::{Conversation, Pane, Room, Thread};
 
+const THE_ROOM: Words = Words::as_is("the room");
+const THE_THREAD: Words = Words::as_is("the thread");
+
 /// Rows followed: what of the room the question covers, and the read that keeps it.
 pub(crate) struct Followed<Covers> {
     covers: Covers,
@@ -109,7 +112,7 @@ impl Conversation {
             (Covers::Refused, target) => queries::around(&id, target, viewer, 2 * spare),
         };
         let held = Rc::new(Held::from(room.rows_held()));
-        let read = follow(cx, (read, held), "the room", move |chat, page, cx| {
+        let read = follow(cx, (read, held), THE_ROOM, move |chat, page, cx| {
             if chat.room_id() == id {
                 chat.rows_answered(covers, page, cx);
             }
@@ -169,7 +172,7 @@ impl Conversation {
         let read = queries::replies((&id, root), viewer, range, limit);
         let held = Rc::new(Held::from(thread.rows_held()));
         drop(thread);
-        let read = follow(cx, (read, held), "the thread", move |chat, page, cx| {
+        let read = follow(cx, (read, held), THE_THREAD, move |chat, page, cx| {
             if chat.room_id() == id {
                 chat.thread_answered(root, covers, page, cx);
             }
@@ -246,7 +249,7 @@ impl Conversation {
 fn follow(
     cx: &mut Context<Conversation>,
     (read, held): (Rows, Rc<Held>),
-    what: &'static str,
+    what: Words,
     land: impl Fn(&mut Conversation, Page<MsgRow>, &mut Context<Conversation>) + 'static,
 ) -> view::Task<()> {
     let rows = held.clone();
@@ -256,7 +259,7 @@ fn follow(
             .and_then(|page| rows.put(page))
         {
             Ok(page) => land(chat, page, cx),
-            Err(refusal) => cx.log_refused(what, &refusal),
+            Err(refusal) => cx.log_refused(&what, &refusal),
         },
     )
 }

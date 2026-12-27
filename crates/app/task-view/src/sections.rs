@@ -37,11 +37,11 @@ pub(crate) enum Beside {
 impl Section {
     pub(crate) fn named(self) -> &'static str {
         match self {
-            Section::Of(Word::Active) => "Active",
-            Section::Of(Word::Waiting) => "Waiting",
-            Section::Of(Word::Todo) => "Todo",
-            Section::Of(Word::Done) => "Done",
-            Section::Of(Word::Cancelled) => "Cancelled",
+            Section::Of(Word::Active) => "active",
+            Section::Of(Word::Waiting) => "waiting",
+            Section::Of(Word::Todo) => "todo",
+            Section::Of(Word::Done) => "done",
+            Section::Of(Word::Cancelled) => "cancelled",
             Section::Finished => "finished",
             Section::Found => "found",
         }
@@ -49,11 +49,11 @@ impl Section {
 
     pub(crate) fn more_id(self) -> &'static str {
         match self {
-            Section::Of(Word::Active) => "more-Active",
-            Section::Of(Word::Waiting) => "more-Waiting",
-            Section::Of(Word::Todo) => "more-Todo",
-            Section::Of(Word::Done) => "more-Done",
-            Section::Of(Word::Cancelled) => "more-Cancelled",
+            Section::Of(Word::Active) => "more-active",
+            Section::Of(Word::Waiting) => "more-waiting",
+            Section::Of(Word::Todo) => "more-todo",
+            Section::Of(Word::Done) => "more-done",
+            Section::Of(Word::Cancelled) => "more-cancelled",
             Section::Finished => "more-finished",
             Section::Found => "more-found",
         }
@@ -61,25 +61,36 @@ impl Section {
 
     pub(crate) fn said(self) -> &'static str {
         match self {
-            Section::Of(Word::Active) => "under way",
-            Section::Of(Word::Waiting) => "waiting",
-            Section::Of(Word::Todo) => "not started",
-            Section::Of(Word::Done) => "All finished",
-            Section::Of(Word::Cancelled) => "Cancelled",
-            Section::Finished => "finished",
-            Section::Found => "found",
+            Section::Of(Word::Active) => says!("under way", "진행 중"),
+            Section::Of(Word::Waiting) => says!("waiting", "기다리는 중"),
+            Section::Of(Word::Todo) => says!("not started", "시작 전"),
+            Section::Of(Word::Done) => says!("All finished", "완료한 일 전체"),
+            Section::Of(Word::Cancelled) => says!("Cancelled", "취소됨"),
+            Section::Finished => says!("finished", "완료"),
+            Section::Found => says!("found", "할 일 검색 결과"),
         }
     }
 
     pub(crate) fn says_nothing(self) -> &'static str {
         match self {
-            Section::Of(Word::Active) => "Nothing is under way.",
-            Section::Of(Word::Waiting) => "Nothing else waits.",
-            Section::Of(Word::Todo) => "Everything is started.",
-            Section::Of(Word::Done) => "Nothing is finished yet.",
-            Section::Of(Word::Cancelled) => "Nothing was cancelled.",
-            Section::Finished => "Nothing finished in the last 24 hours.",
-            Section::Found => "No task holds these words.",
+            Section::Of(Word::Active) => says!("Nothing is under way.", "진행 중인 일이 없습니다."),
+            Section::Of(Word::Waiting) => {
+                says!("Nothing else waits.", "그 밖에 대기 중인 일은 없습니다.")
+            }
+            Section::Of(Word::Todo) => {
+                says!("Everything is started.", "시작하지 않은 일이 없습니다.")
+            }
+            Section::Of(Word::Done) => {
+                says!("Nothing is finished yet.", "아직 완료한 일이 없습니다.")
+            }
+            Section::Of(Word::Cancelled) => {
+                says!("Nothing was cancelled.", "취소한 일이 없습니다.")
+            }
+            Section::Finished => says!(
+                "Nothing finished in the last 24 hours.",
+                "최근 24시간 동안 완료한 일이 없습니다."
+            ),
+            Section::Found => says!("No task holds these words.", "일치하는 할 일이 없습니다."),
         }
     }
 
@@ -207,14 +218,19 @@ impl List {
         match beside {
             Beside::AtWork { listed, goes_on } => {
                 let at_work = self.count_at_work(listed.clone());
-                let says = match look.sizes.touch || look.sizes.wide {
-                    true => "being worked on now",
-                    false => "now",
+                let count = count(at_work, *goes_on);
+                let said = match look.sizes.touch || look.sizes.wide {
+                    true => says!(
+                        format!("{count} being worked on now"),
+                        format!("지금 {count}개 작업 중")
+                    ),
+                    false => says!(format!("{count} now"), format!("지금 {count}개")),
                 };
-                let said = count(at_work, *goes_on);
-                (at_work > 0).then(|| format!("{said} {says}"))
+                (at_work > 0).then_some(said)
             }
-            Beside::SomeAreYours => Some("for something else".to_owned()),
+            Beside::SomeAreYours => {
+                Some(says!("for something else", "내 답을 기다리는 일 제외").to_owned())
+            }
             Beside::Nothing => None,
         }
     }

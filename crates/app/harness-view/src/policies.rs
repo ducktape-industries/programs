@@ -3,7 +3,7 @@
 //! to answer (`MayStart`).
 use harness_contract::AgentSetup;
 use ownership_contract::Party;
-use policy_view::{Item, item};
+use policy_view::{Item, Label, item};
 use view::design::Ladder;
 use view::prelude::*;
 use view::{Div, Stateful};
@@ -26,7 +26,7 @@ impl Agents {
         Item {
             program: harness_contract::PROGRAM.to_owned(),
             key: harness_contract::owned_key(agent),
-            label: format!("{}'s conversations", self.agent_name(agent)),
+            label: Label::Name(format!("{}'s conversations", self.agent_name(agent))),
         }
     }
 

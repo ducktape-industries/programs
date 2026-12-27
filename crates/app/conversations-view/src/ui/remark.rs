@@ -23,7 +23,7 @@ pub(crate) fn view(
     let quoted = div()
         .id(format!("{id}-place"))
         .role(view::Role::Link)
-        .aria_label(format!("Open {place}"))
+        .aria_label(says!(format!("Open {place}"), format!("{place} 열기")))
         .focusable()
         .consumes_keys(["enter", "space"])
         .border_l_2()

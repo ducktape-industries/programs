@@ -25,7 +25,7 @@ pub(super) fn screen(
             .id("chat-new-nobody")
             .text_type(ladder.caption)
             .text_color(theme.muted)
-            .child(nobody.before(words::TO_CREATE))
+            .child(nobody.before(&words::TO_CREATE))
     });
     design::page(
         "chat-new-page",
@@ -71,8 +71,8 @@ fn create_button(
 ) -> Stateful<Div> {
     let enabled = account && !create.name.is_blank() && !create.busy;
     let label = match create.busy {
-        true => "Creating",
-        false => "Create",
+        true => says!("Creating", "만드는 중"),
+        false => says!("Create", "만들기"),
     };
     let button = div()
         .id("create")
@@ -93,7 +93,7 @@ fn create_button(
         .aria_disabled(!enabled)
         .aria_busy(create.busy)
         .child(design::said_in_turn(
-            ["Create", "Creating"],
+            [says!("Create", "만들기"), says!("Creating", "만드는 중")],
             create.busy,
             ladder.body.size,
             theme.muted,
@@ -125,7 +125,7 @@ fn name_field(
         true => input.on_submit(submit),
         false => input,
     };
-    let problem = (!create.error.is_empty()).then(|| create.error.clone());
+    let problem = create.problem.as_ref().map(crate::Unmade::said);
     design::field(input, ladder, theme)
         .label(words::NAME)
         .when_some(problem, design::Field::problem)
@@ -140,7 +140,10 @@ fn policy(create: &ChannelCreate, cx: &mut Context<Chat>, theme: &Theme, ladder:
         cx.notify();
     });
     let choices = [
-        (ElementId::from("chat-new-anyone"), "Anyone".into()),
+        (
+            ElementId::from("chat-new-anyone"),
+            says!("Anyone", "누구나").into(),
+        ),
         (
             ElementId::from("chat-new-members-only"),
             words::MEMBERS_ONLY.into(),

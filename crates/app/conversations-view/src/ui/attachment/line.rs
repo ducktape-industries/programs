@@ -102,7 +102,7 @@ fn tile(
     };
     let shows = chat.files().tile(file);
     let is_picture = matches!(shows, Tile::Picture(_));
-    let heard = words::with_state(&words::open(&file.name), shows.said());
+    let heard = words::with_state(&words::open(&file.name), shows.said().as_deref());
     let tile = div()
         .id(line.tile(at))
         .when_some(super::link_to(chat, file), |tile, address| {

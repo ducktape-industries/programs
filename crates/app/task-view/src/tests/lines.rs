@@ -98,7 +98,7 @@ fn drawn(cx: &TestAppContext, section: &str) -> Vec<u32> {
 fn show_more(cx: &mut TestAppContext, listed: usize) {
     let at = listed + 2;
     cx.simulate_range(LINES, at - 10..at + 1);
-    cx.simulate_click("more-Active");
+    cx.simulate_click("more-active");
     cx.run_until_parked();
 }
 
@@ -111,7 +111,7 @@ fn with_pages(read: usize, touch: bool) -> TestAppContext {
 #[test]
 fn show_more_draws_as_many_rows_however_many_are_listed() {
     for touch in [false, true] {
-        let drawn = [4, 16].map(|read| drawn(&with_pages(read, touch), "Active").len());
+        let drawn = [4, 16].map(|read| drawn(&with_pages(read, touch), "active").len());
         assert_eq!(drawn[0], drawn[1], "touch {touch}");
         assert!(drawn[1] < 5 * PAGED, "{drawn:?}, touch {touch}");
     }
@@ -122,10 +122,10 @@ fn show_more_reads_on_where_the_reader_stands_and_keeps_the_keyboard() {
     for touch in [false, true] {
         let mut cx = with_pages(3, touch);
         let read = FIRST + 3 * PAGED as u32;
-        cx.simulate_focus("more-Active");
+        cx.simulate_focus("more-active");
         show_more(&mut cx, 3 * PAGED);
-        assert_eq!(cx.focused().and_then(Node::key), Some("more-Active"));
-        let drawn = drawn(&cx, "Active");
+        assert_eq!(cx.focused().and_then(Node::key), Some("more-active"));
+        let drawn = drawn(&cx, "active");
         let both = [read - 1, read].map(|task| drawn.contains(&task));
         assert_eq!(both, [true, true], "{drawn:?}, touch {touch}");
         assert!(!comes_in(&cx, &format!("task-{read}")), "it is read on");
@@ -137,14 +137,14 @@ fn a_task_that_comes_or_goes_elsewhere_moves_no_row_on_screen() {
     for touch in [false, true] {
         let mut cx = with_pages(5, touch);
         cx.simulate_range(LINES, 40..60);
-        let before = drawn(&cx, "Active");
+        let before = drawn(&cx, "active");
         let shown = [FIRST + 2, FIRST + 45].map(|task| before.contains(&task));
         assert_eq!(shown, [false, true], "{before:?}, touch {touch}");
         let mut held = Held::of(400, 2);
         held.active.remove(2);
         held.active.splice(0..0, [3_001, 3_002]);
         becomes(&mut cx, held);
-        assert_eq!(drawn(&cx, "Active"), before, "touch {touch}");
+        assert_eq!(drawn(&cx, "active"), before, "touch {touch}");
     }
 }
 
@@ -157,7 +157,7 @@ fn back_from_a_task_on_a_phone_returns_to_where_the_list_was_left() {
     assert!(cx.find(LINES).is_none(), "{:?}", cx.texts());
     cx.simulate_click("task-page-back");
     cx.run_until_parked();
-    let drawn = drawn(&cx, "Active");
+    let drawn = drawn(&cx, "active");
     let shown = [FIRST + 2, FIRST + 45].map(|task| drawn.contains(&task));
     assert_eq!(shown, [false, true], "{drawn:?}");
 }
@@ -178,7 +178,7 @@ fn the_arrows_go_on_into_the_next_section_and_home_and_end_draw_no_row_between()
         for (to, met) in [("end", FIRST + 401), ("home", FIRST), ("end", FIRST + 401)] {
             keys(&mut cx, "tasks-list", &[to]);
             assert!(is_met(&cx, &format!("task-{met}")), "{to}, touch {touch}");
-            let drawn = drawn(&cx, "Active");
+            let drawn = drawn(&cx, "active");
             assert!(!drawn.contains(&middle), "{to}, touch {touch}: {drawn:?}");
         }
     }
@@ -190,6 +190,6 @@ fn a_task_two_sections_hold_until_one_is_read_again_stands_in_both() {
     let mut held = Held::of(3, 2);
     held.waiting.insert(0, FIRST);
     becomes(&mut cx, held);
-    assert!(drawn(&cx, "Active").contains(&FIRST));
-    assert!(drawn(&cx, "Waiting").contains(&FIRST));
+    assert!(drawn(&cx, "active").contains(&FIRST));
+    assert!(drawn(&cx, "waiting").contains(&FIRST));
 }

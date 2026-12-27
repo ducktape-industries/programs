@@ -91,6 +91,7 @@ impl View for Conversation {
     const ICON: &'static str = "icons/messages-square.svg";
     const TINT: Tint = Tint::Blue;
     const DOORLESS: bool = true;
+    const SPEAKS: &'static [Tongue] = &[Tongue::Korean];
     const SHORTCUTS: &'static [view::Shortcut] = shortcuts::SHORTCUTS;
     const CAPABILITIES: &'static [Capability] = &[
         // the heads' time: which day "Today" is

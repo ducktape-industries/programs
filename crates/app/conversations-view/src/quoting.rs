@@ -34,7 +34,7 @@ impl Quotes {
 
 pub(crate) fn block(link: &str) -> Block {
     Block::Quote(vec![Span {
-        text: words::QUOTED.into(),
+        text: words::QUOTE_MARK.into(),
         marks: vec![Mark::Link(link.into())],
     }])
 }
@@ -58,7 +58,10 @@ pub(crate) fn card(
         .id(format!("{key}-source"))
         .resource(address)
         .role(view::Role::Link)
-        .aria_label(format!("Open the quoted message by {source}"))
+        .aria_label(says!(
+            format!("Open the quoted message by {source}"),
+            format!("인용된 메시지 열기: {source}")
+        ))
         .focusable()
         .consumes_keys(["enter", "space"])
         .font_weight(FontWeight::MEDIUM)
@@ -117,8 +120,8 @@ impl Conversation {
         if let Some(link) = self.message_link(seq) {
             self.close_menu();
             self.copy_text(
-                format!("> [{}]({link})", words::QUOTED),
-                "message quote",
+                format!("> [{}]({link})", words::QUOTE_MARK),
+                says!("message quote", "메시지 인용"),
                 cx,
             );
         }

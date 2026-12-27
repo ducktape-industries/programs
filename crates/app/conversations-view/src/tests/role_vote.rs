@@ -161,6 +161,26 @@ fn an_approved_op_whose_answer_was_lost_is_not_offered_again() {
     assert!(crate::words::is_outcome(&approved.said));
 }
 
+#[test]
+fn what_an_approval_posts_is_one_text_whatever_language_who_approved_reads() {
+    let posted_by = |language: &str| {
+        let (mut cx, chat, _) = opened();
+        cx.simulate_locale(&[language]);
+        cx.run_until_parked();
+        let refused = Submitted::Refused {
+            frame: [3; 32],
+            until: 5,
+            refusal: Error::new(program::code::UNKNOWN_PROGRAM, "ducktape-industries/notes"),
+        };
+        let answer = approved(&mut cx, &chat, "chat", None, Ok(refused));
+        let approved = answer.take().expect("told at once");
+        approved.expect("it ran").said
+    };
+    let english = posted_by("en-GB");
+    assert!(english.contains("runs no program"), "{english}");
+    assert_eq!(posted_by("ko-KR"), english);
+}
+
 fn tip(height: u64) -> view::methods::Head {
     view::methods::Head {
         height,

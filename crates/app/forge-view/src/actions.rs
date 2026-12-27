@@ -451,7 +451,7 @@ impl Forge {
         let item = policy_view::Item {
             program: forge_contract::PROGRAM.to_owned(),
             key: forge_contract::owned_repo_key(&repo),
-            label: format!("{repo} writers"),
+            label: policy_view::Label::Name(format!("{repo} writers")),
         };
         let owner = self.repo_owner_on_record();
         let let_in = match &act {

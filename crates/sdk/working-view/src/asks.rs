@@ -235,12 +235,15 @@ fn head<V: 'static>(
         theme: _,
     } = look;
     let said = match shown.asks.len() {
-        1 => "1 thing waits on you".to_owned(),
-        many => format!("{many} things wait on you"),
+        1 => says!("1 thing waits on you", "내 답을 기다리는 일 1개").to_owned(),
+        many => says!(
+            format!("{many} things wait on you"),
+            format!("내 답을 기다리는 일 {many}개")
+        ),
     };
     let does = match shown.laid {
-        true => "Show them one at a time",
-        false => "Show them all",
+        true => says!("Show them one at a time", "하나씩 보기"),
+        false => says!("Show them all", "모두 보기"),
     };
     let pressed = cx.listener(move |view: &mut V, _: &ClickEvent, _, cx| {
         (hears.pressed)(view, Pressed::Lay, cx);
@@ -343,7 +346,10 @@ fn hand<V: 'static>(shown: Asks<'_>, hears: Asked<V>, look: &Look, cx: &mut Cont
     let place = design::capital(&shown.asks[at].place);
     let words = words(&shown, at, hears, look, cx);
     let cards = cards(&shown, at, hears, look, cx);
-    let answers = format!("Answer {}", shown.asks[at].place);
+    let answers = says!(
+        format!("Answer {}", shown.asks[at].place),
+        format!("{}에 답하기", shown.asks[at].place)
+    );
     let age = shown.ages.into_iter().nth(at);
     let answer = || {
         cx.listener(move |view: &mut V, _: &ClickEvent, _, cx| {
@@ -356,9 +362,15 @@ fn hand<V: 'static>(shown: Asks<'_>, hears: Asked<V>, look: &Look, cx: &mut Cont
         true => Kind::Outline,
         false => Kind::Primary,
     };
-    let answer = design::button("asks-answer", "Answer", ladder, theme, answer())
-        .kind(kind)
-        .leads_to(leads.clone());
+    let answer = design::button(
+        "asks-answer",
+        says!("Answer", "답하기"),
+        ladder,
+        theme,
+        answer(),
+    )
+    .kind(kind)
+    .leads_to(leads.clone());
     let answer = div()
         .flex_none()
         .w(sizes.answer)
@@ -437,7 +449,7 @@ fn cards<V: 'static>(
     });
     let mut strip = design::under_hand(
         "asks-cards",
-        "What waits on you",
+        says!("What waits on you", "내 답을 기다리는 일"),
         hand,
         ladder,
         theme,
@@ -548,7 +560,10 @@ fn line<V: 'static>(
     design::pressed_row(line, ladder)
         .when_some(ask.answers.clone(), |line, address| line.resource(address))
         .role(Role::Button)
-        .aria_label(format!("Answer {}", crate::aloud(&ask.title)))
+        .aria_label(says!(
+            format!("Answer {}", crate::aloud(&ask.title)),
+            format!("{}에 답하기", crate::aloud(&ask.title))
+        ))
         .aria_description(place)
         .focusable()
         .on_click(open)

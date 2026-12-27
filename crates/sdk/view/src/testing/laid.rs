@@ -1,6 +1,6 @@
 //! A drawn tree laid out by the engine gpui lays views out with, so a test asks where a box stands
-//! in a pane of some width. Every letter is as wide as the next, and a line is as tall as a letter
-//! is wide.
+//! in a pane of some width. Every letter is as wide as the next, a Korean syllable as two, and a line
+//! is as tall as a letter is wide.
 use std::collections::HashMap;
 
 use gpui::{AbsoluteLength, DefiniteLength, EdgesRefinement, Length, StyleRefinement};
@@ -158,7 +158,11 @@ impl Words {
 }
 
 fn whole(says: &str) -> f32 {
-    says.chars().count() as f32 * LETTER
+    let letters = |letter| match letter {
+        '가'..='힣' => 2.,
+        _ => 1.,
+    };
+    says.chars().map(letters).sum::<f32>() * LETTER
 }
 
 fn px(length: AbsoluteLength) -> f32 {

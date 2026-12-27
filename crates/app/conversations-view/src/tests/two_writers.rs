@@ -484,7 +484,7 @@ fn what_is_written_as_a_conversation_closes_is_shown_to_be_copied() {
         cx.host().handle::<ClipboardWrite>(|_| Ok(()));
         cx.simulate_click(&format!("{draft}/copy-written"));
         cx.run_until_parked();
-        assert_eq!(cx.answers(), [(1, words::WRITTEN_COPIED)]);
+        assert_eq!(cx.answers(), [(1, words::WRITTEN_COPIED.said())]);
         let copied = cx.host().requests::<ClipboardWrite>();
         assert_eq!(copied, ["See you at noon"]);
     }

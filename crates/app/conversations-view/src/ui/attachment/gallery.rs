@@ -95,7 +95,7 @@ fn video(
         .relative()
         .size_full()
         .role(Role::Button)
-        .aria_label(words::does_to(said, &file.name))
+        .aria_label(words::does_to(&said, &file.name))
         .focusable()
         .focus_visible(|style| style.border_2().border_color(theme.accent))
         .on_click(press)
@@ -109,7 +109,7 @@ fn video(
 fn tool(
     id: &'static str,
     glyph: &'static str,
-    label: &'static str,
+    label: Words,
     enabled: bool,
     theme: &Theme,
     press: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,

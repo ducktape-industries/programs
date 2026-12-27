@@ -160,7 +160,10 @@ impl Standing {
                     waits,
                 };
                 let held = Hold::of(wait, waits.chain()).said(&mut names);
-                Standing::Waiting(format!("waiting {held}"))
+                Standing::Waiting(says!(
+                    format!("waiting {held}"),
+                    format!("{held} 기다리는 중")
+                ))
             }
             None => Standing::Resting,
         }
@@ -169,7 +172,7 @@ impl Standing {
     fn words(&self) -> String {
         match self {
             Standing::Working(words) | Standing::Waiting(words) => design::capital(words),
-            Standing::Resting => "Resting".into(),
+            Standing::Resting => says!("Resting", "쉬는 중").into(),
         }
     }
 }
@@ -188,13 +191,22 @@ fn counted(sessions: &Sessions) -> String {
     let every = sessions.rows().len();
     let working = sessions.working().count();
     let said = match sessions.goes_on() {
-        true => format!("{every}+ sessions"),
-        false => design::plural(every as u64, "session", "sessions"),
+        true => says!(format!("{every}+ sessions"), format!("세션 {every}개 이상")),
+        false => says!(
+            design::plural(every as u64, "session", "sessions"),
+            format!("세션 {every}개")
+        ),
     };
     match (every, working) {
         (_, 0) => said,
-        (1, _) => format!("{said}, working now"),
-        (_, working) => format!("{said}, {working} working now"),
+        (1, _) => says!(
+            format!("{said}, working now"),
+            format!("{said}, 지금 작업 중")
+        ),
+        (_, working) => says!(
+            format!("{said}, {working} working now"),
+            format!("{said}, {working}개 작업 중")
+        ),
     }
 }
 
@@ -240,7 +252,7 @@ fn lines(view: &Tasks, sessions: &Sessions, look: &OpenedLook, cx: &mut Context<
     });
     let more = facts::more(
         sessions.further(),
-        ("more-sessions", "sessions"),
+        ("more-sessions", says!("sessions", "세션")),
         look,
         more,
     );
@@ -265,9 +277,17 @@ fn line(
     let name = view.who(Some(row.agent));
     let model = row.kept.as_ref().map(|kept| kept.model.clone());
     let facts = [
-        Some(format!("Session {}", row.conversation)),
+        Some(says!(
+            format!("Session {}", row.conversation),
+            format!("세션 {}", row.conversation)
+        )),
         model,
-        moved_at(row.last_time).map(|last| format!("last active {}", design::date(last))),
+        moved_at(row.last_time).map(|last| {
+            says!(
+                format!("last active {}", design::date(last)),
+                format!("마지막 활동: {}", design::date(last))
+            )
+        }),
     ];
     let facts: Vec<String> = facts.into_iter().flatten().collect();
     let heard = design::heard([name.clone(), standing.words(), facts.join(", ")]);
@@ -327,6 +347,6 @@ mod tests {
     #[test]
     fn a_session_says_what_it_does_and_one_at_rest_says_so() {
         assert_eq!(Standing::Working("thinking".into()).words(), "Thinking");
-        assert_eq!(Standing::Resting.words(), "Resting");
+        assert_eq!(Standing::Resting.words(), says!("Resting", "쉬는 중"));
     }
 }

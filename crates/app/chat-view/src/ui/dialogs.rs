@@ -39,7 +39,7 @@ pub fn channel_create(
         .enabled(!busy);
     let submit = design::button(
         "chat-create-submit",
-        "Create channel",
+        says!("Create channel", "채널 만들기"),
         ladder,
         theme,
         submit,
@@ -63,7 +63,7 @@ pub fn channel_create(
             div()
                 .text_size(design::text::SECONDARY)
                 .text_color(theme.muted)
-                .child(nobody.before(words::TO_CREATE))
+                .child(nobody.before(&words::TO_CREATE))
         }))
         .child(invites(chat, create, invited, cx, theme, ladder))
         .child(
@@ -82,12 +82,17 @@ pub fn channel_create(
         .flex_col()
         .child(design::sheet_title(
             "chat-create-head",
-            "Create a channel",
+            says!("Create a channel", "채널 만들기"),
             ladder,
             theme,
         ))
         .child(form);
-    let sheet = design::sheet("chat-create-sheet", "Create a channel", ladder, theme);
+    let sheet = design::sheet(
+        "chat-create-sheet",
+        says!("Create a channel", "채널 만들기"),
+        ladder,
+        theme,
+    );
     let sheet = match busy {
         true => sheet,
         false => sheet.on_dismiss(dismiss),
@@ -221,8 +226,12 @@ fn name_field(
     theme: &Theme,
     ladder: &Ladder,
 ) -> impl IntoElement {
-    let input =
-        Input::new(CREATE_NAME_FIELD, &create.name, "Name the new channel").disabled(create.busy);
+    let input = Input::new(
+        CREATE_NAME_FIELD,
+        &create.name,
+        says!("Name the new channel", "새 채널 이름"),
+    )
+    .disabled(create.busy);
     let input = match can_submit {
         true => input.on_submit(cx.listener(|chat, _: &(), _window, cx| {
             cx.notify();
@@ -230,9 +239,9 @@ fn name_field(
         })),
         false => input,
     };
-    let problem = (!create.error.is_empty()).then(|| create.error.clone());
+    let problem = create.problem.as_ref().map(crate::Unmade::said);
     design::field(input, ladder, theme)
-        .label("Channel name")
+        .label(says!("Channel name", "채널 이름"))
         .when_some(problem, design::Field::problem)
         .into_element()
 }
@@ -358,7 +367,7 @@ fn choices_list(
             .into_any_element()
     };
     if let Some(nobody) = chat.nobody() {
-        return note("chat-dm-pick-nobody", nobody.before(words::TO_MESSAGE));
+        return note("chat-dm-pick-nobody", nobody.before(&words::TO_MESSAGE));
     }
     if chat.people.refused().is_some() {
         let refused = more_people(chat, Sides::Kept, cx, theme, ladder);
@@ -428,7 +437,10 @@ pub(crate) fn more_people(
     ladder: &Ladder,
 ) -> Option<AnyElement> {
     let press = cx.listener(|chat, _: &ClickEvent, _window, cx| chat.show_more_people(cx));
-    let (further, name) = (chat.people.further(), ("chat-people-more", "people"));
+    let (further, name) = (
+        chat.people.further(),
+        ("chat-people-more", says!("people", "사람")),
+    );
     super::show_more(further, name, sides, ladder, theme, press).map(IntoElement::into_any_element)
 }
 

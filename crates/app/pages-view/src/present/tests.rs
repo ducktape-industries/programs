@@ -458,13 +458,13 @@ fn hiding_ones_place_on_a_phone_is_under_way_until_it_is_hidden() {
     ada.cx.simulate_click(crate::more::PLACE_ITEM);
     ada.cx.run_until_parked();
     assert!(is_turning(&ada));
-    assert!(ada.cx.has_text(crate::words::HIDE_MY_PLACE));
+    assert!(ada.cx.has_text(&crate::words::HIDE_MY_PLACE));
     says.hides.set(true);
     host.handle::<Submit<pages::Pages>>(|_| applied());
     host.answer_held::<Submit<pages::Pages>>();
     ada.cx.run_until_parked();
     assert!(!is_turning(&ada));
-    assert!(ada.cx.has_text(crate::words::SHOW_MY_PLACE));
+    assert!(ada.cx.has_text(&crate::words::SHOW_MY_PLACE));
 }
 
 #[test]
@@ -494,7 +494,7 @@ fn a_read_out_since_before_ones_place_was_hidden_says_nothing_of_it() {
     host.answer_held::<view::methods::Query<pages::Pages>>();
     ada.cx.run_until_parked();
     assert!(!is_turning(&ada));
-    assert!(ada.cx.has_text(crate::words::SHOW_MY_PLACE));
+    assert!(ada.cx.has_text(&crate::words::SHOW_MY_PLACE));
 }
 
 #[test]

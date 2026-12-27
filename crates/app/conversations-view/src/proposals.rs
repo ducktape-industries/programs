@@ -113,6 +113,7 @@ struct Answered {
 #[derive(Default)]
 pub(crate) struct Proposals {
     read: BTreeMap<FileKey, Read>,
+    read_in: Tongue,
     answering: BTreeMap<(String, u64), Answering>,
 }
 
@@ -259,7 +260,10 @@ impl Conversation {
             .filter_map(|row| proposed(&row.blocks))
             .map(|file| (file.path.clone(), file.snapshot))
             .collect();
-        self.proposals.read.retain(|key, _| held.contains(key));
+        let tongue = Tongue::spoken();
+        let is_worded = std::mem::replace(&mut self.proposals.read_in, tongue) == tongue;
+        let read = &mut self.proposals.read;
+        read.retain(|key, _| is_worded && held.contains(key));
     }
 
     pub(crate) fn settle_proposals(&mut self, cx: &mut Context<Self>) {
@@ -514,7 +518,7 @@ pub(crate) async fn approval_reply(
     let ended = host.ended(target, answer).await;
     let said = match &ended {
         Ended::Applied(_) => words::approved_applied(frame.as_deref()),
-        Ended::Refused(refusal) => words::approved_refused(&design::sentence(refusal)),
+        Ended::Refused(refusal) => words::approved_refused(refusal),
         Ended::Unknown => words::approved_in_doubt(frame.as_deref()),
         Ended::Unsent(refusal) => return Err(design::sentence(refusal)),
         Ended::Lost => return Err(design::ended(&ended).unwrap_or_default()),

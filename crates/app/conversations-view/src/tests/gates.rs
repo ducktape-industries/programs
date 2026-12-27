@@ -3,7 +3,7 @@
 use super::*;
 use conversations::{Posting, Readers};
 
-fn with_access(access: Access) -> TestAppContext {
+pub(super) fn with_access(access: Access) -> TestAppContext {
     let talk = Talk::new();
     *talk.access.borrow_mut() = Some(access);
     let (cx, _view, _) = open_on(talk, |_| {});

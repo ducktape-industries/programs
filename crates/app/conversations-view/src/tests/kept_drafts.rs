@@ -193,9 +193,9 @@ fn a_post_taken_up_whose_message_the_place_has_is_shown_once() {
 fn shows_it_going(cx: &TestAppContext) {
     let shown = cx.texts().iter().filter(|text| *text == SAID).count();
     assert_eq!(shown, 1, "{:?}", cx.texts());
-    assert!(!cx.has_text(crate::words::NOT_SENT), "{:?}", cx.texts());
+    assert!(!cx.has_text(&crate::words::NOT_SENT), "{:?}", cx.texts());
     assert!(
-        !cx.has_text(crate::words::NOT_CONFIRMED),
+        !cx.has_text(&crate::words::NOT_CONFIRMED),
         "{:?}",
         cx.texts()
     );

@@ -123,7 +123,7 @@ fn a_typed_name_tells_whom_enter_opens() {
     assert_eq!(told(&cx), ["reviewer, 1 of 1"]);
     cx.simulate_input("chat-dm-pick-search", "nobody of that name");
     cx.run_until_parked();
-    assert_eq!(told(&cx), [words::NO_ONE_MATCHES]);
+    assert_eq!(told(&cx), [words::NO_ONE_MATCHES.said()]);
 }
 
 #[test]

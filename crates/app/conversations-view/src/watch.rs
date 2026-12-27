@@ -19,7 +19,10 @@ impl Conversation {
         cx.follow::<HostSession>((), |chat, props, cx| match props {
             Ok(next) => chat.session_changed(next, cx),
             Err(refusal) => {
-                chat.notice = format!("Couldn’t read the session: {}", design::sentence(&refusal));
+                chat.notice = says!(
+                    format!("Couldn’t read the session: {}", design::sentence(&refusal)),
+                    format!("세션을 읽지 못했습니다: {}", design::sentence(&refusal))
+                );
                 cx.notify();
             }
         })

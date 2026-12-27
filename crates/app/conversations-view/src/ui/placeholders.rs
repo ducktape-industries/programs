@@ -122,7 +122,7 @@ fn shapes(chat: &Conversation, pane: Pane) -> usize {
     }
 }
 
-fn loading(pane: Pane) -> (&'static str, &'static str) {
+fn loading(pane: Pane) -> (&'static str, Words) {
     match pane {
         Pane::Timeline => ("chat-messages-loading", words::LOADING_MESSAGES),
         Pane::Thread(_) => ("chat-replies-loading", words::LOADING_THREAD),

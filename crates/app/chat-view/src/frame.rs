@@ -16,6 +16,7 @@ use view::{Div, Stateful};
 
 use crate::delivered::{Outcome, Screen, Waiting};
 use crate::posting::Sent;
+use crate::sealing::Awaits;
 use crate::{Chat, words};
 
 pub(crate) const STOP: &str = "post.stop";
@@ -34,19 +35,20 @@ pub(crate) struct Frames {
 pub(crate) struct Waits {
     pub(crate) asks: Vec<u64>,
     pub(crate) post: PostAsk,
-    pub(crate) why: String,
+    pub(crate) awaits: Awaits,
 }
 
 impl Waits {
     fn line(&self) -> Accessory {
+        let why = self.awaits.said();
         Accessory {
             message: self.post.message_id.clone(),
             slot: Slot::Under,
             pieces: vec![
-                Piece::Text(self.why.clone()),
+                Piece::Text(why.clone()),
                 Piece::Text(words::DONT_SEND.to_owned()),
             ],
-            hint: words::press_not_to_send(&self.why),
+            hint: words::press_not_to_send(&why),
             action: Some(STOP.to_owned()),
         }
     }
@@ -640,8 +642,8 @@ impl Chat {
             });
             let posted = match sent {
                 Ok(Sent::Landed) => Posted::Taken,
-                Ok(Sent::Held(why)) => {
-                    return chat.hold_post(Waits { asks, post, why }, (pressed, read_at), cx);
+                Ok(Sent::Held(awaits)) => {
+                    return chat.hold_post(Waits { asks, post, awaits }, (pressed, read_at), cx);
                 }
                 Ok(Sent::Refused(said)) => Posted::Refused(said),
                 Err(refusal) => Posted::Refused(design::sentence(&refusal)),

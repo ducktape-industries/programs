@@ -94,12 +94,15 @@ fn a_copied_code_block_is_answered_with_a_check_that_plays_once_a_press() {
         assert!(cx.answers().is_empty());
         for times in [1, 2] {
             clicked(&mut cx, COPIES);
-            assert_eq!(cx.answers(), [(times, words::COPIED_CODE)]);
+            assert_eq!(cx.answers(), [(times, words::COPIED_CODE.said())]);
             let named = cx.interactivity(COPIES).aria.label.as_deref();
-            assert_eq!(named, Some(words::COPY_CODE), "the button stays");
+            assert_eq!(named, Some(words::COPY_CODE.said()), "the button stays");
         }
         clicked(&mut cx, "chat-message-m4-block-3-copy");
-        let both = [(2, words::COPIED_CODE), (3, words::COPIED_CODE)];
+        let both = [
+            (2, words::COPIED_CODE.said()),
+            (3, words::COPIED_CODE.said()),
+        ];
         assert_eq!(cx.answers(), both, "each block has its own");
         assert_eq!(
             cx.host().requests::<ClipboardWrite>(),
@@ -130,7 +133,7 @@ fn a_code_block_the_clipboard_refused_says_so_on_its_button() {
     assert_eq!(cx.answers(), [(1, "Failed")]);
     cx.host().handle::<ClipboardWrite>(|_| Ok(()));
     clicked(&mut cx, COPIES);
-    assert_eq!(cx.answers(), [(2, words::COPIED_CODE)]);
+    assert_eq!(cx.answers(), [(2, words::COPIED_CODE.said())]);
 }
 
 #[test]

@@ -104,7 +104,7 @@ pub(crate) fn list(
             .into_any_element();
     }
     let why =
-        (chat.nobody()).map(|nobody| note("chat-browse-nobody", nobody.before(words::TO_JOIN)));
+        (chat.nobody()).map(|nobody| note("chat-browse-nobody", nobody.before(&words::TO_JOIN)));
     let rows: Vec<AnyElement> = (rows.iter())
         .map(|row| browsed_row(chat, row, cx, theme, ladder))
         .collect();
@@ -156,7 +156,7 @@ fn browsed_row(
         .text_size(design::text::CAPTION)
         .text_color(theme.muted)
         .child(members.unwrap_or_else(|| "\u{a0}".to_owned()));
-    let join_named = format!("{label} {name}");
+    let join_named = words::done_to(label, &name);
     let address = links::channel_link(&chat.session.chain_id, &id, None);
     let named = div()
         .id(format!("chat-browse-{id}-open"))

@@ -269,8 +269,8 @@ impl Pages {
     fn takes_none(&self) -> Option<&'static str> {
         let is_anothers = self.doc.as_ref().is_some_and(Doc::is_anothers);
         match is_anothers {
-            true => Some(words::NOT_YOUR_PAGE),
-            false => (self.is_kept_from_others()).then_some(words::NO_PICTURE_HERE),
+            true => Some(words::NOT_YOUR_PAGE.said()),
+            false => (self.is_kept_from_others()).then_some(words::NO_PICTURE_HERE.said()),
         }
     }
 
@@ -382,7 +382,7 @@ impl Pages {
                     }
                 });
                 if is_cut_off {
-                    view.stops(at, words::PUT_CLOSED, cx);
+                    view.stops(at, &words::PUT_CLOSED, cx);
                 }
             },
         );

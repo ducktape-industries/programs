@@ -290,7 +290,7 @@ impl Conversation {
         }
     }
 
-    fn answer_report(&mut self, op: Op, done: &'static str, cx: &mut Context<Self>) {
+    fn answer_report(&mut self, op: Op, done: Words, cx: &mut Context<Self>) {
         if self.reports.sending {
             return;
         }

@@ -317,7 +317,7 @@ impl Conversation {
             restarts: (self.room.as_ref()).map_or_else(Vec::new, |room| room.restarts.clone()),
             unfolded: self.unfolded(pane),
         };
-        let zone = zone();
+        let (zone, tongue) = (zone(), Tongue::spoken());
         let rooms = &self.rooms_shown;
         let stored = &self.stored;
         let stamps = self.row_stamps(pane);
@@ -344,6 +344,7 @@ impl Conversation {
                 && folded.lay == lay
                 && folded.around == around
                 && folded.zone == zone
+                && folded.tongue == tongue
                 && folded.today == self.today
                 && folded.locks == locks
                 && folded.names == *names
@@ -377,7 +378,10 @@ impl Conversation {
         // a row as it was folded last, under the same names and rooms, keeps its message: a
         // change folds only the rows it moved, however many the room holds
         let before = drawn.folded.as_ref().filter(|folded| {
-            folded.names == *names && Rc::ptr_eq(&folded.rooms, rooms) && folded.stored == *stored
+            folded.names == *names
+                && folded.tongue == tongue
+                && Rc::ptr_eq(&folded.rooms, rooms)
+                && folded.stored == *stored
         });
         let before: BTreeMap<&str, (&MsgRow, &ChatMessage)> = before
             .into_iter()
@@ -469,6 +473,7 @@ impl Conversation {
             lay,
             around,
             zone,
+            tongue,
             today: self.today,
             locks,
             messages: messages.clone(),
@@ -685,7 +690,10 @@ impl Conversation {
         if lines.is_empty() {
             return;
         }
-        let label = view::design::plural(lines.len() as u64, "message", "messages");
+        let label = says!(
+            design::plural(lines.len() as u64, "message", "messages"),
+            format!("메시지 {}개", lines.len())
+        );
         self.copy_text(lines.join("\n"), &label, cx);
     }
 

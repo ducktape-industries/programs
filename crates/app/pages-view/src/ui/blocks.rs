@@ -969,7 +969,7 @@ fn comments(view: &Pages, id: u64, marks: &Marks, cx: Cx, k: &Kit) -> Option<Any
     let named = |says: &str| SharedString::from(words::on(says, &view.block_called(id)));
     match count {
         0 if offers_comment(view, id, k) => Some(
-            control(format!("pages-row-{id}-comment"), named(words::COMMENT))
+            control(format!("pages-row-{id}-comment"), named(&words::COMMENT))
                 .size(rem(24.))
                 .justify_center()
                 .m(rem(-4.))
@@ -1350,8 +1350,8 @@ fn field(view: &Pages, row: &Row, cx: Cx, k: &Kit) -> Textarea {
     let (anywhere, edges) = crate::keys::claims(kind, menu, view.host_gives_up_tab);
     let label = words::kind(&row.block.kind);
     let placeholder = match (&row.block.kind, view.open_page.focus.row() == Some(id)) {
-        (Kind::Title, _) => words::UNTITLED,
-        (Kind::Paragraph, true) => words::TYPE_HERE,
+        (Kind::Title, _) => words::UNTITLED.said(),
+        (Kind::Paragraph, true) => words::TYPE_HERE.said(),
         _ => "",
     };
     let changed = cx.listener(
@@ -1862,7 +1862,7 @@ fn picture_place(block: u64, stopped: Option<&str>, cx: Cx, k: &Kit) -> AnyEleme
     let theme = &k.theme;
     let (said, ink) = match stopped {
         Some(why) => (why, theme.danger),
-        None => (words::NO_PICTURE_YET, theme.muted),
+        None => (words::NO_PICTURE_YET.said(), theme.muted),
     };
     let part = |part: &str| ElementId::Name(format!("pages-image-{block}-{part}").into());
     let chooses = cx.listener(move |view: &mut Pages, _: &ClickEvent, _, cx| {
@@ -2006,7 +2006,7 @@ where
 
 fn toolbar(row: &Row, cx: Cx, k: &Kit) -> Stateful<Div> {
     let theme = k.theme;
-    let mark = |id: &'static str, glyph: &'static str, label: &'static str, mark: Mark, cx: Cx| {
+    let mark = |id: &'static str, glyph: &'static str, label: Words, mark: Mark, cx: Cx| {
         let is_on = row.is_marked(&mark);
         let press = cx.listener(move |view: &mut Pages, _: &ClickEvent, window, cx| {
             view.mark_selection(mark.clone(), window, cx)
@@ -2183,7 +2183,10 @@ fn menu_item(
         Choice::Block(label, glyph, _) => (Some(*glyph), (*label).into(), None, None),
         Choice::SubPage => (Some("file-plus"), words::SUB_PAGE.into(), None, None),
         Choice::Embed(_) => (Some("app-window"), words::EMBED.into(), None, None),
-        Choice::Page(_, title) => (Some("file-text"), title.clone().into(), None, None),
+        Choice::Page(_, title) => {
+            let shown = words::shown_title(title);
+            (Some("file-text"), shown.into(), None, None)
+        }
         Choice::Person(person) => (
             None,
             person.shown().into(),

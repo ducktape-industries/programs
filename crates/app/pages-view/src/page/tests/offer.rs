@@ -303,7 +303,7 @@ fn the_apps_new_and_the_phones_plus_make_a_page_anyone_writes_in() {
         match from_the_app {
             true => asks.send(CreateAsk {
                 ask: 1,
-                label: crate::PAGE.to_owned(),
+                label: "Page".to_owned(),
             }),
             false => cx.simulate_click("pages-new"),
         }
@@ -330,8 +330,8 @@ fn a_page_just_made_has_the_keys_in_its_empty_title_and_enter_goes_on_under_it()
     assert_eq!(holds_the_keys.as_deref(), Some(TITLE_FIELD));
     assert_eq!(cx.field_text(TITLE_FIELD).as_deref(), Some(""));
     let called = |cx: &TestAppContext| cx.host().requests::<HostTitle>().pop();
-    assert_eq!(called(&cx).as_deref(), Some(words::UNTITLED));
-    assert!(cx.has_text(words::UNTITLED), "{:?}", cx.texts());
+    assert_eq!(called(&cx).as_deref(), Some(words::UNTITLED.said()));
+    assert!(cx.has_text(&words::UNTITLED), "{:?}", cx.texts());
     cx.simulate_field_key(TITLE_FIELD, "enter");
     cx.run_until_parked();
     assert_eq!(cx.field_text(TITLE_FIELD).as_deref(), Some(""));

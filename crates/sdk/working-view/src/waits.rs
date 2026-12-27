@@ -43,7 +43,7 @@ pub fn follow_waits<V: SaysWaits>(
             Hold::Block(block) => {
                 blocks.insert(block);
             }
-            Hold::Account(_) | Hold::Accounts(_) | Hold::Message { .. } | Hold::Words(_) => {}
+            _ => {}
         }
     }
     let waits = view.waits();
@@ -70,8 +70,8 @@ pub fn follow_waits<V: SaysWaits>(
         }
         Err(refusal) => {
             view.waits().blocks.clear();
-            let why = format!("the time of a block waited for refused: {refusal}");
-            cx.host().log(why);
+            cx.host()
+                .log(format!("the time of a block waited for refused: {refusal}"));
         }
     });
     view.waits().asked = Some(landed);
@@ -90,8 +90,11 @@ impl Waits {
 
     pub(crate) fn time_of(&self, block: u64) -> String {
         match &self.clock {
-            Some(clock) => format!("about {}", clock.at(block)),
-            None => "a set time".to_owned(),
+            Some(clock) => says!(
+                format!("about {}", clock.at(block)),
+                format!("{}쯤", clock.at(block))
+            ),
+            None => says!("a set time", "정해진 시각").to_owned(),
         }
     }
 

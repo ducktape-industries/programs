@@ -150,7 +150,7 @@ impl AppState {
 
     pub fn is_read_in(&self, languages: Vec<String>) {
         self.tongue
-            .set(crate::Tongue::among(&languages, self.speaks.get()));
+            .set(crate::tongue::among(&languages, self.speaks.get()));
         self.tongue.get().speak();
         self.locale.replace(languages);
         self.forget_kept();

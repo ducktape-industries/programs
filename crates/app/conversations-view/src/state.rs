@@ -507,6 +507,7 @@ pub struct Folded {
     pub(crate) lay: crate::message::Lay,
     pub(crate) around: crate::message::Around,
     pub(crate) zone: u64,
+    pub(crate) tongue: Tongue,
     pub(crate) today: Option<u64>,
     pub(crate) locks: crate::sealed::Locks,
     pub(crate) messages: Rc<[ChatMessage]>,

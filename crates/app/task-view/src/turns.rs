@@ -2,6 +2,7 @@
 //! at it now, and the owner whatever they do; under them what the reader can do about it, the others at
 //! it, the agents who helped before and how far along it is.
 use view::design::{Kind, Rim, Stirs, rem, space};
+use view::particle;
 use view::prelude::*;
 use view::{Div, FontWeight, Memo, Rems, Stateful};
 use working_view::AtWork;
@@ -120,7 +121,11 @@ fn waited_for(view: &Tasks, task: &Head) -> String {
             }
         }
     }
-    format!("Waits for {}", design::listed(&names))
+    let names = design::listed(&names);
+    says!(
+        format!("Waits for {names}"),
+        format!("{} 기다리는 중", particle::object(&names))
+    )
 }
 
 fn waits(view: &Tasks, task: &Head) -> Turn {
@@ -134,7 +139,11 @@ fn waits(view: &Tasks, task: &Head) -> Turn {
     };
     let yours = task.waits.iter().find(|wait| view.is_mine(wait));
     if yours.is_some() {
-        return turn(Stands::Yours, "Waits for your answer".to_owned(), yours);
+        return turn(
+            Stands::Yours,
+            says!("Waits for your answer", "내 답을 기다리는 중").to_owned(),
+            yours,
+        );
     }
     let stands = task.waits.iter().find(|wait| !wait.unwoken);
     if stands.is_some() {
@@ -142,7 +151,7 @@ fn waits(view: &Tasks, task: &Head) -> Turn {
     }
     let said = match task.waits.is_empty() {
         true => NOTHING_SAID.to_owned(),
-        false => untold(&view.who(task.owner)),
+        false => untold(task.owner.map(|owner| view.who(Some(owner)))),
     };
     turn(Stands::Stopped, said, task.waits.first())
 }
@@ -157,14 +166,14 @@ fn owners(view: &Tasks, task: &Head, does: Option<String>) -> Turn {
     let is_yours = task.waits.iter().any(|wait| view.is_mine(wait));
     let is_an_agent = task.owner.is_some_and(|owner| view.is_agent(owner));
     match (task.status, does) {
-        (Word::Done, _) => turn(Stands::Done, "Done"),
-        (Word::Cancelled, _) => turn(Stands::Cancelled, "Cancelled"),
+        (Word::Done, _) => turn(Stands::Done, says!("Done", "완료")),
+        (Word::Cancelled, _) => turn(Stands::Cancelled, says!("Cancelled", "취소됨")),
         (Word::Waiting, _) if is_yours => waits(view, task),
         (_, Some(does)) => turn(Stands::AtWork, &does),
         (Word::Waiting, None) => waits(view, task),
-        (Word::Todo, None) => turn(Stands::Rests, "Not started"),
-        (Word::Active, None) if is_an_agent => turn(Stands::Rests, "Resting"),
-        (Word::Active, None) => turn(Stands::Rests, "Under way"),
+        (Word::Todo, None) => turn(Stands::Rests, says!("Not started", "시작 전")),
+        (Word::Active, None) if is_an_agent => turn(Stands::Rests, says!("Resting", "쉬는 중")),
+        (Word::Active, None) => turn(Stands::Rests, says!("Under way", "진행 중")),
     }
 }
 
@@ -278,7 +287,10 @@ fn cell(view: &Tasks, turn: &Turn, look: &OpenedLook, cx: &mut Context<Tasks>) -
     } = look;
     let (key, name) = match turn.who {
         Some(account) => (account.to_string(), view.who(turn.who)),
-        None => ("no-one".to_owned(), "No one yet".to_owned()),
+        None => (
+            "no-one".to_owned(),
+            says!("No one yet", "담당자 없음").to_owned(),
+        ),
     };
     let heard = design::heard([name.clone(), turn.said.clone()]);
     let is_over = matches!(turn.stands, Stands::Done | Stands::Cancelled);
@@ -352,7 +364,11 @@ fn others(view: &Tasks, turns: &Turns, look: &OpenedLook, cx: &mut Context<Tasks
     }
     let is_open = view.open.unfolded.contains(EVERYONE);
     let accounts: Vec<u64> = turns.others.iter().filter_map(|turn| turn.who).collect();
-    let said = format!("{} more at work", accounts.len());
+    let others = accounts.len();
+    let said = says!(
+        format!("{others} more at work"),
+        format!("추가로 {others}명 작업 중")
+    );
     let toggle = cx.listener(|view: &mut Tasks, _: &ClickEvent, _, cx| {
         view.toggle_card(EVERYONE, cx);
     });
@@ -395,7 +411,11 @@ fn helped(view: &Tasks, task: &Head, turns: &Turns, look: &OpenedLook) -> Option
     let names: Vec<String> = (helpers.iter())
         .map(|account| view.who(Some(*account)))
         .collect();
-    let said = format!("{} helped earlier", design::listed(&names));
+    let names = design::listed(&names);
+    let said = says!(
+        format!("{names} helped earlier"),
+        format!("{} 앞서 이 일을 도왔습니다", particle::subject(&names))
+    );
     let line = div()
         .id("task-helped")
         .flex()
@@ -424,9 +444,15 @@ fn next(view: &Tasks, task: &Head, look: &OpenedLook, cx: &mut Context<Tasks>) -
     let link = elsewhere.link.clone();
     let open =
         cx.listener(move |_: &mut Tasks, _: &ClickEvent, _, cx| cx.host().open_link_beside(&link));
-    let answer = design::button("task-answer", "Answer", ladder, theme, open)
-        .kind(Kind::Primary)
-        .leads_to(Some(elsewhere.link.clone()));
+    let answer = design::button(
+        "task-answer",
+        says!("Answer", "답하기"),
+        ladder,
+        theme,
+        open,
+    )
+    .kind(Kind::Primary)
+    .leads_to(Some(elsewhere.link.clone()));
     Some(div().flex().child(answer))
 }
 

@@ -118,7 +118,7 @@ fn browsing(chat: &Conversation) -> Vec<Block> {
     ];
     blocks.extend(emoji::SECTIONS.iter().map(|section| {
         Block {
-            key: section.name,
+            key: section.key,
             label: section.name.into(),
             emoji: section
                 .emoji
@@ -153,7 +153,7 @@ enum Face {
 }
 
 struct Entry {
-    name: &'static str,
+    name: Words,
     face: Face,
 }
 
@@ -684,7 +684,7 @@ impl Pen {
             .h(self.fit.cell)
             .flex()
             .items_center()
-            .child(design::quiet(block.note.unwrap_or_default(), &self.theme))
+            .children(block.note.map(|note| design::quiet(note, &self.theme)))
             .into_any_element()
     }
 

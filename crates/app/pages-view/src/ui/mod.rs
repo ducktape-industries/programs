@@ -203,12 +203,12 @@ fn nav(view: &Pages, cx: Cx, k: &Kit) -> Stateful<Div> {
         .overflow_y_scroll()
         .child(place(
             "pages-shared",
-            words::SHARED,
+            &words::SHARED,
             Some(pages_contract::Place::Shared),
             false,
             cx,
         ))
-        .child(place("pages-mine", words::MINE, view.home(), true, cx));
+        .child(place("pages-mine", &words::MINE, view.home(), true, cx));
     div()
         .id("pages-nav")
         .flex_1()
@@ -260,12 +260,7 @@ fn header(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
         return design::page_header("pages-head", title, &k.ladder, &theme).into_any_element();
     };
     let title = doc.called();
-    let state = match &doc.saving {
-        Saving::Saved => words::SAVED.to_owned(),
-        Saving::Edited => words::EDITED.to_owned(),
-        Saving::Sending => words::SAVING.to_owned(),
-        Saving::Refused(why) => why.clone(),
-    };
+    let state = doc.saving.said().to_owned();
     let history = cx.listener(|view: &mut Pages, event: &ClickEvent, window, cx| {
         view.show_history(cx);
         keys_follow(view, event, window);
@@ -341,8 +336,8 @@ fn removing(view: &Pages, cx: Cx, k: &Kit) -> Option<AnyElement> {
         cx.notify();
     });
     let says = design::Says {
-        slide: words::SLIDE_TO_DELETE,
-        done: words::DELETING,
+        slide: words::SLIDE_TO_DELETE.said(),
+        done: words::DELETING.said(),
         glyph: "trash",
     };
     let track = design::slide_to(
@@ -387,7 +382,7 @@ fn removing(view: &Pages, cx: Cx, k: &Kit) -> Option<AnyElement> {
 fn action(
     id: &'static str,
     glyph: &'static str,
-    label: &'static str,
+    label: Words,
     on: bool,
     press: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
     k: &Kit,
@@ -485,7 +480,7 @@ fn page_menu(view: &Pages, cx: Cx, k: &Kit) -> Option<design::Menu> {
     })
 }
 
-fn my_place(shown: bool) -> (&'static str, &'static str) {
+fn my_place(shown: bool) -> (Words, &'static str) {
     match shown {
         true => (words::HIDE_MY_PLACE, "eye-off"),
         false => (words::SHOW_MY_PLACE, "eye"),

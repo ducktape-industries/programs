@@ -103,7 +103,7 @@ fn a_page_someone_else_deleted_is_said_to_be_gone_where_it_is_open() {
     chain.0.borrow_mut().remove(&PLANS);
     node.moved();
     cx.run_until_parked();
-    assert!(cx.has_text(words::GONE), "{:?}", cx.texts());
+    assert!(cx.has_text(&words::GONE), "{:?}", cx.texts());
 }
 
 fn may_cancel(cx: &TestAppContext) -> bool {
@@ -147,7 +147,10 @@ fn a_deletion_in_doubt_waits_for_its_end_and_closes_the_page_only_if_it_was_dele
         }
         past_the_last_block(&mut cx, &heads);
         let (note, open) = shown(&mut cx, &pages);
-        assert_eq!(note.as_deref() == Some(words::PAGE_DELETED), is_carried);
+        assert_eq!(
+            note.as_deref() == Some(words::PAGE_DELETED.said()),
+            is_carried
+        );
         assert_eq!(open, (!is_carried).then_some(PLANS));
         assert!(note.is_some(), "how it ended is said");
         assert!(cx.find("pages-remove-confirm").is_none());
@@ -166,13 +169,13 @@ fn a_page_someone_else_deleted_first_is_said_to_be_gone_once_ones_own_deletion_i
     node.moved();
     cx.run_until_parked();
     assert!(
-        !cx.has_text(words::GONE),
+        !cx.has_text(&words::GONE),
         "how her own ends is not known yet"
     );
     cx.host().refuse::<Send>("not_found", "there is no page 3");
     cx.host().answer_held::<Send>();
     cx.run_until_parked();
-    assert!(cx.has_text(words::GONE), "{:?}", cx.texts());
+    assert!(cx.has_text(&words::GONE), "{:?}", cx.texts());
 }
 
 #[test]
@@ -473,7 +476,7 @@ fn the_list_stays_until_the_page_opened_from_it_or_made_there_is_read() {
         }
         cx.run_until_parked();
         assert!(cx.find("pages-nav").is_some() & cx.has_text("The harbor"));
-        assert!(!cx.has_text(words::UNTITLED), "{:?}", cx.texts());
+        assert!(!cx.has_text(&words::UNTITLED), "{:?}", cx.texts());
         lists_one(&cx);
         cx.host().answer_held::<Asked>();
         cx.run_until_parked();
@@ -492,8 +495,8 @@ fn a_page_opened_by_its_address_is_said_to_be_read_and_not_called_untitled() {
     cx.simulate_resize(1200., 800.);
     follows(&mut cx, &routes, PLANS);
     assert!(cx.find("pages-reading").is_some(), "{:?}", cx.texts());
-    assert!(cx.has_text(words::READING_PAGE));
-    assert!(!cx.has_text(words::UNTITLED) & !cx.has_text(words::PAGES));
+    assert!(cx.has_text(&words::READING_PAGE));
+    assert!(!cx.has_text(&words::UNTITLED) & !cx.has_text(&words::PAGES));
     lists_one(&cx);
     cx.host().answer_held::<Asked>();
     cx.run_until_parked();
@@ -565,8 +568,8 @@ fn a_page_a_link_opens_that_is_gone_says_so_where_it_would_stand() {
         cx.simulate_touch(touch);
         cx.run_until_parked();
         assert_eq!(shown(&mut cx, &pages), (None, None));
-        assert!(cx.has_text(words::GONE), "{:?}", cx.texts());
-        assert!(!cx.has_text(words::PAGES) & !cx.has_text(words::READING_PAGE));
+        assert!(cx.has_text(&words::GONE), "{:?}", cx.texts());
+        assert!(!cx.has_text(&words::PAGES) & !cx.has_text(&words::READING_PAGE));
         assert_eq!(steps(&cx), [visit(PLANS, 1)]);
     }
 }
@@ -609,7 +612,7 @@ fn on_the_phone_the_list_stays_until_the_page_picked_from_it_is_read_and_if_it_i
         cx.run_until_parked();
         let (note, open) = shown(&mut cx, &pages);
         assert_eq!(open, is_there.then_some(PLANS));
-        assert_eq!(note.as_deref(), (!is_there).then_some(words::GONE));
+        assert_eq!(note.as_deref(), (!is_there).then_some(words::GONE.said()));
         assert_eq!(drawn_depth(&cx), Some(u32::from(is_there)));
     }
 }

@@ -655,7 +655,10 @@ fn the_add_sheet_says_when_nobody_it_finds_can_be_added() {
     });
     cx.simulate_click("Channel details");
     cx.simulate_click("Add a member…");
-    for (typed, said) in [("ada", words::ALL_SIT_HERE), ("zed", words::NO_ONE_MATCHES)] {
+    for (typed, said) in [
+        ("ada", words::ALL_SIT_HERE.said()),
+        ("zed", words::NO_ONE_MATCHES.said()),
+    ] {
         cx.simulate_input("chat-details-add/account", typed);
         cx.run_until_parked();
         assert!(cx.has_text(said), "{typed}: {:?}", cx.texts());
@@ -673,7 +676,7 @@ fn the_add_sheet_says_when_nobody_it_finds_can_be_added() {
     assert!(cx.find("chat-people-more").is_some(), "{:?}", cx.texts());
     let edge = cx.style("chat-people-more-row").padding.left;
     assert_eq!(edge, Some(design::space::BLOCK.into()), "rows to the edge");
-    assert!(!cx.has_text(words::ALL_SIT_HERE), "not everyone was read");
+    assert!(!cx.has_text(&words::ALL_SIT_HERE), "not everyone was read");
     cx.host().never::<Ask<Identity>>();
     cx.simulate_click("chat-people-more");
     cx.run_until_parked();
@@ -687,7 +690,7 @@ fn the_add_sheet_says_when_nobody_it_finds_can_be_added() {
         .handle::<Ask<Identity>>(|query| known(&roster(), query));
     cx.simulate_click("chat-people-more-retry");
     cx.run_until_parked();
-    assert!(cx.has_text(words::ALL_SIT_HERE), "{:?}", cx.texts());
+    assert!(cx.has_text(&words::ALL_SIT_HERE), "{:?}", cx.texts());
 }
 
 #[test]

@@ -75,6 +75,15 @@ log let go is refused `stale`: the client reads that block again and rebases. A 
 seq the feed let go is answered `Behind` and reads the page again. Runs, versions, shapes, cursors
 and threads are never pruned.
 
+## In the reader's language
+
+The view speaks Korean to whoever reads the app in Korean (`crates/sdk/view/README.md`, "The language a view speaks").
+The `/` menu finds a block by its name in either language, so what a hand learned in one goes on working in the other.
+Three texts are one in every language, since others read them: what the manifest names (`NAME`, `CREATES`), the words
+a link to a page with no title stands in (`pages_contract::called`), whichever menu put it there, and what the
+notifier says, which is never told a language. What the view asks an agent to write goes out as the reader's own comment, in their language
+(`offer.rs`).
+
 ## Keys and a screen reader
 
 The view (`crates/app/pages-view`) is written, read and arranged without a pointer.
@@ -579,6 +588,10 @@ left. One edit is out at a time and what was typed after it goes next. Refused, 
 the page. Where the page has moved since the edit was made, it is made again of the page as it now
 is and sent by itself; where it has not, the reason is shown beside the words until the next save,
 and a reader who has left is told on whatever is open. A page that is only read sends nothing.
+
+What stands is held as what happened (`Saving`), and said as it is drawn, so it follows its reader's language: a reason
+the view found itself is a `Loss`, and only a refusal of the program's is held as its words. A record on the device
+keeps it so too, which is why a new state goes last in the enum: a record an older view wrote is still read.
 
 ### Someone else's edit, and mine not sent yet
 

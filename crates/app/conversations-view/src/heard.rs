@@ -107,7 +107,7 @@ fn how_it_goes(chat: &Conversation, message: &ChatMessage) -> Option<String> {
     match &post.stage {
         Stage::Failed(why) => Some(words::not_sent(why)),
         Stage::Lost => Some(words::NOT_CONFIRMED.to_owned()),
-        _ => on_its_way(&post).map(str::to_owned),
+        _ => on_its_way(&post).map(|says| says.said().to_owned()),
     }
 }
 
@@ -119,10 +119,8 @@ fn replies(chat: &Conversation, pane: Pane, message: &ChatMessage) -> Option<Str
         return Some(words::IN_A_THREAD.to_owned());
     }
     let count = message.reply_count;
-    (count > 0).then(|| {
-        let replies = design::plural(count, "reply", "replies");
-        words::replies_heard(&replies, chat.has_unread_replies(message.seq))
-    })
+    (count > 0)
+        .then(|| words::replies_heard(&words::replies(count), chat.has_unread_replies(message.seq)))
 }
 
 pub(crate) fn told(

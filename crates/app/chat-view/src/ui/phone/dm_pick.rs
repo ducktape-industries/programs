@@ -57,9 +57,9 @@ fn choices_list(
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
-    let note = |id: &'static str, text: &'static str| quiet(id, text, theme, ladder);
+    let note = |id: &'static str, text: view::Words| quiet(id, text, theme, ladder);
     if let Some(nobody) = chat.nobody() {
-        let first = nobody.before(words::TO_MESSAGE);
+        let first = nobody.before(&words::TO_MESSAGE);
         return quiet("chat-dm-pick-nobody", first, theme, ladder).into_any_element();
     }
     if chat.people.refused().is_some() {

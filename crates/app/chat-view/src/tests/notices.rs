@@ -568,7 +568,7 @@ fn details_offer_no_notices_to_a_reader_without_an_account() {
         });
         cx.run_until_parked();
         assert!(view.read(|chat| chat.details.is_some()));
-        assert!(!drawn(&cx) & !cx.has_text(words::NOTIFICATIONS));
+        assert!(!drawn(&cx) & !cx.has_text(&words::NOTIFICATIONS));
     }
 }
 

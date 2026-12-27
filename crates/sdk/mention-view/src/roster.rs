@@ -4,6 +4,7 @@ use std::collections::BTreeSet;
 
 use identity_contract::{AccountNumber, Category, Face, Kind, Ownership, Party, Standing};
 use view::accounts::{Names, Principal};
+use view::says;
 
 use crate::MentionChoice;
 
@@ -18,7 +19,8 @@ pub fn mention_choices(
             let why = reader.and_then(|reader| unanswered(face, reader));
             let home = names.home(face);
             Some(MentionChoice {
-                hint: why.map(|why| format!("Answers {why}")),
+                hint: why
+                    .map(|why| says!(format!("Answers {why}"), format!("{why}에게만 답합니다"))),
                 offered: true,
                 network: home.map(|home| home.name.to_owned()),
                 logo: home.and_then(|home| home.logo).map(str::to_owned),
@@ -82,9 +84,9 @@ pub fn unanswered(face: &Face, reader: AccountNumber) -> Option<&'static str> {
         return None;
     }
     match face.answers.as_ref()? {
-        Ownership::Owner => Some("its manager only"),
+        Ownership::Owner => Some(says!("its manager only", "관리자")),
         Ownership::Listed(listed) if !listed.contains(&Party::Account(reader)) => {
-            Some("listed people only")
+            Some(says!("listed people only", "정해진 사람"))
         }
         Ownership::Listed(_) | Ownership::Anyone => None,
     }

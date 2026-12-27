@@ -150,13 +150,13 @@ fn a_message_that_comes_is_told_once_and_the_readers_own_as_sent() {
         cx.run_until_parked();
         assert_eq!(told(&cx), ["ada: a fourth"]);
         comes(&mut cx, &talk, row(5, 7, "mine"));
-        assert_eq!(told(&cx), ["ada: a fourth", words::SENT]);
+        assert_eq!(told(&cx), ["ada: a fourth", words::SENT.said()]);
         talk.rows.borrow_mut()[3] = MsgRow {
             rev: 1,
             ..row(4, 8, "a fourth, edited")
         };
         moved(&mut cx);
-        assert_eq!(told(&cx), [words::SENT], "an edit is no news");
+        assert_eq!(told(&cx), [words::SENT.said()], "an edit is no news");
     }
 }
 
@@ -308,9 +308,9 @@ fn a_search_for_an_emoji_says_how_many_it_found() {
     cx.run_until_parked();
     cx.simulate_input("chat-reaction-search", "zzzz");
     cx.run_until_parked();
-    let nothing = |said: &String| said == words::NO_EMOJI_MATCHES;
+    let nothing = |said: &String| said == words::NO_EMOJI_MATCHES.said();
     assert!(told(&cx).iter().any(nothing), "{:?}", told(&cx));
-    assert!(cx.has_text(words::NO_EMOJI_MATCHES), "{:?}", cx.texts());
+    assert!(cx.has_text(&words::NO_EMOJI_MATCHES), "{:?}", cx.texts());
     cx.simulate_input("chat-reaction-search", "heart");
     cx.run_until_parked();
     let found = |said: &String| said.ends_with(" matches") && !nothing(said);

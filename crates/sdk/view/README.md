@@ -1638,7 +1638,7 @@ and only then lets the host answer; another opens the view anew over the same st
 ## The language a view speaks
 
 A view that is written in more than English says so: `const SPEAKS: &'static [Tongue] = &[Tongue::Korean];`.
-From then on it speaks its reader's language (`src/tongue.rs`): the first of those they read, as the host
+From then on it speaks its reader's language (`src/tongue.rs`, over the design crate's): the first of those they read, as the host
 tells them, that the view is written in, and English where it is written in none. The language stands
 for the whole tick, from its first event to its frame, and nothing hands it along: a helper ten calls down
 from a render says its words as the render does. When the reader changes their language the view is drawn
@@ -1650,7 +1650,9 @@ again whole, with nothing `cx.memo` or a child kept.
   than one place says, is a `Words`: `const DESK: Words = Words::new("Desk", "데스크")`. It goes wherever a label or a
   child does, reads as a `&str` (`&DESK`) and is written into a sentence (`format!("{DESK} · {n}")`), each time in
   the language spoken then. `Words::as_is(..)` is the same to everyone: a product's name, a command, words an
-  agent is sent.
+  agent is sent. What is sent to be kept, and so read by everyone alike (a post, a commit's message, a policy's
+  name, a link's words in a page), is worded in one of them:
+  `Tongue::English.saying(|| design::sentence(&refusal))`.
 - **A Korean sentence is not the English one with its words changed.** What a count, a name and a verb do
   to each other differs, so a sentence is written whole on each side and never joined from translated parts. The
   particle after a word the sentence is given follows how that word ends: `particle::object(&name)` is
@@ -1664,12 +1666,12 @@ again whole, with nothing `cx.memo` or a child kept.
 - **A sentence cannot lose its Korean unseen.** Whatever takes words takes a bare string, so no type refuses one.
   `tools/check-tongues.py` does, on every change (`lint`): in a crate that speaks both languages, a string of
   words outside a pair is red, by file and line. It passes over what no reader sees: a test, a panic, a log (`log_..`,
-  `.._logged`) and the manifest. It takes a lone small word for an id, and does not read a view whose `SPEAKS` says English alone (its shortcuts are named in both all the same, for the app's own page), nor a crate without a view that pairs nothing yet; the view's own test finds those on a frame: `cx.simulate_locale(&["ko-KR"])`, then
+  `.._logged`) and the manifest. It takes a lone small word for an id unless a number counts it (`design::plural`), and does not read a view whose `SPEAKS` says English alone (its shortcuts are named in both all the same, for the app's own page), nor a crate without a view that pairs nothing yet; the view's own test finds those on a frame: `cx.simulate_locale(&["ko-KR"])`, then
   `cx.left_in_english(&[..])` is every text and name the frame still says in Latin letters beside those given,
-  the test's own names, and it is empty (`crates/app/sidebar-view/src/tests/korean.rs`).
+  the test's own names and the ones a Korean sentence keeps (a key, a program, `@channel`), and it is empty (`crates/app/sidebar-view/src/tests/korean.rs`).
 
 A piece that says something of its own whatever view it stands in, as the page of a network that is away, asks
-its reader's language itself, `Tongue::of(window)`, and says it by `says!(tongue; english, korean)`.
+its reader's language itself, `view::read_in(window)`, and says it by `says!(tongue; english, korean)`.
 
 ## Child entities
 

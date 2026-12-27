@@ -407,7 +407,7 @@ fn marks(
     let new = (unread == Some(message.seq)).then(|| {
         separator(
             "chat-unread-marker".into(),
-            "New".into(),
+            says!("New", "새 메시지").into(),
             true,
             theme,
             ladder,
@@ -470,7 +470,7 @@ fn replies(root: &ChatMessage, theme: &Theme, ladder: &Ladder) -> AnyElement {
         .text_type(ladder.caption)
         .font_weight(FontWeight::MEDIUM)
         .text_color(theme.muted)
-        .child(design::plural(root.reply_count, "reply", "replies"))
+        .child(words::replies(root.reply_count))
         .into_any_element()
 }
 

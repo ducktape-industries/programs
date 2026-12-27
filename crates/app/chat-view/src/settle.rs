@@ -6,6 +6,7 @@ use view::prelude::*;
 
 impl Chat {
     pub(crate) fn settle(&mut self, _: &mut Window, cx: &mut Context<Self>) {
+        self.settle_spoken(cx);
         self.settle_inbox(cx);
         self.settle_newcomer(cx);
         self.settle_named(cx);
@@ -32,5 +33,14 @@ impl Chat {
         self.settle_seats_asked();
         self.settle_seats(cx);
         self.frames_stand();
+    }
+    fn settle_spoken(&mut self, cx: &mut Context<Self>) {
+        let spoken = Tongue::spoken();
+        if std::mem::replace(&mut self.said_in, spoken) == spoken {
+            return;
+        }
+        self.widgets.files.clear();
+        self.settle_rooms_named(cx);
+        self.deliveries_moved(cx);
     }
 }

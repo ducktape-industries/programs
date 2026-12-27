@@ -93,7 +93,7 @@ fn drawn(view: &Pages, row: Row, next: Option<Row>, cx: Cx, k: &Kit) -> AnyEleme
         Row::More => {
             let more = cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| view.more_runs(cx));
             let further = view.open_page.history.further();
-            let names = ("pages-history-more", "edits");
+            let names = ("pages-history-more", says!("edits", "수정 기록"));
             let row = design::show_more(further, names, &k.ladder, &theme, more);
             let row = row.map(|row| row.px_0().into_any_element());
             ("pages-history-rows-more".to_owned(), row)
@@ -217,7 +217,7 @@ fn version_row(view: &Pages, version: &Version, cx: Cx, k: &Kit) -> AnyElement {
                 .child(
                     design::button(
                         ElementId::Name(format!("pages-version-{n}-view").into()),
-                        words::VIEW,
+                        says!("View", "보기"),
                         &k.ladder,
                         &theme,
                         shows,
@@ -229,7 +229,7 @@ fn version_row(view: &Pages, version: &Version, cx: Cx, k: &Kit) -> AnyElement {
                 .child(
                     design::button(
                         ElementId::Name(format!("pages-version-{n}-since").into()),
-                        words::SINCE,
+                        says!("Changes since", "이후 변경 사항"),
                         &k.ladder,
                         &theme,
                         compare,
@@ -440,9 +440,9 @@ fn line_of(view: &Pages, line: &Line, cx: Cx, k: &Kit) -> AnyElement {
     let [before, now] = words::changed(line.before.as_ref(), after.as_ref());
     let (kept, cut, added, rest) = difference(&before, &now);
     let happened = match (line.before.is_none(), after.is_none()) {
-        (true, true) => words::ADDED_AND_REMOVED,
-        (true, false) => words::ADDED,
-        (false, true) => words::REMOVED,
+        (true, true) => words::ADDED_AND_REMOVED.said(),
+        (true, false) => words::ADDED.said(),
+        (false, true) => words::REMOVED.said(),
         (false, false) => "",
     };
     let gap = match happened.is_empty() | (before.is_empty() & now.is_empty()) {

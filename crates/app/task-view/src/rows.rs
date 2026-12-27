@@ -2,7 +2,9 @@
 //! in: the checks of one commit of a linked change in one line, a run of posts in one linked place in
 //! another. What is said in the task's own talk is left to the talk.
 use ::task_contract::{Happened, Step, What};
-use view::design::{self, plural};
+use view::design::plural;
+use view::particle;
+use view::prelude::*;
 
 use crate::read::status_word;
 use crate::told::{Told, gist};
@@ -15,14 +17,25 @@ pub(crate) enum Tone {
     Bad,
 }
 
+/// What a line says was done.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum Did {
+    Step(What),
+    Checks {
+        every: usize,
+        passed: usize,
+        failed: usize,
+    },
+    Posts(usize),
+}
+
 /// One line of the record: who did what and when, what they wrote as they did, and what it links.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Entry {
     pub(crate) key: String,
     pub(crate) time: u64,
     pub(crate) by: Option<u64>,
-    pub(crate) did: String,
-    pub(crate) whom: Option<(u64, &'static str)>,
+    pub(crate) did: Did,
     pub(crate) said: Option<String>,
     pub(crate) is_markdown: bool,
     pub(crate) link: Option<String>,
@@ -31,13 +44,32 @@ pub(crate) struct Entry {
 
 impl Entry {
     pub(crate) fn said_by(&self, who: impl Fn(u64) -> String) -> String {
-        let did = match self.whom {
-            Some((whom, after)) => format!("{} {}{after}", self.did, who(whom)),
-            None => self.did.clone(),
-        };
-        match self.by {
-            Some(by) => format!("{} {did}", who(by)),
-            None => design::capital(&did),
+        let by = self.by.map(&who);
+        match (&self.did, by) {
+            (Did::Step(what), by) => step_said(&by.unwrap_or_default(), what, who),
+            (
+                Did::Checks {
+                    every,
+                    passed,
+                    failed,
+                },
+                _,
+            ) => checks_said(*every, *passed, *failed),
+            (Did::Posts(1), Some(by)) => says!(
+                format!("{by} wrote there"),
+                format!("{} 연결된 곳에 글을 남겼습니다", particle::subject(&by))
+            ),
+            (Did::Posts(times), Some(by)) => says!(
+                format!("{by} wrote there {times} times"),
+                format!(
+                    "{} 연결된 곳에 글을 {times}개 남겼습니다",
+                    particle::subject(&by)
+                )
+            ),
+            (Did::Posts(times), None) => says!(
+                format!("{times} messages there"),
+                format!("연결된 곳에 메시지 {times}개")
+            ),
         }
     }
 }
@@ -50,72 +82,200 @@ fn check_tone(state: &str) -> Tone {
     }
 }
 
-pub(crate) fn reviewed(verdict: &str) -> (&'static str, Tone) {
-    match verdict.to_ascii_lowercase().as_str() {
-        "approve" | "approved" => ("approved", Tone::Good),
-        "request_changes" | "requestchanges" | "request changes" => {
-            ("asked for more in", Tone::Bad)
-        }
-        _ => ("commented on", Tone::Plain),
+fn verdict_tone(verdict: &str) -> Tone {
+    let verdict = verdict.to_ascii_lowercase().replace([' ', '_'], "");
+    match verdict.as_str() {
+        "approve" | "approved" => Tone::Good,
+        "requestchanges" => Tone::Bad,
+        _ => Tone::Plain,
     }
 }
 
-fn happened(happened: &Happened) -> (String, Option<String>, Tone) {
-    let plain = |did: &str| (did.to_owned(), None, Tone::Plain);
-    match happened {
-        Happened::Opened { .. } => plain("opened a code change"),
-        Happened::Pushed { .. } => plain("pushed to the code change"),
-        Happened::Reviewed { verdict } | Happened::Review { verdict, .. } => {
-            let (did, tone) = reviewed(verdict);
-            (format!("{did} the code change"), None, tone)
-        }
-        Happened::Merged { .. } => ("merged the code change".to_owned(), None, Tone::Good),
-        Happened::Closed => plain("closed the code change"),
-        Happened::Checked { context, state, .. } => {
-            (format!("ran {context}: {state}"), None, check_tone(state))
-        }
-        Happened::Said { .. } => plain("wrote there"),
-        Happened::Announced { text, .. } => plain(text),
-        Happened::Untold { refusal } => (
-            "could not tell who does it".to_owned(),
-            Some(refusal.clone()),
-            Tone::Bad,
+pub(crate) fn reviewed(verdict: &str, change: &str) -> String {
+    match verdict_tone(verdict) {
+        Tone::Good => says!(
+            format!("approved {change}"),
+            format!("{} 승인했습니다", particle::object(change))
+        ),
+        Tone::Bad => says!(
+            format!("asked for more in {change}"),
+            format!("{change}의 수정을 요청했습니다")
+        ),
+        Tone::Plain => says!(
+            format!("commented on {change}"),
+            format!("{change}에 댓글을 남겼습니다")
         ),
     }
 }
 
-fn whom(what: &What) -> Option<(u64, &'static str)> {
+fn happened_said(by: &str, happened: &Happened) -> String {
+    let by_them = particle::subject(by);
+    match happened {
+        Happened::Opened { .. } => says!(
+            format!("{by} opened a code change"),
+            format!("{by_them} 코드 변경안을 올렸습니다")
+        ),
+        Happened::Pushed { .. } => says!(
+            format!("{by} pushed to the code change"),
+            format!("{by_them} 코드 변경안에 푸시했습니다")
+        ),
+        Happened::Reviewed { verdict } | Happened::Review { verdict, .. } => {
+            let did = reviewed(verdict, says!("the code change", "코드 변경안"));
+            says!(format!("{by} {did}"), format!("{by_them} {did}"))
+        }
+        Happened::Merged { .. } => says!(
+            format!("{by} merged the code change"),
+            format!("{by_them} 코드 변경안을 병합했습니다")
+        ),
+        Happened::Closed => says!(
+            format!("{by} closed the code change"),
+            format!("{by_them} 코드 변경안을 닫았습니다")
+        ),
+        Happened::Checked { context, state, .. } => {
+            let ended = match check_tone(state) {
+                Tone::Good => says!(state.as_str(), "통과"),
+                Tone::Bad => says!(state.as_str(), "실패"),
+                Tone::Plain => state.as_str(),
+            };
+            says!(
+                format!("{by} ran {context}: {ended}"),
+                format!("{by_them} {context} 검사를 실행했습니다: {ended}")
+            )
+        }
+        Happened::Said { .. } => says!(
+            format!("{by} wrote there"),
+            format!("{by_them} 연결된 곳에 글을 남겼습니다")
+        ),
+        Happened::Announced { text, .. } => format!("{by} {text}"),
+        Happened::Untold { .. } => says!(
+            format!("{by} could not tell who does it"),
+            format!("{by_them} 담당자에게 알리지 못했습니다")
+        ),
+    }
+}
+
+fn step_said(by: &str, what: &What, who: impl Fn(u64) -> String) -> String {
+    let by_them = particle::subject(by);
     match what {
-        What::Owner(owner) => owner.map(|owner| (owner, "")),
-        What::Awaits { awaited, .. } => awaited.map(|awaited| (awaited, "’s answer")),
+        What::Opened(_) => says!(
+            format!("{by} opened the task"),
+            format!("{by_them} 할 일을 만들었습니다")
+        ),
+        What::Now(_) => says!(
+            format!("{by} said where it stands"),
+            format!("{by_them} 진행 상황을 적었습니다")
+        ),
+        What::Status(status) => {
+            let status = status_word((*status).into());
+            says!(
+                format!("{by} set it to {status}"),
+                format!("{by_them} 상태를 {} 바꿨습니다", particle::toward(status))
+            )
+        }
+        What::Owner(Some(owner)) => says!(
+            format!("{by} gave it to {}", who(*owner)),
+            format!("{by_them} {}에게 맡겼습니다", who(*owner))
+        ),
+        What::Owner(None) => says!(
+            format!("{by} left it with no one"),
+            format!("{by_them} 담당자 지정을 해제했습니다")
+        ),
+        What::Title(_) => says!(
+            format!("{by} renamed it"),
+            format!("{by_them} 제목을 바꿨습니다")
+        ),
+        What::Linked(_) => says!(
+            format!("{by} linked"),
+            format!("{by_them} 링크를 추가했습니다")
+        ),
+        What::Unlinked(_) => says!(
+            format!("{by} took a link off"),
+            format!("{by_them} 링크를 제거했습니다")
+        ),
+        What::Note(_) => says!(
+            format!("{by} noted"),
+            format!("{by_them} 메모를 남겼습니다")
+        ),
+        What::Brief(_) => says!(
+            format!("{by} wrote the brief"),
+            format!("{by_them} 설명을 작성했습니다")
+        ),
+        What::Kind { kind, .. } if kind.is_empty() => says!(
+            format!("{by} took the name off a link"),
+            format!("{by_them} 링크 이름을 지웠습니다")
+        ),
+        What::Kind { kind, .. } => says!(
+            format!("{by} named a link {kind}"),
+            format!(
+                "{by_them} 링크 이름을 {} 정했습니다",
+                particle::toward(kind)
+            )
+        ),
+        What::Happened { happened, .. } => happened_said(by, happened),
+        What::Awaits {
+            awaited: Some(awaited),
+            ..
+        } => says!(
+            format!("{by} began to wait for {}’s answer", who(*awaited)),
+            format!("{by_them} {}의 답을 기다리기 시작했습니다", who(*awaited))
+        ),
+        What::Awaits { awaited: None, .. } => says!(
+            format!("{by} began to wait"),
+            format!("{by_them} 기다리기 시작했습니다")
+        ),
+        What::Unawaited(_) => says!(
+            format!("{by} stopped waiting"),
+            format!("{by_them} 대기를 끝냈습니다")
+        ),
+    }
+}
+
+fn checks_said(every: usize, passed: usize, failed: usize) -> String {
+    let checks = says!(
+        plural(every as u64, "check", "checks"),
+        format!("검사 {every}개")
+    );
+    match (passed, failed) {
+        (passed, 0) if passed == every => {
+            says!(format!("{checks} passed"), format!("{checks} 통과"))
+        }
+        (0, 0) => says!(format!("{checks} started"), format!("{checks} 시작")),
+        (passed, 0) => says!(
+            format!("{passed} of {checks} passed so far"),
+            format!("지금까지 {checks} 중 {passed}개 통과")
+        ),
+        (_, failed) if failed == every => {
+            says!(format!("{checks} failed"), format!("{checks} 실패"))
+        }
+        (_, failed) => says!(
+            format!("{failed} of {checks} failed"),
+            format!("{checks} 중 {failed}개 실패")
+        ),
+    }
+}
+
+fn written(what: &What) -> Option<&String> {
+    match what {
+        What::Opened(title) | What::Title(title) => Some(title),
+        What::Now(said) | What::Note(said) => Some(said),
+        What::Happened {
+            happened: Happened::Untold { refusal },
+            ..
+        } => Some(refusal),
         _ => None,
     }
 }
 
-fn did(what: &What) -> (String, Option<String>, Tone) {
-    let plain = |did: String| (did, None, Tone::Plain);
-    let saying = |did: &str, said: &str| (did.to_owned(), Some(said.to_owned()), Tone::Plain);
-    match what {
-        What::Opened(title) => saying("opened the task", title),
-        What::Now(now) => saying("said where it stands", now),
-        What::Status(status) => plain(format!("set it to {}", status_word((*status).into()))),
-        What::Owner(Some(_)) => plain("gave it to".to_owned()),
-        What::Owner(None) => plain("left it with no one".to_owned()),
-        What::Title(title) => saying("renamed it", title),
-        What::Linked(_) => plain("linked".to_owned()),
-        What::Unlinked(_) => plain("took a link off".to_owned()),
-        What::Note(note) => saying("noted", note),
-        What::Brief(_) => plain("wrote the brief".to_owned()),
-        What::Kind { kind, .. } => plain(match kind.is_empty() {
-            true => "took the name off a link".to_owned(),
-            false => format!("named a link {kind}"),
-        }),
-        What::Happened { happened: done, .. } => happened(done),
-        What::Awaits { awaited, .. } => plain(match awaited {
-            Some(_) => "began to wait for".to_owned(),
-            None => "began to wait".to_owned(),
-        }),
-        What::Unawaited(_) => plain("stopped waiting".to_owned()),
+fn tone(what: &What) -> Tone {
+    let What::Happened { happened, .. } = what else {
+        return Tone::Plain;
+    };
+    match happened {
+        Happened::Reviewed { verdict } | Happened::Review { verdict, .. } => verdict_tone(verdict),
+        Happened::Merged { .. } => Tone::Good,
+        Happened::Checked { state, .. } => check_tone(state),
+        Happened::Untold { .. } => Tone::Bad,
+        _ => Tone::Plain,
     }
 }
 
@@ -132,17 +292,16 @@ fn link_of(what: &What) -> Option<&String> {
 }
 
 fn one(step: &Step, told: &Told) -> Entry {
-    let (did, said, tone) = did(&step.what);
+    let written = written(&step.what).cloned();
     Entry {
         key: format!("step-{}", step.seq),
         time: step.at.time,
         by: Some(step.at.by),
-        did,
-        whom: whom(&step.what),
-        said: said.or_else(|| gist(told.of(&step.what)?)),
+        did: Did::Step(step.what.clone()),
+        said: written.or_else(|| gist(told.of(&step.what)?)),
         is_markdown: matches!(step.what, What::Now(_) | What::Note(_)),
         link: link_of(&step.what).cloned(),
-        tone,
+        tone: tone(&step.what),
     }
 }
 
@@ -161,23 +320,23 @@ fn checks(steps: &[&Step], link: &str, commit: &str) -> Entry {
         }
     }
     let of = |wanted: Tone| last.iter().filter(move |(_, tone)| *tone == wanted);
-    let count = last.len();
+    let every = last.len();
     let (passed, failed) = (of(Tone::Good).count(), of(Tone::Bad).count());
-    let every = plural(count as u64, "check", "checks");
-    let (did, tone) = match (passed, failed) {
-        (passed, 0) if passed == count => (format!("{every} passed"), Tone::Good),
-        (0, 0) => (format!("{every} started"), Tone::Plain),
-        (passed, 0) => (format!("{passed} of {every} passed so far"), Tone::Plain),
-        (_, failed) if failed == count => (format!("{every} failed"), Tone::Bad),
-        (_, failed) => (format!("{failed} of {every} failed"), Tone::Bad),
+    let tone = match (passed, failed) {
+        (passed, 0) if passed == every => Tone::Good,
+        (_, 0) => Tone::Plain,
+        (_, _) => Tone::Bad,
     };
     let names: Vec<&str> = of(Tone::Bad).map(|(context, _)| *context).collect();
     Entry {
         key: format!("checks-{commit}-{link}"),
         time: steps.first().map_or(0, |newest| newest.at.time),
         by: None,
-        did,
-        whom: None,
+        did: Did::Checks {
+            every,
+            passed,
+            failed,
+        },
         said: (!names.is_empty()).then(|| names.join(", ")),
         is_markdown: false,
         link: Some(link.to_owned()),
@@ -189,18 +348,15 @@ fn posts(steps: &[&Step], link: &str) -> Entry {
     let newest = steps.first().expect("a run holds a step");
     let oldest = steps.last().expect("a run holds a step");
     let by_one = steps.iter().all(|step| step.at.by == newest.at.by);
-    let (by, did) = match (by_one, steps.len()) {
-        (true, 1) => (Some(newest.at.by), "wrote there".to_owned()),
-        (true, times) => (Some(newest.at.by), format!("wrote there {times} times")),
-        (false, times) => (None, format!("{times} messages there")),
-    };
     Entry {
         key: format!("said-{}", oldest.seq),
         time: newest.at.time,
-        by,
-        did,
+        by: by_one.then_some(newest.at.by),
+        did: Did::Posts(steps.len()),
+        said: None,
+        is_markdown: false,
         link: Some(link.to_owned()),
-        ..Entry::default()
+        tone: Tone::Plain,
     }
 }
 
@@ -317,7 +473,9 @@ mod tests {
     }
 
     fn did(steps: &[Step]) -> Vec<String> {
-        read(steps).into_iter().map(|entry| entry.did).collect()
+        let who = |account: u64| format!("#{account}");
+        let every = read(steps).into_iter();
+        every.map(|entry| entry.said_by(who)).collect()
     }
 
     #[test]
@@ -329,11 +487,13 @@ mod tests {
         ];
         assert_eq!(
             did(&steps),
-            ["said where it stands", "gave it to", "linked"]
+            [
+                "#21 said where it stands",
+                "#18 gave it to #21",
+                "#18 linked"
+            ]
         );
         let read = read(&steps);
-        let said = read[1].said_by(|account| format!("#{account}"));
-        assert_eq!(said, "#18 gave it to #21");
         assert_eq!(read[0].said.as_deref(), Some("Building the list."));
         assert_eq!(read[0].by, Some(21));
         assert_eq!(read[2].link.as_deref(), Some(SPEC));
@@ -349,7 +509,7 @@ mod tests {
         ];
         assert_eq!(
             did(&steps),
-            ["1 of 2 checks failed", "closed the code change"]
+            ["1 of 2 checks failed", "#9 closed the code change"]
         );
         let read = read(&steps);
         assert_eq!(read[0].said.as_deref(), Some("tests"));
@@ -370,7 +530,11 @@ mod tests {
         ];
         assert_eq!(
             did(&steps),
-            ["wrote there 2 times", "renamed it", "2 messages there"]
+            [
+                "#21 wrote there 2 times",
+                "#18 renamed it",
+                "2 messages there"
+            ]
         );
         assert_eq!(read(&steps)[2].by, None);
     }

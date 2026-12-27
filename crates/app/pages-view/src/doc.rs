@@ -538,10 +538,10 @@ impl Doc {
         edits.map(|edits| (tag, edits))
     }
 
-    pub(crate) fn refused(&mut self, why: String) {
+    pub(crate) fn refused(&mut self, why: Saving) {
         self.sync.start_over();
         self.held_back = None;
-        self.saving = Saving::Refused(why);
+        self.saving = why;
     }
 
     pub(crate) fn hold_back(&mut self, why: String) {
@@ -558,14 +558,14 @@ impl Doc {
         let has_moved = self.sync.seq > self.made_at;
         match has_moved {
             true => self.saving = Saving::Edited,
-            false => self.refused(why),
+            false => self.refused(Saving::Refused(why)),
         }
         !has_moved
     }
 
-    pub(crate) fn unheard(&mut self, why: String) {
+    pub(crate) fn unheard(&mut self, why: Saving) {
         self.sync.set_unheard(true);
-        self.saving = Saving::Refused(why);
+        self.saving = why;
     }
 
     pub(crate) fn reseed(&mut self) {

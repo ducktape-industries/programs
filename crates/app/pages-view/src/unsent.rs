@@ -17,7 +17,7 @@ use crate::store;
 use crate::sync::{Fate, Sync, Teller, Tree};
 use crate::{Pages, words};
 
-/// How a page stands against the program: all landed, edited, an edit in flight, refused.
+/// How a page stands against the program: all landed, edited, an edit in flight, refused, lost.
 #[derive(Clone, Debug, Default, PartialEq, BorshSerialize, BorshDeserialize)]
 pub(crate) enum Saving {
     #[default]
@@ -25,6 +25,44 @@ pub(crate) enum Saving {
     Edited,
     Sending,
     Refused(String),
+    Lost(Loss),
+}
+
+/// What the view found, with no word of the program's, about an edit that was not saved.
+#[derive(Clone, Copy, Debug, PartialEq, BorshSerialize, BorshDeserialize)]
+pub(crate) enum Loss {
+    NeverLanded,
+    MayHaveLanded,
+    PageGone,
+}
+
+impl Loss {
+    fn words(self) -> Words {
+        match self {
+            Loss::NeverLanded => words::NEVER_LANDED,
+            Loss::MayHaveLanded => words::MAY_HAVE_LANDED,
+            Loss::PageGone => words::GONE,
+        }
+    }
+}
+
+impl Saving {
+    pub(crate) fn said(&self) -> &str {
+        match self {
+            Saving::Saved => words::SAVED.said(),
+            Saving::Edited => words::EDITED.said(),
+            Saving::Sending => words::SAVING.said(),
+            Saving::Refused(why) => why,
+            Saving::Lost(loss) => loss.words().said(),
+        }
+    }
+
+    pub(crate) fn why_not(&self) -> Option<&str> {
+        match self {
+            Saving::Saved | Saving::Edited | Saving::Sending => None,
+            Saving::Refused(_) | Saving::Lost(_) => Some(self.said()),
+        }
+    }
 }
 
 /// What a read of the page's feed was begun to tell: whether the edit in flight, by its tag, ever
@@ -361,7 +399,7 @@ impl Pages {
         let Some(doc) = self.left.get(&key).filter(|_| elsewhere) else {
             return;
         };
-        if let Saving::Refused(why) = &doc.saving {
+        if let Some(why) = doc.saving.why_not() {
             self.note = Some(words::left_unsaved(&doc.called(), why));
         }
     }
@@ -390,10 +428,10 @@ impl Pages {
         let was_refused = doc.held_back.take();
         let is_to_be_said = waits | was_refused.is_some();
         if waits {
-            doc.unheard(design::sentence(refusal));
+            doc.unheard(Saving::Refused(design::sentence(refusal)));
         }
         if let Some(why) = was_refused {
-            doc.refused(why);
+            doc.refused(Saving::Refused(why));
         }
         if is_to_be_said {
             cx.notify();
@@ -451,10 +489,10 @@ impl Pages {
         let asked_of = decides.is_some() & (doc.sync.flown() == decides);
         let never_landed = read_whole & asked_of;
         let lapsed = never_landed & doc.sync.told_by(Teller::Lapsed);
-        let never = Saving::Refused(words::NEVER_LANDED.to_owned());
+        let never = Saving::Lost(Loss::NeverLanded);
         let news = lapsed & (doc.saving != never);
         if news {
-            doc.unheard(words::NEVER_LANDED.to_owned());
+            doc.unheard(never);
         }
         let unknown_to_all = never_landed & !lapsed;
         if unknown_to_all {
@@ -462,7 +500,7 @@ impl Pages {
         }
         let refused_for_good = read_whole & judges && doc.let_go_of_held_back();
         let flying = doc.sync.flight.is_some();
-        let refused = matches!(doc.saving, Saving::Refused(_));
+        let refused = doc.saving.why_not().is_some();
         let landed = had + 1..=doc.sync.seq;
         if open {
             drawn.into_iter().for_each(|drawn| self.shows(drawn));
@@ -506,19 +544,19 @@ impl Pages {
             doc.stale = false;
             let refusal = match read {
                 Ok(Some((row, sync))) => return view.reread_landed(key, landed, row, sync, cx),
-                Ok(None) => return view.page_lost(key, words::GONE, cx),
+                Ok(None) => return view.page_lost(key, Saving::Lost(Loss::PageGone), cx),
                 Err(refusal) => design::sentence(&refusal),
             };
             let unsent = doc.saving != Saving::Saved;
             let in_flight = doc.sync.flight.is_some();
             match (unsent, in_flight) {
                 (true, true) => {
-                    doc.unheard(refusal.clone());
+                    doc.unheard(Saving::Refused(refusal.clone()));
                     doc.stale = true;
                 }
                 (true, false) => {
                     let why = doc.held_back.take();
-                    doc.refused(why.unwrap_or_else(|| refusal.clone()));
+                    doc.refused(Saving::Refused(why.unwrap_or_else(|| refusal.clone())));
                 }
                 (false, _) => {}
             }
@@ -560,7 +598,7 @@ impl Pages {
         let drawn = doc.reread(row, sync, in_hand);
         let is_unknown = fate == Some(Fate::Unknown);
         if is_unknown {
-            doc.refused(words::MAY_HAVE_LANDED.to_owned());
+            doc.refused(Saving::Lost(Loss::MayHaveLanded));
         }
         let is_said = is_unknown | doc.let_go_of_held_back();
         if open {
@@ -614,7 +652,7 @@ impl Pages {
             }
         }
         let is_to_send = self.held(key).is_some_and(|doc| {
-            let is_refused = matches!(doc.saving, Saving::Refused(_));
+            let is_refused = doc.saving.why_not().is_some();
             doc.sync.flight.is_none() & !is_refused
         });
         match is_to_send {
@@ -647,7 +685,7 @@ impl Pages {
 
     fn go_on(&mut self, key: Key, cx: &mut Context<Self>) {
         let Some(doc) = self.held(key) else { return };
-        let refused = matches!(doc.saving, Saving::Refused(_));
+        let refused = doc.saving.why_not().is_some();
         let flying = doc.sync.flight.is_some();
         if doc.stale & doc.sync.told_by(Teller::Landed) {
             return self.read_again(key, cx);
@@ -714,14 +752,14 @@ impl Pages {
         for key in self.held_keys().into_iter().filter(|key| key.1 == page) {
             match seq {
                 Some(seq) => self.page_moved(key, seq, cx),
-                None => self.page_lost(key, words::GONE, cx),
+                None => self.page_lost(key, Saving::Lost(Loss::PageGone), cx),
             }
         }
     }
 
     fn page_closed_to_us(&mut self, page: PageId, refusal: &Error, cx: &mut Context<Self>) {
         let ours = (self.me, page);
-        self.page_lost(ours, &design::sentence(refusal), cx);
+        self.page_lost(ours, Saving::Refused(design::sentence(refusal)), cx);
     }
 
     fn page_moved(&mut self, key: Key, seq: u64, cx: &mut Context<Self>) {
@@ -734,7 +772,7 @@ impl Pages {
         }
     }
 
-    fn page_lost(&mut self, key: Key, why: &str, cx: &mut Context<Self>) {
+    fn page_lost(&mut self, key: Key, why: Saving, cx: &mut Context<Self>) {
         let tells_its_own_end = self.removals.contains_key(&key.1);
         if tells_its_own_end {
             return;
@@ -744,10 +782,10 @@ impl Pages {
         cx.notify();
         let is_unsent = doc.saving != Saving::Saved;
         if is_unsent {
-            doc.refused(why.to_owned());
+            doc.refused(why.clone());
         }
         match is_open {
-            true => self.says_of_the_page(why.to_owned()),
+            true => self.says_of_the_page(why.said().to_owned()),
             false => self.say_refused(key),
         }
     }

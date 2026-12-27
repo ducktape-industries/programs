@@ -39,7 +39,7 @@ fn a_rooms_refused_link_says_so_over_the_rooms_until_a_copy_works() {
     cx.host().handle::<ClipboardWrite>(|_| Ok(()));
     copy(&mut cx);
     assert!(cx.find("chat-room-notice").is_none(), "{:?}", cx.texts());
-    assert_eq!(cx.answers(), [(1, words::LINK_COPIED)]);
+    assert_eq!(cx.answers(), [(1, words::LINK_COPIED.said())]);
 }
 
 #[test]
@@ -86,7 +86,7 @@ fn a_right_press_on_a_room_offers_it_its_link_and_its_details() {
     let link = crate::links::channel_link(&chain, "general", None);
     assert!(link.is_some());
     assert_eq!(cx.host().requests::<ClipboardWrite>().last(), link.as_ref());
-    assert_eq!(cx.answers(), [(1, words::LINK_COPIED)]);
+    assert_eq!(cx.answers(), [(1, words::LINK_COPIED.said())]);
     view.read(|chat| assert!(chat.room_menu.is_none()));
     assert_eq!(focused(&cx), Some("chat-sidebar-rooms-list"));
 

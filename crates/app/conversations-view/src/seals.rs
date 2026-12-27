@@ -147,7 +147,7 @@ impl Conversation {
         let is_unread = !self.seals.known.contains_key(resource);
         if is_unread {
             for (target, files) in landed {
-                self.refuse_files(&target, &files, words::SEAL_UNREAD, cx);
+                self.refuse_files(&target, &files, &words::SEAL_UNREAD, cx);
             }
             return self.fail_unsent(resource, cx);
         }
@@ -209,7 +209,7 @@ impl Conversation {
             .chain(waiting.flat_map(|post| &mut post.files));
         let why = words::SEALED_NO_FILES;
         let lets_go = |file: &mut Attaching| file.file.take();
-        crate::attach::stop(files, &key, why, lets_go, &mut self.uploads, cx);
+        crate::attach::stop(files, &key, &why, lets_go, &mut self.uploads, cx);
         if composing {
             draft.note = words::SEALED_NO_FILES.to_owned();
         }

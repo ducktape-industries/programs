@@ -55,13 +55,13 @@ impl Sent {
 
 pub trait Client: 'static {
     const PROGRAM: &'static str;
-    const WORDS: Words;
     type Host: Device;
     type Kept;
     type Keys<'a>: Keys
     where
         Self: 'a;
 
+    fn words() -> Words;
     fn open(
         host: &Self::Host,
         chain: Vec<u8>,

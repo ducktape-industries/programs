@@ -11,8 +11,8 @@ use crate::measures::OpenedLook;
 use crate::steer::Change;
 use crate::{Head, Tasks, facts};
 
-const WHO: &str = "Who does it";
-const NO_ONE: &str = "No one yet";
+const WHO: Words = Words::new("Who does it", "담당자");
+const NO_ONE: Words = Words::new("No one yet", "담당자 없음");
 
 /// The task whose owner is picked: the one being made or the one opened.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -214,8 +214,8 @@ impl Tasks {
 
     fn is_said_to_be(&self, account: u64) -> Option<&'static str> {
         match self.account == Some(account) {
-            true => Some("You"),
-            false => self.is_agent(account).then_some("Agent"),
+            true => Some(says!("You", "나")),
+            false => self.is_agent(account).then_some(says!("Agent", "에이전트")),
         }
     }
 }
@@ -263,7 +263,7 @@ pub(crate) fn row(
     cx: &mut Context<Tasks>,
 ) -> AnyElement {
     let OpenedLook { ladder, theme, .. } = look;
-    let line = facts::fact(WHO, look);
+    let line = facts::fact(WHO.said(), look);
     let line = match task.owner {
         Some(owner) => line.child(facts::who(view, owner, look)),
         None => line.child(div().flex_1().child(NO_ONE)),
@@ -325,7 +325,7 @@ fn list(
         ladder,
         theme,
     )
-    .placeholder("Search people and agents")
+    .placeholder(says!("Search people and agents", "사람과 에이전트 검색"))
     .active(open.active)
     .sought(view.people.is_of(&open.typed()), move |window, app| {
         entered(&(), window, app);

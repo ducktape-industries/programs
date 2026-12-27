@@ -27,7 +27,12 @@ pub(crate) struct Drawn {
 
 fn named(shown: &Shown, hands: &[AtIt]) -> String {
     let who = shown.who.clone().unwrap_or_default();
-    let does = hands::says(hands).map(|does| format!("{who}, at work: {does}"));
+    let does = hands::says(hands).map(|does| {
+        says!(
+            format!("{who}, at work: {does}"),
+            format!("{who}, 작업 중: {does}")
+        )
+    });
     design::heard([
         shown.row.title.clone(),
         status_word(shown.row.status).to_owned(),
@@ -40,10 +45,17 @@ fn described(shown: &Shown) -> String {
         Says::Now(said) | Says::Waits(said) | Says::Stopped(said) => said.clone(),
     };
     let updated = shown.row.updated;
-    let updated = format!(
-        "Updated {} {}",
-        design::day(updated),
-        design::clock(updated)
+    let updated = says!(
+        format!(
+            "Updated {} {}",
+            design::day(updated),
+            design::clock(updated)
+        ),
+        format!(
+            "{} {} 업데이트",
+            design::day(updated),
+            design::clock(updated)
+        )
     );
     design::heard([updated, said])
 }

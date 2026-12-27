@@ -267,7 +267,7 @@ pub(crate) fn quoted_reference(
     let [Mark::Link(link)] = marks.as_slice() else {
         return None;
     };
-    if text != "Quoted message" {
+    if text != &*crate::words::QUOTE_MARK {
         return None;
     }
     let source = link_target(chain, stored, link).filter(|(_, seq)| *seq != 0)?;

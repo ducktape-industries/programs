@@ -2,6 +2,7 @@
 //! test holds the two together), what a person calls each, and what its key says one of them is.
 use identity_contract::AccountNumber;
 use store::KeyCodec;
+use view::{Words, says};
 
 /// What stands in an item's key after its table's name.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -58,7 +59,10 @@ impl Keyed {
             }
             Keyed::Review => {
                 let (repo, change, review) = <(String, u64, u64)>::decode_key(rest)?;
-                let words = format!("{repo} #{change}, review {review}");
+                let words = says!(
+                    format!("{repo} #{change}, review {review}"),
+                    format!("{repo} #{change}, 리뷰 {review}")
+                );
                 (words, the_change(&repo, change))
             }
         };
@@ -72,7 +76,7 @@ impl Keyed {
 pub struct Kind {
     pub name: &'static str,
     pub program: &'static str,
-    pub label: &'static str,
+    pub label: Words,
     table: &'static str,
     keyed: Keyed,
 }
@@ -80,7 +84,7 @@ pub struct Kind {
 const fn of(
     name: &'static str,
     program: &'static str,
-    label: &'static str,
+    label: Words,
     (table, keyed): (&'static str, Keyed),
 ) -> Kind {
     Kind {
@@ -103,55 +107,55 @@ pub static KINDS: [Kind; 9] = [
     of(
         "chat.channel",
         CHAT,
-        "Chat channels",
+        Words::new("Chat channels", "채팅 채널"),
         ("channel/", Keyed::Room),
     ),
     of(
         "chat.message",
         CONVERSATIONS,
-        "Chat messages",
+        Words::new("Chat messages", "채팅 메시지"),
         ("message-id/", Keyed::Message),
     ),
     of(
         "forge.repo",
         FORGE,
-        "Forge repositories",
+        Words::new("Forge repositories", "Forge 저장소"),
         ("k/", Keyed::Repo),
     ),
     of(
         "forge.settings",
         FORGE,
-        "Forge repository settings",
+        Words::new("Forge repository settings", "Forge 저장소 설정"),
         ("f/", Keyed::Repo),
     ),
     of(
         "forge.change",
         FORGE,
-        "Forge changes",
+        Words::new("Forge changes", "Forge 변경 사항"),
         ("o/", Keyed::Change),
     ),
     of(
         "forge.review",
         FORGE,
-        "Forge reviews",
+        Words::new("Forge reviews", "Forge 리뷰"),
         ("v/", Keyed::Review),
     ),
     of(
         "harness.agent-conversation",
         HARNESS,
-        "Agents' conversations",
+        Words::new("Agents' conversations", "에이전트의 대화"),
         ("conversations/", Keyed::Account),
     ),
     of(
         "egress.service",
         EGRESS,
-        "Egress services",
+        Words::new("Egress services", "Egress 서비스"),
         ("service/", Keyed::Service),
     ),
     of(
         "files.path",
         FILES,
-        "Files and folders",
+        Words::new("Files and folders", "파일과 폴더"),
         ("guarded/", Keyed::Path),
     ),
 ];

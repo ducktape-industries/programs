@@ -386,7 +386,7 @@ fn a_post_nothing_can_tell_of_any_more_is_sent_again_under_its_own_id() {
     };
     let (id, stage) = row(&view).expect("the post stays in the list");
     assert_eq!(stage, crate::delivery::Stage::Lost);
-    assert!(cx.has_text(crate::words::NOT_CONFIRMED));
+    assert!(cx.has_text(&crate::words::NOT_CONFIRMED));
     let sent = talk.posted.clone();
     cx.host()
         .handle::<Submit<conversations::Conversations>>(move |op| {

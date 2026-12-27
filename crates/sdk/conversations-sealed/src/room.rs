@@ -79,7 +79,7 @@ fn wrong_state(said: &str) -> Error {
 }
 
 fn waiting<C: Client>() -> Error {
-    wrong_state(C::WORDS.waits)
+    wrong_state(C::words().waits)
 }
 
 fn post_key(place: &str, seq: u64) -> String {
@@ -311,7 +311,7 @@ async fn hear_post<C: Client>(
         }
         _ => None,
     };
-    let blocks = blocks.unwrap_or_else(|| vec![Block::paragraph(C::WORDS.unopened)]);
+    let blocks = blocks.unwrap_or_else(|| vec![Block::paragraph(C::words().unopened)]);
     keep_blocks::<C>(host, held, &label, &blocks).await
 }
 
@@ -331,7 +331,7 @@ pub async fn kept_posts<C: Client>(
     place: &str,
     seqs: &[u64],
 ) -> Result<BTreeMap<u64, Vec<Block>>, Error> {
-    let unopened = [Block::paragraph(C::WORDS.unopened)];
+    let unopened = [Block::paragraph(C::words().unopened)];
     let read = seqs.iter().map(|&seq| async move {
         let kept = kept_blocks::<C>(host, held, &post_key(place, seq)).await?;
         Ok::<_, Error>(kept.map(|blocks| (seq, blocks)))
@@ -544,7 +544,7 @@ async fn commit_once<C: Client>(
         return Ok(false);
     }
     if !room.live || !accounts.contains(&held.account) {
-        return Err(wrong_state(C::WORDS.not_live));
+        return Err(wrong_state(C::words().not_live));
     }
     let (commit, welcome) = {
         let keys = held.keys(host);
@@ -595,7 +595,7 @@ async fn landed<C: Client>(
     done: impl Fn(&Group) -> bool,
 ) -> Result<Group, Error> {
     let shown = async || Ok::<_, Error>(group::<C>(host, place).await?.filter(&done));
-    (C::landed(host, op, shown).await?).ok_or_else(|| wrong_state(C::WORDS.not_landed))
+    (C::landed(host, op, shown).await?).ok_or_else(|| wrong_state(C::words().not_landed))
 }
 
 pub async fn seal<C: Client>(host: &C::Host, held: &Held<C>, place: &str) -> Result<(), Error> {

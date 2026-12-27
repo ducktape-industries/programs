@@ -198,7 +198,7 @@ fn itself(
             again.small().into_any_element()
         }
         Some(Unread::Absent | Unread::Reading) | None => {
-            let name = words::does_to(words::DOWNLOAD, &file.name);
+            let name = words::does_to(&words::DOWNLOAD, &file.name);
             let save = save(chat, &id, file, name, cx, theme, ladder);
             save.enabled(saves).into_any_element()
         }
@@ -396,7 +396,7 @@ fn video_button(
         true => ("circle-stop", words::STOP),
         false => ("circle-play", words::PLAY),
     };
-    let name = words::does_to(does, &file.name);
+    let name = words::does_to(&does, &file.name);
     let press = {
         let file = file.clone();
         cx.listener(move |chat, _: &ClickEvent, _, cx| {
@@ -458,8 +458,8 @@ fn video_screen(
     };
     let said = match (watched, at, watching.paused) {
         (false, Place::Card, _) => words::open(&file.name),
-        (_, _, true) => words::does_to(words::PLAY, &file.name),
-        (_, _, false) => words::does_to(words::PAUSE, &file.name),
+        (_, _, true) => words::does_to(&words::PLAY, &file.name),
+        (_, _, false) => words::does_to(&words::PAUSE, &file.name),
     };
     let video = view::video(
         ElementId::Name(format!("{id}/{piece}").into()),
@@ -496,7 +496,7 @@ fn sound_button(
         true => ("circle-stop", words::STOP),
         false => ("circle-play", words::PLAY),
     };
-    let name = words::does_to(does, &file.name);
+    let name = words::does_to(&does, &file.name);
     let press = {
         let file = file.clone();
         cx.listener(move |chat, _: &ClickEvent, _, cx| {

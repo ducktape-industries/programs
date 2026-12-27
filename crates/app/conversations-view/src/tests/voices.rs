@@ -223,7 +223,7 @@ fn a_press_records_a_second_keeps_and_a_send_posts_the_voice_with_its_shape() {
         assert!(cx.find("chat-voice-1").is_none(), "nothing listens unasked");
         cx.simulate_click(&mic(touch));
         assert_eq!(asked_of_the_microphone(&cx, 1), [MicCommand::Take]);
-        assert!(cx.has_text(words::AWAITING_MICROPHONE));
+        assert!(cx.has_text(&words::AWAITING_MICROPHONE));
         let wraps = cx.style("opening").min_size.width.is_some();
         assert!(wraps, "a narrow strip breaks the line and cuts none of it");
         records(&mut cx, 1, 24);
@@ -279,7 +279,7 @@ fn a_recording_is_as_long_as_the_app_says_however_seldom_it_tells() {
 fn send_stays_where_it_is_on_a_phone_while_there_is_something_that_cannot_go_yet() {
     let (mut cx, _view, _, _) = opened_speaking(true);
     let offers = |cx: &TestAppContext| cx.interactivity("send").aria.label.clone();
-    assert_eq!(offers(&cx).as_deref(), Some(words::SAY_A_VOICE));
+    assert_eq!(offers(&cx).as_deref(), Some(words::SAY_A_VOICE.said()));
     cx.simulate_click(&mic(true));
     records(&mut cx, 1, 8);
     cx.simulate_click(&format!("{}/keep", draft()));
@@ -288,7 +288,7 @@ fn send_stays_where_it_is_on_a_phone_while_there_is_something_that_cannot_go_yet
         .stream::<OpPut>()
         .refuse("unavailable", "the node went away");
     cx.run_until_parked();
-    assert_eq!(offers(&cx).as_deref(), Some(words::SEND));
+    assert_eq!(offers(&cx).as_deref(), Some(words::SEND.said()));
 }
 
 #[test]
@@ -330,8 +330,8 @@ fn a_take_that_ends_with_nothing_gives_the_waiting_words_back() {
         posted(&talk).is_empty(),
         "words never go out without the voice they were sent with"
     );
-    assert!(cx.has_text(words::MICROPHONE_GONE), "{:?}", cx.texts());
-    assert!(cx.has_text(words::UNSENT), "{:?}", cx.texts());
+    assert!(cx.has_text(&words::MICROPHONE_GONE), "{:?}", cx.texts());
+    assert!(cx.has_text(&words::UNSENT), "{:?}", cx.texts());
     cx.simulate_click(&format!("{}/restore", draft()));
     assert_eq!(cx.field_text(&editor()).as_deref(), Some("listen to this"));
 }
@@ -347,7 +347,7 @@ fn a_microphone_that_is_off_says_so_opens_its_settings_and_can_be_dismissed() {
             ..Default::default()
         };
         hears(&mut cx, 1, denied);
-        assert!(cx.has_text(words::MICROPHONE_OFF), "{:?}", cx.texts());
+        assert!(cx.has_text(&words::MICROPHONE_OFF), "{:?}", cx.texts());
         let strip = format!("{}/saying", draft());
         let cut = view::testing::cut(cx.node(&strip), cx.styles());
         assert!(cut.is_empty(), "touch {touch}: {cut:?}");
@@ -360,7 +360,7 @@ fn a_microphone_that_is_off_says_so_opens_its_settings_and_can_be_dismissed() {
         let shown = cx.host().requests::<HostShow>();
         assert!(matches!(shown[..], [Place::MicrophoneSettings]));
         cx.simulate_click(&format!("{}/unsay", draft()));
-        assert!(!cx.has_text(words::MICROPHONE_OFF));
+        assert!(!cx.has_text(&words::MICROPHONE_OFF));
         cx.simulate_click(&mic(touch));
         assert_eq!(asked_of_the_microphone(&cx, 2), [MicCommand::Take]);
     }
@@ -510,7 +510,7 @@ fn no_microphone_stands_where_the_app_keeps_no_take_or_the_place_is_sealed() {
         for cx in [&mut on_an_earlier_app, &mut in_a_sealed_place] {
             cx.simulate_touch(touch);
             cx.run_until_parked();
-            let offers = |label: Option<&str>| label == Some(words::SAY_A_VOICE);
+            let offers = |label: Option<&str>| label == Some(words::SAY_A_VOICE.said());
             assert!(!labelled(cx.root(), &offers));
         }
     }
@@ -657,7 +657,7 @@ fn a_voice_that_does_not_play_says_why() {
     };
     cx.simulate_media_state(SOUND, failed);
     assert_eq!(listens(&cx), None);
-    assert!(cx.has_text(words::VOICE_FAILED), "{:?}", cx.texts());
+    assert!(cx.has_text(&words::VOICE_FAILED), "{:?}", cx.texts());
 }
 
 #[test]
@@ -722,34 +722,34 @@ fn under(cx: &TestAppContext, post: &str, part: &str) -> String {
 fn what_became_of_a_voices_words_stands_under_it() {
     for touch in [false, true] {
         let (mut cx, _view, talk) = open_with_voices(touch, None);
-        assert!(!cx.has_text(words::WRITE_DOWN), "nothing here writes any");
+        assert!(!cx.has_text(&words::WRITE_DOWN), "nothing here writes any");
 
         becomes(&mut cx, &talk, 4, Some(Said::Writing));
-        assert!(cx.has_text(words::WRITING_DOWN), "{:?}", cx.texts());
+        assert!(cx.has_text(&words::WRITING_DOWN), "{:?}", cx.texts());
         let writing = under(&cx, "m4", "writing");
         assert!(cx.interactivity(&writing).motion.is_none(), "it stood so");
 
         becomes(&mut cx, &talk, 4, Some(Said::Words(WORDS.into())));
         assert!(cx.has_text(WORDS), "{:?}", cx.texts());
-        assert!(!cx.has_text(words::WRITING_DOWN));
+        assert!(!cx.has_text(&words::WRITING_DOWN));
         let row = match touch {
             true => "chat-message-m4-row",
             false => "chat-message-m4",
         };
         let heard = cx.interactivity(row).aria.label.as_ref();
         let heard = heard.expect("a message has a name");
-        let words = format!("{}: {WORDS}", words::VOICE);
+        let words = format!("{}: {WORDS}", words::VOICE.said());
         assert!(heard.contains(&words), "{heard}");
         let said = under(&cx, "m4", "words");
         assert!(cx.interactivity(&said).motion.is_some(), "they come in");
         assert!(cx.find(&under(&cx, "m5", "words")).is_none());
 
         becomes(&mut cx, &talk, 4, Some(Said::Nothing));
-        assert!(cx.has_text(words::NO_WORDS), "{:?}", cx.texts());
+        assert!(cx.has_text(&words::NO_WORDS), "{:?}", cx.texts());
 
         let why = Said::Unwritten("the computer that hears went away".into());
         becomes(&mut cx, &talk, 4, Some(why));
-        assert!(cx.has_text(words::NOT_WRITTEN_DOWN), "{:?}", cx.texts());
+        assert!(cx.has_text(&words::NOT_WRITTEN_DOWN), "{:?}", cx.texts());
         assert!(cx.has_text(&design::TRY_AGAIN));
     }
 }

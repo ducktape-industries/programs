@@ -151,8 +151,8 @@ impl Fold {
         let is_cut = self.taller() || self.holds_more;
         let toggles = self.on && is_cut && !self.found;
         toggles.then_some(match self.open {
-            true => "Show less",
-            false => "Show more",
+            true => says!("Show less", "접기"),
+            false => says!("Show more", "더 보기"),
         })
     }
 }

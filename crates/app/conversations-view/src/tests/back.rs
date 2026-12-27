@@ -228,8 +228,8 @@ fn a_thread_first_drawn_says_who_wrote_its_message_and_on_which_day_as_the_room_
             cx.host().never::<Ask<Identity>>();
         });
         let day = match wrote == NOON {
-            true => words::TODAY,
-            false => words::YESTERDAY,
+            true => words::TODAY.said(),
+            false => words::YESTERDAY.said(),
         };
         for said in ["hello", "eddy", day] {
             assert!(room.has_text(said), "the room, {said}: {:?}", room.texts());
@@ -244,7 +244,7 @@ fn a_thread_opened_from_a_message_with_no_replies_says_so_at_once() {
     let given = handed(&talk, &Address::of(a_page()));
     let (cx, _view) = reading_thread_1(&talk, given, true);
     assert!(cx.has_text("hello"));
-    assert!(cx.has_text(words::NO_REPLIES), "{:?}", cx.texts());
+    assert!(cx.has_text(&words::NO_REPLIES), "{:?}", cx.texts());
     assert!(!cx.has_text("Reading replies"));
 }
 

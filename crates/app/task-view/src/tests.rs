@@ -1,8 +1,8 @@
 //! The task view against a fake host: what every test of it stands on. `list`, `lines` and `waits` drive
 //! the list, `opened`, `head`, `turns`, `stages` and `long` the opened task, `making` and `two_writers`
 //! what a person writes, `changes` what is sent until it shows, `answers` what a press is answered
-//! with, `answering` a question answered on its card, `parts` what moves alone, `narrow` and `unseen`
-//! who reads it otherwise.
+//! with, `answering` a question answered on its card, `parts` what moves alone, `narrow`, `unseen` and
+//! `korean` who reads it otherwise.
 use ::task::{
     BriefRow, Happened, PageRequest, PageResponse, Query, Reply, Stamp, Status, Step, TaskRow, What,
 };
@@ -23,6 +23,7 @@ mod answers;
 mod carded;
 mod changes;
 mod head;
+mod korean;
 mod lines;
 mod list;
 mod long;

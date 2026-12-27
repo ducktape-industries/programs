@@ -24,7 +24,7 @@ pub use waits::{SaysWaits, Waits, follow_waits};
 /// is still read, that it is.
 pub fn aloud(title: &str) -> String {
     match title.trim().is_empty() {
-        true => "Still being read".to_owned(),
+        true => says!("Still being read", "아직 불러오는 중").to_owned(),
         false => title.to_owned(),
     }
 }
@@ -66,7 +66,7 @@ impl Doing {
         match state {
             ActivityState::Preparing => Doing::Thinking,
             ActivityState::Tools => Doing::Tool {
-                words: turn.map_or_else(|| "running a tool".into(), |turn| turn.latest.clone()),
+                words: turn.map_or_else(String::new, |turn| turn.latest.clone()),
                 nth: turn.map_or(0, |turn| turn.tools),
                 kind: turn.and_then(|turn| turn.kind),
                 icon: turn.and_then(|turn| turn.icon.0.clone()),
@@ -81,20 +81,26 @@ impl Doing {
 
     pub fn words(&self) -> String {
         match self {
-            Doing::Thinking => "thinking".into(),
-            Doing::Tool { words, nth: 0, .. } => words.clone(),
-            Doing::Tool { words, nth, .. } => format!("{words} · tool {nth}"),
-            Doing::Writing => "writing".into(),
-            Doing::Waiting => "waiting".into(),
-            Doing::Retrying => "retrying".into(),
-            Doing::Stopped => "stopped".into(),
-            Doing::Held => "received, waiting its turn".into(),
+            Doing::Thinking => says!("thinking", "생각하는 중").into(),
+            Doing::Tool { nth: 0, .. } => self.act(),
+            Doing::Tool { nth, .. } => says!(
+                format!("{} · tool {nth}", self.act()),
+                format!("{} · 도구 {nth}", self.act())
+            ),
+            Doing::Writing => says!("writing", "쓰는 중").into(),
+            Doing::Waiting => says!("waiting", "기다리는 중").into(),
+            Doing::Retrying => says!("retrying", "다시 시도하는 중").into(),
+            Doing::Stopped => says!("stopped", "멈춤").into(),
+            Doing::Held => says!("received, waiting its turn", "접수됨 · 순서 대기 중").into(),
         }
     }
 
     /// Its words with no count beside them.
     pub fn act(&self) -> String {
         match self {
+            Doing::Tool { words, .. } if words.is_empty() => {
+                says!("running a tool", "도구 실행 중").to_owned()
+            }
             Doing::Tool { words, .. } => words.clone(),
             other => other.words(),
         }

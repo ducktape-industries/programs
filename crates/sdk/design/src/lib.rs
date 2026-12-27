@@ -136,6 +136,11 @@ pub use names::Network;
 pub mod look;
 pub use look::Look;
 
+mod tongue;
+pub use tongue::{Tongue, particle};
+mod words;
+pub use words::{badge, kind, named, note, runner_badge, runs};
+
 pub mod weight {
     pub const REGULAR: f64 = 400.;
     pub const MEDIUM: f64 = 500.;
@@ -724,115 +729,10 @@ pub fn preview(bytes: &[u8]) -> String {
     }
 }
 
-// The badge beside an account's name: "Agent · managed by <name>", or
-// "Program · <program>" for a system account. A user wears none. `name_of`
-// names the manager.
-pub fn badge(
-    kind: &identity_contract::Kind,
-    name_of: impl FnOnce(identity_contract::AccountNumber) -> Option<String>,
-) -> Option<String> {
-    use identity_contract::{Category, Kind};
-    match kind {
-        Kind::User => None,
-        Kind::Program {
-            manager,
-            category: Category::Agent,
-            ..
-        } => Some(managed("Agent", name_of(*manager))),
-        Kind::Program {
-            manager,
-            category: Category::Resource,
-            ..
-        } => Some(managed("Resource", name_of(*manager))),
-        Kind::Program {
-            category: Category::Other(_),
-            ..
-        } => None,
-        Kind::System(program) => Some(format!("Program · {program}")),
-        Kind::Foreign { link, .. } => Some(format!("Linked network · link {link}")),
-    }
-}
-
 /// A program's id without its owner, `harness` of `ducktape-industries/harness`: what a screen has
 /// room for, and what tells one owner's programs apart.
 pub fn program_name(id: &str) -> &str {
     id.rsplit('/').next().unwrap_or(id)
-}
-
-pub fn runs(kind: &identity_contract::Kind) -> Option<String> {
-    use identity_contract::{Category, Kind};
-    match kind {
-        Kind::Program {
-            category: Category::Agent,
-            script,
-            ..
-        } => Some(match script {
-            Some(script) => program_name(&script.calls).to_owned(),
-            None => "external".into(),
-        }),
-        Kind::User | Kind::Program { .. } | Kind::System(_) | Kind::Foreign { .. } => None,
-    }
-}
-
-fn managed(what: &str, manager_once_read: Option<String>) -> String {
-    match manager_once_read {
-        Some(manager) => format!("{what} · managed by {manager}"),
-        None => what.to_owned(),
-    }
-}
-
-pub fn runner_badge(
-    kind: &identity_contract::Kind,
-    name_of: impl FnOnce(identity_contract::AccountNumber) -> Option<String>,
-) -> Option<String> {
-    use identity_contract::Kind;
-    match (runs(kind), kind) {
-        (Some(runs), Kind::Program { manager, .. }) => {
-            Some(managed(&format!("Agent · {runs}"), name_of(*manager)))
-        }
-        _ => badge(kind, name_of),
-    }
-}
-
-// Why an account does not act, noted beside its name: "suspended" or
-// "revoked". `None` while it acts.
-pub fn note(kind: &identity_contract::Kind) -> Option<&'static str> {
-    use identity_contract::{Kind, Standing};
-    match kind {
-        Kind::Program {
-            standing: Standing::Suspended,
-            ..
-        } => Some("suspended"),
-        Kind::Program {
-            standing: Standing::Revoked,
-            ..
-        } => Some("revoked"),
-        Kind::User
-        | Kind::System(_)
-        | Kind::Foreign { .. }
-        | Kind::Program {
-            standing: Standing::Active,
-            ..
-        } => None,
-    }
-}
-
-pub fn named(name: &str, kind: &identity_contract::Kind) -> String {
-    match note(kind) {
-        Some(note) => format!("{name} ({note})"),
-        None => name.to_owned(),
-    }
-}
-
-pub fn kind(
-    kind: &identity_contract::Kind,
-    name_of: impl FnOnce(identity_contract::AccountNumber) -> Option<String>,
-) -> String {
-    let what = runner_badge(kind, name_of).unwrap_or_else(|| "User".into());
-    match note(kind) {
-        Some(note) => format!("{what} · {note}"),
-        None => what,
-    }
 }
 
 #[cfg(test)]

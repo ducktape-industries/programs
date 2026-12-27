@@ -57,7 +57,7 @@ impl ThreadButton {
     fn of_a_reply() -> Self {
         Self {
             said: div().id("said").child(words::IN_A_THREAD),
-            name: words::open_thread(words::IN_A_THREAD),
+            name: words::open_thread(&words::IN_A_THREAD),
             hides: false,
             unread: Replies(None),
         }

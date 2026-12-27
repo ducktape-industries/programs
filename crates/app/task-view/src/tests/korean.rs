@@ -1,0 +1,85 @@
+//! Tasks read in Korean: every word of its own that it draws or names a thing by is Korean, beside
+//! what people and programs named, and it is English again once its reader is.
+use conversations::frame::Piece;
+
+use super::*;
+
+const GIVEN: [&str; 22] = [
+    "orthory",
+    "chief",
+    "eddy",
+    "tech",
+    "reviewer",
+    "Op cards",
+    "halo light proof",
+    "Design boards",
+    "reading the schema",
+    "committing code",
+    "Committing code",
+    "Ops read as cards",
+    "Cards read their schema",
+    "Cards read the schema the program declares.",
+    "tests.toml#crates",
+    "interfaces.toml#schema",
+    "Specification",
+    "Related change",
+    "Forge",
+    "Pages",
+    "programs",
+    "/change/",
+];
+
+fn read_in(cx: &mut TestAppContext, language: &str) {
+    cx.simulate_locale(&[language]);
+    cx.run_until_parked();
+}
+
+fn is_korean(cx: &TestAppContext) {
+    assert_eq!(cx.left_in_english(&GIVEN), [""; 0]);
+}
+
+fn in_a_window() -> TestAppContext {
+    let mut cx = routed(false, "1111");
+    cx.simulate_resize(1600., 900.);
+    cx.run_until_parked();
+    cx
+}
+
+#[test]
+fn the_list_and_the_opened_task_are_korean_and_english_again_with_their_reader() {
+    let mut cx = in_a_window();
+    details(&mut cx);
+    let english = cx.texts();
+    read_in(&mut cx, "ko-KR");
+    has(&cx, &["요청자", "담당자", "진행 중"]);
+    is_korean(&cx);
+    press(&mut cx, "task-sessions");
+    press(&mut cx, "task-record");
+    is_korean(&cx);
+    press(&mut cx, "task-record");
+    press(&mut cx, "task-sessions");
+    read_in(&mut cx, "en-GB");
+    assert_eq!(cx.texts(), english);
+}
+
+#[test]
+fn a_task_being_made_and_a_list_with_none_are_korean() {
+    let mut cx = making::seated(true);
+    read_in(&mut cx, "ko-KR");
+    is_korean(&cx);
+    press(&mut cx, "tasks-new");
+    has(&cx, &["해야 할 일"]);
+    is_korean(&cx);
+}
+
+#[test]
+fn the_flow_asks_for_its_rows_again_and_gets_them_in_the_language_read_now() {
+    let mut cx = in_a_window();
+    let rows = |cx: &TestAppContext| talk_given(cx).rows.expect("the task answers rows");
+    let first = rows(&cx);
+    read_in(&mut cx, "ko-KR");
+    assert_eq!(rows(&cx), first + 1);
+    let newest = rows_asked(&mut cx, 1, None);
+    let approved = Piece::Text("programs #1490을 승인했습니다".into());
+    assert_eq!(newest.items[0].pieces, [approved]);
+}

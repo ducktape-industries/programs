@@ -151,8 +151,32 @@ pub(crate) enum Read {
     Sealed(RoomSeal),
 }
 
+/// What a post waits here for until its conversation can be sealed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Awaits {
+    ThisDevice,
+    TheirDevice,
+    TheirNetwork(Afar),
+}
+
+impl Awaits {
+    fn of(afar: Option<&Afar>) -> Awaits {
+        afar.map_or(Awaits::TheirDevice, |afar| {
+            Awaits::TheirNetwork(afar.clone())
+        })
+    }
+
+    pub(crate) fn said(&self) -> String {
+        match self {
+            Awaits::ThisDevice => words::DEVICE_NOT_LIVE.to_owned(),
+            Awaits::TheirDevice => words::PEER_CANT_SEAL.to_owned(),
+            Awaits::TheirNetwork(afar) => words::waits_for(afar),
+        }
+    }
+}
+
 pub(crate) enum Unsealed {
-    Held(String),
+    Held(Awaits),
     Said(String),
 }
 
@@ -403,11 +427,11 @@ pub(crate) async fn sealed_for_post(
             ..
         }) => {
             let afar = direct.and_then(|direct| direct.afar);
-            return Err(Unsealed::Held(waits_for(afar.as_ref())));
+            return Err(Unsealed::Held(Awaits::of(afar.as_ref())));
         }
         Ok(Read::Open {
             sealable: false, ..
-        }) => return Err(Unsealed::Held(words::DEVICE_NOT_LIVE.to_owned())),
+        }) => return Err(Unsealed::Held(Awaits::ThisDevice)),
         Ok(Read::Open { .. }) => seal_room(host, slot, channel, me).await,
         Err(refusal) => return Err(said(refusal)),
     };
@@ -419,10 +443,6 @@ pub(crate) async fn sealed_for_post(
         }),
         Err(refusal) => Err(said(refusal)),
     }
-}
-
-fn waits_for(afar: Option<&Afar>) -> String {
-    afar.map_or_else(|| words::PEER_CANT_SEAL.to_owned(), words::waits_for)
 }
 
 fn unsent(sent: Sent) -> Option<String> {
@@ -463,7 +483,7 @@ pub(crate) async fn post(host: &Host, seal: Shared, me: u64, op: Op) -> posting:
     let (slot, channel, owed, unseated) = {
         let seal = seal.borrow();
         let owed = seal.standing.owed || !seal.standing.within;
-        let unseated = waits_for(seal.afar.as_ref());
+        let unseated = Awaits::of(seal.afar.as_ref());
         (seal.slot.clone(), seal.channel.clone(), owed, unseated)
     };
     let posted = async {

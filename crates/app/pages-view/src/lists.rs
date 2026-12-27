@@ -358,7 +358,7 @@ mod tests {
             host.requests::<AnswerTitles>(),
             [TitleAnswer {
                 ask: 1,
-                rows: vec![row("7", "Spec"), row("8", words::UNTITLED)],
+                rows: vec![row("7", "Spec"), row("8", words::UNTITLED.said())],
             }]
         );
         deleted.set(true);
@@ -401,7 +401,7 @@ mod tests {
         });
         list_asks.send(ListAsked::Open { ask: 2, limit: 10 });
         notifier.run_until_parked();
-        let both = vec![row("7", "Spec"), row("8", words::UNTITLED)];
+        let both = vec![row("7", "Spec"), row("8", words::UNTITLED.said())];
         assert_eq!(
             host.requests::<AnswerTitles>(),
             [TitleAnswer {

@@ -28,8 +28,11 @@ impl Column {
     /// So many things in the hour that began at `clock`.
     pub fn counted(count: usize, clock: String) -> Column {
         let said = match count {
-            0 => format!("Nothing at {clock}"),
-            _ => format!("{count} at {clock}"),
+            0 => says!(format!("Nothing at {clock}"), format!("{clock}에는 없음")),
+            _ => says!(
+                format!("{count} at {clock}"),
+                format!("{clock}에 {count}개")
+            ),
         };
         Column {
             much: count as u64,

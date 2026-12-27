@@ -237,15 +237,18 @@ impl Machine {
 
 impl<N: Named> Client for RoomsOf<N> {
     const PROGRAM: &'static str = N::PROGRAM;
-    const WORDS: Words = Words {
-        unopened: "sealed",
-        waits: "waits",
-        not_live: "not live",
-        not_landed: "not landed",
-    };
     type Host = Machine;
     type Kept = Kept;
     type Keys<'a> = KeptAt<'a, Machine>;
+
+    fn words() -> Words {
+        Words {
+            unopened: "sealed",
+            waits: "waits",
+            not_live: "not live",
+            not_landed: "not landed",
+        }
+    }
 
     async fn open(host: &Machine, chain: Vec<u8>, account: u64) -> Result<Kept, Error> {
         Kept::open(host, NAMES, chain, account, Sealed::<Self>::group_id).await

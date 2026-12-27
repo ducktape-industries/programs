@@ -6,8 +6,8 @@ use view::prelude::*;
 use view::{Div, FontWeight, Stateful};
 
 use super::{Draw, key};
-use crate::Chat;
 use crate::widget::{Badge, fill, named, tone};
+use crate::{Chat, words};
 
 // Words a row carries, beside the face of the account they name.
 #[derive(Clone)]
@@ -43,7 +43,7 @@ impl Parts<'_> {
 
 // A section's head as assistive tech reads it: "doing, 12 rows, 3 working now".
 fn section_label(value: &str, rows: usize, marked: &[(&Badge, usize)]) -> String {
-    let mut said = format!("{value}, {}", design::plural(rows as u64, "row", "rows"));
+    let mut said = format!("{value}, {}", words::widget_rows(rows));
     for (badge, count) in marked {
         let label = badge.label.as_deref().unwrap_or(&badge.mark);
         said.push_str(&format!(", {count} {label}"));

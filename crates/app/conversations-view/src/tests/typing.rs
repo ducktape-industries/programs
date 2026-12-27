@@ -42,7 +42,7 @@ impl Reading {
 
     fn sees_typing(&mut self) -> bool {
         self.cx.run_until_parked();
-        self.cx.has_text(crate::words::TYPING)
+        self.cx.has_text(&crate::words::TYPING)
     }
 }
 

@@ -18,6 +18,15 @@ view paints with those (`Theme::from_host` in `crates/sdk/view/src/theme.rs`). S
 reaches the screens with the app that is built on it, in views old and new, and never with a program's Set;
 what a Set brings is which colour a view asks for.
 
+## What it says
+
+Little of what a person reads is said this low: what an account is ("Agent · managed by Ada", "suspended"), and
+what stands where a name is missing ("account 12", "group #4"). `src/words.rs` says each in both languages. So the
+language spoken now (`Tongue::spoken`), `says!` and `particle` are here (`src/tongue.rs`), and the view SDK, which
+gives them on to views, sets it before it calls one. Nothing sets it in a program, which says these in English.
+`link 3`, for a linked network that gave no name, is kept among the names as part of one, so it is the same to
+everyone.
+
 ## The duck
 
 The duck (`src/duck.rs`, `assets/duck/`) is the duck of the launch poster, and an agent with no

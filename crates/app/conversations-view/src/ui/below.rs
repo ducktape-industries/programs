@@ -304,10 +304,10 @@ fn body(
             .flex()
             .items_center()
             .gap(design::space::XS)
-            .child("Reading replies")
+            .child(says!("Reading replies", "답글을 불러오는 중"))
             .child(view::design::spinner(
                 "replies-spinner",
-                "Reading replies",
+                says!("Reading replies", "답글을 불러오는 중"),
                 theme,
             ));
         body.push(loading.into_any_element());
@@ -329,7 +329,7 @@ fn body(
             .py(space::BLOCK)
             .child(super::room::composer(
                 target,
-                crate::words::REPLY_IN_THREAD,
+                &crate::words::REPLY_IN_THREAD,
                 chat.session.connected,
                 cx,
             ))

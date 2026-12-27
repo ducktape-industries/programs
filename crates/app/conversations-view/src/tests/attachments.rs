@@ -193,7 +193,7 @@ fn a_thread_frame_reads_the_picture_and_the_proposal_its_root_carries() {
     let (cx, view, _) = super::back::thread_frame(talk, files_host);
     assert!(drawn(&view));
     assert!(
-        cx.has_text(crate::words::PROPOSAL_NOT_TEXT),
+        cx.has_text(&crate::words::PROPOSAL_NOT_TEXT),
         "{:?}",
         cx.texts()
     );
@@ -891,12 +891,12 @@ fn a_file_that_could_not_be_read_is_asked_for_again_with_a_press() {
         cx.host()
             .refuse::<Ask<files::Files>>("unavailable", "the node is catching up");
     });
-    assert!(cx.has_text(words::FILE_FAILED), "{:?}", cx.texts());
+    assert!(cx.has_text(&words::FILE_FAILED), "{:?}", cx.texts());
     assert!(cx.find(&format!("{CARD}/save")).is_none());
     files_host(&mut cx);
     cx.simulate_click(&format!("{CARD}/again"));
     cx.run_until_parked();
-    assert!(!cx.has_text(words::FILE_FAILED), "{:?}", cx.texts());
+    assert!(!cx.has_text(&words::FILE_FAILED), "{:?}", cx.texts());
     assert!(cx.find(&format!("{CARD}/save")).is_some());
 }
 

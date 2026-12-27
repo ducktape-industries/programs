@@ -66,6 +66,8 @@ pub struct Chat {
     pub(crate) seals: crate::sealing::Seals,
     #[serde(skip)]
     pub(crate) deliveries_revised: u64,
+    #[serde(skip)]
+    pub(crate) said_in: Tongue,
     pub(crate) search: Search,
     pub(crate) create: Option<ChannelCreate>,
     pub(crate) dm_pick: Option<DmPick>,
@@ -376,6 +378,22 @@ pub struct Hits {
     pub(crate) next_after: Option<Vec<u8>>,
 }
 
+/// Why the channel a form asks for is not made.
+#[derive(Clone, Debug)]
+pub(crate) enum Unmade {
+    Nameless,
+    Refused(String),
+}
+
+impl Unmade {
+    pub(crate) fn said(&self) -> String {
+        match self {
+            Unmade::Nameless => says!("Enter a channel name", "채널 이름을 입력하세요").to_owned(),
+            Unmade::Refused(said) => said.clone(),
+        }
+    }
+}
+
 #[derive(Serialize, Deserialize, Default)]
 pub struct ChannelCreate {
     pub(crate) name: TextField,
@@ -384,7 +402,8 @@ pub struct ChannelCreate {
     pub(crate) invite_query: TextField,
     #[serde(skip)]
     pub(crate) invited: Vec<chat_contract::Principal>,
-    pub(crate) error: String,
+    #[serde(skip)]
+    pub(crate) problem: Option<Unmade>,
     #[serde(skip)]
     pub(crate) busy: bool,
     // which form this is: a channel made for one a person closed is no answer to the next

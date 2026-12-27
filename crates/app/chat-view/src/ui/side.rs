@@ -99,7 +99,7 @@ pub fn thread(
                         .children(huddle)
                         .child(button(
                             "chat-thread-close",
-                            "Close thread",
+                            says!("Close thread", "스레드 닫기"),
                             ladder,
                             theme,
                             close,
@@ -117,8 +117,8 @@ pub fn thread(
         None => pane.child(empty_state(
             "chat-thread-empty",
             "messages-square",
-            "No thread open",
-            "Choose a reply from the room.",
+            says!("No thread open", "열린 스레드가 없습니다"),
+            says!("Choose a reply from the room.", "방에서 답글을 고르세요."),
             ladder,
             theme,
         )),
@@ -142,8 +142,8 @@ pub(super) fn thread_kept(
 
 pub(super) fn details_title(chat: &Chat) -> &'static str {
     match chat_contract::is_direct(&chat.room_id()) {
-        true => words::CONVERSATION_DETAILS,
-        false => words::CHANNEL_DETAILS,
+        true => words::CONVERSATION_DETAILS.said(),
+        false => words::CHANNEL_DETAILS.said(),
     }
 }
 
@@ -365,7 +365,7 @@ fn seal_section(
     ladder: &Ladder,
 ) -> Option<AnyElement> {
     let id = chat.room_id();
-    let caption = |said: &'static str| {
+    let caption = |said: Words| {
         div()
             .text_size(design::text::CAPTION)
             .text_color(theme.muted)
@@ -493,7 +493,7 @@ fn name_section(
         field(
             "chat-details-name-input",
             &details.name_draft,
-            "Channel name",
+            Words::new("Channel name", "채널 이름"),
             theme,
         )
         .on_submit(submit)
@@ -546,7 +546,7 @@ fn member_adder(
     let found = (details.adding()).map(|_| found_people(chat, details, cx, theme, ladder));
     let add = button(
         "chat-details-add-member",
-        "Add member",
+        says!("Add member", "멤버 추가"),
         ladder,
         theme,
         add_member,
@@ -603,11 +603,11 @@ fn found_people(
     offered.into_iter().chain(nobody).chain(more).collect()
 }
 
-fn section(name: &'static str, theme: &Theme) -> impl IntoElement {
+fn section(name: Words, theme: &Theme) -> impl IntoElement {
     design::row_title(name, &design::POINTER, theme)
 }
 
-fn field(id: &'static str, value: &TextField, label: &'static str, theme: &Theme) -> Input {
+fn field(id: &'static str, value: &TextField, label: Words, theme: &Theme) -> Input {
     design::field_box(Input::new(id, value, label), &design::POINTER, theme)
 }
 
@@ -644,7 +644,7 @@ fn member(
         }
         Principal::Root => label,
     };
-    let name = format!("Remove {spoken}");
+    let name = says!(format!("Remove {spoken}"), format!("{spoken} 빼기"));
     let is_going = chat.is_leaving(&principal);
     let remove = cx.listener(move |chat, _: &ClickEvent, _window, cx| {
         cx.notify();
@@ -659,7 +659,7 @@ fn member(
         .role(Role::Button)
         .aria_label(name)
         .focusable()
-        .child("Remove")
+        .child(says!("Remove", "빼기"))
         .on_click(remove)
         .when(is_going, |remove| {
             design::spinner_after(remove.aria_busy(true), theme)

@@ -288,7 +288,7 @@ fn small_line(
             div()
                 .id(format!("{id}-fold"))
                 .role(Role::Button)
-                .aria_label(words::with_state(words::DETAILS, Some(&said)))
+                .aria_label(words::with_state(&words::DETAILS, Some(&said)))
                 .aria_expanded(unfolded)
                 .focusable()
                 .p(space::XS)

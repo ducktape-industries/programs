@@ -130,7 +130,7 @@ fn a_sealed_conversation_opens_with_all_its_words_at_once() {
         let (mut cx, _, _) = on_a(touch, sealed_talk(), still_opening);
         never_says_sealed(&cx);
         assert!(cx.find("chat-message-m1-row").is_none());
-        assert!(!cx.has_text(words::NO_MESSAGES), "{:?}", cx.texts());
+        assert!(!cx.has_text(&words::NO_MESSAGES), "{:?}", cx.texts());
         answers_held(&mut cx);
         assert!(cx.has_text(&words_of(1)), "{:?}", cx.texts());
         assert!(cx.has_text(&words_of(2)));
@@ -163,7 +163,7 @@ fn a_message_this_device_cannot_open_says_so_and_stays_while_it_is_asked_again()
     for does_not_open in embedders {
         let (mut cx, view, _) = on_a(false, sealed_talk(), does_not_open);
         never_says_sealed(&cx);
-        assert!(cx.has_text(words::DOES_NOT_OPEN), "{:?}", cx.texts());
+        assert!(cx.has_text(&words::DOES_NOT_OPEN), "{:?}", cx.texts());
         view.read(|chat| {
             assert!(
                 !chat.holds_words(2),
@@ -172,11 +172,11 @@ fn a_message_this_device_cannot_open_says_so_and_stays_while_it_is_asked_again()
         });
         cx.host().never::<FrameAsk>();
         left_and_reopened(&mut cx);
-        assert!(cx.has_text(words::DOES_NOT_OPEN), "{:?}", cx.texts());
+        assert!(cx.has_text(&words::DOES_NOT_OPEN), "{:?}", cx.texts());
         seal_moves_to(&mut cx, 2);
-        assert!(cx.has_text(words::DOES_NOT_OPEN), "{:?}", cx.texts());
+        assert!(cx.has_text(&words::DOES_NOT_OPEN), "{:?}", cx.texts());
         answers_held(&mut cx);
-        assert!(!cx.has_text(words::DOES_NOT_OPEN), "{:?}", cx.texts());
+        assert!(!cx.has_text(&words::DOES_NOT_OPEN), "{:?}", cx.texts());
         assert!(cx.has_text(&words_of(2)));
     }
 }
@@ -228,9 +228,9 @@ fn a_post_wears_an_open_lock_on_its_way_and_a_closed_one_once_held_until_another
     assert!(cx.has_text(SAID), "{:?}", cx.texts());
     assert!(cx.find(&lock).is_some());
     assert!(cx.find(&format!("delivery-{id}-sending")).is_none());
-    assert!(!cx.has_text(words::SENT_ENCRYPTED));
+    assert!(!cx.has_text(&words::SENT_ENCRYPTED));
     answers_held(&mut cx);
-    assert!(cx.has_text(words::SENT_ENCRYPTED), "{:?}", cx.texts());
+    assert!(cx.has_text(&words::SENT_ENCRYPTED), "{:?}", cx.texts());
     cx.host().never::<FrameAsk>();
     let landed = MsgRow {
         message_id: id.clone(),
@@ -239,12 +239,12 @@ fn a_post_wears_an_open_lock_on_its_way_and_a_closed_one_once_held_until_another
     lands_sealed(&mut cx, &talk, landed);
     never_says_sealed(&cx);
     assert!(cx.has_text(SAID), "the reader's own words stay");
-    assert!(cx.has_text(words::SENT_ENCRYPTED), "{:?}", cx.texts());
+    assert!(cx.has_text(&words::SENT_ENCRYPTED), "{:?}", cx.texts());
     answers_held(&mut cx);
     assert!(cx.has_text(SAID), "{:?}", cx.texts());
     lands_sealed(&mut cx, &talk, sealed(4, 8));
     assert!(cx.has_text(&words_of(4)), "{:?}", cx.texts());
-    assert!(!cx.has_text(words::SENT_ENCRYPTED));
+    assert!(!cx.has_text(&words::SENT_ENCRYPTED));
     assert!(cx.find(&lock).is_none());
 }
 
@@ -262,7 +262,7 @@ fn a_sealed_post_counts_as_sent_while_the_network_holds_it_though_nothing_lists_
             let messages = view.read(|chat| chat.messages(Pane::Timeline));
             let post = messages.iter().find(|message| message.id == id);
             let is_grey = post.expect("the post is drawn").unconfirmed();
-            let is_locked = cx.has_text(words::SENT_ENCRYPTED);
+            let is_locked = cx.has_text(&words::SENT_ENCRYPTED);
             assert_eq!(is_locked, !is_grey, "the lock and the words say one thing");
             assert!(cx.has_text(SAID), "{:?}", cx.texts());
             is_locked
@@ -292,7 +292,7 @@ fn a_sealed_post_counts_as_sent_while_the_network_holds_it_though_nothing_lists_
         cx.host().answer_held::<FrameAsk>();
         cx.run_until_parked();
         assert!(!reads_as_sent(&cx));
-        assert!(cx.has_text(words::NOT_SENT), "{:?}", cx.texts());
+        assert!(cx.has_text(&words::NOT_SENT), "{:?}", cx.texts());
     }
 }
 
@@ -302,7 +302,7 @@ fn a_post_to_an_open_conversation_wears_no_lock() {
     let id = own_sent(&mut cx, &view);
     assert!(cx.has_text(SAID), "{:?}", cx.texts());
     assert!(cx.find(&format!("chat-message-{id}-lock")).is_none());
-    assert!(!cx.has_text(words::SENT_ENCRYPTED));
+    assert!(!cx.has_text(&words::SENT_ENCRYPTED));
 }
 
 fn holds(talk: &Talk, message: Option<Vec<u8>>) -> impl FnOnce(&mut TestAppContext) + use<> {
@@ -350,7 +350,7 @@ fn shows_the_encrypted_message(cx: &mut TestAppContext, whose: &str, said: &str)
     for shown in [
         whose,
         said,
-        words::ENCRYPTED_MESSAGE,
+        words::ENCRYPTED_MESSAGE.said(),
         "100 bytes",
         "eddy",
         "ada",
@@ -374,7 +374,7 @@ fn shows_the_encrypted_message(cx: &mut TestAppContext, whose: &str, said: &str)
         cx.host().visited(LinkPlace::Here),
         [crate::links::block_link(1)]
     );
-    assert!(!cx.has_text(words::ENCRYPTED_MESSAGE));
+    assert!(!cx.has_text(&words::ENCRYPTED_MESSAGE));
 }
 
 #[test]
@@ -412,7 +412,7 @@ fn the_lock_by_the_readers_newest_message_shows_its_encrypted_message() {
         let (mut cx, _, _) = on_a(touch, talk, holds);
         cx.simulate_click("chat-message-m3-lock");
         cx.run_until_parked();
-        shows_the_encrypted_message(&mut cx, words::YOU_WROTE, &words_of(3));
+        shows_the_encrypted_message(&mut cx, words::YOU_WROTE.said(), &words_of(3));
     }
 }
 
@@ -425,7 +425,7 @@ fn the_card_says_so_where_the_encrypted_message_is_not_found() {
         let (mut cx, _, _) = on_a(touch, talk, holds);
         cx.simulate_click("chat-message-m3-lock");
         cx.run_until_parked();
-        assert!(cx.has_text(words::ENCRYPTED_NOT_FOUND), "{:?}", cx.texts());
+        assert!(cx.has_text(&words::ENCRYPTED_NOT_FOUND), "{:?}", cx.texts());
         assert!(cx.has_text("0808 0808 0808 … 0808"), "{:?}", cx.texts());
     }
 }
@@ -496,15 +496,15 @@ fn a_first_message_arriving_leaves_the_empty_conversation_as_it_is_until_its_wor
     for touch in [false, true] {
         let (mut cx, view, talk) = on_a(touch, dm_talk(Vec::new()), opens);
         dm_opens(&mut cx, None);
-        assert!(cx.has_text(words::NO_MESSAGES), "{:?}", cx.texts());
+        assert!(cx.has_text(&words::NO_MESSAGES), "{:?}", cx.texts());
         cx.host().never::<FrameAsk>();
         lands_sealed(&mut cx, &talk, in_the_dm(sealed(1, 8)));
         view.read(|chat| assert!(!chat.opens_first(crate::Pane::Timeline)));
-        assert!(cx.has_text(words::NO_MESSAGES), "{:?}", cx.texts());
+        assert!(cx.has_text(&words::NO_MESSAGES), "{:?}", cx.texts());
         never_says_sealed(&cx);
         answers_held(&mut cx);
         assert!(cx.has_text(&words_of(1)), "{:?}", cx.texts());
-        assert!(!cx.has_text(words::NO_MESSAGES), "{:?}", cx.texts());
+        assert!(!cx.has_text(&words::NO_MESSAGES), "{:?}", cx.texts());
     }
 }
 

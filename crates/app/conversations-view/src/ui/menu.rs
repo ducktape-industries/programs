@@ -161,7 +161,7 @@ pub fn editing(
             .py(design::space::XXS)
             .child(crate::ui::room::composer(
                 target,
-                words::EDIT_MESSAGE,
+                &words::EDIT_MESSAGE,
                 true,
                 cx,
             ))
@@ -304,28 +304,28 @@ fn action_item(action: Action, chat: &Conversation, menu: &Menu, theme: &Theme) 
         Action::CopyQuote => Item::new(
             "chat-menu-copy-quote",
             "clipboard-copy",
-            words::COPY_QUOTE,
+            &words::COPY_QUOTE,
             press,
             *theme,
         ),
         Action::Quote => Item::new(
             "chat-menu-quote",
             "quote",
-            words::QUOTE_MESSAGE,
+            &words::QUOTE_MESSAGE,
             press,
             *theme,
         ),
         Action::Reply => Item::new(
             "chat-menu-reply",
             "message-square-reply",
-            words::REPLY_IN_THREAD,
+            &words::REPLY_IN_THREAD,
             press,
             *theme,
         ),
         Action::React => Item::new(
             "chat-menu-add-reaction",
             "face-slightly-smiling-plus",
-            words::ADD_REACTION,
+            &words::ADD_REACTION,
             press,
             *theme,
         ),
@@ -333,14 +333,14 @@ fn action_item(action: Action, chat: &Conversation, menu: &Menu, theme: &Theme) 
             true => Item::new(
                 "chat-menu-save",
                 "bookmark-minus",
-                words::REMOVE_FROM_SAVED,
+                &words::REMOVE_FROM_SAVED,
                 press,
                 *theme,
             ),
             false => Item::new(
                 "chat-menu-save",
                 "bookmark",
-                words::SAVE_MESSAGE,
+                &words::SAVE_MESSAGE,
                 press,
                 *theme,
             ),
@@ -348,21 +348,21 @@ fn action_item(action: Action, chat: &Conversation, menu: &Menu, theme: &Theme) 
         Action::CopyText => Item::new(
             "chat-menu-copy-text",
             "copy",
-            words::COPY_TEXT,
+            &words::COPY_TEXT,
             press,
             *theme,
         ),
         Action::CopyLink => Item::new(
             "chat-menu-copy-link",
             "link",
-            words::COPY_LINK,
+            &words::COPY_LINK,
             press,
             *theme,
         ),
         Action::CopyImage => Item::new(
             "chat-menu-copy-image",
             "image",
-            words::COPY_IMAGE,
+            &words::COPY_IMAGE,
             press,
             *theme,
         ),
@@ -374,21 +374,21 @@ fn action_item(action: Action, chat: &Conversation, menu: &Menu, theme: &Theme) 
         Action::Proof => Item::new(
             "chat-menu-encryption",
             "lock",
-            words::ENCRYPTION,
+            &words::ENCRYPTION,
             press,
             *theme,
         ),
         Action::WhoCanEdit => Item::new(
             "chat-menu-who-can-edit",
             "lock-keyhole",
-            policy_view::item::WHO,
+            &policy_view::item::WHO,
             press,
             *theme,
         ),
         Action::Edit => Item::new(
             "chat-menu-edit",
             "pencil",
-            words::EDIT_MESSAGE,
+            &words::EDIT_MESSAGE,
             press,
             *theme,
         ),
@@ -396,7 +396,7 @@ fn action_item(action: Action, chat: &Conversation, menu: &Menu, theme: &Theme) 
             let (fg, bg) = (theme.danger, theme.background);
             Item::toned(
                 "chat-menu-delete",
-                words::DELETE_MESSAGE,
+                &words::DELETE_MESSAGE,
                 press,
                 *theme,
                 fg,
@@ -407,7 +407,7 @@ fn action_item(action: Action, chat: &Conversation, menu: &Menu, theme: &Theme) 
         Action::Report => Item::new(
             "chat-menu-report",
             "flag",
-            trust_view::words::REPORT_MESSAGE,
+            &trust_view::words::REPORT_MESSAGE,
             press,
             *theme,
         ),
@@ -447,14 +447,14 @@ fn act(
             let text = text_of(chat, pane, seq);
             chat.close_menu();
             if let Some(text) = text {
-                chat.copy_text(text, words::MESSAGE_TEXT, cx);
+                chat.copy_text(text, &words::MESSAGE_TEXT, cx);
             }
         }
         Action::CopyLink => {
             let link = chat.message_link(seq);
             chat.close_menu();
             match link {
-                Some(link) => chat.copy_text(link, words::MESSAGE_LINK, cx),
+                Some(link) => chat.copy_text(link, &words::MESSAGE_LINK, cx),
                 None => cx.host().log("no message link: the session names no chain"),
             }
         }
@@ -482,8 +482,8 @@ pub(super) fn delete_track(
     act: fn(&mut Conversation, &mut Context<Conversation>),
 ) -> AnyElement {
     let says = design::Says {
-        slide: words::SLIDE_TO_DELETE,
-        done: words::DELETING,
+        slide: words::SLIDE_TO_DELETE.said(),
+        done: words::DELETING.said(),
         glyph: "trash",
     };
     design::slide_to(

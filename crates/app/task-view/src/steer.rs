@@ -30,7 +30,7 @@ pub(crate) struct Changing {
 struct Act {
     id: &'static str,
     icon: &'static str,
-    said: &'static str,
+    said: Words,
     does: Does,
 }
 
@@ -44,47 +44,47 @@ enum Does {
 const START: Act = Act {
     id: "task-start",
     icon: "play",
-    said: "Start",
+    said: Words::new("Start", "시작"),
     does: Does::Sets(Word::Active),
 };
 const DONE: Act = Act {
     id: "task-done",
     icon: "circle-check",
-    said: "Mark done",
+    said: Words::new("Mark done", "완료로 표시"),
     does: Does::Sets(Word::Done),
 };
 const CANCEL: Act = Act {
     id: "task-cancel",
     icon: "x",
-    said: "Cancel task",
+    said: Words::new("Cancel task", "할 일 취소"),
     does: Does::Sets(Word::Cancelled),
 };
 const REOPEN: Act = Act {
     id: "task-reopen",
     icon: "rotate-ccw",
-    said: "Open again",
+    said: Words::new("Open again", "다시 열기"),
     does: Does::Sets(Word::Todo),
 };
 const RENAME: Act = Act {
     id: "task-rename-open",
     icon: "pencil",
-    said: "Rename",
+    said: Words::new("Rename", "제목 바꾸기"),
     does: Does::Types(Field::Title),
 };
 const WRITE_BRIEF: Act = Act {
     id: "task-brief-open",
     icon: "file-text",
-    said: "Write a brief",
+    said: Words::new("Write a brief", "설명 쓰기"),
     does: Does::Types(Field::Brief),
 };
 const CHANGE_BRIEF: Act = Act {
-    said: "Change the brief",
+    said: Words::new("Change the brief", "설명 수정"),
     ..WRITE_BRIEF
 };
 const ADD_LINK: Act = Act {
     id: "task-link-open",
     icon: "link",
-    said: "Add a link",
+    said: Words::new("Add a link", "링크 추가"),
     does: Does::Types(Field::Link),
 };
 
