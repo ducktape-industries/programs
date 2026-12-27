@@ -111,8 +111,10 @@ impl Sidebar {
                 let heads = match heads {
                     Ok(heads) => heads,
                     Err(refused) => {
-                        let asked = "whether the messages pressed notices name are listed";
-                        return cx.log_refused(asked, &refused);
+                        return cx.log_refused(
+                            "whether the messages pressed notices name are listed",
+                            &refused,
+                        );
                     }
                 };
                 let mut each = heads.iter().zip(&ahead);

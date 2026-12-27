@@ -1,5 +1,6 @@
 //! Numbers and times as a view reads them out: grouped digits, an
 //! avatar's initial, and the reader's dates and clock.
+use crate::says;
 
 /// `6230` → `6,230`.
 pub fn grouped(number: u64) -> String {
@@ -60,63 +61,87 @@ pub fn first_day_of_its_year(days_since_1970: u64) -> u64 {
 
 /// A time in milliseconds as the reader's date: `24 Sep 2026, 05:12:07`.
 pub fn date(millis: u64) -> String {
-    const MONTHS: [&str; 12] = [
-        "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
-    ];
-    let seconds = local(millis) / 1000;
-    let (days, of_day) = (seconds / 86_400, seconds % 86_400);
-    let (year, month, day) = year_month_day(days);
-    format!(
-        "{day} {} {year}, {:02}:{:02}:{:02}",
-        MONTHS[(month - 1) as usize],
-        of_day / 3_600,
-        of_day % 3_600 / 60,
-        of_day % 60
-    )
+    let of_day = local(millis) / 1000 % 86_400;
+    let (hour, minute, second) = (of_day / 3_600, of_day % 3_600 / 60, of_day % 60);
+    let clock = format!("{hour:02}:{minute:02}:{second:02}");
+    let day = day(millis);
+    says!(format!("{day}, {clock}"), format!("{day} {clock}"))
+}
+
+/// The largest unit an age is a whole count of.
+enum Age {
+    Seconds(u64),
+    Minutes(u64),
+    Hours(u64),
+    Days(u64),
+}
+
+fn age(now: u64, then: u64) -> Age {
+    let seconds = now.saturating_sub(then) / 1000;
+    match seconds {
+        0..60 => Age::Seconds(seconds),
+        60..3_600 => Age::Minutes(seconds / 60),
+        3_600..86_400 => Age::Hours(seconds / 3_600),
+        _ => Age::Days(seconds / 86_400),
+    }
 }
 
 /// How long before `now` a time in milliseconds was: `2s`, `3m`, `4h`, `5d`.
 pub fn ago(now: u64, then: u64) -> String {
-    let seconds = now.saturating_sub(then) / 1000;
-    match seconds {
-        0..60 => format!("{seconds}s"),
-        60..3_600 => format!("{}m", seconds / 60),
-        3_600..86_400 => format!("{}h", seconds / 3_600),
-        _ => format!("{}d", seconds / 86_400),
+    match age(now, then) {
+        Age::Seconds(count) => says!(format!("{count}s"), format!("{count}초")),
+        Age::Minutes(count) => says!(format!("{count}m"), format!("{count}분")),
+        Age::Hours(count) => says!(format!("{count}h"), format!("{count}시간")),
+        Age::Days(count) => says!(format!("{count}d"), format!("{count}일")),
     }
 }
 
 pub fn ago_in_words(now: u64, then: u64) -> String {
-    ago_spoken(&ago(now, then))
-}
-
-pub fn ago_spoken(short: &str) -> String {
-    let count = short.trim_end_matches(char::is_alphabetic);
-    let unit = match &short[count.len()..] {
-        "s" => return "less than a minute ago".to_owned(),
-        "m" => "minute",
-        "h" => "hour",
-        _ => "day",
-    };
-    match count {
-        "1" => format!("1 {unit} ago"),
-        count => format!("{count} {unit}s ago"),
+    match age(now, then) {
+        Age::Seconds(_) => says!("less than a minute ago", "방금 전").to_owned(),
+        Age::Minutes(count) => says!(
+            format!("{} ago", plural(count, "minute", "minutes")),
+            format!("{}분 전", grouped(count))
+        ),
+        Age::Hours(count) => says!(
+            format!("{} ago", plural(count, "hour", "hours")),
+            format!("{}시간 전", grouped(count))
+        ),
+        Age::Days(count) => says!(
+            format!("{} ago", plural(count, "day", "days")),
+            format!("{}일 전", grouped(count))
+        ),
     }
 }
 
-/// A time in milliseconds as the reader's day: `24 Sep 2026`.
+/// A time in milliseconds as the reader's day: `24 Sep 2026`, `2026년 9월 24일`.
 pub fn day(millis: u64) -> String {
-    let date = date(millis);
-    date.split_once(", ")
-        .map_or(date.clone(), |(day, _)| day.to_owned())
+    let (year, month, day) = year_month_day(local(millis) / 86_400_000);
+    says!(
+        {
+            const MONTHS: [&str; 12] = [
+                "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+            ];
+            format!("{day} {} {year}", MONTHS[(month - 1) as usize])
+        },
+        format!("{year}년 {month}월 {day}일")
+    )
 }
 
-/// A time in milliseconds as the reader's clock time: `3:42 PM`.
+/// A time in milliseconds as the reader's clock time: `3:42 PM`, `오후 3:42`.
 pub fn clock(millis: u64) -> String {
     let minutes = local(millis) / 60_000 % 1_440;
     let (hour, minute) = (minutes / 60, minutes % 60);
-    let half = if hour < 12 { "AM" } else { "PM" };
-    format!("{}:{minute:02} {half}", (hour + 11) % 12 + 1)
+    let is_morning = hour < 12;
+    let half = match is_morning {
+        true => says!("AM", "오전"),
+        false => says!("PM", "오후"),
+    };
+    let hour = (hour + 11) % 12 + 1;
+    says!(
+        format!("{hour}:{minute:02} {half}"),
+        format!("{half} {hour}:{minute:02}")
+    )
 }
 
 /// `1 block`, `1,200 blocks`.
@@ -146,6 +171,19 @@ mod tests {
         assert_eq!(ago_in_words(60_000, 0), "1 minute ago");
         assert_eq!(ago_in_words(3 * HOUR, 0), "3 hours ago");
         assert_eq!(ago_in_words(50 * HOUR, 0), "2 days ago");
+    }
+
+    #[test]
+    fn a_korean_view_says_days_clocks_and_ages_in_korean() {
+        let at = 1_790_264_527_000;
+        crate::Tongue::Korean.speak();
+        assert_eq!(date(at), "2026년 9월 24일 15:42:07");
+        assert_eq!(day(at), "2026년 9월 24일");
+        assert_eq!(clock(at), "오후 3:42");
+        assert_eq!(clock(0), "오전 12:00");
+        assert_eq!(ago(180_000, 0), "3분");
+        assert_eq!(ago_in_words(180_000, 0), "3분 전");
+        crate::Tongue::English.speak();
     }
 
     #[test]

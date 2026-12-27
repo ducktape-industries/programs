@@ -15,7 +15,7 @@ use crate::picks::{spot_of, target_of};
 use crate::render::Drawn;
 use crate::resources::{self, Raise, Raised, Shown, Stands, Wears};
 use crate::workspace::Holder;
-use crate::{APP, Sidebar, Spot};
+use crate::{Sidebar, Spot, words};
 
 /// All an item's row on Desk draws. What stands `beside` its title is the nearest folder it is filed
 /// in, and under a finger what its program is called or what an app says of itself now, with what
@@ -56,7 +56,7 @@ impl Sidebar {
     /// What a program and what is named in it are: an app, or a thing of the program the rail names.
     pub(crate) fn is_of(&self, program: &str, item: &str) -> String {
         match names_an_app(item) {
-            true => APP.to_owned(),
+            true => words::APP.to_owned(),
             false => self.rail_label(program),
         }
     }
@@ -64,8 +64,8 @@ impl Sidebar {
     pub(crate) fn described(&self, item: &OpenItem, within: Option<&str>) -> String {
         let of = self.is_of(&item.program, &item.item);
         let now = self.glance_on_desk(item).map(|glance| glance.words.clone());
-        let within = within.map(|folder| format!("in {folder}"));
-        let starred = item.favourite.then(|| "starred".to_owned());
+        let within = within.map(|folder| says!(format!("in {folder}"), format!("{folder} 안")));
+        let starred = item.favourite.then(|| says!("starred", "별표").to_owned());
         let said = std::iter::once(of).chain(now).chain(within);
         said.chain(starred).collect::<Vec<_>>().join(", ")
     }
@@ -109,8 +109,8 @@ impl Sidebar {
         let starred = (item.program.clone(), item.item.clone(), item.title.clone());
         let remove_key = key.clone();
         let star_name = match item.favourite {
-            true => "Unstar",
-            false => "Star",
+            true => words::UNSTAR,
+            false => words::STAR,
         };
         let hovered = key.clone();
         let hover = cx.listener(move |view, over: &bool, _, cx| {
@@ -158,7 +158,7 @@ impl Sidebar {
             }),
         );
         let cross = design::icon("x", ladder.icon_row);
-        let removes = resources::end_mark(format!("remove-{key}"), cross, "Remove", ladder)
+        let removes = resources::end_mark(format!("remove-{key}"), cross, words::REMOVE, ladder)
             .on_click(cx.listener(move |view, _, _, cx| {
                 view.remove(&remove_key, cx);
             }));

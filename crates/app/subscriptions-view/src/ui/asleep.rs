@@ -131,7 +131,7 @@ impl Now {
                         false => said.h(tall),
                     })
                     .text_type(words)
-                    .child(line.did.words.clone()),
+                    .child(line.did.what.words()),
             );
         let who = Principal::Account(line.did.who);
         let heard = super::spoken(&self.accounts.names().spoken(&who), line, cx);
@@ -142,7 +142,7 @@ impl Now {
             .cursor_pointer()
             .role(Role::Button)
             .aria_label(heard)
-            .aria_description(line.did.words.clone())
+            .aria_description(line.did.what.words())
             .focusable()
             .on_click(opens(&line.did.link, cx))
             .child(said);

@@ -9,7 +9,7 @@ use futures::StreamExt as _;
 use futures::future::{join, ready};
 use futures::stream::{self, Stream};
 use identity_contract::Kind;
-use store::standings::Stage;
+use store::standings::{Stage, Standing};
 use subscriptions_contract::{Newest, PageRequest};
 use view::block_clock::BlockClock;
 use view::design;
@@ -27,12 +27,21 @@ pub enum Place {
     Program(String),
 }
 
+/// What an account did, as it happened: [`What::words`] says it to whoever reads it now.
+#[derive(Clone, Debug, PartialEq)]
+pub enum What {
+    Posted(String),
+    Acted { kind: String, title: String },
+    Stands { stage: Stage, title: String },
+    Named(String),
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Did {
     pub n: u64,
     pub at: Option<u64>,
     pub who: u64,
-    pub words: String,
+    pub what: What,
     pub place: Place,
     pub link: String,
 }
@@ -104,11 +113,11 @@ async fn did(host: &Host, chain: &str, newest: Newest, lines: u64) -> Option<Did
     let link = ducklink::on_chain(chain, &newest.address)?;
     let at = ducklink::Link::parse(&link).ok()?;
     let is_a_post = (at.program == conversations_contract::PROGRAM) & (newest.kind == POSTED_KIND);
-    let (link, words, place) = match is_a_post {
+    let (link, what, place) = match is_a_post {
         true => said(host, at, &newest, lines).await?,
         false => {
-            let words = done(host, &at, &newest.kind).await?;
-            (link, words, Place::Program(at.program))
+            let what = done(host, &at, newest.kind).await?;
+            (link, what, Place::Program(at.program))
         }
     };
     let Later(at) = newest.time;
@@ -116,7 +125,7 @@ async fn did(host: &Host, chain: &str, newest: Newest, lines: u64) -> Option<Did
         n: newest.n,
         at,
         who: newest.by,
-        words,
+        what,
         place,
         link,
     })
@@ -127,7 +136,7 @@ async fn said(
     mut link: ducklink::Link,
     newest: &Newest,
     lines: u64,
-) -> Option<(String, String, Place)> {
+) -> Option<(String, What, Place)> {
     let posted = conversations_contract::frame::decode::<Posted>(&newest.event)?;
     let tail: Vec<&str> = link.tail.iter().map(String::as_str).collect();
     let (at, _) = conversations_contract::link::of(&tail)?;
@@ -137,10 +146,8 @@ async fn said(
         resource: at.resource,
     });
     let (place, words) = join(place, view::preview::words(host, &link, lines)).await;
-    let words = Some(words?).filter(|words| !words.is_empty());
-    let words = words.or_else(|| verb(&newest.kind)).unwrap_or_default();
     let place = Place::Named(place.ok().flatten()?.title);
-    Some((link.to_string(), words, place))
+    Some((link.to_string(), What::Posted(words?), place))
 }
 
 async fn in_a_thread_all_its_own(host: &Host, posted: &Posted) -> Option<u64> {
@@ -165,23 +172,21 @@ async fn in_a_thread_all_its_own(host: &Host, posted: &Posted) -> Option<u64> {
     (opened_it & nobody_else_answered).then_some(root_seq)
 }
 
-async fn done(host: &Host, at: &ducklink::Link, kind: &str) -> Option<String> {
+async fn done(host: &Host, at: &ducklink::Link, kind: String) -> Option<What> {
     let title = of_link::<Named>(host, at).await?;
-    if let Some(verb) = verb(kind) {
-        return Some(format!("{verb} {}", short_of_its_state(&title, kind)));
+    if is_a_verb(&kind) {
+        let title = short_of_its_state(&title, &kind).to_owned();
+        return Some(What::Acted { kind, title });
     }
     let stands = of_link::<Stands>(host, at).await;
     Some(match stands {
-        Some(standing) => format!("{}: {title}", word(standing.stage)),
-        None => title,
+        Some(Standing { stage, .. }) => What::Stands { stage, title },
+        None => What::Named(title),
     })
 }
 
-fn verb(kind: &str) -> Option<String> {
-    let mut letters = kind.chars();
-    let first = letters.next()?;
-    let says_what_was_done = kind.ends_with("ed");
-    says_what_was_done.then(|| first.to_uppercase().chain(letters).collect())
+fn is_a_verb(kind: &str) -> bool {
+    kind.ends_with("ed")
 }
 
 fn short_of_its_state<'a>(title: &'a str, kind: &str) -> &'a str {
@@ -191,10 +196,52 @@ fn short_of_its_state<'a>(title: &'a str, kind: &str) -> &'a str {
     }
 }
 
-fn word(stage: Stage) -> String {
+impl What {
+    pub fn words(&self) -> String {
+        match self {
+            What::Posted(words) if words.is_empty() => says!("Posted", "올림").to_owned(),
+            What::Posted(words) => words.clone(),
+            What::Acted { kind, title } => acted(kind, title),
+            What::Stands { stage, title } => format!("{}: {title}", word(stage)),
+            What::Named(title) => title.clone(),
+        }
+    }
+}
+
+const ACTS: [(&str, Words); 14] = [
+    ("adopted", Words::new("Adopted", "채택")),
+    ("changed", Words::new("Changed", "변경")),
+    ("checked", Words::new("Checked", "검사")),
+    ("closed", Words::new("Closed", "닫기")),
+    ("dispatched", Words::new("Dispatched", "실행")),
+    ("edited", Words::new("Edited", "수정")),
+    ("ended", Words::new("Ended", "종료")),
+    ("merged", Words::new("Merged", "병합")),
+    ("moved", Words::new("Moved", "이동")),
+    ("opened", Words::new("Opened", "열기")),
+    ("pushed", Words::new("Pushed", "푸시")),
+    ("reviewed", Words::new("Reviewed", "검토")),
+    ("scheduled", Words::new("Scheduled", "예약")),
+    ("user-created", Words::new("User-created", "가입")),
+];
+
+fn acted(kind: &str, title: &str) -> String {
+    match ACTS.iter().find(|(said, _)| *said == kind) {
+        Some((_, act)) => says!(format!("{act} {title}"), format!("{act}: {title}")),
+        None => format!("{} {title}", capitalised(kind)),
+    }
+}
+
+fn capitalised(kind: &str) -> String {
+    let mut letters = kind.chars();
+    let first = letters.next().into_iter().flat_map(char::to_uppercase);
+    first.chain(letters).collect()
+}
+
+fn word(stage: &Stage) -> &str {
     match stage {
         Stage::Unstarted { word } | Stage::Over { word, .. } => word,
-        Stage::UnderWay => "Under way".to_owned(),
-        Stage::Waiting { .. } => "Waiting".to_owned(),
+        Stage::UnderWay => says!("Under way", "진행 중"),
+        Stage::Waiting { .. } => says!("Waiting", "기다리는 중"),
     }
 }

@@ -6,6 +6,7 @@ use futures::future::try_join_all;
 use crate::design;
 use crate::host::{Error, Host};
 use crate::methods::{Description, Field, Outcome, ProgramDescribe, Receipt, Value};
+use crate::says;
 
 pub const MOST_READ_FOR_A_ROW: u32 = 64 << 10;
 
@@ -54,32 +55,44 @@ fn several(did: Vec<(&str, Option<String>)>) -> Option<Description> {
     let first = text(&fields.first()?.value);
     let title = match fields.len() - 1 {
         0 => first,
-        more => format!("{first} and {more} more"),
+        more => says!(
+            format!("{first} and {more} more"),
+            format!("{first} 외 {more}개")
+        ),
     };
     Some(Description { title, fields })
 }
 
 pub fn called(target: &str) -> &str {
     match target {
-        bulk::PROGRAM => "Several changes at once",
+        bulk::PROGRAM => says!("Several changes at once", "여러 변경 사항을 한꺼번에"),
         target => abi::shown_name(target),
     }
 }
 
 pub fn sized(target: &str, size: u64) -> String {
-    let size = design::plural(size, "byte", "bytes");
+    let size = says!(
+        design::plural(size, "byte", "bytes"),
+        format!("{}바이트", design::grouped(size))
+    );
     format!("{} · {size}", called(target))
 }
 
 pub fn text(value: &Value) -> String {
     match value {
         Value::Text(text) => text.clone(),
-        Value::Account(number) => format!("account {number}"),
+        Value::Account(number) => says!(format!("account {number}"), format!("계정 {number}")),
         Value::Key(bytes) | Value::Hash(bytes) => design::preview(bytes),
         Value::Program(name) => name.clone(),
         Value::Amount { value, decimals } => amount(*value, *decimals),
         Value::Time(millis) => design::day(*millis),
-        Value::Bytes { len, preview } => format!("{len} bytes: {}", design::preview(preview)),
+        Value::Bytes { len, preview } => {
+            let preview = design::preview(preview);
+            says!(
+                format!("{len} bytes: {preview}"),
+                format!("{len}바이트: {preview}")
+            )
+        }
         Value::List(items) => {
             let items: Vec<String> = items.iter().map(text).collect();
             items.join(", ")

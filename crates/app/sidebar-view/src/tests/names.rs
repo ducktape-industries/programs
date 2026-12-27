@@ -355,7 +355,7 @@ fn a_row_stands_in_its_place_from_the_first_drawing_until_its_program_names_it()
         let cx = TestAppContext::new();
         workspace_host(&cx, &rooms_over_a_folder());
         let mut started = Started::on(cx, touch);
-        let unread = FILED.map(|room| (room, crate::LOADING.to_owned()));
+        let unread = FILED.map(|room| (room, crate::words::READING.to_owned()));
         assert_eq!(started.rooms_called(), unread, "no notifier is heard yet");
         started.hears_chats_notifier();
         assert_eq!(

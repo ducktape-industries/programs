@@ -27,6 +27,7 @@ pub(crate) struct Settled(BTreeMap<Step, Reads>);
 
 #[derive(Default, PartialEq, Eq)]
 struct Reads {
+    tongue: Tongue,
     stamps: Vec<u64>,
     desk_ready: bool,
     levels_from: Option<LevelsFrom>,
@@ -103,6 +104,7 @@ impl Sidebar {
             fits: fits(cx),
         });
         Reads {
+            tongue: Tongue::spoken(),
             stamps,
             desk_ready,
             levels_from,

@@ -20,7 +20,7 @@ use crate::groups::group_name;
 use crate::model::{OPEN, OpenItem, Rows, Writes};
 use crate::offered::Offered;
 use crate::sharing::ROW;
-use crate::words::Tongue;
+use crate::words;
 use notifications_contract::Filed;
 
 pub(crate) const TIDIER: &str = "desk/tidier";
@@ -212,7 +212,9 @@ fn said_first(said: &str, before: Vec<String>) -> Vec<String> {
         .collect()
 }
 
-const HOW: &str = "These are its unstarred rows, numbered, each by its item's link and the \
+const ASKS: Words = Words::as_is("Tidy my Desk");
+const HOW: Words = Words::as_is(
+    "These are its unstarred rows, numbered, each by its item's link and the \
      group it is in now, if any. Read each item from its link, then answer in one message: a \
      sentence or two on why and one code block whose language is `desk-tidy`, holding JSON: \
      `remove`, the numbers of the rows to take off Desk (a finished task, a merged or closed \
@@ -222,14 +224,20 @@ const HOW: &str = "These are its unstarred rows, numbered, each by its item's li
      keeps each row where it sits, and starred rows are not listed and stay as they are. \
      A link that names an app and nothing in it is that app itself, kept there to open it: it is \
      never finished, so only group it. \
-     Your first message here is the answer: without that block, Desk stays as it is.";
+     Your first message here is the answer: without that block, Desk stays as it is.",
+);
 
-const IN_MY_WORDS: &str = "The words after \"Tidy my Desk:\" are how I want it this time, and \
+const IN_MY_WORDS: Words = Words::as_is(
+    "The words after \"Tidy my Desk:\" are how I want it this time, and \
      they come before anything here that says otherwise. Leave `groups` out to keep the groups as \
      they are. A group may also hold `folded`: true folds it, false unfolds it, and without it the \
      group stays as it is. What I do not want to see now goes in a folded group, not in `remove`; \
      an unfinished row is removed only if my words ask for it. Name groups in the language of my \
-     words.";
+     words.",
+);
+
+const OPENS: Words = Words::as_is("```desk-tidy\n");
+const IN_GROUP: Words = Words::as_is("group: ");
 
 const EXAMPLE: &str = r#"{"groups": [{"name": "Release", "rows": [1, 4]}], "remove": [3]}"#;
 
@@ -237,17 +245,17 @@ const FOLDING_EXAMPLE: &str = r#"{"groups": [{"name": "Release", "rows": [1, 4]}
 
 pub(crate) fn request(said: Option<&str>, rows: &[(String, Option<String>)]) -> String {
     let (asks, example) = match said {
-        None => (format!("Tidy my Desk. {HOW}"), EXAMPLE),
+        None => (format!("{ASKS}. {HOW}"), EXAMPLE),
         Some(said) => (
-            format!("Tidy my Desk: {said}\n\n{HOW}\n\n{IN_MY_WORDS}"),
+            format!("{ASKS}: {said}\n\n{HOW}\n\n{IN_MY_WORDS}"),
             FOLDING_EXAMPLE,
         ),
     };
-    let mut text = format!("{asks}\n\n```desk-tidy\n{example}\n```\n");
+    let mut text = format!("{asks}\n\n{OPENS}{example}\n```\n");
     for (at, (link, group)) in rows.iter().enumerate() {
         text.push_str(&format!("\n{}. {link}", at + 1));
         if let Some(group) = group {
-            text.push_str(&format!(" (group: {group})"));
+            text.push_str(&format!(" ({IN_GROUP}{group})"));
         }
     }
     text
@@ -384,8 +392,9 @@ impl Undo {
         standings(rows) == self.left
     }
 
-    pub(crate) fn took_off(&self, tongue: Tongue) -> Option<String> {
-        (self.removed > 0).then(|| tongue.removed(self.removed))
+    pub(crate) fn took_off(&self) -> Option<String> {
+        let removed = self.removed;
+        (removed > 0).then(|| says!(format!("{removed} removed"), format!("{removed}개 제외")))
     }
 
     pub(crate) fn writes(&self) -> Writes {
@@ -487,7 +496,10 @@ impl Sidebar {
 
     pub(crate) fn agent_name(&self, agent: u64) -> String {
         let name = self.accounts.faces().name(agent);
-        name.map_or_else(|| format!("Agent {agent}"), str::to_owned)
+        name.map_or_else(
+            || says!(format!("Agent {agent}"), format!("에이전트 {agent}")),
+            str::to_owned,
+        )
     }
 
     pub(crate) fn asks_for_a_tidy(&self) -> bool {
@@ -499,10 +511,10 @@ impl Sidebar {
         tidying | self.asks_for_a_tidy() | self.undoable().is_some()
     }
 
-    pub(crate) fn tidy_word(&self) -> &'static str {
+    pub(crate) fn tidy_word(&self) -> Words {
         match self.tidying() {
-            Some(_) => "Tidying…",
-            None => "Tidy",
+            Some(_) => Words::new("Tidying…", "정리하는 중…"),
+            None => words::TIDY,
         }
     }
 

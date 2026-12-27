@@ -80,6 +80,8 @@ pub(crate) struct AppState {
     pub touch: Cell<bool>,
     pub command_keys: Cell<Option<bool>>,
     pub locale: RefCell<Vec<String>>,
+    pub speaks: Cell<&'static [crate::Tongue]>,
+    pub tongue: Cell<crate::Tongue>,
     pub animation_frames: RefCell<Vec<(u64, AnimationFrameCallback)>>,
     pub next_animation_frame: Cell<u64>,
     pub event_at: Cell<Option<std::time::Duration>>,
@@ -142,6 +144,14 @@ impl AppState {
         gpui::Rems(least).to_pixels(self.rem.get())
     }
 
+    pub fn is_read_in(&self, languages: Vec<String>) {
+        self.tongue
+            .set(crate::Tongue::among(&languages, self.speaks.get()));
+        self.tongue.get().speak();
+        self.locale.replace(languages);
+        self.forget_kept();
+    }
+
     pub fn is_narrow(&self) -> bool {
         self.viewport.get().width < self.least_room()
     }
@@ -201,6 +211,8 @@ impl App {
                 touch: Cell::default(),
                 command_keys: Cell::default(),
                 locale: RefCell::default(),
+                speaks: Cell::new(&[]),
+                tongue: Cell::default(),
                 animation_frames: RefCell::default(),
                 next_animation_frame: Cell::new(0),
                 event_at: Cell::new(None),

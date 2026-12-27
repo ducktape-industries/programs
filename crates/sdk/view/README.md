@@ -96,7 +96,7 @@ with these; the rest of this page is reference.
 | `design::refused(name, message, &ladder, &theme, retry)` | 5/6 | A refused read: the reason beside circle-x and Try again, under the ids `<name>-refused` and `<name>-retry`. |
 | `design::composite(..)` | 5/6 | A group one Tab stop holds and the arrows move in: a tab bar, a list of rows. Its items are made with `composite.items()` (`Items::item`, `Items::cell`, or `Items::placed` over an element that already took its click from `Items::click`, as a `design::tab` does): where it presses, a click and Enter or Space reach its one `on_press`; where it only moves (a tab list, a radio group), a click and the arrows reach its one `on_move`. A row that `CarriedRows` keeps, or `cx.memo` without `items.kept(index)` in its key, holds no index and says no place, since the list moves on without it: it is made with `design::item`, takes a click of its own and gives what it stands for to the call `on_press` makes. `first` hears a key before the composite and says whether it took it: a key that means something else while something lasts, or one of the view's own. An option, a tab, a radio or a menu's choice says which of how many it is; a list read a page at a time makes its items with `composite.items().goes_on(paged.goes_on())`, and while it goes on each says its place alone, since a total told early is wrong. |
 | `design::rows(id, label, &stand, held, moved)` | 1/6 | A list whose rows hold presses of their own (open it, tick it), as one Tab stop. `held` is each row's name with its clicks, `design::Presses::of(name).press(tick).lead(open)`; the view keeps the `design::Stand` that `moved` hands it at each arrow, click, Enter and Space, so a person stays on their row as rows come and go. The view draws the rows and `design::Rows`, answered beside the list, makes them: `made.press(at, 1, open, Role::Button)` in `made.row(at, name, row)`, lit while `made.is_lit(at)`. The row takes its name, and a cell is called as its press is, since the app calls a row or a cell with no name by every word it draws. `design::options` is the same for rows that are one press each (`made.option(at, row, picked)`). A row kept by `cx.memo` has `made.kept(at)` in its key (`items.kept(index)` for a `composite`'s): all the maker puts on the row, how many there are among it. A list too long to draw whole draws at least to `made.stands_at()`, the row the keys are on. A list read a page at a time is `design::partly(design::options(..), paged.goes_on())`, and says no total while it goes on. A list of rows that are each a Tab stop puts what stands after it a hundred Tabs away. `design::columns` is `options` side by side, walked by left and right. |
-| `design::heard(lines)` | 1/6 | The words of a row or a card for a screen reader, made of the lines it draws. What stands under a name is not read by itself, so all the row draws is in its name (`aria_label`) or its description (`aria_description`), and a row that says less (`Open request 12`) leaves a person without the rest. The name opens with what a person who sees the row reads first, and holds what is short: which thing the row is, how it stands, whose it is. What somebody wrote about that thing, as a message, a task's NOW, what a README opens with, a comment on a line of code, an operation or what a call sent, is never in it, cut or whole: a name is heard to its end before the next row, and such words are the description, or its last line, which a person passes over. Build the lines once and draw and say the same ones; an age is said by `design::ago_in_words`, or by `design::ago_spoken` where the row keeps only the short one, in a name and in a description alike. Neither says seconds: words that move with the clock may be heard again as they do by whoever stands on the row, and each row that says them is sent whole each time. |
+| `design::heard(lines)` | 1/6 | The words of a row or a card for a screen reader, made of the lines it draws. What stands under a name is not read by itself, so all the row draws is in its name (`aria_label`) or its description (`aria_description`), and a row that says less (`Open request 12`) leaves a person without the rest. The name opens with what a person who sees the row reads first, and holds what is short: which thing the row is, how it stands, whose it is. What somebody wrote about that thing, as a message, a task's NOW, what a README opens with, a comment on a line of code, an operation or what a call sent, is never in it, cut or whole: a name is heard to its end before the next row, and such words are the description, or its last line, which a person passes over. Build the lines once and draw and say the same ones; an age is drawn by `design::ago` and said by `design::ago_in_words`, in a name and in a description alike, so a row that is drawn from its parts keeps the time and not the age. It never says seconds: words that move with the clock may be heard again as they do by whoever stands on the row, and each row that says them is sent whole each time. |
 | `design::table(box, rows, columns)`, `design::table_cell(cell, (row, column), head, words)` | 1/6 | A table drawn as one grid, which has no rows a screen reader could step through: the box says how much it holds, and each cell says its column's name before its words. Without them a table of four columns is heard as one run of words. `design::shared_columns` says both by itself: give each cell with its words. A column no one sized is never drawn at less than words can be read in (`design::least_column`), so a table of more columns than fit slides sideways: `shared_columns` does by itself, and a grid as wide as its words stands at `design::least_table` in a `design::scrolled_table`. |
 | `TextField` and `Input::new(id, &self.field, label)` | 5/6 | A text field bound to the view's state ("What is gpui and what is ours"). |
 | `.focusable()`, `.role(..)`, `.aria_disabled(..)` | 5/6 | What a pressable `div` owes the keyboard and a screen reader; the test host fails a frame that lacks one. |
@@ -1433,7 +1433,8 @@ naming one the app lacks), `TINT` (the colour of its tile
 where a list of programs shows it: a `Tint` by name, `Tint::Blue`, whose light
 and dark values are `design::tile`'s, which a view reads as `theme.tile(tint)`
 and the app reads too; `Tint::None` by default, the neutral
-tile), `CAPABILITIES` (the `methods::Capability`
+tile), `SPEAKS` (the languages it is written in beside English, `&[]` by default,
+"The language a view speaks"), `CAPABILITIES` (the `methods::Capability`
 halves of the kinds it asks through, `&[]` by default: a method whose
 capability is not listed is refused `undeclared_capability`; a view lists no
 programs: it addresses any one by its `Program`'s `NAME` with `op.submit`,
@@ -1558,6 +1559,42 @@ forms, prompts and questions in `Records`; `conversations-view`
 its own making, since a sealed one is sealed first. A test for it types, sends, types again, leaves,
 and only then lets the host answer; another opens the view anew over the same store
 (`FakeHost::share_store`, `TestAppContext::close`).
+
+## The language a view speaks
+
+A view that is written in more than English says so: `const SPEAKS: &'static [Tongue] = &[Tongue::Korean];`.
+From then on it speaks its reader's language (`src/tongue.rs`): the first of those they read, as the host
+tells them, that the view is written in, and English where it is written in none. The language stands
+for the whole tick, from its first event to its frame, and nothing hands it along: a helper ten calls down
+from a render says its words as the render does. When the reader changes their language the view is drawn
+again whole, with nothing `cx.memo` or a child kept.
+
+- **Words are written in both languages where they are said.** `says!("Nothing here yet", "아직 아무것도
+  없습니다")` gives the one spoken; its two sides are expressions of one type, and only the one spoken is
+  run: `says!(format!("{count} rooms"), format!("방 {count}개"))`. A name that is a constant, or that more
+  than one place says, is a `Words`: `const DESK: Words = Words::new("Desk", "데스크")`. It goes wherever a label or a
+  child does, reads as a `&str` (`&DESK`) and is written into a sentence (`format!("{DESK} · {n}")`), each time in
+  the language spoken then. `Words::as_is(..)` is the same to everyone: a product's name, a command, words an
+  agent is sent.
+- **A Korean sentence is not the English one with its words changed.** What a count, a name and a verb do
+  to each other differs, so a sentence is written whole on each side and never joined from translated parts. The
+  particle after a word the sentence is given follows how that word ends: `particle::object(&name)` is
+  `구름을` and `오리를`, and `subject`, `topic`, `with` and `toward` are 이/가, 은/는, 과/와 and 으로/로.
+- **State keeps what happened, not the sentence about it**: an enum, a count, a `Words`. A sentence kept as a
+  `String` stays in the language it was made in.
+- **What is not the view's own is not translated**: what people wrote, a program's name, a refusal a program worded.
+  The manifest (`NAME`, `DESCRIPTION`, `GROUP`, `CREATES`) has one language, since the host reads it once for everyone.
+- **The SDK's own words follow the view.** An age, a day, Try again, what a screen reader hears of a list
+  are Korean in a view that speaks Korean and English in one that does not, so no screen is half of each.
+- **A sentence cannot lose its Korean unseen.** Whatever takes words takes a bare string, so no type refuses one.
+  `tools/check-tongues.py` does, on every change (`lint`): in a crate that speaks both languages, a string of
+  words outside a pair is red, by file and line. It passes over what no reader sees: a test, a panic, a log (`log_..`,
+  `.._logged`) and the manifest. It takes a lone small word for an id, and does not read a crate that pairs nothing yet; the view's own test finds those on a frame: `cx.simulate_locale(&["ko-KR"])`, then
+  `cx.left_in_english(&[..])` is every text and name the frame still says in Latin letters beside those given,
+  the test's own names, and it is empty (`crates/app/sidebar-view/src/tests/korean.rs`).
+
+A piece that says something of its own whatever view it stands in, as the page of a network that is away, asks
+its reader's language itself, `Tongue::of(window)`, and says it by `says!(tongue; english, korean)`.
 
 ## Child entities
 
@@ -1969,7 +2006,8 @@ and `design::Said::alert(words)`, for what a person asked for and did not get, c
 
 - The word on a button is its name, and a list that repeats the word says which one each acts on with
   `.named(..)`: the Remove beside Ada is `.named("Remove Ada")`. The name begins with the drawn word, so a
-  person who says what they see presses it. A sheet's row takes `.named(..)` too.
+  person who says what they see presses it; in Korean, where the act comes last, it ends with it
+  (`노트북 지우기` beside a drawn `지우기`). A sheet's row takes `.named(..)` too.
 - A key, a fingerprint or a code that a person compares is drawn as it is and read in letters:
   `design::read_as(line, format!("Fingerprint {}", design::spelled(&shown)))`.
 

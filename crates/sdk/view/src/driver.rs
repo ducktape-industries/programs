@@ -124,6 +124,8 @@ impl<V: View> Driver<V> {
         let hears_the_app = V::CAPABILITIES.contains(&crate::methods::Capability::Host);
         app.inner.host.hears_the_app(hears_the_app);
         app.inner.least_width.set(V::MIN_WINDOW_WIDTH);
+        app.inner.speaks.set(V::SPEAKS);
+        app.inner.tongue.get().speak();
         app.update_unheard(|app| {
             let mut window = app.window();
             let mut cx = Context {
@@ -196,6 +198,7 @@ impl<V: View> Driver<V> {
         self.busy = false;
         executor::begin_tick(&mut self.app.inner.tasks.borrow_mut());
         self.app.inner.by_hand.set(events.iter().any(is_by_hand));
+        self.app.inner.tongue.get().speak();
         let events = window::hear(&mut self.app, self.entity.id, events);
         self.settle();
         for event in events {

@@ -884,9 +884,8 @@ fn row_cells(table: Table, row: &UsageStatRow, most: u64, label: String, app: &A
     let stat = &row.stat;
     let last = || {
         let last = stat.last;
-        let ago = app.timed(move |now| design::ago(now, last));
-        let ago = ago.unwrap_or_else(|| design::ago(last, last));
-        let said = design::ago_spoken(&ago);
+        let ages = move |now| (design::ago(now, last), design::ago_in_words(now, last));
+        let (ago, said) = app.timed(ages).unwrap_or_else(|| ages(last));
         cell(ago).said(said).wide()
     };
     match table {

@@ -97,6 +97,7 @@ impl<N: Notifier> NotifierDriver<N> {
     }
 
     pub(crate) fn tick(&mut self, answers: Vec<Answer>) -> Turn {
+        self.app.inner.tongue.get().speak();
         executor::begin_tick(&mut self.app.inner.tasks.borrow_mut());
         let mut busy = self.app.settle();
         for Answer { id, result, done } in answers {

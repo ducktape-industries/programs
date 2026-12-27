@@ -12,7 +12,9 @@ use view::methods::{
 use view::prelude::*;
 use view::stamped::Stamped;
 
-use crate::{SETTINGS_GROUP, Sidebar};
+use crate::Sidebar;
+
+const SETTINGS: Words = Words::as_is("Settings");
 
 #[derive(Default)]
 pub(crate) struct Slot {
@@ -94,7 +96,7 @@ impl Slot {
 impl Sidebar {
     pub(crate) fn follow_slot(&mut self, cx: &mut Context<Self>) {
         cx.follow::<WatchSlotWindows>((), |view, windows, cx| {
-            if let Some(windows) = told(windows, "the slot's windows", cx) {
+            if let Some(windows) = told_or_logged(windows, "the slot's windows", cx) {
                 moves(&mut view.slot.windows, windows, cx);
             }
         })
@@ -111,13 +113,13 @@ impl Sidebar {
         )
         .detach();
         cx.follow::<WatchSlotShowingFrom>((), |view, opened, cx| {
-            if let Some(opened) = told(opened, "the slot's openings", cx) {
+            if let Some(opened) = told_or_logged(opened, "the slot's openings", cx) {
                 view.opened(opened.showing, opened.origin.is_some(), cx);
             }
         })
         .detach();
         cx.follow::<WatchSlotUnread>((), |view, unread, cx| {
-            if let Some(unread) = told(unread, "the slot's unread items", cx) {
+            if let Some(unread) = told_or_logged(unread, "the slot's unread items", cx) {
                 match view.desk.rows.heard_unread(unread) {
                     true => cx.notify(),
                     false => view.walk_pressed(cx),
@@ -126,7 +128,7 @@ impl Sidebar {
         })
         .detach();
         cx.follow::<WatchSlotListed>((), |view, listed, cx| {
-            if let Some(listed) = told(listed, "the slot's listed programs", cx) {
+            if let Some(listed) = told_or_logged(listed, "the slot's listed programs", cx) {
                 view.follow_ended_lists_again(cx);
                 let listed = listed.programs.into_iter().collect();
                 moves(&mut view.slot.listed, listed, cx);
@@ -134,7 +136,8 @@ impl Sidebar {
         })
         .detach();
         cx.follow::<WatchSlotFolderListed>((), |view, listed, cx| {
-            if let Some(listed) = told(listed, "the slot's programs listed by level", cx) {
+            if let Some(listed) = told_or_logged(listed, "the slot's programs listed by level", cx)
+            {
                 view.follow_ended_lists_again(cx);
                 let listed = listed.programs.into_iter().collect();
                 moves(&mut view.slot.folder_listed, listed, cx);
@@ -142,14 +145,14 @@ impl Sidebar {
         })
         .detach();
         cx.follow::<WatchSlotTitled>((), |view, titled, cx| {
-            if let Some(titled) = told(titled, "the slot's titled programs", cx) {
+            if let Some(titled) = told_or_logged(titled, "the slot's titled programs", cx) {
                 let titled = titled.programs.into_iter().collect();
                 moves(&mut view.slot.titled, titled, cx);
             }
         })
         .detach();
         cx.follow::<WatchSlotItemed>((), |view, itemed, cx| {
-            let itemed = told(itemed, "the slot's itemed programs", cx);
+            let itemed = told_or_logged(itemed, "the slot's itemed programs", cx);
             let moved = itemed.is_some_and(|told| view.desk.rows.heard_itemed(told.programs));
             if moved {
                 cx.notify();
@@ -157,14 +160,14 @@ impl Sidebar {
         })
         .detach();
         cx.follow::<WatchSlotDoorless>((), |view, doorless, cx| {
-            if let Some(doorless) = told(doorless, "the slot's doorless programs", cx) {
+            if let Some(doorless) = told_or_logged(doorless, "the slot's doorless programs", cx) {
                 let doorless = doorless.programs.into_iter().collect();
                 moves(&mut view.slot.doorless, doorless, cx);
             }
         })
         .detach();
         cx.follow::<WatchSlotRail>((), |view, rail, cx| {
-            let Some(rail) = told(rail, "the slot's rail", cx) else {
+            let Some(rail) = told_or_logged(rail, "the slot's rail", cx) else {
                 return;
             };
             let before = view.slot.faceless();
@@ -176,7 +179,7 @@ impl Sidebar {
         })
         .detach();
         cx.follow::<WatchSlotCreatables>((), |view, creatables, cx| {
-            if let Some(creatables) = told(creatables, "what the slot's views make", cx) {
+            if let Some(creatables) = told_or_logged(creatables, "what the slot's views make", cx) {
                 view.slot.creatables = creatables;
                 cx.notify();
             }
@@ -194,7 +197,7 @@ fn moves<T: PartialEq>(held: &mut Stamped<T>, told: T, cx: &mut Context<Sidebar>
     }
 }
 
-fn told<T>(told: Result<T, Error>, what: &str, cx: &Context<Sidebar>) -> Option<T> {
+fn told_or_logged<T>(told: Result<T, Error>, what: &str, cx: &Context<Sidebar>) -> Option<T> {
     match told {
         Ok(told) => Some(told),
         Err(refused) if refused.code == refusal::UNKNOWN_REQUEST => None,
@@ -206,5 +209,5 @@ fn told<T>(told: Result<T, Error>, what: &str, cx: &Context<Sidebar>) -> Option<
 }
 
 fn shelved(row: &SlotRow) -> bool {
-    row.program != sidebar_contract::PROGRAM && row.group.as_deref() != Some(SETTINGS_GROUP)
+    row.program != sidebar_contract::PROGRAM && row.group.as_deref() != Some(&*SETTINGS)
 }

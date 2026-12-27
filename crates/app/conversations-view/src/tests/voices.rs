@@ -750,7 +750,7 @@ fn what_became_of_a_voices_words_stands_under_it() {
         let why = Said::Unwritten("the computer that hears went away".into());
         becomes(&mut cx, &talk, 4, Some(why));
         assert!(cx.has_text(words::NOT_WRITTEN_DOWN), "{:?}", cx.texts());
-        assert!(cx.has_text(design::TRY_AGAIN));
+        assert!(cx.has_text(&design::TRY_AGAIN));
     }
 }
 

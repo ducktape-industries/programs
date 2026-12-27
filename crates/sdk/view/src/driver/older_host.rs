@@ -9,8 +9,10 @@ use borsh::{BorshDeserialize, BorshSerialize};
 use crate::prelude::*;
 use crate::{host, store, wire};
 
-const OLDER_HOST: &str = "This app is older than this view. Update the app to see everything.";
-const DISMISS: &str = "Dismiss";
+const OLDER_HOST: Words = Words::new(
+    "This app is older than this view. Update the app to see everything.",
+    "앱이 이 화면보다 오래됐습니다. 모두 보려면 앱을 업데이트하세요.",
+);
 const CLOSED_FOR: &str = "view-sdk/older-host-closed-for";
 
 /// Where the line is.
@@ -136,7 +138,7 @@ impl OlderHost {
         let dismiss = design::icon_button(
             "older-host-dismiss",
             design::icon("x", ladder.icon),
-            DISMISS,
+            design::DISMISS,
             &ladder,
             theme,
             move |_, _, app| owner.close(&app.host()),

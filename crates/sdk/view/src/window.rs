@@ -54,9 +54,6 @@ impl Window {
     pub fn locale(&self) -> Vec<String> {
         self.app.locale.borrow().clone()
     }
-    pub fn language<'a>(&self, written_in: &'a str, offered: &[&'a str]) -> &'a str {
-        crate::locale::pick(&self.app.locale.borrow(), written_in, offered)
-    }
     pub fn is_key(&self, keystroke: &gpui::Keystroke, written: &str) -> bool {
         let os = match self.app.command_keys.get() {
             Some(true) => gpui::OperatingSystem::Mac,

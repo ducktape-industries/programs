@@ -278,7 +278,7 @@ fn account(id: &ElementId, reader: Wearer, ladder: &Ladder, theme: &Theme) -> An
         .items_center()
         .justify_center()
         .role(Role::Button)
-        .aria_label("Account")
+        .aria_label(says!("Account", "계정"))
         .focusable()
         .on_click(show)
         .child(super::face(reader, ladder.avatar, theme))
@@ -321,7 +321,7 @@ fn back_control(
             .cursor_pointer()
             .hover(move |style| style.text_color(theme.foreground))
             .role(Role::Button)
-            .aria_label("Back")
+            .aria_label(BACK)
             .aria_description(to.clone())
             .focusable()
             .on_click(back)
@@ -337,7 +337,7 @@ fn back_control(
         true => super::icon_button(
             id,
             super::icon("arrow-left", ladder.icon),
-            "Back",
+            BACK,
             ladder,
             &theme,
             back,
@@ -354,7 +354,7 @@ fn back_control(
             .cursor_pointer()
             .hover(move |style| style.text_color(theme.foreground))
             .role(Role::Button)
-            .aria_label("Back")
+            .aria_label(BACK)
             .focusable()
             .on_click(back)
             .child(super::icon("chevron-left", ladder.icon))
@@ -445,6 +445,7 @@ struct Opens {
     menu: Option<bool>,
 }
 
+pub const BACK: Words = Words::new("Back", "뒤로");
 const TITLE_ROOM: Rems = rem(60.);
 const TITLE_WAY: Pixels = px(60.);
 const TITLE_BOX: Rems = rem(36.);

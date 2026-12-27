@@ -225,7 +225,7 @@ pub(crate) fn under(
             .items_center()
             .gap(design::space::SM)
             .child(words::NOT_WRITTEN_DOWN)
-            .children(press(design::TRY_AGAIN)),
+            .children(press(design::TRY_AGAIN.said())),
         None => line("unasked").flex().child(press(words::WRITE_DOWN)?),
     };
     Some(stands.when(arrives, |stands| stands.motion(design::arrives())))

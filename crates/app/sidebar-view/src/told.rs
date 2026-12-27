@@ -5,7 +5,6 @@ use view::prelude::*;
 use view::{Div, Stateful};
 
 use crate::Sidebar;
-use crate::words::Tongue;
 
 #[derive(Default)]
 pub(crate) struct Told {
@@ -15,9 +14,9 @@ pub(crate) struct Told {
 }
 
 impl Sidebar {
-    pub(crate) fn tells(&self, tongue: Tongue, cx: &App) -> [Stateful<Div>; 4] {
+    pub(crate) fn tells(&self, cx: &App) -> [Stateful<Div>; 4] {
         let refused = self.workspace.refused.first().cloned().map(Said::alert);
-        let tidy = self.tidy_says(tongue).map(|says| Said::polite(says.told()));
+        let tidy = self.tidy_says().map(|says| Said::polite(says.told()));
         let notes: Vec<String> = self.notes().map(|note| note.words()).collect();
         let notes = (!notes.is_empty()).then(|| Said::polite(notes.join(" ")));
         let told = &self.told;

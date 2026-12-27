@@ -1090,11 +1090,11 @@ ends every page above the bar.
 
 At wire level 87 the host tells a view the reader's languages, `Event::Locale`: BCP 47 tags,
 most wanted first, ahead of the first tick and on every change, as it tells the UTC offset. The
-host owns the fact (the OS's languages, or the one its reader chose); a view reads it through
-the SDK's `Window::language`, which matches the tags against the languages the view offers in
-one place, `locale::pick` (core's `abi::locale`), which a host's own words, a node's, a program's
-and a page a node serves to a browser pick by too: the same tag first, else the same language, in
-the reader's order. A view a host never told, a host before this level, or a reader's languages the
+host owns the fact (the OS's languages, or the one its reader chose); a view says which languages it
+is written in (the SDK's `View::SPEAKS`), and the SDK matches the tags against those in one place,
+`locale::pick` (core's `abi::locale`), which a host's own words, a node's, a program's and a page a
+node serves to a browser pick by too: the same tag first, else the same language, in the reader's
+order. A view a host never told, a host before this level, or a reader's languages the
 view does not offer: the view reads as it was written. A view before this level is never sent it.
 
 At wire level 100 the host tells a view whether it draws the view's pane, `Event::Drawn`: on every

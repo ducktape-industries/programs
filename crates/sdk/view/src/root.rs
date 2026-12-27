@@ -68,6 +68,7 @@ pub trait View: Render + Serialize + DeserializeOwned + Default {
     /// capability is not here is refused `undeclared_capability`, by the
     /// app and by `TestAppContext` alike.
     const CAPABILITIES: &'static [crate::methods::Capability] = &[];
+    const SPEAKS: &'static [crate::Tongue] = &[];
     const MIN_WINDOW_WIDTH: crate::Rems = crate::design::rem(480.);
     const WINDOW_WIDTH: Option<crate::Rems> = None;
     const WINDOW_HEIGHT: Option<crate::Rems> = None;

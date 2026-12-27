@@ -33,7 +33,7 @@ pub fn spelled(key: &str) -> String {
     let runs: Vec<String> = (key.split('…').map(read))
         .filter(|run| !run.is_empty())
         .collect();
-    runs.join(", then ends ")
+    runs.join(says!(", then ends ", ", 끝은 "))
 }
 
 /// The results of a person's acts that no word on the screen tells: a row that went, a picture that

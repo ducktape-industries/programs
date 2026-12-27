@@ -75,6 +75,7 @@ impl View for Outside {
     const ICON: &'static str = "icons/bot.svg";
     const TINT: Tint = Tint::Teal;
     const GROUP: &'static str = "More";
+    const SPEAKS: &'static [Tongue] = &[Tongue::Korean];
     const CAPABILITIES: &'static [Capability] = &[
         Capability::Chain,
         Capability::Program,

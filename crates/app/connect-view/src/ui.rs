@@ -8,14 +8,12 @@ use view::prelude::*;
 use view::{Div, FontWeight, Hsla, Stateful};
 
 use crate::ways::{self, Here, Leads, Part, Product, Typed, Way, Why};
-use crate::words::Words;
-use crate::{Act, Opened, Outside};
+use crate::{Act, Opened, Outside, words};
 
 const LINE: view::Rems = design::rem(160.);
 
 struct Page<'a> {
     view: &'a Outside,
-    words: &'static Words,
     touch: bool,
     ladder: &'a Ladder,
     theme: &'a Theme,
@@ -43,7 +41,7 @@ impl Page<'_> {
             .child(says.into())
     }
 
-    fn wrong(&self, act: Act, says: &'static str) -> Option<Stateful<Div>> {
+    fn wrong(&self, act: Act, says: Words) -> Option<Stateful<Div>> {
         let said = div()
             .id("connect-wrong")
             .text_type(self.ladder.secondary)
@@ -66,7 +64,7 @@ impl Page<'_> {
     fn act(
         &self,
         id: ElementId,
-        says: &'static str,
+        says: Words,
         named: String,
         color: Hsla,
         press: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
@@ -104,22 +102,22 @@ impl Page<'_> {
     }
 
     fn nowhere(&self, why: Why, cx: &mut Context<Outside>) -> Div {
-        let said = self.block().child(self.quiet(self.words.nowhere(&why)));
+        let said = self.block().child(self.quiet(words::nowhere(&why)));
         let Why::Votes(lacks, waits) = why else {
             return said;
         };
-        let done = self.words.allowed;
+        let done = words::ALLOWED.said();
         let vote = cx.listener(move |view: &mut Outside, _: &ClickEvent, _, cx| {
             view.vote(lacks.clone(), waits.clone(), done, cx);
         });
         said.child(self.allow(vote))
-            .children(self.wrong(Act::Allow, self.words.not_allowed))
+            .children(self.wrong(Act::Allow, words::NOT_ALLOWED))
     }
 
     fn allow(&self, press: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static) -> Div {
         let button = design::button(
             "connect-allow",
-            self.words.allow,
+            words::ALLOW,
             self.ladder,
             self.theme,
             press,
@@ -139,8 +137,8 @@ impl Page<'_> {
             rows.push(self.product(product, cx, |cx| self.asks(product, offer.leads, cx)));
         }
         let terminal = match self.touch {
-            true => Some(self.words.phone.to_owned()),
-            false => why.map(|why| self.words.nowhere(&why)),
+            true => Some(words::PHONE.to_owned()),
+            false => why.map(|why| words::nowhere(&why)),
         };
         rows.extend(terminal.map(|says| self.barred(&ways::TERMINAL, says)));
         rows
@@ -153,7 +151,7 @@ impl Page<'_> {
         under: impl FnOnce(&mut Context<Outside>) -> Div,
     ) -> Div {
         let open = self.view.is_open(product);
-        let name = self.words.product(product);
+        let name = words::product(product);
         let press = cx.listener(move |view: &mut Outside, _: &ClickEvent, _, cx| {
             view.press(product, cx);
         });
@@ -188,16 +186,16 @@ impl Page<'_> {
 
     fn first(&self, way: &Way, cx: &mut Context<Outside>) -> Div {
         let node = way.node.clone();
-        let done = self.words.allowed;
+        let done = words::ALLOWED.said();
         let allow = cx.listener(move |view: &mut Outside, _: &ClickEvent, _, cx| {
             view.allow(node.clone(), done, cx);
         });
-        let opens = (!way.node.refuses.is_empty()).then(|| self.quiet(self.words.opens));
+        let opens = (!way.node.refuses.is_empty()).then(|| self.quiet(words::OPENS));
         self.under()
-            .child(self.quiet(self.words.first))
+            .child(self.quiet(words::FIRST))
             .children(opens)
             .child(self.allow(allow))
-            .children(self.wrong(Act::Allow, self.words.not_allowed))
+            .children(self.wrong(Act::Allow, words::NOT_ALLOWED))
     }
 
     fn asks(&self, product: Product, leads: Leads<'_>, cx: &mut Context<Outside>) -> Div {
@@ -207,7 +205,7 @@ impl Page<'_> {
             Leads::Home => None,
         };
         let typed = ways::typed(product, &self.view.address.text());
-        let input = Input::new("connect-address", &self.view.address, self.words.address)
+        let input = Input::new("connect-address", &self.view.address, words::ADDRESS)
             .placeholder("https://")
             .autocorrect(false)
             .autocapitalize(Autocapitalize::None)
@@ -216,12 +214,12 @@ impl Page<'_> {
         let field = design::field(input, self.ladder, self.theme).mono();
         let field = match &typed {
             Typed::Unfinished => field,
-            Typed::Wrong(fault) => field.problem(self.words.fault(*fault)),
-            Typed::At(_) => field.caption(self.words.unchecked),
+            Typed::Wrong(fault) => field.problem(words::fault(*fault)),
+            Typed::At(_) => field.caption(words::UNCHECKED),
         };
         let under = self
             .under()
-            .child(self.quiet(self.words.leads(here.map(|way| way.reach))))
+            .child(self.quiet(words::leads(here.map(|way| way.reach))))
             .child(field);
         match (typed, here) {
             (Typed::At(address), here) => {
@@ -229,9 +227,9 @@ impl Page<'_> {
                 self.gives(under, product, &address, while_open, cx)
             }
             (_, Some(way)) => under
-                .child(self.quiet(self.words.tunnel(&way.address)))
+                .child(self.quiet(words::tunnel(&way.address)))
                 .child(self.line(connect_contract::issuer(""), cx)),
-            (_, None) => under.child(self.quiet(self.words.tunnel_home)),
+            (_, None) => under.child(self.quiet(words::TUNNEL_HOME)),
         }
     }
 
@@ -244,11 +242,11 @@ impl Page<'_> {
         cx: &mut Context<Outside>,
     ) -> Div {
         let Ok(network) = self.view.session.chain_id.parse::<ChainId>() else {
-            return under.child(self.quiet(self.words.unread));
+            return under.child(self.quiet(words::UNREAD));
         };
         let given = ways::given(product, &network, address);
-        let step = self.words.step(product);
-        let while_open = while_open.then(|| self.quiet(self.words.while_open));
+        let step = words::step(product);
+        let while_open = while_open.then(|| self.quiet(words::WHILE_OPEN));
         under
             .child(self.line(given, cx))
             .children(step.as_ref().map(|step| self.quiet(step.says)))
@@ -271,16 +269,10 @@ impl Page<'_> {
         let copy = cx.listener(move |view: &mut Outside, _: &ClickEvent, _, cx| {
             view.copy(copied.clone(), cx);
         });
-        let copy = design::button(
-            "connect-copy",
-            self.words.copy,
-            self.ladder,
-            self.theme,
-            copy,
-        );
+        let copy = design::button("connect-copy", words::COPY, self.ladder, self.theme, copy);
         let said = design::AnswerWords {
-            done: self.words.copied.into(),
-            refused: self.words.uncopied.into(),
+            done: words::COPIED.into(),
+            refused: words::UNCOPIED.into(),
         };
         let shown = design::room(div().id("connect-line"), LINE)
             .py(space::XS)
@@ -300,7 +292,7 @@ impl Page<'_> {
 
     fn barred(&self, products: &[Product], says: String) -> Div {
         let names: Vec<&str> = (products.iter())
-            .map(|product| self.words.product(*product))
+            .map(|product| words::product(*product).said())
             .collect();
         let named = div()
             .text_type(self.ladder.body)
@@ -320,7 +312,7 @@ impl Page<'_> {
                 self.theme.surface_raised,
             ))
         });
-        placeholder::region("connect-reading", self.words.reading, div().children(rows))
+        placeholder::region("connect-reading", words::READING, div().children(rows))
     }
 
     fn unread(
@@ -330,9 +322,9 @@ impl Page<'_> {
         cx: &mut Context<Outside>,
     ) -> Div {
         let again = cx.listener(move |view: &mut Outside, _: &ClickEvent, _, cx| read(view, cx));
-        let again = design::button(id, self.words.again, self.ladder, self.theme, again);
+        let again = design::button(id, words::AGAIN, self.ladder, self.theme, again);
         let unread = self
-            .quiet(self.words.unread)
+            .quiet(words::UNREAD)
             .id(ElementId::Name(format!("{id}-why").into()));
         self.block()
             .child(design::announced(unread))
@@ -351,7 +343,7 @@ impl Page<'_> {
         };
         let head = design::section_head(
             "connect-connected",
-            self.words.connected,
+            words::CONNECTED,
             self.ladder,
             self.theme,
         );
@@ -376,8 +368,8 @@ impl Page<'_> {
             true => format!("{} #{account}", held.name),
             false => held.name.clone(),
         };
-        let disconnects = self.words.disconnects(&name);
-        let done = self.words.disconnected(&name);
+        let disconnects = words::disconnects(&name);
+        let done = words::disconnected(&name);
         let title =
             design::row_title(name, self.ladder, self.theme).font_weight(FontWeight::MEDIUM);
         let named = div()
@@ -390,8 +382,8 @@ impl Page<'_> {
             .children(through);
         let named = design::wraps(named, self.ladder);
         let (says, reads, next) = match leaving {
-            true => (self.words.keep, self.words.keep.to_owned(), None),
-            false => (self.words.disconnect, disconnects.clone(), Some(account)),
+            true => (words::KEEP, words::KEEP.to_owned(), None),
+            false => (words::DISCONNECT, disconnects.clone(), Some(account)),
         };
         let press = cx.listener(move |view: &mut Outside, _: &ClickEvent, _, cx| {
             view.turn_to(next.map_or(Opened::Nothing, Opened::Leaving), cx);
@@ -413,14 +405,12 @@ impl Page<'_> {
         });
         let does = self.act(
             account_id("disconnect", account),
-            self.words.disconnect,
+            words::DISCONNECT,
             disconnects,
             self.theme.danger,
             press,
         );
-        let kept = self
-            .quiet(self.words.stays)
-            .id(account_id("stays", account));
+        let kept = self.quiet(words::STAYS).id(account_id("stays", account));
         let kept = design::room(kept, LINE);
         let stays = div()
             .flex()
@@ -433,7 +423,7 @@ impl Page<'_> {
             self.block()
                 .pt(space::HAIR)
                 .child(stays)
-                .children(self.wrong(Act::Disconnect(account), self.words.not_disconnected)),
+                .children(self.wrong(Act::Disconnect(account), words::NOT_DISCONNECTED)),
         )
     }
 }
@@ -443,10 +433,8 @@ impl Render for Outside {
         let theme = *cx.global::<Theme>();
         let touch = window.touch();
         let ladder = window.ladder();
-        let words = Words::of(window);
         let page = Page {
             view: self,
-            words,
             touch,
             ladder: &ladder,
             theme: &theme,
@@ -467,7 +455,7 @@ impl Render for Outside {
             .bg(theme.background)
             .text_color(theme.foreground)
             .child(
-                design::page("connect-page", words.title, Nav::Child, &ladder, &theme).child(body),
+                design::page("connect-page", words::TITLE, Nav::Child, &ladder, &theme).child(body),
             )
             .child(self.results.told(cx))
     }

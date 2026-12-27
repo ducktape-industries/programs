@@ -136,8 +136,7 @@ pub use disc::disc_button;
 pub use faces::{NAME_TAG_H, face, initialed, name_tag};
 pub(crate) use format::set_utc_offset;
 pub use format::{
-    ago, ago_in_words, ago_spoken, clock, date, day, first_day_of_its_year, grouped, initial,
-    local, plural,
+    ago, ago_in_words, clock, date, day, first_day_of_its_year, grouped, initial, local, plural,
 };
 use frame_to_come::CardsFrame;
 pub use further::{Further, show_earlier, show_more};
@@ -165,7 +164,8 @@ pub use over::{DISMISS, passes_over_content, stays_line, stays_over_content};
 pub use owed::KeysOwed;
 pub(crate) use pages::FLOATED_CONTROLS;
 pub use pages::{
-    Nav, Page, PageHeader, Pages, TitleRow, back_arrow, back_button, page, page_header, title_row,
+    BACK, Nav, Page, PageHeader, Pages, TitleRow, back_arrow, back_button, page, page_header,
+    title_row,
 };
 pub use parts::{Figure, Meter, Tone, bar, dot, figure, meter, status};
 pub use picker::{
@@ -1669,7 +1669,7 @@ pub fn refused(
     .child(again)
 }
 
-pub const TRY_AGAIN: &str = "Try again";
+pub const TRY_AGAIN: Words = Words::new("Try again", "다시 시도");
 
 const NOTICE_ACTION: Rems = rem(30.);
 const NOTICE_SLOP: Rems = rem(8.);
@@ -4129,12 +4129,17 @@ pub fn link_card(
     open: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> Stateful<Div> {
     let said = match card.unfolded {
-        true => "Hide it",
-        false => "Show it here",
+        true => says!("Hide it", "접기"),
+        false => says!("Show it here", "여기서 보기"),
     };
     let nothing_to_unfold = matches!(card.shows, LinkShows::Drawn(None));
-    let called = card.label.or(card.caption).unwrap_or("it");
-    let opens_it = format!("Open {called} separately");
+    let opens_it = match card.label.or(card.caption) {
+        Some(called) => says!(
+            format!("Open {called} separately"),
+            format!("{called} 따로 열기")
+        ),
+        None => says!("Open it separately", "따로 열기").to_owned(),
+    };
     let is_named = card.label.is_some();
     let standing = card.standing.filter(|_| is_named);
     let washed = (standing.as_ref())
@@ -4233,7 +4238,8 @@ pub fn link_card(
                 .justify_around()
                 .child(line(placeholder::TITLE))
                 .child(line(placeholder::CAPTION));
-            let naming = placeholder::region(format!("{id}-naming"), "Reading its name", shapes);
+            let reading = says!("Reading its name", "이름을 불러오는 중");
+            let naming = placeholder::region(format!("{id}-naming"), reading, shapes);
             words.relative().child(naming.absolute().inset_0())
         }
     };

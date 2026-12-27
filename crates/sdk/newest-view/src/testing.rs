@@ -141,6 +141,7 @@ fn title(path: &[String]) -> Option<&'static str> {
         "programs/change/9" => Some("programs #9 · A calmer sidebar · merged"),
         "programs/change/7" => Some("programs #7 · Faster lists · open"),
         "12" => Some("Ship the film"),
+        "90" => Some("Cut the trailer"),
         _ => None,
     }
 }
@@ -158,17 +159,23 @@ fn told(asked: Question) -> Answer {
             next: None,
         }),
         Question::LinkStandings(ask) => {
-            let done = Standing {
-                stage: Stage::Over {
-                    word: "Done".into(),
-                    tone: Tone::Good,
+            let stands = |path: &[String]| Standing {
+                stage: match path {
+                    [task] if task == "90" => Stage::UnderWay,
+                    _ => Stage::Over {
+                        word: "Done".into(),
+                        tone: Tone::Good,
+                    },
                 },
                 since: 1,
             };
             Answer::LinkStandings(Standings {
                 height: 1,
                 items: (ask.paths.into_iter())
-                    .map(|path| (path, Some(done.clone())))
+                    .map(|path| {
+                        let stands = stands(&path);
+                        (path, Some(stands))
+                    })
                     .collect(),
                 next: None,
             })

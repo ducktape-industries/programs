@@ -12,7 +12,7 @@ use crate::glances;
 use crate::menu::Target;
 use crate::resources;
 use crate::rows::shows_its_menu;
-use crate::{Node, Sidebar};
+use crate::{Node, Sidebar, words};
 
 const LEAST_ACROSS: f32 = 172.;
 const MOST_ACROSS: usize = 4;
@@ -22,6 +22,9 @@ const CELL_ICON: Rems = design::rem(24.);
 const FACE: design::Face = design::Face::of(34.);
 const FACES: usize = 3;
 const FIND: &str = "app-find";
+const NONE_BY_THAT_NAME: Words = Words::new("No app by that name", "그 이름의 앱이 없습니다");
+const FIND_AN_APP: Words = Words::new("Find an app", "앱 찾기");
+const RECENTLY_OPENED: Words = Words::new("Recently opened", "최근에 연 앱");
 
 impl Sidebar {
     pub(super) fn find_apps(&mut self, finds: bool, window: &mut Window, cx: &mut Context<Self>) {
@@ -58,10 +61,10 @@ impl Sidebar {
     ) -> AnyElement {
         let apps = self.apps_by_name();
         let acts = self.apps_acts(!apps.is_empty(), theme, ladder, cx);
-        let column = column(title("Resources", None, Some(acts), theme, ladder))
+        let column = column(title(words::RESOURCES, None, Some(acts), theme, ladder))
             .children(self.phone_refused(theme, ladder, cx));
         let column = match apps.is_empty() {
-            true => column.child(says(crate::LOADING, theme, ladder)),
+            true => column.child(says(words::READING, theme, ladder)),
             false => {
                 let across = across(cx);
                 column.children(self.app_sections(&apps, across, theme, ladder, cx))
@@ -85,7 +88,7 @@ impl Sidebar {
         let mut apps = self.apps_by_name();
         apps.retain(|row| row.label.to_lowercase().contains(&words) | row.program.contains(&words));
         let found = match apps.is_empty() {
-            true => says("No app by that name", theme, ladder),
+            true => says(NONE_BY_THAT_NAME, theme, ladder),
             false => self.app_names(None, &apps, across(cx), theme, ladder, cx),
         };
         page("phone-find", 1, column(line).child(found), theme)
@@ -107,8 +110,8 @@ impl Sidebar {
         let puts = self.phone.puts_on_desk;
         let put = (any & self.desk_ready()).then(|| {
             let says = match puts {
-                true => "Done",
-                false => "Put on Desk",
+                true => Words::new("Done", "완료"),
+                false => words::PUT_ON_DESK,
             };
             let press =
                 cx.listener(move |view, _: &ClickEvent, _, cx| view.put_apps_on_desk(!puts, cx));
@@ -120,7 +123,7 @@ impl Sidebar {
                 view.find_apps(true, window, cx);
             });
             let glyph = design::icon("search", ladder.icon);
-            design::icon_button("apps-find", glyph, "Find an app", ladder, theme, press)
+            design::icon_button("apps-find", glyph, FIND_AN_APP, ladder, theme, press)
                 .mr(out_to_the_edge())
         });
         div()
@@ -182,14 +185,14 @@ impl Sidebar {
             3 => 2,
             across => across,
         };
-        let head = design::section_head("apps-recent-head", "Recently opened", ladder, theme)
+        let head = design::section_head("apps-recent-head", RECENTLY_OPENED, ladder, theme)
             .pb(space::SM)
             .border_b_1()
             .border_color(theme.border);
         let mut section = div()
             .id("apps-recent")
             .role(Role::Group)
-            .aria_label("Recently opened")
+            .aria_label(RECENTLY_OPENED)
             .flex_none()
             .flex()
             .flex_col()
@@ -276,7 +279,7 @@ impl Sidebar {
         let mut names = div()
             .id(SharedString::from(id))
             .role(Role::Group)
-            .aria_label(group.unwrap_or("Apps").to_owned())
+            .aria_label(group.unwrap_or(says!("Apps", "앱")).to_owned())
             .flex_none()
             .flex()
             .items_start()
@@ -387,7 +390,12 @@ impl Sidebar {
         let program = row.program.clone();
         let presses = cx.listener(move |view, _: &ClickEvent, _, cx| view.press_app(&program, cx));
         let puts = self.phone.puts_on_desk;
-        let new = (row.badge > 0).then(|| format!("{} new", row.badge));
+        let new = (row.badge > 0).then(|| {
+            says!(
+                format!("{} new", row.badge),
+                format!("새 소식 {}개", row.badge)
+            )
+        });
         let said = std::iter::once(row.label.clone())
             .chain(says.map(str::to_owned))
             .chain(new);
@@ -450,8 +458,8 @@ fn name(row: &SlotRow, theme: &Theme, ladder: &Ladder, styled: impl FnOnce(Div) 
 }
 
 fn find_line(find: &TextField, back: AnyElement, theme: &Theme, ladder: &Ladder) -> Stateful<Div> {
-    let input = Input::new(FIND, find, "Find an app")
-        .placeholder("Find an app")
+    let input = Input::new(FIND, find, FIND_AN_APP)
+        .placeholder(FIND_AN_APP)
         .virtual_keyboard(VirtualKeyboard::Search)
         .input_action(TextInputAction::Search);
     let field = design::field(input, ladder, theme).lead("search");
@@ -466,7 +474,7 @@ fn find_line(find: &TextField, back: AnyElement, theme: &Theme, ladder: &Ladder)
         .child(design::drawn_out(field, find.is_blank(), ladder))
 }
 
-fn says(words: &'static str, theme: &Theme, ladder: &Ladder) -> Stateful<Div> {
+fn says(words: Words, theme: &Theme, ladder: &Ladder) -> Stateful<Div> {
     div()
         .id("apps-none")
         .p(space::BLOCK)

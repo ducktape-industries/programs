@@ -62,6 +62,39 @@ fn collect_texts(node: &Node, out: &mut Vec<String>) {
     }
 }
 
+pub(crate) fn left_in_english(root: &Node, given: &[&str]) -> Vec<String> {
+    let mut said = texts(Some(root));
+    collect_named(root, &mut said);
+    said.retain(|words| {
+        let own = (given.iter()).fold(words.clone(), |words, name| words.replace(name, " "));
+        own.split(|letter: char| !letter.is_ascii_alphabetic())
+            .any(|word| word.len() > 1)
+    });
+    said
+}
+
+fn collect_named(node: &Node, out: &mut Vec<String>) {
+    match node {
+        Node::Image { label, .. }
+        | Node::Svg { label, .. }
+        | Node::Overlay { label, .. }
+        | Node::Sheet { label, .. } => out.extend(label.clone()),
+        Node::Field { options, .. } => out.push(options.label.clone()),
+        _ => {}
+    }
+    if let Some(own) = node.interactivity() {
+        let aria = &own.aria;
+        let named = [
+            &aria.label,
+            &aria.description,
+            &aria.value,
+            &aria.placeholder,
+        ];
+        out.extend(named.into_iter().flatten().map(ToString::to_string));
+    }
+    (node.children().iter()).for_each(|child| collect_named(child, out));
+}
+
 pub(crate) fn heard(root: &Node, styles: &crate::wire::Styles) -> Vec<String> {
     let mut out = Vec::new();
     collect_heard(root, styles, &mut out);
@@ -557,7 +590,7 @@ pub fn assert_fits(
         sheet_open |= matches!(node, Node::Sheet { .. });
         back_drawn |= node
             .interactivity()
-            .is_some_and(|i| i.aria.label.as_deref() == Some("Back"));
+            .is_some_and(|i| i.aria.label.as_deref() == Some(&*crate::design::BACK));
         false
     });
     let somewhere_back = sheet_open || back_drawn;

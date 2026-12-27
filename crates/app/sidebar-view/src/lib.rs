@@ -203,10 +203,6 @@ struct Handed {
     trails: Option<SlotTrails>,
 }
 
-const LOADING: &str = "Reading";
-const APP: &str = "App";
-const TRY_AGAIN: &str = "Try again";
-const SETTINGS_GROUP: &str = "Settings";
 const NAMING: &str = "folder-naming";
 const LIST: &str = "sidebar-list";
 const DESK: &str = "sidebar-desk";
@@ -294,6 +290,7 @@ impl Longer {
 impl View for Sidebar {
     const NAME: &'static str = "Sidebar";
     const DESCRIPTION: &'static str = "What you opened and what was pushed to you.";
+    const SPEAKS: &'static [Tongue] = &[Tongue::Korean];
     const CAPABILITIES: &'static [Capability] = &[
         Capability::Host,
         Capability::Chain,

@@ -322,7 +322,7 @@ impl Now {
             .lines(div(), 2)
             .text_type(measures.rest_words)
             .text_color(theme.muted)
-            .child(did.words.clone());
+            .child(did.what.words());
         let told = design::beside(div())
             .child(self.who_and_where(line, measures.rest_name, look))
             .child(words);
@@ -334,7 +334,7 @@ impl Now {
             .hover(move |style| style.bg(hovered))
             .role(Role::Button)
             .aria_label(spoken(spoken_of, line, cx))
-            .aria_description(did.words.clone())
+            .aria_description(did.what.words())
             .resource(did.link.clone())
             .on_click(opens(&did.link, cx))
             .child(face)

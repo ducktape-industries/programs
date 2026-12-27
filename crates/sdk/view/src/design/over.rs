@@ -5,7 +5,7 @@ use super::{Ladder, arrives, icon, icon_button, space};
 use crate::prelude::*;
 use crate::{Div, Fitted, Stateful, deferred, fitted};
 
-pub const DISMISS: &str = "Dismiss";
+pub const DISMISS: Words = Words::new("Dismiss", "닫기");
 const OF_THE_PANE_AT_MOST: f32 = 0.35;
 const ROOM_FOR_A_FEW_LINES: Pixels = px(120.);
 

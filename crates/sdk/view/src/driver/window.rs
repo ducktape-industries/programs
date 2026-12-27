@@ -53,10 +53,7 @@ fn learn(app: &mut App, event: wire::Event, others: &mut Vec<wire::Event>) -> bo
             crate::design::set_utc_offset(minutes);
             app.inner.forget_kept();
         }
-        wire::Event::Locale { tags } => {
-            app.inner.locale.replace(tags);
-            app.inner.forget_kept();
-        }
+        wire::Event::Locale { tags } => app.inner.is_read_in(tags),
         other => {
             others.push(other);
             return false;

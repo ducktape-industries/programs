@@ -22,8 +22,7 @@ use crate::model::{DeskLine, OpenItem};
 use crate::picks::{spot_of, target_of};
 use crate::resources::{self, Line, Picked, Stands, Wears};
 use crate::rows::DeskRow;
-use crate::words::Tongue;
-use crate::{DESK, LIST, LOADING, Longer, MENU, Mode, NAMING, Sidebar, Spot, asking, fits};
+use crate::{DESK, LIST, Longer, MENU, Mode, NAMING, Sidebar, Spot, fits, words};
 
 pub(crate) type Menus = Rc<[Option<(String, Target)>]>;
 
@@ -44,13 +43,12 @@ impl Render for Sidebar {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *cx.global::<Theme>();
         let ladder = window.ladder();
-        let tongue = Tongue::of(window);
         if ladder.touch {
-            return self.phone(tongue, &theme, &ladder, cx);
+            return self.phone(&theme, &ladder, cx);
         }
         let notes = self.notes_drawn(|note| self.note(note, &ladder, &theme, cx));
         let now = self.happening(&ladder, &theme, cx);
-        let desk = self.desk(tongue, &ladder, &theme, cx);
+        let desk = self.desk(&ladder, &theme, cx);
         let head = self.head(&ladder, &theme, cx);
         let lines = match self.mode {
             Mode::Workspace => self.workspace_lines(),
@@ -61,7 +59,7 @@ impl Render for Sidebar {
         let column = div()
             .id("sidebar")
             .role(view::Role::Group)
-            .aria_label("Sidebar")
+            .aria_label(words::SIDEBAR)
             .flex()
             .flex_col()
             .size_full()
@@ -76,11 +74,11 @@ impl Render for Sidebar {
         let popup = (self.over.menu()).and_then(|menu| self.popup(menu, &ladder, &theme, cx));
         let popup = match popup {
             Some(menu) => Some(menu.into_any_element()),
-            None => self.ask_popover(tongue, &ladder, &theme, cx),
+            None => self.ask_popover(&ladder, &theme, cx),
         };
         let named = match self.over.menu() {
             Some(menu) => menu.target.label(),
-            None => asking::LABEL,
+            None => words::TIDY_DESK,
         };
         let out = cx.listener(|view, _: &(), window, cx| view.step_out(window, cx));
         let overlay = modal_overlay("sidebar-menu-overlay", named, column, popup).on_dismiss(out);
@@ -89,7 +87,7 @@ impl Render for Sidebar {
             .size_full()
             .child(overlay)
             .children(self.preview_card(&theme))
-            .children(self.tells(tongue, cx))
+            .children(self.tells(cx))
             .into_any_element()
     }
 }
@@ -102,14 +100,14 @@ impl Sidebar {
     fn head(&self, ladder: &Ladder, theme: &Theme, cx: &mut Context<Self>) -> Div {
         let picked = Mode::ALL.iter().position(|mode| *mode == self.mode);
         let choices = [
-            ("mode-workspace", "Workspace"),
-            ("mode-resources", "Resources"),
+            ("mode-workspace", words::WORKSPACE),
+            ("mode-resources", words::RESOURCES),
         ]
         .map(|(id, label)| (ElementId::from(id), SharedString::from(label)));
         let pick = cx.processor(|view, index: usize, _, cx| view.pick_mode(index, cx));
         let modes = design::segmented(
             "sidebar-mode",
-            "Sidebar mode",
+            says!("Sidebar mode", "사이드바 보기"),
             ladder,
             theme,
             picked,
@@ -122,7 +120,7 @@ impl Sidebar {
         let new = design::icon_button(
             "sidebar-new",
             design::icon("plus", ladder.icon),
-            "New",
+            words::NEW,
             ladder,
             theme,
             opens,
@@ -165,7 +163,7 @@ impl Sidebar {
     pub(crate) fn list(
         &self,
         id: &'static str,
-        label: &'static str,
+        label: Words,
         rows: Rc<[String]>,
         spots: Vec<Spot>,
         menus: Menus,
@@ -199,13 +197,7 @@ impl Sidebar {
         list.build().flex().flex_col()
     }
 
-    fn desk(
-        &self,
-        tongue: Tongue,
-        ladder: &Ladder,
-        theme: &Theme,
-        cx: &mut Context<Self>,
-    ) -> Vec<AnyElement> {
+    fn desk(&self, ladder: &Ladder, theme: &Theme, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let kept = self.desk.rows.shown();
         let tidied_away = self.tidy_has_news() | self.undoable().is_some();
         if kept.is_empty() & !tidied_away {
@@ -228,7 +220,7 @@ impl Sidebar {
         if self.desk_folded {
             return vec![desk.into_any_element()];
         }
-        let desk = desk.children(self.tidy_status(tongue, ladder, theme, cx));
+        let desk = desk.children(self.tidy_status(ladder, theme, cx));
         if kept.is_empty() {
             return vec![desk.into_any_element()];
         }
@@ -247,7 +239,7 @@ impl Sidebar {
         let at = self.active_at(&spots);
         let ids: Rc<[String]> = lines.iter().map(DeskLine::id).collect();
         let menus = desk_menus(&lines);
-        let list = self.list(DESK, "Desk", ids.clone(), spots, menus, at, cx);
+        let list = self.list(DESK, words::DESK, ids.clone(), spots, menus, at, cx);
         let mut drawn = design::CarriedRows::new(self, ids.clone(), theme.sidebar, theme);
         for (index, line) in lines.iter().enumerate() {
             if let Some(writing) = self.named_by(line) {
@@ -352,7 +344,7 @@ impl Sidebar {
         let row = ladder.row.to_pixels(cx.rem_size());
         design::edge(
             "sidebar-desk-edge",
-            "Resize Desk",
+            says!("Resize Desk", "데스크 크기 조절"),
             move |view: &Sidebar, size| {
                 let span = view.desk_span(size.height, row);
                 let held = design::Held::before(span.from, span.least, span.most);
@@ -379,7 +371,7 @@ impl Sidebar {
                 .on_click(cx.listener(|view, _, window, cx| view.press_tidy(window, cx)));
             let name = match self.tidying() {
                 Some(_) => self.tidy_word(),
-                None => asking::LABEL,
+                None => words::TIDY_DESK,
             };
             pressable(widely(tidy), name).aria_busy(self.tidying().is_some())
         });
@@ -387,9 +379,9 @@ impl Sidebar {
             let clear = div()
                 .id("desk-clear")
                 .cursor_pointer()
-                .child(design::sidebar_caption("Clear", ladder, theme))
+                .child(design::sidebar_caption(words::CLEAR, ladder, theme))
                 .on_click(cx.listener(|view, _, window, cx| view.clear(window, cx)));
-            pressable(widely(clear), "Clear")
+            pressable(widely(clear), words::CLEAR)
         });
         let names = div()
             .id("desk-name")
@@ -397,11 +389,16 @@ impl Sidebar {
             .min_w_0()
             .cursor_pointer()
             .aria_expanded(unfolded)
-            .child(design::sidebar_folder_name("Desk", false, ladder, theme))
+            .child(design::sidebar_folder_name(
+                words::DESK,
+                false,
+                ladder,
+                theme,
+            ))
             .on_click(cx.listener(|view, _, _, cx| view.fold_desk(cx)));
         let folds = match unfolded {
-            true => "Fold Desk",
-            false => "Unfold Desk",
+            true => says!("Fold Desk", "데스크 접기"),
+            false => says!("Unfold Desk", "데스크 펼치기"),
         };
         let fold = design::sidebar_fold("desk-fold", unfolded, ladder, theme)
             .cursor_pointer()
@@ -418,7 +415,7 @@ impl Sidebar {
         )
         .relative()
         .child(drawn)
-        .child(pressable(widely(names), "Desk"))
+        .child(pressable(widely(names), words::DESK))
         .children(tidy)
         .children(clear)
         .child(pressable(fold, folds))
@@ -426,33 +423,32 @@ impl Sidebar {
 
     fn tidy_status(
         &self,
-        tongue: Tongue,
         ladder: &Ladder,
         theme: &Theme,
         cx: &mut Context<Self>,
     ) -> Option<Stateful<Div>> {
-        let says = self.tidy_says(tongue)?;
-        let act = |id: &'static str, label: &'static str| {
+        let says = self.tidy_says()?;
+        let act = |id: &'static str, label: Words| {
             let label =
                 design::sidebar_caption(label, ladder, theme).text_color(theme.sidebar_foreground);
             div().id(id).flex_none().cursor_pointer().child(label)
         };
         let chat = says.quickchat.map(|quickchat| {
-            let chat = act("desk-tidy-chat", "See chat")
+            let chat = act("desk-tidy-chat", words::SEE_CHAT)
                 .on_click(cx.listener(move |view, _, _, cx| view.see_chat(quickchat, cx)));
-            pressable(widely(chat), "See chat")
+            pressable(widely(chat), words::SEE_CHAT)
         });
         let undo = says.undoes.then(|| {
             let undo =
-                act("desk-tidy-undo", "Undo").on_click(cx.listener(|view, _, window, cx| {
+                act("desk-tidy-undo", words::UNDO).on_click(cx.listener(|view, _, window, cx| {
                     view.undo_tidy(cx);
                     view.focus_desk(window);
                 }));
-            pressable(widely(undo), "Undo the tidy")
+            pressable(widely(undo), says!("Undo the tidy", "정리 실행 취소"))
         });
         let away = says.is_over.then(|| {
             let cross = design::icon("x", ladder.icon_row);
-            resources::end_mark("desk-tidy-heard".to_owned(), cross, "Dismiss", ladder)
+            resources::end_mark("desk-tidy-heard".to_owned(), cross, design::DISMISS, ladder)
                 .focusable()
                 .on_click(cx.listener(|view, _, window, cx| {
                     view.hear_the_tidy(cx);
@@ -517,10 +513,10 @@ impl Sidebar {
             }
         });
         let label = match writing.naming {
-            Naming::NewFolder(_) | Naming::Rename(_) => "Folder name",
-            Naming::NewKept => "Personal Workspace name",
-            Naming::Describe(_) => "What goes in this folder",
-            Naming::Group(_) | Naming::NewGroup(_) => "Group name",
+            Naming::NewFolder(_) | Naming::Rename(_) => says!("Folder name", "폴더 이름"),
+            Naming::NewKept => says!("Personal Workspace name", "개인 작업 공간 이름"),
+            Naming::Describe(_) => says!("What goes in this folder", "이 폴더의 용도"),
+            Naming::Group(_) | Naming::NewGroup(_) => says!("Group name", "그룹 이름"),
         };
         let escape = KeyClaim {
             key: Key::Named(Named::Escape),
@@ -553,7 +549,7 @@ impl Sidebar {
             .collect();
         let at = self.active_at(&spots);
         let ids: Rc<[String]> = lines.iter().map(|(_, line)| line.id()).collect();
-        let list = self.list(LIST, "Sidebar", ids.clone(), spots, menus, at, cx);
+        let list = self.list(LIST, words::SIDEBAR, ids.clone(), spots, menus, at, cx);
         let front = self.desk.rows.front(&self.slot.windows);
         let gaps = design::sidebar_gaps(
             (lines.iter()).map(|(depth, line)| (*depth, line.opens_a_group())),
@@ -588,9 +584,11 @@ impl Sidebar {
             };
             wears.unread &= !archived;
             let of = match &line {
-                Line::Filed { program, item, .. } if archived => {
-                    Some(format!("{}, archived", self.is_of(program, item)))
-                }
+                Line::Filed { program, item, .. } if archived => Some(format!(
+                    "{}, {}",
+                    self.is_of(program, item),
+                    says!("archived", "보관됨")
+                )),
                 Line::Filed { program, item, .. } => Some(self.is_of(program, item)),
                 _ => None,
             };
@@ -629,7 +627,7 @@ impl Sidebar {
         let item = self.desk.rows.open.get(&previewing.key)?;
         let reading = matches!(previewing.shown, Shown::Reading);
         let (title, caption, said) = match &previewing.shown {
-            Shown::Reading => (item.shown_title(), LOADING.to_owned(), None),
+            Shown::Reading => (item.shown_title(), words::READING.to_owned(), None),
             Shown::Unread => (item.shown_title(), String::new(), None),
             Shown::Read(preview) => (
                 preview.title.clone(),
@@ -718,50 +716,80 @@ impl Sidebar {
 
     pub(crate) fn offer_face(&self, menu: &Menu, offer: Offer) -> OfferFace {
         let (slug, label, glyph) = match offer {
-            Offer::NewFolder => ("folder".to_owned(), "New folder".to_owned(), "folder"),
+            Offer::NewFolder => (
+                "folder".to_owned(),
+                says!("New folder", "새 폴더").to_owned(),
+                "folder",
+            ),
             Offer::NewKept => (
                 "personal".to_owned(),
-                "New Personal Workspace".to_owned(),
+                says!("New Personal Workspace", "새 개인 작업 공간").to_owned(),
                 "lock",
             ),
             Offer::Leave => (
                 "leave".to_owned(),
-                "Move out, readable by others".to_owned(),
+                says!(
+                    "Move out, readable by others",
+                    "밖으로 옮기기 (다른 사람도 읽기 가능)"
+                )
+                .to_owned(),
                 "lock-open",
             ),
             Offer::Stay => (
                 "stay".to_owned(),
-                "Keep it in Personal Workspace".to_owned(),
+                says!("Keep it in Personal Workspace", "개인 작업 공간에 두기").to_owned(),
                 "lock",
             ),
             Offer::New(at) => {
-                let made = (self.slot.creatables.rows.get(at))
-                    .map_or_else(String::new, |row| row.label.to_lowercase());
-                (format!("new-{made}"), format!("New {made}"), "plus")
+                let creatable = self.slot.creatables.rows.get(at);
+                let label = creatable.map_or("", |row| row.label.as_str());
+                let made = label.to_lowercase();
+                let new = says!(format!("New {made}"), format!("새 {label}"));
+                (format!("new-{made}"), new, "plus")
             }
-            Offer::Rename => ("rename".to_owned(), "Rename".to_owned(), "pencil"),
-            Offer::Describe => ("describe".to_owned(), "Describe".to_owned(), "info"),
+            Offer::Rename => (
+                "rename".to_owned(),
+                says!("Rename", "이름 바꾸기").to_owned(),
+                "pencil",
+            ),
+            Offer::Describe => (
+                "describe".to_owned(),
+                says!("Describe", "설명 쓰기").to_owned(),
+                "info",
+            ),
             Offer::Delete => {
                 let label = match menu.target {
-                    Target::Group(_) => "Delete, keep its rows",
-                    _ => "Delete",
+                    Target::Group(_) => says!("Delete, keep its rows", "지우고 항목은 남기기"),
+                    _ => says!("Delete", "지우기"),
                 };
                 ("delete".to_owned(), label.to_owned(), "trash")
             }
-            Offer::Move(Way::Up) => ("up".to_owned(), "Move up".to_owned(), "arrow-up"),
-            Offer::Move(Way::Down) => ("down".to_owned(), "Move down".to_owned(), "arrow-down"),
+            Offer::Move(Way::Up) => (
+                "up".to_owned(),
+                says!("Move up", "위로 옮기기").to_owned(),
+                "arrow-up",
+            ),
+            Offer::Move(Way::Down) => (
+                "down".to_owned(),
+                says!("Move down", "아래로 옮기기").to_owned(),
+                "arrow-down",
+            ),
             Offer::Groups => {
                 let grouped = match &menu.target {
                     Target::Row(item) => self.group_of(item).is_some(),
                     _ => false,
                 };
                 let label = match grouped {
-                    true => "Change its group",
-                    false => "Put in a group",
+                    true => Words::new("Change its group", "그룹 바꾸기"),
+                    false => words::PUT_IN_A_GROUP,
                 };
                 ("groups".to_owned(), label.to_owned(), "folder-input")
             }
-            Offer::NewGroup => ("new-group".to_owned(), "New group".to_owned(), "plus"),
+            Offer::NewGroup => (
+                "new-group".to_owned(),
+                says!("New group", "새 그룹").to_owned(),
+                "plus",
+            ),
             Offer::Into(at) => {
                 let (name, inside) = match &menu.target {
                     Target::Into { row, groups } => {
@@ -779,22 +807,22 @@ impl Sidebar {
             }
             Offer::Out => (
                 "out".to_owned(),
-                "Take out of its group".to_owned(),
+                says!("Take out of its group", "그룹에서 빼기").to_owned(),
                 "folder-output",
             ),
-            Offer::Open => ("open".to_owned(), "Open".to_owned(), "arrow-up-right"),
-            Offer::Desk => ("desk".to_owned(), "Put on Desk".to_owned(), "plus"),
+            Offer::Open => ("open".to_owned(), words::OPEN.to_owned(), "arrow-up-right"),
+            Offer::Desk => ("desk".to_owned(), words::PUT_ON_DESK.to_owned(), "plus"),
             Offer::File => (
                 "file".to_owned(),
-                "Add to Workspace".to_owned(),
+                says!("Add to Workspace", "작업 공간에 추가").to_owned(),
                 "folder-plus",
             ),
             Offer::Star => {
                 let is_starred =
                     |item: Picked| self.desk.rows.is_starred(&item.program, &item.item);
                 match self.picked_on(&menu.target).is_some_and(is_starred) {
-                    true => ("star".to_owned(), "Unstar".to_owned(), "star-off"),
-                    false => ("star".to_owned(), "Star".to_owned(), "star"),
+                    true => ("star".to_owned(), words::UNSTAR.to_owned(), "star-off"),
+                    false => ("star".to_owned(), words::STAR.to_owned(), "star"),
                 }
             }
         };

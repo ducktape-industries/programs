@@ -1,15 +1,23 @@
 //! The app's search window as it is laid out until the person picks another view for it: the rows
 //! in the order `order.rs` gives them, their headings, and what is said while none is found.
 mod order;
-mod words;
 
 use serde::{Deserialize, Serialize};
-use view::FontWeight;
 use view::design::{self, announced, space};
 use view::methods::{SpotlightFound, SpotlightSource};
 use view::prelude::*;
+use view::{FontWeight, particle};
 
-use crate::words::Tongue;
+use crate::order::Heading;
+
+const SEARCHING: Words = Words::new(
+    "Searching messages and pages",
+    "메시지와 페이지에서 찾는 중",
+);
+const MISSED: Words = Words::new(
+    "Some messages or pages could not be searched.",
+    "검색하지 못한 메시지나 페이지가 있습니다.",
+);
 
 #[derive(Default, Serialize, Deserialize)]
 pub struct Spotlight {
@@ -24,6 +32,7 @@ impl View for Spotlight {
     const NAME: &'static str = "Spotlight";
     const DESCRIPTION: &'static str = "How Spotlight orders what it finds: what you ran last first, then the best match, an app of the network in front before the rest.";
     const ICON: &'static str = "icons/search.svg";
+    const SPEAKS: &'static [Tongue] = &[Tongue::Korean];
     const CAPABILITIES: &'static [Capability] = &[Capability::Spotlight];
     const DOORLESS: bool = true;
 
@@ -54,7 +63,7 @@ impl Spotlight {
 
 impl Render for Spotlight {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let (tongue, ladder) = (Tongue::of(window), window.ladder());
+        let ladder = window.ladder();
         let theme = *cx.global::<Theme>();
         let Some(found) = &self.found else {
             return div();
@@ -62,10 +71,10 @@ impl Render for Spotlight {
         let groups = order::groups(found);
         if groups.is_empty() {
             let nothing_for = self.nothing_for.as_deref();
-            return none_found(&found.sources, nothing_for, tongue, &ladder, &theme);
+            return none_found(&found.sources, nothing_for, &ladder, &theme);
         }
         let groups = groups.into_iter().enumerate().map(|(nth, group)| {
-            let heading = tongue.heading(&group.heading).map(|heading| {
+            let heading = heading(group.heading).map(|heading| {
                 div()
                     .id(("heading", nth))
                     .text_type(ladder.caption)
@@ -86,10 +95,18 @@ impl Render for Spotlight {
     }
 }
 
+fn heading(heading: Heading) -> Option<String> {
+    match heading {
+        Heading::None => None,
+        Heading::Found(title) => Some(title),
+        Heading::Recent => Some(says!("Recent", "최근").to_owned()),
+        Heading::All => Some(says!("All", "전체").to_owned()),
+    }
+}
+
 fn none_found(
     sources: &[SpotlightSource],
     nothing_for: Option<&str>,
-    tongue: Tongue,
     ladder: &design::Ladder,
     theme: &Theme,
 ) -> view::Div {
@@ -97,8 +114,16 @@ fn none_found(
     let searching = nothing.is_none();
     let missed = !searching & sources.iter().any(|source| source.missed);
     let said = nothing.map_or_else(
-        || tongue.searching().to_owned(),
-        |text| tongue.nothing(text),
+        || SEARCHING.to_owned(),
+        |text| {
+            says!(
+                format!("Nothing matches “{text}”"),
+                format!(
+                    "{} 맞는 항목이 없습니다",
+                    particle::with(&format!("“{text}”"))
+                )
+            )
+        },
     );
     let line = div()
         .flex()
@@ -106,9 +131,9 @@ fn none_found(
         .gap(space::SM)
         .child(announced(div().id("none")).child(said))
         .when(searching, |line| {
-            line.child(design::spinner("searching", tongue.searching(), theme))
+            line.child(design::spinner("searching", SEARCHING, theme))
         });
-    let missed = missed.then(|| announced(div().id("missed")).child(tongue.missed()));
+    let missed = missed.then(|| announced(div().id("missed")).child(MISSED));
     div()
         .px(space::BLOCK)
         .py(space::LG)

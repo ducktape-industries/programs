@@ -211,7 +211,7 @@ fn it_says_which_network_is_away_and_what_comes_next_in_the_readers_language() {
             [
                 "누르면 뜁니다",
                 "지금 testpond에 연결할 수 없습니다",
-                "연결되면 저절로 열립니다.",
+                "연결되면 자동으로 열립니다.",
             ],
         ),
     ] {

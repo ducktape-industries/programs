@@ -11,9 +11,9 @@ use crate::wire::keyboard::{Key, Named};
 use crate::wire::{self, TextRange};
 use crate::{App, Div, ElementId, Keystroke, Modifiers, Stateful, TextField, Window};
 
-const PREVIOUS: &str = "Previous match (Shift+Enter)";
-const NEXT: &str = "Next match (Enter)";
-const CLOSE: &str = "Close find (Esc)";
+const PREVIOUS: Words = Words::new("Previous match (Shift+Enter)", "이전 결과(Shift+Enter)");
+const NEXT: Words = Words::new("Next match (Enter)", "다음 결과(Enter)");
+const CLOSE: Words = Words::new("Close find (Esc)", "찾기 닫기(Esc)");
 
 pub fn asks_to_find(window: &Window, keystroke: &Keystroke) -> bool {
     window.is_key(keystroke, "secondary-f")
@@ -251,11 +251,24 @@ impl<P: Clone + Eq + Hash> Find<P> {
             false => "",
         };
         Some(match (self.current, self.total) {
-            (Some((_, span)), total) => format!("{} of {total}{more}", self.before + span + 1),
-            (None, 0) if self.more => "None loaded · Enter searches further".to_owned(),
-            (None, 0) => "No matches".to_owned(),
-            (None, 1) => format!("1 match{more}"),
-            (None, total) => format!("{total} matches{more}"),
+            (Some((_, span)), total) => {
+                let at = self.before + span + 1;
+                says!(
+                    format!("{at} of {total}{more}"),
+                    format!("{total}{more}개 중 {at}번째")
+                )
+            }
+            (None, 0) if self.more => says!(
+                "None loaded · Enter searches further",
+                "불러온 내용에 없음 · Enter로 더 찾기"
+            )
+            .to_owned(),
+            (None, 0) => says!("No matches", "결과 없음").to_owned(),
+            (None, 1) => says!(format!("1 match{more}"), format!("결과 1{more}개")),
+            (None, total) => says!(
+                format!("{total} matches{more}"),
+                format!("결과 {total}{more}개")
+            ),
         })
     }
 

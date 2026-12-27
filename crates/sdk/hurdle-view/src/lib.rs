@@ -84,22 +84,22 @@ impl Render for Hurdles {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *cx.global::<Theme>();
         let ladder = window.ladder();
-        let korean = window.language("en", &["ko"]) == "ko";
-        let ended = self.ended(korean).map(Said::polite);
+        let tongue = Tongue::of(window);
+        let ended = self.ended(tongue).map(Said::polite);
         div()
             .id("hurdles-card")
             .relative()
             .w_full()
             .child(self.told.tells("hurdles-ended", ended, cx))
-            .child(self.panel(korean, &ladder, &theme, cx))
-            .child(self.why(korean, &ladder, &theme))
+            .child(self.panel(tongue, &ladder, &theme, cx))
+            .child(self.why(tongue, &ladder, &theme))
     }
 }
 
 impl Hurdles {
     fn panel(
         &self,
-        korean: bool,
+        tongue: Tongue,
         ladder: &Ladder,
         theme: &Theme,
         cx: &mut Context<Self>,
@@ -125,7 +125,7 @@ impl Hurdles {
         div()
             .id("hurdles")
             .role(Role::Button)
-            .aria_label(self.label(korean))
+            .aria_label(self.label(tongue))
             .focusable()
             .consumes_keys(KEYS)
             .on_key_down(key)
@@ -138,11 +138,11 @@ impl Hurdles {
             .bg(theme.surface)
             .child(draw::field(&self.round, tall, theme))
             .child(draw::runner(&self.round, tall))
-            .child(self.says(korean, ladder, theme))
+            .child(self.says(tongue, ladder, theme))
     }
 
-    fn why(&self, korean: bool, ladder: &Ladder, theme: &Theme) -> impl IntoElement + use<> {
-        let (title, note) = design::away(&self.chain, korean);
+    fn why(&self, tongue: Tongue, ladder: &Ladder, theme: &Theme) -> impl IntoElement + use<> {
+        let (title, note) = design::away(&self.chain, tongue);
         div()
             .id("hurdles-why")
             .role(Role::Status)
@@ -168,25 +168,26 @@ impl Hurdles {
             )
     }
 
-    fn label(&self, korean: bool) -> String {
-        let (what, jump) = (what(korean), hint(korean));
-        match self.ended(korean) {
+    fn label(&self, tongue: Tongue) -> String {
+        let (what, jump) = (what(tongue), hint(tongue));
+        match self.ended(tongue) {
             Some(ended) => format!("{what} {ended} {jump}."),
             None => format!("{what} {jump}."),
         }
     }
 
-    fn ended(&self, korean: bool) -> Option<String> {
+    fn ended(&self, tongue: Tongue) -> Option<String> {
         let count = self.round.count();
-        let said = match korean {
-            true => format!("오리가 넘어졌습니다. {count}점."),
-            false => format!("The duck fell at {count}."),
-        };
+        let said = says!(
+            tongue;
+            format!("The duck fell at {count}."),
+            format!("오리가 넘어졌습니다. {count}점.")
+        );
         (self.round.stands() == Stands::Over).then_some(said)
     }
 
     /// What a press does until the first one, in the middle, and the count from then on, at the right.
-    fn says(&self, korean: bool, ladder: &Ladder, theme: &Theme) -> impl IntoElement + use<> {
+    fn says(&self, tongue: Tongue, ladder: &Ladder, theme: &Theme) -> impl IntoElement + use<> {
         let line = div()
             .absolute()
             .left_0()
@@ -199,23 +200,21 @@ impl Hurdles {
                 .top(HINT_AT)
                 .justify_center()
                 .text_type(ladder.secondary)
-                .child(hint(korean)),
+                .child(hint(tongue)),
             _ => (line.top(COUNT_AT).justify_end())
                 .child(design::mono(format!("{:05}", self.round.count()))),
         }
     }
 }
 
-fn what(korean: bool) -> &'static str {
-    match korean {
-        true => "눈으로 보며 하는 작은 게임입니다.",
-        false => "A small game played by eye.",
-    }
+fn what(tongue: Tongue) -> &'static str {
+    says!(
+        tongue;
+        "A small game played by eye.",
+        "눈으로 보며 하는 작은 게임입니다."
+    )
 }
 
-fn hint(korean: bool) -> &'static str {
-    match korean {
-        true => "누르면 뜁니다",
-        false => "Press to jump",
-    }
+fn hint(tongue: Tongue) -> &'static str {
+    says!(tongue; "Press to jump", "누르면 뜁니다")
 }

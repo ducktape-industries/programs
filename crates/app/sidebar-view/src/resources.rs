@@ -8,10 +8,9 @@ use view::prelude::*;
 use view::{Div, Point, Rems, Stateful, relative};
 
 use crate::workspace::Holder;
-use crate::{Longer, TRY_AGAIN};
+use crate::{Longer, words};
 
-const UNGROUPED: &str = "Ungrouped";
-const NOTHING: &str = "Nothing here";
+const NOTHING: Words = Words::new("Nothing here", "비어 있습니다");
 const DESK_GROUP: &str = "desk-group-";
 const FOLDER: &str = "folder-";
 
@@ -57,7 +56,7 @@ pub(crate) enum Line {
         title: String,
         icon: Option<String>,
     },
-    Head(&'static str, &'static str),
+    Head(&'static str, Words),
     Refused(String),
     Reading(String),
     Held(Holder, String),
@@ -108,21 +107,21 @@ impl Line {
                 name.clone()
             }
             Line::Program { label, .. } => label.clone(),
-            Line::Filed { title, .. } => title.clone().unwrap_or_else(|| crate::LOADING.to_owned()),
+            Line::Filed { title, .. } => title.clone().unwrap_or_else(|| words::READING.to_owned()),
             Line::Entry { title, .. } => title.clone(),
             Line::Held(_, words)
             | Line::End {
                 words,
                 failed: true,
                 ..
-            } => format!("{TRY_AGAIN}: {words}"),
-            Line::Refused(words) => format!("Dismiss: {words}"),
+            } => format!("{}: {words}", design::TRY_AGAIN),
+            Line::Refused(words) => format!("{}: {words}", design::DISMISS),
             Line::End { words, .. } => words.clone(),
             Line::Head(_, label) => (*label).to_owned(),
-            Line::Ungrouped { .. } => UNGROUPED.to_owned(),
+            Line::Ungrouped { .. } => words::UNGROUPED.to_owned(),
             Line::Nothing { .. } => NOTHING.to_owned(),
             Line::Naming => String::new(),
-            Line::Reading(_) | Line::More { .. } => crate::LOADING.to_owned(),
+            Line::Reading(_) | Line::More { .. } => words::READING.to_owned(),
         }
     }
 
@@ -300,13 +299,16 @@ pub(crate) fn line(shown: &Shown, ladder: &Ladder, theme: &Theme, raise: &Raise)
                 theme,
             );
             match kept {
-                true => row.aria_description("Only you can read what is here"),
+                true => row.aria_description(says!(
+                    "Only you can read what is here",
+                    "여기 있는 내용은 나만 읽을 수 있습니다"
+                )),
                 false => row,
             }
         }
         Line::Ungrouped { unfolded, .. } => folder(
             id.clone(),
-            UNGROUPED,
+            &words::UNGROUPED,
             *unfolded,
             None,
             None,
@@ -360,8 +362,8 @@ pub(crate) fn line(shown: &Shown, ladder: &Ladder, theme: &Theme, raise: &Raise)
                     .id(SharedString::from(format!("{id}-folds")))
                     .role(view::Role::Button)
                     .aria_label(match unfolded {
-                        true => "Fold",
-                        false => "Unfold",
+                        true => says!("Fold", "접기"),
+                        false => says!("Unfold", "펼치기"),
                     })
                     .cursor_pointer()
                     .consumes_click()
@@ -400,7 +402,7 @@ pub(crate) fn line(shown: &Shown, ladder: &Ladder, theme: &Theme, raise: &Raise)
         )
         .child(whole(words, ladder, theme))
         .child(
-            design::sidebar_caption(TRY_AGAIN, ladder, theme)
+            design::sidebar_caption(design::TRY_AGAIN, ladder, theme)
                 .text_type(ladder.caption)
                 .flex_none()
                 .text_color(theme.sidebar_foreground),
@@ -421,7 +423,7 @@ pub(crate) fn line(shown: &Shown, ladder: &Ladder, theme: &Theme, raise: &Raise)
             .child(design::sidebar_caption(NOTHING, ladder, theme).text_type(ladder.caption)),
         Line::Reading(_) => {
             indented(design::sidebar_line(id.clone(), ladder, theme), depth).child(design::reading(
-                design::sidebar_caption(crate::LOADING, ladder, theme)
+                design::sidebar_caption(words::READING, ladder, theme)
                     .text_type(ladder.caption)
                     .id("sidebar-reading"),
                 theme,
@@ -431,7 +433,10 @@ pub(crate) fn line(shown: &Shown, ladder: &Ladder, theme: &Theme, raise: &Raise)
     let name = match line {
         Line::Group {
             hides_unread: true, ..
-        } => format!("{}, unread inside", line.name()),
+        } => says!(
+            format!("{}, unread inside", line.name()),
+            format!("{}, 읽지 않은 항목이 있는 그룹", line.name())
+        ),
         Line::Filed { .. } | Line::Entry { .. } => said(&line.name(), wears.unread),
         _ => line.name(),
     };
@@ -457,7 +462,7 @@ pub(crate) fn line(shown: &Shown, ladder: &Ladder, theme: &Theme, raise: &Raise)
 
 pub(crate) fn said(title: &str, unread: bool) -> String {
     match unread {
-        true => format!("{title}, unread"),
+        true => says!(format!("{title}, unread"), format!("{title}, 읽지 않음")),
         false => title.to_owned(),
     }
 }
@@ -479,12 +484,12 @@ pub(crate) fn more(
         .on_bounds(near);
     let row = indented(design::sidebar_line(id, ladder, theme), depth)
         .relative()
-        .aria_label(crate::LOADING)
+        .aria_label(words::READING)
         .aria_level(depth + 1)
         .aria_selected(false)
         .aria_disabled(true)
         .aria_busy(true)
-        .child(design::sidebar_caption(crate::LOADING, ladder, theme).text_type(ladder.caption))
+        .child(design::sidebar_caption(words::READING, ladder, theme).text_type(ladder.caption))
         .child(page_above);
     design::item(row, view::Role::TreeItem, false)
 }
@@ -541,7 +546,7 @@ fn gear(id: &str, name: &str, ladder: &Ladder, theme: &Theme, raise: &Raise) -> 
     end_mark(
         format!("{id}-gear"),
         glyph,
-        format!("{name} options"),
+        says!(format!("{name} options"), format!("{name} 메뉴")),
         ladder,
     )
     .on_click(
@@ -554,11 +559,15 @@ fn gear(id: &str, name: &str, ladder: &Ladder, theme: &Theme, raise: &Raise) -> 
 fn door(id: &str, label: &str, ladder: &Ladder, theme: &Theme, raise: &Raise) -> Stateful<Div> {
     let glyph = design::icon("arrow-up-right", ladder.icon_row).text_color(theme.faint);
     let opens = raise.clone();
-    end_mark(format!("{id}-door"), glyph, format!("Open {label}"), ladder).on_click(
-        move |_: &ClickEvent, window: &mut Window, app: &mut App| {
-            opens(&Raised::Opened, window, app)
-        },
+    end_mark(
+        format!("{id}-door"),
+        glyph,
+        says!(format!("Open {label}"), format!("{label} 열기")),
+        ladder,
     )
+    .on_click(move |_: &ClickEvent, window: &mut Window, app: &mut App| {
+        opens(&Raised::Opened, window, app)
+    })
 }
 
 fn put(
@@ -583,7 +592,10 @@ fn put(
 }
 
 pub(crate) fn puts_on_desk(label: &str) -> String {
-    format!("Put {label} on Desk")
+    says!(
+        format!("Put {label} on Desk"),
+        format!("{label} 데스크에 놓기")
+    )
 }
 
 pub(crate) fn ends() -> Div {
@@ -702,7 +714,7 @@ pub(crate) fn titled<E: ParentElement>(
         }
         None => {
             let bar = placeholder::line(ladder.body, relative(0.6), theme.sidebar_raised);
-            div().child(placeholder::region("title-reading", crate::LOADING, bar))
+            div().child(placeholder::region("title-reading", words::READING, bar))
         }
     };
     let named = named.min_w_0();

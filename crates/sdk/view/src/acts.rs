@@ -7,7 +7,12 @@ use crate::methods::{
     ActInput, ActOffer, ActOutcome, ActRan, ActRun, ActsOffered, AnswerActRun, Method, OfferActs,
     WatchActRuns,
 };
-use crate::{Context, View};
+use crate::{Context, View, Words, says};
+
+const GONE: Words = Words::new(
+    "this act is no longer offered",
+    "이제 할 수 없는 동작입니다",
+);
 
 /// One act as its view names it: `id` names one target and one action, never another, so a run
 /// acts on what its id names, whatever the screen shows by then.
@@ -150,12 +155,15 @@ impl Acts {
         let offered = self.offered.get(&run.key);
         let id = self.ids.get(&run.key).cloned();
         let Some((id, offer)) = id.zip(offered) else {
-            Running::new(host.clone(), run.run).refused("this act is no longer offered".into());
+            Running::new(host.clone(), run.run).refused(GONE.into());
             return None;
         };
         if run.values.len() != offer.inputs.len() {
             let wants = offer.inputs.len();
-            let reason = format!("this act takes {wants} values, in order");
+            let reason = says!(
+                format!("this act takes {wants} values, in order"),
+                format!("값 {wants}개를 차례대로 받습니다")
+            );
             Running::new(host.clone(), run.run).refused(reason);
             return None;
         }

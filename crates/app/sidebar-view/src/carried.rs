@@ -129,11 +129,14 @@ impl design::Carries for Sidebar {
         }
         let goes_first_inside = (*lands == design::Lands::Below) & self.stands_open(over);
         let at = match goes_first_inside & !is_a_group {
-            true => format!("First inside {name}"),
+            true => says!(format!("First inside {name}"), format!("{name} 안 맨 위로")),
             false => design::lands_by(&name, *lands),
         };
         match holder {
-            Some(holder) => format!("{at}, in {holder}"),
+            Some(holder) => says!(
+                format!("{at}, in {holder}"),
+                format!("{holder} 안에서 {at}")
+            ),
             None => at,
         }
     }

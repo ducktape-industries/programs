@@ -14,8 +14,12 @@ every view that shows it. The sidebar's Now shows three of them above Desk, and 
   activity is no line where its account is a program's own (`Kind::System`: what a program did by itself),
   where its address is no link, or where the program whose thing it is does not name it to this reader. What a
   reader may not see therefore leaves no trace, and a view that counts lines counts only these.
-- `Did`: who, by account (the view that shows it draws the name and the face through `view::accounts`), the
-  words, where, the link a press opens, and `at`, the time of its block.
+- `Did`: who, by account (the view that shows it draws the name and the face through `view::accounts`), `what`,
+  where, the link a press opens, and `at`, the time of its block.
+- `What` keeps what happened and no sentence, since a view holds a `Did` longer than its reader may hold a language:
+  `What::words` says it where it is drawn, in the language read then (`crates/sdk/view/README.md`, The language a
+  view speaks). A verb is said in Korean where `ACTS` has it, and as announced where it has not, since any program
+  may announce one of its own. A program's own word for how a thing stands ("Done") is as it said it.
 - The words come from the thing's own program. A posted message is its lines that say anything, run on as one
   (`view::preview::words`), in its room's name (`Place::Named`, from conversations). An account that answered under
   its own post, where nobody else has, is told by that post, its words and its link: a "Deploy details" that hangs

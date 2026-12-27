@@ -34,6 +34,7 @@ mod by_keys;
 mod devices;
 mod glances;
 mod groups;
+mod korean;
 mod letters;
 mod names;
 mod phone;

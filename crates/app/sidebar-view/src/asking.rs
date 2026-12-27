@@ -7,16 +7,17 @@ use view::wire::{
     KeyClaim, TextChange,
     keyboard::{Key, Named},
 };
-use view::{Div, Edges, Point, Stateful};
+use view::{Div, Edges, Point, Stateful, particle};
 
 use crate::menu::Over;
 use crate::offered::Listed;
 use crate::render::pressable;
 use crate::tidy::sentence;
-use crate::words::Tongue;
-use crate::{DESK, Sidebar};
+use crate::{DESK, Sidebar, words};
 
-pub(crate) const LABEL: &str = "Tidy Desk";
+const HOW: Words = Words::new("How should it be tidied?", "어떻게 정리할까요?");
+const WHO_TIDIES: Words = Words::new("Who tidies?", "누가 정리할까요?");
+const FIND_AN_AGENT: Words = Words::new("Find an agent", "에이전트 찾기");
 const ASK: &str = "desk-tidy-ask";
 const LINE: &str = "desk-tidy-line";
 const SAID: &str = "desk-tidy-said";
@@ -252,7 +253,6 @@ impl Sidebar {
 
     pub(crate) fn ask_popover(
         &self,
-        tongue: Tongue,
         ladder: &Ladder,
         theme: &Theme,
         cx: &mut Context<Self>,
@@ -280,17 +280,17 @@ impl Sidebar {
                 .border_color(theme.border)
                 .child(row)
         };
-        let undo = self.undo_kept(tongue, ladder, theme, cx);
+        let undo = self.undo_kept(ladder, theme, cx);
         let frame = match (ask.picks_who(), self.asks_for_a_tidy()) {
             (true, _) => {
                 let tallest = self.page(ladder, cx);
-                let finder = self.finder(ask, tongue, cx).map(|finder| {
+                let finder = self.finder(ask, cx).map(|finder| {
                     (finder.w_full().min_h(ladder.control).px(space::LG))
                         .bg(theme.background)
                         .text_color(theme.foreground)
                         .text_type(ladder.body)
                 });
-                let who = self.who(ask, tongue, ladder, theme, cx);
+                let who = self.who(ask, ladder, theme, cx);
                 let who = who.max_h(tallest).overflow_y_scroll();
                 match finder {
                     Some(finder) => frame.child(finder).child(section(who)),
@@ -299,15 +299,15 @@ impl Sidebar {
             }
             (false, false) => frame.children(undo),
             (false, true) => {
-                let line = (self.line(ask, tongue, cx))
+                let line = (self.line(ask, cx))
                     .w_full()
                     .min_h(ladder.control)
                     .px(space::LG)
                     .bg(theme.background)
                     .text_color(theme.foreground)
                     .text_type(ladder.body);
-                let said = self.said(ask, tongue, ladder, theme, cx).map(section);
-                let foot = self.popover_foot(tongue, ladder, theme, cx);
+                let said = self.said(ask, ladder, theme, cx).map(section);
+                let foot = self.popover_foot(ladder, theme, cx);
                 (frame.child(line).children(said))
                     .children(undo.map(section))
                     .child(foot)
@@ -325,7 +325,6 @@ impl Sidebar {
 
     pub(crate) fn ask_sheet(
         &self,
-        tongue: Tongue,
         ladder: &Ladder,
         theme: &Theme,
         cx: &mut Context<Self>,
@@ -341,22 +340,22 @@ impl Sidebar {
                 .child(design::field(field, ladder, theme))
         };
         if ask.picks_who() {
-            let head = design::sheet_title("desk-tidiers-head", tongue.who(), ladder, theme);
-            let finder = self.finder(ask, tongue, cx).map(boxed);
-            let who = self.who(ask, tongue, ladder, theme, cx);
-            let sheet = design::sheet("desk-tidiers-sheet", tongue.who(), ladder, theme)
+            let head = design::sheet_title("desk-tidiers-head", WHO_TIDIES, ladder, theme);
+            let finder = self.finder(ask, cx).map(boxed);
+            let who = self.who(ask, ladder, theme, cx);
+            let sheet = design::sheet("desk-tidiers-sheet", WHO_TIDIES, ladder, theme)
                 .on_dismiss(out)
                 .child(body.child(head).children(finder).child(who));
             return Some(sheet.into_any_element());
         }
-        let undo = self.undo_kept(tongue, ladder, theme, cx);
+        let undo = self.undo_kept(ladder, theme, cx);
         if !self.asks_for_a_tidy() {
-            let sheet = design::sheet(ASK, LABEL, ladder, theme)
+            let sheet = design::sheet(ASK, words::TIDY_DESK, ladder, theme)
                 .on_dismiss(out)
                 .child(body.pb(space::BLOCK).children(undo));
             return Some(sheet.into_any_element());
         }
-        let line = boxed(self.line(ask, tongue, cx));
+        let line = boxed(self.line(ask, cx));
         let edge = || {
             div()
                 .mx(space::BLOCK)
@@ -364,7 +363,7 @@ impl Sidebar {
                 .border_color(theme.border)
         };
         let ended = |row: Stateful<Div>| div().flex().flex_col().child(row).child(edge());
-        let said = self.said(ask, tongue, ladder, theme, cx).map(ended);
+        let said = self.said(ask, ladder, theme, cx).map(ended);
         let undo = undo.map(ended);
         let picks =
             cx.listener(|view, _: &ClickEvent, window, cx| view.ask_who(Then::Write, window, cx));
@@ -372,7 +371,7 @@ impl Sidebar {
         let who = choice(
             WHO.to_owned(),
             face,
-            self.tidier_says(tongue),
+            self.tidier_says(),
             false,
             ladder,
             theme,
@@ -394,13 +393,13 @@ impl Sidebar {
             .children(undo)
             .child(who)
             .child(go);
-        let sheet = design::sheet(ASK, LABEL, ladder, theme)
+        let sheet = design::sheet(ASK, words::TIDY_DESK, ladder, theme)
             .on_dismiss(out)
             .child(body);
         Some(sheet.into_any_element())
     }
 
-    fn line(&self, ask: &Ask, tongue: Tongue, cx: &mut Context<Self>) -> Input {
+    fn line(&self, ask: &Ask, cx: &mut Context<Self>) -> Input {
         let go = cx.listener(|view, _: &(), window, cx| view.tidy_as_written(window, cx));
         let typed = cx.listener(|view, _: &TextChange, _, cx| view.stand_on(None, cx));
         let keys = cx.listener(|view, event: &KeyDownEvent, window, cx| {
@@ -411,12 +410,12 @@ impl Sidebar {
                 _ => {}
             }
         });
-        let line = Input::new(LINE, &ask.line, tongue.how());
+        let line = Input::new(LINE, &ask.line, HOW);
         let line = match ask.on {
             Some(_) => line.walks(SAID),
             None => line,
         };
-        line.placeholder(tongue.how())
+        line.placeholder(HOW)
             .input_action(TextInputAction::Go)
             .claims([Named::ArrowUp, Named::ArrowDown, Named::Escape].map(claimed))
             .on_key(keys)
@@ -424,7 +423,7 @@ impl Sidebar {
             .on_submit(go)
     }
 
-    fn finder(&self, ask: &Ask, tongue: Tongue, cx: &mut Context<Self>) -> Option<Input> {
+    fn finder(&self, ask: &Ask, cx: &mut Context<Self>) -> Option<Input> {
         if !self.finds_tidiers() {
             return None;
         }
@@ -441,9 +440,9 @@ impl Sidebar {
                 _ => {}
             }
         });
-        let finder = Input::new(FINDER, &ask.finder, tongue.find_an_agent())
+        let finder = Input::new(FINDER, &ask.finder, FIND_AN_AGENT)
             .walks(TIDIERS)
-            .placeholder(tongue.find_an_agent())
+            .placeholder(FIND_AN_AGENT)
             .input_action(TextInputAction::Search)
             .claims([Named::ArrowUp, Named::ArrowDown, Named::Escape].map(claimed))
             .on_key(keys)
@@ -455,7 +454,6 @@ impl Sidebar {
     fn said(
         &self,
         ask: &Ask,
-        tongue: Tongue,
         ladder: &Ladder,
         theme: &Theme,
         cx: &mut Context<Self>,
@@ -464,12 +462,16 @@ impl Sidebar {
         if said.is_empty() {
             return None;
         }
-        let list = design::composite(SAID, Role::ListBox, tongue.said_before())
-            .active(ask.on.unwrap_or(0), said.len())
-            .on_move(cx.processor(|view, at: usize, _, cx| view.stand_on(Some(at), cx)))
-            .on_press(cx.listener(|view, press: &Press, window, cx| {
-                view.tidy_as_before(press.index, window, cx)
-            }));
+        let list = design::composite(
+            SAID,
+            Role::ListBox,
+            says!("What you said before", "이전 요청"),
+        )
+        .active(ask.on.unwrap_or(0), said.len())
+        .on_move(cx.processor(|view, at: usize, _, cx| view.stand_on(Some(at), cx)))
+        .on_press(cx.listener(|view, press: &Press, window, cx| {
+            view.tidy_as_before(press.index, window, cx)
+        }));
         let items = list.items();
         let rows = said.into_iter().enumerate().map(|(at, said)| {
             let clock = design::icon("clock", ladder.icon_sheet).text_color(theme.muted);
@@ -491,14 +493,17 @@ impl Sidebar {
 
     fn undo_kept(
         &self,
-        tongue: Tongue,
         ladder: &Ladder,
         theme: &Theme,
         cx: &mut Context<Self>,
     ) -> Option<Stateful<Div>> {
         let (tidied, undo) = self.tidied().zip(self.undoable())?;
-        let undoes = tongue.undo(&self.agent_name(tidied.agent));
-        let says = match undo.took_off(tongue) {
+        let agent = self.agent_name(tidied.agent);
+        let undoes = says!(
+            format!("Undo {agent}'s tidy"),
+            format!("{} 정리한 내용 실행 취소", particle::subject(&agent))
+        );
+        let says = match undo.took_off() {
             Some(removed) => format!("{undoes} · {removed}"),
             None => undoes,
         };
@@ -524,7 +529,6 @@ impl Sidebar {
     fn who(
         &self,
         ask: &Ask,
-        tongue: Tongue,
         ladder: &Ladder,
         theme: &Theme,
         cx: &mut Context<Self>,
@@ -532,13 +536,13 @@ impl Sidebar {
         let agents = self.tidiers();
         let nobody = agents
             .is_empty()
-            .then(|| self.nobody_to_ask(tongue, ladder, theme, cx));
+            .then(|| self.nobody_to_ask(ladder, theme, cx));
         let (on, picked) = (self.tidier_lit(ask), self.tidier());
         let size = match ladder.touch {
             true => ladder.avatar,
             false => ladder.avatar_inline,
         };
-        let list = design::composite(TIDIERS, Role::ListBox, tongue.who())
+        let list = design::composite(TIDIERS, Role::ListBox, WHO_TIDIES)
             .active(on, agents.len())
             .on_move(cx.processor(|view, at: usize, _, cx| view.stand_on(Some(at), cx)))
             .on_press(cx.listener(|view, press: &Press, window, cx| {
@@ -572,22 +576,21 @@ impl Sidebar {
             .children(nobody)
     }
 
-    fn nobody_to_ask(
-        &self,
-        tongue: Tongue,
-        ladder: &Ladder,
-        theme: &Theme,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
+    fn nobody_to_ask(&self, ladder: &Ladder, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
         let says = match self.listed_tidiers() {
-            Listed::Reading => tongue.reading(),
+            Listed::Reading => words::READING.said(),
             Listed::Refused(refused) => {
                 let again = cx.listener(|view, _: &ClickEvent, _, cx| view.read_tidiers_again(cx));
                 let why = design::sentence(refused);
                 return design::refused(TIDIERS, why, ladder, theme, again).into_any_element();
             }
-            Listed::Agents(_) if self.named_tidier().is_some() => tongue.nobody_named(),
-            Listed::Agents(_) => tongue.nobody_to_ask(),
+            Listed::Agents(_) if self.named_tidier().is_some() => {
+                says!("No agent by that name", "그 이름의 에이전트가 없습니다")
+            }
+            Listed::Agents(_) => says!(
+                "There is no agent you can ask",
+                "요청할 에이전트가 없습니다"
+            ),
         };
         design::row("desk-tidiers-none", ladder, theme)
             .border_b_0()
@@ -599,14 +602,8 @@ impl Sidebar {
             .into_any_element()
     }
 
-    fn popover_foot(
-        &self,
-        tongue: Tongue,
-        ladder: &Ladder,
-        theme: &Theme,
-        cx: &mut Context<Self>,
-    ) -> Div {
-        let says = self.tidier_says(tongue);
+    fn popover_foot(&self, ladder: &Ladder, theme: &Theme, cx: &mut Context<Self>) -> Div {
+        let says = self.tidier_says();
         let words = design::one_line(div().min_w_0(), ladder)
             .text_type(ladder.body)
             .text_color(theme.muted)
@@ -650,7 +647,7 @@ impl Sidebar {
         cx: &mut Context<Self>,
     ) -> design::Button<impl Fn(&ClickEvent, &mut Window, &mut App) + 'static + use<>> {
         let go = cx.listener(|view, _: &ClickEvent, window, cx| view.tidy_as_written(window, cx));
-        design::button(GO, "Tidy", ladder, theme, go).kind(design::Kind::Primary)
+        design::button(GO, words::TIDY, ladder, theme, go).kind(design::Kind::Primary)
     }
 
     fn tidier_face(&self, ladder: &Ladder, theme: &Theme) -> AnyElement {
@@ -665,10 +662,16 @@ impl Sidebar {
         }
     }
 
-    fn tidier_says(&self, tongue: Tongue) -> String {
+    fn tidier_says(&self) -> String {
         match self.tidier() {
-            Some(agent) => tongue.will_tidy(&self.agent_name(agent)),
-            None => tongue.pick_who().to_owned(),
+            Some(agent) => {
+                let agent = self.agent_name(agent);
+                says!(
+                    format!("{agent} tidies"),
+                    format!("{} 정리", particle::subject(&agent))
+                )
+            }
+            None => says!("Pick who tidies", "누가 정리할지 고르기").to_owned(),
         }
     }
 }

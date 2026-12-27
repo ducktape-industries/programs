@@ -361,7 +361,10 @@ pub fn done_ring(
     div()
         .id(id)
         .role(Role::Image)
-        .aria_label(format!("{done} of {of} done"))
+        .aria_label(says!(
+            format!("{done} of {of} done"),
+            format!("{of}개 중 {done}개 완료")
+        ))
         .relative()
         .flex_none()
         .size(px(side))

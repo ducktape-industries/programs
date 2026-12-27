@@ -6,6 +6,7 @@ use ducklink::ChainId;
 use halo_contract::{Capability, Op};
 use hosting_view::{Door, Hosted, Mine, Row};
 use schedule_view::Waits;
+use view::Words;
 use view::methods::HaloDoor;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -295,14 +296,19 @@ pub(crate) fn typed(product: Product, text: &str) -> Typed {
     }
 }
 
+const CLAUDE_ADD: Words = Words::as_is("claude mcp add --transport http --scope user");
+const CLAUDE_LOGIN: Words = Words::as_is("claude mcp login");
+const CODEX_ADD: Words = Words::as_is("codex mcp add");
+const CODEX_AT: Words = Words::as_is("--url");
+
 pub(crate) fn given(product: Product, network: &ChainId, address: &str) -> String {
     let network = network.authority();
     let address = connect_contract::resource(&connect_contract::issuer(address));
     match product {
-        Product::ClaudeCode => format!(
-            "claude mcp add --transport http --scope user {network} {address}; claude mcp login {network}"
-        ),
-        Product::Codex => format!("codex mcp add {network} --url {address}"),
+        Product::ClaudeCode => {
+            format!("{CLAUDE_ADD} {network} {address}; {CLAUDE_LOGIN} {network}")
+        }
+        Product::Codex => format!("{CODEX_ADD} {network} {CODEX_AT} {address}"),
         Product::Claude | Product::ChatGpt | Product::Other => address,
     }
 }

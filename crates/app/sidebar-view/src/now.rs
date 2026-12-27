@@ -17,7 +17,8 @@ use crate::render::pressable;
 use crate::{Reader, Sidebar};
 
 const SHOWN: usize = 3;
-const SEE_ALL: &str = "See all";
+const NOW: Words = Words::new("Now", "지금");
+const SEE_ALL: Words = Words::new("See all", "모두 보기");
 const EACH: Rems = design::rem(34.);
 const FACE: design::Face = design::Face::of(20.);
 
@@ -130,7 +131,7 @@ impl Sidebar {
                 div()
                     .id("sidebar-now")
                     .role(view::Role::Group)
-                    .aria_label("Now")
+                    .aria_label(NOW)
                     .flex()
                     .flex_col()
                     .child(head)
@@ -151,8 +152,12 @@ impl Sidebar {
             let shapes = shapes(self.now.room, is_one_row, ladder, theme);
             match is_read {
                 true => shapes.invisible().into_any_element(),
-                false => placeholder::region("sidebar-now-reading", "Reading Now…", shapes)
-                    .into_any_element(),
+                false => placeholder::region(
+                    "sidebar-now-reading",
+                    says!("Reading Now…", "지금 하는 일을 불러오는 중…"),
+                    shapes,
+                )
+                .into_any_element(),
             }
         });
         design::unfolded("sidebar-now-room", room)
@@ -168,7 +173,7 @@ impl Sidebar {
     ) -> AnyElement {
         let head = div()
             .child(
-                design::sidebar_caption("Now", ladder, theme)
+                design::sidebar_caption(NOW, ladder, theme)
                     .font_weight(FontWeight::MEDIUM)
                     .flex_none(),
             )
@@ -182,7 +187,7 @@ impl Sidebar {
             }
             (None, true) => {
                 let head = head.child(div().flex_1());
-                (self.now_head(head, "Now", ladder, theme, cx)).into_any_element()
+                (self.now_head(head, NOW, ladder, theme, cx)).into_any_element()
             }
             (None, false) => in_a_row(head)
                 .h(ladder.row)
@@ -233,7 +238,7 @@ impl Sidebar {
             .on_click(opens)
             .child(in_a_row(head).flex_1())
             .child(design::sidebar_caption(SEE_ALL, ladder, theme).flex_none());
-        design::pressed(pressable(row, format!("Now: {SEE_ALL}")), ladder)
+        design::pressed(pressable(row, format!("{NOW}: {SEE_ALL}")), ladder)
     }
 
     fn head_that_opens_and_folds(
@@ -251,7 +256,10 @@ impl Sidebar {
             .cursor_pointer()
             .aria_expanded(true)
             .on_click(folds);
-        let fold = design::pressed(pressable(fold, "Fold Now"), ladder);
+        let fold = design::pressed(
+            pressable(fold, says!("Fold Now", "지금 하는 일 접기")),
+            ladder,
+        );
         (div().flex().items_center())
             .id("now-head")
             .min_h(ladder.hit)
@@ -296,7 +304,11 @@ impl Sidebar {
             .accounts
             .names()
             .member(&Principal::Account(newest.who));
-        let said = format!("Now. {who}: {}, {}", newest.words, self.place_of(newest));
+        let said = format!(
+            "{NOW}. {who}: {}, {}",
+            newest.what.words(),
+            self.place_of(newest)
+        );
         if ladder.narrow {
             let line = (div().flex().flex_1().flex_wrap().items_center())
                 .id(ElementId::Name(format!("now-{}", newest.n).into()))
@@ -365,14 +377,17 @@ impl Sidebar {
             .motion(rolls(came, each(ladder)))
             .children(self.said_of(did, ladder, theme));
         let who = self.accounts.names().member(&Principal::Account(did.who));
-        pressable(row, format!("{who}: {}, {}", did.words, self.place_of(did)))
+        pressable(
+            row,
+            format!("{who}: {}, {}", did.what.words(), self.place_of(did)),
+        )
     }
 
     fn said_of(&self, did: &Did, ladder: &Ladder, theme: &Theme) -> [Div; 3] {
         let wearer = self.accounts.faces().of(did.who);
         let words = design::one_line(design::beside(div()), ladder)
             .text_type(ladder.secondary)
-            .child(did.words.clone());
+            .child(did.what.words());
         let place = design::sidebar_caption(self.place_of(did), ladder, theme)
             .flex_none()
             .map(|place| match ladder.narrow {

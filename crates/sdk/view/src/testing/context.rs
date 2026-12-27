@@ -653,6 +653,9 @@ impl TestAppContext {
     pub fn heard(&self) -> Vec<String> {
         super::heard(self.root(), &self.styles)
     }
+    pub fn left_in_english(&self, given: &[&str]) -> Vec<String> {
+        super::left_in_english(self.root(), given)
+    }
     pub fn cut(&self) -> Vec<String> {
         super::cut(self.root(), &self.styles)
     }

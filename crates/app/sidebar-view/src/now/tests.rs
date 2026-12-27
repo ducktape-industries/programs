@@ -110,6 +110,35 @@ fn now_shows_the_newest_three_the_reader_may_read_and_none_of_their_own() {
 }
 
 #[test]
+fn a_line_is_said_in_the_language_read_now_and_not_in_the_one_it_came_in() {
+    let kept = a_busy_network();
+    let under_way = "@ducktape-industries/task/90";
+    kept.borrow_mut().push(did(6, CLO, under_way, "status"));
+    let mut cx = opened(&kept, Some(READER));
+    let english = [
+        (2, ["Reviewed programs #7 · Faster lists · open", "forge"]),
+        (6, ["Under way: Cut the trailer", "task"]),
+    ];
+    let korean = [
+        (2, ["검토: programs #7 · Faster lists · open", "forge"]),
+        (6, ["진행 중: Cut the trailer", "task"]),
+    ];
+    let reads = asked(&cx).len();
+    for (language, lines) in [("en-GB", english), ("ko-KR", korean), ("en-GB", english)] {
+        cx.simulate_locale(&[language]);
+        cx.run_until_parked();
+        for (n, line) in lines {
+            assert_eq!(says(&cx, n).unwrap(), line, "read in {language}");
+        }
+    }
+    let read_since = asked(&cx).len() - reads;
+    assert_eq!(
+        read_since, 0,
+        "the lines it holds are said again, not asked for"
+    );
+}
+
+#[test]
 fn what_a_program_did_by_itself_is_no_line_and_takes_no_place_of_the_three() {
     let kept = a_busy_network();
     let merged = "@ducktape-industries/forge/programs/change/9";

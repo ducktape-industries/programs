@@ -2,14 +2,13 @@
 //! person has heard it. They have once it stood on their screen and they went on, or put it away.
 //! What was heard is every device's; Undo stands apart from it, in the window Tidy opens.
 use files_sealed::settings;
-use view::Div;
 use view::design::space;
 use view::prelude::*;
+use view::{Div, particle};
 
 use crate::Sidebar;
 use crate::phone::Place;
 use crate::tidy::{End, HEARD, Tidying};
-use crate::words::Tongue;
 
 /// How an ask that is over ended, not heard yet.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -95,53 +94,70 @@ impl Sidebar {
         self.tidy_news().is_some()
     }
 
-    pub(crate) fn tidy_says(&self, tongue: Tongue) -> Option<Says> {
+    pub(crate) fn tidy_says(&self) -> Option<Says> {
         let runs = self.tidy.quickchat.runs();
         let (says, quickchat) = match self.tidying() {
             Some(_) if !runs => return None,
-            Some(tidying) => self.tidy_asked_says(tidying, tongue),
-            None => self.tidy_ended(self.tidy_news()?, tongue)?,
+            Some(tidying) => self.tidy_asked_says(tidying),
+            None => self.tidy_ended(self.tidy_news()?)?,
         };
         let quickchat = quickchat.filter(|_| runs);
         Some(Says { quickchat, ..says })
     }
 
-    fn tidy_asked_says(&self, tidying: Tidying, tongue: Tongue) -> (Says, Option<u64>) {
+    fn tidy_asked_says(&self, tidying: Tidying) -> (Says, Option<u64>) {
         let agent = self.agent_name(tidying.agent);
         let in_doubt = self.tidy.in_doubt & tidying.quickchat.is_none();
         let says = match in_doubt {
-            true => Says::only(tongue.in_doubt(&agent)),
+            true => Says::only(says!(
+                format!("{agent}: not yet known whether the ask went through"),
+                format!("{agent}: 요청 전달 여부는 아직 모릅니다")
+            )),
             false => Says {
                 said: tidying.said,
-                ..Says::only(tongue.tidying(&agent))
+                ..Says::only(says!(
+                    format!("{agent} is tidying"),
+                    format!("{} 정리하는 중", particle::subject(&agent))
+                ))
             },
         };
         (says, tidying.quickchat)
     }
 
-    fn tidy_ended(&self, news: News, tongue: Tongue) -> Option<(Says, Option<u64>)> {
+    fn tidy_ended(&self, news: News) -> Option<(Says, Option<u64>)> {
         let over = |stands: String| Says {
             is_over: true,
             ..Says::only(stands)
         };
         if news == News::NotAsked {
             let (agent, why) = self.tidy.refused.as_ref()?;
-            return Some((
-                over(tongue.was_not_asked(&self.agent_name(*agent), why)),
-                None,
-            ));
+            let agent = self.agent_name(*agent);
+            let not_asked = says!(
+                format!("{agent} was not asked: {why}"),
+                format!("{agent}에게 요청하지 못했습니다: {why}")
+            );
+            return Some((over(not_asked), None));
         }
         let tidied = self.tidied()?;
         let agent = self.agent_name(tidied.agent);
         let says = match tidied.end {
             End::Applied(undo) => Says {
                 said: tidied.said,
-                removed: undo.took_off(tongue),
+                removed: undo.took_off(),
                 undoes: self.undoable().is_some(),
-                ..over(tongue.tidied(&agent))
+                ..over(says!(
+                    format!("Tidied by {agent}"),
+                    format!("{} 정리함", particle::subject(&agent))
+                ))
             },
-            End::Unread(why) => over(tongue.did_not_read(&agent, &why)),
-            End::Said(words) => over(tongue.did_not_tidy(&agent, &words)),
+            End::Unread(why) => over(says!(
+                format!("{agent}'s tidy did not read: {why}"),
+                format!("{agent}의 정리 결과를 읽지 못했습니다: {why}")
+            )),
+            End::Said(words) => over(says!(
+                format!("{agent} did not tidy: {words}"),
+                format!("{} 정리하지 않았습니다: {words}", particle::subject(&agent))
+            )),
         };
         Some((says, tidied.quickchat))
     }

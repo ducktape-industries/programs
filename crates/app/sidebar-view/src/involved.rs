@@ -116,8 +116,10 @@ impl Sidebar {
     fn page_landed(&mut self, page: usize, cx: &mut Context<Self>) {
         let lit = &self.involved.page(page).lit;
         if let Some(refused) = lit.failed().or(lit.refused()) {
-            let asked = "which places the reader is involved in hold something unread";
-            return cx.log_refused(asked, refused);
+            return cx.log_refused(
+                "which places the reader is involved in hold something unread",
+                refused,
+            );
         }
         let lit = self.involved.lit();
         if self.desk.rows.heard_involved(lit) {

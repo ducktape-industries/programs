@@ -16,8 +16,8 @@ use crate::{
 };
 
 const SHOWN_ROWS: usize = 12;
-const SEARCHING: &str = "Searching";
-const NOTHING_MATCHES: &str = "Nothing matches";
+const SEARCHING: Words = Words::new("Searching", "찾는 중");
+const NOTHING_MATCHES: Words = Words::new("Nothing matches", "검색 결과가 없습니다");
 
 type Act = Rc<dyn Fn(&mut Window, &mut App)>;
 type Moved = Rc<dyn Fn(usize, &mut Window, &mut App)>;

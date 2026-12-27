@@ -274,7 +274,7 @@ fn a_folder_an_app_keeps_settings_in_is_listed_as_sealed_and_says_what_it_is() {
         laptop.texts()
     );
     assert!(
-        !laptop.has_text(view::design::TRY_AGAIN),
+        !laptop.has_text(&view::design::TRY_AGAIN),
         "{:?}",
         laptop.texts()
     );

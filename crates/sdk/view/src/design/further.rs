@@ -5,8 +5,8 @@ use crate::host::Error;
 use crate::prelude::*;
 use crate::{Div, Stateful};
 
-const SHOW_MORE: &str = "Show more";
-const SHOW_EARLIER: &str = "Show earlier";
+const SHOW_MORE: Words = Words::new("Show more", "더 보기");
+const SHOW_EARLIER: Words = Words::new("Show earlier", "이전 항목 보기");
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Further<'a> {
@@ -49,7 +49,7 @@ pub fn show_earlier(
 
 fn reads_on(
     further: Further<'_>,
-    verb: &str,
+    verb: Words,
     (id, of): (&str, &str),
     ladder: &Ladder,
     theme: &Theme,
@@ -61,8 +61,8 @@ fn reads_on(
         Further::Offered => false,
         Further::Reading => true,
     };
-    let more = button(id.to_owned(), verb.to_owned(), ladder, theme, press)
-        .named(format!("{verb} {of}"))
+    let more = button(id.to_owned(), verb, ladder, theme, press)
+        .named(says!(format!("{verb} {of}"), format!("{of} {verb}")))
         .kind(Kind::Outline)
         .small()
         .busy(is_reading);

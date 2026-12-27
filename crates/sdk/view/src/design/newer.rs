@@ -18,8 +18,11 @@ impl Newer {
     fn show(&self) -> String {
         let rows = grouped(self.rows as u64);
         match self.is_all {
-            true => format!("Show {rows} new"),
-            false => format!("Show {rows}+ new"),
+            true => says!(format!("Show {rows} new"), format!("새로 온 {rows}개 보기")),
+            false => says!(
+                format!("Show {rows}+ new"),
+                format!("새로 온 {rows}개 이상 보기")
+            ),
         }
     }
 }
@@ -35,10 +38,11 @@ pub fn show_new(
 ) -> Div {
     let show = newer.show();
     let height = ladder.caption.line.unwrap_or(ladder.caption.size);
-    let told = Said::polite(format!("New {of}")).as_it_opens(format!("{id}-told"));
+    let told = Said::polite(says!(format!("New {of}"), format!("새 {of}")))
+        .as_it_opens(format!("{id}-told"));
     let shows = hit(id.to_owned(), ladder.hit, height, px(0.), ladder)
         .role(Role::Button)
-        .aria_label(format!("{show} {of}"));
+        .aria_label(says!(format!("{show} {of}"), format!("{of} {show}")));
     let (tone, shows) = match newer.is_reading {
         true => (theme.muted, shows.aria_disabled(true).aria_busy(true)),
         false => {

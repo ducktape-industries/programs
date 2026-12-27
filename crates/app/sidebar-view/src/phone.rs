@@ -18,8 +18,7 @@ use crate::model::{DeskLine, OpenItem};
 use crate::render::{Drawn, desk_gaps, desk_menus, desk_spots, head_shown};
 use crate::resources::{self, Line, Stands, end_mark};
 use crate::rows::DeskRow;
-use crate::words::Tongue;
-use crate::{APP, DESK, Longer, MENU, Mode, Sidebar};
+use crate::{DESK, Longer, MENU, Mode, Sidebar, words};
 
 const ROW_TILE: Rems = design::rem(36.);
 const HAIRLINE: Pixels = view::px(1.);
@@ -169,7 +168,6 @@ impl Sidebar {
 
     pub(crate) fn phone(
         &self,
-        tongue: Tongue,
         theme: &Theme,
         ladder: &Ladder,
         cx: &mut Context<Self>,
@@ -178,7 +176,7 @@ impl Sidebar {
         let theme = &on_the_window(*theme);
         let entered = self.entered_app();
         let body = match (place, entered) {
-            (Place::Desk, _) => self.phone_desk(tongue, theme, ladder, cx),
+            (Place::Desk, _) => self.phone_desk(theme, ladder, cx),
             (Place::Workspace, _) => self.phone_workspace(theme, ladder, cx),
             (Place::Resources, Some(row)) => self.phone_list(row, theme, ladder, cx),
             (Place::Resources, None) => match &self.phone.find {
@@ -188,7 +186,7 @@ impl Sidebar {
         };
         let sheet = match self.phone_menu(theme, ladder, cx) {
             Some(menu) => Some(menu),
-            None => self.ask_sheet(tongue, ladder, theme, cx),
+            None => self.ask_sheet(ladder, theme, cx),
         };
         let finds = self.phone.find.is_some();
         let steps_back = sheet.is_some() | entered.is_some() | finds;
@@ -197,7 +195,7 @@ impl Sidebar {
         let screen = div()
             .id("sidebar")
             .role(Role::Group)
-            .aria_label("Sidebar")
+            .aria_label(words::SIDEBAR)
             .size_full()
             .flex()
             .flex_col()
@@ -211,7 +209,7 @@ impl Sidebar {
             .when_some(back, |root, back| root.on_back(back))
             .child(screen)
             .children(sheet)
-            .children(self.tells(tongue, cx))
+            .children(self.tells(cx))
             .into_any_element()
     }
 
@@ -252,13 +250,7 @@ impl Sidebar {
         Some(sheet.into_any_element())
     }
 
-    fn phone_desk(
-        &self,
-        tongue: Tongue,
-        theme: &Theme,
-        ladder: &Ladder,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
+    fn phone_desk(&self, theme: &Theme, ladder: &Ladder, cx: &mut Context<Self>) -> AnyElement {
         let kept = self.desk.rows.shown();
         let rows: Vec<(&String, &OpenItem)> = (kept.iter().copied())
             .filter(|(_, item)| {
@@ -273,12 +265,12 @@ impl Sidebar {
         let notes = self.notes_drawn(|note| self.phone_note(note, theme, ladder, cx));
         let now = self.happening(ladder, theme, cx);
         let new = self.phone_new(ladder, theme, cx);
-        let column = column(title("Desk", None, Some(new), theme, ladder))
+        let column = column(title(words::DESK, None, Some(new), theme, ladder))
             .children(self.phone_refused(theme, ladder, cx))
             .child(notes)
             .child(now.px(space::SM))
             .child(self.phone_desk_strip(theme, ladder, cx))
-            .children(self.phone_tidy_status(tongue, theme, ladder, cx));
+            .children(self.phone_tidy_status(theme, ladder, cx));
         if rows.is_empty() {
             let none_kept = kept.is_empty();
             let is_yet_to_come = self.waits_for_its_desk() | self.may_yet_begin();
@@ -288,16 +280,22 @@ impl Sidebar {
                 (true, true) => design::empty_state(
                     "desk-empty",
                     "panels-top-left",
-                    "Nothing on Desk yet",
-                    "What you open and what you are told of stays here.",
+                    says!("Nothing on Desk yet", "데스크가 아직 비어 있습니다"),
+                    says!(
+                        "What you open and what you are told of stays here.",
+                        "열어 봤거나 알림을 받은 항목이 여기에 남습니다."
+                    ),
                     ladder,
                     theme,
                 ),
                 (true, false) => design::empty_state(
                     "desk-empty",
                     "bell",
-                    "Nothing unread",
-                    "What is new shows here until you read it.",
+                    says!("Nothing unread", "모두 읽었습니다"),
+                    says!(
+                        "What is new shows here until you read it.",
+                        "새 항목은 읽을 때까지 여기에 표시됩니다."
+                    ),
                     ladder,
                     theme,
                 ),
@@ -310,7 +308,7 @@ impl Sidebar {
         let ids: Rc<[String]> = lines.iter().map(DeskLine::id).collect();
         let carried = self.carried_of(&ids);
         self.carrying.stands_in(&ids);
-        let list = self.list(DESK, "Desk", ids.clone(), spots, menus, at, cx);
+        let list = self.list(DESK, words::DESK, ids.clone(), spots, menus, at, cx);
         let mut children: Vec<AnyElement> = Vec::new();
         let mut follows_a_star = false;
         for (index, line) in lines.iter().enumerate() {
@@ -354,7 +352,7 @@ impl Sidebar {
                     let glance = self.glance_on_desk(row);
                     let of = match (glance, row.is_an_app()) {
                         (Some(glance), _) => glance.words.clone(),
-                        (None, true) => APP.to_owned(),
+                        (None, true) => words::APP.to_owned(),
                         (None, false) => self.slot.label(&row.program),
                     };
                     let shown = Rc::new(DeskRow {
@@ -411,7 +409,7 @@ impl Sidebar {
         });
         let clear = clears.then(|| {
             let press = cx.listener(|view, _: &ClickEvent, window, cx| view.clear(window, cx));
-            design::button("desk-clear", "Clear", ladder, theme, press)
+            design::button("desk-clear", words::CLEAR, ladder, theme, press)
                 .kind(design::Kind::Quiet)
                 .small()
         });
@@ -442,26 +440,28 @@ impl Sidebar {
 
     fn phone_tidy_status(
         &self,
-        tongue: Tongue,
         theme: &Theme,
         ladder: &Ladder,
         cx: &mut Context<Self>,
     ) -> Option<Stateful<Div>> {
-        let says = self.tidy_says(tongue)?;
+        let says = self.tidy_says()?;
         let act = |id, label| bare_word(id, label, theme, ladder).text_type(ladder.secondary);
         let chat = says.quickchat.map(|quickchat| {
             let press =
                 cx.listener(move |view, _: &ClickEvent, _, cx| view.see_chat(quickchat, cx));
-            design::pressed(act("desk-tidy-chat", "See chat").on_click(press), ladder)
+            design::pressed(
+                act("desk-tidy-chat", words::SEE_CHAT).on_click(press),
+                ladder,
+            )
         });
         let undo = says.undoes.then(|| {
             let press = cx.listener(|view, _: &ClickEvent, _, cx| view.undo_tidy(cx));
-            design::pressed(act("desk-tidy-undo", "Undo").on_click(press), ladder)
+            design::pressed(act("desk-tidy-undo", words::UNDO).on_click(press), ladder)
         });
         let away = says.is_over.then(|| {
             let press = cx.listener(|view, _: &ClickEvent, _, cx| view.hear_the_tidy(cx));
             let cross = design::icon("x", ladder.icon_row).text_color(theme.muted);
-            let mark = end_mark("desk-tidy-heard".to_owned(), cross, "Dismiss", ladder);
+            let mark = end_mark("desk-tidy-heard".to_owned(), cross, design::DISMISS, ladder);
             mark.focusable().on_click(press)
         });
         let acts = div().flex().flex_none().items_center();
@@ -523,7 +523,7 @@ impl Sidebar {
                 let (program, id, name) =
                     (item.program.clone(), item.item.clone(), item.title.clone());
                 let star = design::icon("star-fill", ladder.icon_row).text_color(theme.accent);
-                end_mark(format!("star-{key}"), star, "Unstar", ladder).on_click(cx.listener(
+                end_mark(format!("star-{key}"), star, words::UNSTAR, ladder).on_click(cx.listener(
                     move |view, _: &ClickEvent, _, cx| {
                         view.star(&program, &id, &name, cx);
                     },
@@ -532,11 +532,11 @@ impl Sidebar {
             false => {
                 let key = key.clone();
                 let cross = design::icon("x", ladder.icon_row).text_color(theme.muted);
-                end_mark(format!("remove-{key}"), cross, "Remove", ladder).on_click(cx.listener(
-                    move |view, _: &ClickEvent, _, cx| {
+                end_mark(format!("remove-{key}"), cross, words::REMOVE, ladder).on_click(
+                    cx.listener(move |view, _: &ClickEvent, _, cx| {
                         view.remove(&key, cx);
-                    },
-                ))
+                    }),
+                )
             }
         };
         let dot = unread.then(|| {
@@ -566,7 +566,7 @@ impl Sidebar {
         let lines = self.workspace_lines();
         let lines = self.lines(lines, ladder, theme, cx);
         let new = self.phone_new(ladder, theme, cx);
-        let title = title("Workspace", None, Some(new), theme, ladder);
+        let title = title(words::WORKSPACE, None, Some(new), theme, ladder);
         let column = column(title).child(lines.flex_none().px(space::SM));
         page("phone-workspace", 0, column, theme)
     }
@@ -587,7 +587,7 @@ impl Sidebar {
         let back = back(ladder, theme, leaves);
         let program = row.program.clone();
         let opens = cx.listener(move |view, _: &ClickEvent, _, cx| view.open_program(&program, cx));
-        let open = design::button("app-open", "Open", ladder, theme, opens).small();
+        let open = design::button("app-open", words::OPEN, ladder, theme, opens).small();
         let open = Some(open.into_any_element());
         let title = title(row.label.clone(), Some(back), open, theme, ladder);
         let column = column(title).child(lines.flex_none().px(space::SM));
@@ -610,7 +610,7 @@ impl Sidebar {
             .flex_none()
             .w_auto()
             .role(Role::Button)
-            .aria_label(format!("Dismiss: {refused}"))
+            .aria_label(format!("{}: {refused}", design::DISMISS))
             .focusable()
             .on_click(clears)
             .child(
@@ -627,15 +627,15 @@ impl Sidebar {
             view.open_menu(Target::Folder(None), None, window, cx)
         });
         let plus = design::icon("plus", ladder.icon);
-        design::icon_button("sidebar-new", plus, "New", ladder, theme, opens)
+        design::icon_button("sidebar-new", plus, words::NEW, ladder, theme, opens)
             .mr(out_to_the_edge())
             .into_any_element()
     }
 
     fn desk_tabs(&self, theme: &Theme, ladder: &Ladder, cx: &mut Context<Self>) -> Stateful<Div> {
-        const TABS: [&str; 2] = ["All", "Unread"];
+        const TABS: [Words; 2] = [Words::new("All", "전체"), Words::new("Unread", "읽지 않음")];
         let at = usize::from(self.phone.unread_alone);
-        let bar = design::composite("desk-tabs", Role::TabList, "Desk")
+        let bar = design::composite("desk-tabs", Role::TabList, words::DESK)
             .orientation(Orientation::Horizontal)
             .wrap()
             .active(at, TABS.len())
@@ -696,7 +696,7 @@ fn back(
     leaves: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> AnyElement {
     let arrow = design::icon("arrow-left", ladder.icon);
-    design::icon_button("sidebar-back", arrow, "Back", ladder, theme, leaves)
+    design::icon_button("sidebar-back", arrow, design::BACK, ladder, theme, leaves)
         .ml(out_to_the_edge())
         .into_any_element()
 }
@@ -731,12 +731,7 @@ fn title(
         .children(end)
 }
 
-fn bare_word(
-    id: &'static str,
-    says: &'static str,
-    theme: &Theme,
-    ladder: &Ladder,
-) -> Stateful<Div> {
+fn bare_word(id: &'static str, says: Words, theme: &Theme, ladder: &Ladder) -> Stateful<Div> {
     div()
         .id(id)
         .flex()

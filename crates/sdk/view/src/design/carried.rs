@@ -11,7 +11,7 @@ use super::{CHANGE, Said, Told, stands};
 use crate::motion::{Enter, Motion, Pose};
 use crate::prelude::*;
 use crate::wire::{Action, ActionData, Curve, Timing};
-use crate::{Div, KeyDownEvent, Point, Sensor, Stateful};
+use crate::{Div, KeyDownEvent, Point, Sensor, Stateful, particle};
 use gpui::{AnchoredPositionMode, StyleRefinement, point};
 
 const LIFTS: Timing = Timing {
@@ -60,9 +60,9 @@ impl Lands {
 
 pub fn lands_by(over: &str, lands: Lands) -> String {
     match lands {
-        Lands::Above => format!("Above {over}"),
-        Lands::Inside => format!("Inside {over}"),
-        Lands::Below => format!("Below {over}"),
+        Lands::Above => says!(format!("Above {over}"), format!("{over} 위로")),
+        Lands::Inside => says!(format!("Inside {over}"), format!("{over} 안으로")),
+        Lands::Below => says!(format!("Below {over}"), format!("{over} 아래로")),
     }
 }
 
@@ -700,11 +700,22 @@ fn next_place<V: Carries>(
 }
 
 fn stays<V: Carries>(view: &V, row: &V::Row) -> String {
-    format!("{} stays where it was", view.called(row))
+    let row = view.called(row);
+    says!(
+        format!("{row} stays where it was"),
+        format!("{} 원래 자리에 있습니다", particle::topic(&row))
+    )
 }
 
 fn no_other<V: Carries>(view: &V, row: &V::Row) -> String {
-    format!("No other place for {} that way", view.called(row))
+    let row = view.called(row);
+    says!(
+        format!("No other place for {row} that way"),
+        format!(
+            "그쪽에는 {} 놓을 다른 자리가 없습니다",
+            particle::object(&row)
+        )
+    )
 }
 
 pub fn carried_by_keys<V: Carries>(
@@ -731,11 +742,15 @@ pub fn carried_by_keys<V: Carries>(
         };
         let onto = next_place(view, rows, &row, None, way, true);
         let said = match &onto {
-            Ok(Some(to)) => format!(
-                "Moving {}. {}. Enter puts it there, Escape leaves it",
-                view.called(&row),
-                view.in_words(&row, to)
-            ),
+            Ok(Some(to)) => {
+                let (called, onto) = (view.called(&row), view.in_words(&row, to));
+                says!(
+                    format!("Moving {called}. {onto}. Enter puts it there, Escape leaves it"),
+                    format!(
+                        "{called} 옮기는 중. {onto}. Enter로 이 위치에 놓고, Escape로 이동을 취소합니다"
+                    )
+                )
+            }
             Ok(None) | Err(NoFurther) => no_other(view, &row),
         };
         let carrying = view.carrying_mut();
@@ -842,8 +857,8 @@ pub fn moves_by_action<V: Carries>(
         }
     });
     drawn
-        .custom_action(MOVE_UP, "Move up")
-        .custom_action(MOVE_DOWN, "Move down")
+        .custom_action(MOVE_UP, says!("Move up", "위로 옮기기"))
+        .custom_action(MOVE_DOWN, says!("Move down", "아래로 옮기기"))
         .on_a11y_action(
             Action::CustomAction,
             move |asked: Option<&ActionData>, window: &mut Window, app: &mut App| match asked {

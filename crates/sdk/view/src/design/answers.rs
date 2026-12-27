@@ -66,8 +66,8 @@ impl Answered {
     }
 }
 
-/// What an answer says: a press that was done, and one that was refused, "Failed" unless a view of
-/// another language says it.
+/// What an answer says: a press that was done, and one that was refused, "Failed" unless its view
+/// says why.
 #[derive(Clone)]
 pub struct AnswerWords {
     pub done: SharedString,
@@ -87,7 +87,7 @@ impl<S: Into<SharedString>> From<S> for AnswerWords {
     fn from(done: S) -> Self {
         Self {
             done: done.into(),
-            refused: "Failed".into(),
+            refused: says!("Failed", "실패").into(),
         }
     }
 }
