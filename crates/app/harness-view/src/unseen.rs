@@ -29,8 +29,8 @@ impl Agents {
         if let Some(notice) = &self.notice {
             return Some(Said::alert(notice.clone()));
         }
-        if let Some(sent) = &self.acting {
-            return Some(Said::polite(sent.doing.clone()));
+        if let Some(doing) = self.under_way() {
+            return Some(Said::polite(doing.to_owned()));
         }
         if let Some(asked) = self.arming.and_then(|arm| self.asks(arm)) {
             return Some(Said::polite(asked));

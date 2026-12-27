@@ -264,8 +264,8 @@ pub(crate) fn render(view: &Agents, ladder: &Ladder, cx: &mut Context<Agents>) -
             let strip = strip(panel("agents-notice", theme.warning_soft, &theme));
             noticed(strip, notice, cx, &theme, ladder)
         }))
-        .children(view.acting.as_ref().map(|sent| {
-            let doing = sent.doing.clone();
+        .children(view.under_way().map(|doing| {
+            let doing = doing.to_owned();
             let strip = strip(panel("agents-doing", theme.surface, &theme)).child(
                 div()
                     .flex()
@@ -413,12 +413,14 @@ pub(crate) fn state_words(state: State) -> &'static str {
         State::Stuck => "Stuck",
         State::NoNode => "No node",
         State::Unconfigured => "Not configured",
+        State::Suspended => "Suspended",
+        State::Revoked => "Revoked",
     }
 }
 
 fn state_ink(state: State, theme: &Theme) -> (Hsla, Hsla) {
     match state {
-        State::Idle => (theme.muted, theme.surface_raised),
+        State::Idle | State::Suspended | State::Revoked => (theme.muted, theme.surface_raised),
         State::Working => (theme.agent, theme.agent_soft),
         State::Stuck => (theme.warning, theme.warning_soft),
         State::NoNode | State::Unconfigured => (theme.danger, theme.danger_soft),
@@ -686,7 +688,7 @@ where
     F: Fn(&ClickEvent, &mut view::Window, &mut App) + 'static,
 {
     let acting = view.acting.as_ref();
-    let is_asked = acting.is_some_and(|sent| sent.asks.as_ref() == Some(op));
+    let is_asked = acting.is_some_and(|act| act.sent.asks.as_ref() == Some(op));
     button.busy(is_asked).enabled(is_asked || acting.is_none())
 }
 

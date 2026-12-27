@@ -282,11 +282,11 @@ fn agents(
     let add = cx.listener(|v: &mut Settings, _: &ClickEvent, _, cx| v.submit_agent_key(cx));
     let picked = match view.agent {
         AgentPick::First => account.agents.first(),
-        AgentPick::Agent(number) => account
-            .agents
-            .iter()
-            .find(|agent| agent.number == number)
-            .or(account.agents.first()),
+        AgentPick::Agent(number) => {
+            let is_new = view.key_for == Some((number, true));
+            let listed = (account.agents.iter()).find(|agent| agent.number == number);
+            listed.or(account.agents.first().filter(|_| !is_new))
+        }
         AgentPick::Connect => None,
     };
     let create_control = div()
@@ -444,34 +444,39 @@ fn agent(
             .child(agent.name.clone())
             .into_any_element(),
     };
+    let badges = div()
+        .flex()
+        .flex_none()
+        .gap(design::space::SM)
+        .child(design::badge(
+            format!("settings/agents/{number}/standing"),
+            design::capital(label),
+            ladder,
+            foreground,
+            background,
+        ))
+        .children(words::runs_badge(&agent.kind).map(|runs| {
+            design::badge(
+                format!("settings/agents/{number}/runs"),
+                runs,
+                ladder,
+                theme.muted,
+                theme.surface_raised,
+            )
+        }));
     let body = design::room(div(), design::rem(200.))
         .flex()
         .flex_col()
         .gap(design::space::HAIR)
         .child(
-            design::wraps(div(), ladder)
+            div()
                 .flex()
+                .flex_wrap()
                 .items_center()
-                .gap(design::space::SM)
+                .gap_x(design::space::SM)
+                .gap_y(design::space::XS)
                 .child(name)
-                .when(!editing, |line| {
-                    line.child(design::badge(
-                        format!("settings/agents/{number}/standing"),
-                        design::capital(label),
-                        ladder,
-                        foreground,
-                        background,
-                    ))
-                    .children(words::runs_badge(&agent.kind).map(|runs| {
-                        design::badge(
-                            format!("settings/agents/{number}/runs"),
-                            runs,
-                            ladder,
-                            theme.muted,
-                            theme.surface_raised,
-                        )
-                    }))
-                }),
+                .children((!editing).then_some(badges)),
         )
         .child(
             design::row_caption(words::account_keys(number, agent.keys), ladder, theme)
@@ -529,11 +534,10 @@ fn answers(
 ) -> Stateful<Div> {
     let number = agent.number;
     let answering = view.answering.get(&number);
-    let listing = answering.is_some_and(|answering| answering.listing);
-    let busy = answering.is_some_and(Answering::busy);
-    let shown = Choice::shown(&agent.ownership, listing);
+    let chooses = answering.is_some_and(Answering::chooses);
+    let shown = view.choice(agent);
     let choices = shared::ownership_choices(agent, shown, cx, ladder, theme);
-    let open_to_anyone = agent.ownership == Ownership::Anyone;
+    let open_to_anyone = view.whom(agent) == &Ownership::Anyone;
     let specific = shown == Choice::Specific;
     let picker = div()
         .flex()
@@ -546,14 +550,14 @@ fn answers(
             theme,
         ))
         .child(choices)
-        .when(busy, |line| {
+        .when(chooses, |line| {
             line.child(design::waiting(
                 format!("settings/agents/{number}/answers/saving"),
                 words::SAVING,
                 theme,
             ))
         });
-    let people = specific.then(|| people(view, agent, answering, busy, cx, theme, ladder));
+    let people = specific.then(|| people(view, agent, answering, cx, theme, ladder));
     let refused = answering.and_then(|answering| {
         problem(
             &format!("agents/{number}/answers"),
@@ -586,12 +590,13 @@ fn people(
     view: &Settings,
     agent: &Agent,
     answering: Option<&Answering>,
-    busy: bool,
     cx: &mut Context<Settings>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> Stateful<Div> {
     let number = agent.number;
+    let busy = answering.is_some_and(Answering::busy);
+    let adds = answering.is_some_and(Answering::adds);
     let listed = agent.ownership.listed();
     let rows: Vec<Stateful<Div>> = view::keyed(listed.iter(), |party| {
         format!(
@@ -603,6 +608,7 @@ fn people(
         let name = words::party_name(party, view.accounts.names());
         let id = words::party_id(party);
         let removed = party.clone();
+        let removes = answering.is_some_and(|answering| answering.removes(party));
         let remove = cx.listener(move |v: &mut Settings, _: &ClickEvent, _, cx| {
             v.remove_listed_person(number, &removed, cx)
         });
@@ -627,12 +633,13 @@ fn people(
             .child(
                 submits(
                     &format!("settings/agents/{number}/answers/{id}/remove"),
-                    [words::REMOVE, words::WORKING],
-                    busy,
+                    [words::REMOVE, words::REMOVING],
+                    removes,
                     design::Kind::Outline,
                     theme,
                     remove,
                 )
+                .enabled(!busy | removes)
                 .named(words::acts_on(words::REMOVE, &name)),
             )
     })
@@ -670,21 +677,23 @@ fn people(
                 .flex_wrap()
                 .gap(design::space::SM)
                 .child(input)
-                .child(submit(
-                    &add_id,
-                    words::ADD_PERSON.verb,
-                    words::ADD_PERSON.busy,
-                    busy,
-                    design::Kind::Outline,
-                    theme,
-                    add,
-                ))
+                .child(
+                    submits(
+                        &add_id,
+                        [words::ADD_PERSON.verb, words::ADD_PERSON.busy],
+                        adds,
+                        design::Kind::Outline,
+                        theme,
+                        add,
+                    )
+                    .enabled(!busy | adds),
+                )
         }
         None => div().flex().child(submit(
             &add_id,
             "Add someone",
             words::ADD_PERSON.busy,
-            busy,
+            adds,
             design::Kind::Outline,
             theme,
             add,

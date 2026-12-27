@@ -21,7 +21,7 @@ use super::parts::{
 use crate::Settings;
 use crate::queries::HARNESS;
 use crate::queries::{Agent, Seat};
-use crate::state::{Choice, Form, Sheet};
+use crate::state::{Answering, Choice, Sheet};
 use crate::ui::shared::{WORDS, ownership_choices};
 use crate::words;
 
@@ -248,18 +248,16 @@ fn actions(
     theme: &Theme,
 ) -> AnyElement {
     let number = agent.number;
-    let listing = view
-        .answering
-        .get(&number)
-        .is_some_and(|answering| answering.listing);
     let rename = cx.listener(move |v: &mut Settings, _: &ClickEvent, window, cx| {
         v.open_rename(number, cx);
         window.focus(rename_id(number));
     });
     let answers =
         cx.listener(move |v: &mut Settings, _: &ClickEvent, _, cx| v.open_answers(number, cx));
+    let revoke_op = identity_contract::Op::Revoke { account: number };
+    let revoking = view.is_setting(&revoke_op);
     let revoke = cx.listener(move |v: &mut Settings, _: &ClickEvent, _, cx| {
-        v.set_standing(identity_contract::Op::Revoke { account: number }, cx)
+        v.set_standing(revoke_op.clone(), cx)
     });
     let change = view.reads_files.then(|| {
         let pressed =
@@ -357,20 +355,21 @@ fn actions(
                 answers,
             )
             .icon("users")
-            .hint(Choice::shown(&agent.ownership, listing).label().to_owned()),
+            .hint(view.choice(agent).label().to_owned()),
         )
         .child(standing_row(view, agent, cx, ladder, theme))
         .child(
             design::sheet_row(
                 format!("settings/agents/{number}/revoke"),
-                words::REVOKE,
+                [words::REVOKE, words::WORKING][usize::from(revoking)],
                 ladder,
                 theme,
                 revoke,
             )
             .icon("x")
             .hint("final")
-            .danger(),
+            .danger()
+            .busy(revoking),
         )
         .children(view.agent_standing.problem.as_ref().map(|problem| {
             let why = words::problem_text(problem, "");
@@ -392,6 +391,7 @@ fn standing_row(
     theme: &Theme,
 ) -> impl IntoElement {
     let (slug, word, op) = agent.standing_toggle();
+    let setting = view.is_setting(&op);
     let glyph = match agent.standing() {
         Standing::Suspended => "play",
         Standing::Active | Standing::Revoked => "clock",
@@ -400,17 +400,13 @@ fn standing_row(
         cx.listener(move |v: &mut Settings, _: &ClickEvent, _, cx| v.set_standing(op.clone(), cx));
     design::sheet_row(
         format!("settings/agents/{}/{slug}", agent.number),
-        if view.agent_standing.busy() {
-            words::WORKING
-        } else {
-            word
-        },
+        [word, words::WORKING][usize::from(setting)],
         ladder,
         theme,
         press,
     )
     .icon(glyph)
-    .busy(view.agent_standing.busy())
+    .busy(setting)
 }
 
 fn rename(
@@ -458,20 +454,19 @@ fn answers_form(
 ) -> AnyElement {
     let number = agent.number;
     let answering = view.answering.get(&number);
-    let listing = answering.is_some_and(|answering| answering.listing);
     let refused = answering.and_then(|answering| problem_of(&answering.pick, ""));
-    let shown = Choice::shown(&agent.ownership, listing);
-    let writing = view.writing();
+    let shown = view.choice(agent);
+    let chooses = answering.is_some_and(Answering::chooses);
     let people = match (shown, answering) {
         (Choice::Specific, Some(answering)) => {
-            Some(people(view, agent, &answering.form, cx, ladder, theme))
+            Some(people(view, agent, answering, cx, ladder, theme))
         }
         _ => None,
     };
     let done = cx.listener(move |v: &mut Settings, _: &ClickEvent, _, cx| {
         v.open_sheet(Sheet::Actions(number), cx)
     });
-    let saving = match writing {
+    let saving = match chooses {
         true => format!(" · {}", words::SAVING),
         false => String::new(),
     };
@@ -482,13 +477,13 @@ fn answers_form(
         .child({
             let said = format!("{}{saving}", words::WHO_IT_ANSWERS);
             let line = note(said, theme.muted, ladder).id("answering-note");
-            match writing {
+            match chooses {
                 true => design::spinner_after(line, theme),
                 false => line,
             }
         })
         .child(ownership_choices(agent, shown, cx, ladder, theme))
-        .when(agent.ownership == Ownership::Anyone, |block| {
+        .when(view.whom(agent) == &Ownership::Anyone, |block| {
             block.child(note(words::ANYONE_WARNING, theme.warning, ladder))
         })
         .children(refused.map(|why| refusal("answers-refused", why, ladder, theme)))
@@ -512,12 +507,13 @@ fn answers_form(
 fn people(
     view: &Settings,
     agent: &Agent,
-    form: &Form,
+    answering: &Answering,
     cx: &mut Context<Settings>,
     ladder: &Ladder,
     theme: &Theme,
 ) -> Stateful<Div> {
-    let busy = view.writing();
+    let adds = answering.adds();
+    let form = &answering.form;
     let problem = problem_of(form, words::ADD_PERSON.empty);
     let number = agent.number;
     let listed = agent.ownership.listed();
@@ -540,7 +536,9 @@ fn people(
                     words::party_id(party)
                 )
             })
-            .map(|(row_id, party)| person_row(view, agent, row_id, party, cx, ladder, theme)),
+            .map(|(row_id, party)| {
+                person_row(view, agent, answering, (row_id, party), cx, ladder, theme)
+            }),
         )
         .when(listed.is_empty(), |people| {
             people.child(note(words::NOBODY_LISTED, theme.muted, ladder))
@@ -554,18 +552,15 @@ fn people(
             div().flex().child(
                 design::button(
                     format!("settings/agents/{number}/answers/add"),
-                    if busy {
-                        words::ADD_PERSON.busy
-                    } else {
-                        words::ADD_PERSON.verb
-                    },
+                    [words::ADD_PERSON.verb, words::ADD_PERSON.busy][usize::from(adds)],
                     ladder,
                     theme,
                     add,
                 )
                 .kind(ButtonKind::Outline)
                 .turns([words::ADD_PERSON.verb, words::ADD_PERSON.busy])
-                .busy(busy),
+                .busy(adds)
+                .enabled(!view.writing() | adds),
             ),
         )
 }
@@ -573,14 +568,14 @@ fn people(
 fn person_row(
     view: &Settings,
     agent: &Agent,
-    row_id: ElementId,
-    party: &Party,
+    answering: &Answering,
+    (row_id, party): (ElementId, &Party),
     cx: &mut Context<Settings>,
     ladder: &Ladder,
     theme: &Theme,
 ) -> Stateful<Div> {
     let number = agent.number;
-    let busy = view.writing();
+    let removes = answering.removes(party);
     let name = words::party_name(party, view.accounts.names());
     let id = words::party_id(party);
     let removed = party.clone();
@@ -602,15 +597,17 @@ fn person_row(
         .child(
             design::button(
                 format!("settings/agents/{number}/answers/{id}/remove"),
-                words::REMOVE,
+                [words::REMOVE, words::REMOVING][usize::from(removes)],
                 ladder,
                 theme,
                 remove,
             )
+            .turns([words::REMOVE, words::REMOVING])
             .named(words::acts_on(words::REMOVE, &name))
             .kind(ButtonKind::Quiet)
             .small()
-            .enabled(!busy),
+            .busy(removes)
+            .enabled(!view.writing() | removes),
         )
 }
 

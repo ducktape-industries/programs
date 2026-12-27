@@ -28,6 +28,8 @@ futures.workspace = true
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "gif", "webp", "bmp"] }
 
 [dev-dependencies]
+# an agent's card laid out as the app lays it
+view = { path = "../../sdk/view", features = ["laid"] }
 ownership = { path = "../../system/ownership" }
 identity = { path = "../../system/identity" }
 valset = { path = "../../system/valset" }

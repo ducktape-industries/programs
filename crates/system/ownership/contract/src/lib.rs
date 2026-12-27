@@ -376,6 +376,9 @@ pub enum Query {
     #[ask(Reply::Groups(PageRows<crate::Group>))]
     #[tool_query(description = "Every group (team) of this network in number order, a page at a time: each one's number, name and manager. A person names a team by its name, and every op and query here takes its number, so find it here. Names need not be unique: the manager tells two of one name apart.", example = crate::examples::groups)]
     Groups { page: PageRequest },
+    #[ask(Reply::LinkPreviews(::store::labels::Labels))]
+    #[tool_query(description = "Labels of ownership links, sorted and deduplicated, a page at a time: [policy, <id>] reads as who may write by that policy now, by name, then its name and number, and [group, <id>] as the group's name and number; null for one that is not kept or any other path. An omitted limit returns one reference; resume the same paths with next.", example = crate::examples::link_previews)]
+    LinkPreviews(::store::labels::LinkPreviews),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -396,6 +399,7 @@ pub enum Reply {
     Owners(Option<GroupId>),
     SwitchedInto(PageRows<PolicyId>),
     Groups(PageRows<Group>),
+    LinkPreviews(::store::labels::Labels),
 }
 
 pub fn network_owners(ctx: &QueryCtx) -> Result<Option<GroupId>, Error> {

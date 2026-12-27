@@ -876,6 +876,8 @@ fn kept(state: &mut State, request: &Request) -> Option<Event> {
                 .chain([crate::wire::TAKES, methods::PUTS_OFFERED].map(str::to_owned))
                 .collect(),
         }))
+    } else if request.kind == methods::OpOut::KIND {
+        Ok(methods::OpOut::encode_reply(&true))
     } else if request.kind == StoreGet::KIND {
         StoreGet::decode_request(payload)
             .map_err(malformed)

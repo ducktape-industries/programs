@@ -95,6 +95,7 @@ first.
 | `op.put` | Blobs put on the network: bytes the view has, a file the person picked, or one the node offers. |
 | `op.allow` | The person's one yes to this view's ops on a role's program while it is open. |
 | `op.held` | What was sent and has no outcome yet. |
+| `op.out` | Whether an op this view asked is on its way, or the person is still being asked. |
 | `op.farewell` | The one op the app sends for the view once it is gone. |
 | `invite.create` | An invite to the network. |
 | `invite.device` | An invite for another device of the person's. |
@@ -126,11 +127,21 @@ it once, whichever way the view goes. Replacing a view's code sends nothing: the
 the old one's place and takes its farewell over. It starts from the snapshot, holding none of the old
 one's calls or tracks, so it goes back into what the old one was in, ends that and takes the farewell
 back, or leaves it for when it goes itself. The host judges a farewell when it is left, as it judges
-`op.submit`, and refuses one the person would have to confirm. An app that crashed or was killed says
+`op.submit`, and refuses one the person would have to confirm (`not_asked`). An app that crashed or was killed says
 it as it next runs, late, so a farewell is an op that takes back only what this view did; a device that
 never runs again says nothing, and the program still ends what nobody said goodbye to by its own rule.
 Before level 94 a host answers
 `unknown_request`, and a view closed without a word stays in what it was in, as before.
+
+A view learns when an op it asked is on its way from `op.out`, asked with that request's id. Only the app
+knows whether it put a card up for the op and what the person answered, so a view that
+says at the press that something is being done says it over the question itself, and says it of an op
+they then decline. `true` comes once nothing is left to ask, at once for an op the app asks nothing
+about, and `false` where the op ended before that. The runtime asks it for a view
+(`Host::under_way`), and takes the op to be out where a host does not list it. On a host that lists it
+`consent_refused` is the person's own no and nothing else. An op they were never asked about, because
+another confirmation of the view still waits or there is nowhere to ask, is refused `not_asked`, which a
+view tells them; a host from before says `consent_refused` of that too.
 
 At wire level 92 a host signs identity's `SealToRecoveryKey` for the program that submits it
 without asking the person, as it signs that program's other device group ops. A host before

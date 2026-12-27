@@ -353,7 +353,6 @@ impl Roll {
             failing: failing.cloned().collect(),
             serving,
             under_way: now.under_way.clone(),
-            note: seated.note,
         }))
     }
 

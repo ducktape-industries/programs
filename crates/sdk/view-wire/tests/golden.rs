@@ -1138,6 +1138,7 @@ fn every_method() -> Vec<Sampled> {
             (),
         ),
         exchange::<OpFarewell>(None, ()),
+        exchange::<OpOut>(7, true),
         exchange::<methods::RaiseHostCard>(
             methods::CardAsk {
                 path: vec!["1961".into()],

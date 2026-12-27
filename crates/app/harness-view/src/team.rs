@@ -11,7 +11,7 @@ use starting_team::{Model, Node, Reader, Setting};
 use view::methods::{BlobBody, BulkFill, BulkStep, NewBlob, PutBlobs, decode};
 use view::prelude::*;
 
-use crate::sends::{self, Sent};
+use crate::sends::{self, Sent, Undone};
 use crate::ui::model_pick::{Picked, newest};
 use crate::{Agents, Screen, read, words};
 
@@ -106,12 +106,12 @@ fn sent(step: abi::bulk::Step) -> BulkStep {
 
 type Made = Vec<(&'static str, u64)>;
 
-async fn set_up(host: &Host, asked: Asked) -> Result<Made, String> {
+async fn set_up(host: &Host, asked: Asked) -> Result<Made, Undone> {
     const DOUBTED: &str = " Look for chief among the agents before you try again.";
     let steps = bundle(host, asked).await?;
     let outputs = sends::output(sends::steps(host, steps).await, DOUBTED)?;
     let outputs: Vec<Vec<u8>> = decode(&outputs)?;
-    starting_team::made(&outputs)
+    Ok(starting_team::made(&outputs)?)
 }
 
 impl Agents {
@@ -205,7 +205,7 @@ impl Agents {
     fn team_answered(
         &mut self,
         sent: &Rc<Sent>,
-        made: Result<Made, String>,
+        made: Result<Made, Undone>,
         founder: u64,
         languages: &[String],
         cx: &mut Context<Self>,
@@ -223,12 +223,14 @@ impl Agents {
                 }
                 self.greet(&made, founder, languages, cx);
             }
-            Err(problem) => {
-                if !is_in_sight {
-                    self.notice = Some(sent.notice(&problem));
+            Err(undone) => {
+                let why = undone.why();
+                let is_elsewhere = !is_in_sight;
+                if let Some(why) = why.as_ref().filter(|_| is_elsewhere) {
+                    self.notice = Some(sent.notice(why));
                 }
                 if is_open {
-                    self.team.problem = Some(problem);
+                    self.team.problem = why;
                 }
             }
         }
@@ -250,7 +252,7 @@ impl Agents {
         let told =
             async move { sends::op::<conversations_contract::Contract>(&host, greeting).await };
         cx.hear(told, move |view, told, cx| {
-            if let Err(problem) = told {
+            if let Err(Undone::Because(problem)) = told {
                 let room = starting_team::ONBOARDING.room;
                 view.notice = Some(format!(
                     "The team is set up, but {name} was not told: {problem} Say hello to it in #{room}."

@@ -50,6 +50,7 @@ pub(crate) fn of_agent(cx: &mut Context<Agents>, theme: &Theme, ladder: &Ladder)
         let label = "All conversations";
         let every = design::button("agent-conversations", label, &ladder, &theme, every)
             .kind(design::Kind::Quiet);
+        let every = view.does_its_work_stand().then_some(every);
         let did = match view.has_shelves() {
             true => shelves(view, cx, &theme, &ladder),
             false => conversations(view, cx, &theme, &ladder),
@@ -59,7 +60,7 @@ pub(crate) fn of_agent(cx: &mut Context<Agents>, theme: &Theme, ladder: &Ladder)
             .flex()
             .flex_col()
             .child(did)
-            .child(inset(div(), &ladder).py(space::MD).flex().child(every))
+            .child(inset(div(), &ladder).py(space::MD).flex().children(every))
     });
     div()
         .flex()

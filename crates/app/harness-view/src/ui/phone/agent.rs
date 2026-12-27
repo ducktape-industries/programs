@@ -2,6 +2,7 @@
 //! setup as rows that each open a page of it (the model's edits the front matter); the writes on
 //! it open as a sheet from the title row.
 use harness_contract::AgentSetup;
+use identity_contract::Standing;
 use view::design::{Ladder, space};
 use view::prelude::*;
 use view::{Memo, Stateful, UntilRead};
@@ -54,10 +55,7 @@ fn drawn(
     let detail = read.data.ready();
     let mut page = super::page(PAGE, name, view, cx, theme, ladder).goes_on(super::name_key(agent));
     if let Some(setup) = detail.and_then(|detail| detail.setup.as_ref()) {
-        page = page.caption(format!(
-            "account {agent} · managed by {}",
-            view.called().name(setup.manager)
-        ));
+        page = page.caption(whose(setup, view.called()));
     }
     if detail.is_some_and(|detail| offers(view, detail)) {
         page = page.trailing(actions("agent-actions", Sheet::Agent, cx, theme, ladder));
@@ -65,6 +63,18 @@ fn drawn(
     let body = agent_to_come(view, cx, theme, ladder)
         .unwrap_or_else(|| read_through(view, agent, cx, theme, ladder));
     page.child(scroller("agent-scroll").child(body))
+}
+
+/// The line under its name, whose end is what a narrow title row cuts, so a standing leads it.
+fn whose(setup: &AgentSetup, called: Called) -> String {
+    let account = format!("account {}", setup.agent);
+    let manager = format!("managed by {}", called.name(setup.manager));
+    let whose = [account, manager].join(" · ");
+    match setup.standing {
+        Standing::Active => whose,
+        Standing::Suspended => format!("suspended · {whose}"),
+        Standing::Revoked => format!("revoked · {whose}"),
+    }
 }
 
 fn offers(view: &Agents, detail: &Detail) -> bool {
@@ -221,9 +231,6 @@ fn who(
         about.push(config.model.clone());
     }
     about.push(design::plural(detail.tools.len() as u64, "tool", "tools"));
-    if let Some(note) = card.and_then(|card| card.note) {
-        about.push(note.to_owned());
-    }
     div()
         .id(PROFILE)
         .flex()
@@ -718,7 +725,7 @@ pub(super) fn sheet(
             let claim = cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| {
                 view.converse(harness_contract::Op::ClaimConversations { agent }, cx)
             });
-            let acts = setup.standing != identity_contract::Standing::Revoked;
+            let acts = setup.standing != Standing::Revoked;
             let edits = view.offers_an_edit(setup);
             let rename = cx.listener(move |view: &mut Agents, _: &ClickEvent, window, cx| {
                 view.arm(Arm::Rename(agent), window, cx)

@@ -15,7 +15,7 @@ use harness_contract::{AgentSetup, Configured, ServerTool, Thinking};
 use crate::create::write_file;
 use crate::problem::{self, Problem};
 use crate::read::StandingFile;
-use crate::sends::{self, Sent};
+use crate::sends::{self, Sent, Undone};
 use crate::ui::model_pick::Picked;
 use crate::{Agents, read};
 
@@ -261,7 +261,7 @@ impl Agents {
                 let writing = async move {
                     let stands = read::standing(&host, &path).await?;
                     let Some(file) = stands.file else {
-                        return Err(format!("No file is at {path}."));
+                        return Err(format!("No file is at {path}.").into());
                     };
                     let bytes = change.on(&file.bytes)?.into_bytes();
                     let written = StandingFile { bytes, ..file };
@@ -279,7 +279,7 @@ impl Agents {
     fn setup_written(
         &mut self,
         sent: &Rc<Sent>,
-        written: Result<(), String>,
+        written: Result<(), Undone>,
         cx: &mut Context<Self>,
     ) {
         let is_open = sends::ends(&mut self.setup_draft.sending, sent);
@@ -291,12 +291,14 @@ impl Agents {
                 }
                 self.read_again(cx);
             }
-            Err(problem) => {
-                if !is_open || self.screen != sent.from {
-                    self.notice = Some(sent.notice(&problem));
+            Err(undone) => {
+                let why = undone.why();
+                let is_elsewhere = !is_open || self.screen != sent.from;
+                if let Some(why) = why.as_ref().filter(|_| is_elsewhere) {
+                    self.notice = Some(sent.notice(why));
                 }
                 if is_open {
-                    self.setup_draft.problem = Some(problem.into());
+                    self.setup_draft.problem = why.map(Problem::from);
                 }
             }
         }

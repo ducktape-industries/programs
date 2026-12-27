@@ -28,18 +28,14 @@ pub(super) fn note(
         let strip = strip("agents-notice", theme.warning_soft);
         return Some(noticed(strip, notice.clone(), cx, theme, ladder));
     }
-    let doing = &view.acting.as_ref()?.doing;
+    let doing = view.under_way()?.to_owned();
     let strip = strip("agents-doing", theme.surface).child(
         div()
             .flex()
             .items_center()
             .gap(space::XS)
             .child(doing.clone())
-            .child(design::spinner(
-                "agents-doing-spinner",
-                doing.clone(),
-                theme,
-            )),
+            .child(design::spinner("agents-doing-spinner", doing, theme)),
     );
     Some(design::passes_over_content(
         "agents-doing-over",

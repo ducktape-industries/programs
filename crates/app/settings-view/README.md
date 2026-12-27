@@ -16,7 +16,12 @@ with the way to them. A person deletes their own account there: one `RevokeMany`
 they manage that still stand, then the person, and the dialog takes it only once their name is typed.
 
 My agents opens the agent picked beside the list, or under its own row where the window has no room
-for both (`has_room_beside`), so a press always shows what it opened.
+for both (`has_room_beside`), so a press always shows what it opened. One just made is not in the list
+yet, and until it is its own steps stay in place of another agent.
+
+Of the presses on whom an agent answers, the one that was made turns and the others wait
+(`Answering::asked`). A choice on its way stands as picked, and one that landed is what the agent has from
+then on, with no reading of it in between; one refused gives way to what is read again.
 
 What is typed, sent and refused is the seated account's (`view::Whose`): it waits while the session
 tells no account, and goes with another account or network. Each form holds its own write, so a write

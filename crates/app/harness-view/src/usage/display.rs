@@ -112,7 +112,7 @@ pub(crate) fn tabs(
     let (picked, calls) = {
         let usage = view.usage();
         let lit = view.look.stands_under(usage.tab);
-        (lit, usage.count.ready().copied())
+        (lit, usage.counted())
     };
     let shown = view.look.tabs();
     let at = shown.iter().position(|tab| *tab == picked);
@@ -1349,12 +1349,12 @@ fn facts(record: &UsageRecord) -> Vec<String> {
     }
     if let UsageKind::Model { usage, tools, .. } = &record.kind {
         facts.push(format!(
-            "{} input · {} output · {} cache read · {} cache write · {} tool calls asked",
+            "{} input · {} output · {} cache read · {} cache write · {} asked",
             design::grouped(usage.input),
             design::grouped(usage.output),
             design::grouped(usage.cache_read),
             design::grouped(usage.cache_write),
-            tools.len()
+            design::plural(tools.len() as u64, "tool call", "tool calls")
         ));
     }
     facts

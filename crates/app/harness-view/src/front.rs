@@ -611,7 +611,7 @@ impl Agents {
                 rows.map(|row| self.front_line(Shelf::Held, row)).collect()
             }),
         });
-        let asks_again = match self.acting.as_ref().and_then(|sent| sent.asks.as_ref()) {
+        let asks_again = match self.acting.as_ref().and_then(|act| act.sent.asks.as_ref()) {
             Some(Op::Retry { thread }) => Some(*thread),
             _ => None,
         };

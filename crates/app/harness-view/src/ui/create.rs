@@ -10,7 +10,7 @@ use view::{Div, FontWeight};
 use super::model_pick::{Asked, Ids, Named, Part, Picked, parts};
 use super::{back, caption, refusal};
 use crate::Agents;
-use crate::create::{Answers, CREATE_INTRO, Changers, Draft, EDIT_INTRO, proposed_path};
+use crate::create::{Answers, Changers, Draft, proposed_path};
 use crate::problem::{At, Problem};
 
 pub(super) fn render(
@@ -20,14 +20,9 @@ pub(super) fn render(
     ladder: &Ladder,
 ) -> AnyElement {
     let draft = &view.draft;
-    let name = draft.name.text();
-    let (back_to, title, intro) = match draft.again {
-        true => (name.clone(), format!("Edit {name}"), EDIT_INTRO),
-        false => (
-            view.parent_name(),
-            "Create an agent".to_owned(),
-            CREATE_INTRO,
-        ),
+    let back_to = match draft.again {
+        true => draft.name.text(),
+        false => view.parent_name(),
     };
     let sending = draft.sending.is_some();
     let advance = cx.listener(|view: &mut Agents, _: &ClickEvent, _, cx| view.advance(cx));
@@ -44,8 +39,8 @@ pub(super) fn render(
                 .flex()
                 .flex_col()
                 .gap(space::HAIR)
-                .child(design::heading("create-title", title, 1, theme))
-                .child(caption(intro, theme)),
+                .child(design::heading("create-title", draft.title(), 1, theme))
+                .child(caption(draft.intro(), theme)),
         )
         .child(fields(view, cx, theme, ladder))
         .children(
@@ -93,9 +88,6 @@ pub(super) fn render(
 }
 
 fn steps(draft: &Draft, theme: &Theme) -> view::Div {
-    let created = draft
-        .created
-        .map(|agent| format!("Account {agent} created"));
     div()
         .flex()
         .flex_col()
@@ -115,12 +107,11 @@ fn steps(draft: &Draft, theme: &Theme) -> view::Div {
                 .child(div().w(size::AVATAR).text_color(theme.muted).child(mark))
                 .child(what)
         }))
-        .children(created.map(|created| caption(created, theme)))
 }
 
 fn labelled(
     label: &'static str,
-    hint: &'static str,
+    hint: impl Into<SharedString>,
     field: impl IntoElement,
     theme: &Theme,
 ) -> Div {
@@ -189,7 +180,10 @@ fn fields(
     }
     form.child(labelled(
         "Configuration file",
-        "Harness reads it at each model call. Only you may change it.",
+        match draft.again {
+            true => "Harness reads it at each model call.",
+            false => "Harness reads it at each model call. Only you may change it.",
+        },
         input(
             Input::new("create-path", &draft.path, "Configuration file"),
             theme,
@@ -346,9 +340,12 @@ fn changers(
             cx.notify();
         }),
     );
+    let stands = draft.unpicked.as_ref().filter(|_| draft.changers.is_none());
     labelled(
         "Who may change the configuration",
-        "Its manager always.",
+        stands.map_or("Its manager always.".to_owned(), |now| {
+            format!("Now {now}.")
+        }),
         div()
             .flex()
             .flex_col()

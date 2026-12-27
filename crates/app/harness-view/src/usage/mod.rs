@@ -337,6 +337,15 @@ impl State {
         (data.agent == agent && Some(data.interval) == self.interval).then_some(data)
     }
 
+    /// How many calls the range holds: as the figures count them while they are drawn, so the two
+    /// never disagree.
+    pub(crate) fn counted(&self) -> Option<u64> {
+        let agent = self.followed.filter(|_| self.draws_metrics());
+        let figures = agent.and_then(|agent| self.dashboard(agent));
+        let drawn = figures.map(|figures| figures.whole.calls());
+        drawn.or_else(|| self.count.ready().copied())
+    }
+
     pub fn listed(&self, agent: u64) -> Option<&Calls> {
         let range = self.listed_over();
         let calls = self.calls.ready()?;

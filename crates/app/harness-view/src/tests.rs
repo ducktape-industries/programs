@@ -35,6 +35,7 @@ mod sends;
 mod server_tools;
 mod setup;
 mod stats;
+mod suspended;
 mod team;
 mod thinking;
 mod tokens;
@@ -545,6 +546,8 @@ struct Net {
     // who starts any agent's conversations beside its manager
     starters: Vec<u64>,
     looks: Vec<(u64, identity::Shown)>,
+    /// Whether no policy says who may write a configuration file.
+    files_are_open: bool,
 }
 
 const FORGE_CODE: [u8; 32] = [7; 32];
@@ -710,6 +713,7 @@ impl Default for Net {
             runs_task: false,
             starters: Vec::new(),
             looks: Vec::new(),
+            files_are_open: false,
             runs_no_model: false,
             model_runs_as: model::PROGRAM,
             harness_runs_as: harness::PROGRAM,
@@ -1411,7 +1415,8 @@ fn seated_in(
             Ok(match query {
                 ownership::Query::Record { .. } => ownership::Reply::Record(None),
                 ownership::Query::Effective { program, key } => {
-                    let managed = net.setups.iter().find(|setup| {
+                    let mut guarded = net.setups.iter().filter(|_| !net.files_are_open);
+                    let managed = guarded.find(|setup| {
                         program == files::PROGRAM && key == files::guard_key(&setup.path)
                     });
                     ownership::Reply::Policy(managed.map(|setup| managers_alone(setup.manager)))
@@ -2261,7 +2266,8 @@ fn a_create_link_continues_an_agent_at_its_configuration() {
         .stream::<HostRoute>()
         .send(format!("create/{PAGER}"));
     cx.run_until_parked();
-    assert!(cx.has_text("Account 19 created"), "{:?}", cx.texts());
+    assert!(cx.has_text("Run Pager on harness"), "{:?}", cx.texts());
+    assert!(!cx.has_text("Create the account"), "{:?}", cx.texts());
     fill(&mut cx);
     cx.simulate_click("create-next");
     cx.run_until_parked();
@@ -2522,6 +2528,26 @@ fn an_edit_sends_who_may_change_the_file_and_whom_it_answers_only_when_they_chan
         cx.host().requests::<Submit<Identity>>(),
         [answering(SCOUT, identity::Ownership::Anyone)]
     );
+}
+
+#[test]
+fn an_edit_says_who_may_change_the_file_as_it_stands() {
+    let said_where = |files_are_open: bool| {
+        let net = Net {
+            files_are_open,
+            ..Net::default()
+        };
+        let (mut cx, _) = seated(net, EDDY);
+        editing_scout(&mut cx);
+        cx
+    };
+    const OPEN: &str = "Now anyone may change it.";
+    let mut open = said_where(true);
+    assert!(open.has_text(OPEN), "{:?}", open.texts());
+    presses(&mut open, &["create-changers-0"]);
+    assert!(!open.has_text(OPEN), "{:?}", open.texts());
+    let kept = said_where(false);
+    assert!(!kept.has_text(OPEN), "{:?}", kept.texts());
 }
 
 #[test]

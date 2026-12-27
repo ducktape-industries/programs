@@ -6,7 +6,7 @@ use view::{Paged, Task};
 
 use crate::photo::Photo;
 use crate::policies::OpenSheet;
-use crate::queries::Seat;
+use crate::queries::{Agent, Seat};
 
 pub(crate) const COPY_INVITE: &str = "settings/invite/copy";
 pub(crate) const COPY_DEVICE_INVITE: &str = "settings/device-invite/copy";
@@ -171,6 +171,16 @@ impl Settings {
             || self.answering.values().any(Answering::busy)
     }
 
+    pub(crate) fn whom<'a>(&'a self, agent: &'a Agent) -> &'a identity_contract::Ownership {
+        let answering = self.answering.get(&agent.number);
+        answering.map_or(&agent.ownership, |it| it.chosen(&agent.ownership))
+    }
+
+    pub(crate) fn choice(&self, agent: &Agent) -> Choice {
+        let answering = self.answering.get(&agent.number);
+        Choice::shown(self.whom(agent), answering.is_some_and(|it| it.listing))
+    }
+
     pub(crate) fn shown(&self) -> Section {
         match self.sections().contains(&self.section) {
             true => self.section,
@@ -203,11 +213,49 @@ pub(crate) struct Answering {
     pub(crate) listing: bool,
     pub(crate) pick: Form,
     pub(crate) form: Form,
+    #[serde(skip)]
+    pub(crate) asked: Option<Asked>,
+}
+
+/// What was pressed last of whom an agent answers.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Asked {
+    Answers(identity_contract::Ownership),
+    Adds,
+    Removes(identity_contract::Party),
 }
 
 impl Answering {
     pub(crate) fn busy(&self) -> bool {
         self.pick.busy() || self.form.busy()
+    }
+
+    /// The press whose write is out: it alone turns.
+    fn out(&self) -> Option<&Asked> {
+        self.asked.as_ref().filter(|_| self.busy())
+    }
+
+    pub(crate) fn chooses(&self) -> bool {
+        matches!(self.out(), Some(Asked::Answers(_)))
+    }
+
+    pub(crate) fn adds(&self) -> bool {
+        self.out() == Some(&Asked::Adds)
+    }
+
+    pub(crate) fn removes(&self, party: &identity_contract::Party) -> bool {
+        matches!(self.out(), Some(Asked::Removes(removed)) if removed == party)
+    }
+
+    /// Whom the agent answers, as its person left it: the choice on its way, else what was `read`.
+    pub(crate) fn chosen<'a>(
+        &'a self,
+        read: &'a identity_contract::Ownership,
+    ) -> &'a identity_contract::Ownership {
+        match self.out() {
+            Some(Asked::Answers(chosen)) => chosen,
+            _ => read,
+        }
     }
 
     pub(crate) fn stopped(&self) -> &Form {

@@ -182,6 +182,11 @@ impl Program for Ownership {
                 Reply::Watching(rules::watching(ctx, &id_now(ctx, &program)?)?)
             }
             Query::Owners => Reply::Owners(OWNERS.get(ctx)?),
+            Query::LinkPreviews(ask) => {
+                Reply::LinkPreviews(::store::labels::answer(ctx, ask, |path| {
+                    crate::links::label(ctx, path)
+                })?)
+            }
         })
     }
 }

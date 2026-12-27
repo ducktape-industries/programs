@@ -2,6 +2,7 @@
 //! per run that wrote owned keys (`ownership::Ask::Guard`); it records each new key's owner and policy and
 //! admits a change only where the key's policy admits the actor.
 mod kept;
+mod links;
 mod program;
 mod refusals;
 mod rules;
@@ -15,7 +16,8 @@ pub use program::Ownership;
 
 pub fn describe(op: &Op) -> describe::Description {
     use describe::{Value, field};
-    let policy = |id: &PolicyId| field("policy", Value::text(format!("#{id}")));
+    let policy = |id: &PolicyId| field("policy", links::policy(*id));
+    let group = |id: &GroupId| field("group", links::group(*id));
     let (title, fields) = match op {
         Op::Create { name, write } => (
             format!("New policy · {name}"),
@@ -37,18 +39,15 @@ pub fn describe(op: &Op) -> describe::Description {
             ],
         ),
         Op::EditGroup {
-            group,
+            group: id,
             name,
             manager,
         } => (
             format!("Edit group · {name}"),
-            vec![
-                field("group", Value::text(format!("#{group}"))),
-                field("manager", party(manager)),
-            ],
+            vec![group(id), field("manager", party(manager))],
         ),
         Op::AmendGroup {
-            group,
+            group: id,
             name,
             manager,
         } => {
@@ -56,7 +55,7 @@ pub fn describe(op: &Op) -> describe::Description {
                 Some(name) => format!("Change group · {name}"),
                 None => "Change group".to_owned(),
             };
-            let mut fields = vec![field("group", Value::text(format!("#{group}")))];
+            let mut fields = vec![group(id)];
             fields.extend(
                 manager
                     .iter()
@@ -64,9 +63,14 @@ pub fn describe(op: &Op) -> describe::Description {
             );
             (title, fields)
         }
-        Op::SetMembers { group, add, remove } => (
-            format!("Members · group #{group}"),
+        Op::SetMembers {
+            group: id,
+            add,
+            remove,
+        } => (
+            "Change who is in a group".into(),
             vec![
+                group(id),
                 field("add", accounts(add)),
                 field("remove", accounts(remove)),
             ],
@@ -145,8 +149,8 @@ pub fn describe(op: &Op) -> describe::Description {
         Op::Switch { from, to } => (
             "Switch a policy's items".into(),
             vec![
-                field("from", Value::text(format!("#{from}"))),
-                field("to", Value::text(format!("#{to}"))),
+                field("from", links::policy(*from)),
+                field("to", links::policy(*to)),
             ],
         ),
         Op::Relink {
@@ -154,7 +158,7 @@ pub fn describe(op: &Op) -> describe::Description {
             key,
             policy: id,
         } => (
-            format!("Relink · {program}"),
+            format!("Change who may write · {program}"),
             vec![field("key", named(key)), policy(id)],
         ),
         Op::Transfer { program, key, to } => (
@@ -164,7 +168,7 @@ pub fn describe(op: &Op) -> describe::Description {
         Op::SetDefault { scope, policy: id } => {
             let scope = scoped(scope);
             let chosen = match id {
-                Some(id) => Value::text(format!("#{id}")),
+                Some(id) => links::policy(*id),
                 None => Value::text("cleared"),
             };
             (
@@ -203,9 +207,9 @@ pub fn describe(op: &Op) -> describe::Description {
             let prefix = field("prefix", Value::count(deliver.len() as u64));
             (title.into(), vec![prefix])
         }
-        Op::NameOwners { group } => (
+        Op::NameOwners { group: id } => (
             "Name the group that owns this network".into(),
-            vec![field("group", Value::text(format!("#{group}")))],
+            vec![group(id)],
         ),
         Op::CarryOn => (
             "Move ownership's older rows on by a page".to_owned(),
@@ -243,7 +247,8 @@ fn party(party: &Party) -> describe::Value {
     match party {
         Party::Account(number) => describe::Value::Account(*number),
         Party::Program(program) => describe::Value::Program(program.clone()),
-        Party::Group(_) | Party::Vote => describe::Value::text(party.to_string()),
+        Party::Group(id) => links::group(*id),
+        Party::Vote => describe::Value::text(party.to_string()),
     }
 }
 

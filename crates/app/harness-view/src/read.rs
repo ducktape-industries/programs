@@ -14,7 +14,7 @@ use harness_contract::{
 use identity_contract::{Ownership, PageRequest};
 use model_wire::adapt;
 use ownership_contract::{Party, Writers};
-use view::accounts::{Names, Principal};
+use view::accounts::Names;
 use view::design::wanted::Wanted;
 use view::host::Page;
 use view::prelude::*;
@@ -46,7 +46,6 @@ pub(crate) struct Index {
 pub(crate) struct Seated {
     pub agent: u64,
     pub name: String,
-    pub note: Option<&'static str>,
     pub setup: ListedSetup,
 }
 
@@ -107,8 +106,6 @@ pub(crate) struct Card {
     pub failing: Vec<Failing>,
     pub serving: Option<usize>,
     pub under_way: UnderWayOf,
-    // "suspended" or "revoked", for an agent that is
-    pub note: Option<&'static str>,
 }
 
 /// A conversation at work, as harness says who is, and where its row asks no model what its turn does,
@@ -253,14 +250,10 @@ pub(crate) async fn index(host: Host, rooms: Rooms, whom: Whom) -> Result<Index,
     let agents = setups.iter().map(|setup| setup.agent);
     let names = view::accounts::named(&host, agents).await?;
     name_rooms(&host, &rooms, failing.iter().filter_map(Failing::place)).await?;
-    let agents = setups.into_iter().map(|setup| {
-        let account = Principal::Account(setup.agent);
-        Seated {
-            agent: setup.agent,
-            name: names.member(&account),
-            note: names.kind(&account).and_then(design::note),
-            setup,
-        }
+    let agents = setups.into_iter().map(|setup| Seated {
+        agent: setup.agent,
+        name: crate::words::name_alone(&names, setup.agent),
+        setup,
     });
     Ok(Index {
         agents: agents.collect(),

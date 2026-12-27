@@ -444,7 +444,10 @@ whole width with "Answer" under them. A press asked for again, which closing a c
 its Cancel and gives them back to what asked for it (`Agents::arm`).
 
 A row is named by all it draws (`Listed`, `Way::heard`), numbers and state with their words: a new thing
-on a row goes into its name too. What was said, sent, came back or went wrong can be long, so it is never
+on a row goes into its name too. An agent suspended or revoked says that where another says what it does
+(`State`), and is called by its name alone beside it and wherever the name is what is written, as in a
+rename (`words::name_alone`). Where nothing beside it says so its name does, as "Scout (suspended)"
+(`Called::name`); a phone's title, which is cut at its end, leaves it to lead the line under it. What was said, sent, came back or went wrong can be long, so it is never
 in a name but in the description, which a person passes over to hear the next row: a step of the record
 and a moment are named by who or what, when, and `Refused` (`Line`, `Row::named`), a stopped conversation
 by its title, and what a call sent and what came back each by what a press on it opens (`Table`). Each
@@ -481,8 +484,10 @@ what was asked for. A notice stands until the reader puts it away, acts again or
 the line that says what is on its way lie over the page and move nothing in it. The
 press that was made says it is busy, and the ones beside it are shut meanwhile (`Sent::asks`,
 `ui::asks`); a row of the phone's sheet pressed then closes the sheet, so what is on its way is seen.
-The line says what was asked for and never that it was sent, since the view cannot tell when its reader
-signs. Taking an agent back, suspending and revoking it are identity's: the app asks before it signs one,
+The line stands from when the app has nothing left to ask the reader about it (`Host::under_way`), so it
+never says that something is being done while they still decide. What they decline there they know of:
+nothing tells them, and what they were at stays open with the words they typed
+(`sends::Undone::Declined`). Taking an agent back, suspending and revoking it are identity's: the app asks before it signs one,
 in the words identity gives it, so a press sends it and nothing here asks first. Closing a conversation is
 harness's own, and that is asked here. What harness refuses for an agent kept outside it, a new
 conversation, a claim and taking it back, is not offered (`words::runs_here`).

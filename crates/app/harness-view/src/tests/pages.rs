@@ -96,6 +96,41 @@ fn a_ranges_figures_stand_until_the_next_ranges_are_read() {
     assert_eq!(pages_in(&cx, "usage-figures"), turning[1..]);
 }
 
+fn of_the_tabs_count(query: &harness::Query) -> bool {
+    matches!(
+        query,
+        harness::Query::UsageSums {
+            spreads: Some(false),
+            ..
+        }
+    )
+}
+
+#[test]
+fn the_tab_counts_the_calls_the_figures_under_it_do() {
+    let three_days = 3 * 24 * 3_600_000;
+    let of_today = interval_usage::sample();
+    let earlier = harness::UsageRecord {
+        event: 2,
+        time: of_today.time - three_days,
+        started: of_today.started.map(|at| at - three_days),
+        finished: of_today.finished.map(|at| at - three_days),
+        ..of_today.clone()
+    };
+    let both = Net {
+        usage: vec![earlier, of_today],
+        ..Net::default()
+    };
+    let (mut cx, net) = seated(both, EDDY);
+    presses(&mut cx, &["agent-12"]);
+    assert!(cx.has_text("Calls · 2"), "{:?}", cx.texts());
+    holds(&net, of_the_tabs_count);
+    presses(&mut cx, &["usage-span-24hours"]);
+    for text in ["0 of 1 model and tool call", "Calls · 1"] {
+        assert!(cx.has_text(text), "{text}: {:?}", cx.texts());
+    }
+}
+
 #[test]
 fn a_range_that_is_refused_says_why_where_the_last_ones_figures_stood() {
     let (mut cx, net) = seated(Net::default(), EDDY);

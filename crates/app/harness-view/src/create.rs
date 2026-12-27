@@ -17,8 +17,8 @@ use starting_team::ONBOARDING;
 
 use crate::problem::{self, Problem};
 use crate::read::{self, Changing, Detail, StandingFile};
-use crate::sends::{self, Sent};
-use crate::words::runs_here;
+use crate::sends::{self, Sent, Undone};
+use crate::words::{Called, may_change, runs_here};
 use crate::{Agents, Screen};
 
 pub(crate) const NEW_PLACE: &str = "create";
@@ -57,6 +57,9 @@ pub(crate) struct Draft {
     /// whether a form was opened in it since the last one was sent
     #[serde(default)]
     pub is_open: bool,
+    /// who may change the file an edit opened on, where that is none of what the form lets pick
+    #[serde(default)]
+    pub unpicked: Option<String>,
     pub script_path: Option<String>,
     #[serde(skip)]
     pub problem: Option<Problem>,
@@ -147,7 +150,8 @@ struct Bundle {
 }
 
 pub(crate) const CREATE_INTRO: &str = "A new agent account, managed by you.";
-pub(crate) const EDIT_INTRO: &str = "Saving writes the configuration file's system prompt and keeps its front matter, which the agent's Setup edits; the next model call reads it.";
+const HAND_INTRO: &str = "Its account stays as it is; harness answers for it from here on.";
+const EDIT_INTRO: &str = "Saving writes the configuration file's system prompt and keeps its front matter, which the agent's Setup edits; the next model call reads it.";
 
 pub(crate) fn proposed_path(name: &str) -> String {
     let slug: String = name
@@ -180,24 +184,52 @@ impl Draft {
         self.is_open && self.place() == place
     }
 
+    /// What the form does: edits an agent, makes one, or hands harness one that has an account.
+    pub fn title(&self) -> String {
+        let name = self.name.text();
+        match (self.again, self.created) {
+            (true, _) => format!("Edit {name}"),
+            (false, None) => "Create an agent".to_owned(),
+            (false, Some(_)) => format!("Run {name} on harness"),
+        }
+    }
+
+    pub fn intro(&self) -> &'static str {
+        match (self.again, self.created) {
+            (true, _) => EDIT_INTRO,
+            (false, None) => CREATE_INTRO,
+            (false, Some(_)) => HAND_INTRO,
+        }
+    }
+
     /// What the form's one press does next.
     pub fn verb(&self) -> &'static str {
         match (self.again, self.created) {
             (true, _) => "Save",
             (false, None) => "Create",
-            (false, Some(_)) => "Continue",
+            (false, Some(_)) => "Run on harness",
         }
     }
 
-    /// What a create sends, as one confirm.
+    fn doing(&self) -> String {
+        let name = self.name.text().trim().to_owned();
+        match (self.again, self.created) {
+            (true, _) => format!("Saving {name}"),
+            (false, None) => format!("Creating {name}"),
+            (false, Some(_)) => format!("Handing {name} to harness"),
+        }
+    }
+
+    /// What the form sends, as one confirm.
     pub fn steps(&self) -> Vec<&'static str> {
-        vec![
-            "Create the account",
+        let made = self.created.is_none().then_some("Create the account");
+        let then = [
             "Write its configuration",
             "Make it yours alone to change",
             "Hand it to harness",
             "Who it answers, if more than you",
-        ]
+        ];
+        made.into_iter().chain(then).collect()
     }
 
     pub fn path(&self) -> String {
@@ -321,7 +353,7 @@ impl Draft {
         }
     }
 
-    fn editing(detail: &Detail, setup: &AgentSetup, name: &str) -> Draft {
+    fn editing(detail: &Detail, setup: &AgentSetup, name: &str, called: Called) -> Draft {
         let prompt = setup
             .configured
             .config()
@@ -342,6 +374,11 @@ impl Draft {
             },
             Some(_) | None => (None, String::new()),
         };
+        let stands = detail
+            .config_writers
+            .as_ref()
+            .filter(|_| changers.is_none());
+        let unpicked = stands.map(|writers| may_change(writers, &setup.path, called));
         let was = Lists {
             answers,
             listed: listed.clone(),
@@ -358,6 +395,7 @@ impl Draft {
             changers,
             changers_listed: TextField::new(changers_listed),
             was: Some(was),
+            unpicked,
             created: Some(setup.agent),
             again: true,
             is_open: true,
@@ -453,7 +491,7 @@ pub(crate) async fn write_file(
     base: Option<BlobId>,
     file: StandingFile,
     message: String,
-) -> Result<(), String> {
+) -> Result<(), Undone> {
     let op = commit_of(host, path, base, file, message).await?;
     sends::op::<files_contract::Contract>(host, op)
         .await
@@ -636,7 +674,7 @@ fn for_agent(
 
 /// The agent the form is about, once all it asks for ran. Where the file it writes over changed while
 /// it was on its way, it is put together again over what stands and goes again.
-async fn send(host: &Host, made: Made, form: Form, plan: Plan) -> Result<Option<u64>, String> {
+async fn send(host: &Host, made: Made, form: Form, plan: Plan) -> Result<Option<u64>, Undone> {
     let doubted = match made.account {
         None => " Look for the account before you create another.",
         Some(_) => "",
@@ -662,7 +700,7 @@ async fn send(host: &Host, made: Made, form: Form, plan: Plan) -> Result<Option<
     };
     match made.account {
         Some(agent) => Ok(Some(agent)),
-        None => account_made(&outputs).map(Some),
+        None => Ok(Some(account_made(&outputs)?)),
     }
 }
 
@@ -709,7 +747,8 @@ impl Agents {
     fn editing(&self, name: &str) -> Option<Draft> {
         let detail = self.detail();
         let detail = detail.data.ready()?;
-        Some(Draft::editing(detail, detail.setup.as_ref()?, name))
+        let setup = detail.setup.as_ref()?;
+        Some(Draft::editing(detail, setup, name, self.called()))
     }
 
     pub(crate) fn edit(&mut self, name: &str, cx: &mut Context<Self>) {
@@ -743,10 +782,7 @@ impl Agents {
             from: (self.draft.script_path.clone()).unwrap_or_else(|| form.path.clone()),
             me,
         };
-        let doing = match self.draft.again {
-            true => format!("Saving {}", made.name),
-            false => format!("Creating {}", made.name),
-        };
+        let doing = self.draft.doing();
         let from = self.screen;
         let sent = Rc::new(Sent {
             doing,
@@ -768,7 +804,7 @@ impl Agents {
         &mut self,
         sent: &Rc<Sent>,
         prompt: &(String, String),
-        agent: Result<Option<u64>, String>,
+        agent: Result<Option<u64>, Undone>,
         cx: &mut Context<Self>,
     ) {
         let is_open = sends::ends(&mut self.draft.sending, sent);
@@ -788,12 +824,14 @@ impl Agents {
                     self.go(Screen::Agent(agent), cx);
                 }
             }
-            Err(problem) => {
-                if !is_in_sight {
-                    self.notice = Some(sent.notice(&problem));
+            Err(undone) => {
+                let why = undone.why();
+                let is_elsewhere = !is_in_sight;
+                if let Some(why) = why.as_ref().filter(|_| is_elsewhere) {
+                    self.notice = Some(sent.notice(why));
                 }
                 if is_open {
-                    self.draft.problem = Some(problem.into());
+                    self.draft.problem = why.map(Problem::from);
                 }
             }
         }

@@ -263,6 +263,16 @@ pub(crate) fn groups() -> Query {
     }
 }
 
+pub(crate) fn link_previews() -> Query {
+    Query::LinkPreviews(::store::labels::LinkPreviews {
+        paths: vec![
+            vec!["group".into(), GROUP.to_string()],
+            vec!["policy".into(), POLICY.to_string()],
+        ],
+        page: PageRequest::first(20),
+    })
+}
+
 pub(crate) fn defaults() -> Query {
     Query::Defaults {
         owner: me(),

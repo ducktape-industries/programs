@@ -66,12 +66,12 @@ use identity_contract::Contract as Identity;
 pub use look::Look;
 use offers::Offers;
 use roll::Roll;
-use sends::Sent;
+use sends::{Act, Sent, Undone};
 use setup::SetupDraft;
 use talk::{Beside, Talk};
 use told::{Told, tell};
 use ui::model_pick::Picked;
-use words::Called;
+use words::{Called, name_alone};
 use working_view::Waits;
 
 #[derive(Default, Serialize, Deserialize)]
@@ -172,7 +172,7 @@ pub struct Agents {
     #[serde(skip)]
     answers: design::Answers,
     #[serde(skip)]
-    acting: Option<Rc<Sent>>,
+    acting: Option<Act>,
     #[serde(skip)]
     routing: Option<Task<()>>,
     #[serde(skip)]
@@ -323,6 +323,8 @@ pub(crate) enum State {
     Stuck,
     NoNode,
     Unconfigured,
+    Suspended,
+    Revoked,
 }
 
 pub(crate) fn log_refused(host: &Host, what: &str, refusal: &Error) {
@@ -330,6 +332,11 @@ pub(crate) fn log_refused(host: &Host, what: &str, refusal: &Error) {
 }
 
 pub(crate) fn agent_state(card: &read::Card) -> State {
+    match card.setup.standing {
+        identity_contract::Standing::Suspended => return State::Suspended,
+        identity_contract::Standing::Revoked => return State::Revoked,
+        identity_contract::Standing::Active => {}
+    }
     let asks_a_model = crate::words::runs_here(&card.setup.configured);
     match (asks_a_model, card.serving) {
         (true, None) => return State::Unconfigured,
@@ -385,7 +392,8 @@ impl Agents {
                 }
             },
             State::Stuck | State::NoNode => (None, Some(design::Stirs::Stuck)),
-            State::Unconfigured => (None, None),
+            State::Suspended => (None, Some(design::Stirs::Asleep { nods_off: None })),
+            State::Unconfigured | State::Revoked => (None, None),
         }
     }
 }
@@ -1260,11 +1268,10 @@ impl Agents {
             Arm::Resume(agent) => format!("Resuming {}", self.agent_name(agent)),
             Arm::Revoke(agent) => format!("Revoking {}", self.agent_name(agent)),
         };
-        let sent = self.acts(doing, None);
+        let (sent, host) = self.acts(doing, None, cx);
         if self.arming != Some(arm) {
             self.sheet = None;
         }
-        let host = cx.host();
         let work = async move {
             let op = match arm {
                 Arm::Close(thread) => {
@@ -1289,12 +1296,37 @@ impl Agents {
         cx.notify();
     }
 
-    fn acts(&mut self, doing: String, asks: Option<harness_contract::Op>) -> Rc<Sent> {
+    /// What is asked by a press here, and the host to ask it on.
+    fn acts(
+        &mut self,
+        doing: String,
+        asks: Option<harness_contract::Op>,
+        cx: &mut Context<Self>,
+    ) -> (Rc<Sent>, Host) {
         let from = self.screen;
         let sent = Rc::new(Sent { doing, from, asks });
         self.notice = None;
-        self.acting = Some(sent.clone());
-        sent
+        self.acting = Some(Act {
+            sent: sent.clone(),
+            is_under_way: false,
+        });
+        let (host, is_out) = cx.host().under_way();
+        let asked = sent.clone();
+        cx.hear(is_out, move |view, is_out, cx| {
+            let acting = view.acting.as_mut();
+            if let Some(act) = acting.filter(|act| Rc::ptr_eq(&act.sent, &asked)) {
+                act.is_under_way = is_out;
+                cx.notify();
+            }
+        })
+        .detach();
+        (sent, host)
+    }
+
+    /// What the page says is being done, once the reader has been asked all there was to ask.
+    pub(crate) fn under_way(&self) -> Option<&str> {
+        let act = self.acting.as_ref().filter(|act| act.is_under_way)?;
+        Some(&act.sent.doing)
     }
 
     pub(crate) fn converse(&mut self, op: harness_contract::Op, cx: &mut Context<Self>) {
@@ -1310,9 +1342,8 @@ impl Agents {
             harness_contract::Op::Retry { .. } => "Asking its model again",
             _ => "Starting a new conversation",
         };
-        let sent = self.acts(doing.to_owned(), Some(op.clone()));
+        let (sent, host) = self.acts(doing.to_owned(), Some(op.clone()), cx);
         self.sheet = None;
-        let host = cx.host();
         let work = async move { sends::op::<harness_contract::Contract>(&host, op).await };
         cx.hear(work, move |view, ended, cx| {
             view.act_ended(&sent, ended.err(), cx);
@@ -1321,21 +1352,30 @@ impl Agents {
         cx.notify();
     }
 
-    fn act_ended(&mut self, sent: &Sent, problem: Option<String>, cx: &mut Context<Self>) {
+    fn act_ended(&mut self, sent: &Sent, undone: Option<Undone>, cx: &mut Context<Self>) {
         self.acting = None;
-        match problem {
+        match undone {
             None => {
                 self.is_done(sent);
                 self.read_again(cx);
             }
-            Some(problem) if self.screen == sent.from => self.notice = Some(problem),
-            Some(problem) => self.notice = Some(sent.notice(&problem)),
+            Some(Undone::Declined) => {}
+            Some(Undone::Because(why)) => {
+                self.notice = Some(match self.screen == sent.from {
+                    true => why,
+                    false => sent.notice(&why),
+                });
+            }
         }
         cx.notify();
     }
 
-    /// Closes what the act was confirmed on, and leaves what was opened since.
-    fn acted(&mut self, arm: Arm, sent: &Sent, problem: Option<String>, cx: &mut Context<Self>) {
+    /// Closes what the act was confirmed on, and leaves what was opened since. One the reader declined
+    /// leaves that open too, with the name they typed.
+    fn acted(&mut self, arm: Arm, sent: &Sent, undone: Option<Undone>, cx: &mut Context<Self>) {
+        if undone == Some(Undone::Declined) {
+            return self.act_ended(sent, undone, cx);
+        }
         let (is_on_its_page, sheet) = match arm {
             Arm::Close(thread) => (
                 self.conversation_read() == Some(thread),
@@ -1352,15 +1392,15 @@ impl Agents {
         if is_on_its_page && self.sheet == sheet {
             self.sheet = None;
         }
-        let is_gone = matches!(arm, Arm::Remove(_)) && problem.is_none();
-        self.act_ended(sent, problem, cx);
+        let is_gone = matches!(arm, Arm::Remove(_)) && undone.is_none();
+        self.act_ended(sent, undone, cx);
         if is_gone && is_on_its_page {
             self.go(Screen::List, cx);
         }
     }
 
     pub(crate) fn agent_name(&self, agent: u64) -> String {
-        self.called().name(agent)
+        name_alone(self.accounts.names(), agent)
     }
 
     pub(crate) fn faces(&self) -> &Faces {
@@ -1377,8 +1417,7 @@ impl Agents {
     fn settle_title(&mut self, cx: &mut Context<Self>) {
         let title = match self.screen {
             Screen::List => String::new(),
-            Screen::Create if self.draft.again => format!("Edit {}", self.draft.name.text()),
-            Screen::Create => "Create an agent".to_owned(),
+            Screen::Create => self.draft.title(),
             Screen::Team => team::TITLE.to_owned(),
             Screen::Stats => "Stats".to_owned(),
             Screen::Work => "Work".to_owned(),

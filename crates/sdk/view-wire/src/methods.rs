@@ -2723,7 +2723,7 @@ methods! {
     /// pane or window closed, another key seated, the view stopped, the app quit. New code that takes
     /// the view's place takes its farewell over, to replace, take back or leave for when it goes
     /// itself. It is judged as `op.submit` judges an op, now, while the person can see the view:
-    /// one the person would confirm is refused `consent_refused`, since nobody is there to ask when
+    /// one the person would confirm is refused `not_asked`, since nobody is there to ask when
     /// it goes. A newer ask ends the one before it, refused or not, and `None` takes it back. It goes
     /// out signed by the key seated as it was left, and only while that key is. A view that only
     /// moves between windows has not gone. Nobody hears its answer. An app that ended before it could
@@ -2771,6 +2771,12 @@ methods! {
     LinkPage, "link.page", String, Option<LinkedPage>;
     /// `spotlight.found`: a subscription for the view the person picked to lay out the app's search window ([`Capability::Spotlight`]): what they typed and what was found for it ([`SpotlightFound`]), an item at subscribe and one per change, each whole. The view orders and groups the rows and places each with a [`crate::Node::SpotlightRow`]. The host draws them and runs one only as the person presses it, or presses Enter, which takes the first the view placed until they move from it. `unknown_request` before.
     WatchSpotlightFound, "spotlight.found", (), SpotlightFound;
+    /// `op.out`: whether the write this view asked as request `id` (`op.submit`, `op.bulk`) is on its
+    /// way. Answered once: `true` as soon as nothing is left to ask the person about it, at once where
+    /// nothing was; `false` where it ended before that, as one they declined does, and for a request
+    /// that is no write under way. A view that says in words that something is being done says it from
+    /// `true` on, never while the person still decides. `unknown_request` before.
+    OpOut, "op.out", u64, bool;
 }
 
 /// One thing of the asking view's program as `host.card` shows it: its link path, decoded, and how
@@ -4102,8 +4108,8 @@ pub mod refusal {
         /// The kind's capability is not in the view's manifest.
         UNDECLARED_CAPABILITY = "undeclared_capability";
         UNDECLARED_TARGET = "undeclared_target";
-        /// The op needed the person's confirmation on the host and did not get
-        /// it: cancelled, or another confirmation for this view still waits.
+        /// The person said no to what the host asked them. A host that does not list `op.out` says it
+        /// too of what is [`NOT_ASKED`] since.
         CONSENT_REFUSED = "consent_refused";
         /// The payload does not decode as the method's request, or says nothing
         /// the method can act on.
@@ -4175,6 +4181,10 @@ pub mod refusal {
         SECRET_STORE_REFUSED = "secret_store_refused";
         /// No view that embeds this one hears its asks (`host.frame_ask`): a view in a pane, or an embed with no `on_ask`.
         UNHEARD = "unheard";
+        /// The op needed the person's yes and they were never asked for it: another confirmation of
+        /// this view still waits, or there is nowhere to ask. They know nothing of it, so a view
+        /// tells them. `consent_refused` before `op.out`.
+        NOT_ASKED = "not_asked";
     }
 }
 

@@ -36,6 +36,25 @@ pub(super) fn sample() -> harness::UsageRecord {
     }
 }
 
+#[test]
+fn a_call_that_asked_one_tool_says_one() {
+    let mut record = sample();
+    if let harness::UsageKind::Model { tools, .. } = &mut record.kind {
+        tools.truncate(1);
+    }
+    let net = Net {
+        usage: vec![record],
+        ..Net::default()
+    };
+    let (mut cx, _) = seated(net, EDDY);
+    presses(&mut cx, &["agent-12", "usage-models-0", "usage-call-1"]);
+    assert!(
+        cx.has_text("100 input · 10 output · 5 cache read · 2 cache write · 1 tool call asked"),
+        "{:?}",
+        cx.texts()
+    );
+}
+
 const PROBLEM: &str = "Use YYYY-MM-DD dates, with End after Start. Dates are UTC.";
 
 #[test]

@@ -1959,6 +1959,16 @@ a task that handler started, or by whoever hears what these emit. What a view do
 `cx.host().unfelt()` for an op a press sent on the side (a read mark, a place held) or one the view
 answers for itself: it then asks `Ended::did_not_go`, the kit's own judgement, before it says `failed`.
 
+What is said of an op keeps to the same line. The app asks the person before it signs some ops, and only
+it knows whether it asks and what they answered, so nothing says that an op is being done while they
+still decide. A view that says so in words ("Suspending Scout") asks the op on the host that
+`cx.host().under_way()` gives and says it from the `true` beside it; a button's `busy` says only that it
+was pressed, and stands from the press on. And what a person declined on the app's card is no news to
+them: `Ended::is_declined` tells it apart, and a view that says how an op ended in a notice of its own
+says nothing then and leaves what they were doing as it stood. `design::ended` and `design::failure`
+have words for it, for a line that stands by the button and has to say why nothing came
+(`crates/app/harness-view/src/sends.rs` does both).
+
 A press lets one op ask the person, and only for a few seconds; after that the host refuses the op with
 `needs_gesture`. So a view that reads, checks or puts something before it sends may have no press left,
 and that is no failure (`host::needs_press`): it keeps what it has ready and asks for another press in

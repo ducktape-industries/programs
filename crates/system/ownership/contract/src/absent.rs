@@ -51,13 +51,23 @@ pub fn takes_out_nobody(
 
 /// Parties as a person reads them, the first few by name.
 pub fn called(ctx: &QueryCtx, parties: &[Party]) -> Result<String, Error> {
-    let mut names = Vec::new();
-    for party in parties.iter().take(NAMED) {
-        names.push(match party {
-            Party::Account(number) => name_and_number(&ctx.called(*number)?, *number),
-            other => other.to_string(),
-        });
-    }
+    first_few(parties, |party| one_called(ctx, party))
+}
+
+pub fn one_called(ctx: &QueryCtx, party: &Party) -> Result<String, Error> {
+    Ok(match party {
+        Party::Account(number) => name_and_number(&ctx.called(*number)?, *number),
+        other => other.to_string(),
+    })
+}
+
+/// The first few parties, each as `call` says it, and how many more there are.
+pub fn first_few(
+    parties: &[Party],
+    call: impl FnMut(&Party) -> Result<String, Error>,
+) -> Result<String, Error> {
+    let named = parties.iter().take(NAMED).map(call);
+    let mut names = named.collect::<Result<Vec<_>, _>>()?;
     match parties.len() {
         0 => return Ok("nobody".to_owned()),
         all if all > NAMED => names.push(format!("{} more", all - NAMED)),

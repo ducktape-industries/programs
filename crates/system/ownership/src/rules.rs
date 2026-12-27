@@ -202,7 +202,7 @@ pub(crate) fn guard(ctx: &ExecCtx, guard: Guard) -> Result<(), Error> {
 }
 
 // The policy that governs a record linked to `id`: `id`'s, or the one a switch moved it to.
-fn effective(ctx: &QueryCtx, id: PolicyId) -> Result<Policy, Error> {
+pub(crate) fn effective(ctx: &QueryCtx, id: PolicyId) -> Result<Policy, Error> {
     let mut policy = policy(ctx, id)?;
     while let Some(next) = policy.switched_to {
         policy = self::policy(ctx, next)?;

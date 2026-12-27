@@ -164,9 +164,7 @@ fn tab_that_stands(
 fn head(agent: u64, cx: &Context<Agents>, theme: &Theme, ladder: &Ladder) -> Memo {
     let (theme, ladder) = (*theme, *ladder);
     cx.part(HEAD, move |view, _, cx| {
-        let (read, roll) = (view.detail(), view.roll());
-        let roster = roll.roster.ready();
-        let card = roster.and_then(|roster| roster.card(agent));
+        let read = view.detail();
         let detail = read.data.ready();
         let set_up = detail.and_then(|detail| Some((detail, detail.setup.as_ref()?)));
         let head = div().id(HEAD).flex();
@@ -174,8 +172,8 @@ fn head(agent: u64, cx: &Context<Agents>, theme: &Theme, ladder: &Ladder) -> Mem
             return head;
         };
         let back = to_its_tab(view, cx, &theme, &ladder);
-        let acts = actions(view, setup, detail, card, cx, &theme, &ladder);
-        let name = design::heading("agent-name", view.agent_name(agent), 1, &theme);
+        let acts = actions(view, setup, detail, cx, &theme, &ladder);
+        let name = design::heading("agent-name", view.called().name(agent), 1, &theme);
         let name = design::one_line(design::beside(name), &ladder).text_size(design::rem(15.));
         let line = design::wraps(head.items_center().gap(space::SM), &ladder);
         line.child(back).child(name).child(acts)
@@ -242,7 +240,7 @@ fn who(
         .gap(space::SM)
         .child(state_badge("agent-state", state, theme, ladder))
         .children(sentence);
-    let about = format!("agent · {}", about(setup, detail, card, called));
+    let about = format!("agent · {}", about(setup, detail, called));
     div()
         .flex()
         .items_center()
@@ -272,7 +270,6 @@ fn actions(
     view: &Agents,
     setup: &AgentSetup,
     detail: &Detail,
-    card: Option<&Card>,
     cx: &mut Context<Agents>,
     theme: &Theme,
     ladder: &Ladder,
@@ -280,7 +277,7 @@ fn actions(
     let agent = setup.agent;
     let manages = view.me == Some(setup.manager);
     let reach = reach(view, detail, agent);
-    let edit_name = card.map_or_else(|| view.agent_name(agent), |card| card.name.clone());
+    let edit_name = view.agent_name(agent);
     let edit =
         cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| view.edit(&edit_name, cx));
     let acts = setup.standing != identity_contract::Standing::Revoked;

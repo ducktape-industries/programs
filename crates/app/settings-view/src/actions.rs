@@ -10,7 +10,7 @@ use crate::state::{
     Answering, COPY_DEVICE_INVITE, COPY_INVITE, Choice, DeviceInviting, Form, InviteRefused,
     InviteWrite, MadeInvite, Problem, Section, Sheet, TTL,
 };
-use crate::{Settings, queries, words};
+use crate::{Settings, queries, state, words};
 use identity_contract::{Contract as Identity, Op, Ownership, PageRequest, Party, ask};
 
 pub(crate) async fn ended(host: Host, op: Op) -> Ended {
@@ -325,9 +325,9 @@ impl Settings {
         }
         let op = Op::SetOwnership {
             account: number,
-            ownership,
+            ownership: ownership.clone(),
         };
-        self.send_answers(op, number, |answering| &mut answering.pick, self.sheet, cx);
+        self.send_answers(state::Asked::Answers(ownership), op, number, self.sheet, cx);
     }
 
     pub(crate) fn submit_listed_person(&mut self, number: u64, cx: &mut Context<Self>) {
@@ -357,6 +357,7 @@ impl Settings {
             view.found(number, from, found, cx)
         });
         form.sends(finding);
+        answering.asked = Some(state::Asked::Adds);
         cx.notify();
     }
 
@@ -384,7 +385,7 @@ impl Settings {
                         answered: true,
                     },
                 };
-                return self.send_answers(op, number, |answering| &mut answering.form, from, cx);
+                return self.send_answers(state::Asked::Adds, op, number, from, cx);
             }
             Ok(Found::Nobody) => Problem::NoSuchAccount,
             Ok(Found::Several) => Problem::SeveralAccounts,
@@ -405,14 +406,20 @@ impl Settings {
             party: party.clone(),
             answered: false,
         };
-        self.send_answers(op, number, |answering| &mut answering.form, self.sheet, cx);
+        self.send_answers(
+            state::Asked::Removes(party.clone()),
+            op,
+            number,
+            self.sheet,
+            cx,
+        );
     }
 
     fn send_answers(
         &mut self,
+        asked: state::Asked,
         op: Op,
         number: u64,
-        which: fn(&mut Answering) -> &mut Form,
         from: Option<Sheet>,
         cx: &mut Context<Self>,
     ) {
@@ -428,18 +435,34 @@ impl Settings {
             } => words::answers_party(party, self.accounts.names(), *answered),
             _ => words::SAVED.to_owned(),
         };
+        let which: fn(&mut Answering) -> &mut Form = match &asked {
+            state::Asked::Adds => |answering| &mut answering.form,
+            state::Asked::Answers(_) | state::Asked::Removes(_) => |answering| &mut answering.pick,
+        };
+        answering.asked = Some(asked.clone());
         self.send(
             op,
             move |v| which(v.answering.entry(number).or_default()),
             from,
             landed,
-            move |v, _| {
-                if let Some(answering) = v.answering.get_mut(&number) {
-                    answering.form.text.reset("");
-                }
-            },
+            move |v, _| v.answers_landed(number, asked),
             cx,
         );
+    }
+
+    fn answers_landed(&mut self, number: u64, asked: state::Asked) {
+        let state::Asked::Answers(chosen) = asked else {
+            return;
+        };
+        if let Some(answering) = self.answering.get_mut(&number) {
+            answering.form.text.reset("");
+        }
+        if let Some(Some(queries::Seat::Account(account))) = self.account.ready_mut() {
+            let agent = (account.agents.iter_mut()).find(|agent| agent.number == number);
+            agent
+                .into_iter()
+                .for_each(|agent| agent.ownership = chosen.clone());
+        }
     }
 
     pub(crate) fn submit_create_agent(&mut self, cx: &mut Context<Self>) {
@@ -545,6 +568,7 @@ impl Settings {
             sent.sending = None;
             match design::ended(&ended) {
                 None => sent.text.reset(""),
+                Some(_) if ended.is_declined() => {}
                 Some(said) => sent.problem = Some(Problem::Refused(said)),
             }
             if let Ended::Applied(output) = &ended {

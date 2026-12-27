@@ -25,6 +25,14 @@ pub(crate) struct Called<'a> {
     pub rooms: &'a RoomNames,
 }
 
+/// What an account is called and no more, where how it stands is told beside it or its name is what
+/// is written; [`Called::name`] says "Scout (suspended)".
+pub(crate) fn name_alone(names: &Names, account: u64) -> String {
+    let account = Principal::Account(account);
+    let name = names.name(&account).filter(|name| !name.is_empty());
+    name.map_or_else(|| names.member(&account), str::to_owned)
+}
+
 impl Called<'_> {
     pub fn name(self, account: u64) -> String {
         self.names.member(&Principal::Account(account))
@@ -140,7 +148,7 @@ fn sentence(card: &Card, called: Called, waits: &Waits, with_topic: bool) -> Str
             };
             (doing, asks_again.map(|failing| failing.error.text.clone()))
         }
-        (State::Idle, _) => (doing_words(card, called), None),
+        (State::Idle | State::Suspended | State::Revoked, _) => (doing_words(card, called), None),
     };
     let topic = topic_of(card).filter(|_| with_topic).map(quoted);
     let waiting = newest_words(card, called, waits);
@@ -223,16 +231,13 @@ fn drawn(card: &Card) -> impl PartialEq + '_ {
         failing,
         serving,
         under_way,
-        note,
     } = card;
     let spoken = (
         newest.as_ref().map(drawn_of),
         asking.iter().map(drawn_of).collect::<Vec<_>>(),
         at_work.iter().map(drawn_at_work).collect::<Vec<_>>(),
     );
-    (
-        name, note, setup, serving, last_time, spoken, failing, under_way,
-    )
+    (name, setup, serving, last_time, spoken, failing, under_way)
 }
 
 /// Whether every screen draws an agent the same by either card.
@@ -386,12 +391,7 @@ pub(crate) fn reach(view: &Agents, detail: &Detail, agent: u64) -> Reach {
     }
 }
 
-pub(crate) fn about(
-    setup: &AgentSetup,
-    detail: &Detail,
-    card: Option<&Card>,
-    called: Called,
-) -> String {
+pub(crate) fn about(setup: &AgentSetup, detail: &Detail, called: Called) -> String {
     let mut about = format!(
         "account {} · managed by {}",
         setup.agent,
@@ -404,9 +404,6 @@ pub(crate) fn about(
         " · {}",
         design::plural(detail.tools.len() as u64, "tool", "tools")
     ));
-    if let Some(note) = card.and_then(|card| card.note) {
-        about.push_str(&format!(" · {note}"));
-    }
     about
 }
 

@@ -680,11 +680,7 @@ fn a_remove_waits_for_a_choice_that_is_out() {
     let remove = press(&cx, "settings/agents/12/answers/8/remove");
     cx.tick(vec![anyone, remove]);
     assert!(cx.has_text("Who it answers · Saving"));
-    assert!(
-        cx.interactivity("settings/agents/12/answers/8/remove")
-            .on_click
-            .is_none()
-    );
+    assert!(cx.find("settings/agents/12/answers/8/remove").is_none());
     cx.run_until_parked();
     assert_eq!(
         answers_sent(&cx).len(),
@@ -731,8 +727,8 @@ fn whom_it_answers_waits_while_any_write_is_out() {
     cx.simulate_click("settings/agents/12");
     cx.simulate_click("settings/agents/12/suspend");
     cx.simulate_click("settings/agents/12/answers/open");
-    has_all(&cx, &["Who it answers · Saving"]);
-    assert!(says(&cx, "settings/agents/12/answers/add", "Adding"));
+    has_all(&cx, &["Who it answers"]);
+    assert!(says(&cx, "settings/agents/12/answers/add", "Add"));
     for off in [
         "settings/agents/12/answers/8/remove",
         "settings/agents/12/answers/add",

@@ -72,6 +72,15 @@ signature on it would set the owner's own default. It says what a default takes 
 the sender: to this op, or, where the number is a team's, to the `Create` of a policy that lists the
 team. `Switch` to a policy of another owner's is refused the same way, with no one to ask.
 
+## What a policy reads as
+
+An op names a policy or a group by its number, which tells whoever is asked to sign it nothing. So its
+description carries each as a link of this program's (`policy/<id>`, `group/<id>`, `src/links.rs`), and
+`LinkPreviews { paths, page }` answers the link_previews contract (`store::labels`) for them: a policy as
+who may write by it now, with the name its owner gave it after that (`only ada (account 9) may write ·
+Only me (#2)`), since a name says nothing of what it lets in, and a group as its name and number. One
+whose items were switched reads as who may write them since. An app that does not ask shows the number.
+
 ## Handing an item over
 
 An item links to a policy of its owner's. `Transfer { program, key, to }` changes the owner, so it

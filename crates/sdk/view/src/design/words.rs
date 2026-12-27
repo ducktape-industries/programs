@@ -181,9 +181,11 @@ pub fn unread(program: &str, unread: &Unread) -> String {
 
 /// What a write that did not land says, or `None` when it landed
 /// (`src/write/words.ts:77-85`): refused, in the program's or the node's
-/// words, or by the person (a cancelled confirm, `consent_refused`); in
-/// doubt, since it may have landed; not sent, because no node was
-/// reached, no node is connected, or the host refused it before the send.
+/// words; not approved by the person (a cancelled confirm, `consent_refused`),
+/// which is no failure ([`Ended::is_declined`]); never put to them (`not_asked`),
+/// which is one; in doubt, since it may have
+/// landed; not sent, because no node was reached, no node is connected, or
+/// the host refused it before the send.
 /// A view shows it where the write was asked for.
 ///
 /// It says how things stand as the host answers. [`Host::ended`](crate::Host::ended) waits a write
@@ -237,6 +239,16 @@ const NO_BLOCK: Words = Words::new(
     "반영되지 않았습니다. 네트워크가 제때 받지 못했습니다. 다시 시도하세요.",
 );
 
+const NOT_APPROVED: Words = Words::new(
+    "Nothing was done: it wasn’t approved.",
+    "승인하지 않아 아무것도 바뀌지 않았습니다.",
+);
+
+const NOT_ASKED: Words = Words::new(
+    "Nothing was done: the app couldn’t ask you to approve it. Answer what it asks first, then try again.",
+    "승인을 요청하지 못해 아무것도 바뀌지 않았습니다. 앱이 먼저 묻는 것에 답한 뒤 다시 시도하세요.",
+);
+
 fn did_not_go_through(error: &Error) -> String {
     let why = sentence(error);
     says!(
@@ -247,7 +259,8 @@ fn did_not_go_through(error: &Error) -> String {
 
 fn unsent(error: &Error) -> String {
     match error.code.as_str() {
-        refusal::CONSENT_REFUSED => did_not_go_through(error),
+        refusal::CONSENT_REFUSED => NOT_APPROVED.to_owned(),
+        refusal::NOT_ASKED => NOT_ASKED.to_owned(),
         refusal::RPC_CLIENT => says!(
             "Not sent: the node can’t be reached. Check the connection, then try again.",
             "보내지 못했습니다. 노드에 연결할 수 없습니다. 연결을 확인한 뒤 다시 시도하세요."
@@ -405,7 +418,11 @@ mod tests {
                 refusal::CONSENT_REFUSED,
                 "the person did not confirm"
             ))),
-            "That didn’t go through: the person did not confirm"
+            "Nothing was done: it wasn’t approved."
+        );
+        assert_eq!(
+            said(Err(error(refusal::NOT_ASKED, "another one waits"))),
+            NOT_ASKED.said()
         );
         assert_eq!(
             said(Err(error(refusal::REQUEST_CLOSED, "closed"))),

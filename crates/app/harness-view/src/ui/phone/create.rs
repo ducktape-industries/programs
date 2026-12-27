@@ -19,15 +19,10 @@ pub(super) fn page(
     ladder: &Ladder,
 ) -> AnyElement {
     let draft = &view.draft;
-    let (title, caption) = match draft.again {
-        true => (
-            format!("Edit {}", draft.name.text()),
-            "its prompt, file and lists; the setup edits its front matter",
-        ),
-        false => (
-            "Create an agent".to_owned(),
-            "one confirmation makes its account and its file",
-        ),
+    let caption = match (draft.again, draft.created) {
+        (true, _) => "its prompt, file and lists; the setup edits its front matter",
+        (false, None) => "one confirmation makes its account and its file",
+        (false, Some(_)) => "one confirmation writes its file; its account stays as it is",
     };
     let advance = cx.listener(|view: &mut Agents, _: &ClickEvent, _, cx| view.advance(cx));
     let body = div()
@@ -52,7 +47,7 @@ pub(super) fn page(
                     .busy(draft.sending.is_some()),
             ),
         );
-    super::page("create-page", title, view, cx, theme, ladder)
+    super::page("create-page", draft.title(), view, cx, theme, ladder)
         .caption(caption)
         .child(scroller("create-scroll").child(body))
         .into_any_element()
@@ -101,7 +96,10 @@ fn fields(
             theme,
         )
         .label("Configuration file")
-        .caption("Read at each model call. Only you may change it."),
+        .caption(match draft.again {
+            true => "Read at each model call.",
+            false => "Read at each model call. Only you may change it.",
+        }),
     )
     .when(!draft.again, |form| {
         let answers = answers_with(view, cx, theme, ladder);
@@ -232,7 +230,7 @@ fn changers(
     ladder: &Ladder,
 ) -> impl IntoElement + use<> {
     let draft = &view.draft;
-    let listed = (draft.changers == Some(Changers::Listed)).then(|| {
+    let field = || {
         design::field(
             Input::new(
                 "create-changers-listed",
@@ -244,13 +242,20 @@ fn changers(
             theme,
         )
         .caption("Its manager always.")
-    });
+    };
+    let under = match draft.changers {
+        Some(Changers::Listed) => Some(field().into_any_element()),
+        Some(Changers::Manager) => None,
+        None => (draft.unpicked.as_ref()).map(|now| {
+            design::row_caption(format!("Now {now}."), ladder, theme).into_any_element()
+        }),
+    };
     choice(
         "create-changers",
         "Who may change the configuration",
         CHANGERS,
         draft.changers,
-        listed,
+        under,
         |view, changers| view.draft.changers = Some(changers),
         cx,
         theme,

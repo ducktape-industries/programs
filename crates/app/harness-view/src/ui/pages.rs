@@ -108,13 +108,21 @@ impl Agents {
     }
 
     fn is_agents_work_read(&self) -> bool {
+        self.is_work_read() && self.are_its_rows_read()
+    }
+
+    fn are_its_rows_read(&self) -> bool {
         let record = self.record();
         let rows = record.rows();
-        let are_rows_read = match self.has_shelves() || rows.is_empty() {
+        match self.has_shelves() || rows.is_empty() {
             true => true,
             false => record.draws_its_rows() || record.refusal(rows).is_some(),
-        };
-        self.is_work_read() && are_rows_read
+        }
+    }
+
+    /// Whether what an agent did stands as rows, so what is drawn under them stays where it is.
+    pub(in crate::ui) fn does_its_work_stand(&self) -> bool {
+        is_settled(&self.work().opened) && self.are_its_rows_read()
     }
 
     pub(in crate::ui) fn is_conversations_tab_read(&self) -> bool {

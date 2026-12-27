@@ -6,15 +6,19 @@ use super::conversation::{
 };
 use super::*;
 
-fn by_run(net: Net, phone: bool) -> TestAppContext {
-    let (mut cx, _) = seated_wearing(net, EDDY, work::by_asks);
+fn opened_by_run(net: Net, phone: bool) -> (TestAppContext, Shared) {
+    let (mut cx, net) = seated_wearing(net, EDDY, work::by_asks);
     if phone {
         cx.simulate_touch(true);
         cx.simulate_resize(390., 844.);
         cx.run_until_parked();
     }
     presses(&mut cx, &["agent-12"]);
-    cx
+    (cx, net)
+}
+
+fn by_run(net: Net, phone: bool) -> TestAppContext {
+    opened_by_run(net, phone).0
 }
 
 fn all_of(net: Net, phone: bool) -> TestAppContext {
@@ -36,6 +40,25 @@ fn done() -> Net {
     Net {
         stages: is_done,
         ..told(answered_once())
+    }
+}
+
+#[test]
+fn the_press_that_leads_to_every_conversation_comes_with_the_rows_above_it() {
+    for phone in [true, false] {
+        let held = Net {
+            holds: Some(|query| matches!(query, harness::Query::UnderWay { .. })),
+            ..under_way()
+        };
+        let (mut cx, net) = opened_by_run(held, phone);
+        let stand = |cx: &TestAppContext| {
+            ["agent-ways", "agent-conversations"].map(|key| cx.find(key).is_some())
+        };
+        assert_eq!(stand(&cx), [false, false], "{:?}", cx.texts());
+        net.borrow_mut().holds = None;
+        cx.host().answer_held::<Query<harness::Harness>>();
+        cx.run_until_parked();
+        assert_eq!(stand(&cx), [true, true], "{:?}", cx.texts());
     }
 }
 

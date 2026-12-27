@@ -1,6 +1,7 @@
 //! Driver-owned host requests and cancellable streams.
 use crate::asks::{Alike, Asked, Asks, QUERY, of_the_host};
 use crate::drawing::Drawing;
+use futures::channel::oneshot;
 use futures::future::Either;
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, VecDeque};
@@ -18,6 +19,8 @@ use crate::standing::says_the_same;
 use crate::wire::Request;
 
 const LASTS_AND_IS_SMALL: [&str; 1] = [methods::BlobManifest::KIND];
+
+const WRITES: [&str; 2] = [methods::NamedSubmit::KIND, methods::OpBulk::KIND];
 
 /// What one answer carries; the host's refusal is the `Err`.
 ///
@@ -82,8 +85,11 @@ pub(crate) fn may_have_left(failed: &Error) -> bool {
 /// Whether a refusal leaves what the person asked for undone: not one they declined on the card
 /// themselves, nor one whose op may have left.
 pub fn did_not_go(refusal: &Error) -> bool {
-    let declined = refusal.code == methods::refusal::CONSENT_REFUSED;
-    !(declined | may_have_left(refusal))
+    !(is_declined(refusal) | may_have_left(refusal))
+}
+
+fn is_declined(refusal: &Error) -> bool {
+    refusal.code == methods::refusal::CONSENT_REFUSED
 }
 
 pub fn needs_press(refusal: &Error) -> bool {
@@ -115,6 +121,11 @@ impl Ended {
     /// Whether it was refused as [`is_stale`] says.
     pub fn is_stale(&self) -> bool {
         matches!(self, Self::Refused(refusal) if is_stale(refusal))
+    }
+    /// Whether the person declined it themselves, on the app's own card. They know that nothing came of
+    /// it, so a view says nothing of it and leaves what they were doing as it stood.
+    pub fn is_declined(&self) -> bool {
+        matches!(self, Self::Unsent(refusal) if is_declined(refusal))
     }
     /// Whether what the person asked for was left undone: what a view that sends its op
     /// [`unfelt`](Host::unfelt) says [`Haptic::Failed`] by.
@@ -294,7 +305,11 @@ pub struct Host {
     asks: Option<Asks>,
     unfelt: bool,
     past: Option<fn(&Error) -> bool>,
+    tells_its_write: Option<TellsItsWrite>,
 }
+
+/// Who waits to know which request the first write asked on a host is ([`Host::under_way`]).
+type TellsItsWrite = Rc<Cell<Option<oneshot::Sender<u64>>>>;
 
 impl Host {
     pub(crate) fn answer(
@@ -348,6 +363,29 @@ impl Host {
             past: Some(past),
             ..self.clone()
         }
+    }
+    /// The same host for an op a view says in words is being done ("Suspending Scout"), and whether it
+    /// is: `true` once the first op asked on that host has nothing left to ask the person, `false` where
+    /// it ended before that, as one they decline does. An app that cannot tell (`op.out`) is taken to
+    /// have asked nothing.
+    pub fn under_way(&self) -> (Host, impl Future<Output = bool> + 'static + use<>) {
+        let (tells, asked) = oneshot::channel();
+        let telling = Host {
+            tells_its_write: Some(Rc::new(Cell::new(Some(tells)))),
+            ..self.clone()
+        };
+        let host = self.clone();
+        let is_out = async move {
+            let Ok(write) = asked.await else {
+                return false;
+            };
+            let hosted = host.hosted().await;
+            match hosted.is_some_and(|hosted| hosted.has(methods::OpOut::KIND)) {
+                true => host.ask::<methods::OpOut>(write).await.unwrap_or(false),
+                false => true,
+            }
+        };
+        (telling, is_out)
     }
     pub(crate) fn haptic(&self, haptic: Haptic) {
         self.registry.borrow_mut().felt += 1;
@@ -408,6 +446,11 @@ impl Host {
         let mut registry = self.registry.borrow_mut();
         let id = registry.ask(kind, payload);
         registry.pending.insert(id, slot.clone());
+        let waits_for_it = self.tells_its_write.as_ref();
+        let tells = waits_for_it.filter(|_| WRITES.contains(&kind));
+        if let Some(tells) = tells.and_then(|tells| tells.take()) {
+            let _ = tells.send(id);
+        }
         (id, slot)
     }
     fn close(&self, id: u64) {
@@ -967,6 +1010,8 @@ impl Host {
 mod ended_tests;
 #[cfg(test)]
 mod former_tests;
+#[cfg(test)]
+mod under_way_tests;
 
 #[cfg(test)]
 mod ask_tests {

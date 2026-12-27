@@ -8,6 +8,7 @@ use view::methods::{
 use view::testing::{StreamSender, TestAppContext};
 use view::{Theme, wire};
 
+mod agents;
 mod heard;
 mod invites;
 mod keys;
@@ -1229,6 +1230,7 @@ fn a_connected_agent_asks_for_its_key_next() {
         .handle::<Submit<Identity>>(|_| Ok(view::testing::applied(view::methods::encode(&31u64))));
     cx.simulate_click("settings/agents/connect-row");
     cx.simulate_input("settings/agents/create/name", "Pager");
+    lists_pager(&cx);
     cx.simulate_click("settings/agents/create/submit");
     cx.run_until_parked();
     let asks = "Created account 31. On the agent's machine, sign a key request for account 31, then paste it here.";
@@ -1451,6 +1453,30 @@ fn knows(
 
 fn known(answers: &[(u64, identity::Ownership)], asked: identity::Query) -> identity::Reply {
     knows(&[], answers, asked)
+}
+
+fn lists_pager(cx: &TestAppContext) {
+    cx.host().handle::<Query<Identity>>(|q| {
+        Ok(match q {
+            identity::Query::Get { number } => {
+                identity::Reply::Account(Some(maya(number, "Laptop key")))
+            }
+            identity::Query::Managed { by: 7, .. } => {
+                identity::Reply::Accounts(identity::PageResponse {
+                    height: 43,
+                    items: vec![scout(), account(31, "Pager", scout().control)],
+                    next: None,
+                })
+            }
+            q => known(
+                &[
+                    (12, identity::Ownership::Owner),
+                    (31, identity::Ownership::Anyone),
+                ],
+                q,
+            ),
+        })
+    });
 }
 
 type Answers = std::rc::Rc<std::cell::RefCell<identity::Ownership>>;
@@ -1822,23 +1848,6 @@ fn a_person_typed_goes_with_a_choice_that_lands() {
     cx.run_until_parked();
     cx.simulate_click("settings/agents/12/answers/specific");
     assert_eq!(typed(&cx), "Eve");
-}
-
-#[test]
-fn the_person_field_waits_for_a_choice_that_is_out() {
-    let (mut cx, _) = answering(listed(&[8]));
-    cx.simulate_click("settings/agents/12/answers/add");
-    let anyone = press(&cx, "settings/agents/12/answers/anyone");
-    cx.tick(vec![anyone]);
-    let Some(wire::Node::Field { options, .. }) = cx.find("settings/agents/12/answers/name") else {
-        panic!("the person field: {:?}", cx.texts())
-    };
-    assert!(options.disabled);
-    assert!(
-        cx.interactivity("settings/agents/12/answers/add")
-            .on_click
-            .is_none()
-    );
 }
 
 #[test]

@@ -1,7 +1,8 @@
 //! How a write ended is told of what was asked for, wherever the reader went while it was on its way.
 use super::*;
 use view::Ended;
-use view::methods::{Bulked, ChainTx, Located, NamedChanges, OpBulk, Outcome, Receipt, Tx};
+use view::methods::refusal::{CONSENT_REFUSED, NOT_ASKED};
+use view::methods::{Bulked, ChainTx, Located, NamedChanges, OpBulk, OpOut, Outcome, Receipt, Tx};
 
 const NOT_YOURS: &str = "account 7 may not write here";
 
@@ -37,7 +38,7 @@ fn a_create_refused_once_another_form_is_open_is_said_of_the_agent_it_was_for() 
     cx.host().never::<OpBulk>();
     sending_rover(&mut cx);
     leaves_for(&mut cx, &format!("create/{PAGER}"));
-    assert!(cx.has_text("Account 19 created"), "{:?}", cx.texts());
+    assert!(cx.has_text("Run Pager on harness"), "{:?}", cx.texts());
     cx.host().handle::<OpBulk>(|_| {
         Ok(Bulked::Refused {
             frame: [1; 32],
@@ -51,7 +52,7 @@ fn a_create_refused_once_another_form_is_open_is_said_of_the_agent_it_was_for() 
     let notice = format!("Creating Rover. {}", said_of_it());
     assert!(cx.has_text(&notice), "{:?}", cx.texts());
     assert!(!cx.has_text(&said_of_it()), "the open form was not refused");
-    assert!(cx.has_text("Account 19 created"), "{:?}", cx.texts());
+    assert!(cx.has_text("Run Pager on harness"), "{:?}", cx.texts());
 }
 
 #[test]
@@ -93,6 +94,58 @@ fn an_agent_taken_back_leaves_its_reader_where_they_went() {
     cx.run_until_parked();
     assert!(!cx.has_text("Taking Scout back"), "{:?}", cx.texts());
     assert!(cx.find("agent-head").is_some(), "{:?}", cx.texts());
+}
+
+#[test]
+fn an_act_is_said_to_go_on_once_its_reader_agreed_to_it() {
+    const DOING: &str = "Suspending Scout";
+    for agrees in [true, false] {
+        let (mut cx, _) = seated(Net::default(), EDDY);
+        cx.host().never::<Submit<Identity>>();
+        cx.host().never::<OpOut>();
+        presses(&mut cx, &["agent-12"]);
+        from_menu(&mut cx, "suspend");
+        assert!(
+            !cx.has_text(DOING),
+            "they are asked still: {:?}",
+            cx.texts()
+        );
+        cx.host().handle::<OpOut>(move |_| Ok(agrees));
+        cx.host().answer_held::<OpOut>();
+        cx.run_until_parked();
+        assert_eq!(cx.has_text(DOING), agrees, "{:?}", cx.texts());
+    }
+}
+
+#[test]
+fn what_its_reader_declines_is_no_failure_and_leaves_what_they_were_at() {
+    let (mut cx, _) = seated(Net::default(), EDDY);
+    cx.host().handle::<OpOut>(|_| Ok(false));
+    cx.host()
+        .refuse::<Submit<Identity>>(CONSENT_REFUSED, "the person did not confirm");
+    presses(&mut cx, &["agent-12", "agent-tab-conversations"]);
+    from_menu(&mut cx, "suspend");
+    assert!(cx.find("agents-notice").is_none(), "{:?}", cx.texts());
+    presses(&mut cx, &["agent-rename"]);
+    cx.simulate_input("agent-rename-name", "Scout II");
+    presses(&mut cx, &["agent-rename-save"]);
+    assert_eq!(cx.host().requests::<Submit<Identity>>().len(), 2);
+    assert!(cx.find("agents-notice").is_none(), "{:?}", cx.texts());
+    let typed = cx.field_text("agent-rename-name");
+    assert_eq!(typed.as_deref(), Some("Scout II"));
+}
+
+#[test]
+fn what_its_reader_was_never_asked_is_told_to_them() {
+    let (mut cx, _) = seated(Net::default(), EDDY);
+    cx.host().handle::<OpOut>(|_| Ok(false));
+    cx.host()
+        .refuse::<Submit<Identity>>(NOT_ASKED, "another confirmation waits");
+    presses(&mut cx, &["agent-12"]);
+    from_menu(&mut cx, "suspend");
+    let unasked = Ended::Unsent(Error::new(NOT_ASKED, ""));
+    let told = design::ended(&unasked).unwrap();
+    assert!(cx.has_text(&told), "{:?}", cx.texts());
 }
 
 #[test]

@@ -30,7 +30,37 @@ pub(crate) fn ends(waits: &mut Option<Rc<Sent>>, sent: &Rc<Sent>) -> bool {
     waits.take_if(|held| Rc::ptr_eq(held, sent)).is_some()
 }
 
-pub(crate) async fn op<P: Interface>(host: &Host, op: P::Op) -> Result<Vec<u8>, String> {
+/// An op a press on a page or its menu sent, which the page says is being done.
+pub(crate) struct Act {
+    pub(crate) sent: Rc<Sent>,
+    /// Whether it is, or the app still asks the reader about it.
+    pub(crate) is_under_way: bool,
+}
+
+/// Why nothing came of what was asked.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum Undone {
+    /// The reader declined it on the app's own card, so no form or notice tells them of it.
+    Declined,
+    Because(String),
+}
+
+impl Undone {
+    pub(crate) fn why(self) -> Option<String> {
+        match self {
+            Undone::Declined => None,
+            Undone::Because(why) => Some(why),
+        }
+    }
+}
+
+impl From<String> for Undone {
+    fn from(why: String) -> Undone {
+        Undone::Because(why)
+    }
+}
+
+pub(crate) async fn op<P: Interface>(host: &Host, op: P::Op) -> Result<Vec<u8>, Undone> {
     let answer = host.ask::<Submit<P>>(op).await;
     output(host.ended(P::NAME, answer).await, "")
 }
@@ -44,11 +74,14 @@ pub(crate) async fn steps(host: &Host, steps: Vec<BulkStep>) -> Ended {
 
 /// The outputs as the network keeps them: one a step, encoded together. `doubted` is said besides
 /// where nobody can tell whether they ran.
-pub(crate) fn output(ended: Ended, doubted: &str) -> Result<Vec<u8>, String> {
+pub(crate) fn output(ended: Ended, doubted: &str) -> Result<Vec<u8>, Undone> {
+    if ended.is_declined() {
+        return Err(Undone::Declined);
+    }
     let said = design::ended(&ended).unwrap_or_default();
     match ended {
         Ended::Applied(output) => Ok(output),
-        Ended::Unknown => Err(format!("{said}{doubted}")),
-        Ended::Refused(_) | Ended::Unsent(_) | Ended::Lost => Err(said),
+        Ended::Unknown => Err(format!("{said}{doubted}").into()),
+        Ended::Refused(_) | Ended::Unsent(_) | Ended::Lost => Err(said.into()),
     }
 }
