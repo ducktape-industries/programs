@@ -53,4 +53,5 @@ crosspond = { path = "../../system/crosspond" }
 crosspond-rig = { path = "../../lib/crosspond-rig" }
 keyscheme = { workspace = true }
 scheduler = { path = "../../system/scheduler" }
+subscriptions = { path = "../subscriptions" }
 store = { path = "../../sdk/store" }

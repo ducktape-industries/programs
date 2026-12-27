@@ -21,6 +21,8 @@ pub struct ChatMessage {
     pub seq: u64,
     /// who wrote it; a run of messages is one principal's
     pub from: Principal,
+    /// news of a program this room asked to hear, which chat tells it in that program's name
+    pub is_heard: bool,
     pub author: String,
     pub spoken: String,
     /// the message as one run of plain text: the copy range's line
@@ -206,6 +208,7 @@ pub fn chat_message(
     .filter(|_| !row.deleted)
     .map(|by| words::joined(by.map(|by| names.author(by)).as_deref()));
     let is_joined = joined.is_some();
+    let from = told_by(&row, names, stored);
     let time = (row.seq != 0).then_some(row.time);
     let edited = row.rev > 0 && !row.deleted;
     let (body, edit_body, blocks) = if row.deleted {
@@ -222,12 +225,13 @@ pub fn chat_message(
             rooms.blocks(blocks),
         )
     };
-    let home = names.network(&row.author);
+    let home = names.network(&from);
     ChatMessage {
+        is_heard: from != row.author,
         id: row.message_id,
         seq: row.seq,
-        author: names.author(&row.author),
-        spoken: names.spoken(&row.author),
+        author: names.author(&from),
+        spoken: names.spoken(&from),
         body: joined.unwrap_or(body),
         edit_body,
         blocks,
@@ -243,11 +247,11 @@ pub fn chat_message(
         parting: Parting::default(),
         opened_on: false,
         took: Took::default(),
-        agent: agent(names, &row.author),
-        badge: names.badge(&row.author),
+        agent: agent(names, &from),
+        badge: names.badge(&from),
         network: home.map(|home| home.name.to_owned()),
         logo: home.and_then(|home| home.logo).map(str::to_owned),
-        from: row.author,
+        from,
         height: row.height,
         time,
         edited_at: row.edited_at,
@@ -263,6 +267,20 @@ pub fn chat_message(
         just_sealed: false,
         led: None,
     }
+}
+
+/// Whom a message is shown as from: its author, or the program whose news a line of chat's tells.
+fn told_by(
+    row: &MsgRow,
+    names: &Names,
+    stored: &conversations_contract::view::Stored,
+) -> Principal {
+    let chat = stored.program(chat_contract::PROGRAM);
+    names
+        .program(&row.author)
+        .filter(|author| stored.program(author) == chat)
+        .and_then(|_| chat_contract::heard_from(chat, &row.message_id))
+        .map_or_else(|| row.author.clone(), Principal::Account)
 }
 
 /// Whether the roster says `principal` is an agent.
@@ -1143,6 +1161,42 @@ mod tests {
             joined("mine", None),
             "joined the channel",
             "only chat writes the line"
+        );
+    }
+
+    #[test]
+    fn a_line_chat_heard_is_shown_as_from_the_program_whose_news_it_tells() {
+        let system = |number, name: &str, program: &str| {
+            identity_contract::Face::from(identity_contract::Profile {
+                number,
+                name: name.into(),
+                kind: identity_contract::Kind::System(program.into()),
+            })
+        };
+        let names = Names::of([
+            system(4, "chat", chat::PROGRAM),
+            system(41, "Feeds", "feeds"),
+        ]);
+        let from = |author, message_id: String| {
+            let row = MsgRow {
+                seq: 2,
+                message_id,
+                blocks: vec![Block::paragraph("New: Open Day")],
+                ..MsgRow::by(Principal::Account(author))
+            };
+            let stored = conversations::view::Stored::default();
+            let shown = chat_message(row, &names, &crate::links::Rooms::default(), &stored);
+            (shown.author, shown.from)
+        };
+        let heard = chat::heard_id(chat::PROGRAM, 41, 7, "open-days");
+        let feeds = ("Feeds".to_owned(), Principal::Account(41));
+        assert_eq!(from(4, heard.clone()), feeds);
+        let joined = chat::namespace::id(chat::PROGRAM, "joined:open-days:2");
+        assert_eq!(from(4, joined).1, Principal::Account(4));
+        assert_eq!(
+            from(9, heard).1,
+            Principal::Account(9),
+            "only chat says whose news a line is"
         );
     }
 

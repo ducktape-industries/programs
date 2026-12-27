@@ -390,6 +390,35 @@ fn an_activity_at_several_addresses_is_handed_once_to_a_program_subscribed_to_mo
 }
 
 #[test]
+fn a_program_that_asked_for_what_anyone_may_read_is_not_handed_what_only_some_may() {
+    let world = world();
+    world.subscribe(TASK, CHANGE);
+    let to_public = || Op::SubscribeToPublic {
+        address: CHANGE.into(),
+        deliver: vec![1],
+    };
+    world.send(WAKE, to_public()).unwrap();
+    let to_some = || Op::AnnounceTo {
+        announced: announced(CHANGE, &[]),
+        readers: vec![ADA],
+    };
+    world.send(FORGE, to_some()).unwrap();
+    assert_eq!((world.heard(TASK).len(), world.heard(WAKE).len()), (1, 0));
+    world.announce(CHANGE, &[]).unwrap();
+    assert_eq!((world.heard(TASK).len(), world.heard(WAKE).len()), (2, 1));
+    world.subscribe(WAKE, "forge/programs");
+    world.send(FORGE, to_some()).unwrap();
+    assert_eq!(world.heard(WAKE).len(), 2);
+    let not_above = Op::Unsubscribe {
+        address: "forge/programs".into(),
+    };
+    world.send(WAKE, not_above).unwrap();
+    world.subscribe(WAKE, CHANGE);
+    world.send(FORGE, to_some()).unwrap();
+    assert_eq!(world.heard(WAKE).len(), 3);
+}
+
+#[test]
 fn the_newest_activity_of_each_account_stands_in_place_of_its_last_heard_or_not() {
     let world = world();
     let caused = |by: Option<u64>, text: &str| {

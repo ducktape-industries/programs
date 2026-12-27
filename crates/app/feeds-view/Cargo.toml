@@ -1,0 +1,29 @@
+[package]
+name = "feeds-view"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish = false
+
+# A Rust-authored view, exported as a dynamically loaded wasm module by
+# `export_view!`; `unsafe_code` is not forbidden only because the module
+# exports need `#[unsafe(export_name)]`.
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+view = { path = "../../sdk/view" }
+feeds-contract = { package = "halo-extension-feeds-contract", path = "../../halo-extension-feeds/contract" }
+# the rooms a feed tells, where the network has rooms
+chat-contract = { path = "../chat/contract" }
+# an agent asked to show the network how a service is read
+harness-contract = { path = "../harness/contract" }
+quickchat-ask = { path = "../../lib/quickchat-ask" }
+quickchat-contract = { path = "../quickchat/contract" }
+ducklink = { workspace = true }
+abi = { workspace = true }
+serde.workspace = true
+
+[package.metadata.ducktape]
+ships = true
+rides = "feeds"

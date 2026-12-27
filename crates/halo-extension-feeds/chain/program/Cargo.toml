@@ -1,0 +1,13 @@
+[package]
+name = "feeds-program"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+feeds = { path = ".." }
+halo-extension-feeds-halo = { path = "../../halo" }
+program = { path = "../../../sdk/program" }

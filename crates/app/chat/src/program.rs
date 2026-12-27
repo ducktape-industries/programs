@@ -161,6 +161,11 @@ impl Program for Chat {
             }
             Op::SetNewcomersRoom { channel_id } => crate::newcomers::set(ctx, channel_id),
             Op::Announced(activity) => crate::newcomers::announced(ctx, activity),
+            Op::Hear {
+                channel_id,
+                address,
+                on,
+            } => crate::hearing::hear(ctx, &channel_id, &address, on),
             Op::Transferred { event } => crate::whose::heard(ctx, event),
             Op::News(told) => crate::sealing::tell(ctx, told),
             Op::NewsDelivered {
@@ -184,6 +189,10 @@ impl Program for Chat {
 
     fn reply(ctx: &ExecCtx, id: &MessageId, outcome: &Outcome) -> Result<(), Error> {
         crate::arriving::replied(ctx, id, outcome)
+    }
+
+    fn renamed(ctx: &ExecCtx, from: &str, to: &str) -> Result<(), Error> {
+        crate::hearing::NAMES.follow(ctx, from, to)
     }
 
     fn access(ctx: &QueryCtx, op: &Op) -> Result<Vec<::program::Need>, Error> {
@@ -304,6 +313,13 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
             Reply::Nameable(crate::discussed::nameable(ctx, &kind, &id, accounts)?)
         }
         Query::NewcomersRoom => Reply::NewcomersRoom(NEWCOMERS_ROOM.get(ctx)?),
+        Query::Hears { channel_id, page } => {
+            Reply::Hears(crate::hearing::heard_by(ctx, &channel_id, &page)?)
+        }
+        Query::HeardIn { address, page } => {
+            let rooms = crate::hearing::hearing(ctx, &address, &page)?;
+            Reply::RoomNames(crate::finding::as_named(ctx, rooms)?.into())
+        }
         Query::SealedOnly { kind, id } => {
             Reply::SealedOnly(crate::sealing::sealed_only(ctx, &kind, &id)?)
         }

@@ -12,6 +12,7 @@ mod discussed;
 mod finding;
 mod foreign;
 mod gate;
+mod hearing;
 mod held;
 mod joined;
 mod labels;

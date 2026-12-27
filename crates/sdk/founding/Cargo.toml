@@ -45,6 +45,7 @@ connect = { path = "../../app/connect" }
 conversations = { path = "../../app/conversations" }
 crosspond = { path = "../../system/crosspond" }
 egress = { path = "../../app/egress" }
+feeds = { path = "../../halo-extension-feeds/chain" }
 files = { path = "../../app/files" }
 forge = { path = "../../app/forge" }
 forge-sync = { path = "../../app/forge-sync" }

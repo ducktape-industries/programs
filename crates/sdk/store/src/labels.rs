@@ -68,6 +68,12 @@ pub(crate) fn each_path<T>(
         })
 }
 
+/// What a program calls one of its own paths, or none where it calls it nothing or is not asked.
+pub fn asked(ctx: &QueryCtx, program: &str, path: Vec<String>) -> Result<Option<String>, Error> {
+    let said = crate::asked::one(ctx, program, "LinkPreviews", path)?;
+    Ok(said.flatten())
+}
+
 #[cfg(feature = "json")]
 pub fn query(
     name: &str,

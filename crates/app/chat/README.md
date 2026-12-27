@@ -109,6 +109,26 @@ like any other: whoever leaves is not seated again, nor is anyone whose account 
 the room was named. While the named room is archived or members-only
 nobody is seated, and the name stays.
 
+### What a room hears of other programs
+
+`Hear { channel_id, address, on }` has a room told what happens at another program's address, or tells
+it no more. Whoever may rename the room sends it. An address is a `duck://` path without the network:
+one resource, or anything above it, which hears all that is below. Every activity its program
+announces there stands in the room's timeline as one line (`src/hearing.rs`): what the program calls
+the thing, linked, and what happened. `Query::Hears { channel_id, page }` lists what a room hears and
+`Query::HeardIn { address, page }` the rooms that hear exactly an address.
+
+A direct room, a sealed one and an archived one are refused, and an archived room that heard something
+before shows nothing while it is archived. Conversations' own addresses are refused too: a line in a
+room is said in a conversation, so such a room would hear itself without end. So is an address whose
+program does not run here, which would stay silent. Everyone reads a room, so chat takes only what
+anyone may read (subscriptions' `SubscribeToPublic`), whatever the address.
+
+Chat posts each line, so its author is chat's account, and its id (`heard_id`, `heard_from`) carries
+the account of the program whose news it is, which a reader shows in chat's place. The first
+listener at an address, a room or the one newcomers are seated in, subscribes chat there and the last
+to go unsubscribes it. A hearing outlives a rename of the program it names.
+
 ## The list a reader's chat shows
 
 `Query::Rooms { reader, page, heads }` answers it in one read: each room that is not archived, a

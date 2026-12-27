@@ -174,6 +174,11 @@ title = "Ranking"
 summary = "picks the relevant few out of many, for agents that search"
 
 [[programs]]
+id = "ducktape-industries/feeds"
+title = "Feeds"
+summary = "follows what happens at services outside the network"
+
+[[programs]]
 id = "ducktape-industries/transcripts"
 title = "Voice to text"
 summary = "writes down what a voice message says"

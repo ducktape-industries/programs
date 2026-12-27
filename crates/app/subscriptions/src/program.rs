@@ -4,7 +4,7 @@ use ::program::tools::Tools;
 use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
 
 use crate::rules::{
-    announce, newest, replied, seed, subscribe, subscribers, undelivered, unsubscribe,
+    Hears, announce, newest, replied, seed, subscribe, subscribers, undelivered, unsubscribe,
 };
 use crate::state::NAMES;
 use crate::{Op, PROGRAM, Query, Reply};
@@ -35,7 +35,10 @@ impl Program for Subscriptions {
 
     fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
         match op {
-            Op::Subscribe { address, deliver } => subscribe(ctx, &address, deliver),
+            Op::Subscribe { address, deliver } => subscribe(ctx, &address, deliver, Hears::All),
+            Op::SubscribeToPublic { address, deliver } => {
+                subscribe(ctx, &address, deliver, Hears::WhatAnyoneMayRead)
+            }
             Op::Unsubscribe { address } => unsubscribe(ctx, &address),
             Op::Announce(announced) => announce(ctx, announced, None),
             Op::AnnounceTo { announced, readers } => announce(ctx, announced, Some(readers)),

@@ -230,6 +230,18 @@ pub fn describe(op: &Op) -> Description {
                 fields: vec![field("channel", room)],
             };
         }
+        Op::Hear {
+            channel_id,
+            address,
+            on,
+        } => {
+            let title = match on {
+                true => "Have a room told what happens somewhere",
+                false => "Tell a room no more what happens somewhere",
+            };
+            let fields = vec![field("where", Value::text(address))];
+            (title, channel_id, fields)
+        }
         Op::Announced(activity) => {
             return Description {
                 title: format!("Hear activity {}", activity.n),

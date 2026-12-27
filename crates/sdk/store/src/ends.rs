@@ -2,9 +2,8 @@
 //! for whoever is about to wait there. A program answers from the rows it announces from, and any
 //! program is asked by the query's name alone, at the tags its live code gives it.
 use abi::open::Open;
-use borsh::schema::BorshSchemaContainer;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use program::{Error, QueryCtx, invalid, schema, section};
+use program::{Error, QueryCtx, invalid};
 
 use crate::{PageRequest, PageResponse};
 
@@ -64,42 +63,17 @@ pub enum Said {
 }
 
 pub fn asked(ctx: &QueryCtx, program: &str, path: Vec<String>) -> Result<Said, Error> {
-    let Some((query, reply)) = tags(ctx, program)? else {
+    let Some(said) = crate::asked::one::<Open<WaitEnd>>(ctx, program, QUERY, path)? else {
         return Ok(Said::Unsaid);
     };
-    let one = LinkEnds {
-        paths: vec![path],
-        page: PageRequest {
-            after: None,
-            limit: Some(1),
-        },
+    let Some(end) = said else {
+        return Ok(Said::Never);
     };
-    let answer = ctx.query_raw(program, abi::encode(&(query, one)))?;
-    let unread = || {
+    end.read().map(Said::Ends).ok_or_else(|| {
         invalid(format!(
             "{program} answers {QUERY} otherwise than its contract"
         ))
-    };
-    let (_, page) = answer
-        .split_first()
-        .filter(|(tag, _)| **tag == reply)
-        .ok_or_else(unread)?;
-    let page: Endings = abi::decode(page).map_err(|_| unread())?;
-    match page.items.into_iter().next() {
-        Some((_, Some(end))) => end.read().map(Said::Ends).ok_or_else(unread),
-        _ => Ok(Said::Never),
-    }
-}
-
-fn tags(ctx: &QueryCtx, program: &str) -> Result<Option<(u8, u8)>, Error> {
-    let Some(code) = ctx.code_of(program)? else {
-        return Ok(None);
-    };
-    let Some(interface) = section::read(ctx, code, schema::SECTION)? else {
-        return Ok(None);
-    };
-    let interface: Option<BorshSchemaContainer> = abi::decode(&interface).ok();
-    Ok(interface.and_then(|interface| schema::tags(&interface, QUERY)))
+    })
 }
 
 #[cfg(test)]

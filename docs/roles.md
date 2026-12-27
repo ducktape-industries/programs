@@ -506,7 +506,7 @@ role for that one program (`ctx.runs_as`, and `party_runs_as`,
 `ownership_runs_as`, `same_program` and `sent_by` over it), never for every
 rename.
 
-scheduler, awaits, access, identity, ownership, activity, approvals,
+scheduler, awaits, access, identity, ownership, activity, approvals, chat,
 hierarchy, subscriptions, conversations and halo's queue keep such a table.
 attribution leaves an object's rows where it stood and follows its own
 chain of ids. halo's placement rows are read by the nodes under the id a

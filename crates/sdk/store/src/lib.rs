@@ -5,6 +5,7 @@
 //! takes `&QueryCtx`, so an `&ExecCtx` serves it too; a write takes
 //! `&ExecCtx`.
 
+mod asked;
 mod budget;
 mod counted;
 pub mod ends;

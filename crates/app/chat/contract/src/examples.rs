@@ -4,6 +4,7 @@ use crate::{FOREIGN, Op, PageRequest, Peer, PostPolicy, Principal, Query};
 use std::collections::BTreeMap;
 
 const ROOM: &str = "design";
+const HEARD: &str = "@ducktape-industries/feeds/3";
 
 fn room() -> String {
     ROOM.into()
@@ -472,6 +473,28 @@ pub(crate) fn transferred() -> Op {
 pub(crate) fn set_newcomers_room() -> Op {
     Op::SetNewcomersRoom {
         channel_id: Some(room()),
+    }
+}
+
+pub(crate) fn hear() -> Op {
+    Op::Hear {
+        channel_id: room(),
+        address: HEARD.into(),
+        on: true,
+    }
+}
+
+pub(crate) fn hears() -> Query {
+    Query::Hears {
+        channel_id: room(),
+        page: every(),
+    }
+}
+
+pub(crate) fn heard_in() -> Query {
+    Query::HeardIn {
+        address: HEARD.into(),
+        page: every(),
     }
 }
 

@@ -4,6 +4,7 @@ mod arrivals;
 mod delivery;
 mod discussed;
 mod examples;
+mod heard;
 mod state;
 
 pub use ::program::view_sign::VIEW_SIGN;
@@ -18,6 +19,7 @@ pub use crosspond_contract::LinkId;
 pub use discussed::{
     ROOM, address_of_place, address_of_root_key, place, resource, resource as room, room_of,
 };
+pub use heard::{HEARD, heard_from, heard_id};
 pub use identity_contract::{Category, FOREIGN, Kind, Profile, Standing};
 pub use mls_groups::{Group, Leaf, credential};
 use serde::{Deserialize, Serialize};
@@ -191,6 +193,12 @@ pub enum Op {
         undone: Undone,
         delivery: ::crosspond_contract::Delivery,
     } = 91,
+    #[tool_op(ends = at_once, description = "Have a room told what happens at another program's address, or tell it no more (on: false). Whoever may rename the room. address is a duck:// path without the network: a resource (@ducktape-industries/forge/programs/change/12), or one above it, which hears everything below (@ducktape-industries/feeds/3 is all that moves at feed 3). Each thing its program announces there that anyone may read stands in the room as one line, said as that program's: what it is called, linked, and what happened. A busy address fills a room, so name the narrowest that says what the room wants. Hears lists what a room hears, HeardIn the rooms that hear an address. Refused for a direct room, for one that is sealed or archived, for an address whose program does not run here, and for conversations' own addresses, where a room would hear itself.", example = examples::hear)]
+    Hear {
+        channel_id: String,
+        address: String,
+        on: bool,
+    } = 92,
 }
 
 #[derive(BorshSerialize, BorshDeserialize, BorshSchema, Debug, Clone, PartialEq, Eq)]
@@ -379,6 +387,15 @@ pub enum Query {
     #[ask(Reply::SealsAcross(Option<Open<SealsAcross>>))]
     #[tool_query(description = "Whether the other network of a direct room has told that it takes what a sealed one needs. Nothing waits on it: an ask for keys goes anyway, and one refused before that network had told is made again once it has. Null for any room but a direct one with a user of another network.", example = examples::seals_across)]
     SealsAcross { channel_id: String } = 78,
+    #[ask(Reply::Hears(PageResponse<String>))]
+    #[tool_query(description = "The addresses a room is told of what happens at (Hear), a page at a time: each a duck:// path without the network.", example = examples::hears)]
+    Hears {
+        channel_id: String,
+        page: PageRequest,
+    } = 79,
+    #[ask(Reply::RoomNames(PageRows<RoomName>))]
+    #[tool_query(description = "The rooms told of what happens at exactly this address (Hear), by id a page at a time, each as its id and name. A room that hears an address above it is told too, and listed there.", example = examples::heard_in)]
+    HeardIn { address: String, page: PageRequest } = 80,
 }
 
 /// What the other network of a sealed direct room has told of taking what one needs.
@@ -425,6 +442,7 @@ pub enum Reply {
     NewcomersRoom(Option<String>) = 73,
     SealedOnly(bool) = 74,
     SealsAcross(Option<Open<SealsAcross>>) = 75,
+    Hears(PageResponse<String>) = 76,
 }
 
 #[derive(
@@ -750,6 +768,7 @@ fn op_variants_only_append() {
             "Transferred",
             "News",
             "NewsDelivered",
+            "Hear",
         ]
     );
 }

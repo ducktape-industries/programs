@@ -2378,6 +2378,50 @@
       }
     ],
     [
+      "Name",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "StoredAs",
+              "Name__StoredAs"
+            ],
+            [
+              1,
+              "Now",
+              "Name__Now"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Name__Now",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Name__StoredAs",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "News",
       {
         "enum": {
@@ -2730,6 +2774,11 @@
               91,
               "NewsDelivered",
               "Op__NewsDelivered"
+            ],
+            [
+              92,
+              "Hear",
+              "Op__Hear"
             ]
           ]
         }
@@ -2975,6 +3024,29 @@
               [
                 "through",
                 "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Hear",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "channel_id",
+                "String"
+              ],
+              [
+                "address",
+                "String"
+              ],
+              [
+                "on",
+                "bool"
               ]
             ]
           }
@@ -3913,6 +3985,29 @@
       }
     ],
     [
+      "PageResponse<String>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<String>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "PageResponse<UntakenWrite>",
       {
         "struct": {
@@ -4499,6 +4594,16 @@
               78,
               "SealsAcross",
               "Query__SealsAcross"
+            ],
+            [
+              79,
+              "Hears",
+              "Query__Hears"
+            ],
+            [
+              80,
+              "HeardIn",
+              "Query__HeardIn"
             ]
           ]
         }
@@ -4645,6 +4750,25 @@
       }
     ],
     [
+      "Query__HeardIn",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "address",
+                "String"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__Hearing",
       {
         "struct": {
@@ -4657,6 +4781,25 @@
               [
                 "id",
                 "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Hears",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "channel_id",
+                "String"
+              ],
+              [
+                "page",
+                "PageRequest"
               ]
             ]
           }
@@ -5342,6 +5485,11 @@
               75,
               "SealsAcross",
               "Reply__SealsAcross"
+            ],
+            [
+              76,
+              "Hears",
+              "Reply__Hears"
             ]
           ]
         }
@@ -5426,6 +5574,18 @@
           "fields": {
             "unnamed_fields": [
               "Option<Hearing>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Hears",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<String>"
             ]
           }
         }
@@ -6403,6 +6563,18 @@
               [
                 "newcomers-room",
                 "String"
+              ],
+              [
+                "hears/",
+                "()"
+              ],
+              [
+                "heard-in/",
+                "()"
+              ],
+              [
+                "heard-name/",
+                "Name"
               ],
               [
                 "linked/",

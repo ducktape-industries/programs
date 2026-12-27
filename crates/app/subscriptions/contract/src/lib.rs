@@ -137,11 +137,13 @@ pub enum Op {
     Unsubscribe { address: String } = 1,
     #[tool_op(ends = at_once, description = "From a program, about its own addresses only (every one of addresses, the event's direct addresses, and every related one must name the sending program): what happened there, as kind (the announcer's own word), by (the account that caused it), text, settles (something one could wait on ended), asks (the owner should look), closed (the resource at addresses is over once this applied, so nothing more one could wait on happens there until an activity there says otherwise) and event (the announcer's own bytes, which its contract documents). Each program subscribed to one of addresses, to an address above one or to a related one is handed it once, however many of them it subscribed to, in a frame of its own in this block. Newest tells it to everyone: what only some may read is announced with AnnounceTo. Returns the activity's number, or nothing when no one subscribes.", returns = Option<u64>, example = examples::announce)]
     Announce(Announced) = 2,
-    #[tool_op(ends = at_once, description = "Announce, of what readers alone may read, such as a post in a direct room. Its subscribers are handed it as any other. Newest tells it to those readers alone, and to everyone else the newest that anyone may read of the same account. A subscriber's refusal of it is kept without where it was, who caused it and what it said. No readers make it no one's newest: another activity says what was done, or nothing is left there to read.", returns = Option<u64>, example = examples::announce_to)]
+    #[tool_op(ends = at_once, description = "Announce, of what readers alone may read, such as a post in a direct room. Its subscribers are handed it as any other, save those that subscribed with SubscribeToPublic. Newest tells it to those readers alone, and to everyone else the newest that anyone may read of the same account. A subscriber's refusal of it is kept without where it was, who caused it and what it said. No readers make it no one's newest: another activity says what was done, or nothing is left there to read.", returns = Option<u64>, example = examples::announce_to)]
     AnnounceTo {
         announced: Announced,
         readers: Vec<AccountNumber>,
     } = 3,
+    #[tool_op(ends = at_once, description = "Subscribe, of what anyone may read alone: an activity only some may read (AnnounceTo) is not handed. It is how a program subscribes that shows what it hears where others read it, such as a room. Subscribing with Subscribe hears all again, and Unsubscribe ends either. Where the program is subscribed at several addresses an activity is at, it hears one that only some may read by any of them that hears all.", example = examples::subscribe_to_public)]
+    SubscribeToPublic { address: String, deliver: Vec<u8> } = 4,
 }
 
 #[derive(
@@ -186,7 +188,13 @@ pub enum Reply {
 fn op_variants_only_append() {
     assert_eq!(
         describe::variants::<Op>(),
-        ["Subscribe", "Unsubscribe", "Announce", "AnnounceTo"]
+        [
+            "Subscribe",
+            "Unsubscribe",
+            "Announce",
+            "AnnounceTo",
+            "SubscribeToPublic"
+        ]
     );
 }
 

@@ -24,7 +24,8 @@ const READ_AS_STORED: [(&str, &str); 13] = [
 
 // A library these link for what it asks halo, whose queue they do not keep: a row of it one of them
 // wrote fails its own MockChain tests.
-const KEEPS_NO_ROW_OF: [(&str, &str); 4] = [
+const KEEPS_NO_ROW_OF: [(&str, &str); 5] = [
+    ("feeds", "halo-queue"),
     ("forge", "halo-queue"),
     ("forge-sync", "halo-queue"),
     ("storage-bucket", "halo-queue"),

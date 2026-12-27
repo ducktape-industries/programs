@@ -1,5 +1,6 @@
 //! Runs of messages that fold to one line, reversible and view-local: a program's own, one after another, and what
-//! agents say to one another where the words are told alone. A run ends where something else stands between two
+//! agents say to one another where the words are told alone. News the room asked to hear is what somebody wants to
+//! read there, so it never folds. A run ends where something else stands between two
 //! messages, and the message after it says its author again.
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
@@ -86,7 +87,8 @@ fn runs(chat: &Conversation, pane: Pane, messages: &[ChatMessage]) -> Vec<(Folds
         let message = messages.get(at)?;
         let holds_a_thread = tells_words_alone && message.reply_count > 0;
         let available = !message.deleted && !message.pending && !holds_a_thread;
-        let is_a_programs = available && names.program(&message.from).is_some();
+        let is_a_programs =
+            available && !message.is_heard && names.program(&message.from).is_some();
         let is_among_agents = available && among_agents.get(at) == Some(&true);
         match (is_a_programs, is_among_agents) {
             (true, _) => Some(Folds::ProgramsOwn),

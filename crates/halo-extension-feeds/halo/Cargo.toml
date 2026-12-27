@@ -1,0 +1,19 @@
+[package]
+name = "halo-extension-feeds-halo"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+# The feeds extension's placed code: each address handed to this node read over HTTP as anyone could,
+# its answer read by its recipe into things, and what is new or other than the feed's own carried back.
+
+[dependencies]
+abi = { workspace = true }
+borsh = { workspace = true }
+feeds = { path = "../chain" }
+halo-queue = { path = "../../lib/halo-queue" }
+program = { path = "../../sdk/program" }
+# reads RSS and Atom, which are XML
+roxmltree = "0.21"
+serde_json = { workspace = true }
+store = { path = "../../sdk/store" }

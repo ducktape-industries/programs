@@ -242,6 +242,11 @@
               3,
               "AnnounceTo",
               "Op__AnnounceTo"
+            ],
+            [
+              4,
+              "SubscribeToPublic",
+              "Op__SubscribeToPublic"
             ]
           ]
         }
@@ -280,6 +285,25 @@
     ],
     [
       "Op__Subscribe",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "address",
+                "String"
+              ],
+              [
+                "deliver",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__SubscribeToPublic",
       {
         "struct": {
           "fields": {
@@ -668,6 +692,10 @@
               [
                 "subscribed/",
                 "Vec<u8>"
+              ],
+              [
+                "to-public/",
+                "()"
               ],
               [
                 "last",

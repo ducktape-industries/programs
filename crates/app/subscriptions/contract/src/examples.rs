@@ -11,6 +11,13 @@ pub(crate) fn subscribe() -> Op {
     }
 }
 
+pub(crate) fn subscribe_to_public() -> Op {
+    Op::SubscribeToPublic {
+        address: CHANGE.into(),
+        deliver: vec![0],
+    }
+}
+
 pub(crate) fn unsubscribe() -> Op {
     Op::Unsubscribe {
         address: CHANGE.into(),

@@ -33,6 +33,10 @@ pub fn describe(op: &Op) -> describe::Description {
             title: "Subscribe".into(),
             fields: vec![field("address", text(address))],
         },
+        Op::SubscribeToPublic { address, .. } => describe::Description {
+            title: "Subscribe to what anyone may read".into(),
+            fields: vec![field("address", text(address))],
+        },
         Op::Unsubscribe { address } => describe::Description {
             title: "Unsubscribe".into(),
             fields: vec![field("address", text(address))],

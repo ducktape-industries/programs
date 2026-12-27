@@ -187,7 +187,7 @@ fn chat_hears_of_accounts_only_while_a_room_is_named() {
     let mut chat = owned(PostPolicy::Open);
     let address = || ducklink::path("identity", &[]).unwrap();
     send(&mut chat, &ADA, naming(Some("general"))).unwrap();
-    let subscribe = Subscriptions::Subscribe {
+    let subscribe = Subscriptions::SubscribeToPublic {
         address: address(),
         deliver: crate::announced_as(),
     };

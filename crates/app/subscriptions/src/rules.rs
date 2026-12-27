@@ -12,7 +12,8 @@ use ::program::{
 use identity_contract::ReadingAccount as _;
 
 use crate::state::{
-    HANDING, HANDING_TO_SOME, LAST, NAMES, NEWEST, NEWEST_OF, NEWEST_TO, SUBSCRIBED, UNDELIVERED,
+    HANDING, HANDING_TO_SOME, LAST, NAMES, NEWEST, NEWEST_OF, NEWEST_TO, SUBSCRIBED, TO_PUBLIC,
+    UNDELIVERED,
 };
 use crate::{
     AccountNumber, Announced, Announcement, Newest, PageRequest, PageResponse, Seeded, Undelivered,
@@ -65,21 +66,42 @@ pub(crate) fn seed(ctx: &ExecCtx, params: &[u8]) -> Result<(), Error> {
     Ok(())
 }
 
-pub(crate) fn subscribe(ctx: &ExecCtx, address: &str, deliver: Vec<u8>) -> Result<(), Error> {
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Hears {
+    All,
+    WhatAnyoneMayRead,
+}
+
+pub(crate) fn subscribe(
+    ctx: &ExecCtx,
+    address: &str,
+    deliver: Vec<u8>,
+    hears: Hears,
+) -> Result<(), Error> {
     let subscriber = ctx.env().sending_program().map_err(|refused| {
         unauthorized(format!(
             "{}: an activity is handed to a program's own code. What wakes an agent when something happens is in the guide of the program that runs it",
             refused.message
         ))
     })?;
-    SUBSCRIBED.put(ctx, &subscription(ctx, address, &subscriber)?, &deliver);
+    let subscription = subscription(ctx, address, &subscriber)?;
+    SUBSCRIBED.put(ctx, &subscription, &deliver);
+    match hears {
+        Hears::All => TO_PUBLIC.remove(ctx, &subscription),
+        Hears::WhatAnyoneMayRead => TO_PUBLIC.insert(ctx, &subscription),
+    }
     Ok(())
 }
 
 pub(crate) fn unsubscribe(ctx: &ExecCtx, address: &str) -> Result<(), Error> {
     let subscriber = ctx.env().sending_program()?;
-    SUBSCRIBED.remove(ctx, &subscription(ctx, address, &subscriber)?);
+    end(ctx, &subscription(ctx, address, &subscriber)?);
     Ok(())
+}
+
+fn end(ctx: &ExecCtx, subscription: &(String, ProgramId)) {
+    SUBSCRIBED.remove(ctx, subscription);
+    TO_PUBLIC.remove(ctx, subscription);
 }
 
 fn own_addresses(ctx: &ExecCtx, announcer: &str, named: &[String]) -> Result<Vec<String>, Error> {
@@ -118,11 +140,19 @@ fn heard_at(ctx: &QueryCtx, activity: &Announcement) -> Result<BTreeSet<String>,
     Ok(above)
 }
 
-fn hearing(ctx: &QueryCtx, activity: &Announcement) -> Result<BTreeMap<ProgramId, Vec<u8>>, Error> {
+fn hearing(
+    ctx: &QueryCtx,
+    activity: &Announcement,
+    is_for_some: bool,
+) -> Result<BTreeMap<ProgramId, Vec<u8>>, Error> {
     let mut hearing = BTreeMap::new();
     for address in heard_at(ctx, activity)? {
         for (subscriber, deliver) in subscribed_to(ctx, &address)? {
-            hearing.insert(subscriber, deliver);
+            let subscription = (address.clone(), subscriber);
+            let is_kept_from_it = is_for_some && TO_PUBLIC.has(ctx, &subscription);
+            if !is_kept_from_it {
+                hearing.insert(subscription.1, deliver);
+            }
         }
     }
     Ok(hearing)
@@ -194,7 +224,7 @@ pub(crate) fn announce(
         event: announced.event,
     };
     keep_newest(ctx, &activity, readers.as_deref())?;
-    let hearing = hearing(ctx, &activity)?;
+    let hearing = hearing(ctx, &activity, readers.is_some())?;
     if hearing.is_empty() {
         ctx.set_return_data(abi::encode(&None::<u64>));
         return Ok(());
@@ -238,7 +268,7 @@ pub(crate) fn replied(ctx: &ExecCtx, id: &MessageId, outcome: &Outcome) -> Resul
     };
     if !runs(ctx, &subscriber)? {
         for address in heard_at(ctx, &activity)? {
-            SUBSCRIBED.remove(ctx, &(address, subscriber.clone()));
+            end(ctx, &(address, subscriber.clone()));
         }
         return Ok(());
     }

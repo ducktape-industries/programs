@@ -123,6 +123,10 @@ id = "ducktape-industries/harness"
 code = "harness.wasm"
 
 [[programs]]
+id = "ducktape-industries/feeds"
+code = "feeds.wasm"
+
+[[programs]]
 id = "ducktape-industries/secrets"
 code = "secrets.wasm"
 

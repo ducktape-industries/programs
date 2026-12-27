@@ -266,6 +266,8 @@ opt-level = 3
 opt-level = 3
 [profile.release.package.secrets-view]
 opt-level = 3
+[profile.release.package.feeds-view]
+opt-level = 3
 [profile.release.package.connect-view]
 opt-level = 3
 [profile.release.package.arena-view]

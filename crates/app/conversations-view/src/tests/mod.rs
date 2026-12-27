@@ -37,6 +37,7 @@ mod full_width;
 mod gates;
 mod haptics;
 mod heard;
+mod heard_news;
 mod hearing;
 mod held;
 mod in_place;

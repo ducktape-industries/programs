@@ -14,7 +14,8 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         | Op::SetChannelMetaOver { channel_id, .. }
         | Op::SetPostPolicy { channel_id, .. }
         | Op::Link { channel_id, .. }
-        | Op::DeleteMessage { channel_id, .. } => vec![Need::write(channel_id.clone())],
+        | Op::DeleteMessage { channel_id, .. }
+        | Op::Hear { channel_id, .. } => vec![Need::write(channel_id.clone())],
         Op::SetMembership {
             channel_id, member, ..
         } => match room(ctx, channel_id)? {

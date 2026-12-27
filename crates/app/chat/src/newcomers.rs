@@ -1,14 +1,14 @@
 //! The room each person is seated in as their account is made: the one room the network's owners or
 //! the validators' vote name for it, or none. Chat hears of each account from identity through the
 //! subscriptions role, and only while a room is named.
-use ::program::{Error, ExecCtx, QueryCtx, Reply as Wanted, invalid, unauthorized, wrong_state};
+use ::program::{Error, ExecCtx, QueryCtx, invalid, unauthorized, wrong_state};
 use identity_contract::{USER_CREATED_KIND, UserCreated};
 use ownership_contract::{Party, acts_for, network_owners};
 use store::Item;
-use subscriptions_contract::{Announcement, Op as Subscriptions, seated};
+use subscriptions_contract::{Announcement, seated};
 
 use crate::state::channel;
-use crate::{ChannelId, ChannelRow, Principal, rules};
+use crate::{ChannelId, ChannelRow, Principal, hearing, rules};
 
 pub(crate) const NEWCOMERS_ROOM: Item<ChannelId> = Item::new("newcomers-room");
 
@@ -28,27 +28,27 @@ fn name(ctx: &ExecCtx, id: ChannelId) -> Result<(), Error> {
             "#{id} is archived or members-only, so no newcomer would be seated there: name a room open to every poster"
         )));
     }
-    let (Some(subscriptions), Some(address)) = (seated(ctx.env()), identitys_address(ctx)?) else {
-        return Err(wrong_state(
-            "no program fills the subscriptions role, so chat would hear of no new account",
-        ));
-    };
+    let address = identitys_address(ctx)?.ok_or_else(|| {
+        wrong_state("identity has no address here, so chat would hear of no new account")
+    })?;
+    hearing::listen(ctx, address)?;
     NEWCOMERS_ROOM.put(ctx, &id);
-    let subscribe = Subscriptions::Subscribe {
-        address,
-        deliver: crate::announced_as(),
-    };
-    ctx.emit(subscriptions, &subscribe, Wanted::None);
     Ok(())
 }
 
 fn clear(ctx: &ExecCtx) -> Result<(), Error> {
     NEWCOMERS_ROOM.remove(ctx);
-    if let (Some(subscriptions), Some(address)) = (seated(ctx.env()), identitys_address(ctx)?) {
-        let unsubscribe = Subscriptions::Unsubscribe { address };
-        ctx.emit(subscriptions, &unsubscribe, Wanted::None);
+    match identitys_address(ctx)? {
+        Some(address) => hearing::leave(ctx, address),
+        None => Ok(()),
     }
-    Ok(())
+}
+
+/// Whether chat hears an address for the room newcomers are seated in.
+pub(crate) fn listens_at(ctx: &QueryCtx, address: &str) -> Result<bool, Error> {
+    let is_named = NEWCOMERS_ROOM.get(ctx)?.is_some();
+    let is_identitys = identitys_address(ctx)?.as_deref() == Some(address);
+    Ok(is_named && is_identitys)
 }
 
 fn identitys_address(ctx: &QueryCtx) -> Result<Option<String>, Error> {
@@ -89,6 +89,7 @@ pub(crate) fn announced(ctx: &ExecCtx, activity: Announcement) -> Result<(), Err
             "only the subscriptions role hands chat an activity",
         ));
     }
+    hearing::announced(ctx, &activity)?;
     if !a_person_came(ctx, &activity)? {
         return Ok(());
     }

@@ -1,0 +1,15 @@
+[package]
+name = "halo-extension-feeds-contract"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+# What is said of a feed, for whoever speaks to the program without its code: the recipe a service is
+# read by, a thing in the one shape every service is read into, and how a feed stands.
+[dependencies]
+abi = { workspace = true }
+borsh = { workspace = true }
+describe = { path = "../../sdk/describe" }
+# `#[derive(Described)]`: each op and query told to agents with an example
+program = { path = "../../sdk/program" }
+store = { path = "../../sdk/store" }

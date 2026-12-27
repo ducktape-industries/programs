@@ -9,6 +9,7 @@ mod description;
 mod discussed;
 mod finding;
 mod gate;
+mod hearing;
 mod held;
 mod linked;
 mod newcomers;
