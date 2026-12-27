@@ -177,7 +177,7 @@ fn a_desktop_shows_the_offers_beside_the_chosen_nodes_runs_and_the_queue() {
         &cx,
         &[
             "Compute",
-            "1 running · 1 queued · block 100",
+            "1 running · 1 queued",
             "Offers",
             &format!("node {SHORT}"),
             "host=lat1 · 1 running",

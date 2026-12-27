@@ -51,7 +51,6 @@ impl Default for Compute {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Board {
-    pub height: u64,
     pub asked: u64,
     pub offers: Vec<Offer>,
     pub more: bool,
@@ -368,7 +367,6 @@ async fn read_board(host: Host, shown: u64, was: Option<Board>) -> Result<Board,
         .query(compute_contract::ask::Offers { page: first(shown) })
         .await?;
     let mut board = Board {
-        height: offers.height,
         asked: shown,
         more: offers.next.is_some(),
         ..Board::default()

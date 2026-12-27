@@ -32,8 +32,8 @@ runs whole, each with its command and inputs, and `run` one of them.
 
 ## Attach a computer
 
-Attaching takes a computer that confines runs, a halo on it, an account for the halo's key,
-compute placed on it and its owner's offer, in that order, then one run to try it. An agent does them with
+Attaching takes a computer that confines runs, a halo on it that its owner claimed, compute placed
+on it and its owner's offer, in that order, then one run to try it. An agent does them with
 the node's owner. What only the owner or the validators' vote may send, the agent asks as an
 approvals request (`ducktape-industries/approvals` `ask_from`, a role's op as `target: {vote: {role,
 op}}`, `from` the message that asked for the computer), one at a time, and goes on once its frame
@@ -54,25 +54,25 @@ was read under.
    compute's steps runs the halo's own under that name.
 2. **A halo on it.** A founded node runs a halo of its own already, keyed by
    `halo/identity.key` in the node's workspace. On another computer, install the release's
-   `halo` and run `halo --workspace <folder> --join <a member node's http address> --owner
-   <the owner's account> service install`, which writes the service (on Linux with the
-   delegation step 1 names). The halo lists itself and asks the owner to claim it; the owner
-   sends halo `claim {node}`. halo `nodes_of {owner}` lists the owner's nodes with their keys.
+   `halo` and run `halo --workspace <folder> --join '<the text>' --owner <the owner's account>
+   service install`, which writes the service (on Linux with the delegation step 1 names).
+   `<the text>` is the link beginning `duck://#` that the owner's app copies when it invites a
+   device, or that `ducktape access` prints on a computer holding the owner's wallet: it reaches a
+   home's node behind its router, and lets the new halo ask a network that answers only its own.
+   Whoever holds it may make an account there, so it is handed over privately. The halo lists
+   itself and asks the owner to claim it: halo `nodes` names its key with the owner's account under
+   `asks`, and the owner sends halo `claim {node}` with that key. halo `nodes_of {owner}` lists the
+   nodes an owner claimed.
 3. **Check that it confines runs.** The halo reads this once as it starts. halo `hosting {key}`
    answers what the node takes: `process` among `takes` means it runs confined work. Without
    it, the halo's log names each thing missing (the table below); fix it, start the halo again
    and read `hosting` again. `chain_places` false means the owner has not let the chain place
    there yet: the owner sends halo `attach {node, attached: true}`.
-4. **An account for the halo's key.** A run's log and out reach files as blobs the halo signs
-   with its own key, and files takes them only from a key that acts as an account. identity
-   `of_key {key}` answering a number means it is done. Otherwise the owner sends identity
-   `create_agent {name: "machine-<the node's name>"}`, which answers the account's number N and
-   makes the owner its manager; on the halo's computer the owner runs `ducktape --node-keys
-   <the folder holding the halo's identity.key> --node <a member node's http address> wallet
-   consent --node-key --account <N>` (that folder is `<workspace>/halo` for a founded node's
-   halo, the `--workspace` folder for one step 2 installed), which prints the consent; then
-   the owner sends identity `add_key {scheme: "ed25519", label: "node", consent: <that
-   consent>}`. `of_key` answers N from then on.
+4. **Check that its key has an account.** A run's log and out reach files as blobs the halo signs
+   with its own key, and files takes them only from a key that acts as an account. The claim in
+   step 2 gives the key one; so does the founding, for a founded node's own halo. halo `writes
+   {key}` answers its `account`, or in `why` the reason it has none. A node claimed before claims
+   did so gets its account when the owner claims it again.
 5. **Place compute.** The validators' vote places it, so that the slot takes every account's
    runs: `{vote: {role: "halo", op: place_on {node, program: <compute>, folder: null}}}`. A slot
    the owner places takes only the owner's runs.

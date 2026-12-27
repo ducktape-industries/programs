@@ -71,10 +71,9 @@ fn running_runs(offer: &Offer) -> Runs<'_> {
 
 fn caption(board: &Board) -> String {
     format!(
-        "{} running · {} queued · block {}",
+        "{} running · {} queued",
         running_count(board),
-        counted(board.queued.len(), board.queued_more),
-        design::grouped(board.height)
+        counted(board.queued.len(), board.queued_more)
     )
 }
 
