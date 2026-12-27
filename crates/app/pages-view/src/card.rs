@@ -9,7 +9,7 @@ use conversations_contract::frame::{self, Given};
 use pages_contract::{Kind, TITLE};
 use view::design::{self, Ladder, space};
 use view::prelude::*;
-use view::{Div, ListOffset, ListSizingBehavior, Stateful, fitted};
+use view::{CardOpens, Div, Linked, ListOffset, ListSizingBehavior, Stateful, fitted};
 
 use crate::edit::Target;
 use crate::open_page::Unopened;
@@ -21,6 +21,7 @@ use crate::{Cx, Kit, Pages, Side, frozen, words};
 /// The page's words as the card draws them, and the page they were read from.
 #[derive(Default)]
 pub(crate) struct Card {
+    opens: CardOpens,
     read: Option<Rc<Tree>>,
     pub(crate) lines: Rows<frozen::Line>,
 }
@@ -73,6 +74,17 @@ impl Pages {
         self.settle_labels(cx);
     }
 
+    pub(crate) fn settle_opening(&mut self, cx: &mut Context<Self>) {
+        let has_a_note = self.said_last().is_some() & self.opening.is_none();
+        let linked = match &self.doc {
+            _ if !self.in_a_card => return,
+            Some(_) => Linked::Read,
+            None if has_a_note | self.unopened().is_some() => Linked::Missing,
+            None => Linked::ToBeRead,
+        };
+        (self.card.opens).settle(linked, |view: &mut Self| Some(&mut view.card.opens), cx);
+    }
+
     /// What is drawn in a card, and nothing at all until the host has said whether one frames this: the
     /// screen would show in the card for a moment and take all the height a card may have.
     pub(crate) fn in_its_card(&self, ladder: Ladder, cx: &mut Context<Self>) -> Option<AnyElement> {
@@ -112,7 +124,7 @@ impl Pages {
             true => style.h(size.height),
             false => style.max_h(size.height),
         });
-        Some(card.into_any_element())
+        Some(self.card.opens.shows("pages-card", card))
     }
 
     fn not_here(&self, cx: Cx, k: &Kit) -> AnyElement {

@@ -40,6 +40,21 @@ fn in_the_card(cx: &mut TestAppContext, (width, height): (f32, f32)) {
     cx.run_until_parked();
 }
 
+fn talk_is_laid_out(cx: &mut TestAppContext, tall: f32) {
+    cx.simulate_bounds("task-card-talk", (0., 0.), (PHONE.0, tall));
+    cx.run_until_parked();
+}
+
+fn is_open(cx: &TestAppContext) -> bool {
+    match drawn_px(cx.style("task-card").size.height) {
+        Some(height) => {
+            assert_eq!(height, 1., "as tall as a card with nothing in it");
+            false
+        }
+        None => true,
+    }
+}
+
 fn flows(cx: &TestAppContext) -> bool {
     matches!(cx.node("task-talk-frame"), Node::Embed { flows: true, .. })
 }
@@ -92,6 +107,34 @@ fn a_task_says_what_it_says_now_once_over_its_conversation_in_what_the_card_leav
 }
 
 #[test]
+fn a_card_opens_once_with_the_conversation_in_it_or_once_that_stopped() {
+    for size in [PHONE, WINDOW] {
+        for stops in [false, true] {
+            let cx = hosted(false);
+            cx.host().never::<Asked<harness::Harness>>();
+            let mut cx = unframed(cx, "1111", size);
+            in_the_card(&mut cx, size);
+            assert!(embeds_the_talk(&cx) & cx.has_text(SAID_NOW));
+            talk_is_laid_out(&mut cx, 1.);
+            assert!(!is_open(&cx), "the conversation has nothing to show yet");
+            match stops {
+                true => cx.simulate_frame_stopped("task-talk-frame", "it faulted"),
+                false => talk_is_laid_out(&mut cx, 120.),
+            }
+            cx.run_until_parked();
+            assert!(!is_open(&cx), "who works on it is still to come");
+            sessions_of_1111(&cx);
+            cx.host().answer_held::<Asked<harness::Harness>>();
+            cx.run_until_parked();
+            assert!(is_open(&cx), "stops {stops}: {:?}", cx.texts());
+            cx.host().never::<Asked<harness::Harness>>();
+            route(&mut cx, "1111");
+            assert!(is_open(&cx), "it stays open");
+        }
+    }
+}
+
+#[test]
 fn what_a_task_says_now_is_pressed_as_the_markdown_it_is_written_in() {
     for size in [PHONE, WINDOW] {
         let cx = hosted(false);
@@ -130,5 +173,6 @@ fn nothing_is_drawn_until_the_host_says_what_frames_it() {
 fn a_card_of_no_task_says_so() {
     let cx = carded("4040", PHONE);
     has(&cx, &["No task 4040."]);
+    assert!(is_open(&cx));
     assert!(!embeds_the_talk(&cx));
 }

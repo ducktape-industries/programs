@@ -268,6 +268,10 @@ impl Quickchats {
         }
     }
 
+    fn is_being_read(&self) -> bool {
+        matches!(&*self.quickchat, Loadable::Idle | Loadable::Loading(_))
+    }
+
     fn agent_named(&self, agent: u64) -> String {
         let named = self.offered.named(agent);
         named.map_or_else(|| words::account(agent), |listed| listed.name.clone())

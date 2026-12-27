@@ -349,11 +349,13 @@ What the two say to each other is `conversations_contract::frame`, each in borsh
   goes to no other, has no Latest, no unread line and nothing to write in. It stands alone, so nothing marks
   it as the message its link names, while a reply a link names is marked among the others
   (`Conversation::marked_as_linked`). Where the reader stands in the room and how far they read are neither
-  changed nor told by it. The message's replies open below it without asking `THREAD_OPEN`. It takes no
-  height until its message is read and no answer is to come to anything the view asked for it
-  (`Conversation::settle_card`): the thread, a picture, the cards of what it links or what links it, a web
-  page. So what stands around it moves once, whichever read comes last; what can't be read holds nothing
-  back, and a message that is gone says so.
+  changed nor told by it. The message's replies open below it without asking `THREAD_OPEN`.
+- An `inline` frame, of one message or of a whole conversation, takes no height until its messages are read
+  and no answer is to come to anything the view asked for them (`Conversation::settle_card`, `view::CardOpens`):
+  the thread, a picture, the cards of what they link or what links them, a web page. So what stands around
+  it moves once, whichever read comes last; what can't be read holds nothing back. Its list is laid before it
+  shows, since that bounds how many of its embedder's rows are read (`Hosted::wants`). A message that is gone
+  says so, and so does a conversation nobody spoke in.
 - A link in this view's own form is framed by the card itself, which frames every view alike and hands
   only that it does (`view::Given::inline`). The view then gives itself what a program that shows one
   message in a card gives it (`Given::a_cards_message`), and how it is laid out (`Conversation::laid_out_as`), a

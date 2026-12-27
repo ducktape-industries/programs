@@ -36,6 +36,8 @@ pub struct Forge {
     /// screen would take all the height a card may have and give it back.
     #[serde(default)]
     pub(crate) framing_heard: bool,
+    #[serde(skip)]
+    pub(crate) card: view::CardOpens,
     pub(crate) session: Session,
     pub(crate) whose: view::Whose,
     pub(crate) filter: Filter,

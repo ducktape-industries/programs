@@ -3,7 +3,7 @@
 use crate::element::wire_id;
 use crate::interactivity::EventListener;
 use crate::{App, Element, ElementId, IntoElement, Lowering, Window, wire};
-use gpui::{StyleRefinement, Styled};
+use gpui::{Bounds, Pixels, StyleRefinement, Styled, px};
 
 /// What the view drawn in an [`embed`] asked the view that embeds it: an ask (`host.frame_ask`), answered with `host.frame_answer` naming `ask`, or a notice (`host.frame_tell`), with no `ask` and nothing to answer.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -20,6 +20,12 @@ pub struct FrameStopped {
 }
 
 pub const ASK_TO_OPEN: &str = "open";
+
+const TALLEST_WITH_NOTHING_IN_IT: Pixels = px(4.);
+
+pub fn frame_is_open(frame: &Bounds<Pixels>) -> bool {
+    frame.size.height > TALLEST_WITH_NOTHING_IN_IT
+}
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Given {

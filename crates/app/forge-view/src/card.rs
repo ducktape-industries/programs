@@ -5,10 +5,11 @@
 use conversations_contract::frame::{self, Given};
 use view::design::{self, Ladder, space};
 use view::prelude::*;
-use view::{Div, Rems, Stateful, fitted};
+use view::{Div, Linked, Rems, Stateful, fitted};
 
 use crate::Forge;
 use crate::queries::change_conversation;
+use crate::select::Stage;
 use crate::state::{ChangeTab, Talk};
 use crate::ui::{code, conversation, phone, staged};
 use crate::words;
@@ -47,15 +48,35 @@ impl Forge {
         Some(div().id("forge-card").w_full().children(message))
     }
 
+    fn is_the_card_of_a_change(&self) -> bool {
+        let nav = self.nav();
+        let stands_open = nav.change.is_some() & (nav.change_tab == ChangeTab::Conversation);
+        self.in_a_card & stands_open & !self.on_page.details
+    }
+
+    pub(crate) fn settle_card(&mut self, cx: &mut Context<Self>) {
+        let query = self
+            .change_query()
+            .filter(|_| self.is_the_card_of_a_change());
+        let Some(query) = query else {
+            return;
+        };
+        let linked = match self.stage(&query) {
+            _ if self.is_absent() => Linked::Missing,
+            Stage::Failed(_) => Linked::Missing,
+            Stage::Ready(_) => Linked::Read,
+            Stage::Loading => Linked::ToBeRead,
+        };
+        (self.card).settle(linked, |forge: &mut Self| Some(&mut forge.card), cx);
+    }
+
     /// What the change a card's link names shows there, until a press in it opens a file or a commit.
     pub(crate) fn change_card(
         &self,
         window: &Window,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        let nav = self.nav();
-        let stands_open = nav.change.is_some() & (nav.change_tab == ChangeTab::Conversation);
-        if !(self.in_a_card & stands_open & !self.on_page.details) {
+        if !self.is_the_card_of_a_change() {
             return None;
         }
         let (ladder, theme) = (&window.ladder(), *cx.global::<Theme>());
@@ -75,7 +96,7 @@ impl Forge {
             .text_type(ladder.body)
             .children(shown);
         let card = fitted(card, |size, style| style.max_h(size.height));
-        Some(card.into_any_element())
+        Some(self.card.shows("forge-card", card))
     }
 
     fn said_of_the_change(

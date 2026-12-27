@@ -2,8 +2,8 @@
 //! file holds, or the folder's rows, and nothing of the screen around them, as tall as that is. Nothing
 //! here leads back, so what leads to another path opens it in the app.
 use view::design::{self, space};
-use view::fitted;
 use view::prelude::*;
+use view::{Linked, fitted};
 
 use crate::state::{Note, Route};
 use crate::ui::{self, phone};
@@ -28,6 +28,42 @@ impl Files {
         }
     }
 
+    fn refused_in_places(&self) -> Option<&Note> {
+        (self.note.as_ref()).filter(|note| matches!(note, Note::Refused(_)))
+    }
+
+    fn linked_in_the_card(&self) -> Option<Linked> {
+        let (is_read, is_missing) = match self.page() {
+            Route::File(path) => {
+                let opened = self.file_at(path);
+                let is_gone = opened.is_some_and(|opened| opened.file().is_none());
+                let is_refused = opened.is_none() & self.file_shown().failed().is_some();
+                (opened.is_some(), is_gone | is_refused)
+            }
+            Route::Folder(path) => {
+                let opened = self.folder_at(path);
+                let is_refused = opened.is_none() & self.folder_shown().failed().is_some();
+                (opened.is_some(), is_refused)
+            }
+            Route::Linked(_) => (false, self.unopened().is_some()),
+            Route::Places if self.opening.is_some() | self.left.is_some() => (false, false),
+            Route::Places if self.refused_in_places().is_some() => (false, true),
+            Route::Places | Route::History | Route::Snapshot(_) | Route::Found(_) => return None,
+        };
+        Some(match (is_missing, is_read) {
+            (true, _) => Linked::Missing,
+            (false, true) => Linked::Read,
+            (false, false) => Linked::ToBeRead,
+        })
+    }
+
+    pub(crate) fn settle_card(&mut self, cx: &mut Context<Self>) {
+        let linked = self.linked_in_the_card().filter(|_| self.in_a_card);
+        if let Some(linked) = linked {
+            (self.card).settle(linked, |view: &mut Self| Some(&mut view.card), cx);
+        }
+    }
+
     /// What is drawn in a card, and nothing at all until the host has said whether one frames this: the
     /// screen would show in the card for a moment and take all the height a card may have.
     pub(crate) fn in_its_card(&self, cx: Cx, k: &Kit) -> Option<AnyElement> {
@@ -38,6 +74,7 @@ impl Files {
         if !self.in_a_card {
             return None;
         }
+        self.linked_in_the_card()?;
         let reading =
             || design::waiting("files-card-reading", words::READING, &k.theme).into_any_element();
         let shown = match self.page().clone() {
@@ -55,8 +92,7 @@ impl Files {
             },
             Route::Places if self.opening.is_some() | self.left.is_some() => reading(),
             Route::Places => {
-                let refused =
-                    (self.note.as_ref()).filter(|note| matches!(note, Note::Refused(_)))?;
+                let refused = self.refused_in_places()?;
                 design::quiet(words::note(refused), &k.theme).into_any_element()
             }
             Route::History | Route::Snapshot(_) | Route::Found(_) => return None,
@@ -73,7 +109,7 @@ impl Files {
             })
             .child(shown);
         let card = fitted(card, |size, style| style.max_h(size.height));
-        Some(card.into_any_element())
+        Some(self.card.shows("files-card", card))
     }
 
     fn file_card(&self, path: &str, cx: Cx, k: &Kit) -> AnyElement {

@@ -35,6 +35,8 @@ pub(crate) struct OpenTask {
     pub(crate) named: Option<u64>,
     /// How tall a card laid out what the task says of itself now.
     pub(crate) now_h: f32,
+    pub(crate) talk_stands: bool,
+    pub(crate) card: view::CardOpens,
 }
 
 impl OpenTask {

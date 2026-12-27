@@ -1448,7 +1448,7 @@ fn a_reader_deep_in_a_thread_goes_to_its_newest_reply_at_once() {
 
 const APART: u64 = 10;
 
-fn talk_among(roots: u64, every: u64) -> Talk {
+pub(super) fn talk_among(roots: u64, every: u64) -> Talk {
     let talk = talk_of(roots, 0);
     for row in talk.rows.borrow_mut().iter_mut() {
         row.time = row.seq * every + APART / 2;
@@ -1485,7 +1485,7 @@ fn with_rows(at: u64) -> Given {
     }
 }
 
-fn supplies(cx: &TestAppContext, count: u64) -> Rc<RefCell<Vec<RowsAsk>>> {
+pub(super) fn supplies(cx: &TestAppContext, count: u64) -> Rc<RefCell<Vec<RowsAsk>>> {
     let asked = Rc::new(RefCell::new(Vec::new()));
     let heard = asked.clone();
     cx.host().handle::<view::methods::FrameAsk>(move |asking| {

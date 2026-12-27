@@ -314,36 +314,6 @@ fn brings_everything(talk: &Talk, seq: u64) -> Works {
     works
 }
 
-/// Every drawing until nothing is on its way, where each answer lands by itself: the first asked
-/// first, or the last.
-fn each_drawing(cx: &mut TestAppContext, is_last_first: bool) -> Vec<(usize, Vec<String>)> {
-    let told = cx.host().take_events();
-    let mut is_busy = cx.tick(told).busy;
-    let mut answers = std::collections::VecDeque::new();
-    let mut drawings = Vec::new();
-    loop {
-        drawings.push((shapes(cx.root()), cx.texts()));
-        answers.extend(cx.host().take_events());
-        if answers.is_empty() && !is_busy {
-            return drawings;
-        }
-        let lands = match is_last_first {
-            true => answers.pop_back(),
-            false => answers.pop_front(),
-        };
-        is_busy = cx.tick(lands.into_iter().collect()).busy;
-    }
-}
-
-fn opens_once(cx: &mut TestAppContext, is_last_first: bool) {
-    let drawings = each_drawing(cx, is_last_first);
-    let opens = drawings.iter().position(|(_, texts)| !texts.is_empty());
-    let opened = &drawings[opens.expect("it opens")..];
-    for drawing in opened {
-        assert_eq!(drawing, &opened[0], "what stands below it moved again");
-    }
-}
-
 fn frames_a_thing(node: &Node) -> bool {
     matches!(node, Node::Embed { .. }) || node.children().iter().any(frames_a_thing)
 }
@@ -359,7 +329,7 @@ fn a_card_opens_once_whatever_its_message_brings_and_in_whatever_order_that_land
             works.serve(cx);
             super::attachments::files_host(cx);
         });
-        opens_once(&mut cx, is_last_first);
+        cx.opens_in_one_move(is_last_first);
         let texts = cx.texts();
         for brought in [SAID, "a root", "Task 7", "Task 8", PAGE_TITLE, "a reply"] {
             assert!(cx.has_text(brought), "{brought}: {texts:?}");
@@ -383,7 +353,7 @@ fn a_card_of_a_sealed_message_opens_once_with_all_its_words() {
         }
         drop((rows, replies));
         let (mut cx, _view) = unfolding_on(&talk, root, super::sealed::opens);
-        opens_once(&mut cx, is_last_first);
+        cx.opens_in_one_move(is_last_first);
         for seq in root..root + 4 {
             let words = format!("words {seq}");
             assert!(cx.has_text(&words), "{words}: {:?}", cx.texts());
@@ -514,6 +484,19 @@ fn unfolds_as(
     touch: bool,
     prepare: impl FnOnce(&mut TestAppContext),
 ) -> (TestAppContext, Entity<Conversation>) {
+    let (mut cx, view) = unfolding_as(framing, talk, seq, touch, prepare);
+    cx.run_until_parked();
+    is_laid_out(&mut cx);
+    (cx, view)
+}
+
+fn unfolding_as(
+    framing: Framing,
+    talk: &Talk,
+    seq: Option<u64>,
+    touch: bool,
+    prepare: impl FnOnce(&mut TestAppContext),
+) -> (TestAppContext, Entity<Conversation>) {
     let mut cx = TestAppContext::new();
     a_reader_of(&mut cx, talk);
     prepare(&mut cx);
@@ -528,9 +511,60 @@ fn unfolds_as(
     cx.host().stream::<HostVisible>().send(true);
     cx.host().stream::<FramingGiven>().send(framing);
     routes(&mut cx, &room(), seq);
-    cx.run_until_parked();
-    is_laid_out(&mut cx);
     (cx, view)
+}
+
+#[test]
+fn a_whole_conversation_in_a_card_opens_once_in_whatever_order_its_answers_land() {
+    for (touch, is_last_first) in [(false, false), (false, true), (true, false), (true, true)] {
+        let talk = talk_of(20, 3);
+        let works = brings_everything(&talk, 17);
+        let framing = by_its_own_link();
+        let (mut cx, _view) = unfolding_as(framing, &talk, None, touch, |cx| {
+            works.serve(cx);
+            super::attachments::files_host(cx);
+        });
+        cx.opens_in_one_move(is_last_first);
+        assert!(cx.has_text("a root"), "{:?}", cx.texts());
+    }
+}
+
+#[test]
+fn a_card_reads_as_far_as_it_lists_before_it_opens_however_long_the_story_it_frames_is() {
+    let given = Given {
+        inline: true,
+        rows: Some(1),
+        ..Given::default()
+    };
+    for touch in [false, true] {
+        let asks = [100, 800].map(|count| {
+            let framing = Framing {
+                given: conversations::frame::encode(&given),
+                hears: true,
+                layout: FrameLayout::Fit,
+            };
+            let talk = super::older::talk_among(10, count);
+            let mut asked = None;
+            let (mut cx, _view) = unfolding_as(framing, &talk, None, touch, |cx| {
+                asked = Some(super::older::supplies(cx, count));
+            });
+            cx.opens_in_one_move(false);
+            asked.expect("its rows are supplied").borrow().len()
+        });
+        assert_eq!(asks[0], asks[1], "of 100 rows and of 800, touch {touch}");
+        assert!(asks[1] <= 2, "a screenful, and one above it: {asks:?}");
+    }
+}
+
+#[test]
+fn a_card_of_a_conversation_nobody_spoke_in_says_so() {
+    for touch in [false, true] {
+        let talk = talk_of(1, 0);
+        talk.rows.borrow_mut().clear();
+        let (mut cx, _view) = unfolding_as(by_its_own_link(), &talk, None, touch, |_| {});
+        cx.run_until_parked();
+        assert_eq!(cx.texts(), [crate::words::NO_MESSAGES], "touch {touch}");
+    }
 }
 
 #[test]

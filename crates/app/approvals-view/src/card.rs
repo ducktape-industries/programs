@@ -64,6 +64,10 @@ impl Card {
         );
     }
 
+    pub(crate) fn is_being_read(&self) -> bool {
+        matches!(&*self.read, Loadable::Idle | Loadable::Loading(_))
+    }
+
     pub(crate) fn shown(&self) -> Option<&Shown> {
         self.read.ready()?.as_ref()
     }

@@ -180,6 +180,7 @@ impl Forge {
         self.settle_people(cx);
         cx.set_title(self.title());
         self.settle_showing(cx);
+        self.settle_card(cx);
     }
 
     fn title(&self) -> String {

@@ -142,7 +142,8 @@ the view draws what the file holds, or the folder's rows, and nothing of the scr
 no path, name, kind, size, policy, choice of source, zoom or write. It is as tall as that is, with the words
 at the card's own sides. A file it cannot show keeps its Download, which is all one can do with it. A row and
 a link in a file open in the app, for nothing leads back in a card. Until the host has said what frames the
-view (`Files::framing_heard`) it draws nothing, and until the path is read it says so and shows no places.
+view (`Files::framing_heard`) it draws nothing, and neither until what the path names and all that follows from it
+is read (`view::CardOpens`), so the card opens once; a path that is refused or gone says so at once.
 
 ## What was found is a page over the one it was typed on
 

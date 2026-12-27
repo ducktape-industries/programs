@@ -148,7 +148,11 @@ the height it is given, and draws no inset at its sides, which the card does.
 That may be one line, and a card is cut off at its edge, so no menu, toolbar or
 field opens over what it holds. A card is read, scrolled and followed, never
 written in: a view whose screen is an editor draws its words there without it.
-What leads elsewhere opens in the app, since nothing leads back in a card. Which
+What leads elsewhere opens in the app, since nothing leads back in a card. It
+takes no height, and so says no "Reading…", until all it shows is read, and then
+all of it at once (`CardOpens`): what stands under the card moves once,
+and until then the card's arrow says that it is coming. A card with nothing to
+show says that in words, or the arrow would turn for good. Which
 part of a screen that is, only its view can say (`card.rs` in forge-view,
 pages-view, files-view, task-view and quickchat-view). An app before wire level 94 floats its controls at
 the top right instead; the row keeps 96px clear there for it, so a view draws
@@ -1304,10 +1308,22 @@ with no test sending it one.
   hundred that land together would else have it worked out a hundred times. The view keeps whether it
   asked already, as the harness view's `settle_soon` does.
 - `cx.once_all_answered(|view, cx| ..)` runs once no answer is to come to anything the view asked, what
-  an earlier answer made it ask included. It is for what must be shown whole or not yet, such as a card
-  in someone else's page, whose buttons would move with each answer that made it taller. It names none
-  of the reads, so one added later is waited for too. It waits for no stream but a question that stands,
-  since any other may have nothing to say. Ask it after the first read is out, or nothing is.
+  an earlier answer made it ask included. It is for what must be shown whole or not yet. It names none
+  of the reads, so one added later is waited for too. A draw that is due goes first, since drawing asks
+  as well: a name or a face that is not read is asked for by what draws it. It waits for no stream but a
+  question that stands, since any other may have nothing to say. Ask it after the first read is out, or
+  nothing is.
+- `CardOpens` is that rule for a view in a link's card, whose every new height moves what stands under it, an
+  Approve button among it. The view holds one, builds its card in every draw and hands it to `card.shows(id,
+  built)`, which leaves it out until it opens, and calls `card.settle(linked, |view| Some(&mut view.card),
+  cx)` last in its `cx.observe_self`, when what follows from what was read is asked for. A card that is built
+  only once it opens has no names yet and grows as they come. It can't ask for the names in what the host lays
+  out itself, a list's rows or an embed. `linked` is how what the link names stands: `Linked::ToBeRead`,
+  `Read`, which opens the card once all that was asked is answered, or `Missing`, refused or gone, which opens
+  it at once to say so. A card that opened stays open, so what is read again in it says that it is. Only
+  drawing asks `is_on_its_way()`, in a view that lays its card out before it shows: what bounds a read, such
+  as the list a view lays, stands before the card opens as it does after, or the card waits for every page
+  there is.
 - The theme, the text size, a touch screen, the reader's offset, the languages they read and a window
   that moves what a draw measured (`cx.measure`, a list's rows), or that is told before there was a
   draw, notify the view, so what follows from them follows in `cx.observe_self` too. All that a tick
@@ -1811,7 +1827,7 @@ what an agent reads in pages-view, and the band over a check that goes on in for
 | A hand goes over a row of places (the hours of a day, the things an agent is at) | `design::under_hand(id, label, &self.over, &ladder, &theme, on_hand)`, with `.gap(..)` where the places share the row's width evenly, or `.spread(..)` where a place has a width of its own, `.at(picked)` and one `.place(id, name, stands)` for each. A pointer above it, a finger slid along it, a press and the arrows reach the one listener as a `design::Hand`: `Over` a place or none, `Settled` where a finger was lifted or an arrow stepped, `Pressed`. A row that changes under a still hand says the place again, so a view drops an `Over` it has. The `design::HandOver` is the view's own, kept from render to render, and a view that turns to another row calls its `let_go()`. Places with a width of their own never leave the room they are given: `self.over.spread(count, picked, Whole { wide, apart }, room)` is how they share it, whole while they fit, then closer, then as a hand of cards is held, the picked one whole under the hand, the few beside it open and the rest thin edges, and one that was pressed opens where it stood. What stands in a place asks the `design::Spread` how wide it is drawn (`wide(place)`) and leaves out what does not fit; `middle(place)` and `across()` place what goes with the row. `room` is measured with `cx.measure`. What stands in a place is the view's: `design::rises(place, at)` is the share it lifts by, whole under the hand and nothing two places away. |
 | A person carries a row to another place | `design::CarriedRows`, over a view that implements `design::Carries`: which rows are carried, on which row and how one lands for the row the pointer is over (that row, or the edge of the last of those it stands with), the place a landing is (`new_place`, none where the row already stands), what a row is called and what a landing does. The view hears no pointer, draws no line of its own and says no haptic: `CarriedRows` ticks at each new place. `rows.row(row, id, shows, cx, draw)` keeps each row as a memo: `id` is the id `draw` gives the row, `shows` all that `draw` reads, the pane's ladder with it, and a row is lowered again only once its own `shows` moved. A kept row outlives the list it was drawn in, so what it does acts on itself and never on a place in that list. The row follows the pointer on a ground of its own, its place stays faint, a line (an edge round a row it would go inside) shows where it lands, and no other row moves until it is let go; then it settles and the rest slide. `design::carried_within(view, scroller, cx)` wraps what scrolls the list. With the pointer off the list, or over a part of it scrolled out of sight, the row lands nowhere: no line shows, the row waits at the nearest edge that is seen, and let go there it goes back, which is how a person calls it off. A press lifts a row once the pointer has moved, and a finger by a long press. A view that folds rows or swaps the list calls `carrying.rest()`, so those change at once. Where the chain decides the place, the view keeps the row where it was let go until its op is answered and the places it left and went into are read again (`slot.ask_anew()`); from then on the chain alone says where it is. Keys carry it as well: the list's composite hears them first (`Composite::first`) and gives them to `design::carried_by_keys` with the row its keys are on. Alt+↑ or Alt+↓ takes that row up to the next new place, ↑ and ↓ go on, Enter or Space lets it go, and Escape or any other key leaves it where it was. The view makes the row it would land by (`carrying.carried_onto()`) the list's active one, so the list scrolls to it, and draws `design::carried_said(view, cx)` in every render on its root, which tells a screen reader each place. A reader also moves a row one place by the actions Move up and Move down, which `CarriedRows` gives every row that is carried; a list that carries none by a finger gives them with `design::moves_by_action`, and says its rows in every render with `carrying.stands_in(&rows)`, which `CarriedRows` does itself. Whoever has no drag moves it from the row's menu: a line there for each way that `design::place_beside` has a place, sent by `design::moves_beside`, which goes past a row that holds others and stands shut, never into it, since the row would go out of sight. |
 | A link's card comes in with its message | `design::link_card` of a `LinkCard` whose `arriving` is true: a line draws along its top, the folded card opens under it and its words follow in turn. It waits for the row's own entrance (`ARRIVE`) and opens to a height in pixels, because a size with no bound has no in-between. |
-| A link's card is unfolded and what it opens is on its way | `design::link_card` says it, and the view keeps nothing for it: the arrow turns down at the press, and a wait that goes on past `design::READ_UNSEEN_MS` turns it to the loading circle in its own place, so nothing under the card moves for it, and the card's foot comes with the frame. A view that does not know yet how tall it lets the frame be shows `LinkShows::ToBeKnown`, and the press is answered the same. The button is busy to a screen reader and still folds the card. The circle goes as the frame opens or its view stops. A frame wholly past the edge of what scrolls it opens once the reader scrolls there, as any frame does, and its arrow turns until then. |
+| A link's card is unfolded and what it opens is on its way | `design::link_card` says it, and the view keeps nothing for it: the arrow turns down at the press, and a wait that goes on past `design::READ_UNSEEN_MS` turns it to the loading circle in its own place, so nothing under the card moves for it, and the card's foot comes with the frame. That is why a view in a card draws nothing until it can draw all of it (`CardOpens`): its first line, a "Reading…" too, ends the circle. A view that does not know yet how tall it lets the frame be shows `LinkShows::ToBeKnown`, and the press is answered the same. The button is busy to a screen reader and still folds the card. The circle goes as the frame opens or its view stops. A frame wholly past the edge of what scrolls it opens once the reader scrolls there, as any frame does, and its arrow turns until then. |
 | A list draws itself as it opens | `design::Opening`: `self.opening.turn(&list, row, cx)`, asked for each row in every render that draws it, answers the row's turn while it has been on screen since the list opened, and none for a row scrolled to. The view times the turns. |
 | A number changes while it is watched | `design::rolling(id, value, ladder.title)`, or `.rolls()` on a `design::figure`: each digit turns to the next, the last place first. The view keeps nothing; a figure it reads again is drawn again. |
 | A row shows something else than it did | `design::Moves`: `self.moves.of(rows, cx)`, or `.row(id, shown, cx)` for one row of a `list`, asked in every render that draws it, answers what the row showed before (`from`) and how often it has moved (`times`). A row first shown has not moved. |
@@ -2407,7 +2423,9 @@ programs the network runs, for a view that asks through `Running`, and tells
 its followers when it is called again. `runs_no_bulk()` makes it a network at a
 protocol before `Version::Bulk`, and answers the words a view says of that. `spends_the_press()` has the
 host refuse the next op as it does one whose press is spent. `answer_held::<Method>()` answers
-the asks `never` held, with the handler given since: a host slow to answer. A subscription nothing feeds
+the asks `never` held, with the handler given since: a host slow to answer. `cx.opens_in_one_move(is_last_first)`
+lets every answer land by itself, the first asked first or the last, and fails where the view was drawn anew
+after it first said something: the test of a view in a link's card. A subscription nothing feeds
 stays open; `stream::<Method>()` is its feed, and a feed nobody hears
 fails the test. What frames the view is the one a host says to every view that asks, so a view hears that it
 stands in a pane (`Framing::default()`) unless its test took that feed before it opened, to say something else

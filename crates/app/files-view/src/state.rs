@@ -626,6 +626,7 @@ pub struct Files {
     /// Whether a link's card frames it.
     pub(crate) in_a_card: bool,
     pub(crate) framing_heard: bool,
+    pub(crate) card: view::CardOpens,
 }
 
 impl Default for Files {
@@ -677,6 +678,7 @@ impl Default for Files {
             aloud: Default::default(),
             in_a_card: false,
             framing_heard: false,
+            card: Default::default(),
         }
     }
 }

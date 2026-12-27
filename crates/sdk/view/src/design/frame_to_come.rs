@@ -4,8 +4,6 @@ use super::*;
 use crate::{Entity, FrameStopped, sensor};
 use std::rc::Rc;
 
-const TALLEST_WITH_NOTHING_IN_IT: Pixels = px(4.);
-
 struct Frame {
     link: String,
     is_to_come: Entity<bool>,
@@ -48,7 +46,7 @@ impl CardsFrame {
                 .absolute()
                 .inset_0()
                 .on_bounds(move |frame, _, cx| {
-                    if frame.size.height > TALLEST_WITH_NOTHING_IN_IT {
+                    if crate::frame_is_open(frame) {
                         ends_the_wait(cx);
                     }
                 })

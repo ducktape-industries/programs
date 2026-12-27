@@ -46,7 +46,7 @@ pub use element::{
     AnyElement, Div, Element, Input, IntoElement, Lowering, ParentElement, RenderOnce, Textarea,
     UniformList, UniformListScrollHandle, div, uniform_list,
 };
-pub use embed::{ASK_TO_OPEN, Embed, FrameAsked, FrameStopped, Given, embed};
+pub use embed::{ASK_TO_OPEN, Embed, FrameAsked, FrameStopped, Given, embed, frame_is_open};
 /// What a field tells a software keyboard, in gpui's words
 /// (`Input::autocapitalize`, `Input::input_action`, `Input::virtual_keyboard`).
 pub use gpui::{Autocapitalize, TextInputAction, VirtualKeyboard};
@@ -160,6 +160,8 @@ pub use standing::{Standing, Whence};
 mod cards;
 pub mod unsent;
 pub use cards::{Cards, ProgressAsk};
+mod card_opens;
+pub use card_opens::{CardOpens, Linked};
 mod visits;
 pub use visits::{VisitNumber, Visits};
 mod whose;

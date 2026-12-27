@@ -321,7 +321,8 @@ and a press on them opens it, so the view draws what they name and nothing of th
 with no title, tabs, checks, merge bar or field, as tall as that is; a file or a commit of the change
 pressed there opens the change's screen in its place, and a file those words link to opens in the app. A link to a message of its conversation shows that message
 alone, as conversations draws it, and reads nothing of the change. Until the host has said what frames the
-view (`Forge::framing_heard`) it reads and draws nothing.
+view (`Forge::framing_heard`) it reads and draws nothing, and a change's card draws nothing until the change
+and all that is shown of it are read (`Forge::settle_card`), so it opens once.
 
 `Browsed::route` names a path at a revision for everything that leads there: the route on screen,
 Copy link, and the address a tree row, a link in a document and a listed ref are carried by. It is

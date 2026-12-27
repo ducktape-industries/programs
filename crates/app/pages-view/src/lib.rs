@@ -371,6 +371,7 @@ impl Pages {
         self.settle_offer(cx);
         self.settle_fields(window);
         self.settle_here(cx);
+        self.settle_opening(cx);
     }
 }
 

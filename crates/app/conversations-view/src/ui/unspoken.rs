@@ -1,4 +1,5 @@
-//! A room nobody has spoken in: the scene its pane shows until someone, or an agent at work, does.
+//! A room nobody has spoken in: the scene its pane shows until someone, or an agent at work, does,
+//! and the line a link's card says it in, which would else hold nothing and be on its way for good.
 use view::design::Ladder;
 use view::prelude::*;
 
@@ -10,7 +11,7 @@ impl Conversation {
             return false;
         };
         let messages = self.messages(pane);
-        self.has_a_pane()
+        (self.has_a_pane() || self.inline)
             && room.filter.is_none()
             && room.messages.ready().is_some()
             && !self.opens_first(pane)
@@ -32,6 +33,10 @@ pub(super) fn scene(
 ) -> Option<AnyElement> {
     if !chat.unspoken(pane) {
         return None;
+    }
+    if chat.inline {
+        let line = design::quiet(words::NO_MESSAGES, theme).id("chat-card-unspoken");
+        return Some(line.px(chat.sides()).into_any_element());
     }
     let detail = match chat.may_write() {
         true => words::SAY_THE_FIRST_THING,

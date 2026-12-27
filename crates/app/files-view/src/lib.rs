@@ -89,6 +89,7 @@ impl Files {
         self.settle_policy(cx);
         self.settle_showing(cx);
         self.settle_labels(cx);
+        self.settle_card(cx);
     }
 }
 

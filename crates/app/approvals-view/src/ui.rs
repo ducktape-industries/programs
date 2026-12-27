@@ -165,10 +165,21 @@ pub(crate) fn showing(
     let Some(card) = view.card.as_ref().map(Entity::get) else {
         return design::waiting("approvals-reading", words::READING, theme).into_any_element();
     };
+    let shown = as_it_was_read(view, &card, ladder, theme, cx);
+    view.in_its_card(shown)
+}
+
+fn as_it_was_read(
+    view: &Requests,
+    card: &Card,
+    ladder: &Ladder,
+    theme: &Theme,
+    cx: &mut Context<Requests>,
+) -> AnyElement {
     if let Some(shown) = card.drawn() {
         return match view.titled {
-            true => under_its_title(view, &card, shown, ladder, theme, cx),
-            false => alone(view, &card, shown, ladder, theme, cx),
+            true => under_its_title(view, card, shown, ladder, theme, cx),
+            false => alone(view, card, shown, ladder, theme, cx),
         };
     }
     match &*card.read {

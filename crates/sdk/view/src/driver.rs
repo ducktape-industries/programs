@@ -534,6 +534,7 @@ impl<V: View> Driver<V> {
         self.tell_widgets(&parts, &lists, draws);
         self.busy |=
             (draws && inner.dirty.get()) || executor::ready(&self.app.inner.tasks.borrow());
+        self.busy |= self.app.tells_of_every_answer();
         let started = Clock::now();
         for part in &mut parts {
             match self.patches_of(part, &lists) {

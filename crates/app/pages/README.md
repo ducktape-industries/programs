@@ -512,8 +512,9 @@ that lands changes its lines alone and leaves the reader where they were (`Rows`
 line that holds it. The link of a comment (`Target::Message`) shows that comment alone, as conversations draws
 it, and the link of a version or an edit the page's history with no Freeze and no bar over it. Whatever is
 pressed, a link to this same page too, opens in the app, for nothing leads back in a card. Until the host has
-said what frames the view (`Pages::framing_heard`) it draws nothing, and while the page is read it says so and
-never shows the list of pages.
+said what frames the view (`Pages::framing_heard`) it draws nothing, and neither until the page and all that is
+drawn of it are read (`Pages::settle_opening`), so the card opens once and never shows the list of pages; a page
+that is refused or gone says so at once.
 
 ## Opening a comment
 

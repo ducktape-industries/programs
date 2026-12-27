@@ -57,6 +57,11 @@ fn opened(net: &Network, size: (f32, f32), reads: impl Fn(&TestAppContext)) -> T
 }
 
 fn in_the_card(cx: &mut TestAppContext, route: &str) {
+    is_told_of_the_card(cx, route);
+    cx.run_until_parked();
+}
+
+fn is_told_of_the_card(cx: &TestAppContext, route: &str) {
     cx.host().stream::<HostRoute>().send(route.into());
     let given = view::Given {
         inline: true,
@@ -67,7 +72,6 @@ fn in_the_card(cx: &mut TestAppContext, route: &str) {
         given: given.to_bytes(),
         ..Framing::default()
     });
-    cx.run_until_parked();
 }
 
 fn carded(net: &Network, size: (f32, f32), route: &str) -> TestAppContext {
@@ -123,6 +127,20 @@ fn a_file_it_cannot_show_is_downloaded_from_the_card_and_one_that_is_gone_says_s
 }
 
 #[test]
+fn a_card_opens_once_in_whatever_order_its_answers_land() {
+    let net = with_guide();
+    for size in [PHONE, WINDOW] {
+        for route in ["home/dev/docs/guide.md", "shared/dot.png", "home/dev"] {
+            for is_last_first in [false, true] {
+                let mut cx = unframed(&net, size);
+                is_told_of_the_card(&cx, route);
+                cx.opens_in_one_move(is_last_first);
+            }
+        }
+    }
+}
+
+#[test]
 fn a_folder_shows_its_rows_and_each_opens_in_the_app() {
     let net = seeded();
     for size in [PHONE, WINDOW] {
@@ -165,7 +183,7 @@ fn nothing_is_drawn_until_the_host_says_what_frames_it_and_no_first_screen_on_th
         assert!(cx.root().children().is_empty(), "{:?}", cx.texts());
         holds_reads(&cx);
         in_the_card(&mut cx, "home/dev/notes.txt");
-        assert_eq!(cx.texts(), [words::READING]);
+        assert!(cx.texts().is_empty(), "{:?}", cx.texts());
         shows_nothing_of_the_screen(&cx, size);
         answers_held_reads(&mut cx, &net);
         assert_eq!(cx.texts(), [NOTES]);
@@ -182,7 +200,7 @@ fn a_path_named_before_anything_is_read_is_read_in_the_card_and_says_why_where_i
     for size in [PHONE, WINDOW] {
         let mut cx = opened(&net, size, holds_reads);
         in_the_card(&mut cx, "home/dev/notes.txt");
-        assert_eq!(cx.texts(), [words::READING]);
+        assert!(cx.texts().is_empty(), "{:?}", cx.texts());
         answers_held_reads(&mut cx, &net);
         assert_eq!(cx.texts(), [NOTES]);
         let mut cx = opened(&net, size, refuses);

@@ -5,10 +5,18 @@ use view::Given;
 use view::methods::{FrameLayout, Framing, FramingGiven, LinkPlace, LinkVisit, OpBulk};
 use view::testing::TestAppContext;
 
-use super::{Book, REQUEST_3, archive, asked, builds, opened, press, ran, rename, shows, step};
+use super::{
+    Book, REQUEST_3, archive, asked, builds, opened, opening, press, ran, rename, shows, step,
+};
 
 pub(super) fn titled(book: &Book, n: u64) -> TestAppContext {
     let mut cx = opened(book, n);
+    is_told_of_the_card(&cx);
+    cx.run_until_parked();
+    cx
+}
+
+fn is_told_of_the_card(cx: &TestAppContext) {
     let given = Given {
         inline: true,
         titled: true,
@@ -19,8 +27,16 @@ pub(super) fn titled(book: &Book, n: u64) -> TestAppContext {
         hears: false,
         layout: FrameLayout::Flow,
     });
-    cx.run_until_parked();
-    cx
+}
+
+#[test]
+fn it_opens_once_with_its_approve_in_whatever_order_its_answers_land() {
+    for is_last_first in [false, true] {
+        let mut cx = opening(&builds(), 3);
+        is_told_of_the_card(&cx);
+        cx.opens_in_one_move(is_last_first);
+        assert!(shows(&cx, "approval-verb-0"), "{:?}", cx.texts());
+    }
 }
 
 #[test]

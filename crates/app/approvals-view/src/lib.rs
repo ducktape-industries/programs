@@ -21,13 +21,13 @@ use std::cell::{Ref, RefCell};
 use std::rc::Rc;
 
 use serde::{Deserialize, Serialize};
-use view::Given;
 use view::accounts::{Accounts, Names, Principal};
 use view::design::wanted::Wanted;
 use view::design::{Said, Stand};
 use view::labels::{Labels, Standings};
 use view::methods::{AnswerItem, Framing, HostRoute, ItemIs, WatchItemAsks, refusal};
 use view::prelude::*;
+use view::{CardOpens, Given, Linked};
 
 use answering::Answering;
 use card::{Card, CardRead};
@@ -122,6 +122,8 @@ pub struct Requests {
     reader: Option<u64>,
     #[serde(skip)]
     titled: bool,
+    #[serde(skip)]
+    opens: CardOpens,
     #[serde(skip)]
     framed: Option<bool>,
     #[serde(skip)]
@@ -259,6 +261,7 @@ impl Requests {
 
     fn open_card(&mut self, cx: &mut Context<Self>) {
         self.copied.rest();
+        self.opens = CardOpens::default();
         let (reader, held) = (self.reader, self.held.clone());
         let request = self.screen.request();
         let lists = self.lists.as_ref();
@@ -274,6 +277,7 @@ impl Requests {
     fn card_was_read(&mut self, _: Entity<Card>, _: &CardRead, cx: &mut Context<Self>) {
         self.name_origins(cx);
         self.arrive_in_its_tab(cx);
+        cx.notify();
     }
 
     pub(crate) fn name_origins(&mut self, cx: &mut Context<Self>) {
@@ -370,6 +374,28 @@ impl Requests {
         if let Some(lists) = &self.lists {
             let names = self.accounts.names();
             lists.update(cx, |lists, cx| lists.call_by(names, cx));
+        }
+        self.settle_card(cx);
+    }
+
+    fn settle_card(&mut self, cx: &mut Context<Self>) {
+        let card = self.card.as_ref().filter(|_| self.titled).map(Entity::get);
+        let Some(card) = card else {
+            return;
+        };
+        let linked = match (card.shown(), card.is_being_read()) {
+            (Some(_), _) => Linked::Read,
+            (None, true) => Linked::ToBeRead,
+            (None, false) => Linked::Missing,
+        };
+        drop(card);
+        (self.opens).settle(linked, |view: &mut Self| Some(&mut view.opens), cx);
+    }
+
+    pub(crate) fn in_its_card(&self, shown: AnyElement) -> AnyElement {
+        match self.titled {
+            true => self.opens.shows("approvals-card-to-come", shown),
+            false => shown,
         }
     }
 

@@ -39,10 +39,21 @@ const THE_SCREENS_OWN: [&str; 20] = [
     "pages-search",
 ];
 
+fn nothing_beside_the_page_is_read(host: &view::testing::FakeHost) {
+    use view::methods::Query;
+    const WHY: (&str, &str) = ("unavailable", "The node is gone");
+    host.refuse::<Query<identity::Identity>>(WHY.0, WHY.1);
+    host.refuse::<Query<chat::Chat>>(WHY.0, WHY.1);
+    host.refuse::<Query<conversations::Conversations>>(WHY.0, WHY.1);
+    host.refuse::<Query<harness::Harness>>(WHY.0, WHY.1);
+    host.refuse::<Query<hierarchy::Hierarchy>>(WHY.0, WHY.1);
+}
+
 fn unframed(size: (f32, f32), lines: u64) -> (TestAppContext, Entity<Pages>, Chain, Routes) {
     let mut cx = TestAppContext::new();
     let host = cx.host();
     quiet(&host);
+    nothing_beside_the_page_is_read(&host);
     let chain = Chain::new(&host);
     chain.writes_out(PLANS, lines);
     let sessions = host.stream::<HostSession>();
@@ -58,6 +69,11 @@ fn unframed(size: (f32, f32), lines: u64) -> (TestAppContext, Entity<Pages>, Cha
 }
 
 fn in_the_card(cx: &mut TestAppContext) {
+    is_told_of_the_card(cx);
+    cx.run_until_parked();
+}
+
+fn is_told_of_the_card(cx: &TestAppContext) {
     let given = view::Given {
         inline: true,
         titled: true,
@@ -67,7 +83,6 @@ fn in_the_card(cx: &mut TestAppContext) {
         given: given.to_bytes(),
         ..Framing::default()
     });
-    cx.run_until_parked();
 }
 
 fn carded(size: (f32, f32), lines: u64) -> (TestAppContext, Entity<Pages>, Chain, Routes) {
@@ -115,12 +130,25 @@ fn nothing_is_drawn_until_the_host_says_what_frames_it_and_no_first_screen_on_th
         cx.host().never::<Asked>();
         routes.send(PLANS.to_string());
         in_the_card(&mut cx);
-        assert!(cx.find("pages-card-reading").is_some(), "{:?}", cx.texts());
+        assert!(cx.texts().is_empty(), "{:?}", cx.texts());
         shows_nothing_of_the_screen(&cx, size);
         chain.answers(&cx.host());
         cx.host().answer_held::<Asked>();
         cx.run_until_parked();
         assert_eq!(cx.texts()[0], "line 0");
+    }
+}
+
+#[test]
+fn a_page_opens_its_card_once_in_whatever_order_its_answers_land() {
+    for size in [PHONE, WINDOW] {
+        for is_last_first in [false, true] {
+            let (mut cx, _pages, _chain, routes) = unframed(size, 3);
+            routes.send(PLANS.to_string());
+            is_told_of_the_card(&cx);
+            cx.opens_in_one_move(is_last_first);
+            assert!(cx.has_text("line 2"), "{:?}", cx.texts());
+        }
     }
 }
 

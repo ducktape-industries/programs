@@ -434,6 +434,31 @@ impl TestAppContext {
         self.reports = vec![report];
         report
     }
+    pub fn opens_in_one_move(&mut self, is_last_first: bool) {
+        let told = self.host.take_events();
+        let mut is_busy = self.tick(told).busy;
+        let mut answers = std::collections::VecDeque::new();
+        let mut opened: Option<(usize, Vec<String>)> = None;
+        loop {
+            let drawn = (super::shapes(self.root()), self.texts());
+            match &opened {
+                Some(opened) => assert_eq!(&drawn, opened, "what stands below it moved again"),
+                None if drawn.1.is_empty() => {}
+                None => opened = Some(drawn),
+            }
+            answers.extend(self.host.take_events());
+            let is_settled = answers.is_empty() && !is_busy;
+            if is_settled {
+                break;
+            }
+            let lands = match is_last_first {
+                true => answers.pop_back(),
+                false => answers.pop_front(),
+            };
+            is_busy = self.tick(lands.into_iter().collect()).busy;
+        }
+        assert!(opened.is_some(), "it opens: {:?}", self.texts());
+    }
     fn run(&mut self, mut events: Vec<Event>) {
         self.reports.clear();
         loop {

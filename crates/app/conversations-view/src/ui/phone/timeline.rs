@@ -72,8 +72,8 @@ fn drawn(
     let has_nothing_to_show =
         is_loading || chat.has_yet_to_show_a_row(pane) || chat.opens_first(pane);
     let is_a_card = pane == Pane::Timeline && chat.inline_post().is_some();
-    let is_a_card_on_its_way = is_a_card && (has_nothing_to_show || chat.is_a_card_on_its_way());
-    if is_a_card_on_its_way {
+    let is_a_card_of_nothing = is_a_card && has_nothing_to_show;
+    if is_a_card_of_nothing {
         let card = crate::ui::placeholders::card();
         return frame.child(card).into_any_element();
     }

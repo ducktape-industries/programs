@@ -1,5 +1,6 @@
 //! The open quickchat in a link's card, whose own line says its title and whose press opens it: its
-//! conversation alone, at its newest and as tall as it is, with no list, title, Rename or field.
+//! conversation alone, at its newest and as tall as it is, with no list, title, Rename or field. It has
+//! nothing to say while the quickchat is read, so the card opens once, as its conversation does.
 use view::design::Ladder;
 use view::fitted;
 use view::prelude::*;
@@ -39,6 +40,7 @@ impl Quickchats {
                 let talk = fitted(talk, |size, style| style.max_h(size.height));
                 talk.into_any_element()
             }),
+            None if self.is_being_read() => None,
             None => Some(self.unshown(ladder, theme, cx)),
         };
         let card = div()

@@ -148,8 +148,8 @@ fn nothing_yet(
     let is_loading = !has_none && rows.is_some_and(|rows| matches!(rows, Loadable::Loading(_)));
     let is_on_its_way = is_loading || chat.has_yet_to_show_a_row(pane) || chat.opens_first(pane);
     let is_a_card = pane == Pane::Timeline && chat.inline_post().is_some();
-    let is_a_card_on_its_way = is_a_card && (is_on_its_way || chat.is_a_card_on_its_way());
-    if is_a_card_on_its_way {
+    let is_a_card_of_nothing = is_a_card && is_on_its_way;
+    if is_a_card_of_nothing {
         return Some(super::placeholders::card().into_any_element());
     }
     if is_on_its_way {

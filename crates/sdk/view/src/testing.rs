@@ -34,6 +34,11 @@
 
 use crate::wire::{Node, TooltipResponse};
 
+pub(crate) fn shapes(node: &Node) -> usize {
+    let within = node.children().iter().map(shapes);
+    1 + within.sum::<usize>()
+}
+
 pub(crate) fn texts(root: Option<&Node>) -> Vec<String> {
     let mut out = Vec::new();
     if let Some(root) = root {

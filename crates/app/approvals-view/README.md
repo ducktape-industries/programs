@@ -176,7 +176,8 @@ longest a description carries whole (`Value::WHOLE_BYTES`). A request of several
 longer value (a text, a list, bytes given as a preview), is a summary with one button that opens the
 request in a pane. The summary carries no Approve, since it is not the full list of what Approve
 signs. Answered, the same frame has a signature where its verbs stood; declined, or a summary, it
-loses them and nothing else.
+loses them and nothing else. The view draws nothing there until the request and all it shows of it are
+read (`Requests::settle_card`), so Approve first stands where it is pressed.
 
 The card is a group named by the headline, so Approve in a chat full of cards says what it
 approves.

@@ -143,9 +143,6 @@ impl Conversation {
     // until all are read and a desktop shows those it has.
     fn lists(&self, pane: Pane, cx: &App) -> bool {
         let Some(room) = &self.room else { return false };
-        if pane == Pane::Timeline && self.is_a_card_on_its_way() {
-            return false;
-        }
         let alone = self.thread_alone();
         let is_drawn = match (pane, alone) {
             (Pane::Timeline, alone) => alone.is_none(),

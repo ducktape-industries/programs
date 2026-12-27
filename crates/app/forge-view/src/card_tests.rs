@@ -31,6 +31,11 @@ fn unframed_view(
 }
 
 fn in_the_card(cx: &mut TestAppContext) {
+    is_told_of_the_card(cx);
+    cx.run_until_parked();
+}
+
+fn is_told_of_the_card(cx: &TestAppContext) {
     let given = view::Given {
         inline: true,
         titled: true,
@@ -40,7 +45,6 @@ fn in_the_card(cx: &mut TestAppContext) {
         given: given.to_bytes(),
         ..Framing::default()
     });
-    cx.run_until_parked();
 }
 
 #[test]
@@ -109,6 +113,22 @@ fn a_link_to_a_change_shows_what_was_written_and_said_of_it_and_nothing_of_its_s
         );
         let card = cx.style("forge-card");
         assert!(card.size.height.is_none(), "it is as tall as what it holds");
+    }
+}
+
+#[test]
+fn a_change_opens_its_card_once_in_whatever_order_its_answers_land() {
+    for size in [PHONE, WINDOW] {
+        for is_last_first in [false, true] {
+            let mut cx = unframed(size, "project/change/1");
+            is_told_of_the_card(&cx);
+            cx.opens_in_one_move(is_last_first);
+            let said = cx
+                .texts()
+                .iter()
+                .any(|text| text.contains("Reading it now"));
+            assert!(said, "{:?}", cx.texts());
+        }
     }
 }
 

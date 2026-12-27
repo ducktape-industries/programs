@@ -465,6 +465,7 @@ impl Tasks {
         self.count_steps(cx);
         self.lay_the_record();
         self.show_linked(cx);
+        self.settle_card(cx);
     }
 
     fn say_where(&mut self, cx: &mut Context<Self>) {

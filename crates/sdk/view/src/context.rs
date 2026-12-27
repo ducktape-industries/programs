@@ -319,11 +319,18 @@ impl App {
     }
     /// Who waits for every answer, once none is to come.
     fn readers_of_every_answer(&self) -> Vec<std::task::Waker> {
-        let mut readers = self.inner.readers_of_every_answer.borrow_mut();
-        match readers.is_empty() || self.inner.host.waits_for_an_answer() {
-            true => Vec::new(),
-            false => std::mem::take(&mut *readers),
+        match self.has_every_answer() {
+            true => std::mem::take(&mut *self.inner.readers_of_every_answer.borrow_mut()),
+            false => Vec::new(),
         }
+    }
+    fn has_every_answer(&self) -> bool {
+        let may_ask_as_it_draws = self.inner.dirty.get();
+        !may_ask_as_it_draws & !self.inner.host.waits_for_an_answer()
+    }
+    pub(crate) fn tells_of_every_answer(&self) -> bool {
+        let is_awaited = !self.inner.readers_of_every_answer.borrow().is_empty();
+        is_awaited && self.has_every_answer()
     }
     fn all_heard(&self) -> impl Future<Output = ()> + 'static + use<> {
         self.woken_among(|app| &app.readers_of_moved_answers)
@@ -1064,19 +1071,6 @@ impl<V: 'static> Context<'_, V> {
         self.land_after_events(async {}, |view, (), cx| each(view, cx))
     }
 
-    /// Runs `each` once no answer is to come to anything the view asked, what earlier answers made it
-    /// ask included: until something happens, what it shows is what it will show.
-    pub fn once_all_answered(
-        &mut self,
-        each: impl FnOnce(&mut V, &mut Context<V>) + 'static,
-    ) -> Task<()> {
-        let answered = self.app.woken_among(|app| &app.readers_of_every_answer);
-        self.spawn(async move |this, cx| {
-            answered.await;
-            let _ = this.update(cx, |view, cx| each(view, cx));
-        })
-    }
-
     /// Hands what `work` read to `each`, as [`land`](Self::land) does, once all the tick brought is
     /// in the state: what a person typed as the answer landed is there to be weighed against it.
     pub(crate) fn land_after_events<R: 'static>(
@@ -1089,6 +1083,19 @@ impl<V: 'static> Context<'_, V> {
             let read = work.await;
             heard.await;
             let _ = this.update(cx, |view, cx| each(view, read, cx));
+        })
+    }
+}
+
+impl<V: crate::View> Context<'_, V> {
+    pub fn once_all_answered(
+        &mut self,
+        each: impl FnOnce(&mut V, &mut Context<V>) + 'static,
+    ) -> Task<()> {
+        let answered = self.app.woken_among(|app| &app.readers_of_every_answer);
+        self.spawn(async move |this, cx| {
+            answered.await;
+            let _ = this.update(cx, |view, cx| each(view, cx));
         })
     }
 }

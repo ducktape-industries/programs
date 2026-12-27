@@ -503,11 +503,16 @@ fn sign_in(cx: &TestAppContext, account: u64) {
 }
 
 fn opened(book: &Book, n: u64) -> TestAppContext {
+    let mut cx = opening(book, n);
+    cx.run_until_parked();
+    cx
+}
+
+fn opening(book: &Book, n: u64) -> TestAppContext {
     let mut cx = hosting(book);
     cx.open::<Requests>();
     sign_in(&cx, ORTHORY);
     cx.host().stream::<HostRoute>().send(n.to_string());
-    cx.run_until_parked();
     cx
 }
 
