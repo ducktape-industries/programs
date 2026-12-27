@@ -375,6 +375,7 @@ fn google_generate_content_image_generation_skips_thought_images_and_tags_mask()
             input_image_mask: Some(ImageMask {
                 media: "image/png".into(),
                 data: "MMMM".into(),
+                ..ImageMask::default()
             }),
             ..Image::default()
         }))],

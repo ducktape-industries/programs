@@ -1,22 +1,23 @@
-//! `image_view` shows the model an image file of `files` at a snapshot, looked at off the block path;
-//! `image_generate` asks an image-drawing provider in the model pool for its models and has it
-//! draw one image, as harness, committing the kept chunks.
+//! `image_view` keeps an image file of `files` at a snapshot as a picture of the conversation, which is
+//! looked at off the block path before the next request (`pictures.rs`); `image_generate` asks an
+//! image-drawing provider in the model pool for its models and has it draw one image, as harness, from
+//! references named by their chunks, committing the kept chunks.
 use std::collections::BTreeMap;
 
-use ::program::{BlobId, Error, ExecCtx, HashKind, invalid, not_found, wrong_state};
+use ::program::{BlobId, Error, ExecCtx, HashKind, ProgramId, invalid, not_found, wrong_state};
 use abi::role::halo::http::{self, Response};
-use base64::Engine;
-use files_contract::{Change, Content, EntryInfo, Node};
+use files_contract::{Change, Content, EntryInfo, Node, Query, Reply};
 use identity_contract::AccountNumber;
 use model_wire::adapt::{self, Provider};
+use model_wire::picture::FORMAT_BYTES;
 use model_wire::{
     Block, Class, Failure, ImageMask, Message, Offered, ServerTool, Stop, Target, UserBlock,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::files::{resolved, snapshot, snapshot_schema, stat, with_file, with_files};
-use super::{Run, Seat, Tool, blob, held_for, object};
+use super::files::{chunks, hold_chunks, resolved, snapshot, snapshot_schema, stat};
+use super::{Run, Seat, Tool, blob, held_for, object, unexpected};
 use crate::Wire;
 use crate::pictures::{self, Picture};
 
@@ -54,44 +55,19 @@ impl Tool for View {
         };
         let path = args.path;
         let Some(EntryInfo {
-            node: Node::File { .. },
+            node: Node::File { size, .. },
             ..
         }) = stat(ctx, seat.agent, &path, Some(&at))?
         else {
             return Err(not_found(format!("there is no file at {path}")));
         };
-        let (thread, call) = (seat.thread, seat.call.to_owned());
-        let seen = path.clone();
-        with_file(ctx, seat.agent, seen, named, move |ctx, at, bytes| {
-            let format = pictures::format(&bytes);
-            let media = match format {
-                Some(format) => format.media(),
-                None if pictures::is_pdf(&bytes) => model_wire::PDF,
-                None => {
-                    return Err(invalid(format!(
-                        "{path} is not a png, jpeg, gif or webp image, nor a PDF"
-                    )));
-                }
-            };
-            let mut answer = json!({
-                "path": path,
-                "snapshot": blob(&at),
-                "size": bytes.len(),
-                "media_type": media,
-            });
-            let side = format.and_then(|format| pictures::dimensions(&bytes, format));
-            if let Some((width, height)) = side {
-                answer["width"] = json!(width);
-                answer["height"] = json!(height);
-            }
-            let name = path.rsplit('/').next().unwrap_or(&path).to_owned();
-            let picture = Picture {
-                name,
-                source: pictures::PictureSource::File { path, snapshot: at },
-            };
-            pictures::opened(ctx, thread, &call, vec![picture]);
-            Ok(Run::Done(answer))
-        })
+        let answer = json!({ "path": path, "snapshot": blob(&at), "size": size });
+        let picture = Picture {
+            name: path.rsplit('/').next().unwrap_or(&path).to_owned(),
+            source: pictures::PictureSource::File { path, snapshot: at },
+        };
+        pictures::opened(ctx, seat.thread, seat.call, vec![picture]);
+        Ok(Run::Done(answer))
     }
 }
 
@@ -120,9 +96,15 @@ pub(crate) struct GenerateArgs {
     snapshot: Option<String>,
 }
 
+// a reference or the mask, by the chunks files keeps it in
 struct Given {
-    references: Vec<UserBlock>,
-    mask: Option<ImageMask>,
+    path: String,
+    chunks: Vec<BlobId>,
+}
+
+struct Pictured {
+    given: Given,
+    media: &'static str,
 }
 
 pub(crate) struct Generate;
@@ -174,20 +156,31 @@ impl Tool for Generate {
     fn run(ctx: &ExecCtx, seat: &Seat, args: GenerateArgs) -> Result<Run, Error> {
         let (thread, agent) = (seat.thread, seat.agent);
         let call = seat.call.to_owned();
-        with_files(ctx, agent, given(ctx, agent, &args)?, move |ctx, files| {
-            let given = pictured(&args, files)?;
+        let (given, asks) = given(ctx, agent, &args)?;
+        let then = move |ctx: &ExecCtx, answers: Vec<Result<Vec<u8>, Error>>| {
+            let given = given.into_iter().zip(answers);
+            let given: Result<Vec<Pictured>, Error> = given.map(pictured).collect();
             let seat = Seat {
                 thread,
                 agent,
                 call: &call,
                 shown: None,
             };
-            asked(ctx, &seat, args, given)
+            asked(ctx, &seat, args, given?)
+        };
+        Ok(Run::Outside {
+            asks,
+            then: Box::new(then),
         })
     }
 }
 
-fn asked(ctx: &ExecCtx, seat: &Seat, args: GenerateArgs, given: Given) -> Result<Run, Error> {
+fn asked(
+    ctx: &ExecCtx,
+    seat: &Seat,
+    args: GenerateArgs,
+    given: Vec<Pictured>,
+) -> Result<Run, Error> {
     let provider = choose_provider(ctx, seat, args.provider.as_deref())?;
     let service = provider.word().to_owned();
     let delivery = crate::let_go::drawing(seat.thread, seat.call);
@@ -286,51 +279,79 @@ fn turn_model(
         .map_err(|why| invalid(format!("no image was drawn: {why}")))
 }
 
-// the files of the references, then of the mask
+type Asks = Vec<(ProgramId, Vec<u8>)>;
+
+// the references, then the mask, each with the read of the first bytes its format is told by
 fn given(
     ctx: &ExecCtx,
     agent: AccountNumber,
     args: &GenerateArgs,
-) -> Result<Vec<(String, Option<BlobId>)>, Error> {
-    let pictures = args.references.iter().chain(&args.mask);
-    let names_no_picture = args.references.is_empty() && args.mask.is_none();
-    if names_no_picture {
-        return Ok(Vec::new());
+) -> Result<(Vec<Given>, Asks), Error> {
+    let paths: Vec<&String> = args.references.iter().chain(&args.mask).collect();
+    if paths.is_empty() {
+        return Ok((Vec::new(), Vec::new()));
     }
-    let named = snapshot(&args.snapshot)?;
-    if resolved(ctx, agent, named)?.is_none() {
+    let Some(at) = resolved(ctx, agent, snapshot(&args.snapshot)?)? else {
         return Err(not_found(
             "files holds nothing yet, so no reference or mask can be read",
         ));
-    }
-    Ok(pictures.map(|path| (path.clone(), named)).collect())
-}
-
-fn pictured(args: &GenerateArgs, files: Vec<(BlobId, Vec<u8>)>) -> Result<Given, Error> {
-    let mut files = files.into_iter();
-    let mut picture = |path: &String| -> Result<(String, String), Error> {
-        let bytes = files.next().map(|(_, bytes)| bytes).unwrap_or_default();
-        let Some(format) = pictures::format(&bytes) else {
-            return Err(invalid(format!(
-                "no image was drawn: {path} is not a png, jpeg, gif or webp image"
+    };
+    let mut given = Vec::new();
+    let mut asks = Vec::new();
+    for path in paths {
+        let Some(EntryInfo {
+            node: Node::File { file, .. },
+            ..
+        }) = stat(ctx, agent, path, Some(&at))?
+        else {
+            return Err(not_found(format!(
+                "no image was drawn: there is no file at {path}"
             )));
         };
-        let data = base64::engine::general_purpose::STANDARD.encode(&bytes);
-        Ok((format.media().to_owned(), data))
-    };
-    let mut given = Given {
-        references: Vec::new(),
-        mask: None,
-    };
-    for path in &args.references {
-        let (media, data) = picture(path)?;
-        given.references.push(UserBlock::Image { media, data });
+        let opening = Query::Read {
+            path: path.clone(),
+            at: Some(at),
+            offset: 0,
+            len: FORMAT_BYTES,
+        };
+        asks.push((files_contract::PROGRAM.into(), abi::encode(&opening)));
+        let (_, chunks) = chunks(ctx, agent, file)?;
+        let path = path.clone();
+        given.push(Given { path, chunks });
     }
-    if let Some(path) = &args.mask {
-        let (media, data) = picture(path)?;
-        given.mask = Some(ImageMask { media, data });
-    }
-    Ok(given)
+    Ok((given, asks))
+}
+
+fn pictured((given, answer): (Given, Result<Vec<u8>, Error>)) -> Result<Pictured, Error> {
+    let path = &given.path;
+    let answer = answer.map_err(|error| {
+        let why = format!("no image was drawn: {path} did not read: {}", error.message);
+        Error::new(error.code, why)
+    })?;
+    let contents = match abi::decode(&answer).map_err(::program::kernel::error_from)? {
+        Reply::Contents(contents) => contents,
+        other => return Err(unexpected(files_contract::PROGRAM, "Read", &other)),
+    };
+    let Some(format) = pictures::format(&contents.bytes) else {
+        return Err(invalid(format!(
+            "no image was drawn: {path} is not a png, jpeg, gif or webp image"
+        )));
+    };
+    let media = format.media();
+    Ok(Pictured { given, media })
+}
+
+// a picture's chunks held until the drawing is answered, as the model node is told them
+fn held(ctx: &ExecCtx, line: &[u8], given: &Given) -> Result<Vec<String>, Error> {
+    hold_chunks(ctx, line, &given.chunks).map_err(|error| {
+        let why = format!(
+            "no image was drawn: {} changed since it was read: {}",
+            given.path, error.message
+        );
+        Error::new(error.code, why)
+    })?;
+    let blobs = given.chunks.iter().map(|chunk| abi::hex(chunk.digest()));
+    Ok(blobs.collect())
 }
 
 fn drawing(
@@ -339,8 +360,24 @@ fn drawing(
     model: String,
     (line, delivery): (Vec<u8>, model_contract::Delivery),
     args: GenerateArgs,
-    given: Given,
+    given: Vec<Pictured>,
 ) -> Result<Run, Error> {
+    let mut named = Vec::new();
+    for (index, Pictured { given, media }) in (0u64..).zip(given) {
+        let line = [line.as_slice(), b"given", &index.to_be_bytes()].concat();
+        named.push((media.to_owned(), held(ctx, &line, &given)?));
+    }
+    let mask = args.mask.and_then(|_| named.pop());
+    let mask = mask.map(|(media, blobs)| ImageMask {
+        media,
+        data: String::new(),
+        blobs,
+    });
+    let references = named.into_iter();
+    let mut blocks: Vec<UserBlock> = references
+        .map(|(media, blobs)| UserBlock::Kept { media, blobs })
+        .collect();
+    blocks.push(UserBlock::Text { text: args.prompt });
     let image = model_wire::Image {
         size: args.size,
         aspect_ratio: args.aspect_ratio,
@@ -352,10 +389,8 @@ fn drawing(
         input_fidelity: args.input_fidelity,
         output_format: args.output_format,
         output_compression: args.output_compression,
-        input_image_mask: given.mask,
+        input_image_mask: mask,
     };
-    let mut blocks = given.references;
-    blocks.push(UserBlock::Text { text: args.prompt });
     let turn = model_wire::Request {
         model: model.clone(),
         system: vec![DRAW.into()],

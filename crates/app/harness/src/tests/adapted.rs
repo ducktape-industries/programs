@@ -34,7 +34,7 @@ fn shown(chain: &MockChain, asked: &mut model_wire::Request) {
         let body = host.blobs[&BlobId::Sha256(digest)].body.clone();
         (blob, Ok(body))
     });
-    model_wire::named::show(asked, &held.collect());
+    model_wire::named::show(asked, &held.collect()).expect("every blob is held");
 }
 
 fn budgeted(mut headers: Vec<(String, String)>) -> Vec<(String, String)> {

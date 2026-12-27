@@ -1,10 +1,12 @@
 //! A picture a request names by the blobs that hold its bytes: each blob is asked for once, the
 //! picture is put back as the image a request that carried it would hold, as words where a blob is
-//! missing, and never spelled while it is still named.
+//! missing, and never spelled while it is still named. A request that draws is refused over one missing.
 use std::collections::BTreeMap;
 
 use model_wire::adapt::{self, Ask, Credential, Provider};
-use model_wire::{Class, Message, PDF, Request, Shown, UserBlock, named};
+use model_wire::{
+    Class, Image, ImageMask, Message, PDF, Request, ServerTool, Shown, UserBlock, named,
+};
 
 const PNG: &str = "image/png";
 
@@ -60,7 +62,7 @@ fn a_named_picture_is_put_back_from_its_blobs_in_turn_and_as_words_where_one_is_
             Err("this node does not hold it".to_owned()),
         ),
     ]);
-    named::show(&mut request, &read);
+    named::show(&mut request, &read).unwrap();
     let content = vec![
         Shown::Text {
             text: "report.pdf".to_owned(),
@@ -79,6 +81,74 @@ fn a_named_picture_is_put_back_from_its_blobs_in_turn_and_as_words_where_one_is_
     };
     assert_eq!(request, asking(content, given));
     assert!(named::kept(&request).is_empty());
+}
+
+fn drawing(reference: UserBlock, mask: ImageMask) -> Request {
+    let image = Image {
+        input_image_mask: Some(mask),
+        ..Image::default()
+    };
+    Request {
+        server_tools: vec![ServerTool::ImageGeneration(Box::new(image))],
+        messages: vec![Message::User {
+            blocks: vec![reference],
+        }],
+        ..Request::default()
+    }
+}
+
+fn a_named_drawing() -> Request {
+    let reference = UserBlock::Kept {
+        media: PNG.to_owned(),
+        blobs: blobs(&["aa"]),
+    };
+    let mask = ImageMask {
+        media: PNG.to_owned(),
+        blobs: blobs(&["bb"]),
+        ..ImageMask::default()
+    };
+    drawing(reference, mask)
+}
+
+#[test]
+fn a_drawings_reference_and_mask_are_put_back_as_the_bytes_of_their_blobs() {
+    let mut request = a_named_drawing();
+    let asked: Vec<String> = named::kept(&request).into_iter().collect();
+    assert_eq!(asked, ["aa", "bb"]);
+    let failure = adapt::spell(Provider::Codex, &Ask::Turn, &request, Credential::Key).unwrap_err();
+    assert_eq!(failure.class, Class::Wire);
+    let read = BTreeMap::from([
+        ("aa".to_owned(), Ok(b"one".to_vec())),
+        ("bb".to_owned(), Ok(b"two".to_vec())),
+    ]);
+    named::show(&mut request, &read).unwrap();
+    let reference = UserBlock::Image {
+        media: PNG.to_owned(),
+        data: "b25l".to_owned(),
+    };
+    let mask = ImageMask {
+        media: PNG.to_owned(),
+        data: "dHdv".to_owned(),
+        ..ImageMask::default()
+    };
+    assert_eq!(request, drawing(reference, mask));
+}
+
+#[test]
+fn a_drawing_is_refused_over_a_reference_or_a_mask_that_can_not_be_read() {
+    for missing in ["aa", "bb"] {
+        let mut request = a_named_drawing();
+        let mut read = BTreeMap::from([
+            ("aa".to_owned(), Ok(b"one".to_vec())),
+            ("bb".to_owned(), Ok(b"two".to_vec())),
+        ]);
+        let why = "this node does not hold it".to_owned();
+        read.insert(missing.to_owned(), Err(why));
+        let refused = named::show(&mut request, &read).unwrap_err();
+        assert_eq!(refused.class, Class::Wire);
+        let why = format!("picture blob {missing}: not shown, as this node does not hold it");
+        assert_eq!(refused.message, why);
+    }
 }
 
 #[test]

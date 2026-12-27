@@ -685,7 +685,7 @@ fn a_picture_a_member_could_not_finish_reading_is_words_and_no_block_reads_it() 
 }
 
 #[test]
-fn image_view_shows_an_image_file_in_its_result_and_refuses_another_kind() {
+fn image_view_shows_an_image_file_in_its_result_and_says_that_another_is_none() {
     let world = world();
     let chain = &world.chain;
     let bytes = png(32, 16);
@@ -711,19 +711,10 @@ fn image_view_shows_an_image_file_in_its_result_and_refuses_another_kind() {
         "path": SHOT,
         "snapshot": at,
         "size": bytes.len(),
-        "media_type": "image/png",
-        "width": 32,
-        "height": 16,
     });
     assert_eq!(seen, expected);
-    let (refused, failed) = result_of(chain, thread, "v2");
-    assert!(failed, "{refused}");
-    assert!(
-        refused.ends_with(&format!(
-            "{NOTES} is not a png, jpeg, gif or webp image, nor a PDF"
-        )),
-        "{refused}"
-    );
+    let (opened, failed) = result_of(chain, thread, "v2");
+    assert!(!failed, "{opened}");
 
     chain.at(5, 0);
     let looking = json!([{ "type": "text", "text": "Looking." }]);
@@ -762,8 +753,8 @@ fn image_view_shows_an_image_file_in_its_result_and_refuses_another_kind() {
         panic!("one image in the result: {shown:?}");
     };
     assert_eq!(decoded(image), bytes);
-    let [told] = &result("v2")[..] else {
-        panic!("one text block for the refusal");
+    let [told, why] = &result("v2")[..] else {
+        panic!("the result, and why it shows nothing");
     };
     assert_eq!(
         told["text"],
@@ -771,10 +762,32 @@ fn image_view_shows_an_image_file_in_its_result_and_refuses_another_kind() {
             "v2",
             "image_view",
             &json!({ "path": NOTES }).to_string(),
-            &refused,
-            true
+            &opened,
+            false
         )
     );
+    let why = why["text"].as_str().unwrap();
+    assert!(
+        why.ends_with("not shown, it is not a png, jpeg, gif or webp image"),
+        "{why}"
+    );
+}
+
+#[test]
+fn image_view_opens_a_file_with_no_member_reading_it() {
+    let world = world();
+    let chain = &world.chain;
+    let bytes = grained_jpeg(1200, 900, 80);
+    put(chain, SHOT, &bytes);
+    let thread = world.opened("m1", "look at the shot", Some(WINDOW));
+    chain.at(3, 0);
+    chain.serve_reads(false);
+    let call = tool_use("v1", "image_view", json!({ "path": SHOT }));
+    model_says(chain, json!([call]), "tool_use");
+    chain.at(4, 0);
+    let_call_run(chain, "v1");
+    let (text, failed) = result_of(chain, thread, "v1");
+    assert!(!failed, "{text}");
 }
 
 fn documents(content: &[Value]) -> Vec<Value> {
@@ -892,8 +905,8 @@ fn image_view_hands_the_model_a_pdf_whole_and_a_refusal_over_it_leaves_words() {
     let (seen, failed) = result_of(chain, thread, "v1");
     assert!(!failed, "{seen}");
     let seen: Value = serde_json::from_str(&seen).unwrap();
-    assert_eq!(seen["media_type"], model_wire::PDF);
-    assert_eq!(seen.get("width"), None);
+    assert_eq!(seen["path"], report);
+    assert_eq!(seen["size"], bytes.len());
 
     chain.at(5, 0);
     let looking = json!([{ "type": "text", "text": "Looking." }]);

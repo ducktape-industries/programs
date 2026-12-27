@@ -901,10 +901,11 @@ crosses no block and no request, and the network keeps the one copy files has. W
 picture had its bytes, so a plain JPEG (model-wire's `plain_jpeg`) comes with its sides and chunks, and one the
 model looks at whole and its provider takes is settled from those as its request is written. Any other is read
 once, by a member off the block path (`$reads` asking `Look`), whose answer is a block later or more and never
-holds the file's bytes. A copy is made only of an image with more pixels than the model looks at, of one its
-provider refuses for its size, and of a png, gif or webp the copy is under half of: that JPEG crosses a block
-once, in the read's answer, is a part of its own from then on, and is named the same way. Where files let a
-chunk go since, nothing is kept: what was settled from its sides is read, and what was read is read again for
+holds the file's bytes. `image_view` reads nothing itself: it answers what files says of the file (its path,
+snapshot and size), and that one read says the rest beside it, or that the file is no picture. A copy is
+made only of an image with more pixels than the model looks at, of one its provider refuses for its size,
+and of a png, gif or webp the copy is under half of: that JPEG crosses a block once, in the read's answer,
+is a part of its own from then on, and is named the same way. Where files let a chunk go since, nothing is kept: what was settled from its sides is read, and what was read is read again for
 the next request.
 Where that read trapped, as past the fuel one read may burn, the picture reads as words saying so and
 no member does the work again. Any other refusal of the read is about the member, which failed itself,
@@ -2008,9 +2009,11 @@ one turn carrying model-wire's `ImageGeneration`, delivered whole (`Run::Model`)
 and default model; harness has no provider-specific image branches. The call's options
 (provider, size, aspect_ratio, quality, background, action, model, moderation, input_fidelity,
 output_format, output_compression) go to that tool as given, each optional. The call's `references`
-and `mask` are files paths read as the agent at the call's `snapshot` before anything is asked, each
-sent as the file holds it: the references as images ahead of the prompt, the mask as the tool's
-`input_image_mask`; one that is not a png, jpeg, gif or webp fails the call naming it. A list that
+and `mask` are files paths at the call's `snapshot`, each sent as the file holds it and named by the
+file's chunks, so its bytes cross no block: the references as pictures ahead of the prompt, the mask as the
+tool's `input_image_mask`. Before anything is asked the first bytes of each are read as the agent, off the
+block path, for its format; one that is not a png, jpeg, gif or webp fails the call naming it. The call holds
+the chunks from the drawing's ask to its answer, and fails where files let one go before that. A list that
 offers no drawing model fails the call naming the service. A call whose ask, for the models or for
 the drawing, ends with no image says which way it came to nothing, then the provider's own code and
 words, then what the model said: the provider refused the request (a `Failure` of class `refused`,

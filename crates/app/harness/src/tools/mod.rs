@@ -73,6 +73,10 @@ pub(crate) type Reads = Box<dyn FnOnce(&ExecCtx, Vec<(BlobId, Vec<u8>)>) -> Resu
 pub(crate) type AfterAnswer =
     Box<dyn FnOnce(&ExecCtx, Result<Vec<u8>, Error>) -> Result<Run, Error>>;
 
+/// What follows the queries a run asked outside the block, side by side: each one's answer, in order.
+pub(crate) type AfterAnswers =
+    Box<dyn FnOnce(&ExecCtx, Vec<Result<Vec<u8>, Error>>) -> Result<Run, Error>>;
+
 pub(crate) enum Run {
     Gather(Vec<gather::Call>),
     Done(Value),
@@ -81,9 +85,8 @@ pub(crate) enum Run {
         then: Reads,
     },
     Outside {
-        target: ProgramId,
-        query: Vec<u8>,
-        then: AfterAnswer,
+        asks: Vec<(ProgramId, Vec<u8>)>,
+        then: AfterAnswers,
     },
     Write(Vec<Write>),
     Read {

@@ -1,8 +1,9 @@
 //! image_generate asks the openai pool for its models, then the account that listed them for one
 //! turn on the one its catalog ranks highest, whose only tool draws, and commits the kept chunks.
 use super::*;
-use base64::Engine;
 use model_wire::{Block, Class, Event, Failure, Lane, Stop, UserBlock, codex};
+
+use super::pictures::chunk_names;
 
 const PNG: &[u8] = b"\x89PNG\r\n\x1a\nnot really a picture";
 const JPEG: &[u8] = b"\xFF\xD8\xFFnot really a picture either";
@@ -10,10 +11,6 @@ const SERVICE: &str = codex::PROVIDER;
 
 fn a_duck() -> Value {
     json!({ "prompt": "a duck", "size": "1024x1024" })
-}
-
-fn base64_of(bytes: &[u8]) -> String {
-    base64::engine::general_purpose::STANDARD.encode(bytes)
 }
 
 fn codex_held(world: &World) {
@@ -36,6 +33,12 @@ fn called_with(world: &World, call: &str, input: Value) -> u64 {
 }
 
 fn called_holding(world: &World, call: &str, input: Value) -> u64 {
+    let thread = said(world, call, input);
+    let_call_run(&world.chain, call);
+    thread
+}
+
+fn said(world: &World, call: &str, input: Value) -> u64 {
     let chain = &world.chain;
     let thread = world.opened("draw", "draw a duck", Some(WINDOW));
     chain.at(3, 0);
@@ -45,7 +48,6 @@ fn called_holding(world: &World, call: &str, input: Value) -> u64 {
         "tool_use",
     );
     chain.at(4, 0);
-    let_call_run(chain, call);
     thread
 }
 
@@ -412,7 +414,8 @@ fn every_option_asked_reaches_the_drawing_turn_with_the_references_ahead_of_the_
         output_compression: Some(80),
         input_image_mask: Some(model_wire::ImageMask {
             media: "image/png".into(),
-            data: base64_of(PNG),
+            data: String::new(),
+            blobs: chunk_names(PNG),
         }),
         ..model_wire::Image::default()
     };
@@ -422,13 +425,13 @@ fn every_option_asked_reaches_the_drawing_turn_with_the_references_ahead_of_the_
     );
     let asked = model_wire::Message::User {
         blocks: vec![
-            UserBlock::Image {
+            UserBlock::Kept {
                 media: "image/png".into(),
-                data: base64_of(PNG),
+                blobs: chunk_names(PNG),
             },
-            UserBlock::Image {
+            UserBlock::Kept {
                 media: "image/jpeg".into(),
-                data: base64_of(JPEG),
+                blobs: chunk_names(JPEG),
             },
             UserBlock::Text {
                 text: "a duck".into(),
@@ -436,6 +439,32 @@ fn every_option_asked_reaches_the_drawing_turn_with_the_references_ahead_of_the_
         ],
     };
     assert_eq!(turn.messages, vec![asked]);
+}
+
+#[test]
+fn a_reference_is_read_for_its_first_bytes_alone() {
+    let world = world();
+    let chain = &world.chain;
+    let duck = "/shared/art/duck.png";
+    commit_bytes(chain, ADA, duck, PNG);
+    let chunk = ::program::blob_id(::program::HashKind::Sha256, files::CHUNK, PNG).unwrap();
+    chain.stow_away(&chunk);
+    let input = json!({ "prompt": "a duck", "references": [duck] });
+    codex_held(&world);
+    let thread = said(&world, "draw", input);
+    let reads: Vec<_> = (chain.reads().into_iter())
+        .filter(|(_, open)| asks_a_program(open))
+        .collect();
+    let [(id, open)] = &reads[..] else {
+        panic!("{} reads are open of one reference", reads.len());
+    };
+    let files::Query::Read { offset, len, .. } = abi::decode(&open.query).unwrap() else {
+        panic!("the reference is read");
+    };
+    assert_eq!((offset, len), (0, model_wire::picture::FORMAT_BYTES));
+    answered_and_held(chain, *id);
+    let row = the_open_ask(chain, thread);
+    assert_eq!(row.ask.head.target, model_wire::LISTED);
 }
 
 #[test]

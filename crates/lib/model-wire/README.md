@@ -146,8 +146,10 @@ when omitted. The image model is independent of the turn's `model`. The adapter 
 `quality`, `background`, `action`, `moderation`, `input_fidelity` and `output_compression` only
 when asked, and sends an `input_image_mask` as a data URL when given an `ImageMask { media, data }`.
 A turn's reference pictures are its
-user `Image` blocks, sent as `input_image`. The Codex adapter answers `GET /models`
-in the catalog's `priority` order, highest first, unranked models last, each `Offered` carrying
+user `Image` blocks, sent as `input_image`. Both are named as any picture is, the reference as a `Kept`
+block and the mask by its `blobs` in place of its `data`, and the node puts them back; it refuses a turn that
+draws over one it can't read (class `wire`), since words in its place would have another picture drawn. The
+Codex adapter answers `GET /models` in the catalog's `priority` order, highest first, unranked models last, each `Offered` carrying
 its `priority`; a key's `/v1/models` and Anthropic's list rank nothing, so their rows carry none. The completed `image_generation_call` item reads as
 `Block::Image { media, data, revised_prompt }`, the image as base64 as the provider sent it,
 `media` the item's `output_format` as a media type (`image/<format>`, svg as `image/svg+xml`;

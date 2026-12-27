@@ -28,6 +28,9 @@ impl Format {
     }
 }
 
+/// How many of a file's first bytes `format` reads.
+pub const FORMAT_BYTES: u64 = 12;
+
 pub fn format(bytes: &[u8]) -> Option<Format> {
     if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
         return Some(Format::Png);

@@ -481,3 +481,23 @@ fn a_picture_a_call_names_by_its_blobs_is_sent_whole_and_one_no_node_gives_it_as
         assert!(sent.contains(&said), "{sent}");
     }
 }
+
+#[test]
+fn a_drawing_from_a_reference_no_node_gives_is_answered_without_asking_its_provider() {
+    let reference = model_wire::UserBlock::Kept {
+        media: "image/png".into(),
+        blobs: vec![abi::hex(BlobId::Sha256([4; 32]).digest())],
+    };
+    let message = model_wire::Message::User {
+        blocks: vec![reference],
+    };
+    let mut node = Node::streaming(&[], vec![message]);
+    let mut request: model_wire::Request = serde_json::from_slice(&node.blobs[&BODY]).unwrap();
+    let image = Box::new(model_wire::Image::default());
+    request.server_tools = vec![model_wire::ServerTool::ImageGeneration(image)];
+    node.blobs
+        .insert(BODY, serde_json::to_vec(&request).unwrap());
+    node.runs(&assigned()).unwrap();
+    assert!(node.sent.is_empty(), "the provider is asked");
+    assert!(!node.landed.is_empty(), "the call is never answered");
+}

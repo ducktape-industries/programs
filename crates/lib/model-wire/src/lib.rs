@@ -132,12 +132,16 @@ pub struct Image {
     pub input_image_mask: Option<ImageMask>,
 }
 
-// the picture whose transparent area an edit draws in: its media type and its bytes as base64
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+// the picture whose transparent area an edit draws in: its media type and its bytes as base64, or the
+// blobs that hold them in turn, until the node that answers reads those (`named`)
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ImageMask {
     pub media: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub data: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub blobs: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

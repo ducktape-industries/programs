@@ -1327,15 +1327,13 @@ async fn performed(
                 next = read.and_then(|read| then(ctx, read));
                 continue;
             }
-            Ok(Run::Outside {
-                target,
-                query,
-                then,
-            }) => {
+            Ok(Run::Outside { asks, then }) => {
                 mark(ctx, id, call, CallState::Writing)?;
                 crate::resume::awaiting(ctx, id, call);
-                let answer = ctx.query_outside_raw(target, query).await;
-                next = then(ctx, answer);
+                let asked = asks
+                    .into_iter()
+                    .map(|(target, query)| ctx.query_outside_raw(target, query));
+                next = then(ctx, all(asked).await);
                 continue;
             }
             Ok(Run::Streamed { request, about }) => {

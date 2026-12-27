@@ -55,8 +55,6 @@ text-reads = { path = "../../lib/text-reads" }
 # network_query and network_call: JSON to a program's borsh and back
 borsh-json = { workspace = true }
 model-wire = { path = "../../lib/model-wire" }
-# an image a drawing model is given to work from: its bytes as base64
-base64 = { workspace = true }
 # an image with more pixels than the model looks at is shown scaled to them, as a JPEG
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp"] }
 # a time a run is booked for, as a model writes it
@@ -66,6 +64,8 @@ serde_json = { workspace = true }
 toml = { workspace = true }
 
 [dev-dependencies]
+# a picture's bytes in the body a provider is sent
+base64 = { workspace = true }
 egress = { path = "../egress" }
 model = { path = "../../halo-extension-model/chain" }
 ownership = { path = "../../system/ownership" }

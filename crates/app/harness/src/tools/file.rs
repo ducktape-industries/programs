@@ -1217,13 +1217,14 @@ fn answered_outside(
         crate::reading::asked_as(ctx, walk.agent, &target, payload)
     })
     .map_err(|error| walk.tool.refused_at(&label, error))?;
-    let then = move |ctx: &ExecCtx, answer: Result<Vec<u8>, Error>| {
-        queried(&mut walk, index, &label, answer)?;
+    let then = move |ctx: &ExecCtx, answers: Vec<Result<Vec<u8>, Error>>| {
+        for answer in answers {
+            queried(&mut walk, index, &label, answer)?;
+        }
         self::walk(ctx, walk)
     };
     Ok(Run::Outside {
-        target,
-        query,
+        asks: vec![(target, query)],
         then: Box::new(then),
     })
 }

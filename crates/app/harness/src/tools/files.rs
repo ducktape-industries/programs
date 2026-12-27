@@ -1,6 +1,6 @@
 //! Tools over `files`, the network's filesystem: reads at the head or at a snapshot, and
 //! commits the agent makes, which files allows where it allows the agent's account or harness.
-//! `edit.rs` is `files_edit`. `stat` and `with_file` serve it, the image tools and `blob_put`.
+//! `edit.rs` is `files_edit`. `stat` serves it and the image tools, `with_file` it and `blob_put`.
 mod diff;
 mod edit;
 
@@ -62,7 +62,7 @@ pub(crate) fn chunks(
 }
 
 // a file's bytes, for a tool that answers outside the block; one that runs in a block asks
-// `with_files`
+// `with_file`
 pub(crate) fn read_here(
     ctx: &QueryCtx,
     agent: AccountNumber,
@@ -75,21 +75,8 @@ pub(crate) fn read_here(
     })
 }
 
-// the run the bytes of these files lead to
-pub(crate) fn with_files(
-    ctx: &ExecCtx,
-    agent: AccountNumber,
-    files: Vec<(String, Option<BlobId>)>,
-    then: impl FnOnce(&ExecCtx, Vec<(BlobId, Vec<u8>)>) -> Result<Run, Error> + 'static,
-) -> Result<Run, Error> {
-    crate::readers::read(ctx, agent, files_contract::PROGRAM, |_| {
-        Ok(Run::Files {
-            files,
-            then: Box::new(then),
-        })
-    })
-}
-
+// the run a file's bytes lead to, for a tool that works on them: they cross a block, so one that only
+// passes a file on names its `chunks`
 pub(crate) fn with_file(
     ctx: &ExecCtx,
     agent: AccountNumber,
@@ -97,12 +84,18 @@ pub(crate) fn with_file(
     at: Option<BlobId>,
     then: impl FnOnce(&ExecCtx, BlobId, Vec<u8>) -> Result<Run, Error> + 'static,
 ) -> Result<Run, Error> {
-    with_files(ctx, agent, vec![(path, at)], |ctx, files| {
+    let then = |ctx: &ExecCtx, files: Vec<(BlobId, Vec<u8>)>| {
         let (at, bytes) = files
             .into_iter()
             .next()
             .ok_or_else(|| wrong_state("a run that asks for one file goes on with it"))?;
         then(ctx, at, bytes)
+    };
+    crate::readers::read(ctx, agent, files_contract::PROGRAM, |_| {
+        Ok(Run::Files {
+            files: vec![(path, at)],
+            then: Box::new(then),
+        })
     })
 }
 pub(super) use text_reads::sought::{
