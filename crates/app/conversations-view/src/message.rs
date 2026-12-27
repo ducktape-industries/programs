@@ -401,11 +401,24 @@ pub fn day_label(time: u64, today: Option<u64>) -> String {
     }
 }
 
+/// What stands around a pane's messages and is none of them.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Around {
+    /// The time of what the first stands under, where that is drawn outside the pane, as a thread's
+    /// root is.
+    pub under: Option<u64>,
+    /// The newest message before each start of a sealed conversation anew.
+    pub restarts: Vec<u64>,
+    /// The messages whose thread is open below them: what others say stands between each and the
+    /// next, which so says whose it is even where it goes on from there.
+    pub unfolded: Vec<u64>,
+}
+
 /// Slack-style grouping: a message shows its author header only when it
 /// opens a run. Deleted messages, a post its delivery failed, the unread divider, the message the
 /// pane was opened on, another of an agent's conversations, and a quiet longer than [`GROUP_GAP_MS`]
-/// always break a run, as does the start of a sealed conversation anew: each of `restarts` is the
-/// seq of the newest message before one.
+/// always break a run, as do a thread open below the message above and the start of a sealed
+/// conversation anew ([`Around`]).
 /// Laid at the whole width, one that stands bare opens a run too, unless it goes on from the one
 /// above ([`ChatMessage::goes_on`]), and `lay` says what parts the two.
 /// A row whose day differs from the row above it (or that has none above) opens its day. A pending
@@ -414,12 +427,12 @@ pub fn day_label(time: u64, today: Option<u64>) -> String {
 pub fn mark_message_groups(
     messages: &mut [ChatMessage],
     read: Option<&ReadTo>,
-    restarts: &[u64],
+    around: &Around,
     today: Option<u64>,
     lay: &Lay,
 ) {
     let unread = unread_seq(messages, read);
-    let mut last_day = None;
+    let mut last_day = around.under.map(day_of);
     let mut newest_faces: HashMap<AccountNumber, usize> = HashMap::new();
     for index in 0..messages.len() {
         let this = &messages[index];
@@ -427,7 +440,10 @@ pub fn mark_message_groups(
         let opens_day = day.is_some_and(|day| last_day.replace(day) != Some(day));
         let starts_again = index.checked_sub(1).is_some_and(|i| {
             let between = messages[i].seq..this.seq;
-            restarts.iter().any(|newest| between.contains(newest))
+            around
+                .restarts
+                .iter()
+                .any(|newest| between.contains(newest))
         });
         let above = index.checked_sub(1).map(|i| &messages[i]);
         let opens = above.is_none_or(|above| {
@@ -440,6 +456,7 @@ pub fn mark_message_groups(
                 || unread == Some(this.seq)
                 || opens_day
                 || starts_again
+                || around.unfolded.contains(&above.seq)
                 || this.opened_on
                 || this.led.is_some()
                 || (lay.leaves_bare(this) && !this.goes_on(above))
@@ -1170,14 +1187,20 @@ mod tests {
         mark_message_groups(
             &mut messages,
             Some(&read(None)),
-            &[],
+            &Around::default(),
             None,
             &Lay::BesideFaces,
         );
         let heads: Vec<bool> = messages.iter().map(|m| m.show_author).collect();
         assert_eq!(heads, [true, false, true, true]);
 
-        mark_message_groups(&mut messages, None, &[], None, &Lay::BesideFaces);
+        mark_message_groups(
+            &mut messages,
+            None,
+            &Around::default(),
+            None,
+            &Lay::BesideFaces,
+        );
         let heads: Vec<bool> = messages.iter().map(|m| m.show_author).collect();
         assert_eq!(heads, [true, false, false, true]);
     }
@@ -1193,10 +1216,22 @@ mod tests {
         let newest = |messages: &[ChatMessage]| -> Vec<bool> {
             messages.iter().map(|m| m.newest_face).collect()
         };
-        mark_message_groups(&mut messages, None, &[], None, &Lay::BesideFaces);
+        mark_message_groups(
+            &mut messages,
+            None,
+            &Around::default(),
+            None,
+            &Lay::BesideFaces,
+        );
         assert_eq!(newest(&messages), [false, false, true, false]);
         messages.extend([said(5, false), said(6, true)]);
-        mark_message_groups(&mut messages, None, &[], None, &Lay::BesideFaces);
+        mark_message_groups(
+            &mut messages,
+            None,
+            &Around::default(),
+            None,
+            &Lay::BesideFaces,
+        );
         assert_eq!(newest(&messages), [false, false, false, false, false, true]);
     }
 
@@ -1207,20 +1242,31 @@ mod tests {
             let marks = messages.iter().map(|m| (m.starts_again, m.show_author));
             marks.collect()
         };
-        mark_message_groups(&mut messages, None, &[3, 7, 9], None, &Lay::BesideFaces);
+        let around = |restarts: &[u64]| Around {
+            restarts: restarts.to_vec(),
+            ..Around::default()
+        };
+        let lay = Lay::BesideFaces;
+        mark_message_groups(&mut messages, None, &around(&[3, 7, 9]), None, &lay);
         let marks = marked(&messages);
         assert_eq!(
             marks,
             [(false, true), (false, false), (true, true), (false, false)]
         );
-        mark_message_groups(&mut messages, None, &[8], None, &Lay::BesideFaces);
+        mark_message_groups(&mut messages, None, &around(&[8]), None, &lay);
         assert_eq!(marked(&messages), marks);
     }
 
     #[test]
     fn only_acceptance_gives_a_message_its_time() {
         let mut messages = [at(1, 0), at(0, DAY_MS)];
-        mark_message_groups(&mut messages, None, &[], None, &Lay::BesideFaces);
+        mark_message_groups(
+            &mut messages,
+            None,
+            &Around::default(),
+            None,
+            &Lay::BesideFaces,
+        );
         assert_eq!(messages[0].time, Some(0));
         assert_eq!(messages[1].time, None);
         assert!(messages[0].opens_day);
@@ -1233,7 +1279,13 @@ mod tests {
         let today = Some(1);
         let days = |rows: &[ChatMessage]| -> Vec<Option<String>> {
             let mut rows = rows.to_vec();
-            mark_message_groups(&mut rows, None, &[], today, &Lay::BesideFaces);
+            mark_message_groups(
+                &mut rows,
+                None,
+                &Around::default(),
+                today,
+                &Lay::BesideFaces,
+            );
             (0..rows.len())
                 .map(|at| new_day(&rows, at, today))
                 .collect()
@@ -1255,7 +1307,13 @@ mod tests {
     #[test]
     fn a_pending_row_runs_on_under_its_authors_served_row() {
         let mut messages = vec![at(1, 1_790_264_527_000), at(0, 0)];
-        mark_message_groups(&mut messages, None, &[], None, &Lay::BesideFaces);
+        mark_message_groups(
+            &mut messages,
+            None,
+            &Around::default(),
+            None,
+            &Lay::BesideFaces,
+        );
         let heads: Vec<bool> = messages.iter().map(|m| m.show_author).collect();
         assert_eq!(heads, [true, false]);
     }
@@ -1280,7 +1338,7 @@ mod tests {
             said(9, 8, 1),
         ];
         let mut marked = |lay: &Lay| {
-            mark_message_groups(&mut messages, None, &[], None, lay);
+            mark_message_groups(&mut messages, None, &Around::default(), None, lay);
             let marks = messages.iter().map(|m| (m.show_author, m.parting));
             marks.collect::<Vec<_>>()
         };
@@ -1323,7 +1381,7 @@ mod tests {
                 root,
                 has_older,
             };
-            mark_message_groups(&mut messages, None, &[], None, &lay);
+            mark_message_groups(&mut messages, None, &Around::default(), None, &lay);
             messages.map(|message| message.parting)
         };
         assert_eq!(parted(None, false), [Parting::Nothing, Parting::Line]);
@@ -1335,11 +1393,23 @@ mod tests {
     #[test]
     fn a_failed_post_opens_a_run_and_the_post_after_it_opens_another() {
         let mut messages = vec![at(1, 1_790_264_527_000), at(0, 0), at(0, 0)];
-        mark_message_groups(&mut messages, None, &[], None, &Lay::BesideFaces);
+        mark_message_groups(
+            &mut messages,
+            None,
+            &Around::default(),
+            None,
+            &Lay::BesideFaces,
+        );
         let heads: Vec<bool> = messages.iter().map(|m| m.show_author).collect();
         assert_eq!(heads, [true, false, false]);
         messages[1].failed = true;
-        mark_message_groups(&mut messages, None, &[], None, &Lay::BesideFaces);
+        mark_message_groups(
+            &mut messages,
+            None,
+            &Around::default(),
+            None,
+            &Lay::BesideFaces,
+        );
         let heads: Vec<bool> = messages.iter().map(|m| m.show_author).collect();
         assert_eq!(heads, [true, true, true]);
     }

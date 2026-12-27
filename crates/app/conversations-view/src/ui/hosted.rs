@@ -188,7 +188,7 @@ fn message(
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
-    let columns = Columns::of(chat, ladder);
+    let columns = Columns::of(chat, Pane::Timeline, ladder);
     let id = key(row);
     let blocks = blocks_said(chat, row, words);
     let author = row.actors.first().copied();
@@ -269,7 +269,7 @@ fn small_line(
     ladder: &Ladder,
 ) -> AnyElement {
     let id = key(row);
-    let columns = Columns::of(chat, ladder);
+    let columns = Columns::of(chat, Pane::Timeline, ladder);
     let unfolded = chat.hosted.unfolded.contains(&row.key);
     let actors: Vec<String> = row.actors.iter().map(|actor| name(chat, *actor)).collect();
     let said = (row.pieces.iter()).map(|piece| heard(chat, piece));

@@ -8,7 +8,7 @@ const STRIP_BUTTON_HEIGHT: f32 = 24.;
 /// How tall a message's action strip is, its border with it.
 pub(crate) const STRIP_HEIGHT: f32 = STRIP_BUTTON_HEIGHT + 2.;
 const REACTION_HEIGHT: f32 = 24.;
-const REPLIES_HEIGHT: f32 = 24.;
+pub(super) const REPLIES_HEIGHT: f32 = 24.;
 const REACTORS_WIDTH: f32 = 280.;
 
 pub(super) fn action_button(
@@ -209,14 +209,15 @@ pub(super) fn replies_button(
             })
             .active(|style| style.bg(theme.accent_soft)),
     };
-    let opens = (!thread.hides).then_some(words::OPEN_THREAD);
+    let opens = div().text_color(theme.muted).child(words::OPEN_THREAD);
+    let folded = design::fold_mark(false, design::text::SECONDARY);
     let button = button
         .aria_label(thread.name)
         .on_click(click)
         .consumes_click()
         .children(thread.unread.dot(theme))
         .child(thread.said)
-        .children(opens.map(|opens| div().text_color(theme.muted).child(opens)))
-        .child(design::fold_mark(thread.hides, design::text::SECONDARY).text_color(theme.muted));
+        .child(opens)
+        .child(folded.text_color(theme.muted));
     design::item(button, Role::Button, active)
 }

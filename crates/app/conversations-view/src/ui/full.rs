@@ -2,7 +2,6 @@
 //! own words alone have a ground, at the right with their time at its left, or under it where they
 //! need that room; anyone else's stand bare under a face and a name, a figure between two rules, and
 //! what opens in a line. Two that stand bare one under the other are parted by a line.
-use chat_contract::Principal;
 use fence_view::Stance;
 use view::design::{Face, Ladder, space};
 use view::prelude::*;
@@ -19,6 +18,8 @@ pub(super) const FACE: Face = Face::of(32.);
 pub(super) const NAME: Rems = design::text::SECTION;
 pub(crate) const COLUMN: Rems = design::rem(768.);
 pub(super) const TURN: Rems = space::LG;
+/// The room over and under words that stand in a box.
+pub(super) const IN_A_BOX: Rems = space::SM;
 
 pub(crate) fn is_own(chat: &Conversation, message: &ChatMessage) -> bool {
     chat.full_width && message.is_said_by(chat.me().as_ref())
@@ -69,13 +70,24 @@ pub(super) fn held_in(pane: Pane) -> &'static str {
     }
 }
 
-pub(super) fn parting(message: &ChatMessage, theme: &Theme) -> Option<AnyElement> {
+// Below a message the line begins at the replies' faces: one begun at the timeline would read as a
+// branch of it.
+pub(super) fn parting(
+    chat: &Conversation,
+    message: &ChatMessage,
+    pane: Pane,
+    theme: &Theme,
+) -> Option<AnyElement> {
     let part = "parting";
     let parting = div().id(format!("chat-message-{}-{part}", message.id));
+    let parting = match chat.hangs(pane) {
+        true => parting.ml(edge(chat, pane)),
+        false => parting.w_full(),
+    };
     let parting = match message.parting {
         Parting::Nothing => return None,
-        Parting::Space => parting.w_full().h(space::SM),
-        Parting::Line => (parting.w_full().h(space::BLOCK))
+        Parting::Space => parting.h(space::SM),
+        Parting::Line => (parting.h(space::BLOCK))
             .border_b_1()
             .border_color(theme.border_strong),
     };
@@ -85,7 +97,7 @@ pub(super) fn parting(message: &ChatMessage, theme: &Theme) -> Option<AnyElement
 }
 
 pub(super) fn edge(chat: &Conversation, pane: Pane) -> Rems {
-    match (chat.layout.narrow(), chat.on_thread_shade(pane)) {
+    match (chat.layout.narrow(), chat.hangs(pane)) {
         (true, _) => space::SM,
         (false, true) => space::LG,
         (false, false) => space::BLOCK,
@@ -238,7 +250,7 @@ pub(super) fn own(
                 let at_the_right = div().w_full().flex().flex_col().items_end();
                 at_the_right.children(files)
             }
-            Part::Figure | Part::Thing | Part::Mark => {
+            Part::Over | Part::Figure | Part::Thing | Part::Mark => {
                 div().w_full().min_w_0().flex().flex_col().children(run)
             }
         })
@@ -271,7 +283,7 @@ fn in_the_lower_edge(sending: Stateful<Div>) -> Div {
     edge.child(sending)
 }
 
-fn boxed(id: String, words: Vec<AnyElement>, theme: &Theme) -> Stateful<Div> {
+pub(super) fn boxed(id: String, words: Vec<AnyElement>, theme: &Theme) -> Stateful<Div> {
     div()
         .id(id)
         .relative()
@@ -281,15 +293,9 @@ fn boxed(id: String, words: Vec<AnyElement>, theme: &Theme) -> Stateful<Div> {
         .flex_col()
         .gap(space::XXS)
         .px(space::LG)
-        .py(space::SM)
+        .py(IN_A_BOX)
         .bg(theme.surface_raised)
         .children(words)
-}
-
-pub(super) fn still_face(chat: &Conversation, author: &Principal, theme: &Theme) -> AnyElement {
-    let face = design::face(chat.faces().by(author), FACE, theme);
-    let network = chat.names().network(author);
-    design::network_badge(face, network, FACE.side, theme).into_any_element()
 }
 
 pub(super) fn margin(message: &str, mark: AnyElement, ladder: &Ladder) -> Stateful<Div> {

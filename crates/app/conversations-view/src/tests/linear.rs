@@ -120,8 +120,8 @@ fn a_framed_block_threads_replies_draw_as_rows_in_its_flow_and_read() {
     );
     view.read(|chat| {
         assert!(
-            !chat.on_thread_shade(Pane::Thread(2)),
-            "a reply in the flow rests on the page, with no box to shade"
+            !chat.hangs(Pane::Thread(2)),
+            "a reply in the flow is a row of the page, hung below nothing"
         );
     });
     assert!(

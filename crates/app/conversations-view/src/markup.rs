@@ -28,9 +28,12 @@ pub(crate) enum Piece<'a> {
     Fenced(&'a str, &'a str),
 }
 
-/// What a piece is in its message, by which it is set where words take the whole width.
+/// What a piece is in its message, by which it is set where words take the whole width or stand in a
+/// bubble.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Part {
+    /// What is told over the words: what wrote them, the steps that led to them.
+    Over,
     /// What is said.
     Words,
     /// A table, code or a picture drawn of a fence, set between two rules.

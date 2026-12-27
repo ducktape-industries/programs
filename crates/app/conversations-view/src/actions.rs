@@ -6,7 +6,7 @@ use view::prelude::*;
 
 use crate::composer::Target;
 use crate::copy_picture::Holder;
-use crate::message::{ChatMessage, chat_message, mark_message_groups, unread_seq, zone};
+use crate::message::{Around, ChatMessage, chat_message, mark_message_groups, unread_seq, zone};
 use crate::state::{RowStamps, Spot};
 use crate::{
     Closing, Control, Conversation, CopyRange, Folded, InThread, Menu, Mode, Pane, links, queries,
@@ -311,8 +311,12 @@ impl Conversation {
     pub(crate) fn fold(&self, pane: Pane) -> Rc<[ChatMessage]> {
         let names = self.names();
         let read = self.read_to(pane);
-        let restarts: &[u64] = self.room.as_ref().map_or(&[], |room| &room.restarts);
         let lay = self.laid_out(pane);
+        let around = Around {
+            under: self.hangs_under(pane),
+            restarts: (self.room.as_ref()).map_or_else(Vec::new, |room| room.restarts.clone()),
+            unfolded: self.unfolded(pane),
+        };
         let zone = zone();
         let rooms = &self.rooms_shown;
         let stored = &self.stored;
@@ -337,8 +341,8 @@ impl Conversation {
                 && !folded.held_back.as_ref().is_some_and(is_stood_on)
                 && folded.said_alone == self.said_alone
                 && folded.read == read
-                && folded.restarts == *restarts
                 && folded.lay == lay
+                && folded.around == around
                 && folded.zone == zone
                 && folded.today == self.today
                 && folded.locks == locks
@@ -429,7 +433,7 @@ impl Conversation {
         if let (Some(row), Some(message)) = (rows.last(), messages.last_mut()) {
             message.just_sealed = message.sealed && locks.stands_by(row);
         }
-        mark_message_groups(&mut messages, read.as_ref(), restarts, self.today, &lay);
+        mark_message_groups(&mut messages, read.as_ref(), &around, self.today, &lay);
         let held_back = rows.drain(..context).next();
         messages.drain(..context);
         if let Some(was) = &drawn.folded {
@@ -462,8 +466,8 @@ impl Conversation {
             facts: facts.cloned(),
             origin_titles,
             read,
-            restarts: restarts.to_vec(),
             lay,
+            around,
             zone,
             today: self.today,
             locks,

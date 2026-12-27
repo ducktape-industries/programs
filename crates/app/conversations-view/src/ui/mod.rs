@@ -40,9 +40,9 @@ pub(crate) mod voice;
 pub(crate) use view::design::{badge, button, empty_state, quiet};
 use view::prelude::*;
 
-use crate::Conversation;
 use crate::compose::Replying;
 use crate::words;
+use crate::{Conversation, Pane};
 use view::design::{Further, Ladder};
 use view::methods::FrameLayout;
 
@@ -135,8 +135,8 @@ impl Conversation {
 
     /// The room a row leaves at either side of what it shows.
     fn sides(&self) -> view::Rems {
-        let beside_faces = columns::Columns::of(self, &self.layout.ladder).edge;
-        full::edge_or(self, crate::Pane::Timeline, beside_faces)
+        let beside_faces = columns::Columns::of(self, Pane::Timeline, &self.layout.ladder).edge;
+        full::edge_or(self, Pane::Timeline, beside_faces)
     }
 
     /// `screen` with its rows' words at its very sides: a card sets what it shows in by itself.

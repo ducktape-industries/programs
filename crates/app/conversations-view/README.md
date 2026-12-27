@@ -369,7 +369,7 @@ What the two say to each other is `conversations_contract::frame`, each in borsh
 - A frame whose address names a thread draws that thread alone: its root, kept from conversations'
   `Thread` answer with the replies, then its replies and reply field. Its list fills the frame and
   scrolls inside it, the reply field at the frame's foot, and its rows rest on the frame's own
-  background (the cap, the dragged edge, the line and the shade are a thread's below its message in
+  background (the cap, the dragged edge, the line and the bubbles are a thread's below its message in
   a place with threads; a place without them draws a thread's replies as rows in its flow).
   The thread it was routed to is kept with the room it holds, so a view whose state new code takes
   over (the host hands a route out once) still draws that thread alone. Framed, it reads that thread
@@ -759,7 +759,8 @@ as they were:
   tall, and 4 px on a desktop. Who types has the same line (`answering::Head`), so neither changes size
   when the post lands.
 - A line as wide as the pane, or as the column on a desktop, parts two messages that both stand bare,
-  since neither has a ground to end at. It is stronger than a figure's rules, which stop at the words'
+  since neither has a ground to end at. Between two replies below their message it begins at
+  their faces, clear of the line they hang on. It is stronger than a figure's rules, which stop at the words'
   width. The reader's own part by their ground, so over and under them there is space alone, and no line
   stands where a day, an unread mark, a conversation started again or a thread's count of replies already
   does. What parts a message is worked out with the runs (`mark_message_groups`), and the draw adds
@@ -1250,24 +1251,38 @@ an `InThread` (`state.rs`), the root and the reply it was pressed on, made from 
 Replied in a thread, Open thread and Reply in thread open the whole thread on that reply, on a
 pointer screen and a phone. Where the thread opens below its root, the timeline goes to the root
 first, reading the rows around it when they are not held, as a link to a reply does. Pressed
-again they land on the reply again; only the root's own count, then Hide thread, closes it. That
-button is one in both layouts (`ThreadButton`, `ui/reply_mark.rs`): what it says, its name and its
-mark tell what a press on it does, so with the thread open below it says Hide thread and nothing of
-opening one.
+again they land on the reply again; only the root's own count hides it. That button is one in both
+layouts (`ThreadButton`, `ui/reply_mark.rs`): over the thread it opened it is the label of its
+replies, and its name says what a press on it does.
 
-A thread open below its message hangs from it (`ui/below.rs`). The root stays on the room's ground
-as any message does. A line runs from under its face, or down its row where it has none of its own,
-to the thread's end. The replies and the reply field stand on a ground of their own
-(`threads_open::shade`), set in so that a reply's face is where the root's words begin. The replies
-scroll in a box that opens at their end once they are read, so a hairline stands over the box and
-over the reply field, and a reply the scroll cuts is never taken for the root's own words. How tall
-that box may stand is seven tenths of the pane until the reader drags the thread's edge, and then
-what they dragged it to, never under a reply's height (`ThreadsOpening`). Only a drag writes it. The
-host draws a list with no height until it knows its width, each time the thread is drawn anew, so a
-height told by what was drawn would hide the replies; what was drawn says only where a drag that
-shortens them begins. The line
-is drawn in two parts: the one in the root's row goes with a row a finger pulls aside, the other
-stands beside the replies. A folded burst folds the thread open under its first message with it.
+A thread open below its message is comments on it, and is drawn as such (`ui/below.rs`). Under the
+root, in the place of the button that opened it, a label in line with the replies' faces says how many
+they are, and a press on it hides them. It stands in the root's own row, so the arrows reach it there
+and it stays over the replies however far they are scrolled. A line runs from under the root's face, or
+down the root's row where it has none of its own, beside all the thread holds, which is set in so that
+a reply's face is where the root's words begin. Nothing leads from the line to a reply, and what lies
+across the thread, as the edge a reader drags, begins at the replies' faces: from the line it would
+read as a branch. Each reply says all it says in one bubble as wide as its words, with the code, the
+pictures and a link's card that stand among them, since two bubbles would read as two replies; what is
+told of it (the steps that led to it, that it was edited, the cards that follow its words) stands bare
+around that. Where words take the whole width a ground is the reader's own, so no reply has a bubble
+there. A reply's face and name are a step smaller than the room's (`columns::Head`), and it leaves who
+manages an agent to the messages of the room. Its words are as large as any: most of what is long here
+is said in threads. A day is said among replies only where it is another than the one above, the root's
+over the first, and with no rule across, which would read as the room's own. All of this is asked of
+`Conversation::hangs`: a thread shown alone, as beside its room, and replies in the flow of a place
+without threads are drawn as the room's own messages.
+
+The message after one whose replies are open, below it or in the flow, says whose it is and when even
+where it goes on from there, since what others say stands between the two (`Around`, `message.rs`).
+
+The replies scroll in a box that opens at their end once they are read. How tall that box may stand
+is seven tenths of the pane until the reader drags the thread's edge, and then what they dragged it
+to, never under a reply's height (`ThreadsOpening`). Only a drag writes it. The host draws a list
+with no height until it knows its width, each time the thread is drawn anew, so a height told by what
+was drawn would hide the replies; what was drawn says only where a drag that shortens them begins.
+The line is drawn in two parts: the one in the root's row goes with a row a finger pulls aside, the
+other stands beside the replies. A folded burst folds the thread open under its first message with it.
 
 The columns a message's face and words stand in are `ui/columns.rs`; a thread below, a supplied row and a
 folded run keep to them.

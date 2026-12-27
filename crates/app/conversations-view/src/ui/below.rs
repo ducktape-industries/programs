@@ -1,17 +1,25 @@
-//! A thread open below its message, or alone where a frame's address names it: in a place with
-//! threads its replies and reply field, set in to its root's words beside a line from the root's
-//! face, or from the row's edge where words take the whole width (alone, that body bare); in a place
-//! without them its replies as rows in the flow.
+//! A thread open below its message, or alone where a frame's address names it. In a place with threads
+//! what is said in it is comments on its root: a label under the root says how many, and beside a line
+//! from the root's face, or from the row's edge where words take the whole width, stand the replies,
+//! each in a bubble, and the reply field, set in to where the root's words begin. Alone, the same body
+//! stands bare. In a place without threads the replies are rows in the flow.
 use view::design::{Ladder, space};
 use view::prelude::*;
-use view::{Div, Stateful};
+use view::{Div, FontWeight, Rems, Stateful};
 
-use super::columns::Columns;
+use super::columns::{Columns, Head};
 use super::dropped::{keeps_the_pointer, lit};
+use super::full;
 use crate::composer::Target;
-use crate::{Conversation, words};
+use crate::markup::Part;
+use crate::message::ChatMessage;
+use crate::ui::reply_mark::ThreadButton;
+use crate::{Conversation, Pane, words};
 
 const LINE: Pixels = px(2.);
+
+/// The room over a bubble that goes on under the name above it.
+const BETWEEN_BUBBLES: Rems = space::XXS;
 
 pub(crate) fn thread(
     chat: &Conversation,
@@ -23,9 +31,9 @@ pub(crate) fn thread(
 ) -> Option<AnyElement> {
     let room = chat.room.as_ref()?;
     let thread = room.threads.get(root)?;
-    let boxed = chat.boxed_below_its_message(root);
-    let pane = crate::Pane::Thread(root);
-    let body = match (boxed, phone) {
+    let pane = Pane::Thread(root);
+    let hangs = chat.hangs(pane);
+    let body = match (hangs, phone) {
         (false, true) => vec![super::phone::thread_replies(chat, root, cx, theme, ladder)],
         (false, false) => vec![in_flow(chat, pane, cx, theme, ladder)],
         (true, true) => super::phone::thread_body(chat, room, root, cx, theme, ladder),
@@ -34,7 +42,7 @@ pub(crate) fn thread(
     let mut body = body.into_iter();
     let replies = div().w_full().flex().flex_col().children(body.next());
     let id = format!("chat-thread-below-{root}-replies");
-    if !boxed {
+    if !hangs {
         return Some(replies.id(id).into_any_element());
     }
     let room_id = room.id.clone();
@@ -43,33 +51,26 @@ pub(crate) fn thread(
         chat.threads_open.drawn(&room_id, root, top_to_foot);
     });
     let replies = sensor(id, replies).on_bounds(drawn);
-    let boxed = div()
+    let comments = div()
         .id(format!("chat-thread-below-{root}"))
         .relative()
         .w_full()
         .flex()
         .flex_col()
-        .border_t_1()
-        .border_color(theme.border)
-        .bg(crate::threads_open::shade(true, theme).rest)
         .role(Role::Group)
         .aria_label(words::THREAD);
-    let boxed = keeps_the_pointer(chat, boxed, pane, cx)
+    let comments = keeps_the_pointer(chat, comments, pane, cx)
         .child(replies)
         .children(body)
         .children(lit(chat, pane, theme));
-    let Columns {
-        edge: inset,
-        face,
-        gap,
-    } = Columns::of(chat, ladder);
+    let columns = Columns::of(chat, Pane::Timeline, ladder);
     let under_the_face = div()
         .id(format!("chat-thread-below-{root}-line"))
         .absolute()
         .top_0()
         .bottom_0()
-        .left(inset)
-        .w(face)
+        .left(columns.edge)
+        .w(columns.face)
         .flex()
         .justify_center()
         .child(line(theme));
@@ -77,24 +78,137 @@ pub(crate) fn thread(
         .id(format!("chat-thread-below-{root}-hung"))
         .relative()
         .w_full()
-        .pl(face + gap)
+        .pl(columns.set_in())
         .when(chat.inline, |hung| hung.pr(chat.sides()))
         .flex()
         .flex_col()
         .child(under_the_face)
-        .child(boxed)
+        .child(comments)
         .when(chat.list_fit(pane).cap().is_some(), |hung| {
-            hung.child(edge(room.id.clone(), root, theme, cx))
+            let edge = edge(room.id.clone(), root, theme, cx);
+            hung.child(div().pl(faces_begin(chat, pane, ladder)).child(edge))
         });
-    let below = div().w_full().pb(space::SM).child(hung);
+    let below = div().w_full().pb(space::BLOCK).child(hung);
     Some(below.into_any_element())
 }
 
-pub(super) fn under_the_replies(field: AnyElement, theme: &Theme) -> AnyElement {
+/// What stands under a root whose thread is open below it, over the replies and in line with them: how
+/// many comments these are, and that a press on it hides them.
+pub(super) fn label(
+    chat: &Conversation,
+    (root, thread): (u64, ThreadButton),
+    who_answers: Option<Stateful<Div>>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Div {
+    let replies = Pane::Thread(root);
+    let columns = Columns::of(chat, Pane::Timeline, ladder);
+    let their_faces = columns.set_in() + faces_begin(chat, replies, ladder);
+    let its_words = full::edge_or(chat, Pane::Timeline, columns.words());
+    let gap = match chat.full_width {
+        true => space::SM,
+        false => space::MD,
+    };
+    let icon = design::icon("message-square", ladder.icon_row).text_color(theme.foreground);
     div()
-        .border_t_1()
-        .border_color(theme.border)
-        .child(field)
+        .relative()
+        .w_full()
+        .pl(their_faces - its_words)
+        .flex()
+        .items_center()
+        .gap(gap)
+        .text_type(ladder.secondary)
+        .child(
+            div()
+                .w(Head::of(chat, replies, ladder).face.side)
+                .flex_none()
+                .flex()
+                .justify_center()
+                .child(icon),
+        )
+        .child(thread.said.font_weight(FontWeight::MEDIUM))
+        .children(thread.unread.dot(theme))
+        .children(who_answers)
+        .child(div().flex_1())
+        .child(div().text_color(theme.muted).child(words::HIDE))
+}
+
+/// Where the faces of a pane's messages begin. What lies across a hung thread begins there too: from
+/// the line it would read as a branch.
+fn faces_begin(chat: &Conversation, pane: Pane, ladder: &Ladder) -> Rems {
+    full::edge_or(chat, pane, Columns::of(chat, pane, ladder).edge)
+}
+
+fn stands_in_bubbles(chat: &Conversation, pane: Pane) -> bool {
+    chat.hangs(pane) && !chat.full_width
+}
+
+/// What a message says. A reply hung below its message says it in one bubble, as wide as its words and
+/// what stands among them, and what is told of the reply, over or after them, stands bare. Where words
+/// take the whole width a ground is the reader's own words, so there nobody else's are in one.
+pub(super) fn said(
+    chat: &Conversation,
+    message: &ChatMessage,
+    pane: Pane,
+    said: Vec<(Part, AnyElement)>,
+    theme: &Theme,
+) -> Vec<AnyElement> {
+    let between = full::between(chat, message);
+    if !stands_in_bubbles(chat, pane) {
+        return vec![full::parts(said, between).into_any_element()];
+    }
+    let mut runs: Vec<(bool, Vec<AnyElement>)> = Vec::new();
+    for (part, piece) in said {
+        let is_words = part == Part::Words;
+        match runs.last_mut() {
+            Some((last, run)) if *last == is_words => run.push(piece),
+            _ => runs.push((is_words, vec![piece])),
+        }
+    }
+    let id = format!("chat-message-{}-bubble", message.id);
+    (runs.into_iter())
+        .map(|(is_words, run)| match is_words {
+            true => (div().w_full().flex()).child(full::boxed(id.clone(), run, theme)),
+            false => (div().w_full().flex().flex_col().gap(between)).children(run),
+        })
+        .map(IntoElement::into_any_element)
+        .collect()
+}
+
+/// The room over a message that goes on under the name above it, where it stands in a bubble.
+pub(super) fn over_a_bubble(chat: &Conversation, pane: Pane) -> Rems {
+    match stands_in_bubbles(chat, pane) {
+        true => BETWEEN_BUBBLES,
+        false => Rems(0.),
+    }
+}
+
+/// A mark in the gutter beside a message's first line, which a bubble sets lower.
+pub(super) fn beside_the_words(chat: &Conversation, pane: Pane, mark: AnyElement) -> AnyElement {
+    match stands_in_bubbles(chat, pane) {
+        true => div().pt(full::IN_A_BOX).child(mark).into_any_element(),
+        false => mark,
+    }
+}
+
+/// A day that begins among the replies, said over the words it begins: a rule across would read as
+/// the room's own.
+pub(super) fn day(
+    chat: &Conversation,
+    message: &ChatMessage,
+    pane: Pane,
+    day: String,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> AnyElement {
+    let beside_the_face = Columns::of(chat, pane, ladder).words();
+    div()
+        .id(format!("chat-day-{}", message.id))
+        .pl(full::edge_or(chat, pane, beside_the_face))
+        .pt(space::SM)
+        .text_type(ladder.caption)
+        .text_color(theme.muted)
+        .child(day)
         .into_any_element()
 }
 
@@ -177,8 +291,8 @@ fn body(
     theme: &Theme,
     ladder: &Ladder,
 ) -> Vec<AnyElement> {
-    let pane = crate::Pane::Thread(thread_state.root);
-    let list = super::timeline::list(pane, view::Rems(0.), cx, theme, ladder);
+    let pane = Pane::Thread(thread_state.root);
+    let list = super::timeline::list(pane, Rems(0.), cx, theme, ladder);
     let mut body = vec![list.into_any_element()];
     let reads_replies = thread_state.replies.is_loading() && !thread_state.has_no_replies();
     if reads_replies {
@@ -202,13 +316,17 @@ fn body(
         return body;
     }
     let target = Target::to(room, Some(thread_state.root));
+    let written_in = match chat.hangs(pane) && chat.full_width {
+        true => full::inset(div(), chat, pane),
+        false => div().px(space::BLOCK),
+    };
     let field = match chat.write_gate() {
         Some(gate) => {
             let notice = super::room::write_gate(&gate, pane, cx, theme, ladder);
             super::room::over_what_is_written(chat, &target, notice, cx, theme, ladder)
         }
-        None => div()
-            .p(design::space::BLOCK)
+        None => written_in
+            .py(space::BLOCK)
             .child(super::room::composer(
                 target,
                 crate::words::REPLY_IN_THREAD,
@@ -221,25 +339,25 @@ fn body(
         true => super::strip::strip(chat, pane, cx, theme, ladder),
         false => super::foot::foot(chat, thread_state.root, cx, theme, ladder),
     };
-    let foot = foot.map(|foot| super::full::in_column(chat, foot));
-    if chat.boxed_below_its_message(thread_state.root) {
-        let field = under_the_replies(field, theme);
+    let foot = foot.map(|foot| full::in_column(chat, foot));
+    let field = full::in_column(chat, field);
+    if chat.hangs(pane) {
         body.extend(foot);
-        body.push(super::full::in_column(chat, field));
+        body.push(field);
         return body;
     }
     let under = div()
         .flex_none()
         .scrolls(chat.list_of(pane))
         .children(foot)
-        .child(super::full::in_column(chat, field));
+        .child(field);
     body.push(under.into_any_element());
     body
 }
 
 fn in_flow(
     chat: &Conversation,
-    pane: crate::Pane,
+    pane: Pane,
     cx: &mut Context<Conversation>,
     theme: &Theme,
     ladder: &Ladder,

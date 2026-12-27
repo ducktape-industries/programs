@@ -6,12 +6,19 @@ use view::design::{Ladder, Type};
 use view::prelude::*;
 use view::{Div, Stateful};
 
+use super::columns::Head;
 use crate::threads_open::ListFit;
 use crate::words;
 use crate::{Conversation, Pane};
 
-pub(crate) fn messages(chat: &Conversation, pane: Pane, theme: &Theme) -> Stateful<Div> {
+pub(crate) fn messages(
+    chat: &Conversation,
+    pane: Pane,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Stateful<Div> {
     let fill = theme.surface_raised;
+    let face = Head::of(chat, pane, ladder).face.side;
     let body = Type::size(design::text::BODY);
     let (id, label) = loading(pane);
     let shapes = div().children((0..shapes(chat, pane)).map(move |_| {
@@ -30,11 +37,7 @@ pub(crate) fn messages(chat: &Conversation, pane: Pane, theme: &Theme) -> Statef
             .px(design::space::LG)
             .pt(design::space::SM + design::space::XXS)
             .pb(design::space::HAIR)
-            .child(
-                placeholder::bar(fill)
-                    .size(super::message::FACE)
-                    .rounded(design::space::XS),
-            )
+            .child(placeholder::bar(fill).size(face).rounded(design::space::XS))
             .child(
                 div()
                     .flex_1()
@@ -58,6 +61,7 @@ pub(crate) fn phone_messages(
 ) -> Stateful<Div> {
     let fill = theme.surface_raised;
     let ladder = *ladder;
+    let face = Head::of(chat, pane, &ladder).face;
     let (id, label) = loading(pane);
     let shapes = div().children((0..shapes(chat, pane)).map(move |_| {
         if chat.full_width {
@@ -77,9 +81,9 @@ pub(crate) fn phone_messages(
             .pb(design::space::HAIR)
             .child(
                 div()
-                    .w(ladder.avatar.side)
+                    .w(face.side)
                     .flex_none()
-                    .child(placeholder::face(ladder.avatar, fill)),
+                    .child(placeholder::face(face, fill)),
             )
             .child(
                 div()

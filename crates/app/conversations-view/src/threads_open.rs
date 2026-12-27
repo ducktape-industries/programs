@@ -91,21 +91,6 @@ pub(crate) fn composer_tallest(pane: Pixels) -> Pixels {
     pane * (1. - OPENS_AT_MOST_OF_THE_PANE)
 }
 
-pub(crate) struct Shade {
-    pub(crate) rest: view::Hsla,
-    pub(crate) hover: view::Hsla,
-}
-
-pub(crate) fn shade(threaded: bool, theme: &Theme) -> Shade {
-    Shade {
-        rest: match threaded {
-            true => theme.surface,
-            false => theme.background,
-        },
-        hover: theme.surface_raised,
-    }
-}
-
 impl Conversation {
     pub(crate) fn flat(&self) -> bool {
         (self.room.as_ref()).is_some_and(|room| !crate::place::threads(&room.id))
@@ -173,8 +158,22 @@ impl Conversation {
         }
     }
 
-    pub(crate) fn on_thread_shade(&self, pane: Pane) -> bool {
+    /// The pane is a thread hung below its message, so what it holds are comments on that message.
+    pub(crate) fn hangs(&self, pane: Pane) -> bool {
         (pane.root()).is_some_and(|root| self.boxed_below_its_message(root))
+    }
+
+    /// When the root was said that a hung thread's first reply stands under.
+    pub(crate) fn hangs_under(&self, pane: Pane) -> Option<u64> {
+        let root = pane.root().filter(|_| self.hangs(pane))?;
+        let thread = self.room.as_ref()?.threads.get(root)?;
+        thread.root_row.as_ref().map(|root| root.time)
+    }
+
+    /// The messages of the pane whose thread is open below them.
+    pub(crate) fn unfolded(&self, pane: Pane) -> Vec<u64> {
+        let room = self.room.as_ref().filter(|_| pane == Pane::Timeline);
+        room.map_or_else(Vec::new, |room| room.threads.roots().collect())
     }
 
     pub(crate) fn holds_a_thread_below(&self, pane: Pane, seq: u64) -> bool {

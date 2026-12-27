@@ -1,5 +1,6 @@
 //! The button on a message that opens its thread, or hides the one open below it, for both layouts:
-//! what it says and is called, and the mark of the unread replies behind it.
+//! what it says and is called, and the mark of the unread replies behind it. Over the thread it hides
+//! it is the label of its replies (`ui/below.rs`).
 use view::prelude::*;
 use view::{Div, Stateful};
 
@@ -30,7 +31,7 @@ impl Replies {
     }
 }
 
-/// A message's thread button, which says and is called what a press on it does.
+/// A message's thread button, which says how many replies it has and is called what a press on it does.
 pub(crate) struct ThreadButton {
     pub(crate) said: Stateful<Div>,
     pub(crate) name: String,
@@ -64,10 +65,10 @@ impl ThreadButton {
 
     fn of_a_root(chat: &Conversation, message: &ChatMessage) -> Self {
         let hides = chat.threaded(Pane::Timeline, message.seq);
-        let replies = design::plural(message.reply_count, "reply", "replies");
-        let (says, does) = match hides {
-            true => (words::HIDE_THREAD.to_owned(), words::HIDE_THREAD.to_owned()),
-            false => (replies.clone(), words::open_thread(&replies)),
+        let says = words::replies(message.reply_count);
+        let does = match hides {
+            true => words::hide_replies(message.reply_count),
+            false => words::open_thread(&says),
         };
         let unread = Replies::of(chat, message.seq);
         let name = match unread {

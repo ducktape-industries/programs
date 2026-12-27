@@ -177,8 +177,8 @@ fn a_thread_framed_alone_fills_its_frame_with_its_reply_field_at_the_foot() {
     assert!(cx.find("chat-thread-below-2-edge").is_none());
     view.read(|chat| {
         assert!(
-            !chat.on_thread_shade(Pane::Thread(2)),
-            "its rows rest on the pane, not on the shade of a thread below its message"
+            !chat.hangs(Pane::Thread(2)),
+            "its replies are the frame's own messages, not comments hung below one"
         )
     });
     assert!(

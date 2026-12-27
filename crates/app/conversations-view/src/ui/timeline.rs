@@ -12,14 +12,15 @@ use crate::message::ChatMessage;
 use crate::shortcuts::{COPIES, TAKES_MORE, takes_to};
 use crate::state::{Cursor, Spot};
 use crate::tagged::Filter;
-use crate::threads_open::shade;
 use crate::ui::dropped::keeps_the_pointer;
 use crate::ui::room::selection_bar;
 use crate::ui::{full, message, quiet};
 use crate::words;
 use crate::{Conversation, Mode, Pane};
-use view::design::{Ladder, Type};
+use view::design::Ladder;
 use view::{Div, Rems, Stateful};
+
+use super::columns::Head;
 
 /// A pane's messages: the room's timeline or the open thread. Around the
 /// list: paging older, the copy range's bar, the way back to the latest
@@ -91,12 +92,9 @@ fn drawn(
         true => design::unfolded("edited", editing),
         false => div().id("edited").w_full().children(editing),
     };
-    let edited =
-        edited
-            .flex_none()
-            .relative()
-            .bottom(inset)
-            .bg(shade(chat.on_thread_shade(pane), theme).rest);
+    let edited = (edited.flex_none().relative())
+        .bottom(inset)
+        .bg(theme.background);
     content
         .when(selecting, |el| el.pb(beneath))
         .when_some(listing, |el, listing| {
@@ -134,7 +132,7 @@ fn nothing_yet(
 ) -> Option<AnyElement> {
     let room = chat.room.as_ref()?;
     if let Some(filter) = room.filter.as_ref().filter(|_| pane == Pane::Timeline) {
-        return Some(filtered_nothing(chat, filter, pane, theme));
+        return Some(filtered_nothing(chat, filter, pane, theme, ladder));
     }
     if let Some(game) = chat.game(pane) {
         return Some(away(game).into_any_element());
@@ -155,7 +153,7 @@ fn nothing_yet(
         return Some(super::placeholders::card().into_any_element());
     }
     if is_on_its_way {
-        return Some(super::placeholders::messages(chat, pane, theme).into_any_element());
+        return Some(super::placeholders::messages(chat, pane, theme, ladder).into_any_element());
     }
     if let Some(refusal) = rows.and_then(Loadable::failed) {
         let retry = cx.listener(move |chat, _: &ClickEvent, _window, cx| {
@@ -431,18 +429,19 @@ fn rows(
                     let held = held_draft.as_ref().filter(|h| h.principal == draft.author);
                     let held = held
                         .map(|holder| super::answering::hold(seen, pane, holder, None, look, cx));
+                    let worn = Head::of(seen, pane, &ladder);
+                    let face = message::still_face(seen, &draft.author, worn.face, &theme);
                     let (head, gap) = match seen.full_width {
                         true => {
                             let head = super::answering::Head {
-                                face: full::still_face(seen, &draft.author, &theme),
-                                name: Type::size(full::NAME),
-                                least_height: full::FACE.side,
+                                face,
+                                name: worn.name,
+                                least_height: worn.face.side,
                             };
                             (head, design::space::SM)
                         }
                         false => {
-                            let face = message::still_face(seen, &draft.author, &theme);
-                            let head = super::answering::Head::beside_the_words(face, &ladder);
+                            let head = super::answering::Head::beside_the_words(face, worn.name);
                             (head, design::space::MD)
                         }
                     };
@@ -469,9 +468,15 @@ fn rows(
         let unread = unread == Some(message.seq);
         let edge = full::edge_or(chat, pane, design::space::MD);
         let said_first = heard::over(&message, day.as_deref(), unread);
+        let day = day.map(|day| match chat.hangs(pane) {
+            true => super::below::day(chat, &message, pane, day, &theme, &ladder),
+            false => day_marker(&message.id, day, edge, &theme).into_any_element(),
+        });
         let marks = marks(&message, day, unread, edge, &theme);
         let over = match marks.is_empty() {
-            true => full::parting(&message, &theme).into_iter().collect(),
+            true => full::parting(chat, &message, pane, &theme)
+                .into_iter()
+                .collect(),
             false => marks,
         };
         let active = (active_id.as_ref() == Some(&message.id)).then_some(cell);
@@ -531,7 +536,7 @@ fn rows(
             None => row,
         };
         let row = match among_agents.contains(&id) {
-            true => super::bursts::beside_the_line(chat, row, &theme, &ladder),
+            true => super::bursts::beside_the_line(chat, pane, row, &theme, &ladder),
             false => row,
         };
         let row = match group {
@@ -568,14 +573,13 @@ fn rows(
 
 fn marks(
     message: &ChatMessage,
-    day: Option<String>,
+    day: Option<AnyElement>,
     unread: bool,
     edge: Rems,
     theme: &Theme,
 ) -> Vec<AnyElement> {
     let (id, took) = (message.id.as_str(), message.took);
     let mark = |took, part, mark| message::taken(took, (id, part), (Rems(0.), Rems(0.)), mark);
-    let day = day.map(|day| day_marker(id, day, edge, theme).into_any_element());
     let again = (message.starts_again).then(|| again_marker(id, edge, theme).into_any_element());
     let unread = unread.then(|| unread_marker(edge, theme).into_any_element());
     let day = day.map(|day| mark(took.day, "day", day));
@@ -693,9 +697,15 @@ fn intro_row(text: &str, theme: &Theme) -> impl IntoElement {
         .child(text.to_owned())
 }
 
-fn filtered_nothing(chat: &Conversation, filter: &Filter, pane: Pane, theme: &Theme) -> AnyElement {
+fn filtered_nothing(
+    chat: &Conversation,
+    filter: &Filter,
+    pane: Pane,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> AnyElement {
     if filter.pages.is_loading() {
-        return super::placeholders::messages(chat, pane, theme).into_any_element();
+        return super::placeholders::messages(chat, pane, theme, ladder).into_any_element();
     }
     let said = match filter.pages.failed() {
         Some(refusal) => design::sentence(refusal),

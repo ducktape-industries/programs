@@ -7,7 +7,14 @@ use crate::threads_open::Tallest;
 use conversations::Switch;
 
 pub(super) fn a_whole_page(talk: Talk) -> (TestAppContext, Entity<Conversation>) {
-    let (mut cx, view, _) = open_on(talk, |_| {});
+    a_whole_page_with(talk, |_| {})
+}
+
+pub(super) fn a_whole_page_with(
+    talk: Talk,
+    prepare: impl FnOnce(&mut TestAppContext),
+) -> (TestAppContext, Entity<Conversation>) {
+    let (mut cx, view, _) = open_on(talk, prepare);
     let route = conversations::link::path(&Address::of(a_page()), None).join("/");
     cx.host().stream::<HostRoute>().send(route);
     cx.run_until_parked();

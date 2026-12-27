@@ -1,46 +1,57 @@
-//! A thread open below its message, told from the original by a press on its replies: its own
-//! ground, set in to the original's words, on a line from under the original's face.
-use super::menus::holds;
-use super::threads::{a_whole_page, room_of};
+//! A thread open below its message by a press on its replies: comments on the original, said so and
+//! counted under it, beside a line from under its face, each in a bubble under a face and a name a
+//! step smaller.
+use super::threads::{a_whole_page, a_whole_page_with, room_of};
 use super::*;
+use conversations::Block;
 use conversations::frame::Given;
-use view::StyleRefinement;
 use view::methods::{Framing, FramingGiven};
 use view::testing::drawn_px;
 use view::wire::Node;
 
 struct Below {
     cx: TestAppContext,
-    view: Entity<Conversation>,
     theme: Theme,
 }
 
 fn opened_below(root: u64, touch: bool, dark: bool) -> Below {
+    opened_in(root, touch, dark, &Given::default())
+}
+
+fn opened_in(root: u64, touch: bool, dark: bool, given: &Given) -> Below {
     let talk = Talk::new();
     talk.rows.borrow_mut().push(row(4, 7, "and a fourth"));
     talk.replies.borrow_mut().push(MsgRow {
         thread: Some(root),
         ..row(5, 8, "the one reply")
     });
+    opened_on(talk, root, touch, dark, given)
+}
+
+fn opened_on(talk: Talk, root: u64, touch: bool, dark: bool, given: &Given) -> Below {
     let (mut cx, view) = a_whole_page(talk);
     cx.simulate_theme(dark);
-    framed(&mut cx, touch);
+    framed_as(&mut cx, touch, given);
     cx.simulate_click(&format!("chat-message-m{root}-replies"));
     cx.run_until_parked();
     assert!(cx.has_text("the one reply"), "{:?}", cx.texts());
     let theme = cx.update(&view, |_, _, cx| *cx.global::<Theme>());
     assert_eq!(theme.dark, dark);
-    Below { cx, view, theme }
+    Below { cx, theme }
 }
 
 pub(super) fn framed(cx: &mut TestAppContext, touch: bool) {
+    framed_as(cx, touch, &Given::default());
+}
+
+fn framed_as(cx: &mut TestAppContext, touch: bool, given: &Given) {
     cx.simulate_touch(touch);
     match touch {
         true => cx.simulate_resize(390., 640.),
         false => cx.simulate_resize(800., 600.),
     }
     cx.host().stream::<FramingGiven>().send(Framing {
-        given: conversations::frame::encode(&Given::default()),
+        given: conversations::frame::encode(given),
         hears: false,
         ..Framing::default()
     });
@@ -60,28 +71,59 @@ fn parent<'a>(node: &'a Node, key: &str) -> Option<&'a Node> {
     }
 }
 
+/// How many things in there have a rule over them and none at their left.
+fn rules_across(cx: &TestAppContext, node: &Node) -> usize {
+    let is_ruled = node.style().is_some_and(|style| {
+        let widths = &cx.styles()[style].border_widths;
+        widths.top.is_some() && widths.left.is_none()
+    });
+    let within = node.children().iter().map(|child| rules_across(cx, child));
+    usize::from(is_ruled) + within.sum::<usize>()
+}
+
+fn whole_width() -> Given {
+    Given {
+        full_width: true,
+        ..Given::default()
+    }
+}
+
+fn padding_left(cx: &TestAppContext, key: &str) -> f32 {
+    let left = drawn_px(cx.style(key).padding.left.map(Into::into));
+    left.unwrap_or_else(|| panic!("{key} is not set in"))
+}
+
+fn is_in(cx: &TestAppContext, holder: &str, text: &str) -> bool {
+    let words = super::statuses::words_in(cx.node(holder));
+    words.iter().any(|said| said.contains(text))
+}
+
+fn face(cx: &TestAppContext, id: &str) -> f32 {
+    let (face, avatar) = (
+        format!("chat-message-{id}-face"),
+        format!("chat-message-{id}-avatar"),
+    );
+    let drawn = match cx.find(&face) {
+        Some(_) => face,
+        None => avatar,
+    };
+    drawn_px(cx.style(&drawn).size.width).expect("the face's width")
+}
+
 #[test]
-fn an_original_stays_on_the_rooms_ground_and_its_replies_stand_on_their_own() {
+fn a_thread_stands_on_the_rooms_own_ground_with_no_rule_across_it() {
     for (touch, dark) in [(false, true), (false, false), (true, true), (true, false)] {
-        let Below { cx, view, theme } = opened_below(2, touch, dark);
-        let field = match touch {
-            true => format!("draft-{}/2/drop", room_of(&view)),
-            false => "chat-thread-below-2".to_owned(),
-        };
-        assert_eq!(ground(&cx, "chat-thread-below-2"), Some(theme.surface));
-        assert_eq!(ground(&cx, &field), Some(theme.surface));
-        assert_eq!(ground(&cx, "chat-message-m2-unfolded"), None);
-        let (original, reply) = match touch {
-            true => (None, None),
-            false => (Some(theme.background), Some(theme.surface)),
-        };
-        let row = match touch {
-            true => "row",
-            false => "card",
-        };
-        assert_eq!(ground(&cx, &format!("chat-message-m2-{row}")), original);
-        assert_eq!(ground(&cx, &format!("chat-message-m3-{row}")), original);
-        assert_eq!(ground(&cx, &format!("chat-message-m5-{row}")), reply);
+        let Below { cx, theme } = opened_below(2, touch, dark);
+        for part in ["", "-hung"] {
+            let part = format!("chat-thread-below-2{part}");
+            assert_eq!(ground(&cx, &part), None, "{part}");
+        }
+        let across = rules_across(&cx, cx.node("chat-thread-below-2-hung"));
+        assert_eq!(across, 0, "touch {touch}");
+        let cards = ["m2", "m3", "m5"].map(|id| format!("chat-message-{id}-card"));
+        for card in cards.iter().filter(|_| !touch) {
+            assert_eq!(ground(&cx, card), Some(theme.background), "{card}");
+        }
     }
 }
 
@@ -89,23 +131,19 @@ fn an_original_stays_on_the_rooms_ground_and_its_replies_stand_on_their_own() {
 fn a_line_from_under_the_originals_face_hangs_the_replies_where_its_words_begin() {
     for touch in [false, true] {
         let Below { cx, .. } = opened_below(2, touch, true);
-        let row = match touch {
+        let original = match touch {
             true => "chat-message-m2-row",
             false => "chat-message-m2-card",
         };
-        let column = parent(cx.node(row), "chat-message-m2-line")
+        let column = parent(cx.node(original), "chat-message-m2-line")
             .expect("the line stands in the original's own row, and goes with it");
         let column = &cx.styles()[column.style().expect("the face's column")];
         let face = drawn_px(column.size.width).expect("the face's width");
-        let row = cx.style(row);
         let line = cx.style("chat-thread-below-2-line");
-        let edge = drawn_px(row.padding.left.map(Into::into));
-        assert!(edge.is_some());
-        assert_eq!(drawn_px(line.inset.left), edge);
+        assert_eq!(drawn_px(line.inset.left), Some(padding_left(&cx, original)));
         assert_eq!(drawn_px(line.size.width), Some(face));
-        let hung = cx.style("chat-thread-below-2-hung");
-        let set_in = drawn_px(hung.padding.left.map(Into::into)).expect("how far in it is set");
-        let gap = drawn_px(row.gap.width.map(Into::into)).expect("the gap before the words");
+        let set_in = padding_left(&cx, "chat-thread-below-2-hung");
+        let gap = drawn_px(cx.style(original).gap.width.map(Into::into)).expect("its gap");
         assert!(
             (set_in - face - gap).abs() < 0.02,
             "a reply's face stands where the original's words begin: {set_in}, {face} + {gap}"
@@ -115,36 +153,245 @@ fn a_line_from_under_the_originals_face_hangs_the_replies_where_its_words_begin(
 }
 
 #[test]
-fn hiding_the_thread_takes_its_line_away() {
-    let Below { mut cx, .. } = opened_below(2, false, true);
-    assert!(cx.find("chat-message-m2-line").is_some());
-    cx.simulate_click("chat-message-m2-replies");
-    cx.run_until_parked();
-    assert!(cx.find("chat-thread-below-2").is_none());
-    assert!(cx.find("chat-message-m2-line").is_none());
+fn a_reply_says_all_it_says_in_one_bubble_and_what_is_told_of_it_stands_outside() {
+    for touch in [false, true] {
+        let talk = Talk::new();
+        let blocks = vec![
+            Block::paragraph("the one reply"),
+            Block::Code {
+                lang: None,
+                text: "let it = 1;".into(),
+            },
+            Block::paragraph("and its end"),
+        ];
+        talk.replies.borrow_mut().push(MsgRow {
+            thread: Some(2),
+            rev: 1,
+            blocks,
+            ..row(5, 8, "the one reply")
+        });
+        let Below { cx, .. } = opened_on(talk, 2, touch, true, &Given::default());
+        let bubble = "chat-message-m5-bubble";
+        assert!(ground(&cx, bubble).is_some(), "touch {touch}");
+        for said in ["the one reply", "and its end"] {
+            assert!(is_in(&cx, bubble, said), "touch {touch}: {said}");
+        }
+        assert!(cx.has_text(crate::words::EDITED), "touch {touch}");
+        assert!(!is_in(&cx, bubble, crate::words::EDITED), "touch {touch}");
+    }
 }
 
 #[test]
-fn a_threads_button_says_what_a_press_on_it_does() {
-    for touch in [false, true] {
-        let Below { mut cx, .. } = opened_below(2, touch, true);
-        let is_called = |cx: &TestAppContext| {
-            let name = cx
-                .interactivity("chat-message-m2-replies")
-                .aria
-                .label
-                .as_ref();
-            name.map(ToString::to_string)
+fn only_a_reply_below_its_message_stands_in_a_bubble() {
+    for (full_width, touch) in [(false, false), (false, true), (true, false), (true, true)] {
+        let given = match full_width {
+            true => whole_width(),
+            false => Given::default(),
         };
-        assert_eq!(is_called(&cx).as_deref(), Some("Hide thread"));
-        assert!(cx.has_text("Hide thread"));
-        assert!(!cx.has_text("Open thread"), "it hides the one open");
+        let whose = (full_width, touch);
+        let Below { mut cx, .. } = opened_in(2, touch, true, &given);
+        let bubble = |cx: &TestAppContext, id| {
+            let bubble = format!("chat-message-{id}-bubble");
+            cx.find(&bubble).is_some()
+        };
+        assert_eq!(bubble(&cx, "m5"), !full_width, "{whose:?}");
+        for of_the_room in ["m1", "m2", "m3", "m4"] {
+            assert!(!bubble(&cx, of_the_room), "{whose:?}: {of_the_room}");
+        }
+        cx.host().stream::<HostRoute>().send(a_whole_page_thread(2));
+        cx.run_until_parked();
+        assert!(cx.has_text("the one reply"), "{:?}", cx.texts());
+        assert!(!bubble(&cx, "m5"), "shown alone: {whose:?}");
+    }
+}
+
+#[test]
+fn a_bubble_stands_clear_of_the_one_it_goes_on_from() {
+    for touch in [false, true] {
+        let talk = Talk::new();
+        talk.rows
+            .borrow_mut()
+            .push(row(4, 7, "goes on in the room"));
+        let said = [(5, "the one reply"), (6, "and one more")];
+        talk.replies
+            .borrow_mut()
+            .extend(said.map(|(seq, text)| MsgRow {
+                thread: Some(2),
+                ..row(seq, 8, text)
+            }));
+        let Below { cx, .. } = opened_on(talk, 2, touch, true, &Given::default());
+        assert!(cx.find("chat-message-m6-header").is_none(), "it goes on");
+        let over = |id: &str| {
+            let part = match touch {
+                true => format!("chat-message-{id}-row"),
+                false => format!("chat-message-{id}-body"),
+            };
+            let room = drawn_px(cx.style(&part).padding.top.map(Into::into));
+            room.expect("the room over it")
+        };
+        assert!(over("m6") > over("m4") + 2., "touch {touch}");
+    }
+}
+
+#[test]
+fn what_lies_across_a_hung_thread_begins_at_the_replies_faces_clear_of_the_line_they_hang_on() {
+    for (full_width, touch) in [(false, false), (false, true), (true, false), (true, true)] {
+        let talk = Talk::new();
+        let said = [(5, 8, "the one reply"), (6, 9, "and a second")];
+        talk.replies
+            .borrow_mut()
+            .extend(said.map(|(seq, author, text)| MsgRow {
+                thread: Some(2),
+                ..row(seq, author, text)
+            }));
+        let given = match full_width {
+            true => whole_width(),
+            false => Given::default(),
+        };
+        let Below { cx, .. } = opened_on(talk, 2, touch, true, &given);
+        let whose = (full_width, touch);
+        let part = match touch {
+            true => "row",
+            false => "card",
+        };
+        let faces = Some(padding_left(&cx, &format!("chat-message-m6-{part}")));
+
+        let hung = cx.node("chat-thread-below-2-hung");
+        let edge = parent(hung, "chat-thread-below-2-edge").expect("the edge a reader drags");
+        let edge = &cx.styles()[edge.style().expect("the edge is set in")];
+        assert_eq!(
+            drawn_px(edge.padding.left.map(Into::into)),
+            faces,
+            "{whose:?}"
+        );
+
+        if full_width {
+            let parting = cx.style("chat-message-m6-parting");
+            assert!(parting.border_widths.bottom.is_some(), "{whose:?}");
+            assert_eq!(drawn_px(parting.margin.left), faces, "{whose:?}");
+        }
+    }
+}
+
+#[test]
+fn a_replys_face_is_smaller_than_the_originals() {
+    for (full_width, touch) in [(false, false), (false, true), (true, false), (true, true)] {
+        let given = match full_width {
+            true => whole_width(),
+            false => Given::default(),
+        };
+        let Below { cx, .. } = opened_in(2, touch, true, &given);
+        let (reply, original) = (face(&cx, "m5"), face(&cx, "m2"));
+        assert!(
+            reply < original,
+            "whole width {full_width}, touch {touch}: {reply} and {original}"
+        );
+    }
+}
+
+#[test]
+fn a_reply_takes_the_rooms_own_head_where_its_thread_is_shown_alone() {
+    for touch in [false, true] {
+        let talk = Talk::new();
+        talk.replies.borrow_mut().push(MsgRow {
+            thread: Some(2),
+            ..row(5, 9, "the one reply")
+        });
+        let Below { mut cx, .. } = opened_on(talk, 2, touch, true, &whole_width());
+        let hung = face(&cx, "m5");
+        cx.host().stream::<HostRoute>().send(a_whole_page_thread(2));
+        cx.run_until_parked();
+        assert!(face(&cx, "m5") > hung, "touch {touch}");
+    }
+}
+
+#[test]
+fn a_reply_names_its_agent_and_leaves_who_manages_it_to_the_original() {
+    for touch in [false, true] {
+        let talk = Talk::new();
+        talk.rows.borrow_mut().push(row(4, 21, "an agent's post"));
+        talk.replies.borrow_mut().push(MsgRow {
+            thread: Some(4),
+            ..row(5, 21, "the one reply")
+        });
+        let (mut cx, _) = a_whole_page_with(talk, |cx| {
+            let tech = super::said_alone::agent(21, "tech");
+            roster(cx, vec![person(7, "eddy"), person(8, "orthory"), tech]);
+        });
+        framed(&mut cx, touch);
+        cx.simulate_click("chat-message-m4-replies");
+        cx.run_until_parked();
+        assert!(cx.has_text("the one reply"), "{:?}", cx.texts());
+        assert!(cx.find("chat-message-m4-badge").is_some());
+        assert!(cx.find("chat-message-m5-badge").is_none());
+        assert!(cx.find("chat-message-m5-author").is_some());
+    }
+}
+
+#[test]
+fn a_day_is_said_among_replies_over_the_words_it_begins_where_it_is_not_the_originals() {
+    const DAY: u64 = 86_400_000;
+    const NOON: u64 = 20_000 * DAY + DAY / 2;
+    for (full_width, touch) in [(false, false), (false, true), (true, false), (true, true)] {
+        let talk = Talk::new();
+        talk.rows.borrow_mut()[1].time = NOON;
+        let said = [
+            (5, NOON + 1, "the one reply"),
+            (6, NOON + DAY, "the next day"),
+            (7, NOON + DAY + 1, "and still"),
+        ];
+        talk.replies
+            .borrow_mut()
+            .extend(said.map(|(seq, time, text)| MsgRow {
+                thread: Some(2),
+                time,
+                ..row(seq, 8, text)
+            }));
+        let given = match full_width {
+            true => whole_width(),
+            false => Given::default(),
+        };
+        let Below { cx, .. } = opened_on(talk, 2, touch, true, &given);
+        let whose = (full_width, touch);
+        let says = [5, 6, 7].map(|seq| cx.find(&format!("chat-day-m{seq}")).is_some());
+        assert_eq!(says, [false, true, false], "{whose:?}");
+
+        let part = match touch {
+            true => "row",
+            false => "card",
+        };
+        let reply = format!("chat-message-m6-{part}");
+        let gap = drawn_px(cx.style(&reply).gap.width.map(Into::into));
+        let before_the_words = match full_width {
+            true => 0.,
+            false => face(&cx, "m6") + gap.expect("the reply's gap"),
+        };
+        let off = padding_left(&cx, "chat-day-m6") - padding_left(&cx, &reply) - before_the_words;
+        assert!(off.abs() < 0.02, "{whose:?}: {off}");
+    }
+}
+
+#[test]
+fn a_label_under_the_original_counts_its_replies_in_line_with_their_faces_and_hides_them() {
+    for (full_width, touch) in [(false, false), (false, true), (true, false), (true, true)] {
+        let given = match full_width {
+            true => whole_width(),
+            false => Given::default(),
+        };
+        let whose = (full_width, touch);
+        let Below { mut cx, .. } = opened_in(2, touch, true, &given);
+        assert!(cx.has_text("1 reply") & cx.has_text("Hide"), "{whose:?}");
+        let label = &cx.interactivity("chat-message-m2-replies").aria.label;
+        let does = label.as_deref().unwrap_or_default();
+        assert!(does.starts_with("Hide 1 reply"), "{whose:?}: {does}");
+        assert!(cx.find("chat-thread-below-2-line").is_some(), "{whose:?}");
+
         cx.simulate_click("chat-message-m2-replies");
         cx.run_until_parked();
-        assert!(cx.find("chat-thread-below-2").is_none());
-        assert_eq!(is_called(&cx).as_deref(), Some("Open thread, 1 reply"));
-        assert!(cx.has_text("1 reply"));
-        assert_eq!(cx.has_text("Open thread"), !touch);
+        for gone in ["chat-thread-below-2", "chat-message-m2-line"] {
+            assert!(cx.find(gone).is_none(), "{whose:?}: {gone}");
+        }
+        assert!(cx.has_text("1 reply") & !cx.has_text("Hide"), "{whose:?}");
     }
 }
 
@@ -163,26 +410,6 @@ fn a_thread_opened_to_write_its_first_reply_can_be_hidden() {
         cx.simulate_click("chat-message-m2-replies");
         cx.run_until_parked();
         assert!(cx.find("chat-thread-below-2").is_none());
-    }
-}
-
-#[test]
-fn a_hairline_stands_over_the_replies_and_over_the_reply_field() {
-    let hairline = StyleRefinement::default().border_t_1().border_widths.top;
-    for touch in [false, true] {
-        let Below { cx, view, .. } = opened_below(2, touch, true);
-        let thread = cx.node("chat-thread-below-2");
-        let reply = format!("draft-{}/2", room_of(&view));
-        let written = format!("{reply}/editor");
-        let mut parts = thread.children().iter();
-        let field = match touch {
-            true => cx.node(&format!("{reply}/drop")),
-            false => (parts.find(|part| holds(part, &written))).expect("its reply field"),
-        };
-        for part in [thread, field] {
-            let style = &cx.styles()[part.style().expect("a styled part")];
-            assert_eq!(style.border_widths.top, hairline);
-        }
     }
 }
 
@@ -226,6 +453,41 @@ fn a_folded_run_of_a_programs_posts_folds_the_thread_open_under_its_first() {
             assert_eq!(cx.find("chat-thread-below-1").is_some(), shown, "{press}");
             assert_eq!(cx.find("chat-message-m1-line").is_some(), shown, "{press}");
         }
+    }
+}
+
+#[test]
+fn a_message_under_an_open_thread_says_whose_it_is_though_its_author_goes_on() {
+    const SAID: u64 = 1_790_264_527_000;
+    for touch in [false, true] {
+        let talk = Talk::new();
+        talk.rows.borrow_mut().extend([
+            MsgRow {
+                time: SAID,
+                ..row(4, 8, "heyhey")
+            },
+            MsgRow {
+                time: SAID + 21_000,
+                ..row(5, 8, "that was fast")
+            },
+        ]);
+        talk.replies.borrow_mut().push(MsgRow {
+            thread: Some(4),
+            time: SAID + 9_000,
+            ..row(6, 7, "the one reply")
+        });
+        let named = |cx: &TestAppContext| {
+            let parts = ["author", "time"].map(|part| format!("chat-message-m5-{part}"));
+            parts.map(|part| cx.find(&part).is_some())
+        };
+        let Below { mut cx, .. } = opened_on(talk, 4, touch, true, &Given::default());
+        assert_eq!(named(&cx), [true, true], "open, touch {touch}");
+        cx.simulate_click("chat-message-m4-replies");
+        cx.run_until_parked();
+        assert_eq!(named(&cx), [false, false], "hidden, touch {touch}");
+        cx.simulate_click("chat-message-m4-replies");
+        cx.run_until_parked();
+        assert_eq!(named(&cx), [true, true], "open again, touch {touch}");
     }
 }
 

@@ -39,7 +39,7 @@ fn turns_to(cx: &mut TestAppContext, says: &Says, text: Option<&'static str>) {
     cx.run_until_parked();
 }
 
-fn words_in(node: &view::wire::Node) -> Vec<&str> {
+pub(super) fn words_in(node: &view::wire::Node) -> Vec<&str> {
     let own = node.text().filter(|_| node.children().is_empty());
     let within = node.children().iter().flat_map(words_in);
     own.into_iter().chain(within).collect()

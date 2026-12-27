@@ -9,6 +9,7 @@ use view::{Div, FontStyle, FontWeight, HighlightStyle, Stateful, UnderlineStyle}
 
 use crate::message::{ChatMessage, SpanStyle, SystemLine};
 use crate::threads_open::StripShows;
+use crate::ui::columns::Head;
 use crate::ui::reply_mark::{Replies, ThreadButton};
 use crate::ui::{badge, full, proof};
 use crate::{Control, Conversation, Mode, Pane};
@@ -29,7 +30,7 @@ use crate::worn::Beside;
 use cells::Cells;
 pub(crate) use cells::controls;
 pub(super) use controls::STRIP_HEIGHT;
-use controls::{Face, action_button, reaction_button, replies_button};
+use controls::{Face, REPLIES_HEIGHT, action_button, reaction_button, replies_button};
 use fence_view::{Fence, Key, Source};
 use rich::{rich_line, said_line};
 use view::design::Ladder;
@@ -75,6 +76,7 @@ pub(crate) struct Seen {
     opened: Vec<String>,
     answers: Vec<design::Answered>,
     threaded: bool,
+    hangs: bool,
     replies: Replies,
     counted: bool,
     strip: crate::threads_open::StripShows,
@@ -199,6 +201,7 @@ impl Seen {
             opened: chat.opened_under(&format!("chat-message-{}-", message.id)),
             answers: (chat.answers).under(&format!("chat-message-{}-", message.id), cx),
             threaded: chat.threaded(pane, seq),
+            hangs: chat.hangs(pane),
             replies: Replies::of(chat, seq),
             counted: Replies::counted(chat, seq),
             strip: chat.strip_shows(pane, seq),
@@ -299,8 +302,7 @@ pub fn card(
     let is_current_find = seq > 0 && chat.find_current() == Some(seq);
     let raised = ranged || is_current_find;
     let rests = !accented && !raised;
-    let shade = crate::threads_open::shade(chat.on_thread_shade(pane), theme);
-    let lit = shade.hover;
+    let (rest, lit) = (theme.background, theme.surface_raised);
     let on_the_row = theme.on_any_ground();
     let theme = &on_the_row;
     let row_group = format!("chat-message-{id}-row");
@@ -322,10 +324,10 @@ pub fn card(
         .map(|lock| beside_the_first_line(lock, ladder));
     let drawn = in_gutter(chat, &message, theme, ladder);
     let gutter = drawn.or(locked).or(gutter);
+    let gutter = gutter.map(|mark| super::below::beside_the_words(chat, pane, mark));
     let is_own = full::is_own(chat, &message);
     let is_full = chat.full_width;
     let said = said(chat, &message, pane, &cells, cx, theme, ladder);
-    let between = full::between(chat, &message);
     let under = under(chat, &message, pane, &cells, cx, theme, ladder);
     let words = div()
         .id(format!("chat-message-{id}-contents"))
@@ -338,36 +340,35 @@ pub fn card(
     let head = (id.as_str(), "head");
     let (face, margin, words) = match (is_full, is_own) {
         (false, _) => {
-            let face = avatar((&message, worn), corners(), gutter, pane, &cells, cx, theme);
+            let look = Head::of(chat, pane, ladder).face;
+            let face = avatar((&message, worn), look, gutter, pane, &cells, cx, theme);
             let face = taken(took, (&id, "face"), (HEAD_TAKES, Rems(0.)), face);
             let face = match (chat.holds_a_thread_below(pane, seq), took) {
                 (true, _) => super::below::from_the_face(&id, face, theme).into_any_element(),
-                (false, true) => (div().w(FACE).flex_shrink_0().child(face)).into_any_element(),
+                (false, true) => {
+                    let column = div().w(look.side).flex_shrink_0();
+                    column.child(face).into_any_element()
+                }
                 (false, false) => face,
             };
             let header = message.show_author.then(|| {
                 let header = header(chat, (&message, None), pane, &cells, cx, theme, ladder);
                 taken(took, head, (HEAD_TAKES, UNDER_HEAD), header)
             });
-            (
-                Some(face),
-                None,
-                words.children(header).child(full::parts(said, between)),
-            )
+            let said = super::below::said(chat, &message, pane, said, theme);
+            (Some(face), None, words.children(header).children(said))
         }
         (true, false) => {
             let header = message.show_author.then(|| {
-                let face = avatar((&message, worn), full::FACE, None, pane, &cells, cx, theme);
+                let look = Head::of(chat, pane, ladder).face;
+                let face = avatar((&message, worn), look, None, pane, &cells, cx, theme);
                 let named = (&message, Some(face));
                 let header = header(chat, named, pane, &cells, cx, theme, ladder);
                 taken(took, head, (FULL_HEAD_TAKES, UNDER_HEAD), header)
             });
             let margin = gutter.map(|mark| full::margin(&id, mark, ladder));
-            (
-                None,
-                margin,
-                words.children(header).child(full::parts(said, between)),
-            )
+            let said = super::below::said(chat, &message, pane, said, theme);
+            (None, margin, words.children(header).children(said))
         }
         (true, true) => {
             let aside = message.show_author.then(|| {
@@ -400,9 +401,9 @@ pub fn card(
         .bg(if accented {
             theme.accent_soft
         } else if raised {
-            shade.hover
+            lit
         } else {
-            shade.rest
+            rest
         })
         .when(rests, |card| {
             card.group_hover(row_group, move |style| style.bg(lit))
@@ -417,7 +418,7 @@ pub fn card(
         .id(format!("chat-message-{id}-body"))
         .relative()
         .w_full()
-        .pt(gap(&message, is_full))
+        .pt(gap(chat, &message, pane))
         .child(card)
         .children(strip);
     body.into_any_element()
@@ -486,12 +487,12 @@ fn with_its_menu(
     })
 }
 
-fn gap(message: &ChatMessage, is_full: bool) -> Rems {
-    match (message.stands_headed(), is_full) {
+fn gap(chat: &Conversation, message: &ChatMessage, pane: Pane) -> Rems {
+    match (message.stands_headed(), chat.full_width) {
         (true, true) => FULL_RUN_GAP,
         (true, false) => RUN_GAP,
         (false, true) => FULL_GAP,
-        (false, false) => Rems(0.),
+        (false, false) => super::below::over_a_bubble(chat, pane),
     }
 }
 
@@ -639,7 +640,7 @@ fn avatar(
     theme: &Theme,
 ) -> AnyElement {
     if !message.show_author {
-        let column = div().w(FACE).flex_shrink_0();
+        let column = div().w(look.side).flex_shrink_0();
         return match gutter {
             Some(gutter) => column
                 .flex()
@@ -674,10 +675,15 @@ pub(super) fn corners() -> design::Face {
 }
 
 // the face over a draft, as a post's author wears it, with nothing to press
-pub(super) fn still_face(chat: &Conversation, author: &Principal, theme: &Theme) -> AnyElement {
-    let face = design::face(chat.faces().by(author), corners(), theme);
+pub(super) fn still_face(
+    chat: &Conversation,
+    author: &Principal,
+    look: design::Face,
+    theme: &Theme,
+) -> AnyElement {
+    let face = design::face(chat.faces().by(author), look, theme);
     let network = chat.names().network(author);
-    design::network_badge(face, network, FACE, theme).into_any_element()
+    design::network_badge(face, network, look.side, theme).into_any_element()
 }
 
 fn action_strip(
@@ -696,7 +702,7 @@ fn action_strip(
         .id(format!("chat-message-{id}-actions"))
         .absolute()
         .right(design::space::SM)
-        .top(gap(message, chat.full_width) - STRIP_OVERHANG)
+        .top(gap(chat, message, pane) - STRIP_OVERHANG)
         .bg(theme.background)
         .border_1()
         .border_color(theme.border)
@@ -865,12 +871,12 @@ fn said(
     let fold = fold_control(chat, message, pane, cells, cx, theme, ladder);
     let look = (theme, ladder);
     let under = accessory(chat, message, Slot::Under, pane, cells, cx, look);
-    let over = (debug.map(IntoElement::into_any_element).into_iter()).chain(story);
+    let over = debug.into_iter().chain(story);
     let things = proposal.into_iter().chain(link_cards).chain(linking);
     let marks = (fold.into_iter())
         .chain(edited_mark(message, theme))
         .chain(under);
-    (over.map(|words| (Part::Words, words)))
+    (over.map(|told| (Part::Over, told)))
         .chain(blocks)
         .chain(things.map(|thing| (Part::Thing, thing)))
         .chain(marks.map(|mark| (Part::Mark, mark)))
@@ -1276,6 +1282,19 @@ fn replies(
         let id = format!("chat-message-{}-{part}", message.id);
         let active = cells.on(&Control::Replies(at));
         let press = acts(pane, message.seq, Control::Replies(at), cx);
+        if thread.hides {
+            let name = thread.name.clone();
+            let hung = (message.seq, thread);
+            let label = super::below::label(chat, hung, mark, theme, &chat.layout.ladder)
+                .id(id.clone())
+                .h(px(REPLIES_HEIGHT))
+                .cursor_pointer()
+                .aria_label(name)
+                .on_click(press)
+                .consumes_click();
+            let label = design::item(label, view::Role::Button, active);
+            return Some(grid_cell(&id, true, label).w_full().into_any_element());
+        }
         let button = replies_button(id.clone(), thread, chat.full_width, (theme, active), press);
         let line = div()
             .flex()
@@ -1311,8 +1330,12 @@ fn replies(
     Some(separator.into_any_element())
 }
 
-pub(super) fn badge_said<'a>(chat: &Conversation, message: &'a ChatMessage) -> Option<&'a str> {
-    let is_left_out = chat.full_width || chat.said_alone;
+pub(super) fn badge_said<'a>(
+    chat: &Conversation,
+    pane: Pane,
+    message: &'a ChatMessage,
+) -> Option<&'a str> {
+    let is_left_out = chat.full_width || chat.said_alone || chat.hangs(pane);
     message.badge.as_deref().filter(|_| !is_left_out)
 }
 
@@ -1325,13 +1348,9 @@ fn header(
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
-    let name = match chat.full_width {
-        true => full::NAME,
-        false => design::text::BODY,
-    };
     let author = div()
         .id(format!("chat-message-{}-author", message.id))
-        .text_size(name)
+        .text_type(Head::of(chat, pane, ladder).name)
         .font_weight(view::FontWeight::MEDIUM)
         .child(message.author.clone());
     let author = match message.from.account() {
@@ -1359,7 +1378,7 @@ fn header(
     if let Some(origin) = crate::origins::draw(message, theme, ladder) {
         header = header.child(origin);
     }
-    if let Some(label) = badge_said(chat, message) {
+    if let Some(label) = badge_said(chat, pane, message) {
         let (foreground, background) = match message.agent {
             true => (theme.agent, theme.agent_soft),
             false => (theme.muted, theme.surface_raised),
@@ -1390,6 +1409,7 @@ fn after_the_name(
     ladder: &Ladder,
 ) -> Vec<AnyElement> {
     let mut after = Vec::new();
+    let name = Head::of(chat, pane, ladder).name;
     let block = chat.post_debug.block(message.height);
     if let Some(time) = message.time {
         let clock = design::clock(time);
@@ -1397,7 +1417,7 @@ fn after_the_name(
             div()
                 .id(format!("chat-message-{}-time", message.id))
                 .text_size(design::text::CAPTION)
-                .map(|said| design::on_baseline(said, design::text::CAPTION, design::text::BODY))
+                .map(|said| design::on_baseline(said, design::text::CAPTION, name.size))
                 .text_color(theme.muted)
                 .whitespace_nowrap()
                 .child(full::time_before(clock, block.is_some()))

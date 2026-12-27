@@ -329,8 +329,23 @@ pub(crate) const ALSO_TO_CHANNEL: &str = "Share to channel";
 pub(crate) const IN_A_THREAD: &str = "Replied in a thread";
 pub(crate) const COPY_LINK: &str = "Copy link";
 pub(crate) const OPEN_SEPARATELY: &str = "Open separately";
+pub(crate) const HIDE: &str = "Hide";
 pub(crate) const OPEN_THREAD: &str = "Open thread";
 pub(crate) const HIDE_THREAD: &str = "Hide thread";
+
+pub(crate) fn replies(count: u64) -> String {
+    match count {
+        0 => THREAD.to_owned(),
+        count => design::plural(count, "reply", "replies"),
+    }
+}
+
+pub(crate) fn hide_replies(count: u64) -> String {
+    match count {
+        0 => HIDE_THREAD.to_owned(),
+        count => format!("{HIDE} {}", replies(count)),
+    }
+}
 pub(crate) const EDIT_MESSAGE: &str = "Edit message";
 pub(crate) const DELETE_MESSAGE: &str = "Delete message";
 pub(crate) const SLIDE_TO_DELETE: &str = "Slide to delete";

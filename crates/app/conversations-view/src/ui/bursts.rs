@@ -53,7 +53,7 @@ pub(crate) fn row(
             line.into_any_element()
         }
         Of::Agents(who) => {
-            let columns = Columns::of(chat, ladder);
+            let columns = Columns::of(chat, pane, ladder);
             let line = div()
                 .id(toggle)
                 .w_full()
@@ -95,6 +95,7 @@ pub(crate) fn row(
 
 pub(crate) fn beside_the_line(
     chat: &Conversation,
+    pane: Pane,
     message: AnyElement,
     theme: &Theme,
     ladder: &Ladder,
@@ -106,7 +107,7 @@ pub(crate) fn beside_the_line(
         .child(message);
     div()
         .w_full()
-        .pl(Columns::of(chat, ladder).under_the_face())
+        .pl(Columns::of(chat, pane, ladder).under_the_face())
         .child(held)
         .into_any_element()
 }

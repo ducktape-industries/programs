@@ -8,14 +8,15 @@ use view::{Div, FontWeight, Rems, Stateful};
 
 use super::message::{beside_the_name, lock, profile, said, under};
 use crate::message::ChatMessage;
+use crate::ui::columns::Head;
 use crate::ui::full;
-pub(super) use crate::ui::full::{between, edge, far_edge, is_own, parts, unconfirmed};
+pub(super) use crate::ui::full::{between, edge, far_edge, is_own, unconfirmed};
 use crate::ui::message::taken;
 use crate::ui::{accessory, answering};
 use crate::worn::Beside;
 use crate::{Conversation, Pane};
 
-const FACE: Face = Face::of(36.);
+pub(crate) const FACE: Face = Face::of(36.);
 pub(super) const TOP: Rems = space::MD;
 const BETWEEN: Rems = space::XXS;
 
@@ -38,7 +39,8 @@ pub(super) fn content(
     if !is_own {
         let byline = message.show_author.then(|| {
             let beside = beside_the_name(chat, message, pane, cx, theme, ladder);
-            let of = (message, worn, chat.layout.narrow());
+            let head = Head::of(chat, pane, ladder);
+            let of = (message, worn, chat.layout.narrow(), head);
             let byline = byline(of, pane, beside, cx, theme, ladder);
             let byline = (chat.accounts).once_named(byline, [message.author.as_str()]);
             let key = (message.id.as_str(), "head");
@@ -112,7 +114,7 @@ pub(super) fn in_the_margin(
 }
 
 fn byline(
-    (message, worn, narrow): (&ChatMessage, &Beside, bool),
+    (message, worn, narrow, head): (&ChatMessage, &Beside, bool, Head),
     pane: Pane,
     beside: Vec<AnyElement>,
     cx: &mut Context<Conversation>,
@@ -120,21 +122,20 @@ fn byline(
     ladder: &Ladder,
 ) -> Stateful<Div> {
     let id = format!("chat-message-{}-face", message.id);
-    let (look, called) = (FACE, ladder.title);
-    let face = worn.clone().drawn(id, look, theme);
+    let face = worn.clone().drawn(id, head.face, theme);
     let face = div()
         .id(format!("chat-message-{}-avatar", message.id))
         .flex_none()
         .child(design::network_badge(
             face,
             message.home(),
-            look.side,
+            head.face.side,
             theme,
         ));
     let name = div()
         .min_w(px(0.))
         .when(!narrow, |name| name.truncate())
-        .text_type(called)
+        .text_type(head.name)
         .font_weight(FontWeight::MEDIUM)
         .child(message.author.clone());
     let who = div()
@@ -155,7 +156,7 @@ fn byline(
         div()
             .id(format!("chat-message-{}-time", message.id))
             .text_type(ladder.caption)
-            .map(|said| design::on_baseline(said, ladder.caption.size, called.size))
+            .map(|said| design::on_baseline(said, ladder.caption.size, head.name.size))
             .text_color(theme.muted)
             .whitespace_nowrap()
             .child(design::clock(time))
@@ -179,10 +180,11 @@ pub(super) fn typing(
     held: Option<Stateful<Div>>,
     (theme, ladder): (&Theme, &Ladder),
 ) -> AnyElement {
+    let worn = Head::of(chat, pane, ladder);
     let head = answering::Head {
-        face: super::message::still_face(chat, &draft.author, FACE, theme),
-        name: ladder.title,
-        least_height: FACE.side,
+        face: super::message::still_face(chat, &draft.author, worn.face, theme),
+        name: worn.name,
+        least_height: worn.face.side,
     };
     let (near, far) = (edge(chat, pane), far_edge(chat));
     let frame = |row: Stateful<Div>| row.gap(space::SM).pl(near).pr(far);

@@ -129,7 +129,7 @@ const REVIEWER: u64 = 56;
 const MINUTE: u64 = 60_000;
 const NOON_OF_A_DAY: u64 = 20_000 * 86_400_000 + 43_200_000;
 
-fn agent(number: u64, name: &str) -> identity::Account {
+pub(super) fn agent(number: u64, name: &str) -> identity::Account {
     identity::Account {
         control: identity::Control::Program {
             manager: 7,

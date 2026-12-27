@@ -59,10 +59,6 @@ pub(super) fn band(
         let notice = parts::gate_strip(&gate, cx, theme, ladder);
         let notice =
             crate::ui::room::over_what_is_written(chat, &target, notice, cx, theme, ladder);
-        let notice = match chat.on_thread_shade(pane) {
-            true => crate::ui::below::under_the_replies(notice, theme),
-            false => notice,
-        };
         return row(notice, cx);
     }
     let key = target.key();
@@ -183,10 +179,12 @@ fn composed(
         .relative()
         .flex()
         .flex_col()
-        .when(!chat.full_width, |column| {
-            column.border_t_1().border_color(theme.border)
+        .when(!chat.hangs(pane), |column| {
+            let column = column.bg(theme.background);
+            column.when(!chat.full_width, |column| {
+                column.border_t_1().border_color(theme.border)
+            })
         })
-        .bg(crate::threads_open::shade(chat.on_thread_shade(pane), theme).rest)
         .children(mentions(
             chat, draft, &choices, &key, presses, theme, ladder,
         ));

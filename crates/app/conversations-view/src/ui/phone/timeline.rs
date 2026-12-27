@@ -8,6 +8,7 @@ use super::parts::{self, HAIRLINE, quiet, waiting};
 use super::{lifted, message};
 use crate::listing::{Listing, Stands, day_opened};
 use crate::message::ChatMessage;
+use crate::ui::columns::Head;
 use crate::ui::dropped::keeps_the_pointer;
 use crate::ui::{dust, full};
 use crate::words;
@@ -262,8 +263,9 @@ fn rows(
                         if seen.full_width {
                             return super::full::typing(seen, draft, pane, held, look);
                         }
-                        let face = message::still_face(seen, &draft.author, ladder.avatar, &theme);
-                        let head = crate::ui::answering::Head::beside_the_words(face, &ladder);
+                        let worn = Head::of(seen, pane, &ladder);
+                        let face = message::still_face(seen, &draft.author, worn.face, &theme);
+                        let head = crate::ui::answering::Head::beside_the_words(face, worn.name);
                         let frame = |row: view::Stateful<view::Div>| row.px(design::space::BLOCK);
                         crate::ui::answering::row(seen, draft, look, frame, head, held)
                     }
@@ -294,10 +296,20 @@ fn rows(
                     let day = day_opened(&places, &messages, row, chat.today);
                     marks(message, day, unread, &theme, &ladder)
                 }
+                Pane::Thread(_) if chat.hangs(pane) => {
+                    let day = day_opened(&places, &messages, row, chat.today).map(|day| {
+                        let day = crate::ui::below::day(chat, message, pane, day, &theme, &ladder);
+                        let (key, bare) = ((message.id.as_str(), "day"), (Rems(0.), Rems(0.)));
+                        crate::ui::message::taken(message.took.day, key, bare, day)
+                    });
+                    day.into_iter().collect()
+                }
                 Pane::Thread(_) => Vec::new(),
             };
             let over = match marks.is_empty() {
-                true => full::parting(message, &theme).into_iter().collect(),
+                true => full::parting(chat, message, pane, &theme)
+                    .into_iter()
+                    .collect(),
                 false => marks,
             };
             let count =
@@ -313,7 +325,7 @@ fn rows(
                     None => row,
                 };
                 match among_agents.contains(&message.id) {
-                    true => crate::ui::bursts::beside_the_line(chat, row, &theme, &ladder),
+                    true => crate::ui::bursts::beside_the_line(chat, pane, row, &theme, &ladder),
                     false => row,
                 }
             };

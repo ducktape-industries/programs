@@ -36,10 +36,10 @@ pub(crate) struct Head {
 }
 
 impl Head {
-    pub(crate) fn beside_the_words(face: AnyElement, ladder: &Ladder) -> Self {
+    pub(crate) fn beside_the_words(face: AnyElement, name: Type) -> Self {
         Self {
             face,
-            name: ladder.body,
+            name,
             least_height: Rems(0.),
         }
     }
