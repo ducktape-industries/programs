@@ -169,7 +169,7 @@ fn a_day_says_how_much_beside_what_is_usual_whose_and_which_models_it_was() {
             "reported-model",
             "4.0M",
             "100%",
-            "Nothing is stopped. All 2 requests to a model were answered.",
+            "Nothing is stopped. All 2 requests to a model in the last 24 hours were answered.",
         ],
     );
     assert_eq!(listed(&cx), [SCOUT, ATLAS]);
@@ -188,6 +188,15 @@ fn a_press_on_an_hour_lists_who_used_it_until_the_next_lets_go() {
     press(&mut cx, "stats-hour-20");
     assert_eq!(listed(&cx), [SCOUT, ATLAS]);
     assert!(!cx.has_text("1.0M at 5 AM"), "{:?}", cx.texts());
+}
+
+#[test]
+fn an_hour_nothing_ran_in_says_so_in_each_part_and_the_requests_say_whose_they_are() {
+    let (mut cx, _) = seated(a_day_of_two(), EDDY);
+    press(&mut cx, "stats-hour-1");
+    const NONE: &str = "No tokens were used";
+    let asked = "Nothing is stopped. All 2 requests to a model in the last 24 hours were answered.";
+    in_order(&cx, &["By agent", NONE, "By model", NONE, asked]);
 }
 
 #[test]
@@ -357,7 +366,8 @@ fn hours_with_nothing_used_cost_nothing() {
     let (mut cx, _) = seated(net, EDDY);
     press(&mut cx, "stats-priced");
     assert_eq!(what_the_switch_says(&cx), ON);
-    in_order(&cx, &["$0", "for 0 tokens", "No model was asked anything."]);
+    let asked_nothing = "No model was asked anything in the last 24 hours.";
+    in_order(&cx, &["$0", "for 0 tokens", asked_nothing]);
 }
 
 #[test]
@@ -402,6 +412,22 @@ fn where_no_model_used_has_a_price_the_page_says_so_in_place_of_the_switch() {
     let (cx, _) = seated(a_day_of_two(), EDDY);
     assert_eq!(what_the_switch_says(&cx), None, "{:?}", cx.texts());
     in_order(&cx, &["No price set", "4.0M", "tokens", "By agent"]);
+}
+
+#[test]
+fn nothing_is_said_of_a_price_until_the_prices_are_read() {
+    let net = Net {
+        holds: Some(|query| matches!(query, harness::Query::Prices { .. })),
+        ..a_day_of_two()
+    };
+    let (mut cx, net) = seated(net, EDDY);
+    in_order(&cx, &["4.0M", "tokens", "By agent"]);
+    assert_eq!(what_the_switch_says(&cx), None, "{:?}", cx.texts());
+    assert!(!cx.has_text("No price set"), "{:?}", cx.texts());
+    net.borrow_mut().holds = None;
+    cx.host().answer_held::<Query<harness::Harness>>();
+    cx.run_until_parked();
+    assert!(cx.has_text("No price set"), "{:?}", cx.texts());
 }
 
 #[test]

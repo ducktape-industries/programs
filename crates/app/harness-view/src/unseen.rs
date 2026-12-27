@@ -7,7 +7,7 @@ use working_view::Hold;
 use crate::record::{How, Says};
 use crate::sends::Sent;
 use crate::ui::said::Text;
-use crate::words::{closes, removes, revokes};
+use crate::words::closes;
 use crate::{Agents, Arm};
 
 /// The last write that was done here, numbered so that the same words are told again of the next.
@@ -69,10 +69,10 @@ impl Agents {
 
     fn asks(&self, arm: Arm) -> Option<String> {
         match arm {
-            Arm::Remove(agent) => Some(removes(&self.agent_name(agent))),
-            Arm::Revoke(agent) => Some(revokes(&self.agent_name(agent))),
             Arm::Close(_) => self.transcript().map(|shown| closes(&shown)),
-            Arm::Rename(_) | Arm::Suspend(_) | Arm::Resume(_) => None,
+            Arm::Remove(_) | Arm::Rename(_) | Arm::Suspend(_) | Arm::Resume(_) | Arm::Revoke(_) => {
+                None
+            }
         }
     }
 }

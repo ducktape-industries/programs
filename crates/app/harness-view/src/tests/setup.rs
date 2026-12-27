@@ -298,6 +298,46 @@ fn an_agent_kept_outside_harness_shows_no_configuration_to_edit() {
 }
 
 #[test]
+fn an_agent_kept_outside_harness_is_offered_nothing_that_would_be_refused_or_open_on_nothing() {
+    for phone in [false, true] {
+        let mut net = Net::default();
+        net.setups[0].configured = Configured::External;
+        net.setups[0].path = String::new();
+        let (mut cx, _) = seated(net, EDDY);
+        cx.simulate_touch(phone);
+        cx.run_until_parked();
+        presses(&mut cx, &["agent-12", "agent-tab-setup"]);
+        assert!(cx.has_text("System prompt"), "{:?}", cx.texts());
+        for opens in ["system", "agent-part-prompt"] {
+            assert!(cx.find(opens).is_none(), "{opens}: {:?}", cx.texts());
+        }
+        presses(&mut cx, &["agent-tab-conversations"]);
+        let (acts, takes_none) = match phone {
+            true => {
+                presses(&mut cx, &["agent-actions"]);
+                let refused = ["new", "fork", "claim", "remove"];
+                (
+                    "agent-sheet-suspend",
+                    refused.map(|act| format!("agent-sheet-{act}")),
+                )
+            }
+            false => {
+                open_menu(&mut cx);
+                let refused = ["new-thread", "fork-thread", "claim", "menu/remove"];
+                (
+                    "agent-menu/suspend",
+                    refused.map(|act| format!("agent-{act}")),
+                )
+            }
+        };
+        assert!(cx.find(acts).is_some(), "{:?}", cx.texts());
+        for act in takes_none {
+            assert!(cx.find(&act).is_none(), "{act}: {:?}", cx.texts());
+        }
+    }
+}
+
+#[test]
 fn a_file_that_does_not_read_is_one_press_away() {
     let mut net = Net::default();
     net.setups[0].configured = Configured::Unreadable {

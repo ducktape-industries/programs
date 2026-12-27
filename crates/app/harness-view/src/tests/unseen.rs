@@ -203,7 +203,7 @@ fn the_agents_of_stats_are_one_stop_and_the_presses_of_one_are_walked_from_its_l
 }
 
 #[test]
-fn a_press_asked_for_again_says_what_it_does_and_keeps_the_keys() {
+fn a_press_asked_for_again_says_what_it_does_and_one_the_app_asks_of_is_told_as_done() {
     let (mut cx, _) = of_width(1280.);
     cx.host()
         .handle::<Submit<harness::Harness>>(|_| Ok(applied(Vec::new())));
@@ -212,16 +212,6 @@ fn a_press_asked_for_again_says_what_it_does_and_keeps_the_keys() {
     cx.run_until_parked();
     assert_eq!(told(&cx, "agents-told"), None);
     from_menu(&mut cx, "remove");
-    assert_eq!(holds_the_keys(&cx), Some("agent-remove-cancel"));
-    let asked = "Take Scout back from harness? Its script is cleared, so harness stops answering for it. Its conversations and its configuration file stay.";
-    assert_eq!(told(&cx, "agents-told"), politely(asked));
-    cx.simulate_click("agent-remove-cancel");
-    cx.run_until_parked();
-    assert_eq!(holds_the_keys(&cx), Some("agent-more"));
-    assert_eq!(told(&cx, "agents-told"), None);
-    from_menu(&mut cx, "remove");
-    cx.simulate_click("agent-remove-confirm");
-    cx.run_until_parked();
     let done = politely("Taking Scout back: done");
     assert_eq!(told(&cx, "agents-told"), done);
 }

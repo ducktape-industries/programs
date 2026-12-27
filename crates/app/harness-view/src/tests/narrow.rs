@@ -67,6 +67,8 @@ fn a_conversations_page_cuts_only_what_unfolds_in_large_letters() {
     assert!(said.iter().all(|words| cuts(&cx, words)));
     cx.simulate_resize(125., 270.);
     cx.run_until_parked();
+    cx.simulate_bounds("moment-42-1-0-laid", (0., 0.), (100., 200.));
+    cx.run_until_parked();
     let cut_of_the_page = |cx: &TestAppContext| -> Vec<String> {
         let made = written(cx, "conversation-made");
         let cut = cx.cut().into_iter().filter(|cut| !made.contains(cut));

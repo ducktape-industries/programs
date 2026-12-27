@@ -12,9 +12,9 @@ use super::list::ROW;
 use super::setup::editor;
 use super::ways::{self, Way};
 use super::{
-    agent_gone, agent_to_come, asks, back, caption, docked, fact, fold, folded_head,
+    agent_gone, agent_to_come, asks, back, caption, docked, fact, fold, folded_head, holds_nothing,
     is_said_by_its_day, no_node, opened, opens_the_file, panel, sessions_more, sessions_toggle,
-    state_badge, unnamed,
+    state_badge, takes_an_act, unnamed,
 };
 use crate::detail::Session;
 use crate::policies::{CLAIM, CLAIM_HINT};
@@ -24,8 +24,8 @@ use crate::usage::Tab;
 use crate::walked::List;
 use crate::words::{
     PROBLEM_CAPTION, about, agent_sentence, answers, compacts_words, file_link, may_change,
-    model_served, no_sessions, prompt, prompt_words, reach, read_at, removes, renames, revokes,
-    thinking_words, threshold_source, tool_does, tools_words, window_words,
+    model_served, no_sessions, prompt, prompt_words, reach, read_at, renames, thinking_words,
+    threshold_source, tool_does, tools_words, window_words,
 };
 use crate::words::{configured_words, listen_words, runs_here, server_tools_words, serving_of};
 use crate::{AGENT_MENU, AgentMenu, Agents, Arm, State, agent_state, standing_toggle};
@@ -41,7 +41,7 @@ pub(super) fn render(
 
 const PAGE: &str = "agent-page";
 const HEAD: &str = "agent-head";
-const HEAD_IN_A_LINE: &str = "agent-head-in-a-line";
+const PROFILE: &str = "agent-profile";
 const SESSIONS: &str = "agent-sessions-listed";
 const SETUP: &str = "agent-setup";
 
@@ -112,10 +112,8 @@ fn detail(
         .flex()
         .flex_col()
         .gap(space::BLOCK)
-        .child(head(agent, is_said_by_its_day(view), cx, theme, ladder))
-        .children(removing(view, &name, agent, cx, theme, ladder))
+        .child(head(agent, cx, theme, ladder))
         .children(renaming(view, &name, agent, cx, theme, ladder))
-        .children(revoking(view, &name, agent, cx, theme, ladder))
         .children(problem(view, setup, theme, ladder))
         .children(stopped)
         .child(crate::usage::tabs(
@@ -142,7 +140,9 @@ fn tab_that_stands(
     let room = div().id("agent-tab");
     cx.until_read(room, which, is_read, move |view, _, cx| {
         let (theme, ladder) = (&theme, &ladder);
-        div().child(match tab {
+        let profile = (!is_said_by_its_day(view)).then(|| profile(agent, cx, theme, ladder));
+        let page = div().flex().flex_col().gap(space::BLOCK).children(profile);
+        page.child(match tab {
             Tab::Metrics => crate::usage::metrics(agent, cx, theme, ladder),
             Tab::Conversations => sessions(cx, theme, ladder).into_any_element(),
             Tab::Record => {
@@ -160,15 +160,10 @@ fn tab_that_stands(
     })
 }
 
-/// Who it is and how it stands, or a line of its name where its day says the rest. The page reads
-/// which, and each is a part of its own: neither is drawn again as what the page counts moves.
-fn head(agent: u64, is_a_line: bool, cx: &Context<Agents>, theme: &Theme, ladder: &Ladder) -> Memo {
+/// The line above the tabs, the same over each of them, so a press on one moves none.
+fn head(agent: u64, cx: &Context<Agents>, theme: &Theme, ladder: &Ladder) -> Memo {
     let (theme, ladder) = (*theme, *ladder);
-    let id = match is_a_line {
-        true => HEAD_IN_A_LINE,
-        false => HEAD,
-    };
-    cx.part(id, move |view, _, cx| {
+    cx.part(HEAD, move |view, _, cx| {
         let (read, roll) = (view.detail(), view.roll());
         let roster = roll.roster.ready();
         let card = roster.and_then(|roster| roster.card(agent));
@@ -180,20 +175,24 @@ fn head(agent: u64, is_a_line: bool, cx: &Context<Agents>, theme: &Theme, ladder
         };
         let back = to_its_tab(view, cx, &theme, &ladder);
         let acts = actions(view, setup, detail, card, cx, &theme, &ladder);
-        match is_a_line {
-            true => {
-                let name = design::heading("agent-name", view.agent_name(agent), 1, &theme);
-                let name =
-                    design::one_line(design::beside(name), &ladder).text_size(design::rem(15.));
-                let line = head.items_center().gap(space::SM);
-                let line = design::wraps(line, &ladder);
-                line.child(back).child(name).child(acts)
-            }
-            false => {
-                let who = who(view, setup, detail, card, &theme, &ladder).child(acts);
-                head.flex_col().gap(space::BLOCK).child(back).child(who)
-            }
-        }
+        let name = design::heading("agent-name", view.agent_name(agent), 1, &theme);
+        let name = design::one_line(design::beside(name), &ladder).text_size(design::rem(15.));
+        let line = design::wraps(head.items_center().gap(space::SM), &ladder);
+        line.child(back).child(name).child(acts)
+    })
+}
+
+/// Who it is and how it stands, under the tabs of every page but its Work, whose day says it.
+fn profile(agent: u64, cx: &Context<Agents>, theme: &Theme, ladder: &Ladder) -> Memo {
+    let (theme, ladder) = (*theme, *ladder);
+    cx.part(PROFILE, move |view, _, _| {
+        let (read, roll) = (view.detail(), view.roll());
+        let roster = roll.roster.ready();
+        let card = roster.and_then(|roster| roster.card(agent));
+        let detail = read.data.ready();
+        let set_up = detail.and_then(|detail| Some((detail, detail.setup.as_ref()?)));
+        let who = set_up.map(|(detail, setup)| who(view, setup, detail, card, &theme, &ladder));
+        div().id(PROFILE).children(who)
     })
 }
 
@@ -230,38 +229,33 @@ fn who(
     theme: &Theme,
     ladder: &Ladder,
 ) -> view::Div {
-    let agent = setup.agent;
     let called = view.called();
-    let name = called.name(agent);
     let state = card.map_or(State::Idle, agent_state);
     let sentence = card.map(|card| design::capital(&agent_sentence(card, called, &view.waits())));
-    div()
+    let sentence =
+        sentence.map(|sentence| design::beside(div()).id("agent-sentence").child(sentence));
+    let stands = div()
         .flex()
         .flex_wrap()
-        .items_start()
+        .items_center()
+        .gap(space::SM)
+        .child(state_badge("agent-state", state, theme, ladder))
+        .children(sentence);
+    let about = format!("agent · {}", about(setup, detail, card, called));
+    div()
+        .flex()
+        .items_center()
         .gap(space::LG)
-        .child(design::face(view.faces().of(agent), px(40.), theme))
+        .child(design::face(view.faces().of(setup.agent), px(40.), theme))
         .child(
             div()
                 .flex_1()
-                .flex_basis(px(240.))
                 .min_w_0()
                 .flex()
                 .flex_col()
                 .gap(space::HAIR)
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(space::SM)
-                        .child(design::heading("agent-name", name.clone(), 1, theme))
-                        .child(state_badge("agent-state", state, theme, ladder)),
-                )
-                .children(sentence.map(|sentence| div().id("agent-sentence").child(sentence)))
-                .child(caption(
-                    format!("agent · {}", about(setup, detail, card, called)),
-                    theme,
-                )),
+                .child(stands)
+                .child(caption(about, theme)),
         )
 }
 
@@ -308,7 +302,9 @@ fn actions(
                             .kind(design::Kind::Outline),
                     )
                 })
-                .child(more(view, agent, cx, theme, ladder))
+                .when(takes_an_act(setup), |actions| {
+                    actions.child(more(view, agent, cx, theme, ladder))
+                })
         })
 }
 
@@ -465,20 +461,22 @@ fn prompt_fold(
     theme: &Theme,
     ladder: &Ladder,
 ) -> impl IntoElement + use<> {
-    let open = opened(view, "system", false);
     let shown = prompt(&setup.configured)
         .ok()
         .filter(|prompt| !prompt.is_empty())
         .map(str::to_owned);
-    let head = fold(
-        "system".into(),
-        open,
-        div().child("System prompt"),
-        Some(prompt_words(&setup.configured)),
-        cx,
-        theme,
-        ladder,
+    let (open, said) = (
+        opened(view, "system", false),
+        prompt_words(&setup.configured),
     );
+    const LABEL: &str = "System prompt";
+    let head = match shown {
+        Some(_) => {
+            let label = div().child(LABEL);
+            fold("system".into(), open, label, Some(said), cx, theme, ladder).into_any_element()
+        }
+        None => holds_nothing(LABEL, said, theme, ladder).into_any_element(),
+    };
     let head = folded_head(head, "system");
     div()
         .flex()
@@ -504,11 +502,18 @@ fn tools_fold(
     theme: &Theme,
     ladder: &Ladder,
 ) -> impl IntoElement + use<> {
-    let open = opened(view, "tools", false);
+    const LABEL: &str = "Tools";
+    let holds_some = !detail.tools.is_empty();
+    let open = holds_some && opened(view, "tools", false);
     let name = view.called().name(setup.agent);
-    let said = Some(tools_words(detail, &name));
-    let label = div().child("Tools");
-    let head = fold("tools".into(), open, label, said, cx, theme, ladder);
+    let said = tools_words(detail, &name);
+    let head = match holds_some {
+        true => {
+            let label = div().child(LABEL);
+            fold("tools".into(), open, label, Some(said), cx, theme, ladder).into_any_element()
+        }
+        false => holds_nothing(LABEL, said, theme, ladder).into_any_element(),
+    };
     let head = folded_head(head, "tools");
     let listed = open.then(|| {
         let tools = detail.tools.iter().map(|tool| {
@@ -531,41 +536,6 @@ fn tools_fold(
         .gap(space::XS)
         .child(head)
         .children(listed)
-}
-
-fn removing(
-    view: &Agents,
-    name: &str,
-    agent: u64,
-    cx: &mut Context<Agents>,
-    theme: &Theme,
-    ladder: &Ladder,
-) -> Option<impl IntoElement + use<>> {
-    if view.arming != Some(Arm::Remove(agent)) {
-        return None;
-    }
-    let confirm = cx
-        .listener(move |view: &mut Agents, _: &ClickEvent, _, cx| view.act(Arm::Remove(agent), cx));
-    let cancel =
-        cx.listener(|view: &mut Agents, _: &ClickEvent, window, cx| view.disarm(window, cx));
-    Some(
-        panel("agent-removing", theme.danger_soft, theme)
-            .child(removes(name))
-            .child(
-                div()
-                    .flex()
-                    .gap(space::SM)
-                    .child(
-                        design::button("agent-remove-cancel", "Cancel", ladder, theme, cancel)
-                            .kind(design::Kind::Outline),
-                    )
-                    .child(
-                        design::button("agent-remove-confirm", "Take back", ladder, theme, confirm)
-                            .kind(design::Kind::Primary)
-                            .busy(view.acting.is_some()),
-                    ),
-            ),
-    )
 }
 
 fn more(
@@ -622,7 +592,9 @@ fn popup(
     ladder: &Ladder,
 ) -> Option<design::Menu> {
     let at = menu.at?;
-    let standing = view.detail().data.ready()?.setup.as_ref()?.standing;
+    let read = view.detail();
+    let setup = read.data.ready()?.setup.as_ref()?;
+    let standing = setup.standing;
     let agent = menu.agent;
     let acts = standing != identity_contract::Standing::Revoked;
     let mut items = Vec::new();
@@ -630,9 +602,11 @@ fn popup(
         let (slug, word, toggled) = standing_toggle(agent, standing);
         items.push((slug, word, toggled, false));
     }
-    items.push(("remove", "Take back…", Arm::Remove(agent), true));
+    if runs_here(&setup.configured) {
+        items.push(("remove", "Take back", Arm::Remove(agent), true));
+    }
     if acts {
-        items.push(("revoke", "Revoke…", Arm::Revoke(agent), true));
+        items.push(("revoke", "Revoke", Arm::Revoke(agent), true));
     }
     let moved = cx.processor(|view: &mut Agents, index: usize, _, cx| view.move_in_menu(index, cx));
     let popup = design::menu(AGENT_MENU, "Agent actions", at, theme)
@@ -692,41 +666,6 @@ fn renaming(
     )
 }
 
-fn revoking(
-    view: &Agents,
-    name: &str,
-    agent: u64,
-    cx: &mut Context<Agents>,
-    theme: &Theme,
-    ladder: &Ladder,
-) -> Option<impl IntoElement + use<>> {
-    if view.arming != Some(Arm::Revoke(agent)) {
-        return None;
-    }
-    let confirm = cx
-        .listener(move |view: &mut Agents, _: &ClickEvent, _, cx| view.act(Arm::Revoke(agent), cx));
-    let cancel =
-        cx.listener(|view: &mut Agents, _: &ClickEvent, window, cx| view.disarm(window, cx));
-    Some(
-        panel("agent-revoking", theme.danger_soft, theme)
-            .child(revokes(name))
-            .child(
-                div()
-                    .flex()
-                    .gap(space::SM)
-                    .child(
-                        design::button("agent-revoke-cancel", "Cancel", ladder, theme, cancel)
-                            .kind(design::Kind::Outline),
-                    )
-                    .child(
-                        design::button("agent-revoke-confirm", "Revoke", ladder, theme, confirm)
-                            .kind(design::Kind::Primary)
-                            .busy(view.acting.is_some()),
-                    ),
-            ),
-    )
-}
-
 fn claim(
     view: &Agents,
     detail: &Detail,
@@ -736,7 +675,7 @@ fn claim(
 ) -> Option<impl IntoElement + use<>> {
     let setup = detail.setup.as_ref()?;
     let agent = setup.agent;
-    if !view.claims(agent, setup.manager) {
+    if !view.claims(setup) {
         return None;
     }
     let claims = Op::ClaimConversations { agent };

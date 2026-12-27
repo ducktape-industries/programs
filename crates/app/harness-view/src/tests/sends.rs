@@ -85,8 +85,6 @@ fn an_agent_taken_back_leaves_its_reader_where_they_went() {
     cx.simulate_click("agent-12");
     cx.run_until_parked();
     from_menu(&mut cx, "remove");
-    cx.simulate_click("agent-remove-confirm");
-    cx.run_until_parked();
     assert!(cx.has_text("Taking Scout back"), "{:?}", cx.texts());
     assert!(cx.lies_over_content("agents-doing"));
     leaves_for(&mut cx, &ATLAS.to_string());

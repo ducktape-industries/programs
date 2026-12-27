@@ -65,3 +65,18 @@ fn figures_read_short() {
     assert_eq!(took(39_400), "39.4s");
     assert_eq!(took(29 * 60_000), "29m");
 }
+
+#[test]
+fn what_calls_ran_between_names_the_day_they_end_on_only_where_it_is_another() {
+    const MIDNIGHT: u64 = 1_759_968_000_000;
+    let over = |from: u64, to: u64| {
+        let at = |hour: u64| MIDNIGHT + hour * HOUR;
+        display::between(Interval {
+            from: at(from),
+            to: at(to),
+        })
+    };
+    assert_eq!(over(19, 20), "from 9 Oct 2025 7:00 PM to 8:00 PM");
+    let another = "from 9 Oct 2025 7:00 PM to 10 Oct 2025 7:00 PM";
+    assert_eq!(over(19, 43), another);
+}

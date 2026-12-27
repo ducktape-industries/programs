@@ -999,6 +999,25 @@ fn what_was_before_today_stands_under_its_day() {
 }
 
 #[test]
+fn a_moment_unfolds_only_where_its_words_go_past_the_lines_it_stands_in() {
+    const ASKED: &str = "Send the invoices";
+    let [laid, press] = ["laid", "press"].map(|part| format!("moment-42-1-0-{part}"));
+    for (tall, unfolds) in [(22., false), (200., true)] {
+        let (mut cx, _) = opened(under_way(), true);
+        assert!(cx.find(&press).is_none(), "nothing says yet that it would");
+        cx.simulate_bounds(&laid, (0., 0.), (300., tall));
+        cx.run_until_parked();
+        assert_eq!(cx.find(&press).is_some(), unfolds, "{tall}");
+        assert!(cx.find(&laid).is_none(), "it is laid once");
+        tells(&cx, PAGE, &["Before that", ASKED]);
+        if unfolds {
+            presses(&mut cx, &[&press]);
+            tells(&cx, PAGE, &["Before that", ASKED, "Show less"]);
+        }
+    }
+}
+
+#[test]
 fn a_step_taken_draws_the_line_that_says_it_and_nothing_else_of_the_page() {
     let (mut cx, shared) = opened(under_way(), true);
     cx.memo_checks(false);

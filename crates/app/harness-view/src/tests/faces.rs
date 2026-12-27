@@ -43,7 +43,7 @@ fn an_accounts_picture_is_its_face_in_the_list_the_agent_and_the_conversation() 
     cx.run_until_parked();
     cx.simulate_click("agent-tab-conversations");
     cx.run_until_parked();
-    assert!(pictured_at(&cx, "agent-head"), "{:?}", cx.texts());
+    assert!(pictured_at(&cx, "agent-profile"), "{:?}", cx.texts());
     presses(&mut cx, &["thread-7"]);
     assert!(pictured_at(&cx, "step-1-0"), "Ada asked");
     assert!(pictured_at(&cx, "step-2-0"), "Scout wrote");
@@ -73,7 +73,7 @@ fn on_a_phone_the_root_leads_with_the_readers_picture_and_waiting_input_with_its
     cx.run_until_parked();
     cx.simulate_click("agent-tab-conversations");
     cx.run_until_parked();
-    assert!(pictured_at(&cx, "agent-head"), "{:?}", cx.texts());
+    assert!(pictured_at(&cx, "agent-profile"), "{:?}", cx.texts());
     presses(&mut cx, &["thread-7"]);
     assert!(pictured_at(&cx, "step-2-0"), "{:?}", cx.texts());
     opens_its_usage(&mut cx);

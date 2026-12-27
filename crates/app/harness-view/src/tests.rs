@@ -1863,16 +1863,6 @@ fn close_and_take_back_are_the_managers_alone() {
     );
     presses(&mut cx, &["thread-close-confirm", "used-back", "agent-12"]);
     from_menu(&mut cx, "remove");
-    cx.run_until_parked();
-    assert!(
-        cx.has_text(
-            "Take Scout back from harness? Its script is cleared, so harness stops answering for it. Its conversations and its configuration file stay."
-        ),
-        "{:?}",
-        cx.texts()
-    );
-    cx.simulate_click("agent-remove-confirm");
-    cx.run_until_parked();
     assert_eq!(
         cx.host().requests::<Submit<harness::Harness>>(),
         [harness::Op::Close { thread: 7 }]
@@ -2801,7 +2791,7 @@ fn a_link_to_an_agent_s_tab_opens_the_agent_on_it() {
     cx.run_until_parked();
     assert!(cx.find("agent-head").is_some(), "{:?}", cx.texts());
     assert!(
-        cx.has_text("Every call in the range, newest first"),
+        cx.has_text("Every call in the last 24 hours, newest first"),
         "{:?}",
         cx.texts()
     );
@@ -2811,7 +2801,7 @@ fn a_link_to_an_agent_s_tab_opens_the_agent_on_it() {
     cx.run_until_parked();
     assert!(cx.has_text("Tokens"), "{:?}", cx.texts());
     assert!(
-        !cx.has_text("Every call in the range, newest first"),
+        !cx.has_text("Every call in the last 7 days, newest first"),
         "{:?}",
         cx.texts()
     );
@@ -2912,9 +2902,6 @@ fn a_manager_renames_suspends_and_revokes_its_agent_on_its_page() {
     assert!(cx.find("agent-renaming").is_none(), "{:?}", cx.texts());
     from_menu(&mut cx, "suspend");
     from_menu(&mut cx, "revoke");
-    assert!(cx.has_text(&words::revokes("Scout")), "{:?}", cx.texts());
-    cx.simulate_click("agent-revoke-confirm");
-    cx.run_until_parked();
     assert_eq!(
         cx.host().requests::<Submit<Identity>>(),
         [

@@ -43,6 +43,15 @@ impl Look {
         self.tabs()[0]
     }
 
+    /// The tab a page of an agent stands under: every conversation, where no tab opens them, stands
+    /// under the one whose page leads there.
+    pub(crate) fn stands_under(self, tab: Tab) -> Tab {
+        match self.tabs().contains(&tab) {
+            true => tab,
+            false => self.first_tab(),
+        }
+    }
+
     pub(crate) fn tab(self, tab: Tab) -> Tab {
         match (self, tab) {
             (Look::Log, Tab::Record) => Tab::Conversations,

@@ -108,6 +108,8 @@ pub(crate) struct State {
     pub hours: Option<Hours>,
     pub rewound: Rewound,
     unfolded: BTreeSet<String>,
+    /// Whether a moment's words go on past the two lines they stand in shut, once they were laid.
+    goes_on: BTreeMap<String, bool>,
     kinds: BTreeMap<(u64, u64), Kinds>,
     turns: Turns,
     pub spoke: design::Moves<u64, String>,
@@ -139,6 +141,7 @@ impl State {
             hours: None,
             rewound: Rewound::default(),
             unfolded: BTreeSet::new(),
+            goes_on: BTreeMap::new(),
             kinds: BTreeMap::new(),
             turns: Turns::default(),
             spoke: design::Moves::default(),
@@ -442,6 +445,10 @@ impl State {
         self.unfolded.contains(&moment.key)
     }
 
+    pub(crate) fn goes_on(&self, moment: &Moment) -> Option<bool> {
+        self.goes_on.get(&moment.key).copied()
+    }
+
     pub(crate) fn kinds(&self, leg: &Leg) -> Option<&Kinds> {
         self.kinds.get(&(leg.conversation, leg.after))
     }
@@ -521,6 +528,7 @@ impl State {
     fn begins_another_page(&mut self) {
         (self.shows, self.reads_further_back) = (DRAWN, false);
         self.unfolded.clear();
+        self.goes_on.clear();
         self.kinds.clear();
         self.rewound.let_go();
     }
@@ -886,6 +894,12 @@ impl State {
         cx.notify();
     }
 
+    fn is_laid(&mut self, moment: String, goes_on: bool, cx: &mut Context<Self>) {
+        if self.goes_on.insert(moment, goes_on) != Some(goes_on) {
+            cx.notify();
+        }
+    }
+
     fn hand_on_the_hours(&mut self, hand: Hand, cx: &mut Context<Self>) {
         let hours = self.hours.as_ref();
         if hours.is_some_and(|hours| self.rewound.heard(hand, hours)) {
@@ -1011,6 +1025,12 @@ impl Agents {
 
     pub(crate) fn unfold_moment(&mut self, moment: String, cx: &mut Context<Self>) {
         tell(&self.record, cx, |record, cx| record.unfold(moment, cx));
+    }
+
+    pub(crate) fn moment_is_laid(&mut self, moment: String, goes_on: bool, cx: &mut Context<Self>) {
+        tell(&self.record, cx, |record, cx| {
+            record.is_laid(moment, goes_on, cx)
+        });
     }
 
     pub(crate) fn hand_on_the_hours(&mut self, hand: Hand, cx: &mut Context<Self>) {

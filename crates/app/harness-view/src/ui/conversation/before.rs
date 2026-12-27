@@ -1,10 +1,11 @@
 //! What was before what stands on top, the newest first: each line said of the work, what a person
 //! asked or was told, and what agents said among themselves in one line. One unfolds in its place to
-//! all it says and the kinds of step that led to it, from where those steps open in the record.
+//! all it says and the kinds of step that led to it, from where those steps open in the record. One
+//! that holds no more than its two lines stands whole, and nothing there is pressed.
 use view::design::{Face, rem, space};
 use view::faces::Wearer;
 use view::prelude::*;
-use view::{Div, FontWeight, Memo, Stateful};
+use view::{Div, FontWeight, Memo, Rems, Stateful};
 
 use super::about::asker;
 use super::kinds::{self, Mark, Taken};
@@ -22,6 +23,7 @@ const TO_COME: &str = "What was said and done here is still being read through, 
 const DAY: u64 = 24 * 60 * 60 * 1000;
 const FACE: Face = Face::of(32.);
 const AMONG: Face = Face::of(18.);
+const CUT_TO: usize = 2;
 
 pub(super) fn said_by(name: &str, aside: &str, look: &Look) -> Div {
     let Look {
@@ -84,6 +86,8 @@ struct Row {
     said: Said,
     led: Option<Led>,
     is_open: bool,
+    /// Whether it unfolds to more than it says shut, which its words tell once they are laid.
+    holds_more: Option<bool>,
 }
 
 pub(super) fn day(now: u64, time: u64) -> String {
@@ -179,6 +183,11 @@ impl Row {
         };
         let above = above.map_or(record.now, |above| above.time);
         let is_another_day = design::day(above) != design::day(moment.time);
+        let is_among = matches!(said, Said::Among { .. });
+        let holds_more = match led.is_some() || is_among {
+            true => Some(true),
+            false => record.goes_on(moment),
+        };
         Row {
             key: moment.key.clone(),
             time: design::clock(moment.time),
@@ -186,6 +195,7 @@ impl Row {
             said,
             led,
             is_open,
+            holds_more,
         }
     }
 
@@ -193,7 +203,14 @@ impl Row {
         format!("moment-{}", self.key)
     }
 
-    fn words(&self, said: &Text, ink: Hsla, look: &Look, view: &Agents, cx: &mut App) -> Div {
+    fn words(
+        &self,
+        said: &Text,
+        ink: Hsla,
+        look: &Look,
+        view: &Agents,
+        cx: &mut Context<Agents>,
+    ) -> Div {
         let Look {
             sizes,
             ladder,
@@ -202,12 +219,28 @@ impl Row {
         } = look;
         let names = view.called().names;
         let words = div().min_w_0().text_type(sizes.words).text_color(ink);
-        if !self.is_open {
-            return words.line_clamp(2).child(said.line(names));
+        if !self.is_open && self.holds_more == Some(true) {
+            return words.line_clamp(CUT_TO).child(said.line(names));
         }
         let read = (names, &view.fences);
         let id = format!("{}-whole", self.id());
-        words.child(said.whole(id, sizes.words, read, cx, theme, ladder))
+        let whole = said.whole(id, sizes.words, read, cx, theme, ladder);
+        if self.is_open || self.holds_more.is_some() {
+            return words.child(whole);
+        }
+        let lines = |lines: f32| Rems(sizes.words.line_h().0 * lines);
+        let past = lines(CUT_TO as f32 + 0.5).to_pixels(cx.rem_size());
+        let key = self.key.clone();
+        let laid = cx.listener(move |view: &mut Agents, laid: &Bounds<Pixels>, _, cx| {
+            view.moment_is_laid(key.clone(), laid.size.height > past, cx);
+        });
+        let whole = sensor(format!("{}-laid", self.id()), whole).flex_shrink_0();
+        words
+            .flex()
+            .flex_col()
+            .max_h(lines(CUT_TO as f32))
+            .overflow_hidden()
+            .child(whole.on_bounds(laid))
     }
 
     fn mark(&self, look: &Look) -> Stateful<Div> {
@@ -313,13 +346,16 @@ impl Row {
                 .on_click(unfold)
         };
         let told = div().min_w_0().flex();
-        let told = match reads_whole {
-            true => {
+        let told = match (reads_whole, self.holds_more) {
+            (false, None | Some(false)) => {
+                told.child(self.margin(look)).child(said).into_any_element()
+            }
+            (true, _) => {
                 let foot = press(self.foot(led.unwrap_or("Show less"), look));
                 let said = said.child(foot);
                 told.child(self.margin(look)).child(said).into_any_element()
             }
-            false => {
+            (false, Some(true)) => {
                 let is_among = matches!(self.said, Said::Among { .. });
                 let foot = led.filter(|_| !is_among);
                 let foot = foot.map(|led| self.foot(led, look).pt(space::XXS));

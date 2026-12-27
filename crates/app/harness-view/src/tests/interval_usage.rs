@@ -69,7 +69,7 @@ fn the_metrics_show_the_ranges_figures_and_a_row_opens_the_calls_behind_it() {
     cx.simulate_click("usage-clear-filter");
     cx.run_until_parked();
     assert!(
-        cx.has_text("Every call in the range, newest first"),
+        cx.has_text("Every call in the last 7 days, newest first"),
         "{:?}",
         cx.texts()
     );

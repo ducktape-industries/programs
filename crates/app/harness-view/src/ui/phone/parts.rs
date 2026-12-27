@@ -29,25 +29,18 @@ pub(super) fn note(
         return Some(noticed(strip, notice.clone(), cx, theme, ladder));
     }
     let doing = &view.acting.as_ref()?.doing;
-    let strip = strip("agents-doing", theme.surface)
-        .child(
-            div()
-                .flex()
-                .items_center()
-                .gap(view::design::space::XS)
-                .child(doing.clone())
-                .child(view::design::spinner(
-                    "agents-doing-spinner",
-                    doing.clone(),
-                    theme,
-                )),
-        )
-        .child(
-            div()
-                .text_type(ladder.caption)
-                .text_color(theme.muted)
-                .child("sent · waiting for the block"),
-        );
+    let strip = strip("agents-doing", theme.surface).child(
+        div()
+            .flex()
+            .items_center()
+            .gap(space::XS)
+            .child(doing.clone())
+            .child(design::spinner(
+                "agents-doing-spinner",
+                doing.clone(),
+                theme,
+            )),
+    );
     Some(design::passes_over_content(
         "agents-doing-over",
         strip,

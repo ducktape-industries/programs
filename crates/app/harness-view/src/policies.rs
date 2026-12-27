@@ -1,6 +1,7 @@
 //! Who can start an agent's conversations: the policy of the row its manager claimed (through
 //! `policy_view::item`), or, until then, harness's own rule. Whether the reader may is harness's
 //! to answer (`MayStart`).
+use harness_contract::AgentSetup;
 use ownership_contract::Party;
 use policy_view::{Item, item};
 use view::design::Ladder;
@@ -8,6 +9,7 @@ use view::prelude::*;
 use view::{Div, Stateful};
 
 use crate::Agents;
+use crate::words::runs_here;
 
 const CONVERSATIONS: &str = "agent-conversations-policy";
 const STARTS: &str = "Who can start its conversations";
@@ -45,8 +47,9 @@ impl Agents {
         standing.is_some_and(|standing| standing.record.is_none())
     }
 
-    pub(crate) fn claims(&self, agent: u64, manager: u64) -> bool {
-        self.me == Some(manager) && self.unclaimed(agent)
+    pub(crate) fn claims(&self, setup: &AgentSetup) -> bool {
+        let is_its_manager = self.me == Some(setup.manager);
+        is_its_manager && runs_here(&setup.configured) && self.unclaimed(setup.agent)
     }
 
     pub(crate) fn policy_sheet_open(&self) -> bool {

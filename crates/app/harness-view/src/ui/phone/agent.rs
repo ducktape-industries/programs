@@ -1,10 +1,10 @@
 //! One agent: who it is and what it is doing, where to talk to it, its conversations, and its
 //! setup as rows that each open a page of it (the model's edits the front matter); the writes on
-//! it open as a sheet from the title row, taking it back asking a second press there.
+//! it open as a sheet from the title row.
 use harness_contract::AgentSetup;
 use view::design::{Ladder, space};
 use view::prelude::*;
-use view::{FontWeight, Memo, Stateful, UntilRead};
+use view::{Memo, Stateful, UntilRead};
 
 use super::parts::{actions, fact, glyph, notice, opening_row, scroller, section};
 use crate::policies::{CLAIM, CLAIM_HINT};
@@ -14,22 +14,25 @@ use crate::ui::setup::editor;
 use crate::ui::ways::{self, Way};
 use crate::ui::{
     agent_gone, agent_to_come, is_said_by_its_day, opens_models, opens_the_file, sessions_more,
-    sessions_toggle, state_badge, unnamed,
+    sessions_toggle, state_badge, takes_an_act, unnamed,
 };
 use crate::usage::Tab;
 use crate::walked::List;
 use crate::words::{
     Called, PROBLEM_CAPTION, agent_sentence, answers, compacts_line, file_link, lower, may_change,
-    model_served, no_node_words, no_sessions, prompt, prompt_words, reach, read_at, removes,
-    renames, revokes, thinking_words, tool_does, tools_words, window_words,
+    model_served, no_node_words, no_sessions, prompt, prompt_words, reach, read_at, renames,
+    thinking_words, tool_does, tools_words, window_words,
 };
 use crate::words::{configured_words, listen_words, runs_here, server_tools_words, serving_of};
 use crate::{Agents, Arm, Part, Screen, Sheet, State, agent_state, standing_toggle};
 
 const PAGE: &str = "agent-page";
 const PART: &str = "part-page";
-const HEAD: &str = "agent-head";
+const PROFILE: &str = "agent-profile";
 const SESSIONS: &str = "agent-sessions-listed";
+const TAKES_BACK: &str =
+    "Harness stops answering for it. Its conversations and its configuration file stay.";
+const REVOKES: &str = "It stops for good, and no one can resume it.";
 
 pub(super) fn page(agent: u64, cx: &Context<Agents>, theme: &Theme, ladder: &Ladder) -> AnyElement {
     let (theme, ladder) = (*theme, *ladder);
@@ -66,13 +69,13 @@ fn drawn(
 
 fn offers(view: &Agents, detail: &Detail) -> bool {
     let setup = detail.setup.as_ref();
-    let manages = setup.is_some_and(|setup| view.me == Some(setup.manager));
+    let manages = setup.is_some_and(|setup| view.me == Some(setup.manager) && takes_an_act(setup));
     let reaches =
         setup.is_some_and(|setup| !reached_from_the_sheet(view, detail, setup).is_empty());
     manages || detail.may_start || reaches
 }
 
-/// The ways to it that stand in a row above its tabs where its day does not take the head's place.
+/// The ways to it, which stand in a row under its tabs on every page but its Work.
 fn reached_from_the_sheet(
     view: &Agents,
     detail: &Detail,
@@ -109,10 +112,6 @@ fn read_through(
     div()
         .flex()
         .flex_col()
-        .when(!is_said_by_its_day(view), |page| {
-            page.child(head(agent, cx, theme, ladder))
-                .children(reach_row(view, detail, agent, theme, ladder))
-        })
         .children(setup.configured.problem(&setup.path).map(|problem| {
             notice(
                 "agent-problem",
@@ -158,7 +157,14 @@ fn tab_that_stands(
     cx.until_read(room, which, is_read, move |view, _, cx| {
         let (theme, ladder) = (&theme, &ladder);
         let page = div().flex().flex_col();
-        match tab {
+        let read = view.detail();
+        let detail = read.data.ready().filter(|_| !is_said_by_its_day(view));
+        let above = div()
+            .flex()
+            .flex_col()
+            .children(detail.map(|_| profile(agent, cx, theme, ladder)))
+            .children(detail.and_then(|detail| reach_row(view, detail, agent, theme, ladder)));
+        above.child(match tab {
             Tab::Metrics => page
                 .p(space::BLOCK)
                 .child(crate::usage::metrics(agent, cx, theme, ladder)),
@@ -177,13 +183,14 @@ fn tab_that_stands(
                     .map(|(detail, setup)| setup_rows(setup, detail, called, cx, theme, ladder));
                 page.children(rows)
             }
-        }
+        })
     })
 }
 
-fn head(agent: u64, cx: &Context<Agents>, theme: &Theme, ladder: &Ladder) -> Memo {
+/// Who it is and how it stands, under the tabs of every page but its Work, whose day says it.
+fn profile(agent: u64, cx: &Context<Agents>, theme: &Theme, ladder: &Ladder) -> Memo {
     let (theme, ladder) = (*theme, *ladder);
-    cx.part(HEAD, move |view, _, _| {
+    cx.part(PROFILE, move |view, _, _| {
         let (read, roll) = (view.detail(), view.roll());
         let roster = roll.roster.ready();
         let card = roster.and_then(|roster| roster.card(agent));
@@ -191,7 +198,7 @@ fn head(agent: u64, cx: &Context<Agents>, theme: &Theme, ladder: &Ladder) -> Mem
         let set_up = detail.and_then(|detail| Some((detail, detail.setup.as_ref()?)));
         match set_up {
             Some((detail, setup)) => who(view, setup, detail, card, &theme, &ladder),
-            None => div().id(HEAD),
+            None => div().id(PROFILE),
         }
     })
 }
@@ -217,7 +224,7 @@ fn who(
         about.push(note.to_owned());
     }
     div()
-        .id(HEAD)
+        .id(PROFILE)
         .flex()
         .items_center()
         .gap(space::BLOCK)
@@ -363,6 +370,18 @@ fn setup_rows(
     }
     let file_row =
         runs_here(&setup.configured).then(|| row(Part::File, "file", "Configuration file", file));
+    const PROMPT: (&str, &str) = ("file-text", "System prompt");
+    let said = prompt_words(&setup.configured);
+    let prompt_row = match prompt(&setup.configured) {
+        Ok(prompt) if !prompt.is_empty() => row(Part::Prompt, PROMPT.0, PROMPT.1, said),
+        _ => design::row("agent-prompt-none", ladder, theme)
+            .min_h(ladder.row_tall)
+            .child(glyph(PROMPT.0, theme, ladder))
+            .child(
+                design::row_words(design::row_title(PROMPT.1, ladder, theme))
+                    .child(design::row_caption(said, ladder, theme)),
+            ),
+    };
     div()
         .flex()
         .flex_col()
@@ -374,12 +393,7 @@ fn setup_rows(
             model.join(" · "),
         ))
         .children(file_row)
-        .child(row(
-            Part::Prompt,
-            "file-text",
-            "System prompt",
-            prompt_words(&setup.configured),
-        ))
+        .child(prompt_row)
 }
 
 fn part_key(part: Part) -> &'static str {
@@ -669,14 +683,8 @@ pub(super) fn sheet(
                 ),
         );
     let body = match view.arming {
-        Some(Arm::Remove(armed)) if armed == agent => {
-            removing(view, &name, agent, cx, theme, ladder).into_any_element()
-        }
         Some(Arm::Rename(armed)) if armed == agent => {
             renaming(view, &name, agent, cx, theme, ladder).into_any_element()
-        }
-        Some(Arm::Revoke(armed)) if armed == agent => {
-            revoking(view, &name, agent, cx, theme, ladder).into_any_element()
         }
         _ => {
             let edit_name = name.clone();
@@ -689,11 +697,12 @@ pub(super) fn sheet(
             let fork = cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| {
                 view.converse(harness_contract::Op::ForkThread { agent }, cx)
             });
-            let arm = cx.listener(move |view: &mut Agents, _: &ClickEvent, window, cx| {
-                view.arm(Arm::Remove(agent), window, cx)
+            let takes_back = manages && runs_here(&setup.configured);
+            let take_back = cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| {
+                view.act(Arm::Remove(agent), cx)
             });
             let begins = detail.may_start;
-            let claims = view.claims(agent, setup.manager);
+            let claims = view.claims(setup);
             let claim = cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| {
                 view.converse(harness_contract::Op::ClaimConversations { agent }, cx)
             });
@@ -705,8 +714,12 @@ pub(super) fn sheet(
             let (slug, word, toggled) = standing_toggle(agent, setup.standing);
             let toggle =
                 cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| view.act(toggled, cx));
-            let revoke = cx.listener(move |view: &mut Agents, _: &ClickEvent, window, cx| {
-                view.arm(Arm::Revoke(agent), window, cx)
+            let toggle_icon = match toggled {
+                Arm::Resume(_) => "play",
+                _ => "circle-pause",
+            };
+            let revoke = cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| {
+                view.act(Arm::Revoke(agent), cx)
             });
             let ways = reached_from_the_sheet(view, detail, setup).into_iter();
             let ways = ways.map(|(id, label, link)| {
@@ -733,26 +746,20 @@ pub(super) fn sheet(
                     )
                 })
                 .when(manages && acts, |rows| {
-                    rows.child(design::sheet_row(
-                        "agent-sheet-rename",
-                        "Rename",
-                        ladder,
-                        theme,
-                        rename,
-                    ))
-                    .child(design::sheet_row(
-                        SharedString::from(format!("agent-sheet-{slug}")),
-                        word,
-                        ladder,
-                        theme,
-                        toggle,
-                    ))
+                    let toggles = SharedString::from(format!("agent-sheet-{slug}"));
+                    rows.child(
+                        design::sheet_row("agent-sheet-rename", "Rename", ladder, theme, rename)
+                            .icon("text-cursor-input"),
+                    )
+                    .child(
+                        design::sheet_row(toggles, word, ladder, theme, toggle).icon(toggle_icon),
+                    )
                 })
                 .when(claims, |rows| {
                     rows.child(
                         design::sheet_row("agent-sheet-claim", CLAIM, ladder, theme, claim)
                             .icon("shield")
-                            .hint(CLAIM_HINT),
+                            .about(CLAIM_HINT),
                     )
                 })
                 .when(begins, |rows| {
@@ -775,24 +782,25 @@ pub(super) fn sheet(
                             .hint("keeps the current context"),
                     )
                 })
-                .when(manages, |rows| {
+                .when(takes_back, |rows| {
                     rows.child(
                         design::sheet_row(
                             "agent-sheet-remove",
                             "Take back from harness",
                             ladder,
                             theme,
-                            arm,
+                            take_back,
                         )
                         .icon("x")
-                        .hint("second press confirms")
+                        .about(TAKES_BACK)
                         .danger(),
                     )
                 })
                 .when(manages && acts, |rows| {
                     rows.child(
                         design::sheet_row("agent-sheet-revoke", "Revoke", ladder, theme, revoke)
-                            .hint("second press confirms")
+                            .icon("ban")
+                            .about(REVOKES)
                             .danger(),
                     )
                 })
@@ -811,33 +819,6 @@ pub(super) fn sheet(
                     .child(body),
             )
             .into_any_element(),
-    )
-}
-
-fn removing(
-    view: &Agents,
-    name: &str,
-    agent: u64,
-    cx: &mut Context<Agents>,
-    theme: &Theme,
-    ladder: &Ladder,
-) -> impl IntoElement + use<> {
-    let confirm = cx
-        .listener(move |view: &mut Agents, _: &ClickEvent, _, cx| view.act(Arm::Remove(agent), cx));
-    let cancel =
-        cx.listener(|view: &mut Agents, _: &ClickEvent, window, cx| view.disarm(window, cx));
-    confirm_card(
-        "agent-removing",
-        removes(name),
-        design::form_verbs(
-            design::button("agent-remove-cancel", "Cancel", ladder, theme, cancel)
-                .kind(design::Kind::Quiet),
-            design::button("agent-remove-confirm", "Take back", ladder, theme, confirm)
-                .kind(design::Kind::Primary)
-                .busy(view.acting.is_some()),
-        ),
-        theme,
-        ladder,
     )
 }
 
@@ -875,54 +856,4 @@ fn renaming(
                 .kind(design::Kind::Primary)
                 .busy(view.acting.is_some()),
         ))
-}
-
-fn revoking(
-    view: &Agents,
-    name: &str,
-    agent: u64,
-    cx: &mut Context<Agents>,
-    theme: &Theme,
-    ladder: &Ladder,
-) -> impl IntoElement + use<> {
-    let confirm = cx
-        .listener(move |view: &mut Agents, _: &ClickEvent, _, cx| view.act(Arm::Revoke(agent), cx));
-    let cancel =
-        cx.listener(|view: &mut Agents, _: &ClickEvent, window, cx| view.disarm(window, cx));
-    confirm_card(
-        "agent-revoking",
-        revokes(name),
-        design::form_verbs(
-            design::button("agent-revoke-cancel", "Cancel", ladder, theme, cancel)
-                .kind(design::Kind::Quiet),
-            design::button("agent-revoke-confirm", "Revoke", ladder, theme, confirm)
-                .kind(design::Kind::Primary)
-                .busy(view.acting.is_some()),
-        ),
-        theme,
-        ladder,
-    )
-}
-
-pub(super) fn confirm_card(
-    id: &'static str,
-    words: String,
-    verbs: view::Div,
-    theme: &Theme,
-    ladder: &Ladder,
-) -> impl IntoElement + use<> {
-    div()
-        .id(id)
-        .flex()
-        .flex_col()
-        .gap(space::LG)
-        .p(space::BLOCK)
-        .child(
-            div()
-                .text_type(ladder.secondary)
-                .font_weight(FontWeight::MEDIUM)
-                .text_color(theme.danger)
-                .child(words),
-        )
-        .child(verbs)
 }

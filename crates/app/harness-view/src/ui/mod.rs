@@ -30,7 +30,9 @@ use view::{Div, FontWeight, Stateful, UntilRead};
 
 use crate::lately::Listed;
 use crate::usage::Tab;
-use crate::words::{file_link, models_link, no_node_words, thinking_short, thinking_words};
+use crate::words::{
+    file_link, models_link, no_node_words, runs_here, thinking_short, thinking_words,
+};
 use crate::{Agents, Look, Screen, State};
 
 const LIST: f32 = 288.;
@@ -264,16 +266,14 @@ pub(crate) fn render(view: &Agents, ladder: &Ladder, cx: &mut Context<Agents>) -
         }))
         .children(view.acting.as_ref().map(|sent| {
             let doing = sent.doing.clone();
-            let strip = strip(panel("agents-doing", theme.surface, &theme))
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(space::XS)
-                        .child(doing.clone())
-                        .child(design::spinner("agents-doing-spinner", doing, &theme)),
-                )
-                .child(caption("sent · waiting for the block", &theme));
+            let strip = strip(panel("agents-doing", theme.surface, &theme)).child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(space::XS)
+                    .child(doing.clone())
+                    .child(design::spinner("agents-doing-spinner", doing, &theme)),
+            );
             design::passes_over_content("agents-doing-over", strip, &theme)
         }))
         .child(screen)
@@ -293,6 +293,20 @@ pub(crate) fn waiting<T>(
     ladder: &Ladder,
 ) -> Option<AnyElement> {
     waiting_as(placeholders::rows, name, slot, cx, theme, ladder)
+}
+
+/// What stands in the list's place until it is read, and until whose agents are the reader's own is.
+pub(crate) fn agents_to_come(
+    view: &Agents,
+    cx: &mut Context<Agents>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Option<AnyElement> {
+    const LISTED: &str = "agents";
+    match view.is_seated {
+        true => waiting(LISTED, &view.roll().roster, cx, theme, ladder),
+        false => waiting(LISTED, &Loadable::<()>::Idle, cx, theme, ladder),
+    }
 }
 
 /// What stands for `slot` until it is read: `shape`, laid out as what it reads is, or its refusal.
@@ -484,6 +498,11 @@ pub(crate) fn agent_gone(agent: u64, theme: &Theme, ladder: &Ladder) -> impl Int
 /// that could not be read says nothing.
 fn is_said_by_its_day(view: &Agents) -> bool {
     view.usage().tab == Tab::Record && view.work().opened.failed().is_none()
+}
+
+/// Whether its manager can still do anything to it here.
+fn takes_an_act(setup: &AgentSetup) -> bool {
+    setup.standing != identity_contract::Standing::Revoked || runs_here(&setup.configured)
 }
 
 /// What stands in an agent's place until it is read, and the roster that says what it does.
@@ -731,6 +750,20 @@ pub(crate) fn fold(
         }))
 }
 
+/// Where a [`fold`] would open on nothing: what it is called and what is said of it, and no press.
+fn holds_nothing(label: &'static str, said: String, theme: &Theme, ladder: &Ladder) -> Div {
+    let line = div().flex().items_center().gap(space::SM).min_h(ladder.hit);
+    design::wraps(line, ladder)
+        .child(div().flex_none().w(ladder.icon_row))
+        .child(label)
+        .child(
+            design::one_line(div().min_w_0(), ladder)
+                .text_type(ladder.caption)
+                .text_color(theme.muted)
+                .child(said),
+        )
+}
+
 pub(crate) fn pick(
     id: impl Into<ElementId>,
     picked: bool,
@@ -801,7 +834,7 @@ fn part_head(id: impl Into<ElementId>, line: Div) -> Stateful<Div> {
     line.id(id).role(Role::Heading).aria_level(2)
 }
 
-fn folded_head(fold: Stateful<Div>, key: &str) -> Stateful<Div> {
+fn folded_head(fold: impl IntoElement, key: &str) -> Stateful<Div> {
     let id = SharedString::from(format!("{key}-head"));
     part_head(id, div()).child(fold)
 }
@@ -834,7 +867,7 @@ pub(crate) fn copy_chip(
         .items_center()
         .gap(space::XS)
         .relative()
-        .child(words.clone())
+        .child(div().min_w_0().child(words.clone()))
         .children(answer.map(|answered| {
             let said = format!("Copied {words}");
             let mark = design::done_mark(said, answered, text::CAPTION, &theme);

@@ -61,13 +61,14 @@ impl State {
                 let _ = entity.update(cx, |stats, cx| stats.ranges(range, cx));
             },
         );
-        let priced = match self.no_model_used_has_a_price {
-            true => worded(sizes.now, theme.muted, "No price set")
+        let priced = match self.has_a_price() {
+            Some(true) => self.price_switch(look, cx),
+            Some(false) => worded(sizes.now, theme.muted, "No price set")
                 .id("stats-no-price")
                 .flex()
                 .items_center()
                 .min_h(ladder.hit),
-            false => self.price_switch(look, cx),
+            None => div().id("stats-price-to-come").min_h(ladder.hit),
         };
         div()
             .flex()
@@ -448,15 +449,16 @@ impl State {
         let (made, failed) = used.asks.values().fold((0, 0), |(made, failed), asks| {
             (made + asks.made, failed + asks.failed)
         });
+        let over = format!("in the last {}", used.range.label());
         let asked = match (made, failed) {
-            (0, _) => "No model was asked anything.".to_owned(),
-            (1, 0) => "The one request to a model was answered.".to_owned(),
+            (0, _) => format!("No model was asked anything {over}."),
+            (1, 0) => format!("The one request to a model {over} was answered."),
             (_, 0) => format!(
-                "All {} requests to a model were answered.",
+                "All {} requests to a model {over} were answered.",
                 design::grouped(made)
             ),
             _ => format!(
-                "{} of {} to a model failed.",
+                "{} of {} to a model {over} failed.",
                 design::grouped(failed),
                 design::plural(made, "request", "requests")
             ),

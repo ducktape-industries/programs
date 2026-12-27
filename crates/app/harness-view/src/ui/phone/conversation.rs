@@ -1,9 +1,9 @@
 //! A conversation's page under a finger, named for its agent, with what it uses over it and what is
 //! done to the conversation in a sheet from its title row.
+use view::FontWeight;
 use view::design::{Ladder, space};
 use view::prelude::*;
 
-use super::agent::confirm_card;
 use super::parts::actions;
 use crate::read::Transcript;
 use crate::ui::conversation;
@@ -205,4 +205,27 @@ fn actions_sheet(
                 .child(body),
         )
         .into_any_element()
+}
+
+fn confirm_card(
+    id: &'static str,
+    words: String,
+    verbs: view::Div,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> impl IntoElement + use<> {
+    div()
+        .id(id)
+        .flex()
+        .flex_col()
+        .gap(space::LG)
+        .p(space::BLOCK)
+        .child(
+            div()
+                .text_type(ladder.secondary)
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(theme.danger)
+                .child(words),
+        )
+        .child(verbs)
 }

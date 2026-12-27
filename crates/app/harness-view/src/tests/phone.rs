@@ -149,7 +149,7 @@ fn an_agent_page_says_what_it_does_and_opens_each_part_of_its_setup() {
 }
 
 #[test]
-fn the_managers_sheet_edits_starts_forks_and_takes_back_on_a_second_press() {
+fn the_managers_sheet_edits_starts_forks_and_takes_back() {
     let (mut cx, _) = phone(Net::default(), EDDY);
     cx.host()
         .handle::<Submit<harness::Harness>>(|_| Ok(applied(view::methods::encode(&11u64))));
@@ -163,7 +163,7 @@ fn the_managers_sheet_edits_starts_forks_and_takes_back_on_a_second_press() {
         "Fork",
         "keeps the current context",
         "Take back from harness",
-        "second press confirms",
+        "Harness stops answering for it. Its conversations and its configuration file stay.",
     ] {
         assert!(cx.has_text(text), "{text}: {:?}", cx.texts());
     }
@@ -182,15 +182,6 @@ fn the_managers_sheet_edits_starts_forks_and_takes_back_on_a_second_press() {
         ]
     );
     tap(&mut cx, &["agent-actions", "agent-sheet-remove"]);
-    assert!(
-        cx.has_text(
-            "Take Scout back from harness? Its script is cleared, so harness stops answering for it. Its conversations and its configuration file stay."
-        ),
-        "{:?}",
-        cx.texts()
-    );
-    assert!(cx.host().requests::<Submit<Identity>>().is_empty());
-    tap(&mut cx, &["agent-remove-confirm"]);
     assert_eq!(
         cx.host().requests::<Submit<Identity>>(),
         [identity::Op::SetScript {
@@ -218,9 +209,7 @@ fn the_agent_sheet_renames_suspends_and_revokes_for_its_manager() {
     tap(&mut cx, &["agent-rename-save"]);
     tap(&mut cx, &["agent-actions", "agent-sheet-suspend"]);
     tap(&mut cx, &["agent-actions", "agent-sheet-revoke"]);
-    assert!(cx.has_text(&words::revokes("Scout")), "{:?}", cx.texts());
-    assert_eq!(cx.host().requests::<Submit<Identity>>().len(), 2);
-    tap(&mut cx, &["agent-revoke-confirm"]);
+    assert!(cx.find("agent-sheet").is_none(), "{:?}", cx.texts());
     assert_eq!(
         cx.host().requests::<Submit<Identity>>(),
         [
@@ -281,7 +270,7 @@ fn a_step_says_which_of_the_record_it_is_once_it_is_unfolded() {
     );
     assert!(cx.find("step-1-0-meta").is_none(), "{:?}", cx.texts());
     tap(&mut cx, &["step-1-0-press", "step-1-0-meta"]);
-    let which = "#1 · block 9,001 · timestamp 1760000001000";
+    let which = format!("#1 · block 9,001 · {}", design::date(1_760_000_001_000));
     assert_eq!(cx.host().requests::<ClipboardWrite>(), [which]);
     tap(&mut cx, &["step-1-0-press"]);
     assert!(cx.find("step-1-0-meta").is_none(), "{:?}", cx.texts());
@@ -521,7 +510,15 @@ fn the_metrics_tab_reads_the_figures_and_a_row_opens_its_calls() {
     for text in ["Tokens", "117", "Failure rate", "reported-model"] {
         assert!(cx.has_text(text), "{text}: {:?}", cx.texts());
     }
-    tap(&mut cx, &["usage-models-0", "usage-call-1"]);
+    tap(&mut cx, &["usage-models-0"]);
+    let called = written(&cx, "usage-call-1");
+    assert_eq!(
+        called[0], "Model response · reported-model",
+        "its name leads"
+    );
+    let cut = cx.cut();
+    assert!(!cut.contains(&called[0]), "{cut:?}");
+    tap(&mut cx, &["usage-call-1"]);
     assert!(
         cx.has_text("100 input · 10 output · 5 cache read · 2 cache write · 2 tool calls asked"),
         "{:?}",

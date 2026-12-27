@@ -6,6 +6,7 @@ use super::work::{
 };
 use super::*;
 use crate::tokens::HOUR;
+use view::wire::Node;
 use view::{Point, ScrollDelta, ScrollSource, TouchPhase};
 
 pub(super) const PAYMENTS_LINE: &str = "day-line-~7";
@@ -254,7 +255,7 @@ fn a_model_call_more_draws_the_day_and_nothing_beside_it() {
     in_order(&cx, &["3 things", "4 model calls"]);
     assert!(drawn.contains("agent-day"), "{drawn:?}");
     let shown = cx.memos_lowered_for();
-    for id in ["agent-head", "agent-head-in-a-line", "agent-record"] {
+    for id in ["agent-head", "agent-profile", "agent-record"] {
         assert!(!drawn.contains(id), "{id}: {shown:?}");
     }
 }
@@ -337,6 +338,52 @@ fn its_day_says_who_an_agent_is_and_the_head_above_it_is_one_line() {
             .all(|id| is_there(&cx, id))
     );
     assert_eq!(of_the_head.map(|id| is_there(&cx, id)), [true, true]);
+}
+
+fn above(cx: &TestAppContext, key: &str) -> Vec<String> {
+    fn is_past(node: &Node, key: &str, said: &mut Vec<String>) -> bool {
+        if node.key() == Some(key) {
+            return true;
+        }
+        said.extend(node.text().map(str::to_owned));
+        node.children()
+            .iter()
+            .any(|child| is_past(child, key, said))
+    }
+    let mut said = Vec::new();
+    assert!(is_past(cx.root(), key, &mut said), "{key}: {said:?}");
+    said
+}
+
+#[test]
+fn a_press_on_a_tab_changes_nothing_above_the_tabs() {
+    for touch in [false, true] {
+        let (mut cx, _) = day_on(touch);
+        let stands = above(&cx, "agent-tabs");
+        for tab in ["metrics", "calls", "setup", "work"] {
+            cx.simulate_click(&format!("agent-tab-{tab}"));
+            cx.run_until_parked();
+            assert_eq!(above(&cx, "agent-tabs"), stands, "{tab}");
+        }
+    }
+}
+
+#[test]
+fn every_conversation_stands_under_the_tab_that_leads_there() {
+    for touch in [false, true] {
+        let (mut cx, _) = day_on(touch);
+        cx.simulate_click("agent-conversations");
+        cx.run_until_parked();
+        assert!(
+            cx.find("agent-sessions-listed").is_some(),
+            "{:?}",
+            cx.texts()
+        );
+        assert_eq!(cx.interactivity("agent-tab-work").aria.selected, Some(true));
+        cx.simulate_click("agent-tab-work");
+        cx.run_until_parked();
+        assert!(cx.find("agent-record").is_some(), "{:?}", cx.texts());
+    }
 }
 
 #[test]

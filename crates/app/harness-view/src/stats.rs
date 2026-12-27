@@ -108,7 +108,7 @@ pub(crate) struct State {
     #[serde(skip)]
     pub prices: Reread<Vec<ModelPrice>>,
     #[serde(skip)]
-    pub no_model_used_has_a_price: bool,
+    a_model_used_has_a_price: Option<bool>,
     #[serde(skip)]
     names: Reread<ModelNames>,
     #[serde(skip)]
@@ -292,10 +292,10 @@ impl State {
 
     fn landed(&mut self, cx: &mut Context<Self>) {
         let read = self.shown().zip(self.prices.ready());
-        let none_has = read.map(|(used, prices)| {
-            prices.is_empty() || whole(&used.rows, used.span, prices).has_no_price()
+        let one_has = read.map(|(used, prices)| {
+            !prices.is_empty() && !whole(&used.rows, used.span, prices).has_no_price()
         });
-        self.no_model_used_has_a_price = none_has.unwrap_or(self.no_model_used_has_a_price);
+        self.a_model_used_has_a_price = one_has.or(self.a_model_used_has_a_price);
         if self.opened == Opened::NotYet
             && let Some(agent) = self.whoever_used_the_most()
         {
@@ -378,8 +378,15 @@ impl State {
         prices.map(Vec::as_slice).unwrap_or_default()
     }
 
+    /// Whether a model that was used has a price, once that is read, or can be asked for again.
+    pub(crate) fn has_a_price(&self) -> Option<bool> {
+        let is_refused = self.prices.failed().is_some() || self.used.failed().is_some();
+        self.a_model_used_has_a_price.or(is_refused.then_some(true))
+    }
+
     pub(crate) fn unit(&self) -> Unit {
-        let is_priced = self.prices.ready().is_some() && !self.no_model_used_has_a_price;
+        let is_priced =
+            self.prices.ready().is_some() && self.a_model_used_has_a_price != Some(false);
         match self.priced && is_priced {
             true => Unit::Dollars,
             false => Unit::Tokens,

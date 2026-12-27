@@ -48,6 +48,20 @@ fn of_what_was_said(query: &harness::Query) -> bool {
 }
 
 #[test]
+fn a_conversation_read_after_its_page_opened_gives_the_page_its_name() {
+    let (mut cx, net) = seated(Net::default(), EDDY);
+    let titled = |cx: &TestAppContext| cx.host().requests::<HostTitle>().last().cloned();
+    holds(&net, |_| true);
+    cx.host()
+        .stream::<HostRoute>()
+        .send(harness::conversation_path(SCOUT, 7).join("/"));
+    cx.run_until_parked();
+    assert_eq!(titled(&cx).as_deref(), Some(""));
+    answers_all(&mut cx, &net);
+    assert_eq!(titled(&cx).as_deref(), Some("#general · 7"));
+}
+
+#[test]
 fn an_agents_tab_stands_until_the_one_picked_is_read() {
     for phone in [false, true] {
         let (mut cx, net) = conversation::listed(Net::default(), phone);

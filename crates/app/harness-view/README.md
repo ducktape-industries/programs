@@ -117,7 +117,9 @@ passed, a change that merged) is no line, nor are the words its agent ended on a
 Record. A moment says how long it took and in how many steps since the ask before it, unfolds to the
 kinds of them (`Gists`, read as it is unfolded), and leads to exactly those in the record. A step is one
 call of a tool, a refused one and each of a gather's among them, and an agent's own affairs, its topic
-and its bookings, are none. Every count of them is harness's (`StepsAt`, `src/steps.rs`): this library
+and its bookings, are none. A moment no step led to unfolds only where its words go on past the two lines
+it stands in, which they are laid once to learn (`record::State::goes_on`); one that fits is whole, and
+its links are pressed there. Every count of the steps is harness's (`StepsAt`, `src/steps.rs`): this library
 takes one from another and never counts, so no two numbers of a page disagree.
 
 A conversation harness has yet to note answers `WhenNoted::NotYet`, for as long as its walk after an
@@ -170,8 +172,13 @@ A hand over an hour reads that hour in the face, the words and the columns, and 
 list, so nothing leaves from under it. A press, or a finger lifted there, keeps the hour and lists what
 ran in it, and a press on the kept hour lets go. The hour under the hand and the one it kept are
 `day::State`, an entity of their own: told to `work::State`, every hour a hand crosses would lay the
-shelves again. The head above an agent's Work is one line, since its day says the rest, and a phone, which
-has no head there, offers the ways to the agent in its sheet.
+shelves again.
+
+What stands above an agent's tabs is the same over each of them, so a press on a tab moves none: one line
+on a desk, and nothing but the title row on a phone. Who the agent is and how it stands is said under the
+tabs, on Work by its day and on every other page by its profile. The ways to the agent stand under that
+profile on a phone, and in its sheet while Work is open. A page no tab opens, the list of every
+conversation, stands under the tab that leads there (`Look::stands_under`).
 
 Who is at work is harness's to say (`AtWork`), and no row says it: a conversation whose turn is over
 while a call it made still runs is at work, and so is one a voice is being written down for, though
@@ -236,7 +243,8 @@ The estimated price is off until the reader asks, and then stays. It multiplies 
 prices harness keeps (`Prices`), each hour by the one that held then, and turns every amount on the page
 to dollars. Its switch says what the amounts are told in, never what was asked for alone (`State::unit`
 is both), so the prices are read with the hours: where no model used has one, `No price set` stands in
-the switch's place and the page keeps to tokens, and prices that were refused leave it off. A model with
+the switch's place and the page keeps to tokens, and prices that were refused leave it off. Until they are
+read neither stands there. A model with
 no price is said to have none and is left out of the sum, never counted as nothing: what is usual is told
 in dollars only where every token on both sides has a price, and else in tokens. What an opened agent's
 tokens went to is priced by the model each conversation keeps now, since harness sums a conversation's
@@ -291,7 +299,8 @@ already, such as one more agent unfolded in it, stands as the shape of what come
 
 What is still read is never said to be missing. A row whose title is on its way is blank, and called
 "Still being read" aloud (`working_view::aloud`); one whose title was refused is called by its place, and
-stays so as it is asked for again. A conversation that came to rest is "Answered" only where its answer is
+stays so as it is asked for again. The list of agents stands as placeholders until the app said who reads
+as well, since whose agents are the reader's own orders it. A conversation that came to rest is "Answered" only where its answer is
 read, "At rest" where it gave none, and neither until that is known.
 
 A page of the phone is pushed by the app, which waits for none, so the phone's own pages open as they are.
@@ -338,7 +347,8 @@ the numbers in it and one question for each row drawn:
 - Usage of the hours that are over and of the hour being spent are two questions. A table is the
   first rows of the hours that are over and, for each name `UsageNames` says is used now, one
   `UsageSums` (`usage::ranked`): a name in neither cannot rank above those rows. Only the open tab is
-  followed: Metrics its sums, Calls its calls. Behind every tab stands the number of calls,
+  followed: Metrics its sums, Calls its calls. Both count what a model and a tool were called, and say so,
+  where Stats counts the requests to a model. Behind every tab stands the number of calls,
   which the Calls tab is labelled with (`usage::count`). Refresh moves the range up to now and says the
   figures are up to date once they are read, or why they were not, over the ones that stand.
 - The day's work asks, of each agent that moved in it, `UsageThreadHours` for the hours that are over
@@ -379,7 +389,7 @@ dragged until that changes.
 
 | Read | Entity | Drawn by |
 | --- | --- | --- |
-| The agents, as the list and an agent's head say them | `Roll` | the list, and one row for the agent that moved; the head of an agent's page, for that agent alone |
+| The agents, as the list and an agent's page say them | `Roll` | the list, and one row for the agent that moved; the line above an agent's tabs and its profile under them, for that agent alone |
 | The day's work, everyone's or one agent's, laid on its shelves as it lands | `work::State` | the shelves, and one row for the piece that moved |
 | Everyone's page: what `work::State` laid, told as words (`front::Read`), and who is at work, which it follows itself | `Front` | that page, each line of which is a memo of what it says: a step an agent takes draws its one line |
 | The day of the agent whose page is open, with the hour under a hand and the one it kept | `day::State` | that day and the page that holds it, whose head and shelves rest: its face and words, its columns and each line are memos of what they say |
@@ -422,8 +432,8 @@ they are owed; one that is gone once the page is read gives them to its first pr
 repeats says which work, agent or
 section it is for (`Try again: Keep receipts for seven years`). A line in
 large letters stands under its face and is read whole, and the cards of what waits on the reader take the
-whole width with "Answer" under them. A press asked for again, such as a revoke, has the keys on its Cancel
-and gives them back to what asked for it (`Agents::arm`).
+whole width with "Answer" under them. A press asked for again, which closing a conversation is, has the keys on
+its Cancel and gives them back to what asked for it (`Agents::arm`).
 
 A row is named by all it draws (`Listed`, `Way::heard`), numbers and state with their words: a new thing
 on a row goes into its name too. What was said, sent, came back or went wrong can be long, so it is never
@@ -463,6 +473,11 @@ what was asked for. A notice stands until the reader puts it away, acts again or
 the line that says what is on its way lie over the page and move nothing in it. The
 press that was made says it is busy, and the ones beside it are shut meanwhile (`Sent::asks`,
 `ui::asks`); a row of the phone's sheet pressed then closes the sheet, so what is on its way is seen.
+The line says what was asked for and never that it was sent, since the view cannot tell when its reader
+signs. Taking an agent back, suspending and revoking it are identity's: the app asks before it signs one,
+in the words identity gives it, so a press sends it and nothing here asks first. Closing a conversation is
+harness's own, and that is asked here. What harness refuses for an agent kept outside it, a new
+conversation, a claim and taking it back, is not offered (`words::runs_here`).
 Only a reader who stayed where they pressed is taken on: to the agent they made, or to the list once
 they took one back.
 

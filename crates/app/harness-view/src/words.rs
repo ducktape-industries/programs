@@ -586,20 +586,8 @@ pub(crate) fn may_change(changing: &Changing, config: &str, called: Called) -> S
     }
 }
 
-pub(crate) fn removes(name: &str) -> String {
-    format!(
-        "Take {name} back from harness? Its script is cleared, so harness stops answering for it. Its conversations and its configuration file stay."
-    )
-}
-
 pub(crate) fn renames(name: &str) -> String {
     format!("Rename {name}")
-}
-
-pub(crate) fn revokes(name: &str) -> String {
-    format!(
-        "Revoke {name}? It stops acting for good, and no one can resume it. Its conversations and its configuration file stay."
-    )
 }
 
 pub(crate) struct Status {
@@ -733,10 +721,10 @@ pub(crate) fn first_line(text: &str) -> String {
 
 pub(crate) fn frame_meta(frame: &Frame) -> String {
     let mut meta = format!(
-        "#{} · block {} · timestamp {}",
+        "#{} · block {} · {}",
         frame.seq,
         design::grouped(frame.height),
-        frame.time
+        design::date(frame.time)
     );
     if let Body::Turn { config, .. } = &frame.body {
         meta.push_str(&format!(" · {}", snapshot_words(config)));
@@ -745,7 +733,7 @@ pub(crate) fn frame_meta(frame: &Frame) -> String {
 }
 
 pub(crate) fn moment_meta(moment: &harness_contract::Moment) -> String {
-    format!("#{} · timestamp {}", moment.seq, moment.time)
+    format!("#{} · {}", moment.seq, design::date(moment.time))
 }
 
 pub(crate) fn flow_words(partial: &Partial) -> (String, Option<String>) {

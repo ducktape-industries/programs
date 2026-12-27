@@ -147,6 +147,9 @@ pub struct Agents {
     payload: Option<ui::payload::Opened>,
     #[serde(skip)]
     me: Option<u64>,
+    /// Whether the host said who reads, if anyone.
+    #[serde(skip)]
+    is_seated: bool,
     #[serde(skip)]
     signer: Vec<u8>,
     #[serde(skip)]
@@ -270,20 +273,17 @@ pub(crate) enum Arm {
 impl Arm {
     fn first_stop(self) -> Option<&'static str> {
         match self {
-            Arm::Remove(_) => Some("agent-remove-cancel"),
-            Arm::Revoke(_) => Some("agent-revoke-cancel"),
             Arm::Rename(_) => Some("agent-rename-name"),
             Arm::Close(_) => Some("thread-close-cancel"),
-            Arm::Suspend(_) | Arm::Resume(_) => None,
+            Arm::Remove(_) | Arm::Suspend(_) | Arm::Resume(_) | Arm::Revoke(_) => None,
         }
     }
 
     fn armed_by(self) -> Option<&'static str> {
         match self {
-            Arm::Remove(_) | Arm::Revoke(_) => Some("agent-more"),
             Arm::Rename(_) => Some("agent-rename"),
             Arm::Close(_) => Some("thread-close"),
-            Arm::Suspend(_) | Arm::Resume(_) => None,
+            Arm::Remove(_) | Arm::Suspend(_) | Arm::Resume(_) | Arm::Revoke(_) => None,
         }
     }
 }
@@ -427,9 +427,14 @@ impl View for Agents {
             view.follow_the_turn(window, cx);
         })
         .detach();
-        cx.follow::<HostSession>((), |view, session, cx| match session {
-            Ok(session) => view.seated(session, cx),
-            Err(refusal) => cx.log_refused("the session", &refusal),
+        cx.follow::<HostSession>((), |view, session, cx| {
+            if !std::mem::replace(&mut view.is_seated, true) {
+                cx.notify();
+            }
+            match session {
+                Ok(session) => view.seated(session, cx),
+                Err(refusal) => cx.log_refused("the session", &refusal),
+            }
         })
         .detach();
         view::unsent::Records::follow(cx);
@@ -546,6 +551,7 @@ impl Agents {
             view.settle_given(cx);
             view.settle_waits(cx);
             view.settle_front(cx);
+            view.settle_title(cx);
         })
         .detach();
         Self::pays_as_it_lands(&record, cx);
@@ -1178,12 +1184,7 @@ impl Agents {
 
     pub(crate) fn run_menu(&mut self, arm: Arm, window: &mut Window, cx: &mut Context<Self>) {
         self.close_menu(window, cx);
-        match arm {
-            Arm::Suspend(_) | Arm::Resume(_) => self.act(arm, cx),
-            Arm::Remove(_) | Arm::Revoke(_) | Arm::Rename(_) | Arm::Close(_) => {
-                self.arm(arm, window, cx);
-            }
-        }
+        self.act(arm, cx);
     }
 
     pub(crate) fn act(&mut self, arm: Arm, cx: &mut Context<Self>) {
@@ -1210,7 +1211,7 @@ impl Agents {
             Arm::Revoke(agent) => format!("Revoking {}", self.agent_name(agent)),
         };
         let sent = self.acts(doing, None);
-        if matches!(arm, Arm::Suspend(_) | Arm::Resume(_)) {
+        if self.arming != Some(arm) {
             self.sheet = None;
         }
         let host = cx.host();
@@ -1290,10 +1291,10 @@ impl Agents {
                 self.conversation_read() == Some(thread),
                 Some(Sheet::Thread),
             ),
-            Arm::Remove(agent) | Arm::Rename(agent) | Arm::Revoke(agent) => {
-                (self.screen.agent() == Some(agent), Some(Sheet::Agent))
+            Arm::Rename(agent) => (self.screen.agent() == Some(agent), Some(Sheet::Agent)),
+            Arm::Remove(agent) | Arm::Suspend(agent) | Arm::Resume(agent) | Arm::Revoke(agent) => {
+                (self.screen.agent() == Some(agent), None)
             }
-            Arm::Suspend(agent) | Arm::Resume(agent) => (self.screen.agent() == Some(agent), None),
         };
         if self.arming == Some(arm) {
             self.arming = None;

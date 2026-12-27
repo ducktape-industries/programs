@@ -12,6 +12,14 @@ fn sized((width, height): (f32, f32)) -> TestAppContext {
     cx
 }
 
+fn sits(cx: &TestAppContext) {
+    cx.host().stream::<HostSession>().send(Session {
+        account: Some(EDDY),
+        chain_id: "garage#0a1b2c3d".into(),
+        ..Session::default()
+    });
+}
+
 fn home(cx: &TestAppContext) {
     for text in ["Scout", "Atlas", "No price set", "By agent"] {
         assert!(cx.has_text(text), "{text}: {:?}", cx.texts());
@@ -62,6 +70,7 @@ fn restored_home_and_linked_details_keep_their_destinations() {
     let mut cx = sized(TWELVE_HUNDRED);
     let saved = cx.snapshot().unwrap();
     cx.restore::<Agents>(&saved).unwrap();
+    sits(&cx);
     cx.host().stream::<ChainHeads>().send(Head {
         height: 9010,
         time: NOW,
@@ -85,6 +94,7 @@ fn restored_home_and_linked_details_keep_their_destinations() {
     cx.run_until_parked();
     let detail = cx.snapshot().unwrap();
     cx.restore::<Agents>(&detail).unwrap();
+    sits(&cx);
     cx.run_until_parked();
     assert!(cx.find("agent-head").is_some());
     assert!(cx.find("stats").is_none());

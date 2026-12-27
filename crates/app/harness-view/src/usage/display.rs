@@ -111,7 +111,8 @@ pub(crate) fn tabs(
 ) -> impl IntoElement + use<> {
     let (picked, calls) = {
         let usage = view.usage();
-        (usage.tab, usage.count.ready().copied())
+        let lit = view.look.stands_under(usage.tab);
+        (lit, usage.count.ready().copied())
     };
     let shown = view.look.tabs();
     let at = shown.iter().position(|tab| *tab == picked);
@@ -310,7 +311,7 @@ fn figures(
             "Failure rate",
             percent(whole.failures(), calls),
             format!(
-                "{} of {} {}",
+                "{} of {} model and tool {}",
                 design::grouped(whole.failures()),
                 design::grouped(calls),
                 if calls == 1 { "call" } else { "calls" }
@@ -503,7 +504,7 @@ fn plots(data: &Dashboard, theme: &Theme) -> Vec<Plot> {
         },
         Plot {
             key: "calls",
-            label: "Calls",
+            label: "Model and tool calls",
             now: format!(
                 "{} · {} failed",
                 design::grouped(whole.calls()),
@@ -553,6 +554,24 @@ fn axis_words(at: u64, step: u64) -> String {
     }
 }
 
+pub(super) fn between(over: Interval) -> String {
+    let said = |at: u64| format!("{} {}", design::day(at), design::clock(at));
+    let to = match design::day(over.from) == design::day(over.to) {
+        true => design::clock(over.to),
+        false => said(over.to),
+    };
+    format!("from {} to {to}", said(over.from))
+}
+
+fn every_call(state: &State) -> String {
+    let over = match (state.span, state.interval) {
+        (Span::Custom, Some(interval)) => between(interval),
+        (Span::Custom, None) => "in the range".to_owned(),
+        (span, _) => format!("in the last {}", span.label()),
+    };
+    format!("Every call {over}, newest first")
+}
+
 fn column_id(chart: &str, from: u64) -> SharedString {
     SharedString::from(format!("usage-{chart}-{from}"))
 }
@@ -578,7 +597,7 @@ fn chart(
         let filter = Filter {
             facet: None,
             interval: *at,
-            label: format!("Calls from {}", axis_words(at.from, step)),
+            label: format!("Calls {}", between(*at)),
         };
         let open = cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| {
             view.usage_filter(Some(filter.clone()), cx)
@@ -1366,7 +1385,6 @@ fn call_row(
     let line = div()
         .id(call_id(record))
         .flex()
-        .flex_wrap()
         .items_center()
         .gap(space::MD)
         .py(space::XS)
@@ -1377,20 +1395,30 @@ fn call_row(
         .aria_label(heard)
         .aria_expanded(open)
         .when(made.is_lit(at), |line| line.bg(surface))
-        .map(|line| design::pressed_row(line, ladder))
-        .child(design::quiet(time, theme))
-        .child(match ladder.narrow {
-            true => div().w_full().child(kind),
-            false => div().flex_1().min_w_0().truncate().child(kind),
-        })
-        .child(
-            div()
-                .flex_none()
-                .text_color(if bad { theme.danger } else { theme.foreground })
-                .child(figure),
-        )
-        .child(design::quiet(of, theme))
-        .child(design::fold_mark(open, ladder.icon_row).text_color(theme.muted));
+        .map(|line| design::pressed_row(line, ladder));
+    let figure = div()
+        .flex_none()
+        .text_color(if bad { theme.danger } else { theme.foreground })
+        .child(figure);
+    let line = line.map(|line| match ladder.touch || ladder.narrow {
+        true => {
+            let under = div()
+                .flex()
+                .flex_wrap()
+                .gap_x(space::SM)
+                .child(design::quiet(time, theme))
+                .child(figure)
+                .child(design::quiet(of, theme));
+            let words = div().flex_1().min_w_0().flex().flex_col();
+            line.child(words.child(kind).child(under))
+        }
+        false => line
+            .child(design::quiet(time, theme))
+            .child(div().flex_1().min_w_0().truncate().child(kind))
+            .child(figure)
+            .child(design::quiet(of, theme)),
+    });
+    let line = line.child(design::fold_mark(open, ladder.icon_row).text_color(theme.muted));
     let row = div()
         .id(SharedString::from(format!("{}-row", call_id(record))))
         .flex()
@@ -1445,10 +1473,10 @@ fn behind(
     theme: &Theme,
     ladder: &Ladder,
 ) -> Stateful<Div> {
-    let shown = state.filter.as_ref().map_or_else(
-        || "Every call in the range, newest first".to_owned(),
-        |filter| filter.label.clone(),
-    );
+    let shown = state
+        .filter
+        .as_ref()
+        .map_or_else(|| every_call(state), |filter| filter.label.clone());
     let clear = state.filter.as_ref().map(|_| {
         design::button(
             "usage-clear-filter",

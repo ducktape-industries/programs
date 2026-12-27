@@ -23,7 +23,7 @@ use working_view::Doing;
 use crate::places::Opening;
 use crate::roll::Whom;
 use crate::stats::Failing;
-use crate::words::draws_alike;
+use crate::words::{draws_alike, runs_here};
 
 const SESSIONS: u64 = 20;
 
@@ -471,14 +471,17 @@ pub(crate) async fn detail(host: Host, rooms: Rooms, shown: Shown) -> Result<Det
     let ownership = ownership.unwrap_or(Ownership::Anyone);
     let config_writers = async {
         Ok::<_, Error>(match &setup {
-            Some(setup) if crate::words::runs_here(&setup.configured) => {
+            Some(setup) if runs_here(&setup.configured) => {
                 Some(file_writers(&host, &setup.path).await?)
             }
             _ => None,
         })
     };
     let may_start = async {
-        match reader.filter(|_| setup.is_some()) {
+        let is_run_here = setup
+            .as_ref()
+            .is_some_and(|setup| runs_here(&setup.configured));
+        match reader.filter(|_| is_run_here) {
             Some(account) => {
                 host.query(harness_contract::ask::MayStart { agent, account })
                     .await

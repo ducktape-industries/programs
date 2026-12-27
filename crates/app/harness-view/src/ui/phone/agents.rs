@@ -12,7 +12,7 @@ use crate::lately::Listed;
 use crate::read::{Card, Groups};
 use crate::roll::Roll;
 use crate::ui::list::heard;
-use crate::ui::{REVOKED, fold, folded_head, listed_face, opened, state_badge, waiting};
+use crate::ui::{REVOKED, agents_to_come, fold, folded_head, listed_face, opened, state_badge};
 use crate::walked::List;
 use crate::{Agents, Look, Screen};
 
@@ -126,7 +126,7 @@ fn listed(cx: &Context<Agents>, theme: &Theme, ladder: &Ladder) -> Memo {
     let (theme, ladder) = (*theme, *ladder);
     cx.part(LISTED, move |view, _, cx| {
         let roll = view.roll();
-        let body = match waiting("agents", &roll.roster, cx, &theme, &ladder) {
+        let body = match agents_to_come(view, cx, &theme, &ladder) {
             Some(shown) => shown,
             None => rows(view, &roll, cx, &theme, &ladder),
         };

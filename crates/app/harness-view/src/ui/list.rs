@@ -8,8 +8,8 @@ use view::prelude::*;
 use view::{FontWeight, Memo, Stateful};
 
 use super::{
-    BESIDE_THE_LIST, REVOKED, caption, fold, folded_head, listed_face, opened, state_ink,
-    state_words, waiting,
+    BESIDE_THE_LIST, REVOKED, agents_to_come, caption, fold, folded_head, listed_face, opened,
+    state_ink, state_words,
 };
 use crate::lately::Listed;
 use crate::read::{Card, Groups, Roster};
@@ -27,7 +27,7 @@ pub(super) fn render(cx: &mut Context<Agents>, theme: &Theme, ladder: &Ladder) -
     let (theme, ladder) = (*theme, *ladder);
     let listed = cx.part(LISTED, move |view, _, cx| {
         let roll = view.roll();
-        let body = match waiting("agents", &roll.roster, cx, &theme, &ladder) {
+        let body = match agents_to_come(view, cx, &theme, &ladder) {
             Some(shown) => shown,
             None => rows(view, &roll, cx, &theme, &ladder),
         };
@@ -51,6 +51,7 @@ fn head(
 ) -> view::Div {
     let create = cx.listener(|view: &mut Agents, _: &ClickEvent, _, cx| view.start_create(cx));
     let offers_its_own = (roll.roster.ready()).is_some_and(Roster::is_empty);
+    let offers_one = (view.me.is_some() || !view.is_seated) && !offers_its_own;
     div()
         .flex()
         .flex_wrap()
@@ -74,9 +75,10 @@ fn head(
                 .flex()
                 .items_center()
                 .gap(space::LG)
-                .children(view.me.filter(|_| !offers_its_own).map(|_| {
+                .children(offers_one.then(|| {
                     design::button("agents-create", "Create an agent…", ladder, theme, create)
                         .kind(design::Kind::Primary)
+                        .enabled(view.is_seated)
                 })),
         )
 }

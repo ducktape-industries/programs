@@ -161,14 +161,17 @@ fn where_an_entry_is_copies_on_a_press() {
     assert_eq!(
         cx.host().requests::<ClipboardWrite>(),
         [
-            "#1 · block 9,001 · timestamp 1760000001000",
-            "#2 · block 9,002 · timestamp 1760000002000 · snapshot abababababab"
+            format!("#1 · block 9,001 · {}", design::date(1_760_000_001_000)),
+            format!(
+                "#2 · block 9,002 · {} · snapshot abababababab",
+                design::date(1_760_000_002_000)
+            )
         ]
     );
 }
 
 #[test]
-fn a_write_in_flight_says_what_it_does_until_its_block() {
+fn a_write_on_its_way_says_what_it_does_and_not_that_it_was_sent() {
     let (mut cx, _) = seated(Net::default(), EDDY);
     cx.host().never::<Submit<Identity>>();
     cx.simulate_click("agent-12");
@@ -176,15 +179,8 @@ fn a_write_in_flight_says_what_it_does_until_its_block() {
     cx.simulate_click("agent-tab-conversations");
     cx.run_until_parked();
     from_menu(&mut cx, "remove");
-    cx.run_until_parked();
-    cx.simulate_click("agent-remove-confirm");
-    cx.run_until_parked();
-    assert!(cx.has_text("Taking Scout back"), "{:?}", cx.texts());
-    assert!(
-        cx.has_text("sent · waiting for the block"),
-        "{:?}",
-        cx.texts()
-    );
+    let said = written(&cx, "agents-doing");
+    assert_eq!(said, ["Taking Scout back"]);
 }
 
 #[test]

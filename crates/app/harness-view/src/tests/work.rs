@@ -30,6 +30,7 @@ pub(super) fn spent_in(agent: u64, conversation: u64) -> harness::UsageRecord {
     harness::UsageRecord {
         agent,
         conversation,
+        event: conversation,
         ..interval_usage::sample()
     }
 }

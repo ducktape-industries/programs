@@ -372,6 +372,11 @@ fn link_of(row: &ModelPrice) -> Option<&String> {
     Some(&row.source).filter(|source| source.starts_with(WEB))
 }
 
+fn none_used(look: &Look) -> Div {
+    let said = worded(look.sizes.now, look.theme.muted, "No tokens were used");
+    said.px(rem(look.sizes.side))
+}
+
 impl State {
     fn name(&self, agent: u64) -> String {
         let known = self.read.agents.get(&agent);
@@ -575,8 +580,7 @@ impl State {
         let head = section_head("agents", "By agent".to_owned(), self.when(), look);
         let section = div().flex().flex_col().child(head);
         if each.is_empty() {
-            let nothing = worded(look.sizes.now, look.theme.muted, "No tokens were used");
-            return Some(section.child(nothing.px(rem(look.sizes.side))));
+            return Some(section.child(none_used(look)));
         }
         let opened = self.opened();
         let ranked = ranked(each, unit);
@@ -630,6 +634,7 @@ impl State {
         let each = sums(&used.rows, hours, self.prices(), |row| {
             (row.provider.clone(), row.model.clone())
         });
+        let none = each.is_empty().then(|| none_used(look));
         let all: u64 = each.values().map(|sum| sum.much(unit)).sum();
         let rows = ranked(each, unit)
             .into_iter()
@@ -681,7 +686,8 @@ impl State {
             });
         let head = section_head("models", "By model".to_owned(), self.when(), look);
         let rows: Vec<_> = rows.collect();
-        Some(div().flex().flex_col().child(head).children(rows))
+        let section = div().flex().flex_col().child(head);
+        Some(section.children(none).children(rows))
     }
 
     /// One price cut by what it went to, where there is one.
