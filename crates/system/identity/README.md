@@ -19,9 +19,10 @@ everything. An invite is the way in there, and anyone who holds one makes their 
 `CreateInvited`. The invite reads nothing by itself. What a device needs before it has an account
 (`OfKey`, `Generation`, `ReadsAs`, `Invite`, `Asking`, `AskingAnswers`) this program answers anyone.
 
-A person invites someone, or a device of theirs, in the app: Settings, then Invites, makes the link
-and its QR code and withdraws one nobody used. An agent asks them to, and makes none itself, since
-the invite works for whoever holds its secret.
+A person invites someone, or a device of theirs, in the app: Invite someone…, the first thing under
+their own name and, on a phone, in Settings, opens where the link and its QR code are made and where
+one nobody used is withdrawn. An agent asks them to, and makes none itself, since the invite works for
+whoever holds its secret.
 
 A device that holds no key of an account yet reaches a node from outside only if the node's halo
 takes it, and the node takes such a stranger only on an invite (spec page 1795990001, D6 and D7).
