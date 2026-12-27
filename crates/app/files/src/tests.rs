@@ -25,6 +25,7 @@ mod sealed;
 mod tags;
 mod two_writers;
 mod watchers;
+mod wide;
 mod workspace;
 
 fn profile(number: u64, name: &str) -> Profile {
@@ -161,6 +162,30 @@ fn the_namespace_roots_are_the_ones_files_params_name() {
         put(&host, "/chat", "x"),
     ];
     commit(&host, ada(), None, changes).unwrap();
+}
+
+type Index = (u8, BTreeMap<String, crate::page::Held>);
+
+fn index_at(host: &MockHost, id: &BlobId) -> Option<Index> {
+    let state = host.borrow();
+    let blob = &state.blobs[id];
+    (blob.kind == crate::page::INDEX).then(|| abi::decode(&blob.body).unwrap())
+}
+
+fn pages_of(host: &MockHost, lines: &[u8], folder: &BlobId) -> BTreeMap<Vec<u8>, BlobId> {
+    let mut pages = BTreeMap::new();
+    let Some((height, held)) = index_at(host, folder) else {
+        return pages;
+    };
+    for (first, page) in held {
+        pages.insert(crate::lines::page(lines, height - 1, &first), page.id);
+        pages.extend(pages_of(host, lines, &page.id));
+    }
+    pages
+}
+
+fn levels_of(host: &MockHost, folder: &BlobId) -> u8 {
+    index_at(host, folder).map_or(0, |(height, _)| height)
 }
 
 fn ada() -> Env {

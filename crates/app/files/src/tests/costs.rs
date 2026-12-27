@@ -3,7 +3,8 @@
 //! folder above them once; and the newest changes of paths read nothing of what a commit changed
 //! beside them.
 use super::*;
-use crate::objects::{At, TREE, Tree, folder as stored, put_on};
+use crate::objects::{Tree, put_on};
+use crate::page::TREE;
 use crate::state::{DIFFS, HEAD};
 
 const MANY: usize = 12_000;
@@ -37,8 +38,8 @@ fn folder(host: &MockHost, entries: BTreeMap<String, Node>) -> Node {
 fn stands_at_many(host: &MockHost, entries: BTreeMap<String, Node>) {
     let ctx = host.exec(ada());
     let mut head = HEAD.get(&ctx).unwrap().unwrap();
-    let held = stored(&ctx, &head.root, At::Head).unwrap();
-    let mut root: Tree = abi::decode(held.bytes()).unwrap();
+    let held = ctx.blob_get(head.root).unwrap();
+    let mut root: Tree = abi::decode(&held.body).unwrap();
     root.entries.insert("many".into(), folder(host, entries));
     head.root = put_on(&ctx, TREE, abi::encode(&root), b"root".to_vec()).unwrap();
     HEAD.put(&ctx, &head);

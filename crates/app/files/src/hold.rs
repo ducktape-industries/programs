@@ -3,9 +3,9 @@
 use ::program::{BlobId, Error, ExecCtx};
 
 use crate::Node;
-use crate::folder::Folder;
+use crate::folder::{Folder, Only};
 use crate::objects::{
-    At, FILE, FileObj, SNAPSHOT, SNAPSHOT_LINE, TREE, body, decoded, folder, hold_chunks, put_on,
+    At, FILE, FileObj, SNAPSHOT, SNAPSHOT_LINE, body, decoded, hold_chunks, put_on,
 };
 use crate::paths::{join, segments};
 use crate::state::HEAD;
@@ -25,9 +25,9 @@ pub(crate) fn hold_next(ctx: &ExecCtx, after: Option<String>) -> Result<Option<S
     let Some((at, id)) = next else {
         return Ok(None);
     };
-    let held = folder(ctx, &id, At::Head)?;
+    let held = Folder::read(ctx, &id, At::Head)?;
     let lines = crate::lines::of(ctx, &at)?;
-    put_on(ctx, TREE, held.bytes().to_vec(), crate::lines::own(&lines))?;
+    held.hold(ctx, &lines)?;
     for entry in held.nodes() {
         let (name, Node::File { file, .. }) = entry? else {
             continue;
@@ -56,13 +56,13 @@ pub(crate) fn next_folder(
     root: &BlobId,
     after: &[String],
 ) -> Result<Option<(Vec<String>, BlobId)>, Error> {
-    let mut trees = vec![folder(ctx, root, At::Head)?];
+    let mut trees = vec![Folder::read(ctx, root, At::Head)?];
     for name in after {
         let below = trees.last().map(|dir| dir.node(name)).transpose()?;
         let Some(Node::Dir { tree, .. }) = below.flatten() else {
             break;
         };
-        trees.push(folder(ctx, &tree, At::Head)?);
+        trees.push(Folder::read(ctx, &tree, At::Head)?);
     }
     if trees.len() > after.len() {
         if let Some((name, id)) = first_folder(&trees[after.len()], "")? {
@@ -84,10 +84,9 @@ pub(crate) fn next_folder(
 }
 
 fn first_folder(dir: &Folder, after: &str) -> Result<Option<(String, BlobId)>, Error> {
-    for entry in dir.nodes_after(after) {
-        if let (name, Node::Dir { tree, .. }) = entry? {
-            return Ok(Some((name.to_owned(), tree)));
-        }
-    }
-    Ok(None)
+    let next = dir.nodes_after(after).only(Only::Folders).next();
+    Ok(match next.transpose()? {
+        Some((name, Node::Dir { tree, .. })) => Some((name.to_owned(), tree)),
+        _ => None,
+    })
 }

@@ -9,8 +9,8 @@ use ::program::{BlobId, Error, QueryCtx, corrupt, invalid, not_found, stale};
 
 use crate::budget::Spent;
 use crate::cursor::Walk;
-use crate::folder::{Folder, Nodes};
-use crate::objects::{At, Folders, digest, file_at, folder as folder_at, read as read_file};
+use crate::folder::{Folder, Nodes, Only};
+use crate::objects::{At, Folders, digest, file_at, read as read_file};
 use crate::paths::{Roots, join, segments};
 use crate::sight::Sight;
 use crate::state::{
@@ -170,22 +170,22 @@ pub(crate) fn list(
 /// `mark`, which its cursors begin with.
 struct Run {
     mark: &'static str,
-    holds: fn(&Node) -> bool,
+    only: Only,
 }
 
 const BY_NAME: &[Run] = &[Run {
     mark: "",
-    holds: |_| true,
+    only: Only::All,
 }];
 
 const FOLDERS_FIRST: &[Run] = &[
     Run {
         mark: "0",
-        holds: is_a_folder,
+        only: Only::Folders,
     },
     Run {
         mark: "1",
-        holds: |node| !is_a_folder(node),
+        only: Only::NoFolders,
     },
 ];
 
@@ -194,14 +194,15 @@ fn is_a_folder(node: &Node) -> bool {
 }
 
 impl Run {
-    fn past<'f>(&self, folder: &'f Folder, cursor: Option<&str>) -> Option<Nodes<'f>> {
-        let Some(cursor) = cursor else {
-            return Some(folder.nodes());
+    fn past<'f>(&self, folder: &'f Folder, cursor: Option<&'f str>) -> Option<Nodes<'f>> {
+        let nodes = match cursor {
+            Some(cursor) => match cursor.strip_prefix(self.mark) {
+                Some(name) => Some(folder.nodes_after(name)),
+                None => (cursor < self.mark).then(|| folder.nodes()),
+            },
+            None => Some(folder.nodes()),
         };
-        match cursor.strip_prefix(self.mark) {
-            Some(name) => Some(folder.nodes_after(name)),
-            None => (cursor < self.mark).then(|| folder.nodes()),
-        }
+        nodes.map(|nodes| nodes.only(self.only))
     }
 }
 
@@ -260,7 +261,7 @@ fn listed(
         }
         return Ok(walk.page(Vec::new(), None));
     };
-    let folder = folder_at(ctx, &dir, at)?;
+    let folder = Folder::read(ctx, &dir, at)?;
     let mut items = Vec::new();
     let mut last = None;
     for run in runs {
@@ -270,9 +271,6 @@ fn listed(
             .flatten()
         {
             let (name, node) = entry?;
-            if !(run.holds)(&node) {
-                continue;
-            }
             let mut child = real.clone();
             child.push(name.to_owned());
             let path = join(&child);
@@ -393,6 +391,40 @@ fn through_links(ctx: &QueryCtx, root: &BlobId, prefix: &str, at: At) -> Result<
     Ok(join(&real))
 }
 
+/// The names in the folder at `base` under which a walk of the paths past a cursor that start with a
+/// prefix may still find one: the walk begins at the first of them and ends past the last.
+struct Under<'w> {
+    from: &'w str,
+    start_with: &'w str,
+    whole: bool,
+}
+
+impl<'w> Under<'w> {
+    fn of(base: &str, prefix: &'w str, cursor: Option<&'w str>) -> Under<'w> {
+        let below = |path: &'w str| {
+            let beneath = path.strip_prefix(base)?.strip_prefix('/')?;
+            Some(match beneath.split_once('/') {
+                Some((name, _)) => (name, true),
+                None => (beneath, false),
+            })
+        };
+        let (start_with, whole) = below(prefix).unwrap_or_default();
+        let (reached, _) = cursor.and_then(below).unwrap_or_default();
+        Under {
+            from: start_with.max(reached),
+            start_with,
+            whole,
+        }
+    }
+
+    fn holds(&self, name: &str) -> bool {
+        match self.whole {
+            true => name == self.start_with,
+            false => name.starts_with(self.start_with),
+        }
+    }
+}
+
 struct Finding<'a> {
     sight: &'a Sight<'a>,
     prefix: &'a str,
@@ -436,9 +468,12 @@ pub(crate) fn find(
 }
 
 fn find_in(ctx: &QueryCtx, dir: &BlobId, base: &str, finding: &mut Finding) -> Result<(), Error> {
-    for entry in folder_at(ctx, dir, finding.at)?.nodes() {
+    let folder = Folder::read(ctx, dir, finding.at)?;
+    let under = Under::of(base, finding.prefix, finding.after);
+    for entry in folder.nodes_from(under.from) {
         let (name, node) = entry?;
-        if finding.more {
+        let ends_here = finding.more || !under.holds(name);
+        if ends_here {
             return Ok(());
         }
         let path = format!("{base}/{name}");
@@ -556,7 +591,7 @@ impl Grepping<'_> {
         self.done = true;
     }
 
-    fn stop_before_a_folder(&mut self, path: String) {
+    fn stop_at(&mut self, path: String) {
         self.next = Some(path);
         self.done = true;
     }
@@ -713,13 +748,16 @@ fn search(
 }
 
 fn grep_in(ctx: &QueryCtx, dir: &BlobId, base: &str, grepping: &mut Grepping) -> Result<(), Error> {
-    let folder = folder_at(ctx, dir, grepping.at)?;
-    grepping.budget.folder(folder.count());
-    for entry in folder.nodes() {
+    let folder = Folder::read(ctx, dir, grepping.at)?;
+    grepping.budget.folder();
+    let under = Under::of(base, grepping.prefix, grepping.after);
+    for entry in folder.nodes_from(under.from) {
         let (name, node) = entry?;
-        if grepping.done {
+        let ends_here = grepping.done || !under.holds(name);
+        if ends_here {
             return Ok(());
         }
+        grepping.budget.entry();
         let path = format!("{base}/{name}");
         match node {
             Node::File { file: id, size, .. } => {
@@ -727,7 +765,11 @@ fn grep_in(ctx: &QueryCtx, dir: &BlobId, base: &str, grepping: &mut Grepping) ->
                     grep_file(ctx, path, &id, size, from, grepping)?;
                 }
             }
-            Node::Symlink { .. } => {}
+            Node::Symlink { .. } => {
+                if grepping.budget.is_all() {
+                    grepping.stop_at(path);
+                }
+            }
             Node::Dir {
                 tree: child,
                 entries,
@@ -736,10 +778,13 @@ fn grep_in(ctx: &QueryCtx, dir: &BlobId, base: &str, grepping: &mut Grepping) ->
                     may_hold(&path, grepping.prefix) && reaches_past(&path, grepping.after);
                 let enters = worth_descending && !grepping.sight.hides_folder(&path)?;
                 if !enters {
+                    if grepping.budget.is_all() {
+                        grepping.stop_at(path);
+                    }
                     continue;
                 }
                 if !grepping.budget.affords_a_folder(entries) {
-                    grepping.stop_before_a_folder(path);
+                    grepping.stop_at(path);
                     return Ok(());
                 }
                 if after(&path, grepping.after) {
@@ -1124,7 +1169,10 @@ fn diff_trees(
     if from == to {
         return Ok(());
     }
-    let (from, to) = (folder_at(ctx, from, ages.0)?, folder_at(ctx, to, ages.1)?);
+    let (from, to) = (
+        Folder::read(ctx, from, ages.0)?,
+        Folder::read(ctx, to, ages.1)?,
+    );
     let mut names = BTreeSet::new();
     for entry in from.nodes().chain(to.nodes()) {
         names.insert(entry?.0);
@@ -1177,7 +1225,7 @@ fn children(
     let Node::Dir { tree: dir, .. } = node else {
         return Ok(());
     };
-    for entry in folder_at(ctx, dir, at)?.nodes() {
+    for entry in Folder::read(ctx, dir, at)?.nodes() {
         let (name, child) = entry?;
         let path = format!("{base}/{name}");
         if may_hold(&path, prefix) {

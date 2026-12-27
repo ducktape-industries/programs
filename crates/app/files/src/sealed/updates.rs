@@ -1,7 +1,5 @@
 //! A personal folder's changed entries in stamp order, alone or with what their files hold, and
 //! replay-safe batches of sealed files.
-use std::rc::Rc;
-
 use ::program::{Error, ExecCtx, QueryCtx, invalid, unauthorized, wrong_state};
 use abi::open::Open;
 use store::Listing;
@@ -63,20 +61,20 @@ fn touched(
     Ok((listing, rows.collect()))
 }
 
-struct Children {
+struct Children<'a> {
     folder: String,
-    held: Rc<Folder>,
+    held: Folder<'a>,
 }
 
-impl Children {
-    fn of(ctx: &QueryCtx, folder: String) -> Result<Self, Error> {
+impl<'a> Children<'a> {
+    fn of(ctx: &'a QueryCtx, folder: String) -> Result<Self, Error> {
         let head = HEAD
             .get(ctx)?
             .ok_or_else(|| wrong_state("folder has no snapshot"))?;
         let folders = Folders::of(ctx);
         let held = match folders.node(&head.root, &change_path(&folder)?, At::Head)? {
             Some(Node::Dir { tree, .. }) => folders.at(&tree, At::Head)?,
-            _ => Rc::default(),
+            _ => folders.empty(),
         };
         Ok(Self { folder, held })
     }

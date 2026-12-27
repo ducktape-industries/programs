@@ -107,6 +107,7 @@ fn lines_the_head_reads(host: &MockHost) -> BTreeMap<Vec<u8>, BlobId> {
         match entry.node {
             Node::Symlink { .. } => {}
             Node::Dir { tree, .. } => {
+                read.extend(pages_of(host, &lines, &tree));
                 read.insert(own(&lines), tree);
             }
             Node::File { file, .. } => {

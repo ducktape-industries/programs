@@ -3,10 +3,16 @@
 a replicated filesystem as a program: a commit edits one tree of directories, files and
 symlinks and names the result by a snapshot; each tree records, beside every entry, the
 account number that first made it with `Put`, `Mkdir` or `Symlink` (and the directories
-that write made); a move carries it with the entry and a remove drops it. A folder is one blob,
-its entries in name order: a read finds one name there and passes the others over, a commit reads
-each folder above its paths once and copies the entries it leaves as they are, so what a big folder
-costs is its bytes. Who writes a
+that write made); a move carries it with the entry and a remove drops it. A folder's entries stand
+in name order in pages of at most about 16 KiB (`folder.rs`, `page.rs`): a narrow folder is one
+`tree` blob, and a wider one a `tree-index` blob that names its pages by the first name in each, of
+as many levels as they take. A read, a listing from its cursor and a change each read the pages on
+the way to their names, and a commit writes those alone again, so what a folder costs grows with its
+levels and not with how many files stand in it. A page past its size is cut and one left nearly empty
+joins the one beside it, so a folder that is narrow again is one `tree` blob again. A folder that a
+build from before pages kept in one blob, however wide, is read as it stands and cut into pages when
+it is next written; such a build, set back for a while, refuses a folder of pages (`the blob is a
+tree-index`) and changes nothing in it. Who writes a
 path is its guard's ownership policy to say (`Guard`, below), and on a network where a
 program fills the access role that program's too, with the path as the key: files answers a path's
 owner, its creator in the head tree, and for a home folder the account it is recorded to
@@ -72,8 +78,10 @@ only controls writing: every member holds every file. A file's bytes are `chunk`
 the node's blob upload (a view's `op.put`) and held by the network before one commit
 names them: no transaction carries a file's bytes; trees, files and snapshots are blobs
 too, each held on its path's lines (they begin with `n` and the path's segments, each a
-u32 BE length then its bytes; a node's own line ends there with `0x00`, and the snapshot's
-is `s`), so a folder written again lets its old version go, and a move puts its subtree
+u32 BE length then its bytes; a node's own line ends there with `0x00`, a page under a folder's
+index is held on the folder's line start, four zero bytes, its height and its first name with that
+name's length, and the snapshot's
+is `s`), so a folder or a page written again lets its old version go, and a move puts its subtree
 again on the lines where it lands. Each file
 also attaches its content chunks by id beneath its path: `n` and the length-prefixed
 segments, four zero bytes (an empty segment, which paths forbid), then the encoded
@@ -157,6 +165,8 @@ commit between two pages ends no walk: what it adds past that path is met, what 
 is not, and a file a grep stopped inside that holds other contents by then is read again from its
 start.
 A find or grep
+begins in each folder at the name its prefix or its cursor gives and ends past the last that could
+match, so a page of one passes over nothing the pages before it answered. A
 prefix whose folders run through a link is read where they lead, its last part kept as
 written (so a trailing `/` follows a link it names), and a walk lists a link it meets
 without following it, so a folder moved with a link left at its old
@@ -216,7 +226,8 @@ same refusal: a compute run whose log or out holds a larger file ends saying the
 
 A commit that removes, replaces or moves away a file or a folder takes it out of the tree at once,
 and the lines it lets go of do not grow with what the folder holds: at most 64 of what its changes
-took out, a file's chunks before the file, and what is in a folder before the folder. Where more
+took out, a file's chunks before the file, what is in a folder before the folder, and each page of
+a wide folder as the walk passes it. Where more
 is left it keeps a `leaving/` row under the lines still held: the path, the node that was there,
 which its own line holds to the end, and where the walk of it goes on. It books `SweepRemoved` a
 block later, and each such call lets go of 64 lines more and books the next while a row is left.

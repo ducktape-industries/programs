@@ -2,16 +2,15 @@
 //! a touched path are opened and written back, each on its path's lines, and a moved or new node is
 //! put on the lines it starts there. A node's creator and write list sit beside it in its parent.
 use std::collections::BTreeMap;
-use std::rc::Rc;
 
 use ::program::{
     AccountNumber, BlobId, Error, ExecCtx, already_exists, invalid, not_found, wrong_state,
 };
 
 use crate::Node;
-use crate::folder::Folder;
+use crate::folder::{Changes, Folder};
 use crate::lines;
-use crate::objects::{Access, At, FILE, Folders, TREE, body, folder, put_file, put_on};
+use crate::objects::{Access, At, FILE, Folders, body, put_file};
 use crate::paths::{Roots, join};
 
 pub(crate) const SYMLINKS_FOLLOWED_AT_MOST: usize = 40;
@@ -126,12 +125,12 @@ pub(crate) struct Left {
     pub(crate) node: Node,
 }
 
-enum Slot {
+enum Slot<'a> {
     Kept(Node),
-    Open(Dir),
+    Open(Dir<'a>),
 }
 
-impl Slot {
+impl Slot<'_> {
     fn stands(&self) -> Option<Stands> {
         match self {
             Slot::Kept(node) => Stands::of(node),
@@ -141,25 +140,21 @@ impl Slot {
 }
 
 /// A folder being changed: as it is stored, and over that what each name holds now, if anything.
-struct Dir {
-    stored: Rc<Folder>,
-    changed: BTreeMap<String, Option<Slot>>,
+struct Dir<'a> {
+    stored: Folder<'a>,
+    changed: BTreeMap<String, Option<Slot<'a>>>,
     access: BTreeMap<String, Option<Access>>,
     lines: Vec<u8>,
 }
 
-impl Dir {
-    fn over(stored: Rc<Folder>, lines: Vec<u8>) -> Dir {
+impl<'a> Dir<'a> {
+    fn over(stored: Folder<'a>, lines: Vec<u8>) -> Dir<'a> {
         Dir {
             stored,
             changed: BTreeMap::new(),
             access: BTreeMap::new(),
             lines,
         }
-    }
-
-    fn empty_on(lines: Vec<u8>) -> Dir {
-        Dir::over(Rc::default(), lines)
     }
 
     fn at(&self, name: &str) -> Result<Walk<'_>, Error> {
@@ -174,7 +169,7 @@ impl Dir {
         Ok(!matches!(self.at(name)?, Walk::Gone))
     }
 
-    fn slot(&mut self, name: &str) -> Result<Option<&mut Slot>, Error> {
+    fn slot(&mut self, name: &str) -> Result<Option<&mut Slot<'a>>, Error> {
         if !self.changed.contains_key(name) {
             let stored = self.stored.node(name)?.map(Slot::Kept);
             self.changed.insert(name.to_owned(), stored);
@@ -182,11 +177,11 @@ impl Dir {
         Ok(self.changed.get_mut(name).and_then(Option::as_mut))
     }
 
-    fn put(&mut self, name: &str, slot: Slot) {
+    fn put(&mut self, name: &str, slot: Slot<'a>) {
         self.changed.insert(name.to_owned(), Some(slot));
     }
 
-    fn take(&mut self, name: &str) -> Result<Option<Slot>, Error> {
+    fn take(&mut self, name: &str) -> Result<Option<Slot<'a>>, Error> {
         match self.changed.insert(name.to_owned(), None) {
             Some(changed) => Ok(changed),
             None => Ok(self.stored.node(name)?.map(Slot::Kept)),
@@ -206,7 +201,7 @@ impl Dir {
 }
 
 enum Walk<'e> {
-    Edited(&'e Slot),
+    Edited(&'e Slot<'e>),
     Stored(BlobId),
     Leaf(Node),
     Gone,
@@ -232,7 +227,7 @@ impl<'e> Walk<'e> {
 
 pub(crate) struct TreeEdit<'a> {
     folders: &'a Folders<'a>,
-    root: Slot,
+    root: Slot<'a>,
     made: Vec<Vec<String>>,
 }
 
@@ -240,7 +235,7 @@ impl<'a> TreeEdit<'a> {
     pub(crate) fn over(folders: &'a Folders<'a>, root: Option<BlobId>) -> TreeEdit<'a> {
         let root = match root {
             Some(tree) => Slot::Kept(Node::Dir { tree, entries: 0 }),
-            None => Slot::Open(Dir::empty_on(lines::ROOT.to_vec())),
+            None => Slot::Open(Dir::over(folders.empty(), lines::ROOT.to_vec())),
         };
         TreeEdit {
             folders,
@@ -286,7 +281,7 @@ impl<'a> TreeEdit<'a> {
         ctx: &ExecCtx,
         dirs: &[String],
         create: Create<'_>,
-    ) -> Result<&mut Dir, Error> {
+    ) -> Result<&mut Dir<'a>, Error> {
         let opening = Opening {
             ctx,
             folders: self.folders,
@@ -329,11 +324,12 @@ impl<'a> TreeEdit<'a> {
         roots: &Roots,
     ) -> Result<(), Error> {
         let (name, dirs) = split(segments)?;
+        let nothing = self.folders.empty();
         let parent = self.open(ctx, dirs, Create::Missing(by, roots))?;
         if parent.holds(name)? {
             return Err(already_exists(format!("{} exists", join(segments))));
         }
-        let made = Dir::empty_on(lines::start(ctx, &parent.lines, name));
+        let made = Dir::over(nothing, lines::start(ctx, &parent.lines, name));
         parent.put(name, Slot::Open(made));
         created(parent, segments, by, roots)
     }
@@ -410,7 +406,7 @@ impl<'a> TreeEdit<'a> {
                 Ok((tree, entries))
             }
             Slot::Kept(other) => Err(::program::corrupt(
-                TREE,
+                crate::page::TREE,
                 &[],
                 format!("the root is a {}", other.kind()),
             )),
@@ -441,8 +437,8 @@ fn hold(ctx: &ExecCtx, node: &Node, on: &[u8]) -> Result<(), Error> {
             put_file(ctx, body(ctx, FILE, file, At::Head)?, on)?;
         }
         Node::Dir { tree, .. } => {
-            let children = folder(ctx, tree, At::Head)?;
-            put_on(ctx, TREE, children.bytes().to_vec(), lines::own(on))?;
+            let children = Folder::read(ctx, tree, At::Head)?;
+            children.hold(ctx, on)?;
             for child in children.nodes() {
                 let (name, child) = child?;
                 hold(ctx, &child, &lines::first_named(on, name))?;
@@ -489,18 +485,18 @@ fn split(segments: &[String]) -> Result<(&String, &[String]), Error> {
 }
 
 /// What opening the folders on a path takes: where they are read, and who makes one that is missing.
-struct Opening<'o> {
+struct Opening<'o, 'a> {
     ctx: &'o ExecCtx,
-    folders: &'o Folders<'o>,
+    folders: &'o Folders<'a>,
     create: Create<'o>,
 }
 
-fn open<'s>(
-    slot: &'s mut Slot,
-    opening: &Opening,
+fn open<'s, 'a>(
+    slot: &'s mut Slot<'a>,
+    opening: &Opening<'_, 'a>,
     path: &[String],
     above: &[u8],
-) -> Result<&'s mut Dir, Error> {
+) -> Result<&'s mut Dir<'a>, Error> {
     if let Slot::Kept(node) = slot {
         let Node::Dir { tree, .. } = node else {
             return Err(wrong_state(format!(
@@ -522,12 +518,12 @@ fn open<'s>(
     }
 }
 
-fn open_dir<'e>(
-    root: &'e mut Slot,
+fn open_dir<'e, 'a>(
+    root: &'e mut Slot<'a>,
     made: &mut Vec<Vec<String>>,
-    opening: &Opening,
+    opening: &Opening<'_, 'a>,
     dirs: &[String],
-) -> Result<&'e mut Dir, Error> {
+) -> Result<&'e mut Dir<'a>, Error> {
     let mut dir = open(root, opening, &[], &[])?;
     for (depth, name) in dirs.iter().enumerate() {
         let path = &dirs[..=depth];
@@ -536,7 +532,8 @@ fn open_dir<'e>(
             let Create::Missing(by, roots) = opening.create else {
                 return Err(missing());
             };
-            let empty = Dir::empty_on(lines::start(opening.ctx, &dir.lines, name));
+            let lines = lines::start(opening.ctx, &dir.lines, name);
+            let empty = Dir::over(opening.folders.empty(), lines);
             dir.put(name, Slot::Open(empty));
             created(dir, path, by, roots)?;
             made.push(path.to_vec());
@@ -559,12 +556,13 @@ fn written(ctx: &ExecCtx, slot: Slot) -> Result<Node, Error> {
 }
 
 fn write(ctx: &ExecCtx, dir: Dir) -> Result<(BlobId, u64), Error> {
-    let mut entries = BTreeMap::new();
+    let mut changes = Changes {
+        access: dir.access,
+        ..Changes::default()
+    };
     for (name, slot) in dir.changed {
         let node = slot.map(|slot| written(ctx, slot)).transpose()?;
-        entries.insert(name, node);
+        changes.entries.insert(name, node);
     }
-    let (bytes, count) = dir.stored.with(&entries, &dir.access)?;
-    let id = put_on(ctx, TREE, bytes, lines::own(&dir.lines))?;
-    Ok((id, count))
+    dir.stored.write(ctx, &dir.lines, changes)
 }

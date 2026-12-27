@@ -1,13 +1,12 @@
 //! What a snapshot is made of, each a kernel blob: chunks of bytes, files that list their chunks,
-//! trees of named nodes with each node's creator and write list, and snapshots naming a root tree.
-//! Each tree and file is held on its path's lines (`lines.rs`).
+//! trees of named nodes with each one's creator and write list, in pages where wide (`page.rs`), and
+//! snapshots naming a root tree. Each tree and file is held on its path's lines (`lines.rs`).
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;
-use std::rc::Rc;
 
 use ::program::{
-    AccountNumber, BlobId, Error, ExecCtx, HashKind, Ownership, Principal, QueryCtx, corrupt,
+    AccountNumber, Blob, BlobId, Error, ExecCtx, HashKind, Ownership, Principal, QueryCtx, corrupt,
     invalid, not_found,
 };
 use borsh::{BorshDeserialize, BorshSerialize};
@@ -16,7 +15,6 @@ use crate::folder::Folder;
 pub(crate) use crate::{CHUNK, FILE, FileObj};
 use crate::{CHUNK_SIZE, Node, Span, Spans, chunk_len};
 
-pub(crate) const TREE: &str = "tree";
 pub(crate) const SNAPSHOT: &str = "snapshot";
 
 pub(crate) fn spans_of(object: &FileObj, offset: u64, len: u64) -> Result<Vec<Span>, u64> {
@@ -107,11 +105,15 @@ pub(crate) fn pruned(kind: &str, id: &BlobId) -> Error {
     ))
 }
 
-pub(crate) fn body(ctx: &QueryCtx, kind: &str, id: &BlobId, at: At) -> Result<Vec<u8>, Error> {
-    let blob = ctx.blob_get(*id).ok_or_else(|| match at {
+pub(crate) fn blob(ctx: &QueryCtx, kind: &str, id: &BlobId, at: At) -> Result<Blob, Error> {
+    ctx.blob_get(*id).ok_or_else(|| match at {
         At::Head => corrupt(kind, id.digest(), "the network holds no such blob"),
         At::Older => pruned(kind, id),
-    })?;
+    })
+}
+
+pub(crate) fn body(ctx: &QueryCtx, kind: &str, id: &BlobId, at: At) -> Result<Vec<u8>, Error> {
+    let blob = blob(ctx, kind, id, at)?;
     if blob.kind != kind {
         return Err(corrupt(
             kind,
@@ -157,15 +159,11 @@ pub(crate) fn spans(
     }))
 }
 
-pub(crate) fn folder(ctx: &QueryCtx, id: &BlobId, at: At) -> Result<Folder, Error> {
-    Folder::read(id, body(ctx, TREE, id, at)?)
-}
-
 /// The folders one question or one commit reads, each once: the paths it names share those above
 /// them.
 pub(crate) struct Folders<'a> {
     ctx: &'a QueryCtx,
-    read: RefCell<BTreeMap<BlobId, Rc<Folder>>>,
+    read: RefCell<BTreeMap<BlobId, Folder<'a>>>,
 }
 
 impl<'a> Folders<'a> {
@@ -176,11 +174,15 @@ impl<'a> Folders<'a> {
         }
     }
 
-    pub(crate) fn at(&self, id: &BlobId, at: At) -> Result<Rc<Folder>, Error> {
+    pub(crate) fn empty(&self) -> Folder<'a> {
+        Folder::empty(self.ctx)
+    }
+
+    pub(crate) fn at(&self, id: &BlobId, at: At) -> Result<Folder<'a>, Error> {
         if let Some(folder) = self.read.borrow().get(id) {
             return Ok(folder.clone());
         }
-        let folder = Rc::new(folder(self.ctx, id, at)?);
+        let folder = Folder::read(self.ctx, id, at)?;
         self.read.borrow_mut().insert(*id, folder.clone());
         Ok(folder)
     }
@@ -190,7 +192,7 @@ impl<'a> Folders<'a> {
         root: &BlobId,
         path: &[String],
         at: At,
-    ) -> Result<Option<(Rc<Folder>, String)>, Error> {
+    ) -> Result<Option<(Folder<'a>, String)>, Error> {
         let Some((name, folders)) = path.split_last() else {
             return Ok(None);
         };

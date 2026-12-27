@@ -1,12 +1,13 @@
 //! What a page of a grep spends of `store::Budget`, at prices measured in files' own wasm or above
 //! them: what it opened and walked counts beside the bytes it read, so a page over many small files or
-//! folders ends too. Where it ends the next begins, at a file, at a line of one or at a folder.
+//! folders ends too, and the next begins at the file, the line of one, the folder or link it ended at.
 use store::Budget;
 
 use crate::grep::Spans;
 
 const FUEL_OF_A_FOLDER: u64 = 130_000;
 const FUEL_OF_AN_ENTRY: u64 = 4_500;
+const ENTRIES_OF_A_FOLDERS_PAGE: u64 = 650;
 const FUEL_OF_A_FILE: u64 = 145_000;
 const FUEL_OF_A_SEARCH: u64 = 1_300;
 const FUEL_OF_A_BYTE_READ: u64 = 60;
@@ -23,8 +24,12 @@ impl Spent {
         self.0.moved();
     }
 
-    pub(crate) fn folder(&mut self, entries: u64) {
-        self.0.spend(fuel_to_open(entries));
+    pub(crate) fn folder(&mut self) {
+        self.0.spend(FUEL_OF_A_FOLDER);
+    }
+
+    pub(crate) fn entry(&mut self) {
+        self.0.spend(FUEL_OF_AN_ENTRY);
     }
 
     pub(crate) fn file(&mut self) {
@@ -39,7 +44,9 @@ impl Spent {
     }
 
     pub(crate) fn affords_a_folder(&self, entries: u64) -> bool {
-        self.0.affords(fuel_to_open(entries))
+        let first_read = entries.min(ENTRIES_OF_A_FOLDERS_PAGE);
+        self.0
+            .affords(FUEL_OF_A_FOLDER + FUEL_OF_AN_ENTRY * first_read)
     }
 
     pub(crate) fn affords_a_file(&self) -> bool {
@@ -49,8 +56,4 @@ impl Spent {
     pub(crate) fn is_all(&self) -> bool {
         self.0.is_spent()
     }
-}
-
-fn fuel_to_open(entries: u64) -> u64 {
-    FUEL_OF_A_FOLDER + FUEL_OF_AN_ENTRY * entries
 }

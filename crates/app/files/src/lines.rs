@@ -5,7 +5,7 @@ use ::program::{BlobId, Error, ExecCtx, QueryCtx, Range, Reply};
 use borsh::BorshDeserialize;
 
 use crate::folder::Folder;
-use crate::objects::{FILE, FileObj, Folders, decoded};
+use crate::objects::{At, FILE, FileObj, Folders, decoded};
 use crate::paths::{join, segments};
 use crate::state::{
     COUNT, HEAD, LEAVING, LINED_AGAIN, Leaving, Place, SWEEPING, Sweeping, changed_after,
@@ -18,6 +18,7 @@ pub(crate) const LET_GO_A_CALL: u64 = 64;
 pub(crate) const ROOT: &[u8] = b"n";
 const ITS_OWN: &[u8] = &[0];
 const ITS_CHUNKS: &[u8] = &[0; 4];
+const ITS_PAGES: &[u8] = &[0; 4];
 const AGAIN: u8 = 0xff;
 
 pub(crate) fn first_named(folder: &[u8], name: &str) -> Vec<u8> {
@@ -31,6 +32,10 @@ pub(crate) fn own(lines: &[u8]) -> Vec<u8> {
 
 pub(crate) fn chunks(lines: &[u8]) -> Vec<u8> {
     [lines, ITS_CHUNKS].concat()
+}
+
+pub(crate) fn page(lines: &[u8], height: u8, first: &str) -> Vec<u8> {
+    first_named(&[lines, ITS_PAGES, &[height]].concat(), first)
 }
 
 fn chunk(lines: &[u8], id: &BlobId) -> Vec<u8> {
@@ -223,14 +228,14 @@ pub(crate) fn keep_what_another_build_wrote(ctx: &ExecCtx) -> Result<(), Error> 
     Ok(())
 }
 
-struct Walk<'a> {
-    ctx: &'a ExecCtx,
-    tree: &'a TreeEdit<'a>,
+struct Walk<'w, 'a> {
+    ctx: &'w ExecCtx,
+    tree: &'w TreeEdit<'a>,
     path: Vec<String>,
     left: u64,
 }
 
-impl Walk<'_> {
+impl Walk<'_, '_> {
     fn node(
         &mut self,
         lines: &[u8],
@@ -281,15 +286,17 @@ impl Walk<'_> {
         tree: &BlobId,
         mut from: Place,
     ) -> Result<Option<Place>, Error> {
-        let folder = match self.ctx.blob_get(*tree) {
-            Some(held) => Folder::read(tree, held.body)?,
-            None => return Ok(None),
-        };
+        if self.ctx.blob_stat(*tree).is_none() {
+            return Ok(None);
+        }
+        let folder = Folder::read(self.ctx, tree, At::Head)?;
         let first = match from.beneath.is_empty() {
             true => String::new(),
             false => from.beneath.remove(0),
         };
-        for entry in folder.nodes_from(&first) {
+        let mut nodes = folder.nodes_from(&first);
+        while let Some(entry) = nodes.next() {
+            self.release(nodes.passed(lines)?);
             let (name, node) = entry?;
             let from = match first == name {
                 true => std::mem::take(&mut from),
@@ -308,7 +315,15 @@ impl Walk<'_> {
             }
             end(self.ctx, lines, name)?;
         }
+        self.release(nodes.passed(lines)?);
         Ok(None)
+    }
+
+    fn release(&mut self, pages: Vec<Vec<u8>>) {
+        for line in pages {
+            self.ctx.blob_release_lines(line);
+            self.left = self.left.saturating_sub(1);
+        }
     }
 
     fn held<T: BorshDeserialize>(&self, kind: &str, id: &BlobId) -> Result<Option<T>, Error> {

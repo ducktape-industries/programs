@@ -15,6 +15,7 @@ mod homes;
 mod kept;
 mod lines;
 mod objects;
+mod page;
 pub mod paths;
 mod previews;
 mod program;

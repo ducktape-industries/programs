@@ -3,7 +3,8 @@
 //! `FindByExtension` answers a page of it, of the rows whose path has a file in the head, once filled.
 use ::program::{BlobId, Error, ExecCtx, QueryCtx, Range, invalid, wrong_state};
 
-use crate::objects::{At, Folders, folder};
+use crate::folder::Folder;
+use crate::objects::{At, Folders};
 use crate::paths::{join, segments};
 use crate::queries::info;
 use crate::sight::Sight;
@@ -185,7 +186,7 @@ fn walk_tree(
             return history_from(ctx, until);
         };
         let mut path = at.clone();
-        for entry in folder(ctx, &id, At::Head)?.nodes() {
+        for entry in Folder::read(ctx, &id, At::Head)?.nodes() {
             if room == 0 {
                 return Ok(ExtensionWalk::Tree { next: at, until });
             }
@@ -227,7 +228,7 @@ fn folder_from(
 ) -> Result<Option<(Vec<String>, BlobId)>, Error> {
     let mut id = *root;
     for name in from {
-        let below = folder(ctx, &id, At::Head)?.node(name)?;
+        let below = Folder::read(ctx, &id, At::Head)?.node(name)?;
         let Some(Node::Dir { tree: child, .. }) = below else {
             return crate::hold::next_folder(ctx, root, from);
         };
