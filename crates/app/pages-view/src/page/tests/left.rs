@@ -73,7 +73,7 @@ impl Written {
 pub(super) struct Chain(pub(super) Rc<RefCell<BTreeMap<PageId, Written>>>);
 
 impl Chain {
-    fn new(host: &view::testing::FakeHost) -> Self {
+    pub(super) fn new(host: &view::testing::FakeHost) -> Self {
         let chain = Chain(Rc::new(RefCell::new(BTreeMap::from([
             (PLANS, Written::blank()),
             (NOTES, Written::blank()),
@@ -83,7 +83,7 @@ impl Chain {
     }
 
     /// `page` holds `lines` paragraphs, each with its number for words.
-    fn writes_out(&self, page: PageId, lines: u64) {
+    pub(super) fn writes_out(&self, page: PageId, lines: u64) {
         let blocks = (0..lines).map(|line| PageBlock {
             id: line_id(line),
             parent: None,

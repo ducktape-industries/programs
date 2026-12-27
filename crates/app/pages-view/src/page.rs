@@ -97,6 +97,8 @@ impl Pages {
     fn open_link(&mut self, route: &str, cx: &mut Context<Self>) {
         if let Some(target) = target_of_route(route) {
             let returned = None;
+            self.routed = Some(target);
+            self.card = Default::default();
             self.reach(Landing { target, returned }, cx);
         }
     }
@@ -143,6 +145,9 @@ impl Pages {
             links.extend(links_of.cloned());
         }
         links.extend(self.open_page.link_under.iter().map(|(_, url)| url.clone()));
+        for (_, line) in self.card.lines.held() {
+            links.extend(markdown::labels::bare_links(std::slice::from_ref(line)));
+        }
         if let Some(viewed) = self.open_page.history.viewed.ready() {
             links.extend(markdown::labels::bare_links(&viewed.blocks));
         }
@@ -483,6 +488,7 @@ mod tests {
 
     mod another_page;
     mod beside;
+    mod carded;
     mod carried;
     mod enter;
     mod folds;

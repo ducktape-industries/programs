@@ -288,23 +288,10 @@ fn timeline(
     ladder: &Ladder,
     theme: &Theme,
 ) -> Stateful<Div> {
-    let reviews = forge
-        .change()
-        .map(|(.., reviews)| reviews.items.as_slice())
-        .unwrap_or_default();
-    let body = (!change.body.trim().is_empty()).then(|| {
-        let blocks = forge.labelled(&::markdown::parse(&change.body));
-        let links = markdown::links(Vec::new(), forge, cx);
-        div().p(design::space::BLOCK).child(document::markdown(
-            "forge-change-body",
-            &blocks,
-            &links,
-            &mut forge.fences_of_the_change("body", "forge-change-body", ladder, theme, cx),
-            ladder,
-            theme,
-        ))
-    });
-    let reviewed = match reviews.is_empty() {
+    let body = description(forge, change, cx, ladder, theme)
+        .map(|body| div().p(design::space::BLOCK).child(body));
+    let reviewed = reviewed(forge, cx, ladder, theme);
+    let reviewed = match reviewed.is_empty() {
         true => vec![
             parts::quiet(
                 id("forge-reviews-none"),
@@ -314,10 +301,7 @@ fn timeline(
             )
             .into_any_element(),
         ],
-        false => reviews
-            .iter()
-            .map(|review| review_line(forge, review, cx, ladder, theme))
-            .collect(),
+        false => reviewed,
     };
     parts::rest(div().id(id("forge-conversation")), ladder)
         .overflow_y_scroll()
@@ -344,6 +328,64 @@ fn timeline(
             theme,
         ))
         .children(replies(forge, cx, ladder, theme))
+}
+
+/// What its author wrote of the change, where they wrote anything.
+pub(crate) fn description(
+    forge: &Forge,
+    change: &Change,
+    cx: &mut Context<Forge>,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> Option<AnyElement> {
+    (!change.body.trim().is_empty()).then(|| {
+        let blocks = forge.labelled(&::markdown::parse(&change.body));
+        let links = markdown::links(Vec::new(), forge, cx);
+        document::markdown(
+            "forge-change-body",
+            &blocks,
+            &links,
+            &mut forge.fences_of_the_change("body", "forge-change-body", ladder, theme, cx),
+            ladder,
+            theme,
+        )
+    })
+}
+
+/// What became of the change and what was said of it, and nothing where nothing was.
+pub(crate) fn talk(
+    forge: &Forge,
+    change: &Change,
+    cx: &mut Context<Forge>,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> Vec<AnyElement> {
+    let mut talk = events(forge, change, ladder, theme);
+    talk.extend(reviewed(forge, cx, ladder, theme));
+    let is_a_reply = |row| forge.is_forge_line(row) == Some(false);
+    let is_replied_to = (forge.conversation()).is_some_and(|mut rows| rows.any(is_a_reply));
+    let is_cut_off = |lines: &Paged<conversations_contract::MsgRow, Forge>| {
+        lines.failed().is_some() | lines.goes_on()
+    };
+    if is_replied_to | forge.talk_lines().is_some_and(is_cut_off) {
+        talk.extend(replies(forge, cx, ladder, theme));
+    }
+    talk
+}
+
+fn reviewed(
+    forge: &Forge,
+    cx: &mut Context<Forge>,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> Vec<AnyElement> {
+    let reviews = forge
+        .change()
+        .map(|(.., reviews)| reviews.items.as_slice())
+        .unwrap_or_default();
+    (reviews.iter())
+        .map(|review| review_line(forge, review, cx, ladder, theme))
+        .collect()
 }
 
 /// A section head with a word at its right (`SectionHead` `right`).
@@ -378,6 +420,7 @@ fn events(forge: &Forge, change: &Change, ladder: &Ladder, theme: &Theme) -> Vec
             wearer,
             agent: false,
             meta: words::block(row.height),
+            inset: forge.inset(),
         };
         Some(line.draw(vec![said], ladder, theme))
     })
@@ -386,13 +429,14 @@ fn events(forge: &Forge, change: &Change, ladder: &Ladder, theme: &Theme) -> Vec
 
 /// A timeline line (`Line`): the face, the name medium (and Agent),
 /// a quiet meta beside it, what it says under the name; 16 in, 8 over and
-/// under, 12 between the face and the words.
+/// under, 12 between the face and the words. A link's card sets it in itself ([`Forge::inset`]).
 struct TimelineLine {
     key: String,
     name: String,
     wearer: Wearer,
     agent: bool,
     meta: String,
+    inset: view::Rems,
 }
 
 impl TimelineLine {
@@ -429,7 +473,7 @@ impl TimelineLine {
             .flex()
             .gap(design::space::LG)
             .map(|line| design::wraps(line, ladder))
-            .px(design::space::BLOCK)
+            .px(self.inset)
             .py(design::space::SM)
             .child(face)
             .child(
@@ -511,6 +555,7 @@ fn review_line(
         wearer: forge.faces().by(&review.author),
         agent: forge.is_agent(&review.author),
         meta: words::block(review.height),
+        inset: forge.inset(),
     };
     line.draw(said, ladder, theme)
 }
@@ -599,6 +644,7 @@ fn reply_line(
         wearer: forge.faces().by(&row.author),
         agent: forge.is_agent(&row.author),
         meta,
+        inset: forge.inset(),
     };
     let part = format!("message-{}", row.message_id);
     let drawn_as = format!("forge-message-body-{}", row.message_id);

@@ -106,6 +106,29 @@ impl Pages {
         }
     }
 
+    /// What was asked of the page's fields and of the keyboard goes to them once the page is drawn, so
+    /// not before the host has said what frames it, and in a card, which draws no field, to none.
+    pub(crate) fn settle_fields(&mut self, window: &mut Window) {
+        if !self.framing_heard {
+            return;
+        }
+        let has_fields = !self.in_a_card;
+        let asks = std::mem::take(&mut self.open_page.pending);
+        let in_hand = self.open_page.focus.row();
+        if let Some(doc) = &mut self.doc {
+            for (block, command) in asks {
+                match has_fields && doc.draws_a_field_of(block, in_hand) {
+                    true => window.dispatch(command),
+                    false => doc.answers_no_more(block),
+                }
+            }
+        }
+        let goes_to = self.open_page.pending_focus.take();
+        if let Some(row) = goes_to.filter(|_| has_fields) {
+            self.focus_row(row, window);
+        }
+    }
+
     pub(crate) fn focus_row(&mut self, row: BlockId, window: &mut Window) {
         self.focus_words(Place::Block(row), window);
     }

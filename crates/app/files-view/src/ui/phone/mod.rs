@@ -20,8 +20,8 @@ use crate::state::{ROOT, Route, Sheet};
 use crate::ui::{COPIED_PATH, EDIT_IN_PAGES};
 use crate::{Cx, Files, Kit, words};
 
-mod file;
-mod folder;
+pub(crate) mod file;
+pub(crate) mod folder;
 mod history;
 mod parts;
 mod places;

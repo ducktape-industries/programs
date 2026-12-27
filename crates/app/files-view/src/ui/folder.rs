@@ -28,24 +28,39 @@ pub(super) fn folder(
         true => page,
         false => takes_files(page, path, cx, k),
     };
-    if let Some(folder) = view.folder_at(path) {
-        let badge = crate::sealing::badge(view, path, &k.ladder, &k.theme)
-            .map(|badge| div().px(space::BLOCK).pt(space::SM).flex().child(badge));
-        let refusal = view.stale_folder(folder);
-        let again = refusal.map(|why| refused("files-folder", why, cx, k));
-        return page
-            .children(badge)
+    let page = match view.folder_at(path) {
+        Some(_) => page
+            .children(
+                crate::sealing::badge(view, path, &k.ladder, &k.theme)
+                    .map(|badge| div().px(space::BLOCK).pt(space::SM).flex().child(badge)),
+            )
             .children(crate::sealing::boxed(view, path, cx, &k.ladder, &k.theme))
             .children(crate::searching::field(view, path, cx, &k.ladder, &k.theme))
             .children(actions(view, path, cx, k))
             .children(crate::sealing::seal_button(
                 view, path, cx, &k.ladder, &k.theme,
             ))
-            .children(crate::policies::row(view, path, cx, &k.ladder, &k.theme))
-            .children(again)
-            .child(entries(view, folder, opened, columns, cx, k))
-            .children(more_entries(view, folder, cx, k))
-            .into_any_element();
+            .children(crate::policies::row(view, path, cx, &k.ladder, &k.theme)),
+        None => page,
+    };
+    let rows = rows(view, path, (opened, columns), cx, k);
+    page.children(rows).into_any_element()
+}
+
+/// What the folder holds, or how the read of it stands.
+pub(crate) fn rows(
+    view: &Files,
+    path: &str,
+    (opened, columns): (Option<&str>, bool),
+    cx: Cx,
+    k: &Kit,
+) -> Vec<AnyElement> {
+    if let Some(folder) = view.folder_at(path) {
+        let refusal = view.stale_folder(folder);
+        let again = refusal.map(|why| refused("files-folder", why, cx, k));
+        let entries = entries(view, folder, opened, columns, cx, k).into_any_element();
+        let more = more_entries(view, folder, cx, k).map(IntoElement::into_any_element);
+        return again.into_iter().chain([entries]).chain(more).collect();
     }
     let waiting = match view.folder_shown().failed() {
         Some(refusal) => refused("files-folder", refusal, cx, k),
@@ -55,7 +70,7 @@ pub(super) fn folder(
             list.child(reading).into_any_element()
         }
     };
-    page.child(waiting).into_any_element()
+    vec![waiting]
 }
 
 fn takes_files(page: Stateful<Div>, path: &str, cx: Cx, k: &Kit) -> Stateful<Div> {
@@ -81,7 +96,9 @@ fn entries(
     let list = list.flex_1().flex().flex_col();
     let list = menu::room(list, On::Folder(folder.path.clone()), view, cx);
     if is_shut {
-        return list;
+        let sealed = (view.in_a_card)
+            .then(|| crate::sealing::boxed(view, &folder.path, cx, &k.ladder, &k.theme));
+        return list.children(sealed.flatten());
     }
     if folder.entries.is_empty() {
         let detail = words::empty_folder(view.reader.writes(&folder.children()));
@@ -103,11 +120,11 @@ fn entries(
         mark(row, marked, k)
     });
     let rows: Vec<_> = rows.collect();
-    list.mt(space::SM)
-        .border_t_1()
-        .border_color(k.theme.border)
-        .children(columns.then(|| heads(k)))
-        .children(rows)
+    list.when(!view.in_a_card, |list| {
+        list.mt(space::SM).border_t_1().border_color(k.theme.border)
+    })
+    .children(columns.then(|| heads(k)))
+    .children(rows)
 }
 
 pub(super) fn more_entries(

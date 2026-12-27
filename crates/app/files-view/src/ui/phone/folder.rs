@@ -8,34 +8,7 @@ use crate::menu::entry_key;
 use crate::state::{Folder, entry_glyph, name_of};
 
 pub(super) fn folder(view: &Files, path: &str, cx: Cx, k: &Kit) -> AnyElement {
-    let body = match view.folder_at(path) {
-        Some(folder) => {
-            let writable = view.reader.writes(&folder.children());
-            let refusal = view.stale_folder(folder);
-            let again = refusal.map(|why| refused("files-folder", why, cx, k));
-            let shut = folder.sealed.as_ref().is_some_and(|seal| seal.shut());
-            let listed = match shut {
-                true => view.entries_list(path, &[], cx).0.into_any_element(),
-                false => entries(view, folder, writable, cx, k),
-            };
-            let more = crate::ui::folder::more_entries(view, folder, cx, k);
-            div()
-                .flex()
-                .flex_col()
-                .children(again)
-                .child(listed)
-                .children(more)
-                .into_any_element()
-        }
-        None => match view.folder_shown().failed() {
-            Some(refusal) => refused("files-folder", refusal, cx, k),
-            None => {
-                let reading = waiting("files-folder-reading", words::READING_FOLDER, k);
-                let (list, _) = view.entries_list(path, &[], cx);
-                list.child(reading).into_any_element()
-            }
-        },
-    };
+    let body = div().flex().flex_col().children(rows(view, path, cx, k));
     let policy = crate::policies::row(view, path, cx, &k.ladder, &k.theme);
     let badge = crate::sealing::badge(view, path, &k.ladder, &k.theme).map(|badge| {
         div()
@@ -69,6 +42,36 @@ pub(super) fn over(view: &Files, path: &str, body: AnyElement, cx: Cx, k: &Kit) 
     page("files-folder", name_of(path).to_owned(), view, cx, k)
         .child(scroller)
         .into_any_element()
+}
+
+/// What the folder holds, or how the read of it stands.
+pub(crate) fn rows(view: &Files, path: &str, cx: Cx, k: &Kit) -> Vec<AnyElement> {
+    let Some(folder) = view.folder_at(path) else {
+        return vec![match view.folder_shown().failed() {
+            Some(refusal) => refused("files-folder", refusal, cx, k),
+            None => {
+                let reading = waiting("files-folder-reading", words::READING_FOLDER, k);
+                let (list, _) = view.entries_list(path, &[], cx);
+                list.child(reading).into_any_element()
+            }
+        }];
+    };
+    let writable = view.reader.writes(&folder.children());
+    let refusal = view.stale_folder(folder);
+    let again = refusal.map(|why| refused("files-folder", why, cx, k));
+    let shut = folder.sealed.as_ref().is_some_and(|seal| seal.shut());
+    let listed = match shut {
+        true => {
+            let sealed = (view.in_a_card)
+                .then(|| crate::sealing::boxed(view, path, cx, &k.ladder, &k.theme));
+            let (list, _) = view.entries_list(path, &[], cx);
+            list.children(sealed.flatten()).into_any_element()
+        }
+        false => entries(view, folder, writable, cx, k),
+    };
+    let more = crate::ui::folder::more_entries(view, folder, cx, k);
+    let more = more.map(IntoElement::into_any_element);
+    again.into_iter().chain([listed]).chain(more).collect()
 }
 
 fn entries(view: &Files, folder: &Folder, writable: bool, cx: Cx, k: &Kit) -> AnyElement {

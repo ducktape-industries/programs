@@ -1,13 +1,17 @@
-//! A message of a change's conversation in a link's card, whose link names it: that message alone, as
-//! conversations draws it and as tall as it is. The card's own lines say which change it was said on and a
-//! press on them opens the change, so nothing of the change is read or drawn under them.
+//! A change in a link's card, whose own lines say which change it is and how it stands and whose press opens
+//! it. The link of the change shows what its author wrote of it over what was said of it since, without the
+//! screen's title, tabs, merge bar or field, and as tall as that is. The link of one message of its
+//! conversation shows that message alone, as conversations draws it, and reads nothing of the change.
 use conversations_contract::frame::{self, Given};
+use view::design::{self, Ladder, space};
 use view::prelude::*;
-use view::{Div, Stateful};
+use view::{Div, Rems, Stateful, fitted};
 
 use crate::Forge;
 use crate::queries::change_conversation;
-use crate::state::Talk;
+use crate::state::{ChangeTab, Talk};
+use crate::ui::{code, conversation, phone, staged};
+use crate::words;
 
 impl Forge {
     pub(crate) fn hear_what_frames_it(&mut self, cx: &mut Context<Self>) {
@@ -41,5 +45,85 @@ impl Forge {
                 .w_full()
         });
         Some(div().id("forge-card").w_full().children(message))
+    }
+
+    /// What the change a card's link names shows there, until a press in it opens a file or a commit.
+    pub(crate) fn change_card(
+        &self,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        let nav = self.nav();
+        let stands_open = nav.change.is_some() & (nav.change_tab == ChangeTab::Conversation);
+        if !(self.in_a_card & stands_open & !self.on_page.details) {
+            return None;
+        }
+        let (ladder, theme) = (&window.ladder(), *cx.global::<Theme>());
+        let shown = match code::absent(self, cx, &theme, ladder) {
+            Some(absent) => vec![absent],
+            None => self.said_of_the_change(ladder, &theme, cx),
+        };
+        let card = div()
+            .id("forge-card")
+            .w_full()
+            .overflow_y_scroll()
+            .flex()
+            .flex_col()
+            .gap(space::MD)
+            .bg(theme.background)
+            .text_color(theme.foreground)
+            .text_type(ladder.body)
+            .children(shown);
+        let card = fitted(card, |size, style| style.max_h(size.height));
+        Some(card.into_any_element())
+    }
+
+    fn said_of_the_change(
+        &self,
+        ladder: &Ladder,
+        theme: &Theme,
+        cx: &mut Context<Self>,
+    ) -> Vec<AnyElement> {
+        let Some((change, ..)) = self.change() else {
+            let (reads, reading) = (self.change_query(), words::READING_CHANGE);
+            let stands = reads.and_then(|query| {
+                staged(self, &query, "forge-change", reading, cx, theme, ladder).err()
+            });
+            return stands.into_iter().collect();
+        };
+        let (description, talk) = match ladder.touch {
+            true => (
+                phone::change::description(self, change, cx, ladder, theme),
+                phone::change::talk(self, change, cx, ladder, theme),
+            ),
+            false => (
+                conversation::description(self, change, cx, theme, ladder),
+                conversation::talk(self, cx, theme, ladder),
+            ),
+        };
+        let description = description.map(|description| {
+            let is_followed = !talk.is_empty();
+            let over_the_talk = div().when(is_followed, |over| {
+                over.pb(space::MD).border_b_1().border_color(theme.border)
+            });
+            over_the_talk.child(description).into_any_element()
+        });
+        let shown: Vec<AnyElement> = description.into_iter().chain(talk).collect();
+        if !shown.is_empty() {
+            return shown;
+        }
+        let nothing = match self.talk_lines().is_none_or(|lines| lines.is_loading()) {
+            true => design::waiting("forge-card-reading", words::READING_CONVERSATION, theme),
+            false => design::quiet(words::NOTHING_WRITTEN, theme).id("forge-card-blank"),
+        };
+        vec![nothing.into_any_element()]
+    }
+
+    /// How far a line of the change's conversation stands in from the sides, which a card sets in itself.
+    pub(crate) fn inset(&self) -> Rems {
+        match self.in_a_card {
+            true => Rems(0.),
+            false => space::BLOCK,
+        }
     }
 }

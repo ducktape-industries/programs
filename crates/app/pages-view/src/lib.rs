@@ -5,6 +5,7 @@ mod aloud;
 mod block;
 mod blocks;
 mod byline;
+mod card;
 mod columns;
 mod discussion;
 mod doc;
@@ -34,6 +35,7 @@ mod pointer;
 mod present;
 mod records;
 mod replay;
+mod rows;
 mod search;
 mod sections;
 mod sight;
@@ -201,6 +203,14 @@ pub struct Pages {
     #[serde(skip)]
     pub(crate) in_a_card: bool,
     #[serde(skip)]
+    pub(crate) framing_heard: bool,
+    #[serde(skip)]
+    pub(crate) card: card::Card,
+    /// Where the newest link opened into it points: the host hands a link out once, so it is kept for the
+    /// code that takes this view over.
+    #[serde(default)]
+    pub(crate) routed: Option<edit::Target>,
+    #[serde(skip)]
     pub(crate) note: Option<String>,
     #[serde(skip)]
     pub(crate) aloud: aloud::Aloud,
@@ -267,6 +277,9 @@ impl Default for Pages {
             side_w: 0.,
             comments_h: None,
             in_a_card: false,
+            framing_heard: false,
+            card: Default::default(),
+            routed: None,
             note: None,
             aloud: Default::default(),
             labels: view::labels::Labels::default(),
@@ -310,14 +323,7 @@ impl View for Pages {
         self.fences = fence_view::Fences::new(cx);
         self.follow_accounts(cx);
         self.watch(cx);
-        cx.follow_framing(|view, framing, cx| match framing {
-            Ok(framing) => {
-                view.in_a_card = view::Given::of(&framing.given).inline;
-                cx.notify();
-            }
-            Err(refused) => cx.log_refused("what the embed hands", &refused),
-        })
-        .detach();
+        self.hear_what_frames_it(cx);
         let hosted = cx.host().hosted();
         cx.spawn(async move |view, cx| {
             let Some(hosted) = hosted.await else { return };
@@ -353,6 +359,7 @@ impl Pages {
         }
         self.settle_uploads(cx);
         self.lay_lines(cx);
+        self.settle_card(cx);
         self.settle_fresh(cx);
         self.settle_history(cx);
         self.settle_bylines();
@@ -361,19 +368,7 @@ impl Pages {
         self.settle_menu(cx);
         self.settle_access(cx);
         self.settle_offer(cx);
-        let asks = std::mem::take(&mut self.open_page.pending);
-        let in_hand = self.open_page.focus.row();
-        if let Some(doc) = &mut self.doc {
-            for (block, command) in asks {
-                match doc.draws_a_field_of(block, in_hand) {
-                    true => window.dispatch(command),
-                    false => doc.answers_no_more(block),
-                }
-            }
-        }
-        if let Some(row) = self.open_page.pending_focus.take() {
-            self.focus_row(row, window);
-        }
+        self.settle_fields(window);
         self.settle_here(cx);
     }
 }
@@ -381,6 +376,9 @@ impl Pages {
 impl Render for Pages {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let ladder = window.ladder();
+        if let Some(card) = self.in_its_card(ladder, cx) {
+            return card;
+        }
         match ladder.touch {
             true => ui::phone::render(self, ladder, cx),
             false => ui::render(self, ladder, cx),

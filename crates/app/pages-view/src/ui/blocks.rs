@@ -1907,7 +1907,7 @@ fn stands_in(given: Option<Arc<Image>>, theme: &Theme) -> AnyElement {
     }
 }
 
-fn picture_in_files(
+pub(crate) fn picture_in_files(
     view: &Pages,
     row: &Row,
     url: &str,
@@ -1939,7 +1939,7 @@ fn picture_in_files(
             .id(ElementId::Name(
                 format!("pages-image-{}-words", row.id).into(),
             ))
-            .role(Role::Button)
+            .role(Role::Link)
             .aria_label(said)
             .focusable()
             .cursor_pointer()
@@ -1955,7 +1955,7 @@ fn picture_in_files(
     let fallback = words.clone();
     in_its_shape(blob_img(picture.blobs), view, picture.size)
         .id(ElementId::Name(format!("pages-image-{}", row.id).into()))
-        .role(Role::Button)
+        .role(Role::Link)
         .aria_label(said)
         .focusable()
         .cursor_pointer()

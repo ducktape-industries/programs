@@ -3,6 +3,7 @@
 //! `/home/dev`). Each file of tests says at its head what it covers.
 mod beside;
 mod by_link;
+mod carded;
 mod desktop;
 mod finding;
 mod groups;

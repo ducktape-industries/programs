@@ -50,7 +50,13 @@ pub(super) fn file(view: &Files, path: &str, cx: Cx, k: &Kit) -> AnyElement {
         .children(actions(view, path, cx, k))
         .children(crate::policies::row(view, path, cx, &k.ladder, &k.theme))
         .children(shown_as(view, file, cx, k))
-        .child(body(view, file, &entry.node, cx, k))
+        .child(
+            div()
+                .id("files-file-body")
+                .px(design::space::BLOCK)
+                .py(design::space::MD)
+                .children(held(view, file, &entry.node, cx, k)),
+        )
         .into_any_element()
 }
 
@@ -91,35 +97,36 @@ pub(super) fn shown_choices() -> [(ElementId, SharedString); 2] {
     ]
 }
 
-fn body(view: &Files, file: &Opened, node: &NodeRow, cx: Cx, k: &Kit) -> AnyElement {
-    let body = div()
-        .id("files-file-body")
-        .px(design::space::BLOCK)
-        .py(design::space::MD);
+/// What the file holds, with no room around it.
+pub(crate) fn held(
+    view: &Files,
+    file: &Opened,
+    node: &NodeRow,
+    cx: Cx,
+    k: &Kit,
+) -> Vec<AnyElement> {
     if let NodeRow::Symlink { target } = node {
-        return body
-            .child(line(words::TARGET, data(target.clone()), k))
-            .into_any_element();
+        return vec![line(words::TARGET, data(target.clone()), k).into_any_element()];
     }
     if let Some(link) = view.page_link(file) {
         let page = artifact("files-html", link).open().w_full();
-        return body.child(page).into_any_element();
+        return vec![page.into_any_element()];
     }
     if file.holds(view.shows) == Preview::Video {
-        return body
-            .child(video_screen(view, file, cx, k))
-            .into_any_element();
+        return vec![video_screen(view, file, cx, k)];
     }
     if file.holds(view.shows) == Preview::Picture && !view.shows_source(&file.path) {
-        return body
-            .child(picture::picture(view, file, cx, k))
-            .into_any_element();
+        return vec![picture::picture(view, file, cx, k)];
     }
     let Some(text) = file.text() else {
-        return body
-            .text_color(k.theme.muted)
-            .child(words::not_shown(view.file_to_save(&file.path).is_some()))
-            .into_any_element();
+        let said = words::not_shown(view.file_to_save(&file.path).is_some());
+        let said = div().text_color(k.theme.muted).child(said);
+        let save = (view.in_a_card)
+            .then(|| download("files-not-shown-save", view, &file.path, cx, k))
+            .flatten();
+        let save = save.map(|save| div().pt(design::space::SM).flex().child(save));
+        let save = save.map(IntoElement::into_any_element);
+        return [said.into_any_element()].into_iter().chain(save).collect();
     };
     let cut = (!file.whole).then(|| {
         div()
@@ -127,21 +134,21 @@ fn body(view: &Files, file: &Opened, node: &NodeRow, cx: Cx, k: &Kit) -> AnyElem
             .text_size(design::text::SECONDARY)
             .text_color(k.theme.muted)
             .child(words::cut(file.size()))
+            .into_any_element()
     });
     if let Some(spec) = view.drawn_screen(file) {
         let screens = view.fences.screens();
         let screen = screens.draw(&screen_key(&file.path), spec, &k.ladder, &k.theme, cx);
-        return body.children(cut).child(screen).into_any_element();
+        return cut.into_iter().chain([screen.into_any_element()]).collect();
     }
     if let Some(record) = view.drawn_schema(file) {
         let shapes = crate::schemas::draw(view, &file.path, record, &k.ladder, &k.theme, cx);
-        return body.child(shapes).into_any_element();
+        return vec![shapes.into_any_element()];
     }
-    if let Some(doc) = &file.doc {
-        let links = crate::actions::links(&file.path, &view.chain, cx);
-        return body
-            .children(cut)
-            .child(markdown::desktop::render_blocks(
+    let words = match &file.doc {
+        Some(doc) => {
+            let links = crate::actions::links(&file.path, &view.chain, cx);
+            markdown::desktop::render_blocks(
                 "files-markdown",
                 &view.labelled(doc),
                 &k.theme,
@@ -153,23 +160,24 @@ fn body(view: &Files, file: &Opened, node: &NodeRow, cx: Cx, k: &Kit) -> AnyElem
                     &k.theme,
                     cx,
                 ),
-            ))
-            .into_any_element();
-    }
-    body.children(cut)
-        .child(
-            div()
-                .id("files-text")
-                .cursor_text()
-                .p(design::space::MD)
-                .border_1()
-                .border_color(k.theme.border)
-                .bg(k.theme.surface)
-                .font_family(design::fonts::FAMILY_MONO)
-                .text_size(design::text::MONO)
-                .child(text.to_owned()),
-        )
-        .into_any_element()
+            )
+            .into_any_element()
+        }
+        None => div()
+            .id("files-text")
+            .cursor_text()
+            .when(!view.in_a_card, |text| {
+                text.p(design::space::MD)
+                    .border_1()
+                    .border_color(k.theme.border)
+                    .bg(k.theme.surface)
+            })
+            .font_family(design::fonts::FAMILY_MONO)
+            .text_size(design::text::MONO)
+            .child(text.to_owned())
+            .into_any_element(),
+    };
+    cut.into_iter().chain([words]).collect()
 }
 
 pub(super) fn video_screen(view: &Files, file: &Opened, cx: Cx, k: &Kit) -> AnyElement {

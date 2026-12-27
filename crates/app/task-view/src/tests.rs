@@ -570,9 +570,6 @@ fn answer_the_host(cx: &TestAppContext) {
             other => panic!("unexpected programs query: {other:?}"),
         });
     cx.host().handle::<FrameAnswer>(|_| Ok(()));
-    cx.host()
-        .stream::<view::methods::FramingGiven>()
-        .hold(view::methods::Framing::default());
     let status = NodeStatus {
         block_time_ms: 1_000,
         ..NodeStatus::default()

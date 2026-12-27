@@ -603,6 +603,9 @@ pub struct Files {
     pub(crate) schema_folds: schema_view::Folds,
     pub(crate) keys: crate::keys::Keys,
     pub(crate) aloud: crate::aloud::Aloud,
+    /// Whether a link's card frames it.
+    pub(crate) in_a_card: bool,
+    pub(crate) framing_heard: bool,
 }
 
 impl Default for Files {
@@ -652,6 +655,8 @@ impl Default for Files {
             schema_folds: Default::default(),
             keys: Default::default(),
             aloud: Default::default(),
+            in_a_card: false,
+            framing_heard: false,
         }
     }
 }

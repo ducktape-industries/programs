@@ -11,7 +11,7 @@
 //
 // Reads the route (`Nav::pages`), what lies over the page (`Forge::overlay`) and the open form;
 // writes Back.
-mod change;
+pub(crate) mod change;
 mod code;
 mod commit;
 mod diff;

@@ -1,5 +1,5 @@
-//! The view in a link's card: a link to a message of a change's conversation shows that message alone, and any
-//! other link the screen it always opened.
+//! The view in a link's card: a link to a change shows what was written of it and what was said since, a link
+//! to a message of its conversation that message alone, and any other link the screen it always opened.
 use super::*;
 use conversations::frame::{Given, decode};
 use view::methods::{Framing, FramingGiven, HostRoute};
@@ -7,20 +7,27 @@ use view::methods::{Framing, FramingGiven, HostRoute};
 const PHONE: (f32, f32) = (342., 281.);
 const WINDOW: (f32, f32) = (760., 300.);
 
-fn unframed((width, height): (f32, f32), route: &str) -> TestAppContext {
+fn unframed(size: (f32, f32), route: &str) -> TestAppContext {
+    unframed_view(size, route).0
+}
+
+fn unframed_view(
+    (width, height): (f32, f32),
+    route: &str,
+) -> (TestAppContext, view::Entity<Forge>) {
     let mut cx = TestAppContext::new();
     configure(&mut cx, "default");
     let sessions = cx.host().stream::<HostSession>();
     let routes = cx.host().stream::<HostRoute>();
-    cx.host().stream::<FramingGiven>().unhold();
+    let _ = cx.host().stream::<FramingGiven>();
     cx.simulate_resize(width, height);
-    cx.open::<Forge>();
+    let view = cx.open::<Forge>();
     cx.simulate_touch((width, height) == PHONE);
     cx.run_until_parked();
     sessions.send(seat(b"reviewer", Some(2)));
     routes.send(route.into());
     cx.run_until_parked();
-    cx
+    (cx, view)
 }
 
 fn in_the_card(cx: &mut TestAppContext) {
@@ -61,12 +68,74 @@ fn a_link_to_a_message_of_a_change_shows_that_message_and_reads_nothing_of_the_c
     }
 }
 
+/// What stands around a change on its own screen, on a phone and in a window.
+const THE_SCREENS_OWN: [&str; 14] = [
+    "forge-page-change-title",
+    "forge-page-change-heading",
+    "forge-change-actions",
+    "forge-change-state",
+    "forge-change-tabs",
+    "forge-checks-title",
+    "forge-merge",
+    "forge-start-review",
+    "forge-reply",
+    "forge-reply-send",
+    "forge-narrow-bar",
+    "forge-change-header",
+    "forge-change-detail",
+    "forge-dock",
+];
+
 #[test]
-fn a_link_to_the_change_itself_opens_its_screen() {
+fn a_link_to_a_change_shows_what_was_written_and_said_of_it_and_nothing_of_its_screen() {
     for size in [PHONE, WINDOW] {
         let mut cx = unframed(size, "project/change/1");
         in_the_card(&mut cx);
-        assert!(cx.find("forge-card-message").is_none());
+        let texts = cx.texts();
+        let said = |words: &str| texts.iter().position(|text| text.contains(words));
+        let Reply::Change { change, .. } = reply("change") else {
+            panic!("a change");
+        };
+        let written = said(change.body.lines().next().unwrap_or_default());
+        assert_eq!(written, Some(0), "its first words come first: {texts:?}");
+        assert_eq!(said(&change.title), None, "the card says it: {texts:?}");
+        assert!(said("Reading it now").is_some_and(|at| at > 0), "{texts:?}");
+        for part in THE_SCREENS_OWN {
+            assert!(cx.find(part).is_none(), "{part} at {size:?}");
+        }
+        assert!(
+            cx.back_handler().is_none(),
+            "nothing leads back out of a card"
+        );
+        let card = cx.style("forge-card");
+        assert!(card.size.height.is_none(), "it is as tall as what it holds");
+    }
+}
+
+#[test]
+fn a_file_the_words_of_a_change_lead_to_opens_in_the_app_and_the_card_stays() {
+    for size in [PHONE, WINDOW] {
+        let (mut cx, view) = unframed_view(size, "project/change/1");
+        in_the_card(&mut cx);
+        let texts = cx.texts();
+        cx.update(&view, |forge, _, cx| forge.follow_link(b"", "a/b", cx));
+        cx.run_until_parked();
+        let file = view.read(|forge| forge.browsed().link("blob", b"a/b"));
+        assert_eq!(
+            cx.host().visited(view::methods::LinkPlace::Here),
+            [file.expect("a link")]
+        );
+        assert_eq!(cx.texts(), texts, "at {size:?}");
+        assert!(cx.find("forge-card").is_some());
+    }
+}
+
+#[test]
+fn a_link_to_anything_else_opens_its_screen() {
+    for size in [PHONE, WINDOW] {
+        let mut cx = unframed(size, "project");
+        in_the_card(&mut cx);
+        assert!(cx.find("forge-card").is_none());
         assert!(!cx.texts().is_empty());
     }
 }

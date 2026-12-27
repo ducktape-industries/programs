@@ -17,7 +17,7 @@ fn draws_nothing(cx: &TestAppContext) -> bool {
 fn heard_in_turn(touch: bool, inline: bool, mut each: impl FnMut(&TestAppContext, &str)) {
     let mut cx = TestAppContext::new();
     configure(&mut cx);
-    cx.host().stream::<FramingGiven>().unhold();
+    let _ = cx.host().stream::<FramingGiven>();
     cx.open::<Chat>();
     cx.simulate_touch(touch);
     cx.run_until_parked();

@@ -13,7 +13,7 @@ use crate::ui::components::{
 use crate::ui::{scroller, segments};
 use crate::words;
 use conversations_contract::MsgRow;
-use forge_contract::{CheckState, CommitStatus, Reply};
+use forge_contract::{Change, CheckState, CommitStatus, PageResponse, Reply, Review};
 use view::design::{Ladder, UNDER_NAME, timeline_head};
 use view::faces::Wearer;
 
@@ -34,40 +34,19 @@ pub(crate) fn render(
             crate::ui::line::render(forge, ladder, theme, cx)
                 .map(|line| line.pb(design::space::SM)),
         );
-    if !change.body.trim().is_empty() {
-        column = column.child(
-            div()
-                .id(id("forge-change-body"))
-                .pb(design::space::LG)
-                .border_b_1()
-                .border_color(theme.border)
-                .child(markdown::desktop::render_blocks(
-                    "forge-change-body-text",
-                    &forge.labelled(&markdown::parse(&change.body)),
-                    theme,
-                    &crate::markdown::links(Vec::new(), forge, cx),
-                    &mut forge.fences_of_the_change(
-                        "body",
-                        "forge-change-body-text",
-                        ladder,
-                        theme,
-                        cx,
-                    ),
-                )),
-        );
-    }
+    let written = description(forge, change, cx, theme, ladder);
+    column = column.children(written.map(|written| {
+        div()
+            .id(id("forge-change-body"))
+            .pb(design::space::LG)
+            .border_b_1()
+            .border_color(theme.border)
+            .child(written)
+    }));
     if let Some(checks) = checks(forge, theme, ladder, cx) {
         column = column.child(checks);
     }
-    // Until chat answers, the reviews stand on their own; once it has, each
-    // sits in the timeline where forge posted its line.
-    let placed = |review: &forge_contract::Review| {
-        let mut lines = forge.conversation().into_iter().flatten();
-        lines.any(|row| crate::select::review_told_by(row) == Some(review.id))
-    };
-    for review in reviews.items.iter().filter(|review| !placed(review)) {
-        column = column.child(review_card(forge, review, cx, theme, ladder));
-    }
+    column = column.children(unplaced(forge, reviews, cx, theme, ladder));
     column = column.child(messages(forge, cx, theme, ladder));
     // a reply on its way, or one that did not land, over the box
     let reply = forge.reply_scope();
@@ -79,12 +58,71 @@ pub(crate) fn render(
         .into_any_element()
 }
 
+/// What its author wrote of the change, where they wrote anything.
+pub(crate) fn description(
+    forge: &Forge,
+    change: &Change,
+    cx: &mut Context<Forge>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Option<AnyElement> {
+    (!change.body.trim().is_empty()).then(|| {
+        markdown::desktop::render_blocks(
+            "forge-change-body-text",
+            &forge.labelled(&markdown::parse(&change.body)),
+            theme,
+            &crate::markdown::links(Vec::new(), forge, cx),
+            &mut forge.fences_of_the_change("body", "forge-change-body-text", ladder, theme, cx),
+        )
+        .into_any_element()
+    })
+}
+
+/// What became of the change and what was said of it, and nothing where nothing was.
+pub(crate) fn talk(
+    forge: &Forge,
+    cx: &mut Context<Forge>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Vec<AnyElement> {
+    let Some((.., reviews)) = forge.change() else {
+        return Vec::new();
+    };
+    let mut talk = unplaced(forge, reviews, cx, theme, ladder);
+    let stands_there =
+        |lines: &view::Paged<MsgRow, Forge>| lines.failed().is_some() | !lines.rows().is_empty();
+    if forge.talk_lines().is_some_and(stands_there) {
+        talk.push(messages(forge, cx, theme, ladder));
+    }
+    talk
+}
+
+/// Until chat answers, the reviews stand on their own; once it has, each
+/// sits in the timeline where forge posted its line.
+fn unplaced(
+    forge: &Forge,
+    reviews: &PageResponse<Review>,
+    cx: &mut Context<Forge>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Vec<AnyElement> {
+    let placed = |review: &Review| {
+        let mut lines = forge.conversation().into_iter().flatten();
+        lines.any(|row| crate::select::review_told_by(row) == Some(review.id))
+    };
+    let unplaced = reviews.items.iter().filter(|review| !placed(review));
+    let unplaced: Vec<&Review> = unplaced.collect();
+    (unplaced.into_iter())
+        .map(|review| review_card(forge, review, cx, theme, ladder))
+        .collect()
+}
+
 /// One review as a timeline event: who, what they concluded (the verdict
 /// is the verb), the block it landed in, then what it says and the line
 /// comments it carried, quoted.
 fn review_card(
     forge: &Forge,
-    review: &forge_contract::Review,
+    review: &Review,
     cx: &mut Context<Forge>,
     theme: &Theme,
     ladder: &Ladder,

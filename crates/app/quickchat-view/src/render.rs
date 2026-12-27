@@ -1,6 +1,7 @@
 //! What the view draws: on a desk the quickchats beside the open quickchat or the composer; under
 //! a finger, or where large letters leave no room for both, one at a time: the list over the
 //! composer, or the open quickchat. Each pane's ids are its own (`quickchats`, `quickchat-open`).
+//! What a link's card shows instead is `card`'s.
 use std::ops::Range;
 
 use quickchat_ask::Asking;
@@ -30,6 +31,9 @@ impl Render for Quickchats {
         let theme = *cx.global::<Theme>();
         let touch = window.touch();
         let ladder = &window.ladder();
+        if let Some(card) = self.in_its_card(ladder, &theme, cx) {
+            return card;
+        }
         let has_no_room = cx.measure(|size| size.width < px(ONE_AT_A_TIME));
         let one_at_a_time = touch | has_no_room;
         let body = match (one_at_a_time, self.opened) {
@@ -89,6 +93,7 @@ impl Render for Quickchats {
             .when(leaves, |root| root.on_back(back))
             .child(body)
             .child(self.results.told(cx))
+            .into_any_element()
     }
 }
 
@@ -470,25 +475,41 @@ impl Quickchats {
         Some(design::stays_line(id, why, line, ladder, theme, dismiss))
     }
 
-    fn talk(&self) -> Option<impl IntoElement + use<>> {
+    pub(crate) fn talk(&self) -> Option<view::Embed> {
+        let given = conversations_contract::frame::Given {
+            story: true,
+            inline: self.in_a_card,
+            in_a_card: self.in_a_card,
+            ..Default::default()
+        };
         self.talk_link().map(|link| {
-            view::embed("quickchat-talk", link)
+            let talk = view::embed("quickchat-talk", link)
                 .body()
-                .given(conversations_contract::frame::encode(
-                    &conversations_contract::frame::Given {
-                        story: true,
-                        in_a_card: self.in_a_card,
-                        ..Default::default()
-                    },
-                ))
-                .flex_1()
-                .min_h_0()
-                .w_full()
+                .given(conversations_contract::frame::encode(&given))
+                .w_full();
+            match self.in_a_card {
+                true => talk.fits(),
+                false => talk.flex_1().min_h_0(),
+            }
         })
     }
 
     fn unshown_pane(&self, ladder: &design::Ladder, theme: &Theme, cx: &mut Context<Self>) -> Div {
-        let body = match &*self.quickchat {
+        let body = self.unshown(ladder, theme, cx);
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .child(div().flex_1().min_h(px(0.)).child(body))
+    }
+
+    pub(crate) fn unshown(
+        &self,
+        ladder: &design::Ladder,
+        theme: &Theme,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        match &*self.quickchat {
             Loadable::Failed(refusal) => {
                 let retry =
                     cx.listener(|view: &mut Quickchats, _: &ClickEvent, _, cx| view.reread(cx));
@@ -505,12 +526,7 @@ impl Quickchats {
             )
             .into_any_element(),
             _ => design::waiting("quickchat-reading", words::READING, theme).into_any_element(),
-        };
-        div()
-            .size_full()
-            .flex()
-            .flex_col()
-            .child(div().flex_1().min_h(px(0.)).child(body))
+        }
     }
 
     fn quickchat_pane(

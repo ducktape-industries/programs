@@ -21,6 +21,7 @@ pub(super) fn boxes(count: u64) -> Vec<Snapshot> {
 /// A pane the paper of which has its size, on an empty board; board 7 holds `objects`.
 pub(super) fn beside(objects: Vec<Snapshot>) -> (TestAppContext, Entity<Sketches>) {
     let mut cx = TestAppContext::new();
+    let _ = cx.host().stream::<view::methods::FramingGiven>();
     cx.host()
         .handle::<HostRandom>(|len| Ok(vec![1; len as usize]));
     cx.host().handle::<Asked<sketch::Sketch>>(move |query| {

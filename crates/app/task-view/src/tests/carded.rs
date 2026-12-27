@@ -13,7 +13,7 @@ const SAID_NOW: &str = "reading the schema";
 const NOW_H: f32 = 41.;
 
 fn unframed(mut cx: TestAppContext, to: &str, size: (f32, f32)) -> TestAppContext {
-    cx.host().stream::<FramingGiven>().unhold();
+    let _ = cx.host().stream::<FramingGiven>();
     cx.open::<Tasks>();
     in_session(&mut cx, size == PHONE);
     route(&mut cx, to);

@@ -13,22 +13,23 @@ use crate::edit::leads_to;
 use crate::history::{Line, Row, difference};
 use crate::{Cx, Kit, Pages, words};
 
-const DRAWN_AS: &str = "pages-version-block";
+const DRAWN_AS: &str = "pages-read-block";
 
 pub(crate) fn panel(view: &Pages, cx: Cx, k: &Kit, close: Option<AnyElement>) -> Stateful<Div> {
     let theme = k.theme;
-    let head = design::title_bar(words::HISTORY, close, &k.ladder, &theme);
+    let head =
+        (!view.in_a_card).then(|| design::title_bar(words::HISTORY, close, &k.ladder, &theme));
     let panel = div()
         .id("pages-history-panel")
         .flex_1()
         .min_h_0()
         .flex()
         .flex_col()
-        .child(head);
+        .children(head);
     if let Some(n) = view.open_page.history.viewing_read() {
         return panel.child(version_page(view, n, cx, k));
     }
-    let stays = (!k.ladder.narrow).then(|| freeze(view, cx, k));
+    let stays = (!k.ladder.narrow & !view.in_a_card).then(|| freeze(view, cx, k));
     let kit = *k;
     let rows = view::list(
         "pages-history-rows",
@@ -37,7 +38,7 @@ pub(crate) fn panel(view: &Pages, cx: Cx, k: &Kit, close: Option<AnyElement>) ->
             let view = &*view;
             let rows = &view.open_page.history.rows;
             match rows.at(index) {
-                Some(row) => drawn(view, row, rows.at(index + 1), cx, &kit),
+                Some(row) => drawn(view, *row, rows.at(index + 1).copied(), cx, &kit),
                 None => div().into_any_element(),
             }
         }),
@@ -62,7 +63,7 @@ fn drawn(view: &Pages, row: Row, next: Option<Row>, cx: Cx, k: &Kit) -> AnyEleme
     let goes_on = matches!(next, Some(Row::Line(_)));
     let (key, row) = match row {
         Row::Top => {
-            let freeze = k.ladder.narrow.then(|| freeze(view, cx, k));
+            let freeze = (k.ladder.narrow & !view.in_a_card).then(|| freeze(view, cx, k));
             let top = div().id("pages-history-top").px(space::SM).pt(space::SM);
             return top
                 .when(k.ladder.narrow, |top| top.pb(space::SM))
@@ -295,7 +296,8 @@ fn version_head(view: &Pages, n: u64, cx: Cx, k: &Kit) -> AnyElement {
     let theme = k.theme;
     let back = cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| view.view_version(None, cx));
     let viewed = view.open_page.history.viewed.ready();
-    let title = viewed.map(|viewed| words::shown_title(&viewed.title));
+    let title = viewed.filter(|_| !view.in_a_card);
+    let title = title.map(|viewed| words::shown_title(&viewed.title));
     div()
         .id("pages-version-head")
         .p(space::BLOCK)
@@ -318,36 +320,43 @@ fn version_head(view: &Pages, n: u64, cx: Cx, k: &Kit) -> AnyElement {
                         .small(),
                 ),
         )
-        .child(
-            div()
-                .font_weight(FontWeight::SEMIBOLD)
-                .child(title.unwrap_or_default()),
-        )
+        .children(title.map(|title| div().font_weight(FontWeight::SEMIBOLD).child(title)))
         .into_any_element()
 }
 
 fn version_block(view: &Pages, n: u64, at: usize, cx: Cx, k: &Kit) -> AnyElement {
     let viewed = view.open_page.history.viewed.ready();
-    let block = viewed
-        .and_then(|viewed| viewed.blocks.get(at..=at))
-        .unwrap_or_default();
-    let named = |link: &str| Some(view.labels.shown(link));
-    let block = markdown::labels::labelled(block, &named);
-    let on_link = opens_links(view, cx);
+    let block = viewed.and_then(|viewed| viewed.blocks.get(at));
     let page = view.shown_page().unwrap_or_default();
     let document = format!("pages-{page}-version-{n}");
-    let mut fence = (view.fences).in_document(document, DRAWN_AS, &k.ladder, &k.theme, cx);
-    let key = format!("{DRAWN_AS}-{at}");
-    let drawn = block.iter().map(|block| match k.ladder.touch {
-        true => markdown::phone::block(&key, block, &on_link, &mut fence, &k.ladder, &k.theme),
-        false => markdown::desktop::block(&key, block, &k.theme, &on_link, &mut fence),
-    });
+    let drawn = block.map(|block| to_read(view, (document, at), block, cx, k));
     div()
         .id(ElementId::Name(format!("pages-version-line-{at}").into()))
         .px(space::BLOCK)
         .pb(space::SM)
         .children(drawn)
         .into_any_element()
+}
+
+/// A block at `at` in a document that is read and not written in, as a version's and a card's are.
+pub(crate) fn to_read(
+    view: &Pages,
+    (document, at): (String, usize),
+    block: &markdown::Block,
+    cx: Cx,
+    k: &Kit,
+) -> AnyElement {
+    let named = |link: &str| Some(view.labels.shown(link));
+    let block = markdown::labels::labelled(std::slice::from_ref(block), &named);
+    let on_link = opens_links(view, cx);
+    let mut fence = (view.fences).in_document(document, DRAWN_AS, &k.ladder, &k.theme, cx);
+    let key = format!("{DRAWN_AS}-{at}");
+    let drawn = block.iter().map(|block| match k.ladder.touch {
+        true => markdown::phone::block(&key, block, &on_link, &mut fence, &k.ladder, &k.theme),
+        false => markdown::desktop::block(&key, block, &k.theme, &on_link, &mut fence),
+    });
+    let drawn: Vec<AnyElement> = drawn.collect();
+    div().w_full().children(drawn).into_any_element()
 }
 
 fn opens_links(view: &Pages, cx: Cx) -> markdown::OnLink {

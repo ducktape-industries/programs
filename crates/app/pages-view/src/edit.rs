@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 
 use file_reads::picked::only_names;
 use pages_contract::{TITLE, text};
+use serde::{Deserialize, Serialize};
 use view::accounts::{Found, Names, Principal};
 use view::methods::{ClipboardFiles, ClipboardWrite, Pasted};
 use view::prelude::*;
@@ -1043,7 +1044,8 @@ impl Pages {
     }
 
     pub(crate) fn follow(&mut self, url: String, cx: &mut Context<Self>) {
-        match link_target(&url, &self.stored()) {
+        let target = link_target(&url, &self.stored());
+        match target.filter(|_| !self.in_a_card) {
             Some(target) => self.go(target, cx),
             None => cx.host().open_link(&self.leads_to(&url)),
         }
@@ -1116,7 +1118,7 @@ impl Pages {
 }
 
 /// Where a pages link points: a page, one of its blocks, one of its versions or one of its runs.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) enum Target {
     Page(pages_contract::PageId),
     Block(pages_contract::PageId, pages_contract::BlockId),

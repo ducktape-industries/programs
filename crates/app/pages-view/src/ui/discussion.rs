@@ -63,7 +63,6 @@ pub(crate) fn bubble(view: &Pages, block: BlockId, cx: Cx, k: &Kit) -> Option<An
         let given = frame::encode(&Given {
             close_only: true,
             compose,
-            in_a_card: view.in_a_card,
             ..Given::default()
         });
         bubble
@@ -78,7 +77,6 @@ pub(crate) fn bubble(view: &Pages, block: BlockId, cx: Cx, k: &Kit) -> Option<An
                 frame
                     .given(frame::encode(&Given {
                         compose,
-                        in_a_card: view.in_a_card,
                         ..Given::default()
                     }))
                     .min_w_0(),
@@ -114,13 +112,9 @@ pub(crate) fn panel(view: &Pages, cx: Cx, k: &Kit, close: Option<AnyElement>) ->
         Some(agent) => Given {
             compose: true,
             intro: Some(words::say_what_to_keep(&agent.name)),
-            in_a_card: view.in_a_card,
             ..Given::default()
         },
-        None => Given {
-            in_a_card: view.in_a_card,
-            ..Given::default()
-        },
+        None => Given::default(),
     };
     let frame = (view.embedded_conversation_link(None)).map(|link| {
         view::embed("pages-discussion-frame", link)

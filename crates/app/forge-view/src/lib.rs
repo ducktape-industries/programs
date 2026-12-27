@@ -14,7 +14,7 @@
 //   sends and looks up.
 // - `words`: every sentence both designs say; `markdown`: where a document's links go; `blob`:
 //   the open file's lines, text and blocks, read once for either design (the SDK's `markdown`
-//   crate parses and draws them); `card`: one message of a change in a link's card; `labels`: the labels of the bare duck:// links a document
+//   crate parses and draws them); `card`: a change, or one message of it, in a link's card; `labels`: the labels of the bare duck:// links a document
 //   draws; `sources`: the texts the host colours a line per row;
 //   `line`: the merge line the open change waits in; `list`: a list as one Tab stop.
 // - `ui`: the desktop's screens; `ui::phone`: the phone's (the Expo app's).
@@ -147,6 +147,9 @@ impl Render for Forge {
         }
         if let Some(message) = self.message_card() {
             return message.into_any_element();
+        }
+        if let Some(change) = self.change_card(window, cx) {
+            return change;
         }
         let ladder = window.ladder();
         match window.touch() {

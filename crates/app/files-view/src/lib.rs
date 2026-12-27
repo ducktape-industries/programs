@@ -4,6 +4,7 @@
 mod actions;
 mod again;
 mod aloud;
+mod card;
 mod finding;
 mod found;
 mod keys;
@@ -72,6 +73,7 @@ impl View for Files {
         self.fences = fence_view::Fences::new(cx);
         self.follow_accounts(cx);
         self.watch(cx);
+        self.hear_what_frames_it(cx);
         cx.follow_running(self, actions::PAGES, |view| &mut view.edits_in, |_, _| {});
         self.learn_hosted(cx);
         self.read_all(cx);
@@ -95,6 +97,9 @@ impl Render for Files {
             theme: *cx.global::<Theme>(),
             ladder: window.ladder(),
         };
+        if let Some(card) = self.in_its_card(cx, k) {
+            return card;
+        }
         match k.ladder.touch {
             true => ui::phone::render(self, cx, k),
             false => ui::render(self, cx, k),

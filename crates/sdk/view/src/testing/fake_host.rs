@@ -79,7 +79,9 @@ enum Opens {
 ///   ([`handle`](Self::handle), [`refuse`](Self::refuse) or
 ///   [`never`](Self::never)); an ask nothing answers fails the test;
 /// - a subscription stays open, quiet until the test feeds it through
-///   [`stream`](Self::stream), before or after the view subscribes;
+///   [`stream`](Self::stream), before or after the view subscribes, but for what frames the view:
+///   a host says that to every view that asks, so one a test has not taken the feed of before the
+///   view opens hears that it stands in a pane;
 /// - a notify waits for nothing.
 ///
 /// Every request is recorded: [`requests`](Self::requests).
@@ -656,7 +658,7 @@ impl FakeHost {
                             None => state
                                 .streams
                                 .entry((kind.to_owned(), target.map(str::to_owned)))
-                                .or_default()
+                                .or_insert_with(|| unfed(kind))
                                 .clone(),
                         };
                         let mut stream = stream.borrow_mut();
@@ -691,6 +693,15 @@ impl FakeHost {
         hooks.append(&mut state.after_frame);
         state.after_frame = hooks;
     }
+}
+
+/// What a subscription hears whose feed no test took.
+fn unfed(kind: &str) -> Stream {
+    let in_a_pane = || methods::FramingGiven::encode_reply(&methods::Framing::default());
+    Rc::new(RefCell::new(StreamState {
+        held: (kind == methods::FramingGiven::KIND).then(in_a_pane),
+        ..StreamState::default()
+    }))
 }
 
 fn opened_link(request: &Request) -> Option<String> {
@@ -1309,7 +1320,7 @@ impl<C: Method> StreamSender<C> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::methods::{Changes, Program, Query};
+    use crate::methods::{Changes, Framing, FramingGiven, Program, Query};
 
     struct First;
     struct Second;
@@ -1416,6 +1427,31 @@ mod tests {
             channel.fulfill(id, result, done);
         }
         assert!(futures::executor::block_on(stream.next()).is_some());
+    }
+
+    #[test]
+    fn a_view_hears_that_it_stands_in_a_pane_unless_its_test_took_that_feed_before() {
+        let subscribes = |host: &FakeHost| {
+            let channel = crate::host::Host::default();
+            let stream = channel.subscribe::<FramingGiven>(());
+            flush(host, &channel);
+            (channel, stream)
+        };
+        let untaken = FakeHost::default();
+        for _ in ["opened", "opened again"] {
+            let _heard = subscribes(&untaken);
+            let events = untaken.take_events();
+            let [Event::Response { result, .. }] = &events[..] else {
+                panic!("one answer: {events:?}")
+            };
+            let said = result.as_ref().expect("an answer");
+            let said = FramingGiven::decode_reply(said).expect("a framing");
+            assert_eq!(said, Framing::default());
+        }
+        let taken = FakeHost::default();
+        let _ = taken.stream::<FramingGiven>();
+        let _heard = subscribes(&taken);
+        assert!(taken.take_events().is_empty());
     }
 
     #[test]

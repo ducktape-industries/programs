@@ -566,6 +566,11 @@ impl Forge {
     pub(crate) fn follow_link(&mut self, dir: &[u8], dest: &str, cx: &mut Context<Self>) {
         match crate::markdown::target(dir, dest) {
             Some(Target::Web(url)) => cx.host().open_link(&url),
+            Some(Target::Path(path)) if self.in_a_card => {
+                if let Some(link) = self.browsed().link("blob", &path) {
+                    cx.host().open_link(&link);
+                }
+            }
             Some(Target::Path(path)) => {
                 self.visits.routed();
                 self.open_path(path, None, cx);

@@ -2,6 +2,7 @@
 //! which its opener renames in place, and its agent) sits over its conversation drawn by
 //! conversations-view; the composer that opens a new one; and the notifier that tells the sidebar.
 mod agent;
+mod card;
 mod kept;
 mod lists;
 mod offered;
@@ -92,6 +93,8 @@ pub struct Quickchats {
     #[serde(skip)]
     in_a_card: bool,
     #[serde(skip)]
+    framing_heard: bool,
+    #[serde(skip)]
     chain: Option<String>,
     #[serde(skip)]
     account: Option<u64>,
@@ -173,14 +176,7 @@ impl View for Quickchats {
             Err(refused) => cx.log_refused("the session", &refused),
         })
         .detach();
-        cx.follow_framing(|view, framing, cx| match framing {
-            Ok(framing) => {
-                view.in_a_card = view::Given::of(&framing.given).inline;
-                cx.notify();
-            }
-            Err(refused) => cx.log_refused("what the embed hands", &refused),
-        })
-        .detach();
+        self.hear_what_frames_it(cx);
         view::unsent::Records::follow(cx);
         self.reread(cx);
         self.read_list(cx);

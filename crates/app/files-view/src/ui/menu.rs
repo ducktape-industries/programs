@@ -108,6 +108,9 @@ fn anchor(cx: Cx) -> impl IntoElement + Styled {
 }
 
 fn offers(row: Stateful<Div>, on: On, view: &Files, cx: Cx) -> Stateful<Div> {
+    if view.in_a_card {
+        return row;
+    }
     let asked = on.clone();
     let show = cx.listener(move |view: &mut Files, _: &(), window, cx| {
         view.open_menu(asked.clone(), None, window, cx)

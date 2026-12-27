@@ -2,6 +2,7 @@
 //! it does not open where it does not.
 use view::design::{self, space};
 use view::prelude::*;
+use view::{Div, Stateful};
 
 use crate::open_page::Unopened;
 use crate::{Cx, Kit, Pages, words};
@@ -27,10 +28,18 @@ pub(crate) fn body(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
         )
         .into_any_element(),
         Some(Unopened::Refused(sentence)) => {
-            let again = cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| view.open_again(cx));
-            design::refused("pages-page", sentence.clone(), &k.ladder, &k.theme, again)
-                .m(space::BLOCK)
-                .into_any_element()
+            refused(sentence, cx, k).m(space::BLOCK).into_any_element()
         }
     }
+}
+
+pub(crate) fn refused(sentence: &str, cx: Cx, k: &Kit) -> Stateful<Div> {
+    let again = cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| view.open_again(cx));
+    design::refused(
+        "pages-page",
+        sentence.to_owned(),
+        &k.ladder,
+        &k.theme,
+        again,
+    )
 }

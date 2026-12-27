@@ -16,6 +16,7 @@ use view::prelude::*;
 use view::{Reading, TextField};
 
 use crate::block::Kind;
+use crate::rows::Rows;
 use crate::sync::{Node, Says, Tree};
 use crate::{Pages, Side};
 
@@ -28,7 +29,7 @@ pub(crate) struct History {
     pub(crate) runs: Option<Paged<RunHead, Pages>>,
     pub(crate) versions: Option<Paged<Version, Pages>>,
     pub(crate) opened: Option<Opened>,
-    pub(crate) rows: Rows,
+    pub(crate) rows: Rows<Row>,
     pub(crate) unseen: BTreeSet<u64>,
     pub(crate) since: Option<u64>,
     pub(crate) compared: Reread<Rc<Changed>>,
@@ -100,7 +101,7 @@ pub(crate) struct Viewed {
     pub(crate) blocks: Vec<markdown::Block>,
 }
 
-/// One row of the side's list.
+/// One row of the side's list, which `Rows` brings to what is read.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Row {
     /// The list's top, where a narrow side keeps Freeze.
@@ -113,33 +114,6 @@ pub(crate) enum Row {
     More,
     /// Nobody has edited the page.
     Nothing,
-}
-
-/// The side's rows and the list that draws those on screen.
-#[derive(Default)]
-pub(crate) struct Rows {
-    held: Vec<Row>,
-    pub(crate) list: ListState,
-}
-
-impl Rows {
-    pub(crate) fn at(&self, index: usize) -> Option<Row> {
-        self.held.get(index).copied()
-    }
-
-    /// Brings the list to `now`, telling it only of the rows between those that stay.
-    fn bring(&mut self, now: Vec<Row>) {
-        let alike = |(was, now): &(&Row, &Row)| was == now;
-        let above = self.held.iter().zip(&now).take_while(alike).count();
-        let (was, is) = (&self.held[above..], &now[above..]);
-        let below = was.iter().rev().zip(is.iter().rev()).take_while(alike);
-        let below = below.count();
-        let (gone, come) = (was.len() - below, is.len() - below);
-        if gone + come > 0 {
-            self.list.splice(above..above + gone, come);
-        }
-        self.held = now;
-    }
 }
 
 fn read<T, V>(paged: &Option<Paged<T, V>>) -> &[T] {
@@ -586,6 +560,10 @@ impl Pages {
     }
 
     pub(crate) fn go_to_change(&mut self, block: BlockId, cx: &mut Context<Self>) {
+        let link = || self.link_to_hit(self.shown_page()?, Some(block));
+        if let Some(link) = self.in_a_card.then(link).flatten() {
+            return cx.host().open_link(&link);
+        }
         let lies_over_the_page = cx.touch();
         if lies_over_the_page {
             self.show_side(Side::None, cx);
@@ -908,7 +886,11 @@ mod tests {
         rows.bring(opened);
         assert_eq!(rows.list.item_count(), 24);
         let top = rows.list.logical_scroll_top();
-        assert_eq!(rows.at(top.item_ix), Some(Row::Run(5)), "it stays in sight");
+        assert_eq!(
+            rows.at(top.item_ix),
+            Some(&Row::Run(5)),
+            "it stays in sight"
+        );
         assert_eq!(top.offset_in_item, px(3.));
     }
 }

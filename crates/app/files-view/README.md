@@ -120,6 +120,15 @@ once for both rows (`Files::policy_of`), so the sheet either row opens is that o
 renamed or removed takes the page of the file open from it along (`Route::after`). The column that
 waits for a pick asks for one only while the list beside it has a row to pick.
 
+## In a link's card
+
+The card's own line names the file or the folder and a press on it opens it, so in one (`view::Given::inline`)
+the view draws what the file holds, or the folder's rows, and nothing of the screen around that (`card.rs`):
+no path, name, kind, size, policy, choice of source, zoom or write. It is as tall as that is, with the words
+at the card's own sides. A file it cannot show keeps its Download, which is all one can do with it. A row and
+a link in a file open in the app, for nothing leads back in a card. Until the host has said what frames the
+view (`Files::framing_heard`) it draws nothing, and until the path is read it says so and shows no places.
+
 ## What was found is a page over the one it was typed on
 
 The field over the pages asks `FindByName` at each letter (`finding.rs`), and what it answers is the

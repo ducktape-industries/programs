@@ -1,6 +1,6 @@
 //! What the side draws and asks for of a page's history follows what is on screen, whatever the page
 //! or one run of it holds.
-use super::left::{Send, at_plans_of, line_id};
+use super::left::{Chain, Send, at_plans_of, line_id};
 use super::*;
 
 type Asked = view::methods::Query<pages::Pages>;
@@ -88,7 +88,15 @@ fn beside_its_history(lines: u64) -> TestAppContext {
 fn beside_a_version_of(seq: u64, lines: u64) -> TestAppContext {
     let (mut cx, pages, chain) = at_plans_of(lines);
     cx.simulate_resize(1800., 1000.);
-    cx.host().handle::<Asked>(move |query| {
+    keeps_a_history(&cx.host(), &chain, seq, lines);
+    cx.update(&pages, |view, _, cx| view.show_history(cx));
+    cx.run_until_parked();
+    cx
+}
+
+pub(super) fn keeps_a_history(host: &view::testing::FakeHost, chain: &Chain, seq: u64, lines: u64) {
+    let chain = chain.clone();
+    host.handle::<Asked>(move |query| {
         Ok(match query {
             Query::RunHeads { .. } => Reply::RunHeads(PageRows {
                 items: vec![pages::RunHead {
@@ -112,9 +120,6 @@ fn beside_a_version_of(seq: u64, lines: u64) -> TestAppContext {
             query => return chain.answer(query),
         })
     });
-    cx.update(&pages, |view, _, cx| view.show_history(cx));
-    cx.run_until_parked();
-    cx
 }
 
 fn lowered(cx: &TestAppContext) -> usize {
@@ -450,7 +455,7 @@ fn a_version_reads_as_the_document_it_was_and_its_links_open() {
         cx.run_until_parked();
         cx.simulate_click("pages-version-1-view");
         cx.run_until_parked();
-        let heading = cx.interactivity("pages-version-block-0-h").aria.level;
+        let heading = cx.interactivity("pages-read-block-0-h").aria.level;
         assert_eq!(heading, Some(2), "a heading, touch {touch}");
         for said in [
             "Moving house",
@@ -463,7 +468,7 @@ fn a_version_reads_as_the_document_it_was_and_its_links_open() {
         let texts = cx.texts();
         assert!(texts.iter().any(|said| said.contains("Task · 7")));
         assert!(!texts.iter().any(|said| said.contains("duck://")));
-        cx.simulate_rich_click("pages-version-block-2", 0);
+        cx.simulate_rich_click("pages-read-block-2", 0);
         assert_eq!(cx.host().visited(view::methods::LinkPlace::Here), [TASK]);
     }
 }

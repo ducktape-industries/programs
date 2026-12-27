@@ -1,5 +1,5 @@
-//! A frozen version read as a document: its blocks as the `markdown` crate draws them for every view,
-//! each link in them asked for its label as the page's own are.
+//! A page read as a document, as a version of it is and as it stands in a link's card: its blocks as the
+//! `markdown` crate draws them for every view, each link in them asked for its label as the page's own are.
 use std::collections::BTreeSet;
 
 use markdown::{Block, Marker, Marks, Text};
@@ -7,19 +7,50 @@ use pages_contract::{BlockId, Kind, Marked, Style};
 
 use crate::sync::{Node, Tree};
 
+/// One block of the document, with the page's block it says.
+pub(crate) type Line = (BlockId, Block);
+
 pub(crate) fn document(tree: &Tree) -> Vec<Block> {
+    alone(lines(tree))
+}
+
+pub(crate) fn lines(tree: &Tree) -> Vec<Line> {
     under(tree, None)
 }
 
-fn under(tree: &Tree, parent: Option<BlockId>) -> Vec<Block> {
+/// Which of `lines`, read from `tree`, holds `block`: its own, that of the item before it, which holds an
+/// item set in under it, or that of what it stands in.
+pub(crate) fn line_with(block: BlockId, tree: &Tree, lines: &[Line]) -> Option<usize> {
+    let line = |id: &BlockId| lines.iter().position(|(said, _)| said == id);
+    let mut held = block;
+    loop {
+        let parent = tree.nodes().get(&held)?.parent;
+        let beside = tree.children(parent);
+        let at = beside.iter().position(|id| *id == held)?;
+        if let Some(found) = beside[..=at].iter().rev().find_map(line) {
+            return Some(found);
+        }
+        held = parent?;
+    }
+}
+
+fn alone(lines: Vec<Line>) -> Vec<Block> {
+    lines.into_iter().map(|(_, block)| block).collect()
+}
+
+fn under(tree: &Tree, parent: Option<BlockId>) -> Vec<Line> {
     let mut read = Vec::new();
     for (id, node) in nodes(tree, parent) {
         let below = under(tree, Some(id));
         match list_item(node) {
             Some((indent, marker)) => {
                 let mut body = vec![Block::Paragraph(words(node))];
-                body.extend(below);
-                put(&mut read, indent, Block::Item(marker, body));
+                body.extend(alone(below));
+                let item = Block::Item(marker, body);
+                match read.last_mut() {
+                    Some((_, Block::Item(_, body))) if indent > 0 => put(body, indent - 1, item),
+                    _ => read.push((id, item)),
+                }
             }
             None => read.extend(block(tree, id, node, below)),
         }
@@ -50,13 +81,13 @@ fn put(into: &mut Vec<Block>, indent: u8, item: Block) {
     }
 }
 
-fn block(tree: &Tree, id: BlockId, node: &Node, below: Vec<Block>) -> Vec<Block> {
+fn block(tree: &Tree, id: BlockId, node: &Node, below: Vec<Line>) -> Vec<Line> {
     let said = match &node.kind {
         Kind::Title => return Vec::new(),
         Kind::Quote | Kind::Callout(_) => {
             let mut body = vec![Block::Paragraph(words(node))];
-            body.extend(below);
-            return vec![Block::Quote(body)];
+            body.extend(alone(below));
+            return vec![(id, Block::Quote(body))];
         }
         Kind::Table { .. } | Kind::SizedTable { .. } => {
             let cells = |(row, _)| {
@@ -64,7 +95,8 @@ fn block(tree: &Tree, id: BlockId, node: &Node, below: Vec<Block>) -> Vec<Block>
                     .map(|(_, cell)| words(cell))
                     .collect()
             };
-            return vec![Block::Table(nodes(tree, Some(id)).map(cells).collect())];
+            let rows = nodes(tree, Some(id)).map(cells).collect();
+            return vec![(id, Block::Table(rows))];
         }
         Kind::Heading(level) => Block::Heading(usize::from(*level), words(node)),
         Kind::Code { lang } => Block::Code(lang.clone(), node.text.clone()),
@@ -74,7 +106,7 @@ fn block(tree: &Tree, id: BlockId, node: &Node, below: Vec<Block>) -> Vec<Block>
         Kind::Embed { link: to, .. } => Block::Paragraph(link("", to)),
         _ => Block::Paragraph(words(node)),
     };
-    let mut read = vec![said];
+    let mut read = vec![(id, said)];
     read.extend(below);
     read
 }

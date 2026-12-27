@@ -57,6 +57,9 @@ pub(crate) struct Opening {
 
 impl Files {
     pub(crate) fn open(&mut self, route: Route, cx: &mut Context<Self>) {
+        if self.in_a_card {
+            return self.opens_in_the_app(&route.path(), cx);
+        }
         match self.listed_link(&route) {
             Some(link) => self.open_through(link, Self::open_route, cx),
             None => self.open_route(route, cx),
@@ -238,7 +241,11 @@ impl Files {
         match markdown::links::target(dir.as_bytes(), dest) {
             Some(markdown::links::Target::Web(url)) => cx.host().open_link(&url),
             Some(markdown::links::Target::Path(path)) => {
-                self.open_link(&String::from_utf8_lossy(&path), cx)
+                let path = String::from_utf8_lossy(&path);
+                match self.in_a_card {
+                    true => self.opens_in_the_app(&path, cx),
+                    false => self.open_link(&path, cx),
+                }
             }
             None => {}
         }

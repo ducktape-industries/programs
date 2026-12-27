@@ -18,8 +18,8 @@ use crate::words;
 use crate::write::{Form, ListChoice};
 use crate::{Cx, Files, Kit};
 
-mod file;
-mod folder;
+pub(crate) mod file;
+pub(crate) mod folder;
 mod form;
 mod history;
 mod menu;
@@ -476,7 +476,7 @@ fn reading(id: &'static str, sentence: &'static str, k: &Kit) -> AnyElement {
         .into_any_element()
 }
 
-fn refused(name: &str, refusal: &Error, cx: Cx, k: &Kit) -> AnyElement {
+pub(crate) fn refused(name: &str, refusal: &Error, cx: Cx, k: &Kit) -> AnyElement {
     let retry = cx.listener(|view: &mut Files, _: &ClickEvent, _, cx| view.read_page(cx));
     design::refused(name, design::sentence(refusal), &k.ladder, &k.theme, retry)
         .m(space::BLOCK)

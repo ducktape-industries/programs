@@ -166,6 +166,7 @@ use view::{
 
 fn open(inline: bool, cancel: bool) -> (TestAppContext, Entity<Sketches>) {
     let mut cx = TestAppContext::new();
+    let _ = cx.host().stream::<FramingGiven>();
     cx.host()
         .handle::<HostRandom>(|len| Ok(vec![1; len as usize]));
     cx.host().handle::<HostMethods>(move |_| {
@@ -869,6 +870,7 @@ fn shown(state: &str) -> TestAppContext {
     };
     let objects = if what == "empty" { vec![] } else { drawing() };
     let mut cx = TestAppContext::new();
+    let _ = cx.host().stream::<FramingGiven>();
     cx.host()
         .handle::<HostRandom>(|len| Ok(vec![1; len as usize]));
     cx.host().handle::<HostMethods>(move |_| {

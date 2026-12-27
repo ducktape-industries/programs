@@ -354,12 +354,13 @@ What the two say to each other is `conversations_contract::frame`, each in borsh
   (`Conversation::flush`) and their words begin where the card's own do. The box its replies stand in ends
   at that edge too, so their own words keep the room they have to its side.
 - The host cuts an `inline` frame off at the card's edge, and one whose embedder is itself shown in a card
-  is cut off there with it: such an embedder says so (`Given { in_a_card: true, .. }`, as a task, a page and a
+  is cut off there with it: such an embedder says so (`Given { in_a_card: true, .. }`, as a task and a
   quickchat a link's card unfolds do) and its conversation stays whole, `inline` too where that is all the
-  card shows (a task's, a chat room's), so that it stands at its newest. Nothing opens over the messages of
-  either (`Conversation::opens_over`). An `inline` one has no field to write in (`Conversation::writes_here`): it is
-  what the card is for, and a press on the card's title opens the place; a page's comments, which their reader
-  opened there, keep theirs. Neither draws a button that opens a menu or the emoji picker, and a press
+  card shows (a task's, a quickchat's, a chat room's), so that it stands at its newest. Nothing opens over
+  the messages of either (`Conversation::opens_over`). An `inline` one has no field to write in
+  (`Conversation::writes_here`): it is what the card is for, and a press on the card's title opens the
+  place. A page's card opens no comments: the one message a comment's link shows is all it frames. Neither
+  draws a button that opens a menu or the emoji picker, and a press
   that would open one, or a face's card, or a picture whole, opens the message in its room. What needs
   no more room works in the card: a link, a reaction already there, 👍, saving, the replies, a fold, a
   proposal's answers.

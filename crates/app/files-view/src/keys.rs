@@ -181,6 +181,9 @@ impl Files {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.in_a_card {
+            return;
+        }
         if design::asks_for_menu(pressed) {
             if !window.touch() {
                 self.open_menu(on, None, window, cx);

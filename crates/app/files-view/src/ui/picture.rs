@@ -57,7 +57,7 @@ pub(super) fn picture(view: &Files, file: &Opened, cx: Cx, k: &Kit) -> AnyElemen
         .on_bounds(heard);
     div()
         .w_full()
-        .child(zoom(view, own, cx, k))
+        .children((!view.in_a_card).then(|| zoom(view, own, cx, k)))
         .child(div().relative().w_full().child(room).child(width))
         .into_any_element()
 }

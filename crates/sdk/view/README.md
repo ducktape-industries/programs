@@ -139,7 +139,18 @@ every screen a view can fill a phone with has one: the list, what a row of it
 opens, what a link lands on, what stands while either is read or could not
 be, and a game or a web page (the row sits over it). What is drawn inside
 another view, which `cx.follow_framing` tells, is part of that view's page
-and has no row of its own. An app before wire level 94 floats its controls at
+and has no row of its own. In a link's card (`Given::inline`) it draws only what
+the link names: the card's own lines say what that is called and how it stands,
+and a press on them opens it, so the way back, the title, tabs, buttons, facts
+and a field to write in stay on the screen, and so do a list or a first screen
+that would stand there while it is read. It is as tall as what it holds, up to
+the height it is given, and draws no inset at its sides, which the card does.
+That may be one line, and a card is cut off at its edge, so no menu, toolbar or
+field opens over what it holds. A card is read, scrolled and followed, never
+written in: a view whose screen is an editor draws its words there without it.
+What leads elsewhere opens in the app, since nothing leads back in a card. Which
+part of a screen that is, only its view can say (`card.rs` in forge-view,
+pages-view, files-view, task-view and quickchat-view). An app before wire level 94 floats its controls at
 the top right instead; the row keeps 96px clear there for it, so a view draws
 one row for both and never asks which app it is in.
 
@@ -2340,7 +2351,9 @@ protocol before `Version::Bulk`, and answers the words a view says of that. `spe
 host refuse the next op as it does one whose press is spent. `answer_held::<Method>()` answers
 the asks `never` held, with the handler given since: a host slow to answer. A subscription nothing feeds
 stays open; `stream::<Method>()` is its feed, and a feed nobody hears
-fails the test; `end_refused(code, message)` ends every open subscription
+fails the test. What frames the view is the one a host says to every view that asks, so a view hears that it
+stands in a pane (`Framing::default()`) unless its test took that feed before it opened, to say something else
+or to say it late; `end_refused(code, message)` ends every open subscription
 with the host's refusal, as a feed the node refused ends. `requests::<Method>()` is everything the view sent,
 notifies too (`HostLog`, `LinkVisit`, `HostWidget`), and `visited(place)` the links it opened there.
 A `duck://` link a view hands `link.visit` that the app cannot read fails the test,

@@ -2,6 +2,7 @@
 //! what it is and how big, then its picture or video, a markdown file, a `.spec.json` screen or a `.schema` record drawn, its text, where a link points,
 //! or that it is neither; nearest Expo screen `mobile/app/(tabs)/forge/[repo]/code/[...path].tsx`.
 use files_contract::NodeRow;
+use view::Div;
 use view::design::space;
 
 use super::*;
@@ -50,54 +51,13 @@ fn opened(view: &Files, file: &Opened, cx: Cx, k: &Kit) -> AnyElement {
             view::design::byte_size(file.size()),
             k,
         ));
-    let page = view.page_link(file);
-    let screen = view.drawn_screen(file);
-    let schema = view.drawn_schema(file);
-    let shown = match (
-        &entry.node,
-        file.holds(view.shows),
-        file.text(),
-        page,
-        screen,
-        schema,
-    ) {
-        (NodeRow::Symlink { target }, ..) => design::section(&k.theme)
-            .child(key_value(words::TARGET, data(target.clone(), k), k))
-            .into_any_element(),
-        (_, _, _, Some(link), ..) => div()
+    let held = held(view, file, &entry.node, cx, k);
+    let shown = match &entry.node {
+        NodeRow::Symlink { .. } => design::section(&k.theme).child(held),
+        _ => div()
             .p(space::BLOCK)
-            .child(artifact("files-html", link).open().w_full())
-            .into_any_element(),
-        (_, _, _, _, Some(spec), _) => {
-            let screens = view.fences.screens();
-            let screen = screens.draw(&screen_key(&file.path), spec, &k.ladder, &k.theme, cx);
-            div().p(space::BLOCK).child(screen).into_any_element()
-        }
-        (.., Some(record)) => div()
-            .p(space::BLOCK)
-            .child(crate::schemas::draw(
-                view, &file.path, record, &k.ladder, &k.theme, cx,
-            ))
-            .into_any_element(),
-        (_, Preview::Picture, ..) if !view.shows_source(&file.path) => div()
-            .p(space::BLOCK)
-            .child(picture::picture(view, file, cx, k))
-            .into_any_element(),
-        (_, Preview::Video, ..) => div()
-            .p(space::BLOCK)
-            .child(video_screen(view, file, cx, k))
-            .into_any_element(),
-        (_, _, Some(text), ..) => text_block(view, text, file, cx, k),
-        (_, _, None, ..) => {
-            let download = crate::ui::download("files-not-shown-save", view, &file.path, cx, k);
-            let said = words::not_shown(download.is_some());
-            div()
-                .flex()
-                .flex_col()
-                .child(quiet("files-not-shown", said, k))
-                .children(download.map(|button| div().flex().px(space::BLOCK).child(button)))
-                .into_any_element()
-        }
+            .children(edit_in_pages(view, file, cx, k))
+            .child(held),
     };
     div()
         .flex()
@@ -106,6 +66,49 @@ fn opened(view: &Files, file: &Opened, cx: Cx, k: &Kit) -> AnyElement {
         .children(shown_as(view, file, cx, k))
         .child(shown)
         .into_any_element()
+}
+
+/// What the file holds, with no room around it.
+pub(crate) fn held(view: &Files, file: &Opened, node: &NodeRow, cx: Cx, k: &Kit) -> AnyElement {
+    if let NodeRow::Symlink { target } = node {
+        return key_value(words::TARGET, data(target.clone(), k), k).into_any_element();
+    }
+    if let Some(link) = view.page_link(file) {
+        return (artifact("files-html", link).open().w_full()).into_any_element();
+    }
+    if let Some(spec) = view.drawn_screen(file) {
+        let screens = view.fences.screens();
+        let screen = screens.draw(&screen_key(&file.path), spec, &k.ladder, &k.theme, cx);
+        return screen.into_any_element();
+    }
+    if let Some(record) = view.drawn_schema(file) {
+        let shapes = crate::schemas::draw(view, &file.path, record, &k.ladder, &k.theme, cx);
+        return shapes.into_any_element();
+    }
+    match (file.holds(view.shows), file.text()) {
+        (Preview::Picture, _) if !view.shows_source(&file.path) => {
+            picture::picture(view, file, cx, k)
+        }
+        (Preview::Video, _) => video_screen(view, file, cx, k),
+        (_, Some(text)) => text_block(view, text, file, cx, k),
+        (_, None) => {
+            let download = crate::ui::download("files-not-shown-save", view, &file.path, cx, k);
+            let said = words::not_shown(download.is_some());
+            div()
+                .flex()
+                .flex_col()
+                .gap(space::BLOCK)
+                .child(
+                    div()
+                        .id("files-not-shown")
+                        .text_type(k.ladder.secondary)
+                        .text_color(k.theme.muted)
+                        .child(said),
+                )
+                .children(download.map(|button| div().flex().child(button)))
+                .into_any_element()
+        }
+    }
 }
 
 fn shown_as(view: &Files, file: &Opened, cx: Cx, k: &Kit) -> Option<AnyElement> {
@@ -149,21 +152,6 @@ fn text_block(view: &Files, text: &str, file: &Opened, cx: Cx, k: &Kit) -> AnyEl
             .text_color(k.theme.muted)
             .child(words::cut(file.size()))
     });
-    let edit = view.is_edited_in_pages(&file.path).then(|| {
-        let path = file.path.clone();
-        let edit = cx
-            .listener(move |view: &mut Files, _: &ClickEvent, _, cx| view.edit_in_pages(&path, cx));
-        div().pb(space::SM).child(
-            design::button(
-                EDIT_IN_PAGES,
-                words::EDIT_IN_PAGES,
-                &k.ladder,
-                &k.theme,
-                edit,
-            )
-            .small(),
-        )
-    });
     let shown = match &file.doc {
         Some(doc) => {
             let links = crate::actions::links(&file.path, &view.chain, cx);
@@ -188,13 +176,28 @@ fn text_block(view: &Files, text: &str, file: &Opened, cx: Cx, k: &Kit) -> AnyEl
     };
     div()
         .id("files-text")
-        .p(space::BLOCK)
         .flex()
         .flex_col()
-        .children(edit)
         .children(cut)
         .child(shown)
         .into_any_element()
+}
+
+fn edit_in_pages(view: &Files, file: &Opened, cx: Cx, k: &Kit) -> Option<Div> {
+    if !view.is_edited_in_pages(&file.path) {
+        return None;
+    }
+    let path = file.path.clone();
+    let edit =
+        cx.listener(move |view: &mut Files, _: &ClickEvent, _, cx| view.edit_in_pages(&path, cx));
+    let edit = design::button(
+        EDIT_IN_PAGES,
+        words::EDIT_IN_PAGES,
+        &k.ladder,
+        &k.theme,
+        edit,
+    );
+    Some(div().pb(space::SM).child(edit.small()))
 }
 
 fn gone(path: &str, cx: Cx, k: &Kit) -> AnyElement {

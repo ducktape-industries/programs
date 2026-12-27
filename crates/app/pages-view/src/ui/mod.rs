@@ -23,7 +23,7 @@ pub(crate) mod phone;
 mod reads;
 mod tables;
 pub(crate) mod tree;
-mod unread;
+pub(crate) mod unread;
 
 const SIDE_W: f32 = 340.;
 
@@ -90,7 +90,7 @@ fn popup_clear_of(slot: Div, anchor: Anchor, above: Pixels, frame: impl IntoElem
     .into_any_element()
 }
 
-fn kit(view: &Pages, ladder: design::Ladder, cx: &App) -> Kit {
+pub(crate) fn kit(view: &Pages, ladder: design::Ladder, cx: &App) -> Kit {
     let lane = blocks::lane_beside(view, cx);
     Kit {
         theme: *cx.global::<Theme>(),

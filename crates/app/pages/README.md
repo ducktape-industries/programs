@@ -500,6 +500,20 @@ writes on nobody's `Home` page and reads no page kept in a Personal Workspace. W
 the reader there is no offer. So the app's New and the phone's + make a `Shared` page, which people
 and agents write together, and a `Home` page is made with the + beside Mine.
 
+## In a link's card
+
+The card's own line says the page's title and a press on it opens the page, so in one (`view::Given::inline`)
+pages-view draws the page's words to read and nothing of the screen around them (`card.rs`). They are drawn as
+a version's are (`frozen::lines`, `ui::history::to_read`) and never with the editor, so nothing is written, ticked
+or commented there and no menu opens. A picture is drawn as on the page, and an embed is its link. The list is
+as tall as its lines up to what the card gives it (`ListSizingBehavior::Infer`) and scrolls past that; an edit
+that lands changes its lines alone and leaves the reader where they were (`Rows`). The link of a block opens at the
+line that holds it. The link of a comment (`Target::Message`) shows that comment alone, as conversations draws
+it, and the link of a version or an edit the page's history with no Freeze and no bar over it. Whatever is
+pressed, a link to this same page too, opens in the app, for nothing leads back in a card. Until the host has
+said what frames the view (`Pages::framing_heard`) it draws nothing, and while the page is read it says so and
+never shows the list of pages.
+
 ## Opening a comment
 
 A conversation link naming a message opens Discussion at that message. For a block comment,

@@ -97,6 +97,7 @@ pub(super) fn receipt(change: u64) -> Receipt {
 
 pub(super) fn handled(held: &Held) -> TestAppContext {
     let cx = TestAppContext::new();
+    let _ = cx.host().stream::<FramingGiven>();
     cx.host()
         .handle::<HostRandom>(|len| Ok(vec![1; len as usize]));
     cx.host().handle::<HostMethods>(|_| {

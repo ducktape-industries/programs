@@ -313,9 +313,12 @@ A ref that names nothing says the branch doesn't exist (it may have merged) and
 offers the same path on the default branch, split where the default branch's
 root holds the path's first name.
 
-In a link's card (`view::Given::inline`) a link to a message of a change's conversation shows that
-message alone, as conversations draws it (`card.rs`), and reads nothing of the change: the card's own
-lines say which change it is, and a press on them opens it. Until the host has said what frames the
+In a link's card (`view::Given::inline`) the card's own lines say which change it is and how it stands,
+and a press on them opens it, so the view draws what they name and nothing of the screen around it
+(`card.rs`). A link to a change shows its description over what became of it and what was said of it,
+with no title, tabs, checks, merge bar or field, as tall as that is; a file or a commit of the change
+pressed there opens the change's screen in its place, and a file those words link to opens in the app. A link to a message of its conversation shows that message
+alone, as conversations draws it, and reads nothing of the change. Until the host has said what frames the
 view (`Forge::framing_heard`) it reads and draws nothing.
 
 `Browsed::route` names a path at a revision for everything that leads there: the route on screen,

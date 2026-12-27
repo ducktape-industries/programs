@@ -216,6 +216,7 @@ pub(crate) const README_NOT_TEXT: &str = "This README is not text.";
 
 pub(crate) const FILTER_FILES: &str = "Filter files";
 pub(crate) const NOTHING_HERE: &str = "Nothing here";
+pub(crate) const NOTHING_WRITTEN: &str = "Nothing is written here yet";
 pub(crate) const NO_FILE_KEPT: &str = "This tree holds no file the filter keeps.";
 pub(crate) fn committing(path: &[u8], repo: &str) -> String {
     format!("Committing {} in {repo}", path_text(path))

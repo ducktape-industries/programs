@@ -736,18 +736,6 @@ fn a_routed_quickchat_shows_its_title_and_agent_and_names_the_pane() {
     );
     assert!(talk_given(&cx).story, "told as a story");
     assert!(!talk_given(&cx).in_a_card);
-    let given = view::Given {
-        inline: true,
-        ..Default::default()
-    };
-    cx.host()
-        .stream::<view::methods::FramingGiven>()
-        .send(view::methods::Framing {
-            given: given.to_bytes(),
-            ..Default::default()
-        });
-    cx.run_until_parked();
-    assert!(talk_given(&cx).in_a_card, "in a link's card it is cut off");
     held.borrow_mut()[0] = quickchat(7, Some("Slow release build"));
     block(&mut cx);
     assert!(cx.has_text("Slow release build"), "{:?}", cx.texts());
@@ -755,6 +743,56 @@ fn a_routed_quickchat_shows_its_title_and_agent_and_names_the_pane() {
         cx.host().requests::<HostTitle>().last().map(String::as_str),
         Some("Slow release build")
     );
+}
+
+#[test]
+fn in_a_links_card_it_shows_its_conversation_alone_and_nothing_before_the_host_says_so() {
+    for (width, height, touch) in [(342., 281., true), (760., 300., false)] {
+        for held in [vec![quickchat(7, Some("Slow release build"))], Vec::new()] {
+            let is_there = !held.is_empty();
+            let held: Held = Rc::new(RefCell::new(held));
+            let mut cx = TestAppContext::new();
+            let _ = cx.host().stream::<view::methods::FramingGiven>();
+            cx.simulate_resize(width, height);
+            let mut cx = routed_in(cx, &held, "7", &[(TECH, "tech")], |cx| {
+                cx.open::<Quickchats>();
+                cx.simulate_touch(touch);
+            });
+            assert!(cx.root().children().is_empty(), "{:?}", cx.texts());
+            let given = view::Given {
+                inline: true,
+                titled: true,
+                ..Default::default()
+            };
+            cx.host()
+                .stream::<view::methods::FramingGiven>()
+                .send(view::methods::Framing {
+                    given: given.to_bytes(),
+                    ..Default::default()
+                });
+            cx.run_until_parked();
+            for part in [
+                "quickchat-title",
+                "quickchat-open",
+                "quickchats",
+                "quickchat-rename",
+            ] {
+                assert!(cx.find(part).is_none(), "{part} at {width}");
+            }
+            assert!(cx.back_handler().is_none(), "nothing leads back out of it");
+            if !is_there {
+                assert!(cx.has_text(words::GONE), "{:?}", cx.texts());
+                continue;
+            }
+            assert_eq!(cx.texts(), Vec::<String>::new(), "the card says its title");
+            let given = talk_given(&cx);
+            assert!(given.in_a_card & given.inline & given.story, "{given:?}");
+            let view::wire::Node::Embed { fits, .. } = cx.node("quickchat-talk") else {
+                panic!("the conversation is an embed");
+            };
+            assert!(*fits, "it is as tall as it is");
+        }
+    }
 }
 
 #[test]
