@@ -1,6 +1,7 @@
 //! A folder of any width: one page of entries, or an index of its pages, of as many levels as they
 //! take (`page.rs`). A question reads the pages on the way to its names and a change writes those
 //! alone, cut where they are full and joined where they are scant, each held on its folder's lines.
+use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
@@ -16,6 +17,14 @@ pub(crate) struct Folder<'a> {
     ctx: &'a QueryCtx,
     at: At,
     top: Rc<Page>,
+    read: Rc<Cell<Read>>,
+}
+
+/// How many pages were read, and how many entries stood on them.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Read {
+    pub(crate) pages: u64,
+    pub(crate) entries: u64,
 }
 
 /// Which of a folder's entries are asked for: an index says where some stand, so a page of the
@@ -123,12 +132,22 @@ impl<'a> Folder<'a> {
             ctx,
             at: At::Head,
             top: Rc::default(),
+            read: Rc::default(),
         }
     }
 
     pub(crate) fn read(ctx: &'a QueryCtx, id: &BlobId, at: At) -> Result<Folder<'a>, Error> {
-        let top = Rc::new(page(ctx, id, at)?);
-        Ok(Folder { ctx, at, top })
+        Folder::read_counted(ctx, id, at, Rc::default())
+    }
+
+    pub(crate) fn read_counted(
+        ctx: &'a QueryCtx,
+        id: &BlobId,
+        at: At,
+        read: Rc<Cell<Read>>,
+    ) -> Result<Folder<'a>, Error> {
+        let top = Rc::new(counted_page(ctx, id, at, &read)?);
+        Ok(Folder { ctx, at, top, read })
     }
 
     pub(crate) fn count(&self) -> u64 {
@@ -140,8 +159,8 @@ impl<'a> Folder<'a> {
         if let Some(page) = kept.get() {
             return Ok(page);
         }
-        let read = page(self.ctx, &index.page_at(row)?.id, self.at)?;
-        Ok(kept.get_or_init(|| read))
+        let page = counted_page(self.ctx, &index.page_at(row)?.id, self.at, &self.read)?;
+        Ok(kept.get_or_init(|| page))
     }
 
     fn page_with(&self, name: &str) -> Result<&Page, Error> {
@@ -232,6 +251,16 @@ impl<'a> Folder<'a> {
 
 fn page(ctx: &QueryCtx, id: &BlobId, at: At) -> Result<Page, Error> {
     Page::read(id, blob(ctx, crate::page::TREE, id, at)?)
+}
+
+fn counted_page(ctx: &QueryCtx, id: &BlobId, at: At, counted: &Cell<Read>) -> Result<Page, Error> {
+    let page = page(ctx, id, at)?;
+    let Read { pages, entries } = counted.get();
+    counted.set(Read {
+        pages: pages + 1,
+        entries: entries + page.len() as u64,
+    });
+    Ok(page)
 }
 
 fn put(ctx: &ExecCtx, page: &Page, line: Vec<u8>) -> Result<BlobId, Error> {

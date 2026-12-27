@@ -1,7 +1,13 @@
 //! Finding by any part of a name: what is found and in which order, the index kept to the head by
 //! every change and filled by a walk whatever moves meanwhile, and what a search costs.
 use super::*;
-use crate::state::{EXTENSION_OF, NAMED, NAMES_WALK, NamesWalk, WITHIN_A_WORD};
+use crate::folder::Read;
+use crate::objects::{At, Folders};
+use crate::sight::{Asked, Sight};
+use crate::state::{
+    EXTENSION_OF, HEAD, NAMED, NAMED_BY_PATH, NAMED_BY_PATH_WHOLE, NAMES_WALK, NamesWalk,
+    WITHIN_A_WORD,
+};
 
 fn asked(host: &MockHost, text: &str, under: &str, page: PageRequest) -> PageRows<EntryRow> {
     let query = Query::FindByName {
@@ -62,13 +68,25 @@ type Index = (Vec<(String, u32, u64, String)>, Vec<(String, String)>);
 
 fn index(host: &MockHost) -> Index {
     let ctx = host.exec(ada());
-    (NAMED.all(&ctx).unwrap(), WITHIN_A_WORD.all(&ctx).unwrap())
+    let named = NAMED.all(&ctx).unwrap();
+    let undated =
+        |(word, depth, _, path): &(String, u32, u64, String)| (word.clone(), *depth, path.clone());
+    let mut by_path: Vec<_> = named.iter().map(undated).collect();
+    by_path.sort();
+    assert_eq!(
+        NAMED_BY_PATH.all(&ctx).unwrap(),
+        by_path,
+        "both orders hold the same"
+    );
+    (named, WITHIN_A_WORD.all(&ctx).unwrap())
 }
 
 pub(super) fn forget_the_names(host: &MockHost) {
     let ctx = host.exec(ada());
     let (named, within) = index(host);
     named.iter().for_each(|row| NAMED.remove(&ctx, row));
+    let by_path = NAMED_BY_PATH.all(&ctx).unwrap();
+    (by_path.iter()).for_each(|row| NAMED_BY_PATH.remove(&ctx, row));
     (within.iter()).for_each(|row| WITHIN_A_WORD.remove(&ctx, row));
     NAMES_WALK.remove(&ctx);
 }
@@ -208,6 +226,62 @@ fn a_search_under_a_folder_finds_what_lies_below_it_however_deep_and_through_a_l
 }
 
 #[test]
+fn a_search_under_a_folder_answers_the_nearest_first_and_then_by_path_on_pages_of_any_size() {
+    let host = host();
+    let paths = [
+        "/shared/a/b/z/log.md",
+        "/shared/a/b/log-2.md",
+        "/shared/a/b/log",
+        "/shared/a/b/c/logbook.md",
+        "/shared/a/b/c/changelog.md",
+        "/shared/a/b-c/log",
+        "/shared/a/b0/log",
+        "/shared/a/a/log",
+        "/shared/a/log",
+        "/shared/log",
+        "/shared/z/z/z/log",
+    ];
+    for path in paths {
+        commit(&host, ada(), head(&host), vec![put(&host, path, path)]).unwrap();
+    }
+    let below = [
+        "/shared/a/b/log",
+        "/shared/a/b/log-2.md",
+        "/shared/a/b/c/logbook.md",
+        "/shared/a/b/z/log.md",
+        "/shared/a/b/c/changelog.md",
+    ];
+    for limit in [1, 2, 3, 100] {
+        assert_eq!(
+            pages(&host, "log", "/shared/a/b", limit).concat(),
+            below,
+            "{limit}"
+        );
+    }
+}
+
+#[test]
+fn a_search_under_a_folder_goes_on_past_any_depth_reached_elsewhere() {
+    let as_deep_as_a_commit_writes = || {
+        let host = host();
+        let log = |folder: &str, depth: usize| {
+            let above = folder.matches('/').count() + 1;
+            format!("{folder}{}/log", "/d".repeat(depth - above))
+        };
+        let elsewhere = [255, 256].map(|depth| log("/shared/z", depth));
+        let here = [256, 257, 300].map(|depth| log("/shared/k", depth));
+        let changes = elsewhere.iter().chain(&here).map(|at| put(&host, at, "l"));
+        commit(&host, ada(), None, changes.collect()).unwrap();
+        for limit in [1, 50] {
+            assert_eq!(pages(&host, "log", "/shared/k", limit).concat(), here);
+        }
+    };
+    let on_a_stack_for_it = std::thread::Builder::new().stack_size(64 << 20);
+    let ran = on_a_stack_for_it.spawn(as_deep_as_a_commit_writes).unwrap();
+    ran.join().unwrap();
+}
+
+#[test]
 fn an_empty_filesystem_finds_nothing() {
     assert!(found(&host(), "design").is_empty());
 }
@@ -329,6 +403,50 @@ fn an_upgrade_names_what_an_earlier_build_did_not() {
 }
 
 #[test]
+fn a_search_under_a_folder_waits_for_the_names_by_path_and_one_of_everything_does_not() {
+    let host = host();
+    commit(&host, ada(), None, filled(&host, "/shared/many", 600)).unwrap();
+    change(&host, vec![put(&host, "/shared/few/note.md", "n")]);
+    let ctx = host.exec(ada());
+    let by_path = NAMED_BY_PATH.all(&ctx).unwrap();
+    (by_path.iter()).for_each(|row| NAMED_BY_PATH.remove(&ctx, row));
+    NAMED_BY_PATH_WHOLE.remove(&ctx);
+    let under = |folder: &str| Query::FindByName {
+        text: "note".into(),
+        under: folder.into(),
+        page: PageRequest::default(),
+    };
+    let mut after = None;
+    let mut runs = 0;
+    loop {
+        let refused = ask(&host, under("/shared/few")).unwrap_err();
+        assert_eq!(refused.code, code::WRONG_STATE);
+        assert!(ask(&host, under("/")).is_ok());
+        after = crate::names::by_path_page(&host.exec(ada()), after).unwrap();
+        runs += 1;
+        if runs == 1 {
+            let changes = vec![
+                moved("/shared/many/0", "/shared/zoo"),
+                moved("/shared/many/599", "/shared/aim"),
+                removed("/shared/many/1"),
+                put(&host, "/shared/few/another note.md", "a"),
+            ];
+            change(&host, changes);
+        }
+        if after.is_none() {
+            break;
+        }
+    }
+    assert!(runs > 2, "a page a run");
+    index(&host);
+    let found = pages(&host, "note", "/shared/few", 100).concat();
+    assert_eq!(
+        found,
+        ["/shared/few/another note.md", "/shared/few/note.md"]
+    );
+}
+
+#[test]
 fn a_folder_moved_while_the_walk_goes_on_loses_none_of_its_names() {
     for (from, to) in [
         ("/shared/z", "/shared/a"),
@@ -375,4 +493,60 @@ fn a_search_costs_what_it_finds_however_many_files_there_are() {
         host.borrow().work.scanned
     };
     assert_eq!(work_of(5), work_of(200));
+}
+
+#[test]
+fn a_search_under_a_folder_costs_the_same_however_many_bear_the_name_elsewhere() {
+    let work_of = |others: usize| {
+        let host = host();
+        let mut changes = vec![
+            put(&host, "/shared/k/runs/1/log", "l"),
+            put(&host, "/shared/k/logs.md", "l"),
+        ];
+        for folder in ["/shared/a", "/shared/a/runs", "/shared/z", "/shared/z/runs"] {
+            let logs = (0..others).map(|n| put(&host, &format!("{folder}/{n}/log"), "l"));
+            changes.extend(logs);
+        }
+        commit(&host, ada(), None, changes).unwrap();
+        host.borrow_mut().work = Default::default();
+        let rows = asked(&host, "log", "/shared/k", PageRequest::first(50));
+        assert_eq!(rows.items.len(), 2);
+        assert!(rows.next.is_none());
+        host.borrow().work.scanned
+    };
+    assert_eq!(work_of(2), work_of(60));
+}
+
+#[test]
+fn what_a_search_opens_to_show_an_entry_is_counted_once_and_page_by_page() {
+    let host = host();
+    let wide = |n: usize| format!("/shared/wide/{n:03} {}", "w".repeat(60));
+    let mut changes: Vec<_> = (0..700).map(|n| put(&host, &wide(n), "w")).collect();
+    changes.push(put(&host, "/shared/deep/a/b/log", "l"));
+    commit(&host, ada(), None, changes).unwrap();
+    let ctx = host.query(ada());
+    let root = HEAD.get(&ctx).unwrap().unwrap().root;
+    let (folders, sight) = (Folders::of(&ctx), Sight::of(&ctx));
+    let opened_for = |path: &str| {
+        let at = segments_of(path);
+        assert!(!sight.hides(&at).unwrap());
+        assert!(folders.node(&root, &at, At::Head).unwrap().is_some());
+        let Asked { paths, policies } = sight.newly_asked();
+        assert_eq!(policies, 0, "nothing here is sealed");
+        (paths, folders.newly_read())
+    };
+
+    let five_folders = Read {
+        pages: 5,
+        entries: 6,
+    };
+    assert_eq!(opened_for("/shared/deep/a/b/log"), (5, five_folders));
+    assert_eq!(opened_for("/shared/deep/a/b/log"), (0, Read::default()));
+
+    let (asked, its_index_and_a_page) = opened_for(&wide(0));
+    assert_eq!((asked, its_index_and_a_page.pages), (2, 2));
+    assert!(its_index_and_a_page.entries > 2);
+    assert_eq!(opened_for(&wide(1)), (1, Read::default()));
+    let (asked, a_page_more) = opened_for(&wide(699));
+    assert_eq!((asked, a_page_more.pages), (1, 1));
 }

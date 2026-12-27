@@ -2,8 +2,9 @@
 //! trees of named nodes with each one's creator and write list, in pages where wide (`page.rs`), and
 //! snapshots naming a root tree. Each tree and file is held on its path's lines (`lines.rs`).
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
+use std::rc::Rc;
 
 use ::program::{
     AccountNumber, Blob, BlobId, Error, ExecCtx, HashKind, Ownership, Principal, QueryCtx, corrupt,
@@ -11,7 +12,7 @@ use ::program::{
 };
 use borsh::{BorshDeserialize, BorshSerialize};
 
-use crate::folder::Folder;
+use crate::folder::{Folder, Read};
 pub(crate) use crate::{CHUNK, FILE, FileObj};
 use crate::{CHUNK_SIZE, Node, Span, Spans, chunk_len};
 
@@ -164,6 +165,7 @@ pub(crate) fn spans(
 pub(crate) struct Folders<'a> {
     ctx: &'a QueryCtx,
     read: RefCell<BTreeMap<BlobId, Folder<'a>>>,
+    newly_read: Rc<Cell<Read>>,
 }
 
 impl<'a> Folders<'a> {
@@ -171,6 +173,7 @@ impl<'a> Folders<'a> {
         Folders {
             ctx,
             read: RefCell::default(),
+            newly_read: Rc::default(),
         }
     }
 
@@ -178,11 +181,16 @@ impl<'a> Folders<'a> {
         Folder::empty(self.ctx)
     }
 
+    /// What was read of them since this was last asked.
+    pub(crate) fn newly_read(&self) -> Read {
+        self.newly_read.take()
+    }
+
     pub(crate) fn at(&self, id: &BlobId, at: At) -> Result<Folder<'a>, Error> {
         if let Some(folder) = self.read.borrow().get(id) {
             return Ok(folder.clone());
         }
-        let folder = Folder::read(self.ctx, id, at)?;
+        let folder = Folder::read_counted(self.ctx, id, at, self.newly_read.clone())?;
         self.read.borrow_mut().insert(*id, folder.clone());
         Ok(folder)
     }

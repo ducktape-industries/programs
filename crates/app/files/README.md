@@ -147,6 +147,10 @@ word typed, by any part of it, and reads no tree to find them (`src/names.rs`). 
 each word of each name (`crates/lib/words` cuts them as every search here does: a run of letters and
 digits is one word, a script written without spaces goes a pair of letters at a time) with the entry's
 depth, date and path, so the entries of one word stand nearest the top first and newest first.
+`named-by-path/` holds the same without the date, so those of one word at one depth stand by path and a
+folder's stand together: a search under a folder goes from each to the next one there, and costs by what
+the folder holds and how many words fit, never by how many entries elsewhere bear the same name. It
+answers those equally near in the order of their paths, as the folder lists them.
 `within-a-word/` holds, for each word some name has, what is left of it from each letter after the
 first on, so `shot` leads to `screenshot`: written once a word and not once a file, when the first name
 comes to hold it, and gone with the last. A word of more than 40 letters, or one where letters and
@@ -155,11 +159,15 @@ found by how it begins alone. A search walks the words that start with the longe
 those that hold it further in, 20 together, and asks of each entry it meets that its name holds all
 that was typed, that it stands in the head and that the reader may see it. An entry several words lead
 to comes once, at the first. A page ends at its limit or once it has spent what a page may
-(`words::Budget`), so it may hold few hits and still go on. Names below a sealed folder are ids
-and are in neither index; the folder's own name is, for those who may see it. An upgrade fills both
-by a tour of its own like the one above (`names-walk` keeps how far it came), which also gives an entry
-without a row its row, undated: dates only order the hits, so it replays no history. Until it is through
-`FindByName` refuses, since what it left out would read as not being there.
+(`store::Budget`, at the prices of `budget.rs`: each row sought and letter read, and of an entry shown
+the folders above it, what was asked to tell whether the reader sees it and the pages of folders read),
+so it may hold few hits and still go on. Names below a sealed folder are ids and are in no index; the
+folder's own name is, for those who may see it. An upgrade fills the index by a tour of its own like the
+one above (`names-walk` keeps how far it came), which also gives an entry without a row its row,
+undated: dates only order the hits, so it replays no history. Where an earlier build filled it without
+`named-by-path/`, a second walk writes that from `named/`, as many rows a run, and `named-by-path-whole`
+says it is through. Until the walk a search rests on is, `FindByName` refuses, since what it left out
+would read as not being there: one under a folder rests on both, one of everything on the first alone.
 
 Reads (stat, list,
 read, find, grep) take the head or any snapshot it minted, and an object a newer commit

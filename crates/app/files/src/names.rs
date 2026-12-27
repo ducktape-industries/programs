@@ -1,18 +1,23 @@
 //! The name index: each word of every entry's own name with the entries that hold it, nearest the top
-//! first and then newest created, and each middle of a word with the word, so that any part of a name
-//! finds it. Kept with an entry's row (`extensions.rs`), and filled for older entries by a walk.
+//! first, and each middle of a word with the word, so that any part of a name finds it. A word's
+//! entries stand in two orders: newest created first for a search of everything, and by path for one
+//! of a folder, which so passes over what lies elsewhere unread. Kept with an entry's row
+//! (`extensions.rs`), and filled for older entries by a walk.
 use std::collections::BTreeSet;
 
-use ::program::{BlobId, Error, ExecCtx, QueryCtx, Range, invalid, wrong_state};
+use ::program::{BlobId, Error, ExecCtx, QueryCtx, Range, corrupt, invalid, wrong_state};
 use borsh::{BorshDeserialize, BorshSerialize};
 use store::{KeyCodec, LISTED, starting};
-use words::Budget;
 
+use crate::budget::Spent;
 use crate::objects::{At, Folders};
-use crate::paths::segments;
+use crate::paths::{join, segments};
 use crate::queries::{info, opened};
 use crate::sight::Sight;
-use crate::state::{HEAD, NAMED, NAMES_WALK, NamesWalk, WITHIN_A_WORD, newest_first};
+use crate::state::{
+    HEAD, NAMED, NAMED_BY_PATH, NAMED_BY_PATH_WHOLE, NAMES_WALK, NamesWalk, WITHIN_A_WORD,
+    newest_first,
+};
 use crate::tour;
 use crate::{EntryInfo, PageRequest, PageResponse};
 
@@ -20,8 +25,11 @@ const LETTERS_OF_A_WORD_AT_MOST: usize = 40;
 const TURNS_BETWEEN_LETTERS_AND_DIGITS_AT_MOST: usize = 3;
 
 fn words_of(name: &str) -> BTreeSet<String> {
-    let folded = words::fold(name);
-    let pieces = words::pieces(&folded).into_iter();
+    words_in(&words::fold(name))
+}
+
+fn words_in(folded: &str) -> BTreeSet<String> {
+    let pieces = words::pieces(folded).into_iter();
     pieces.map(|(word, _)| word.to_owned()).collect()
 }
 
@@ -54,6 +62,10 @@ fn is_in_use(ctx: &QueryCtx, word: &str) -> bool {
     !ctx.scan(rows).is_empty()
 }
 
+fn by_path((word, depth, _, path): (String, u32, u64, String)) -> (String, u32, String) {
+    (word, depth, path)
+}
+
 pub(crate) fn keep(ctx: &ExecCtx, path: &str, created: u64) -> Result<u64, Error> {
     let mut written = 0;
     for word in words_of(name_of(path)) {
@@ -65,16 +77,26 @@ pub(crate) fn keep(ctx: &ExecCtx, path: &str, created: u64) -> Result<u64, Error
         let row = (word, depth(path), newest_first(created), path.to_owned());
         if !NAMED.has(ctx, &row) {
             NAMED.insert(ctx, &row);
-            written += 1;
+            NAMED_BY_PATH.insert(ctx, &by_path(row));
+            written += 2;
         }
     }
     Ok(written)
 }
 
-pub(crate) fn forget(ctx: &ExecCtx, path: &str, created: u64) {
+/// Lets go what an entry that `keep` just gave another date was kept under before.
+pub(crate) fn forget_date(ctx: &ExecCtx, path: &str, created: u64) {
     for word in words_of(name_of(path)) {
         let row = (word, depth(path), newest_first(created), path.to_owned());
         NAMED.remove(ctx, &row);
+    }
+}
+
+pub(crate) fn forget(ctx: &ExecCtx, path: &str, created: u64) {
+    forget_date(ctx, path, created);
+    for word in words_of(name_of(path)) {
+        let row = (word, depth(path), path.to_owned());
+        NAMED_BY_PATH.remove(ctx, &row);
         let (word, ..) = row;
         if !is_in_use(ctx, &word) {
             for middle in middles(&word) {
@@ -106,6 +128,20 @@ pub(crate) fn index_page(ctx: &ExecCtx) -> Result<bool, Error> {
     Ok(goes_on)
 }
 
+pub(crate) fn by_path_page(
+    ctx: &ExecCtx,
+    after: Option<Vec<u8>>,
+) -> Result<Option<Vec<u8>>, Error> {
+    let batch = NAMED.batch(ctx, after.as_deref(), tour::ROWS_A_RUN)?;
+    for (row, ()) in batch.rows {
+        NAMED_BY_PATH.insert(ctx, &by_path(row));
+    }
+    if batch.next.is_none() {
+        NAMED_BY_PATH_WHOLE.put(ctx, &true);
+    }
+    Ok(batch.next)
+}
+
 /// Where a word holds what was typed, in the order a search walks the words: those that start with it,
 /// then the others by what is left of each from where it stands.
 #[derive(
@@ -124,10 +160,73 @@ struct Goes {
     row: Vec<u8>,
 }
 
+/// The entries of a word in the order a search meets them, each named by its row past the word: all of
+/// them, or by path those whose path begins with a folder's.
+enum Entries {
+    Everywhere,
+    Beneath(Vec<u8>),
+}
+
+impl Entries {
+    fn below(folder: &[String]) -> Entries {
+        match folder.is_empty() {
+            true => Entries::Everywhere,
+            false => Entries::Beneath(format!("{}/", join(folder)).into_bytes()),
+        }
+    }
+
+    fn of(&self, word: &str) -> Vec<u8> {
+        let word = (word.to_owned(),);
+        match self {
+            Entries::Everywhere => NAMED.key(&word),
+            Entries::Beneath(_) => NAMED_BY_PATH.key(&word),
+        }
+    }
+
+    fn first(&self) -> Vec<u8> {
+        match self {
+            Entries::Everywhere => Vec::new(),
+            Entries::Beneath(folder) => {
+                let depth = folder.iter().filter(|byte| **byte == b'/').count() as u32;
+                [&depth.key_bytes(), folder.as_slice()].concat()
+            }
+        }
+    }
+
+    /// The first row at or after this one that can be the folder's: this one where it is, else the
+    /// folder's first at the same depth or at the next.
+    fn at_or_after(&self, row: &[u8]) -> Option<Vec<u8>> {
+        let Entries::Beneath(folder) = self else {
+            return Some(row.to_vec());
+        };
+        let mut path = row;
+        let depth = u32::decode_key(&mut path)?;
+        if path.starts_with(folder) {
+            return Some(row.to_vec());
+        }
+        let depth = match path < folder.as_slice() {
+            true => depth,
+            false => depth.checked_add(1)?,
+        };
+        Some([&depth.key_bytes(), folder.as_slice()].concat())
+    }
+
+    fn path(&self, row: &[u8]) -> Result<String, Error> {
+        let mut rest = row;
+        let path = match self {
+            Entries::Everywhere => {
+                <(u32, u64, String)>::decode_key(&mut rest).map(|(.., path)| path)
+            }
+            Entries::Beneath(_) => <(u32, String)>::decode_key(&mut rest).map(|(_, path)| path),
+        };
+        path.ok_or_else(|| corrupt("a word's entries", row, "a row does not decode"))
+    }
+}
+
 struct Search<'a> {
     ctx: &'a QueryCtx,
     root: BlobId,
-    under: Vec<String>,
+    entries: Entries,
     terms: Vec<String>,
     piece: String,
     most: usize,
@@ -146,7 +245,10 @@ pub(crate) fn find(
         return Err(invalid("no name to look for: give any part of one"));
     }
     let under = segments(under)?;
-    let listing = page.listing(ctx, PageRequest::scope_of(&("named", &terms, &under)))?;
+    let listing = page.listing(
+        ctx,
+        PageRequest::scope_of(&("found by name", &terms, &under)),
+    )?;
     let from = match listing.after() {
         None => Goes::default(),
         Some(bytes) => abi::decode(bytes).map_err(|_| {
@@ -163,7 +265,13 @@ pub(crate) fn find(
     let (Some((under, ..)), Some(head), Some(piece)) = (folder, head, longest) else {
         return Ok(listing.page(Vec::new(), None));
     };
-    if NAMES_WALK.get(ctx)? != Some(NamesWalk::Done) {
+    let entries = Entries::below(&under);
+    let is_filled = NAMES_WALK.get(ctx)? == Some(NamesWalk::Done)
+        && match entries {
+            Entries::Everywhere => true,
+            Entries::Beneath(_) => NAMED_BY_PATH_WHOLE.get(ctx)? == Some(true),
+        };
+    if !is_filled {
         return Err(wrong_state(
             "The names of older files are still being put in order, which an upgrade does once: search again in a while",
         ));
@@ -172,7 +280,7 @@ pub(crate) fn find(
         ctx,
         root: head.root,
         piece: piece.to_owned(),
-        under,
+        entries,
         most: usize::try_from(listing.limit()).unwrap_or(usize::MAX),
         folders: Folders::of(ctx),
         sight,
@@ -184,12 +292,12 @@ pub(crate) fn find(
 
 impl Search<'_> {
     fn read(&self, mut from: Goes) -> Result<(Vec<EntryInfo>, Option<Goes>), Error> {
-        let budget = &mut Budget::of_a_page();
+        let spent = &mut Spent::nothing();
         let mut found = Vec::new();
         loop {
             let (places, next) = self.places_from(&from.place)?;
-            budget.steps(LISTED);
-            if let Some(row) = self.walk(&places, &from, &mut found, budget)? {
+            spent.steps(LISTED);
+            if let Some(row) = self.walk(&places, &from, &mut found, spent)? {
                 let place = from.place;
                 return Ok((found, Some(Goes { place, row })));
             }
@@ -198,7 +306,7 @@ impl Search<'_> {
                 row: Vec::new(),
             });
             match next {
-                Some(next) if !budget.is_spent() => from = next,
+                Some(next) if !spent.is_all() => from = next,
                 next => return Ok((found, next)),
             }
         }
@@ -260,71 +368,80 @@ impl Search<'_> {
         places: &[Place],
         from: &Goes,
         found: &mut Vec<EntryInfo>,
-        budget: &mut Budget,
+        spent: &mut Spent,
     ) -> Result<Option<Vec<u8>>, Error> {
-        let nearest = (self.under.len() as u32 + 1).key_bytes();
-        let start = from.row.as_slice().max(nearest.as_slice());
+        let first = self.entries.first();
+        let start = from.row.as_slice().max(first.as_slice());
         let mut fronts = BTreeSet::new();
         for place in places {
-            fronts.extend(self.front(&place.word, start, budget));
+            fronts.extend(self.front(&place.word, start, spent));
         }
         let mut read = None;
         while let Some((row, word)) = fronts.pop_first() {
             let after = [row.as_slice(), &[0]].concat();
-            fronts.extend(self.front(&word, &after, budget));
+            fronts.extend(self.front(&word, &after, spent));
             if read.as_ref() == Some(&row) {
                 continue;
             }
-            if budget.is_spent() {
+            if spent.is_all() {
                 return Ok(Some(row));
             }
-            let key = [NAMED.key(&(word,)), row.clone()].concat();
-            let (.., path) = NAMED.key_of(&key)?;
-            if let Some(entry) = self.shown(path, &from.place, budget)? {
+            let path = self.entries.path(&row)?;
+            if let Some(entry) = self.shown(path, &from.place, spent)? {
                 if found.len() >= self.most {
                     return Ok(Some(row));
                 }
                 found.push(entry);
             }
             read = Some(row);
-            budget.moved();
         }
         Ok(None)
     }
 
-    fn front(&self, word: &str, from: &[u8], budget: &mut Budget) -> Option<(Vec<u8>, String)> {
-        budget.steps(1);
-        let list = NAMED.key(&(word.to_owned(),));
-        let range = Range::new([&list, from].concat(), abi::prefix_end(&list)).limit(1);
-        let row = self.ctx.scan(range).into_iter().next()?;
-        Some((row.key.get(list.len()..)?.to_vec(), word.to_owned()))
+    fn front(&self, word: &str, from: &[u8], spent: &mut Spent) -> Option<(Vec<u8>, String)> {
+        let list = self.entries.of(word);
+        let end = abi::prefix_end(&list);
+        let mut at = from.to_vec();
+        loop {
+            spent.steps(1);
+            let range = Range::new([list.as_slice(), &at].concat(), end.clone()).limit(1);
+            let met = self.ctx.scan(range).into_iter().next()?;
+            let row = met.key.get(list.len()..)?;
+            at = self.entries.at_or_after(row)?;
+            if at == row {
+                return Some((at, word.to_owned()));
+            }
+        }
     }
 
     fn shown(
         &self,
         path: String,
         first: &Place,
-        budget: &mut Budget,
+        spent: &mut Spent,
     ) -> Result<Option<EntryInfo>, Error> {
-        let at = segments(&path)?;
-        if !at.starts_with(&self.under) {
-            return Ok(None);
-        }
         let name = name_of(&path);
-        budget.read(name);
-        budget.cut(name);
+        spent.letters(&path, name);
         let folded = words::fold(name);
         let holds_all = self.terms.iter().all(|term| folded.contains(term.as_str()));
         let was_met = || {
-            let words = words_of(name);
+            let words = words_in(&folded);
             let mut places = words.iter().filter_map(|word| self.place_in(word));
             places.any(|place| place < *first)
         };
-        let is_shown = holds_all && !was_met() && !self.sight.hides(&at)?;
-        if !is_shown {
+        let is_found = holds_all && !was_met();
+        if !is_found {
+            return Ok(None);
+        }
+        let at: Vec<String> = path.split('/').skip(1).map(str::to_owned).collect();
+        spent.shown(&path, at.len());
+        let is_hidden = self.sight.hides(&at)?;
+        spent.asked(self.sight.newly_asked());
+        if is_hidden {
             return Ok(None);
         }
         let node = self.folders.node(&self.root, &at, At::Head)?;
+        spent.pages(self.folders.newly_read());
         node.map(|node| info(self.ctx, path, node, At::Head))
             .transpose()
     }

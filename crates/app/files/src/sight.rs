@@ -1,7 +1,7 @@
 //! What a query's reader sees: the account identity says the query is read for
 //! (`ReadingAccount`), and the sealed folders whose read or recover policy admits it. Every path under
 //! another sealed folder, and every commit made only there, is answered as if it were not there.
-use std::cell::{OnceCell, RefCell};
+use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::BTreeMap;
 
 use ::program::{AccountNumber, Error, Principal, QueryCtx, unexpected_reply};
@@ -16,6 +16,15 @@ pub(crate) struct Sight<'a> {
     ctx: &'a QueryCtx,
     reader: OnceCell<Option<AccountNumber>>,
     folders: RefCell<BTreeMap<String, bool>>,
+    newly_asked: Cell<Asked>,
+}
+
+/// What was asked to tell what a reader sees: how many paths among the sealed folders, and how many
+/// policies whether they admit the reader.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Asked {
+    pub(crate) paths: u64,
+    pub(crate) policies: u64,
 }
 
 impl<'a> Sight<'a> {
@@ -24,6 +33,7 @@ impl<'a> Sight<'a> {
             ctx,
             reader: OnceCell::new(),
             folders: RefCell::default(),
+            newly_asked: Cell::default(),
         }
     }
 
@@ -40,6 +50,7 @@ impl<'a> Sight<'a> {
             return Ok(false);
         };
         for policy in [sealed.read, sealed.recover] {
+            self.count(|asked| asked.policies += 1);
             if admits(self.ctx, policy, account)? {
                 return Ok(true);
             }
@@ -47,10 +58,22 @@ impl<'a> Sight<'a> {
         Ok(false)
     }
 
+    fn count(&self, one: impl FnOnce(&mut Asked)) {
+        let mut asked = self.newly_asked.get();
+        one(&mut asked);
+        self.newly_asked.set(asked);
+    }
+
+    /// What was asked since this was last read.
+    pub(crate) fn newly_asked(&self) -> Asked {
+        self.newly_asked.take()
+    }
+
     pub(crate) fn hides_folder(&self, path: &str) -> Result<bool, Error> {
         if let Some(hidden) = self.folders.borrow().get(path) {
             return Ok(*hidden);
         }
+        self.count(|asked| asked.paths += 1);
         let hidden = match crate::sealed::at(self.ctx, path)? {
             Some(Seal::Mls(sealed)) => !self.admits(&sealed)?,
             Some(Seal::Personal(folder)) => self.reader()? != Some(folder.account),

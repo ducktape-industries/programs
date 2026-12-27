@@ -44,6 +44,8 @@ pub const BY_EXTENSION: Map<(String, u64, String), Node> = Map::new("by-extensio
 pub const EXTENSION_WALK: Item<ExtensionWalk> = Item::new("extension-walk");
 pub const DATED_TO: Item<DatedTo> = Item::new("dated-to");
 pub const NAMED: Set<(String, u32, u64, String)> = Set::new("named/");
+pub const NAMED_BY_PATH: Set<(String, u32, String)> = Set::new("named-by-path/");
+pub const NAMED_BY_PATH_WHOLE: Item<bool> = Item::new("named-by-path-whole");
 pub const WITHIN_A_WORD: Set<(String, String)> = Set::new("within-a-word/");
 pub const NAMES_WALK: Item<NamesWalk> = Item::new("names-walk");
 

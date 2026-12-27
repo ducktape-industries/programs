@@ -5608,6 +5608,14 @@
                 "()"
               ],
               [
+                "named-by-path/",
+                "()"
+              ],
+              [
+                "named-by-path-whole",
+                "bool"
+              ],
+              [
                 "within-a-word/",
                 "()"
               ],
@@ -6209,6 +6217,10 @@
               ],
               [
                 "names by word",
+                "()"
+              ],
+              [
+                "names by path",
                 "()"
               ],
               [

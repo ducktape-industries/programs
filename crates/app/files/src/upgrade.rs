@@ -5,8 +5,8 @@ use moves::Move;
 
 use crate::Op;
 use crate::state::{
-    BY_EXTENSION, DATED_TO, EXTENSION_OF, EXTENSION_WALK, ExtensionWalk, NAMED, NAMES_WALK,
-    NamesWalk, WITHIN_A_WORD,
+    BY_EXTENSION, DATED_TO, EXTENSION_OF, EXTENSION_WALK, ExtensionWalk, NAMED, NAMED_BY_PATH,
+    NAMED_BY_PATH_WHOLE, NAMES_WALK, NamesWalk, WITHIN_A_WORD,
 };
 
 const LOST: &[&str] = &["lost/"];
@@ -34,6 +34,11 @@ pub(crate) const MOVES: &[Move] = &[
         NAMES_WALK.put(ctx, &NamesWalk::Done)
     })
     .refilling(&[NAMED.table(), WITHIN_A_WORD.table()]),
+    Move::new("names by path", crate::names::by_path_page)
+        .whole_at(NAMED_BY_PATH_WHOLE.table(), |ctx| {
+            NAMED_BY_PATH_WHOLE.put(ctx, &true)
+        })
+        .refilling(&[NAMED_BY_PATH.table()]),
     Move::new("files that lost a chunk let go", |ctx, after| {
         Ok(moves::clear(ctx, LOST, after, 200))
     })

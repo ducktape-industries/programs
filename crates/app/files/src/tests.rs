@@ -123,6 +123,7 @@ fn host() -> MockHost {
     let walked = crate::state::ExtensionWalk::Done;
     crate::state::EXTENSION_WALK.put(&host.exec(ada()), &walked);
     crate::state::NAMES_WALK.put(&host.exec(ada()), &crate::state::NamesWalk::Done);
+    crate::state::NAMED_BY_PATH_WHOLE.put(&host.exec(ada()), &true);
     host
 }
 

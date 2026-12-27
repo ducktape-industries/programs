@@ -46,7 +46,7 @@ fn index(ctx: &ExecCtx, path: String, met: Met, created: u64) -> Result<u64, Err
     if let Some(was) = was.filter(|was| *was != row) {
         BY_EXTENSION.remove(ctx, &key(&path, &was));
         if !named_already {
-            crate::names::forget(ctx, &path, was.created);
+            crate::names::forget_date(ctx, &path, was.created);
         }
     }
     if let Some(file) = file.filter(|_| !row.extension.is_empty()) {

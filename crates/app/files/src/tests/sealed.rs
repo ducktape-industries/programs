@@ -9,6 +9,7 @@ use mls_groups::testing::{Handset, MlsKeyPackage, Shared, bytes};
 use ownership::{Party as Owner, Writers};
 
 use super::*;
+use crate::sight::{Asked, Sight};
 
 const FOLDER: &str = "/shared/company";
 const ID: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
@@ -564,13 +565,24 @@ fn a_sealed_folder_its_paths_and_its_commits_show_only_to_its_readers() {
     let file = format!("{FOLDER}/{ID}");
     let fresh = PageRequest::default;
     let askers = [
-        (Some(laptop(2)), true, "a listed reader"),
-        (Some(laptop(1)), true, "the recover policy's owner"),
-        (Some(laptop(3)), false, "an account neither policy admits"),
-        (None, false, "an unsigned query"),
+        (Some(laptop(2)), true, 1, "a listed reader"),
+        (Some(laptop(1)), true, 1, "the owner of both policies"),
+        (
+            Some(laptop(3)),
+            false,
+            2,
+            "an account neither policy admits",
+        ),
+        (None, false, 0, "an unsigned query"),
     ];
-    for (key, sees, who) in askers {
+    for (key, sees, policies, who) in askers {
         let key = key.as_deref();
+        let ctx = folder.host.query(env_of(key));
+        let sight = Sight::of(&ctx);
+        let hides = sight.hides(&crate::paths::segments(FOLDER).unwrap());
+        assert_eq!(hides.unwrap(), !sees, "hidden, {who}");
+        let asked = Asked { paths: 2, policies };
+        assert_eq!(sight.newly_asked(), asked, "what telling it took, {who}");
         let at = None;
         let path = file.clone();
         let Reply::Stat { entry, .. } = folder.ask_as(key, Query::Stat { path, at }) else {
