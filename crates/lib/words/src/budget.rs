@@ -6,6 +6,8 @@ const FUEL_OF_A_STEP: u64 = 21_000;
 const FUEL_OF_A_TEXT: u64 = 50_000;
 const FUEL_OF_A_BYTE_READ: u64 = 530;
 const FUEL_OF_A_BYTE_CUT: u64 = 700;
+const FUEL_OF_A_WAITING_TEXT: u64 = 10_000;
+const FUEL_OF_A_WAITING_BYTE: u64 = 40;
 const CUTS_AT_MOST: u64 = 2;
 
 /// The fuel a page of a search has left, and whether it has moved on from where it began.
@@ -35,6 +37,13 @@ impl Budget {
 
     pub fn cut(&mut self, text: &str) {
         self.0.spend(fuel_to_cut(text));
+    }
+
+    /// A row that holds the words of a text, looked through for those a search wants. Each one found
+    /// there is a step.
+    pub fn waited(&mut self, words: &str) {
+        let looked_through = FUEL_OF_A_WAITING_BYTE * words.len() as u64;
+        self.0.spend(FUEL_OF_A_WAITING_TEXT + looked_through);
     }
 
     pub fn is_spent(&self) -> bool {

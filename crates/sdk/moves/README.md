@@ -50,7 +50,8 @@ that would tell it. Where the programs role gives no answer, no change is taken 
 - The roles every network is founded with (scheduler, identity, ownership, halo) go unnamed.
 
 **Work that comes with an op** and may wait for a later block, as forge's places for the commits of a push do,
-is kept in rows and done by `CarryOn` after the walks. The op books that run with `book_apart` for the next block, once
+is kept in rows and done by `CarryOn` after the walks, or ahead of them where every reader reads what is left, as
+with the words of conversations' new messages. The op books that run with `book_apart` for the next block, once
 a block: a scheduler that refuses it comes back to the program's `reply` and leaves the op standing, and the
 rows wait for the next run booked. An op can leave as much of it as a walk has, so each run keeps its place and
 ends as a walk's page does (rules 3 and 5 below), and one that leaves some asks for the next as a walk does
@@ -60,8 +61,8 @@ A network that fills no scheduler role books nothing: its upgrade still moves th
 rest goes on from the place kept at each `CarryOn` or upgrade.
 
 **Whether a network's walks have ended** is read off the scheduler: `Line` lists the programs that wait
-for their turn, and a program with a page left stands there. One that isn't there has walked every row,
-or had a page refused, or still waits for a role (`land`, above), whose booked run `Waiting` lists. Its
+for their turn, and a program with a page left stands there, or one whose ops left work (above). One that
+isn't there has walked every row, or had a page refused, or still waits for a role (`land`, above), whose booked run `Waiting` lists. Its
 `CarryOn`, sent by anyone, tells which: a page that is still refused is refused to the sender, with the
 reason, and otherwise the walk goes on from the place kept, so that a program which then stands in
 neither has walked every row.

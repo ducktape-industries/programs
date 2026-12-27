@@ -47,12 +47,16 @@ row. `prefix` is what its keys and cursors begin with, as in any table, and `pac
 packs stand under.
 
 - Every read and write is the plain table's own, and so are its keys and cursors. `put_all` and
-  `insert_all` write many rows and each pack once.
+  `insert_all` write many rows and each pack once. `insert_some` does so until a run has written as
+  many packs as it may, and answers the key the next run begins at.
 - A pack holds the rows from its key up to the next pack's, compressed. It is cut in two past 2 KiB
   of plain rows, so a write rewrites little. The keys between the two parts go to the part the new
   row is in, so rows that come in order, rising or falling, leave full packs behind, whatever lies
   beside them.
-- Pack a table of small rows, many of them, seldom rewritten: each write rewrites its pack. A row
+- Pack a table of small rows, many of them, seldom rewritten: each write rewrites its pack. Rows that
+  come a few at a time to many packs, as the words of one message do, cost a pack each, and two ops that
+  write the same pack can't run side by side: conversations keeps such rows waiting and brings in many
+  messages' at once (its README, "Search"). A row
   other programs read by `rows_of`, or one someone owns, is stored by itself.
 - A table that was plain is packed in place: declare it `packed` under its old prefix, list
   `packs_table()` beside `table()`, name the walk that packs it with `brought_by`, and list that walk

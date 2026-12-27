@@ -231,8 +231,20 @@ impl Packs {
         ctx: &ExecCtx,
         rows: impl IntoIterator<Item = Entry>,
     ) -> Result<(), Error> {
+        self.put_some(ctx, rows, u64::MAX).map(|_| ())
+    }
+
+    pub(crate) fn put_some(
+        &self,
+        ctx: &ExecCtx,
+        rows: impl IntoIterator<Item = Entry>,
+        packs: u64,
+    ) -> Result<Option<Entry>, Error> {
         let mut rows = rows.into_iter().peekable();
-        while let Some(row) = rows.next() {
+        for _ in 0..packs {
+            let Some(row) = rows.next() else {
+                return Ok(None);
+            };
             let pack = self.holding(ctx, &row.key)?;
             let mut pack = pack.unwrap_or_else(|| Pack::first(self.packs));
             let next_from = rows.peek().and_then(|_| self.next_from(ctx, &pack));
@@ -254,7 +266,7 @@ impl Packs {
             }
             pack.keep(ctx);
         }
-        Ok(())
+        Ok(rows.next())
     }
 
     pub(crate) fn remove(&self, ctx: &ExecCtx, key: Vec<u8>) -> Result<(), Error> {

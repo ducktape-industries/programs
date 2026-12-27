@@ -4,11 +4,13 @@
 use super::room;
 use std::collections::BTreeSet;
 
-use ::program::{MockChain, Origin, Program, code};
+use ::program::{MockChain, Origin, Program, QueryCtx, code};
+use words::{Budget, Lists};
 
 use super::{BO, CY, Talk, open, post};
-use crate::index::Entry;
-use crate::state::ROOM_WORDS;
+use crate::index::Place;
+use crate::state::{ROOM_WORDS, RootKey, WAITING, WORDS};
+use crate::waiting::{asked_for, beside};
 use crate::{Op, PageRequest, Posting, Query, Reply};
 
 fn text(text: &str, channel: Option<&str>) -> Query {
@@ -52,11 +54,13 @@ fn hits(reply: Reply) -> Places {
         .collect()
 }
 
+/// What a search finds, and what it reads but for the row of each message whose words wait.
 fn cost(chat: &Talk, question: Query) -> (Places, u64) {
+    let waiting = WAITING.all(&chat.reads()).unwrap().len() as u64;
     chat.store.borrow_mut().work = ::program::Work::default();
     let reply = chat.ask(question);
     let work = chat.store.borrow().work;
-    (hits(reply), work.gets + work.scanned)
+    (hits(reply), work.gets + work.scanned - waiting)
 }
 
 fn places(at: &[(&str, u64)]) -> Places {
@@ -319,10 +323,44 @@ pub(super) fn send(chain: &MockChain, key: &[u8], op: &Op) -> Vec<u8> {
     chain.submit(origin, crate::PROGRAM, op).unwrap()
 }
 
-pub(super) fn in_rooms(ctx: &::program::QueryCtx) -> BTreeSet<Entry> {
-    let rows = ROOM_WORDS.all(ctx).unwrap().into_iter();
-    rows.map(|(room, word, time, seq)| (word, time, seq, room))
+type Indexed = BTreeSet<(String, Place)>;
+
+fn all_that_wait(ctx: &QueryCtx, room: Option<&str>) -> BTreeSet<Vec<u8>> {
+    let every_word = Lists {
+        whole: Vec::new(),
+        start: Some(String::new()),
+    };
+    asked_for(ctx, room, &every_word, &mut Budget::of_a_page()).unwrap()
+}
+
+/// Every word the index over all rooms finds, and where, whether it waits or is in a pack.
+pub(super) fn everywhere(ctx: &QueryCtx) -> Indexed {
+    let every = WORDS.prefix_of(&());
+    let packed = WORDS.entries(ctx, every.clone()).unwrap();
+    let rows = beside(&all_that_wait(ctx, None), &every, packed).into_iter();
+    rows.map(|row| WORDS.key_of(&row.key).unwrap())
+        .map(|(word, time, seq, room)| (word, (time, seq, room)))
         .collect()
+}
+
+/// The same, as the index of each room finds it.
+pub(super) fn in_rooms(ctx: &QueryCtx) -> Indexed {
+    let waiting = WAITING.all(ctx).unwrap().into_iter();
+    let packed = ROOM_WORDS.all(ctx).unwrap().into_iter();
+    let rooms: BTreeSet<RootKey> = (waiting.map(|((_, _, room), _)| room))
+        .chain(packed.map(|(room, ..)| room))
+        .collect();
+    let mut found = Indexed::new();
+    for room in rooms {
+        let every = ROOM_WORDS.prefix_of(&room);
+        let packed = ROOM_WORDS.entries(ctx, every.clone()).unwrap();
+        let rows = beside(&all_that_wait(ctx, Some(&room)), &every, packed).into_iter();
+        found.extend(
+            rows.map(|row| ROOM_WORDS.key_of(&row.key).unwrap())
+                .map(|(room, word, time, seq)| (word, (time, seq, room))),
+        );
+    }
+    found
 }
 
 #[test]

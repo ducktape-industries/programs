@@ -86,6 +86,12 @@ pub(crate) const MOVES: &[Move] = &[
         .into(&[ROOM_WORDS.packs_table()]),
 ];
 
+/// A run of whatever is left: first of the words that wait, which every search reads.
 pub(crate) fn carry_on(ctx: &ExecCtx) -> Result<(), Error> {
+    let has_brought_words = crate::waiting::bring(ctx)?;
+    if has_brought_words {
+        scheduler_contract::again_in_turn(ctx, &Op::CarryOn);
+        return Ok(());
+    }
     moves::carry_on(ctx, MOVES, &Op::CarryOn)
 }

@@ -189,6 +189,12 @@ impl Lists {
         }
     }
 
+    pub fn want(&self, word: &str) -> bool {
+        let is_whole = self.whole.iter().any(|whole| whole == word);
+        let begins_so = |start: &str| word.starts_with(start);
+        is_whole | self.start.as_deref().is_some_and(begins_so)
+    }
+
     pub fn joined<E>(
         &self,
         first_words_starting: impl FnOnce(&str) -> Result<(Vec<String>, Option<String>), E>,

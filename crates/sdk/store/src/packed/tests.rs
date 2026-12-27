@@ -271,3 +271,24 @@ fn a_pack_that_does_not_read_is_refused_as_corrupt() {
     let refusal = PACKED.get(&ctx, &(1, 1)).unwrap_err();
     assert_eq!(refusal.code, program::code::CORRUPT);
 }
+
+#[test]
+fn keys_come_in_a_few_packs_at_a_time_and_the_first_one_left_is_answered() {
+    let ctx = exec();
+    let keys: Vec<String> = (0..2000)
+        .map(|n| format!("a name of some length {n:05}"))
+        .collect();
+    NAMED.insert_all(&ctx, keys.iter().step_by(3));
+    let mut runs = 0;
+    let mut from = keys.first().cloned();
+    while let Some(next) = from {
+        runs += 1;
+        ctx.mock_host().borrow_mut().touched.clear();
+        let left = keys.iter().filter(|key| **key >= next).cloned();
+        from = NAMED.insert_some(&ctx, left, 4).unwrap();
+        let written = ctx.mock_host().borrow().touched.len();
+        assert!(written <= 8, "{written} rows in one run");
+    }
+    assert!(runs > 3, "{runs} runs");
+    assert_eq!(NAMED.all(&ctx).unwrap(), keys);
+}

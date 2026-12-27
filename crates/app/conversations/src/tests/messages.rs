@@ -668,10 +668,9 @@ fn a_post_keeps_the_client_its_frame_names_and_one_naming_none_keeps_none() {
 }
 
 #[test]
-fn a_message_writes_its_point_keys_and_postings_and_an_edit_only_their_delta() {
+fn a_message_writes_its_point_keys_and_one_row_of_words_and_an_edit_those_of_its_own() {
     use crate::state::{
-        HEADS, MESSAGE_IDS, MESSAGES, POSTED_IN, ROOM_WORDS, ROOTS, SPOKEN, SPOKEN_BY_TIP,
-        TAKING_PART, WORDS,
+        HEADS, MESSAGE_IDS, MESSAGES, POSTED_IN, ROOTS, SPOKEN, SPOKEN_BY_TIP, TAKING_PART, WAITING,
     };
     let mut chat = Talk::with_room(Posting::Anyone);
     let body = "one two three #ship #launch";
@@ -680,22 +679,19 @@ fn a_message_writes_its_point_keys_and_postings_and_an_edit_only_their_delta() {
     let row = MESSAGES.key(&(room.clone(), 1u64));
     let message = MESSAGE_IDS.key(&"m1".to_owned());
     let time = u64::MAX - chat.height * 1000;
+    let at = (time, u64::MAX - 1, room.clone());
     let postings = |chat: &Talk| {
-        let ctx = chat.reads();
-        let everywhere = WORDS.all(&ctx).unwrap().into_iter();
-        let everywhere: Vec<String> = everywhere
-            .map(|(word, at, seq, of)| {
-                assert_eq!((at, seq, &of), (time, u64::MAX - 1, &room));
-                word
-            })
-            .collect();
-        let here = ROOM_WORDS.all(&ctx).unwrap().into_iter();
-        let here: Vec<String> = here.map(|(_, word, ..)| word).collect();
-        assert_eq!(here, everywhere);
-        everywhere
+        let everywhere = super::search::everywhere(&chat.reads());
+        assert_eq!(super::search::in_rooms(&chat.reads()), everywhere);
+        let words = everywhere.into_iter().map(|(word, found)| {
+            assert_eq!(found, at);
+            word
+        });
+        words.collect::<Vec<String>>()
     };
-    let packs = ["words/", "room-words/"].map(|first| first.as_bytes().to_vec());
-    let mut expected = std::collections::BTreeSet::from([
+    let waiting = WAITING.key(&at);
+    let the_run_a_rooms_first_asks_for = b"moves_booked".to_vec();
+    let expected = std::collections::BTreeSet::from([
         row.clone(),
         message.clone(),
         HEADS.key(&room),
@@ -706,11 +702,12 @@ fn a_message_writes_its_point_keys_and_postings_and_an_edit_only_their_delta() {
         crate::started::STARTED.key(&(room.clone(), u64::MAX - 1)),
         TAKING_PART.key(&(room.clone(), Some(1u64), crate::Principal::Account(2))),
         crate::writers::WROTE.key(&(room.clone(), crate::Principal::Account(2), 1u64)),
+        waiting.clone(),
+        the_run_a_rooms_first_asks_for,
     ]);
-    expected.extend(packs.clone());
     assert_eq!(
         posted, expected,
-        "a root post writes its point keys and the packs its postings are in, each once"
+        "a root post writes its point keys and the row its words wait in, each once"
     );
     assert_eq!(
         postings(&chat),
@@ -724,12 +721,12 @@ fn a_message_writes_its_point_keys_and_postings_and_an_edit_only_their_delta() {
     assert_eq!(bodies, 1, "the row keeps its body once");
 
     let edited = written(&mut chat, edit(1, "one four #ship #other"));
-    let asked = crate::refused::ASKED.key(&0u64);
-    let mut expected = std::collections::BTreeSet::from([row, message, asked]);
-    expected.extend(packs);
+    let sent_after_the_run_asked_for = crate::refused::ASKED.key(&1u64);
+    let expected =
+        std::collections::BTreeSet::from([row, message, sent_after_the_run_asked_for, waiting]);
     assert_eq!(
         edited, expected,
-        "an edit writes its row, its message-id key, the packs its posting delta is in and what it asked"
+        "an edit writes its row, its message-id key, the row its words wait in and what it asked"
     );
     assert_eq!(
         postings(&chat),

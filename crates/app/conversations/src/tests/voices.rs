@@ -7,7 +7,6 @@ use transcripts_contract::Said;
 use super::attachments::{SNAPSHOT, filed, recorded, sealed, with_files};
 use super::*;
 use crate::message::Attachment;
-use crate::state::WORDS;
 use crate::voices::VOICES;
 use crate::{Block, Voice};
 
@@ -171,7 +170,7 @@ fn a_posted_voice_is_asked_for_once_and_then_reads_and_is_found_as_its_words() {
     assert_eq!(room.chat.search("meet"), [1]);
     room.chat.ok(&ADA, delete(1));
     assert!(room.chat.search("meet").is_empty());
-    let left = WORDS.all(&room.chat.reads()).unwrap();
+    let left = super::search::everywhere(&room.chat.reads());
     let of_the_reply = left
         .iter()
         .all(|(word, ..)| ["at", "four"].contains(&word.as_str()));

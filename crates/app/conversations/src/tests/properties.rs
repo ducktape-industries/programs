@@ -6,8 +6,8 @@ use super::*;
 use std::collections::BTreeSet;
 
 use crate::MsgRow;
-use crate::index::{entries, place};
-use crate::state::{HEADS, MESSAGES, REACTIONS, TAKING_PART, WORDS};
+use crate::index::{place, words_of};
+use crate::state::{HEADS, MESSAGES, REACTIONS, TAKING_PART};
 
 struct Rng(u64);
 
@@ -134,7 +134,7 @@ fn in_step(chat: &Talk, seed: u64) {
 }
 
 fn indexed_as_walked(chat: &Talk, rows: &[MsgRow], seed: u64) {
-    let kept: BTreeSet<_> = WORDS.all(&chat.reads()).unwrap().into_iter().collect();
+    let kept = super::search::everywhere(&chat.reads());
     let rooms = super::search::in_rooms(&chat.reads());
     assert_eq!(
         rooms, kept,
@@ -142,7 +142,11 @@ fn indexed_as_walked(chat: &Talk, rows: &[MsgRow], seed: u64) {
     );
     let wanted: BTreeSet<_> = rows
         .iter()
-        .flat_map(|row| entries(&place(row.time, row.seq, &row.root_key), &row.blocks))
+        .flat_map(|row| {
+            let at = place(row.time, row.seq, &row.root_key);
+            let words = words_of(&row.blocks).into_iter();
+            words.map(move |word| (word, at.clone()))
+        })
         .collect();
     assert_eq!(
         kept, wanted,
@@ -164,7 +168,8 @@ fn todays_ops_write_no_hold_and_tell_only_attribution() {
             };
             let who = rng.pick(&[ADA, BO, CY]).clone();
             let _ = chat.run(&who, op);
-            for told in chat.store.take_emissions() {
+            let sent = chat.store.take_emissions().into_iter();
+            for told in sent.filter(|sent| sent.target != scheduler::PROGRAM) {
                 assert_eq!(
                     told.target,
                     attribution::PROGRAM,

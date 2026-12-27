@@ -60,6 +60,7 @@ mod thread_links;
 mod two_writers;
 mod unread;
 mod voices;
+mod waiting;
 mod web_pages;
 mod worded;
 mod writers;

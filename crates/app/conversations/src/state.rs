@@ -4,7 +4,7 @@
 use ::program::Range;
 use ::program::schema::{Table, joined};
 use ::program::{BlobId, Error, ExecCtx, ProgramId, QueryCtx, not_found};
-pub(crate) use conversations_contract::{Authored, MESSAGE_IDS, RootKey, Seq, newest_first};
+pub(crate) use conversations_contract::{Authored, MESSAGE_IDS, Place, RootKey, Seq, newest_first};
 
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
@@ -14,6 +14,7 @@ pub use crate::seats::{DOORS, INDEXING, SEATS};
 
 use store::{Item, Map, Owned, Renamed, Set};
 
+use crate::waiting::{Brought, Words};
 use crate::{
     AccountNumber, Block, Emoji, KeptDraft, MsgRow, Notices, Principal, Reaction, plain_text, tags,
 };
@@ -61,6 +62,8 @@ pub const WORDS: Set<(String, u64, Seq, RootKey)> =
     Set::packed("word/", "words/").brought_by("words in packs");
 pub const ROOM_WORDS: Set<(RootKey, String, u64, Seq)> =
     Set::packed("room-word/", "room-words/").brought_by("words of a room in packs");
+pub const WAITING: Map<Place, Words> = Map::new("words-waiting/");
+pub const BROUGHT: Item<Brought> = Item::new("words-brought");
 pub const ROOM_EPOCHS: Map<RootKey, u64> = Map::new("room-epoch/");
 pub const WRAPS: Map<(RootKey, [u8; 32], u64), Wrapping> = Map::new("wrap/");
 pub const SEALED_BODIES: Map<(RootKey, Seq), Body> = Map::new("sealed-body/");
@@ -173,6 +176,8 @@ const OWN: &[Table] = &[
     WORDS.packs_table(),
     ROOM_WORDS.table(),
     ROOM_WORDS.packs_table(),
+    WAITING.table(),
+    BROUGHT.table(),
     SAVED.table(),
     REPORTS.table(),
     NEW_REPORTS.table(),

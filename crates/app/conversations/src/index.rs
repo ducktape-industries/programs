@@ -1,6 +1,6 @@
-//! The word index search reads: each word of a message's text and each of its `#tags`, kept as
-//! the message is written, over every conversation and one by one, so a search reads the messages holding its
-//! words and no others.
+//! The word index search reads: each word of a message's text and each of its `#tags`, over every
+//! conversation and one by one, so a search reads the messages holding its words and no others. The words of
+//! a new message wait in one row (`waiting`) until many messages' come into the packs together.
 pub(crate) use conversations_contract::{Place, SearchAt};
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet, BinaryHeap, VecDeque};
@@ -13,10 +13,9 @@ use words::{Budget, Lists, fold, pieces, starts_before};
 use crate::reader::Reader;
 use crate::sealed::is_sealed;
 use crate::state::{ROOM_WORDS, Stored, WORDS, newest_first, stored};
+use crate::waiting;
 
-use crate::{Block, MsgRow, plain_text, tags};
-
-pub(crate) type Entry = (String, u64, u64, String);
+use crate::{Block, MsgRow, Op, plain_text, tags};
 
 const STEPS_OF_A_ROOM: u64 = 5;
 
@@ -24,20 +23,11 @@ pub(crate) fn place(time: u64, seq: u64, root_key: &str) -> Place {
     (newest_first(time), newest_first(seq), root_key.to_owned())
 }
 
-pub(crate) fn entries(at: &Place, blocks: &[Block]) -> BTreeSet<Entry> {
+pub(crate) fn words_of(blocks: &[Block]) -> BTreeSet<String> {
     let flat = fold(&plain_text(blocks));
     let labels = tags(blocks).into_iter().map(|label| format!("#{label}"));
-    let (time, seq, root_key) = at;
     let words = pieces(&flat).into_iter().map(|(word, _)| word.to_owned());
-    words
-        .chain(labels)
-        .map(|word| (word, *time, *seq, root_key.clone()))
-        .collect()
-}
-
-fn in_room(entry: &Entry) -> (String, String, u64, u64) {
-    let (word, time, seq, root_key) = entry.clone();
-    (root_key, word, time, seq)
+    words.chain(labels).collect()
 }
 
 pub(crate) fn rewrite(
@@ -49,47 +39,45 @@ pub(crate) fn rewrite(
     if before.as_deref() == Some(&*now) {
         return Ok(());
     }
+    let is_new = before.is_none();
+    let was = before.map(|blocks| words_of(&blocks)).unwrap_or_default();
     let at = place(row.time, row.seq, &row.root_key);
-    let was = before
-        .map(|blocks| entries(&at, &blocks))
-        .unwrap_or_default();
-    changed(ctx, was, entries(&at, &now));
+    waiting::rewrite(ctx, &at, &was, &words_of(&now))?;
+    if is_new & waiting::asks_for_a_run(row.seq) {
+        moves::book_apart(ctx, &Op::CarryOn)?;
+    }
     Ok(())
 }
 
 pub(crate) fn reworded(ctx: &ExecCtx, row: &MsgRow) -> Result<(), Error> {
     let now = crate::voices::worded(ctx, &row.root_key, row.seq, &row.blocks)?;
     let at = place(row.time, row.seq, &row.root_key);
-    changed(ctx, entries(&at, &row.blocks), entries(&at, &now));
-    Ok(())
-}
-
-fn changed(ctx: &ExecCtx, was: BTreeSet<Entry>, is: BTreeSet<Entry>) {
-    for gone in was.difference(&is) {
-        WORDS.remove(ctx, gone);
-        ROOM_WORDS.remove(ctx, &in_room(gone));
-    }
-    let came: Vec<&Entry> = is.difference(&was).collect();
-    let here: Vec<_> = came.iter().copied().map(in_room).collect();
-    WORDS.insert_all(ctx, came);
-    ROOM_WORDS.insert_all(ctx, &here);
+    waiting::rewrite(ctx, &at, &words_of(&row.blocks), &words_of(&now))
 }
 
 struct Scope {
     room: Option<(String, Vec<u8>)>,
+    waiting: BTreeSet<Vec<u8>>,
 }
 
 impl Scope {
-    fn of(root_key: Option<&str>) -> Scope {
+    fn of(
+        ctx: &QueryCtx,
+        root_key: Option<&str>,
+        lists: &Lists,
+        budget: &mut Budget,
+    ) -> Result<Scope, Error> {
         let room = root_key.map(|id| (id.to_owned(), id.to_owned().key_bytes()));
-        Scope { room }
+        let waiting = waiting::asked_for(ctx, root_key, lists, budget)?;
+        Ok(Scope { room, waiting })
     }
 
     fn rows(&self, ctx: &QueryCtx, range: Range) -> Result<Vec<::program::Entry>, Error> {
-        match &self.room {
-            None => WORDS.entries(ctx, range),
-            Some(_) => ROOM_WORDS.entries(ctx, range),
-        }
+        let packed = match &self.room {
+            None => WORDS.entries(ctx, range.clone()),
+            Some(_) => ROOM_WORDS.entries(ctx, range.clone()),
+        };
+        Ok(waiting::beside(&self.waiting, &range, packed?))
     }
 
     fn table(&self) -> Vec<u8> {
@@ -141,7 +129,8 @@ pub(crate) fn joined(
 ) -> Result<Hits, Error> {
     let SearchAt { mut place, word } = at;
     let mut from = just_past(place.key_bytes());
-    let scope = Scope::of(root_key);
+    let mut budget = Budget::of_a_page();
+    let scope = Scope::of(ctx, root_key, &lists, &mut budget)?;
     let (words, next) = lists.joined(|start| {
         let found = starting(|range| scope.rows(ctx, range), &scope.table(), start, &word)?;
         Ok::<_, Error>((found.words, found.next))
@@ -154,7 +143,6 @@ pub(crate) fn joined(
         let start = lists.start.as_deref().filter(|_| !word.is_empty());
         start.is_some_and(|start| starts_before(flat, start, &word, budget))
     };
-    let mut budget = Budget::of_a_page();
     let mut streams: Vec<Stream> = (words.into_iter())
         .map(|words| Stream::of(ctx, &scope, words, &from, &mut budget))
         .collect::<Result<_, Error>>()?;

@@ -197,6 +197,31 @@ impl<K: KeyCodec, V: Row> Map<K, V> {
         }
     }
 
+    fn put_some(
+        &self,
+        ctx: &ExecCtx,
+        rows: impl IntoIterator<Item = (K, V::Value)>,
+        writes: u64,
+    ) -> Result<Option<K>, Error> {
+        let mut rows = rows.into_iter().map(|(key, value)| Entry {
+            key: self.key(&key),
+            value: abi::encode(&value),
+        });
+        let left = match self.packs {
+            Some(packs) => packs.put_some(ctx, rows, writes)?,
+            None => {
+                for _ in 0..writes {
+                    let Some(row) = rows.next() else {
+                        return Ok(None);
+                    };
+                    ctx.set_with(row.key, row.value, V::KIND);
+                }
+                rows.next()
+            }
+        };
+        left.map(|row| self.key_of(&row.key)).transpose()
+    }
+
     /// Removes the row at `key` (a missing row is no error).
     pub fn remove(&self, ctx: &ExecCtx, key: &K) {
         let key = self.key(key);
@@ -405,6 +430,17 @@ impl<K: KeyCodec> Set<K> {
         K: 'k,
     {
         (self.map).put_all(ctx, keys.into_iter().map(|key| (key, &())));
+    }
+
+    /// Inserts `keys`, which come in ascending order, until about `writes` rows or packs are written,
+    /// and answers the first one left.
+    pub fn insert_some(
+        &self,
+        ctx: &ExecCtx,
+        keys: impl IntoIterator<Item = K>,
+        writes: u64,
+    ) -> Result<Option<K>, Error> {
+        (self.map).put_some(ctx, keys.into_iter().map(|key| (key, ())), writes)
     }
 
     pub fn remove(&self, ctx: &ExecCtx, key: &K) {

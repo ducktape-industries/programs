@@ -232,7 +232,10 @@ pub fn describe(op: &Op) -> Description {
             ],
         ),
         Op::Commit { resource, .. } => ("Commit to a sealed group", vec![resource_field(resource)]),
-        Op::CarryOn => ("Move conversations' older rows on by a page", Vec::new()),
+        Op::CarryOn => (
+            "Carry on by a page what conversations left for later",
+            Vec::new(),
+        ),
         Op::Archive {
             resource, epoch, ..
         }

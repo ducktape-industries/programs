@@ -41,6 +41,18 @@
       }
     ],
     [
+      "(Option<String>, String, (u64, u64, String))",
+      {
+        "tuple": {
+          "elements": [
+            "Option<String>",
+            "String",
+            "(u64, u64, String)"
+          ]
+        }
+      }
+    ],
+    [
       "(Resource, Notices)",
       {
         "tuple": {
@@ -235,6 +247,18 @@
           "elements": [
             "u64",
             "u64"
+          ]
+        }
+      }
+    ],
+    [
+      "(u64, u64, String)",
+      {
+        "tuple": {
+          "elements": [
+            "u64",
+            "u64",
+            "String"
           ]
         }
       }
@@ -562,6 +586,25 @@
       }
     ],
     [
+      "Batch",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "until",
+                "Option<(u64, u64, String)>"
+              ],
+              [
+                "next",
+                "Option<(Option<String>, String, (u64, u64, String))>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Between",
       {
         "struct": {
@@ -797,6 +840,25 @@
               [
                 "ct",
                 "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Brought",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "from",
+                "(u64, u64, String)"
+              ],
+              [
+                "batch",
+                "Option<Batch>"
               ]
             ]
           }
@@ -4563,6 +4625,26 @@
       }
     ],
     [
+      "Option<(Option<String>, String, (u64, u64, String))>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "(Option<String>, String, (u64, u64, String))"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<(Resource, Option<u64>)>",
       {
         "enum": {
@@ -4617,6 +4699,26 @@
               1,
               "Some",
               "(u64, Group)"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<(u64, u64, String)>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "(u64, u64, String)"
             ]
           ]
         }
@@ -4717,6 +4819,26 @@
               1,
               "Some",
               "Address"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Batch>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Batch"
             ]
           ]
         }
@@ -11816,6 +11938,14 @@
                 "Packed<()>"
               ],
               [
+                "words-waiting/",
+                "Words"
+              ],
+              [
+                "words-brought",
+                "Brought"
+              ],
+              [
                 "saved/",
                 "()"
               ],
@@ -12988,6 +13118,18 @@
                 "picture",
                 "Option<PagePicture>"
               ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Words",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
             ]
           }
         }

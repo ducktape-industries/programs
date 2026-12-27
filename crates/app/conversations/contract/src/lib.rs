@@ -298,7 +298,7 @@ pub enum Op {
     RegisterLinkPlace { link_place: Tags } = 58,
     #[tool_op(
         ends = at_once,
-        description = "The next page of what conversations' rows from earlier builds need. An upgrade starts it and conversations books each next page itself, so nobody has to send it; sent while a page is booked, it moves one more. Writes nothing once every move is done. Anyone."
+        description = "The next page of what conversations left for later: the words of new messages, which wait beside the search index and are brought into it many messages at once, and then what its rows from earlier builds need. A message or an upgrade starts it and conversations books each next page itself, so nobody has to send it; sent while a page is booked, it does one more. Writes nothing once nothing is left. Anyone."
     )]
     CarryOn = 59,
     #[tool_op(ends = at_once, description = "Report a message you can read, where it stands (its resource and its seq there, never those of a message that asks you to report it), or a resource itself with no seq (an account as identity's account <number>), to whoever operates the network, with a note saying what is wrong if you have one. Each operator is told, and the report keeps the message's text as it stood, so what is said in a direct room reaches them; a sealed conversation's words do not, only your note. The note is public on the chain, as every message is.", example = examples::report)]

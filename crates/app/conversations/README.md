@@ -565,14 +565,37 @@ messages whose `#tags` hold a tag the same way.
 
 Both read conversations' word index (`word/`: each word of a message's text, and each of its tags as
 `#<label>`, keyed newest first; `room-word/`: the same, room by room; both packed, many places to a stored row
-under `words/` and `room-words/`), kept as a message is posted,
-edited or deleted, so a search reads the places its words are at and the messages there, never
+under `words/` and `room-words/`), so a search reads the places its words are at and the messages there, never
 conversations' other messages, and a search in one room never reads another room's. A search reads no
 sealed room and no room its reader may not read. Several words are
 joined by moving each word to the furthest place any of them is at, so a common word costs what the
 rarest one holds. A start beside whole words is joined the same way where at most `store::LISTED`
 words begin so (none: no message holds them, whatever the whole words hold); where more do, the
 whole words are joined alone, newest first, and each message they find is read for the start.
+
+A new message's words wait before they come into the packs (`src/waiting.rs`). If each were written there with
+its message, every word would rewrite a pack in both indexes, some 100 rows a message on duckpond in December
+2026. Two messages that share a common word would also share its pack, whatever their rooms.
+
+- *A message writes one row*, in `words-waiting/`, with all its words, keyed newest first as the packs are. A
+  message with more than 4 KiB of them goes into the packs at once and pays for that itself, since every search
+  and every run below reads all that waits, and nothing else bounds how much one message says.
+- *The oldest 1,024 come in together*, so that a word many of them say rewrites its pack once. That is about 18
+  packs a message, 8 of the index over all rooms and 10 of the rooms'. A whole batch is more than a block should
+  carry, so each run of `CarryOn` writes some 256 packs and asks for the next run. The runs write every word for all
+  rooms in the order of the packs, then every word again room by room, and last they remove the rows.
+  `words-brought` keeps from which place on no message waits, and where the next run goes on.
+- *The first message of each room and every 64th after it* asks for a run, which begins a batch once 1,024 wait.
+  In rooms of any size one message in 64 or more asks that way, and no count is kept that messages of
+  two rooms would both write.
+- *A search reads what waits beside the packs*, so it finds a message as soon as it is posted. For that it reads
+  every waiting row, up to some 1,100 as a rule, also when it searches one room, and it is charged for them.
+- *An edit or a delete* changes the message's own row while it waits. Once a batch has begun with the message, or
+  brought it in, the edit changes the packs, one or two for each word that came or went. So does an
+  edit of a message that never waited: one that said too much, or one older than `words-waiting/`. An edit that
+  makes a row too long moves the message into the packs with all its words.
+
+`CarryOn` brings words in ahead of the walks an upgrade left, since every search reads what waits.
 
 Harness's `chat_search` tool reads `TextSearch` and shows each hit through `search_terms`, `sentences_holding` (the sentences of
 its text that hold a term, a sentence ending at `.`, `?` or `!` before whitespace) and
