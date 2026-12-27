@@ -68,78 +68,97 @@ fn came_with(on: On, app: &str, id: &str, cx: &Context<Software>) -> Vec<Div> {
     rows
 }
 
-fn rows(on: On, app: &str, cx: &Context<Software>) -> Vec<Div> {
-    let On {
-        view,
-        shelf,
-        ladder,
-        theme,
-        ..
-    } = on;
+fn said(on: On, label: &'static str, words: String) -> Div {
+    design::fact(label, words, on.ladder, on.theme)
+}
+
+fn code(on: On, label: String, id: &str, cx: &Context<Software>) -> Div {
+    let name = format!("apps-code-{label}-{id}");
+    let code = design::value_to_copy(name, label.clone(), id, on.ladder, on.theme)
+        .mono()
+        .copies(
+            &on.view.answers,
+            |view: &mut Software| &mut view.answers,
+            cx,
+        );
+    design::fact(label, code, on.ladder, on.theme)
+}
+
+fn with_its_release(on: On, app: &str, label: &str, id: &str, cx: &Context<Software>) -> Vec<Div> {
+    let mut rows = vec![code(on, label.to_owned(), id, cx)];
+    rows.extend(came_with(on, app, id, cx));
+    rows
+}
+
+fn together(rows: Vec<Div>) -> Option<Div> {
+    (!rows.is_empty()).then(|| div().flex().flex_col().children(rows))
+}
+
+fn offered(on: On, app: &str, cx: &Context<Software>) -> Vec<Div> {
+    let pack = &on.shelf.pack;
+    let Some(offer) = pack.offer(app).filter(|_| on.shelf.packed(app).is_some()) else {
+        return Vec::new();
+    };
+    let label = match pack.goes_back(app) {
+        true => "Goes back to",
+        false => "New code",
+    };
+    let mut rows = with_its_release(on, app, label, &offer.code, cx);
+    if !pack.is_brought(app) {
+        rows.push(said(on, "From", "This node's pack".to_owned()));
+    }
+    if !offer.view {
+        rows.push(said(on, "Settings", "kept as they are".to_owned()));
+    }
+    rows
+}
+
+fn added(on: On, app: &str, cx: &Context<Software>) -> Vec<Div> {
+    if on.shelf.runs(app) {
+        return Vec::new();
+    }
+    let adds = with_needs(&on.shelf.pack, app).into_iter();
+    let adds = adds.map(|add| match add.id == app {
+        true => code(on, "New code".to_owned(), &add.code, cx),
+        false => code(on, add.title.clone(), &add.code, cx),
+    });
+    adds.collect()
+}
+
+fn reasons(on: On, app: &str) -> Vec<Div> {
+    let held = on.shelf.released(app).and_then(why_held);
+    let held = held.map(|why| said(on, "Why held", why));
+    let unfit = on.view.unfit(app).into_iter().flatten();
+    let unfit = unfit.filter_map(|why| {
+        let shows = why.shows.clone()?;
+        Some(said(on, "Why not", format!("{} {shows}", why.says)))
+    });
+    let for_good = why_for_good(on, app);
+    let for_good = for_good.map(|why| said(on, "Why it cannot be undone", why));
+    let coming = on.shelf.pack.coming(app);
+    let block = coming.map(|coming| said(on, "Block", design::grouped(coming.at)));
+    let reasons = held.into_iter().chain(unfit);
+    reasons.chain(for_good).chain(block).collect()
+}
+
+fn groups(on: On, app: &str, cx: &Context<Software>) -> Vec<Div> {
     if app == old_page::ID {
         return Vec::new();
     }
-    let pack = &shelf.pack;
-    let said = |label: &'static str, words: String| design::fact(label, words, ladder, theme);
-    let codes = |label: String, id: &str| {
-        let name = format!("apps-code-{label}-{id}");
-        let code = design::value_to_copy(name, label.clone(), id, ladder, theme)
-            .mono()
-            .copies(&view.answers, |view: &mut Software| &mut view.answers, cx);
-        design::fact(label, code, ladder, theme)
-    };
-    let block = |at: u64| said("Block", design::grouped(at));
+    let pack = &on.shelf.pack;
+    let of = |label: &str, id: &str| with_its_release(on, app, label, id, cx);
     let live = pack.runs.get(app).filter(|runs| !runs.code.is_empty());
-    let mut rows = Vec::new();
-    if let Some(runs) = live {
-        rows.push(codes("Live code".to_owned(), &runs.code));
-        rows.extend(came_with(on, app, &runs.code, cx));
-    }
-    if let Some(update) = shelf.released(app).filter(|update| !update.is_here) {
-        rows.push(codes("New code".to_owned(), &update.code));
-        rows.extend(came_with(on, app, &update.code, cx));
-    }
-    let offer = pack.offer(app);
-    let goes_back = pack.goes_back(app);
-    if let Some(before) = pack.may_go_back(app).filter(|_| !goes_back) {
-        rows.push(codes("Code before".to_owned(), &before.code));
-        rows.extend(came_with(on, app, &before.code, cx));
-    }
-    if let Some(offer) = offer.filter(|_| shelf.packed(app).is_some()) {
-        let label = match goes_back {
-            true => "Goes back to",
-            false => "New code",
-        };
-        rows.push(codes(label.to_owned(), &offer.code));
-        rows.extend(came_with(on, app, &offer.code, cx));
-        let is_the_packs = !pack.is_brought(app);
-        rows.extend(is_the_packs.then(|| said("From", "This node's pack".to_owned())));
-        let is_program = !offer.view;
-        rows.extend(is_program.then(|| said("Settings", "kept as they are".to_owned())));
-    }
-    rows.extend(
-        shelf
-            .released(app)
-            .and_then(why_held)
-            .map(|why| said("Why held", why)),
-    );
-    let unfit = on.view.unfit(app);
-    let shown = unfit.into_iter().flatten().filter_map(|why| {
-        let shows = why.shows.clone()?;
-        Some(said("Why not", format!("{} {shows}", why.says)))
-    });
-    rows.extend(shown);
-    let why = why_for_good(on, app);
-    rows.extend(why.map(|why| said("Why it cannot be undone", why)));
-    if !shelf.runs(app) {
-        let adds = with_needs(pack, app).into_iter();
-        rows.extend(adds.map(|add| match add.id == app {
-            true => codes("New code".to_owned(), &add.code),
-            false => codes(add.title.clone(), &add.code),
-        }));
-    }
-    rows.extend(pack.coming(app).map(|coming| block(coming.at)));
-    rows
+    let new = on.shelf.released(app).filter(|update| !update.is_here);
+    let before = pack.may_go_back(app).filter(|_| !pack.goes_back(app));
+    let groups = [
+        live.map_or_else(Vec::new, |runs| of("Live code", &runs.code)),
+        new.map_or_else(Vec::new, |update| of("New code", &update.code)),
+        before.map_or_else(Vec::new, |before| of("Code before", &before.code)),
+        offered(on, app, cx),
+        added(on, app, cx),
+        reasons(on, app),
+    ];
+    groups.into_iter().filter_map(together).collect()
 }
 
 fn is_of(on: On, app: &str, checksum: &Checksum) -> Option<&'static str> {
@@ -189,12 +208,12 @@ fn given(on: On, app: &str) -> Option<Div> {
     };
     let said = read.and_then(Result::ok);
     let said = said.map(|checksum| said_of(on, app, &checksum));
-    Some(group().py(design::space::MD).child(field).children(said))
+    Some(group().pb(design::space::MD).child(field).children(said))
 }
 
 pub fn section(on: On, app: &str, cx: &mut Context<Software>) -> Option<Div> {
-    let rows = rows(on, app, cx);
-    if rows.is_empty() {
+    let groups = groups(on, app, cx);
+    if groups.is_empty() {
         return None;
     }
     let is_open = on.view.code_is_open;
@@ -214,7 +233,10 @@ pub fn section(on: On, app: &str, cx: &mut Context<Software>) -> Option<Div> {
         .child(strong("Code", on))
         .child(design::fold_mark(is_open, on.ladder.icon_row).text_color(on.theme.faint));
     let given = given(on, app);
-    let rows = is_open.then(|| div().flex().flex_col().children(rows).children(given));
-    let rows = design::unfolded("apps-code-held", rows);
-    Some(design::section(on.theme).child(head).child(rows))
+    let held = is_open.then(|| {
+        let held = div().flex().flex_col().gap(design::space::LG);
+        held.children(groups).children(given)
+    });
+    let held = design::unfolded("apps-code-held", held);
+    Some(design::section(on.theme).child(head).child(held))
 }

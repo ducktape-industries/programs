@@ -1,6 +1,6 @@
 //! The page where the network runs release: what the networks it follows sent, brought here and put to
 //! the vote by the reader's own press.
-use view::testing::laid::laid;
+use view::testing::laid::{LETTER, laid};
 
 use super::*;
 
@@ -411,6 +411,20 @@ fn the_address_a_code_was_built_from_ends_inside_a_pane_of_any_width() {
             assert!(address.drawn.right <= width, "at {width}: {address:?}");
         }
     }
+}
+
+#[test]
+fn what_is_said_of_a_code_stands_by_it_and_apart_from_the_code_above() {
+    let new = issued(new_code(CROSSPOND, NEW_CROSSPOND), 2);
+    let cx = with_checksums(vec![(NEW_CROSSPOND, new)]);
+    let said = laid(cx.node("apps-code-held"), cx.styles(), 660.).said();
+    let top = |label: &str| {
+        let row = said.iter().find(|said| said.says == label);
+        row.unwrap_or_else(|| panic!("{label}: {said:?}")).drawn.top
+    };
+    let (live, new, released_by) = (top("Live code"), top("New code"), top("Released by"));
+    let apart = (new - live) - (released_by - new);
+    assert!(apart >= LETTER, "{live} {new} {released_by}");
 }
 
 #[test]

@@ -496,12 +496,14 @@ pane's foot.
 
 Where the program filling release's role answers for checksums (`Checksums`), each code there also says
 the network that released it, what it was built from, how many validated there then, and its checksum,
-which a press copies as the whole text, since that is what anyone needs to compare a file with it. Under
-the codes a reader pastes a checksum they were given, and the pane says whether it is of the live code, of
-the new one, of the one before, of another file, or not as it was issued (release README, "The checksum of
-a release"). That is worked out here from the pasted text alone, with the reading release's own `Compare`
-uses. A release too old to answer leaves the codes as they are, and the host's log says why. Core, Halo and
-the web app have no such row: their checksums are read with `Checksums`.
+which a press copies as the whole text, since that is what anyone needs to compare a file with it. A code
+and what is said of it stand together, apart from the next code: one that came with no checksum says
+nothing more, and must not read as built from what the next one was. Under the codes a reader pastes a
+checksum they were given, and the pane says whether it is of the live code, of the new one, of the one
+before, of another file, or not as it was issued (release README, "The checksum of a release"). That is
+worked out here from the pasted text alone, with the reading release's own `Compare` uses. A release too
+old to answer leaves the codes as they are, and the host's log says why. Core, Halo and the web app have no
+such row: their checksums are read with `Checksums`.
 
 When a change lands is said as a time of day, which `view::block_clock` counts from the newest block and the
 blocks still to go. Each head corrects it once it is a minute off (`BlockClock::heard`), so the page redraws
