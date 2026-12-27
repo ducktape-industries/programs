@@ -624,7 +624,7 @@ fn with_no_agent_to_ask_or_a_refused_list_nothing_is_sent() {
     assert!(cx.has_text(words::NO_AGENTS), "{:?}", cx.texts());
     assert!(cx.find("quickchat-agent").is_none());
     cx.simulate_click("quickchat-agents-open");
-    let agents = "duck://example-0a1b2c3d/@ducktape-industries/harness";
+    let agents = "duck://example-0a1b2c3d/@ducktape-industries/harness/agents";
     assert_eq!(cx.host().visited(LinkPlace::Here), [agents]);
     cx.simulate_input("quickchat-draft", "hello");
     cx.simulate_submit("quickchat-draft");

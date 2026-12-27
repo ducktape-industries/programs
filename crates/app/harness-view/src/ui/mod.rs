@@ -311,7 +311,7 @@ pub(crate) fn agents_to_come(
 
 /// What stands for `slot` until it is read: `shape`, laid out as what it reads is, or its refusal.
 pub(crate) fn waiting_as<T>(
-    shape: fn(String, &Theme, &Ladder) -> Stateful<Div>,
+    shape: impl FnOnce(String, &Theme, &Ladder) -> Stateful<Div>,
     name: &str,
     slot: &Loadable<T>,
     cx: &mut Context<Agents>,
@@ -366,6 +366,21 @@ pub(crate) fn caption(words: impl Into<SharedString>, theme: &Theme) -> Div {
 pub(crate) fn listed_face(listed: &Listed, size: impl Into<Face>, theme: &Theme) -> Stateful<Div> {
     let id = format!("agent-{}-face", listed.agent);
     worn_face(id, listed.worn.clone(), listed.rim, size.into(), theme)
+}
+
+/// An agent's face as it stands now.
+fn face_by_now(
+    id: impl Into<ElementId>,
+    view: &Agents,
+    agent: u64,
+    card: Option<&crate::read::Card>,
+    size: impl Into<Face>,
+    theme: &Theme,
+    cx: &App,
+) -> Stateful<Div> {
+    let (rim, stirs) = card.map_or((None, None), |card| view.at_work(card, None, cx));
+    let worn = view.faces().stirring(agent, stirs);
+    worn_face(id, worn, rim, size.into(), theme)
 }
 
 fn worn_face(
@@ -512,12 +527,18 @@ pub(crate) fn agent_to_come(
     theme: &Theme,
     ladder: &Ladder,
 ) -> Option<AnyElement> {
+    let opens_on_its_day = matches!(view.screen, Screen::Agent(_)) && is_said_by_its_day(view);
+    let its_day = opens_on_its_day.then(|| day::Sizes::of(view, ladder, cx));
+    let shape = move |id: String, theme: &Theme, ladder: &Ladder| match its_day {
+        Some(sizes) => day::to_come(id, &sizes, theme, ladder),
+        None => placeholders::rows(id, theme, ladder),
+    };
     let read = view.detail();
-    if let Some(shown) = waiting("agent", &read.data, cx, theme, ladder) {
+    if let Some(shown) = waiting_as(shape, "agent", &read.data, cx, theme, ladder) {
         return Some(shown);
     }
     let roll = view.roll();
-    waiting("agent-roster", &roll.roster, cx, theme, ladder)
+    waiting_as(shape, "agent-roster", &roll.roster, cx, theme, ladder)
 }
 
 pub(crate) fn thread_gone(id: u64, theme: &Theme, ladder: &Ladder) -> impl IntoElement + use<> {

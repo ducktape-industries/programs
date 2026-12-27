@@ -27,6 +27,9 @@ direct room by its peer, any other resource as conversations' `view::called` cal
 `page` where its id is a number nobody counted). A place's key and `Place::words`, which agents read,
 are never drawn.
 
+A link opens this view at a page of it (`src/links.rs`), and at `agents` (`harness_contract::AGENTS`)
+on the list, where an agent is made: whoever finds no agent to talk to leads there.
+
 `src/places.rs` answers where a place opens, for the Work page, a conversation and an agent's page
 alike: a room in chat, any other place at the path its own program gives, from conversations'
 `PlaceLabel`. A place its program names no way to, or whose answer was refused, is still called the
@@ -191,8 +194,9 @@ What one at work does is another fact. Its row says it while a model is asked, a
 does (`TurnsNow`), which the roll asks of those alone whose rows ask none. A tool is said to run only
 where one of the two says so; an agent at work whose turn names no tool is thinking, as Now has it.
 
-A face in the list of agents says what its agent is at: thinking, running something, waiting on
-a person (the newest work it started is a person's to move, as that work's program says), or just
+A face in the list of agents, on an agent's page and in its sheet says what its agent is at
+(`Agents::at_work`): thinking, running something, waiting on a person (the newest work it started is a
+person's to move, as that work's program says), or just
 finished while the reader watched (`design::rimmed`), and the picture it wears says
 the same (`design::stirring`): asleep with no work, awake as it is called, at work, asking while a
 person owes it an answer, glad as it finishes and then asleep, stuck where its work failed or no node

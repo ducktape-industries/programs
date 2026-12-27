@@ -1,5 +1,8 @@
 //! The link that names one conversation by its number, `<agent>/~<conversation>`, beside the place
-//! links `<agent>/<place>`: a place starts with a program's id, and no id starts with `~`.
+//! links `<agent>/<place>`: a place starts with a program's id, and no id starts with `~`. The list
+//! of agents, where one is set up, is at [`AGENTS`], which is no agent's number.
+
+pub const AGENTS: &str = "agents";
 
 pub fn conversation_path(agent: u64, conversation: u64) -> [String; 2] {
     [agent.to_string(), format!("~{conversation}")]

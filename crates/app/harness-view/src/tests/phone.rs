@@ -668,3 +668,32 @@ fn the_agents_a_reader_stands_at_stay_until_the_conversation_a_link_opens_is_fou
     cx.run_until_parked();
     assert_eq!(drawn(&cx), ("conversation-page", Some(2)));
 }
+
+#[test]
+fn a_link_to_the_agents_opens_where_one_is_made() {
+    for touch in [false, true] {
+        let (mut cx, _) = seated_wearing(Net::default(), EDDY, work::by_work);
+        cx.simulate_touch(touch);
+        cx.run_until_parked();
+        cx.host()
+            .stream::<HostRoute>()
+            .send(harness::AGENTS.to_owned());
+        cx.run_until_parked();
+        assert!(cx.find("agents-create").is_some(), "{:?}", cx.texts());
+        assert!(cx.find("agents-notice").is_none(), "{:?}", cx.texts());
+    }
+}
+
+#[test]
+fn an_agent_still_read_stands_in_the_shape_of_the_day_it_opens_on() {
+    fn most_side_by_side(node: &view::wire::Node) -> usize {
+        let within = node.children().iter().map(most_side_by_side);
+        within.fold(node.children().len(), usize::max)
+    }
+    let (mut cx, net) = phone_wearing(Net::default(), EDDY, work::by_work);
+    tap(&mut cx, &["agents-tab-agents"]);
+    net.borrow_mut().holds = Some(|_| true);
+    tap(&mut cx, &["agent-12"]);
+    let shape = cx.node("agent-loading");
+    assert_eq!(most_side_by_side(shape), crate::day::HOURS);
+}

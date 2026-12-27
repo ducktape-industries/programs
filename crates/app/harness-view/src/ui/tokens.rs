@@ -749,6 +749,8 @@ impl State {
         });
         let said = "What the price is for".to_owned();
         let shown = div()
+            .id("stats-paid-for")
+            .motion(design::slides())
             .flex()
             .flex_col()
             .px(rem(sizes.side))
@@ -800,7 +802,11 @@ impl State {
         made.row(at, model, row)
     }
 
-    pub(super) fn about_the_price(&self, look: &Look, cx: &mut Context<State>) -> Option<Div> {
+    pub(super) fn about_the_price(
+        &self,
+        look: &Look,
+        cx: &mut Context<State>,
+    ) -> Option<Stateful<Div>> {
         let Look {
             sizes,
             ladder,
@@ -862,6 +868,8 @@ impl State {
                     An account on a subscription isn’t charged this.";
         Some(
             div()
+                .id("stats-about-the-price")
+                .motion(design::slides())
                 .flex()
                 .flex_col()
                 .mt(space::SM)

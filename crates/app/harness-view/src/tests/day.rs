@@ -1,7 +1,7 @@
 //! An agent's last day on its page: what it says of the whole of it, of the hour under a hand and of
 //! the one that is kept, what each piece of work is called there, and what a hand and a call draw.
 use super::work::{
-    ASKED_OF_PAYMENTS, INVOICES, REMINDERS, at_a_task, by_asks, by_work, in_order, spent_in,
+    ASKED_OF_PAYMENTS, INVOICES, REMINDERS, at_a_task, by_asks, by_work, in_order, spent_in, wears,
     working,
 };
 use super::*;
@@ -366,6 +366,53 @@ fn a_press_on_a_tab_changes_nothing_above_the_tabs() {
             assert_eq!(above(&cx, "agent-tabs"), stands, "{tab}");
         }
     }
+}
+
+#[test]
+fn an_agents_face_says_the_same_over_each_tab_and_in_its_sheet() {
+    for touch in [false, true] {
+        let (mut cx, _) = day_on(touch);
+        let worn = wears(&cx, "day-face");
+        assert_eq!(worn, (2, true), "Scout is at work");
+        cx.simulate_click("agent-tab-setup");
+        cx.run_until_parked();
+        assert_eq!(wears(&cx, "agent-face"), worn, "touch {touch}");
+        if touch {
+            cx.simulate_click("agent-actions");
+            cx.run_until_parked();
+            assert_eq!(wears(&cx, "agent-sheet-face"), worn);
+        }
+    }
+}
+
+#[test]
+fn an_agent_still_read_stands_as_tall_as_its_day_in_a_window_of_each_width() {
+    let in_a_window = |across: f32, is_held: bool| {
+        let (mut cx, net) = seated_wearing(a_day_of_three(), EDDY, by_work);
+        cx.simulate_resize(across, 800.);
+        cx.run_until_parked();
+        if is_held {
+            net.borrow_mut().holds = Some(|_| true);
+        }
+        cx.simulate_click("agent-12");
+        cx.run_until_parked();
+        cx
+    };
+    let tall = |cx: &TestAppContext, node: &Node| {
+        let style = node.style()?;
+        cx.styles()[style].size.height
+    };
+    let hours = [880., 1280.].map(|across| {
+        let day = in_a_window(across, false);
+        let hours = tall(&day, &day.node("day-hours-and-axis").children()[0]);
+        let to_come = in_a_window(across, true);
+        let shapes = &to_come.node("agent-loading").children()[0];
+        let day_to_come = shapes.children().last().unwrap();
+        let hours_to_come = day_to_come.children().last().unwrap();
+        assert_eq!(tall(&to_come, hours_to_come), hours, "{across} across");
+        hours
+    });
+    assert_ne!(hours[0], hours[1], "the day is smaller beside the list");
 }
 
 #[test]

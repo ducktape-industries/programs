@@ -12,9 +12,9 @@ use super::list::ROW;
 use super::setup::editor;
 use super::ways::{self, Way};
 use super::{
-    agent_gone, agent_to_come, asks, back, caption, docked, fact, fold, folded_head, holds_nothing,
-    is_said_by_its_day, no_node, opened, opens_the_file, panel, sessions_more, sessions_toggle,
-    state_badge, takes_an_act, unnamed,
+    agent_gone, agent_to_come, asks, back, caption, docked, face_by_now, fact, fold, folded_head,
+    holds_nothing, is_said_by_its_day, no_node, opened, opens_the_file, panel, sessions_more,
+    sessions_toggle, state_badge, takes_an_act, unnamed,
 };
 use crate::detail::Session;
 use crate::policies::{CLAIM, CLAIM_HINT};
@@ -185,13 +185,13 @@ fn head(agent: u64, cx: &Context<Agents>, theme: &Theme, ladder: &Ladder) -> Mem
 /// Who it is and how it stands, under the tabs of every page but its Work, whose day says it.
 fn profile(agent: u64, cx: &Context<Agents>, theme: &Theme, ladder: &Ladder) -> Memo {
     let (theme, ladder) = (*theme, *ladder);
-    cx.part(PROFILE, move |view, _, _| {
+    cx.part(PROFILE, move |view, _, cx| {
         let (read, roll) = (view.detail(), view.roll());
         let roster = roll.roster.ready();
         let card = roster.and_then(|roster| roster.card(agent));
         let detail = read.data.ready();
         let set_up = detail.and_then(|detail| Some((detail, detail.setup.as_ref()?)));
-        let who = set_up.map(|(detail, setup)| who(view, setup, detail, card, &theme, &ladder));
+        let who = set_up.map(|(detail, setup)| who(view, setup, detail, card, cx, &theme, &ladder));
         div().id(PROFILE).children(who)
     })
 }
@@ -226,6 +226,7 @@ fn who(
     setup: &AgentSetup,
     detail: &Detail,
     card: Option<&Card>,
+    cx: &App,
     theme: &Theme,
     ladder: &Ladder,
 ) -> view::Div {
@@ -246,7 +247,15 @@ fn who(
         .flex()
         .items_center()
         .gap(space::LG)
-        .child(design::face(view.faces().of(setup.agent), px(40.), theme))
+        .child(face_by_now(
+            "agent-face",
+            view,
+            setup.agent,
+            card,
+            px(40.),
+            theme,
+            cx,
+        ))
         .child(
             div()
                 .flex_1()

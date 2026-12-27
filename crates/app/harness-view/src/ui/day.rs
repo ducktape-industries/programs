@@ -2,7 +2,7 @@
 //! by what came of their work, and the pieces of work that took the most of it, in the same columns.
 //! The hour under a hand, or the one it kept, is read in all three.
 use view::design::{CHANGE, Face, Hand, HandOver, Ladder, Presses, Rim, Stirs, Type, rem};
-use view::design::{appears_in_turn, eases, rises, slides_in, space, under_hand};
+use view::design::{appears_in_turn, eases, placeholder, rises, slides_in, space, under_hand};
 use view::faces::Worn;
 use view::motion::{Motion, Timing};
 use view::prelude::*;
@@ -10,6 +10,7 @@ use view::{Div, FontWeight, Memo, Rems, Stateful, relative};
 use working_view::work_link;
 
 use super::tokens::short;
+use super::ways::inset;
 use super::work::called;
 use super::{side_fits, worn_face};
 use crate::day::{Day, HOURS, Parts, Row};
@@ -31,7 +32,7 @@ const MARKS: [usize; 4] = [0, 6, 12, 18];
 
 /// How large the day is drawn in the room it has.
 #[derive(Clone, Copy, PartialEq)]
-struct Sizes {
+pub(super) struct Sizes {
     face: Face,
     beside_the_face: Rems,
     words: Rems,
@@ -66,6 +67,15 @@ const IN_LITTLE_ROOM: Sizes = Sizes {
     line: rem(74.),
     is_narrow: true,
 };
+
+impl Sizes {
+    pub(super) fn of(view: &Agents, ladder: &Ladder, cx: &App) -> Sizes {
+        match !ladder.touch && side_fits(view, WIDE, cx) {
+            true => IN_A_WINDOW,
+            false => IN_LITTLE_ROOM,
+        }
+    }
+}
 
 /// The type of the day's words, under a pointer and under a finger.
 #[derive(Clone, Copy)]
@@ -155,6 +165,50 @@ struct Stage {
     when: String,
     says: Says,
     calls: Option<String>,
+}
+
+/// The shape of an agent's page that opens on its day: its tabs, the face and the words, and the
+/// hours with nothing in them yet.
+pub(super) fn to_come(id: String, sizes: &Sizes, theme: &Theme, ladder: &Ladder) -> Stateful<Div> {
+    let (types, fill) = (Types::of(ladder), theme.surface_raised);
+    let line = |role: Type, width: f32| placeholder::line(role, relative(width), fill);
+    let words = design::beside(div())
+        .h(sizes.words)
+        .flex()
+        .flex_col()
+        .justify_center()
+        .child(line(types.said, 0.4))
+        .child(line(types.big, 0.7))
+        .child(line(types.said, 0.5));
+    let stage = div()
+        .flex()
+        .items_center()
+        .gap(sizes.beside_the_face)
+        .child(placeholder::face(sizes.face, fill))
+        .child(words);
+    let hours = (0..HOURS).map(|_| div().flex_1().h(rem(3.)).bg(fill));
+    let hours = div()
+        .h(rem(f64::from(sizes.high + LIFT)))
+        .flex()
+        .items_end()
+        .gap(sizes.gap)
+        .children(hours);
+    let tabs = div()
+        .h(ladder.hit)
+        .flex()
+        .items_center()
+        .child(line(ladder.body, 0.8));
+    let day = div()
+        .flex()
+        .flex_col()
+        .gap(sizes.apart)
+        .child(stage)
+        .child(hours);
+    let shapes = div().flex().flex_col().gap(space::BLOCK);
+    inset(
+        placeholder::region(id, "Reading", shapes.child(tabs).child(day)),
+        ladder,
+    )
 }
 
 impl Stage {
@@ -671,11 +725,7 @@ pub(super) fn of_agent(cx: &Context<Agents>, theme: &Theme, ladder: &Ladder) -> 
         let Some(day) = &state.day else {
             return page;
         };
-        let has_room = !ladder.touch && side_fits(view, WIDE, cx);
-        let sizes = match has_room {
-            true => IN_A_WINDOW,
-            false => IN_LITTLE_ROOM,
-        };
+        let sizes = Sizes::of(view, &ladder, cx);
         let read = state.read();
         let stage = Stage::of(view, day, read, &sizes, cx);
         let stage = cx.memo("day-stage-drawn", (stage.clone(), sizes), move |_, _, _| {

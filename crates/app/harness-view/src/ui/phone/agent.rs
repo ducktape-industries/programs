@@ -13,8 +13,8 @@ use crate::setup::Press;
 use crate::ui::setup::editor;
 use crate::ui::ways::{self, Way};
 use crate::ui::{
-    agent_gone, agent_to_come, is_said_by_its_day, opens_models, opens_the_file, sessions_more,
-    sessions_toggle, state_badge, takes_an_act, unnamed,
+    agent_gone, agent_to_come, face_by_now, is_said_by_its_day, opens_models, opens_the_file,
+    sessions_more, sessions_toggle, state_badge, takes_an_act, unnamed,
 };
 use crate::usage::Tab;
 use crate::walked::List;
@@ -190,14 +190,14 @@ fn tab_that_stands(
 /// Who it is and how it stands, under the tabs of every page but its Work, whose day says it.
 fn profile(agent: u64, cx: &Context<Agents>, theme: &Theme, ladder: &Ladder) -> Memo {
     let (theme, ladder) = (*theme, *ladder);
-    cx.part(PROFILE, move |view, _, _| {
+    cx.part(PROFILE, move |view, _, cx| {
         let (read, roll) = (view.detail(), view.roll());
         let roster = roll.roster.ready();
         let card = roster.and_then(|roster| roster.card(agent));
         let detail = read.data.ready();
         let set_up = detail.and_then(|detail| Some((detail, detail.setup.as_ref()?)));
         match set_up {
-            Some((detail, setup)) => who(view, setup, detail, card, &theme, &ladder),
+            Some((detail, setup)) => who(view, setup, detail, card, cx, &theme, &ladder),
             None => div().id(PROFILE),
         }
     })
@@ -208,6 +208,7 @@ fn who(
     setup: &AgentSetup,
     detail: &Detail,
     card: Option<&Card>,
+    cx: &App,
     theme: &Theme,
     ladder: &Ladder,
 ) -> Stateful<view::Div> {
@@ -231,10 +232,14 @@ fn who(
         .p(space::BLOCK)
         .border_b_1()
         .border_color(theme.border)
-        .child(design::face(
-            view.faces().of(agent),
+        .child(face_by_now(
+            "agent-face",
+            view,
+            agent,
+            card,
             ladder.avatar_detail,
             theme,
+            cx,
         ))
         .child(
             div()
@@ -655,6 +660,9 @@ pub(super) fn sheet(
     let detail = read.data.ready().filter(|detail| offers(view, detail))?;
     let setup = detail.setup.as_ref()?;
     let name = view.agent_name(agent);
+    let roll = view.roll();
+    let roster = roll.roster.ready();
+    let card = roster.and_then(|roster| roster.card(agent));
     let manages = view.me == Some(setup.manager);
     let current = setup.current;
     let dismiss = cx.listener(|view: &mut Agents, _: &(), _, cx| view.show_sheet(None, cx));
@@ -662,10 +670,14 @@ pub(super) fn sheet(
         .flex_row()
         .items_center()
         .gap(space::LG)
-        .child(design::face(
-            view.faces().of(agent),
+        .child(face_by_now(
+            "agent-sheet-face",
+            view,
+            agent,
+            card,
             ladder.avatar_sheet,
             theme,
+            cx,
         ))
         .child(
             div()

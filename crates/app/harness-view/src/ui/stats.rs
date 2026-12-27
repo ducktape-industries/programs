@@ -443,7 +443,7 @@ impl State {
         div().flex().flex_col().child(count).child(list)
     }
 
-    fn health(&self, used: &Used, look: &Look, cx: &mut Context<State>) -> Option<Div> {
+    fn health(&self, used: &Used, look: &Look, cx: &mut Context<State>) -> Option<Stateful<Div>> {
         let Look { sizes, theme, .. } = look;
         let stopped = self.read.stopped.as_deref()?;
         let (made, failed) = used.asks.values().fold((0, 0), |(made, failed), asks| {
@@ -482,6 +482,8 @@ impl State {
             .child(worded(sizes.now, theme.muted, said).flex_1().min_w_0());
         let stopped = (!stopped.is_empty()).then(|| self.stopped(stopped, look, cx));
         let health = div()
+            .id("stats-health")
+            .motion(design::slides())
             .flex()
             .flex_col()
             .gap(space::XS)

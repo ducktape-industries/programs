@@ -203,7 +203,6 @@ pub(crate) struct Arriving {
     pub(crate) nowhere: Loadable<String>,
 }
 
-const AGENTS_PLACE: &str = "agents";
 const TEAM_PLACE: &str = "team";
 const THREAD_PLACE: &str = "thread/";
 const STEPS_PLACE: &str = "steps/";
@@ -348,12 +347,17 @@ pub(crate) fn agent_state(card: &read::Card) -> State {
 }
 
 impl Agents {
+    /// What an agent's face wears by now, the same on every page that shows it: `at` is its place in
+    /// a list that dozes off as it opens.
     pub(crate) fn at_work(
         &self,
         card: &read::Card,
         at: Option<usize>,
         cx: &App,
     ) -> (Option<design::Rim>, Option<design::Stirs>) {
+        if !lately::stands(card) {
+            return (None, None);
+        }
         let state = agent_state(card);
         let moved = self.states.row(card.setup.agent, state, cx);
         let from = moved.as_ref().map(|moved| moved.from);
@@ -913,7 +917,7 @@ impl Agents {
         }
         let page = match (self.screen, &self.subject) {
             _ if self.shows_the_root() => String::new(),
-            (Screen::List, _) => AGENTS_PLACE.to_owned(),
+            (Screen::List, _) => harness_contract::AGENTS.to_owned(),
             (Screen::Create, _) => self.draft.place(),
             (Screen::Team, _) => TEAM_PLACE.to_owned(),
             (Screen::Usage(_), Some(subject)) => work::route(subject),
@@ -936,7 +940,7 @@ impl Agents {
         match (numbered(THREAD_PLACE), numbered(EDIT_PLACE), place) {
             (Some(thread), ..) => self.go(Screen::Thread(thread), cx),
             (.., "") => self.go(self.look.root(), cx),
-            (.., AGENTS_PLACE) => self.go(Screen::List, cx),
+            (.., harness_contract::AGENTS) => self.go(Screen::List, cx),
             (.., TEAM_PLACE) => self.go(Screen::Team, cx),
             (.., form) if self.draft.stands_at(form) => self.go(Screen::Create, cx),
             (_, Some(agent), _) => self.go(Screen::Agent(agent), cx),
@@ -1013,6 +1017,9 @@ impl Agents {
                 self.usage_span(span, cx);
             }
             return self.usage_tab(tab, cx);
+        }
+        if route == harness_contract::AGENTS {
+            return self.go(Screen::List, cx);
         }
         if route == stats::ROUTE {
             return self.go(Screen::Stats, cx);

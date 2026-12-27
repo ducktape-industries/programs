@@ -487,7 +487,8 @@ impl Quickchats {
     }
 
     pub(crate) fn agents_link(&self) -> Option<String> {
-        ducklink::mint(self.chain.as_deref()?, harness_contract::PROGRAM, &[])
+        let path = [harness_contract::AGENTS];
+        ducklink::mint(self.chain.as_deref()?, harness_contract::PROGRAM, &path)
     }
 
     pub(crate) fn show_agents(&self, cx: &mut Context<Self>) {

@@ -562,6 +562,11 @@ fn payments_answered(net: &mut Net) {
 }
 
 fn stirs(cx: &TestAppContext, agent: u64) -> (usize, bool) {
+    wears(cx, &format!("agent-{agent}-face"))
+}
+
+/// How many pictures the face `key` wears by turns, and whether they go on turning.
+pub(super) fn wears(cx: &TestAppContext, key: &str) -> (usize, bool) {
     fn walk(node: &view::wire::Node, found: &mut (usize, bool)) {
         let pictures = node.children().iter();
         let pictures = pictures.filter(|child| matches!(child, view::wire::Node::Image { .. }));
@@ -573,7 +578,7 @@ fn stirs(cx: &TestAppContext, agent: u64) -> (usize, bool) {
         node.children().iter().for_each(|child| walk(child, found));
     }
     let mut found = (0, false);
-    walk(cx.node(&format!("agent-{agent}-face")), &mut found);
+    walk(cx.node(key), &mut found);
     found
 }
 

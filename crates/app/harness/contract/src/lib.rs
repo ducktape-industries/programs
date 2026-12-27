@@ -32,7 +32,7 @@ use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use channels::{BoundConversation, ThreadPlace};
 pub use config::{Config, Malformed, Pin, ServerTool, Settings, Thinking};
 pub use context_shares::{ContextKind, ContextReport, ContextShare, FrameShare, ToolShare};
-pub use conversation_link::{conversation_of, conversation_path};
+pub use conversation_link::{AGENTS, conversation_of, conversation_path};
 pub use envelope::{AskedIn, Closed, Envelope, HeardInput, HeardWhy, Named, Spot, Via};
 pub use gist::{
     Asked, Gist, GistPart, GistTold, Moment, MomentKind, RefusedCall, Since, StepsBy, Stretch,

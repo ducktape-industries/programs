@@ -2064,7 +2064,8 @@ writes them where a call is first made (`activity-turn/`) and clears them with t
 so a reader shows the running tool and the count without reading the turn's tools. One
 conversation's link by its number is `<agent>/~<conversation>` (`conversation_path`,
 `conversation_of`), beside the place links `<agent>/<place>`; `LinkPreviews` labels it as it
-labels a conversation at a place.
+labels a conversation at a place. The list of agents, where a person sets one up, is at `agents`
+(`AGENTS`), so whoever finds no agent to talk to leads there.
 
 `TurnsNow { conversations }` answers the same with the kind of act the last tool's call is
 (`ToolKind`), so a reader draws one picture for all that only read (`Looks`), one for all that change

@@ -371,6 +371,27 @@ fn hours_with_nothing_used_cost_nothing() {
 }
 
 #[test]
+fn all_that_an_unfolded_agent_pushes_down_slides_with_the_rows() {
+    let net = Net {
+        prices: vec![price("reported-model")],
+        ..a_day_of_two()
+    };
+    let (mut cx, _) = seated(net, EDDY);
+    press(&mut cx, "stats-priced");
+    for key in [
+        "section-price",
+        "stats-paid-for",
+        "section-models",
+        "stats-health",
+        "stats-about-the-price",
+    ] {
+        let motion = cx.interactivity(key).motion.as_ref();
+        let slides = motion.is_some_and(|motion| motion.moves.is_some());
+        assert!(slides, "{key}: {:?}", cx.texts());
+    }
+}
+
+#[test]
 fn a_model_that_charges_nothing_is_told_at_that_price() {
     let free = harness::ModelPrice {
         price: harness::Price::default(),

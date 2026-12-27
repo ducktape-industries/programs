@@ -80,7 +80,7 @@ async fn load(host: Host, from: u64, agents: Vec<u64>) -> Result<Calls, Error> {
     Ok(agents.into_iter().zip(days).collect())
 }
 
-fn stands(card: &Card) -> bool {
+pub(crate) fn stands(card: &Card) -> bool {
     card.setup.standing != identity_contract::Standing::Revoked
 }
 
@@ -160,10 +160,7 @@ impl Agents {
     /// Asked of each agent the list draws, in the order it draws them.
     pub(crate) fn listed(&self, roll: &Roll, card: &Card, place: usize, cx: &App) -> Listed {
         let agent = card.setup.agent;
-        let (rim, stirs) = match stands(card) {
-            true => self.at_work(card, Some(place), cx),
-            false => (None, None),
-        };
+        let (rim, stirs) = self.at_work(card, Some(place), cx);
         Listed {
             agent,
             name: card.name.clone(),
